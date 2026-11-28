@@ -35,7 +35,14 @@ test('pages pass axe in light and dark and fit a 390px screen', async ({ page, b
   const shareUrl = new URL((await detail.getByTestId('share-list').locator('code').first().textContent())!.trim())
   const fileUrl = page.url()
 
-  const routes = [fileUrl, '/shares', '/settings/sharex', '/settings/tokens', '/settings/storage', '/settings/password', shareUrl.pathname, '/s/does-not-exist']
+  const trashed = `e2e-${Date.now().toString(36)}-a11y-trashed.txt`
+  await page.getByTestId('file-input').setInputFiles({ name: trashed, mimeType: 'text/plain', buffer: Buffer.from('trash\n') })
+  await page.getByTestId('file-list').getByText(trashed).click()
+  await detail.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
+  await expect(detail).toBeHidden()
+
+  const routes = [fileUrl, '/shares', '/trash', '/settings/sharex', '/settings/tokens', '/settings/storage', '/settings/password', shareUrl.pathname, '/s/does-not-exist']
 
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })

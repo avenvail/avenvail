@@ -67,6 +67,7 @@
     "main": "Main",
     "files": "Files",
     "shares": "Shared links",
+    "trash": "Trash",
     "settings": "Settings",
     "sharex": "ShareX",
     "tokens": "API tokens",
@@ -196,7 +197,11 @@
     "loadMore": "Load more",
     "dropToUpload": "Drop files to upload",
     "detailsTitle": "File details",
-    "closeDetails": "Close details"
+    "closeDetails": "Close details",
+    "trashed": "Moved to trash",
+    "deleted": "File deleted",
+    "undo": "Undo",
+    "restoreError": "Could not restore file"
   },
   "fileDetail": {
     "loadError": "Could not load file",
@@ -229,15 +234,18 @@
     "createLinkError": "Could not create link",
     "linkRevoked": "Link revoked",
     "revokeLinkError": "Could not revoke link",
-    "deleted": "File deleted",
     "deleteError": "Could not delete file",
     "linkCopied": "Link copied",
     "copyError": "Could not copy",
+    "revokeTitle": "Revoke link?",
+    "revokeBody": "The link stops working immediately. Copies already downloaded or cached elsewhere can't be recalled.",
     "deleteTitle": "Delete file?",
     "deleteBody": "{name} will be deleted from storage. This can't be undone.",
     "deleteActiveLinks": "Its active share link stops working immediately. | Its {n} active share links stop working immediately.",
-    "revokeTitle": "Revoke link?",
-    "revokeBody": "The link stops working immediately. Copies already downloaded or cached elsewhere can't be recalled."
+    "trashTitle": "Move to trash?",
+    "trashBody": "{name} moves to Trash. You can restore it for {days} day, then it is deleted for good. | {name} moves to Trash. You can restore it for {days} days, then it is deleted for good.",
+    "trashActiveLinks": "Its active share link stops working now and stays off even if you restore the file. | Its {n} active share links stop working now and stay off even if you restore the file.",
+    "moveToTrash": "Move to trash"
   },
   "tokens": {
     "title": "API tokens",
@@ -473,5 +481,38 @@
     "description": "Find files by name, or jump to a page.",
     "searching": "Searching…",
     "empty": "Nothing matches “{q}”."
+  },
+  "trash": {
+    "intro": "Deleted files stay here for {days} day, then they are deleted for good. Restoring a file brings it back private: links it had stay off, so create a new link to share it again. | Deleted files stay here for {days} days, then they are deleted for good. Restoring a file brings it back private: links it had stay off, so create a new link to share it again.",
+    "introOff": "Trash is turned off on this server, so deleting a file removes it for good right away.",
+    "summary": "{n} file · {size} | {n} files · {size}",
+    "loadError": "Could not load trash",
+    "empty": "Trash is empty",
+    "emptyHelp": "Files you delete appear here until they are deleted for good.",
+    "column": {
+      "file": "File",
+      "deleted": "Deleted",
+      "purge": "Deleted for good",
+      "size": "Size",
+      "actions": "Actions"
+    },
+    "revokedLinks": "{n} link was turned off | {n} links were turned off",
+    "restore": "Restore",
+    "restoreFor": "Restore {name}",
+    "deleteFor": "Delete {name} for good",
+    "restored": "File restored",
+    "restoredHelp": "It is private now. Create a new link to share it again.",
+    "open": "Open",
+    "restoreError": "Could not restore file",
+    "deleteForever": "Delete forever",
+    "deleteTitle": "Delete for good?",
+    "deleteBody": "{name} will be deleted from storage. This can't be undone.",
+    "deleted": "File deleted for good",
+    "deleteError": "Could not delete file",
+    "emptyTrash": "Empty trash",
+    "emptyTitle": "Empty trash?",
+    "emptyBody": "All {n} file in Trash will be deleted from storage. This can't be undone. | All {n} files in Trash will be deleted from storage. This can't be undone.",
+    "emptied": "Trash emptied",
+    "emptyError": "Could not empty trash"
   }
 }

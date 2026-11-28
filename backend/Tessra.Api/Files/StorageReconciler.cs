@@ -79,9 +79,9 @@ public sealed class StorageReconciler(
         {
             return false;
         }
-        if (await db.Files.AnyAsync(f => f.BlobId == blobId && f.State == FileState.Active, ct))
+        if (await db.Files.AnyAsync(f => f.BlobId == blobId && f.State != FileState.Deleted, ct))
         {
-            logger.LogWarning("Blob {BlobId} is marked for deletion but an active file still references it; keeping it", blobId);
+            logger.LogWarning("Blob {BlobId} is marked for deletion but a file still references it; keeping it", blobId);
             return false;
         }
 
@@ -121,6 +121,11 @@ public sealed class StorageReconciliationWorker(
                 try
                 {
                     using var scope = scopes.CreateScope();
+                    var purged = await scope.ServiceProvider.GetRequiredService<FileLifecycleService>().PurgeExpiredTrashAsync(stoppingToken);
+                    if (purged > 0)
+                    {
+                        logger.LogInformation("Trash: {Purged} files past retention deleted", purged);
+                    }
                     var result = await scope.ServiceProvider.GetRequiredService<StorageReconciler>().RunAsync(stoppingToken);
                     if (result is not { AbandonedUploads: 0, DeletedObjects: 0, PartialWrites: 0 })
                     {

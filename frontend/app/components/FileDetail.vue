@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const props = defineProps<{ id: string }>()
-const emit = defineEmits<{ changed: [file: FileDetail], deleted: [id: string] }>()
+const emit = defineEmits<{ changed: [file: FileDetail], deleted: [file: FileDetail, trashed: boolean] }>()
 
 const { t } = useI18n()
 const toast = useToast()
@@ -125,6 +125,8 @@ async function revoke() {
   }
 }
 
+const { data: info } = useAsyncData('instance', () => api<InstanceInfo>('/api/v1/instance'))
+const retentionDays = computed(() => info.value?.trashRetentionDays ?? 0)
 const deleteOpen = ref(false)
 const deleting = ref(false)
 
@@ -135,8 +137,7 @@ async function remove() {
   try {
     await api(`/api/v1/files/${f.id}`, { method: 'DELETE' })
     deleteOpen.value = false
-    toast.add({ title: t('fileDetail.deleted'), description: f.name, color: 'success', icon: 'i-lucide-check' })
-    emit('deleted', f.id)
+    emit('deleted', f, retentionDays.value > 0)
   }
   catch (e) {
     toast.add({ title: t('fileDetail.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -275,16 +276,24 @@ function shareState(s: Share): LinkState {
       </ul>
     </section>
 
-    <UModal v-model:open="deleteOpen" :title="t('fileDetail.deleteTitle')">
+    <UModal v-model:open="deleteOpen" :title="t(retentionDays ? 'fileDetail.trashTitle' : 'fileDetail.deleteTitle')">
       <template #body>
         <div class="text-sm space-y-2">
-          <i18n-t keypath="fileDetail.deleteBody" tag="p">
+          <i18n-t v-if="retentionDays" keypath="fileDetail.trashBody" tag="p" :plural="retentionDays">
+            <template #name>
+              <strong class="break-all">{{ file.name }}</strong>
+            </template>
+            <template #days>
+              {{ retentionDays }}
+            </template>
+          </i18n-t>
+          <i18n-t v-else keypath="fileDetail.deleteBody" tag="p">
             <template #name>
               <strong class="break-all">{{ file.name }}</strong>
             </template>
           </i18n-t>
           <p v-if="activeShares.length">
-            {{ t('fileDetail.deleteActiveLinks', activeShares.length) }}
+            {{ t(retentionDays ? 'fileDetail.trashActiveLinks' : 'fileDetail.deleteActiveLinks', activeShares.length) }}
           </p>
         </div>
       </template>
@@ -294,7 +303,7 @@ function shareState(s: Share): LinkState {
             {{ t('common.cancel') }}
           </UButton>
           <UButton color="error" :loading="deleting" @click="remove">
-            {{ t('common.delete') }}
+            {{ retentionDays ? t('fileDetail.moveToTrash') : t('common.delete') }}
           </UButton>
         </div>
       </template>

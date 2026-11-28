@@ -333,7 +333,7 @@ public sealed class ServingTests
 
         var deletion = await Page(PathOf(upload, "deletionUrl"), HttpStatusCode.OK);
         Assert.Contains("<h1>Delete &#x201C;capture.png&#x201D;?</h1>", deletion, StringComparison.Ordinal);
-        Assert.Contains(">Delete permanently</button>", deletion, StringComparison.Ordinal);
+        Assert.Contains(">Move to trash</button>", deletion, StringComparison.Ordinal);
 
         Assert.Contains("<h1>Link not available</h1>", await Page($"/s/{new string('A', 30)}", HttpStatusCode.NotFound), StringComparison.Ordinal);
     }

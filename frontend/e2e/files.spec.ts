@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { signIn } from './helpers'
 
-test('upload, search, rename, share, revoke and delete', async ({ page, request }) => {
+test('upload, search, rename, share, revoke and move to trash', async ({ page, request }) => {
   const run = Date.now().toString(36)
   const first = `e2e-${run}-notes.txt`
   const second = `e2e-${run}-log.txt`
@@ -48,7 +48,7 @@ test('upload, search, rename, share, revoke and delete', async ({ page, request 
   expect((await request.get(`${new URL(shareUrl).pathname}/raw`)).status()).toBe(404)
 
   await detail.getByRole('button', { name: 'Delete' }).click()
-  await page.getByRole('dialog', { name: 'Delete file?' }).getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
   await expect(detail).toBeHidden()
   await page.getByLabel('Search files').fill(run)
   await expect(list.getByText(second)).toBeVisible()

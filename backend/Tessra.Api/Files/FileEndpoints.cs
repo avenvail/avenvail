@@ -161,14 +161,22 @@ public static class FileEndpoints
         return Results.Ok(Detail(file, shares, options.Value));
     }
 
-    private static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, FileDeletionService deletion, CancellationToken ct)
+    /// <summary>Moves the file to Trash, or deletes it for good when trash retention is zero.</summary>
+    private static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, FileLifecycleService lifecycle, CancellationToken ct)
     {
         var file = await FindAsync(db, id, OwnerId(user), ct);
         if (file is null)
         {
             return ApiProblems.NotFound();
         }
-        await deletion.DeleteAsync(file, ct);
+        try
+        {
+            await lifecycle.TrashAsync(file, ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict();
+        }
         return Results.NoContent();
     }
 
@@ -189,7 +197,7 @@ public static class FileEndpoints
         db.Files.Include(f => f.Blob).Include(f => f.Shares)
             .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Active, ct);
 
-    private static FileDetail Detail(StoredFile file, ShareIssuer shares, TessraOptions options) => new(
+    internal static FileDetail Detail(StoredFile file, ShareIssuer shares, TessraOptions options) => new(
         file.Id,
         file.DisplayName,
         file.OriginalName,
@@ -200,9 +208,9 @@ public static class FileEndpoints
         ContentPath(file.Id),
         [.. file.Shares.OrderBy(s => s.Id).Select(s => ShareApiEndpoints.Item(s, shares, options))]);
 
-    private static string ContentPath(Guid id) => $"/api/v1/files/{id}/content";
+    internal static string ContentPath(Guid id) => $"/api/v1/files/{id}/content";
 
-    private static IResult Conflict() =>
+    internal static IResult Conflict() =>
         ApiProblems.Result(StatusCodes.Status409Conflict, "revision_conflict", "The file changed since you loaded it. Reload it and try again.");
 
     internal static Guid OwnerId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);

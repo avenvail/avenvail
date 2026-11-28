@@ -90,6 +90,7 @@ export interface InstanceInfo {
   baseUrl: string
   uploadUrl: string
   maxUploadBytes: number
+  trashRetentionDays: number
   storage: {
     provider: string
     endpoint: string | null
@@ -97,6 +98,24 @@ export interface InstanceInfo {
     prefix: string | null
     availableBytes: number | null
   }
+}
+
+export interface TrashItem {
+  id: string
+  name: string
+  mimeType: string
+  size: number
+  trashedAt: string
+  purgeAt: string
+  revokedShares: number
+}
+
+export interface TrashPage {
+  items: TrashItem[]
+  nextCursor: string | null
+  count: number
+  totalSize: number
+  retentionDays: number
 }
 
 export interface StorageTestResult {

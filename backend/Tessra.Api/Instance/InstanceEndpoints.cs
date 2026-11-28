@@ -13,7 +13,7 @@ public static class InstanceEndpoints
 {
     public sealed record StorageInfo(string Provider, string? Endpoint, string? Bucket, string? Prefix, long? AvailableBytes);
 
-    public sealed record InstanceInfo(string Version, string BaseUrl, string UploadUrl, long MaxUploadBytes, StorageInfo Storage);
+    public sealed record InstanceInfo(string Version, string BaseUrl, string UploadUrl, long MaxUploadBytes, int TrashRetentionDays, StorageInfo Storage);
 
     public sealed record StorageTestStep(string Name, bool Ok, long ElapsedMs, string? Error);
 
@@ -39,7 +39,7 @@ public static class InstanceEndpoints
         var info = storage.Id == "s3"
             ? new StorageInfo("s3", EndpointOrigin(o.Storage.S3.ServiceUrl), o.Storage.S3.Bucket, NullIfEmpty(o.Storage.S3.Prefix.Trim('/')), available)
             : new StorageInfo(storage.Id, null, null, null, available);
-        return new InstanceInfo(Version, o.BaseUri.ToString().TrimEnd('/'), o.Url("/api/v1/uploads"), o.MaxUploadBytes, info);
+        return new InstanceInfo(Version, o.BaseUri.ToString().TrimEnd('/'), o.Url("/api/v1/uploads"), o.MaxUploadBytes, o.TrashRetentionDays, info);
     }
 
     /// <summary>Writes, stats, reads back and deletes a random probe object under <c>probes/</c>.</summary>

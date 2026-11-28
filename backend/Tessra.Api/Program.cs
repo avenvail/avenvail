@@ -45,7 +45,7 @@ builder.Services.AddSingleton<IStorageProvider>(_ => tessra.Storage.Provider swi
     _ => new LocalStorageProvider(Dir("blobs")),
 });
 builder.Services.AddScoped<UploadService>();
-builder.Services.AddScoped<FileDeletionService>();
+builder.Services.AddScoped<FileLifecycleService>();
 builder.Services.AddScoped<StorageReconciler>();
 builder.Services.AddSingleton<ShareIssuer>();
 builder.Services.AddHostedService<StorageReconciliationWorker>();
@@ -166,6 +166,7 @@ app.MapAuthEndpoints();
 app.MapTokenEndpoints();
 app.MapUploadEndpoints();
 app.MapFileEndpoints();
+app.MapTrashEndpoints();
 app.MapShareEndpoints();
 app.MapShareApiEndpoints();
 app.MapInstanceEndpoints();

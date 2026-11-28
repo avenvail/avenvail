@@ -1,0 +1,60 @@
+import { expect, test } from '@playwright/test'
+import { signIn } from './helpers'
+
+test('trash, restore with links kept off, delete forever and empty trash', async ({ page, request }) => {
+  const run = Date.now().toString(36)
+  const name = `e2e-${run}-trash.txt`
+  const other = `e2e-${run}-trash-other.txt`
+  await signIn(page)
+
+  await page.getByTestId('file-input').setInputFiles([
+    { name, mimeType: 'text/plain', buffer: Buffer.from('trash me\n') },
+    { name: other, mimeType: 'text/plain', buffer: Buffer.from('trash me too\n') },
+  ])
+  const list = page.getByTestId('file-list')
+  await list.getByText(name).click()
+  const detail = page.getByTestId('file-detail')
+  await detail.getByRole('button', { name: 'New link' }).click()
+  await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
+  await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()
+  const shareUrl = new URL((await detail.getByTestId('share-list').locator('code').first().textContent())!.trim())
+
+  await detail.getByRole('button', { name: 'Delete' }).click()
+  const confirm = page.getByRole('dialog', { name: 'Move to trash?' })
+  await expect(confirm.getByText('stays off even if you restore the file')).toBeVisible()
+  await confirm.getByRole('button', { name: 'Move to trash' }).click()
+  await expect(detail).toBeHidden()
+  expect((await request.get(`${shareUrl.pathname}/raw`)).status()).toBe(404)
+
+  await list.getByText(other).click()
+  await detail.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
+  await expect(detail).toBeHidden()
+
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Trash' }).click()
+  const table = page.getByTestId('trash-items')
+  const row = table.getByRole('row').filter({ hasText: name })
+  await expect(row.getByText('1 link was turned off')).toBeVisible()
+
+  await row.getByRole('button', { name: `Restore ${name}` }).click()
+  await expect(row).toBeHidden()
+  await page.getByRole('link', { name: 'Open' }).click()
+  await expect(detail.getByTestId('file-name')).toHaveText(name)
+  await expect(detail.getByTestId('share-list').getByText('Revoked', { exact: true })).toBeVisible()
+  expect((await request.get(`${shareUrl.pathname}/raw`)).status()).toBe(404)
+
+  await page.goto('/trash')
+  const otherRow = table.getByRole('row').filter({ hasText: other })
+  await otherRow.getByRole('button', { name: `Delete ${other} for good` }).click()
+  await page.getByRole('dialog', { name: 'Delete for good?' }).getByRole('button', { name: 'Delete forever' }).click()
+  await expect(otherRow).toBeHidden()
+
+  await page.goto('/')
+  await list.getByText(name).click()
+  await detail.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
+  await page.goto('/trash')
+  await page.getByRole('button', { name: 'Empty trash' }).click()
+  await page.getByRole('dialog', { name: 'Empty trash?' }).getByRole('button', { name: 'Empty trash' }).click()
+  await expect(page.getByText('Trash is empty')).toBeVisible()
+})

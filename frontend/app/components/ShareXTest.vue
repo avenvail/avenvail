@@ -30,6 +30,7 @@ async function remove() {
   deleting.value = true
   try {
     await api(`/api/v1/files/${result.value.id}`, { method: 'DELETE' })
+    await api(`/api/v1/trash/${result.value.id}`, { method: 'DELETE' }).catch(() => {})
     deleted.value = true
   }
   catch (e) {

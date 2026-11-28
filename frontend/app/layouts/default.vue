@@ -9,6 +9,7 @@ const settings = useSettingsNav()
 const items = computed<NavigationMenuItem[]>(() => [
   { label: t('nav.files'), icon: 'i-lucide-files', to: '/', exact: true, onSelect: () => { open.value = false } },
   { label: t('nav.shares'), icon: 'i-lucide-link', to: '/shares', onSelect: () => { open.value = false } },
+  { label: t('nav.trash'), icon: 'i-lucide-trash-2', to: '/trash', onSelect: () => { open.value = false } },
   {
     label: t('nav.settings'),
     icon: 'i-lucide-settings',

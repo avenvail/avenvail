@@ -111,7 +111,7 @@ public sealed class FileApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Delete_revokes_links_and_removes_the_object()
+    public async Task Delete_then_delete_from_trash_revokes_links_and_removes_the_object()
     {
         var upload = await UploadAsync();
         using var client = Owner();
@@ -119,6 +119,8 @@ public sealed class FileApiTests : IDisposable
         Assert.Single(_factory.StoredObjects());
 
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(path)).StatusCode);
+        Assert.Single(_factory.StoredObjects());
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/trash/{upload.GetProperty("id")}")).StatusCode);
 
         using var anon = _factory.AnonymousClient();
         Assert.Equal(HttpStatusCode.NotFound, (await anon.GetAsync(PathOf(upload.GetProperty("url").GetString()!))).StatusCode);

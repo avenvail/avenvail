@@ -11,6 +11,7 @@ Tessra checks its configuration at startup and refuses to start with a list of w
 | `Tessra__BaseUrl` | (required) | Public address, e.g. `https://files.example.com`. Used for every generated link and for the sign-in origin check. Never taken from the request's Host header. |
 | `Tessra__DataDirectory` | `/data` | Where the database, keys, local files and temporary files live. |
 | `Tessra__MaxUploadBytes` | `104857600` (100 MB) | Largest accepted upload. Enforced while streaming, even without a trustworthy `Content-Length`. |
+| `Tessra__TrashRetentionDays` | `30` | Days a deleted file stays in Trash before it is deleted for good. `0` turns Trash off, so deleting removes files immediately. Trashed files still use storage. |
 | `Tessra__MinFreeDiskBytes` | `536870912` (512 MB) | Uploads to local storage are refused when less than this would remain free. The readiness check fails when the disk is full. |
 
 ## First-run setup

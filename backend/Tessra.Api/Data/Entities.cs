@@ -58,6 +58,7 @@ public enum FileState
 {
     Active,
     Deleted,
+    Trashed,
 }
 
 public sealed class StoredFile
@@ -73,9 +74,10 @@ public sealed class StoredFile
     public long Size { get; init; }
     public FileState State { get; set; } = FileState.Active;
     /// <summary>SHA-256 of the per-upload deletion capability; null when none was issued.</summary>
-    public byte[]? DeletionTokenHash { get; init; }
+    public byte[]? DeletionTokenHash { get; set; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public DateTime? DeletedAt { get; set; }
+    public DateTime? TrashedAt { get; set; }
     public int Revision { get; set; }
     public List<Share> Shares { get; init; } = [];
 }

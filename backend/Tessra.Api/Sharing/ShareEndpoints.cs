@@ -119,27 +119,31 @@ public static class ShareEndpoints
             $"<div class=\"bar\"><div class=\"info\"><h1>{name}</h1><p>{details}</p></div><div class=\"actions\">{actions}</div></div></main>");
     }
 
-    private static async Task<IResult> DeletePageAsync(string token, TessraDbContext db, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
+    private static async Task<IResult> DeletePageAsync(string token, TessraDbContext db, FileLifecycleService lifecycle, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
     {
         var file = await ResolveDeletionAsync(db, token, ct);
         if (file is null)
         {
             return NothingToDeletePage(l);
         }
+        var trash = lifecycle.RetentionDays > 0;
+        var text = trash ? l["DeleteTrashText", lifecycle.RetentionDays].Value : l["DeleteText"].Value;
+        var button = trash ? l["DeleteTrashButton"] : l["DeleteButton"];
         return Page(l["DeleteTitle"], "",
-            $"<main class=\"card\"><h1>{Format(l["DeleteHeading"], Enc(file.DisplayName))}</h1><p>{Enc(l["DeleteText"])}</p>" +
-            $"<form method=\"post\"><button type=\"submit\" class=\"btn danger\">{Enc(l["DeleteButton"])}</button></form></main>");
+            $"<main class=\"card\"><h1>{Format(l["DeleteHeading"], Enc(file.DisplayName))}</h1><p>{Enc(text)}</p>" +
+            $"<form method=\"post\"><button type=\"submit\" class=\"btn danger\">{Enc(button)}</button></form></main>");
     }
 
-    private static async Task<IResult> DeleteAsync(string token, TessraDbContext db, FileDeletionService deletion, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
+    private static async Task<IResult> DeleteAsync(string token, TessraDbContext db, FileLifecycleService lifecycle, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
     {
         var file = await ResolveDeletionAsync(db, token, ct);
         if (file is null)
         {
             return NothingToDeletePage(l);
         }
-        await deletion.DeleteAsync(file, ct);
-        return MessagePage(l["DeletedTitle"], l["DeletedHeading"], l["DeletedText"]);
+        return await lifecycle.TrashAsync(file, ct)
+            ? MessagePage(l["TrashedTitle"], l["TrashedHeading"], l["TrashedText"])
+            : MessagePage(l["DeletedTitle"], l["DeletedHeading"], l["DeletedText"]);
     }
 
     private static IResult NotFoundPage(IStringLocalizer l) =>

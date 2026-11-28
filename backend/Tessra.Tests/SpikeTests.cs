@@ -177,7 +177,7 @@ public sealed class SpikeTests : IDisposable
     }
 
     [Fact]
-    public async Task Deletion_link_requires_confirmation_then_kills_links_and_object()
+    public async Task Deletion_link_requires_confirmation_then_kills_links_and_trashes_the_file()
     {
         var json = await UploadAsync(Png, "doomed.png");
         using var anon = _factory.AnonymousClient();
@@ -195,7 +195,7 @@ public sealed class SpikeTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await anon.GetAsync(PathOf(json, "url"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await anon.GetAsync(PathOf(json, "shareUrl"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await anon.PostAsync(deletePath, null)).StatusCode);
-        Assert.Empty(_factory.StoredObjects());
+        Assert.Single(_factory.StoredObjects());
     }
 
     [Fact]

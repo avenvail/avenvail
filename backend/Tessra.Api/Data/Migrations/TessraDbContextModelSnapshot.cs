@@ -273,12 +273,17 @@ namespace Tessra.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("TrashedAt")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BlobId");
 
                     b.HasIndex("DeletionTokenHash")
                         .IsUnique();
+
+                    b.HasIndex("State", "TrashedAt");
 
                     b.HasIndex("OwnerId", "State", "CreatedAt");
 

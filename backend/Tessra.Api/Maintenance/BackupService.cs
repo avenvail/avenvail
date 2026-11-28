@@ -282,7 +282,7 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
         {
             var now = DateTime.UtcNow;
             var files = await snapshot.Files.Include(f => f.Shares).Where(f => deletedMeanwhile.Contains(f.BlobId)).ToListAsync(ct);
-            foreach (var file in files.Where(f => f.State == FileState.Active))
+            foreach (var file in files.Where(f => f.State != FileState.Deleted))
             {
                 file.State = FileState.Deleted;
                 file.DeletedAt = now;
@@ -308,7 +308,7 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
 
     private static async Task<string> NamesAsync(TessraDbContext db, Guid blobId, CancellationToken ct)
     {
-        var names = await db.Files.Where(f => f.BlobId == blobId && f.State == FileState.Active).Select(f => f.DisplayName).ToListAsync(ct);
+        var names = await db.Files.Where(f => f.BlobId == blobId && f.State != FileState.Deleted).Select(f => f.DisplayName).ToListAsync(ct);
         return names.Count == 0 ? $"blob {blobId}" : string.Join(", ", names.Select(n => $"\"{n}\""));
     }
 

@@ -46,6 +46,7 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
             f.HasOne(x => x.Blob).WithMany().HasForeignKey(x => x.BlobId).OnDelete(DeleteBehavior.Restrict);
             f.HasIndex(x => new { x.OwnerId, x.State, x.CreatedAt });
             f.HasIndex(x => x.DeletionTokenHash).IsUnique();
+            f.HasIndex(x => new { x.State, x.TrashedAt });
             f.Property(x => x.State).HasConversion<string>();
             f.Property(x => x.Revision).IsConcurrencyToken();
         });

@@ -13,6 +13,11 @@
   <data name="DeleteHeading" xml:space="preserve"><value>Delete “{0}”?</value></data>
   <data name="DeleteText" xml:space="preserve"><value>The file and all of its share links will stop working. Copies others already downloaded cannot be recalled.</value></data>
   <data name="DeleteButton" xml:space="preserve"><value>Delete permanently</value></data>
+  <data name="DeleteTrashText" xml:space="preserve"><value>The file moves to the owner's trash for {0} days, then is deleted for good. All of its share links stop working now and stay off even if it is restored. Copies others already downloaded cannot be recalled.</value></data>
+  <data name="DeleteTrashButton" xml:space="preserve"><value>Move to trash</value></data>
+  <data name="TrashedTitle" xml:space="preserve"><value>Moved to trash</value></data>
+  <data name="TrashedHeading" xml:space="preserve"><value>File moved to trash</value></data>
+  <data name="TrashedText" xml:space="preserve"><value>Its links no longer work.</value></data>
   <data name="DeletedTitle" xml:space="preserve"><value>Deleted</value></data>
   <data name="DeletedHeading" xml:space="preserve"><value>File deleted</value></data>
   <data name="DeletedText" xml:space="preserve"><value>Its links no longer work.</value></data>

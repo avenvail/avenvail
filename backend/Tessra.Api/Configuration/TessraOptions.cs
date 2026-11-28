@@ -14,6 +14,9 @@ public sealed class TessraOptions
     /// <summary>Uploads to local storage are refused when free space would drop below this.</summary>
     public long MinFreeDiskBytes { get; set; } = 512L * 1024 * 1024;
 
+    /// <summary>Days a deleted file stays in Trash before it is removed for good. Zero skips Trash.</summary>
+    public int TrashRetentionDays { get; set; } = 30;
+
     public StorageOptions Storage { get; set; } = new();
 
     public CleanupOptions Cleanup { get; set; } = new();
@@ -44,6 +47,10 @@ public sealed class TessraOptions
         if (MaxUploadBytes <= 0)
         {
             errors.Add("Tessra:MaxUploadBytes must be positive.");
+        }
+        if (TrashRetentionDays < 0)
+        {
+            errors.Add("Tessra:TrashRetentionDays must be zero or more.");
         }
         if (BootstrapSecret.Length is > 0 and < 16)
         {

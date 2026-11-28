@@ -162,9 +162,27 @@ function onChanged(detail: FileDetail) {
   item.shareUrl = detail.shares.find(s => s.active)?.url ?? null
 }
 
-function onDeleted(id: string) {
-  files.value = files.value.filter(f => f.id !== id)
+function onDeleted(file: FileDetail, trashed: boolean) {
+  files.value = files.value.filter(f => f.id !== file.id)
   selectedId.value = null
+  toast.add({
+    title: t(trashed ? 'files.trashed' : 'files.deleted'),
+    description: file.name,
+    color: 'success',
+    icon: 'i-lucide-check',
+    actions: trashed ? [{ label: t('files.undo'), color: 'neutral', variant: 'outline', onClick: () => { restore(file.id) } }] : undefined,
+  })
+}
+
+async function restore(id: string) {
+  try {
+    await api(`/api/v1/trash/${id}/restore`, { method: 'POST' })
+    toast.add({ title: t('trash.restored'), description: t('trash.restoredHelp'), color: 'success', icon: 'i-lucide-check' })
+    await load()
+  }
+  catch (e) {
+    toast.add({ title: t('files.restoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
 }
 
 const isImage = (f: FileItem) => /^image\/(png|jpeg|gif|webp|avif)$/.test(f.mimeType)

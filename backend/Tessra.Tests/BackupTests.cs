@@ -66,6 +66,7 @@ public sealed class BackupTests : IDisposable
     {
         using var client = factory.TokenClient(factory.IssueToken([.. TessraClaims.AllScopes]));
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/files/{upload.GetProperty("id")}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/v1/trash/{upload.GetProperty("id")}")).StatusCode);
     }
 
     [Fact]
