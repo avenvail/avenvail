@@ -83,6 +83,24 @@ public sealed class StoredFile
     public Guid? FolderId { get; set; }
     public int Revision { get; set; }
     public List<Share> Shares { get; init; } = [];
+    public List<FileTag> Tags { get; init; } = [];
+}
+
+public sealed class Tag
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid OwnerId { get; init; }
+    public required string Name { get; set; }
+    public required string NormalizedName { get; set; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+}
+
+public sealed class FileTag
+{
+    public Guid FileId { get; init; }
+    public Guid TagId { get; init; }
+    public Tag Tag { get; init; } = null!;
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
 }
 
 public enum FolderState

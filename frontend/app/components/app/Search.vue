@@ -39,6 +39,19 @@ const folderResults = computed(() => {
   return q ? folders.value.filter(f => f.name.toLocaleLowerCase().includes(q)).slice(0, 6) : []
 })
 
+const { tags, refresh: refreshTags } = useTags()
+let tagsLoaded = false
+watch(term, (q) => {
+  if (q && !tagsLoaded) {
+    tagsLoaded = true
+    refreshTags().catch(() => { tagsLoaded = false })
+  }
+})
+const tagResults = computed(() => {
+  const q = term.value.toLocaleLowerCase()
+  return q ? tags.value.filter(tag => tag.name.toLocaleLowerCase().includes(q)).slice(0, 6) : []
+})
+
 const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
   ...(folderResults.value.length
     ? [{
@@ -50,6 +63,19 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
           suffix: path(f.parentId).map(p => p.name).join(' / ') || undefined,
           icon: 'i-lucide-folder',
           to: { path: '/', query: { folder: f.id } },
+        })),
+      }]
+    : []),
+  ...(tagResults.value.length
+    ? [{
+        id: 'tags',
+        label: t('search.tags'),
+        ignoreFilter: true,
+        items: tagResults.value.map(tag => ({
+          label: tag.name,
+          suffix: t('tags.fileCount', { n: tag.fileCount }, tag.fileCount),
+          icon: 'i-lucide-tag',
+          to: { path: '/', query: { tag: tag.id } },
         })),
       }]
     : []),

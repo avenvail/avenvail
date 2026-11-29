@@ -54,7 +54,7 @@ test('pages pass axe in light and dark and fit a 390px screen', async ({ page, b
   await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
   await expect(detail).toBeHidden()
 
-  const routes = [fileUrl, folderUrl, '/shares', '/trash', '/settings/sharex', '/settings/tokens', '/settings/storage', '/settings/password', shareUrl.pathname, '/s/does-not-exist']
+  const routes = [fileUrl, folderUrl, '/shares', '/trash', '/settings/sharex', '/settings/tokens', '/settings/storage', '/settings/password', '/settings/tags', shareUrl.pathname, '/s/does-not-exist']
 
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
@@ -91,7 +91,7 @@ test('pages pass axe in light and dark and fit a 390px screen', async ({ page, b
   }
   await phone.close()
 
-  const guest = await browser.newContext()
+  const guest = await browser.newContext({ storageState: { cookies: [], origins: [] } })
   const login = await guest.newPage()
   for (const scheme of ['light', 'dark'] as const) {
     await login.emulateMedia({ colorScheme: scheme })

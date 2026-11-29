@@ -12,8 +12,19 @@ export interface FileItem {
   createdAt: string
   revision: number
   folderId: string | null
+  tags: TagRef[]
   contentUrl: string
   shareUrl: string | null
+}
+
+export interface TagRef {
+  id: string
+  name: string
+}
+
+export interface Tag extends TagRef {
+  fileCount: number
+  createdAt: string
 }
 
 export interface FilePage {
@@ -50,6 +61,7 @@ export interface FileDetail {
   createdAt: string
   revision: number
   folderId: string | null
+  tags: TagRef[]
   contentUrl: string
   shares: Share[]
 }

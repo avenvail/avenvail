@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Tessra.Api.Files;
 
 namespace Tessra.Api.Data;
 
@@ -12,6 +13,8 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
     public DbSet<StoredFile> Files => Set<StoredFile>();
     public DbSet<Share> Shares => Set<Share>();
     public DbSet<Folder> Folders => Set<Folder>();
+    public DbSet<Tag> Tags => Set<Tag>();
+    public DbSet<FileTag> FileTags => Set<FileTag>();
     public DbSet<OutboxEvent> OutboxEvents => Set<OutboxEvent>();
 
     protected override void OnModelCreating(ModelBuilder model)
@@ -71,6 +74,21 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
             f.HasIndex(x => new { x.OwnerId, x.ParentKey, x.NormalizedName }).IsUnique().HasFilter("\"State\" = 'Active'");
             f.HasIndex(x => new { x.OwnerId, x.State });
             f.HasIndex(x => x.TrashedWithId);
+        });
+
+        model.Entity<Tag>(t =>
+        {
+            t.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            t.Property(x => x.Name).HasMaxLength(TagNames.MaxLength);
+            t.HasIndex(x => new { x.OwnerId, x.NormalizedName }).IsUnique();
+        });
+
+        model.Entity<FileTag>(t =>
+        {
+            t.HasKey(x => new { x.FileId, x.TagId });
+            t.HasOne<StoredFile>().WithMany(x => x.Tags).HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Cascade);
+            t.HasOne(x => x.Tag).WithMany().HasForeignKey(x => x.TagId).OnDelete(DeleteBehavior.Cascade);
+            t.HasIndex(x => x.TagId);
         });
 
         model.Entity<OutboxEvent>(o => o.HasIndex(x => x.DispatchedAt));

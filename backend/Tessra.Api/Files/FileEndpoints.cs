@@ -25,7 +25,7 @@ public static class FileEndpoints
         files.MapMethods("/{id:guid}/content", ["HEAD"], ContentAsync).RequireAuthorization(AuthPolicies.FilesRead);
     }
 
-    public sealed record FileListItem(Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, string ContentUrl, string? ShareUrl);
+    public sealed record FileListItem(Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, IReadOnlyList<TagEndpoints.TagRef> Tags, string ContentUrl, string? ShareUrl);
 
     public sealed record FileDetail(
         Guid Id,
@@ -36,6 +36,7 @@ public static class FileEndpoints
         DateTime CreatedAt,
         int Revision,
         Guid? FolderId,
+        IReadOnlyList<TagEndpoints.TagRef> Tags,
         string ContentUrl,
         IReadOnlyList<ShareApiEndpoints.ShareItem> Shares);
 
@@ -49,10 +50,10 @@ public static class FileEndpoints
 
     /// <summary>
     /// Owner-scoped listing with filename search, type filter and keyset pagination. <c>folder</c> is
-    /// a folder ID or <c>root</c>; without it every folder is listed.
+    /// a folder ID or <c>root</c>; without it every folder is listed. <c>tag</c> keeps files that have every given tag.
     /// </summary>
     private static async Task<IResult> ListAsync(
-        string? q, string? sort, string? type, string? folder, string? cursor, int? limit,
+        string? q, string? sort, string? type, string? folder, Guid[]? tag, string? cursor, int? limit,
         ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
     {
         sort ??= "newest";
@@ -85,6 +86,14 @@ public static class FileEndpoints
             }
             query = query.Where(f => f.FolderId == folderId);
         }
+        foreach (var tagId in (tag ?? []).Distinct())
+        {
+            if (!await db.Tags.AnyAsync(t => t.Id == tagId && t.OwnerId == ownerId, ct))
+            {
+                return TagEndpoints.TagNotFound();
+            }
+            query = query.Where(f => f.Tags.Any(ft => ft.TagId == tagId));
+        }
         if (!string.IsNullOrWhiteSpace(q))
         {
             var pattern = "%" + EscapeLike(q.Trim()) + "%";
@@ -113,6 +122,7 @@ public static class FileEndpoints
                 f.CreatedAt,
                 f.Revision,
                 f.FolderId,
+                Tags = f.Tags.OrderBy(ft => ft.Tag.NormalizedName).Select(ft => new TagEndpoints.TagRef(ft.TagId, ft.Tag.Name)).ToList(),
                 Share = f.Shares
                     .Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now))
                     .OrderBy(s => s.Id)
@@ -126,7 +136,7 @@ public static class FileEndpoints
         var next = rows.Count > take ? FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, page[^1].Size) : null;
         return Results.Ok(new FileListPage(
             [.. page.Select(r => new FileListItem(
-                r.Id, r.DisplayName, r.MimeType, r.Size, r.CreatedAt, r.Revision, r.FolderId,
+                r.Id, r.DisplayName, r.MimeType, r.Size, r.CreatedAt, r.Revision, r.FolderId, r.Tags,
                 ContentPath(r.Id),
                 r.Share is null ? null : o.Url($"/s/{shares.Unprotect(r.Share)}")))],
             next,
@@ -259,7 +269,7 @@ public static class FileEndpoints
     }
 
     internal static Task<StoredFile?> FindAsync(TessraDbContext db, Guid id, Guid ownerId, CancellationToken ct) =>
-        db.Files.Include(f => f.Blob).Include(f => f.Shares)
+        db.Files.Include(f => f.Blob).Include(f => f.Shares).Include(f => f.Tags).ThenInclude(ft => ft.Tag)
             .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Active, ct);
 
     internal static FileDetail Detail(StoredFile file, ShareIssuer shares, TessraOptions options) => new(
@@ -271,6 +281,7 @@ public static class FileEndpoints
         file.CreatedAt,
         file.Revision,
         file.FolderId,
+        [.. file.Tags.OrderBy(ft => ft.Tag.NormalizedName).Select(ft => new TagEndpoints.TagRef(ft.TagId, ft.Tag.Name))],
         ContentPath(file.Id),
         [.. file.Shares.OrderBy(s => s.Id).Select(s => ShareApiEndpoints.Item(s, shares, options))]);
 

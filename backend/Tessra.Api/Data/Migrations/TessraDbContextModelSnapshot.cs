@@ -166,6 +166,24 @@ namespace Tessra.Api.Data.Migrations
                     b.ToTable("Blobs");
                 });
 
+            modelBuilder.Entity("Tessra.Api.Data.FileTag", b =>
+                {
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TagId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("FileId", "TagId");
+
+                    b.HasIndex("TagId");
+
+                    b.ToTable("FileTags");
+                });
+
             modelBuilder.Entity("Tessra.Api.Data.Folder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -359,6 +377,35 @@ namespace Tessra.Api.Data.Migrations
                     b.ToTable("Files", (string)null);
                 });
 
+            modelBuilder.Entity("Tessra.Api.Data.Tag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId", "NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("Tags");
+                });
+
             modelBuilder.Entity("Tessra.Api.Data.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -466,6 +513,23 @@ namespace Tessra.Api.Data.Migrations
                     b.Navigation("Owner");
                 });
 
+            modelBuilder.Entity("Tessra.Api.Data.FileTag", b =>
+                {
+                    b.HasOne("Tessra.Api.Data.StoredFile", null)
+                        .WithMany("Tags")
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Tessra.Api.Data.Tag", "Tag")
+                        .WithMany()
+                        .HasForeignKey("TagId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tag");
+                });
+
             modelBuilder.Entity("Tessra.Api.Data.Folder", b =>
                 {
                     b.HasOne("Tessra.Api.Data.User", null)
@@ -508,9 +572,20 @@ namespace Tessra.Api.Data.Migrations
                     b.Navigation("Blob");
                 });
 
+            modelBuilder.Entity("Tessra.Api.Data.Tag", b =>
+                {
+                    b.HasOne("Tessra.Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Tessra.Api.Data.StoredFile", b =>
                 {
                     b.Navigation("Shares");
+
+                    b.Navigation("Tags");
                 });
 #pragma warning restore 612, 618
         }

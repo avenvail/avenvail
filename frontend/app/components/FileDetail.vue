@@ -41,6 +41,47 @@ const kind = computed(() => {
   return 'none'
 })
 
+const { tags: allTags, refresh: refreshTags } = useTags()
+onMounted(() => { refreshTags().catch(() => {}) })
+const tagItems = computed(() => allTags.value.map(tag => tag.name))
+const tagBusy = ref(false)
+const tagModel = computed({
+  get: () => file.value?.tags.map(tag => tag.name) ?? [],
+  set: (names: string[]) => { setTags(names) },
+})
+
+async function setTags(names: string[]) {
+  const f = file.value
+  if (!f) return
+  const removed = f.tags.filter(tag => !names.includes(tag.name))
+  const added = names.filter(name => !f.tags.some(tag => tag.name.toLocaleUpperCase() === name.trim().toLocaleUpperCase()))
+  if (!removed.length && !added.length) return
+  tagBusy.value = true
+  try {
+    let tags = f.tags
+    for (const tag of removed) {
+      tags = (await api<{ tags: TagRef[] }>(`/api/v1/files/${f.id}/tags/${tag.id}`, { method: 'DELETE' })).tags
+    }
+    for (const name of added) {
+      tags = (await api<{ tags: TagRef[] }>(`/api/v1/files/${f.id}/tags`, { method: 'POST', body: { name } })).tags
+    }
+    f.tags = tags
+    emit('changed', f)
+  }
+  catch (e) {
+    toast.add({ title: t('fileDetail.tagError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+    await load()
+  }
+  finally {
+    tagBusy.value = false
+    refreshTags().catch(() => {})
+  }
+}
+
+function onCreateTag(name: string) {
+  setTags([...tagModel.value, name])
+}
+
 const activeShares = computed(() => file.value?.shares.filter(s => s.active) ?? [])
 const shares = computed(() => [...(file.value?.shares ?? [])].reverse())
 
@@ -249,6 +290,22 @@ function shareState(s: Share): LinkState {
           </dd>
         </template>
       </dl>
+
+      <UFormField :label="t('fileDetail.tags')" :ui="{ label: 'text-muted font-normal' }">
+        <UInputMenu
+          :key="file.id"
+          v-model="tagModel"
+          multiple
+          create-item
+          :items="tagItems"
+          :loading="tagBusy"
+          :placeholder="t('fileDetail.addTag')"
+          :aria-label="t('fileDetail.tags')"
+          class="w-full"
+          data-testid="file-tags"
+          @create="onCreateTag"
+        />
+      </UFormField>
 
       <div class="flex flex-wrap gap-2 pt-1">
         <UButton :to="`${file.contentUrl}?download=1`" external icon="i-lucide-download" color="neutral" variant="outline" size="sm">

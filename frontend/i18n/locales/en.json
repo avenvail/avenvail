@@ -59,7 +59,11 @@
     "folder_not_found": "That folder no longer exists.",
     "folder_name_taken": "A folder with that name already exists here.",
     "folder_name_invalid": "Folder names must be 1 to {maxLength} characters and can't contain / or \\.",
-    "folder_move_into_itself": "A folder can't be moved into itself or one of its subfolders."
+    "folder_move_into_itself": "A folder can't be moved into itself or one of its subfolders.",
+    "tag_name_invalid": "Tag names must be 1 to {maxLength} characters without commas.",
+    "tag_name_taken": "A tag with that name already exists.",
+    "tag_not_found": "That tag no longer exists.",
+    "tag_merge_target_invalid": "Choose a different tag to merge into."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -79,7 +83,8 @@
     "storage": "Storage",
     "password": "Password",
     "home": "Tessra home",
-    "designSystem": "Design system"
+    "designSystem": "Design system",
+    "tags": "Tags"
   },
   "userMenu": {
     "account": "Account",
@@ -197,7 +202,8 @@
       "type": "Type",
       "size": "Size",
       "uploaded": "Uploaded",
-      "access": "Access"
+      "access": "Access",
+      "tags": "Tags"
     },
     "loadMore": "Load more",
     "dropToUpload": "Drop files to upload",
@@ -207,6 +213,10 @@
     "deleted": "File deleted",
     "undo": "Undo",
     "restoreError": "Could not restore file",
+    "allTags": "All tags",
+    "tagLabel": "Tag filter: {tag}",
+    "searchTags": "Search tags",
+    "taggedTitle": "Tagged “{name}”",
     "count": "No files | {n} file | {n} files"
   },
   "fileDetail": {
@@ -252,7 +262,10 @@
     "trashBody": "{name} moves to Trash. You can restore it for {days} day, then it is deleted for good. | {name} moves to Trash. You can restore it for {days} days, then it is deleted for good.",
     "trashActiveLinks": "Its active share link stops working now and stays off even if you restore the file. | Its {n} active share links stop working now and stay off even if you restore the file.",
     "moveToTrash": "Move to trash",
-    "folder": "Folder"
+    "folder": "Folder",
+    "tags": "Tags",
+    "addTag": "Add tags…",
+    "tagError": "Could not update tags"
   },
   "tokens": {
     "title": "API tokens",
@@ -477,6 +490,7 @@
   },
   "settingsGroups": {
     "personal": "Personal",
+    "library": "Library",
     "access": "Access",
     "instance": "Instance"
   },
@@ -488,7 +502,8 @@
     "description": "Find files by name, or jump to a page.",
     "searching": "Searching…",
     "empty": "Nothing matches “{q}”.",
-    "folders": "Folders"
+    "folders": "Folders",
+    "tags": "Tags"
   },
   "trash": {
     "intro": "Deleted files stay here for {days} day, then they are deleted for good. Restoring a file brings it back private: links it had stay off, so create a new link to share it again. | Deleted files stay here for {days} days, then they are deleted for good. Restoring a file brings it back private: links it had stay off, so create a new link to share it again.",
@@ -568,5 +583,30 @@
     "noMatches": "No folders match",
     "moved": "Moved to {name}",
     "error": "Could not move"
+  },
+  "tags": {
+    "title": "Tags",
+    "intro": "Rename, merge or delete tags. Changing a tag never changes the files it is on.",
+    "loadError": "Could not load tags",
+    "emptyTitle": "No tags yet",
+    "emptyDescription": "Add tags to a file from its details panel.",
+    "fileCount": "No files | {n} file | {n} files",
+    "actionsFor": "Actions for {name}",
+    "name": "Name",
+    "rename": "Rename",
+    "renameTitle": "Rename “{name}”",
+    "renamed": "Tag renamed",
+    "merge": "Merge",
+    "mergeTitle": "Merge “{name}”",
+    "mergeHelp": "Files tagged “{name}” get the tag you choose, then “{name}” is deleted.",
+    "mergeInto": "Merge into",
+    "chooseTag": "Choose a tag",
+    "merged": "Merged “{from}” into “{into}”",
+    "mergeSuggestion": "“{name}” already exists. Merge into it instead?",
+    "mergeInstead": "Merge instead",
+    "deleteTitle": "Delete “{name}”?",
+    "deleteHelp": "No files have this tag. The tag is removed for good. | The tag is removed from {n} file. The file itself is not changed. | The tag is removed from {n} files. The files themselves are not changed.",
+    "deleteConfirm": "Delete tag",
+    "deleted": "Tag deleted"
   }
 }

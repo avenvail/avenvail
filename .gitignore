@@ -12,6 +12,7 @@ node_modules/
 .nuxt/
 .output/
 frontend/test-results/
+frontend/.auth/
 frontend/playwright-report/
 backend/Tessra.Api/wwwroot/
 .data/

@@ -10,4 +10,12 @@ export default defineConfig({
     trace: 'off',
     permissions: ['clipboard-read', 'clipboard-write'],
   },
+  projects: [
+    { name: 'setup', testMatch: /auth\.setup\.ts/ },
+    {
+      name: 'e2e',
+      dependencies: ['setup'],
+      use: { storageState: '.auth/admin.json' },
+    },
+  ],
 })

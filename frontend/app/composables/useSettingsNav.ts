@@ -19,6 +19,11 @@ export function useSettingsNav() {
       items: [{ label: t('nav.password'), icon: 'i-lucide-lock', to: '/settings/password' }],
     },
     {
+      id: 'library',
+      label: t('settingsGroups.library'),
+      items: [{ label: t('nav.tags'), icon: 'i-lucide-tags', to: '/settings/tags' }],
+    },
+    {
       id: 'access',
       label: t('settingsGroups.access'),
       items: [
