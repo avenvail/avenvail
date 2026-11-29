@@ -10,7 +10,7 @@ test('tags: add in the inspector, filter the list, rename, merge and delete', as
 
   await page.getByTestId('file-input').setInputFiles({ name: file, mimeType: 'text/plain', buffer: Buffer.from('tag me\n') })
   const list = page.getByTestId('file-list')
-  await list.getByText(file).click()
+  await list.getByRole('button', { name: file }).click()
   const detail = page.getByTestId('file-detail')
   const tags = detail.getByRole('combobox', { name: 'Tags' })
   for (const name of [bug, work]) {
@@ -21,7 +21,7 @@ test('tags: add in the inspector, filter the list, rename, merge and delete', as
 
   const other = `e2e-${run}-other.txt`
   await page.getByTestId('file-input').setInputFiles({ name: other, mimeType: 'text/plain', buffer: Buffer.from('other\n') })
-  await list.getByText(other).click()
+  await list.getByRole('button', { name: other }).click()
   await expect(detail.getByRole('heading', { name: other })).toBeVisible()
   await expect(detail.getByText(bug, { exact: true })).toBeHidden()
   await tags.fill(work)
@@ -38,7 +38,7 @@ test('tags: add in the inspector, filter the list, rename, merge and delete', as
   await page.goto('/settings/tags')
   const tagList = page.getByTestId('tag-list')
   await expect(tagList.getByText(work)).toBeVisible()
-  await page.getByRole('button', { name: `Actions for ${work}` }).click()
+  await page.getByTestId('tag-list').getByRole('button', { name: `Actions for ${work}` }).click()
   await page.getByRole('menuitem', { name: 'Rename' }).click()
   const rename = page.getByRole('dialog', { name: `Rename “${work}”` })
   await rename.getByLabel('Name').fill(bug.toUpperCase())
@@ -50,7 +50,7 @@ test('tags: add in the inspector, filter the list, rename, merge and delete', as
   await expect(page.getByText(`Merged “${work}” into “${bug}”`, { exact: true })).toBeVisible()
   await expect(tagList.getByText(work)).toBeHidden()
 
-  await page.getByRole('button', { name: `Actions for ${bug}` }).click()
+  await page.getByTestId('tag-list').getByRole('button', { name: `Actions for ${bug}` }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
   const del = page.getByRole('dialog', { name: `Delete “${bug}”?` })
   await expect(del.getByText('The tag is removed from 2 files. The files themselves are not changed.')).toBeVisible()

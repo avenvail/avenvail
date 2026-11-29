@@ -24,7 +24,7 @@ test('folders: create, upload into, move by dialog, trash and restore together',
 
   await page.getByTestId('file-input').setInputFiles({ name: file, mimeType: 'text/plain', buffer: Buffer.from('inside a folder\n') })
   const list = page.getByTestId('file-list')
-  await list.getByText(file).click()
+  await list.getByRole('button', { name: file }).click()
   const detail = page.getByTestId('file-detail')
   await expect(detail.getByTestId('file-folder')).toHaveText(parent)
   await detail.getByRole('button', { name: 'New link' }).click()
@@ -35,7 +35,7 @@ test('folders: create, upload into, move by dialog, trash and restore together',
   await page.getByTestId('breadcrumb').getByRole('link', { name: 'Files' }).click()
   await expect(page.getByTestId('breadcrumb')).toBeHidden()
   await expect(folders.getByRole('link', { name: parent })).toContainText('1 file')
-  await page.getByRole('button', { name: `Actions for ${parent}` }).click()
+  await page.getByTestId('folder-list').getByRole('button', { name: `Actions for ${parent}` }).click()
   await page.getByRole('menuitem', { name: 'Move' }).click()
   const move = page.getByRole('dialog', { name: 'Move to' })
   const destinations = move.getByTestId('move-destinations')
@@ -45,8 +45,9 @@ test('folders: create, upload into, move by dialog, trash and restore together',
   await page.keyboard.press('Escape')
 
   await folders.getByRole('link', { name: parent }).click()
-  await list.getByText(file).click()
-  await detail.getByRole('button', { name: 'Move' }).click()
+  await list.getByRole('button', { name: file }).click()
+  await detail.getByRole('button', { name: 'File actions' }).click()
+  await page.getByRole('menuitem', { name: 'Move' }).click()
   await page.getByRole('dialog', { name: 'Move to' }).getByLabel('Search folders').fill(child)
   await page.getByRole('dialog', { name: 'Move to' }).getByTestId('move-destinations').getByRole('button', { name: new RegExp(`^${child}`) }).click()
   await expect(detail.getByTestId('file-folder')).toHaveText(`${parent} / ${child}`)
@@ -54,7 +55,7 @@ test('folders: create, upload into, move by dialog, trash and restore together',
   expect((await request.get(`${shareUrl.pathname}/raw`)).status()).toBe(200)
 
   await page.getByTestId('breadcrumb').getByRole('link', { name: 'Files' }).click()
-  await page.getByRole('button', { name: `Actions for ${parent}` }).click()
+  await page.getByTestId('folder-list').getByRole('button', { name: `Actions for ${parent}` }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
   await page.getByRole('dialog', { name: 'Move folder to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
   await expect(page.getByRole('dialog', { name: 'Move folder to trash?' })).toBeHidden()
@@ -77,7 +78,7 @@ test('folders page: the tree lists folders and creates top-level ones', async ({
   await signIn(page)
 
   const panel = page.getByTestId('folder-tree-panel')
-  await panel.getByRole('button', { name: 'New folder' }).click()
+  await panel.getByRole('button', { name: 'New top-level folder' }).click()
   const create = page.getByRole('dialog', { name: 'New folder' })
   await create.getByLabel('Name').fill(name)
   await create.getByRole('button', { name: 'Create' }).click()
@@ -145,7 +146,7 @@ test('folders page: the explorer collapses, resizes and creates subfolders from 
   await signIn(page)
   const panel = page.getByTestId('folder-tree-panel')
 
-  await panel.getByRole('button', { name: 'New folder' }).click()
+  await panel.getByRole('button', { name: 'New top-level folder' }).click()
   await page.getByRole('dialog', { name: 'New folder' }).getByLabel('Name').fill(parent)
   await page.getByRole('dialog', { name: 'New folder' }).getByRole('button', { name: 'Create' }).click()
   const tree = panel.getByRole('tree', { name: 'Folders' })
@@ -156,6 +157,20 @@ test('folders page: the explorer collapses, resizes and creates subfolders from 
   await tree.getByRole('treeitem', { name: parent }).click()
   await expect(page.getByTestId('folder-list').getByRole('link', { name: child })).toBeVisible()
   await expect(tree.getByRole('treeitem', { name: child })).toBeVisible()
+
+  const parentRow = tree.getByRole('treeitem', { name: parent })
+  await parentRow.locator('[data-folder-toggle]').first().click()
+  await expect(tree.getByRole('treeitem', { name: child })).toBeHidden()
+  await expect(parentRow).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('folder-heading')).toHaveText(parent)
+  await parentRow.locator('[data-folder-toggle]').first().click()
+  await expect(tree.getByRole('treeitem', { name: child })).toBeVisible()
+
+  await tree.getByRole('treeitem', { name: child }).hover()
+  await tree.getByRole('button', { name: `Actions for ${child}` }).click()
+  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('folder-heading')).toHaveText(parent)
 
   const handle = page.getByRole('separator', { name: 'Resize folders panel' })
   const before = (await panel.boundingBox())!.width

@@ -20,12 +20,13 @@ test('upload, search, rename, share, revoke and move to trash', async ({ page, r
   await expect(list.getByText(second)).toBeHidden()
   await expect(list.getByText(first)).toBeVisible()
 
-  await list.getByText(first).click()
+  await list.getByRole('button', { name: first }).click()
   const detail = page.getByTestId('file-detail')
   await expect(detail.getByText('hello from playwright')).toBeVisible()
 
   const renamed = `e2e-${run}-renamed.txt`
-  await detail.getByRole('button', { name: 'Rename' }).click()
+  await detail.getByRole('button', { name: 'File actions' }).click()
+  await page.getByRole('menuitem', { name: 'Rename' }).click()
   await detail.getByLabel('File name').fill(renamed)
   await detail.getByRole('button', { name: 'Save' }).click()
   await expect(detail.getByTestId('file-name')).toHaveText(renamed)
@@ -36,7 +37,7 @@ test('upload, search, rename, share, revoke and move to trash', async ({ page, r
   await shareDialog.getByRole('button', { name: 'Create link' }).click()
   await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()
   const shares = detail.getByTestId('share-list')
-  await expect(shares.getByText('Active', { exact: true })).toBeVisible()
+  await expect(shares.getByText('Never expires', { exact: true })).toBeVisible()
   const shareUrl = (await shares.locator('code').first().textContent())!.trim()
   const raw = await request.get(`${new URL(shareUrl).pathname}/raw`)
   expect(raw.status()).toBe(200)
@@ -44,10 +45,14 @@ test('upload, search, rename, share, revoke and move to trash', async ({ page, r
 
   await shares.getByRole('button', { name: 'Revoke link' }).click()
   await page.getByRole('dialog', { name: 'Revoke link?' }).getByRole('button', { name: 'Revoke' }).click()
-  await expect(shares.getByText('Revoked', { exact: true })).toBeVisible()
+  await expect(shares).toBeHidden()
+  await detail.getByRole('button', { name: 'Show revoked links (1)' }).click()
+  await expect(shares.getByText(/^Revoked /)).toBeVisible()
   expect((await request.get(`${new URL(shareUrl).pathname}/raw`)).status()).toBe(404)
 
-  await detail.getByRole('button', { name: 'Delete' }).click()
+  await detail.getByRole('button', { name: 'File actions' }).click()
+
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
   await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
   await expect(detail).toBeHidden()
   await page.getByLabel('Search files').fill(run)
@@ -91,7 +96,7 @@ test('shared links page lists links across files and revokes them', async ({ pag
   await signIn(page)
   const name = `e2e-${Date.now().toString(36)}-shared.txt`
   await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from('shared\n') })
-  await page.getByTestId('file-list').getByText(name).click()
+  await page.getByTestId('file-list').getByRole('button', { name: name }).click()
   await page.getByTestId('file-detail').getByRole('button', { name: 'New link' }).click()
   await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
   await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()

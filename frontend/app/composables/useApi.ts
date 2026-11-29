@@ -233,6 +233,14 @@ export function formatDate(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : i18n().t('common.never')
 }
 
+export function formatDay(iso: string): string {
+  const date = new Date(iso)
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86_400_000)
+  if (days === 0) return i18n().t('common.today')
+  if (days === 1) return i18n().t('common.yesterday')
+  return date.toLocaleDateString(formatLocale(), { dateStyle: 'medium' })
+}
+
 export function formatBytes(bytes: number): string {
   const units = ['bytes', 'KiB', 'MiB', 'GiB']
   let value = bytes

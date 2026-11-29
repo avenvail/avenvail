@@ -138,5 +138,7 @@ export function useUploads(onUploaded: () => void) {
     jobs.value = jobs.value.filter(j => j.status === 'queued' || j.status === 'uploading')
   }
 
-  return { jobs, active, counts, progress, add, cancel, retry, retryFailed, dismiss, clearFinished }
+  const folderOf = (id: number) => folders.get(id) ?? null
+
+  return { jobs, active, counts, progress, add, cancel, retry, retryFailed, dismiss, clearFinished, folderOf }
 }

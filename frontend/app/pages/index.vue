@@ -124,6 +124,9 @@ const filtered = computed(() => !!q.value || type.value !== 'all' || !!tagId.val
 const subfolders = computed(() => filtered.value ? [] : children(folderId.value))
 
 const uploads = useUploads(() => { load(); refreshFolders().catch(() => {}) })
+const processing = computed(() => filtered.value
+  ? []
+  : uploads.jobs.value.filter(j => (j.status === 'queued' || j.status === 'uploading') && uploads.folderOf(j.id) === folderId.value))
 const picker = ref<HTMLInputElement>()
 
 function onPick(event: Event) {
@@ -229,6 +232,21 @@ function onResizeKey(e: KeyboardEvent) {
   else return
   e.preventDefault()
 }
+
+const workspace = ref<HTMLElement>()
+const gutter = ref(0)
+let gutterObserver: ResizeObserver | undefined
+onMounted(() => {
+  gutterObserver = new ResizeObserver(() => {
+    const el = workspace.value
+    gutter.value = el ? el.offsetWidth - el.clientWidth : 0
+  })
+  watch(workspace, (el, old) => {
+    if (old) gutterObserver?.unobserve(old)
+    if (el) gutterObserver?.observe(el)
+  }, { immediate: true })
+})
+onBeforeUnmount(() => gutterObserver?.disconnect())
 
 const detailOpen = computed({
   get: () => !wide.value && !!selectedId.value,
@@ -434,18 +452,13 @@ function clearFilters() {
       <UDashboardNavbar :title="t('files.title')" :ui="{ title: 'truncate' }">
         <template #leading>
           <UDashboardSidebarCollapse />
-          <UTooltip :text="t(treeWide && explorerOpen ? 'folders.hideTree' : 'folders.showTree')">
-            <UButton
-              :icon="treeWide && explorerOpen ? 'i-lucide-folder-open' : 'i-lucide-folder-tree'" color="neutral" variant="ghost"
-              :aria-label="t(treeWide && explorerOpen ? 'folders.hideTree' : 'folders.showTree')"
-              :aria-pressed="treeWide ? explorerOpen : undefined"
-              @click="toggleExplorer"
-            />
+          <UTooltip v-if="!(treeWide && explorerOpen)" :text="t('folders.showTree')">
+            <UButton icon="i-lucide-list-tree" color="neutral" variant="ghost" :aria-label="t('folders.showTree')" @click="toggleExplorer" />
           </UTooltip>
         </template>
         <template #right>
           <UButton
-            v-if="!(treeWide && explorerOpen)" icon="i-lucide-folder-plus" color="neutral" variant="outline"
+            icon="i-lucide-folder-plus" color="neutral" variant="outline"
             :aria-label="t('folders.new')" @click="nameDialog = { mode: 'create', parentId: folderId }"
           >
             <span class="hidden sm:inline">{{ t('folders.new') }}</span>
@@ -466,7 +479,7 @@ function clearFilters() {
         :style="{ width: `${explorerWidth}px` }"
         :aria-label="t('nav.folders')"
       >
-        <FilesFolderTree :menu="folderMenu" @create="nameDialog = { mode: 'create', parentId: $event }" />
+        <FilesFolderTree :menu="folderMenu" hideable @hide="explorerOpen = false" @create="nameDialog = { mode: 'create', parentId: $event }" />
       </aside>
       <div
         v-if="treeWide && explorerOpen"
@@ -483,8 +496,8 @@ function clearFilters() {
         @keydown="onResizeKey"
       />
 
-      <div class="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 flex flex-col gap-4" :class="{ 'pb-40 sm:pb-40': uploads.jobs.value.length }">
-      <nav v-if="folderId" :aria-label="t('folders.breadcrumb')">
+      <div ref="workspace" class="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 [--workspace-pad:1rem] sm:[--workspace-pad:1.5rem] flex flex-col gap-4" :class="{ 'pb-40 sm:pb-40': uploads.jobs.value.length }" :style="gutter ? { paddingInlineEnd: `max(0px, calc(var(--workspace-pad) - ${gutter}px))` } : undefined">
+      <nav v-if="folderId" :aria-label="t('folders.breadcrumb')" class="-mb-1">
         <ol class="flex flex-wrap items-center gap-1 text-sm min-w-0" data-testid="breadcrumb">
           <li v-for="(item, i) in breadcrumb" :key="i" class="flex items-center gap-1 min-w-0">
             <UIcon v-if="i > 0" name="i-lucide-chevron-right" class="size-4 shrink-0 text-dimmed" />
@@ -504,23 +517,23 @@ function clearFilters() {
         </ol>
       </nav>
 
-      <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+      <div class="flex flex-col gap-4">
         <div class="min-w-0">
-          <h2 class="text-section text-highlighted truncate" data-testid="folder-heading">
+          <h2 class="text-2xl font-semibold text-highlighted truncate" data-testid="folder-heading">
             {{ currentTag ? t('files.taggedTitle', { name: currentTag.name }) : currentFolder?.name ?? t('folders.allFiles') }}
           </h2>
-          <p class="text-meta text-muted tabular-nums">
+          <p class="text-meta text-muted tabular-nums mt-0.5">
             {{ [subfolders.length ? t('folders.count', { n: subfolders.length }, subfolders.length) : null, total !== null ? t('files.count', { n: total }, total) : null].filter(Boolean).join(' · ') }}
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <UInput v-model="search" icon="i-lucide-search" :placeholder="t('files.searchPlaceholder')" :aria-label="t('files.searchLabel')" class="w-full sm:w-64" />
-          <USelect v-model="type" :items="typeOptions" :aria-label="t('files.typeLabel')" class="w-36" />
+          <UInput v-model="search" icon="i-lucide-search" :placeholder="t('files.searchPlaceholder')" :aria-label="t('files.searchLabel')" class="w-full sm:w-auto sm:flex-1 sm:min-w-44 sm:max-w-72" :ui="{ base: 'ring-default' }" />
+          <USelect v-model="type" :items="typeOptions" :aria-label="t('files.typeLabel')" class="w-36" :ui="{ base: 'ring-default' }" />
           <USelectMenu
             v-if="allTags.length" v-model="tagFilter" :items="tagOptions" value-key="value" icon="i-lucide-tag"
-            :aria-label="t('files.tagLabel', { tag: tagOptions.find(o => o.value === tagFilter)?.label ?? '' })" :search-input="{ placeholder: t('files.searchTags') }" class="w-40" data-testid="tag-filter"
+            :aria-label="t('files.tagLabel', { tag: tagOptions.find(o => o.value === tagFilter)?.label ?? '' })" :search-input="{ placeholder: t('files.searchTags') }" class="w-40" :ui="{ base: 'ring-default' }" data-testid="tag-filter"
           />
-          <USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-32" />
+          <USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-32 sm:ms-auto" :ui="{ base: 'ring-default' }" />
           <div class="flex rounded-md border border-default p-0.5 gap-0.5" role="group" :aria-label="t('files.viewLabel')">
             <UButton
               icon="i-lucide-layout-grid" size="sm" :variant="view === 'grid' ? 'soft' : 'ghost'" color="neutral"
@@ -534,15 +547,15 @@ function clearFilters() {
         </div>
       </div>
 
-      <h3 v-if="subfolders.length && !error" class="text-[11px] font-semibold uppercase tracking-wider text-muted -mb-2">
+      <h3 v-if="subfolders.length && !error" class="text-sm font-medium text-muted -mb-2">
         {{ t('nav.folders') }}
       </h3>
-      <ul v-if="subfolders.length && !error" class="grid gap-2 grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]" data-testid="folder-list" :aria-label="t('folders.listLabel')">
+      <ul v-if="subfolders.length && !error" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,220px)]" data-testid="folder-list" :aria-label="t('folders.listLabel')">
         <li
           v-for="folder in subfolders"
           :key="folder.id"
-          class="flex items-center rounded-lg border bg-default"
-          :class="dropTarget === folder.id ? 'border-primary ring-1 ring-primary' : 'border-default hover:border-accented'"
+          class="group flex items-center min-w-0 rounded-lg border bg-muted transition-colors"
+          :class="dropTarget === folder.id ? 'border-primary ring-1 ring-primary' : 'border-default hover:border-accented hover:bg-elevated/60'"
           draggable="true"
           @dragstart="drag.startFolder($event, folder.id)"
           @dragend="drag.end()"
@@ -558,12 +571,16 @@ function clearFilters() {
             </span>
           </NuxtLink>
           <UDropdownMenu :items="folderMenu(folder)" :content="{ align: 'end' }">
-            <UButton icon="i-lucide-ellipsis-vertical" color="neutral" variant="ghost" size="sm" class="me-1" :aria-label="t('folders.actionsFor', { name: folder.name })" />
+            <UButton
+              icon="i-lucide-ellipsis" color="neutral" variant="ghost" size="sm"
+              class="me-1 shrink-0 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 pointer-fine:data-[state=open]:opacity-100"
+              :aria-label="t('folders.actionsFor', { name: folder.name })"
+            />
           </UDropdownMenu>
         </li>
       </ul>
 
-      <h3 v-if="subfolders.length && files.length && !error" class="text-[11px] font-semibold uppercase tracking-wider text-muted -mb-2">
+      <h3 v-if="subfolders.length && (files.length || processing.length) && !error" class="text-sm font-medium text-muted -mb-2">
         {{ t('files.title') }}
       </h3>
       <UAlert v-if="error" color="error" variant="subtle" :title="t('files.loadError')" :description="problemMessage(error)">
@@ -577,7 +594,7 @@ function clearFilters() {
         </template>
       </UAlert>
 
-      <template v-else-if="files.length === 0 && !loading && subfolders.length === 0">
+      <template v-else-if="files.length === 0 && !loading && subfolders.length === 0 && processing.length === 0">
         <UEmpty
           v-if="filtered"
           icon="i-lucide-search-x"
@@ -606,27 +623,50 @@ function clearFilters() {
         />
       </template>
 
-      <ul v-else-if="view === 'grid' && files.length" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]" data-testid="file-list">
+      <ul v-else-if="view === 'grid' && (files.length || processing.length)" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,220px)]" data-testid="file-list">
+        <li v-for="job in processing" :key="`job-${job.id}`" :aria-label="t('files.uploading', { name: job.name })" aria-busy="true" data-testid="file-processing">
+          <div class="rounded-lg border border-dashed border-accented overflow-hidden bg-default">
+            <div class="relative aspect-[4/3] overflow-hidden bg-elevated/60 grid place-items-center">
+              <UIcon name="i-lucide-loader-circle" class="size-8 text-dimmed animate-spin motion-reduce:animate-none" />
+              <UProgress :model-value="Math.round(job.progress * 100)" size="2xs" class="absolute inset-x-0 bottom-0" :ui="{ base: 'rounded-none' }" />
+            </div>
+            <div class="h-14 px-3 flex flex-col justify-center border-t border-default">
+              <p class="truncate text-muted" :title="job.name">
+                {{ job.name }}
+              </p>
+              <p class="text-meta text-dimmed tabular-nums">
+                {{ formatBytes(job.size) }} · {{ t('uploads.status.uploading') }}
+              </p>
+            </div>
+          </div>
+        </li>
         <li v-for="f in files" :key="f.id">
           <button
-            type="button" class="w-full text-start rounded-lg border overflow-hidden bg-default focus-visible:outline-3"
-            :class="selectedId === f.id ? 'border-primary ring-1 ring-primary' : 'border-default hover:border-accented'"
+            type="button" class="group relative w-full text-start rounded-lg border overflow-hidden bg-default transition-[border-color,box-shadow] focus-visible:outline-3"
+            :class="selectedId === f.id ? 'border-primary' : 'border-default hover:border-accented hover:shadow-md'"
             :aria-current="selectedId === f.id || undefined"
             draggable="true"
             @dragstart="drag.startFile($event, f)"
             @click="selectedId = f.id"
           >
-            <div class="aspect-[4/3] bg-elevated grid place-items-center">
-              <img v-if="isImage(f)" :src="f.contentUrl" alt="" loading="lazy" class="h-full w-full object-contain">
+            <div class="relative aspect-[4/3] overflow-hidden grid place-items-center bg-elevated">
+              <img v-if="isImage(f)" :src="f.contentUrl" alt="" loading="lazy" class="absolute inset-0 size-full object-contain">
               <UIcon v-else :name="fileIcon(f.mimeType)" class="size-10 text-dimmed" />
+              <span
+                aria-hidden="true"
+                class="absolute top-2 start-2 grid place-items-center size-4 rounded-sm border shadow-xs"
+                :class="selectedId === f.id ? 'bg-primary border-primary text-inverted' : 'bg-default border-accented opacity-0 group-hover:opacity-100'"
+              >
+                <UIcon v-if="selectedId === f.id" name="i-lucide-check" class="size-3" />
+              </span>
             </div>
-            <div class="px-3 py-2 flex items-center gap-2 border-t border-default">
+            <div class="h-14 px-3 flex items-center gap-2 border-t border-default">
               <div class="min-w-0 flex-1">
-                <p class="truncate text-default" :title="f.name">
+                <p class="truncate text-default" :class="{ 'text-highlighted font-medium': selectedId === f.id }" :title="f.name">
                   {{ f.name }}
                 </p>
-                <p class="text-meta text-muted tabular-nums">
-                  {{ formatBytes(f.size) }}
+                <p class="text-meta text-muted tabular-nums truncate">
+                  {{ formatBytes(f.size) }} · {{ formatDay(f.createdAt) }}
                 </p>
               </div>
               <UIcon
@@ -724,9 +764,9 @@ function clearFilters() {
         </template>
       </USlideover>
 
-      <USlideover v-model:open="detailOpen" :title="t('files.detailsTitle')" :ui="{ content: 'max-w-lg' }">
-        <template #body>
-          <FileDetail v-if="selectedId" :id="selectedId" @changed="onChanged" @moved="onMoved" @deleted="onDeleted" />
+      <USlideover v-model:open="detailOpen" :title="t('files.detailsTitle')" :ui="{ content: 'max-w-lg overflow-y-auto' }">
+        <template #content>
+          <FileDetail v-if="selectedId" :id="selectedId" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="selectedId = null" />
         </template>
       </USlideover>
 
@@ -783,21 +823,14 @@ function clearFilters() {
   <UDashboardPanel
     v-if="wide && selectedId"
     id="file-inspector"
-    :default-size="24"
+    :default-size="22.5"
     :min-size="20"
     :max-size="36"
     resizable
-    :ui="{ body: 'sm:p-5' }"
+    :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0' }"
   >
-    <template #header>
-      <UDashboardNavbar :title="t('files.detailsTitle')">
-        <template #right>
-          <UButton icon="i-lucide-x" color="neutral" variant="ghost" :aria-label="t('files.closeDetails')" @click="selectedId = null" />
-        </template>
-      </UDashboardNavbar>
-    </template>
     <template #body>
-      <FileDetail :id="selectedId" @changed="onChanged" @moved="onMoved" @deleted="onDeleted" />
+      <FileDetail :id="selectedId" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="selectedId = null" />
     </template>
   </UDashboardPanel>
 </template>

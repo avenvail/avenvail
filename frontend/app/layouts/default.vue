@@ -22,8 +22,8 @@ const items = computed<NavigationMenuItem[]>(() => [
       collapsible
       resizable
       :min-size="12"
-      :default-size="15"
-      :max-size="22"
+      :default-size="14"
+      :max-size="16"
       class="bg-muted"
       :ui="{ footer: 'lg:border-t lg:border-default' }"
     >

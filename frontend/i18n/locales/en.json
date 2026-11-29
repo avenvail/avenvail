@@ -1,5 +1,7 @@
 {
   "common": {
+    "today": "Today",
+    "yesterday": "Yesterday",
     "cancel": "Cancel",
     "save": "Save",
     "delete": "Delete",
@@ -231,7 +233,6 @@
     "download": "Download",
     "copyLink": "Copy link",
     "shareLinks": "Share links",
-    "shareLinksHelp": "Anyone with a link can view the file. Revoking a link stops it working, but copies people already downloaded can't be recalled.",
     "expiryLabel": "Link expiry",
     "expiry": {
       "never": "Never expires",
@@ -265,7 +266,11 @@
     "folder": "Folder",
     "tags": "Tags",
     "addTag": "Add tags…",
-    "tagError": "Could not update tags"
+    "tagError": "Could not update tags",
+    "actions": "File actions",
+    "showRevoked": "Show revoked links ({n})",
+    "hideRevoked": "Hide revoked links",
+    "openPreview": "Open full-screen preview"
   },
   "tokens": {
     "title": "API tokens",
@@ -544,7 +549,7 @@
   "folders": {
     "allFiles": "All files",
     "treeEmpty": "No folders yet. Create one to organize your files.",
-    "createTopLevel": "Create folder",
+    "createTopLevel": "New top-level folder",
     "showTree": "Show folders",
     "new": "New folder",
     "newTitle": "New folder",

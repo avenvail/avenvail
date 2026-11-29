@@ -27,7 +27,7 @@ test('pages pass axe in light and dark and fit a 390px screen', async ({ page, b
   const name = `e2e-${Date.now().toString(36)}-a11y.png`
   await signIn(page)
   await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'image/png', buffer: png })
-  await page.getByTestId('file-list').getByText(name).click()
+  await page.getByTestId('file-list').getByRole('button', { name: name }).click()
   const detail = page.getByTestId('file-detail')
   await detail.getByRole('button', { name: 'New link' }).click()
   await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
@@ -49,8 +49,9 @@ test('pages pass axe in light and dark and fit a 390px screen', async ({ page, b
 
   const trashed = `e2e-${Date.now().toString(36)}-a11y-trashed.txt`
   await page.getByTestId('file-input').setInputFiles({ name: trashed, mimeType: 'text/plain', buffer: Buffer.from('trash\n') })
-  await page.getByTestId('file-list').getByText(trashed).click()
-  await detail.getByRole('button', { name: 'Delete' }).click()
+  await page.getByTestId('file-list').getByRole('button', { name: trashed }).click()
+  await detail.getByRole('button', { name: 'File actions' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
   await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
   await expect(detail).toBeHidden()
 
@@ -69,7 +70,15 @@ test('pages pass axe in light and dark and fit a 390px screen', async ({ page, b
     await audit(page, `share dialog (${scheme})`, info)
     await page.keyboard.press('Escape')
 
-    await detail.getByRole('button', { name: 'Move' }).click()
+    await detail.getByRole('button', { name: 'Open full-screen preview' }).click()
+    await expect(page.getByRole('dialog', { name })).toBeVisible()
+    await audit(page, `image preview (${scheme})`, info)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name })).toBeHidden()
+
+    await detail.getByRole('button', { name: 'File actions' }).click()
+
+    await page.getByRole('menuitem', { name: 'Move' }).click()
     await expect(page.getByRole('dialog', { name: 'Move to' })).toBeVisible()
     await audit(page, `move dialog (${scheme})`, info)
     await page.keyboard.press('Escape')

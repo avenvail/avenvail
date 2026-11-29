@@ -1,6 +1,6 @@
 <script setup lang="ts">
-const props = defineProps<{ id: string }>()
-const emit = defineEmits<{ changed: [file: FileDetail], moved: [file: FileDetail], deleted: [file: FileDetail, trashed: boolean] }>()
+const props = defineProps<{ id: string, closable?: boolean }>()
+const emit = defineEmits<{ changed: [file: FileDetail], moved: [file: FileDetail], deleted: [file: FileDetail, trashed: boolean], close: [] }>()
 
 const { t } = useI18n()
 const toast = useToast()
@@ -84,6 +84,11 @@ function onCreateTag(name: string) {
 
 const activeShares = computed(() => file.value?.shares.filter(s => s.active) ?? [])
 const shares = computed(() => [...(file.value?.shares ?? [])].reverse())
+const showRevoked = ref(false)
+const viewerOpen = ref(false)
+const revokedCount = computed(() => shares.value.filter(s => s.revokedAt).length)
+const visibleShares = computed(() => showRevoked.value ? shares.value : shares.value.filter(s => !s.revokedAt))
+watch(() => props.id, () => { showRevoked.value = false })
 
 const renaming = ref(false)
 const newName = ref('')
@@ -214,43 +219,46 @@ async function remove() {
 
 const copy = useCopyLink()
 
-function shareState(s: Share): LinkState {
-  if (s.revokedAt) return 'revoked'
-  return s.active ? 'active' : 'expired'
-}
+const actions = computed(() => [
+  [
+    { label: t('fileDetail.rename'), icon: 'i-lucide-pencil', onSelect: startRename },
+    { label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => { moveOpen.value = true } },
+  ],
+  [
+    { label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { deleteOpen.value = true } },
+  ],
+])
 </script>
 
 <template>
-  <UAlert v-if="loadError" color="error" variant="subtle" :title="t('fileDetail.loadError')" :description="loadError" />
-  <div v-else-if="file" class="space-y-6" data-testid="file-detail">
-    <div class="rounded-lg border border-default bg-elevated overflow-hidden grid place-items-center min-h-40">
-      <img v-if="kind === 'image'" :src="file.contentUrl" :alt="file.name" class="max-h-[50vh] w-full object-contain">
-      <video v-else-if="kind === 'video'" :src="file.contentUrl" controls preload="metadata" class="max-h-[50vh] w-full" />
-      <audio v-else-if="kind === 'audio'" :src="file.contentUrl" controls preload="metadata" class="w-full p-4" />
-      <pre v-else-if="kind === 'text' && textPreview !== null" class="w-full max-h-[50vh] overflow-auto p-3 text-code whitespace-pre-wrap break-all">{{ textPreview }}<template v-if="file.size > previewBytes">
-…</template></pre>
-      <div v-else class="py-10 text-center text-muted space-y-2">
-        <UIcon name="i-lucide-file" class="size-10" />
-        <p>{{ t('fileDetail.noPreview') }}</p>
-      </div>
-    </div>
-
-    <section class="space-y-2">
-      <form v-if="renaming" class="flex gap-2" @submit.prevent="rename">
-        <UInput v-model="newName" :aria-label="t('fileDetail.fileName')" required maxlength="255" class="flex-1" autofocus @keydown.esc="renaming = false" />
-        <UButton type="submit" :loading="saving">
+  <div class="flex flex-col min-h-full" data-testid="file-detail">
+    <header class="sticky top-0 z-10 flex items-center gap-1 h-(--ui-header-height) shrink-0 px-4 border-b border-default bg-default">
+      <form v-if="file && renaming" class="flex flex-1 items-center gap-1 min-w-0" @submit.prevent="rename">
+        <UInput v-model="newName" :aria-label="t('fileDetail.fileName')" required maxlength="255" size="sm" class="flex-1 min-w-0" autofocus @keydown.esc="renaming = false" />
+        <UButton type="submit" size="sm" :loading="saving">
           {{ t('common.save') }}
         </UButton>
-        <UButton color="neutral" variant="ghost" @click="renaming = false">
+        <UButton size="sm" color="neutral" variant="ghost" @click="renaming = false">
           {{ t('common.cancel') }}
         </UButton>
       </form>
-      <div v-else class="flex items-start gap-2">
-        <h3 class="text-subsection text-highlighted break-all flex-1" data-testid="file-name">
-          {{ file.name }}
-        </h3>
-        <UButton icon="i-lucide-pencil" size="xs" color="neutral" variant="ghost" :aria-label="t('fileDetail.rename')" @click="startRename" />
-      </div>
+      <template v-else>
+        <UTooltip :text="file?.name" :disabled="!file" :content="{ align: 'start' }" class="flex-1 min-w-0">
+          <h2 class="flex-1 min-w-0 truncate font-semibold text-highlighted" data-testid="file-name">
+            {{ file?.name ?? t('files.detailsTitle') }}
+          </h2>
+        </UTooltip>
+        <UDropdownMenu v-if="file" :items="actions" :content="{ align: 'end' }">
+          <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" size="sm" :aria-label="t('fileDetail.actions')" />
+        </UDropdownMenu>
+      </template>
+      <UButton v-if="closable" icon="i-lucide-x" color="neutral" variant="ghost" size="sm" :aria-label="t('files.closeDetails')" @click="emit('close')" />
+    </header>
+
+    <div v-if="loadError" class="p-4">
+      <UAlert color="error" variant="subtle" :title="t('fileDetail.loadError')" :description="loadError" />
+    </div>
+    <div v-else-if="file" class="p-4 flex flex-col gap-4">
       <UAlert v-if="renameError" color="error" variant="subtle" :title="renameError" icon="i-lucide-circle-alert">
         <template v-if="conflict" #actions>
           <UButton size="xs" color="neutral" variant="outline" @click="reloadAfterConflict">
@@ -259,11 +267,49 @@ function shareState(s: Share): LinkState {
         </template>
       </UAlert>
 
-      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 tabular-nums">
+      <div class="rounded-lg border border-default bg-elevated overflow-hidden grid place-items-center min-h-32">
+        <button
+          v-if="kind === 'image'" type="button" class="group relative w-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+          :aria-label="t('fileDetail.openPreview')" @click="viewerOpen = true"
+        >
+          <img :src="file.contentUrl" :alt="file.name" class="max-h-[280px] w-full object-contain">
+          <span class="absolute top-2 end-2 grid place-items-center size-7 rounded-md bg-default/90 text-default shadow-sm ring ring-default pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-visible:opacity-100 transition-opacity">
+            <UIcon name="i-lucide-maximize-2" class="size-4" />
+          </span>
+        </button>
+        <video v-else-if="kind === 'video'" :src="file.contentUrl" controls preload="metadata" class="max-h-[280px] w-full" />
+        <audio v-else-if="kind === 'audio'" :src="file.contentUrl" controls preload="metadata" class="w-full p-4" />
+        <pre v-else-if="kind === 'text' && textPreview !== null" class="w-full max-h-[280px] overflow-auto p-3 text-code whitespace-pre-wrap break-all">{{ textPreview }}<template v-if="file.size > previewBytes">
+…</template></pre>
+        <div v-else class="py-8 text-center text-muted space-y-2">
+          <UIcon :name="fileIcon(file.mimeType)" class="size-10" />
+          <p class="text-sm">
+            {{ t('fileDetail.noPreview') }}
+          </p>
+        </div>
+      </div>
+
+      <div class="flex gap-2">
+        <UButton
+          v-if="activeShares[0]" icon="i-lucide-link" color="neutral" variant="soft" class="flex-1 justify-center"
+          @click="copy(activeShares[0].url)"
+        >
+          {{ t('fileDetail.copyLink') }}
+        </UButton>
+        <UButton :to="`${file.contentUrl}?download=1`" external icon="i-lucide-download" color="neutral" variant="outline" class="flex-1 justify-center">
+          {{ t('fileDetail.download') }}
+        </UButton>
+      </div>
+
+      <USeparator />
+
+      <dl class="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm tabular-nums items-baseline">
         <dt class="text-muted">
           {{ t('fileDetail.type') }}
         </dt>
-        <dd>{{ file.mimeType }}</dd>
+        <dd class="break-all">
+          {{ file.mimeType }}
+        </dd>
         <dt class="text-muted">
           {{ t('fileDetail.size') }}
         </dt>
@@ -289,6 +335,7 @@ function shareState(s: Share): LinkState {
             {{ file.originalName }}
           </dd>
         </template>
+
       </dl>
 
       <UFormField :label="t('fileDetail.tags')" :ui="{ label: 'text-muted font-normal' }">
@@ -307,68 +354,62 @@ function shareState(s: Share): LinkState {
         />
       </UFormField>
 
-      <div class="flex flex-wrap gap-2 pt-1">
-        <UButton :to="`${file.contentUrl}?download=1`" external icon="i-lucide-download" color="neutral" variant="outline" size="sm">
-          {{ t('fileDetail.download') }}
-        </UButton>
-        <UButton
-          v-if="activeShares[0]" icon="i-lucide-link" color="neutral" variant="outline" size="sm"
-          @click="copy(activeShares[0].url)"
-        >
-          {{ t('fileDetail.copyLink') }}
-        </UButton>
-        <UButton icon="i-lucide-folder-input" color="neutral" variant="outline" size="sm" @click="moveOpen = true">
-          {{ t('move.action') }}
-        </UButton>
-        <UButton icon="i-lucide-trash-2" color="error" variant="ghost" size="sm" class="ms-auto" @click="deleteOpen = true">
-          {{ t('common.delete') }}
-        </UButton>
-      </div>
-    </section>
+      <USeparator />
 
-    <section class="space-y-3">
-      <div>
-        <h4 class="text-subsection text-highlighted">
-          {{ t('fileDetail.shareLinks') }}
-        </h4>
-        <p class="text-meta text-muted">
-          {{ t('fileDetail.shareLinksHelp') }}
+      <section class="flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="font-semibold text-highlighted">
+            {{ t('fileDetail.shareLinks') }}
+          </h3>
+          <UButton icon="i-lucide-plus" color="neutral" variant="outline" size="xs" @click="shareOpen = true">
+            {{ t('fileDetail.newLink') }}
+          </UButton>
+        </div>
+        <SharingShareDialog v-model:open="shareOpen" :file="file" @created="onShareCreated" />
+        <p v-if="visibleShares.length === 0" class="text-sm text-muted">
+          {{ t('fileDetail.noLinks') }}
         </p>
-      </div>
-      <UButton icon="i-lucide-plus" color="neutral" variant="outline" @click="shareOpen = true">
-        {{ t('fileDetail.newLink') }}
-      </UButton>
-      <SharingShareDialog v-model:open="shareOpen" :file="file" @created="onShareCreated" />
-      <p v-if="shares.length === 0" class="text-sm text-muted">
-        {{ t('fileDetail.noLinks') }}
-      </p>
-      <ul v-else class="divide-y divide-default border border-default rounded-md" data-testid="share-list">
-        <li v-for="s in shares" :key="s.id" class="p-2 flex items-center gap-2">
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2">
-              <UBadge size="sm" variant="subtle" :color="linkStatus[shareState(s)].color" :icon="linkStatus[shareState(s)].icon">
-                {{ t(`common.status.${shareState(s)}`) }}
-              </UBadge>
-              <code class="text-code truncate" :class="{ 'text-muted line-through': !s.active }">{{ s.url }}</code>
+        <ul v-else class="divide-y divide-default border border-default rounded-md" data-testid="share-list">
+          <li v-for="s in visibleShares" :key="s.id" class="p-2 flex items-center gap-2">
+            <div class="min-w-0 flex-1">
+              <code class="block text-code truncate" :class="{ 'text-muted line-through': !s.active }">{{ s.url }}</code>
+              <p class="text-meta text-muted mt-0.5 tabular-nums">
+                <template v-if="s.revokedAt">
+                  {{ t('fileDetail.revokedOn', { date: formatDate(s.revokedAt) }) }}
+                </template>
+                <template v-else-if="s.expiresAt">
+                  {{ t(s.active ? 'fileDetail.expiresOn' : 'fileDetail.expiredOn', { date: formatDate(s.expiresAt) }) }}
+                </template>
+                <template v-else>
+                  {{ t('fileDetail.expiry.never') }}
+                </template>
+              </p>
             </div>
-            <p class="text-meta text-muted mt-1 tabular-nums">
-              {{ t('fileDetail.created', { date: formatDate(s.createdAt) }) }}
-              <template v-if="s.revokedAt">
-                · {{ t('fileDetail.revokedOn', { date: formatDate(s.revokedAt) }) }}
-              </template>
-              <template v-else-if="s.expiresAt">
-                · {{ t(s.active ? 'fileDetail.expiresOn' : 'fileDetail.expiredOn', { date: formatDate(s.expiresAt) }) }}
-              </template>
-            </p>
-          </div>
-          <template v-if="s.active">
-            <UButton icon="i-lucide-copy" size="xs" color="neutral" variant="ghost" :aria-label="t('fileDetail.copyLink')" @click="copy(s.url)" />
-            <UButton icon="i-lucide-ban" size="xs" color="error" variant="ghost" :aria-label="t('fileDetail.revokeLink')" @click="revoking = s" />
-          </template>
-        </li>
-      </ul>
-    </section>
+            <template v-if="s.active">
+              <UButton icon="i-lucide-copy" size="xs" color="neutral" variant="ghost" :aria-label="t('fileDetail.copyLink')" @click="copy(s.url)" />
+              <UButton icon="i-lucide-ban" size="xs" color="error" variant="ghost" :aria-label="t('fileDetail.revokeLink')" @click="revoking = s" />
+            </template>
+          </li>
+        </ul>
+        <UButton
+          v-if="revokedCount" color="neutral" variant="link" size="xs" class="self-start px-0"
+          :trailing-icon="showRevoked ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+          :aria-expanded="showRevoked" @click="showRevoked = !showRevoked"
+        >
+          {{ showRevoked ? t('fileDetail.hideRevoked') : t('fileDetail.showRevoked', { n: revokedCount }) }}
+        </UButton>
+      </section>
+    </div>
+    <div v-else class="py-10 grid place-items-center">
+      <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-muted" />
+    </div>
 
+    <template v-if="file">
+      <UModal v-model:open="viewerOpen" fullscreen :title="file.name" :ui="{ body: 'p-4 sm:p-8 grid place-items-center bg-elevated' }">
+        <template #body>
+          <img :src="file.contentUrl" :alt="file.name" class="max-h-full max-w-full object-contain">
+        </template>
+      </UModal>
     <FilesMoveDialog v-model:open="moveOpen" :title="t('move.title')" :description="file.name" :current-id="file.folderId" :busy="moving" @select="moveTo" />
 
     <UModal v-model:open="deleteOpen" :title="t(retentionDays ? 'fileDetail.trashTitle' : 'fileDetail.deleteTitle')">
@@ -421,8 +462,6 @@ function shareState(s: Share): LinkState {
         </div>
       </template>
     </UModal>
-  </div>
-  <div v-else class="py-10 grid place-items-center">
-    <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-muted" />
+    </template>
   </div>
 </template>
