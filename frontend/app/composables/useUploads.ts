@@ -17,6 +17,7 @@ export function useUploads(onUploaded: () => void) {
   const { t } = useI18n()
   const jobs = ref<UploadJob[]>([])
   const files = new Map<number, File>()
+  const folders = new Map<number, string | null>()
   const aborts = new Map<number, () => void>()
   let nextId = 0
 
@@ -33,10 +34,11 @@ export function useUploads(onUploaded: () => void) {
     return live.reduce((sum, j) => sum + j.size * (j.status === 'done' ? 1 : j.progress), 0) / total
   })
 
-  function add(list: Iterable<File>) {
+  function add(list: Iterable<File>, folderId: string | null = null) {
     for (const file of list) {
       const id = nextId++
       files.set(id, file)
+      folders.set(id, folderId)
       jobs.value.push({ id, name: file.name || t('files.pastedFile'), size: file.size, progress: 0, status: 'queued', error: null, fileId: null, shareUrl: null })
     }
     pump()
@@ -65,7 +67,7 @@ export function useUploads(onUploaded: () => void) {
     const { result, abort } = uploadFile(file, (p) => {
       const j = find(id)
       if (j) j.progress = p
-    })
+    }, folders.get(id) ?? null)
     aborts.set(id, abort)
     try {
       const uploaded = await result

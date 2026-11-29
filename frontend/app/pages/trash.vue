@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const toast = useToast()
+const { refresh: refreshFolders } = useFolders()
 const { t } = useI18n()
 
 const items = ref<TrashItem[]>([])
@@ -65,12 +66,14 @@ async function restore(item: TrashItem) {
   try {
     await api(`/api/v1/trash/${item.id}/restore`, { method: 'POST' })
     drop(item)
+    const folder = item.kind === 'folder'
+    if (folder) await refreshFolders().catch(() => {})
     toast.add({
-      title: t('trash.restored'),
-      description: t('trash.restoredHelp'),
+      title: t(folder ? 'trash.folderRestored' : 'trash.restored'),
+      description: t(folder ? 'trash.folderRestoredHelp' : 'trash.restoredHelp'),
       color: 'success',
       icon: 'i-lucide-check',
-      actions: [{ label: t('trash.open'), color: 'neutral', variant: 'outline', to: { path: '/', query: { file: item.id } } }],
+      actions: [{ label: t('trash.open'), color: 'neutral', variant: 'outline', to: { path: '/', query: folder ? { folder: item.id } : { file: item.id } } }],
     })
   }
   catch (e) {
@@ -192,9 +195,12 @@ async function empty() {
             <tr v-for="item in items" :key="item.id" class="h-14">
               <td class="px-3 py-2 max-w-0 w-1/2">
                 <div class="flex items-center gap-2 min-w-0">
-                  <UIcon :name="fileIcon(item.mimeType)" class="size-4 shrink-0 text-muted" />
+                  <UIcon :name="item.kind === 'folder' ? 'i-lucide-folder' : fileIcon(item.mimeType ?? '')" class="size-4 shrink-0 text-muted" />
                   <span class="truncate" :title="item.name">{{ item.name }}</span>
                 </div>
+                <p v-if="item.kind === 'folder'" class="text-meta text-muted ps-6">
+                  {{ t('trash.folderContents', { n: item.fileCount, size: formatBytes(item.size) }, item.fileCount) }}
+                </p>
                 <p v-if="item.revokedShares" class="text-meta text-muted ps-6 flex items-center gap-1">
                   <UIcon name="i-lucide-link-2-off" class="size-3.5 shrink-0" />
                   {{ t('trash.revokedLinks', item.revokedShares) }}

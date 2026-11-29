@@ -86,7 +86,7 @@ public sealed class TrashTests : IDisposable
 
         var restored = await client.PostAsync($"/api/v1/trash/{Id(upload)}/restore", null);
         Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
-        var detail = await Json(restored);
+        var detail = (await Json(restored)).GetProperty("file");
         Assert.Equal(2, detail.GetProperty("revision").GetInt32());
         Assert.All(detail.GetProperty("shares").EnumerateArray(), s => Assert.False(s.GetProperty("active").GetBoolean()));
 

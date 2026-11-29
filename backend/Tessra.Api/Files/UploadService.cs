@@ -19,7 +19,7 @@ public enum UploadVisibility
     Unlisted,
 }
 
-public sealed record UploadRequest(Guid OwnerId, string FileName, Stream Content, UploadVisibility Visibility, TimeSpan? LinkLifetime = null);
+public sealed record UploadRequest(Guid OwnerId, string FileName, Stream Content, UploadVisibility Visibility, TimeSpan? LinkLifetime = null, Guid? FolderId = null);
 
 public sealed record UploadResult(StoredFile File, string? ShareToken, string DeletionToken);
 
@@ -104,6 +104,11 @@ public sealed class UploadService(
                 throw new UploadAbandonedException();
             }
 
+            if (request.FolderId is { } folderId &&
+                await db.Folders.AnyAsync(f => f.Id == folderId && f.State == FolderState.Active, CancellationToken.None))
+            {
+                file.FolderId = folderId;
+            }
             db.Files.Add(file);
             string? shareToken = null;
             if (request.Visibility == UploadVisibility.Unlisted)

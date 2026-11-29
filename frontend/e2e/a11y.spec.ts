@@ -35,6 +35,14 @@ test('pages pass axe in light and dark and fit a 390px screen', async ({ page, b
   const shareUrl = new URL((await detail.getByTestId('share-list').locator('code').first().textContent())!.trim())
   const fileUrl = page.url()
 
+  const folder = `e2e-${Date.now().toString(36)}-a11y-folder`
+  await page.getByRole('button', { name: 'New folder' }).click()
+  await page.getByRole('dialog', { name: 'New folder' }).getByLabel('Name').fill(folder)
+  await page.getByRole('dialog', { name: 'New folder' }).getByRole('button', { name: 'Create' }).click()
+  await page.getByTestId('folder-list').getByRole('link', { name: folder }).click()
+  const folderUrl = page.url()
+  await page.goto(fileUrl)
+
   const trashed = `e2e-${Date.now().toString(36)}-a11y-trashed.txt`
   await page.getByTestId('file-input').setInputFiles({ name: trashed, mimeType: 'text/plain', buffer: Buffer.from('trash\n') })
   await page.getByTestId('file-list').getByText(trashed).click()
@@ -42,7 +50,7 @@ test('pages pass axe in light and dark and fit a 390px screen', async ({ page, b
   await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
   await expect(detail).toBeHidden()
 
-  const routes = [fileUrl, '/shares', '/trash', '/settings/sharex', '/settings/tokens', '/settings/storage', '/settings/password', shareUrl.pathname, '/s/does-not-exist']
+  const routes = [fileUrl, folderUrl, '/shares', '/trash', '/settings/sharex', '/settings/tokens', '/settings/storage', '/settings/password', shareUrl.pathname, '/s/does-not-exist']
 
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme })
@@ -55,6 +63,11 @@ test('pages pass axe in light and dark and fit a 390px screen', async ({ page, b
     await detail.getByRole('button', { name: 'New link' }).click()
     await expect(page.getByRole('dialog', { name: 'Create share link' })).toBeVisible()
     await audit(page, `share dialog (${scheme})`, info)
+    await page.keyboard.press('Escape')
+
+    await detail.getByRole('button', { name: 'Move' }).click()
+    await expect(page.getByRole('dialog', { name: 'Move to' })).toBeVisible()
+    await audit(page, `move dialog (${scheme})`, info)
     await page.keyboard.press('Escape')
 
     await page.keyboard.press('ControlOrMeta+k')

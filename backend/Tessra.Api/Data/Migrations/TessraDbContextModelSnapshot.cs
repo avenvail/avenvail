@@ -166,6 +166,65 @@ namespace Tessra.Api.Data.Migrations
                     b.ToTable("Blobs");
                 });
 
+            modelBuilder.Entity("Tessra.Api.Data.Folder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ParentKey")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("TEXT")
+                        .HasComputedColumnSql("coalesce(\"ParentId\", '')", true);
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("TrashedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("TrashedWithId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentId");
+
+                    b.HasIndex("TrashedWithId");
+
+                    b.HasIndex("OwnerId", "State");
+
+                    b.HasIndex("OwnerId", "ParentKey", "NormalizedName")
+                        .IsUnique()
+                        .HasFilter("\"State\" = 'Active'");
+
+                    b.ToTable("Folders");
+                });
+
             modelBuilder.Entity("Tessra.Api.Data.OutboxEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -251,6 +310,9 @@ namespace Tessra.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("FolderId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("MimeType")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -276,6 +338,9 @@ namespace Tessra.Api.Data.Migrations
                     b.Property<DateTime?>("TrashedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("TrashedWithId")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BlobId");
@@ -283,7 +348,11 @@ namespace Tessra.Api.Data.Migrations
                     b.HasIndex("DeletionTokenHash")
                         .IsUnique();
 
+                    b.HasIndex("TrashedWithId");
+
                     b.HasIndex("State", "TrashedAt");
+
+                    b.HasIndex("OwnerId", "FolderId", "State");
 
                     b.HasIndex("OwnerId", "State", "CreatedAt");
 
@@ -395,6 +464,20 @@ namespace Tessra.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("Tessra.Api.Data.Folder", b =>
+                {
+                    b.HasOne("Tessra.Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Tessra.Api.Data.Folder", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Tessra.Api.Data.Share", b =>

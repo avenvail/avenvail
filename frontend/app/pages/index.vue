@@ -40,6 +40,14 @@ watch(view, (v) => {
   catch { /* storage unavailable */ }
 })
 
+const { refresh: refreshFolders, create: createFolder, children, path, subtree, byId } = useFolders()
+const folderId = computed(() => typeof route.query.folder === 'string' ? route.query.folder : null)
+const currentFolder = computed(() => folderId.value ? byId.value.get(folderId.value) ?? null : null)
+const breadcrumb = computed(() => [
+  { label: t('files.title'), icon: 'i-lucide-files', to: { path: '/' } },
+  ...path(folderId.value).map(f => ({ label: f.name, to: { path: '/', query: { folder: f.id } } })),
+])
+
 const files = ref<FileItem[]>([])
 const nextCursor = ref<string | null>(null)
 const loading = ref(false)
@@ -52,6 +60,7 @@ function params(cursor?: string) {
     q: q.value || undefined,
     sort: sort.value === 'newest' ? undefined : sort.value,
     type: type.value === 'all' ? undefined : type.value,
+    folder: folderId.value ?? 'root',
     cursor,
   }
 }
@@ -93,17 +102,18 @@ async function loadMore() {
   }
 }
 
-watch([q, sort, type], load)
-await load()
+watch([q, sort, type, folderId], load)
+await Promise.all([load(), refreshFolders().catch(() => {})])
 
 const filtered = computed(() => !!q.value || type.value !== 'all')
+const subfolders = computed(() => filtered.value ? [] : children(folderId.value))
 
 const uploads = useUploads(() => load())
 const picker = ref<HTMLInputElement>()
 
 function onPick(event: Event) {
   const input = event.target as HTMLInputElement
-  if (input.files) uploads.add(Array.from(input.files))
+  if (input.files) uploads.add(Array.from(input.files), folderId.value)
   input.value = ''
 }
 
@@ -124,13 +134,13 @@ function onDragLeave(e: DragEvent) {
 function onDrop(e: DragEvent) {
   dragDepth = 0
   dragging.value = false
-  if (e.dataTransfer?.files.length) uploads.add(Array.from(e.dataTransfer.files))
+  if (e.dataTransfer?.files.length) uploads.add(Array.from(e.dataTransfer.files), folderId.value)
 }
 
 function onPaste(e: ClipboardEvent) {
   const target = e.target as HTMLElement | null
   if (target?.closest('input, textarea, [contenteditable="true"]')) return
-  if (e.clipboardData?.files.length) uploads.add(Array.from(e.clipboardData.files))
+  if (e.clipboardData?.files.length) uploads.add(Array.from(e.clipboardData.files), folderId.value)
 }
 onMounted(() => window.addEventListener('paste', onPaste))
 onBeforeUnmount(() => window.removeEventListener('paste', onPaste))
@@ -162,6 +172,11 @@ function onChanged(detail: FileDetail) {
   item.shareUrl = detail.shares.find(s => s.active)?.url ?? null
 }
 
+function onMoved(detail: FileDetail) {
+  if (detail.folderId !== folderId.value) files.value = files.value.filter(f => f.id !== detail.id)
+  else onChanged(detail)
+}
+
 function onDeleted(file: FileDetail, trashed: boolean) {
   files.value = files.value.filter(f => f.id !== file.id)
   selectedId.value = null
@@ -188,6 +203,158 @@ async function restore(id: string) {
 const isImage = (f: FileItem) => /^image\/(png|jpeg|gif|webp|avif)$/.test(f.mimeType)
 
 
+function folderName(id: string | null) {
+  return id ? byId.value.get(id)?.name ?? t('files.title') : t('files.title')
+}
+
+const nameDialog = ref<{ mode: 'create' } | { mode: 'rename', folder: Folder } | null>(null)
+const nameDialogOpen = computed({
+  get: () => !!nameDialog.value,
+  set: (v) => { if (!v) nameDialog.value = null },
+})
+const nameError = ref<string | null>(null)
+const nameBusy = ref(false)
+watch(nameDialog, () => { nameError.value = null })
+
+async function submitName(name: string) {
+  const dialog = nameDialog.value
+  if (!dialog) return
+  nameBusy.value = true
+  nameError.value = null
+  try {
+    if (dialog.mode === 'create') {
+      await createFolder(name, folderId.value)
+      toast.add({ title: t('folders.created'), description: name.trim(), color: 'success', icon: 'i-lucide-check' })
+    }
+    else {
+      await api(`/api/v1/folders/${dialog.folder.id}`, { method: 'PATCH', body: { name, revision: dialog.folder.revision } })
+      toast.add({ title: t('folders.renamed'), description: name.trim(), color: 'success', icon: 'i-lucide-check' })
+    }
+    nameDialog.value = null
+    await refreshFolders()
+  }
+  catch (e) {
+    nameError.value = problemMessage(e)
+  }
+  finally {
+    nameBusy.value = false
+  }
+}
+
+type MoveTarget = { kind: 'folder', folder: Folder } | { kind: 'file', file: FileItem }
+const moving = ref<MoveTarget | null>(null)
+const moveOpen = computed({
+  get: () => !!moving.value,
+  set: (v) => { if (!v) moving.value = null },
+})
+const moveBusy = ref(false)
+
+async function moveFile(file: Pick<FileItem, 'id' | 'name' | 'revision'>, destination: string | null) {
+  const detail = await api<FileDetail>(`/api/v1/files/${file.id}/move`, { method: 'POST', body: { folderId: destination, revision: file.revision } })
+  onMoved(detail)
+}
+
+async function moveTo(destination: string | null) {
+  const target = moving.value
+  if (!target) return
+  moveBusy.value = true
+  try {
+    if (target.kind === 'folder') {
+      await api(`/api/v1/folders/${target.folder.id}/move`, { method: 'POST', body: { folderId: destination, revision: target.folder.revision } })
+      await refreshFolders()
+    }
+    else {
+      await moveFile(target.file, destination)
+    }
+    toast.add({ title: t('move.moved', { name: folderName(destination) }), description: target.kind === 'folder' ? target.folder.name : target.file.name, color: 'success', icon: 'i-lucide-check' })
+    moving.value = null
+  }
+  catch (e) {
+    toast.add({ title: t('move.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+    await Promise.all([load(), refreshFolders()])
+  }
+  finally {
+    moveBusy.value = false
+  }
+}
+
+const { data: info } = useAsyncData('instance', () => api<InstanceInfo>('/api/v1/instance'))
+const trashingFolder = ref<Folder | null>(null)
+const trashFolderOpen = computed({
+  get: () => !!trashingFolder.value,
+  set: (v) => { if (!v) trashingFolder.value = null },
+})
+
+async function trashFolder() {
+  const folder = trashingFolder.value
+  if (!folder) return
+  const trashed = (info.value?.trashRetentionDays ?? 0) > 0
+  try {
+    await api(`/api/v1/folders/${folder.id}`, { method: 'DELETE' })
+    trashingFolder.value = null
+    await refreshFolders()
+    toast.add({
+      title: t(trashed ? 'folders.trashed' : 'folders.deleted'),
+      description: folder.name,
+      color: 'success',
+      icon: 'i-lucide-check',
+      actions: trashed ? [{ label: t('files.undo'), color: 'neutral', variant: 'outline', onClick: () => { restoreFolder(folder.id) } }] : undefined,
+    })
+  }
+  catch (e) {
+    toast.add({ title: t('folders.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+}
+
+async function restoreFolder(id: string) {
+  try {
+    await api(`/api/v1/trash/${id}/restore`, { method: 'POST' })
+    await Promise.all([load(), refreshFolders()])
+  }
+  catch (e) {
+    toast.add({ title: t('files.restoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+}
+
+function folderMenu(folder: Folder) {
+  return [[
+    { label: t('folders.rename'), icon: 'i-lucide-pencil', onSelect: () => { nameDialog.value = { mode: 'rename', folder } } },
+    { label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => { moving.value = { kind: 'folder', folder } } },
+  ], [
+    { label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { trashingFolder.value = folder } },
+  ]]
+}
+
+const fileDragType = 'application/x-tessra-file'
+const dropTarget = ref<string | null>(null)
+
+function onFileDragStart(e: DragEvent, file: FileItem) {
+  e.dataTransfer?.setData(fileDragType, file.id)
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+}
+
+function onFolderDragOver(e: DragEvent, id: string | null) {
+  if (!e.dataTransfer?.types.includes(fileDragType)) return
+  e.preventDefault()
+  e.dataTransfer.dropEffect = 'move'
+  dropTarget.value = id ?? 'root'
+}
+
+async function onFolderDrop(e: DragEvent, id: string | null) {
+  dropTarget.value = null
+  const fileId = e.dataTransfer?.getData(fileDragType)
+  const file = files.value.find(f => f.id === fileId)
+  if (!file || file.folderId === id) return
+  try {
+    await moveFile(file, id)
+    toast.add({ title: t('move.moved', { name: folderName(id) }), description: file.name, color: 'success', icon: 'i-lucide-check' })
+  }
+  catch (err) {
+    toast.add({ title: t('move.error'), description: problemMessage(err), color: 'error', icon: 'i-lucide-circle-alert' })
+    await load()
+  }
+}
+
 function clearFilters() {
   search.value = ''
   q.value = ''
@@ -205,11 +372,14 @@ function clearFilters() {
     @drop.prevent="onDrop"
   >
     <template #header>
-      <UDashboardNavbar :title="t('files.title')">
+      <UDashboardNavbar :title="currentFolder?.name ?? t('files.title')" :ui="{ title: 'truncate' }">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
         <template #right>
+          <UButton icon="i-lucide-folder-plus" color="neutral" variant="outline" :aria-label="t('folders.new')" @click="nameDialog = { mode: 'create' }">
+            <span class="hidden sm:inline">{{ t('folders.new') }}</span>
+          </UButton>
           <input ref="picker" type="file" multiple class="hidden" data-testid="file-input" @change="onPick">
           <UButton icon="i-lucide-upload" @click="picker?.click()">
             {{ t('files.upload') }}
@@ -237,20 +407,71 @@ function clearFilters() {
     </template>
 
     <template #body>
+      <nav v-if="folderId" :aria-label="t('folders.breadcrumb')">
+        <ol class="flex flex-wrap items-center gap-1 text-sm min-w-0" data-testid="breadcrumb">
+          <li v-for="(item, i) in breadcrumb" :key="i" class="flex items-center gap-1 min-w-0">
+            <UIcon v-if="i > 0" name="i-lucide-chevron-right" class="size-4 shrink-0 text-dimmed" />
+            <span v-if="i === breadcrumb.length - 1" class="truncate text-highlighted font-medium" aria-current="page">{{ item.label }}</span>
+            <NuxtLink
+              v-else
+              :to="item.to"
+              class="truncate rounded-sm px-1 text-muted hover:text-highlighted"
+              :class="{ 'ring-2 ring-primary': dropTarget === (i === 0 ? 'root' : path(folderId)[i - 1]?.id) }"
+              @dragover="onFolderDragOver($event, i === 0 ? null : path(folderId)[i - 1]!.id)"
+              @dragleave="dropTarget = null"
+              @drop.prevent.stop="onFolderDrop($event, i === 0 ? null : path(folderId)[i - 1]!.id)"
+            >
+              {{ item.label }}
+            </NuxtLink>
+          </li>
+        </ol>
+      </nav>
+
+      <ul v-if="subfolders.length && !error" class="grid gap-2 grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]" data-testid="folder-list" :aria-label="t('folders.listLabel')">
+        <li
+          v-for="folder in subfolders"
+          :key="folder.id"
+          class="flex items-center rounded-lg border bg-default"
+          :class="dropTarget === folder.id ? 'border-primary ring-1 ring-primary' : 'border-default hover:border-accented'"
+          @dragover="onFolderDragOver($event, folder.id)"
+          @dragleave="dropTarget = null"
+          @drop.prevent.stop="onFolderDrop($event, folder.id)"
+        >
+          <NuxtLink :to="{ path: '/', query: { folder: folder.id } }" class="flex items-center gap-2 min-w-0 flex-1 px-3 py-2.5 rounded-s-lg focus-visible:outline-2 focus-visible:outline-primary">
+            <UIcon name="i-lucide-folder" class="size-5 shrink-0 text-muted" />
+            <span class="truncate" :title="folder.name">{{ folder.name }}</span>
+          </NuxtLink>
+          <UDropdownMenu :items="folderMenu(folder)" :content="{ align: 'end' }">
+            <UButton icon="i-lucide-ellipsis-vertical" color="neutral" variant="ghost" size="sm" class="me-1" :aria-label="t('folders.actionsFor', { name: folder.name })" />
+          </UDropdownMenu>
+        </li>
+      </ul>
+
       <UAlert v-if="error" color="error" variant="subtle" :title="t('files.loadError')" :description="problemMessage(error)">
         <template #actions>
           <UButton size="xs" color="neutral" variant="outline" @click="load">
             {{ t('common.retry') }}
           </UButton>
+          <UButton v-if="folderId" size="xs" color="neutral" variant="outline" to="/">
+            {{ t('folders.backToFiles') }}
+          </UButton>
         </template>
       </UAlert>
 
-      <template v-else-if="files.length === 0 && !loading">
+      <template v-else-if="files.length === 0 && !loading && subfolders.length === 0">
         <UEmpty
           v-if="filtered"
           icon="i-lucide-search-x"
           :title="t('files.noMatches')"
           :actions="[{ label: t('files.clearFilters'), color: 'neutral', variant: 'outline', onClick: clearFilters }]"
+          class="py-16"
+        />
+        <UEmpty
+          v-else-if="folderId"
+          icon="i-lucide-folder-open"
+          :title="t('folders.emptyTitle')"
+          :description="t('folders.emptyDescription')"
+          :actions="[{ label: t('files.chooseFiles'), icon: 'i-lucide-upload', onClick: () => picker?.click() }]"
           class="py-16"
         />
         <UEmpty
@@ -266,12 +487,14 @@ function clearFilters() {
         />
       </template>
 
-      <ul v-else-if="view === 'grid'" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]" data-testid="file-list">
+      <ul v-else-if="view === 'grid' && files.length" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]" data-testid="file-list">
         <li v-for="f in files" :key="f.id">
           <button
             type="button" class="w-full text-start rounded-lg border overflow-hidden bg-default focus-visible:outline-3"
             :class="selectedId === f.id ? 'border-primary ring-1 ring-primary' : 'border-default hover:border-accented'"
             :aria-current="selectedId === f.id || undefined"
+            draggable="true"
+            @dragstart="onFileDragStart($event, f)"
             @click="selectedId = f.id"
           >
             <div class="aspect-[4/3] bg-elevated grid place-items-center">
@@ -296,7 +519,7 @@ function clearFilters() {
         </li>
       </ul>
 
-      <div v-else class="border border-default rounded-md overflow-x-auto">
+      <div v-else-if="files.length" class="border border-default rounded-md overflow-x-auto">
         <table class="w-full" data-testid="file-list">
           <thead class="text-muted text-meta text-start bg-muted">
             <tr class="border-b border-default">
@@ -361,11 +584,57 @@ function clearFilters() {
 
       <USlideover v-model:open="detailOpen" :title="t('files.detailsTitle')" :ui="{ content: 'max-w-lg' }">
         <template #body>
-          <FileDetail v-if="selectedId" :id="selectedId" @changed="onChanged" @deleted="onDeleted" />
+          <FileDetail v-if="selectedId" :id="selectedId" @changed="onChanged" @moved="onMoved" @deleted="onDeleted" />
         </template>
       </USlideover>
 
       <FilesUploadQueue :uploads="uploads" @open="selectedId = $event" />
+
+      <FilesFolderNameDialog
+        v-model:open="nameDialogOpen"
+        :title="t(nameDialog?.mode === 'rename' ? 'folders.renameTitle' : 'folders.newTitle')"
+        :submit-label="t(nameDialog?.mode === 'rename' ? 'folders.rename' : 'folders.create')"
+        :initial="nameDialog?.mode === 'rename' ? nameDialog.folder.name : ''"
+        :error="nameError"
+        :busy="nameBusy"
+        @submit="submitName"
+      />
+
+      <FilesMoveDialog
+        v-model:open="moveOpen"
+        :title="t('move.title')"
+        :description="moving?.kind === 'folder' ? moving.folder.name : moving?.file.name"
+        :current-id="moving?.kind === 'folder' ? moving.folder.parentId : moving?.file.folderId ?? null"
+        :blocked="moving?.kind === 'folder' ? subtree(moving.folder.id) : undefined"
+        :busy="moveBusy"
+        @select="moveTo"
+      />
+
+      <UModal v-model:open="trashFolderOpen" :title="t((info?.trashRetentionDays ?? 0) > 0 ? 'folders.trashTitle' : 'folders.deleteTitle')">
+        <template #body>
+          <div class="text-sm space-y-2">
+            <i18n-t :keypath="(info?.trashRetentionDays ?? 0) > 0 ? 'folders.trashBody' : 'folders.deleteBody'" tag="p" :plural="info?.trashRetentionDays ?? 0">
+              <template #name>
+                <strong class="break-all">{{ trashingFolder?.name }}</strong>
+              </template>
+              <template #days>
+                {{ info?.trashRetentionDays }}
+              </template>
+            </i18n-t>
+            <p>{{ t('folders.linksOff') }}</p>
+          </div>
+        </template>
+        <template #footer>
+          <div class="flex w-full justify-end gap-2">
+            <UButton color="neutral" variant="ghost" @click="trashingFolder = null">
+              {{ t('common.cancel') }}
+            </UButton>
+            <UButton color="error" @click="trashFolder">
+              {{ (info?.trashRetentionDays ?? 0) > 0 ? t('fileDetail.moveToTrash') : t('common.delete') }}
+            </UButton>
+          </div>
+        </template>
+      </UModal>
     </template>
   </UDashboardPanel>
 
@@ -386,7 +655,7 @@ function clearFilters() {
       </UDashboardNavbar>
     </template>
     <template #body>
-      <FileDetail :id="selectedId" @changed="onChanged" @deleted="onDeleted" />
+      <FileDetail :id="selectedId" @changed="onChanged" @moved="onMoved" @deleted="onDeleted" />
     </template>
   </UDashboardPanel>
 </template>

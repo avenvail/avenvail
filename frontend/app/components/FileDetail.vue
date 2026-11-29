@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const props = defineProps<{ id: string }>()
-const emit = defineEmits<{ changed: [file: FileDetail], deleted: [file: FileDetail, trashed: boolean] }>()
+const emit = defineEmits<{ changed: [file: FileDetail], moved: [file: FileDetail], deleted: [file: FileDetail, trashed: boolean] }>()
 
 const { t } = useI18n()
 const toast = useToast()
@@ -125,6 +125,30 @@ async function revoke() {
   }
 }
 
+const { path } = useFolders()
+const folderPath = computed(() => path(file.value?.folderId ?? null))
+const moveOpen = ref(false)
+const moving = ref(false)
+
+async function moveTo(destination: string | null) {
+  const f = file.value
+  if (!f) return
+  moving.value = true
+  try {
+    file.value = await api<FileDetail>(`/api/v1/files/${f.id}/move`, { method: 'POST', body: { folderId: destination, revision: f.revision } })
+    moveOpen.value = false
+    const name = destination ? path(destination).at(-1)?.name : t('files.title')
+    toast.add({ title: t('move.moved', { name }), description: f.name, color: 'success', icon: 'i-lucide-check' })
+    emit('moved', file.value)
+  }
+  catch (e) {
+    toast.add({ title: t('move.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+  finally {
+    moving.value = false
+  }
+}
+
 const { data: info } = useAsyncData('instance', () => api<InstanceInfo>('/api/v1/instance'))
 const retentionDays = computed(() => info.value?.trashRetentionDays ?? 0)
 const deleteOpen = ref(false)
@@ -207,6 +231,15 @@ function shareState(s: Share): LinkState {
           {{ t('fileDetail.uploaded') }}
         </dt>
         <dd>{{ formatDate(file.createdAt) }}</dd>
+        <dt class="text-muted">
+          {{ t('fileDetail.folder') }}
+        </dt>
+        <dd class="min-w-0">
+          <NuxtLink :to="{ path: '/', query: { folder: file.folderId ?? undefined } }" class="inline-flex items-center gap-1 max-w-full hover:text-highlighted" data-testid="file-folder">
+            <UIcon :name="file.folderId ? 'i-lucide-folder' : 'i-lucide-files'" class="size-4 shrink-0 text-muted" />
+            <span class="truncate">{{ folderPath.length ? folderPath.map(p => p.name).join(' / ') : t('files.title') }}</span>
+          </NuxtLink>
+        </dd>
         <template v-if="file.originalName !== file.name">
           <dt class="text-muted">
             {{ t('fileDetail.originalName') }}
@@ -226,6 +259,9 @@ function shareState(s: Share): LinkState {
           @click="copy(activeShares[0].url)"
         >
           {{ t('fileDetail.copyLink') }}
+        </UButton>
+        <UButton icon="i-lucide-folder-input" color="neutral" variant="outline" size="sm" @click="moveOpen = true">
+          {{ t('move.action') }}
         </UButton>
         <UButton icon="i-lucide-trash-2" color="error" variant="ghost" size="sm" class="ms-auto" @click="deleteOpen = true">
           {{ t('common.delete') }}
@@ -275,6 +311,8 @@ function shareState(s: Share): LinkState {
         </li>
       </ul>
     </section>
+
+    <FilesMoveDialog v-model:open="moveOpen" :title="t('move.title')" :description="file.name" :current-id="file.folderId" :busy="moving" @select="moveTo" />
 
     <UModal v-model:open="deleteOpen" :title="t(retentionDays ? 'fileDetail.trashTitle' : 'fileDetail.deleteTitle')">
       <template #body>

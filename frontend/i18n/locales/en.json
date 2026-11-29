@@ -55,7 +55,11 @@
     "invalid_sort": "That sort order is not supported.",
     "invalid_type": "That file type filter is not supported.",
     "invalid_state": "That link filter is not supported.",
-    "expiry_in_past": "The expiry time must be in the future."
+    "expiry_in_past": "The expiry time must be in the future.",
+    "folder_not_found": "That folder no longer exists.",
+    "folder_name_taken": "A folder with that name already exists here.",
+    "folder_name_invalid": "Folder names must be 1 to {maxLength} characters and can't contain / or \\.",
+    "folder_move_into_itself": "A folder can't be moved into itself or one of its subfolders."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -66,6 +70,9 @@
   "nav": {
     "main": "Main",
     "files": "Files",
+    "folders": "Folders",
+    "createFolder": "Create folder",
+    "foldersEmpty": "No folders yet. Create one to organize your files.",
     "shares": "Shared links",
     "trash": "Trash",
     "settings": "Settings",
@@ -245,7 +252,8 @@
     "trashTitle": "Move to trash?",
     "trashBody": "{name} moves to Trash. You can restore it for {days} day, then it is deleted for good. | {name} moves to Trash. You can restore it for {days} days, then it is deleted for good.",
     "trashActiveLinks": "Its active share link stops working now and stays off even if you restore the file. | Its {n} active share links stop working now and stay off even if you restore the file.",
-    "moveToTrash": "Move to trash"
+    "moveToTrash": "Move to trash",
+    "folder": "Folder"
   },
   "tokens": {
     "title": "API tokens",
@@ -480,7 +488,8 @@
     "pages": "Pages",
     "description": "Find files by name, or jump to a page.",
     "searching": "Searching…",
-    "empty": "Nothing matches “{q}”."
+    "empty": "Nothing matches “{q}”.",
+    "folders": "Folders"
   },
   "trash": {
     "intro": "Deleted files stay here for {days} day, then they are deleted for good. Restoring a file brings it back private: links it had stay off, so create a new link to share it again. | Deleted files stay here for {days} days, then they are deleted for good. Restoring a file brings it back private: links it had stay off, so create a new link to share it again.",
@@ -513,6 +522,44 @@
     "emptyTitle": "Empty trash?",
     "emptyBody": "All {n} file in Trash will be deleted from storage. This can't be undone. | All {n} files in Trash will be deleted from storage. This can't be undone.",
     "emptied": "Trash emptied",
-    "emptyError": "Could not empty trash"
+    "emptyError": "Could not empty trash",
+    "folderContents": "{n} file · {size} | {n} files · {size}",
+    "folderRestored": "Folder restored",
+    "folderRestoredHelp": "Its files are private now. Create new links to share them again."
+  },
+  "folders": {
+    "new": "New folder",
+    "newTitle": "New folder",
+    "create": "Create",
+    "created": "Folder created",
+    "name": "Name",
+    "rename": "Rename",
+    "renameTitle": "Rename folder",
+    "renamed": "Folder renamed",
+    "breadcrumb": "Folder path",
+    "listLabel": "Folders",
+    "actionsFor": "Actions for {name}",
+    "backToFiles": "Back to Files",
+    "emptyTitle": "This folder is empty",
+    "emptyDescription": "Upload files here, or move files in from elsewhere.",
+    "trashTitle": "Move folder to trash?",
+    "trashBody": "{name} and everything in it move to Trash. You can restore it all together for {days} day. | {name} and everything in it move to Trash. You can restore it all together for {days} days.",
+    "deleteTitle": "Delete folder?",
+    "deleteBody": "{name} and every file in it will be deleted from storage. This can't be undone.",
+    "linksOff": "Share links to files inside stop working now and stay off even if you restore the folder.",
+    "trashed": "Folder moved to trash",
+    "deleted": "Folder deleted",
+    "deleteError": "Could not delete folder"
+  },
+  "move": {
+    "action": "Move",
+    "title": "Move to",
+    "search": "Search folders",
+    "destinations": "Destinations",
+    "current": "Current location",
+    "intoItself": "Can't move a folder into itself",
+    "noMatches": "No folders match",
+    "moved": "Moved to {name}",
+    "error": "Could not move"
   }
 }

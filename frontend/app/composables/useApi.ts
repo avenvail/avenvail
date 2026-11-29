@@ -11,6 +11,7 @@ export interface FileItem {
   size: number
   createdAt: string
   revision: number
+  folderId: string | null
   contentUrl: string
   shareUrl: string | null
 }
@@ -47,8 +48,17 @@ export interface FileDetail {
   size: number
   createdAt: string
   revision: number
+  folderId: string | null
   contentUrl: string
   shares: Share[]
+}
+
+export interface Folder {
+  id: string
+  parentId: string | null
+  name: string
+  createdAt: string
+  revision: number
 }
 
 export interface ApiToken {
@@ -102,9 +112,11 @@ export interface InstanceInfo {
 
 export interface TrashItem {
   id: string
+  kind: 'file' | 'folder'
   name: string
-  mimeType: string
+  mimeType: string | null
   size: number
+  fileCount: number
   trashedAt: string
   purgeAt: string
   revokedShares: number
@@ -169,10 +181,10 @@ export function problemMessage(error: unknown): string {
  * Multipart upload with progress. XHR is used because fetch() cannot report upload progress.
  * Returns an abort function alongside the result promise.
  */
-export function uploadFile(file: File, onProgress: (fraction: number) => void) {
+export function uploadFile(file: File, onProgress: (fraction: number) => void, folderId: string | null = null) {
   const xhr = new XMLHttpRequest()
   const result = new Promise<UploadResponse>((resolve, reject) => {
-    xhr.open('POST', '/api/v1/uploads')
+    xhr.open('POST', folderId ? `/api/v1/uploads?folderId=${encodeURIComponent(folderId)}` : '/api/v1/uploads')
     for (const [name, value] of Object.entries(csrfHeaders)) xhr.setRequestHeader(name, value)
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(e.loaded / e.total)

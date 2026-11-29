@@ -33,7 +33,26 @@ watch(term, async (q) => {
   }
 })
 
+const { folders, path } = useFolders()
+const folderResults = computed(() => {
+  const q = term.value.toLocaleLowerCase()
+  return q ? folders.value.filter(f => f.name.toLocaleLowerCase().includes(q)).slice(0, 6) : []
+})
+
 const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
+  ...(folderResults.value.length
+    ? [{
+        id: 'folders',
+        label: t('search.folders'),
+        ignoreFilter: true,
+        items: folderResults.value.map(f => ({
+          label: f.name,
+          suffix: path(f.parentId).map(p => p.name).join(' / ') || undefined,
+          icon: 'i-lucide-folder',
+          to: { path: '/', query: { folder: f.id } },
+        })),
+      }]
+    : []),
   ...(term.value
     ? [{
         id: 'files',

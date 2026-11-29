@@ -22,12 +22,14 @@ public static class TrashEndpoints
         trash.MapDelete("/", EmptyAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
     }
 
-    public sealed record TrashItem(Guid Id, string Name, string MimeType, long Size, DateTime TrashedAt, DateTime PurgeAt, int RevokedShares);
+    public sealed record TrashItem(
+        Guid Id, string Kind, string Name, string? MimeType, long Size, int FileCount, DateTime TrashedAt, DateTime PurgeAt, int RevokedShares);
 
     public sealed record TrashPage(IReadOnlyList<TrashItem> Items, string? NextCursor, int Count, long TotalSize, int RetentionDays);
 
     public sealed record EmptyResult(int Deleted);
 
+    /// <summary>Files and folders trashed on their own; contents trashed with a folder are counted on it.</summary>
     private static async Task<IResult> ListAsync(string? cursor, int? limit, ClaimsPrincipal user, TessraDbContext db, IOptions<TessraOptions> options, CancellationToken ct)
     {
         (DateTime At, Guid Id)? after = null;
@@ -37,64 +39,102 @@ public static class TrashEndpoints
         }
         var take = Math.Clamp(limit ?? 60, 1, 200);
         var ownerId = FileEndpoints.OwnerId(user);
-        var trashed = db.Files.Where(f => f.OwnerId == ownerId && f.State == FileState.Trashed);
+        var files = db.Files.Where(f => f.OwnerId == ownerId && f.State == FileState.Trashed && f.TrashedWithId == null)
+            .Select(f => new { f.Id, IsFolder = false, f.TrashedAt });
+        var folders = db.Folders.Where(f => f.OwnerId == ownerId && f.State == FolderState.Trashed && f.TrashedWithId == null)
+            .Select(f => new { f.Id, IsFolder = true, f.TrashedAt });
+        var items = files.Concat(folders);
 
-        var query = trashed;
+        var query = items;
         if (after is var (at, id))
         {
             query = query.Where(f => f.TrashedAt < at || (f.TrashedAt == at && f.Id.CompareTo(id) < 0));
         }
-        var rows = await query
+        var keys = await query
             .OrderByDescending(f => f.TrashedAt).ThenByDescending(f => f.Id)
             .Take(take + 1)
-            .Select(f => new
-            {
-                f.Id,
-                f.DisplayName,
-                f.MimeType,
-                f.Size,
-                TrashedAt = f.TrashedAt!.Value,
-                Revoked = f.Shares.Count(s => s.RevokedAt == f.TrashedAt),
-            })
             .ToListAsync(ct);
-        var count = await trashed.CountAsync(ct);
-        var totalSize = count == 0 ? 0 : await trashed.SumAsync(f => f.Size, ct);
+        var page = keys.Take(take).ToList();
+
+        var fileIds = page.Where(k => !k.IsFolder).Select(k => k.Id).ToList();
+        var fileRows = await db.Files.Where(f => fileIds.Contains(f.Id))
+            .Select(f => new { f.Id, f.DisplayName, f.MimeType, f.Size, Revoked = f.Shares.Count(s => s.RevokedAt == f.TrashedAt) })
+            .ToDictionaryAsync(f => f.Id, ct);
+        var folderIds = page.Where(k => k.IsFolder).Select(k => k.Id).ToList();
+        var folderNames = await db.Folders.Where(f => folderIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.Name, ct);
+        var contents = await db.Files.Where(f => f.TrashedWithId != null && folderIds.Contains(f.TrashedWithId.Value) && f.State == FileState.Trashed)
+            .GroupBy(f => f.TrashedWithId!.Value)
+            .Select(g => new
+            {
+                Id = g.Key,
+                Count = g.Count(),
+                Size = g.Sum(f => f.Size),
+                Revoked = g.Sum(f => f.Shares.Count(s => s.RevokedAt == f.TrashedAt)),
+            })
+            .ToDictionaryAsync(g => g.Id, ct);
 
         var retention = options.Value.TrashRetentionDays;
-        var page = rows.Take(take).ToList();
-        var next = rows.Count > take ? EncodeCursor(page[^1].TrashedAt, page[^1].Id) : null;
-        return Results.Ok(new TrashPage(
-            [.. page.Select(r => new TrashItem(r.Id, r.DisplayName, r.MimeType, r.Size, r.TrashedAt, r.TrashedAt.AddDays(retention), r.Revoked))],
-            next, count, totalSize, retention));
+        var result = page.Select(k =>
+        {
+            var trashedAt = k.TrashedAt!.Value;
+            if (k.IsFolder)
+            {
+                contents.TryGetValue(k.Id, out var c);
+                return new TrashItem(k.Id, "folder", folderNames[k.Id], null, c?.Size ?? 0, c?.Count ?? 0, trashedAt, trashedAt.AddDays(retention), c?.Revoked ?? 0);
+            }
+            var f = fileRows[k.Id];
+            return new TrashItem(k.Id, "file", f.DisplayName, f.MimeType, f.Size, 1, trashedAt, trashedAt.AddDays(retention), f.Revoked);
+        }).ToList();
+
+        var count = await items.CountAsync(ct);
+        var trashedFiles = db.Files.Where(f => f.OwnerId == ownerId && f.State == FileState.Trashed);
+        var totalSize = await trashedFiles.AnyAsync(ct) ? await trashedFiles.SumAsync(f => f.Size, ct) : 0;
+        var next = keys.Count > take ? EncodeCursor(page[^1].TrashedAt!.Value, page[^1].Id) : null;
+        return Results.Ok(new TrashPage(result, next, count, totalSize, retention));
     }
 
     private static async Task<IResult> RestoreAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, FileLifecycleService lifecycle, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
     {
-        var file = await FindAsync(db, id, FileEndpoints.OwnerId(user), ct);
-        if (file is null)
-        {
-            return ApiProblems.NotFound();
-        }
+        var ownerId = FileEndpoints.OwnerId(user);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         try
         {
+            if (await FindFolderAsync(db, id, ownerId, ct) is { } folder)
+            {
+                await lifecycle.RestoreFolderAsync(folder, ct);
+                await tx.CommitAsync(ct);
+                return Results.Ok(new { kind = "folder", folder = new FolderEndpoints.FolderItem(folder.Id, folder.ParentId, folder.Name, folder.CreatedAt, folder.Revision) });
+            }
+            var file = await FindAsync(db, id, ownerId, ct);
+            if (file is null)
+            {
+                return ApiProblems.NotFound();
+            }
             await lifecycle.RestoreAsync(file, ct);
+            await tx.CommitAsync(ct);
+            return Results.Ok(new { kind = "file", file = FileEndpoints.Detail(file, shares, options.Value) });
         }
         catch (DbUpdateConcurrencyException)
         {
             return FileEndpoints.Conflict();
         }
-        return Results.Ok(FileEndpoints.Detail(file, shares, options.Value));
     }
 
     private static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, FileLifecycleService lifecycle, CancellationToken ct)
     {
-        var file = await FindAsync(db, id, FileEndpoints.OwnerId(user), ct);
-        if (file is null)
-        {
-            return ApiProblems.NotFound();
-        }
+        var ownerId = FileEndpoints.OwnerId(user);
         try
         {
+            if (await FindFolderAsync(db, id, ownerId, ct) is { } folder)
+            {
+                await lifecycle.DeleteFolderAsync(folder, ct);
+                return Results.NoContent();
+            }
+            var file = await FindAsync(db, id, ownerId, ct);
+            if (file is null)
+            {
+                return ApiProblems.NotFound();
+            }
             await lifecycle.DeleteAsync([file], ct);
         }
         catch (DbUpdateConcurrencyException)
@@ -118,7 +158,10 @@ public static class TrashEndpoints
 
     private static Task<StoredFile?> FindAsync(TessraDbContext db, Guid id, Guid ownerId, CancellationToken ct) =>
         db.Files.Include(f => f.Blob).Include(f => f.Shares)
-            .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Trashed, ct);
+            .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Trashed && f.TrashedWithId == null, ct);
+
+    private static Task<Folder?> FindFolderAsync(TessraDbContext db, Guid id, Guid ownerId, CancellationToken ct) =>
+        db.Folders.SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FolderState.Trashed && f.TrashedWithId == null, ct);
 
     private static string EncodeCursor(DateTime at, Guid id) =>
         WebEncoders.Base64UrlEncode(System.Text.Encoding.UTF8.GetBytes($"{at.Ticks.ToString(CultureInfo.InvariantCulture)}.{id:N}"));

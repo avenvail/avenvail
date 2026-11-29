@@ -11,6 +11,7 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
     public DbSet<Blob> Blobs => Set<Blob>();
     public DbSet<StoredFile> Files => Set<StoredFile>();
     public DbSet<Share> Shares => Set<Share>();
+    public DbSet<Folder> Folders => Set<Folder>();
     public DbSet<OutboxEvent> OutboxEvents => Set<OutboxEvent>();
 
     protected override void OnModelCreating(ModelBuilder model)
@@ -47,6 +48,8 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
             f.HasIndex(x => new { x.OwnerId, x.State, x.CreatedAt });
             f.HasIndex(x => x.DeletionTokenHash).IsUnique();
             f.HasIndex(x => new { x.State, x.TrashedAt });
+            f.HasIndex(x => new { x.OwnerId, x.FolderId, x.State });
+            f.HasIndex(x => x.TrashedWithId);
             f.Property(x => x.State).HasConversion<string>();
             f.Property(x => x.Revision).IsConcurrencyToken();
         });
@@ -55,6 +58,19 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
         {
             s.HasOne(x => x.File).WithMany(x => x.Shares).HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Restrict);
             s.HasIndex(x => x.TokenHash).IsUnique();
+        });
+
+        model.Entity<Folder>(f =>
+        {
+            f.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            f.HasOne<Folder>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+            f.Property(x => x.Name).HasMaxLength(255);
+            f.Property(x => x.State).HasConversion<string>();
+            f.Property(x => x.Revision).IsConcurrencyToken();
+            f.Property(x => x.ParentKey).HasComputedColumnSql("coalesce(\"ParentId\", '')", stored: true);
+            f.HasIndex(x => new { x.OwnerId, x.ParentKey, x.NormalizedName }).IsUnique().HasFilter("\"State\" = 'Active'");
+            f.HasIndex(x => new { x.OwnerId, x.State });
+            f.HasIndex(x => x.TrashedWithId);
         });
 
         model.Entity<OutboxEvent>(o => o.HasIndex(x => x.DispatchedAt));

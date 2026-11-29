@@ -78,8 +78,34 @@ public sealed class StoredFile
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public DateTime? DeletedAt { get; set; }
     public DateTime? TrashedAt { get; set; }
+    /// <summary>The folder whose trashing took this file along; restoring that folder restores it.</summary>
+    public Guid? TrashedWithId { get; set; }
+    public Guid? FolderId { get; set; }
     public int Revision { get; set; }
     public List<Share> Shares { get; init; } = [];
+}
+
+public enum FolderState
+{
+    Active,
+    Deleted,
+    Trashed,
+}
+
+public sealed class Folder
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid OwnerId { get; init; }
+    public Guid? ParentId { get; set; }
+    public required string Name { get; set; }
+    public required string NormalizedName { get; set; }
+    /// <summary>ParentId or an empty string, so sibling names stay unique at the root too.</summary>
+    public string ParentKey { get; private set; } = "";
+    public FolderState State { get; set; } = FolderState.Active;
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public DateTime? TrashedAt { get; set; }
+    public Guid? TrashedWithId { get; set; }
+    public int Revision { get; set; }
 }
 
 public sealed class Share

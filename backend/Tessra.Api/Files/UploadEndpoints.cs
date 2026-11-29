@@ -7,6 +7,7 @@ using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
 using Tessra.Api.Common;
 using Tessra.Api.Configuration;
+using Tessra.Api.Data;
 using Tessra.Api.Security;
 using Tessra.Api.Storage;
 
@@ -27,8 +28,9 @@ public static class UploadEndpoints
     /// <summary>
     /// Streams the first multipart section named <c>file</c> straight to storage without
     /// buffering the form. Uploads with a token holding shares:create get an unlisted share; others stay private.
+    /// The optional <c>folderId</c> query parameter files the upload into that folder.
     /// </summary>
-    private static async Task<IResult> UploadAsync(HttpContext ctx, UploadService uploads, IOptions<TessraOptions> options, CancellationToken ct)
+    private static async Task<IResult> UploadAsync(HttpContext ctx, UploadService uploads, TessraDbContext db, IOptions<TessraOptions> options, CancellationToken ct)
     {
         var limits = options.Value;
         var maxBody = limits.MaxUploadBytes + MultipartOverhead;
@@ -49,6 +51,15 @@ public static class UploadEndpoints
         }
 
         var ownerId = Guid.Parse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        Guid? folderId = null;
+        if (ctx.Request.Query.TryGetValue("folderId", out var folderParam))
+        {
+            if (!Guid.TryParse(folderParam, out var id) || await FolderEndpoints.ActiveAsync(db, id, ownerId, ct) is null)
+            {
+                return FolderEndpoints.FolderNotFound();
+            }
+            folderId = id;
+        }
         var visibility = ctx.User.Identity?.AuthenticationType == ApiTokenAuthenticationHandler.SchemeName &&
             ctx.User.HasClaim(TessraClaims.Scope, TessraClaims.SharesCreate)
                 ? UploadVisibility.Unlisted
@@ -72,7 +83,7 @@ public static class UploadEndpoints
 
                 var name = UploadService.SanitizeFileName(HeaderUtilities.RemoveQuotes(
                     disposition!.FileNameStar.HasValue ? disposition.FileNameStar : disposition.FileName).Value);
-                var result = await uploads.UploadAsync(new UploadRequest(ownerId, name, section.Body, visibility, linkLifetime), ct);
+                var result = await uploads.UploadAsync(new UploadRequest(ownerId, name, section.Body, visibility, linkLifetime, folderId), ct);
                 return Results.Created($"/api/v1/files/{result.File.Id}", UploadResponse.From(result, limits));
             }
         }
