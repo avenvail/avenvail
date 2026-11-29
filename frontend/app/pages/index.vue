@@ -591,7 +591,7 @@ function folderName(id: string | null) {
   return id ? byId.value.get(id)?.name ?? t('files.title') : t('files.title')
 }
 
-const nameDialog = ref<{ mode: 'create', parentId: string | null } | { mode: 'rename', folder: Folder } | null>(null)
+const nameDialog = ref<{ mode: 'create', parentId: string | null, moveIds?: string[] } | { mode: 'rename', folder: Folder } | null>(null)
 const nameDialogOpen = computed({
   get: () => !!nameDialog.value,
   set: (v) => { if (!v) nameDialog.value = null },
@@ -606,6 +606,15 @@ async function submitName(name: string) {
   nameBusy.value = true
   nameError.value = null
   try {
+    if (dialog.mode === 'create' && dialog.moveIds) {
+      const folder = await createFolder(name, dialog.parentId)
+      nameDialog.value = null
+      await moveFilesTo(dialog.moveIds, folder.id).catch(async (e) => {
+        toast.add({ title: t('move.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+        await load()
+      })
+      return
+    }
     if (dialog.mode === 'create') {
       await createFolder(name, dialog.parentId)
       toast.add({ title: t('folders.created'), description: name.trim(), color: 'success', icon: 'i-lucide-check' })
@@ -657,16 +666,35 @@ async function moveFile(file: Pick<FileItem, 'id' | 'name' | 'revision'>, destin
   onMoved(detail)
 }
 
+async function moveFilesTo(ids: string[], destination: string | null) {
+  const result = await api<BulkResult>('/api/v1/files/bulk', { method: 'POST', body: { action: 'move', ids, folderId: destination } })
+  bulkToast(toast, t, result, t('move.moved', { name: folderName(destination) }), t('bulk.files', { n: result.succeeded }, result.succeeded))
+  await afterBulk()
+}
+
+async function moveToNew(name: string) {
+  moveBusy.value = true
+  let folder: Folder
+  try {
+    folder = await createFolder(name, folderId.value)
+  }
+  catch (e) {
+    toast.add({ title: t('move.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+    moveBusy.value = false
+    return
+  }
+  moveBusy.value = false
+  await moveTo(folder.id)
+}
+
 async function moveTo(destination: string | null) {
   const target = moving.value
   if (!target) return
   moveBusy.value = true
   try {
     if (target.kind === 'files') {
-      const result = await api<BulkResult>('/api/v1/files/bulk', { method: 'POST', body: { action: 'move', ids: target.ids, folderId: destination } })
       moving.value = null
-      bulkToast(toast, t, result, t('move.moved', { name: folderName(destination) }), t('bulk.files', { n: result.succeeded }, result.succeeded))
-      await afterBulk()
+      await moveFilesTo(target.ids, destination)
       return
     }
     if (target.kind === 'folder') {
@@ -880,6 +908,7 @@ const bulkMenu = computed(() => [[
 ], [
   { label: t('files.upload'), icon: 'i-lucide-upload', onSelect: () => picker.value?.click() },
   { label: t('folders.new'), icon: 'i-lucide-folder-plus', onSelect: () => { nameDialog.value = { mode: 'create', parentId: folderId.value } } },
+  { label: t('move.toNew'), icon: 'i-lucide-folder-input', onSelect: () => { nameDialog.value = { mode: 'create', parentId: folderId.value, moveIds: [...selection.ids.value] } } },
 ], [
   { label: t('bulk.trashFiles', { n: selection.size.value }, selection.size.value), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { bulkTrashOpen.value = true } },
 ]])
@@ -1329,8 +1358,8 @@ const bulkMenu = computed(() => [[
 
       <FilesFolderNameDialog
         v-model:open="nameDialogOpen"
-        :title="t(nameDialog?.mode === 'rename' ? 'folders.renameTitle' : 'folders.newTitle')"
-        :submit-label="t(nameDialog?.mode === 'rename' ? 'folders.rename' : 'folders.create')"
+        :title="t(nameDialog?.mode === 'rename' ? 'folders.renameTitle' : nameDialog?.moveIds ? 'move.toNewTitle' : 'folders.newTitle')"
+        :submit-label="t(nameDialog?.mode === 'rename' ? 'folders.rename' : nameDialog?.moveIds ? 'move.toNewSubmit' : 'folders.create')"
         :initial="nameDialog?.mode === 'rename' ? nameDialog.folder.name : ''"
         :error="nameError"
         :busy="nameBusy"
@@ -1344,7 +1373,9 @@ const bulkMenu = computed(() => [[
         :current-id="moving?.kind === 'folder' ? moving.folder.parentId : moving?.kind === 'files' ? commonFolder : moving?.file.folderId ?? null"
         :blocked="moving?.kind === 'folder' ? subtree(moving.folder.id) : undefined"
         :busy="moveBusy"
+        :create-in="moving?.kind === 'folder' ? undefined : folderId"
         @select="moveTo"
+        @create="moveToNew"
       />
 
       <UModal v-model:open="bulkTrashOpen" :title="t((info?.trashRetentionDays ?? 0) > 0 ? 'bulk.trashTitle' : 'bulk.deleteTitle', { n: selection.size.value }, selection.size.value)">

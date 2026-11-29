@@ -172,3 +172,35 @@ test('trash restores and deletes several items at once', async ({ page }) => {
   await expect(items.getByText(a)).toBeHidden()
   await expect(items.getByText(b)).toBeHidden()
 })
+
+test('selected files move into a new folder from the menu or the move dialog', async ({ page }) => {
+  const run = Date.now().toString(36)
+  const folder = `e2e-${run}-newdest`
+  const [a, b, c] = ['m', 'n', 'o'].map(n => `e2e-${run}-${n}.txt`) as [string, string, string]
+  await folderWithFiles(page, folder, [{ name: a, body: 'm\n' }, { name: b, body: 'n\n' }, { name: c, body: 'o\n' }])
+
+  await check(page, a).check()
+  await check(page, b).check()
+  await page.getByTestId('bulk-more').click()
+  await page.getByRole('menuitem', { name: 'Move to new folder…' }).click()
+  const first = `e2e-${run}-made`
+  const dialog = page.getByRole('dialog', { name: 'Move to new folder' })
+  await dialog.getByLabel('Name').fill(first)
+  await dialog.getByRole('button', { name: 'Create and move' }).click()
+  await expect(page.getByText(`Moved to ${first}`, { exact: true })).toBeVisible()
+  await expect(card(page, a)).toBeHidden()
+  await expect(card(page, b)).toBeHidden()
+  await expect(page.getByTestId('folder-list').getByRole('link', { name: first })).toBeVisible()
+
+  const second = `e2e-${run}-typed`
+  await check(page, c).check()
+  await page.getByTestId('bulk-move').click()
+  const move = page.getByRole('dialog', { name: 'Move to' })
+  await move.getByRole('textbox').fill(second)
+  await expect(move.getByTestId('move-create')).toContainText(`In ${folder}`)
+  await move.getByRole('textbox').press('Enter')
+  await expect(page.getByText(`Moved to ${second}`, { exact: true })).toBeVisible()
+  await expect(card(page, c)).toBeHidden()
+  await page.getByTestId('folder-list').getByRole('link', { name: second }).click()
+  await expect(card(page, c)).toBeVisible()
+})
