@@ -1,46 +1,40 @@
 <script setup lang="ts">
+import type { ContextMenuItem } from '@nuxt/ui'
+
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const { t } = useI18n()
 
-const sortOptions = computed(() => ['newest', 'oldest', 'name', 'size'].map(value => ({ label: t(`files.sort.${value}`), value })))
-const typeOptions = computed(() => ['all', 'image', 'video', 'audio', 'document'].map(value => ({ label: t(`files.type.${value}`), value })))
-
-function queryParam(name: string, allowed: Ref<{ value: string }[]>, fallback: string) {
-  return computed({
-    get: () => allowed.value.some(o => o.value === route.query[name]) ? String(route.query[name]) : fallback,
-    set: v => router.replace({ query: { ...route.query, [name]: v === fallback ? undefined : v } }),
-  })
+function stored(key: string) {
+  try {
+    return localStorage.getItem(key)
+  }
+  catch {
+    return null
+  }
 }
-const sort = queryParam('sort', sortOptions, 'newest')
-const type = queryParam('type', typeOptions, 'all')
-const search = ref(typeof route.query.q === 'string' ? route.query.q : '')
-const q = ref(search.value.trim())
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-watch(search, (v) => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    q.value = v.trim()
-    router.replace({ query: { ...route.query, q: q.value || undefined } })
-  }, 250)
-})
+function remember(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  }
+  catch { /* storage unavailable */ }
+}
 
-const view = ref<'grid' | 'list'>('grid')
-onMounted(() => {
-  try {
-    if (localStorage.getItem('tessra.files.view') === 'list') view.value = 'list'
-  }
-  catch { /* storage unavailable */ }
-})
-watch(view, (v) => {
-  try {
-    localStorage.setItem('tessra.files.view', v)
-  }
-  catch { /* storage unavailable */ }
-})
+const sortValues = ['newest', 'oldest', 'name-asc', 'name-desc', 'size-asc', 'size-desc']
+const typeValues = ['image', 'video', 'audio', 'document', 'text', 'archive', 'other']
+const sortOptions = computed(() => sortValues.map(value => ({ label: t(`files.sort.${value}`), value })))
+const typeOptions = computed(() => ['all', ...typeValues].map(value => ({ label: t(`files.type.${value}`), value })))
+const matchOptions = computed(() => ['all', 'any'].map(value => ({ label: t(`files.tagMatch.${value}`), value })))
+
+const sort = ref(sortValues.find(v => v === stored('tessra.files.sort')) ?? 'newest')
+const view = ref<'grid' | 'list'>(stored('tessra.files.view') === 'list' ? 'list' : 'grid')
+watch(sort, v => remember('tessra.files.sort', v))
+watch(view, v => remember('tessra.files.view', v))
 
 const { refresh: refreshFolders, create: createFolder, children, path, subtree, byId } = useFolders()
+const { tags: allTags, loaded: tagsLoaded, byId: tagsById, refresh: refreshTags } = useTags()
+
 const folderId = computed(() => typeof route.query.folder === 'string' ? route.query.folder : null)
 const currentFolder = computed(() => folderId.value ? byId.value.get(folderId.value) ?? null : null)
 const breadcrumb = computed(() => [
@@ -48,17 +42,75 @@ const breadcrumb = computed(() => [
   ...path(folderId.value).map(f => ({ label: f.name, to: { path: '/', query: { folder: f.id } } })),
 ])
 
-const { tags: allTags, byId: tagsById, refresh: refreshTags } = useTags()
-const tagId = computed(() => typeof route.query.tag === 'string' ? route.query.tag : null)
-const currentTag = computed(() => tagId.value ? tagsById.value.get(tagId.value) ?? null : null)
-const tagOptions = computed(() => [
-  { label: t('files.allTags'), value: 'all' },
-  ...allTags.value.map(tag => ({ label: tag.name, value: tag.id })),
-])
-const tagFilter = computed({
-  get: () => tagId.value ?? 'all',
-  set: v => router.replace({ query: { ...route.query, tag: v === 'all' ? undefined : v, folder: undefined } }),
+const q = computed(() => typeof route.query.q === 'string' ? route.query.q.trim() : '')
+const type = computed(() => typeValues.find(v => v === route.query.type) ?? 'all')
+const tagIds = computed(() => {
+  const raw = route.query.tag
+  const list = (Array.isArray(raw) ? raw : [raw]).filter((v): v is string => typeof v === 'string' && v.length > 0)
+  return [...new Set(tagsLoaded.value ? list.filter(id => tagsById.value.has(id)) : list)]
 })
+const tagMatch = computed(() => route.query.match === 'any' && tagIds.value.length > 1 ? 'any' : 'all')
+const includeSubfolders = computed(() => route.query.recursive !== 'false')
+const filtered = computed(() => !!q.value || type.value !== 'all' || tagIds.value.length > 0)
+const recursive = computed(() => !!folderId.value && filtered.value && includeSubfolders.value)
+const selectedTags = computed(() => tagIds.value.map(id => tagsById.value.get(id)).filter((tag): tag is Tag => !!tag))
+
+type QueryPatch = Record<string, string | string[] | undefined>
+function setFilters(patch: QueryPatch, replace = false) {
+  const query: QueryPatch = { ...route.query as QueryPatch, ...patch }
+  for (const key of Object.keys(query)) {
+    const value = query[key]
+    if (value === undefined || value === '' || (Array.isArray(value) && !value.length)) delete query[key]
+  }
+  if (!Array.isArray(query.tag) || query.tag.length < 2) delete query.match
+  return replace ? router.replace({ query }) : router.push({ query })
+}
+
+const search = ref(q.value)
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (v) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    if (v.trim() !== q.value) setFilters({ q: v.trim() || undefined }, true)
+  }, 250)
+})
+watch(q, (v) => {
+  if (v !== search.value.trim()) {
+    clearTimeout(searchTimer)
+    search.value = v
+  }
+})
+
+const typeFilter = computed({
+  get: () => type.value,
+  set: v => setFilters({ type: v === 'all' ? undefined : v }),
+})
+const tagFilter = computed({
+  get: () => tagIds.value,
+  set: (v: string[]) => setFilters({ tag: v, match: tagMatch.value === 'any' ? 'any' : undefined }),
+})
+const tagMatchFilter = computed({
+  get: () => tagMatch.value,
+  set: v => setFilters({ match: v === 'any' ? 'any' : undefined }),
+})
+const includeSubfoldersFilter = computed({
+  get: () => includeSubfolders.value,
+  set: (v: boolean | 'indeterminate') => setFilters({ recursive: v === false ? 'false' : undefined }),
+})
+const tagSummary = computed(() => tagIds.value.length > 1
+  ? t('files.tagsSelected', { n: tagIds.value.length })
+  : selectedTags.value[0]?.name ?? t('files.allTags'))
+const tagItems = computed(() => allTags.value.map(tag => ({ label: tag.name, value: tag.id })))
+
+function removeTag(id: string) {
+  tagFilter.value = tagIds.value.filter(t => t !== id)
+}
+
+function clearFilters() {
+  clearTimeout(searchTimer)
+  search.value = ''
+  setFilters({ q: undefined, type: undefined, tag: undefined, match: undefined, recursive: undefined })
+}
 
 const files = ref<FileItem[]>([])
 const nextCursor = ref<string | null>(null)
@@ -67,23 +119,28 @@ const loading = ref(false)
 const loadingMore = ref(false)
 const error = ref<unknown>(null)
 let requestSeq = 0
+let controller: AbortController | undefined
 
 function params(cursor?: string) {
   return {
     q: q.value || undefined,
     sort: sort.value === 'newest' ? undefined : sort.value,
     type: type.value === 'all' ? undefined : type.value,
-    folder: tagId.value ? undefined : folderId.value ?? 'root',
-    tag: tagId.value ?? undefined,
+    folder: folderId.value ?? undefined,
+    recursive: recursive.value ? 'true' : undefined,
+    tag: tagIds.value.length ? tagIds.value : undefined,
+    match: tagMatch.value === 'any' ? 'any' : undefined,
     cursor,
   }
 }
 
 async function load() {
   const seq = ++requestSeq
+  controller?.abort()
+  controller = new AbortController()
   loading.value = true
   try {
-    const page = await api<FilePage>('/api/v1/files', { query: params() })
+    const page = await api<FilePage>('/api/v1/files', { query: params(), signal: controller.signal })
     if (seq !== requestSeq) return
     files.value = page.items
     nextCursor.value = page.nextCursor
@@ -117,11 +174,73 @@ async function loadMore() {
   }
 }
 
-watch([q, sort, type, folderId, tagId], load)
-await Promise.all([load(), refreshFolders().catch(() => {}), refreshTags().catch(() => {})])
+async function matching(id: string) {
+  const page = await api<FilePage>('/api/v1/files', { query: { ...params(), id, limit: 1 } })
+  return page.items[0] ?? null
+}
 
-const filtered = computed(() => !!q.value || type.value !== 'all' || !!tagId.value)
+async function reconcile(id: string) {
+  const seq = requestSeq
+  try {
+    const fresh = await matching(id)
+    if (seq !== requestSeq) return
+    const index = files.value.findIndex(f => f.id === id)
+    if (index < 0) return
+    if (fresh) {
+      files.value[index] = fresh
+    }
+    else {
+      files.value.splice(index, 1)
+      if (total.value) total.value--
+    }
+  }
+  catch { /* the next full load corrects the list */ }
+}
+
+const selectedId = computed({
+  get: () => typeof route.query.file === 'string' ? route.query.file : null,
+  set: v => router.replace({ query: { ...route.query, file: v ?? undefined } }),
+})
+
+async function dropStaleSelection() {
+  const id = selectedId.value
+  if (!id || files.value.some(f => f.id === id)) return
+  const seq = requestSeq
+  const stillMatches = nextCursor.value ? await matching(id).catch(() => null) : null
+  if (!stillMatches && seq === requestSeq && selectedId.value === id) selectedId.value = null
+}
+
+const filterKey = computed(() => JSON.stringify([q.value, type.value, tagIds.value, tagMatch.value, recursive.value]))
+watch([folderId, filterKey, sort], async ([folder, filters], [previousFolder, previousFilters]) => {
+  await load()
+  if (folder === previousFolder && filters !== previousFilters) dropStaleSelection()
+})
+await Promise.all([refreshFolders().catch(() => {}), refreshTags().catch(() => {})])
+await load()
+
 const subfolders = computed(() => filtered.value ? [] : children(folderId.value))
+
+function location(f: FileItem) {
+  if (f.folderId === folderId.value) return null
+  const full = path(f.folderId)
+  const relative = full.slice(folderId.value ? path(folderId.value).length : 0)
+  if (!relative.length) return null
+  return { label: relative.map(x => x.name).join(' / '), full: [t('files.title'), ...full.map(x => x.name)].join(' / ') }
+}
+const locations = computed(() => new Map(files.value.map(f => [f.id, location(f)])))
+const showLocation = computed(() => [...locations.value.values()].some(Boolean))
+
+const countLine = computed(() => {
+  if (filtered.value) {
+    if (!total.value) return ''
+    const matches = t('files.matching', { n: total.value }, total.value)
+    return recursive.value ? `${matches} · ${t('files.includingSubfolders')}` : matches
+  }
+  return [
+    subfolders.value.length ? t('folders.count', { n: subfolders.value.length }, subfolders.value.length) : null,
+    total.value !== null ? t('files.count', { n: total.value }, total.value) : null,
+  ].filter(Boolean).join(' · ')
+})
 
 const uploads = useUploads(() => { load(); refreshFolders().catch(() => {}) })
 const processing = computed(() => filtered.value
@@ -163,10 +282,6 @@ function onPaste(e: ClipboardEvent) {
 onMounted(() => window.addEventListener('paste', onPaste))
 onBeforeUnmount(() => window.removeEventListener('paste', onPaste))
 
-const selectedId = computed({
-  get: () => typeof route.query.file === 'string' ? route.query.file : null,
-  set: v => router.replace({ query: { ...route.query, file: v ?? undefined } }),
-})
 const wide = ref(false)
 let wideQuery: MediaQueryList | undefined
 const onWide = () => { wide.value = !!wideQuery?.matches }
@@ -200,12 +315,6 @@ onMounted(() => {
   }
   catch { /* storage unavailable */ }
 })
-function remember(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value)
-  }
-  catch { /* storage unavailable */ }
-}
 watch(explorerOpen, v => remember('tessra.files.explorer', v ? 'open' : 'closed'))
 
 function toggleExplorer() {
@@ -258,17 +367,19 @@ function onChanged(detail: FileDetail) {
   if (!item) return
   item.name = detail.name
   item.revision = detail.revision
+  item.folderId = detail.folderId
   item.tags = detail.tags
   item.shareUrl = detail.shares.find(s => s.active)?.url ?? null
+  reconcile(detail.id)
 }
 
 function onMoved(detail: FileDetail) {
-  if (detail.folderId !== folderId.value) files.value = files.value.filter(f => f.id !== detail.id)
-  else onChanged(detail)
+  onChanged(detail)
   refreshFolders().catch(() => {})
 }
 
 function onDeleted(file: FileDetail, trashed: boolean) {
+  if (files.value.some(f => f.id === file.id) && total.value) total.value--
   files.value = files.value.filter(f => f.id !== file.id)
   selectedId.value = null
   refreshFolders().catch(() => {})
@@ -341,6 +452,16 @@ const moveOpen = computed({
 })
 const moveBusy = ref(false)
 
+function openContainingFolder(f: FileItem) {
+  router.push({ path: '/', query: { ...(f.folderId ? { folder: f.folderId } : {}), file: f.id } })
+}
+function fileMenu(f: FileItem): ContextMenuItem[][] {
+  return [[
+    ...(f.folderId !== folderId.value ? [{ label: t('files.openFolder'), icon: 'i-lucide-folder-open', onSelect: () => openContainingFolder(f) }] : []),
+    { label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => { moving.value = { kind: 'file', file: f } } },
+  ]]
+}
+
 async function moveFile(file: Pick<FileItem, 'id' | 'name' | 'revision'>, destination: string | null) {
   const detail = await api<FileDetail>(`/api/v1/files/${file.id}/move`, { method: 'POST', body: { folderId: destination, revision: file.revision } })
   onMoved(detail)
@@ -382,9 +503,12 @@ async function trashFolder() {
   if (!folder) return
   const trashed = (info.value?.trashRetentionDays ?? 0) > 0
   try {
+    const inside = !!folderId.value && subtree(folder.id).has(folderId.value)
     await api(`/api/v1/folders/${folder.id}`, { method: 'DELETE' })
     trashingFolder.value = null
     await refreshFolders()
+    if (inside) await router.push({ path: '/', query: folder.parentId ? { folder: folder.parentId } : {} })
+    else await load()
     toast.add({
       title: t(trashed ? 'folders.trashed' : 'folders.deleted'),
       description: folder.name,
@@ -432,11 +556,6 @@ function onFolderDrop(e: DragEvent, id: string | null) {
   drag.drop(e, id)
 }
 
-function clearFilters() {
-  search.value = ''
-  q.value = ''
-  router.replace({ query: { ...route.query, q: undefined, type: undefined, tag: undefined } })
-}
 </script>
 
 <template>
@@ -520,20 +639,28 @@ function clearFilters() {
       <div class="flex flex-col gap-4">
         <div class="min-w-0">
           <h2 class="text-2xl font-semibold text-highlighted truncate" data-testid="folder-heading">
-            {{ currentTag ? t('files.taggedTitle', { name: currentTag.name }) : currentFolder?.name ?? t('folders.allFiles') }}
+            {{ currentFolder?.name ?? t('folders.allFiles') }}
           </h2>
-          <p class="text-meta text-muted tabular-nums mt-0.5">
-            {{ [subfolders.length ? t('folders.count', { n: subfolders.length }, subfolders.length) : null, total !== null ? t('files.count', { n: total }, total) : null].filter(Boolean).join(' · ') }}
+          <p class="text-meta text-muted tabular-nums mt-0.5" data-testid="result-count">
+            {{ countLine }}
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <UInput v-model="search" icon="i-lucide-search" :placeholder="t('files.searchPlaceholder')" :aria-label="t('files.searchLabel')" class="w-full sm:w-auto sm:flex-1 sm:min-w-44 sm:max-w-72" :ui="{ base: 'ring-default' }" />
-          <USelect v-model="type" :items="typeOptions" :aria-label="t('files.typeLabel')" class="w-36" :ui="{ base: 'ring-default' }" />
-          <USelectMenu
-            v-if="allTags.length" v-model="tagFilter" :items="tagOptions" value-key="value" icon="i-lucide-tag"
-            :aria-label="t('files.tagLabel', { tag: tagOptions.find(o => o.value === tagFilter)?.label ?? '' })" :search-input="{ placeholder: t('files.searchTags') }" class="w-40" :ui="{ base: 'ring-default' }" data-testid="tag-filter"
+          <UInput
+            v-model="search" icon="i-lucide-search" :placeholder="t(folderId ? 'files.searchFolder' : 'files.searchAll')" :aria-label="t('files.searchLabel')"
+            class="w-full sm:w-auto sm:flex-1 sm:min-w-44 sm:max-w-72" :ui="{ base: 'ring-default' }" data-testid="file-search"
           />
-          <USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-32 sm:ms-auto" :ui="{ base: 'ring-default' }" />
+          <USelect v-model="typeFilter" :items="typeOptions" :aria-label="t('files.typeLabel')" class="w-36" :ui="{ base: 'ring-default' }" data-testid="type-filter" />
+          <USelectMenu
+            v-if="allTags.length || tagIds.length" v-model="tagFilter" multiple :items="tagItems" value-key="value" icon="i-lucide-tag"
+            :placeholder="t('files.allTags')" :aria-label="t('files.tagLabel', { tag: tagSummary })" :search-input="{ placeholder: t('files.searchTags') }"
+            class="w-44" :ui="{ base: 'ring-default' }" data-testid="tag-filter"
+          >
+            <template #default>
+              <span class="truncate" :class="{ 'text-dimmed': !tagIds.length }">{{ tagSummary }}</span>
+            </template>
+          </USelectMenu>
+          <USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-44 sm:ms-auto" :ui="{ base: 'ring-default' }" />
           <div class="flex rounded-md border border-default p-0.5 gap-0.5" role="group" :aria-label="t('files.viewLabel')">
             <UButton
               icon="i-lucide-layout-grid" size="sm" :variant="view === 'grid' ? 'soft' : 'ghost'" color="neutral"
@@ -544,6 +671,22 @@ function clearFilters() {
               :aria-label="t('files.listView')" :aria-pressed="view === 'list'" @click="view = 'list'"
             />
           </div>
+        </div>
+        <div v-if="filtered" class="flex flex-wrap items-center gap-2 -mt-1" data-testid="filter-bar">
+          <UButton
+            v-for="tag in selectedTags" :key="tag.id" size="xs" color="neutral" variant="outline" trailing-icon="i-lucide-x"
+            :aria-label="t('files.removeTag', { name: tag.name })" class="max-w-48" @click="removeTag(tag.id)"
+          >
+            <span class="truncate">{{ tag.name }}</span>
+          </UButton>
+          <USelect
+            v-if="tagIds.length > 1" v-model="tagMatchFilter" :items="matchOptions" size="xs" :aria-label="t('files.tagMatchLabel')"
+            class="w-28" :ui="{ base: 'ring-default' }" data-testid="tag-match"
+          />
+          <UCheckbox v-if="folderId" v-model="includeSubfoldersFilter" size="sm" :label="t('files.includeSubfolders')" class="px-1" data-testid="include-subfolders" />
+          <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" @click="clearFilters">
+            {{ t('files.clearFilters') }}
+          </UButton>
         </div>
       </div>
 
@@ -599,16 +742,24 @@ function clearFilters() {
           v-if="filtered"
           icon="i-lucide-search-x"
           :title="t('files.noMatches')"
-          :actions="[{ label: t('files.clearFilters'), color: 'neutral', variant: 'outline', onClick: clearFilters }]"
+          :actions="[
+            { label: t('files.clearFilters'), color: 'neutral', variant: 'outline', onClick: clearFilters },
+            ...(folderId && !includeSubfolders ? [{ label: t('files.searchSubfolders'), color: 'neutral' as const, variant: 'ghost' as const, onClick: () => setFilters({ recursive: undefined }) }] : []),
+          ]"
           class="py-16"
+          data-testid="no-matches"
         />
         <UEmpty
           v-else-if="folderId"
           icon="i-lucide-folder-open"
           :title="t('folders.emptyTitle')"
           :description="t('folders.emptyDescription')"
-          :actions="[{ label: t('files.chooseFiles'), icon: 'i-lucide-upload', onClick: () => picker?.click() }]"
+          :actions="[
+            { label: t('files.chooseFiles'), icon: 'i-lucide-upload', onClick: () => picker?.click() },
+            { label: t('folders.new'), icon: 'i-lucide-folder-plus', color: 'neutral', variant: 'outline', onClick: () => { nameDialog = { mode: 'create', parentId: folderId } } },
+          ]"
           class="py-16"
+          data-testid="folder-empty"
         />
         <UEmpty
           v-else
@@ -641,51 +792,59 @@ function clearFilters() {
           </div>
         </li>
         <li v-for="f in files" :key="f.id">
-          <button
-            type="button" class="group relative w-full text-start rounded-lg border overflow-hidden bg-default transition-[border-color,box-shadow] focus-visible:outline-3"
-            :class="selectedId === f.id ? 'border-primary' : 'border-default hover:border-accented hover:shadow-md'"
-            :aria-current="selectedId === f.id || undefined"
-            draggable="true"
-            @dragstart="drag.startFile($event, f)"
-            @click="selectedId = f.id"
-          >
-            <div class="relative aspect-[4/3] overflow-hidden grid place-items-center bg-elevated">
-              <img v-if="isImage(f)" :src="f.contentUrl" alt="" loading="lazy" class="absolute inset-0 size-full object-contain">
-              <UIcon v-else :name="fileIcon(f.mimeType)" class="size-10 text-dimmed" />
-              <span
-                aria-hidden="true"
-                class="absolute top-2 start-2 grid place-items-center size-4 rounded-sm border shadow-xs"
-                :class="selectedId === f.id ? 'bg-primary border-primary text-inverted' : 'bg-default border-accented opacity-0 group-hover:opacity-100'"
-              >
-                <UIcon v-if="selectedId === f.id" name="i-lucide-check" class="size-3" />
-              </span>
-            </div>
-            <div class="h-14 px-3 flex items-center gap-2 border-t border-default">
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-default" :class="{ 'text-highlighted font-medium': selectedId === f.id }" :title="f.name">
-                  {{ f.name }}
-                </p>
-                <p class="text-meta text-muted tabular-nums truncate">
-                  {{ formatBytes(f.size) }} · {{ formatDay(f.createdAt) }}
-                </p>
+          <UContextMenu :items="fileMenu(f)">
+            <button
+              type="button" class="group relative w-full text-start rounded-lg border overflow-hidden bg-default transition-[border-color,box-shadow] focus-visible:outline-3"
+              :class="selectedId === f.id ? 'border-primary' : 'border-default hover:border-accented hover:shadow-md'"
+              :aria-current="selectedId === f.id || undefined"
+              draggable="true"
+              @dragstart="drag.startFile($event, f)"
+              @click="selectedId = f.id"
+            >
+              <div class="relative aspect-[4/3] overflow-hidden grid place-items-center bg-elevated">
+                <img v-if="isImage(f)" :src="f.contentUrl" alt="" loading="lazy" class="absolute inset-0 size-full object-contain">
+                <UIcon v-else :name="fileIcon(f.mimeType)" class="size-10 text-dimmed" />
+                <span
+                  aria-hidden="true"
+                  class="absolute top-2 start-2 grid place-items-center size-4 rounded-sm border shadow-xs"
+                  :class="selectedId === f.id ? 'bg-primary border-primary text-inverted' : 'bg-default border-accented opacity-0 group-hover:opacity-100'"
+                >
+                  <UIcon v-if="selectedId === f.id" name="i-lucide-check" class="size-3" />
+                </span>
               </div>
-              <UIcon
-                :name="accessStatus[f.shareUrl ? 'shared' : 'private'].icon" class="size-4 shrink-0 text-muted"
-                :aria-label="t(f.shareUrl ? 'files.shared' : 'files.private')" role="img"
-              />
-            </div>
-          </button>
+              <div class="h-14 px-3 flex items-center gap-2 border-t border-default">
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-default" :class="{ 'text-highlighted font-medium': selectedId === f.id }" :title="f.name">
+                    {{ f.name }}
+                  </p>
+                  <p v-if="locations.get(f.id)" class="text-meta text-muted tabular-nums truncate" :title="locations.get(f.id)!.full" data-testid="file-location">
+                    {{ locations.get(f.id)!.label }} · {{ formatBytes(f.size) }}
+                  </p>
+                  <p v-else class="text-meta text-muted tabular-nums truncate">
+                    {{ formatBytes(f.size) }} · {{ formatDay(f.createdAt) }}
+                  </p>
+                </div>
+                <UIcon
+                  :name="accessStatus[f.shareUrl ? 'shared' : 'private'].icon" class="size-4 shrink-0 text-muted"
+                  :aria-label="t(f.shareUrl ? 'files.shared' : 'files.private')" role="img"
+                />
+              </div>
+            </button>
+          </UContextMenu>
         </li>
       </ul>
 
-      <div v-else-if="files.length" class="border border-default rounded-md overflow-x-auto">
+      <div v-else-if="files.length" class="shrink-0 border border-default rounded-md overflow-x-auto">
         <table class="w-full" data-testid="file-list">
           <thead class="text-muted text-meta text-start bg-muted">
             <tr class="border-b border-default">
               <th class="text-start font-medium px-3 py-2">
                 {{ t('files.column.name') }}
               </th>
-              <th class="text-start font-medium px-3 py-2 hidden sm:table-cell">
+              <th v-if="showLocation" class="text-start font-medium px-3 py-2 hidden sm:table-cell">
+                {{ t('files.column.location') }}
+              </th>
+              <th v-else class="text-start font-medium px-3 py-2 hidden sm:table-cell">
                 {{ t('files.column.type') }}
               </th>
               <th class="text-end font-medium px-3 py-2">
@@ -703,41 +862,46 @@ function clearFilters() {
             </tr>
           </thead>
           <tbody class="divide-y divide-default">
-            <tr v-for="f in files" :key="f.id" class="h-12 cursor-pointer" :class="selectedId === f.id ? 'bg-elevated' : 'hover:bg-elevated/50'" :aria-current="selectedId === f.id || undefined" @click="selectedId = f.id">
-              <td class="px-3 py-2 max-w-0 min-w-40 w-1/2">
-                <button type="button" class="flex items-center gap-2 min-w-0 w-full text-start" @click.stop="selectedId = f.id">
-                  <UIcon :name="fileIcon(f.mimeType)" class="size-4 shrink-0 text-muted" />
-                  <span class="truncate" :title="f.name">{{ f.name }}</span>
-                </button>
-              </td>
-              <td class="px-3 py-2 text-muted hidden sm:table-cell truncate max-w-48">
-                {{ f.mimeType }}
-              </td>
-              <td class="px-3 py-2 text-end tabular-nums whitespace-nowrap">
-                {{ formatBytes(f.size) }}
-              </td>
-              <td class="px-3 py-2 hidden xl:table-cell max-w-56">
-                <div class="flex flex-wrap gap-1">
-                  <NuxtLink
-                    v-for="tag in f.tags.slice(0, 3)" :key="tag.id" :to="{ path: '/', query: { tag: tag.id } }"
-                    class="max-w-full rounded-md focus-visible:outline-2 focus-visible:outline-primary" @click.stop
-                  >
-                    <UBadge size="sm" color="neutral" variant="outline" class="max-w-full hover:bg-elevated">
-                      <span class="truncate">{{ tag.name }}</span>
-                    </UBadge>
-                  </NuxtLink>
-                  <span v-if="f.tags.length > 3" class="text-meta text-muted">+{{ f.tags.length - 3 }}</span>
-                </div>
-              </td>
-              <td class="px-3 py-2 text-muted hidden md:table-cell whitespace-nowrap tabular-nums">
-                {{ formatDate(f.createdAt) }}
-              </td>
-              <td class="px-3 py-2">
-                <UBadge size="sm" color="neutral" variant="subtle" :icon="accessStatus[f.shareUrl ? 'shared' : 'private'].icon">
-                  {{ f.shareUrl ? t('files.shared') : t('files.private') }}
-                </UBadge>
-              </td>
-            </tr>
+            <UContextMenu v-for="f in files" :key="f.id" :items="fileMenu(f)">
+              <tr class="h-12 cursor-pointer" :class="selectedId === f.id ? 'bg-elevated' : 'hover:bg-elevated/50'" :aria-current="selectedId === f.id || undefined" @click="selectedId = f.id">
+                <td class="px-3 py-2 max-w-0 min-w-40 w-1/2">
+                  <button type="button" class="flex items-center gap-2 min-w-0 w-full text-start" @click.stop="selectedId = f.id">
+                    <UIcon :name="fileIcon(f.mimeType)" class="size-4 shrink-0 text-muted" />
+                    <span class="truncate" :title="f.name">{{ f.name }}</span>
+                  </button>
+                </td>
+                <td v-if="showLocation" class="px-3 py-2 text-muted hidden sm:table-cell truncate max-w-48" :title="locations.get(f.id)?.full">
+                  {{ locations.get(f.id)?.label }}
+                </td>
+                <td v-else class="px-3 py-2 text-muted hidden sm:table-cell truncate max-w-48">
+                  {{ f.mimeType }}
+                </td>
+                <td class="px-3 py-2 text-end tabular-nums whitespace-nowrap">
+                  {{ formatBytes(f.size) }}
+                </td>
+                <td class="px-3 py-2 hidden xl:table-cell max-w-56">
+                  <div class="flex flex-wrap gap-1">
+                    <NuxtLink
+                      v-for="tag in f.tags.slice(0, 3)" :key="tag.id" :to="{ path: '/', query: { ...(folderId ? { folder: folderId } : {}), tag: tag.id } }"
+                      class="max-w-full rounded-md focus-visible:outline-2 focus-visible:outline-primary" @click.stop
+                    >
+                      <UBadge size="sm" color="neutral" variant="outline" class="max-w-full hover:bg-elevated">
+                        <span class="truncate">{{ tag.name }}</span>
+                      </UBadge>
+                    </NuxtLink>
+                    <span v-if="f.tags.length > 3" class="text-meta text-muted">+{{ f.tags.length - 3 }}</span>
+                  </div>
+                </td>
+                <td class="px-3 py-2 text-muted hidden md:table-cell whitespace-nowrap tabular-nums">
+                  {{ formatDate(f.createdAt) }}
+                </td>
+                <td class="px-3 py-2">
+                  <UBadge size="sm" color="neutral" variant="subtle" :icon="accessStatus[f.shareUrl ? 'shared' : 'private'].icon">
+                    {{ f.shareUrl ? t('files.shared') : t('files.private') }}
+                  </UBadge>
+                </td>
+              </tr>
+            </UContextMenu>
           </tbody>
         </table>
       </div>

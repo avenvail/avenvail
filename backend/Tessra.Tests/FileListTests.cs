@@ -105,7 +105,7 @@ public sealed class FileListTests : IDisposable
         using var client = Owner();
 
         Assert.Equal(["picture.txt"], (await PageAsync(client, "type=image")).Names);
-        Assert.Equal(["notes.png"], (await PageAsync(client, "type=document")).Names);
+        Assert.Equal(["notes.png"], (await PageAsync(client, "type=text")).Names);
     }
 
     [Theory]

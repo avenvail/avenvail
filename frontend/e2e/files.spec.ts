@@ -69,7 +69,7 @@ test('an upload over the size limit fails visibly and leaves no file', async ({ 
   await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.alloc(info.maxUploadBytes + 1024 * 1024) })
   await expect(page.getByTestId('upload-queue').getByText(/larger than this server's .+ upload limit/)).toBeVisible()
   await page.getByLabel('Search files').fill(name)
-  await expect(page.getByText('No files match your filters')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No matching files' })).toBeVisible()
 })
 
 test('sidebar navigation, settings routes and sign out', async ({ page }) => {

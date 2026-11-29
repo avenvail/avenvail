@@ -45,25 +45,37 @@ public static class FileEndpoints
     /// <param name="Total">How many files match the filters; only on the first page.</param>
     public sealed record FileListPage(IReadOnlyList<FileListItem> Items, string? NextCursor, int? Total = null);
 
-    private static readonly string[] Sorts = ["newest", "oldest", "name", "size"];
-    private static readonly string[] Types = ["image", "video", "audio", "document"];
+    private static readonly string[] Sorts = ["newest", "oldest", "name-asc", "name-desc", "size-asc", "size-desc"];
 
     /// <summary>
-    /// Owner-scoped listing with filename search, type filter and keyset pagination. <c>folder</c> is
-    /// a folder ID or <c>root</c>; without it every folder is listed. <c>tag</c> keeps files that have every given tag.
+    /// Owner-scoped listing with filename search, type and tag filters and keyset pagination. <c>folder</c> is a
+    /// folder ID or <c>root</c>; without it the whole library is listed. <c>recursive</c> widens a folder ID to its
+    /// descendants. <c>tag</c> keeps files with every given tag, or any of them when <c>match</c> is <c>any</c>.
+    /// <c>id</c> limits the result to the given files, so a client can check whether they still match.
     /// </summary>
     private static async Task<IResult> ListAsync(
-        string? q, string? sort, string? type, string? folder, Guid[]? tag, string? cursor, int? limit,
+        string? q, string? sort, string[]? type, string? folder, bool? recursive, Guid[]? tag, string? match, Guid[]? id, string? cursor, int? limit,
         ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
     {
-        sort ??= "newest";
+        sort = sort switch
+        {
+            null => "newest",
+            "name" => "name-asc",
+            "size" => "size-desc",
+            _ => sort,
+        };
         if (!Sorts.Contains(sort))
         {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_sort", "Sort must be newest, oldest, name or size.");
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_sort", "Sort must be newest, oldest, name-asc, name-desc, size-asc or size-desc.");
         }
-        if (type is not null && !Types.Contains(type))
+        var types = type ?? [];
+        if (types.Any(t => !FileCategories.All.Contains(t)))
         {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_type", "Type must be image, video, audio or document.");
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_type", "Type must be image, video, audio, document, text, archive or other.");
+        }
+        if (match is not null and not "all" and not "any")
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_match", "Tag matching must be all or any.");
         }
         FileCursor? after = null;
         if (cursor is not null && (after = FileCursor.Parse(cursor, sort)) is null)
@@ -84,29 +96,49 @@ public static class FileEndpoints
             {
                 return FolderEndpoints.FolderNotFound();
             }
-            query = query.Where(f => f.FolderId == folderId);
+            if (recursive == true)
+            {
+                var scope = await FolderEndpoints.SubtreeAsync(db, folderId, ownerId, ct);
+                query = query.Where(f => f.FolderId != null && scope.Contains(f.FolderId.Value));
+            }
+            else
+            {
+                query = query.Where(f => f.FolderId == folderId);
+            }
         }
-        foreach (var tagId in (tag ?? []).Distinct())
+        if (id is { Length: > 0 })
         {
-            if (!await db.Tags.AnyAsync(t => t.Id == tagId && t.OwnerId == ownerId, ct))
+            var ids = id.Distinct().Take(200).ToList();
+            query = query.Where(f => ids.Contains(f.Id));
+        }
+        var tagIds = (tag ?? []).Distinct().ToList();
+        if (tagIds.Count > 0)
+        {
+            if (await db.Tags.CountAsync(t => t.OwnerId == ownerId && tagIds.Contains(t.Id), ct) != tagIds.Count)
             {
                 return TagEndpoints.TagNotFound();
             }
-            query = query.Where(f => f.Tags.Any(ft => ft.TagId == tagId));
+            if (match == "any")
+            {
+                query = query.Where(f => f.Tags.Any(ft => tagIds.Contains(ft.TagId)));
+            }
+            else
+            {
+                foreach (var tagId in tagIds)
+                {
+                    query = query.Where(f => f.Tags.Any(ft => ft.TagId == tagId));
+                }
+            }
         }
         if (!string.IsNullOrWhiteSpace(q))
         {
             var pattern = "%" + EscapeLike(q.Trim()) + "%";
             query = query.Where(f => EF.Functions.Like(f.DisplayName, pattern, "\\"));
         }
-        query = type switch
+        if (types.Length > 0)
         {
-            "image" => query.Where(f => f.MimeType.StartsWith("image/")),
-            "video" => query.Where(f => f.MimeType.StartsWith("video/")),
-            "audio" => query.Where(f => f.MimeType.StartsWith("audio/")),
-            "document" => query.Where(f => f.MimeType == "application/pdf" || f.MimeType.StartsWith("text/")),
-            _ => query,
-        };
+            query = query.Where(FileCategories.Any(types));
+        }
         int? total = after is null ? await query.CountAsync(ct) : null;
         query = FileCursor.Apply(query, sort, after);
 

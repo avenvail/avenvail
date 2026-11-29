@@ -49,6 +49,17 @@ public static class ContentTypes
             return "video/mp4";
         }
 
+        if (prefix.StartsWith("PK\u0003\u0004"u8) || prefix.StartsWith("PK\u0005\u0006"u8)) return ZipType(fileName);
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])) return OleType(fileName);
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0x1F, 0x8B])) return "application/gzip";
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C])) return "application/x-7z-compressed";
+        if (prefix.StartsWith("Rar!\u001A\u0007"u8)) return "application/vnd.rar";
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00])) return "application/x-xz";
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0x28, 0xB5, 0x2F, 0xFD])) return "application/zstd";
+        if (prefix.Length >= 4 && prefix.StartsWith("BZh"u8) && prefix[3] is >= (byte)'1' and <= (byte)'9') return "application/x-bzip2";
+        if (prefix.Length >= 262 && prefix[257..262].SequenceEqual("ustar"u8)) return "application/x-tar";
+        if (prefix.StartsWith("{\\rtf"u8)) return "application/rtf";
+
         var extension = Path.GetExtension(fileName);
         if (ActiveExtensions.Contains(extension))
         {
@@ -71,6 +82,26 @@ public static class ContentTypes
     public static bool IsVideo(string type) => type.StartsWith("video/", StringComparison.Ordinal) && InlineAllowlist.Contains(type);
 
     public static bool IsAudio(string type) => type.StartsWith("audio/", StringComparison.Ordinal) && InlineAllowlist.Contains(type);
+
+    private static string ZipType(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch
+    {
+        ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ".odt" => "application/vnd.oasis.opendocument.text",
+        ".ods" => "application/vnd.oasis.opendocument.spreadsheet",
+        ".odp" => "application/vnd.oasis.opendocument.presentation",
+        ".epub" => "application/epub+zip",
+        _ => "application/zip",
+    };
+
+    private static string OleType(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch
+    {
+        ".doc" => "application/msword",
+        ".xls" => "application/vnd.ms-excel",
+        ".ppt" => "application/vnd.ms-powerpoint",
+        _ => OctetStream,
+    };
 
     private static bool IsRiff(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> form) =>
         prefix.Length >= 12 && prefix.StartsWith("RIFF"u8) && prefix[8..12].SequenceEqual(form);

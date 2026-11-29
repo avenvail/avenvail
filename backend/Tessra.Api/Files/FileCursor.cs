@@ -15,8 +15,8 @@ public sealed record FileCursor(Guid Id, string? Name, long Size)
     {
         var key = sort switch
         {
-            "name" => name,
-            "size" => size.ToString(CultureInfo.InvariantCulture),
+            "name-asc" or "name-desc" => name,
+            "size-asc" or "size-desc" => size.ToString(CultureInfo.InvariantCulture),
             _ => "",
         };
         return WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes($"{sort}\n{id}\n{key}"));
@@ -38,7 +38,7 @@ public sealed record FileCursor(Guid Id, string? Name, long Size)
             return null;
         }
         long size = 0;
-        if (sort == "size" && !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out size))
+        if (sort.StartsWith("size", StringComparison.Ordinal) && !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out size))
         {
             return null;
         }
@@ -55,7 +55,7 @@ public sealed record FileCursor(Guid Id, string? Name, long Size)
                     query = query.Where(f => f.Id.CompareTo(after.Id) > 0);
                 }
                 return query.OrderBy(f => f.Id);
-            case "name":
+            case "name-asc":
                 if (after is not null)
                 {
                     var name = after.Name!;
@@ -64,7 +64,23 @@ public sealed record FileCursor(Guid Id, string? Name, long Size)
                         (EF.Functions.Collate(f.DisplayName, NoCase) == name && f.Id.CompareTo(after.Id) > 0));
                 }
                 return query.OrderBy(f => EF.Functions.Collate(f.DisplayName, NoCase)).ThenBy(f => f.Id);
-            case "size":
+            case "name-desc":
+                if (after is not null)
+                {
+                    var name = after.Name!;
+                    query = query.Where(f =>
+                        string.Compare(EF.Functions.Collate(f.DisplayName, NoCase), name) < 0 ||
+                        (EF.Functions.Collate(f.DisplayName, NoCase) == name && f.Id.CompareTo(after.Id) < 0));
+                }
+                return query.OrderByDescending(f => EF.Functions.Collate(f.DisplayName, NoCase)).ThenByDescending(f => f.Id);
+            case "size-asc":
+                if (after is not null)
+                {
+                    var size = after.Size;
+                    query = query.Where(f => f.Size > size || (f.Size == size && f.Id.CompareTo(after.Id) > 0));
+                }
+                return query.OrderBy(f => f.Size).ThenBy(f => f.Id);
+            case "size-desc":
                 if (after is not null)
                 {
                     var size = after.Size;

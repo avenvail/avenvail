@@ -167,7 +167,6 @@
     "title": "Files",
     "upload": "Upload",
     "chooseFiles": "Choose files",
-    "searchPlaceholder": "Search by name",
     "searchLabel": "Search files",
     "typeLabel": "File type",
     "sortLabel": "Sort",
@@ -175,24 +174,29 @@
     "gridView": "Grid view",
     "listView": "List view",
     "sort": {
-      "newest": "Newest",
-      "oldest": "Oldest",
-      "name": "Name",
-      "size": "Largest"
+      "newest": "Newest uploaded",
+      "oldest": "Oldest uploaded",
+      "name-asc": "Name (A–Z)",
+      "name-desc": "Name (Z–A)",
+      "size-asc": "Smallest first",
+      "size-desc": "Largest first"
     },
     "type": {
       "all": "All types",
       "image": "Images",
-      "video": "Video",
+      "video": "Videos",
       "audio": "Audio",
-      "document": "Documents"
+      "document": "Documents",
+      "text": "Text",
+      "archive": "Archives",
+      "other": "Other"
     },
     "uploadsLabel": "Uploads",
     "uploading": "Uploading {name}",
     "pastedFile": "pasted file",
     "loadError": "Could not load files",
     "loadMoreError": "Could not load more files",
-    "noMatches": "No files match your filters",
+    "noMatches": "No matching files",
     "clearFilters": "Clear filters",
     "emptyTitle": "No files yet",
     "emptyDescription": "Drop files here, paste a screenshot, or connect ShareX to upload from your desktop.",
@@ -205,7 +209,8 @@
       "size": "Size",
       "uploaded": "Uploaded",
       "access": "Access",
-      "tags": "Tags"
+      "tags": "Tags",
+      "location": "Location"
     },
     "loadMore": "Load more",
     "dropToUpload": "Drop files to upload",
@@ -218,8 +223,21 @@
     "allTags": "All tags",
     "tagLabel": "Tag filter: {tag}",
     "searchTags": "Search tags",
-    "taggedTitle": "Tagged “{name}”",
-    "count": "No files | {n} file | {n} files"
+    "count": "No files | {n} file | {n} files",
+    "searchAll": "Search files...",
+    "searchFolder": "Search this folder...",
+    "tagsSelected": "{n} tags",
+    "tagMatchLabel": "Tag matching",
+    "tagMatch": {
+      "all": "Match all",
+      "any": "Match any"
+    },
+    "removeTag": "Remove tag filter {name}",
+    "includeSubfolders": "Include subfolders",
+    "includingSubfolders": "Including subfolders",
+    "searchSubfolders": "Search subfolders",
+    "matching": "No matching files | {n} matching file | {n} matching files",
+    "openFolder": "Open containing folder"
   },
   "fileDetail": {
     "loadError": "Could not load file",

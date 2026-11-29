@@ -177,6 +177,18 @@ public static class FolderEndpoints
     internal static Task<Folder?> ActiveAsync(TessraDbContext db, Guid id, Guid ownerId, CancellationToken ct) =>
         db.Folders.SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FolderState.Active, ct);
 
+    /// <summary>The folder and all of its active descendants, resolved in one recursive query.</summary>
+    internal static Task<List<Guid>> SubtreeAsync(TessraDbContext db, Guid id, Guid ownerId, CancellationToken ct) =>
+        db.Database.SqlQuery<Guid>($"""
+            WITH RECURSIVE tree("Id") AS (
+                SELECT "Id" FROM "Folders" WHERE "Id" = {id} AND "OwnerId" = {ownerId} AND "State" = 'Active'
+                UNION
+                SELECT f."Id" FROM "Folders" f JOIN tree ON f."ParentId" = tree."Id"
+                WHERE f."OwnerId" = {ownerId} AND f."State" = 'Active'
+            )
+            SELECT "Id" AS "Value" FROM tree
+            """).ToListAsync(ct);
+
     internal static IResult FolderNotFound() =>
         ApiProblems.Result(StatusCodes.Status404NotFound, "folder_not_found", "That folder no longer exists.");
 
