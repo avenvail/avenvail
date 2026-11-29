@@ -40,6 +40,10 @@ test('pages pass axe in light and dark and fit a 390px screen', async ({ page, b
   await page.getByRole('dialog', { name: 'New folder' }).getByLabel('Name').fill(folder)
   await page.getByRole('dialog', { name: 'New folder' }).getByRole('button', { name: 'Create' }).click()
   await page.getByTestId('folder-list').getByRole('link', { name: folder }).click()
+  await page.getByRole('button', { name: 'New folder' }).click()
+  await page.getByRole('dialog', { name: 'New folder' }).getByLabel('Name').fill(`${folder}-child`)
+  await page.getByRole('dialog', { name: 'New folder' }).getByRole('button', { name: 'Create' }).click()
+  await page.getByTestId('folder-list').getByRole('link', { name: `${folder}-child` }).click()
   const folderUrl = page.url()
   await page.goto(fileUrl)
 

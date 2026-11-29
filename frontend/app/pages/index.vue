@@ -325,34 +325,18 @@ function folderMenu(folder: Folder) {
   ]]
 }
 
-const fileDragType = 'application/x-tessra-file'
+const drag = useDragMove()
 const dropTarget = ref<string | null>(null)
-
-function onFileDragStart(e: DragEvent, file: FileItem) {
-  e.dataTransfer?.setData(fileDragType, file.id)
-  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
-}
+watch(drag.movedFile, (detail) => { if (detail) onMoved(detail) })
+watch(drag.failed, () => { load() })
 
 function onFolderDragOver(e: DragEvent, id: string | null) {
-  if (!e.dataTransfer?.types.includes(fileDragType)) return
-  e.preventDefault()
-  e.dataTransfer.dropEffect = 'move'
-  dropTarget.value = id ?? 'root'
+  if (drag.over(e, id)) dropTarget.value = id ?? 'root'
 }
 
-async function onFolderDrop(e: DragEvent, id: string | null) {
+function onFolderDrop(e: DragEvent, id: string | null) {
   dropTarget.value = null
-  const fileId = e.dataTransfer?.getData(fileDragType)
-  const file = files.value.find(f => f.id === fileId)
-  if (!file || file.folderId === id) return
-  try {
-    await moveFile(file, id)
-    toast.add({ title: t('move.moved', { name: folderName(id) }), description: file.name, color: 'success', icon: 'i-lucide-check' })
-  }
-  catch (err) {
-    toast.add({ title: t('move.error'), description: problemMessage(err), color: 'error', icon: 'i-lucide-circle-alert' })
-    await load()
-  }
+  drag.drop(e, id)
 }
 
 function clearFilters() {
@@ -433,6 +417,9 @@ function clearFilters() {
           :key="folder.id"
           class="flex items-center rounded-lg border bg-default"
           :class="dropTarget === folder.id ? 'border-primary ring-1 ring-primary' : 'border-default hover:border-accented'"
+          draggable="true"
+          @dragstart="drag.startFolder($event, folder.id)"
+          @dragend="drag.end()"
           @dragover="onFolderDragOver($event, folder.id)"
           @dragleave="dropTarget = null"
           @drop.prevent.stop="onFolderDrop($event, folder.id)"
@@ -494,7 +481,7 @@ function clearFilters() {
             :class="selectedId === f.id ? 'border-primary ring-1 ring-primary' : 'border-default hover:border-accented'"
             :aria-current="selectedId === f.id || undefined"
             draggable="true"
-            @dragstart="onFileDragStart($event, f)"
+            @dragstart="drag.startFile($event, f)"
             @click="selectedId = f.id"
           >
             <div class="aspect-[4/3] bg-elevated grid place-items-center">
