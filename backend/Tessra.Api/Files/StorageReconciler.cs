@@ -26,6 +26,7 @@ public sealed class StorageReconciler(
 
         var abandoned = await db.Blobs
             .Where(b => b.ProviderId == storage.Id && b.State == BlobState.Pending && b.CreatedAt < cutoff)
+            .OrderBy(b => b.Id)
             .Select(b => b.Id)
             .Take(BatchSize)
             .ToListAsync(ct);
@@ -40,6 +41,7 @@ public sealed class StorageReconciler(
 
         var doomed = await db.Blobs
             .Where(b => b.ProviderId == storage.Id && b.State == BlobState.PendingDelete)
+            .OrderBy(b => b.Id)
             .Select(b => b.Id)
             .Take(BatchSize)
             .ToListAsync(ct);

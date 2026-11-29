@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Auth;
@@ -37,7 +38,14 @@ var dbDir = Dir("db");
 var keysDir = Dir("keys");
 builder.Services.Configure<TessraOptions>(builder.Configuration.GetSection(TessraOptions.Section));
 
-builder.Services.AddDbContext<TessraDbContext>(o => o.UseSqlite($"Data Source={Path.Combine(dbDir, "tessra.db")}"));
+builder.Services.AddDbContext<TessraDbContext>(o =>
+{
+    o.UseSqlite($"Data Source={Path.Combine(dbDir, "tessra.db")}");
+    if (builder.Environment.IsEnvironment("Testing"))
+    {
+        o.ConfigureWarnings(w => w.Throw(CoreEventId.RowLimitingOperationWithoutOrderByWarning, RelationalEventId.MultipleCollectionIncludeWarning));
+    }
+});
 
 builder.Services.AddSingleton<IStorageProvider>(_ => tessra.Storage.Provider switch
 {

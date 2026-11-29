@@ -270,6 +270,7 @@ public static class FileEndpoints
 
     internal static Task<StoredFile?> FindAsync(TessraDbContext db, Guid id, Guid ownerId, CancellationToken ct) =>
         db.Files.Include(f => f.Blob).Include(f => f.Shares).Include(f => f.Tags).ThenInclude(ft => ft.Tag)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Active, ct);
 
     internal static FileDetail Detail(StoredFile file, ShareIssuer shares, TessraOptions options) => new(

@@ -574,7 +574,7 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
         using var db = Open(LiveDb);
         var sample = await db.Files.AsNoTracking().Include(f => f.Blob)
             .Where(f => f.State == FileState.Active)
-            .OrderByDescending(f => f.CreatedAt)
+            .OrderByDescending(f => f.CreatedAt).ThenByDescending(f => f.Id)
             .Take(SampleSize)
             .ToListAsync(ct);
         foreach (var file in sample)
@@ -596,7 +596,7 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
         var now = DateTime.UtcNow;
         var shares = await db.Shares.AsNoTracking().Include(s => s.File).ThenInclude(f => f.Blob)
             .Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now) && s.File.State == FileState.Active)
-            .OrderByDescending(s => s.CreatedAt)
+            .OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
             .Take(5)
             .ToListAsync(ct);
         var links = new List<string>();

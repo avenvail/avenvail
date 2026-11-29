@@ -217,10 +217,10 @@ public sealed class FileLifecycleService(TessraDbContext db, StorageReconciler r
     private IQueryable<StoredFile> Files() => db.Files.Include(f => f.Blob).Include(f => f.Shares);
 
     private IQueryable<StoredFile> TrashedFiles() =>
-        Files().Where(f => f.State == FileState.Trashed && f.TrashedWithId == null).OrderBy(f => f.TrashedAt);
+        Files().Where(f => f.State == FileState.Trashed && f.TrashedWithId == null).OrderBy(f => f.TrashedAt).ThenBy(f => f.Id);
 
     private IQueryable<Folder> TrashedFolders() =>
-        db.Folders.Where(f => f.State == FolderState.Trashed && f.TrashedWithId == null).OrderBy(f => f.TrashedAt);
+        db.Folders.Where(f => f.State == FolderState.Trashed && f.TrashedWithId == null).OrderBy(f => f.TrashedAt).ThenBy(f => f.Id);
 
     private void Trash(StoredFile file, DateTime now, Guid? with)
     {
