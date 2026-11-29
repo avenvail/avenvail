@@ -36,11 +36,12 @@ test('pages pass axe in light and dark and fit a 390px screen', async ({ page, b
   const fileUrl = page.url()
 
   const folder = `e2e-${Date.now().toString(36)}-a11y-folder`
-  await page.getByRole('button', { name: 'New folder' }).click()
+  await page.getByTestId('bulk-clear').click()
+  await page.getByRole('button', { name: 'New folder' }).first().click()
   await page.getByRole('dialog', { name: 'New folder' }).getByLabel('Name').fill(folder)
   await page.getByRole('dialog', { name: 'New folder' }).getByRole('button', { name: 'Create' }).click()
   await page.getByTestId('folder-list').getByRole('link', { name: folder }).click()
-  await page.getByRole('button', { name: 'New folder' }).click()
+  await page.getByRole('button', { name: 'New folder' }).first().click()
   await page.getByRole('dialog', { name: 'New folder' }).getByLabel('Name').fill(`${folder}-child`)
   await page.getByRole('dialog', { name: 'New folder' }).getByRole('button', { name: 'Create' }).click()
   await page.getByTestId('folder-list').getByRole('link', { name: `${folder}-child` }).click()

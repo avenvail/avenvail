@@ -197,23 +197,79 @@ async function reconcile(id: string) {
   catch { /* the next full load corrects the list */ }
 }
 
+let pendingQuery: QueryPatch | null = null
+let writingQuery = false
+async function patchQuery(patch: QueryPatch) {
+  pendingQuery = { ...pendingQuery, ...patch }
+  if (writingQuery) return
+  writingQuery = true
+  try {
+    while (pendingQuery) {
+      const next = pendingQuery
+      pendingQuery = null
+      await router.replace({ query: { ...route.query, ...next } })
+    }
+  }
+  finally {
+    writingQuery = false
+  }
+}
+
+const selection = useFileSelection(() => files.value.map(f => f.id))
+const extras = ref(new Map<string, FileItem>())
+const checkMode = ref(false)
+const inspectorOpen = ref(true)
+const routeFile = computed(() => typeof route.query.file === 'string' ? route.query.file : null)
 const selectedId = computed({
-  get: () => typeof route.query.file === 'string' ? route.query.file : null,
-  set: v => router.replace({ query: { ...route.query, file: v ?? undefined } }),
+  get: () => selection.size.value === 1 ? [...selection.ids.value][0]! : null,
+  set: (v) => { if (v) selection.only(v); else selection.clear() },
+})
+const multi = computed(() => selection.size.value > 1)
+const selectedFiles = computed(() => {
+  const loaded = new Map(files.value.map(f => [f.id, f]))
+  return [...selection.ids.value].map(id => loaded.get(id) ?? extras.value.get(id)).filter((f): f is FileItem => !!f)
 })
 
-async function dropStaleSelection() {
-  const id = selectedId.value
-  if (!id || files.value.some(f => f.id === id)) return
+watch(routeFile, (id) => {
+  if (writingQuery) return
+  checkMode.value = false
+  inspectorOpen.value = true
+  if (id && !(selection.size.value === 1 && selection.has(id))) selection.only(id)
+  else if (!id && selection.size.value === 1) selection.clear()
+}, { immediate: true })
+watch(selection.size, (n) => { if (!n) inspectorOpen.value = true })
+watch(selectedId, (id) => { if (id !== routeFile.value) patchQuery({ file: id ?? undefined }) })
+
+async function pruneSelection() {
   const seq = requestSeq
-  const stillMatches = nextCursor.value ? await matching(id).catch(() => null) : null
-  if (!stillMatches && seq === requestSeq && selectedId.value === id) selectedId.value = null
+  const loaded = new Set(files.value.map(f => f.id))
+  const missing = [...selection.ids.value].filter(id => !loaded.has(id))
+  const kept: FileItem[] = []
+  if (missing.length && nextCursor.value) {
+    try {
+      for (let i = 0; i < missing.length; i += 200) {
+        const page = await api<FilePage>('/api/v1/files', { query: { ...params(), id: missing.slice(i, i + 200), limit: 200 } })
+        kept.push(...page.items)
+      }
+    }
+    catch {
+      return
+    }
+  }
+  if (seq !== requestSeq) return
+  extras.value = new Map(kept.map(f => [f.id, f]))
+  const keep = new Set(kept.map(f => f.id))
+  selection.replace([...selection.ids.value].filter(id => loaded.has(id) || keep.has(id)))
 }
 
 const filterKey = computed(() => JSON.stringify([q.value, type.value, tagIds.value, tagMatch.value, recursive.value]))
 watch([folderId, filterKey, sort], async ([folder, filters], [previousFolder, previousFilters]) => {
+  if (folder !== previousFolder) {
+    extras.value = new Map()
+    selection.replace(routeFile.value ? [routeFile.value] : [], routeFile.value)
+  }
   await load()
-  if (folder === previousFolder && filters !== previousFilters) dropStaleSelection()
+  if (folder === previousFolder && filters !== previousFilters) pruneSelection()
 })
 await Promise.all([refreshFolders().catch(() => {}), refreshTags().catch(() => {})])
 await load()
@@ -358,8 +414,8 @@ onMounted(() => {
 onBeforeUnmount(() => gutterObserver?.disconnect())
 
 const detailOpen = computed({
-  get: () => !wide.value && !!selectedId.value,
-  set: (v) => { if (!v) selectedId.value = null },
+  get: () => !wide.value && !!selectedId.value && !checkMode.value && inspectorOpen.value,
+  set: (v) => { inspectorOpen.value = v },
 })
 
 function onChanged(detail: FileDetail) {
@@ -381,7 +437,7 @@ function onMoved(detail: FileDetail) {
 function onDeleted(file: FileDetail, trashed: boolean) {
   if (files.value.some(f => f.id === file.id) && total.value) total.value--
   files.value = files.value.filter(f => f.id !== file.id)
-  selectedId.value = null
+  selection.clear()
   refreshFolders().catch(() => {})
   toast.add({
     title: t(trashed ? 'files.trashed' : 'files.deleted'),
@@ -403,8 +459,133 @@ async function restore(id: string) {
   }
 }
 
-const isImage = (f: FileItem) => /^image\/(png|jpeg|gif|webp|avif)$/.test(f.mimeType)
+const previewId = computed(() => typeof route.query.preview === 'string' ? route.query.preview : null)
+const previewItems = computed(() => {
+  const id = previewId.value
+  return id && multi.value && selection.has(id) ? files.value.filter(f => selection.has(f.id)) : files.value
+})
+function openPreview(id: string) {
+  patchQuery({ preview: id })
+}
+function closePreview() {
+  const id = previewId.value
+  if (id && !multi.value) selection.only(id)
+  patchQuery({ preview: undefined })
+}
+function previewDetails(id: string) {
+  selection.only(id)
+  inspectorOpen.value = true
+  patchQuery({ preview: undefined })
+}
 
+let spaceDown = false
+let lastClick: { id: string, at: number } | null = null
+function onItemClick(e: MouseEvent, f: FileItem) {
+  if (spaceDown || e.detail > 1) return
+  checkMode.value = false
+  if (!e.shiftKey && !e.ctrlKey && !e.metaKey) inspectorOpen.value = true
+  lastClick = { id: f.id, at: e.timeStamp }
+  selection.click(e, f.id)
+}
+function onDoubleClick(e: MouseEvent) {
+  if (lastClick && e.timeStamp - lastClick.at < 800 && !e.shiftKey && !e.ctrlKey && !e.metaKey) openPreview(lastClick.id)
+  lastClick = null
+}
+
+const checkShift = ref(false)
+function onCheck(id: string) {
+  checkMode.value = true
+  if (checkShift.value) selection.range(id, true)
+  else selection.toggle(id)
+  checkShift.value = false
+}
+
+function neighbour(from: HTMLElement, key: string) {
+  const items = [...(workspace.value?.querySelectorAll<HTMLElement>('[data-file-id]') ?? [])]
+  const i = items.indexOf(from)
+  if (i < 0) return null
+  if (view.value === 'list' || key === 'ArrowLeft' || key === 'ArrowRight') {
+    return items[i + (key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1)] ?? null
+  }
+  const box = from.getBoundingClientRect()
+  const down = key === 'ArrowDown'
+  const rows = items.filter((el) => {
+    const top = el.getBoundingClientRect().top
+    return down ? top > box.top + 4 : top < box.top - 4
+  })
+  if (!rows.length) return null
+  const rowTop = rows.map(el => el.getBoundingClientRect().top).reduce((a, b) => down ? Math.min(a, b) : Math.max(a, b))
+  const centre = box.left + box.width / 2
+  return rows
+    .filter(el => Math.abs(el.getBoundingClientRect().top - rowTop) < 4)
+    .reduce((best, el) => {
+      const d = (r: DOMRect) => Math.abs(r.left + r.width / 2 - centre)
+      return d(el.getBoundingClientRect()) < d(best.getBoundingClientRect()) ? el : best
+    })
+}
+
+const bulkTrashOpen = ref(false)
+
+function onKeydown(e: KeyboardEvent) {
+  const target = e.target as HTMLElement | null
+  if (!target || e.defaultPrevented || previewId.value) return
+  if (target !== document.body && !workspace.value?.contains(target)) return
+  if (target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"]')) return
+  const mod = e.ctrlKey || e.metaKey
+  if (mod && e.key.toLowerCase() === 'a') {
+    selection.selectAll()
+  }
+  else if (e.key === 'Escape' && selection.size.value) {
+    selection.clear()
+  }
+  else if (e.key === 'Delete' && selection.size.value) {
+    bulkTrashOpen.value = true
+  }
+  else {
+    const item = target.closest<HTMLElement>('[data-file-id]')
+    const id = item?.dataset.fileId
+    if (!item || !id) return
+    if (e.key === 'Enter') {
+      openPreview(id)
+    }
+    else if (e.key === ' ') {
+      spaceDown = true
+      if (e.shiftKey) selection.range(id, true)
+      else selection.toggle(id)
+    }
+    else if (e.key.startsWith('Arrow')) {
+      const next = neighbour(item, e.key)
+      const nextId = next?.dataset.fileId
+      if (!next || !nextId) return
+      next.focus()
+      next.scrollIntoView({ block: 'nearest' })
+      if (e.shiftKey) selection.range(nextId, mod)
+      else if (!mod) {
+        selection.only(nextId)
+        inspectorOpen.value = true
+      }
+    }
+    else {
+      return
+    }
+  }
+  e.preventDefault()
+}
+function onKeyup(e: KeyboardEvent) {
+  if (e.key === ' ') setTimeout(() => { spaceDown = false })
+}
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  window.addEventListener('keyup', onKeyup)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('keyup', onKeyup)
+})
+
+function dragFiles(e: DragEvent, f: FileItem) {
+  drag.startFile(e, selection.has(f.id) && multi.value ? selectedFiles.value : [f])
+}
 
 function folderName(id: string | null) {
   return id ? byId.value.get(id)?.name ?? t('files.title') : t('files.title')
@@ -444,7 +625,7 @@ async function submitName(name: string) {
   }
 }
 
-type MoveTarget = { kind: 'folder', folder: Folder } | { kind: 'file', file: FileItem }
+type MoveTarget = { kind: 'folder', folder: Folder } | { kind: 'file', file: FileItem } | { kind: 'files', ids: string[] }
 const moving = ref<MoveTarget | null>(null)
 const moveOpen = computed({
   get: () => !!moving.value,
@@ -456,7 +637,16 @@ function openContainingFolder(f: FileItem) {
   router.push({ path: '/', query: { ...(f.folderId ? { folder: f.folderId } : {}), file: f.id } })
 }
 function fileMenu(f: FileItem): ContextMenuItem[][] {
+  if (multi.value && selection.has(f.id)) {
+    const n = selection.size.value
+    return [[
+      { label: t('bulk.moveFiles', { n }, n), icon: 'i-lucide-folder-input', onSelect: bulkMove },
+    ], [
+      { label: t('bulk.trashFiles', { n }, n), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { bulkTrashOpen.value = true } },
+    ]]
+  }
   return [[
+    { label: t('preview.open'), icon: 'i-lucide-eye', onSelect: () => openPreview(f.id) },
     ...(f.folderId !== folderId.value ? [{ label: t('files.openFolder'), icon: 'i-lucide-folder-open', onSelect: () => openContainingFolder(f) }] : []),
     { label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => { moving.value = { kind: 'file', file: f } } },
   ]]
@@ -472,6 +662,13 @@ async function moveTo(destination: string | null) {
   if (!target) return
   moveBusy.value = true
   try {
+    if (target.kind === 'files') {
+      const result = await api<BulkResult>('/api/v1/files/bulk', { method: 'POST', body: { action: 'move', ids: target.ids, folderId: destination } })
+      moving.value = null
+      bulkToast(toast, t, result, t('move.moved', { name: folderName(destination) }), t('bulk.files', { n: result.succeeded }, result.succeeded))
+      await afterBulk()
+      return
+    }
     if (target.kind === 'folder') {
       await api(`/api/v1/folders/${target.folder.id}/move`, { method: 'POST', body: { folderId: destination, revision: target.folder.revision } })
       await refreshFolders()
@@ -545,6 +742,7 @@ function folderMenu(folder: Folder) {
 const drag = useDragMove()
 const dropTarget = ref<string | null>(null)
 watch(drag.movedFile, (detail) => { if (detail) onMoved(detail) })
+watch(drag.movedMany, () => { afterBulk() })
 watch(drag.failed, () => { load() })
 
 function onFolderDragOver(e: DragEvent, id: string | null) {
@@ -556,6 +754,135 @@ function onFolderDrop(e: DragEvent, id: string | null) {
   drag.drop(e, id)
 }
 
+async function afterBulk() {
+  await Promise.all([load(), refreshFolders().catch(() => {}), refreshTags().catch(() => {})])
+  await pruneSelection()
+}
+
+const bulkBusy = ref(false)
+async function runBulk(body: Record<string, unknown>) {
+  bulkBusy.value = true
+  try {
+    return await api<BulkResult>('/api/v1/files/bulk', { method: 'POST', body: { ids: [...selection.ids.value], ...body } })
+  }
+  catch (e) {
+    toast.add({ title: t('bulk.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+    await afterBulk()
+    return null
+  }
+  finally {
+    bulkBusy.value = false
+  }
+}
+
+const commonFolder = computed(() => {
+  const folders = new Set(selectedFiles.value.map(f => f.folderId))
+  return folders.size === 1 && selectedFiles.value.length === selection.size.value ? [...folders][0]! : undefined
+})
+
+function bulkMove() {
+  moving.value = { kind: 'files', ids: [...selection.ids.value] }
+}
+
+const tagSearch = ref('')
+const tagMenuOpen = ref(false)
+watch(tagMenuOpen, (v) => { if (v) tagSearch.value = '' })
+
+function tagState(id: string) {
+  const known = selectedFiles.value
+  const count = known.filter(f => f.tags.some(tag => tag.id === id)).length
+  if (!count) return 'none'
+  return count === known.length && known.length === selection.size.value ? 'all' : 'some'
+}
+
+async function bulkTag(name: string) {
+  const result = await runBulk({ action: 'tag', tag: name })
+  if (!result) return
+  bulkToast(toast, t, result, t('bulk.tagged', { name: result.tag?.name ?? name }), t('bulk.files', { n: result.succeeded }, result.succeeded))
+  await afterBulk()
+}
+
+async function bulkUntag(tag: Tag) {
+  const result = await runBulk({ action: 'untag', tagId: tag.id })
+  if (!result) return
+  bulkToast(toast, t, result, t('bulk.untagged', { name: tag.name }), t('bulk.files', { n: result.succeeded }, result.succeeded))
+  await afterBulk()
+}
+
+const tagGroups = computed(() => {
+  const term = tagSearch.value.trim()
+  const exact = allTags.value.some(tag => tag.name.toLocaleLowerCase() === term.toLocaleLowerCase())
+  const states = allTags.value.map(tag => ({ tag, state: tagState(tag.id) }))
+  const pick = (action: () => void) => () => {
+    tagMenuOpen.value = false
+    action()
+  }
+  return [
+    ...(term && !exact
+      ? [{ id: 'create', ignoreFilter: true, items: [{ label: t('bulk.createTag', { name: term }), icon: 'i-lucide-plus', onSelect: pick(() => bulkTag(term)) }] }]
+      : []),
+    {
+      id: 'add',
+      label: t('bulk.addTag'),
+      items: states.filter(s => s.state !== 'all').map(({ tag, state }) => ({
+        label: tag.name,
+        icon: 'i-lucide-plus',
+        suffix: state === 'some' ? t('bulk.onSome') : undefined,
+        onSelect: pick(() => bulkTag(tag.name)),
+      })),
+    },
+    {
+      id: 'remove',
+      label: t('bulk.removeTag'),
+      items: states.filter(s => s.state !== 'none').map(({ tag, state }) => ({
+        label: tag.name,
+        icon: 'i-lucide-minus',
+        suffix: state === 'all' ? t('bulk.onAll') : t('bulk.onSome'),
+        onSelect: pick(() => bulkUntag(tag)),
+      })),
+    },
+  ]
+})
+
+const bulkShares = computed(() => selectedFiles.value.filter(f => f.shareUrl).length)
+
+async function bulkTrash() {
+  const ids = [...selection.ids.value]
+  const result = await runBulk({ action: 'trash' })
+  bulkTrashOpen.value = false
+  if (!result) return
+  const trashed = result.trashed !== false
+  const restorable = result.items.filter(i => i.ok).map(i => i.id)
+  bulkToast(
+    toast, t, result,
+    t(trashed ? 'bulk.trashed' : 'bulk.deleted', { n: result.succeeded }, result.succeeded),
+    trashed ? t('bulk.trashedHelp') : '',
+    trashed ? [{ label: t('files.undo'), onClick: () => { undoTrash(restorable) } }] : undefined,
+  )
+  selection.replace(ids.filter(id => !restorable.includes(id)))
+  await afterBulk()
+}
+
+async function undoTrash(ids: string[]) {
+  try {
+    const result = await api<BulkResult>('/api/v1/trash/bulk', { method: 'POST', body: { action: 'restore', ids } })
+    bulkToast(toast, t, result, t('bulk.restored', { n: result.succeeded }, result.succeeded), t('trash.restoredHelp'))
+    await afterBulk()
+  }
+  catch (e) {
+    toast.add({ title: t('files.restoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+}
+
+const bulkMenu = computed(() => [[
+  { label: t('bulk.selectLoaded', { n: files.value.length }, files.value.length), icon: 'i-lucide-check-check', onSelect: () => selection.selectAll() },
+  { label: t('bulk.clear'), icon: 'i-lucide-x', kbds: ['escape'], onSelect: () => selection.clear() },
+], [
+  { label: t('files.upload'), icon: 'i-lucide-upload', onSelect: () => picker.value?.click() },
+  { label: t('folders.new'), icon: 'i-lucide-folder-plus', onSelect: () => { nameDialog.value = { mode: 'create', parentId: folderId.value } } },
+], [
+  { label: t('bulk.trashFiles', { n: selection.size.value }, selection.size.value), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { bulkTrashOpen.value = true } },
+]])
 </script>
 
 <template>
@@ -576,22 +903,57 @@ function onFolderDrop(e: DragEvent, id: string | null) {
           </UTooltip>
         </template>
         <template #right>
-          <UButton
-            icon="i-lucide-folder-plus" color="neutral" variant="outline"
-            :aria-label="t('folders.new')" @click="nameDialog = { mode: 'create', parentId: folderId }"
-          >
-            <span class="hidden sm:inline">{{ t('folders.new') }}</span>
-          </UButton>
-          <input ref="picker" type="file" multiple class="hidden" data-testid="file-input" @change="onPick">
-          <UButton icon="i-lucide-upload" @click="picker?.click()">
-            {{ t('files.upload') }}
-          </UButton>
+          <div v-if="selection.size.value" class="flex items-center gap-1" role="toolbar" :aria-label="t('bulk.toolbar')" data-testid="bulk-bar">
+            <span class="px-2 text-sm font-medium text-highlighted tabular-nums whitespace-nowrap" data-testid="bulk-count" aria-live="polite">
+              {{ t('bulk.selected', { n: selection.size.value }, selection.size.value) }}
+            </span>
+            <UButton icon="i-lucide-folder-input" color="neutral" variant="ghost" :disabled="bulkBusy" :aria-label="t('move.action')" data-testid="bulk-move" @click="bulkMove">
+              <span class="hidden md:inline">{{ t('move.action') }}</span>
+            </UButton>
+            <UPopover v-model:open="tagMenuOpen" :content="{ align: 'end' }">
+              <UButton icon="i-lucide-tags" color="neutral" variant="ghost" :disabled="bulkBusy" :aria-label="t('bulk.manageTags')" data-testid="bulk-tag">
+                <span class="hidden md:inline">{{ t('bulk.manageTags') }}</span>
+              </UButton>
+              <template #content>
+                <UCommandPalette
+                  v-model:search-term="tagSearch"
+                  :groups="tagGroups"
+                  :placeholder="t('bulk.tagSearch')"
+                  :fuse="{ resultLimit: 50 }"
+                  class="w-64 max-h-72"
+                  data-testid="bulk-tag-menu"
+                >
+                  <template #empty>
+                    {{ t('bulk.noTags') }}
+                  </template>
+                </UCommandPalette>
+              </template>
+            </UPopover>
+            <UDropdownMenu :items="bulkMenu" :content="{ align: 'end' }">
+              <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" :aria-label="t('bulk.moreActions')" data-testid="bulk-more" />
+            </UDropdownMenu>
+            <UTooltip :text="t('bulk.clear')" :kbds="['escape']">
+              <UButton icon="i-lucide-x" color="neutral" variant="ghost" :aria-label="t('bulk.clear')" data-testid="bulk-clear" @click="selection.clear()" />
+            </UTooltip>
+          </div>
+          <template v-else>
+            <UButton
+              icon="i-lucide-folder-plus" color="neutral" variant="outline"
+              :aria-label="t('folders.new')" @click="nameDialog = { mode: 'create', parentId: folderId }"
+            >
+              <span class="hidden sm:inline">{{ t('folders.new') }}</span>
+            </UButton>
+            <UButton icon="i-lucide-upload" @click="picker?.click()">
+              {{ t('files.upload') }}
+            </UButton>
+          </template>
         </template>
       </UDashboardNavbar>
 
     </template>
 
     <template #body>
+      <input ref="picker" type="file" multiple class="hidden" data-testid="file-input" @change="onPick">
       <aside
         v-if="treeWide && explorerOpen"
         class="shrink-0 bg-default border-e border-default"
@@ -615,7 +977,7 @@ function onFolderDrop(e: DragEvent, id: string | null) {
         @keydown="onResizeKey"
       />
 
-      <div ref="workspace" class="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 [--workspace-pad:1rem] sm:[--workspace-pad:1.5rem] flex flex-col gap-4" :class="{ 'pb-40 sm:pb-40': uploads.jobs.value.length }" :style="gutter ? { paddingInlineEnd: `max(0px, calc(var(--workspace-pad) - ${gutter}px))` } : undefined">
+      <div ref="workspace" class="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 [--workspace-pad:1rem] sm:[--workspace-pad:1.5rem] flex flex-col gap-4" :class="{ 'pb-40 sm:pb-40': uploads.jobs.value.length }" :style="gutter ? { paddingInlineEnd: `max(0px, calc(var(--workspace-pad) - ${gutter}px))` } : undefined" @dblclick="onDoubleClick">
       <nav v-if="folderId" :aria-label="t('folders.breadcrumb')" class="-mb-1">
         <ol class="flex flex-wrap items-center gap-1 text-sm min-w-0" data-testid="breadcrumb">
           <li v-for="(item, i) in breadcrumb" :key="i" class="flex items-center gap-1 min-w-0">
@@ -791,30 +1153,26 @@ function onFolderDrop(e: DragEvent, id: string | null) {
             </div>
           </div>
         </li>
-        <li v-for="f in files" :key="f.id">
+        <li v-for="f in files" :key="f.id" class="group relative">
           <UContextMenu :items="fileMenu(f)">
             <button
-              type="button" class="group relative w-full text-start rounded-lg border overflow-hidden bg-default transition-[border-color,box-shadow] focus-visible:outline-3"
-              :class="selectedId === f.id ? 'border-primary' : 'border-default hover:border-accented hover:shadow-md'"
+              type="button" class="relative w-full text-start rounded-lg border overflow-hidden bg-default transition-[border-color,box-shadow] focus-visible:outline-3 select-none"
+              :class="selection.has(f.id) ? 'border-primary' : 'border-default hover:border-accented hover:shadow-md'"
               :aria-current="selectedId === f.id || undefined"
+              :aria-pressed="selection.has(f.id)"
+              :data-file-id="f.id"
               draggable="true"
-              @dragstart="drag.startFile($event, f)"
-              @click="selectedId = f.id"
+              data-testid="file-card"
+              @dragstart="dragFiles($event, f)"
+              @click="onItemClick($event, f)"
+             
             >
-              <div class="relative aspect-[4/3] overflow-hidden grid place-items-center bg-elevated">
-                <img v-if="isImage(f)" :src="f.contentUrl" alt="" loading="lazy" class="absolute inset-0 size-full object-contain">
-                <UIcon v-else :name="fileIcon(f.mimeType)" class="size-10 text-dimmed" />
-                <span
-                  aria-hidden="true"
-                  class="absolute top-2 start-2 grid place-items-center size-4 rounded-sm border shadow-xs"
-                  :class="selectedId === f.id ? 'bg-primary border-primary text-inverted' : 'bg-default border-accented opacity-0 group-hover:opacity-100'"
-                >
-                  <UIcon v-if="selectedId === f.id" name="i-lucide-check" class="size-3" />
-                </span>
+              <div class="relative aspect-[4/3] overflow-hidden">
+                <FilesFileThumb :file="f" />
               </div>
               <div class="h-14 px-3 flex items-center gap-2 border-t border-default">
                 <div class="min-w-0 flex-1">
-                  <p class="truncate text-default" :class="{ 'text-highlighted font-medium': selectedId === f.id }" :title="f.name">
+                  <p class="truncate text-default" :class="{ 'text-highlighted font-medium': selection.has(f.id) }" :title="f.name">
                     {{ f.name }}
                   </p>
                   <p v-if="locations.get(f.id)" class="text-meta text-muted tabular-nums truncate" :title="locations.get(f.id)!.full" data-testid="file-location">
@@ -831,6 +1189,19 @@ function onFolderDrop(e: DragEvent, id: string | null) {
               </div>
             </button>
           </UContextMenu>
+          <UCheckbox
+            :model-value="selection.has(f.id)"
+            :aria-label="t('bulk.selectFile', { name: f.name })"
+            class="absolute top-1 start-1 z-10"
+            :class="selection.has(f.id) || multi ? '' : 'pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100'"
+            :ui="{
+              base: 'relative size-6 ring-0 bg-transparent before:absolute before:inset-1 before:rounded-sm before:bg-default before:shadow-xs before:ring before:ring-inset before:ring-accented',
+              indicator: 'relative size-4 m-1 rounded-sm',
+            }"
+            data-testid="file-check"
+            @click.capture="checkShift = $event.shiftKey"
+            @update:model-value="onCheck(f.id)"
+          />
         </li>
       </ul>
 
@@ -838,6 +1209,14 @@ function onFolderDrop(e: DragEvent, id: string | null) {
         <table class="w-full" data-testid="file-list">
           <thead class="text-muted text-meta text-start bg-muted">
             <tr class="border-b border-default">
+              <th class="w-px ps-3 py-2">
+                <UCheckbox
+                  :model-value="selection.size.value > 0 && files.every(f => selection.has(f.id)) ? true : selection.size.value > 0 ? 'indeterminate' : false"
+                  :aria-label="t('bulk.selectAll')"
+                  data-testid="select-all"
+                  @update:model-value="files.every(f => selection.has(f.id)) ? selection.clear() : selection.selectAll()"
+                />
+              </th>
               <th class="text-start font-medium px-3 py-2">
                 {{ t('files.column.name') }}
               </th>
@@ -863,9 +1242,21 @@ function onFolderDrop(e: DragEvent, id: string | null) {
           </thead>
           <tbody class="divide-y divide-default">
             <UContextMenu v-for="f in files" :key="f.id" :items="fileMenu(f)">
-              <tr class="h-12 cursor-pointer" :class="selectedId === f.id ? 'bg-elevated' : 'hover:bg-elevated/50'" :aria-current="selectedId === f.id || undefined" @click="selectedId = f.id">
+              <tr
+                class="h-12 cursor-pointer select-none" :class="selection.has(f.id) ? 'bg-elevated' : 'hover:bg-elevated/50'" :aria-current="selectedId === f.id || undefined"
+                draggable="true" @dragstart="dragFiles($event, f)" @click="onItemClick($event, f)"
+              >
+                <td class="w-px ps-3 py-2" @click.stop>
+                  <UCheckbox
+                    :model-value="selection.has(f.id)"
+                    :aria-label="t('bulk.selectFile', { name: f.name })"
+                    data-testid="file-check"
+                    @click.capture="checkShift = $event.shiftKey"
+                    @update:model-value="onCheck(f.id)"
+                  />
+                </td>
                 <td class="px-3 py-2 max-w-0 min-w-40 w-1/2">
-                  <button type="button" class="flex items-center gap-2 min-w-0 w-full text-start" @click.stop="selectedId = f.id">
+                  <button type="button" class="flex items-center gap-2 min-w-0 w-full text-start focus-visible:outline-2 focus-visible:outline-primary rounded-sm" :data-file-id="f.id" :aria-pressed="selection.has(f.id)" @click.stop="onItemClick($event, f)">
                     <UIcon :name="fileIcon(f.mimeType)" class="size-4 shrink-0 text-muted" />
                     <span class="truncate" :title="f.name">{{ f.name }}</span>
                   </button>
@@ -930,7 +1321,7 @@ function onFolderDrop(e: DragEvent, id: string | null) {
 
       <USlideover v-model:open="detailOpen" :title="t('files.detailsTitle')" :ui="{ content: 'max-w-lg overflow-y-auto' }">
         <template #content>
-          <FileDetail v-if="selectedId" :id="selectedId" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="selectedId = null" />
+          <FileDetail v-if="selectedId" :id="selectedId" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="inspectorOpen = false" @preview="openPreview(selectedId)" />
         </template>
       </USlideover>
 
@@ -949,12 +1340,39 @@ function onFolderDrop(e: DragEvent, id: string | null) {
       <FilesMoveDialog
         v-model:open="moveOpen"
         :title="t('move.title')"
-        :description="moving?.kind === 'folder' ? moving.folder.name : moving?.file.name"
-        :current-id="moving?.kind === 'folder' ? moving.folder.parentId : moving?.file.folderId ?? null"
+        :description="moving?.kind === 'folder' ? moving.folder.name : moving?.kind === 'files' ? t('bulk.files', { n: moving.ids.length }, moving.ids.length) : moving?.file.name"
+        :current-id="moving?.kind === 'folder' ? moving.folder.parentId : moving?.kind === 'files' ? commonFolder : moving?.file.folderId ?? null"
         :blocked="moving?.kind === 'folder' ? subtree(moving.folder.id) : undefined"
         :busy="moveBusy"
         @select="moveTo"
       />
+
+      <UModal v-model:open="bulkTrashOpen" :title="t((info?.trashRetentionDays ?? 0) > 0 ? 'bulk.trashTitle' : 'bulk.deleteTitle', { n: selection.size.value }, selection.size.value)">
+        <template #body>
+          <div class="text-sm space-y-2">
+            <p>
+              {{ (info?.trashRetentionDays ?? 0) > 0
+                ? t('bulk.trashBody', { days: info?.trashRetentionDays }, info?.trashRetentionDays ?? 0)
+                : t('bulk.deleteBody', { n: selection.size.value }, selection.size.value) }}
+            </p>
+            <p v-if="bulkShares">
+              {{ t((info?.trashRetentionDays ?? 0) > 0 ? 'bulk.trashLinks' : 'bulk.deleteLinks', { n: bulkShares }, bulkShares) }}
+            </p>
+          </div>
+        </template>
+        <template #footer>
+          <div class="flex w-full justify-end gap-2">
+            <UButton color="neutral" variant="ghost" @click="bulkTrashOpen = false">
+              {{ t('common.cancel') }}
+            </UButton>
+            <UButton color="error" :loading="bulkBusy" data-testid="bulk-trash-confirm" @click="bulkTrash">
+              {{ (info?.trashRetentionDays ?? 0) > 0 ? t('fileDetail.moveToTrash') : t('bulk.deleteForGood') }}
+            </UButton>
+          </div>
+        </template>
+      </UModal>
+
+      <FilesFilePreview v-if="previewId" :id="previewId" :items="previewItems" @navigate="openPreview" @close="closePreview" @details="previewDetails" />
 
       <UModal v-model:open="trashFolderOpen" :title="t((info?.trashRetentionDays ?? 0) > 0 ? 'folders.trashTitle' : 'folders.deleteTitle')">
         <template #body>
@@ -985,7 +1403,7 @@ function onFolderDrop(e: DragEvent, id: string | null) {
   </UDashboardPanel>
 
   <UDashboardPanel
-    v-if="wide && selectedId"
+    v-if="wide && inspectorOpen && (selectedId || multi)"
     id="file-inspector"
     :default-size="22.5"
     :min-size="20"
@@ -994,7 +1412,8 @@ function onFolderDrop(e: DragEvent, id: string | null) {
     :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0' }"
   >
     <template #body>
-      <FileDetail :id="selectedId" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="selectedId = null" />
+      <FilesSelectionSummary v-if="multi" :files="selectedFiles" :count="selection.size.value" @close="inspectorOpen = false" @remove="selection.toggle($event)" />
+      <FileDetail v-else-if="selectedId" :id="selectedId" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="inspectorOpen = false" @preview="openPreview(selectedId)" />
     </template>
   </UDashboardPanel>
 </template>

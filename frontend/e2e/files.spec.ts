@@ -128,7 +128,10 @@ test('Ctrl+K finds files and settings pages', async ({ page }) => {
   const palette = page.getByRole('dialog', { name: 'Search' })
   await palette.getByRole('textbox').fill(`${run}-palette`)
   await palette.getByRole('option').filter({ hasText: name }).click()
-  await expect(page).toHaveURL(new RegExp(`file=`))
+  await expect(page).toHaveURL(new RegExp(`preview=`))
+  await expect(page.getByTestId('file-preview').getByTestId('preview-name')).toHaveText(name)
+  await expect(page.getByTestId('file-preview').getByTestId('preview-text')).toContainText('palette')
+  await page.keyboard.press('Escape')
   await expect(page.getByTestId('file-detail').getByTestId('file-name')).toHaveText(name)
 
   await page.keyboard.press('ControlOrMeta+k')

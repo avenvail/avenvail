@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const props = defineProps<{ id: string, closable?: boolean }>()
-const emit = defineEmits<{ changed: [file: FileDetail], moved: [file: FileDetail], deleted: [file: FileDetail, trashed: boolean], close: [] }>()
+const emit = defineEmits<{ changed: [file: FileDetail], moved: [file: FileDetail], deleted: [file: FileDetail, trashed: boolean], close: [], preview: [] }>()
 
 const { t } = useI18n()
 const toast = useToast()
@@ -14,7 +14,7 @@ async function load() {
   loadError.value = null
   try {
     file.value = await api<FileDetail>(`/api/v1/files/${props.id}`)
-    await loadText()
+    loadText()
   }
   catch (e) {
     file.value = null
@@ -25,21 +25,14 @@ async function load() {
 async function loadText() {
   textPreview.value = null
   const f = file.value
-  if (!f || !f.mimeType.startsWith('text/plain')) return
-  const response = await fetch(f.contentUrl, { headers: { Range: `bytes=0-${previewBytes - 1}` }, credentials: 'same-origin' })
-  if (response.ok) textPreview.value = await response.text()
+  if (!f || !isText(f.mimeType)) return
+  const text = await textSnippet(f.id, f.contentUrl, previewBytes)
+  if (file.value?.id === f.id) textPreview.value = text
 }
 
 watch(() => props.id, load, { immediate: true })
 
-const kind = computed(() => {
-  const type = file.value?.mimeType ?? ''
-  if (/^image\/(png|jpeg|gif|webp|avif)$/.test(type)) return 'image'
-  if (/^video\/(mp4|webm)$/.test(type)) return 'video'
-  if (/^audio\//.test(type)) return 'audio'
-  if (type.startsWith('text/plain')) return 'text'
-  return 'none'
-})
+const kind = computed(() => previewKind(file.value?.mimeType ?? ''))
 
 const { tags: allTags, refresh: refreshTags } = useTags()
 onMounted(() => { refreshTags().catch(() => {}) })
@@ -85,7 +78,6 @@ function onCreateTag(name: string) {
 const activeShares = computed(() => file.value?.shares.filter(s => s.active) ?? [])
 const shares = computed(() => [...(file.value?.shares ?? [])].reverse())
 const showRevoked = ref(false)
-const viewerOpen = ref(false)
 const revokedCount = computed(() => shares.value.filter(s => s.revokedAt).length)
 const visibleShares = computed(() => showRevoked.value ? shares.value : shares.value.filter(s => !s.revokedAt))
 watch(() => props.id, () => { showRevoked.value = false })
@@ -221,6 +213,7 @@ const copy = useCopyLink()
 
 const actions = computed(() => [
   [
+    { label: t('preview.open'), icon: 'i-lucide-eye', onSelect: () => emit('preview') },
     { label: t('fileDetail.rename'), icon: 'i-lucide-pencil', onSelect: startRename },
     { label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => { moveOpen.value = true } },
   ],
@@ -270,7 +263,7 @@ const actions = computed(() => [
       <div class="rounded-lg border border-default bg-elevated overflow-hidden grid place-items-center min-h-32">
         <button
           v-if="kind === 'image'" type="button" class="group relative w-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-          :aria-label="t('fileDetail.openPreview')" @click="viewerOpen = true"
+          :aria-label="t('fileDetail.openPreview')" @click="emit('preview')"
         >
           <img :src="file.contentUrl" :alt="file.name" class="max-h-[280px] w-full object-contain">
           <span class="absolute top-2 end-2 grid place-items-center size-7 rounded-md bg-default/90 text-default shadow-sm ring ring-default pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-visible:opacity-100 transition-opacity">
@@ -405,11 +398,6 @@ const actions = computed(() => [
     </div>
 
     <template v-if="file">
-      <UModal v-model:open="viewerOpen" fullscreen :title="file.name" :ui="{ body: 'p-4 sm:p-8 grid place-items-center bg-elevated' }">
-        <template #body>
-          <img :src="file.contentUrl" :alt="file.name" class="max-h-full max-w-full object-contain">
-        </template>
-      </UModal>
     <FilesMoveDialog v-model:open="moveOpen" :title="t('move.title')" :description="file.name" :current-id="file.folderId" :busy="moving" @select="moveTo" />
 
     <UModal v-model:open="deleteOpen" :title="t(retentionDays ? 'fileDetail.trashTitle' : 'fileDetail.deleteTitle')">

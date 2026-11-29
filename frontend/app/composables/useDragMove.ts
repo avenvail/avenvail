@@ -14,12 +14,21 @@ export function useDragMove() {
   const { byId, subtree, refresh } = useFolders()
   const draggedFolder = useState<string | null>('drag-folder', () => null)
   const movedFile = useState<FileDetail | null>('drag-moved-file', () => null)
+  const movedMany = useState('drag-moved-many', () => 0)
   const failed = useState('drag-move-failed', () => 0)
 
-  function startFile(e: DragEvent, file: DraggedFile) {
-    if (!e.dataTransfer) return
-    e.dataTransfer.setData(fileType, JSON.stringify({ id: file.id, name: file.name, revision: file.revision, folderId: file.folderId }))
+  function startFile(e: DragEvent, files: DraggedFile[]) {
+    if (!e.dataTransfer || !files.length) return
+    e.dataTransfer.setData(fileType, JSON.stringify(files.map(f => ({ id: f.id, name: f.name, revision: f.revision, folderId: f.folderId }))))
     e.dataTransfer.effectAllowed = 'move'
+    if (files.length > 1) {
+      const badge = document.createElement('div')
+      badge.textContent = t('bulk.dragCount', { n: files.length }, files.length)
+      badge.className = 'fixed -top-40 start-0 px-2.5 py-1 rounded-md bg-inverted text-inverted text-sm font-medium shadow-md'
+      document.body.appendChild(badge)
+      e.dataTransfer.setDragImage(badge, -8, -8)
+      setTimeout(() => badge.remove())
+    }
   }
 
   function startFolder(e: DragEvent, id: string) {
@@ -56,10 +65,18 @@ export function useDragMove() {
     draggedFolder.value = null
     try {
       if (fileJson) {
-        const file = JSON.parse(fileJson) as DraggedFile
-        if (file.folderId === destination) return
-        movedFile.value = await api<FileDetail>(`/api/v1/files/${file.id}/move`, { method: 'POST', body: { folderId: destination, revision: file.revision } })
-        toast.add({ title: t('move.moved', { name }), description: file.name, color: 'success', icon: 'i-lucide-check' })
+        const files = (JSON.parse(fileJson) as DraggedFile[]).filter(f => f.folderId !== destination)
+        const [file] = files
+        if (!file) return
+        if (files.length === 1) {
+          movedFile.value = await api<FileDetail>(`/api/v1/files/${file.id}/move`, { method: 'POST', body: { folderId: destination, revision: file.revision } })
+          toast.add({ title: t('move.moved', { name }), description: file.name, color: 'success', icon: 'i-lucide-check' })
+          return
+        }
+        const result = await api<BulkResult>('/api/v1/files/bulk', { method: 'POST', body: { action: 'move', ids: files.map(f => f.id), folderId: destination } })
+        movedMany.value++
+        await refresh().catch(() => {})
+        bulkToast(toast, t, result, t('move.moved', { name }), t('bulk.files', { n: result.succeeded }, result.succeeded))
       }
       else if (folderId) {
         const folder = byId.value.get(folderId)
@@ -76,5 +93,5 @@ export function useDragMove() {
     }
   }
 
-  return { startFile, startFolder, end, over, drop, movedFile, failed }
+  return { startFile, startFolder, end, over, drop, movedFile, movedMany, failed }
 }

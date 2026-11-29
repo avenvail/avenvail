@@ -177,6 +177,7 @@ app.MapFileEndpoints();
 app.MapTrashEndpoints();
 app.MapFolderEndpoints();
 app.MapTagEndpoints();
+app.MapBulkEndpoints();
 app.MapShareEndpoints();
 app.MapShareApiEndpoints();
 app.MapInstanceEndpoints();

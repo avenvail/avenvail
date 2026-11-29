@@ -217,7 +217,7 @@ public static class TagEndpoints
     private static void Event(TessraDbContext db, string type, object payload) =>
         db.OutboxEvents.Add(new OutboxEvent { Type = type, Payload = JsonSerializer.Serialize(payload) });
 
-    private static IResult NameInvalid() =>
+    internal static IResult NameInvalid() =>
         ApiProblems.Result(StatusCodes.Status400BadRequest, "tag_name_invalid",
             $"Tag names must be 1 to {TagNames.MaxLength} characters without commas.", new { maxLength = TagNames.MaxLength });
 

@@ -156,11 +156,11 @@ public static class TrashEndpoints
         }
     }
 
-    private static Task<StoredFile?> FindAsync(TessraDbContext db, Guid id, Guid ownerId, CancellationToken ct) =>
+    internal static Task<StoredFile?> FindAsync(TessraDbContext db, Guid id, Guid ownerId, CancellationToken ct) =>
         db.Files.Include(f => f.Blob).Include(f => f.Shares)
             .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Trashed && f.TrashedWithId == null, ct);
 
-    private static Task<Folder?> FindFolderAsync(TessraDbContext db, Guid id, Guid ownerId, CancellationToken ct) =>
+    internal static Task<Folder?> FindFolderAsync(TessraDbContext db, Guid id, Guid ownerId, CancellationToken ct) =>
         db.Folders.SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FolderState.Trashed && f.TrashedWithId == null, ct);
 
     private static string EncodeCursor(DateTime at, Guid id) =>

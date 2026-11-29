@@ -20,14 +20,21 @@ public sealed class FileLifecycleService(TessraDbContext db, StorageReconciler r
 
     /// <summary>Trashes the file, or deletes it outright when retention is zero. Returns true when trashed.</summary>
     /// <param name="file">Loaded with its blob and shares.</param>
-    public async Task<bool> TrashAsync(StoredFile file, CancellationToken ct)
+    public Task<bool> TrashAsync(StoredFile file, CancellationToken ct) => TrashAsync([file], ct);
+
+    /// <param name="files">Loaded with their blobs and shares.</param>
+    public async Task<bool> TrashAsync(IReadOnlyCollection<StoredFile> files, CancellationToken ct)
     {
         if (RetentionDays == 0)
         {
-            await DeleteAsync([file], ct);
+            await DeleteAsync(files, ct);
             return false;
         }
-        Trash(file, DateTime.UtcNow, null);
+        var now = DateTime.UtcNow;
+        foreach (var file in files)
+        {
+            Trash(file, now, null);
+        }
         await db.SaveChangesAsync(ct);
         return true;
     }

@@ -88,7 +88,7 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
           label: f.name,
           suffix: formatBytes(f.size),
           icon: fileIcon(f.mimeType),
-          to: { path: '/', query: { file: f.id } },
+          to: { path: '/', query: { file: f.id, preview: f.id } },
         })),
       }]
     : []),

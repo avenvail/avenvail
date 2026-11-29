@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const props = defineProps<{ title: string, description?: string, currentId: string | null, blocked?: Set<string>, busy?: boolean }>()
+const props = defineProps<{ title: string, description?: string, currentId?: string | null, blocked?: Set<string>, busy?: boolean }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ select: [folderId: string | null] }>()
 
