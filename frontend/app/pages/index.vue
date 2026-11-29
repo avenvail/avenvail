@@ -50,6 +50,7 @@ const breadcrumb = computed(() => [
 
 const files = ref<FileItem[]>([])
 const nextCursor = ref<string | null>(null)
+const total = ref<number | null>(null)
 const loading = ref(false)
 const loadingMore = ref(false)
 const error = ref<unknown>(null)
@@ -73,6 +74,7 @@ async function load() {
     if (seq !== requestSeq) return
     files.value = page.items
     nextCursor.value = page.nextCursor
+    total.value = page.total ?? null
     error.value = null
   }
   catch (e) {
@@ -108,7 +110,7 @@ await Promise.all([load(), refreshFolders().catch(() => {})])
 const filtered = computed(() => !!q.value || type.value !== 'all')
 const subfolders = computed(() => filtered.value ? [] : children(folderId.value))
 
-const uploads = useUploads(() => load())
+const uploads = useUploads(() => { load(); refreshFolders().catch(() => {}) })
 const picker = ref<HTMLInputElement>()
 
 function onPick(event: Event) {
@@ -159,6 +161,62 @@ onMounted(() => {
 })
 onBeforeUnmount(() => wideQuery?.removeEventListener('change', onWide))
 
+const treeWide = ref(false)
+let treeQuery: MediaQueryList | undefined
+const onTreeWide = () => { treeWide.value = !!treeQuery?.matches }
+onMounted(() => {
+  treeQuery = window.matchMedia('(min-width: 1024px)')
+  onTreeWide()
+  treeQuery.addEventListener('change', onTreeWide)
+})
+onBeforeUnmount(() => treeQuery?.removeEventListener('change', onTreeWide))
+const treeOpen = ref(false)
+
+const explorerOpen = ref(true)
+const explorerWidth = ref(240)
+const explorerMin = 180
+const explorerMax = 420
+onMounted(() => {
+  try {
+    explorerOpen.value = localStorage.getItem('tessra.files.explorer') !== 'closed'
+    const width = Number(localStorage.getItem('tessra.files.explorerWidth'))
+    if (width) explorerWidth.value = Math.min(explorerMax, Math.max(explorerMin, width))
+  }
+  catch { /* storage unavailable */ }
+})
+function remember(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  }
+  catch { /* storage unavailable */ }
+}
+watch(explorerOpen, v => remember('tessra.files.explorer', v ? 'open' : 'closed'))
+
+function toggleExplorer() {
+  if (treeWide.value) explorerOpen.value = !explorerOpen.value
+  else treeOpen.value = true
+}
+
+function resizeExplorer(width: number) {
+  explorerWidth.value = Math.round(Math.min(explorerMax, Math.max(explorerMin, width)))
+  remember('tessra.files.explorerWidth', String(explorerWidth.value))
+}
+
+function startResize(e: PointerEvent) {
+  const startX = e.clientX
+  const start = explorerWidth.value
+  const move = (ev: PointerEvent) => resizeExplorer(start + ev.clientX - startX)
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', () => window.removeEventListener('pointermove', move), { once: true })
+}
+
+function onResizeKey(e: KeyboardEvent) {
+  if (e.key === 'ArrowLeft') resizeExplorer(explorerWidth.value - 16)
+  else if (e.key === 'ArrowRight') resizeExplorer(explorerWidth.value + 16)
+  else return
+  e.preventDefault()
+}
+
 const detailOpen = computed({
   get: () => !wide.value && !!selectedId.value,
   set: (v) => { if (!v) selectedId.value = null },
@@ -175,11 +233,13 @@ function onChanged(detail: FileDetail) {
 function onMoved(detail: FileDetail) {
   if (detail.folderId !== folderId.value) files.value = files.value.filter(f => f.id !== detail.id)
   else onChanged(detail)
+  refreshFolders().catch(() => {})
 }
 
 function onDeleted(file: FileDetail, trashed: boolean) {
   files.value = files.value.filter(f => f.id !== file.id)
   selectedId.value = null
+  refreshFolders().catch(() => {})
   toast.add({
     title: t(trashed ? 'files.trashed' : 'files.deleted'),
     description: file.name,
@@ -207,7 +267,7 @@ function folderName(id: string | null) {
   return id ? byId.value.get(id)?.name ?? t('files.title') : t('files.title')
 }
 
-const nameDialog = ref<{ mode: 'create' } | { mode: 'rename', folder: Folder } | null>(null)
+const nameDialog = ref<{ mode: 'create', parentId: string | null } | { mode: 'rename', folder: Folder } | null>(null)
 const nameDialogOpen = computed({
   get: () => !!nameDialog.value,
   set: (v) => { if (!v) nameDialog.value = null },
@@ -223,7 +283,7 @@ async function submitName(name: string) {
   nameError.value = null
   try {
     if (dialog.mode === 'create') {
-      await createFolder(name, folderId.value)
+      await createFolder(name, dialog.parentId)
       toast.add({ title: t('folders.created'), description: name.trim(), color: 'success', icon: 'i-lucide-check' })
     }
     else {
@@ -318,6 +378,7 @@ async function restoreFolder(id: string) {
 
 function folderMenu(folder: Folder) {
   return [[
+    { label: t('folders.newSubfolder'), icon: 'i-lucide-folder-plus', onSelect: () => { nameDialog.value = { mode: 'create', parentId: folder.id } } },
     { label: t('folders.rename'), icon: 'i-lucide-pencil', onSelect: () => { nameDialog.value = { mode: 'rename', folder } } },
     { label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => { moving.value = { kind: 'folder', folder } } },
   ], [
@@ -349,19 +410,30 @@ function clearFilters() {
 <template>
   <UDashboardPanel
     id="files"
-    :ui="{ body: uploads.jobs.value.length ? 'pb-40 sm:pb-40' : undefined }"
+    :ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0 flex-row overflow-hidden' }"
     @dragenter.prevent="onDragEnter"
     @dragover.prevent
     @dragleave="onDragLeave"
     @drop.prevent="onDrop"
   >
     <template #header>
-      <UDashboardNavbar :title="currentFolder?.name ?? t('files.title')" :ui="{ title: 'truncate' }">
+      <UDashboardNavbar :title="t('files.title')" :ui="{ title: 'truncate' }">
         <template #leading>
           <UDashboardSidebarCollapse />
+          <UTooltip :text="t(treeWide && explorerOpen ? 'folders.hideTree' : 'folders.showTree')">
+            <UButton
+              :icon="treeWide && explorerOpen ? 'i-lucide-folder-open' : 'i-lucide-folder-tree'" color="neutral" variant="ghost"
+              :aria-label="t(treeWide && explorerOpen ? 'folders.hideTree' : 'folders.showTree')"
+              :aria-pressed="treeWide ? explorerOpen : undefined"
+              @click="toggleExplorer"
+            />
+          </UTooltip>
         </template>
         <template #right>
-          <UButton icon="i-lucide-folder-plus" color="neutral" variant="outline" :aria-label="t('folders.new')" @click="nameDialog = { mode: 'create' }">
+          <UButton
+            v-if="!(treeWide && explorerOpen)" icon="i-lucide-folder-plus" color="neutral" variant="outline"
+            :aria-label="t('folders.new')" @click="nameDialog = { mode: 'create', parentId: folderId }"
+          >
             <span class="hidden sm:inline">{{ t('folders.new') }}</span>
           </UButton>
           <input ref="picker" type="file" multiple class="hidden" data-testid="file-input" @change="onPick">
@@ -371,26 +443,33 @@ function clearFilters() {
         </template>
       </UDashboardNavbar>
 
-      <UDashboardToolbar>
-        <div class="flex flex-wrap items-center gap-2 w-full py-1">
-          <UInput v-model="search" icon="i-lucide-search" :placeholder="t('files.searchPlaceholder')" :aria-label="t('files.searchLabel')" class="flex-1 min-w-48" />
-          <USelect v-model="type" :items="typeOptions" :aria-label="t('files.typeLabel')" class="w-36" />
-          <USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-32" />
-          <div class="flex rounded-md border border-default p-0.5 gap-0.5" role="group" :aria-label="t('files.viewLabel')">
-            <UButton
-              icon="i-lucide-layout-grid" size="sm" :variant="view === 'grid' ? 'soft' : 'ghost'" color="neutral"
-              :aria-label="t('files.gridView')" :aria-pressed="view === 'grid'" @click="view = 'grid'"
-            />
-            <UButton
-              icon="i-lucide-list" size="sm" :variant="view === 'list' ? 'soft' : 'ghost'" color="neutral"
-              :aria-label="t('files.listView')" :aria-pressed="view === 'list'" @click="view = 'list'"
-            />
-          </div>
-        </div>
-      </UDashboardToolbar>
     </template>
 
     <template #body>
+      <aside
+        v-if="treeWide && explorerOpen"
+        class="shrink-0 bg-default border-e border-default"
+        :style="{ width: `${explorerWidth}px` }"
+        :aria-label="t('nav.folders')"
+      >
+        <FilesFolderTree :menu="folderMenu" @create="nameDialog = { mode: 'create', parentId: $event }" />
+      </aside>
+      <div
+        v-if="treeWide && explorerOpen"
+        role="separator"
+        aria-orientation="vertical"
+        tabindex="0"
+        :aria-label="t('folders.resize')"
+        :aria-valuenow="explorerWidth"
+        :aria-valuemin="explorerMin"
+        :aria-valuemax="explorerMax"
+        class="w-1 -ms-1 shrink-0 cursor-col-resize z-10 hover:bg-primary/40 focus-visible:bg-primary/60 focus-visible:outline-none transition-colors"
+        @pointerdown.prevent="startResize"
+        @dblclick="resizeExplorer(240)"
+        @keydown="onResizeKey"
+      />
+
+      <div class="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 flex flex-col gap-4" :class="{ 'pb-40 sm:pb-40': uploads.jobs.value.length }">
       <nav v-if="folderId" :aria-label="t('folders.breadcrumb')">
         <ol class="flex flex-wrap items-center gap-1 text-sm min-w-0" data-testid="breadcrumb">
           <li v-for="(item, i) in breadcrumb" :key="i" class="flex items-center gap-1 min-w-0">
@@ -411,6 +490,35 @@ function clearFilters() {
         </ol>
       </nav>
 
+      <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+        <div class="min-w-0">
+          <h2 class="text-section text-highlighted truncate" data-testid="folder-heading">
+            {{ currentFolder?.name ?? t('folders.allFiles') }}
+          </h2>
+          <p class="text-meta text-muted tabular-nums">
+            {{ [subfolders.length ? t('folders.count', { n: subfolders.length }, subfolders.length) : null, total !== null ? t('files.count', { n: total }, total) : null].filter(Boolean).join(' · ') }}
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <UInput v-model="search" icon="i-lucide-search" :placeholder="t('files.searchPlaceholder')" :aria-label="t('files.searchLabel')" class="w-full sm:w-64" />
+          <USelect v-model="type" :items="typeOptions" :aria-label="t('files.typeLabel')" class="w-36" />
+          <USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-32" />
+          <div class="flex rounded-md border border-default p-0.5 gap-0.5" role="group" :aria-label="t('files.viewLabel')">
+            <UButton
+              icon="i-lucide-layout-grid" size="sm" :variant="view === 'grid' ? 'soft' : 'ghost'" color="neutral"
+              :aria-label="t('files.gridView')" :aria-pressed="view === 'grid'" @click="view = 'grid'"
+            />
+            <UButton
+              icon="i-lucide-list" size="sm" :variant="view === 'list' ? 'soft' : 'ghost'" color="neutral"
+              :aria-label="t('files.listView')" :aria-pressed="view === 'list'" @click="view = 'list'"
+            />
+          </div>
+        </div>
+      </div>
+
+      <h3 v-if="subfolders.length && !error" class="text-[11px] font-semibold uppercase tracking-wider text-muted -mb-2">
+        {{ t('nav.folders') }}
+      </h3>
       <ul v-if="subfolders.length && !error" class="grid gap-2 grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(200px,1fr))]" data-testid="folder-list" :aria-label="t('folders.listLabel')">
         <li
           v-for="folder in subfolders"
@@ -426,7 +534,10 @@ function clearFilters() {
         >
           <NuxtLink :to="{ path: '/', query: { folder: folder.id } }" class="flex items-center gap-2 min-w-0 flex-1 px-3 py-2.5 rounded-s-lg focus-visible:outline-2 focus-visible:outline-primary">
             <UIcon name="i-lucide-folder" class="size-5 shrink-0 text-muted" />
-            <span class="truncate" :title="folder.name">{{ folder.name }}</span>
+            <span class="min-w-0">
+              <span class="block truncate" :title="folder.name">{{ folder.name }}</span>
+              <span class="block text-meta text-muted tabular-nums">{{ t('files.count', { n: folder.fileCount }, folder.fileCount) }}</span>
+            </span>
           </NuxtLink>
           <UDropdownMenu :items="folderMenu(folder)" :content="{ align: 'end' }">
             <UButton icon="i-lucide-ellipsis-vertical" color="neutral" variant="ghost" size="sm" class="me-1" :aria-label="t('folders.actionsFor', { name: folder.name })" />
@@ -434,6 +545,9 @@ function clearFilters() {
         </li>
       </ul>
 
+      <h3 v-if="subfolders.length && files.length && !error" class="text-[11px] font-semibold uppercase tracking-wider text-muted -mb-2">
+        {{ t('files.title') }}
+      </h3>
       <UAlert v-if="error" color="error" variant="subtle" :title="t('files.loadError')" :description="problemMessage(error)">
         <template #actions>
           <UButton size="xs" color="neutral" variant="outline" @click="load">
@@ -559,6 +673,7 @@ function clearFilters() {
           {{ t('files.loadMore') }}
         </UButton>
       </div>
+      </div>
 
       <div
         v-if="dragging"
@@ -568,6 +683,12 @@ function clearFilters() {
           {{ t('files.dropToUpload') }}
         </p>
       </div>
+
+      <USlideover v-if="!treeWide" v-model:open="treeOpen" side="left" :title="t('nav.folders')" :ui="{ content: 'max-w-xs', body: 'p-2 sm:p-2' }">
+        <template #body>
+          <FilesFolderTree :menu="folderMenu" @navigate="treeOpen = false" @create="treeOpen = false; nameDialog = { mode: 'create', parentId: $event }" />
+        </template>
+      </USlideover>
 
       <USlideover v-model:open="detailOpen" :title="t('files.detailsTitle')" :ui="{ content: 'max-w-lg' }">
         <template #body>

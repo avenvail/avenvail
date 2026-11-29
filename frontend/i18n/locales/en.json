@@ -71,8 +71,6 @@
     "main": "Main",
     "files": "Files",
     "folders": "Folders",
-    "createFolder": "Create folder",
-    "foldersEmpty": "No folders yet. Create one to organize your files.",
     "shares": "Shared links",
     "trash": "Trash",
     "settings": "Settings",
@@ -208,7 +206,8 @@
     "trashed": "Moved to trash",
     "deleted": "File deleted",
     "undo": "Undo",
-    "restoreError": "Could not restore file"
+    "restoreError": "Could not restore file",
+    "count": "No files | {n} file | {n} files"
   },
   "fileDetail": {
     "loadError": "Could not load file",
@@ -528,6 +527,10 @@
     "folderRestoredHelp": "Its files are private now. Create new links to share them again."
   },
   "folders": {
+    "allFiles": "All files",
+    "treeEmpty": "No folders yet. Create one to organize your files.",
+    "createTopLevel": "Create folder",
+    "showTree": "Show folders",
     "new": "New folder",
     "newTitle": "New folder",
     "create": "Create",
@@ -549,7 +552,11 @@
     "linksOff": "Share links to files inside stop working now and stay off even if you restore the folder.",
     "trashed": "Folder moved to trash",
     "deleted": "Folder deleted",
-    "deleteError": "Could not delete folder"
+    "deleteError": "Could not delete folder",
+    "newSubfolder": "New subfolder",
+    "hideTree": "Hide folders",
+    "resize": "Resize folders panel",
+    "count": "No folders | {n} folder | {n} folders"
   },
   "move": {
     "action": "Move",

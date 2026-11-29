@@ -359,4 +359,21 @@ public sealed class FolderTests : IDisposable
         Assert.Empty(factory.StoredObjects());
         Assert.Equal(0, (await Json(await client.GetAsync("/api/v1/trash"))).GetProperty("count").GetInt32());
     }
+
+    [Fact]
+    public async Task Folders_report_file_counts_and_the_list_reports_a_total()
+    {
+        var folder = await CreateAsync("Counted");
+        await UploadAsync("a.png", Id(folder));
+        await UploadAsync("b.png", Id(folder));
+        var trashed = await UploadAsync("c.png", Id(folder));
+        await UploadAsync("root.png");
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"/api/v1/files/{Id(trashed)}")).StatusCode);
+
+        Assert.Equal(2, (await FoldersAsync()).Single().GetProperty("fileCount").GetInt32());
+        var first = await Json(await _client.GetAsync($"/api/v1/files?folder={Id(folder)}&limit=1"));
+        Assert.Equal(2, first.GetProperty("total").GetInt32());
+        var next = await Json(await _client.GetAsync($"/api/v1/files?folder={Id(folder)}&limit=1&cursor={Uri.EscapeDataString(first.GetProperty("nextCursor").GetString()!)}"));
+        Assert.Equal(JsonValueKind.Null, next.GetProperty("total").ValueKind);
+    }
 }

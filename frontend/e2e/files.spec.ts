@@ -70,7 +70,8 @@ test('an upload over the size limit fails visibly and leaves no file', async ({ 
 test('sidebar navigation, settings routes and sign out', async ({ page }) => {
   await signIn(page)
   const nav = page.getByRole('navigation', { name: 'Main' })
-  await nav.getByRole('link', { name: 'Storage' }).click()
+  await nav.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('navigation', { name: 'Settings' }).first().getByRole('link', { name: 'Storage' }).click()
   await expect(page).toHaveURL(/\/settings\/storage$/)
   await expect(page.getByRole('heading', { name: 'Storage' })).toBeVisible()
 

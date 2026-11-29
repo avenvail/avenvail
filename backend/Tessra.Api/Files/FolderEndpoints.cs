@@ -20,7 +20,7 @@ public static class FolderEndpoints
         folders.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
     }
 
-    public sealed record FolderItem(Guid Id, Guid? ParentId, string Name, DateTime CreatedAt, int Revision);
+    public sealed record FolderItem(Guid Id, Guid? ParentId, string Name, DateTime CreatedAt, int Revision, int FileCount = 0);
 
     public sealed record FolderList(IReadOnlyList<FolderItem> Items);
 
@@ -36,7 +36,8 @@ public static class FolderEndpoints
         var items = await db.Folders
             .Where(f => f.OwnerId == ownerId && f.State == FolderState.Active)
             .OrderBy(f => f.NormalizedName).ThenBy(f => f.Id)
-            .Select(f => new FolderItem(f.Id, f.ParentId, f.Name, f.CreatedAt, f.Revision))
+            .Select(f => new FolderItem(f.Id, f.ParentId, f.Name, f.CreatedAt, f.Revision,
+                db.Files.Count(file => file.FolderId == f.Id && file.State == FileState.Active)))
             .ToListAsync(ct);
         return Results.Ok(new FolderList(items));
     }

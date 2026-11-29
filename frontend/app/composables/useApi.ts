@@ -19,6 +19,7 @@ export interface FileItem {
 export interface FilePage {
   items: FileItem[]
   nextCursor: string | null
+  total?: number | null
 }
 
 export interface Share {
@@ -59,6 +60,7 @@ export interface Folder {
   name: string
   createdAt: string
   revision: number
+  fileCount: number
 }
 
 export interface ApiToken {
