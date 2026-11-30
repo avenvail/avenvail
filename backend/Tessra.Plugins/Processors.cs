@@ -1,0 +1,46 @@
+namespace Tessra.Plugins;
+
+/// <summary>
+/// Derives previews and facts from a file. Tessra handles everything around it: queuing, retries, reading the
+/// original, storing derivatives with the file's access rules and lifecycle, and replacing older output.
+/// A processor never changes the original, and only sees one file at a time.
+/// </summary>
+public interface IFileProcessor
+{
+    /// <summary>Starts with the plugin id, such as <c>tessra.images</c>.</summary>
+    string Id { get; }
+
+    /// <summary>Raise it when the output changes; files processed by an older version are processed again.</summary>
+    int Version { get; }
+
+    bool Accepts(ProcessorFile file);
+
+    /// <param name="content">The original bytes, seekable, starting at position 0.</param>
+    Task<ProcessorResult> ProcessAsync(ProcessorFile file, Stream content, CancellationToken ct);
+}
+
+/// <param name="MimeType">Detected by Tessra from the content, never the client's claim.</param>
+public sealed record ProcessorFile(Guid Id, string Name, string MimeType, long Size);
+
+public sealed class ProcessorResult
+{
+    public List<DerivativeOutput> Derivatives { get; } = [];
+
+    public FileFacts? Facts { get; set; }
+}
+
+/// <summary>
+/// A file made from the original. <see cref="DerivativeKinds.Thumbnail"/> is shown in the library and share
+/// previews. Content types are limited to <c>image/webp</c>, <c>image/png</c> and <c>image/jpeg</c>.
+/// </summary>
+public sealed record DerivativeOutput(string Kind, string ContentType, byte[] Content, int? Width = null, int? Height = null);
+
+public static class DerivativeKinds
+{
+    public const string Thumbnail = "thumbnail";
+}
+
+/// <summary>Facts about the original. Null leaves a fact unchanged.</summary>
+/// <param name="Width">Displayed size, after any EXIF rotation.</param>
+/// <param name="TakenAt">The capture time as the camera's clock showed it, with no time zone.</param>
+public sealed record FileFacts(int? Width = null, int? Height = null, DateTime? TakenAt = null);

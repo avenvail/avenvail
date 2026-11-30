@@ -15,6 +15,8 @@ using Tessra.Api.Files;
 using Tessra.Api.Instance;
 using Tessra.Api.Jobs;
 using Tessra.Api.Maintenance;
+using Tessra.Api.Plugins;
+using Tessra.Api.Processing;
 using Tessra.Api.Security;
 using Tessra.Api.Sharing;
 using Tessra.Api.Storage;
@@ -68,6 +70,11 @@ builder.Services.AddJob<StorageCleanupJob>(StorageCleanupJob.Type, maxAttempts: 
 builder.Services.AddRecurringJob(StorageCleanupJob.Type, tessra.Cleanup.Interval);
 builder.Services.AddJob<PruneJobsJob>(PruneJobsJob.Type, maxAttempts: 3);
 builder.Services.AddRecurringJob(PruneJobsJob.Type, TimeSpan.FromHours(6));
+builder.Services.AddScoped<FileProcessing>();
+builder.Services.AddScoped<FileProcessorJob>();
+builder.Services.AddJob<ProcessBacklogJob>(ProcessBacklogJob.Type, maxAttempts: 3, timeout: TimeSpan.FromMinutes(30));
+builder.Services.AddRecurringJob(ProcessBacklogJob.Type, TimeSpan.FromHours(1));
+builder.Services.AddTessraPlugins(builder.Configuration);
 builder.Services.AddSingleton<Bootstrap>();
 builder.Services.AddScoped<UserAccounts>();
 

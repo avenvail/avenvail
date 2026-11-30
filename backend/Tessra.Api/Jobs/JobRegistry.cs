@@ -1,14 +1,8 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Tessra.Api.Processing;
+using Tessra.Plugins;
+
 namespace Tessra.Api.Jobs;
-
-public interface IJobHandler
-{
-    Task RunAsync(JobContext job, CancellationToken ct);
-}
-
-public sealed record JobContext(Guid Id, string Type, string Payload, int Attempt, int MaxAttempts);
-
-/// <summary>Thrown by a handler when retrying cannot help, such as a missing file or invalid payload.</summary>
-public sealed class PermanentJobException(string message, Exception? inner = null) : Exception(message, inner);
 
 public sealed record JobType(string Name, Type Handler, int MaxAttempts, TimeSpan Timeout);
 
@@ -17,9 +11,16 @@ public sealed record OutboxSubscription(string EventType, string JobType);
 
 public sealed record RecurringJob(string JobType, TimeSpan Interval);
 
-public sealed class JobRegistry(IEnumerable<JobType> types, IEnumerable<OutboxSubscription> subscriptions, IEnumerable<RecurringJob> recurring)
+/// <summary>Every job type, event subscription and schedule, including one job type per file processor.</summary>
+public sealed class JobRegistry(
+    IEnumerable<JobType> types,
+    IEnumerable<OutboxSubscription> subscriptions,
+    IEnumerable<RecurringJob> recurring,
+    IEnumerable<IFileProcessor> processors)
 {
-    private readonly Dictionary<string, JobType> _types = types.ToDictionary(t => t.Name);
+    private readonly Dictionary<string, JobType> _types = types
+        .Concat(processors.Select(p => new JobType(FileProcessorJob.TypeFor(p.Id), typeof(FileProcessorJob), FileProcessorJob.MaxAttempts, FileProcessorJob.Timeout)))
+        .ToDictionary(t => t.Name);
 
     public IReadOnlyList<OutboxSubscription> Subscriptions { get; } = [.. subscriptions];
 
@@ -44,7 +45,7 @@ public static class JobServiceCollectionExtensions
     public static IServiceCollection AddJob<THandler>(this IServiceCollection services, string name, int maxAttempts = 5, TimeSpan? timeout = null)
         where THandler : class, IJobHandler
     {
-        services.AddScoped<THandler>();
+        services.TryAddScoped<THandler>();
         services.AddSingleton(new JobType(name, typeof(THandler), maxAttempts, timeout ?? TimeSpan.FromMinutes(10)));
         return services;
     }

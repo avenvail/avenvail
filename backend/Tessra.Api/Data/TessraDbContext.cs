@@ -18,6 +18,8 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
     public DbSet<OutboxEvent> OutboxEvents => Set<OutboxEvent>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<Job> Jobs => Set<Job>();
+    public DbSet<Derivative> Derivatives => Set<Derivative>();
+    public DbSet<ProcessorRun> ProcessorRuns => Set<ProcessorRun>();
 
     internal bool SignalJobsOnSave { get; set; }
 
@@ -108,6 +110,27 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
             j.HasIndex(x => new { x.State, x.DueAt });
             j.HasIndex(x => new { x.Type, x.State });
             j.HasIndex(x => x.DedupKey).IsUnique().HasFilter("\"DedupKey\" IS NOT NULL AND \"State\" IN ('Queued', 'Running')");
+        });
+
+        model.Entity<Derivative>(d =>
+        {
+            d.HasOne<StoredFile>().WithMany(x => x.Derivatives).HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Restrict);
+            d.HasOne(x => x.Blob).WithMany().HasForeignKey(x => x.BlobId).OnDelete(DeleteBehavior.Restrict);
+            d.Property(x => x.Kind).HasMaxLength(50);
+            d.Property(x => x.Processor).HasMaxLength(100);
+            d.Property(x => x.ContentType).HasMaxLength(100);
+            d.HasIndex(x => new { x.FileId, x.Kind }).IsUnique();
+            d.HasIndex(x => x.BlobId);
+        });
+
+        model.Entity<ProcessorRun>(r =>
+        {
+            r.HasKey(x => new { x.FileId, x.Processor });
+            r.HasOne<StoredFile>().WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Cascade);
+            r.Property(x => x.Processor).HasMaxLength(100);
+            r.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
+            r.Property(x => x.Error).HasMaxLength(2000);
+            r.HasIndex(x => new { x.Processor, x.Version });
         });
 
         model.Entity<AuditEvent>(a =>

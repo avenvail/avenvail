@@ -8,11 +8,15 @@ Tessra is an open-source, self-hosted file hosting, sharing and automation platf
 
 ```text
 backend/Tessra.Api     ASP.NET Core (.NET 10) API, storage, auth, share pages
+backend/Tessra.Plugins Contracts for plugins: jobs, events, file processors
+backend/plugins/       Plugins compiled into the server (image thumbnails)
 backend/Tessra.Tests   xUnit integration tests (real SQLite + local storage)
 frontend/              Nuxt 4 SPA dashboard (Nuxt UI)
 deployments/           ShareX template, dev S3 config, DigitalOcean installer
 docs/adr/              Architecture decision records
 ```
+
+To add background jobs or file processors, see [Writing a plugin](docs/plugins.md).
 
 ## Run it (Docker)
 

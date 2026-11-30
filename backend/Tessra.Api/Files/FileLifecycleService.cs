@@ -9,7 +9,7 @@ namespace Tessra.Api.Files;
 /// <summary>
 /// Moves files and folders between Active, Trashed and Deleted. Trashing revokes shares and the
 /// deletion link for good, so restoring never brings a link back. A trashed folder takes its
-/// contents along and restoring it brings them back together. Deleting marks blobs PendingDelete in
+/// contents along and restoring it brings them back together. Deleting marks blobs, derivatives included, PendingDelete in
 /// the same transaction and then tries the object deletes; the reconciler retries failed ones.
 /// </summary>
 public sealed class FileLifecycleService(TessraDbContext db, StorageReconciler reconciler, IOptions<TessraOptions> options)
@@ -64,11 +64,18 @@ public sealed class FileLifecycleService(TessraDbContext db, StorageReconciler r
             file.Blob.State = BlobState.PendingDelete;
             Event(file, "file.deleted");
         }
+        var ids = files.Select(f => f.Id).ToList();
+        var derivatives = await db.Derivatives.Include(d => d.Blob).Where(d => ids.Contains(d.FileId)).ToListAsync(ct);
+        foreach (var d in derivatives)
+        {
+            d.Blob.State = BlobState.PendingDelete;
+        }
+        db.Derivatives.RemoveRange(derivatives);
         await db.SaveChangesAsync(ct);
 
-        foreach (var file in files)
+        foreach (var blobId in files.Select(f => f.BlobId).Concat(derivatives.Select(d => d.BlobId)))
         {
-            await reconciler.TryPurgeAsync(file.BlobId, CancellationToken.None);
+            await reconciler.TryPurgeAsync(blobId, CancellationToken.None);
         }
     }
 

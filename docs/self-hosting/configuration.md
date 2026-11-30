@@ -64,6 +64,10 @@ Cleanup and other background work run as jobs in a queue stored in the database,
 | `Tessra__Jobs__SucceededRetention` | `7.00:00:00` | How long finished jobs are kept. |
 | `Tessra__Jobs__FailedRetention` | `30.00:00:00` | How long failed jobs are kept. |
 
+## Plugins
+
+Built-in features such as image thumbnails are plugins. Each can be turned off with `Tessra__Plugins__<id>__Enabled=false`, for example `Tessra__Plugins__tessra.images__Enabled=false`. See [Writing a plugin](../plugins.md).
+
 ## ASP.NET Core settings
 
 | Setting | Meaning |

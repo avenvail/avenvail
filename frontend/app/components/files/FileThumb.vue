@@ -1,7 +1,10 @@
 <script setup lang="ts">
-const props = defineProps<{ file: Pick<FileItem, 'id' | 'mimeType' | 'contentUrl'>, compact?: boolean }>()
+const props = defineProps<{ file: Pick<FileItem, 'id' | 'mimeType' | 'contentUrl' | 'thumbnailUrl'>, compact?: boolean }>()
 
-const kind = computed(() => previewKind(props.file.mimeType))
+const broken = ref(false)
+const kind = computed(() => broken.value ? 'other' : props.file.thumbnailUrl ? 'image' : previewKind(props.file.mimeType))
+const src = computed(() => props.file.thumbnailUrl ?? props.file.contentUrl)
+watch(src, () => { broken.value = false })
 const root = ref<HTMLElement>()
 const snippet = ref<string | null>(null)
 let observer: IntersectionObserver | undefined
@@ -25,7 +28,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
 <template>
   <div ref="root" class="absolute inset-0 grid place-items-center bg-elevated">
-    <img v-if="kind === 'image'" :src="file.contentUrl" alt="" loading="lazy" class="absolute inset-0 size-full object-contain">
+    <img v-if="kind === 'image'" :src="src" alt="" loading="lazy" @error="broken = true" class="absolute inset-0 size-full object-contain">
     <div
       v-else-if="kind === 'text' && snippet !== null"
       class="absolute inset-x-[12%] top-[10%] -bottom-px rounded-t-sm border border-b-0 border-default bg-default overflow-hidden mask-b-from-70%"

@@ -17,6 +17,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../Tessra.Plugins/Tessra.Plugins.csproj" />
+    <ProjectReference Include="../plugins/Tessra.Plugins.Images/Tessra.Plugins.Images.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Tessra.Tests" />
   </ItemGroup>
 

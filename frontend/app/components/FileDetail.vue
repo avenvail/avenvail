@@ -32,6 +32,46 @@ async function loadText() {
 
 watch(() => props.id, load, { immediate: true })
 
+const previewFailed = computed(() => file.value?.processing.find(r => r.state === 'failed') ?? null)
+const previewPending = computed(() => file.value?.processing.some(r => r.state === 'queued') ?? false)
+const reprocessing = ref(false)
+
+let pollTimer: ReturnType<typeof setTimeout> | undefined
+let polls = 0
+watch(previewPending, (pending) => {
+  clearTimeout(pollTimer)
+  if (!pending) {
+    polls = 0
+    return
+  }
+  if (polls++ >= 15) return
+  pollTimer = setTimeout(async () => {
+    const id = props.id
+    try {
+      const fresh = await api<FileDetail>(`/api/v1/files/${id}`)
+      if (file.value?.id === id) file.value = fresh
+      if (!fresh.processing.some(r => r.state === 'queued')) emit('changed', fresh)
+    }
+    catch { /* the next load shows the error */ }
+  }, 2000)
+}, { immediate: true })
+onBeforeUnmount(() => clearTimeout(pollTimer))
+
+async function reprocess() {
+  const f = file.value
+  if (!f) return
+  reprocessing.value = true
+  try {
+    file.value = await api<FileDetail>(`/api/v1/files/${f.id}/reprocess`, { method: 'POST' })
+  }
+  catch (e) {
+    toast.add({ title: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+  finally {
+    reprocessing.value = false
+  }
+}
+
 const kind = computed(() => previewKind(file.value?.mimeType ?? ''))
 
 const { tags: allTags, refresh: refreshTags } = useTags()
@@ -216,6 +256,7 @@ const actions = computed(() => [
     { label: t('preview.open'), icon: 'i-lucide-eye', onSelect: () => emit('preview') },
     { label: t('fileDetail.rename'), icon: 'i-lucide-pencil', onSelect: startRename },
     { label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => { moveOpen.value = true } },
+    ...(file.value?.processing.length ? [{ label: t('fileDetail.regeneratePreview'), icon: 'i-lucide-refresh-cw', onSelect: reprocess }] : []),
   ],
   [
     { label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { deleteOpen.value = true } },
@@ -262,10 +303,10 @@ const actions = computed(() => [
 
       <div class="rounded-lg border border-default bg-elevated overflow-hidden grid place-items-center min-h-32">
         <button
-          v-if="kind === 'image'" type="button" class="group relative w-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+          v-if="kind === 'image' && !previewFailed" type="button" class="group relative w-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
           :aria-label="t('fileDetail.openPreview')" @click="emit('preview')"
         >
-          <img :src="file.contentUrl" :alt="file.name" class="max-h-[280px] w-full object-contain">
+          <img :src="file.thumbnailUrl ?? file.contentUrl" :alt="file.name" class="max-h-[280px] w-full object-contain">
           <span class="absolute top-2 end-2 grid place-items-center size-7 rounded-md bg-default/90 text-default shadow-sm ring ring-default pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-visible:opacity-100 transition-opacity">
             <UIcon name="i-lucide-maximize-2" class="size-4" />
           </span>
@@ -281,6 +322,22 @@ const actions = computed(() => [
           </p>
         </div>
       </div>
+
+      <UAlert
+        v-if="previewFailed" color="warning" variant="subtle" icon="i-lucide-image-off"
+        :title="t('fileDetail.previewFailed')" :description="previewFailed.error ?? undefined" data-testid="preview-failed"
+        :ui="{ description: 'break-words' }"
+      >
+        <template #actions>
+          <UButton size="xs" color="neutral" variant="outline" icon="i-lucide-rotate-ccw" :loading="reprocessing" @click="reprocess">
+            {{ t('fileDetail.retryPreview') }}
+          </UButton>
+        </template>
+      </UAlert>
+      <p v-else-if="previewPending" class="flex items-center gap-2 text-meta text-muted" data-testid="preview-pending">
+        <UIcon name="i-lucide-loader" class="size-4 animate-spin" />
+        {{ t('fileDetail.previewPending') }}
+      </p>
 
       <div class="flex gap-2">
         <UButton
@@ -307,6 +364,20 @@ const actions = computed(() => [
           {{ t('fileDetail.size') }}
         </dt>
         <dd>{{ formatBytes(file.size) }}</dd>
+        <template v-if="file.width && file.height">
+          <dt class="text-muted">
+            {{ t('fileDetail.dimensions') }}
+          </dt>
+          <dd data-testid="file-dimensions">
+            {{ t('fileDetail.dimensionsValue', { width: file.width, height: file.height }) }}
+          </dd>
+        </template>
+        <template v-if="file.takenAt">
+          <dt class="text-muted">
+            {{ t('fileDetail.taken') }}
+          </dt>
+          <dd>{{ formatTakenAt(file.takenAt) }}</dd>
+        </template>
         <dt class="text-muted">
           {{ t('fileDetail.uploaded') }}
         </dt>

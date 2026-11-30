@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
+using Tessra.Api.Processing;
 using Tessra.Api.Security;
 using Tessra.Api.Sharing;
 using Tessra.Api.Storage;
@@ -37,6 +38,7 @@ public sealed class UploadService(
     IStorageProvider storage,
     IOptions<TessraOptions> options,
     ShareIssuer shares,
+    FileProcessing processing,
     ILogger<UploadService> logger)
 {
     public async Task<UploadResult> UploadAsync(UploadRequest request, CancellationToken ct)
@@ -115,6 +117,7 @@ public sealed class UploadService(
             {
                 (_, shareToken) = shares.Add(db, file, expiresAt: request.LinkLifetime is { } life ? DateTime.UtcNow.Add(life) : null);
             }
+            await processing.QueueAsync(file, ct: CancellationToken.None);
             db.OutboxEvents.Add(new OutboxEvent
             {
                 Type = "file.uploaded",

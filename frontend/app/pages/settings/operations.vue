@@ -35,6 +35,7 @@ onMounted(() => { timer = setInterval(load, 10_000) })
 onUnmounted(() => clearInterval(timer))
 
 function jobName(type: string) {
+  if (type.startsWith('process:')) return t('operations.processorJob', { id: type.slice('process:'.length) })
   return te(`operations.types.${type}.name`) ? t(`operations.types.${type}.name`) : type
 }
 

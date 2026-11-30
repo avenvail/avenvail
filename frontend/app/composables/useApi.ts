@@ -62,6 +62,10 @@ export interface FileItem {
   tags: TagRef[]
   contentUrl: string
   shareUrl: string | null
+  thumbnailUrl: string | null
+  width: number | null
+  height: number | null
+  takenAt: string | null
 }
 
 export interface TagRef {
@@ -110,7 +114,19 @@ export interface FileDetail {
   folderId: string | null
   tags: TagRef[]
   contentUrl: string
+  thumbnailUrl: string | null
+  width: number | null
+  height: number | null
+  takenAt: string | null
+  processing: ProcessingRun[]
   shares: Share[]
+}
+
+export interface ProcessingRun {
+  processor: string
+  state: 'queued' | 'succeeded' | 'failed'
+  error: string | null
+  updatedAt: string
 }
 
 export interface Folder {
@@ -278,6 +294,11 @@ export function formatLocale(): string {
 
 export function formatDate(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : i18n().t('common.never')
+}
+
+/** Capture times are the camera's wall clock with no time zone, so they are shown as stored. */
+export function formatTakenAt(iso: string): string {
+  return new Date(iso).toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
 }
 
 export function formatDay(iso: string): string {

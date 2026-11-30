@@ -5,9 +5,11 @@ using Microsoft.Extensions.Options;
 using Tessra.Api.Common;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
+using Tessra.Api.Processing;
 using Tessra.Api.Security;
 using Tessra.Api.Sharing;
 using Tessra.Api.Storage;
+using Tessra.Plugins;
 
 namespace Tessra.Api.Files;
 
@@ -23,9 +25,15 @@ public static class FileEndpoints
         files.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
         files.MapGet("/{id:guid}/content", ContentAsync).RequireAuthorization(AuthPolicies.FilesRead);
         files.MapMethods("/{id:guid}/content", ["HEAD"], ContentAsync).RequireAuthorization(AuthPolicies.FilesRead);
+        files.MapMethods("/{id:guid}/thumbnail", ["GET", "HEAD"], ThumbnailAsync).RequireAuthorization(AuthPolicies.FilesRead);
+        files.MapPost("/{id:guid}/reprocess", ReprocessAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
     }
 
-    public sealed record FileListItem(Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, IReadOnlyList<TagEndpoints.TagRef> Tags, string ContentUrl, string? ShareUrl);
+    public sealed record FileListItem(
+        Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, IReadOnlyList<TagEndpoints.TagRef> Tags,
+        string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt);
+
+    public sealed record ProcessingItem(string Processor, string State, string? Error, DateTime UpdatedAt);
 
     public sealed record FileDetail(
         Guid Id,
@@ -38,6 +46,11 @@ public static class FileEndpoints
         Guid? FolderId,
         IReadOnlyList<TagEndpoints.TagRef> Tags,
         string ContentUrl,
+        string? ThumbnailUrl,
+        int? Width,
+        int? Height,
+        DateTime? TakenAt,
+        IReadOnlyList<ProcessingItem> Processing,
         IReadOnlyList<ShareApiEndpoints.ShareItem> Shares);
 
     public sealed record UpdateFileRequest(string? Name, int? Revision);
@@ -154,6 +167,10 @@ public static class FileEndpoints
                 f.CreatedAt,
                 f.Revision,
                 f.FolderId,
+                f.Width,
+                f.Height,
+                f.TakenAt,
+                Thumbnail = f.Derivatives.Where(d => d.Kind == DerivativeKinds.Thumbnail).Select(d => (Guid?)d.BlobId).FirstOrDefault(),
                 Tags = f.Tags.OrderBy(ft => ft.Tag.NormalizedName).Select(ft => new TagEndpoints.TagRef(ft.TagId, ft.Tag.Name)).ToList(),
                 Share = f.Shares
                     .Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now))
@@ -170,7 +187,11 @@ public static class FileEndpoints
             [.. page.Select(r => new FileListItem(
                 r.Id, r.DisplayName, r.MimeType, r.Size, r.CreatedAt, r.Revision, r.FolderId, r.Tags,
                 ContentPath(r.Id),
-                r.Share is null ? null : o.Url($"/s/{shares.Unprotect(r.Share)}")))],
+                r.Share is null ? null : o.Url($"/s/{shares.Unprotect(r.Share)}"),
+                ThumbnailPath(r.Id, r.Thumbnail),
+                r.Width,
+                r.Height,
+                r.TakenAt))],
             next,
             total));
     }
@@ -181,7 +202,33 @@ public static class FileEndpoints
     private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
     {
         var file = await FindAsync(db, id, OwnerId(user), ct);
-        return file is null ? ApiProblems.NotFound() : Results.Ok(Detail(file, shares, options.Value));
+        return file is null ? ApiProblems.NotFound() : Results.Ok(await DetailAsync(db, file, shares, options.Value, ct));
+    }
+
+    private static async Task<IResult> ThumbnailAsync(Guid id, HttpContext ctx, TessraDbContext db, IStorageProvider storage, ILogger<StoredFile> logger, CancellationToken ct)
+    {
+        var ownerId = OwnerId(ctx.User);
+        var file = await db.Files.Include(f => f.Blob).Include(f => f.Derivatives).ThenInclude(d => d.Blob)
+            .AsSplitQuery()
+            .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Active, ct);
+        if (file is null || !await BlobServing.ServeThumbnailAsync(ctx, storage, file, isPublic: false, publicUntil: null, logger, ct))
+        {
+            return ApiProblems.NotFound();
+        }
+        return Results.Empty;
+    }
+
+    /// <summary>Runs every file processor on the file again, such as after a thumbnail failed.</summary>
+    private static async Task<IResult> ReprocessAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, FileProcessing processing, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
+    {
+        var file = await FindAsync(db, id, OwnerId(user), ct);
+        if (file is null)
+        {
+            return ApiProblems.NotFound();
+        }
+        await processing.QueueAsync(file, ct: ct);
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(await DetailAsync(db, file, shares, options.Value, ct));
     }
 
     /// <summary>Renames a file. Share URLs and the object key do not change.</summary>
@@ -221,7 +268,7 @@ public static class FileEndpoints
         {
             return Conflict();
         }
-        return Results.Ok(Detail(file, shares, options.Value));
+        return Results.Ok(await DetailAsync(db, file, shares, options.Value, ct));
     }
 
     /// <summary>Moves the file into a folder, or to the root when folderId is null. Share URLs and the object key do not change.</summary>
@@ -265,7 +312,7 @@ public static class FileEndpoints
             }
             await tx.CommitAsync(ct);
         }
-        return Results.Ok(Detail(file, shares, options.Value));
+        return Results.Ok(await DetailAsync(db, file, shares, options.Value, ct));
     }
 
     /// <summary>Moves the file to Trash, or deletes it for good when trash retention is zero.</summary>
@@ -305,18 +352,38 @@ public static class FileEndpoints
             .AsSplitQuery()
             .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Active, ct);
 
-    internal static FileDetail Detail(StoredFile file, ShareIssuer shares, TessraOptions options) => new(
-        file.Id,
-        file.DisplayName,
-        file.OriginalName,
-        file.MimeType,
-        file.Size,
-        file.CreatedAt,
-        file.Revision,
-        file.FolderId,
-        [.. file.Tags.OrderBy(ft => ft.Tag.NormalizedName).Select(ft => new TagEndpoints.TagRef(ft.TagId, ft.Tag.Name))],
-        ContentPath(file.Id),
-        [.. file.Shares.OrderBy(s => s.Id).Select(s => ShareApiEndpoints.Item(s, shares, options))]);
+    internal static async Task<FileDetail> DetailAsync(TessraDbContext db, StoredFile file, ShareIssuer shares, TessraOptions options, CancellationToken ct)
+    {
+        var thumbnail = await db.Derivatives
+            .Where(d => d.FileId == file.Id && d.Kind == DerivativeKinds.Thumbnail)
+            .Select(d => (Guid?)d.BlobId)
+            .FirstOrDefaultAsync(ct);
+        var processing = await db.ProcessorRuns
+            .Where(r => r.FileId == file.Id && r.State != ProcessorRunState.Skipped)
+            .OrderBy(r => r.Processor)
+            .Select(r => new ProcessingItem(r.Processor, r.State.ToString().ToLowerInvariant(), r.Error, r.UpdatedAt))
+            .ToListAsync(ct);
+        return new FileDetail(
+            file.Id,
+            file.DisplayName,
+            file.OriginalName,
+            file.MimeType,
+            file.Size,
+            file.CreatedAt,
+            file.Revision,
+            file.FolderId,
+            [.. file.Tags.OrderBy(ft => ft.Tag.NormalizedName).Select(ft => new TagEndpoints.TagRef(ft.TagId, ft.Tag.Name))],
+            ContentPath(file.Id),
+            ThumbnailPath(file.Id, thumbnail),
+            file.Width,
+            file.Height,
+            file.TakenAt,
+            processing,
+            [.. file.Shares.OrderBy(s => s.Id).Select(s => ShareApiEndpoints.Item(s, shares, options))]);
+    }
+
+    /// <summary>Null when the file has no thumbnail. The blob id changes when the thumbnail does, so the URL can be cached.</summary>
+    internal static string? ThumbnailPath(Guid id, Guid? blobId) => blobId is { } b ? $"/api/v1/files/{id}/thumbnail?v={b.ToString("N")[^12..]}" : null;
 
     internal static string ContentPath(Guid id) => $"/api/v1/files/{id}/content";
 

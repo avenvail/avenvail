@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Tessra.Api.Data;
 using Tessra.Api.Files;
 using Tessra.Api.Jobs;
+using Tessra.Plugins;
 
 namespace Tessra.Tests;
 

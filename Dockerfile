@@ -16,8 +16,12 @@ FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
 WORKDIR /src
 COPY global.json Directory.Build.props ./
 COPY backend/Tessra.Api/Tessra.Api.csproj backend/Tessra.Api/
+COPY backend/Tessra.Plugins/Tessra.Plugins.csproj backend/Tessra.Plugins/
+COPY backend/plugins/Tessra.Plugins.Images/Tessra.Plugins.Images.csproj backend/plugins/Tessra.Plugins.Images/
 RUN dotnet restore backend/Tessra.Api/Tessra.Api.csproj
 COPY backend/Tessra.Api/ backend/Tessra.Api/
+COPY backend/Tessra.Plugins/ backend/Tessra.Plugins/
+COPY backend/plugins/ backend/plugins/
 ARG VERSION=0.0.0-dev
 RUN dotnet publish backend/Tessra.Api/Tessra.Api.csproj -c Release -o /app --no-restore \
     -p:UseAppHost=false -p:InformationalVersion=$VERSION

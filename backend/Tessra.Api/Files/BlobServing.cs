@@ -1,6 +1,7 @@
 using Microsoft.Net.Http.Headers;
 using Tessra.Api.Data;
 using Tessra.Api.Storage;
+using Tessra.Plugins;
 
 namespace Tessra.Api.Files;
 
@@ -15,16 +16,38 @@ public static class BlobServing
     public static readonly TimeSpan PublicMaxAge = TimeSpan.FromMinutes(5);
 
     /// <param name="publicUntil">For a public share: serve with a shared-cache policy that never outlives this time (null means no expiry). Ignored when <paramref name="isPublic"/> is false.</param>
-    public static async Task ServeAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct)
+    public static Task ServeAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct) =>
+        ServeAsync(ctx, storage, file.Blob, file.MimeType, file.DisplayName, file.Id, isPublic, publicUntil, logger, ct);
+
+    /// <summary>Serves a file's thumbnail, or the original when it has none and is an image. Returns false when there is nothing to show.</summary>
+    /// <param name="file">Loaded with its blob and derivatives (with their blobs).</param>
+    public static async Task<bool> ServeThumbnailAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct)
+    {
+        if (file.Derivatives.FirstOrDefault(d => d.Kind == DerivativeKinds.Thumbnail) is { } thumbnail)
+        {
+            var name = Path.GetFileNameWithoutExtension(file.DisplayName) + thumbnail.ContentType switch { "image/png" => ".png", "image/jpeg" => ".jpg", _ => ".webp" };
+            await ServeAsync(ctx, storage, thumbnail.Blob, thumbnail.ContentType, name, file.Id, isPublic, publicUntil, logger, ct);
+            return true;
+        }
+        if (ContentTypes.IsImage(file.MimeType))
+        {
+            await ServeAsync(ctx, storage, file, isPublic, publicUntil, logger, ct);
+            return true;
+        }
+        return false;
+    }
+
+    private static async Task ServeAsync(
+        HttpContext ctx, IStorageProvider storage, Blob blob, string mimeType, string fileName, Guid fileId, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct)
     {
         var response = ctx.Response;
-        var (contentType, inline) = ContentTypes.ServingPolicy(file.MimeType);
+        var (contentType, inline) = ContentTypes.ServingPolicy(mimeType);
         if (WantsDownload(ctx.Request))
         {
             inline = false;
         }
-        var size = file.Blob.Size;
-        var etag = new EntityTagHeaderValue("\"" + Convert.ToHexStringLower(file.Blob.Sha256.AsSpan(0, 16)) + "\"");
+        var size = blob.Size;
+        var etag = new EntityTagHeaderValue("\"" + Convert.ToHexStringLower(blob.Sha256.AsSpan(0, 16)) + "\"");
 
         var headers = response.Headers;
         headers.ContentSecurityPolicy = RawContentSecurityPolicy;
@@ -35,10 +58,10 @@ public static class BlobServing
         headers.CacheControl = CacheControl(isPublic, publicUntil);
         headers.AcceptRanges = "bytes";
         headers.ETag = etag.ToString();
-        headers.LastModified = new DateTimeOffset(DateTime.SpecifyKind(file.Blob.CreatedAt, DateTimeKind.Utc)).ToString("R");
+        headers.LastModified = new DateTimeOffset(DateTime.SpecifyKind(blob.CreatedAt, DateTimeKind.Utc)).ToString("R");
         headers.ContentType = contentType;
         var disposition = new ContentDispositionHeaderValue(inline ? "inline" : "attachment");
-        disposition.SetHttpFileName(file.DisplayName);
+        disposition.SetHttpFileName(fileName);
         headers.ContentDisposition = disposition.ToString();
 
         var ifNoneMatch = ctx.Request.GetTypedHeaders().IfNoneMatch;
@@ -66,11 +89,11 @@ public static class BlobServing
         {
             try
             {
-                stream = await storage.OpenReadAsync(file.Blob.ObjectKey, range, ct);
+                stream = await storage.OpenReadAsync(blob.ObjectKey, range, ct);
             }
             catch (StorageObjectNotFoundException)
             {
-                logger.LogError("Stored object for file {FileId} (blob {BlobId}) is missing.", file.Id, file.BlobId);
+                logger.LogError("Stored object for file {FileId} (blob {BlobId}) is missing.", fileId, blob.Id);
                 headers.Clear();
                 response.StatusCode = StatusCodes.Status404NotFound;
                 headers.CacheControl = "no-store";

@@ -298,7 +298,14 @@
     "actions": "File actions",
     "showRevoked": "Show revoked links ({n})",
     "hideRevoked": "Hide revoked links",
-    "openPreview": "Open full-screen preview"
+    "openPreview": "Open full-screen preview",
+    "dimensions": "Dimensions",
+    "dimensionsValue": "{width} × {height}",
+    "taken": "Taken",
+    "previewFailed": "Couldn't make a preview",
+    "previewPending": "Making a preview…",
+    "retryPreview": "Try again",
+    "regeneratePreview": "Regenerate preview"
   },
   "tokens": {
     "title": "API tokens",
@@ -814,7 +821,12 @@
       "prune-jobs": {
         "name": "Job history cleanup",
         "description": "Forgets finished jobs after 7 days and failed ones after 30."
+      },
+      "process-backlog": {
+        "name": "File processing catch-up",
+        "description": "Makes previews and reads details for files uploaded before a processor was added or updated."
       }
-    }
+    },
+    "processorJob": "File processing ({id})"
   }
 }

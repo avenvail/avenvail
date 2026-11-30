@@ -107,7 +107,12 @@ public sealed class StoredFile
     public Guid? TrashedWithId { get; set; }
     public Guid? FolderId { get; set; }
     public int Revision { get; set; }
+    /// <summary>Pixel size and capture date, filled in by file processors after upload.</summary>
+    public int? Width { get; set; }
+    public int? Height { get; set; }
+    public DateTime? TakenAt { get; set; }
     public List<Share> Shares { get; init; } = [];
+    public List<Derivative> Derivatives { get; init; } = [];
     public List<FileTag> Tags { get; init; } = [];
 }
 
@@ -201,4 +206,39 @@ public enum JobState
     Running,
     Succeeded,
     Failed,
+}
+
+/// <summary>A file a processor made from an original, such as a thumbnail. One per file and kind.</summary>
+public sealed class Derivative
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid FileId { get; init; }
+    public required string Kind { get; init; }
+    public required string Processor { get; init; }
+    public int ProcessorVersion { get; init; }
+    public Guid BlobId { get; init; }
+    public Blob Blob { get; init; } = null!;
+    public required string ContentType { get; init; }
+    public int? Width { get; init; }
+    public int? Height { get; init; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+}
+
+public enum ProcessorRunState
+{
+    Queued,
+    Succeeded,
+    Skipped,
+    Failed,
+}
+
+/// <summary>The latest outcome of one processor on one file.</summary>
+public sealed class ProcessorRun
+{
+    public Guid FileId { get; init; }
+    public required string Processor { get; init; }
+    public int Version { get; set; }
+    public ProcessorRunState State { get; set; }
+    public string? Error { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

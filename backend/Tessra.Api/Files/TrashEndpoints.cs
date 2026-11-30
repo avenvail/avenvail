@@ -112,7 +112,7 @@ public static class TrashEndpoints
             }
             await lifecycle.RestoreAsync(file, ct);
             await tx.CommitAsync(ct);
-            return Results.Ok(new { kind = "file", file = FileEndpoints.Detail(file, shares, options.Value) });
+            return Results.Ok(new { kind = "file", file = await FileEndpoints.DetailAsync(db, file, shares, options.Value, ct) });
         }
         catch (DbUpdateConcurrencyException)
         {

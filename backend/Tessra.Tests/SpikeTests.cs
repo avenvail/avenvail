@@ -60,7 +60,7 @@ public sealed class SpikeTests : IDisposable
         var url = json.GetProperty("url").GetString()!;
         Assert.StartsWith(TessraFactory.BaseUrl + "/s/", url, StringComparison.Ordinal);
         Assert.EndsWith("/raw", url, StringComparison.Ordinal);
-        Assert.Equal(url, json.GetProperty("thumbnailUrl").GetString());
+        Assert.Equal(url[..^"/raw".Length] + "/thumbnail", json.GetProperty("thumbnailUrl").GetString());
         Assert.StartsWith(TessraFactory.BaseUrl + "/d/", json.GetProperty("deletionUrl").GetString(), StringComparison.Ordinal);
 
         using var anon = _factory.AnonymousClient();

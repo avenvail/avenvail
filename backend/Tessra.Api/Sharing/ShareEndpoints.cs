@@ -10,6 +10,8 @@ using Tessra.Api.Files;
 using Tessra.Api.Security;
 using Tessra.Api.Storage;
 
+using Tessra.Plugins;
+
 namespace Tessra.Api.Sharing;
 
 /// <summary>
@@ -25,6 +27,7 @@ public static class ShareEndpoints
     {
         app.MapGet("/s/{token}", SharePageAsync);
         app.MapMethods("/s/{token}/raw", ["GET", "HEAD"], RawAsync);
+        app.MapMethods("/s/{token}/thumbnail", ["GET", "HEAD"], ThumbnailAsync);
         app.MapGet("/d/{token}", DeletePageAsync);
         app.MapPost("/d/{token}", DeleteAsync).DisableAntiforgery();
     }
@@ -39,6 +42,8 @@ public static class ShareEndpoints
         var now = DateTime.UtcNow;
         return await db.Shares
             .Include(s => s.File).ThenInclude(f => f.Blob)
+            .Include(s => s.File).ThenInclude(f => f.Derivatives).ThenInclude(d => d.Blob)
+            .AsSplitQuery()
             .Where(s => s.TokenHash == hash && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now) && s.File.State == FileState.Active
                 && db.Users.Any(u => u.Id == s.File.OwnerId && u.DisabledAt == null))
             .SingleOrDefaultAsync(ct);
@@ -67,6 +72,16 @@ public static class ShareEndpoints
         return Results.Empty;
     }
 
+    private static async Task<IResult> ThumbnailAsync(string token, HttpContext ctx, TessraDbContext db, IStorageProvider storage, IStringLocalizer<SharePageStrings> l, ILogger<Share> logger, CancellationToken ct)
+    {
+        var share = await ResolveShareAsync(db, token, ct);
+        if (share is null || !await BlobServing.ServeThumbnailAsync(ctx, storage, share.File, isPublic: true, share.ExpiresAt, logger, ct))
+        {
+            return NotFoundPage(l);
+        }
+        return Results.Empty;
+    }
+
     private static async Task<IResult> SharePageAsync(string token, TessraDbContext db, IOptions<TessraOptions> options, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
     {
         var share = await ResolveShareAsync(db, token, ct);
@@ -88,7 +103,15 @@ public static class ShareEndpoints
         string preview;
         if (ContentTypes.IsImage(file.MimeType))
         {
-            meta.Append($"<meta property=\"og:type\" content=\"website\"><meta property=\"og:image\" content=\"{Enc(raw)}\"><meta property=\"og:image:type\" content=\"{Enc(file.MimeType)}\"><meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:image\" content=\"{Enc(raw)}\">");
+            var thumbnail = file.Derivatives.FirstOrDefault(d => d.Kind == DerivativeKinds.Thumbnail);
+            var image = thumbnail is null ? raw : o.Url($"/s/{token}/thumbnail");
+            var imageType = thumbnail?.ContentType ?? file.MimeType;
+            meta.Append($"<meta property=\"og:type\" content=\"website\"><meta property=\"og:image\" content=\"{Enc(image)}\"><meta property=\"og:image:type\" content=\"{Enc(imageType)}\">");
+            if (thumbnail is { Width: { } tw, Height: { } th })
+            {
+                meta.Append(CultureInfo.InvariantCulture, $"<meta property=\"og:image:width\" content=\"{tw}\"><meta property=\"og:image:height\" content=\"{th}\">");
+            }
+            meta.Append($"<meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:image\" content=\"{Enc(image)}\">");
             preview = $"<img src=\"{Enc(rawPath)}\" alt=\"{name}\">";
         }
         else if (ContentTypes.IsVideo(file.MimeType))

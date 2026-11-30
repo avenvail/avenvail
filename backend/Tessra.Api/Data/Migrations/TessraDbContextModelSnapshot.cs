@@ -196,6 +196,55 @@ namespace Tessra.Api.Data.Migrations
                     b.ToTable("Blobs");
                 });
 
+            modelBuilder.Entity("Tessra.Api.Data.Derivative", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("BlobId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Height")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Processor")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ProcessorVersion")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Width")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BlobId");
+
+                    b.HasIndex("FileId", "Kind")
+                        .IsUnique();
+
+                    b.ToTable("Derivatives");
+                });
+
             modelBuilder.Entity("Tessra.Api.Data.FileTag", b =>
                 {
                     b.Property<Guid>("FileId")
@@ -368,6 +417,37 @@ namespace Tessra.Api.Data.Migrations
                     b.ToTable("OutboxEvents");
                 });
 
+            modelBuilder.Entity("Tessra.Api.Data.ProcessorRun", b =>
+                {
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Processor")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("FileId", "Processor");
+
+                    b.HasIndex("Processor", "Version");
+
+                    b.ToTable("ProcessorRuns");
+                });
+
             modelBuilder.Entity("Tessra.Api.Data.Share", b =>
                 {
                     b.Property<Guid>("Id")
@@ -429,6 +509,9 @@ namespace Tessra.Api.Data.Migrations
                     b.Property<Guid?>("FolderId")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("Height")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("MimeType")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -451,11 +534,17 @@ namespace Tessra.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("TakenAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime?>("TrashedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<Guid?>("TrashedWithId")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("Width")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
@@ -634,6 +723,23 @@ namespace Tessra.Api.Data.Migrations
                     b.Navigation("Owner");
                 });
 
+            modelBuilder.Entity("Tessra.Api.Data.Derivative", b =>
+                {
+                    b.HasOne("Tessra.Api.Data.Blob", "Blob")
+                        .WithMany()
+                        .HasForeignKey("BlobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Tessra.Api.Data.StoredFile", null)
+                        .WithMany("Derivatives")
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Blob");
+                });
+
             modelBuilder.Entity("Tessra.Api.Data.FileTag", b =>
                 {
                     b.HasOne("Tessra.Api.Data.StoredFile", null)
@@ -663,6 +769,15 @@ namespace Tessra.Api.Data.Migrations
                         .WithMany()
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Tessra.Api.Data.ProcessorRun", b =>
+                {
+                    b.HasOne("Tessra.Api.Data.StoredFile", null)
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Tessra.Api.Data.Share", b =>
@@ -704,6 +819,8 @@ namespace Tessra.Api.Data.Migrations
 
             modelBuilder.Entity("Tessra.Api.Data.StoredFile", b =>
                 {
+                    b.Navigation("Derivatives");
+
                     b.Navigation("Shares");
 
                     b.Navigation("Tags");

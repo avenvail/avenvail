@@ -4,6 +4,7 @@ using Tessra.Api.Configuration;
 using Tessra.Api.Data;
 using Tessra.Api.Jobs;
 using Tessra.Api.Storage;
+using Tessra.Plugins;
 
 namespace Tessra.Api.Files;
 
@@ -82,7 +83,7 @@ public sealed class StorageReconciler(
         {
             return false;
         }
-        if (await db.Files.AnyAsync(f => f.BlobId == blobId && f.State != FileState.Deleted, ct))
+        if (await db.Files.AnyAsync(f => f.BlobId == blobId && f.State != FileState.Deleted, ct) || await db.Derivatives.AnyAsync(d => d.BlobId == blobId, ct))
         {
             logger.LogWarning("Blob {BlobId} is marked for deletion but a file still references it; keeping it", blobId);
             return false;

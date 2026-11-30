@@ -426,6 +426,10 @@ function onChanged(detail: FileDetail) {
   item.folderId = detail.folderId
   item.tags = detail.tags
   item.shareUrl = detail.shares.find(s => s.active)?.url ?? null
+  item.thumbnailUrl = detail.thumbnailUrl
+  item.width = detail.width
+  item.height = detail.height
+  item.takenAt = detail.takenAt
   reconcile(detail.id)
 }
 
