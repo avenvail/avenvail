@@ -21,3 +21,7 @@ Thumbnails are the first of many jobs that derive something from a file: metadat
 - Adding a plugin means a rebuild. That keeps untrusted code out of a running server, at the cost of convenience; external workers (§11 tier 2) will cover plugins in other languages.
 - Plugins share the server's process and trust. Review is the control.
 - Only the `thumbnail` kind is shown in the UI today. Other kinds are stored and cleaned up but not yet served.
+
+## Amendment (ADR 0012)
+
+Plugins report a release version (their assembly's informational version), which workflow history records. Workflow nodes and connection types are registered as a serializable descriptor plus an executor, so the editor and validation never need to create an executor.

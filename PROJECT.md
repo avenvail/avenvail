@@ -402,92 +402,13 @@ Public links are bearer capabilities, not public search listings. Use at least 1
 
 ## 10. Workflow engine and durable jobs
 
-### Scope and design
+The workflow design lives in [docs/workflows.md](docs/workflows.md) (ADR 0012); the job queue in ADR 0009. In short:
 
-This section is provisional design for v0.3+. Before A14 starts, move its detailed content into a dedicated workflow design document under `docs/` and keep only a summary here.
-
-A workflow is a trigger followed by an ordered list of steps (conditions, processors and actions). v0.3 stores and executes workflows as this linear sequence with simple guards. Branching (a DAG) and scheduling arrive in v0.5 as a new `schemaVersion` with an automatic migration from linear definitions; no unused edge semantics are stored or validated before then. No cycles, arbitrary code expressions or unbounded recursion in the initial engine. Workflow definitions are immutable once a run starts.
-
-| Node category | Purpose | Examples |
-| --- | --- | --- |
-| Trigger | Selects event and starts a run | File uploaded, manual, schedule later |
-| Condition | Controls continuation/branch | MIME, size, profile, extracted text |
-| Processor | Computes output or derivative | OCR, classify, compress, thumbnail |
-| Action | Performs authorized state change | Move, tag, share expiry, webhook |
-
-A node declares input, output and configuration schemas. References to earlier outputs are typed bindings, not evaluated arbitrary JavaScript or C#. Reject invalid graphs, unknown nodes, incompatible types, cycles, missing inputs, unavailable versions and excessive graph size before activation. Validate dynamic outputs at runtime. Large outputs and file contents are stored as artifact references, not serialized into queue records.
-
-```yaml
-schemaVersion: 1
-name: Intelligent screenshots
-trigger:
-  type: core.file-uploaded
-  filters:
-    mimeType: image/*
-nodes:
-  - id: ocr
-    uses: tessra.ocr/extract-text@1.0.0
-    config:
-      language: eng
-    inputs:
-      file: { ref: trigger.file }
-  - id: classify
-    uses: tessra.ai/classify@1.0.0
-    config:
-      provider: local-ollama
-      categories: [Development, Receipts, Personal, Other]
-    inputs:
-      text: { ref: nodes.ocr.outputs.text }
-  - id: organize
-    uses: core/move-to-category@1.0.0
-    config:
-      rootFolderId: example-folder-id
-      allowedCategories: [Development, Receipts, Personal, Other]
-    inputs:
-      category: { ref: nodes.classify.outputs.category }
-  - id: tag
-    uses: core/add-tags@1.0.0
-    inputs:
-      tags: [{ ref: nodes.classify.outputs.category }]
-```
-
-Steps run in list order. A binding may only reference the trigger or an earlier step.
-
-The syntax is illustrative and must be formalized in a versioned JSON Schema. YAML is an import/export convenience; store canonical validated JSON. Folder routing uses validated category-to-folder mappings, not raw model-generated filesystem paths. Define behavior for missing target folders, unknown categories and insufficient confidence. Default to Other or a review queue, not arbitrary folder creation. Workflow imports must require review of credentials, extensions, destinations and permissions before enabling.
-
-### Event model
-
-Canonical events include file.uploaded, file.updated, file.deleted and workflow.manual. Add scheduled events only when scheduler semantics are defined. File upload commits an outbox record with the file transaction; dispatcher turns it into runs/jobs using unique event/workflow version keys. Internal mutations carry origin and correlation ID. By default, workflow-generated mutations do not retrigger the same workflow. Apply a maximum chain depth and deduplication to prevent loops.
-
-### Execution and state
-
-Run states: queued, running, succeeded, failed, canceled, partial (later). Step states: pending, ready, running, succeeded, failed, skipped, canceled. Job states: queued, leased, succeeded, retry scheduled, dead, canceled. State transitions must be transactional and observable. Ready steps run when dependencies are met and their branch is selected. Parallel branches are deferred until execution semantics and limits are defined; sequential runs are sufficient for initial release.
-
-Use a SQLite jobs table with atomic claim, worker identity, expiry and lease generation/fencing token. Renew leases while active; stale workers may not commit completion after ownership changes. Recover expired leases on startup and periodically. Use bounded concurrency per worker, per owner and per expensive node type. Set step timeout, maximum attempts, maximum output size and configurable backoff with jitter. Retry transient network/storage failures, not invalid config or permission failures. Store sanitized errors and duration. Cancellation is cooperative; external processes must have a hard timeout and termination policy.
-
-Delivery is at least once. Exactly-once execution is not promised. Core actions use idempotency keys and transactional checks. External webhooks carry delivery IDs and may be duplicated; document receiver deduplication. A crash between an external effect and recording success may require manual reconciliation. Retrying a step must not silently reapply already completed actions. Manual rerun creates a new run by default; retry failed work against the same immutable version unless the user explicitly selects a new version.
-
-### User-facing workflow operations
-
-Create, validate, enable, disable, duplicate, test on a selected file, inspect runs, cancel, retry and export. Test mode must clearly distinguish dry-run validation from actual side effects. Show step timings, redacted errors, output previews and affected files. Disabling prevents new runs; explicitly choose whether to cancel existing runs. Retain logs and large artifacts according to configurable retention. Workflow failures never invalidate an already committed upload.
-
-### Initial built-in node catalog
-
-| Node | Inputs -> outputs | Milestone |
-| --- | --- | --- |
-| File uploaded | Event -> file reference/profile | 0.3 |
-| MIME / size / profile filter | File metadata -> bool | 0.3 |
-| OCR (external sidecar worker, see §11) | Image -> text, optional confidence | 0.3 |
-| AI classify | Text or allowed image -> category | 0.3 |
-| Add tags | File, tags -> updated metadata | 0.3 |
-| Move to folder/category | File, destination -> folder ID | 0.3 |
-| Rename | File, validated name -> display name | 0.3 |
-| Set expiry | File/share, TTL -> expiry | 0.3 |
-| Image transform | File -> derivative reference | 0.4 |
-| Send webhook | Approved payload -> delivery result | 0.4 |
-| Route storage | File, provider -> migration result | 0.4 |
-| PDF extraction / summarization | File -> extracted text/summary | 0.5+ |
-| Transcription / redaction | Media -> transcript or derivative | Future |
+- A workflow is a trigger and a DAG of steps with branching and joins. Users edit drafts and publish immutable revisions. No user code; values are literals, typed references and logic-free templates, with missing and null kept distinct.
+- Every step is a plugin node (a serializable descriptor plus an executor) and runs as its own durable job, one active step per run. Every mutation is fenced by the job's lease and recorded as an idempotent operation; unsafe external effects with uncertain outcomes stop for confirmation.
+- Intake workflows run between receiving an upload and saving it, with stable reserved links, working content, Save file, and private quarantine for content that wasn't saved. Library workflows react to saved files and manual runs.
+- Files gain fields and attachments with provenance, private on shares by default. Outside services are plugin-defined connections used through capabilities.
+- Delivery: contracts and validation, execution, branching, recovery, drafts and history, a basic canvas, the test workspace, intake, then fields, attachments, connections, OCR and AI.
 
 ## 11. Extension platform
 
@@ -681,7 +602,7 @@ Observability: structured logs with request/run/step correlation IDs; metrics fo
 | A13 | Durable queue and outbox dispatcher | A07 | Crash, lease and duplicate-effect tests pass |
 | A14 | Workflow schema, registry and executor | A13 | Versioned run and validation tests pass |
 | A15 | OCR, local AI, move/tag and searchable text | A12,A14 | End-to-end classification succeeds and invalid results rejected |
-| A16 | Sequential editor, run history and retry UI | A14,A15 | Non-developer can configure and diagnose workflow |
+| A16 | List editor, run history and retry UI | A14,A15 | Non-developer can configure and diagnose workflow |
 | A17 | External protocol, schemas, SDK and registry | 0.3 | Independent sample worker passes conformance |
 
 The 0.0/0.1 priority is shipping a reliable vertical slice, not creating empty abstractions for every future feature. Build seams for storage and processing now, but defer the full extension loader and graphical editor until their behavior can be proven with real use cases.
@@ -733,7 +654,7 @@ None of these domains may be required by an installed instance. Keep the product
 | Static SPA served by .NET | Proposed, spike required | One process/container; docs deliberately excluded from the image |
 | UUIDv7 internal IDs | Proposed baseline | `Guid.CreateVersion7()`; SQLite representation via ADR |
 | Origin check + custom header CSRF | Proposed baseline | Same-origin SPA; ADR records final choice |
-| Linear workflows until v0.5 | Proposed baseline | DAG arrives as a new schema version with migration |
+| Branching workflows from schema v1 | Proposed baseline | ADR 0012; replaces linear-until-0.5 |
 | OCR as first-party sidecar worker | Proposed baseline | Exercises the extension protocol before v0.4 |
 | SQLite first, PostgreSQL later | Proposed baseline | Simple home-server installs; separate provider tests later |
 | EF Core and ASP.NET Identity | Proposed baseline | Verify packages and auth flows |
