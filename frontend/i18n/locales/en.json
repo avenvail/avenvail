@@ -36,7 +36,7 @@
     "current_password_incorrect": "The current password is incorrect.",
     "password_too_short": "The password must be at least {minLength} characters.",
     "user_name_taken": "That user name is already taken.",
-    "user_name_invalid": "The user name contains characters that are not allowed. Use letters, numbers, dots, dashes or underscores.",
+    "user_name_invalid": "User names must be 1 to 64 characters: letters, numbers, dots, dashes, underscores, {'@'} or +.",
     "setup_complete": "Setup has already been completed. Sign in instead.",
     "invalid_bootstrap_secret": "The setup secret is incorrect.",
     "token_invalid": "The API token is not valid. It may have been revoked or expired.",
@@ -65,7 +65,11 @@
     "tag_name_invalid": "Tag names must be 1 to {maxLength} characters without commas.",
     "tag_name_taken": "A tag with that name already exists.",
     "tag_not_found": "That tag no longer exists.",
-    "tag_merge_target_invalid": "Choose a different tag to merge into."
+    "tag_merge_target_invalid": "Choose a different tag to merge into.",
+    "user_role_invalid": "Choose Member or Administrator.",
+    "user_self_change": "You can't change your own role, disable or delete yourself, or reset your own password here.",
+    "last_admin": "At least one active administrator must remain.",
+    "setup_link_invalid": "This link has expired or was already used. Ask your administrator for a new one."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -86,7 +90,8 @@
     "password": "Password",
     "home": "Tessra home",
     "designSystem": "Design system",
-    "tags": "Tags"
+    "tags": "Tags",
+    "users": "Users"
   },
   "userMenu": {
     "account": "Account",
@@ -104,7 +109,7 @@
     "userName": "User name",
     "password": "Password",
     "submit": "Sign in",
-    "forgot": "Forgot your password? Run {command} on the server. See the README.",
+    "forgot": "Forgot your password? Ask an administrator to reset it, or run {command} on the server.",
     "resetArgument": "user name"
   },
   "setup": {
@@ -693,5 +698,75 @@
     "next": "Next file",
     "none": "No preview for this file type",
     "truncated": "Showing the first {size}. Download the file to see all of it."
+  },
+  "users": {
+    "title": "Users",
+    "intro": "Everyone who can sign in to this Tessra. Each user has a private library. Administrators manage accounts and the instance, but can't see other users' files.",
+    "add": "Add user",
+    "addTitle": "Add user",
+    "addHelp": "You get a one-time link to send them, where they choose their own password.",
+    "userName": "User name",
+    "roleLabel": "Role",
+    "role": {
+      "member": "Member",
+      "admin": "Administrator"
+    },
+    "roleHelp": {
+      "member": "Uploads and manages their own files.",
+      "admin": "Also manages users and instance settings."
+    },
+    "create": "Create user",
+    "you": "You",
+    "status": {
+      "disabled": "Disabled",
+      "pending": "Invite pending",
+      "linkExpired": "Link expired"
+    },
+    "fileCount": "No files | 1 file | {n} files",
+    "lastSignIn": "Last signed in {date}",
+    "linkExpires": "Link expires {date}",
+    "actionsFor": "Actions for {name}",
+    "loadError": "Couldn't load users",
+    "makeAdmin": "Make administrator",
+    "makeMember": "Make member",
+    "roleChanged": {
+      "admin": "Now an administrator",
+      "member": "Now a member"
+    },
+    "resetPassword": "Reset password",
+    "newSetupLink": "New setup link",
+    "disable": "Disable",
+    "enable": "Enable",
+    "disabled": "User disabled",
+    "enabled": "User enabled",
+    "disableTitle": "Disable {name}?",
+    "disableHelp": "They're signed out, and their API tokens and share links stop working until you enable the account again. Their files are kept.",
+    "resetTitle": "Reset password for {name}?",
+    "resetHelp": "They're signed out and their current password stops working. You get a new one-time link to send them so they can choose a new one.",
+    "newLinkHelp": "The earlier link stops working. You get a new one-time link to send them.",
+    "resetConfirm": "Reset password",
+    "deleteTitle": "Delete {name}?",
+    "deleteFiles": "They have no files. | Their 1 file ({size}) is deleted for good. | Their {n} files ({size}) are deleted for good.",
+    "deleteHelp": "Their share links and API tokens stop working, and their folders and tags are removed. This can't be undone. To keep their files, disable the account instead.",
+    "deleteTypeName": "Type {name} to confirm",
+    "deleteConfirm": "Delete user and files",
+    "deleted": "{name} deleted",
+    "deletedFiles": "No files were deleted | 1 file deleted | {n} files deleted",
+    "linkTitle": "Send {name} their setup link",
+    "linkTitleReset": "Send {name} their reset link",
+    "linkHelp": "Anyone with this link can set the password for {name}, so send it privately. It expires {date}.",
+    "linkOnce": "The link works once. Tessra doesn't show it again, but you can make a new one from the user's menu.",
+    "setupLink": "Setup link",
+    "copyLink": "Copy link"
+  },
+  "join": {
+    "title": "Welcome, {name}",
+    "titleGeneric": "Set up your account",
+    "intro": "Choose a password to finish setting up your account.",
+    "submit": "Set password and sign in",
+    "checking": "Checking your link",
+    "invalidTitle": "This link doesn't work anymore",
+    "invalidHelp": "It may have expired or already been used. Ask your administrator for a new one.",
+    "signIn": "Go to sign in"
   }
 }

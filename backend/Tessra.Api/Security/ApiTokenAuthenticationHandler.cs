@@ -39,7 +39,8 @@ public sealed class ApiTokenAuthenticationHandler(
         var hash = SecretTokens.Hash(presented);
         var now = DateTime.UtcNow;
         var match = await db.ApiTokens
-            .Where(t => t.SecretHash == hash && t.RevokedAt == null && (t.ExpiresAt == null || t.ExpiresAt > now))
+            .Where(t => t.SecretHash == hash && t.RevokedAt == null && (t.ExpiresAt == null || t.ExpiresAt > now)
+                && t.Owner.DisabledAt == null && t.Owner.DeletedAt == null)
             .Select(t => new { t.Id, t.OwnerId, t.Owner.UserName, t.Scopes, t.LinkExpiryDays, t.LastUsedAt })
             .SingleOrDefaultAsync(Context.RequestAborted);
         if (match is null)

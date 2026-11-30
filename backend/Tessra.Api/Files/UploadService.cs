@@ -105,7 +105,7 @@ public sealed class UploadService(
             }
 
             if (request.FolderId is { } folderId &&
-                await db.Folders.AnyAsync(f => f.Id == folderId && f.State == FolderState.Active, CancellationToken.None))
+                await db.Folders.AnyAsync(f => f.Id == folderId && f.OwnerId == request.OwnerId && f.State == FolderState.Active, CancellationToken.None))
             {
                 file.FolderId = folderId;
             }

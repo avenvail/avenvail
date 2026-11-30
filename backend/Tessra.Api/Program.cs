@@ -58,6 +58,7 @@ builder.Services.AddScoped<StorageReconciler>();
 builder.Services.AddSingleton<ShareIssuer>();
 builder.Services.AddHostedService<StorageReconciliationWorker>();
 builder.Services.AddSingleton<Bootstrap>();
+builder.Services.AddScoped<UserAccounts>();
 
 builder.Services
     .AddIdentityCore<User>(o =>
@@ -71,8 +72,10 @@ builder.Services
         o.Lockout.AllowedForNewUsers = true;
         o.Lockout.MaxFailedAccessAttempts = 5;
         o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+        o.SignIn.RequireConfirmedAccount = true;
     })
     .AddEntityFrameworkStores<TessraDbContext>()
+    .AddUserConfirmation<AccountStatusConfirmation>()
     .AddClaimsPrincipalFactory<SessionClaimsFactory>()
     .AddSignInManager();
 
@@ -172,6 +175,8 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c
 
 app.MapAuthEndpoints();
 app.MapTokenEndpoints();
+app.MapUserEndpoints();
+app.MapAccountSetupEndpoints();
 app.MapUploadEndpoints();
 app.MapFileEndpoints();
 app.MapTrashEndpoints();

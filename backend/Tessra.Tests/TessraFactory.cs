@@ -72,7 +72,7 @@ public sealed class TessraFactory : WebApplicationFactory<Program>
             var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
             if (!users.Users.Any())
             {
-                var result = users.CreateAsync(new User { UserName = AdminUserName }, AdminPassword).GetAwaiter().GetResult();
+                var result = users.CreateAsync(new User { UserName = AdminUserName, Role = UserRole.Admin }, AdminPassword).GetAwaiter().GetResult();
                 Assert.True(result.Succeeded, string.Join(" ", result.Errors.Select(e => e.Description)));
                 host.Services.GetRequiredService<Bootstrap>().Complete();
             }
@@ -86,11 +86,23 @@ public sealed class TessraFactory : WebApplicationFactory<Program>
         return scope.ServiceProvider.GetRequiredService<TessraDbContext>().Users.Single(u => u.UserName == AdminUserName).Id;
     }
 
+    /// <summary>Creates a user directly, as setup or a completed setup link would.</summary>
+    public Guid CreateUser(string userName, UserRole role = UserRole.Member, string password = AdminPassword)
+    {
+        using var scope = Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var user = new User { UserName = userName, Role = role };
+        var result = users.CreateAsync(user, password).GetAwaiter().GetResult();
+        Assert.True(result.Succeeded, string.Join(" ", result.Errors.Select(e => e.Description)));
+        return user.Id;
+    }
+
     /// <summary>Issues a token directly in the database, as the token endpoint would.</summary>
-    public string IssueToken(params string[] scopes)
+    public string IssueToken(params string[] scopes) => IssueToken(AdminId(), scopes);
+
+    public string IssueToken(Guid ownerId, params string[] scopes)
     {
         var (secret, identifier) = ApiTokens.Generate();
-        var ownerId = AdminId();
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
         db.ApiTokens.Add(new ApiToken

@@ -2,6 +2,24 @@
 export interface Me {
   id: string
   name: string
+  role: 'admin' | 'member'
+}
+
+export interface UserAccount {
+  id: string
+  userName: string
+  role: 'admin' | 'member'
+  status: 'active' | 'disabled' | 'pending'
+  createdAt: string
+  lastSignInAt: string | null
+  setupLinkExpiresAt: string | null
+  fileCount: number
+  storageBytes: number
+}
+
+export interface SetupLink {
+  setupUrl: string
+  expiresAt: string
 }
 
 export interface FileItem {
@@ -115,7 +133,7 @@ export interface InstanceInfo {
   uploadUrl: string
   maxUploadBytes: number
   trashRetentionDays: number
-  storage: {
+  storage: null | {
     provider: string
     endpoint: string | null
     bucket: string | null
@@ -165,7 +183,7 @@ export const api = $fetch.create({
   credentials: 'same-origin',
   headers: csrfHeaders,
   async onResponseError({ response }) {
-    if (response.status === 401 && !['/login', '/setup'].includes(useRoute().path)) {
+    if (response.status === 401 && !['/login', '/setup', '/join'].includes(useRoute().path)) {
       useState<Me | null>('me').value = null
       await navigateTo('/login')
     }

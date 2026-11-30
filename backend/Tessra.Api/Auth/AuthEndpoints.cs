@@ -19,7 +19,7 @@ public static class AuthEndpoints
 
     public sealed record SetupStatus(bool Required);
 
-    public sealed record Me(Guid Id, string Name);
+    public sealed record Me(Guid Id, string Name, string Role);
 
     public static void MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
@@ -31,7 +31,8 @@ public static class AuthEndpoints
             return Results.NoContent();
         }).DisableAntiforgery();
         auth.MapGet("/me", (ClaimsPrincipal user) =>
-            new Me(Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!), user.Identity!.Name ?? ""))
+            new Me(Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!), user.Identity!.Name ?? "",
+                AuthPolicies.IsAdmin(user) ? UserEndpoints.RoleName(UserRole.Admin) : UserEndpoints.RoleName(UserRole.Member)))
             .RequireAuthorization();
         auth.MapPost("/password", ChangePasswordAsync)
             .RequireAuthorization(AuthPolicies.Session)
@@ -43,9 +44,10 @@ public static class AuthEndpoints
         setup.MapPost("", SetupAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery();
     }
 
-    private static async Task<IResult> LoginAsync(LoginRequest request, SignInManager<User> signIn)
+    private static async Task<IResult> LoginAsync(LoginRequest request, SignInManager<User> signIn, TessraDbContext db)
     {
-        var result = await signIn.PasswordSignInAsync(request.UserName ?? "", request.Password ?? "", isPersistent: false, lockoutOnFailure: true);
+        var userName = request.UserName ?? "";
+        var result = await signIn.PasswordSignInAsync(userName, request.Password ?? "", isPersistent: false, lockoutOnFailure: true);
         if (result.IsLockedOut)
         {
             return ApiProblems.Result(StatusCodes.Status401Unauthorized, "locked_out", "Too many failed sign-in attempts. Try again in a few minutes.");
@@ -54,6 +56,10 @@ public static class AuthEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status401Unauthorized, "invalid_credentials", "Incorrect user name or password.");
         }
+        var normalized = signIn.UserManager.NormalizeName(userName);
+        var now = DateTime.UtcNow;
+        await db.Users.Where(u => u.NormalizedUserName == normalized)
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.LastSignInAt, now));
         return Results.NoContent();
     }
 
@@ -91,13 +97,21 @@ public static class AuthEndpoints
                 return ApiProblems.Result(StatusCodes.Status401Unauthorized, "invalid_bootstrap_secret", "The bootstrap secret is incorrect.");
             }
 
-            var user = new User { UserName = request.UserName?.Trim() };
+            var name = request.UserName?.Trim() ?? "";
+            if (name.Length > UserEndpoints.MaxUserNameLength)
+            {
+                return ApiProblems.Result(StatusCodes.Status400BadRequest, "user_name_invalid",
+                    $"User names must be 1 to {UserEndpoints.MaxUserNameLength} characters.", new { maxLength = UserEndpoints.MaxUserNameLength });
+            }
+            var user = new User { UserName = name, Role = UserRole.Admin, LastSignInAt = DateTime.UtcNow };
             var result = await users.CreateAsync(user, request.Password ?? "");
             if (!result.Succeeded)
             {
                 return IdentityRejected(result, users.Options);
             }
             bootstrap.Complete();
+            Audit.Add(db, user.Id, "user.created", user.Id, new { userName = user.UserName, role = UserEndpoints.RoleName(user.Role), via = "setup" });
+            await db.SaveChangesAsync(ct);
             await signIn.SignInAsync(user, isPersistent: false);
             return Results.NoContent();
         }
@@ -107,7 +121,7 @@ public static class AuthEndpoints
         }
     }
 
-    private static IResult IdentityRejected(IdentityResult result, IdentityOptions options)
+    internal static IResult IdentityRejected(IdentityResult result, IdentityOptions options)
     {
         var detail = string.Join(" ", result.Errors.Select(e => e.Description));
         var codes = result.Errors.Select(e => e.Code).ToHashSet();

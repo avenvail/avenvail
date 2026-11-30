@@ -14,6 +14,7 @@ public static class AdminCommands
     private const string Usage = """
         Usage:
           admin reset-password <user name>
+          admin make-admin <user name>
           admin backup <file or folder> [--no-blobs] [--keep <count>]
           admin verify-backup <file>
           admin restore <file> [--force]
@@ -29,6 +30,8 @@ public static class AdminCommands
             {
                 case ["admin", "reset-password", var userName]:
                     return await ResetPasswordAsync(services, userName, output);
+                case ["admin", "make-admin", var userName]:
+                    return await MakeAdminAsync(services, userName, output);
                 case ["admin", "backup", var target, .. var flags] when ParseBackupFlags(flags) is { } parsed:
                     await Backups(services, dataDir, output).CreateAsync(target, parsed.IncludeBlobs, parsed.Keep, CancellationToken.None);
                     return 0;
@@ -100,9 +103,46 @@ public static class AdminCommands
             await output.WriteLineAsync(string.Join(" ", result.Errors.Select(e => e.Description)));
             return 1;
         }
+        user.SetupTokenHash = null;
+        user.SetupTokenExpiresAt = null;
         await users.SetLockoutEndDateAsync(user, null);
         await users.ResetAccessFailedCountAsync(user);
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        Audit.Add(db, null, "user.password_reset", user.Id, new { via = "cli" });
+        await db.SaveChangesAsync();
         await output.WriteLineAsync($"Password for '{user.UserName}' reset. Other sessions are signed out. New password: {password}");
+        if (user.DisabledAt is not null)
+        {
+            await output.WriteLineAsync($"'{user.UserName}' is disabled. Run `admin make-admin {user.UserName}` or re-enable them in Settings > Users to let them sign in.");
+        }
+        return 0;
+    }
+
+    /// <summary>Recovery when no administrator can sign in: makes the user an active administrator.</summary>
+    private static async Task<int> MakeAdminAsync(IServiceProvider services, string userName, TextWriter output)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        DatabaseMigrator.Migrate(db);
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var user = await users.FindByNameAsync(userName);
+        if (user is null || user.DeletedAt is not null)
+        {
+            await output.WriteLineAsync($"No user named '{userName}'.");
+            return 1;
+        }
+        if (user.Role != UserRole.Admin)
+        {
+            Audit.Add(db, null, "user.role_changed", user.Id, new { from = UserEndpoints.RoleName(user.Role), to = UserEndpoints.RoleName(UserRole.Admin), via = "cli" });
+            user.Role = UserRole.Admin;
+        }
+        if (user.DisabledAt is not null)
+        {
+            Audit.Add(db, null, "user.enabled", user.Id, new { via = "cli" });
+            user.DisabledAt = null;
+        }
+        await db.SaveChangesAsync();
+        await output.WriteLineAsync($"'{user.UserName}' is now an active administrator.");
         return 0;
     }
 }

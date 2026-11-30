@@ -1,0 +1,282 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Tessra.Api.Auth;
+using Tessra.Api.Data;
+using Tessra.Api.Security;
+
+namespace Tessra.Tests;
+
+public sealed class UserTests : IDisposable
+{
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 1, 2, 3, 4];
+
+    private readonly TessraFactory _factory = new();
+    private readonly HttpClient _client;
+
+    public UserTests() => _client = _factory.AnonymousClient();
+
+    public void Dispose()
+    {
+        _client.Dispose();
+        _factory.Dispose();
+    }
+
+    private Task<HttpResponseMessage> Send(HttpMethod method, string path, string? cookie, object? body = null) =>
+        _client.SendAsync(TessraFactory.SameOrigin(method, path, body is null ? null : JsonContent.Create(body), cookie));
+
+    private Task<HttpResponseMessage> Get(string path, string cookie) => Send(HttpMethod.Get, path, cookie);
+
+    private static async Task<JsonElement> Json(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>();
+
+    private static async Task<string?> Code(HttpResponseMessage response) => (await Json(response)).GetProperty("code").GetString();
+
+    private static string Token(string setupUrl) => new Uri(setupUrl).Fragment.TrimStart('#');
+
+    private async Task<(Guid Id, string SetupUrl)> CreateAsync(string admin, string userName, string role = "member")
+    {
+        var response = await Send(HttpMethod.Post, "/api/v1/users", admin, new { userName, role });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var json = await Json(response);
+        return (json.GetProperty("user").GetProperty("id").GetGuid(), json.GetProperty("setupUrl").GetString()!);
+    }
+
+    private async Task<string> UploadAndShareAsync(string token)
+    {
+        using var uploader = _factory.TokenClient(token);
+        var file = new ByteArrayContent(Png);
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        var response = await uploader.PostAsync("/api/v1/uploads", new MultipartFormDataContent { { file, "file", "shot.png" } });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return new Uri((await Json(response)).GetProperty("shareUrl").GetString()!).PathAndQuery;
+    }
+
+    private JsonElement[] AuditActions(Guid target)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        return [.. db.AuditEvents.Where(a => a.TargetId == target).OrderBy(a => a.Id).AsEnumerable()
+            .Select(a => JsonSerializer.SerializeToElement(new { a.Action, a.ActorId }))];
+    }
+
+    [Fact]
+    public async Task User_management_is_admin_session_only()
+    {
+        var memberId = _factory.CreateUser("bob");
+        var member = await _factory.LoginAsync("bob");
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get("/api/v1/users", member)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, "/api/v1/users", member, new { userName = "eve" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Patch, $"/api/v1/users/{memberId}", member, new { role = "admin" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get("/api/v1/users/audit", member)).StatusCode);
+
+        using var adminToken = _factory.TokenClient(_factory.IssueToken([.. TessraClaims.AllScopes]));
+        Assert.Equal(HttpStatusCode.Forbidden, (await adminToken.GetAsync("/api/v1/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/v1/users")).StatusCode);
+
+        var admin = await _factory.LoginAsync();
+        var list = await Json(await Get("/api/v1/users", admin));
+        Assert.Equal(["admin", "bob"], list.GetProperty("items").EnumerateArray().Select(u => u.GetProperty("userName").GetString()));
+        Assert.Equal("admin", (await Json(await Get("/api/v1/auth/me", admin))).GetProperty("role").GetString());
+        Assert.Equal("member", (await Json(await Get("/api/v1/auth/me", member))).GetProperty("role").GetString());
+    }
+
+    [Fact]
+    public async Task Setup_link_lets_a_new_user_choose_a_password_once()
+    {
+        var admin = await _factory.LoginAsync();
+        var (id, url) = await CreateAsync(admin, "carol");
+        Assert.StartsWith($"{TessraFactory.BaseUrl}/join#", url, StringComparison.Ordinal);
+        var token = Token(url);
+
+        var listed = (await Json(await Get("/api/v1/users", admin))).GetProperty("items").EnumerateArray().Single(u => u.GetProperty("id").GetGuid() == id);
+        Assert.Equal("pending", listed.GetProperty("status").GetString());
+        Assert.Equal("member", listed.GetProperty("role").GetString());
+
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, "/api/v1/account-setup/check", null, new { token = "x" + token[1..] })).StatusCode);
+        var check = await Send(HttpMethod.Post, "/api/v1/account-setup/check", null, new { token });
+        Assert.Equal("carol", (await Json(check)).GetProperty("userName").GetString());
+
+        var weak = await Send(HttpMethod.Post, "/api/v1/account-setup", null, new { token, password = "short" });
+        Assert.Equal("password_too_short", await Code(weak));
+
+        var done = await Send(HttpMethod.Post, "/api/v1/account-setup", null, new { token, password = "a perfectly fine passphrase" });
+        Assert.Equal(HttpStatusCode.NoContent, done.StatusCode);
+        var session = TessraFactory.SessionCookie(done)!;
+        Assert.Equal("carol", (await Json(await Get("/api/v1/auth/me", session))).GetProperty("name").GetString());
+
+        Assert.Equal("setup_link_invalid", await Code(await Send(HttpMethod.Post, "/api/v1/account-setup", null, new { token, password = "another fine passphrase" })));
+        await _factory.LoginAsync("carol", "a perfectly fine passphrase");
+        Assert.Equal(["user.created", "user.setup_completed"], AuditActions(id).Select(a => a.GetProperty("Action").GetString()));
+    }
+
+    [Fact]
+    public async Task Expired_setup_link_is_refused()
+    {
+        var admin = await _factory.LoginAsync();
+        var (id, url) = await CreateAsync(admin, "dave");
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+            await db.Users.Where(u => u.Id == id).ExecuteUpdateAsync(u => u.SetProperty(x => x.SetupTokenExpiresAt, DateTime.UtcNow.AddMinutes(-1)));
+        }
+        Assert.Equal("setup_link_invalid", await Code(await Send(HttpMethod.Post, "/api/v1/account-setup", null, new { token = Token(url), password = "a perfectly fine passphrase" })));
+    }
+
+    [Fact]
+    public async Task New_user_names_are_validated()
+    {
+        var admin = await _factory.LoginAsync();
+        Assert.Equal("user_name_taken", await Code(await Send(HttpMethod.Post, "/api/v1/users", admin, new { userName = "ADMIN" })));
+        Assert.Equal("user_name_invalid", await Code(await Send(HttpMethod.Post, "/api/v1/users", admin, new { userName = "  " })));
+        Assert.Equal("user_name_invalid", await Code(await Send(HttpMethod.Post, "/api/v1/users", admin, new { userName = "no spaces" })));
+        Assert.Equal("user_role_invalid", await Code(await Send(HttpMethod.Post, "/api/v1/users", admin, new { userName = "erin", role = "owner" })));
+    }
+
+    [Fact]
+    public async Task Disabling_a_user_ends_sessions_and_stops_tokens_and_shares_until_re_enabled()
+    {
+        var bobId = _factory.CreateUser("bob");
+        var bob = await _factory.LoginAsync("bob");
+        var token = _factory.IssueToken(bobId, TessraClaims.UploadCreate, TessraClaims.SharesCreate, TessraClaims.FilesRead);
+        var share = await UploadAndShareAsync(token);
+        var admin = await _factory.LoginAsync();
+
+        var disabled = await Send(HttpMethod.Patch, $"/api/v1/users/{bobId}", admin, new { disabled = true });
+        Assert.Equal("disabled", (await Json(disabled)).GetProperty("status").GetString());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/auth/me", bob)).StatusCode);
+        using var tokenClient = _factory.TokenClient(token);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await tokenClient.GetAsync("/api/v1/files")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(share)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(share + "/raw")).StatusCode);
+        var login = await Send(HttpMethod.Post, "/api/v1/auth/login", null, new { userName = "bob", password = TessraFactory.AdminPassword });
+        Assert.Equal("invalid_credentials", await Code(login));
+
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Patch, $"/api/v1/users/{bobId}", admin, new { disabled = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync(share)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await tokenClient.GetAsync("/api/v1/files")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/auth/me", bob)).StatusCode);
+        await _factory.LoginAsync("bob");
+        Assert.Equal(["user.disabled", "user.enabled"], AuditActions(bobId).Select(a => a.GetProperty("Action").GetString()));
+    }
+
+    [Fact]
+    public async Task Role_change_applies_to_an_open_session()
+    {
+        var bobId = _factory.CreateUser("bob");
+        var bob = await _factory.LoginAsync("bob");
+        var admin = await _factory.LoginAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get("/api/v1/users", bob)).StatusCode);
+
+        Assert.Equal("admin", (await Json(await Send(HttpMethod.Patch, $"/api/v1/users/{bobId}", admin, new { role = "admin" }))).GetProperty("role").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await Get("/api/v1/users", bob)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Patch, $"/api/v1/users/{bobId}", admin, new { role = "member" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Get("/api/v1/users", bob)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, "/api/v1/instance/storage-test", bob)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Admins_cannot_change_themselves_and_one_admin_always_remains()
+    {
+        var adminId = _factory.AdminId();
+        var admin = await _factory.LoginAsync();
+        Assert.Equal("user_self_change", await Code(await Send(HttpMethod.Patch, $"/api/v1/users/{adminId}", admin, new { role = "member" })));
+        Assert.Equal("user_self_change", await Code(await Send(HttpMethod.Patch, $"/api/v1/users/{adminId}", admin, new { disabled = true })));
+        Assert.Equal("user_self_change", await Code(await Send(HttpMethod.Delete, $"/api/v1/users/{adminId}", admin)));
+        Assert.Equal("user_self_change", await Code(await Send(HttpMethod.Post, $"/api/v1/users/{adminId}/setup-link", admin)));
+
+        var otherId = _factory.CreateUser("root", UserRole.Admin);
+        var other = await _factory.LoginAsync("root");
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Patch, $"/api/v1/users/{adminId}", other, new { role = "member" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Patch, $"/api/v1/users/{otherId}", admin, new { role = "member" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Password_reset_signs_the_user_out_and_issues_a_new_link()
+    {
+        var bobId = _factory.CreateUser("bob");
+        var bob = await _factory.LoginAsync("bob");
+        var admin = await _factory.LoginAsync();
+
+        var reset = await Json(await Send(HttpMethod.Post, $"/api/v1/users/{bobId}/setup-link", admin));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/auth/me", bob)).StatusCode);
+        Assert.Equal("invalid_credentials", await Code(await Send(HttpMethod.Post, "/api/v1/auth/login", null, new { userName = "bob", password = TessraFactory.AdminPassword })));
+
+        var token = Token(reset.GetProperty("setupUrl").GetString()!);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, "/api/v1/account-setup", null, new { token, password = "a brand new passphrase" })).StatusCode);
+        await _factory.LoginAsync("bob", "a brand new passphrase");
+        Assert.Contains("user.password_reset", AuditActions(bobId).Select(a => a.GetProperty("Action").GetString()));
+    }
+
+    [Fact]
+    public async Task Deleting_a_user_removes_their_files_links_and_tokens_and_frees_the_name()
+    {
+        var bobId = _factory.CreateUser("bob");
+        var token = _factory.IssueToken(bobId, [.. TessraClaims.AllScopes]);
+        var share = await UploadAndShareAsync(token);
+        await UploadAndShareAsync(token);
+        using var bobClient = _factory.TokenClient(token);
+        var folder = await Json(await bobClient.PostAsJsonAsync("/api/v1/folders", new { name = "Bob's" }));
+        Assert.Equal(HttpStatusCode.OK, (await bobClient.PostAsJsonAsync($"/api/v1/files/{(await Json(await bobClient.GetAsync("/api/v1/files"))).GetProperty("items")[0].GetProperty("id").GetString()}/tags", new { name = "mine" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await bobClient.DeleteAsync($"/api/v1/folders/{folder.GetProperty("id").GetString()}")).StatusCode);
+        var objectsBefore = _factory.StoredObjects().Count();
+        var admin = await _factory.LoginAsync();
+        var adminShare = await UploadAndShareAsync(_factory.UploadToken);
+
+        var deleted = await Send(HttpMethod.Delete, $"/api/v1/users/{bobId}", admin);
+        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        Assert.Equal(2, (await Json(deleted)).GetProperty("deletedFiles").GetInt32());
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(share)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await bobClient.GetAsync("/api/v1/files")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync(adminShare)).StatusCode);
+        Assert.Equal(objectsBefore - 1, _factory.StoredObjects().Count());
+        Assert.DoesNotContain("bob", (await Json(await Get("/api/v1/users", admin))).GetProperty("items").EnumerateArray().Select(u => u.GetProperty("userName").GetString()));
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+            Assert.All(db.Files.Where(f => f.OwnerId == bobId), f => Assert.Equal(FileState.Deleted, f.State));
+            Assert.All(db.Folders.Where(f => f.OwnerId == bobId), f => Assert.Equal(FolderState.Deleted, f.State));
+            Assert.Empty(db.Tags.Where(t => t.OwnerId == bobId));
+            Assert.All(db.ApiTokens.Where(t => t.OwnerId == bobId), t => Assert.NotNull(t.RevokedAt));
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Delete, $"/api/v1/users/{bobId}", admin)).StatusCode);
+        await CreateAsync(admin, "bob");
+        Assert.Contains("user.deleted", AuditActions(bobId).Select(a => a.GetProperty("Action").GetString()));
+
+        var audit = await Json(await Get("/api/v1/users/audit", admin));
+        Assert.Contains(audit.GetProperty("items").EnumerateArray(), a => a.GetProperty("action").GetString() == "user.deleted" && a.GetProperty("actor").GetString() == "admin");
+    }
+
+    [Fact]
+    public async Task Members_see_instance_limits_but_not_storage_details()
+    {
+        _factory.CreateUser("bob");
+        var member = await Json(await Get("/api/v1/instance", await _factory.LoginAsync("bob")));
+        Assert.Equal(JsonValueKind.Null, member.GetProperty("storage").ValueKind);
+        Assert.True(member.GetProperty("maxUploadBytes").GetInt64() > 0);
+        var admin = await Json(await Get("/api/v1/instance", await _factory.LoginAsync()));
+        Assert.Equal("local", admin.GetProperty("storage").GetProperty("provider").GetString());
+    }
+
+    [Fact]
+    public async Task Make_admin_command_restores_an_administrator()
+    {
+        var bobId = _factory.CreateUser("bob");
+        var admin = await _factory.LoginAsync();
+        await Send(HttpMethod.Patch, $"/api/v1/users/{bobId}", admin, new { disabled = true });
+
+        using var output = new StringWriter();
+        Assert.Equal(0, await AdminCommands.RunAsync(_factory.Services, _factory.DataDir, ["admin", "make-admin", "bob"], output));
+        var bob = await _factory.LoginAsync("bob");
+        Assert.Equal(HttpStatusCode.OK, (await Get("/api/v1/users", bob)).StatusCode);
+
+        using var missing = new StringWriter();
+        Assert.Equal(1, await AdminCommands.RunAsync(_factory.Services, _factory.DataDir, ["admin", "make-admin", "nobody"], missing));
+    }
+}

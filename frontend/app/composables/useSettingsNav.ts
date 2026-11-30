@@ -12,6 +12,7 @@ export interface SettingsGroup {
 
 export function useSettingsNav() {
   const { t } = useI18n()
+  const me = useState<Me | null>('me')
   return computed<SettingsGroup[]>(() => [
     {
       id: 'personal',
@@ -31,10 +32,15 @@ export function useSettingsNav() {
         { label: t('nav.tokens'), icon: 'i-lucide-key-round', to: '/settings/tokens' },
       ],
     },
-    {
-      id: 'instance',
-      label: t('settingsGroups.instance'),
-      items: [{ label: t('nav.storage'), icon: 'i-lucide-hard-drive', to: '/settings/storage' }],
-    },
+    ...(me.value?.role === 'admin'
+      ? [{
+          id: 'instance',
+          label: t('settingsGroups.instance'),
+          items: [
+            { label: t('nav.users'), icon: 'i-lucide-users', to: '/settings/users' },
+            { label: t('nav.storage'), icon: 'i-lucide-hard-drive', to: '/settings/storage' },
+          ],
+        }]
+      : []),
   ])
 }

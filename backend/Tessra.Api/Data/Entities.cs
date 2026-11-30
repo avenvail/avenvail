@@ -11,6 +11,31 @@ public sealed class User : IdentityUser<Guid>
     }
 
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public UserRole Role { get; set; } = UserRole.Member;
+    public DateTime? DisabledAt { get; set; }
+    /// <summary>Deleted users stay as a row so their deleted files keep an owner; the name is freed.</summary>
+    public DateTime? DeletedAt { get; set; }
+    /// <summary>SHA-256 of the one-time link that lets the user choose a password.</summary>
+    public byte[]? SetupTokenHash { get; set; }
+    public DateTime? SetupTokenExpiresAt { get; set; }
+    public DateTime? LastSignInAt { get; set; }
+}
+
+public enum UserRole
+{
+    Member,
+    Admin,
+}
+
+/// <summary>Who changed which account, and how.</summary>
+public sealed class AuditEvent
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid? ActorId { get; init; }
+    public required string Action { get; init; }
+    public Guid? TargetId { get; init; }
+    public string? Details { get; init; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
 }
 
 /// <summary>An issued API credential. Only the SHA-256 of the secret is stored; the secret is shown once.</summary>

@@ -6,7 +6,7 @@ const testing = ref(false)
 const result = ref<StorageTestResult | null>(null)
 const error = ref<string | null>(null)
 
-const providerLabel = computed(() => t(props.info?.storage.provider === 's3' ? 'storage.providerS3' : 'storage.providerLocal'))
+const providerLabel = computed(() => t(props.info?.storage?.provider === 's3' ? 'storage.providerS3' : 'storage.providerLocal'))
 const stepLabel = (name: string) => te(`storage.step.${name}`) ? t(`storage.step.${name}`) : name
 
 async function test() {
@@ -31,7 +31,7 @@ onMounted(() => {
 
 <template>
   <div class="space-y-4">
-    <dl v-if="info" class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 tabular-nums">
+    <dl v-if="info && info.storage" class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 tabular-nums">
       <dt class="text-muted">
         {{ t('storage.provider') }}
       </dt>

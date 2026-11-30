@@ -35,13 +35,23 @@ The last lines of the log say why. Common ones:
 - Over plain `http://` on a public address, browsers drop the session cookie when the base URL is `https://`. Use HTTPS end to end through the proxy.
 - After five wrong passwords the account is locked for five minutes.
 
-## Lost the administrator password
+## Lost a password
+
+Another administrator can reset it in **Settings › Users**, which signs the user out and gives you a one-time link to send them. Without an administrator who can sign in:
 
 ```bash
 docker compose exec tessra dotnet Tessra.Api.dll admin reset-password <user name>
 ```
 
 This prints a new password, clears any lockout and signs out existing sessions.
+
+## No administrator can sign in
+
+If every administrator was disabled or demoted, make an account an active administrator again:
+
+```bash
+docker compose exec tessra dotnet Tessra.Api.dll admin make-admin <user name>
+```
 
 ## Uploads fail
 

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+definePageMeta({ admin: true })
+
 const { t } = useI18n()
 const { data: info } = await useAsyncData('instance', () => api<InstanceInfo>('/api/v1/instance'))
 </script>

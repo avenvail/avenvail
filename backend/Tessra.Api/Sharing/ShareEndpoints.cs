@@ -39,7 +39,8 @@ public static class ShareEndpoints
         var now = DateTime.UtcNow;
         return await db.Shares
             .Include(s => s.File).ThenInclude(f => f.Blob)
-            .Where(s => s.TokenHash == hash && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now) && s.File.State == FileState.Active)
+            .Where(s => s.TokenHash == hash && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now) && s.File.State == FileState.Active
+                && db.Users.Any(u => u.Id == s.File.OwnerId && u.DisabledAt == null))
             .SingleOrDefaultAsync(ct);
     }
 
@@ -51,7 +52,8 @@ public static class ShareEndpoints
         }
         var hash = SecretTokens.Hash(token);
         return db.Files.Include(f => f.Blob).Include(f => f.Shares)
-            .SingleOrDefaultAsync(f => f.DeletionTokenHash == hash && f.State == FileState.Active, ct);
+            .SingleOrDefaultAsync(f => f.DeletionTokenHash == hash && f.State == FileState.Active
+                && db.Users.Any(u => u.Id == f.OwnerId && u.DisabledAt == null), ct);
     }
 
     private static async Task<IResult> RawAsync(string token, HttpContext ctx, TessraDbContext db, IStorageProvider storage, IStringLocalizer<SharePageStrings> l, ILogger<Share> logger, CancellationToken ct)

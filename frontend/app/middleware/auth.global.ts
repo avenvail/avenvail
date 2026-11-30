@@ -1,4 +1,4 @@
-const publicPages = ['/login', '/setup']
+const publicPages = ['/login', '/setup', '/join']
 
 export default defineNuxtRouteMiddleware(async (to) => {
   const setupRequired = useState<boolean | null>('setupRequired', () => null)
@@ -24,4 +24,5 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
   if (!me.value && !publicPages.includes(to.path)) return navigateTo('/login')
   if (me.value && to.path === '/login') return navigateTo('/')
+  if (to.meta.admin && me.value?.role !== 'admin') return navigateTo('/')
 })

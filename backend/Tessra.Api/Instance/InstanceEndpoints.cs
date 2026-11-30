@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Reflection;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Configuration;
@@ -8,12 +9,12 @@ using Tessra.Api.Storage;
 
 namespace Tessra.Api.Instance;
 
-/// <summary>Read-only instance details and a storage round-trip check for the dashboard. Session only.</summary>
+/// <summary>Read-only instance details and a storage round-trip check for the dashboard. Session only; storage details and the check are for administrators.</summary>
 public static class InstanceEndpoints
 {
     public sealed record StorageInfo(string Provider, string? Endpoint, string? Bucket, string? Prefix, long? AvailableBytes);
 
-    public sealed record InstanceInfo(string Version, string BaseUrl, string UploadUrl, long MaxUploadBytes, int TrashRetentionDays, StorageInfo Storage);
+    public sealed record InstanceInfo(string Version, string BaseUrl, string UploadUrl, long MaxUploadBytes, int TrashRetentionDays, StorageInfo? Storage);
 
     public sealed record StorageTestStep(string Name, bool Ok, long ElapsedMs, string? Error);
 
@@ -25,16 +26,20 @@ public static class InstanceEndpoints
     {
         var instance = app.MapGroup("/api/v1/instance").RequireAuthorization(AuthPolicies.Session);
         instance.MapGet("", Info);
-        instance.MapPost("/storage-test", StorageTestAsync).DisableAntiforgery();
+        instance.MapPost("/storage-test", StorageTestAsync).RequireAuthorization(AuthPolicies.Admin).DisableAntiforgery();
     }
 
     internal static readonly string Version =
         typeof(InstanceEndpoints).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
         ?? "unknown";
 
-    private static InstanceInfo Info(IOptions<TessraOptions> options, IStorageProvider storage)
+    private static InstanceInfo Info(ClaimsPrincipal user, IOptions<TessraOptions> options, IStorageProvider storage)
     {
         var o = options.Value;
+        if (!AuthPolicies.IsAdmin(user))
+        {
+            return new InstanceInfo(Version, o.BaseUri.ToString().TrimEnd('/'), o.Url("/api/v1/uploads"), o.MaxUploadBytes, o.TrashRetentionDays, null);
+        }
         var available = storage is IStorageCapacity capacity ? capacity.GetAvailableBytes() : null;
         var info = storage.Id == "s3"
             ? new StorageInfo("s3", EndpointOrigin(o.Storage.S3.ServiceUrl), o.Storage.S3.Bucket, NullIfEmpty(o.Storage.S3.Prefix.Trim('/')), available)

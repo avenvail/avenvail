@@ -42,7 +42,7 @@ public sealed class FileLifecycleService(TessraDbContext db, StorageReconciler r
     /// <summary>Restores a file trashed on its own, to the root when its folder is gone.</summary>
     public async Task RestoreAsync(StoredFile file, CancellationToken ct)
     {
-        if (file.FolderId is { } folderId && !await db.Folders.AnyAsync(f => f.Id == folderId && f.State == FolderState.Active, ct))
+        if (file.FolderId is { } folderId && !await db.Folders.AnyAsync(f => f.Id == folderId && f.OwnerId == file.OwnerId && f.State == FolderState.Active, ct))
         {
             file.FolderId = null;
         }
@@ -76,8 +76,8 @@ public sealed class FileLifecycleService(TessraDbContext db, StorageReconciler r
     public async Task<bool> TrashFolderAsync(Folder folder, CancellationToken ct)
     {
         var folderIds = await SubtreeAsync(folder, ct);
-        var subfolders = await db.Folders.Where(f => folderIds.Contains(f.Id) && f.Id != folder.Id && f.State == FolderState.Active).ToListAsync(ct);
-        var files = await Files().Where(f => f.FolderId != null && folderIds.Contains(f.FolderId.Value) && f.State == FileState.Active).ToListAsync(ct);
+        var subfolders = await db.Folders.Where(f => folderIds.Contains(f.Id) && f.Id != folder.Id && f.OwnerId == folder.OwnerId && f.State == FolderState.Active).ToListAsync(ct);
+        var files = await Files().Where(f => f.FolderId != null && folderIds.Contains(f.FolderId.Value) && f.OwnerId == folder.OwnerId && f.State == FileState.Active).ToListAsync(ct);
         if (RetentionDays == 0)
         {
             foreach (var f in subfolders.Append(folder))
@@ -111,7 +111,7 @@ public sealed class FileLifecycleService(TessraDbContext db, StorageReconciler r
     /// <summary>Restores a trashed folder and what was trashed with it, to the root when its parent is gone.</summary>
     public async Task RestoreFolderAsync(Folder folder, CancellationToken ct)
     {
-        if (folder.ParentId is { } parentId && !await db.Folders.AnyAsync(f => f.Id == parentId && f.State == FolderState.Active, ct))
+        if (folder.ParentId is { } parentId && !await db.Folders.AnyAsync(f => f.Id == parentId && f.OwnerId == folder.OwnerId && f.State == FolderState.Active, ct))
         {
             folder.ParentId = null;
         }
@@ -120,14 +120,14 @@ public sealed class FileLifecycleService(TessraDbContext db, StorageReconciler r
         folder.State = FolderState.Active;
         folder.TrashedAt = null;
         folder.Revision++;
-        foreach (var sub in await db.Folders.Where(f => f.TrashedWithId == folder.Id && f.State == FolderState.Trashed).ToListAsync(ct))
+        foreach (var sub in await db.Folders.Where(f => f.TrashedWithId == folder.Id && f.OwnerId == folder.OwnerId && f.State == FolderState.Trashed).ToListAsync(ct))
         {
             sub.State = FolderState.Active;
             sub.TrashedAt = null;
             sub.TrashedWithId = null;
             sub.Revision++;
         }
-        foreach (var file in await db.Files.Where(f => f.TrashedWithId == folder.Id && f.State == FileState.Trashed).ToListAsync(ct))
+        foreach (var file in await db.Files.Where(f => f.TrashedWithId == folder.Id && f.OwnerId == folder.OwnerId && f.State == FileState.Trashed).ToListAsync(ct))
         {
             Restore(file);
         }
@@ -138,12 +138,12 @@ public sealed class FileLifecycleService(TessraDbContext db, StorageReconciler r
     /// <summary>Deletes a trashed folder and what was trashed with it. Returns how many files were deleted.</summary>
     public async Task<int> DeleteFolderAsync(Folder folder, CancellationToken ct)
     {
-        var subfolders = await db.Folders.Where(f => f.TrashedWithId == folder.Id && f.State == FolderState.Trashed).ToListAsync(ct);
+        var subfolders = await db.Folders.Where(f => f.TrashedWithId == folder.Id && f.OwnerId == folder.OwnerId && f.State == FolderState.Trashed).ToListAsync(ct);
         foreach (var f in subfolders.Append(folder))
         {
             MarkDeleted(f);
         }
-        var files = await Files().Where(f => f.TrashedWithId == folder.Id && f.State == FileState.Trashed).ToListAsync(ct);
+        var files = await Files().Where(f => f.TrashedWithId == folder.Id && f.OwnerId == folder.OwnerId && f.State == FileState.Trashed).ToListAsync(ct);
         await DeleteAsync(files, ct);
         return files.Count;
     }

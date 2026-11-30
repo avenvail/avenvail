@@ -45,7 +45,7 @@ async function submit() {
         <UButton type="submit" block :loading="loading">
           {{ t('login.submit') }}
         </UButton>
-        <i18n-t keypath="login.forgot" tag="p" class="text-meta text-muted">
+        <i18n-t keypath="login.forgot" tag="p" class="text-meta text-muted text-pretty">
           <template #command>
             <code class="text-code">admin reset-password &lt;{{ t('login.resetArgument') }}&gt;</code>
           </template>

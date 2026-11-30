@@ -16,6 +16,7 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<FileTag> FileTags => Set<FileTag>();
     public DbSet<OutboxEvent> OutboxEvents => Set<OutboxEvent>();
+    public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -24,6 +25,8 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
         {
             u.ToTable("Users");
             u.Property(x => x.UserName).IsRequired();
+            u.Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
+            u.HasIndex(x => x.SetupTokenHash).IsUnique();
         });
         model.Entity<IdentityUserClaim<Guid>>().ToTable("UserClaims");
         model.Entity<IdentityUserLogin<Guid>>().ToTable("UserLogins");
@@ -92,6 +95,12 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
         });
 
         model.Entity<OutboxEvent>(o => o.HasIndex(x => x.DispatchedAt));
+
+        model.Entity<AuditEvent>(a =>
+        {
+            a.HasIndex(x => x.CreatedAt);
+            a.Property(x => x.Action).HasMaxLength(50);
+        });
     }
 
     /// <summary>All timestamps are UTC; SQLite loses DateTimeKind, so restore it on read.</summary>
