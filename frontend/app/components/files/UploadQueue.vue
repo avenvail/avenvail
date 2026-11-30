@@ -21,6 +21,8 @@ watch(() => props.uploads.active.value, (now, before) => {
 })
 
 function statusLine(job: UploadJob) {
+  if (job.status === 'uploading' && job.phase === 'reconnecting') return t('uploads.reconnecting')
+  if (job.status === 'uploading' && job.phase === 'finishing') return t('uploads.finishing')
   if (job.status === 'uploading') return t('uploads.percent', { value: Math.round(job.progress * 100) })
   if (job.status === 'failed') return job.error ?? t('uploads.status.failed')
   return t(`uploads.status.${job.status}`)

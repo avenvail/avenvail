@@ -177,6 +177,7 @@ export interface InstanceInfo {
   baseUrl: string
   uploadUrl: string
   maxUploadBytes: number
+  uploadChunkBytes: number
   trashRetentionDays: number
   storage: null | {
     provider: string
@@ -254,35 +255,237 @@ export function problemMessage(error: unknown): string {
   return translateProblem((error as { data?: Problem })?.data)
 }
 
+export type UploadPhase = 'sending' | 'reconnecting' | 'finishing'
+
+interface UploadSession {
+  id: string
+  size: number
+  offset: number
+  chunkSize: number
+  state: 'open' | 'completed'
+  file: UploadResponse | null
+}
+
+interface XhrResult {
+  status: number
+  body: unknown
+}
+
+class RetryableUploadError extends Error {}
+
+const maxFailures = 10
+
+let chunkBytes: Promise<number> | null = null
+
+function resumableChunkBytes(): Promise<number> {
+  chunkBytes ??= api<InstanceInfo>('/api/v1/instance').then(i => i.uploadChunkBytes).catch(() => {
+    chunkBytes = null
+    return 0
+  })
+  return chunkBytes
+}
+
+function uploadError(result: XhrResult): Error {
+  const fallback = i18n().t('errors.uploadFailed', { status: result.status })
+  return new Error(translateProblem(result.body as Problem | undefined, fallback))
+}
+
+function problemCode(result: XhrResult): string | undefined {
+  return (result.body as Problem | null)?.code
+}
+
+function isRetryable(status: number) {
+  return status === 0 || status === 408 || status === 429 || status >= 500
+}
+
+function sleep(ms: number) {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+function waitOnline() {
+  if (navigator.onLine) return Promise.resolve()
+  return new Promise<void>(resolve => window.addEventListener('online', () => resolve(), { once: true }))
+}
+
+function sessionKey(file: File, folderId: string | null) {
+  return `tessra.upload:${folderId ?? ''}:${file.name}:${file.size}:${file.lastModified}`
+}
+
+const sessionIds = new Map<string, string>()
+
+function remembered(key: string): string | null {
+  try {
+    return localStorage.getItem(key) ?? sessionIds.get(key) ?? null
+  }
+  catch {
+    return sessionIds.get(key) ?? null
+  }
+}
+
+function remember(key: string, id: string | null) {
+  if (id) sessionIds.set(key, id)
+  else sessionIds.delete(key)
+  try {
+    if (id) localStorage.setItem(key, id)
+    else localStorage.removeItem(key)
+  }
+  catch { /* storage unavailable; resuming after a reload is a convenience */ }
+}
+
 /**
- * Multipart upload with progress. XHR is used because fetch() cannot report upload progress.
- * Returns an abort function alongside the result promise.
+ * Uploads with progress, returning an abort function alongside the result promise. Files larger than
+ * one chunk use a resumable upload session (docs/uploads.md) that survives dropped connections and,
+ * when the same file is added again, page reloads. XHR is used because fetch() cannot report upload progress.
  */
-export function uploadFile(file: File, onProgress: (fraction: number) => void, folderId: string | null = null) {
-  const xhr = new XMLHttpRequest()
-  const result = new Promise<UploadResponse>((resolve, reject) => {
-    xhr.open('POST', folderId ? `/api/v1/uploads?folderId=${encodeURIComponent(folderId)}` : '/api/v1/uploads')
-    for (const [name, value] of Object.entries(csrfHeaders)) xhr.setRequestHeader(name, value)
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(e.loaded / e.total)
-    }
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) return resolve(JSON.parse(xhr.responseText) as UploadResponse)
-      const fallback = i18n().t('errors.uploadFailed', { status: xhr.status })
-      let message = fallback
-      try {
-        message = translateProblem(JSON.parse(xhr.responseText) as Problem, fallback)
+export function uploadFile(file: File, onProgress: (fraction: number) => void, folderId: string | null = null, onPhase: (phase: UploadPhase) => void = () => {}) {
+  let current: XMLHttpRequest | null = null
+  let aborted = false
+  let sessionUrl: string | null = null
+
+  function send(method: string, url: string, body: XMLHttpRequestBodyInit | null = null, headers: Record<string, string> = {}, progress?: (loaded: number) => void) {
+    return new Promise<XhrResult>((resolve, reject) => {
+      if (aborted) return reject(new DOMException(i18n().t('errors.uploadCanceled'), 'AbortError'))
+      const xhr = new XMLHttpRequest()
+      current = xhr
+      xhr.open(method, url)
+      for (const [name, value] of Object.entries({ ...csrfHeaders, ...headers })) xhr.setRequestHeader(name, value)
+      if (progress) xhr.upload.onprogress = e => progress(e.loaded)
+      xhr.onload = () => {
+        let parsed: unknown = null
+        try {
+          parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null
+        }
+        catch { /* non-JSON body */ }
+        resolve({ status: xhr.status, body: parsed })
       }
-      catch { /* non-JSON error body */ }
-      reject(new Error(message))
-    }
-    xhr.onerror = () => reject(new Error(i18n().t('errors.uploadNetwork')))
-    xhr.onabort = () => reject(new DOMException(i18n().t('errors.uploadCanceled'), 'AbortError'))
+      xhr.onerror = () => resolve({ status: 0, body: null })
+      xhr.onabort = () => reject(new DOMException(i18n().t('errors.uploadCanceled'), 'AbortError'))
+      xhr.send(body)
+    })
+  }
+
+  async function simple(): Promise<UploadResponse> {
     const body = new FormData()
     body.append('file', file)
-    xhr.send(body)
-  })
-  return { result, abort: () => xhr.abort() }
+    const url = folderId ? `/api/v1/uploads?folderId=${encodeURIComponent(folderId)}` : '/api/v1/uploads'
+    const result = await send('POST', url, body, {}, loaded => onProgress(file.size ? Math.min(loaded / file.size, 1) : 1))
+    if (result.status >= 200 && result.status < 300) return result.body as UploadResponse
+    if (result.status === 0) throw new Error(i18n().t('errors.uploadNetwork'))
+    throw uploadError(result)
+  }
+
+  async function open(key: string): Promise<UploadSession> {
+    const known = remembered(key)
+    if (known) {
+      const existing = await send('GET', `/api/v1/upload-sessions/${known}`)
+      if (existing.status === 200) return existing.body as UploadSession
+      if (isRetryable(existing.status)) throw new RetryableUploadError()
+      remember(key, null)
+    }
+    const created = await send('POST', '/api/v1/upload-sessions', JSON.stringify({ name: file.name, size: file.size, folderId }), { 'Content-Type': 'application/json' })
+    if (created.status === 201) {
+      const session = created.body as UploadSession
+      remember(key, session.id)
+      return session
+    }
+    if (isRetryable(created.status)) throw new RetryableUploadError()
+    throw uploadError(created)
+  }
+
+  async function resumable(): Promise<UploadResponse> {
+    const key = sessionKey(file, folderId)
+    let session: UploadSession | null = null
+    let sync = false
+    let failures = 0
+    const done = (response: UploadResponse) => {
+      remember(key, null)
+      sessionUrl = null
+      onProgress(1)
+      return response
+    }
+    const gone = (result: XhrResult) => {
+      remember(key, null)
+      sessionUrl = null
+      return result.status === 404 ? new Error(i18n().t('errors.uploadExpired')) : uploadError(result)
+    }
+
+    while (true) {
+      try {
+        if (!session) {
+          session = await open(key)
+          sessionUrl = `/api/v1/upload-sessions/${session.id}`
+        }
+        const url = `/api/v1/upload-sessions/${session.id}`
+        if (sync) {
+          const latest = await send('GET', url)
+          if (isRetryable(latest.status)) throw new RetryableUploadError()
+          if (latest.status !== 200) throw gone(latest)
+          session = latest.body as UploadSession
+          sync = false
+        }
+        if (session.state === 'completed' && session.file) return done(session.file)
+
+        while (session.offset < file.size) {
+          onPhase('sending')
+          const offset = session.offset
+          const end = Math.min(offset + session.chunkSize, file.size)
+          onProgress(offset / file.size)
+          const result = await send('PATCH', url, file.slice(offset, end), { 'Upload-Offset': String(offset), 'Content-Type': 'application/offset+octet-stream' },
+            loaded => onProgress(Math.min(offset + loaded, end) / file.size))
+          if (result.status === 200) {
+            session = result.body as UploadSession
+            failures = 0
+            continue
+          }
+          if (isRetryable(result.status)) throw new RetryableUploadError()
+          if (result.status === 409 && ['upload_offset_mismatch', 'upload_busy', 'upload_session_completed'].includes(problemCode(result) ?? '')) {
+            if (problemCode(result) === 'upload_busy') await sleep(2000)
+            sync = true
+            break
+          }
+          throw gone(result)
+        }
+        if (sync) continue
+
+        onPhase('finishing')
+        onProgress(1)
+        const result = await send('POST', `${url}/complete`)
+        if (result.status === 200 || result.status === 201) return done(result.body as UploadResponse)
+        if (isRetryable(result.status)) throw new RetryableUploadError()
+        if (result.status === 409 && ['upload_busy', 'upload_incomplete'].includes(problemCode(result) ?? '')) {
+          if (problemCode(result) === 'upload_busy') await sleep(2000)
+          sync = true
+          continue
+        }
+        throw gone(result)
+      }
+      catch (e) {
+        if (!(e instanceof RetryableUploadError)) throw e
+        if (++failures > maxFailures) throw new Error(i18n().t('errors.uploadNetwork'))
+        onPhase('reconnecting')
+        await waitOnline()
+        await sleep(Math.min(1000 * 2 ** (failures - 1), 15_000))
+        if (aborted) throw new DOMException(i18n().t('errors.uploadCanceled'), 'AbortError')
+        sync = session !== null
+      }
+    }
+  }
+
+  const result = (async () => {
+    const chunk = file.size > 0 ? await resumableChunkBytes() : 0
+    return chunk > 0 && file.size > chunk ? resumable() : simple()
+  })()
+
+  function abort() {
+    aborted = true
+    current?.abort()
+    if (sessionUrl) {
+      remember(sessionKey(file, folderId), null)
+      api(sessionUrl, { method: 'DELETE' }).catch(() => {})
+    }
+  }
+
+  return { result, abort }
 }
 
 /** The browser's regional variant when it matches the UI language (en-GB dates for en), else the UI language. */

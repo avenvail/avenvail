@@ -21,7 +21,8 @@
     "generic": "Something went wrong. Please try again.",
     "uploadFailed": "Upload failed ({status}).",
     "uploadNetwork": "Network error during upload.",
-    "uploadCanceled": "Upload canceled."
+    "uploadCanceled": "Upload canceled.",
+    "uploadExpired": "The unfinished upload expired. Retry to start it again."
   },
   "apiErrors": {
     "bad_request": "The request could not be read.",
@@ -50,6 +51,14 @@
     "upload_too_large": "The file is larger than this server's {limit} upload limit.",
     "upload_abandoned": "The upload took too long and was discarded. Try again.",
     "storage_full": "There is not enough free storage space for this upload.",
+    "chunk_too_large": "A part of the upload was larger than this server's {limit} limit.",
+    "chunk_past_end": "The upload sent more data than the file's size.",
+    "upload_offset_required": "The upload part was missing its position. Try again.",
+    "upload_offset_mismatch": "The upload got out of step with the server. Retry to continue.",
+    "upload_busy": "This upload is already being sent or finished elsewhere. Wait a moment and retry.",
+    "upload_incomplete": "Not all of the file has arrived yet. Retry to continue.",
+    "upload_session_completed": "This upload has already finished.",
+    "upload_session_lost": "The server lost the part of this upload it had received. Retry to start again.",
     "name_required": "A file name is required.",
     "revision_required": "The file's revision is missing. Reload it and try again.",
     "revision_conflict": "The file changed since you loaded it. Reload it and try again.",
@@ -483,6 +492,8 @@
     "mixedSummary": "{done} uploaded, {failed} failed",
     "failedSummary": "{n} upload failed | {n} uploads failed",
     "percent": "{value}%",
+    "reconnecting": "Connection lost, retrying…",
+    "finishing": "Finishing…",
     "retryAll": "Retry all",
     "collapse": "Collapse uploads",
     "expand": "Expand uploads",
@@ -830,6 +841,10 @@
       "process-backlog": {
         "name": "File processing catch-up",
         "description": "Makes previews and reads details for files uploaded before a processor was added or updated."
+      },
+      "prune-upload-sessions": {
+        "name": "Unfinished upload cleanup",
+        "description": "Removes uploads that stopped partway and were not resumed within a day."
       }
     },
     "processorJob": "File processing ({id})"

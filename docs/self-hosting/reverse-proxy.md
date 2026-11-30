@@ -5,7 +5,7 @@ Run Tessra behind a reverse proxy that terminates HTTPS and forwards everything 
 Whatever proxy you use:
 
 - Set `Tessra__BaseUrl` to the public `https://` address.
-- Allow request bodies at least as large as `Tessra__MaxUploadBytes`, and long enough timeouts for your slowest upload. Disable request buffering if the proxy supports it, so uploads stream.
+- Allow request bodies at least as large as `Tessra__MaxUploadBytes` (or, if only the web app uploads large files, `Tessra__ResumableUploads__ChunkBytes`), and long enough timeouts for your slowest upload. Disable request buffering if the proxy supports it, so uploads stream.
 - Do not compress or rewrite responses from `/s/*/raw`. Tessra marks them `no-transform`; most proxies respect that.
 - If Tessra is reachable only through the proxy, set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` so it sees real client addresses (see [Configuration](configuration.md#aspnet-core-settings)).
 
@@ -75,7 +75,7 @@ Traefik does not limit body size unless you add a `buffering` middleware. If you
 
 ## Cloudflare proxy and Cloudflare Tunnel
 
-Cloudflare's proxy (the orange cloud) and Cloudflare Tunnel cap request bodies by plan: 100 MB on Free and Pro at the time of writing. Larger uploads fail at Cloudflare with `413` before they reach Tessra, whatever `Tessra__MaxUploadBytes` says. Keep `Tessra__MaxUploadBytes` at or below your plan's limit so the error comes from Tessra, or serve Tessra on a DNS-only (grey cloud) record. Resumable chunked uploads, which would avoid the limit, are planned for 0.2.
+Cloudflare's proxy (the orange cloud) and Cloudflare Tunnel cap request bodies by plan: 100 MB on Free and Pro at the time of writing. Larger uploads fail at Cloudflare with `413` before they reach Tessra, whatever `Tessra__MaxUploadBytes` says. The web app sends files larger than `Tessra__ResumableUploads__ChunkBytes` (8 MiB) in pieces, so browser uploads are not affected and `Tessra__MaxUploadBytes` can go above the limit. ShareX and other clients that use the single-request `/api/v1/uploads` endpoint are still capped by Cloudflare, so either keep `Tessra__MaxUploadBytes` at or below your plan's limit so the error comes from Tessra, or serve Tessra on a DNS-only (grey cloud) record. Cloudflare also ends a request that waits more than 100 seconds for a response; when finishing a very large upload takes longer, the web app checks back and picks up the result.
 
 ## Tailscale or LAN only
 

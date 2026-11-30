@@ -60,13 +60,8 @@ public static class UploadEndpoints
             }
             folderId = id;
         }
-        var visibility = ctx.User.Identity?.AuthenticationType == ApiTokenAuthenticationHandler.SchemeName &&
-            ctx.User.HasClaim(TessraClaims.Scope, TessraClaims.SharesCreate)
-                ? UploadVisibility.Unlisted
-                : UploadVisibility.Private;
-        TimeSpan? linkLifetime = int.TryParse(ctx.User.FindFirstValue(TessraClaims.LinkExpiryDays), NumberStyles.None, CultureInfo.InvariantCulture, out var days)
-            ? TimeSpan.FromDays(days)
-            : null;
+        var visibility = VisibilityFor(ctx.User);
+        TimeSpan? linkLifetime = LinkExpiryDays(ctx.User) is { } days ? TimeSpan.FromDays(days) : null;
 
         var reader = new MultipartReader(boundary, ctx.Request.Body) { BodyLengthLimit = null };
         try
@@ -111,7 +106,16 @@ public static class UploadEndpoints
         return ApiProblems.Result(StatusCodes.Status400BadRequest, "upload_invalid", "No 'file' field was found in the upload.");
     }
 
-    private static IResult TooLarge(TessraOptions limits) =>
+    /// <summary>Uploads with a token holding shares:create get an unlisted share; others stay private.</summary>
+    internal static UploadVisibility VisibilityFor(ClaimsPrincipal user) =>
+        user.Identity?.AuthenticationType == ApiTokenAuthenticationHandler.SchemeName && user.HasClaim(TessraClaims.Scope, TessraClaims.SharesCreate)
+            ? UploadVisibility.Unlisted
+            : UploadVisibility.Private;
+
+    internal static int? LinkExpiryDays(ClaimsPrincipal user) =>
+        int.TryParse(user.FindFirstValue(TessraClaims.LinkExpiryDays), NumberStyles.None, CultureInfo.InvariantCulture, out var days) ? days : null;
+
+    internal static IResult TooLarge(TessraOptions limits) =>
         ApiProblems.Result(StatusCodes.Status413PayloadTooLarge, "upload_too_large",
             $"The file exceeds this server's {FormatBytes(limits.MaxUploadBytes)} upload limit.", new { maxBytes = limits.MaxUploadBytes });
 

@@ -242,3 +242,34 @@ public sealed class ProcessorRun
     public string? Error { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
+
+public enum UploadSessionState
+{
+    Open,
+    Completed,
+}
+
+/// <summary>
+/// A resumable upload: the client sends the file in chunks at increasing offsets, then completes it.
+/// Received bytes are staged outside object storage until completion runs the normal upload commit.
+/// </summary>
+public sealed class UploadSession
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid OwnerId { get; init; }
+    public required string FileName { get; init; }
+    public long Size { get; init; }
+    /// <summary>Bytes staged so far; the only offset the next chunk may start at.</summary>
+    public long Offset { get; set; }
+    public Guid? FolderId { get; init; }
+    public bool Unlisted { get; init; }
+    public int? LinkExpiryDays { get; init; }
+    public UploadSessionState State { get; set; } = UploadSessionState.Open;
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>An open session past this is abandoned and its staged bytes are removed. Each chunk extends it.</summary>
+    public DateTime ExpiresAt { get; set; }
+    public Guid? FileId { get; set; }
+    /// <summary>The completion response, protected because it holds the deletion link and any share link.</summary>
+    public string? ProtectedResult { get; set; }
+}

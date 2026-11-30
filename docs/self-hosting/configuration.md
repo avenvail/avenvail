@@ -13,6 +13,8 @@ Tessra checks its configuration at startup and refuses to start with a list of w
 | `Tessra__MaxUploadBytes` | `104857600` (100 MB) | Largest accepted upload. Enforced while streaming, even without a trustworthy `Content-Length`. |
 | `Tessra__TrashRetentionDays` | `30` | Days a deleted file stays in Trash before it is deleted for good. `0` turns Trash off, so deleting removes files immediately. Trashed files still use storage. |
 | `Tessra__MinFreeDiskBytes` | `536870912` (512 MB) | Uploads to local storage are refused when less than this would remain free. The readiness check fails when the disk is full. |
+| `Tessra__ResumableUploads__ChunkBytes` | `8388608` (8 MiB) | Largest piece of a resumable upload the web app sends in one request. Keep it under your reverse proxy's body limit. See [Resumable uploads](../uploads.md). |
+| `Tessra__ResumableUploads__SessionLifetime` | `1.00:00:00` | How long an unfinished resumable upload is kept after its last piece. Its bytes are held in `/data/temp/uploads` until then. |
 
 ## First-run setup
 

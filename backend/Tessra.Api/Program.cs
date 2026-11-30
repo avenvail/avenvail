@@ -59,6 +59,8 @@ builder.Services.AddSingleton<IStorageProvider>(_ => tessra.Storage.Provider swi
     _ => new LocalStorageProvider(Dir("blobs")),
 });
 builder.Services.AddScoped<UploadService>();
+builder.Services.AddSingleton<IUploadStaging>(_ => new DiskUploadStaging(Path.Combine(Dir("temp"), "uploads")));
+builder.Services.AddSingleton<UploadSessionLocks>();
 builder.Services.AddScoped<FileLifecycleService>();
 builder.Services.AddScoped<StorageReconciler>();
 builder.Services.AddSingleton<ShareIssuer>();
@@ -70,6 +72,8 @@ builder.Services.AddJob<StorageCleanupJob>(StorageCleanupJob.Type, maxAttempts: 
 builder.Services.AddRecurringJob(StorageCleanupJob.Type, tessra.Cleanup.Interval);
 builder.Services.AddJob<PruneJobsJob>(PruneJobsJob.Type, maxAttempts: 3);
 builder.Services.AddRecurringJob(PruneJobsJob.Type, TimeSpan.FromHours(6));
+builder.Services.AddJob<PruneUploadSessionsJob>(PruneUploadSessionsJob.Type, maxAttempts: 3);
+builder.Services.AddRecurringJob(PruneUploadSessionsJob.Type, TimeSpan.FromHours(1));
 builder.Services.AddScoped<FileProcessing>();
 builder.Services.AddScoped<FileProcessorJob>();
 builder.Services.AddJob<ProcessBacklogJob>(ProcessBacklogJob.Type, maxAttempts: 3, timeout: TimeSpan.FromMinutes(30));
@@ -196,6 +200,7 @@ app.MapTokenEndpoints();
 app.MapUserEndpoints();
 app.MapAccountSetupEndpoints();
 app.MapUploadEndpoints();
+app.MapResumableUploadEndpoints();
 app.MapFileEndpoints();
 app.MapTrashEndpoints();
 app.MapFolderEndpoints();

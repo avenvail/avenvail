@@ -5,6 +5,7 @@ export interface UploadJob {
   name: string
   size: number
   progress: number
+  phase: UploadPhase
   status: UploadStatus
   error: string | null
   fileId: string | null
@@ -39,7 +40,7 @@ export function useUploads(onUploaded: () => void) {
       const id = nextId++
       files.set(id, file)
       folders.set(id, folderId)
-      jobs.value.push({ id, name: file.name || t('files.pastedFile'), size: file.size, progress: 0, status: 'queued', error: null, fileId: null, shareUrl: null })
+      jobs.value.push({ id, name: file.name || t('files.pastedFile'), size: file.size, progress: 0, phase: 'sending', status: 'queued', error: null, fileId: null, shareUrl: null })
     }
     pump()
   }
@@ -63,11 +64,14 @@ export function useUploads(onUploaded: () => void) {
     const file = files.get(id)
     if (!job || !file) return
     job.status = 'uploading'
-    job.progress = 0
+    job.phase = 'sending'
     const { result, abort } = uploadFile(file, (p) => {
       const j = find(id)
       if (j) j.progress = p
-    }, folders.get(id) ?? null)
+    }, folders.get(id) ?? null, (phase) => {
+      const j = find(id)
+      if (j) j.phase = phase
+    })
     aborts.set(id, abort)
     try {
       const uploaded = await result
@@ -116,7 +120,6 @@ export function useUploads(onUploaded: () => void) {
     if (!job || job.status !== 'failed' || !files.has(id)) return
     job.status = 'queued'
     job.error = null
-    job.progress = 0
     pump()
   }
 

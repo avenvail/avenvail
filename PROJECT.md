@@ -600,7 +600,7 @@ services:
       Tessra__DataDirectory: /data
 ```
 
-This image, tag and environment schema are planned, not currently verified. Provide a secure bootstrap secret via documented Docker secrets or a generated local setup procedure. Never include a default password. Support Nginx Proxy Manager, Caddy and Traefik; document upload body/time limits and trusted proxies. Document tunnel limits prominently: Cloudflare Tunnel and Cloudflare's proxy cap request bodies (100 MB on the free plan at the time of writing), which silently caps uploads below the configured Tessra limit for many home users. Chunked/resumable upload is the long-term fix and is a v0.2 candidate rather than a long-term-only item. OCR and other heavy native tools do not ship in the main image (see §11). Provide Unraid Community Applications template when packaging is stable.
+This image, tag and environment schema are planned, not currently verified. Provide a secure bootstrap secret via documented Docker secrets or a generated local setup procedure. Never include a default password. Support Nginx Proxy Manager, Caddy and Traefik; document upload body/time limits and trusted proxies. Document tunnel limits prominently: Cloudflare Tunnel and Cloudflare's proxy cap request bodies (100 MB on the free plan at the time of writing), which silently caps uploads below the configured Tessra limit for many home users. Resumable chunked uploads (0.2, docs/uploads.md) keep browser uploads under those caps; ShareX still uses the single-request endpoint. OCR and other heavy native tools do not ship in the main image (see §11). Provide Unraid Community Applications template when packaging is stable.
 
 | Persistent location | Purpose |
 | --- | --- |
@@ -695,7 +695,7 @@ The 0.0/0.1 priority is shipping a reliable vertical slice, not creating empty a
 - OIDC providers, MFA, team workspaces, delegated administration and richer share permissions.
 - CLI and additional upload clients, webhook events, event-stream API and migration tools for existing uploaders.
 - WASM extensions, reusable sub-workflows, parallel branches, manual approval nodes, version diffing and workflow template gallery.
-- PostgreSQL, independent worker scaling and optional direct-to-S3 uploads. (Resumable/chunked uploads are a v0.2 candidate; see §14.)
+- PostgreSQL, independent worker scaling and optional direct-to-S3 uploads. (Resumable chunked uploads shipped in 0.2; see docs/uploads.md.)
 
 Prioritize by user demand, security cost, implementation complexity and maintenance burden. Avoid building a general-purpose n8n replacement or enterprise distributed system without evidence.
 
@@ -750,7 +750,7 @@ None of these domains may be required by an installed instance. Keep the product
 | --- | --- |
 | Scope overwhelms a solo maintainer | Milestone gates, usable uploader before advanced graph/SDK |
 | Docs and app versions drift | Docs site versioned per release; app links to matching docs version |
-| Tunnels/proxies cap upload size below Tessra's limit | Prominent proxy docs, clear ShareX error message, resumable uploads as v0.2 candidate |
+| Tunnels/proxies cap upload size below Tessra's limit | Prominent proxy docs, clear ShareX error message, resumable uploads in the web app (0.2) |
 | Large files exhaust memory/disk | Stream, quota reservation, limits, reconciliation |
 | SQLite write contention | WAL, short transactions, bounded worker concurrency; measure before PostgreSQL |
 | Extension compromise or data exfiltration | Out-of-process isolation, explicit permissions, no automatic executable installs |

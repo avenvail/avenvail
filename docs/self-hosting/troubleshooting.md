@@ -60,7 +60,8 @@ docker compose exec tessra dotnet Tessra.Api.dll admin make-admin <user name>
 | `413` from the proxy (an HTML error page, not Tessra's JSON) | The proxy's body limit. See [Reverse proxies](reverse-proxy.md). |
 | `413` with `upload_too_large` | `Tessra__MaxUploadBytes`. |
 | `507` | Local disk is below `Tessra__MinFreeDiskBytes`. Free space or raise the limit carefully. |
-| Large uploads fail on Cloudflare | Cloudflare's per-plan body limit. See [Cloudflare](reverse-proxy.md#cloudflare-proxy-and-cloudflare-tunnel). |
+| Large uploads fail on Cloudflare | Cloudflare's per-plan body limit. The web app uploads in pieces; ShareX does not. See [Cloudflare](reverse-proxy.md#cloudflare-proxy-and-cloudflare-tunnel). |
+| `413` with `chunk_too_large` | A client sent a piece larger than `Tessra__ResumableUploads__ChunkBytes`. |
 | `401` from ShareX | The token was revoked or expired. Make a new one in **Settings › ShareX**. |
 
 ## Backups

@@ -20,7 +20,8 @@ public enum UploadVisibility
     Unlisted,
 }
 
-public sealed record UploadRequest(Guid OwnerId, string FileName, Stream Content, UploadVisibility Visibility, TimeSpan? LinkLifetime = null, Guid? FolderId = null);
+/// <param name="OnCommit">Runs inside the commit transaction, so changes it makes to tracked entities commit with the file.</param>
+public sealed record UploadRequest(Guid OwnerId, string FileName, Stream Content, UploadVisibility Visibility, TimeSpan? LinkLifetime = null, Guid? FolderId = null, Action<UploadResult>? OnCommit = null);
 
 public sealed record UploadResult(StoredFile File, string? ShareToken, string DeletionToken);
 
@@ -123,9 +124,11 @@ public sealed class UploadService(
                 Type = "file.uploaded",
                 Payload = JsonSerializer.Serialize(new { fileId = file.Id, ownerId = file.OwnerId }),
             });
+            var result = new UploadResult(file, shareToken, deletionToken);
+            request.OnCommit?.Invoke(result);
             await db.SaveChangesAsync(CancellationToken.None);
             await tx.CommitAsync(CancellationToken.None);
-            return new UploadResult(file, shareToken, deletionToken);
+            return result;
         }
         catch (Exception e)
         {

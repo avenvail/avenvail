@@ -23,6 +23,8 @@ public sealed class TessraOptions
 
     public JobOptions Jobs { get; set; } = new();
 
+    public ResumableUploadOptions ResumableUploads { get; set; } = new();
+
     /// <summary>
     /// One-time secret required to create the administrator on first run. When neither this nor
     /// <see cref="BootstrapSecretFile"/> is set, one is generated into the data directory.
@@ -73,6 +75,14 @@ public sealed class TessraOptions
         if (Jobs.LeaseDuration < TimeSpan.FromSeconds(10))
         {
             errors.Add("Tessra:Jobs:LeaseDuration must be at least 10 seconds.");
+        }
+        if (ResumableUploads.ChunkBytes is < 1024 or > 1L << 30)
+        {
+            errors.Add("Tessra:ResumableUploads:ChunkBytes must be between 1 KiB and 1 GiB. Keep it below your reverse proxy's request body limit.");
+        }
+        if (ResumableUploads.SessionLifetime < TimeSpan.FromMinutes(5))
+        {
+            errors.Add("Tessra:ResumableUploads:SessionLifetime must be at least five minutes.");
         }
         switch (Storage.Provider)
         {
@@ -140,6 +150,15 @@ public sealed class CleanupOptions
     /// deleted. Must be longer than the slowest upload you expect to finish.
     /// </summary>
     public TimeSpan PendingUploadGrace { get; set; } = TimeSpan.FromHours(24);
+}
+
+public sealed class ResumableUploadOptions
+{
+    /// <summary>The largest chunk a client may send in one request. Keep it under any proxy body limit (Cloudflare's is 100 MB).</summary>
+    public long ChunkBytes { get; set; } = 8L * 1024 * 1024;
+
+    /// <summary>How long an unfinished upload is kept after its last chunk before its staged bytes are removed.</summary>
+    public TimeSpan SessionLifetime { get; set; } = TimeSpan.FromHours(24);
 }
 
 public sealed class JobOptions

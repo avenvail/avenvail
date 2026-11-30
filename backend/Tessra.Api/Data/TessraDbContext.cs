@@ -20,6 +20,7 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
     public DbSet<Job> Jobs => Set<Job>();
     public DbSet<Derivative> Derivatives => Set<Derivative>();
     public DbSet<ProcessorRun> ProcessorRuns => Set<ProcessorRun>();
+    public DbSet<UploadSession> UploadSessions => Set<UploadSession>();
 
     internal bool SignalJobsOnSave { get; set; }
 
@@ -43,6 +44,15 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
             t.HasIndex(x => x.SecretHash).IsUnique();
             t.HasIndex(x => new { x.OwnerId, x.CreatedAt });
             t.Property(x => x.Name).HasMaxLength(100);
+        });
+
+        model.Entity<UploadSession>(u =>
+        {
+            u.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
+            u.HasIndex(x => new { x.OwnerId, x.State });
+            u.HasIndex(x => x.ExpiresAt);
+            u.Property(x => x.FileName).HasMaxLength(255);
+            u.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
         });
 
         model.Entity<Blob>(b =>
