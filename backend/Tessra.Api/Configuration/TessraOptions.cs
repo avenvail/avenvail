@@ -21,6 +21,8 @@ public sealed class TessraOptions
 
     public CleanupOptions Cleanup { get; set; } = new();
 
+    public JobOptions Jobs { get; set; } = new();
+
     /// <summary>
     /// One-time secret required to create the administrator on first run. When neither this nor
     /// <see cref="BootstrapSecretFile"/> is set, one is generated into the data directory.
@@ -63,6 +65,14 @@ public sealed class TessraOptions
         if (Cleanup.PendingUploadGrace < TimeSpan.FromMinutes(1))
         {
             errors.Add("Tessra:Cleanup:PendingUploadGrace must be at least one minute; uploads still in progress would be discarded.");
+        }
+        if (Jobs.Workers is < 0 or > 16)
+        {
+            errors.Add("Tessra:Jobs:Workers must be between 0 and 16.");
+        }
+        if (Jobs.LeaseDuration < TimeSpan.FromSeconds(10))
+        {
+            errors.Add("Tessra:Jobs:LeaseDuration must be at least 10 seconds.");
         }
         switch (Storage.Provider)
         {
@@ -130,6 +140,25 @@ public sealed class CleanupOptions
     /// deleted. Must be longer than the slowest upload you expect to finish.
     /// </summary>
     public TimeSpan PendingUploadGrace { get; set; } = TimeSpan.FromHours(24);
+}
+
+public sealed class JobOptions
+{
+    /// <summary>How many jobs run at once. Zero stops background processing.</summary>
+    public int Workers { get; set; } = 2;
+
+    /// <summary>How long a claimed job stays reserved without a heartbeat before another worker may take it.</summary>
+    public TimeSpan LeaseDuration { get; set; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>Delay before the first retry; each further retry doubles it, up to an hour.</summary>
+    public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long running jobs may keep going after shutdown starts before they are stopped and requeued.</summary>
+    public TimeSpan ShutdownGrace { get; set; } = TimeSpan.FromSeconds(10);
+
+    public TimeSpan SucceededRetention { get; set; } = TimeSpan.FromDays(7);
+
+    public TimeSpan FailedRetention { get; set; } = TimeSpan.FromDays(30);
 }
 
 public sealed class StorageOptions

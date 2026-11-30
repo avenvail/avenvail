@@ -17,6 +17,35 @@ export interface UserAccount {
   storageBytes: number
 }
 
+export type JobState = 'queued' | 'running' | 'succeeded' | 'failed'
+
+export interface JobItem {
+  id: string
+  type: string
+  state: JobState
+  attempts: number
+  maxAttempts: number
+  lastError: string | null
+  createdAt: string
+  dueAt: string
+  startedAt: string | null
+  completedAt: string | null
+}
+
+export interface RecurringJobItem {
+  type: string
+  intervalSeconds: number
+  lastRunAt: string | null
+  lastState: JobState | null
+  nextRunAt: string | null
+  running: boolean
+}
+
+export interface JobOverview {
+  counts: { queued: number, running: number, failed: number }
+  recurring: RecurringJobItem[]
+}
+
 export interface SetupLink {
   setupUrl: string
   expiresAt: string

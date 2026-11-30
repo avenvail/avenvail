@@ -13,6 +13,7 @@ using Tessra.Api.Configuration;
 using Tessra.Api.Data;
 using Tessra.Api.Files;
 using Tessra.Api.Instance;
+using Tessra.Api.Jobs;
 using Tessra.Api.Maintenance;
 using Tessra.Api.Security;
 using Tessra.Api.Sharing;
@@ -38,8 +39,11 @@ var dbDir = Dir("db");
 var keysDir = Dir("keys");
 builder.Services.Configure<TessraOptions>(builder.Configuration.GetSection(TessraOptions.Section));
 
-builder.Services.AddDbContext<TessraDbContext>(o =>
+builder.Services.AddSingleton<JobSignal>();
+builder.Services.AddSingleton<JobSignalInterceptor>();
+builder.Services.AddDbContext<TessraDbContext>((sp, o) =>
 {
+    o.AddInterceptors(sp.GetRequiredService<JobSignalInterceptor>());
     o.UseSqlite($"Data Source={Path.Combine(dbDir, "tessra.db")}");
     if (builder.Environment.IsEnvironment("Testing"))
     {
@@ -56,7 +60,14 @@ builder.Services.AddScoped<UploadService>();
 builder.Services.AddScoped<FileLifecycleService>();
 builder.Services.AddScoped<StorageReconciler>();
 builder.Services.AddSingleton<ShareIssuer>();
-builder.Services.AddHostedService<StorageReconciliationWorker>();
+builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<JobRegistry>(sp).Validate());
+builder.Services.AddSingleton<JobRunner>();
+builder.Services.AddScoped<JobQueue>();
+builder.Services.AddHostedService<JobWorker>();
+builder.Services.AddJob<StorageCleanupJob>(StorageCleanupJob.Type, maxAttempts: 3, timeout: TimeSpan.FromHours(1));
+builder.Services.AddRecurringJob(StorageCleanupJob.Type, tessra.Cleanup.Interval);
+builder.Services.AddJob<PruneJobsJob>(PruneJobsJob.Type, maxAttempts: 3);
+builder.Services.AddRecurringJob(PruneJobsJob.Type, TimeSpan.FromHours(6));
 builder.Services.AddSingleton<Bootstrap>();
 builder.Services.AddScoped<UserAccounts>();
 
@@ -186,6 +197,7 @@ app.MapBulkEndpoints();
 app.MapShareEndpoints();
 app.MapShareApiEndpoints();
 app.MapInstanceEndpoints();
+app.MapJobEndpoints();
 
 // The SPA fallback must never shadow API, share, deletion or health routes.
 app.MapFallback("/api/{**rest}", () => ApiProblems.NotFound());

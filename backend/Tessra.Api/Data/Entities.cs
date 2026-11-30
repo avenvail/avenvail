@@ -173,3 +173,32 @@ public sealed class OutboxEvent
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public DateTime? DispatchedAt { get; set; }
 }
+
+public sealed class Job
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public required string Type { get; init; }
+    public string Payload { get; init; } = "{}";
+    /// <summary>At most one queued or running job may hold a given key.</summary>
+    public string? DedupKey { get; init; }
+    public JobState State { get; set; } = JobState.Queued;
+    public int Attempts { get; set; }
+    public int MaxAttempts { get; set; }
+    public DateTime DueAt { get; set; } = DateTime.UtcNow;
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public DateTime? StartedAt { get; set; }
+    public DateTime? CompletedAt { get; set; }
+    public string? LeaseOwner { get; set; }
+    public DateTime? LeaseExpiresAt { get; set; }
+    /// <summary>Incremented on every claim; a worker may only record a result under the token it claimed with.</summary>
+    public long LeaseToken { get; set; }
+    public string? LastError { get; set; }
+}
+
+public enum JobState
+{
+    Queued,
+    Running,
+    Succeeded,
+    Failed,
+}

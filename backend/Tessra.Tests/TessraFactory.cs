@@ -36,6 +36,9 @@ public sealed class TessraFactory : WebApplicationFactory<Program>
     /// <summary>Empty means "not configured", so the app generates one into the data directory.</summary>
     public string BootstrapSecret { get; init; } = TestBootstrapSecret;
 
+    /// <summary>Extra services, such as test job handlers.</summary>
+    public Action<IServiceCollection>? ExtraServices { get; init; }
+
     /// <summary>Extra configuration, applied last.</summary>
     public IReadOnlyDictionary<string, string> Settings { get; init; } = new Dictionary<string, string>();
 
@@ -56,10 +59,16 @@ public sealed class TessraFactory : WebApplicationFactory<Program>
         builder.UseSetting("Tessra:MinFreeDiskBytes", MinFreeDiskBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
         // Tests run reconciliation explicitly.
         builder.UseSetting("Tessra:Cleanup:Interval", "00:00:00");
+        // Tests drive the job runner directly unless they turn workers on.
+        builder.UseSetting("Tessra:Jobs:Workers", "0");
         builder.UseSetting("Tessra:BootstrapSecret", BootstrapSecret);
         foreach (var (key, value) in Settings)
         {
             builder.UseSetting(key, value);
+        }
+        if (ExtraServices is { } services)
+        {
+            builder.ConfigureServices(services);
         }
     }
 

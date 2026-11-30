@@ -51,6 +51,19 @@ Changing the provider does not move existing files: each file remembers the stor
 | `Tessra__Cleanup__Interval` | `00:15:00` | How often interrupted uploads and failed deletes are cleaned up. `00:00:00` turns the background run off. |
 | `Tessra__Cleanup__PendingUploadGrace` | `1.00:00:00` (one day) | An upload unfinished after this long is treated as abandoned. Must exceed your slowest successful upload. |
 
+## Background jobs
+
+Cleanup and other background work run as jobs in a queue stored in the database, so nothing extra needs to run alongside Tessra. Jobs that fail are retried with a growing delay, and ones that run out of attempts are listed under **Settings > Operations**, where an administrator can retry them.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `Tessra__Jobs__Workers` | `2` | How many jobs run at once. `0` stops background processing. |
+| `Tessra__Jobs__LeaseDuration` | `00:02:00` | How long a job stays reserved without a heartbeat before it is handed to another worker. |
+| `Tessra__Jobs__RetryDelay` | `00:00:30` | Wait before the first retry. Each further retry doubles it, up to an hour. |
+| `Tessra__Jobs__ShutdownGrace` | `00:00:10` | On shutdown, how long running jobs may finish before they are stopped and requeued. |
+| `Tessra__Jobs__SucceededRetention` | `7.00:00:00` | How long finished jobs are kept. |
+| `Tessra__Jobs__FailedRetention` | `30.00:00:00` | How long failed jobs are kept. |
+
 ## ASP.NET Core settings
 
 | Setting | Meaning |

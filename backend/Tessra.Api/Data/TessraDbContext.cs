@@ -17,6 +17,9 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
     public DbSet<FileTag> FileTags => Set<FileTag>();
     public DbSet<OutboxEvent> OutboxEvents => Set<OutboxEvent>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<Job> Jobs => Set<Job>();
+
+    internal bool SignalJobsOnSave { get; set; }
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -95,6 +98,17 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
         });
 
         model.Entity<OutboxEvent>(o => o.HasIndex(x => x.DispatchedAt));
+
+        model.Entity<Job>(j =>
+        {
+            j.Property(x => x.Type).HasMaxLength(100);
+            j.Property(x => x.DedupKey).HasMaxLength(200);
+            j.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
+            j.Property(x => x.LastError).HasMaxLength(2000);
+            j.HasIndex(x => new { x.State, x.DueAt });
+            j.HasIndex(x => new { x.Type, x.State });
+            j.HasIndex(x => x.DedupKey).IsUnique().HasFilter("\"DedupKey\" IS NOT NULL AND \"State\" IN ('Queued', 'Running')");
+        });
 
         model.Entity<AuditEvent>(a =>
         {

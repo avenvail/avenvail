@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
+using Tessra.Api.Jobs;
 using Tessra.Api.Storage;
 
 namespace Tessra.Api.Files;
@@ -103,48 +104,27 @@ public sealed class StorageReconciler(
     }
 }
 
-public sealed class StorageReconciliationWorker(
-    IServiceScopeFactory scopes,
-    IOptions<TessraOptions> options,
-    ILogger<StorageReconciliationWorker> logger) : BackgroundService
+/// <summary>Purges Trash past retention, then reconciles storage. Recurring every <c>Tessra:Cleanup:Interval</c>.</summary>
+public sealed class StorageCleanupJob(
+    FileLifecycleService lifecycle,
+    StorageReconciler reconciler,
+    ILogger<StorageCleanupJob> logger) : IJobHandler
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    public const string Type = "storage-cleanup";
+
+    public async Task RunAsync(JobContext job, CancellationToken ct)
     {
-        var interval = options.Value.Cleanup.Interval;
-        if (interval <= TimeSpan.Zero)
+        var purged = await lifecycle.PurgeExpiredTrashAsync(ct);
+        if (purged > 0)
         {
-            return;
+            logger.LogInformation("Trash: {Purged} files past retention deleted", purged);
         }
-        using var timer = new PeriodicTimer(interval);
-        try
+        var result = await reconciler.RunAsync(ct);
+        if (result is not { AbandonedUploads: 0, DeletedObjects: 0, PartialWrites: 0 })
         {
-            do
-            {
-                try
-                {
-                    using var scope = scopes.CreateScope();
-                    var purged = await scope.ServiceProvider.GetRequiredService<FileLifecycleService>().PurgeExpiredTrashAsync(stoppingToken);
-                    if (purged > 0)
-                    {
-                        logger.LogInformation("Trash: {Purged} files past retention deleted", purged);
-                    }
-                    var result = await scope.ServiceProvider.GetRequiredService<StorageReconciler>().RunAsync(stoppingToken);
-                    if (result is not { AbandonedUploads: 0, DeletedObjects: 0, PartialWrites: 0 })
-                    {
-                        logger.LogInformation(
-                            "Storage reconciliation: {Abandoned} abandoned uploads, {Deleted} objects deleted, {Partial} partial writes removed",
-                            result.AbandonedUploads, result.DeletedObjects, result.PartialWrites);
-                    }
-                }
-                catch (Exception e) when (e is not OperationCanceledException)
-                {
-                    logger.LogError(e, "Storage reconciliation failed");
-                }
-            }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
+            logger.LogInformation(
+                "Storage reconciliation: {Abandoned} abandoned uploads, {Deleted} objects deleted, {Partial} partial writes removed",
+                result.AbandonedUploads, result.DeletedObjects, result.PartialWrites);
         }
     }
 }

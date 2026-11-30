@@ -69,7 +69,11 @@
     "user_role_invalid": "Choose Member or Administrator.",
     "user_self_change": "You can't change your own role, disable or delete yourself, or reset your own password here.",
     "last_admin": "At least one active administrator must remain.",
-    "setup_link_invalid": "This link has expired or was already used. Ask your administrator for a new one."
+    "setup_link_invalid": "This link has expired or was already used. Ask your administrator for a new one.",
+    "invalid_job_state": "That job state is not recognized.",
+    "job_not_failed": "Only failed jobs can be retried.",
+    "job_active": "A queued or running job can't be removed.",
+    "job_running": "This job is running now."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -91,7 +95,8 @@
     "home": "Tessra home",
     "designSystem": "Design system",
     "tags": "Tags",
-    "users": "Users"
+    "users": "Users",
+    "operations": "Operations"
   },
   "userMenu": {
     "account": "Account",
@@ -768,5 +773,48 @@
     "invalidTitle": "This link doesn't work anymore",
     "invalidHelp": "It may have expired or already been used. Ask your administrator for a new one.",
     "signIn": "Go to sign in"
+  },
+  "operations": {
+    "title": "Operations",
+    "intro": "Background jobs Tessra runs for you. A job that fails is retried on its own, a little later each time. Jobs that run out of attempts are listed here.",
+    "refresh": "Refresh",
+    "loadError": "Couldn't load background jobs",
+    "counts": {
+      "queued": "Queued",
+      "running": "Running",
+      "failed": "Failed"
+    },
+    "scheduledTitle": "Scheduled",
+    "every": {
+      "minutes": "Every minute | Every {n} minutes",
+      "hours": "Every hour | Every {n} hours",
+      "days": "Every day | Every {n} days"
+    },
+    "lastRun": "Last run {date}",
+    "neverRun": "Not run yet",
+    "nextRun": "Next run {date}",
+    "runningNow": "Running now",
+    "lastFailed": "Failed",
+    "runNow": "Run now",
+    "started": "{name} will run shortly",
+    "failedTitle": "Failed jobs",
+    "emptyTitle": "No failed jobs",
+    "emptyDescription": "Everything Tessra ran in the background finished.",
+    "failedAt": "Failed {date} after {n} attempt | Failed {date} after {n} attempts",
+    "retried": "{name} queued again",
+    "removed": "Removed from the list",
+    "remove": "Remove",
+    "removeFor": "Remove {name}",
+    "retryFor": "Retry {name}",
+    "types": {
+      "storage-cleanup": {
+        "name": "Storage cleanup",
+        "description": "Empties Trash past its retention and removes leftover bytes from failed uploads and deletes."
+      },
+      "prune-jobs": {
+        "name": "Job history cleanup",
+        "description": "Forgets finished jobs after 7 days and failed ones after 30."
+      }
+    }
   }
 }
