@@ -59,7 +59,14 @@ public sealed class JobWorker(JobRunner runner, JobSignal signal, IOptions<Tessr
             }
             if (job is not null)
             {
-                await runner.RunAsync(job, abort);
+                try
+                {
+                    await runner.RunAsync(job, abort);
+                }
+                catch (Exception e)
+                {
+                    logger.LogError(e, "Recording the result of job {JobId} ({Type}) failed", job.Id, job.Type);
+                }
                 continue;
             }
             if (!await WaitAsync(wake, stopping))

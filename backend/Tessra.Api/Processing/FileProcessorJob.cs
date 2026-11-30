@@ -67,6 +67,7 @@ public sealed partial class FileProcessorJob(
         }
 
         await CommitAsync(file.Id, processor, result, ct);
+        logger.LogInformation("{Processor} processed file {FileId}", processor.Id, file.Id);
     }
 
     private async Task<ProcessorResult> ProcessAsync(IFileProcessor processor, ProcessorFile input, string objectKey, CancellationToken ct)

@@ -40,5 +40,9 @@ public sealed class ProcessBacklogJob(TessraDbContext db, FileProcessing process
         {
             logger.LogInformation("Queued processing for {Count} existing files", total);
         }
+        else
+        {
+            logger.LogInformation("Every file is up to date with its processors");
+        }
     }
 }

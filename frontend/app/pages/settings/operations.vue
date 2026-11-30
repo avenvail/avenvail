@@ -6,6 +6,7 @@ const toast = useToast()
 
 const overview = ref<JobOverview | null>(null)
 const failed = ref<JobItem[]>([])
+const running = ref<JobItem[]>([])
 const loadError = ref<unknown>(null)
 const refreshing = ref(false)
 const busy = ref<string | null>(null)
@@ -13,12 +14,14 @@ const busy = ref<string | null>(null)
 async function load() {
   refreshing.value = true
   try {
-    const [o, f] = await Promise.all([
+    const [o, f, r] = await Promise.all([
       api<JobOverview>('/api/v1/jobs/overview'),
       api<{ items: JobItem[] }>('/api/v1/jobs?state=failed'),
+      api<{ items: JobItem[] }>('/api/v1/jobs?state=running'),
     ])
     overview.value = o
     failed.value = f.items
+    running.value = r.items
     loadError.value = null
   }
   catch (e) {
@@ -31,8 +34,12 @@ async function load() {
 await load()
 
 let timer: ReturnType<typeof setInterval> | undefined
+let mounted = true
 onMounted(() => { timer = setInterval(load, 10_000) })
-onUnmounted(() => clearInterval(timer))
+onUnmounted(() => {
+  mounted = false
+  clearInterval(timer)
+})
 
 function jobName(type: string) {
   if (type.startsWith('process:')) return t('operations.processorJob', { id: type.slice('process:'.length) })
@@ -73,8 +80,30 @@ async function act(id: string, request: () => Promise<unknown>, title: string) {
   }
 }
 
-const runNow = (job: RecurringJobItem) =>
-  act(job.type, () => api(`/api/v1/jobs/recurring/${job.type}/run`, { method: 'POST' }), t('operations.started', { name: jobName(job.type) }))
+const waiting = (job: RecurringJobItem) => !job.running && !!job.nextRunAt && new Date(job.nextRunAt).getTime() <= Date.now()
+
+async function watchRun(type: string, since: string | null) {
+  for (let i = 0; i < 30 && mounted; i++) {
+    await new Promise(resolve => setTimeout(resolve, 1000))
+    await load()
+    const job = overview.value?.recurring.find(r => r.type === type)
+    if (job && job.lastRunAt && job.lastRunAt !== since && !job.running) {
+      const failedRun = job.lastState === 'failed'
+      toast.add({
+        title: t(failedRun ? 'operations.runFailed' : 'operations.finished', { name: jobName(type) }),
+        color: failedRun ? 'error' : 'success',
+        icon: failedRun ? 'i-lucide-circle-alert' : 'i-lucide-check',
+      })
+      return
+    }
+  }
+}
+
+async function runNow(job: RecurringJobItem) {
+  const since = job.lastRunAt
+  await act(job.type, () => api(`/api/v1/jobs/recurring/${job.type}/run`, { method: 'POST' }), t('operations.started', { name: jobName(job.type) }))
+  await watchRun(job.type, since)
+}
 
 const retry = (job: JobItem) =>
   act(job.id, () => api(`/api/v1/jobs/${job.id}/retry`, { method: 'POST' }), t('operations.retried', { name: jobName(job.type) }))
@@ -121,6 +150,9 @@ const remove = (job: JobItem) =>
                 <UBadge v-if="job.running" color="info" variant="subtle" size="sm" icon="i-lucide-loader">
                   {{ t('operations.runningNow') }}
                 </UBadge>
+                <UBadge v-else-if="waiting(job)" color="neutral" variant="subtle" size="sm" icon="i-lucide-clock">
+                  {{ t('operations.waiting') }}
+                </UBadge>
                 <UBadge v-else-if="job.lastState === 'failed'" color="error" variant="subtle" size="sm">
                   {{ t('operations.lastFailed') }}
                 </UBadge>
@@ -142,6 +174,23 @@ const remove = (job: JobItem) =>
             >
               {{ t('operations.runNow') }}
             </UButton>
+          </li>
+        </ul>
+      </div>
+
+      <div v-if="running.length > 0" class="space-y-3">
+        <h3 class="font-semibold text-highlighted">
+          {{ t('operations.runningTitle') }}
+        </h3>
+        <ul class="divide-y divide-default border border-default rounded-md" data-testid="running-jobs">
+          <li v-for="job in running" :key="job.id" class="flex items-start gap-3 px-3 py-2.5">
+            <UIcon name="i-lucide-loader" class="size-4 mt-0.5 shrink-0 text-muted animate-spin" />
+            <div class="min-w-0 flex-1">
+              <span class="font-medium text-highlighted">{{ jobName(job.type) }}</span>
+              <p class="text-meta text-muted tabular-nums">
+                {{ t('operations.startedAt', { date: formatDate(job.startedAt), n: job.attempts }) }}
+              </p>
+            </div>
           </li>
         </ul>
       </div>

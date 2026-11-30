@@ -9,5 +9,6 @@ test('an admin sees scheduled jobs and can run storage cleanup now', async ({ pa
   await cleanup.getByRole('button', { name: 'Run now' }).click()
   await expect(page.getByText('Storage cleanup will run shortly', { exact: true })).toBeVisible()
   await expect(cleanup.getByText(/Last run/)).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Storage cleanup finished', { exact: true })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('No failed jobs')).toBeVisible()
 })
