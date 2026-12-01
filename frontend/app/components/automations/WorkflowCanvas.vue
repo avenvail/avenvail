@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ContextMenuItem } from '@nuxt/ui'
 import { VueFlow, Handle, Position, useVueFlow, type Connection, type Edge, type Node, type EdgeMouseEvent, type NodeMouseEvent } from '@vue-flow/core'
 import '@vue-flow/core/dist/style.css'
 
@@ -13,7 +14,11 @@ const selected = defineModel<string | null>('selected', { default: null })
 const selectedEdge = defineModel<number | null>('selectedEdge', { default: null })
 const emit = defineEmits<{
   connect: [edge: EdgeDefinition]
-  add: [from: string, port: string]
+  add: [from: string | null, port: string]
+  remove: [id: string]
+  duplicate: [id: string]
+  disconnect: [index: number]
+  changeTrigger: []
 }>()
 
 const { t } = useI18n()
@@ -85,6 +90,45 @@ function onEdgeClick(e: EdgeMouseEvent) {
   selected.value = null
 }
 
+const menuTarget = ref<{ node: string } | { edge: number } | null>(null)
+
+function onNodeMenu(e: NodeMouseEvent) {
+  menuTarget.value = { node: e.node.id }
+  onNodeClick(e)
+}
+
+function onEdgeMenu(e: EdgeMouseEvent) {
+  menuTarget.value = { edge: Number(e.edge.id) }
+  onEdgeClick(e)
+}
+
+const viewItems = computed<ContextMenuItem[]>(() => [
+  { label: t('automations.canvas.fit'), icon: 'i-lucide-maximize', onSelect: fit },
+  { label: t('automations.canvas.zoomIn'), icon: 'i-lucide-zoom-in', onSelect: () => zoomIn() },
+  { label: t('automations.canvas.zoomOut'), icon: 'i-lucide-zoom-out', onSelect: () => zoomOut() },
+])
+
+const menuItems = computed<ContextMenuItem[][]>(() => {
+  const target = menuTarget.value
+  if (props.readonly) return [viewItems.value]
+  if (target && 'edge' in target) {
+    return [[{ label: t('automations.canvas.menu.removeConnection'), icon: 'i-lucide-unlink', color: 'error', onSelect: () => emit('disconnect', target.edge) }]]
+  }
+  if (target && 'node' in target) {
+    const id = target.node
+    const ports = props.portsOf(id).filter(p => p !== errorPort)
+    const add: ContextMenuItem = ports.length === 1
+      ? { label: t('automations.canvas.menu.addAfter'), icon: 'i-lucide-plus', onSelect: () => emit('add', id, ports[0]!) }
+      : { label: t('automations.canvas.menu.addAfter'), icon: 'i-lucide-plus', children: ports.map(port => ({ label: portLabel(port), onSelect: () => emit('add', id, port) })) }
+    if (id === triggerId) return [[add, { label: t('automations.canvas.menu.changeTrigger'), icon: 'i-lucide-replace', onSelect: () => emit('changeTrigger') }]]
+    return [
+      [add, { label: t('automations.canvas.menu.duplicate'), icon: 'i-lucide-copy', onSelect: () => emit('duplicate', id) }],
+      [{ label: t('automations.canvas.menu.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => emit('remove', id) }],
+    ]
+  }
+  return [[{ label: t('automations.canvas.menu.addStep'), icon: 'i-lucide-plus', onSelect: () => emit('add', null, 'next') }], viewItems.value]
+})
+
 function handleTop(index: number, count: number) {
   return `${((index + 1) / (count + 1)) * 100}%`
 }
@@ -97,89 +141,93 @@ watch(() => graph.value.ids.length, () => setTimeout(fit, 50))
 </script>
 
 <template>
-  <div class="relative size-full workflow-canvas" data-testid="workflow-canvas">
-    <VueFlow
-      :id="flowId"
-      :nodes="nodes"
-      :edges="edges"
-      :nodes-draggable="false"
-      :nodes-connectable="!readonly"
-      :edges-updatable="false"
-      :delete-key-code="null"
-      :min-zoom="0.25"
-      :max-zoom="1.5"
-      :default-viewport="{ zoom: 1 }"
-      :aria-label="t('automations.canvas.label')"
-      @pane-ready="fit"
-      @connect="onConnect"
-      @node-click="onNodeClick"
-      @edge-click="onEdgeClick"
-      @pane-click="selected = null; selectedEdge = null"
-    >
-      <template #node-step="{ id, data }">
-        <div
-          class="rounded-lg border bg-default shadow-xs px-3 py-2.5 text-start"
-          :class="[
-            selected === id ? 'ring-2 ring-primary border-primary' : data.errors ? 'border-error ring-1 ring-error' : data.warnings ? 'border-warning' : 'border-default',
-          ]"
-          :style="{ width: `${width}px`, minHeight: `${Math.max(56, data.ports.length * 22 + 12)}px` }"
-          :data-testid="`node-${id}`"
-        >
-          <Handle v-if="!data.trigger" type="target" :position="Position.Left" :connectable="!readonly" class="workflow-handle" />
-          <div class="flex items-start gap-2 pe-6">
-            <UIcon :name="data.icon" class="size-4 shrink-0 mt-0.5 text-muted" />
-            <div class="min-w-0 flex-1">
-              <p class="font-medium text-highlighted truncate text-sm">
-                {{ data.label }}
-              </p>
-              <p class="text-meta text-muted truncate">
-                {{ data.detail }}
-              </p>
+  <UContextMenu :items="menuItems" :ui="{ content: 'min-w-48' }" @update:open="(open: boolean) => { if (!open) menuTarget = null }">
+    <div class="relative size-full workflow-canvas" data-testid="workflow-canvas" @contextmenu.capture="menuTarget = null">
+      <VueFlow
+        :id="flowId"
+        :nodes="nodes"
+        :edges="edges"
+        :nodes-draggable="false"
+        :nodes-connectable="!readonly"
+        :edges-updatable="false"
+        :delete-key-code="null"
+        :min-zoom="0.25"
+        :max-zoom="1.5"
+        :default-viewport="{ zoom: 1 }"
+        :aria-label="t('automations.canvas.label')"
+        @pane-ready="fit"
+        @connect="onConnect"
+        @node-click="onNodeClick"
+        @edge-click="onEdgeClick"
+        @node-context-menu="onNodeMenu"
+        @edge-context-menu="onEdgeMenu"
+        @pane-click="selected = null; selectedEdge = null"
+      >
+        <template #node-step="{ id, data }">
+          <div
+            class="rounded-lg border bg-default shadow-xs px-3 py-2.5 text-start"
+            :class="[
+              selected === id ? 'ring-2 ring-primary border-primary' : data.errors ? 'border-error ring-1 ring-error' : data.warnings ? 'border-warning' : 'border-default',
+            ]"
+            :style="{ width: `${width}px`, minHeight: `${Math.max(56, data.ports.length * 22 + 12)}px` }"
+            :data-testid="`node-${id}`"
+          >
+            <Handle v-if="!data.trigger" type="target" :position="Position.Left" :connectable="!readonly" class="workflow-handle" />
+            <div class="flex items-start gap-2 pe-6">
+              <UIcon :name="data.icon" class="size-4 shrink-0 mt-0.5 text-muted" />
+              <div class="min-w-0 flex-1">
+                <p class="font-medium text-highlighted truncate text-sm">
+                  {{ data.label }}
+                </p>
+                <p class="text-meta text-muted truncate">
+                  {{ data.detail }}
+                </p>
+              </div>
+              <UIcon v-if="data.errors" name="i-lucide-circle-alert" class="size-4 shrink-0 text-error" :aria-label="t('automations.issues.errors', data.errors)" />
+              <UIcon v-else-if="data.warnings" name="i-lucide-triangle-alert" class="size-4 shrink-0 text-warning" :aria-label="t('automations.issues.warnings', data.warnings)" />
+              <UIcon v-if="data.state" :name="stepStatus[data.state.state as StepState].icon" class="size-4 shrink-0" :class="statusText[stepStatus[data.state.state as StepState].color]" :aria-label="t(`automations.stepStates.${data.state.state}`)" />
             </div>
-            <UIcon v-if="data.errors" name="i-lucide-circle-alert" class="size-4 shrink-0 text-error" :aria-label="t('automations.issues.errors', data.errors)" />
-            <UIcon v-else-if="data.warnings" name="i-lucide-triangle-alert" class="size-4 shrink-0 text-warning" :aria-label="t('automations.issues.warnings', data.warnings)" />
-            <UIcon v-if="data.state" :name="stepStatus[data.state.state as StepState].icon" class="size-4 shrink-0" :class="statusText[stepStatus[data.state.state as StepState].color]" :aria-label="t(`automations.stepStates.${data.state.state}`)" />
+            <template v-for="(port, i) in (data.ports as string[])" :key="port">
+              <Handle
+                :id="port"
+                type="source"
+                :position="Position.Right"
+                :connectable="!readonly"
+                class="workflow-handle"
+                :class="{ 'workflow-handle-error': port === errorPort }"
+                :style="{ top: handleTop(i, data.ports.length) }"
+              />
+              <UButton
+                v-if="!readonly && selected === id && !data.used.has(port)"
+                icon="i-lucide-plus"
+                size="xs"
+                color="neutral"
+                variant="outline"
+                :label="port === 'next' ? undefined : portLabel(port)"
+                class="nodrag nopan absolute start-full ms-3 -translate-y-1/2 rounded-full"
+                :style="{ top: handleTop(i, data.ports.length) }"
+                :aria-label="port === 'next' ? t('automations.addAfter') : t('automations.addAfterPort', { port: portLabel(port) })"
+                :data-testid="`add-after-${id}-${port}`"
+                @click.stop="emit('add', id, port)"
+              />
+            </template>
           </div>
-          <template v-for="(port, i) in (data.ports as string[])" :key="port">
-            <Handle
-              :id="port"
-              type="source"
-              :position="Position.Right"
-              :connectable="!readonly"
-              class="workflow-handle"
-              :class="{ 'workflow-handle-error': port === errorPort }"
-              :style="{ top: handleTop(i, data.ports.length) }"
-            />
-            <UButton
-              v-if="!readonly && selected === id && !data.used.has(port)"
-              icon="i-lucide-plus"
-              size="xs"
-              color="neutral"
-              variant="outline"
-              :label="port === 'next' ? undefined : portLabel(port)"
-              class="nodrag nopan absolute start-full ms-3 -translate-y-1/2 rounded-full"
-              :style="{ top: handleTop(i, data.ports.length) }"
-              :aria-label="port === 'next' ? t('automations.addAfter') : t('automations.addAfterPort', { port: portLabel(port) })"
-              :data-testid="`add-after-${id}-${port}`"
-              @click.stop="emit('add', id, port)"
-            />
-          </template>
-        </div>
-      </template>
-    </VueFlow>
+        </template>
+      </VueFlow>
 
-    <div class="absolute bottom-3 start-3 flex gap-1 bg-default border border-default rounded-md p-0.5 shadow-xs">
-      <UTooltip :text="t('automations.canvas.zoomIn')">
-        <UButton icon="i-lucide-zoom-in" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.canvas.zoomIn')" @click="zoomIn()" />
-      </UTooltip>
-      <UTooltip :text="t('automations.canvas.zoomOut')">
-        <UButton icon="i-lucide-zoom-out" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.canvas.zoomOut')" @click="zoomOut()" />
-      </UTooltip>
-      <UTooltip :text="t('automations.canvas.fit')">
-        <UButton icon="i-lucide-maximize" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.canvas.fit')" @click="fit()" />
-      </UTooltip>
+      <div class="absolute bottom-3 start-3 flex gap-1 bg-default border border-default rounded-md p-0.5 shadow-xs">
+        <UTooltip :text="t('automations.canvas.zoomIn')">
+          <UButton icon="i-lucide-zoom-in" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.canvas.zoomIn')" @click="zoomIn()" />
+        </UTooltip>
+        <UTooltip :text="t('automations.canvas.zoomOut')">
+          <UButton icon="i-lucide-zoom-out" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.canvas.zoomOut')" @click="zoomOut()" />
+        </UTooltip>
+        <UTooltip :text="t('automations.canvas.fit')">
+          <UButton icon="i-lucide-maximize" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.canvas.fit')" @click="fit()" />
+        </UTooltip>
+      </div>
     </div>
-  </div>
+  </UContextMenu>
 </template>
 
 <style>

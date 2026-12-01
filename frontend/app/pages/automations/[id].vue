@@ -488,7 +488,11 @@ function issueStep(issue: ValidationIssue) {
             :issues="issues"
             :states="testStates"
             @connect="connect"
-            @add="openPicker"
+            @add="(from, port) => from ? openPicker(from, port) : openAdd()"
+            @remove="removeStep"
+            @duplicate="duplicateStep"
+            @disconnect="disconnect"
+            @change-trigger="picker = { kind: 'trigger', from: null, port: 'next' }"
           />
           <AutomationsWorkflowOutline
             v-else

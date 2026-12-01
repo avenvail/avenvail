@@ -963,7 +963,15 @@
       "label": "Workflow canvas",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
-      "fit": "Fit to screen"
+      "fit": "Fit to screen",
+      "menu": {
+        "addStep": "Add step",
+        "addAfter": "Add step after",
+        "duplicate": "Duplicate step",
+        "delete": "Delete step",
+        "changeTrigger": "Change trigger",
+        "removeConnection": "Remove connection"
+      }
     },
     "outline": {
       "label": "Workflow steps",

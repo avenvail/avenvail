@@ -77,7 +77,9 @@ test('automations: build, publish and run a workflow from the editor', async ({ 
   await rule.getByTestId('setting-/rules/0/operand').getByRole('textbox').fill('1000')
   await expect(page.getByTestId('setting-/rules/0/operator')).not.toHaveAttribute('data-issue', 'error')
 
-  await page.getByTestId('add-after-condition-true').click()
+  await page.getByTestId('node-condition').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Add step after' }).hover()
+  await page.getByRole('menuitem', { name: 'True' }).click()
   await addStep(page, 'rename')
   await page.getByTestId('setting-/name').getByTestId('value-mode').click()
   await page.getByRole('menuitemcheckbox', { name: 'Text with values' }).click()
