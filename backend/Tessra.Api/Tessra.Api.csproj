@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Tessra.Plugins/Tessra.Plugins.csproj" />
+    <ProjectReference Include="../plugins/Tessra.Plugins.Ai/Tessra.Plugins.Ai.csproj" />
     <ProjectReference Include="../plugins/Tessra.Plugins.Core/Tessra.Plugins.Core.csproj" />
     <ProjectReference Include="../plugins/Tessra.Plugins.Discord/Tessra.Plugins.Discord.csproj" />
     <ProjectReference Include="../plugins/Tessra.Plugins.Http/Tessra.Plugins.Http.csproj" />

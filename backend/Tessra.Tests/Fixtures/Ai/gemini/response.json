@@ -1,0 +1,12 @@
+{
+  "candidates": [
+    {
+      "content": { "role": "model", "parts": [{ "text": "{\"category\":\"receipt\"}" }] },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": { "promptTokenCount": 300, "candidatesTokenCount": 10, "thoughtsTokenCount": 40, "totalTokenCount": 350 },
+  "modelVersion": "gemini-2.5-flash",
+  "responseId": "abc"
+}

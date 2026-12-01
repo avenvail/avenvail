@@ -32,6 +32,10 @@ public static class ConnectionServiceCollectionExtensions
         {
             throw new InvalidOperationException($"Connection type '{descriptor.Id}' may allow requests of at most 32 MiB.");
         }
+        if (descriptor.MaxResponseBytes <= 0 || descriptor.MaxResponseBytes > ConnectionRegistry.MaxResponseBytesLimit)
+        {
+            throw new InvalidOperationException($"Connection type '{descriptor.Id}' may allow responses of at most 16 MiB.");
+        }
         if (descriptor.SettingsVersion < 1)
         {
             throw new InvalidOperationException($"Connection type '{descriptor.Id}' must declare a settings version of 1 or more.");
@@ -46,10 +50,13 @@ public static class ConnectionServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddCapability(new CapabilityRegistration(null, new Notify()));
         services.AddCapability(new CapabilityRegistration(null, new HttpEndpoint()));
+        services.AddCapability(new CapabilityRegistration(null, new AiChat()));
         services.AddSingleton<ConnectionRegistry>();
         services.AddSingleton<OutboundHttp>();
         services.AddSingleton<ConnectionLimiter>();
         services.AddScoped<ConnectionService>();
+        services.AddScoped<Ai.AiCatalogService>();
+        services.AddScoped<IAiModels>(s => s.GetRequiredService<Ai.AiCatalogService>());
         return services;
     }
 }
@@ -58,6 +65,7 @@ public static class ConnectionServiceCollectionExtensions
 public sealed class ConnectionRegistry
 {
     public const int MaxRequestBytesLimit = 32 * 1024 * 1024;
+    public const int MaxResponseBytesLimit = 16 * 1024 * 1024;
     private static readonly System.Text.RegularExpressions.Regex IdPattern = new(@"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$");
 
     private readonly Dictionary<string, CapabilityRegistration> _capabilities = [];
@@ -129,6 +137,25 @@ public sealed class ConnectionRegistry
             if (d.AnyOrigin && specs.Any(s => s.Secret))
             {
                 throw new InvalidOperationException($"Connection type '{d.Id}' has secret settings, so it must name the origins it sends to instead of allowing any.");
+            }
+            foreach (var preset in d.Presets)
+            {
+                if (!IdPattern.IsMatch(preset.Id))
+                {
+                    throw new InvalidOperationException($"Connection type '{d.Id}' has preset '{preset.Id}', which isn't a lowercase id.");
+                }
+                if (preset.Settings.Select(p => p.Key).FirstOrDefault(k => specs.All(s => s.Name != k)) is { } unknownSetting)
+                {
+                    throw new InvalidOperationException($"Preset '{preset.Id}' of connection type '{d.Id}' sets '{unknownSetting}', which isn't one of its settings.");
+                }
+                if (preset.Settings.Select(p => p.Key).FirstOrDefault(k => specs.Any(s => s.Name == k && s.Secret)) is { } secret)
+                {
+                    throw new InvalidOperationException($"Preset '{preset.Id}' of connection type '{d.Id}' sets the secret '{secret}'. Presets can't hold secrets.");
+                }
+            }
+            if (d.Presets.GroupBy(p => p.Id).FirstOrDefault(g => g.Count() > 1) is { } twicePreset)
+            {
+                throw new InvalidOperationException($"Connection type '{d.Id}' has preset '{twicePreset.Key}' twice.");
             }
             _settings[d.Id] = specs;
         }

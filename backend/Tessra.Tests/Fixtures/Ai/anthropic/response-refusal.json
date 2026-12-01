@@ -1,0 +1,10 @@
+{
+  "id": "msg_02",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-opus-4-8",
+  "content": [],
+  "stop_reason": "refusal",
+  "stop_details": { "type": "refusal", "category": null, "explanation": "The request was declined." },
+  "usage": { "input_tokens": 90, "output_tokens": 0 }
+}

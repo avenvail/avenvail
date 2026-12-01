@@ -1,0 +1,5 @@
+{
+  "model": "llama3.2",
+  "choices": [{ "index": 0, "message": { "role": "assistant", "content": "{\"category\":\"rec" }, "finish_reason": "length" }],
+  "usage": { "prompt_tokens": 80, "completion_tokens": 512 }
+}

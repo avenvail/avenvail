@@ -33,7 +33,8 @@ public sealed record OutboundPolicy(
     OutboundOrigins Origins,
     int MaxRequestBytes = OutboundHttp.MaxRequestBytes,
     DelegatingHandler? Usage = null,
-    Func<CancellationToken, Task>? BeforeSend = null);
+    Func<CancellationToken, Task>? BeforeSend = null,
+    int MaxResponseBytes = OutboundHttp.MaxResponseBytes);
 
 /// <summary>
 /// The only way Tessra sends requests to addresses users choose: nodes, connection tests and worker manifests all use
@@ -78,7 +79,7 @@ public sealed class OutboundHttp
             inner = usage;
         }
         var guard = new GuardHandler(policy) { InnerHandler = inner };
-        return new HttpClient(guard, disposeHandler: true) { Timeout = System.Threading.Timeout.InfiniteTimeSpan, MaxResponseContentBufferSize = MaxResponseBytes };
+        return new HttpClient(guard, disposeHandler: true) { Timeout = System.Threading.Timeout.InfiniteTimeSpan, MaxResponseContentBufferSize = policy.MaxResponseBytes };
     }
 
     /// <summary>
@@ -181,7 +182,7 @@ public sealed class OutboundHttp
             {
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
                 var response = await SendGuardedAsync(request, dispatch, linked.Token);
-                var limited = await LimitAsync(response, deadline, linked.Token);
+                var limited = await LimitAsync(response, policy.MaxResponseBytes, deadline, linked.Token);
                 deadline = null;
                 return limited;
             }
@@ -308,15 +309,15 @@ public sealed class OutboundHttp
         private static bool IsRedirect(HttpStatusCode status) => status is HttpStatusCode.Moved or HttpStatusCode.Found or HttpStatusCode.SeeOther
             or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
 
-        private static async Task<HttpResponseMessage> LimitAsync(HttpResponseMessage response, CancellationTokenSource deadline, CancellationToken ct)
+        private static async Task<HttpResponseMessage> LimitAsync(HttpResponseMessage response, int maxBytes, CancellationTokenSource deadline, CancellationToken ct)
         {
-            if (response.Content.Headers.ContentLength > MaxResponseBytes)
+            if (response.Content.Headers.ContentLength > maxBytes)
             {
                 response.Dispose();
-                throw new OutboundLimitException($"The service's response is larger than {MaxResponseBytes / 1024} KiB.");
+                throw new OutboundLimitException($"The service's response is larger than {Size(maxBytes)}.");
             }
             var inner = await response.Content.ReadAsStreamAsync(ct);
-            var limited = new StreamContent(new LimitedStream(inner, MaxResponseBytes, deadline));
+            var limited = new StreamContent(new LimitedStream(inner, maxBytes, deadline));
             foreach (var header in response.Content.Headers)
             {
                 limited.Headers.TryAddWithoutValidation(header.Key, header.Value);

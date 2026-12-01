@@ -1,0 +1,25 @@
+{
+  "model": "claude-haiku-4-5",
+  "max_tokens": 512,
+  "system": "Sort the content.",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        { "type": "text", "text": "A receipt from the bakery." },
+        { "type": "image", "source": { "type": "base64", "media_type": "image/png", "data": "iVBORw==" } }
+      ]
+    }
+  ],
+  "output_config": {
+    "format": {
+      "type": "json_schema",
+      "schema": {
+        "type": "object",
+        "properties": { "category": { "type": ["string", "null"], "enum": ["receipt", "screenshot", null] } },
+        "required": ["category"],
+        "additionalProperties": false
+      }
+    }
+  }
+}

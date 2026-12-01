@@ -1,0 +1,7 @@
+{
+  "id": "gen-123",
+  "provider": "Anthropic",
+  "model": "anthropic/claude-sonnet-4.5",
+  "choices": [{ "index": 0, "message": { "role": "assistant", "content": "{\"category\":\"screenshot\"}" }, "finish_reason": "stop" }],
+  "usage": { "prompt_tokens": 140, "completion_tokens": 11 }
+}

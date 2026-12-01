@@ -140,7 +140,13 @@
     "outbound_blocked": "Tessra doesn't send requests to that address.",
     "provider_throttled": "The service asked Tessra to slow down.",
     "node_unknown": "There's no step with this id.",
-    "recent_nodes_conflict": "Recent steps changed at the same time. Try again."
+    "recent_nodes_conflict": "Recent steps changed at the same time. Try again.",
+    "connection_preset_unknown": "That preset isn't available for this kind of connection.",
+    "connection_not_ai": "This connection doesn't provide AI models.",
+    "ai_model_invalid": "Name a model of at most 200 characters.",
+    "ai_feature_unknown": "That isn't a model feature Tessra knows.",
+    "ai_model_list_unsupported": "The provider doesn't list its models. Enter model names by hand.",
+    "ai_model_unavailable": "The provider doesn't serve that model. Choose another one."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -2150,6 +2156,156 @@
           "keywords": "optimize smaller size quality reduce",
           "aliases": "Optimize, Shrink"
         }
+      },
+      "ai": {
+        "classify": {
+          "name": "AI classify",
+          "description": "Asks an AI model which of your categories fits text or an image. It only answers; later steps act on the category.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "description": "An AI connection, such as Ollama."
+            },
+            "categories": {
+              "title": "Categories",
+              "id": {
+                "title": "Id",
+                "description": "Stays the same when you rename the label, so later steps can match on it."
+              },
+              "label": {
+                "title": "Label"
+              },
+              "description": {
+                "title": "Description",
+                "description": "What belongs here, in words the model can follow."
+              }
+            },
+            "text": {
+              "title": "Text",
+              "description": "What to classify, such as OCR text, an attachment, or a template with the file's name."
+            },
+            "image": {
+              "title": "Image",
+              "description": "An image to classify, for models that take images."
+            },
+            "allowNoMatch": {
+              "title": "Allow no match",
+              "description": "Lets the model answer that no category fits. When off, it must choose one."
+            },
+            "model": {
+              "title": "Model",
+              "description": "Leave empty to use the connection's default model."
+            },
+            "temperature": {
+              "title": "Temperature",
+              "description": "How varied answers are, from 0 to 2. Empty uses the connection's setting. Not sent to models that don't take it."
+            },
+            "maxOutputTokens": {
+              "title": "Max output tokens",
+              "description": "The longest answer, in tokens. Empty uses the connection's setting."
+            },
+            "maxInputCharacters": {
+              "title": "Max input characters",
+              "description": "The most characters of text to send. Empty uses the connection's setting."
+            },
+            "whenTooLong": {
+              "title": "When text is too long",
+              "description": "Fail, or send only the start and record that the text was cut.",
+              "values": {
+                "fail": "Fail the step",
+                "use-start": "Send only the start"
+              }
+            },
+            "requireStructuredOutput": {
+              "title": "Require structured output",
+              "description": "Fail when the model can't hold its answer to the expected format, instead of checking a looser answer."
+            },
+            "instructions": {
+              "title": "Instructions",
+              "description": "Extra guidance, such as how to choose between close categories."
+            }
+          },
+          "keywords": "ai llm category label triage route sort",
+          "aliases": "Categorize, Sort with AI"
+        },
+        "extract": {
+          "name": "AI extract",
+          "description": "Asks an AI model for typed values from text or an image, such as a receipt's total. Values it can't find stay empty; nothing is guessed or written.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "description": "An AI connection, such as Ollama."
+            },
+            "fields": {
+              "title": "Values",
+              "key": {
+                "title": "Key",
+                "description": "The output's name, such as total. Letters and digits, starting with a lowercase letter."
+              },
+              "type": {
+                "title": "Type",
+                "values": {
+                  "text": "Text",
+                  "number": "Number",
+                  "integer": "Whole number",
+                  "boolean": "Yes or no",
+                  "date": "Date",
+                  "text-list": "List of text"
+                }
+              },
+              "description": {
+                "title": "Description",
+                "description": "What the value is, such as “The total paid, without the currency”."
+              },
+              "required": {
+                "title": "Required",
+                "description": "Fail the step when the value isn't found. Otherwise it's empty and listed in missing."
+              }
+            },
+            "text": {
+              "title": "Text",
+              "description": "Where to find the values, such as OCR text or an attachment."
+            },
+            "image": {
+              "title": "Image",
+              "description": "An image to read the values from, such as a photo of a receipt, for models that take images."
+            },
+            "model": {
+              "title": "Model",
+              "description": "Leave empty to use the connection's default model."
+            },
+            "temperature": {
+              "title": "Temperature",
+              "description": "How varied answers are, from 0 to 2. Empty uses the connection's setting. Not sent to models that don't take it."
+            },
+            "maxOutputTokens": {
+              "title": "Max output tokens",
+              "description": "The longest answer, in tokens. Empty uses the connection's setting."
+            },
+            "maxInputCharacters": {
+              "title": "Max input characters",
+              "description": "The most characters of text to send. Empty uses the connection's setting."
+            },
+            "whenTooLong": {
+              "title": "When text is too long",
+              "description": "Fail, or send only the start and record that the text was cut.",
+              "values": {
+                "fail": "Fail the step",
+                "use-start": "Send only the start"
+              }
+            },
+            "requireStructuredOutput": {
+              "title": "Require structured output",
+              "description": "Fail when the model can't hold its answer to the expected format, instead of checking a looser answer."
+            },
+            "instructions": {
+              "title": "Instructions",
+              "description": "Extra guidance, such as which date to use when there are several."
+            }
+          },
+          "keywords": "ai llm receipt invoice parse fields metadata",
+          "aliases": "Extract fields, Parse with AI"
+        }
       }
     }
   },
@@ -2214,7 +2370,8 @@
     },
     "capabilities": {
       "notify": "notifications",
-      "http": "HTTP endpoints"
+      "http": "HTTP endpoints",
+      "ai.chat": "AI models"
     },
     "features": {
       "http": {
@@ -2222,6 +2379,13 @@
       },
       "notify": {
         "attachments": "takes attachments"
+      },
+      "ai.chat": {
+        "images": "takes images",
+        "structured-output": "enforces JSON schemas",
+        "json-mode": "enforces JSON",
+        "temperature": "takes a temperature",
+        "model-list": "lists its models"
       }
     },
     "testResult": {
@@ -2245,7 +2409,20 @@
     "checkOptional": "optional",
     "sendTest": "Send test message",
     "sendTestDone": "Test message sent to {name}",
-    "sendTestError": "Couldn't send a test message to {name}"
+    "sendTestError": "Couldn't send a test message to {name}",
+    "preset": "Service",
+    "presetHelp": "Presets fill in the address. You can change everything afterwards.",
+    "presetDocs": "Setup guide",
+    "advancedSettings": "Advanced settings",
+    "hosting": {
+      "local": "Runs on your own machine or network, if the address points there.",
+      "self-hosted": "Runs on a server you choose.",
+      "hosted": "A hosted service: files and text a step sends leave your server.",
+      "gateway": "A hosted gateway: it forwards requests to other providers, which may change by its own routing rules."
+    },
+    "hostingNote": "This describes the preset only. Data always goes to the address above: {host}.",
+    "defaultModelChanged": "Steps that don't choose a model will use the new default:",
+    "defaultModelChangedNone": "No workflow relies on the default model yet."
   },
   "connectionTypes": {
     "tessra": {
@@ -2284,7 +2461,199 @@
             }
           }
         }
+      },
+      "ai": {
+        "openai-compatible": {
+          "name": "OpenAI-compatible API",
+          "description": "Any service with an OpenAI-compatible chat API, such as Ollama, LM Studio, vLLM, OpenAI, OpenRouter, Groq, Azure OpenAI or Vercel AI Gateway.",
+          "settings": {
+            "baseUrl": {
+              "title": "Address",
+              "description": "The API's base address, ending in /v1 for most services."
+            },
+            "apiKey": {
+              "title": "API key",
+              "description": "Leave empty for local servers that don't need one."
+            },
+            "defaultModel": {
+              "title": "Default model",
+              "description": "Used by steps that don't choose a model. Changing it changes those steps."
+            },
+            "temperature": {
+              "title": "Temperature",
+              "description": "How varied answers are, from 0 to 2. Leave empty to use the model's own default."
+            },
+            "maxOutputTokens": {
+              "title": "Max output tokens",
+              "description": "The longest answer a step may ask for, in tokens. Leave empty for 1,024."
+            },
+            "maxInputCharacters": {
+              "title": "Max input characters",
+              "description": "The most characters of text a step may send. Leave empty for the server's limit."
+            },
+            "anyModelStructuredOutput": {
+              "title": "Every model takes a schema",
+              "description": "Servers such as Ollama, LM Studio and vLLM hold any model's answers to a JSON Schema. Turn this off if yours rejects structured output."
+            }
+          },
+          "presets": {
+            "ollama": {
+              "name": "Ollama",
+              "description": "Models running on your own machine. Recommended for keeping files private."
+            },
+            "lm-studio": {
+              "name": "LM Studio",
+              "description": "Models served by LM Studio on your own machine."
+            },
+            "vllm": {
+              "name": "vLLM",
+              "description": "Models served by vLLM on your own server."
+            },
+            "openai": {
+              "name": "OpenAI",
+              "description": "OpenAI's hosted models."
+            },
+            "openrouter": {
+              "name": "OpenRouter",
+              "description": "One key for models from many providers, routed by OpenRouter."
+            },
+            "groq": {
+              "name": "Groq",
+              "description": "Open models on Groq's hosted service."
+            },
+            "azure-openai": {
+              "name": "Azure OpenAI",
+              "description": "Models deployed in your Azure OpenAI resource. Replace YOUR-RESOURCE in the address; use deployment names as models."
+            },
+            "vercel-ai-gateway": {
+              "name": "Vercel AI Gateway",
+              "description": "One key for models from many providers, routed by Vercel. Models are named provider/model."
+            },
+            "custom": {
+              "name": "Custom",
+              "description": "Any other OpenAI-compatible API."
+            }
+          }
+        },
+        "anthropic": {
+          "name": "Anthropic",
+          "description": "Claude models through the Anthropic API.",
+          "settings": {
+            "apiKey": {
+              "title": "API key",
+              "description": "From the Claude Console, under API keys."
+            },
+            "defaultModel": {
+              "title": "Default model",
+              "description": "Used by steps that don't choose a model. Changing it changes those steps."
+            },
+            "maxOutputTokens": {
+              "title": "Max output tokens",
+              "description": "The longest answer a step may ask for, in tokens. Leave empty for 1,024."
+            },
+            "maxInputCharacters": {
+              "title": "Max input characters",
+              "description": "The most characters of text a step may send. Leave empty for the server's limit."
+            },
+            "baseUrl": {
+              "title": "Address",
+              "description": "Change only to use a proxy in front of the Anthropic API."
+            }
+          },
+          "presets": {
+            "anthropic": {
+              "name": "Anthropic",
+              "description": "Claude models through the Anthropic API."
+            }
+          }
+        },
+        "gemini": {
+          "name": "Google Gemini",
+          "description": "Gemini models through the Gemini API.",
+          "settings": {
+            "apiKey": {
+              "title": "API key",
+              "description": "From Google AI Studio."
+            },
+            "defaultModel": {
+              "title": "Default model",
+              "description": "Used by steps that don't choose a model. Changing it changes those steps."
+            },
+            "temperature": {
+              "title": "Temperature",
+              "description": "How varied answers are, from 0 to 2. Leave empty to use the model's own default."
+            },
+            "maxOutputTokens": {
+              "title": "Max output tokens",
+              "description": "The longest answer a step may ask for, in tokens. Leave empty for 1,024."
+            },
+            "maxInputCharacters": {
+              "title": "Max input characters",
+              "description": "The most characters of text a step may send. Leave empty for the server's limit."
+            },
+            "baseUrl": {
+              "title": "Address",
+              "description": "Change only to use a proxy in front of the Gemini API."
+            }
+          },
+          "presets": {
+            "gemini": {
+              "name": "Google Gemini",
+              "description": "Gemini models through the Gemini API."
+            }
+          }
+        }
       }
+    }
+  },
+  "ai": {
+    "model": {
+      "useDefault": "Connection default ({model})",
+      "useDefaultUnset": "Connection default (none set)",
+      "inherits": "Follows the connection's default model.",
+      "placeholder": "Choose or type a model",
+      "manual": "Use “{model}”",
+      "notListed": "Not in the provider's model list. It's sent as typed.",
+      "noConnection": "Choose a connection first.",
+      "refresh": "Refresh model list",
+      "refreshError": "Couldn't refresh the model list",
+      "loadError": "Couldn't load the model list",
+      "listError": "Couldn't list models: {error}",
+      "stale": "The list may be out of date: {error}",
+      "neverListed": "Models haven't been listed yet.",
+      "cannotList": "This service doesn't list its models. Type the model's name.",
+      "fetchedAt": "Listed {time}",
+      "features": "Model features",
+      "featuresHelp": "What Tessra knows about this model. Your settings take precedence over everything else.",
+      "check": "Check with test requests",
+      "checkHelp": "Sends a few small requests to this model. They count towards usage.",
+      "checkDone": "Feature check finished",
+      "checkError": "Couldn't check the model's features",
+      "saveError": "Couldn't save the model's features",
+      "override": {
+        "auto": "As detected",
+        "yes": "Supported",
+        "no": "Not supported"
+      }
+    },
+    "features": {
+      "images": "Image input",
+      "structured-output": "Structured output",
+      "json-mode": "JSON mode",
+      "temperature": "Temperature"
+    },
+    "support": {
+      "yes": "Yes",
+      "no": "No",
+      "unknown": "Unknown"
+    },
+    "source": {
+      "provider": "reported by the provider",
+      "inferred": "guessed from the name",
+      "tested": "checked with a request",
+      "user": "set by you",
+      "unknown": "not known",
+      "connection": "this kind of connection can't"
     }
   }
 }

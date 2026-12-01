@@ -17,6 +17,7 @@ WORKDIR /src
 COPY global.json Directory.Build.props ./
 COPY backend/Tessra.Api/Tessra.Api.csproj backend/Tessra.Api/
 COPY backend/Tessra.Plugins/Tessra.Plugins.csproj backend/Tessra.Plugins/
+COPY backend/plugins/Tessra.Plugins.Ai/Tessra.Plugins.Ai.csproj backend/plugins/Tessra.Plugins.Ai/
 COPY backend/plugins/Tessra.Plugins.Core/Tessra.Plugins.Core.csproj backend/plugins/Tessra.Plugins.Core/
 COPY backend/plugins/Tessra.Plugins.Discord/Tessra.Plugins.Discord.csproj backend/plugins/Tessra.Plugins.Discord/
 COPY backend/plugins/Tessra.Plugins.Http/Tessra.Plugins.Http.csproj backend/plugins/Tessra.Plugins.Http/

@@ -17,6 +17,7 @@ export interface SettingSchema {
   'x-capability'?: string
   'x-capability-version'?: number
   'x-features'?: string[]
+  'x-editor'?: string
   'title'?: string
   'description'?: string
   'enum'?: string[]

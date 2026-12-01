@@ -1,0 +1,345 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.Configuration;
+using Tessra.Plugins.Capabilities;
+using Tessra.Plugins.Connections;
+using Tessra.Plugins.Workflows;
+
+namespace Tessra.Plugins.Ai;
+
+/// <summary>
+/// Server-wide limits on what AI steps may send and ask for, from <c>Tessra:Plugins:tessra.ai</c>. Steps and
+/// connections may set lower values; a higher one fails the step rather than being lowered quietly.
+/// </summary>
+public sealed record AiLimits
+{
+    public int MaxOutputTokens { get; init; } = 4_096;
+
+    public int MaxInputCharacters { get; init; } = 16_000;
+
+    public int MaxImageBytes { get; init; } = 10 * 1024 * 1024;
+
+    /// <summary>The output limit for steps and connections that don't set one.</summary>
+    public int DefaultOutputTokens { get; init; } = 1_024;
+
+    public static AiLimits From(IConfiguration configuration)
+    {
+        var defaults = new AiLimits();
+        var limits = new AiLimits
+        {
+            MaxOutputTokens = configuration.GetValue("MaxOutputTokens", defaults.MaxOutputTokens),
+            MaxInputCharacters = configuration.GetValue("MaxInputCharacters", defaults.MaxInputCharacters),
+            MaxImageBytes = configuration.GetValue("MaxImageBytes", defaults.MaxImageBytes),
+            DefaultOutputTokens = configuration.GetValue("DefaultOutputTokens", defaults.DefaultOutputTokens),
+        };
+        if (limits.MaxOutputTokens < 1 || limits.MaxInputCharacters < 1 || limits.MaxImageBytes < 1 || limits.DefaultOutputTokens < 1)
+        {
+            throw new InvalidOperationException("Tessra:Plugins:tessra.ai limits must be whole numbers above zero.");
+        }
+        return limits;
+    }
+}
+
+public enum OversizedInput
+{
+    /// <summary>The step fails and says how to fit the text.</summary>
+    Fail,
+
+    /// <summary>Only the start of the text is sent, and the step records that it was cut.</summary>
+    UseStart,
+}
+
+/// <summary>The settings every AI step shares. Generation settings left null come from the connection, then the server.</summary>
+public interface IAiStepSettings
+{
+    ConnectionRef Connection { get; }
+
+    /// <summary>Null uses the connection's default model.</summary>
+    string? Model { get; }
+
+    double? Temperature { get; }
+
+    int? MaxOutputTokens { get; }
+
+    int? MaxInputCharacters { get; }
+
+    OversizedInput WhenTooLong { get; }
+
+    /// <summary>Fails instead of falling back to JSON mode or prompted JSON when the model can't enforce the schema.</summary>
+    bool RequireStructuredOutput { get; }
+}
+
+/// <summary>What is known about one feature of the step's model: adapter and model both have to support it.</summary>
+/// <param name="Supported">Null when unknown.</param>
+/// <param name="Source"><c>connection</c> when the connection type lacks it, otherwise the model's <see cref="AiFeatureSource"/>, or <c>unknown</c>.</param>
+public sealed record AiFeatureState(bool? Supported, string Source);
+
+/// <summary>Resolves an AI step's connection, model and settings, then sends and checks its requests.</summary>
+public sealed class AiRunner(IAiModels models, AiLimits limits)
+{
+    public static readonly IReadOnlyList<string> ImageTypes = ["image/png", "image/jpeg", "image/webp"];
+
+    public async Task<AiSession> StartAsync<TSettings>(NodeContext<TSettings> step, IAiStepSettings settings, CancellationToken ct)
+        where TSettings : class
+    {
+        var client = await step.Connections.GetAsync<IAiChatClient>(settings.Connection, ct);
+        var defaults = client.Defaults;
+        var chosen = string.IsNullOrWhiteSpace(settings.Model) ? null : settings.Model.Trim();
+        var model = chosen ?? defaults.Model
+            ?? throw new NodeException("ai_model_missing", "Choose a model for this step, or set a default model on its connection.");
+        var adapter = await step.Connections.FeaturesAsync<IAiChatClient>(settings.Connection, ct);
+        var catalog = await models.FindAsync(settings.Connection, model, ct);
+        var known = client.Infer(model).ToDictionary(f => f.Id);
+        foreach (var feature in catalog?.Features ?? [])
+        {
+            known[feature.Id] = feature;
+        }
+        var features = AiChat.ModelFeatures.ToDictionary(
+            f => f,
+            f => !adapter.Contains(f) ? new AiFeatureState(false, "connection")
+                : known.TryGetValue(f, out var k) ? new AiFeatureState(k.Supported, k.Source.ToString().ToLowerInvariant())
+                : new AiFeatureState(null, "unknown"));
+        if (catalog is { CatalogLoaded: true, Model: null })
+        {
+            step.Log($"The connection's model list doesn't include “{model}”. Tessra sends it as chosen; refresh the list if the model is new.");
+        }
+
+        var maxOutput = settings.MaxOutputTokens ?? defaults.MaxOutputTokens ?? Math.Min(limits.DefaultOutputTokens, limits.MaxOutputTokens);
+        if (maxOutput > limits.MaxOutputTokens)
+        {
+            throw new NodeException("ai_limit_exceeded", Format($"The step asks for answers of up to {maxOutput:N0} tokens, but this server allows {limits.MaxOutputTokens:N0}. Lower Max output tokens on the step or its connection."));
+        }
+        var maxInput = settings.MaxInputCharacters ?? defaults.MaxInputCharacters ?? limits.MaxInputCharacters;
+        if (maxInput > limits.MaxInputCharacters)
+        {
+            throw new NodeException("ai_limit_exceeded", Format($"The step may send up to {maxInput:N0} characters, but this server allows {limits.MaxInputCharacters:N0}. Lower Max input characters on the step or its connection."));
+        }
+        var temperature = settings.Temperature ?? defaults.Temperature;
+        if (temperature is not null && features[AiChat.Temperature].Supported == false)
+        {
+            step.Log($"“{model}” doesn't take a temperature, so none was sent.");
+            temperature = null;
+        }
+        return new AiSession(step.Log, client, limits, settings, model, chosen is null ? "connection" : "step", defaults.Revision, features, maxOutput, maxInput, temperature);
+    }
+
+    private static string Format(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
+}
+
+/// <summary>One AI step's requests, with what it chose and what happened, for its history.</summary>
+public sealed class AiSession
+{
+    private const int MaxRepairOutputCharacters = 4_000;
+
+    private readonly Action<string> _log;
+    private readonly IAiChatClient _client;
+    private readonly AiLimits _limits;
+    private readonly IAiStepSettings _settings;
+    private readonly string _modelSource;
+    private readonly int _revision;
+    private int _inputUsed;
+    private bool _truncated;
+    private int _requests;
+    private long? _inputTokens;
+    private long? _outputTokens;
+    private bool _unknownUsage;
+    private AiOutputMode? _mode;
+    private string? _answeredBy;
+    private string? _servedBy;
+
+    internal AiSession(
+        Action<string> log, IAiChatClient client, AiLimits limits, IAiStepSettings settings, string model, string modelSource, int revision,
+        IReadOnlyDictionary<string, AiFeatureState> features, int maxOutputTokens, int maxInputCharacters, double? temperature)
+    {
+        _log = log;
+        _client = client;
+        _limits = limits;
+        _settings = settings;
+        Model = model;
+        _modelSource = modelSource;
+        _revision = revision;
+        Features = features;
+        MaxOutputTokens = maxOutputTokens;
+        MaxInputCharacters = maxInputCharacters;
+        Temperature = temperature;
+    }
+
+    public string Model { get; }
+
+    public IReadOnlyDictionary<string, AiFeatureState> Features { get; }
+
+    public int MaxOutputTokens { get; }
+
+    public int MaxInputCharacters { get; }
+
+    public double? Temperature { get; }
+
+    /// <summary>
+    /// The text, within the step's remaining input allowance. Longer text fails with <c>ai_input_too_large</c>, or
+    /// with <see cref="OversizedInput.UseStart"/> is cut and recorded as cut.
+    /// </summary>
+    public async Task<string> ReadTextAsync(IWorkflowContent content, TextInput input, string what, CancellationToken ct)
+    {
+        var allowance = MaxInputCharacters - _inputUsed;
+        var read = await content.ReadTextAsync(input, Math.Max(0, allowance), ct);
+        if (read.Truncated)
+        {
+            if (_settings.WhenTooLong == OversizedInput.Fail)
+            {
+                throw new NodeException("ai_input_too_large", string.Create(CultureInfo.InvariantCulture,
+                    $"The {what} is longer than the {MaxInputCharacters:N0} characters this step may send. Raise Max input characters, or set “When text is too long” to send only the start."));
+            }
+            _truncated = true;
+            _log(string.Create(CultureInfo.InvariantCulture, $"The {what} was cut to its first {read.Text.Length:N0} characters."));
+        }
+        _inputUsed += read.Text.Length;
+        return read.Text;
+    }
+
+    /// <summary>A PNG, JPEG or WebP working file within the server's image limit, for a model that may take images.</summary>
+    public async Task<AiPart.Image> ReadImageAsync(IWorkflowContent content, ContentRef image, CancellationToken ct)
+    {
+        var info = await content.GetAsync(image, ct);
+        if (!AiRunner.ImageTypes.Contains(info.MimeType))
+        {
+            throw new NodeException("ai_input_unsupported", $"“{info.Name}” is {info.MimeType}. AI steps take PNG, JPEG or WebP images.");
+        }
+        if (info.Size > _limits.MaxImageBytes)
+        {
+            throw new NodeException("ai_input_too_large", string.Create(CultureInfo.InvariantCulture,
+                $"“{info.Name}” is {info.Size / (1024.0 * 1024):0.#} MiB, but this server sends images of up to {_limits.MaxImageBytes / (1024.0 * 1024):0.#} MiB. Resize it first."));
+        }
+        switch (Features[AiChat.Images])
+        {
+            case { Supported: false, Source: "connection" }:
+                throw new NodeException("ai_model_missing_feature", "This connection can't send images.");
+            case { Supported: false }:
+                throw new NodeException("ai_model_missing_feature", $"“{Model}” doesn't take images. Choose a model that does, or mark it as taking images in the connection's model list.");
+            case { Supported: null }:
+                _log($"It isn't known whether “{Model}” takes images. Sending the image anyway.");
+                break;
+        }
+        await using var stream = await content.OpenReadAsync(image, ct);
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, ct);
+        return new AiPart.Image(info.MimeType, buffer.ToArray());
+    }
+
+    /// <summary>
+    /// Asks for an answer matching <paramref name="schema"/>, held to it as strictly as the model allows, then
+    /// validates it. An invalid answer gets one repair request with the problems; a second fails with
+    /// <c>ai_invalid_output</c>.
+    /// </summary>
+    public async Task<JsonObject> CompleteJsonAsync(string instructions, IReadOnlyList<AiPart> input, string name, JsonObject schema, CancellationToken ct)
+    {
+        var mode = Mode();
+        _mode = mode;
+        var system = mode == AiOutputMode.Native
+            ? instructions
+            : $"{instructions}\n\nAnswer with only a JSON object matching this JSON Schema, with no other text:\n{schema.ToJsonString()}";
+        var format = new AiOutputFormat(name, schema, mode);
+        var response = await SendAsync(new AiChatRequest(Model, system, input, Generation(), format), ct);
+        var problems = Problems(response.Text, schema, out var answer);
+        if (problems.Count == 0)
+        {
+            return answer!;
+        }
+        _log($"The answer didn't match the expected format ({problems[0]}). Asking once more.");
+        var previous = response.Text.Length > MaxRepairOutputCharacters ? response.Text[..MaxRepairOutputCharacters] + "…" : response.Text;
+        var repair = new List<AiPart>(input)
+        {
+            new AiPart.Text($"Your previous answer was:\n{previous}\n\nIt doesn't match the required format: {string.Join(" ", problems)}\nAnswer again with only the corrected JSON object."),
+        };
+        response = await SendAsync(new AiChatRequest(Model, system, repair, Generation(), format), ct);
+        problems = Problems(response.Text, schema, out answer);
+        if (problems.Count > 0)
+        {
+            throw new NodeException("ai_invalid_output", $"The model's answer didn't match the expected format, twice: {string.Join(" ", problems)}");
+        }
+        return answer!;
+    }
+
+    /// <summary>What the step chose and what the provider reported, for the step's history.</summary>
+    public JsonObject Record() => new()
+    {
+        ["model"] = Model,
+        ["modelSource"] = _modelSource,
+        ["answeredBy"] = _answeredBy,
+        ["servedBy"] = _servedBy,
+        ["connectionRevision"] = _revision,
+        ["outputMode"] = _mode is { } mode ? mode switch
+        {
+            AiOutputMode.Native => "native",
+            AiOutputMode.JsonMode => "json-mode",
+            _ => "prompted",
+        } : null,
+        ["temperature"] = Temperature,
+        ["maxOutputTokens"] = MaxOutputTokens,
+        ["maxInputCharacters"] = MaxInputCharacters,
+        ["inputTruncated"] = _truncated,
+        ["requests"] = _requests,
+        ["inputTokens"] = _unknownUsage ? null : _inputTokens,
+        ["outputTokens"] = _unknownUsage ? null : _outputTokens,
+    };
+
+    private AiOutputMode Mode()
+    {
+        var structured = Features[AiChat.StructuredOutput];
+        if (structured.Supported == true)
+        {
+            return AiOutputMode.Native;
+        }
+        if (_settings.RequireStructuredOutput)
+        {
+            if (structured.Supported == false)
+            {
+                throw new NodeException("ai_model_missing_feature", structured.Source == "connection"
+                    ? "This step requires structured output, which this connection can't enforce."
+                    : $"This step requires structured output, which “{Model}” doesn't support. Choose another model or turn off Require structured output.");
+            }
+            _log($"It isn't known whether “{Model}” supports structured output. Asking for it, as the step requires.");
+            return AiOutputMode.Native;
+        }
+        return Features[AiChat.JsonMode].Supported == true ? AiOutputMode.JsonMode : AiOutputMode.Prompted;
+    }
+
+    private AiGeneration Generation() => new(MaxOutputTokens, Temperature);
+
+    private async Task<AiChatResponse> SendAsync(AiChatRequest request, CancellationToken ct)
+    {
+        _requests++;
+        var response = await _client.CompleteAsync(request, ct);
+        _answeredBy = response.Model ?? _answeredBy;
+        _servedBy = response.ServedBy ?? _servedBy;
+        if (response.Usage.InputTokens is { } i && response.Usage.OutputTokens is { } o)
+        {
+            _inputTokens = (_inputTokens ?? 0) + i;
+            _outputTokens = (_outputTokens ?? 0) + o;
+        }
+        else
+        {
+            _unknownUsage = true;
+        }
+        return response.Finish switch
+        {
+            AiFinish.Complete => response,
+            AiFinish.Length => throw new NodeException("ai_output_truncated", string.Create(CultureInfo.InvariantCulture,
+                $"The answer reached the {MaxOutputTokens:N0}-token limit before it was finished. Raise Max output tokens.")),
+            AiFinish.Refused => throw new NodeException("ai_refused", "The model declined to answer.") { Detail = response.Refusal },
+            AiFinish.Filtered => throw new NodeException("ai_refused", "The provider's safety filters stopped the answer.") { Detail = response.Refusal },
+            _ when response.Text.Length > 0 => response,
+            _ => throw new NodeException("ai_invalid_output", "The provider ended the answer without saying why, and it was empty.", retryable: true),
+        };
+    }
+
+    private static List<string> Problems(string text, JsonObject schema, out JsonObject? answer)
+    {
+        var json = AiJson.Parse(text);
+        answer = json as JsonObject;
+        if (answer is null)
+        {
+            return [json is null ? "The answer isn't JSON." : "The answer isn't a JSON object."];
+        }
+        return AiJson.Validate(answer, schema);
+    }
+}

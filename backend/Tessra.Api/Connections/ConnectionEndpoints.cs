@@ -23,7 +23,10 @@ public static class ConnectionEndpoints
 
     public sealed record TypeItem(
         string Id, string Name, string Description, string Icon, string PluginId, string PluginRelease, int TimeoutSeconds, int SettingsVersion,
-        bool CanSendTest, IReadOnlyList<ProvidedItem> Provides, JsonObject Settings);
+        bool CanSendTest, IReadOnlyList<ProvidedItem> Provides, JsonObject Settings, IReadOnlyList<PresetItem> Presets);
+
+    /// <param name="Hosting">Informational only: the connection's address decides where data goes.</param>
+    public sealed record PresetItem(string Id, string Name, string Description, string Icon, JsonObject Settings, ConnectionHosting Hosting, string? DocsPath);
 
     public sealed record LimitsItem(int? PerMinute, int? PerDay, int? Concurrent, long? TokensPerDay = null);
 
@@ -35,11 +38,11 @@ public static class ConnectionEndpoints
     public sealed record UsedByItem(Guid WorkflowId, string Name);
 
     public sealed record ConnectionItem(
-        Guid Id, string TypeId, bool Installed, string Name, JsonObject Settings, IReadOnlyDictionary<string, IReadOnlyList<string>> Features,
+        Guid Id, string TypeId, string? PresetId, ConnectionHosting? Hosting, bool Installed, string Name, JsonObject Settings, IReadOnlyDictionary<string, IReadOnlyList<string>> Features,
         IReadOnlyList<ProvidedItem> Provides, string? Endpoint, bool AllowPrivateNetwork, LimitsItem Limits, TestItem? LastTest,
         UsageItem? Today, IReadOnlyList<UsedByItem> UsedBy, int Revision, DateTime CreatedAt, DateTime UpdatedAt);
 
-    public sealed record CreateRequest(string? TypeId, string? Name, JsonObject? Settings, LimitsItem? Limits, bool? AllowPrivateNetwork);
+    public sealed record CreateRequest(string? TypeId, string? Name, JsonObject? Settings, LimitsItem? Limits, bool? AllowPrivateNetwork, string? PresetId = null);
 
     public sealed record UpdateRequest(string? Name, JsonObject? Settings, LimitsItem? Limits, bool? AllowPrivateNetwork);
 
@@ -63,7 +66,8 @@ public static class ConnectionEndpoints
             t.Descriptor.Id, t.Descriptor.Name, t.Descriptor.Description, t.Descriptor.Icon, t.PluginId, t.PluginRelease,
             (int)t.Descriptor.Timeout.TotalSeconds, t.Descriptor.SettingsVersion, CanSendTest(registry, t.Descriptor),
             Provided(registry, t.Descriptor, t.Descriptor.Provides.ToDictionary(p => p.Key, p => p.Features ?? [])),
-            SettingsSchema.ToJsonSchema(registry.Settings(t)))).ToList(),
+            SettingsSchema.ToJsonSchema(registry.Settings(t)),
+            [.. t.Descriptor.Presets.Select(p => new PresetItem(p.Id, p.Name, p.Description, p.Icon, (JsonObject)p.Settings.DeepClone(), p.Hosting, p.DocsPath))])).ToList(),
         capabilities = registry.Capabilities.Select(c => new CapabilityItem(c.Capability.Key, c.Capability.Id, c.Capability.Version, c.Capability.Name, c.Capability.Features, c.Capability.CanSendTest)).ToList(),
     }, WorkflowJson.Options);
 
@@ -105,9 +109,22 @@ public static class ConnectionEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status409Conflict, "connection_limit", $"You can have at most {MaxConnectionsPerUser} connections.", new { max = MaxConnectionsPerUser });
         }
-        var connection = new Connection { OwnerId = ownerId, TypeId = type.Descriptor.Id, Name = body.Name!.Trim(), AllowPrivateNetwork = body.AllowPrivateNetwork ?? false };
+        var settings = body.Settings;
+        if (body.PresetId is { } presetId)
+        {
+            if (type.Descriptor.Presets.FirstOrDefault(p => p.Id == presetId) is not { } preset)
+            {
+                return ApiProblems.Result(StatusCodes.Status400BadRequest, "connection_preset_unknown", "That preset isn't available for this kind of connection.");
+            }
+            settings = (JsonObject)preset.Settings.DeepClone();
+            foreach (var (key, value) in body.Settings ?? [])
+            {
+                settings[key] = value?.DeepClone();
+            }
+        }
+        var connection = new Connection { OwnerId = ownerId, TypeId = type.Descriptor.Id, PresetId = body.PresetId, Name = body.Name!.Trim(), AllowPrivateNetwork = body.AllowPrivateNetwork ?? false };
         SetLimits(connection, body.Limits);
-        if (service.Apply(connection, type, body.Settings) is { Count: > 0 } issues)
+        if (service.Apply(connection, type, settings) is { Count: > 0 } issues)
         {
             return SettingsInvalid(issues);
         }
@@ -277,8 +294,9 @@ public static class ConnectionEndpoints
                 endpoint = null;
             }
         }
+        var preset = type?.Descriptor.Presets.FirstOrDefault(p => p.Id == c.PresetId);
         return new ConnectionItem(
-            c.Id, c.TypeId, type is not null, c.Name, service.PublicSettings(c, type), features,
+            c.Id, c.TypeId, preset?.Id, preset?.Hosting, type is not null, c.Name, service.PublicSettings(c, type), features,
             type is null ? [] : Provided(registry, type.Descriptor, features), endpoint, c.AllowPrivateNetwork,
             new LimitsItem(c.MaxRequestsPerMinute, c.MaxRequestsPerDay, c.MaxConcurrent, c.MaxTokensPerDay),
             c.LastTestedAt is { } at ? new TestItem(at, c.LastTestStatus ?? "unverified", c.LastTestStatus is "passed" or "warning", c.LastTest is null ? null : JsonNode.Parse(c.LastTest)) : null,

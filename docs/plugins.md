@@ -111,6 +111,7 @@ public sealed class UpperExecutor : INodeExecutor<UpperNode.Settings>
 
 - **The settings record is the form.** Tessra derives the settings schema from it: `Required`, `MaxLength`, `Range` and `RegularExpression` from `System.ComponentModel.DataAnnotations`, and `Setting` (label, help), `Bindable`, `Advanced` and `Multiline` from the contracts. Nullable types may be `null`; constructor defaults are the defaults. Use `FileRef`, `FolderRef` and `TagRef` for library resources, `ContentRef` for a working file, and `JsonElement` for a value of any type (it tells a missing value, `Undefined`, from `null`).
 - **Help people find the node.** `Description` is shown in the step browser under the name. Override `Aliases` with other names people may search for and `Keywords` with extra search terms; neither is shown. Tessra's own nodes keep these in `frontend/i18n/locales/en.json` (`automationNodes.<id>.aliases` and `.keywords`), which take precedence. Steps from plugins whose id doesn't start with `tessra.` show the plugin id in the picker.
+- **`[Editor]` picks a special control** for a setting the editor would otherwise show as plain text. `[Editor(EditorAttribute.AiModel)]` on a `string?` shows the AI model picker, which reads the connection from the step's `ai.chat@1` connection setting; null or empty means the connection's default model. The schema carries it as `x-editor`.
 - **Raise `Version`** when settings, outputs or ports change in a way saved workflows can't use. Old revisions keep the version they pinned.
 - **Change files only through `step.Files`.** Each call is fenced by the step's lease and the run's cancellation, locks the file, and is recorded so a retry gets the first result instead of acting twice. Reaching the database directly is a review failure.
 - **Fail with `NodeException(code, message, retryable)`.** Other exceptions are retried unless the node declares `RetrySafety.Unsafe`.
@@ -123,7 +124,7 @@ A connection is an outside service a user sets up once (a webhook, a Discord cha
 
 ### Capabilities
 
-A capability is an id, a major version and a client interface, with optional **features** a connection may or may not have. Its identity is the versioned key `id@version`, such as `notify@1`, and everything is keyed by it: provided capabilities, a connection's features, feature checks and `[Connection]` settings. Core defines `notify@1` (feature `attachments`) and `http@1` (feature `deduplicates`) in `Tessra.Plugins.Capabilities`. A plugin can add its own with `plugin.AddCapability<MyCapability>()`; its id must start with the plugin id.
+A capability is an id, a major version and a client interface, with optional **features** a connection may or may not have. Its identity is the versioned key `id@version`, such as `notify@1`, and everything is keyed by it: provided capabilities, a connection's features, feature checks and `[Connection]` settings. Core defines `notify@1` (feature `attachments`), `http@1` (feature `deduplicates`) and `ai.chat@1` (see [AI chat](#ai-chat)) in `Tessra.Plugins.Capabilities`. A plugin can add its own with `plugin.AddCapability<MyCapability>()`; its id must start with the plugin id.
 
 - A breaking change to the client interface is a new version, registered next to the old one. Nodes and connection types move over independently.
 - Startup fails when two capabilities share a key or a client interface, a client type isn't an interface, a feature id repeats or isn't lowercase, a connection type provides a capability twice or provides one (or a feature) that isn't registered, or a node's `[Connection]` setting asks for a capability or feature nobody registered.
@@ -174,7 +175,7 @@ public sealed class PagerConnectionType : IConnectionType<PagerConnection.Settin
 - **Settings work like node settings**, plus `[Secret]`: secret values are encrypted at rest, never sent back to the browser, and redacted from test results, step errors and outputs. `EndpointOf` is shown to the user as where data goes; never put a secret in it.
 - **Settings have their own version.** Raise `SettingsVersion` when stored settings need changing to bind, and turn older ones into current ones in `MigrateSettings` (secrets included, as plain values). Tessra migrates a connection the first time it's used and stores the result; when `MigrateSettings` returns null, or the stored version is newer, the user is asked to enter the settings again. This is independent of capability versions.
 - **Origins.** A connection sends only to `OriginsOf(settings)`, by default its endpoint's origin, on every request, redirect and `ReachAsync`. Override it when a service spans several origins. An empty list sends nowhere; it never means "anywhere". A type that really may send anywhere sets `AnyOrigin => true`, and only a type without `[Secret]` settings may: startup fails otherwise.
-- **Use only `connection.Http`.** It is the guarded outbound client: public addresses only (unless an admin allowed private networks for the connection), checked again on every connect; the connection's origins; no proxies; HTTP/1.1; at most 3 redirects; requests up to `MaxRequestBytes` (default 256 KiB, at most 32 MiB); responses up to 1 MiB; the type's `Timeout` (default 10 s, at most 5 minutes), one deadline that also covers reading the response body; and the connection's usage limits, counting every request, retries and probes included. Sizes count the bytes actually sent and received; a declared `Content-Length` only lets Tessra refuse earlier.
+- **Use only `connection.Http`.** It is the guarded outbound client: public addresses only (unless an admin allowed private networks for the connection), checked again on every connect; the connection's origins; no proxies; HTTP/1.1; at most 3 redirects; requests up to `MaxRequestBytes` (default 256 KiB, at most 32 MiB); responses up to `MaxResponseBytes` (default 1 MiB, at most 16 MiB); the type's `Timeout` (default 10 s, at most 5 minutes), one deadline that also covers reading the response body; and the connection's usage limits, counting every request, retries and probes included. Sizes count the bytes actually sent and received; a declared `Content-Length` only lets Tessra refuse earlier.
 - **Testing never changes anything outside.** `TestAsync` must not send anything a receiver could act on; use `connection.ReachAsync(address)` to only open a connection. It follows the same origins, address and DNS rules, private-network setting and timeout as `connection.Http`. Report each part with the `ConnectionChecks` ids (`reachable`, `auth`, `model`, and `ConnectionChecks.Feature(capability, feature)`, which gives `feature:http@1/deduplicates`). Mark capability probes `Optional`. Only required checks decide the result: an empty test, or a skipped required check, is *unverified*, never a pass. Return `DetectedFeatures`, keyed by capability key, for features the test found.
 - **Token budgets are reservations.** Before a request that uses tokens, `await connection.Usage.ReserveTokensAsync(estimate)` charges the estimate against the day's budget in one conditional database statement, so concurrent steps can't overshoot it, and fails with `connection_limit_reached` (the step waits) when it doesn't fit. Then call one of:
   - `SettleAsync(input, output)` with the provider's counts. A count it didn't report keeps the estimate charged and is shown as unknown.
@@ -196,6 +197,30 @@ public sealed class PagerConnectionType : IConnectionType<PagerConnection.Settin
       throw;
   }
   ```
+
+- **Presets** fill in settings for a known service. Override `Presets` with `ConnectionPreset(id, name, description, icon, settings, hosting) { DocsPath = "/..." }`; the dialog offers them when the type is chosen, and the connection stores the preset id. Settings may only name the type's own settings and never a secret; ids are lowercase and unique within the type. `ConnectionHosting` (`Local`, `SelfHosted`, `Hosted`, `Gateway`) is informational only: the dialog shows it next to the connection's real address, and nothing in Tessra relies on it.
+
+### AI chat
+
+`ai.chat@1` (`AiChat` in `Tessra.Plugins.Capabilities`) is the capability AI steps use. Its features are `images`, `structured-output`, `json-mode`, `temperature` and `model-list`; a connection type provides the ones its API can do, and each model may still lack them.
+
+```csharp
+public interface IAiChatClient
+{
+    AiDefaults Defaults { get; }                               // the connection's default model, temperature and limits, with its revision
+    Task<IReadOnlyList<AiModel>> ListModelsAsync(CancellationToken ct);
+    IReadOnlyList<AiModelFeature> Infer(string model);         // what the model's name suggests, for models the list doesn't describe
+    Task<AiChatResponse> CompleteAsync(AiChatRequest request, CancellationToken ct);
+}
+```
+
+- **One `CompleteAsync` is one request.** The request has the model, instructions, input parts (`AiPart.Text`, `AiPart.Image`), `AiGeneration` (max output tokens, optional temperature) and an optional `AiOutputFormat` with a JSON Schema and a mode: `Native` (the provider enforces the schema), `JsonMode` (the provider guarantees JSON) or `Prompted` (neither). The client sends what it's given and never adds the schema to the instructions; callers do that for the weaker modes and always validate the answer.
+- **Responses** give the text, `AiFinish` (`Complete`, `Length`, `Refused`, `Filtered`, `Other`), `AiUsage` with the provider's token counts (null when not reported), the model that answered and, behind a gateway, `ServedBy` when the gateway says which provider served it. Map reasoning or thinking parts out of the text and count their tokens as output.
+- **Reserve tokens** for every request with `AiTokens.Estimate(body, input, maxOutput)` before sending and settle with the provider's counts, as in [Token budgets](#connection-types). A model the provider doesn't know (404) fails with `ai_model_unavailable`, `Rejected`.
+- **Model lists** return `AiModel(id) { Name, ContextTokens, MaxOutputTokens, Features }`. Put a feature in `Features` only when the provider's list says so (`AiFeatureSource.Provider`); `Infer` returns guesses (`Inferred`). Tessra stores the list per connection, keeps the last good one when a refresh fails, and merges inferred, provider, tested and user values in that order. Steps ask `IAiModels.FindAsync` for the merged view.
+- A type without a model list (`model-list` not provided) still works: users type model names.
+
+`backend/plugins/Tessra.Plugins.Ai` has three complete adapters (OpenAI-compatible, Anthropic, Gemini) and the classify and extract nodes.
 
 ### Lifetimes and ownership
 
@@ -235,4 +260,8 @@ Nodes that change something outside declare `ExternalMutation = true`, and nodes
 
 ## Testing
 
-Tests can load a plugin directly with `services.AddTessraPlugins(configuration, typeof(MyPlugin))` in `TessraFactory.ExtraServices`, and drive jobs with `JobRunner.ClaimAsync` and `RunAsync`. See `backend/Tessra.Tests/ProcessingTests.cs`, and `WorkflowTests.cs` for nodes. `ExamplePluginTests.cs` is a whole third-party plugin in one file: its own capability, a connection type with a secret that provides it, and a node that uses it, registered and run through a published workflow without any change to Tessra itself.
+Tests can load a plugin directly with `services.AddTessraPlugins(configuration, typeof(MyPlugin))` in `TessraFactory.ExtraServices`, and drive jobs with `JobRunner.ClaimAsync` and `RunAsync`. See `backend/Tessra.Tests/ProcessingTests.cs`, and `WorkflowTests.cs` for nodes. Connection adapters are tested against provider documentation shapes kept as JSON fixtures: see `backend/Tessra.Tests/Fixtures/Ai/README.md` and `AiAdapterTests.cs`.
+
+`AiLiveTests` sends one real request and lists models when you point it at a provider; it's skipped otherwise. Set `TESSRA_LIVE_AI_TYPE` (`openai-compatible`, `anthropic` or `gemini`), `TESSRA_LIVE_AI_MODEL`, and as needed `TESSRA_LIVE_AI_URL`, `TESSRA_LIVE_AI_KEY` and `TESSRA_LIVE_AI_MODE` (`native`, `jsonmode` or `prompted`), then run `dotnet test --filter AiLiveTests`. It uses your key and costs a few hundred tokens. For a local check, `ollama pull llama3.2` and set only the type and model.
+
+`ExamplePluginTests.cs` is a whole third-party plugin in one file: its own capability, a connection type with a secret that provides it, and a node that uses it, registered and run through a published workflow without any change to Tessra itself.

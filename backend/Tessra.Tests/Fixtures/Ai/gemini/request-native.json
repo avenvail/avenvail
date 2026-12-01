@@ -1,0 +1,23 @@
+{
+  "systemInstruction": { "parts": [{ "text": "Sort the content." }] },
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        { "text": "A receipt from the bakery." },
+        { "inlineData": { "mimeType": "image/png", "data": "iVBORw==" } }
+      ]
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 512,
+    "temperature": 0.2,
+    "responseMimeType": "application/json",
+    "responseJsonSchema": {
+      "type": "object",
+      "properties": { "category": { "type": ["string", "null"], "enum": ["receipt", "screenshot", null] } },
+      "required": ["category"],
+      "additionalProperties": false
+    }
+  }
+}

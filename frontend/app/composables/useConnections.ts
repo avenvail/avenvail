@@ -21,6 +21,18 @@ export interface ProvidedCapability {
   features: string[]
 }
 
+export type ConnectionHosting = 'local' | 'self-hosted' | 'hosted' | 'gateway'
+
+export interface ConnectionPreset {
+  id: string
+  name: string
+  description: string
+  icon: string
+  settings: Record<string, unknown>
+  hosting: ConnectionHosting
+  docsPath: string | null
+}
+
 export interface ConnectionType {
   id: string
   name: string
@@ -33,6 +45,7 @@ export interface ConnectionType {
   canSendTest: boolean
   provides: ProvidedCapability[]
   settings: ObjectSchema
+  presets: ConnectionPreset[]
 }
 
 export type CheckStatus = 'passed' | 'warning' | 'failed' | 'skipped'
@@ -66,6 +79,8 @@ export interface ConnectionLimits {
 export interface ConnectionItem {
   id: string
   typeId: string
+  presetId: string | null
+  hosting: ConnectionHosting | null
   installed: boolean
   name: string
   settings: Record<string, unknown>
@@ -141,6 +156,14 @@ export function useConnections() {
     return text(typeId, `settings.${key}.description`, schema.description ?? '')
   }
 
+  function presetName(typeId: string, preset: ConnectionPreset) {
+    return text(typeId, `presets.${preset.id}.name`, preset.name)
+  }
+
+  function presetDescription(typeId: string, preset: ConnectionPreset) {
+    return text(typeId, `presets.${preset.id}.description`, preset.description)
+  }
+
   function capabilityName(id: string, version = 1) {
     const key = `connections.capabilities.${id}`
     return te(key, 'en') ? t(key) : capabilities.value.find(c => c.id === id && c.version === version)?.name ?? id
@@ -166,5 +189,5 @@ export function useConnections() {
 
   const byId = computed(() => new Map(connections.value.map(c => [c.id, c])))
 
-  return { connections, types, capabilities, loaded, refresh, upsert, remove, type, typeName, typeDescription, settingTitle, settingDescription, capabilityName, featureName, fitting, canSendTest, byId }
+  return { connections, types, capabilities, loaded, refresh, upsert, remove, type, typeName, typeDescription, settingTitle, settingDescription, presetName, presetDescription, capabilityName, featureName, fitting, canSendTest, byId }
 }

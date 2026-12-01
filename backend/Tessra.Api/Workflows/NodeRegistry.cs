@@ -31,7 +31,8 @@ public sealed record SettingSpec(
     IReadOnlyList<SettingSpec>? Fields,
     string? Pattern = null,
     bool Secret = false,
-    Tessra.Plugins.Connections.ConnectionAttribute? Connection = null)
+    Tessra.Plugins.Connections.ConnectionAttribute? Connection = null,
+    string? Editor = null)
 {
     public bool HasDefault => Default is not null || !Required;
 }
@@ -142,7 +143,8 @@ public static class SettingsSchema
                 Attr<RegularExpressionAttribute>()?.Pattern,
                 Attr<Tessra.Plugins.Connections.SecretAttribute>() is not null,
                 kind == WorkflowType.Connection ? Attr<Tessra.Plugins.Connections.ConnectionAttribute>()
-                    ?? throw new InvalidOperationException($"Setting '{property.Name}' of {type.Name} names a connection, so it needs a [Connection] attribute.") : null));
+                    ?? throw new InvalidOperationException($"Setting '{property.Name}' of {type.Name} names a connection, so it needs a [Connection] attribute.") : null,
+                Attr<EditorAttribute>()?.Editor));
         }
         return specs;
     }
@@ -339,6 +341,10 @@ public static class SettingsSchema
         if (s.Multiline)
         {
             p["x-multiline"] = true;
+        }
+        if (s.Editor is { } editor)
+        {
+            p["x-editor"] = editor;
         }
         return p;
     }

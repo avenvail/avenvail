@@ -79,6 +79,7 @@ public sealed record ProvidedCapability(string Id, int Version, IReadOnlyList<st
 public abstract class ConnectionTypeDescriptor
 {
     public const int DefaultMaxRequestBytes = 256 * 1024;
+    public const int DefaultMaxResponseBytes = 1024 * 1024;
 
     /// <summary>Lowercase and dot-separated, starting with the plugin id.</summary>
     public abstract string Id { get; }
@@ -97,6 +98,9 @@ public abstract class ConnectionTypeDescriptor
 
     /// <summary>The largest request body a client may send. At most 32 MiB.</summary>
     public virtual int MaxRequestBytes => DefaultMaxRequestBytes;
+
+    /// <summary>The largest response a client may read. At most 16 MiB.</summary>
+    public virtual int MaxResponseBytes => DefaultMaxResponseBytes;
 
     /// <summary>
     /// The version of the settings record, from 1. Raise it when stored settings need changing to bind, and handle
@@ -132,6 +136,41 @@ public abstract class ConnectionTypeDescriptor
 
     /// <summary>The features a connection with these settings provides, by capability key. All the declared ones unless overridden.</summary>
     public abstract IReadOnlyDictionary<string, IReadOnlyList<string>> Features(object settings);
+
+    /// <summary>
+    /// Ready-made starting points for this type, such as one provider's address, shown when adding a connection. A
+    /// preset only fills in settings; the connection works the same as one set up by hand.
+    /// </summary>
+    public virtual IReadOnlyList<ConnectionPreset> Presets => [];
+}
+
+/// <summary>A starting point for a connection: a name, an icon and some settings, such as a provider's address.</summary>
+/// <param name="Id">Lowercase, unique within the type.</param>
+/// <param name="Settings">Values for some of the type's settings. Never secrets.</param>
+/// <param name="Hosting">Where the service usually runs. Shown to the user as a hint only: the address decides.</param>
+public sealed record ConnectionPreset(string Id, string Name, string Description, string Icon, JsonObject Settings, ConnectionHosting Hosting)
+{
+    /// <summary>A path on the docs site that explains this preset, such as <c>/automations/ai/ollama</c>.</summary>
+    public string? DocsPath { get; init; }
+}
+
+/// <summary>
+/// Where a preset's service usually runs. Informational: Tessra never relies on it, and privacy notices name the
+/// connection's actual address.
+/// </summary>
+public enum ConnectionHosting
+{
+    /// <summary>On the same machine or network as Tessra, such as Ollama.</summary>
+    Local,
+
+    /// <summary>Software the user runs on their own servers, such as vLLM.</summary>
+    SelfHosted,
+
+    /// <summary>A provider's own service, such as OpenAI.</summary>
+    Hosted,
+
+    /// <summary>A service that routes requests on to other providers, such as OpenRouter.</summary>
+    Gateway,
 }
 
 public abstract class ConnectionTypeDescriptor<TSettings> : ConnectionTypeDescriptor

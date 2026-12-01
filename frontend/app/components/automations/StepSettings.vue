@@ -28,6 +28,7 @@ const catalogue = useWorkflowNodes()
 
 const ctx = computed<FieldContext>(() => ({
   node: props.node,
+  settings: props.step.settings,
   choices: props.choices,
   issues: props.issues,
   suggested: props.suggested,

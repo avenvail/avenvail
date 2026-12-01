@@ -10,6 +10,8 @@ public sealed class Connection
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public Guid OwnerId { get; init; }
     public required string TypeId { get; init; }
+    /// <summary>The preset the connection was set up from, if any. Informational; it never changes how the connection works.</summary>
+    public string? PresetId { get; set; }
     public required string Name { get; set; }
     /// <summary>The settings that aren't secret, as JSON.</summary>
     public string Settings { get; set; } = "{}";
@@ -66,6 +68,7 @@ public static class ConnectionModel
             c.ToTable("Connections");
             c.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
             c.Property(x => x.TypeId).HasMaxLength(100);
+            c.Property(x => x.PresetId).HasMaxLength(100);
             c.Property(x => x.Name).HasMaxLength(100);
             c.Property(x => x.LastTestStatus).HasMaxLength(20);
             c.Property(x => x.Revision).IsConcurrencyToken();

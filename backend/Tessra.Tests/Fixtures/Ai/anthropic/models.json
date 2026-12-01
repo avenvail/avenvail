@@ -1,0 +1,22 @@
+{
+  "data": [
+    {
+      "type": "model",
+      "id": "claude-haiku-4-5",
+      "display_name": "Claude Haiku 4.5",
+      "created_at": "2025-10-01T00:00:00Z",
+      "max_input_tokens": 200000,
+      "max_tokens": 64000,
+      "capabilities": { "image_input": { "supported": true }, "structured_outputs": { "supported": true } }
+    },
+    {
+      "type": "model",
+      "id": "claude-3-haiku-20240307",
+      "display_name": "Claude Haiku 3",
+      "created_at": "2024-03-07T00:00:00Z"
+    }
+  ],
+  "has_more": false,
+  "first_id": "claude-haiku-4-5",
+  "last_id": "claude-3-haiku-20240307"
+}

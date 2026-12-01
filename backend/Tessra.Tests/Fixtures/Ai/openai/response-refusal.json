@@ -1,0 +1,7 @@
+{
+  "model": "gpt-4.1-mini-2025-04-14",
+  "choices": [
+    { "index": 0, "message": { "role": "assistant", "content": null, "refusal": "I can't help with that." }, "finish_reason": "stop" }
+  ],
+  "usage": { "prompt_tokens": 80, "completion_tokens": 7 }
+}

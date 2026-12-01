@@ -123,6 +123,9 @@ public sealed class ConnectionService(
         return [];
     }
 
+    public Task<Connection?> EntityAsync(Guid ownerId, Guid id, CancellationToken ct) =>
+        db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == id && c.OwnerId == ownerId, ct);
+
     public async Task<ResolvedConnection?> FindAsync(Guid ownerId, Guid id, CancellationToken ct)
     {
         var connection = await db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == id && c.OwnerId == ownerId, ct);
@@ -228,7 +231,8 @@ public sealed class ConnectionService(
             connection.Origins,
             d.MaxRequestBytes,
             new UsageHandler(limiter, new ConnectionLimits(c.Id, c.Revision, c.MaxRequestsPerMinute, c.MaxRequestsPerDay, c.MaxConcurrent, c.MaxTokensPerDay)),
-            beforeSend);
+            beforeSend,
+            d.MaxResponseBytes);
     }
 
     /// <summary>The connection's guarded client. <paramref name="beforeSend"/> runs before each request goes out.</summary>

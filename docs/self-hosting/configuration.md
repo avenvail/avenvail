@@ -70,6 +70,15 @@ Cleanup and other background work run as jobs in a queue stored in the database,
 
 Built-in features such as image thumbnails are plugins. Each can be turned off with `Tessra__Plugins__<id>__Enabled=false`, for example `Tessra__Plugins__tessra.images__Enabled=false`. See [Writing a plugin](../plugins.md).
 
+AI steps (`tessra.ai`) take these upper bounds, which every step and connection must stay within:
+
+| Variable | Default | Controls |
+| --- | --- | --- |
+| `Tessra__Plugins__tessra.ai__MaxOutputTokens` | 4096 | Output tokens any AI request may ask for |
+| `Tessra__Plugins__tessra.ai__MaxInputCharacters` | 16000 | Text characters any AI request may send |
+| `Tessra__Plugins__tessra.ai__MaxImageBytes` | 10485760 | Largest image an AI step may send, in bytes |
+| `Tessra__Plugins__tessra.ai__DefaultOutputTokens` | 1024 | Output tokens when neither the step nor the connection sets them |
+
 ## ASP.NET Core settings
 
 | Setting | Meaning |

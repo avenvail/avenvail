@@ -597,6 +597,22 @@ public sealed class AdvancedAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
 public sealed class MultilineAttribute : Attribute;
 
+/// <summary>
+/// Asks the editor for a specialised control instead of the one its type gets, such as <see cref="AiModel"/>. Without
+/// that control, the editor falls back to the type's own.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
+public sealed class EditorAttribute(string editor) : Attribute
+{
+    /// <summary>
+    /// A string setting naming a model of the AI connection in the step's <c>connection</c> setting. Null means the
+    /// connection's default model; the control shows the two differently.
+    /// </summary>
+    public const string AiModel = "ai-model";
+
+    public string Editor { get; } = editor;
+}
+
 public static class WorkflowJson
 {
     public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)

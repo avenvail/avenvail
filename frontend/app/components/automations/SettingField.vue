@@ -1,6 +1,7 @@
 <script setup lang="ts">
 export interface FieldContext {
   node: NodeItem | undefined
+  settings?: Record<string, unknown>
   choices: ValueChoice[]
   issues: ValidationIssue[]
   suggested: Set<string>
@@ -146,6 +147,16 @@ const connectionNeeds = computed(() => {
 const literalText = computed({
   get: () => model.value === undefined || model.value === null ? '' : String(model.value),
   set: (v: string) => set(v),
+})
+
+const modelText = computed({
+  get: () => typeof model.value === 'string' && model.value ? model.value : undefined,
+  set: (v: string | undefined) => set(v),
+})
+
+const siblingConnection = computed(() => {
+  const key = Object.entries(ctx.value.node?.settings.properties ?? {}).find(([, s]) => s['x-type'] === 'connection' && s['x-capability'] === 'ai.chat')?.[0]
+  return key ? (ctx.value.settings?.[key] as { id?: string } | undefined)?.id : undefined
 })
 
 const anyText = computed({
@@ -311,6 +322,7 @@ const maxItems = computed(() => props.schema.maxItems ?? 20)
 
         <template v-else>
           <USelect v-if="schema.enum" :id="fieldId" :model-value="(model as string | undefined) ?? (schema.default as string | undefined)" :items="enumItems" :disabled="ctx.readonly" class="w-full" @update:model-value="set" />
+          <AiModelPicker v-else-if="schema['x-editor'] === 'ai-model'" :id="fieldId" v-model="modelText" :connection-id="siblingConnection" inherit :disabled="ctx.readonly" />
           <USwitch v-else-if="type === 'boolean'" :id="fieldId" v-model="boolValue" :disabled="ctx.readonly" />
           <UInputNumber v-else-if="type === 'number'" :id="fieldId" v-model="numberValue" :min="schema.minimum" :max="schema.maximum" :disabled="ctx.readonly" class="w-full" />
           <UInput v-else-if="type === 'date-time'" :id="fieldId" v-model="dateValue" type="datetime-local" :disabled="ctx.readonly" class="w-full" />
