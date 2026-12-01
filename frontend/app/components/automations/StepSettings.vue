@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { DropdownMenuItem } from '@nuxt/ui'
 import type { FieldContext } from './SettingField.vue'
 
 const props = defineProps<{
@@ -38,6 +39,35 @@ provide('workflow-field', ctx)
 
 const groups = computed(() => props.node ? sortedSettings(props.node.settings) : { main: [], advanced: [], required: new Set<string>() })
 
+function isRuleList(schema: SettingSchema) {
+  const item = (schema.items as ObjectSchema | undefined)?.properties
+  return schema['x-type'] === 'list' && !!item?.value && !!item.operator
+}
+
+const ruleKey = computed(() => groups.value.main.find(([, schema]) => isRuleList(schema))?.[0])
+const matchSchema = computed(() => ruleKey.value ? props.node?.settings.properties?.match : undefined)
+const mainFields = computed(() => groups.value.main.filter(([key]) => key !== ruleKey.value && !(matchSchema.value && key === 'match')))
+
+const renaming = ref(false)
+const nameInput = ref<{ inputRef?: HTMLInputElement } | null>(null)
+
+function startRename() {
+  renaming.value = true
+  nextTick(() => nameInput.value?.inputRef?.select())
+}
+
+function finishRename() {
+  renaming.value = false
+  emit('rename', name.value)
+}
+
+const actions = computed<DropdownMenuItem[][]>(() => [[
+  { label: t('automations.inspector.rename'), icon: 'i-lucide-pencil', onSelect: startRename },
+  { label: t('automations.duplicate'), icon: 'i-lucide-copy', onSelect: () => emit('duplicate') },
+], [
+  { label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => emit('remove') },
+]])
+
 function update(key: string, value: unknown) {
   if (value === undefined) delete props.step.settings[key]
   else props.step.settings[key] = value
@@ -68,30 +98,34 @@ watch(() => props.step.id, () => { name.value = props.step.name ?? '' })
     <div class="flex items-start gap-2">
       <UIcon :name="node?.icon || 'i-lucide-puzzle'" class="size-5 shrink-0 mt-0.5 text-muted" />
       <div class="min-w-0 flex-1">
-        <p class="font-medium text-highlighted">
-          {{ trigger ? t('automations.trigger') : catalogue.nodeName(node, step.type) }}
+        <UInput
+          v-if="renaming"
+          ref="nameInput"
+          v-model="name"
+          :placeholder="catalogue.nodeName(node, step.type)"
+          :aria-label="t('automations.inspector.nameLabel')"
+          maxlength="100"
+          size="sm"
+          class="w-full"
+          data-testid="step-name"
+          @keydown.enter.prevent="finishRename"
+          @keydown.esc.prevent="name = step.name ?? ''; renaming = false"
+          @blur="finishRename"
+        />
+        <p v-else class="font-medium text-highlighted truncate" data-testid="step-title">
+          {{ trigger ? catalogue.nodeName(node, step.type) : step.name || catalogue.nodeName(node, step.type) }}
         </p>
         <p class="text-sm text-muted">
-          {{ trigger ? catalogue.nodeName(node, step.type) : catalogue.nodeDescription(node) }}
+          {{ trigger ? t('automations.trigger') : step.name ? catalogue.nodeName(node, step.type) : catalogue.nodeDescription(node) }}
         </p>
-        <p v-if="node && node.pluginId !== 'tessra.core'" class="text-meta text-dimmed mt-0.5">
+        <p v-if="node && !node.pluginId.startsWith('tessra.')" class="text-meta text-dimmed mt-0.5">
           {{ t('automations.providedBy', { plugin: node.pluginId }) }}
         </p>
       </div>
-    </div>
-
-    <div v-if="!readonly" class="flex flex-wrap gap-1">
-      <UButton v-if="trigger" icon="i-lucide-replace" size="sm" color="neutral" variant="outline" data-testid="change-trigger" @click="emit('changeTrigger')">
-        {{ t('automations.changeTrigger') }}
-      </UButton>
-      <template v-else>
-        <UButton icon="i-lucide-copy" size="sm" color="neutral" variant="outline" data-testid="step-duplicate" @click="emit('duplicate')">
-          {{ t('automations.duplicate') }}
-        </UButton>
-        <UButton icon="i-lucide-trash-2" size="sm" color="error" variant="ghost" data-testid="step-delete" @click="emit('remove')">
-          {{ t('common.delete') }}
-        </UButton>
-      </template>
+      <UButton v-if="trigger && !readonly" icon="i-lucide-replace" size="sm" color="neutral" variant="ghost" :aria-label="t('automations.changeTrigger')" data-testid="change-trigger" @click="emit('changeTrigger')" />
+      <UDropdownMenu v-else-if="!readonly" :items="actions" :content="{ align: 'end' }">
+        <UButton icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" :aria-label="t('automations.inspector.more')" data-testid="step-more" />
+      </UDropdownMenu>
     </div>
 
     <UAlert
@@ -103,13 +137,21 @@ watch(() => props.step.id, () => { name.value = props.step.name ?? '' })
       :description="issue.message"
     />
 
-    <UFormField v-if="!trigger" :label="t('automations.stepName')" :help="t('automations.stepNameHelp', { id: step.id })">
-      <UInput v-model="name" :placeholder="catalogue.nodeName(node, step.type)" maxlength="100" :disabled="readonly" class="w-full" data-testid="step-name" @update:model-value="emit('rename', String($event))" />
-    </UFormField>
 
     <template v-if="node">
+      <AutomationsConditionRules
+        v-if="ruleKey"
+        :rules="step.settings[ruleKey] as Record<string, unknown>[] | undefined"
+        :match="step.settings.match as string | undefined"
+        :schema="node.settings.properties![ruleKey]!"
+        :match-schema="matchSchema"
+        :path="`/${ruleKey}`"
+        :names="[ruleKey]"
+        @update:rules="update(ruleKey!, $event)"
+        @update:match="update('match', $event)"
+      />
       <AutomationsSettingField
-        v-for="[key, schema] in groups.main"
+        v-for="[key, schema] in mainFields"
         :key="key"
         :model-value="step.settings[key]"
         :schema="schema"
@@ -147,6 +189,11 @@ watch(() => props.step.id, () => { name.value = props.step.name ?? '' })
             :required="groups.required.has(key)"
             @update:model-value="update(key, $event)"
           />
+          <UFormField :label="t('automations.inspector.stepId')" :help="t('automations.inspector.stepIdHelp', { id: step.id })">
+            <p class="font-mono text-sm text-default" data-testid="step-id">
+              {{ step.id }}
+            </p>
+          </UFormField>
           <UFormField :label="t('automations.onError.label')" :help="t(`automations.onError.${step.onError ?? 'fail'}Help`)">
             <USelect :model-value="step.onError ?? 'fail'" :items="onErrorItems" :disabled="readonly" class="w-full" data-testid="on-error" @update:model-value="setOnError($event as OnError)" />
           </UFormField>

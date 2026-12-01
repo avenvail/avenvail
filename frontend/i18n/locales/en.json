@@ -1021,7 +1021,29 @@
       "chooseTags": "Choose tags",
       "item": "Item {n}",
       "addItem": "Add",
-      "removeItem": "Remove item {n}"
+      "removeItem": "Remove item {n}",
+      "literalShort": "Fixed",
+      "referenceShort": "From a step",
+      "templateShort": "Text",
+      "search": "Search values",
+      "noMatch": "No values match.",
+      "currentFile": "Current file",
+      "previousSteps": "Previous steps",
+      "preview": "Shows as: {text}",
+      "types": {
+        "any": "Any",
+        "string": "Text",
+        "number": "Number",
+        "boolean": "Yes or no",
+        "date-time": "Date",
+        "duration": "Duration",
+        "string-list": "List of text",
+        "object": "Object",
+        "list": "List",
+        "file": "File",
+        "folder": "Folder",
+        "tag": "Tag"
+      }
     },
     "fields": {
       "file": "File",
@@ -1160,7 +1182,30 @@
       "seconds": "{n} second | {n} seconds"
     },
     "undo": "Undo",
-    "redo": "Redo"
+    "redo": "Redo",
+    "rules": {
+      "match": "Continue on True when",
+      "matchAll": "all conditions match",
+      "matchAny": "any condition matches",
+      "add": "Add condition",
+      "new": "New condition",
+      "remove": "Remove condition {n}",
+      "value": "Value",
+      "operator": "Operator",
+      "operand": "Compare with",
+      "caseSensitive": "Match case"
+    },
+    "inspector": {
+      "label": "Step settings",
+      "more": "Step actions",
+      "rename": "Rename step",
+      "collapse": "Hide step settings",
+      "expand": "Show step settings",
+      "resize": "Resize step settings",
+      "stepId": "Step id",
+      "stepIdHelp": "Later steps refer to this step's values as steps.{id}.",
+      "nameLabel": "Step name"
+    }
   },
   "automationNodes": {
     "tessra": {

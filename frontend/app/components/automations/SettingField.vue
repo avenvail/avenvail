@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from '@nuxt/ui'
-
 export interface FieldContext {
   node: NodeItem | undefined
   choices: ValueChoice[]
@@ -12,7 +10,7 @@ export interface FieldContext {
   unsuggest: (path: string) => void
 }
 
-const props = defineProps<{ schema: SettingSchema, name: string, names: string[], path: string, required?: boolean, compact?: boolean }>()
+const props = defineProps<{ schema: SettingSchema, name: string, names: string[], path: string, required?: boolean, compact?: boolean, label?: string, preferReference?: boolean }>()
 const model = defineModel<unknown>()
 const ctx = inject<ComputedRef<FieldContext>>('workflow-field')!
 
@@ -23,8 +21,15 @@ const { tags, refresh: refreshTags, loaded: tagsLoaded } = useTags()
 
 const type = computed(() => props.schema['x-type'])
 const bindable = computed(() => ctx.value.bindable && !!props.schema['x-bindable'])
-const mode = computed<'literal' | 'ref' | 'template'>(() => isRefBinding(model.value) ? 'ref' : isTemplate(model.value) ? 'template' : 'literal')
-const label = computed(() => catalogue.settingTitle(ctx.value.node, props.names, props.schema))
+type Mode = 'literal' | 'ref' | 'template'
+const chosenMode = ref<Mode | null>(null)
+const mode = computed<Mode>(() => {
+  if (isRefBinding(model.value)) return 'ref'
+  if (isTemplate(model.value)) return 'template'
+  if (model.value !== undefined) return 'literal'
+  return chosenMode.value ?? (props.preferReference && bindable.value ? 'ref' : 'literal')
+})
+const label = computed(() => props.label ?? catalogue.settingTitle(ctx.value.node, props.names, props.schema))
 const help = computed(() => catalogue.settingDescription(ctx.value.node, props.names, props.schema))
 const issues = computed(() => ctx.value.issues.filter(i => i.path === props.path || (i.path?.startsWith(`${props.path}/`) && !hasChildren.value)))
 const error = computed(() => issues.value.find(i => i.severity === 'error')?.message)
@@ -41,26 +46,23 @@ function set(value: unknown) {
   model.value = value === '' || value === undefined || (Array.isArray(value) && value.length === 0 && !props.required) ? undefined : value
 }
 
-const modeItems = computed<DropdownMenuItem[]>(() => [
-  { label: t('automations.values.literal'), icon: 'i-lucide-type', type: 'checkbox', checked: mode.value === 'literal', onSelect: () => setMode('literal') },
-  { label: t('automations.values.reference'), icon: 'i-lucide-braces', type: 'checkbox', checked: mode.value === 'ref', onSelect: () => setMode('ref') },
+const modes = computed(() => [
+  { value: 'literal' as const, label: t('automations.values.literalShort'), title: t('automations.values.literal'), icon: 'i-lucide-type' },
+  { value: 'ref' as const, label: t('automations.values.referenceShort'), title: t('automations.values.reference'), icon: 'i-lucide-braces' },
   ...(type.value === 'string' || type.value === 'any'
-    ? [{ label: t('automations.values.template'), icon: 'i-lucide-text-cursor-input', type: 'checkbox' as const, checked: mode.value === 'template', onSelect: () => setMode('template') }]
+    ? [{ value: 'template' as const, label: t('automations.values.templateShort'), title: t('automations.values.template'), icon: 'i-lucide-text-cursor-input' }]
     : []),
 ])
 
-function setMode(next: 'literal' | 'ref' | 'template') {
+function setMode(next: Mode) {
   if (next === mode.value) return
-  if (next === 'ref') {
-    model.value = { ref: '' }
-    setTimeout(() => { refOpen.value = true }, 200)
-  }
-  else if (next === 'template') model.value = { template: typeof model.value === 'string' ? model.value : '' }
+  const previous = model.value
+  chosenMode.value = next
+  if (next === 'template') model.value = { template: typeof previous === 'string' ? previous : '' }
   else set(undefined)
+  if (next === 'ref') setTimeout(() => { refOpen.value = true }, 50)
   ctx.value.unsuggest(props.path)
 }
-
-const modeIcon = computed(() => ({ literal: 'i-lucide-type', ref: 'i-lucide-braces', template: 'i-lucide-text-cursor-input' })[mode.value])
 
 const refOpen = ref(false)
 const insertOpen = ref(false)
@@ -88,6 +90,20 @@ const templateText = computed({
   get: () => isTemplate(model.value) ? model.value.template : '',
   set: (v: string) => { model.value = { template: v } },
 })
+
+const templatePreview = computed(() => {
+  const text = templateText.value
+  if (!text.includes('{{')) return ''
+  return text.replace(/\{\{\s*([\w.]+)[^}]*\}\}/g, (_, path: string) => {
+    const choice = findChoice(ctx.value.choices, path)
+    return `{${choice ? choicePath(choice) : fieldName(path.split('.').pop() ?? path)}}`
+  })
+})
+
+function choicePath(choice: ValueChoice) {
+  const field = choice.path.split('.').slice(choice.path.startsWith('steps.') ? 2 : 1)
+  return field.map(f => fieldName(f)).join(' › ')
+}
 
 function insert(path: string) {
   templateText.value = `${templateText.value}{{ ${path} }}`
@@ -163,6 +179,11 @@ function updateRow(index: number, key: string, value: unknown) {
   model.value = next
 }
 
+function rowLabel(row: Record<string, unknown>, index: number) {
+  const named = Object.values(row).find(v => typeof v === 'string' && v.trim())
+  return typeof named === 'string' ? named : t('automations.values.item', { n: index + 1 })
+}
+
 function addRow() {
   model.value = [...rows.value, {}]
 }
@@ -199,10 +220,28 @@ const maxItems = computed(() => props.schema.maxItems ?? 20)
     :data-testid="`setting-${path}`"
     :data-issue="error ? 'error' : warning ? 'warning' : undefined"
   >
-    <template v-if="suggested" #hint>
-      <UBadge color="neutral" variant="subtle" size="sm" icon="i-lucide-sparkles">
-        {{ t('automations.values.suggested') }}
-      </UBadge>
+    <template v-if="suggested || (bindable && !ctx.readonly)" #hint>
+      <div class="flex items-center gap-1.5">
+        <UBadge v-if="suggested" color="neutral" variant="subtle" size="sm" icon="i-lucide-sparkles">
+          {{ t('automations.values.suggested') }}
+        </UBadge>
+        <div v-if="bindable && !ctx.readonly" class="flex rounded-md bg-elevated p-0.5" role="radiogroup" :aria-label="t('automations.values.mode', { name: label })" data-testid="value-mode">
+          <button
+            v-for="m in modes"
+            :key="m.value"
+            type="button"
+            role="radio"
+            :aria-checked="mode === m.value"
+            :title="m.title"
+            class="px-1.5 py-0.5 rounded text-xs leading-4 focus-visible:outline-2 focus-visible:outline-primary"
+            :class="mode === m.value ? 'bg-default text-highlighted shadow-xs' : 'text-muted hover:text-default'"
+            :data-testid="`value-mode-${m.value}`"
+            @click="setMode(m.value)"
+          >
+            {{ m.label }}
+          </button>
+        </div>
+      </div>
     </template>
 
     <div class="flex items-start gap-1">
@@ -226,6 +265,9 @@ const maxItems = computed(() => props.schema.maxItems ?? 20)
 
         <div v-else-if="mode === 'template'" class="space-y-1">
           <UTextarea :id="fieldId" v-model="templateText" :rows="2" autoresize :disabled="ctx.readonly" class="w-full font-mono" data-testid="value-template" />
+          <p v-if="templatePreview" class="text-meta text-muted" data-testid="template-preview">
+            {{ t('automations.values.preview', { text: templatePreview }) }}
+          </p>
           <UPopover v-model:open="insertOpen" :content="{ align: 'start' }">
             <UButton size="xs" color="neutral" variant="link" icon="i-lucide-plus" :label="t('automations.values.insert')" :disabled="ctx.readonly" class="px-0" />
             <template #content>
@@ -249,9 +291,9 @@ const maxItems = computed(() => props.schema.maxItems ?? 20)
           <USelectMenu v-else-if="item?.['x-type'] === 'tag'" :id="fieldId" v-model="idsValue" :items="tagItems" value-key="value" multiple :placeholder="t('automations.values.chooseTags')" :disabled="ctx.readonly" class="w-full" />
           <UInputTags v-else-if="item" :id="fieldId" v-model="listValue" :max="maxItems" :disabled="ctx.readonly" class="w-full" />
           <div v-else-if="type === 'list'" class="space-y-2">
-            <div v-for="(row, i) in rows" :key="i" class="border border-default rounded-md p-2.5 space-y-2 relative" :data-testid="`row-${path}-${i}`">
+            <div v-for="(row, i) in rows" :key="i" class="rounded-md bg-elevated/50 p-3 space-y-2 relative" :data-testid="`row-${path}-${i}`">
               <div class="flex items-center justify-between">
-                <span class="text-meta text-muted">{{ t('automations.values.item', { n: i + 1 }) }}</span>
+                <span class="text-sm font-medium text-highlighted truncate">{{ rowLabel(row, i) }}</span>
                 <UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.values.removeItem', { n: i + 1 })" :disabled="ctx.readonly" @click="removeRow(i)" />
               </div>
               <AutomationsSettingField
@@ -288,9 +330,6 @@ const maxItems = computed(() => props.schema.maxItems ?? 20)
           <UInput v-else :id="fieldId" v-model="literalText" :maxlength="schema.maxLength" :disabled="ctx.readonly" class="w-full" />
         </template>
       </div>
-      <UDropdownMenu v-if="bindable && !ctx.readonly" :items="modeItems" :content="{ align: 'end' }">
-        <UButton :icon="modeIcon" color="neutral" variant="ghost" :aria-label="t('automations.values.mode', { name: label })" data-testid="value-mode" />
-      </UDropdownMenu>
     </div>
     <p v-if="warning && !error" class="mt-1 text-sm text-warning flex items-start gap-1">
       <UIcon name="i-lucide-triangle-alert" class="size-4 shrink-0 mt-0.5" />

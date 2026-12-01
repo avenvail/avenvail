@@ -530,6 +530,53 @@ const menu = computed<DropdownMenuItem[][]>(() => [[
   { label: t('automations.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { deleteOpen.value = true } },
 ]])
 
+const panelLimits = { min: 320, max: 640 }
+const panelWidth = ref(380)
+const panelOpen = ref(true)
+
+onMounted(() => {
+  try {
+    const width = Number(localStorage.getItem('tessra:workflow-panel-width'))
+    if (width) panelWidth.value = Math.min(panelLimits.max, Math.max(panelLimits.min, width))
+    panelOpen.value = localStorage.getItem('tessra:workflow-panel-open') !== 'false'
+  }
+  catch {}
+})
+
+function setPanelWidth(width: number) {
+  panelWidth.value = Math.round(Math.min(panelLimits.max, Math.max(panelLimits.min, width)))
+  try {
+    localStorage.setItem('tessra:workflow-panel-width', String(panelWidth.value))
+  }
+  catch {}
+}
+
+function setPanelOpen(open: boolean) {
+  panelOpen.value = open
+  try {
+    localStorage.setItem('tessra:workflow-panel-open', String(open))
+  }
+  catch {}
+}
+
+watch(selected, (value) => {
+  if (value && !panelOpen.value) panelOpen.value = true
+})
+
+function startResize(e: PointerEvent) {
+  const startX = e.clientX
+  const startWidth = panelWidth.value
+  const target = e.currentTarget as HTMLElement
+  target.setPointerCapture(e.pointerId)
+  const move = (m: PointerEvent) => setPanelWidth(startWidth + startX - m.clientX)
+  const up = () => {
+    target.removeEventListener('pointermove', move)
+    target.removeEventListener('pointerup', up)
+  }
+  target.addEventListener('pointermove', move)
+  target.addEventListener('pointerup', up)
+}
+
 const view = ref<'canvas' | 'outline'>(import.meta.client && window.matchMedia('(min-width: 768px)').matches ? 'canvas' : 'outline')
 
 const isManual = computed(() => catalogue.find(definition.value?.trigger.type)?.id === 'tessra.core.manual')
@@ -624,6 +671,19 @@ function issueStep(issue: ValidationIssue) {
             <UButton icon="i-lucide-plus" size="sm" color="neutral" variant="outline" data-testid="add-step" @click="openAdd()">
               {{ t('automations.addStep') }}
             </UButton>
+            <UTooltip :text="panelOpen ? t('automations.inspector.collapse') : t('automations.inspector.expand')">
+              <UButton
+                :icon="panelOpen ? 'i-lucide-panel-right-close' : 'i-lucide-panel-right-open'"
+                size="sm"
+                color="neutral"
+                variant="ghost"
+                class="max-md:hidden"
+                :aria-label="panelOpen ? t('automations.inspector.collapse') : t('automations.inspector.expand')"
+                :aria-pressed="panelOpen"
+                data-testid="inspector-toggle"
+                @click="setPanelOpen(!panelOpen)"
+              />
+            </UTooltip>
           </template>
         </template>
       </UDashboardToolbar>
@@ -694,7 +754,27 @@ function issueStep(issue: ValidationIssue) {
           </div>
         </div>
 
-        <aside class="w-full max-w-sm shrink-0 border-s border-default overflow-y-auto p-4 bg-default max-md:absolute max-md:inset-y-0 max-md:end-0 max-md:z-10 max-md:shadow-lg" :class="{ 'max-md:hidden': !selectedStep }" :aria-label="t('automations.panel')">
+        <aside
+          v-show="panelOpen"
+          class="relative shrink-0 border-s border-default overflow-y-auto p-4 bg-default max-md:absolute max-md:inset-y-0 max-md:end-0 max-md:z-10 max-md:shadow-lg max-md:!w-full max-md:max-w-sm"
+          :class="{ 'max-md:hidden': !selectedStep }"
+          :style="{ width: `${panelWidth}px` }"
+          :aria-label="t('automations.panel')"
+          data-testid="inspector"
+        >
+          <div
+            class="absolute inset-y-0 start-0 w-1.5 -ms-0.5 cursor-ew-resize hover:bg-primary/30 max-md:hidden touch-none"
+            role="separator"
+            aria-orientation="vertical"
+            :aria-label="t('automations.inspector.resize')"
+            :aria-valuenow="panelWidth"
+            :aria-valuemin="panelLimits.min"
+            :aria-valuemax="panelLimits.max"
+            tabindex="0"
+            @pointerdown="startResize"
+            @keydown.left.prevent="setPanelWidth(panelWidth + 16)"
+            @keydown.right.prevent="setPanelWidth(panelWidth - 16)"
+          />
           <template v-if="selectedStep">
             <div class="flex justify-end -mt-1 -me-1 mb-1 md:hidden">
               <UButton icon="i-lucide-x" color="neutral" variant="ghost" size="sm" :aria-label="t('common.dismiss')" @click="selected = null" />
