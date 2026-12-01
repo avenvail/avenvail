@@ -18,8 +18,8 @@ const selected = defineModel<string | null>('selected', { default: null })
 const selectedEdge = defineModel<number | null>('selectedEdge', { default: null })
 const emit = defineEmits<{
   connect: [edge: EdgeDefinition]
-  add: [from: string | null, port: string, position?: Point]
-  insert: [index: number]
+  add: [from: string | null, port: string, position?: Point, anchor?: Point]
+  insert: [index: number, anchor?: Point]
   remove: [id: string]
   duplicate: [id: string]
   disconnect: [index: number]
@@ -120,18 +120,23 @@ function onConnectEnd(event?: MouseEvent | TouchEvent) {
   const point = pointer(event)
   const target = (event?.target as Element | null) ?? null
   if (Math.hypot(point.x - start.x, point.y - start.y) < 6) {
-    emit('add', start.from, start.port)
+    emit('add', start.from, start.port, undefined, point)
     return
   }
   if (target?.closest('.vue-flow__node')) return
   const flow = screenToFlowCoordinate(point)
-  emit('add', start.from, start.port, { x: flow.x, y: flow.y - nodeHeight(1) / 2 })
+  emit('add', start.from, start.port, { x: flow.x, y: flow.y - nodeHeight(1) / 2 }, point)
 }
 
 function pointer(event?: MouseEvent | TouchEvent): Point {
   if (!event) return { x: 0, y: 0 }
   if ('changedTouches' in event) return { x: event.changedTouches[0]?.clientX ?? 0, y: event.changedTouches[0]?.clientY ?? 0 }
   return { x: event.clientX, y: event.clientY }
+}
+
+function anchorOf(e: MouseEvent): Point {
+  const rect = (e.currentTarget as Element).getBoundingClientRect()
+  return { x: rect.right, y: rect.top + rect.height / 2 }
 }
 
 function onNodeClick(e: NodeMouseEvent) {
@@ -295,7 +300,7 @@ defineExpose({ fit, reveal })
         @pane-click="selected = null; selectedEdge = null"
       >
         <template #edge-workflow="edge">
-          <AutomationsWorkflowEdge v-bind="edge" @insert="(id: string) => emit('insert', Number(id))" />
+          <AutomationsWorkflowEdge v-bind="edge" @insert="(id: string, e: MouseEvent) => emit('insert', Number(id), anchorOf(e))" />
         </template>
         <template #node-step="{ id, data }">
           <div
@@ -349,7 +354,7 @@ defineExpose({ fit, reveal })
                 :style="{ top: handleTop(i, data.ports.length) }"
                 :aria-label="port === 'next' ? t('automations.addAfter') : t('automations.addAfterPort', { port: portLabel(port) })"
                 :data-testid="`add-after-${id}-${port}`"
-                @click.stop="emit('add', id, port)"
+                @click.stop="(e: MouseEvent) => emit('add', id, port, undefined, anchorOf(e))"
               />
             </template>
           </div>

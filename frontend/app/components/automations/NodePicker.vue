@@ -1,50 +1,37 @@
 <script setup lang="ts">
-const props = defineProps<{ kind: 'step' | 'trigger', workflowKind: string }>()
+const props = defineProps<{ kind: 'step' | 'trigger', workflowKind: string, anchor?: { x: number, y: number } | null }>()
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ pick: [node: NodeItem] }>()
 
-const { t, te } = useI18n()
-const catalogue = useWorkflowNodes()
+const { t } = useI18n()
 
-const groups = computed(() => {
-  const nodes = catalogue.nodes.value.filter(n => n.latest
-    && (props.kind === 'trigger' ? n.kind === 'trigger' && n.workflowKind === props.workflowKind : n.kind !== 'trigger'))
-  const categories = [...nodeCategories as readonly string[], ...new Set(nodes.map(n => n.category).filter(c => !(nodeCategories as readonly string[]).includes(c)))]
-  return categories
-    .map(category => ({
-      id: category,
-      label: te(`automations.categories.${category}`) ? t(`automations.categories.${category}`) : category,
-      items: nodes.filter(n => n.category === category).map(n => ({
-        label: catalogue.nodeName(n),
-        description: catalogue.nodeDescription(n),
-        suffix: n.pluginId,
-        icon: n.icon || 'i-lucide-puzzle',
-        onSelect: () => {
-          emit('pick', n)
-          open.value = false
-        },
-      })),
-    }))
-    .filter(g => g.items.length)
+const reference = computed(() => {
+  const at = props.anchor
+  if (!at) return undefined
+  return { getBoundingClientRect: () => DOMRect.fromRect({ x: at.x, y: at.y, width: 0, height: 0 }) }
 })
+
+function pick(node: NodeItem) {
+  emit('pick', node)
+  open.value = false
+}
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="t(kind === 'trigger' ? 'automations.picker.triggerTitle' : 'automations.picker.title')" :ui="{ content: 'sm:max-w-xl', body: 'p-0 sm:p-0' }">
+  <UPopover
+    v-if="reference"
+    v-model:open="open"
+    :reference="reference"
+    :content="{ side: 'right', align: 'start', sideOffset: 12, collisionPadding: 12 }"
+    :ui="{ content: 'w-96 max-w-[calc(100vw-2rem)]' }"
+  >
+    <template #content>
+      <AutomationsNodePickerList :kind="kind" :workflow-kind="workflowKind" class="h-[26rem]" @pick="pick" />
+    </template>
+  </UPopover>
+  <UModal v-else v-model:open="open" :title="t(kind === 'trigger' ? 'automations.picker.triggerTitle' : 'automations.picker.title')" :ui="{ content: 'sm:max-w-xl', body: 'p-0 sm:p-0' }">
     <template #body>
-      <UCommandPalette
-        :groups="groups"
-        :placeholder="t('automations.picker.search')"
-        :fuse="{ fuseOptions: { keys: ['label', 'description'] } }"
-        class="h-96"
-        data-testid="node-picker"
-      >
-        <template #empty>
-          <p class="py-6 text-center text-muted">
-            {{ t('automations.picker.none') }}
-          </p>
-        </template>
-      </UCommandPalette>
+      <AutomationsNodePickerList :kind="kind" :workflow-kind="workflowKind" class="h-[28rem]" @pick="pick" />
     </template>
   </UModal>
 </template>

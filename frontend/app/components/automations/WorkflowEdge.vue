@@ -2,7 +2,7 @@
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from '@vue-flow/core'
 
 const props = defineProps<EdgeProps<{ insertable: boolean }>>()
-const emit = defineEmits<{ insert: [id: string] }>()
+const emit = defineEmits<{ insert: [id: string, event: MouseEvent] }>()
 const { t } = useI18n()
 const hovered = inject<Ref<string | null>>('workflow-hovered-edge', ref(null))
 
@@ -28,7 +28,7 @@ const visible = computed(() => props.selected || hovered.value === props.id)
         class="rounded-full bg-default"
         :aria-label="t('automations.canvas.insert')"
         :data-testid="`insert-${source}-${target}`"
-        @click.stop="emit('insert', id)"
+        @click.stop="(e: MouseEvent) => emit('insert', id, e)"
       />
     </div>
   </EdgeLabelRenderer>

@@ -248,20 +248,20 @@ function arrange() {
   moved()
 }
 
-const picker = ref<{ kind: 'step' | 'trigger', from: string | null, port: string, insert?: number, at?: Point } | null>(null)
+const picker = ref<{ kind: 'step' | 'trigger', from: string | null, port: string, insert?: number, at?: Point, anchor?: Point } | null>(null)
 const pickerOpen = computed({
   get: () => !!picker.value,
   set: (v) => { if (!v) picker.value = null },
 })
 
-function openPicker(from: string | null, port = 'next', at?: Point) {
-  picker.value = { kind: 'step', from, port, at }
+function openPicker(from: string | null, port = 'next', at?: Point, anchor?: Point) {
+  picker.value = { kind: 'step', from, port, at, anchor }
 }
 
-function openInsert(index: number) {
+function openInsert(index: number, anchor?: Point) {
   const edge = definition.value?.edges[index]
   if (!edge) return
-  picker.value = { kind: 'step', from: edge.from, port: edge.port ?? 'next', insert: index }
+  picker.value = { kind: 'step', from: edge.from, port: edge.port ?? 'next', insert: index, anchor }
 }
 
 function openAdd(at?: Point) {
@@ -666,7 +666,7 @@ function issueStep(issue: ValidationIssue) {
             :states="testStates"
             :viewport-key="workflow.id"
             @connect="connect"
-            @add="(from, port, at) => from ? openPicker(from, port, at) : openAdd(at)"
+            @add="(from, port, at, anchor) => from ? openPicker(from, port, at, anchor) : openAdd(at)"
             @insert="openInsert"
             @move="moveStep"
             @arrange="arrange"
@@ -786,6 +786,7 @@ function issueStep(issue: ValidationIssue) {
         v-model:open="pickerOpen"
         :kind="picker?.kind ?? 'step'"
         :workflow-kind="definition.kind"
+        :anchor="picker?.anchor"
         @pick="pick"
       />
 

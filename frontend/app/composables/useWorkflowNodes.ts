@@ -28,6 +28,10 @@ export function useWorkflowNodes() {
     return text(node, 'description', node?.description ?? '')
   }
 
+  function nodeKeywords(node: NodeItem | undefined) {
+    return text(node, 'keywords', '')
+  }
+
   function settingTitle(node: NodeItem | undefined, path: string[], schema: SettingSchema) {
     return text(node, `settings.${path.join('.')}.title`, schema.title ?? path.at(-1) ?? '')
   }
@@ -45,5 +49,5 @@ export function useWorkflowNodes() {
     return step.name || nodeName(node ?? find(step.type), step.id)
   }
 
-  return { nodes, loaded, load, find, byType, nodeName, nodeDescription, settingTitle, settingDescription, enumLabel, stepLabel }
+  return { nodes, loaded, load, find, byType, nodeName, nodeDescription, nodeKeywords, settingTitle, settingDescription, enumLabel, stepLabel }
 }

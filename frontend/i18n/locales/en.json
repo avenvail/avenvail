@@ -957,7 +957,10 @@
       "title": "Add a step",
       "triggerTitle": "Choose a trigger",
       "search": "Search steps…",
-      "none": "No steps match."
+      "none": "No steps match.",
+      "all": "All",
+      "categories": "Categories",
+      "searchTriggers": "Search triggers…"
     },
     "canvas": {
       "label": "Workflow canvas",
@@ -1164,7 +1167,8 @@
       "core": {
         "manual": {
           "name": "Run manually",
-          "description": "Runs when you start it on files."
+          "description": "Runs when you start it on files.",
+          "keywords": "button start run now by hand"
         },
         "file-uploaded": {
           "name": "File uploaded",
@@ -1178,7 +1182,8 @@
               "title": "Folder",
               "description": "Only files uploaded into this folder."
             }
-          }
+          },
+          "keywords": "upload new file added screenshot sharex"
         },
         "tag-added": {
           "name": "Tag added",
@@ -1188,11 +1193,12 @@
               "title": "Tags",
               "description": "Runs when any of these tags is added. Empty means any tag."
             }
-          }
+          },
+          "keywords": "label tagged"
         },
         "condition": {
           "name": "Condition",
-          "description": "Continues on true or false depending on rules.",
+          "description": "Branches on true or false using rules.",
           "settings": {
             "rules": {
               "title": "Rules",
@@ -1235,11 +1241,12 @@
                 "any": "Any rule"
               }
             }
-          }
+          },
+          "keywords": "if filter check compare branch true false rule"
         },
         "switch": {
           "name": "Switch",
-          "description": "Continues on the first case the value equals, or on default.",
+          "description": "Branches on which case a value equals.",
           "settings": {
             "value": {
               "title": "Value"
@@ -1256,7 +1263,8 @@
             "caseSensitive": {
               "title": "Case-sensitive"
             }
-          }
+          },
+          "keywords": "case route branch match equals"
         },
         "set-values": {
           "name": "Set values",
@@ -1271,11 +1279,12 @@
                 "title": "Value"
               }
             }
-          }
+          },
+          "keywords": "variable name store remember"
         },
         "rename": {
           "name": "Rename",
-          "description": "Gives the file a new name. Links don't change.",
+          "description": "Gives the file a new name.",
           "settings": {
             "name": {
               "title": "New name"
@@ -1287,11 +1296,12 @@
               "title": "File",
               "description": "The run's file unless you choose another."
             }
-          }
+          },
+          "keywords": "name filename title"
         },
         "add-tags": {
           "name": "Add tags",
-          "description": "Tags the file. Tags it already has are left as they are.",
+          "description": "Adds tags to the file.",
           "settings": {
             "tags": {
               "title": "Tags"
@@ -1304,7 +1314,8 @@
               "title": "File",
               "description": "The run's file unless you choose another."
             }
-          }
+          },
+          "keywords": "label tag categorize"
         },
         "remove-tags": {
           "name": "Remove tags",
@@ -1317,11 +1328,12 @@
               "title": "File",
               "description": "The run's file unless you choose another."
             }
-          }
+          },
+          "keywords": "untag label clear"
         },
         "move-to-folder": {
           "name": "Move to folder",
-          "description": "Moves the file into a folder, creating subfolders when asked. Links don't change.",
+          "description": "Moves the file into a folder.",
           "settings": {
             "folder": {
               "title": "Folder",
@@ -1335,7 +1347,8 @@
               "title": "File",
               "description": "The run's file unless you choose another."
             }
-          }
+          },
+          "keywords": "folder organize sort directory file"
         },
         "create-share": {
           "name": "Create share link",
@@ -1349,7 +1362,8 @@
               "title": "File",
               "description": "The run's file unless you choose another."
             }
-          }
+          },
+          "keywords": "link share public url publish"
         },
         "trash": {
           "name": "Move to trash",
@@ -1359,11 +1373,12 @@
               "title": "File",
               "description": "The run's file unless you choose another."
             }
-          }
+          },
+          "keywords": "delete remove bin"
         },
         "wait": {
           "name": "Wait",
-          "description": "Pauses the run for a while or until a time, without holding a worker.",
+          "description": "Pauses the run for a while or until a time.",
           "settings": {
             "duration": {
               "title": "Wait for",
@@ -1372,16 +1387,18 @@
             "until": {
               "title": "Wait until"
             }
-          }
+          },
+          "keywords": "delay pause later sleep schedule"
         },
         "stop": {
           "name": "Stop",
-          "description": "Ends the run as succeeded; remaining steps are skipped.",
+          "description": "Ends the run here and skips the remaining steps.",
           "settings": {
             "reason": {
               "title": "Reason"
             }
-          }
+          },
+          "keywords": "end halt finish cancel"
         }
       }
     }

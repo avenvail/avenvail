@@ -98,6 +98,16 @@ test('automations: build, publish and run a workflow from the editor', async ({ 
   await expect(page.getByTestId('node-add-tags')).toBeVisible()
   await page.keyboard.press('ControlOrMeta+z')
   await expect(page.getByTestId('node-add-tags')).toHaveCount(0)
+
+  await page.getByTestId('node-rename').click()
+  await page.getByTestId('add-after-rename-next').click()
+  await expect(page.getByPlaceholder('Search steps…')).toBeFocused()
+  await page.keyboard.type('halt')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('node-stop')).toBeVisible()
+  await page.getByTestId('undo').click()
+  await expect(page.getByTestId('node-stop')).toHaveCount(0)
+  await page.getByTestId('canvas-fit').click()
   await expect(page.getByTestId('save-state')).toHaveText('Draft saved')
 
   await page.getByTestId('workflow-test').click()
