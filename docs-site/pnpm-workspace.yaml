@@ -3,3 +3,4 @@ allowBuilds:
   '@tailwindcss/oxide': false
   esbuild: true
   vue-demi: false
+  workerd: true
