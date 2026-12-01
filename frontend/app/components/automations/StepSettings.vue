@@ -91,6 +91,36 @@ const advancedOpen = ref(false)
 const hasAdvancedIssue = computed(() => props.issues.some(i => i.path === '/onError' || groups.value.advanced.some(([k]) => i.path?.startsWith(`/${k}`))))
 watch(hasAdvancedIssue, v => { if (v) advancedOpen.value = true }, { immediate: true })
 
+const { byId: connectionsById, loaded: connectionsLoaded, refresh: refreshConnections } = useConnections()
+const external = computed(() => !!props.node && (props.node.externalMutation || props.node.externalProcessing))
+if (external.value && !connectionsLoaded.value) refreshConnections().catch(() => {})
+const destination = computed(() => {
+  if (!props.node || !external.value) return null
+  const key = Object.entries(props.node.settings.properties ?? {}).find(([, s]) => s['x-type'] === 'connection')?.[0]
+  const id = key ? (props.step.settings[key] as { id?: string } | undefined)?.id : undefined
+  const connection = id ? connectionsById.value.get(id) : undefined
+  let host = ''
+  try {
+    host = connection?.endpoint ? new URL(connection.endpoint).host : ''
+  }
+  catch {
+    host = connection?.endpoint ?? ''
+  }
+  return { connection, host }
+})
+const externalNote = computed(() => {
+  const node = props.node
+  if (!node || !destination.value) return ''
+  const sendsContent = Object.entries(node.settings.properties ?? {}).some(([key, schema]) => schema['x-type'] === 'content' && props.step.settings[key] != null)
+  const data = t(`automations.inspector.data.${sendsContent ? 'file-content' : node.dataTransmitted}`)
+  const where = destination.value.connection
+    ? (destination.value.host ? t('automations.inspector.toHost', { name: destination.value.connection.name, host: destination.value.host }) : destination.value.connection.name)
+    : t('automations.inspector.toService')
+  return node.dataTransmitted === 'none'
+    ? t('automations.inspector.changesOutside', { where })
+    : t('automations.inspector.sendsTo', { data, where })
+})
+
 const name = ref(props.step.name ?? '')
 watch(() => props.step.id, () => { name.value = props.step.name ?? '' })
 </script>
@@ -128,6 +158,16 @@ watch(() => props.step.id, () => { name.value = props.step.name ?? '' })
       <UDropdownMenu v-else-if="!readonly" :items="actions" :content="{ align: 'end' }">
         <UButton icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" :aria-label="t('automations.inspector.more')" data-testid="step-more" />
       </UDropdownMenu>
+    </div>
+
+    <div v-if="externalNote && !trigger" class="flex items-start gap-2 text-sm text-muted" data-testid="step-external">
+      <UIcon name="i-lucide-globe" class="size-4 shrink-0 mt-0.5" />
+      <div>
+        <p>{{ externalNote }}</p>
+        <p v-if="node?.retrySafety !== 'safe'" class="text-meta">
+          {{ t(`automations.inspector.retry.${node!.retrySafety}`) }}
+        </p>
+      </div>
     </div>
 
     <UAlert

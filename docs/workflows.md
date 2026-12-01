@@ -480,8 +480,8 @@ Core nodes are in a `tessra.core` plugin, image nodes extend `tessra.images`, an
 | Load content | transform | Target → `content` | 8 |
 | Strip metadata, auto-crop, resize, convert, compress (`tessra.images`) | content | Content and options → `content` | 8 |
 | Set field, add attachment | action | Target, field id or attachment name, value → value | 9 |
-| Send webhook (`tessra.http`) | action, unsafe (keyed when the connection says the receiver supports idempotency) | Connection or URL, method, headers, body, include file → `status`, `body` | 9 |
-| Post to Discord (`tessra.discord`) | action, unsafe | Connection, content, attach image → `messageId` | 9 |
+| Send webhook (`tessra.core.send-webhook`, `http` capability) | action, unsafe (keyed when the connection has the `deduplicates` feature) | Connection, body, method, path → `status`, `response`, `deliveryId` | 9 |
+| Send notification (`tessra.core.notify`, `notify` capability; Discord in `tessra.discord`) | action, unsafe | Connection, message, title, link → `messageId` | 9 |
 | AI classify, AI extract (`tessra.ai`) | transform | `ai.chat` connection, content or text, categories or fields → `category`, `confidence`, `description`, values; large text as working attachments | 9 |
 | OCR (`tessra.ocr`, sidecar) | transform | Content, language → `text` (working attachment), `confidence` | 9 |
 

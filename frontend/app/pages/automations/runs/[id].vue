@@ -77,6 +77,22 @@ async function act(action: 'cancel' | 'retry') {
   }
 }
 
+const awaiting = computed(() => (detail.value?.steps ?? []).filter(s => s.state === 'needs_confirmation'))
+
+async function confirmStep(stepId: string, action: 'retry' | 'done' | 'fail') {
+  busy.value = true
+  try {
+    await api<RunItem>(`/api/v1/workflow-runs/${id.value}/steps/${encodeURIComponent(stepId)}/confirm`, { method: 'POST', body: { action } })
+    await load()
+  }
+  catch (e) {
+    toast.add({ title: t('automations.run.confirm.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+  finally {
+    busy.value = false
+  }
+}
+
 async function resolve(action: 'release' | 'delete') {
   const reservation = detail.value?.reservation
   if (!reservation) return
@@ -130,6 +146,9 @@ function duration(start: string | null, end: string | null) {
           <span class="truncate">{{ workflowName ? t('automations.run.titleFor', { name: workflowName }) : t('automations.run.title') }}</span>
           <UBadge v-if="detail?.run.test" color="neutral" variant="subtle" size="sm" class="ms-2 shrink-0" data-testid="run-test-badge">
             {{ t('automations.test.badge') }}
+          </UBadge>
+          <UBadge v-if="detail?.run.test && (detail.run.testExternalMutations || detail.run.testExternalProcessing)" color="warning" variant="subtle" size="sm" class="ms-1 shrink-0" icon="i-lucide-globe">
+            {{ t('automations.test.externalBadge') }}
           </UBadge>
         </template>
         <template v-if="detail" #right>
@@ -213,6 +232,34 @@ function duration(start: string | null, end: string | null) {
             </dd>
           </template>
         </dl>
+
+        <UAlert
+          v-for="step in awaiting"
+          :key="step.stepId"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-circle-help"
+          :title="t('automations.run.confirm.title', { step: label(step.stepId) })"
+          :data-testid="`run-confirm-${step.stepId}`"
+        >
+          <template #description>
+            <p>{{ t('automations.run.confirm.description') }}</p>
+            <p v-if="step.errorMessage" class="mt-1 text-muted">
+              {{ step.errorMessage }}
+            </p>
+          </template>
+          <template #actions>
+            <UButton size="sm" icon="i-lucide-rotate-cw" :loading="busy" data-testid="confirm-retry" @click="confirmStep(step.stepId, 'retry')">
+              {{ t('automations.run.confirm.retry') }}
+            </UButton>
+            <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-check" :loading="busy" data-testid="confirm-done" @click="confirmStep(step.stepId, 'done')">
+              {{ t('automations.run.confirm.done') }}
+            </UButton>
+            <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-x" :loading="busy" data-testid="confirm-fail" @click="confirmStep(step.stepId, 'fail')">
+              {{ t('automations.run.confirm.fail') }}
+            </UButton>
+          </template>
+        </UAlert>
 
         <UAlert v-if="detail.run.errorMessage" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="detail.run.errorCode ?? undefined" :description="detail.run.errorMessage" />
 

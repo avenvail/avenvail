@@ -112,7 +112,33 @@
     "attachment_exists": "The file already has an attachment with that name.",
     "attachment_too_large": "Attachments can be at most {limit}.",
     "attachment_json_invalid": "A JSON attachment must be valid JSON.",
-    "attachment_limit": "A file can have at most {max} attachments."
+    "attachment_limit": "A file can have at most {max} attachments.",
+    "connection_type_unknown": "That kind of connection isn't installed.",
+    "connection_type_missing": "This kind of connection is no longer installed, so the connection can only be deleted.",
+    "connection_name_invalid": "Give the connection a name of at most {max} characters.",
+    "connection_limits_invalid": "Limits must be whole numbers above zero: at most 10,000 a minute, 1,000,000 a day and 16 at once.",
+    "connection_private_network_admin_only": "Only admins can let a connection reach private networks.",
+    "connection_limit": "You can have at most {max} connections.",
+    "connection_not_found": "That connection no longer exists.",
+    "connection_changed": "The connection changed in the meantime. Reload it and try again.",
+    "connection_in_use": "Published workflows use this connection: {workflows}. Change them first.",
+    "confirm_action_invalid": "Choose to send again, mark it as done or fail it.",
+    "run_finished": "The run has already finished.",
+    "run_busy": "Wait until the run's other steps have finished.",
+    "step_not_awaiting_confirmation": "That step isn't waiting for confirmation.",
+    "connection_needs_setup": "This connection's settings can't be used any more. Enter them again.",
+    "connection_test_message_unsupported": "This kind of connection can't send a test message.",
+    "request_too_large": "The request was larger than this connection allows.",
+    "provider_invalid_response": "The service's answer couldn't be read.",
+    "provider_rejected": "The service refused the request.",
+    "provider_error": "The service failed.",
+    "connection_auth_failed": "The service refused the connection's credentials.",
+    "connection_unreachable": "Tessra couldn't connect to the service.",
+    "connection_timeout": "The service didn't answer in time.",
+    "connection_lost": "The connection to the service failed. It may have received the request.",
+    "connection_limit_reached": "The connection reached one of its usage limits.",
+    "outbound_blocked": "Tessra doesn't send requests to that address.",
+    "provider_throttled": "The service asked Tessra to slow down."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -1182,9 +1208,14 @@
         "field": "Field",
         "text": "Text or attachment",
         "attachment": "Attachment",
-        "working-attachment": "Attachment"
+        "working-attachment": "Attachment",
+        "connection": "Connection"
       },
-      "chooseTokens": "Any token"
+      "chooseTokens": "Any token",
+      "chooseConnection": "Choose a connection",
+      "addConnection": "Add a connection",
+      "connectionNeeds": "No connection provides {capability} yet.",
+      "connectionNeedsFeatures": "No connection provides {capability} with {features} yet."
     },
     "fields": {
       "file": "File",
@@ -1293,7 +1324,15 @@
       "settings": "Settings",
       "outputs": "Outputs",
       "ms": "{n} ms",
-      "seconds": "{n} s"
+      "seconds": "{n} s",
+      "confirm": {
+        "title": "Did “{step}” go through?",
+        "description": "The step failed after it started sending, so Tessra can't tell whether the change was made. Check the service, then choose what to do.",
+        "retry": "Send again",
+        "done": "It went through",
+        "fail": "Fail the step",
+        "error": "Couldn't settle the step"
+      }
     },
     "test": {
       "action": "Test",
@@ -1309,7 +1348,13 @@
       "details": "Details",
       "clear": "Clear test results",
       "stepResult": "Test result: {state}",
-      "badge": "Test"
+      "badge": "Test",
+      "externalHelp": "Steps that reach outside Tessra don't run in tests unless you allow them. They return placeholder values instead.",
+      "externalMutations": "Allow outside changes",
+      "externalMutationsHelp": "Steps such as Send notification and Send webhook really send.",
+      "externalProcessing": "Allow sending content to outside services",
+      "externalProcessingHelp": "Steps that send file content or text to a service for processing really send it.",
+      "externalBadge": "Reaches outside"
     },
     "summary": {
       "notConfigured": "Not configured",
@@ -1355,7 +1400,21 @@
       "resize": "Resize step settings",
       "stepId": "Step id",
       "stepIdHelp": "Later steps refer to this step's values as steps.{id}.",
-      "nameLabel": "Step name"
+      "nameLabel": "Step name",
+      "data": {
+        "none": "nothing",
+        "metadata": "file details and values you choose",
+        "text": "text",
+        "file-content": "the file's content"
+      },
+      "sendsTo": "Sends {data} to {where}.",
+      "changesOutside": "Makes a change at {where}.",
+      "toHost": "{name} ({host})",
+      "toService": "the connection you choose",
+      "retry": {
+        "keyed": "Retried automatically only when the receiver ignores repeated deliveries. Otherwise an unclear failure asks you first.",
+        "unsafe": "If a failure leaves it unclear whether this went through, the run stops and asks you instead of sending again."
+      }
     },
     "active": {
       "label": "Active",
@@ -1898,6 +1957,75 @@
             }
           },
           "keywords": "field value metadata changed set"
+        },
+        "send-webhook": {
+          "name": "Send webhook",
+          "description": "Sends JSON or a file to an address you set up as a connection, such as a home automation hub.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "description": "A webhook connection. Its address and headers stay secret."
+            },
+            "body": {
+              "title": "Body",
+              "description": "Sent as JSON. Text that is valid JSON is sent as that JSON."
+            },
+            "file": {
+              "title": "File",
+              "description": "Sends this content as the body instead, with its own type, such as an image."
+            },
+            "method": {
+              "title": "Method",
+              "values": {
+                "post": "POST",
+                "put": "PUT",
+                "patch": "PATCH",
+                "delete": "DELETE",
+                "get": "GET"
+              }
+            },
+            "path": {
+              "title": "Path",
+              "description": "Added to the connection's address, such as /files."
+            },
+            "headers": {
+              "title": "Headers",
+              "description": "Extra headers for this step. The connection's own headers can't be replaced.",
+              "name": {
+                "title": "Name"
+              },
+              "value": {
+                "title": "Value"
+              }
+            }
+          },
+          "keywords": "webhook http post json api home assistant n8n zapier"
+        },
+        "notify": {
+          "name": "Send notification",
+          "description": "Posts a short message through a connection, such as a Discord webhook.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "description": "Where the message goes, such as a Discord channel."
+            },
+            "text": {
+              "title": "Message",
+              "description": "Text or a template, such as “Uploaded {'{{'} subject.name {'}}'}”. It's sent whole; if the service takes less, the step fails and says how to fit it."
+            },
+            "title": {
+              "title": "Title"
+            },
+            "link": {
+              "title": "Link",
+              "description": "An http or https address the title links to, such as a share link."
+            },
+            "attachment": {
+              "title": "Attachment",
+              "description": "A file to attach, for connections that take attachments."
+            }
+          },
+          "keywords": "notify notification message discord chat alert"
         }
       },
       "images": {
@@ -1979,6 +2107,140 @@
             }
           },
           "keywords": "optimize smaller size quality reduce"
+        }
+      }
+    }
+  },
+  "connections": {
+    "tab": "Connections",
+    "intro": "Connections hold the addresses and credentials of outside services. Steps use them without seeing the secrets.",
+    "new": "Add connection",
+    "empty": "No connections yet",
+    "emptyHelp": "Add one to send webhooks or notifications from your workflows.",
+    "loadError": "Couldn't load connections",
+    "createTitle": "Add a connection",
+    "editTitle": "Edit {name}",
+    "dialogHelp": "Secrets are encrypted and never shown again. Tessra tests the connection when you save, without sending anything a service could act on.",
+    "type": "Kind",
+    "name": "Name",
+    "secretKept": "Saved. Leave empty to keep it.",
+    "secretClear": "Clear",
+    "secretCleared": "Cleared when you save.",
+    "secretUndo": "Keep it",
+    "limits": "Usage limits",
+    "limitsHelp": "Leave empty for no limit. A step that reaches a limit waits instead of failing. Every request counts, retries and tests included.",
+    "perMinute": "Requests a minute",
+    "perDay": "Requests a day",
+    "concurrent": "At the same time",
+    "privateNetwork": "Allow private network addresses",
+    "privateNetworkHelp": "Lets this connection reach services on your own network, such as a home server. Only admins can turn this on.",
+    "createAndTest": "Add and test",
+    "saveAndTest": "Save and test",
+    "testing": "Testing…",
+    "createError": "Couldn't add the connection",
+    "saveError": "Couldn't save the connection",
+    "test": "Test",
+    "testError": "Couldn't test the connection",
+    "edit": "Edit",
+    "more": "More actions for {name}",
+    "deleteTitle": "Delete {name}?",
+    "deleteHelp": "Drafts that use it will need another connection.",
+    "deleteInUse": "Published workflows use it: {workflows}. Change them first.",
+    "deleteError": "Couldn't delete the connection",
+    "notInstalled": "No longer installed",
+    "usedBy": "Used by {n} workflow | Used by {n} workflows",
+    "notTested": "Not tested",
+    "requestsToday": "{n} request today | {n} requests today",
+    "column": {
+      "name": "Name",
+      "endpoint": "Sends to",
+      "status": "Last test",
+      "usage": "Usage"
+    },
+    "checks": {
+      "reachable": "Reachable",
+      "auth": "Credentials",
+      "model": "Model",
+      "limit": "Usage limits",
+      "feature": "{name}"
+    },
+    "checkStatus": {
+      "passed": "passed",
+      "warning": "warning",
+      "failed": "failed",
+      "skipped": "not checked"
+    },
+    "capabilities": {
+      "notify": "notifications",
+      "http": "HTTP endpoints"
+    },
+    "features": {
+      "http": {
+        "deduplicates": "ignores repeated deliveries"
+      },
+      "notify": {
+        "attachments": "takes attachments"
+      }
+    },
+    "testResult": {
+      "passed": "The test passed.",
+      "warning": "The test passed with warnings.",
+      "failed": "The test found problems.",
+      "unverified": "Tessra couldn't verify this connection. Nothing required could be checked."
+    },
+    "testResultFor": {
+      "passed": "{name} works",
+      "warning": "{name} works, with warnings",
+      "failed": "{name} has problems",
+      "unverified": "{name} couldn't be verified"
+    },
+    "status": {
+      "passed": "Working",
+      "warning": "Warnings",
+      "failed": "Problems",
+      "unverified": "Not verified"
+    },
+    "checkOptional": "optional",
+    "sendTest": "Send test message",
+    "sendTestDone": "Test message sent to {name}",
+    "sendTestError": "Couldn't send a test message to {name}"
+  },
+  "connectionTypes": {
+    "tessra": {
+      "http": {
+        "webhook": {
+          "name": "Webhook",
+          "description": "Sends JSON or files to an address you choose, with optional secret headers.",
+          "settings": {
+            "url": {
+              "title": "Address",
+              "description": "The full address deliveries go to, such as https://hooks.example.com/tessra. Kept secret."
+            },
+            "headers": {
+              "title": "Headers",
+              "description": "One per line, such as Authorization: Bearer abc123. Kept secret."
+            },
+            "deduplicates": {
+              "title": "The receiver ignores repeated deliveries",
+              "description": "Turn on only if you've set the receiver up to drop requests whose Tessra-Delivery header it has already seen. Tessra can't check this. Failed deliveries are then retried instead of waiting for you."
+            }
+          }
+        }
+      },
+      "discord": {
+        "webhook": {
+          "name": "Discord webhook",
+          "description": "Posts messages to a Discord channel.",
+          "settings": {
+            "webhookUrl": {
+              "title": "Webhook URL",
+              "description": "In Discord: channel settings › Integrations › Webhooks › Copy Webhook URL. Kept secret."
+            },
+            "username": {
+              "title": "Post as",
+              "description": "The name messages show. Leave empty to use the webhook's own."
+            }
+          }
         }
       }
     }

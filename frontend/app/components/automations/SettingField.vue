@@ -20,6 +20,7 @@ const catalogue = useWorkflowNodes()
 const { folders, refresh: refreshFolders, loaded: foldersLoaded, path: folderPath } = useFolders()
 const { tags, refresh: refreshTags, loaded: tagsLoaded } = useTags()
 const { fields, refresh: refreshFields, loaded: fieldsLoaded } = useFields()
+const connectionStore = useConnections()
 
 const type = computed(() => props.schema['x-type'])
 const bindable = computed(() => ctx.value.bindable && !!props.schema['x-bindable'])
@@ -44,6 +45,7 @@ const fieldId = useId()
 
 if (type.value === 'folder' && !foldersLoaded.value) refreshFolders().catch(() => {})
 if (type.value === 'field' && !fieldsLoaded.value) refreshFields().catch(() => {})
+if (type.value === 'connection' && !connectionStore.loaded.value) connectionStore.refresh().catch(() => {})
 
 const tokenPicker = computed(() => ctx.value.node?.id === 'tessra.core.file-received' && props.name === 'tokens')
 const tokenItems = ref<{ label: string, value: string }[]>([])
@@ -130,6 +132,16 @@ const folderItems = computed(() => folders.value
   .sort((a, b) => a.label.localeCompare(b.label)))
 const tagItems = computed(() => tags.value.map(tag => ({ label: tag.name, value: tag.id })))
 const fieldItems = computed(() => fields.value.map(f => ({ label: f.label, value: f.id })))
+const connectionItems = computed(() => connectionStore
+  .fitting(props.schema['x-capability'] ?? '', props.schema['x-capability-version'] ?? 1, props.schema['x-features'] ?? [])
+  .map(c => ({ label: c.name, value: c.id, icon: connectionStore.type(c.typeId)?.icon || 'i-lucide-plug', description: connectionStore.typeName(c.typeId) })))
+const connectionNeeds = computed(() => {
+  const capability = props.schema['x-capability'] ?? ''
+  const capabilityKey = `${capability}@${props.schema['x-capability-version'] ?? 1}`
+  const features = (props.schema['x-features'] ?? []).map(f => connectionStore.featureName(capabilityKey, f))
+  const name = connectionStore.capabilityName(capability, props.schema['x-capability-version'] ?? 1)
+  return features.length ? t('automations.values.connectionNeedsFeatures', { capability: name, features: features.join(', ') }) : t('automations.values.connectionNeeds', { capability: name })
+})
 
 const literalText = computed({
   get: () => model.value === undefined || model.value === null ? '' : String(model.value),
@@ -311,6 +323,16 @@ const maxItems = computed(() => props.schema.maxItems ?? 20)
               <NuxtLink to="/settings/fields" class="text-sm text-muted hover:text-highlighted">
                 {{ t('automations.values.noFields') }}
               </NuxtLink>
+            </template>
+          </USelectMenu>
+          <USelectMenu v-else-if="type === 'connection'" :id="fieldId" v-model="idValue" :items="connectionItems" value-key="value" :placeholder="t('automations.values.chooseConnection')" :disabled="ctx.readonly" class="w-full" data-testid="connection-picker">
+            <template #empty>
+              <div class="text-sm text-muted space-y-1 text-start">
+                <p>{{ connectionNeeds }}</p>
+                <NuxtLink to="/automations?tab=connections" class="text-highlighted hover:underline">
+                  {{ t('automations.values.addConnection') }}
+                </NuxtLink>
+              </div>
             </template>
           </USelectMenu>
           <USelectMenu v-else-if="type === 'tag'" :id="fieldId" v-model="idValue" :items="tagItems" value-key="value" :placeholder="t('automations.values.chooseTag')" :disabled="ctx.readonly" class="w-full" />

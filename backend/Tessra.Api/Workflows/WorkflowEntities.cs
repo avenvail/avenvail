@@ -96,6 +96,10 @@ public sealed class WorkflowRun
     public bool Test { get; init; }
     /// <summary>An intake run: its subject is the upload's reserved file, which only a primary save commits.</summary>
     public bool Intake { get; init; }
+    /// <summary>A test may send content to outside services. Otherwise those steps produce placeholders.</summary>
+    public bool TestExternalProcessing { get; init; }
+    /// <summary>A test may change things outside Tessra, such as posting a message. Otherwise those steps produce placeholders.</summary>
+    public bool TestExternalMutations { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public DateTime? StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
@@ -128,6 +132,10 @@ public sealed class WorkflowStepRun
     public string? ErrorMessage { get; set; }
     public DateTime? StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
+    /// <summary>When the current attempt began an outside change. A failure after it may have made the change.</summary>
+    public DateTime? ExternalStartedAt { get; set; }
+    /// <summary>The outside change carries the idempotency key and the receiver is configured to drop repeats, so Tessra retries it.</summary>
+    public bool ExternalKeyed { get; set; }
 }
 
 /// <summary>A step's internal mutation, recorded with its result in the same transaction so a repeat returns it.</summary>

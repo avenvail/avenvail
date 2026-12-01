@@ -48,4 +48,20 @@ public interface ITessraPluginBuilder
     ITessraPluginBuilder AddNode<TDescriptor, TExecutor>()
         where TDescriptor : Workflows.NodeDescriptor, new()
         where TExecutor : class, Workflows.INodeExecutor;
+
+    /// <summary>
+    /// Registers a capability of the plugin's own. Its id must start with the plugin id. Registering an id and version
+    /// that's already registered fails at startup.
+    /// </summary>
+    ITessraPluginBuilder AddCapability<TCapability>()
+        where TCapability : Connections.Capability, new();
+
+    /// <summary>
+    /// Registers a connection type: a descriptor, and an implementation of
+    /// <see cref="Connections.IConnectionType{TSettings}"/> for the descriptor's settings type. Every capability it
+    /// provides must be registered.
+    /// </summary>
+    ITessraPluginBuilder AddConnectionType<TDescriptor, TImplementation>()
+        where TDescriptor : Connections.ConnectionTypeDescriptor, new()
+        where TImplementation : class, Connections.IConnectionType;
 }

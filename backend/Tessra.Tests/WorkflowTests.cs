@@ -140,7 +140,7 @@ public sealed class WorkflowTests : IDisposable
         var factory = new TessraFactory(dataDir)
         {
             KeepData = keepData,
-            Settings = new Dictionary<string, string> { ["Tessra:Jobs:RetryDelay"] = "00:00:00" },
+            Settings = new Dictionary<string, string> { ["Tessra:Jobs:RetryDelay"] = "00:00:00", ["Tessra:Workflows:MinRetryDelay"] = "00:00:00" },
             ExtraServices = s => s.AddTessraPlugins(new ConfigurationBuilder().Build(), typeof(TestNodesPlugin)),
         };
         _factories.Add(factory);

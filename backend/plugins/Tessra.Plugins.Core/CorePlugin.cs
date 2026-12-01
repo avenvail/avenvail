@@ -21,6 +21,8 @@ public sealed class CorePlugin : ITessraPlugin
         plugin.AddNode<LoadContentNode, LoadContentExecutor>();
         plugin.AddNode<SetFieldNode, SetFieldExecutor>();
         plugin.AddNode<AddAttachmentNode, AddAttachmentExecutor>();
+        plugin.AddNode<SendWebhookNode, SendWebhookExecutor>();
+        plugin.AddNode<NotifyNode, NotifyExecutor>();
         plugin.AddNode<WaitNode, WaitExecutor>();
         plugin.AddNode<StopNode, StopExecutor>();
     }

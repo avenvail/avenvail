@@ -456,11 +456,16 @@ const testStates = computed(() => testRun.value ? Object.fromEntries(testRun.val
 const testStep = computed(() => testRun.value && selected.value ? testRun.value.steps.find(s => s.stepId === selected.value) : undefined)
 const testHistory = computed(() => testRun.value && selected.value ? testRun.value.history.filter(h => h.stepId === selected.value) : [])
 
-async function startTest(fileId: string, tagId: string | null) {
+const testExternal = computed(() => {
+  const nodes = (definition.value?.steps ?? []).map(s => catalogue.find(s.type))
+  return { processing: nodes.some(n => n?.externalProcessing), mutations: nodes.some(n => n?.externalMutation) }
+})
+
+async function startTest(fileId: string, tagId: string | null, switches: { externalProcessing: boolean, externalMutations: boolean }) {
   testing.value = true
   try {
     await flush()
-    const { runId } = await api<{ runId: string }>(`/api/v1/workflows/${id.value}/test`, { method: 'POST', body: { fileId, tagId } })
+    const { runId } = await api<{ runId: string }>(`/api/v1/workflows/${id.value}/test`, { method: 'POST', body: { fileId, tagId, ...switches } })
     testOpen.value = false
     await pollTest(runId)
   }
@@ -897,7 +902,7 @@ function goToIssue(issue: ValidationIssue) {
 
       <AutomationsWorkflowRuns v-else-if="workflow && tab === 'runs'" :workflow-id="workflow.id" />
 
-      <AutomationsTestDialog v-model:open="testOpen" :needs-tag="needsTag" :busy="testing" @start="startTest" />
+      <AutomationsTestDialog v-model:open="testOpen" :needs-tag="needsTag" :busy="testing" :external="testExternal" @start="startTest" />
 
       <AutomationsNodePicker
         v-if="definition"

@@ -27,6 +27,8 @@ public sealed class TessraOptions
 
     public ResumableUploadOptions ResumableUploads { get; set; } = new();
 
+    public OutboundOptions Outbound { get; set; } = new();
+
     /// <summary>
     /// One-time secret required to create the administrator on first run. When neither this nor
     /// <see cref="BootstrapSecretFile"/> is set, one is generated into the data directory.
@@ -203,6 +205,12 @@ public sealed class WorkflowEngineOptions
 
     public TimeSpan FailedHistoryRetention { get; set; } = TimeSpan.FromDays(90);
 
+    /// <summary>The shortest wait before a step tries again or resumes after a service asked it to wait.</summary>
+    public TimeSpan MinRetryDelay { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>The longest wait a service's Retry-After can ask for. A longer one waits this long.</summary>
+    public TimeSpan MaxRetryAfter { get; set; } = TimeSpan.FromHours(1);
+
     /// <summary>How long a step waits before trying again when its file is locked or its resource class is full.</summary>
     public TimeSpan BusyDelay { get; set; } = TimeSpan.FromSeconds(3);
 
@@ -234,6 +242,15 @@ public sealed class WorkflowEngineOptions
 
     /// <summary>How long raw links to a file an intake workflow is still processing wait before answering 503.</summary>
     public TimeSpan PendingServeWait { get; set; } = TimeSpan.FromSeconds(20);
+}
+
+public sealed class OutboundOptions
+{
+    /// <summary>Lets every connection and step reach private, loopback and link-local addresses.</summary>
+    public bool AllowPrivateNetworks { get; set; }
+
+    /// <summary>Host names that may resolve to private addresses, such as a service on the same machine.</summary>
+    public List<string> AllowedHosts { get; set; } = [];
 }
 
 public sealed class StorageOptions

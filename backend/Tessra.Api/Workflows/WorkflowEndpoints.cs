@@ -24,7 +24,9 @@ public static class WorkflowEndpoints
 
     public sealed record RunFilesRequest(IReadOnlyList<Guid>? FileIds);
 
-    public sealed record TestRequest(Guid? FileId, Guid? TagId);
+    public sealed record TestRequest(Guid? FileId, Guid? TagId, bool? ExternalProcessing = null, bool? ExternalMutations = null);
+
+    public sealed record ConfirmRequest(string? Action);
 
     public sealed record TestStarted(Guid RunId);
 
@@ -45,11 +47,11 @@ public static class WorkflowEndpoints
     public sealed record RunItem(
         Guid Id, Guid WorkflowId, Guid RevisionId, string State, Guid? SubjectFileId, int RetryNumber, bool CancelRequested,
         DateTime CreatedAt, DateTime? StartedAt, DateTime? CompletedAt, string? ErrorCode, string? ErrorMessage, bool HistoryDeleted, bool Retryable,
-        bool Test, bool Intake, string? SubjectFileName = null);
+        bool Test, bool Intake, string? SubjectFileName = null, bool TestExternalProcessing = false, bool TestExternalMutations = false);
 
     public sealed record ReservationItem(Guid FileId, string State, string OnFailure, string? CommittedByStepId, DateTime? QuarantinedAt, DateTime? ExpiresAt);
 
-    public sealed record StepItem(string StepId, string NodeType, string State, string? Port, int Attempts, string? ContinuationReason, DateTime? ResumeAt, string? ErrorCode, DateTime? StartedAt, DateTime? CompletedAt);
+    public sealed record StepItem(string StepId, string NodeType, string State, string? Port, int Attempts, string? ContinuationReason, DateTime? ResumeAt, string? ErrorCode, DateTime? StartedAt, DateTime? CompletedAt, string? ErrorMessage = null);
 
     public sealed record HistoryItem(string StepId, int RetryNumber, string NodeType, string? PluginRelease, string State, string? Port, int Attempts, JsonNode? Settings, JsonNode? Outputs, string? ErrorCode, string? ErrorMessage, string? Log, DateTime? StartedAt, DateTime CompletedAt);
 
@@ -88,6 +90,7 @@ public static class WorkflowEndpoints
         runs.MapGet("/{id:guid}", RunAsync);
         runs.MapPost("/{id:guid}/cancel", CancelAsync).DisableAntiforgery();
         runs.MapPost("/{id:guid}/retry", RetryAsync).DisableAntiforgery();
+        runs.MapPost("/{id:guid}/steps/{stepId}/confirm", ConfirmAsync).DisableAntiforgery();
         runs.MapDelete("/{id:guid}/history", DeleteHistoryAsync).DisableAntiforgery();
 
         app.MapGet("/api/v1/workflow-nodes", Nodes).RequireAuthorization(AuthPolicies.Session);
@@ -268,6 +271,10 @@ public static class WorkflowEndpoints
             EventType = trigger.EventType,
         };
         db.WorkflowRevisions.Add(revision);
+        foreach (var connectionId in result.Connections)
+        {
+            db.Add(new Connections.WorkflowRevisionConnection { RevisionId = revision.Id, ConnectionId = connectionId });
+        }
         workflow.PublishedRevisionId = revision.Id;
         workflow.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
@@ -308,9 +315,10 @@ public static class WorkflowEndpoints
             payload["tagId"] = tagId;
         }
         var loaded = await WorkflowEngine.LoadRevisionAsync(db, snapshot.Id, ct);
+        var switches = new TestSwitches(body.ExternalProcessing ?? false, body.ExternalMutations ?? false);
         var started = workflow.Kind == WorkflowKinds.Intake
-            ? await starter.StartIntakeTestAsync(workflow, loaded, fileId, ct)
-            : await starter.StartTestAsync(workflow, loaded, payload, ct);
+            ? await starter.StartIntakeTestAsync(workflow, loaded, fileId, switches, ct)
+            : await starter.StartTestAsync(workflow, loaded, payload, switches, ct);
         if (started.RunId is { } runId)
         {
             return Results.Ok(new TestStarted(runId));
@@ -450,7 +458,7 @@ public static class WorkflowEndpoints
             },
             JsonNode.Parse(revision.Revision.Definition)!,
             [.. steps.OrderBy(s => order.GetValueOrDefault(s.StepId, int.MaxValue)).Select(s => new StepItem(
-                s.StepId, $"{s.NodeType}@{s.NodeVersion}", StateName(s.State), s.Port, s.Attempts, s.ContinuationReason, s.ResumeAt, s.ErrorCode, s.StartedAt, s.CompletedAt))],
+                s.StepId, $"{s.NodeType}@{s.NodeVersion}", StateName(s.State), s.Port, s.Attempts, s.ContinuationReason, s.ResumeAt, s.ErrorCode, s.StartedAt, s.CompletedAt, s.ErrorMessage))],
             [.. history.Select(h => new HistoryItem(
                 h.StepId, h.RetryNumber, h.NodeType, h.PluginRelease, StateName(h.State), h.Port, h.Attempts,
                 h.Settings is null ? null : JsonNode.Parse(h.Settings), h.Outputs is null ? null : JsonNode.Parse(h.Outputs),
@@ -484,6 +492,25 @@ public static class WorkflowEndpoints
                 "retry_data_expired" => "This run's data has expired, so it can't be retried.",
                 "reservation_changed" => "The upload was released, deleted or retried in the meantime.",
                 _ => "Only failed runs can be retried.",
+            });
+        }
+        return Results.Ok(RunItemOf(run));
+    }
+
+    private static async Task<IResult> ConfirmAsync(Guid id, string stepId, ConfirmRequest body, ClaimsPrincipal user, TessraDbContext db, WorkflowEngine engine, CancellationToken ct)
+    {
+        if (await FindRunAsync(db, id, user, ct) is not { } run)
+        {
+            return NotFound();
+        }
+        if (await engine.ConfirmAsync(db, run, stepId, body.Action ?? "", ct) is { } refused)
+        {
+            return ApiProblems.Result(refused == "confirm_action_invalid" ? StatusCodes.Status400BadRequest : StatusCodes.Status409Conflict, refused, refused switch
+            {
+                "confirm_action_invalid" => "Choose retry, done or fail.",
+                "run_finished" => "The run has already finished.",
+                "run_busy" => "Wait until the run's other steps have finished.",
+                _ => "That step isn't waiting for confirmation.",
             });
         }
         return Results.Ok(RunItemOf(run));
@@ -553,7 +580,7 @@ public static class WorkflowEndpoints
     private static RunItem RunItemOf(WorkflowRun r) => new(
         r.Id, r.WorkflowId, r.RevisionId, StateName(r.State), r.SubjectFileId, r.RetryNumber, r.CancelRequestedAt is not null,
         r.CreatedAt, r.StartedAt, r.CompletedAt, r.ErrorCode, r.ErrorMessage, r.HistoryDeletedAt is not null,
-        r.State == RunState.Failed && r.DataDeletedAt is null && !r.Test, r.Test, r.Intake);
+        r.State == RunState.Failed && r.DataDeletedAt is null && !r.Test, r.Test, r.Intake, null, r.TestExternalProcessing, r.TestExternalMutations);
 
     private static Task<WorkflowRevision?> PublishedAsync(TessraDbContext db, Workflow w, CancellationToken ct) =>
         w.PublishedRevisionId is { } revisionId

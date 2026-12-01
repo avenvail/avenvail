@@ -22,6 +22,7 @@ using Tessra.Api.Security;
 using Tessra.Api.Sharing;
 using Tessra.Api.Storage;
 using Tessra.Api.Workflows;
+using Tessra.Api.Connections;
 
 if (args is ["healthcheck"])
 {
@@ -87,6 +88,7 @@ builder.Services.AddJob<ProcessBacklogJob>(ProcessBacklogJob.Type, maxAttempts: 
 builder.Services.AddRecurringJob(ProcessBacklogJob.Type, TimeSpan.FromHours(1));
 builder.Services.AddTessraPlugins(builder.Configuration);
 builder.Services.AddWorkflows();
+builder.Services.AddTessraConnections();
 builder.Services.AddSingleton<Bootstrap>();
 builder.Services.AddScoped<UserAccounts>();
 
@@ -177,6 +179,7 @@ var dataLock = DataDirectoryLock.Acquire(dataDir, $"Another Tessra process is us
 app.Lifetime.ApplicationStopped.Register(dataLock.Dispose);
 try
 {
+    app.Services.GetRequiredService<ConnectionRegistry>().CheckNodes(app.Services.GetRequiredService<NodeRegistry>());
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
     DatabaseMigrator.Migrate(db);
@@ -221,6 +224,7 @@ app.MapShareApiEndpoints();
 app.MapInstanceEndpoints();
 app.MapJobEndpoints();
 app.MapWorkflowEndpoints();
+app.MapConnectionEndpoints();
 app.MapQuarantineEndpoints();
 
 // The SPA fallback must never shadow API, share, deletion or health routes.

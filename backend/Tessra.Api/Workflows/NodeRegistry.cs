@@ -29,7 +29,9 @@ public sealed record SettingSpec(
     double? Max,
     int? MaxLength,
     IReadOnlyList<SettingSpec>? Fields,
-    string? Pattern = null)
+    string? Pattern = null,
+    bool Secret = false,
+    Tessra.Plugins.Connections.ConnectionAttribute? Connection = null)
 {
     public bool HasDefault => Default is not null || !Required;
 }
@@ -137,7 +139,10 @@ public static class SettingsSchema
                 range is null ? null : Convert.ToDouble(range.Maximum, System.Globalization.CultureInfo.InvariantCulture),
                 Attr<MaxLengthAttribute>()?.Length,
                 fields,
-                Attr<RegularExpressionAttribute>()?.Pattern));
+                Attr<RegularExpressionAttribute>()?.Pattern,
+                Attr<Tessra.Plugins.Connections.SecretAttribute>() is not null,
+                kind == WorkflowType.Connection ? Attr<Tessra.Plugins.Connections.ConnectionAttribute>()
+                    ?? throw new InvalidOperationException($"Setting '{property.Name}' of {type.Name} names a connection, so it needs a [Connection] attribute.") : null));
         }
         return specs;
     }
@@ -195,6 +200,10 @@ public static class SettingsSchema
         if (clr == typeof(WorkingAttachmentRef))
         {
             return (WorkflowType.WorkingAttachment, null, null);
+        }
+        if (clr == typeof(Tessra.Plugins.Connections.ConnectionRef))
+        {
+            return (WorkflowType.Connection, null, null);
         }
         if (clr == typeof(JsonElement) || clr == typeof(JsonNode))
         {
@@ -277,9 +286,20 @@ public static class SettingsSchema
             case WorkflowType.Field:
             case WorkflowType.Attachment:
             case WorkflowType.WorkingAttachment:
+            case WorkflowType.Connection:
                 p["type"] = "object";
                 p["properties"] = new JsonObject { ["id"] = new JsonObject { ["type"] = "string", ["format"] = "uuid" } };
                 break;
+        }
+        if (s.Connection is { } connection)
+        {
+            p["x-capability"] = connection.Capability;
+            p["x-capability-version"] = connection.Version;
+            p["x-features"] = new JsonArray([.. connection.Features.Select(f => (JsonNode)f)]);
+        }
+        if (s.Secret)
+        {
+            p["x-secret"] = true;
         }
         if (s.Options is { } options)
         {

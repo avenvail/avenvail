@@ -34,11 +34,12 @@ async function load() {
 await load()
 
 const tab = computed({
-  get: () => route.query.tab === 'quarantine' ? 'quarantine' : 'workflows',
-  set: (value: string) => router.replace({ query: { ...route.query, tab: value === 'quarantine' ? 'quarantine' : undefined } }),
+  get: () => route.query.tab === 'quarantine' || route.query.tab === 'connections' ? route.query.tab as string : 'workflows',
+  set: (value: string) => router.replace({ query: { ...route.query, tab: value === 'workflows' ? undefined : value } }),
 })
 const tabs = computed(() => [
   { label: t('automations.quarantine.workflowsTab'), value: 'workflows', icon: 'i-lucide-workflow' },
+  { label: t('connections.tab'), value: 'connections', icon: 'i-lucide-plug' },
   { label: t('automations.quarantine.tab'), value: 'quarantine', icon: 'i-lucide-shield-alert', badge: quarantineCount.value ? { label: String(quarantineCount.value), color: 'warning' as const, variant: 'subtle' as const } : undefined },
 ])
 
@@ -109,7 +110,7 @@ function triggerName(item: WorkflowItem) {
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
-        <template #right>
+        <template v-if="tab === 'workflows'" #right>
           <UButton icon="i-lucide-plus" data-testid="workflow-new" @click="openCreate">
             {{ t('automations.new') }}
           </UButton>
@@ -118,7 +119,7 @@ function triggerName(item: WorkflowItem) {
     </template>
 
     <template #body>
-      <p class="text-muted max-w-2xl">
+      <p v-if="tab === 'workflows'" class="text-muted max-w-2xl">
         {{ t('automations.intro') }}
         <AppDocsLink path="/automations" :label="t('docs.automations')" class="align-baseline" />
       </p>
@@ -126,6 +127,8 @@ function triggerName(item: WorkflowItem) {
       <UTabs v-model="tab" :items="tabs" :content="false" variant="link" class="w-full" data-testid="automations-tabs" />
 
       <AutomationsQuarantineList v-if="tab === 'quarantine'" @count="quarantineCount = $event" />
+
+      <ConnectionsConnectionList v-else-if="tab === 'connections'" />
 
       <UAlert v-else-if="error" color="error" variant="subtle" :title="t('automations.loadError')" :description="problemMessage(error)">
         <template #actions>

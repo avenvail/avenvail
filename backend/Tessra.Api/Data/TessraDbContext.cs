@@ -163,6 +163,7 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
         });
 
         WorkflowModel.Configure(model);
+        Connections.ConnectionModel.Configure(model);
         FileData.FileDataModel.Configure(model);
     }
 

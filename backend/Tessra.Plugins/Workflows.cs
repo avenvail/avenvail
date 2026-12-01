@@ -80,6 +80,8 @@ public enum WorkflowType
     Attachment,
     /// <summary>Text or structured output in progress inside one run, passed by reference.</summary>
     WorkingAttachment,
+    /// <summary>A connection, chosen from the owner's connections that provide a capability.</summary>
+    Connection,
 }
 
 public static class WorkflowKinds
@@ -152,6 +154,12 @@ public abstract class NodeDescriptor
 
     /// <summary>Turns settings saved with an older major version into current ones, or null when that isn't possible.</summary>
     public virtual JsonObject? UpgradeSettings(int fromVersion, JsonObject settings) => null;
+
+    /// <summary>
+    /// Features a connection setting needs beyond its <c>[Connection]</c> attribute for these settings, such as
+    /// attachments when a file is attached. Checked when the workflow is validated and again when the step runs.
+    /// </summary>
+    public virtual IReadOnlyList<string> ConnectionFeaturesFor(string setting, JsonObject settings) => [];
 }
 
 public abstract class NodeDescriptor<TSettings> : NodeDescriptor
@@ -201,6 +209,23 @@ public sealed class NodeContext<TSettings>
     public required IWorkflowContent Content { get; init; }
 
     public required Action<string> Log { get; init; }
+
+    /// <summary>The owner's connections, by capability. See <see cref="Connections.IWorkflowConnections"/>.</summary>
+    public required Connections.IWorkflowConnections Connections { get; init; }
+
+    /// <summary>A client for addresses that aren't a connection's. It applies the outbound rules; never create your own.</summary>
+    public required Func<HttpClient> Http { get; init; }
+
+    /// <summary>
+    /// Records that an outside change is about to be made. For a node with <c>ExternalMutation</c>, Tessra records it
+    /// by itself before the first request a connection or <see cref="Http"/> sends, so it can't be forgotten; call this
+    /// first to say the change is <paramref name="keyed"/>: the request carries <see cref="IdempotencyKey"/> and the
+    /// receiver is known to drop repeats of it, so Tessra retries. That guarantee is the receiver's (or its connection
+    /// type's, or the user's setting); Tessra doesn't check it. A change that isn't an HTTP request must call it too.
+    /// </summary>
+    public required Func<bool, CancellationToken, Task> BeginExternal { get; init; }
+
+    public Task BeginExternalAsync(CancellationToken ct, bool keyed = false) => BeginExternal(keyed, ct);
 }
 
 public sealed class NodeResult
@@ -255,7 +280,38 @@ public sealed class NodeException(string code, string message, bool retryable = 
 {
     public string Code { get; } = code;
 
+    /// <summary>Whether trying again may help. Never true for a <see cref="Connections.ExternalOutcome.Rejected"/> request.</summary>
     public bool Retryable { get; } = retryable;
+
+    /// <summary>
+    /// For a failed request to an outside service, what is known about whether it acted. Set by
+    /// <see cref="Connections.Outbound"/>. After an outside change began, an unsafe step whose outcome is
+    /// <see cref="Connections.ExternalOutcome.Uncertain"/> stops for confirmation, whatever else applies.
+    /// </summary>
+    public Connections.ExternalOutcome? Outcome { get; init; }
+
+    /// <summary>How long the service asked to wait before trying again, when it said. The engine bounds it.</summary>
+    public TimeSpan? RetryAfter { get; init; }
+
+    /// <summary>When the service asked to be tried again, when it gave a time. The engine bounds it, using its own clock.</summary>
+    public DateTimeOffset? RetryAt { get; init; }
+
+    /// <summary>
+    /// The outside service's own words about the failure, shown after <see cref="Message"/> only once Tessra has
+    /// removed the connection's secrets. Dropped when part of a secret may remain.
+    /// </summary>
+    public string? Detail { get; init; }
+}
+
+/// <summary>
+/// The step can't go ahead yet and nothing was sent, such as a usage limit. It waits until
+/// <paramref name="retryAt"/> without using an attempt, for as long as the run may run.
+/// </summary>
+public sealed class RetryLaterException(string code, string message, DateTime retryAt) : Exception(message)
+{
+    public string Code { get; } = code;
+
+    public DateTime RetryAt { get; } = retryAt;
 }
 
 public sealed record FileRef(Guid Id);

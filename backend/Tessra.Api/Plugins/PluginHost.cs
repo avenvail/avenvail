@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyModel;
+using Tessra.Api.Connections;
 using Tessra.Api.Jobs;
 using Tessra.Api.Workflows;
 using Tessra.Plugins;
@@ -124,6 +125,29 @@ public static partial class PluginHost
             var descriptor = new TDescriptor();
             Own(descriptor.Id, "Workflow node");
             services.AddWorkflowNode(new NodeRegistration(id, release, descriptor, typeof(TExecutor)));
+            return this;
+        }
+
+        public ITessraPluginBuilder AddCapability<TCapability>()
+            where TCapability : Tessra.Plugins.Connections.Capability, new()
+        {
+            var capability = new TCapability();
+            Own(capability.Id, "Capability");
+            if (capability.Version < 1)
+            {
+                throw new InvalidOperationException($"Capability '{capability.Id}' must have a version of 1 or more.");
+            }
+            services.AddCapability(new CapabilityRegistration(id, capability));
+            return this;
+        }
+
+        public ITessraPluginBuilder AddConnectionType<TDescriptor, TImplementation>()
+            where TDescriptor : Tessra.Plugins.Connections.ConnectionTypeDescriptor, new()
+            where TImplementation : class, Tessra.Plugins.Connections.IConnectionType
+        {
+            var descriptor = new TDescriptor();
+            Own(descriptor.Id, "Connection type");
+            services.AddConnectionType(new ConnectionTypeRegistration(id, release, descriptor, typeof(TImplementation)));
             return this;
         }
 

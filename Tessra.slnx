@@ -6,6 +6,8 @@
   </Folder>
   <Folder Name="/backend/plugins/">
     <Project Path="backend/plugins/Tessra.Plugins.Core/Tessra.Plugins.Core.csproj" />
+    <Project Path="backend/plugins/Tessra.Plugins.Discord/Tessra.Plugins.Discord.csproj" />
+    <Project Path="backend/plugins/Tessra.Plugins.Http/Tessra.Plugins.Http.csproj" />
     <Project Path="backend/plugins/Tessra.Plugins.Images/Tessra.Plugins.Images.csproj" />
   </Folder>
 </Solution>

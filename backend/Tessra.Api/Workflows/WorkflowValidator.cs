@@ -10,11 +10,14 @@ public sealed record StepShape(string StepId, IReadOnlyList<string> Ports, IRead
 
 public sealed record ValidationResult(WorkflowDefinition? Definition, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<StepShape>? Shapes = null)
 {
+    /// <summary>The connections the steps use.</summary>
+    public IReadOnlyList<Guid> Connections { get; init; } = [];
+
     public bool IsValid => Definition is not null && Issues.All(i => i.Severity != "error");
 }
 
 /// <summary>Checks a definition against the registered nodes, the graph rules and the owner's resources.</summary>
-public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
+public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db, Connections.ConnectionRegistry connections)
 {
     private static readonly string[] RunFields = ["id", "startedAt", "workflowId", "test"];
     private static readonly string[] OwnerFields = ["id", "username"];
@@ -91,6 +94,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
         }
 
         var resources = new List<(WorkflowType Type, Guid Id, string? StepId, string Path)>();
+        var connectionUses = new List<(SettingSpec Spec, IReadOnlyList<string> Features, Guid Id, string StepId, string Path)>();
         foreach (var step in definition.Steps.Prepend(definition.Trigger))
         {
             if (!nodes.TryGetValue(step.Id, out var node))
@@ -111,9 +115,17 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
                 }
             });
             CollectResources(specs, step.Settings, "", step.Id, resources);
+            foreach (var spec in specs.Where(s => s.Type == WorkflowType.Connection))
+            {
+                if (step.Settings[spec.Name] is JsonObject value && JsonIds.Read(value["id"]) is { } connectionId)
+                {
+                    connectionUses.Add((spec, [.. spec.Connection!.Features.Union(node.Descriptor.ConnectionFeaturesFor(spec.Name, step.Settings))], connectionId, step.Id, $"/{spec.Name}/id"));
+                }
+            }
         }
         await CheckResourcesAsync(resources, ownerId, issues, ct);
-        return new ValidationResult(definition, issues, shapes);
+        await CheckConnectionsAsync(connectionUses, ownerId, issues, ct);
+        return new ValidationResult(definition, issues, shapes) { Connections = [.. connectionUses.Select(c => c.Id).Distinct()] };
     }
 
     private void CheckNode(StepDefinition step, bool isTrigger, string workflowKind, bool ownerIsAdmin, Dictionary<string, NodeRegistration> nodes, List<ValidationIssue> issues)
@@ -421,6 +433,33 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
                         }
                     }
                     break;
+            }
+        }
+    }
+
+    private async Task CheckConnectionsAsync(List<(SettingSpec Spec, IReadOnlyList<string> Features, Guid Id, string StepId, string Path)> uses, Guid ownerId, List<ValidationIssue> issues, CancellationToken ct)
+    {
+        var ids = uses.Select(u => u.Id).Distinct().ToList();
+        var found = await db.Set<Connections.Connection>().AsNoTracking().Where(c => ids.Contains(c.Id) && c.OwnerId == ownerId).ToDictionaryAsync(c => c.Id, ct);
+        foreach (var (spec, features, id, stepId, path) in uses)
+        {
+            var requirement = spec.Connection!;
+            if (!found.TryGetValue(id, out var connection) || connections.Type(connection.TypeId) is not { } type)
+            {
+                issues.Add(ValidationIssue.Error("connection_unavailable", "That connection was deleted, or its kind of connection isn't installed.", stepId, path));
+                continue;
+            }
+            var capability = connections.Capability(requirement.Capability, requirement.Version);
+            if (capability is null || !Connections.ConnectionRegistry.Provides(type.Descriptor, requirement.Key))
+            {
+                issues.Add(ValidationIssue.Error("connection_wrong_capability", $"“{connection.Name}” can't be used here. Choose a connection that provides {capability?.Name ?? requirement.Capability}.", stepId, path));
+                continue;
+            }
+            var offered = Connections.ConnectionService.FeaturesOf(connection).GetValueOrDefault(requirement.Key) ?? [];
+            if (features.FirstOrDefault(f => !offered.Contains(f)) is { } missing)
+            {
+                var feature = capability.Features.FirstOrDefault(f => f.Id == missing)?.Name ?? missing;
+                issues.Add(ValidationIssue.Error("connection_missing_feature", $"“{connection.Name}” doesn't offer “{feature}”, which this step needs.", stepId, path));
             }
         }
     }

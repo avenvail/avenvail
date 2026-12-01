@@ -46,14 +46,14 @@ public sealed class WorkflowStarter(
     }
 
     /// <summary>Starts a test run of <paramref name="revision"/>, a snapshot of the draft, on the file in <paramref name="payload"/>.</summary>
-    public Task<Started> StartTestAsync(Workflow workflow, LoadedRevision revision, JsonObject payload, CancellationToken ct) =>
-        StartRevisionAsync(workflow, revision, payload, null, 0, [], true, ct);
+    public Task<Started> StartTestAsync(Workflow workflow, LoadedRevision revision, JsonObject payload, TestSwitches switches, CancellationToken ct) =>
+        StartRevisionAsync(workflow, revision, payload, null, 0, [], true, ct, switches);
 
     /// <summary>
     /// Starts a test of an intake workflow with a library file standing in for the upload: its content is copied into
     /// the run as received content, and the reserved file is virtual, so a primary save only lands in the test workspace.
     /// </summary>
-    public async Task<Started> StartIntakeTestAsync(Workflow workflow, LoadedRevision revision, Guid fileId, CancellationToken ct)
+    public async Task<Started> StartIntakeTestAsync(Workflow workflow, LoadedRevision revision, Guid fileId, TestSwitches switches, CancellationToken ct)
     {
         var file = await db.Files.AsNoTracking().Include(f => f.Blob)
             .SingleOrDefaultAsync(f => f.Id == fileId && f.OwnerId == workflow.OwnerId && f.State == FileState.Active, ct);
@@ -103,7 +103,7 @@ public sealed class WorkflowStarter(
                 ["source"] = JsonNode.Parse(source),
             };
             await using var tx = await db.Database.BeginTransactionAsync(ct);
-            var run = engine.AddRun(db, workflow, revision, data, Guid.CreateVersion7(), null, 0, [], test: true);
+            var run = engine.AddRun(db, workflow, revision, data, Guid.CreateVersion7(), null, 0, [], test: true, switches);
             var path = WorkingStorage.WorkingPath(run.Id, item.Id);
             db.WorkingItems.Add(new WorkingItem
             {
@@ -140,7 +140,7 @@ public sealed class WorkflowStarter(
         }
     }
 
-    private async Task<Started> StartRevisionAsync(Workflow workflow, LoadedRevision revision, JsonObject payload, Guid? eventId, int depth, IReadOnlyList<Guid> ancestry, bool test, CancellationToken ct)
+    private async Task<Started> StartRevisionAsync(Workflow workflow, LoadedRevision revision, JsonObject payload, Guid? eventId, int depth, IReadOnlyList<Guid> ancestry, bool test, CancellationToken ct, TestSwitches? switches = null)
     {
         if (registry.Find(revision.Definition.Trigger.Type)?.Descriptor is not IWorkflowTrigger trigger)
         {
@@ -165,7 +165,7 @@ public sealed class WorkflowStarter(
         }
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var run = engine.AddRun(db, workflow, revision, data, subject, eventId, depth, ancestry, test);
+        var run = engine.AddRun(db, workflow, revision, data, subject, eventId, depth, ancestry, test, switches);
         try
         {
             await db.SaveChangesAsync(ct);

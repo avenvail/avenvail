@@ -61,7 +61,8 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
         Guid? eventId,
         int depth,
         IReadOnlyList<Guid> ancestry,
-        bool test = false)
+        bool test = false,
+        TestSwitches? switches = null)
     {
         var intake = revision.Definition.Kind == WorkflowKinds.Intake;
         var now = DateTime.UtcNow;
@@ -77,6 +78,8 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
             Ancestry = JsonSerializer.Serialize(ancestry),
             Test = test,
             Intake = intake,
+            TestExternalProcessing = test && switches?.ExternalProcessing == true,
+            TestExternalMutations = test && switches?.ExternalMutations == true,
             ExecutionExpiresAt = now + (intake ? Options.IntakeExecutionLifetime : Options.LibraryExecutionLifetime),
         };
         db.WorkflowRuns.Add(run);
@@ -153,6 +156,10 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
             {
                 Finish(db, run, revision, steps, steps.Any(s => s.State == StepState.Failed) ? RunState.CompletedWithErrors : RunState.Succeeded, null, null);
             }
+            else if (!steps.Any(s => s.State is StepState.Running or StepState.Retrying or StepState.Waiting))
+            {
+                run.State = RunState.NeedsAttention;
+            }
             return null;
         }
         var next = ready.OrderBy(id => graph.Depth[id]).ThenBy(id => id, StringComparer.Ordinal).First();
@@ -172,6 +179,109 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
             DueAt = dueAt,
             Priority = run.Intake ? IntakePriority : 0,
         });
+
+    /// <summary>
+    /// Records a step's failure and applies its error handling: continue, route to its error port, or fail the run.
+    /// Returns true when the run finished.
+    /// </summary>
+    public bool FailStep(TessraDbContext db, WorkflowRun run, LoadedRevision revision, IReadOnlyList<WorkflowStepRun> steps, StepDefinition step, string code, string message, JsonObject? settings, string? log)
+    {
+        var s = steps.Single(x => x.StepId == step.Id);
+        s.State = StepState.Failed;
+        s.ErrorCode = code;
+        s.ErrorMessage = message.Length <= 2000 ? message : message[..2000];
+        s.ContinuationReason = null;
+        s.CompletedAt = DateTime.UtcNow;
+        switch (step.OnError)
+        {
+            case "continue":
+                s.Port = NodeDescriptor.NextPort;
+                s.Outputs = null;
+                break;
+            case "route":
+                s.Port = NodeDescriptor.ErrorPort;
+                s.Outputs = new JsonObject { ["error"] = new JsonObject { ["code"] = code, ["message"] = s.ErrorMessage } }.ToJsonString();
+                break;
+        }
+        db.WorkflowStepHistory.Add(History(run, revision.Definition.Options.History, s, settings, null, log));
+        if (step.OnError == "fail")
+        {
+            Finish(db, run, revision, steps, RunState.Failed, code, $"{step.Id}: {message}");
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Settles a step that stopped for confirmation after an outside change whose outcome is unknown: run it again,
+    /// treat it as done without outputs, or fail it with its error handling.
+    /// </summary>
+    public async Task<string?> ConfirmAsync(TessraDbContext db, WorkflowRun run, string stepId, string action, CancellationToken ct)
+    {
+        if (action is not ("retry" or "done" or "fail"))
+        {
+            return "confirm_action_invalid";
+        }
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (run.State.IsFinal())
+        {
+            return "run_finished";
+        }
+        var steps = await db.WorkflowStepRuns.Where(s => s.RunId == run.Id).ToListAsync(ct);
+        var s = steps.SingleOrDefault(x => x.StepId == stepId);
+        if (s?.State != StepState.NeedsConfirmation)
+        {
+            return "step_not_awaiting_confirmation";
+        }
+        if (await db.Jobs.AnyAsync(j => j.DedupKey == RunKey(run.Id) && (j.State == JobState.Queued || j.State == JobState.Running), ct))
+        {
+            return "run_busy";
+        }
+        var revision = await LoadRevisionAsync(db, run.RevisionId, ct);
+        var step = revision.Definition.Step(stepId)!;
+        s.ExternalStartedAt = null;
+        s.ExternalKeyed = false;
+        switch (action)
+        {
+            case "retry":
+                s.State = StepState.Ready;
+                s.Attempts = 0;
+                s.ErrorCode = null;
+                s.ErrorMessage = null;
+                s.ContinuationReason = null;
+                s.CompletedAt = null;
+                break;
+            case "done":
+                s.State = StepState.Succeeded;
+                s.Port = NodeDescriptor.NextPort;
+                s.Outputs = "{}";
+                s.ContinuationReason = null;
+                s.CompletedAt = DateTime.UtcNow;
+                db.WorkflowStepHistory.Add(History(run, revision.Definition.Options.History, s, null, null, "Marked as done after the outside change was confirmed."));
+                break;
+            default:
+                if (FailStep(db, run, revision, steps, step, s.ErrorCode ?? "needs_confirmation", s.ErrorMessage ?? "The outside change wasn't confirmed.", null, null))
+                {
+                    await db.SaveChangesAsync(ct);
+                    await ReleaseHeldAsync(db, run.OwnerId, ct);
+                    await tx.CommitAsync(ct);
+                    return null;
+                }
+                break;
+        }
+        if (await CanStartAsync(db, run.WorkflowId, run.OwnerId, revision.Definition.Options.MaxConcurrentRuns, run.Id, ct))
+        {
+            Advance(db, run, revision, steps);
+        }
+        else
+        {
+            run.State = RunState.Queued;
+        }
+        await db.SaveChangesAsync(ct);
+        await ReleaseHeldAsync(db, run.OwnerId, ct);
+        await tx.CommitAsync(ct);
+        return null;
+    }
 
     private static bool Activated(WorkflowStepRun source, EdgeDefinition edge) =>
         source.State is StepState.Succeeded or StepState.Failed && source.Port == edge.Port;
@@ -385,3 +495,6 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
 }
 
 public sealed record StepPayload(Guid RunId, string StepId);
+
+/// <summary>What a test run may do outside Tessra. Steps it may not do produce placeholder outputs instead.</summary>
+public sealed record TestSwitches(bool ExternalProcessing, bool ExternalMutations);

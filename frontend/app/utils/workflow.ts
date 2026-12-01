@@ -1,7 +1,7 @@
 import type { StatusStyle } from './status'
 import type { FieldDefinition, FieldType } from '../composables/useApi'
 
-export type ValueType = 'any' | 'string' | 'number' | 'boolean' | 'date-time' | 'duration' | 'string-list' | 'object' | 'list' | 'file' | 'folder' | 'tag' | 'content' | 'field' | 'text' | 'attachment' | 'working-attachment'
+export type ValueType = 'any' | 'string' | 'number' | 'boolean' | 'date-time' | 'duration' | 'string-list' | 'object' | 'list' | 'file' | 'folder' | 'tag' | 'content' | 'field' | 'text' | 'attachment' | 'working-attachment' | 'connection'
 
 export type RunState = 'queued' | 'running' | 'retrying' | 'waiting' | 'needs_attention' | 'canceling' | 'succeeded' | 'completed_with_errors' | 'failed' | 'canceled'
 export type StepState = 'pending' | 'ready' | 'running' | 'retrying' | 'waiting' | 'needs_confirmation' | 'succeeded' | 'failed' | 'skipped' | 'canceled'
@@ -13,6 +13,10 @@ export interface SettingSchema {
   'x-bindable'?: boolean
   'x-advanced'?: boolean
   'x-multiline'?: boolean
+  'x-secret'?: boolean
+  'x-capability'?: string
+  'x-capability-version'?: number
+  'x-features'?: string[]
   'title'?: string
   'description'?: string
   'enum'?: string[]
@@ -54,6 +58,10 @@ export interface NodeItem {
   ports: string[]
   settings: ObjectSchema
   adminOnly: boolean
+  externalProcessing: boolean
+  externalMutation: boolean
+  dataTransmitted: 'none' | 'metadata' | 'text' | 'file-content'
+  retrySafety: 'safe' | 'keyed' | 'unsafe'
   workflowKind: string | null
   eventType: string | null
   latest: boolean
@@ -150,6 +158,8 @@ export interface RunItem {
   intake: boolean
   retryable: boolean
   subjectFileName?: string | null
+  testExternalProcessing: boolean
+  testExternalMutations: boolean
 }
 
 export type ReservationState = 'pending' | 'active' | 'quarantined' | 'discarded' | 'expired'
@@ -189,6 +199,7 @@ export interface StepItem {
   errorCode: string | null
   startedAt: string | null
   completedAt: string | null
+  errorMessage: string | null
 }
 
 export interface HistoryItem {

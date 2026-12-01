@@ -79,6 +79,124 @@ namespace Tessra.Api.Data.Migrations
                     b.ToTable("UserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("Tessra.Api.Connections.Connection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("AllowPrivateNetwork")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Features")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastTest")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastTestStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastTestedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("MaxConcurrent")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("MaxRequestsPerDay")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("MaxRequestsPerMinute")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("MaxTokensPerDay")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Secrets")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Settings")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SettingsVersion")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TypeId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId", "Name");
+
+                    b.ToTable("Connections", (string)null);
+                });
+
+            modelBuilder.Entity("Tessra.Api.Connections.ConnectionUsage", b =>
+                {
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ChargedTokens")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("InputTokens")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("OutputTokens")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Requests")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("UnknownTokenRequests")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ConnectionId", "Day");
+
+                    b.ToTable("ConnectionUsage", (string)null);
+                });
+
+            modelBuilder.Entity("Tessra.Api.Connections.WorkflowRevisionConnection", b =>
+                {
+                    b.Property<Guid>("RevisionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("RevisionId", "ConnectionId");
+
+                    b.HasIndex("ConnectionId");
+
+                    b.ToTable("WorkflowRevisionConnections", (string)null);
+                });
+
             modelBuilder.Entity("Tessra.Api.Data.ApiToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1192,6 +1310,12 @@ namespace Tessra.Api.Data.Migrations
                     b.Property<bool>("Test")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("TestExternalMutations")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("TestExternalProcessing")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("TriggerData")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1309,6 +1433,12 @@ namespace Tessra.Api.Data.Migrations
 
                     b.Property<string>("ErrorMessage")
                         .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("ExternalKeyed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ExternalStartedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("NodeType")
@@ -1461,6 +1591,39 @@ namespace Tessra.Api.Data.Migrations
                     b.HasOne("Tessra.Api.Data.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Tessra.Api.Connections.Connection", b =>
+                {
+                    b.HasOne("Tessra.Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Tessra.Api.Connections.ConnectionUsage", b =>
+                {
+                    b.HasOne("Tessra.Api.Connections.Connection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Tessra.Api.Connections.WorkflowRevisionConnection", b =>
+                {
+                    b.HasOne("Tessra.Api.Connections.Connection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Tessra.Api.Workflows.WorkflowRevision", null)
+                        .WithMany()
+                        .HasForeignKey("RevisionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -433,7 +433,7 @@ public static class SettingsCheck
             WorkflowType.List => value is JsonArray,
             WorkflowType.Object => value is JsonObject,
             WorkflowType.File or WorkflowType.Folder or WorkflowType.Tag or WorkflowType.Content or WorkflowType.Field
-                or WorkflowType.Attachment or WorkflowType.WorkingAttachment =>
+                or WorkflowType.Attachment or WorkflowType.WorkingAttachment or WorkflowType.Connection =>
                 value is JsonObject o && o["id"] is JsonValue id && id.TryGetValue<string>(out var g) && Guid.TryParse(g, out _),
             WorkflowType.Text => value is JsonValue tv && tv.TryGetValue<string>(out _)
                 || (onBinding is null && value is JsonObject to && to["type"] is JsonValue tt && tt.TryGetValue<string>(out var kind)
@@ -509,7 +509,7 @@ public static class SettingsCheck
             case WorkflowType.Content or WorkflowType.Attachment or WorkflowType.WorkingAttachment when onBinding is not null:
                 issues.Add(ValidationIssue.Error("content_not_bound", $"{spec.Label ?? spec.Name} takes content from the trigger or an earlier step.", stepId, path));
                 break;
-            case WorkflowType.File or WorkflowType.Folder or WorkflowType.Tag or WorkflowType.Field when onBinding is not null:
+            case WorkflowType.File or WorkflowType.Folder or WorkflowType.Tag or WorkflowType.Field or WorkflowType.Connection when onBinding is not null:
                 foreach (var (key, _) in value.AsObject())
                 {
                     if (key != "id")
@@ -555,6 +555,7 @@ public static class SettingsCheck
         WorkflowType.Text => "text or a text attachment",
         WorkflowType.Attachment => "an attachment",
         WorkflowType.WorkingAttachment => "a working attachment",
+        WorkflowType.Connection => "a connection",
         _ => "a value",
     };
 }
