@@ -970,8 +970,13 @@
         "duplicate": "Duplicate step",
         "delete": "Delete step",
         "changeTrigger": "Change trigger",
-        "removeConnection": "Remove connection"
-      }
+        "removeConnection": "Remove connection",
+        "tidy": "Tidy up"
+      },
+      "tidy": "Tidy up",
+      "zoomReset": "Zoom to 100%",
+      "zoomLevel": "Zoom {n}%",
+      "insert": "Add a step here"
     },
     "outline": {
       "label": "Workflow steps",
@@ -1129,7 +1134,30 @@
       "clear": "Clear test results",
       "stepResult": "Test result: {state}",
       "badge": "Test"
-    }
+    },
+    "summary": {
+      "notConfigured": "Not configured",
+      "manual": "Started from Files",
+      "anyFile": "Any file",
+      "anyTag": "Any tag",
+      "inFolder": "{what} in {folder}",
+      "and": "and",
+      "or": "or",
+      "more": "{items} and {n} more",
+      "switch": "By {value}",
+      "to": "To {value}",
+      "allFiles": "All files",
+      "expires": "Expires after {duration}",
+      "noExpiry": "Never expires",
+      "for": "For {duration}",
+      "until": "Until {value}",
+      "days": "{n} day | {n} days",
+      "hours": "{n} hour | {n} hours",
+      "minutes": "{n} minute | {n} minutes",
+      "seconds": "{n} second | {n} seconds"
+    },
+    "undo": "Undo",
+    "redo": "Redo"
   },
   "automationNodes": {
     "tessra": {

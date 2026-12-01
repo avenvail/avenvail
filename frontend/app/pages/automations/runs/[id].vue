@@ -7,6 +7,7 @@ const id = computed(() => String(route.params.id))
 
 const detail = ref<RunDetail | null>(null)
 const workflowName = ref('')
+const positions = ref<WorkflowLayout['positions']>()
 const error = ref<unknown>(null)
 const busy = ref(false)
 const selected = ref<string | null>(null)
@@ -17,7 +18,9 @@ async function load() {
     detail.value = run
     error.value = null
     if (!workflowName.value) {
-      workflowName.value = (await api<WorkflowDetail>(`/api/v1/workflows/${run.run.workflowId}`).catch(() => null))?.workflow.name ?? ''
+      const workflow = await api<WorkflowDetail>(`/api/v1/workflows/${run.run.workflowId}`).catch(() => null)
+      workflowName.value = workflow?.workflow.name ?? ''
+      positions.value = workflow?.layout?.positions
     }
   }
   catch (e) {
@@ -166,7 +169,7 @@ function duration(start: string | null, end: string | null) {
         <UAlert v-if="detail.run.errorMessage" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="detail.run.errorCode ?? undefined" :description="detail.run.errorMessage" />
 
         <div class="h-72 border border-default rounded-lg overflow-hidden max-md:hidden">
-          <AutomationsWorkflowCanvas v-model:selected="selected" :definition="detail.definition" :ports-of="portsOf" :states="states" readonly />
+          <AutomationsWorkflowCanvas v-model:selected="selected" :definition="detail.definition" :ports-of="portsOf" :positions="positions" :states="states" readonly />
         </div>
 
         <div class="space-y-2">

@@ -11,11 +11,26 @@ const workflow = ref<WorkflowItem | null>(null)
 const definition = ref<WorkflowDefinition | null>(null)
 const issues = ref<ValidationIssue[]>([])
 const shapes = ref(new Map<string, StepShape>())
+const layout = ref<WorkflowLayout>({ positions: {} })
 const loadError = ref<unknown>(null)
+const canvas = ref<{ fit: () => void, reveal: (id: string) => void } | null>(null)
 
 function applyValidation(result: { issues: ValidationIssue[], steps: StepShape[] }) {
   issues.value = result.issues
   shapes.value = new Map(result.steps.map(s => [s.stepId, s]))
+}
+
+const undoStack = ref<string[]>([])
+const redoStack = ref<string[]>([])
+const editKey = ref(0)
+let snapshot = ''
+let lastRecord = 0
+
+function withPositions(d: WorkflowDefinition, saved: WorkflowLayout | null): WorkflowLayout {
+  const positions = { ...saved?.positions }
+  const auto = layoutGraph(new WorkflowGraph(d))
+  for (const [stepId, at] of auto) positions[stepId] ??= at
+  return { ...saved, positions }
 }
 
 async function load() {
@@ -24,7 +39,9 @@ async function load() {
     detail.draft.trigger.settings ??= {}
     workflow.value = detail.workflow
     definition.value = detail.draft
+    layout.value = withPositions(detail.draft, detail.layout)
     applyValidation(detail)
+    resetHistory()
     loadError.value = null
   }
   catch (e) {
@@ -80,9 +97,19 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null
 let saveSeq = 0
 let pending: Promise<void> | null = null
 
-function changed() {
+function changed(coalesce = false) {
   if (!workflow.value) return
   workflow.value.draftChanged = true
+  record(coalesce)
+  schedule()
+}
+
+function moved() {
+  record(false)
+  schedule()
+}
+
+function schedule() {
   saveState.value = 'saving'
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = setTimeout(() => { saveTimer = null; pending = save() }, 500)
@@ -92,7 +119,7 @@ async function save() {
   if (!definition.value) return
   const seq = ++saveSeq
   try {
-    const result = await api<ValidationResponse>(`/api/v1/workflows/${id.value}/draft`, { method: 'PUT', body: { definition: definition.value } })
+    const result = await api<ValidationResponse>(`/api/v1/workflows/${id.value}/draft`, { method: 'PUT', body: { definition: definition.value, layout: layout.value } })
     if (seq === saveSeq) {
       applyValidation(result)
       saveState.value = 'saved'
@@ -117,20 +144,132 @@ async function flush() {
 
 onBeforeRouteLeave(flush)
 
-const picker = ref<{ kind: 'step' | 'trigger', from: string | null, port: string } | null>(null)
+
+function currentSnapshot() {
+  return JSON.stringify({ definition: definition.value, layout: layout.value })
+}
+
+function resetHistory() {
+  undoStack.value = []
+  redoStack.value = []
+  snapshot = currentSnapshot()
+}
+
+function record(coalesce: boolean) {
+  const next = currentSnapshot()
+  if (next === snapshot) return
+  const now = Date.now()
+  if (!coalesce || now - lastRecord > 1000 || !undoStack.value.length) {
+    undoStack.value = [...undoStack.value.slice(-99), snapshot]
+  }
+  redoStack.value = []
+  lastRecord = coalesce ? now : 0
+  snapshot = next
+}
+
+function restore(state: string) {
+  const parsed = JSON.parse(state) as { definition: WorkflowDefinition, layout: WorkflowLayout }
+  definition.value = parsed.definition
+  layout.value = parsed.layout
+  snapshot = state
+  lastRecord = 0
+  editKey.value++
+  if (selected.value && !graph.value.step(selected.value)) selected.value = null
+  selectedEdge.value = null
+  if (workflow.value) workflow.value.draftChanged = true
+  schedule()
+}
+
+function undo() {
+  const previous = undoStack.value.at(-1)
+  if (previous === undefined || tab.value !== 'editor') return
+  undoStack.value = undoStack.value.slice(0, -1)
+  redoStack.value = [...redoStack.value, currentSnapshot()]
+  restore(previous)
+}
+
+function redo() {
+  const next = redoStack.value.at(-1)
+  if (next === undefined || tab.value !== 'editor') return
+  redoStack.value = redoStack.value.slice(0, -1)
+  undoStack.value = [...undoStack.value, currentSnapshot()]
+  restore(next)
+}
+
+type Point = { x: number, y: number }
+const nodeGap = { x: 340, y: 96 }
+
+function positionOf(stepId: string): Point {
+  return layout.value.positions?.[stepId] ?? layoutGraph(graph.value).get(stepId) ?? { x: 0, y: 0 }
+}
+
+function freeSpot(start: Point, except?: string): Point {
+  const taken = graph.value.ids.filter(id => id !== except).map(positionOf)
+  const spot = { ...start }
+  while (taken.some(p => Math.abs(p.x - spot.x) < 240 && Math.abs(p.y - spot.y) < 72)) spot.y += nodeGap.y
+  return spot
+}
+
+function place(stepId: string, at: Point) {
+  const positions = { ...layout.value.positions }
+  for (const id of graph.value.ids) positions[id] ??= positionOf(id)
+  positions[stepId] = { x: Math.round(at.x), y: Math.round(at.y) }
+  layout.value = { ...layout.value, positions }
+}
+
+function shiftRight(from: string, except: string) {
+  const edges = definition.value?.edges ?? []
+  const moving = new Set([from])
+  const queue = [from]
+  while (queue.length) {
+    const id = queue.shift()!
+    for (const e of edges) {
+      if (e.from === id && e.to !== except && !moving.has(e.to)) {
+        moving.add(e.to)
+        queue.push(e.to)
+      }
+    }
+  }
+  const positions = { ...layout.value.positions }
+  for (const id of moving) {
+    const at = positionOf(id)
+    positions[id] = { x: at.x + nodeGap.x, y: at.y }
+  }
+  layout.value = { ...layout.value, positions }
+}
+
+function moveStep(stepId: string, at: Point) {
+  place(stepId, at)
+  moved()
+}
+
+function arrange() {
+  layout.value = { ...layout.value, positions: Object.fromEntries(layoutGraph(graph.value)) }
+  moved()
+}
+
+const picker = ref<{ kind: 'step' | 'trigger', from: string | null, port: string, insert?: number, at?: Point } | null>(null)
 const pickerOpen = computed({
   get: () => !!picker.value,
   set: (v) => { if (!v) picker.value = null },
 })
 
-function openPicker(from: string | null, port = 'next') {
-  picker.value = { kind: 'step', from, port }
+function openPicker(from: string | null, port = 'next', at?: Point) {
+  picker.value = { kind: 'step', from, port, at }
 }
 
-function openAdd() {
+function openInsert(index: number) {
+  const edge = definition.value?.edges[index]
+  if (!edge) return
+  picker.value = { kind: 'step', from: edge.from, port: edge.port ?? 'next', insert: index }
+}
+
+function openAdd(at?: Point) {
   const ordered = graph.value.ordered()
   const from = selected.value ?? ordered.at(-1) ?? triggerId
-  openPicker(from, portsOf(from)[0] ?? 'next')
+  const ports = portsOf(from).filter(p => p !== errorPort)
+  if (ports.length === 1) openPicker(from, ports[0]!, at)
+  else picker.value = { kind: 'step', from: null, port: 'next', at: at ?? freeSpot({ x: positionOf(from).x + nodeGap.x, y: positionOf(from).y }) }
 }
 
 function suggest(stepId: string, node: NodeItem, settings: Record<string, unknown>) {
@@ -161,9 +300,27 @@ function pick(node: NodeItem) {
   }
   const stepId = newStepId(d, node.id)
   const step: StepDefinition = { id: stepId, type: node.type, settings: {} }
+  const replaced = context.insert !== undefined ? d.edges[context.insert] : undefined
   d.steps.push(step)
   if (context.from) d.edges.push(context.port === 'next' ? { from: context.from, to: stepId } : { from: context.from, port: context.port, to: stepId })
+  if (replaced) {
+    d.edges.splice(context.insert!, 1)
+    const out = node.ports.filter(p => p !== errorPort)
+    if (out.length === 1 && out[0] === 'next') d.edges.push({ from: stepId, to: replaced.to })
+  }
+  const source = context.from ? positionOf(context.from) : null
+  if (replaced) {
+    const target = positionOf(replaced.to)
+    shiftRight(replaced.to, stepId)
+    place(stepId, target)
+  }
+  else {
+    const index = context.from ? Math.max(0, portsOf(context.from).indexOf(context.port)) : 0
+    const others = graph.value.ids.filter(id => id !== stepId)
+    place(stepId, context.at ?? freeSpot(source ? { x: source.x + nodeGap.x, y: source.y + index * nodeGap.y } : { x: Math.max(0, ...others.map(id => positionOf(id).x)) + nodeGap.x, y: 0 }, stepId))
+  }
   suggest(stepId, node, d.steps.at(-1)!.settings)
+  nextTick(() => canvas.value?.reveal(stepId))
   selected.value = stepId
   selectedEdge.value = null
   changed()
@@ -193,6 +350,10 @@ function removeStep(stepId: string) {
   if (!d || stepId === triggerId) return
   d.steps = d.steps.filter(s => s.id !== stepId)
   d.edges = d.edges.filter(e => e.from !== stepId && e.to !== stepId)
+  if (layout.value.positions?.[stepId]) {
+    const { [stepId]: _, ...positions } = layout.value.positions
+    layout.value = { ...layout.value, positions }
+  }
   suggested.value.delete(stepId)
   selected.value = null
   changed()
@@ -204,8 +365,11 @@ function duplicateStep(stepId: string) {
   if (!d || !step) return
   const node = catalogue.find(step.type)
   const copyId = newStepId(d, node?.id ?? step.id)
+  const at = positionOf(stepId)
   d.steps.push({ ...structuredClone(toRaw(step)), id: copyId })
   for (const edge of d.edges.filter(e => e.to === stepId)) d.edges.push({ ...edge, to: copyId })
+  place(copyId, freeSpot({ x: at.x, y: at.y + nodeGap.y }, copyId))
+  nextTick(() => canvas.value?.reveal(copyId))
   selected.value = copyId
   changed()
 }
@@ -225,6 +389,9 @@ function unsuggest(stepId: string, path: string) {
 defineShortcuts({
   delete: () => removeSelection(),
   backspace: () => removeSelection(),
+  meta_z: () => undo(),
+  meta_shift_z: () => redo(),
+  meta_y: () => redo(),
 })
 
 function removeSelection() {
@@ -439,6 +606,14 @@ function issueStep(issue: ValidationIssue) {
         <template #right>
           <template v-if="tab === 'editor'">
             <UFieldGroup size="sm">
+              <UTooltip :text="t('automations.undo')" :kbds="['meta', 'z']">
+                <UButton icon="i-lucide-undo-2" color="neutral" variant="outline" :disabled="!undoStack.length" :aria-label="t('automations.undo')" data-testid="undo" @click="undo" />
+              </UTooltip>
+              <UTooltip :text="t('automations.redo')" :kbds="['meta', 'shift', 'z']">
+                <UButton icon="i-lucide-redo-2" color="neutral" variant="outline" :disabled="!redoStack.length" :aria-label="t('automations.redo')" data-testid="redo" @click="redo" />
+              </UTooltip>
+            </UFieldGroup>
+            <UFieldGroup size="sm">
               <UButton :color="view === 'canvas' ? 'primary' : 'neutral'" variant="outline" icon="i-lucide-workflow" :aria-pressed="view === 'canvas'" data-testid="view-canvas" @click="view = 'canvas'">
                 <span class="hidden sm:inline">{{ t('automations.view.canvas') }}</span>
               </UButton>
@@ -446,7 +621,7 @@ function issueStep(issue: ValidationIssue) {
                 <span class="hidden sm:inline">{{ t('automations.view.outline') }}</span>
               </UButton>
             </UFieldGroup>
-            <UButton icon="i-lucide-plus" size="sm" color="neutral" variant="outline" data-testid="add-step" @click="openAdd">
+            <UButton icon="i-lucide-plus" size="sm" color="neutral" variant="outline" data-testid="add-step" @click="openAdd()">
               {{ t('automations.addStep') }}
             </UButton>
           </template>
@@ -481,14 +656,20 @@ function issueStep(issue: ValidationIssue) {
           </div>
           <AutomationsWorkflowCanvas
             v-if="view === 'canvas'"
+            ref="canvas"
             v-model:selected="selected"
             v-model:selected-edge="selectedEdge"
             :definition="definition"
             :ports-of="portsOf"
+            :positions="layout.positions"
             :issues="issues"
             :states="testStates"
+            :viewport-key="workflow.id"
             @connect="connect"
-            @add="(from, port) => from ? openPicker(from, port) : openAdd()"
+            @add="(from, port, at) => from ? openPicker(from, port, at) : openAdd(at)"
+            @insert="openInsert"
+            @move="moveStep"
+            @arrange="arrange"
             @remove="removeStep"
             @duplicate="duplicateStep"
             @disconnect="disconnect"
@@ -519,7 +700,7 @@ function issueStep(issue: ValidationIssue) {
               <UButton icon="i-lucide-x" color="neutral" variant="ghost" size="sm" :aria-label="t('common.dismiss')" @click="selected = null" />
             </div>
             <AutomationsStepSettings
-              :key="selectedStep.id + selectedStep.type"
+              :key="`${selectedStep.id}${selectedStep.type}${editKey}`"
               :step="selected === triggerId ? definition.trigger as StepDefinition : selectedStep"
               :node="nodeOf(selectedStep.id)"
               :trigger="selectedStep.id === triggerId"
@@ -529,7 +710,7 @@ function issueStep(issue: ValidationIssue) {
               :readonly="false"
               :single-port="(shapes.get(selectedStep.id)?.ports ?? nodeOf(selectedStep.id)?.ports ?? []).filter(p => p !== 'error').join() === 'next'"
               :source-label="sourceLabel"
-              @change="changed"
+              @change="changed(true)"
               @unsuggest="unsuggest(selectedStep.id, $event)"
               @rename="rename(selectedStep.id, $event)"
               @change-trigger="picker = { kind: 'trigger', from: null, port: 'next' }"

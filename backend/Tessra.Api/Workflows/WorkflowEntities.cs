@@ -27,6 +27,8 @@ public sealed class WorkflowDraft
 {
     public Guid WorkflowId { get; init; }
     public required string Definition { get; set; }
+    /// <summary>Editor-only state (step positions). Never part of a revision.</summary>
+    public string? Layout { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 

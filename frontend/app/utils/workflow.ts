@@ -117,6 +117,11 @@ export interface WorkflowDetail {
   published: WorkflowDefinition | null
   issues: ValidationIssue[]
   steps: StepShape[]
+  layout: WorkflowLayout | null
+}
+
+export interface WorkflowLayout {
+  positions?: Record<string, { x: number, y: number }>
 }
 
 export interface ValidationResponse {
@@ -358,7 +363,7 @@ export class WorkflowGraph {
 }
 
 /** Left-to-right layered positions. */
-export function layoutGraph(graph: WorkflowGraph, size = { width: 240, height: 76, gapX: 80, gapY: 36 }) {
+export function layoutGraph(graph: WorkflowGraph, size = { width: 240, height: 72, gapX: 100, gapY: 36 }) {
   const layers = graph.layers()
   const columns = new Map<number, string[]>()
   for (const id of graph.ordered()) {

@@ -892,6 +892,26 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal("named-run.txt", runs.GetProperty("items")[0].GetProperty("subjectFileName").GetString());
         Assert.Equal("named-run.txt", (await RunAsync(run)).GetProperty("run").GetProperty("subjectFileName").GetString());
     }
+    [Fact]
+    public async Task The_editor_layout_is_kept_with_the_draft_but_not_published()
+    {
+        var definition = Manual("""{ "id": "stop", "type": "tessra.core.stop@1" }""", """{ "from": "trigger", "to": "stop" }""");
+        var workflow = await PublishAsync(definition);
+        var layout = new { positions = new { trigger = new { x = 0, y = 0 }, stop = new { x = 300, y = 40 } } };
+        await ApiJsonAsync(HttpMethod.Put, $"/api/v1/workflows/{workflow}/draft", new { definition = JsonNode.Parse(definition), layout });
+
+        var detail = await ApiJsonAsync(HttpMethod.Get, $"/api/v1/workflows/{workflow}");
+        Assert.False(detail.GetProperty("workflow").GetProperty("draftChanged").GetBoolean());
+        Assert.Equal(300, detail.GetProperty("layout").GetProperty("positions").GetProperty("stop").GetProperty("x").GetInt32());
+
+        await ApiJsonAsync(HttpMethod.Put, $"/api/v1/workflows/{workflow}/draft", new { definition = JsonNode.Parse(definition) });
+        detail = await ApiJsonAsync(HttpMethod.Get, $"/api/v1/workflows/{workflow}");
+        Assert.Equal(40, detail.GetProperty("layout").GetProperty("positions").GetProperty("stop").GetProperty("y").GetInt32());
+
+        var huge = new { positions = Enumerable.Range(0, 3000).ToDictionary(i => $"step{i}", i => new { x = i, y = i }) };
+        await ApiJsonAsync(HttpMethod.Put, $"/api/v1/workflows/{workflow}/draft", new { definition = JsonNode.Parse(definition), layout = huge }, HttpStatusCode.BadRequest);
+    }
+
     private async Task<Guid> DraftAsync(string definition) =>
         (await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Draft", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
 

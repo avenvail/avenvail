@@ -18,7 +18,7 @@ public static class WorkflowEndpoints
 
     public sealed record RenameRequest(string? Name);
 
-    public sealed record DraftRequest(JsonNode? Definition);
+    public sealed record DraftRequest(JsonNode? Definition, JsonObject? Layout);
 
     public sealed record DisableRequest(bool CancelRuns);
 
@@ -34,7 +34,7 @@ public static class WorkflowEndpoints
         Guid Id, string Kind, string Name, bool Enabled, int? PublishedRevision, bool DraftChanged, string? TriggerType,
         DateTime CreatedAt, DateTime UpdatedAt, LastRun? LastRun, int RecentFailures);
 
-    public sealed record WorkflowDetail(WorkflowItem Workflow, JsonNode? Draft, JsonNode? Published, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps);
+    public sealed record WorkflowDetail(WorkflowItem Workflow, JsonNode? Draft, JsonNode? Published, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps, JsonNode? Layout);
 
     public sealed record OutputItem(string Name, string Type, bool Sensitive);
 
@@ -146,7 +146,7 @@ public static class WorkflowEndpoints
         var draft = await db.WorkflowDrafts.SingleAsync(d => d.WorkflowId == id, ct);
         var published = await PublishedAsync(db, workflow, ct);
         var result = await validator.ValidateAsync(draft.Definition, workflow.Kind, workflow.OwnerId, AuthPolicies.IsAdmin(user), ct);
-        return Results.Ok(new WorkflowDetail(await ItemAsync(db, workflow, ct), JsonNode.Parse(draft.Definition), published is null ? null : JsonNode.Parse(published.Definition), result.Issues, Shapes(result)));
+        return Results.Ok(new WorkflowDetail(await ItemAsync(db, workflow, ct), JsonNode.Parse(draft.Definition), published is null ? null : JsonNode.Parse(published.Definition), result.Issues, Shapes(result), draft.Layout is null ? null : JsonNode.Parse(draft.Layout)));
     }
 
     private static async Task<IResult> RenameAsync(Guid id, RenameRequest body, ClaimsPrincipal user, TessraDbContext db, CancellationToken ct)
@@ -180,6 +180,8 @@ public static class WorkflowEndpoints
         return Results.NoContent();
     }
 
+    private const int MaxLayoutLength = 64 * 1024;
+
     private static async Task<IResult> SaveDraftAsync(Guid id, DraftRequest body, ClaimsPrincipal user, TessraDbContext db, WorkflowValidator validator, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
@@ -190,8 +192,17 @@ public static class WorkflowEndpoints
         {
             return DefinitionInvalid();
         }
+        var layout = body.Layout?.ToJsonString();
+        if (layout?.Length > MaxLayoutLength)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "workflow_layout_too_large", "The editor layout is too large.");
+        }
         var draft = await db.WorkflowDrafts.SingleAsync(d => d.WorkflowId == id, ct);
         draft.Definition = definition;
+        if (layout is not null)
+        {
+            draft.Layout = layout;
+        }
         draft.UpdatedAt = DateTime.UtcNow;
         workflow.UpdatedAt = draft.UpdatedAt;
         await db.SaveChangesAsync(ct);
