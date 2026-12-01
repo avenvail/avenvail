@@ -8,6 +8,7 @@ export interface FieldContext {
   bindable: boolean
   sourceLabel: (source: string) => string
   unsuggest: (path: string) => void
+  touch: (path: string) => void
 }
 
 const props = defineProps<{ schema: SettingSchema, name: string, names: string[], path: string, required?: boolean, compact?: boolean, label?: string, preferReference?: boolean }>()
@@ -43,6 +44,7 @@ if ((type.value === 'tag' || (type.value === 'list' && scalarItem(props.schema)?
 
 function set(value: unknown) {
   ctx.value.unsuggest(props.path)
+  ctx.value.touch(props.path)
   model.value = value === '' || value === undefined || (Array.isArray(value) && value.length === 0 && !props.required) ? undefined : value
 }
 
@@ -204,6 +206,11 @@ function sortedFields(schema: ObjectSchema | undefined) {
   return schema ? sortedSettings(schema) : { main: [], advanced: [], required: new Set<string>() }
 }
 
+function leave(e: FocusEvent) {
+  const field = e.currentTarget as HTMLElement
+  if (!field.contains(e.relatedTarget as Node | null)) ctx.value.touch(props.path)
+}
+
 const maxItems = computed(() => props.schema.maxItems ?? 20)
 </script>
 
@@ -219,6 +226,7 @@ const maxItems = computed(() => props.schema.maxItems ?? 20)
     :ui="{ container: 'mt-1' }"
     :data-testid="`setting-${path}`"
     :data-issue="error ? 'error' : warning ? 'warning' : undefined"
+    @focusout="leave"
   >
     <template v-if="suggested || (bindable && !ctx.readonly)" #hint>
       <div class="flex items-center gap-1.5">

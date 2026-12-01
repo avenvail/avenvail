@@ -13,6 +13,7 @@ const props = defineProps<{
   states?: Record<string, StepItem>
   readonly?: boolean
   viewportKey?: string
+  strict?: boolean
 }>()
 const selected = defineModel<string | null>('selected', { default: null })
 const selectedEdge = defineModel<number | null>('selectedEdge', { default: null })
@@ -261,10 +262,16 @@ function reveal(id: string) {
   const height = (node.dimensions.height || 60) * zoom
   const margin = 40
   if (left >= margin && top >= margin && left + width <= dimensions.value.width - margin && top + height <= dimensions.value.height - margin) return
-  setCenter(node.position.x + (node.dimensions.width || 240) / 2, node.position.y + (node.dimensions.height || 60) / 2, { zoom, duration: 200 })
+  center(id)
 }
 
-defineExpose({ fit, reveal })
+function center(id: string) {
+  const node = findNode(id)
+  if (!node) return
+  setCenter(node.position.x + (node.dimensions.width || 240) / 2, node.position.y + (node.dimensions.height || 60) / 2, { zoom: viewport.value.zoom, duration: 200 })
+}
+
+defineExpose({ fit, reveal, center })
 </script>
 
 <template>
@@ -305,7 +312,7 @@ defineExpose({ fit, reveal })
         <template #node-step="{ id, data }">
           <div
             class="workflow-node relative rounded-lg border bg-default shadow-sm px-3 py-2.5 text-start"
-            :class="selected === id ? 'border-primary' : data.errors ? 'border-error' : 'border-default'"
+            :class="selected === id ? 'border-primary' : data.errors || (strict && data.incomplete) ? 'border-error' : 'border-default'"
             :style="{ width: '240px', minHeight: `${nodeHeight(data.ports.length)}px` }"
             :data-testid="`node-${id}`"
           >
@@ -316,7 +323,7 @@ defineExpose({ fit, reveal })
                 <p class="font-medium text-highlighted truncate text-sm">
                   {{ data.label }}
                 </p>
-                <p v-if="data.incomplete" class="text-meta text-muted italic truncate" data-testid="node-not-configured">
+                <p v-if="data.incomplete" class="text-meta italic truncate" :class="strict ? 'text-error' : 'text-muted'" data-testid="node-not-configured">
                   {{ t('automations.summary.notConfigured') }}
                 </p>
                 <p v-else-if="data.summary" class="text-meta text-muted truncate" :title="data.summary" data-testid="node-summary">

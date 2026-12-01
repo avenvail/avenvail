@@ -5,6 +5,7 @@ const props = defineProps<{
   issues?: ValidationIssue[]
   states?: Record<string, StepItem>
   readonly?: boolean
+  strict?: boolean
 }>()
 const selected = defineModel<string | null>('selected', { default: null })
 const emit = defineEmits<{
@@ -38,7 +39,8 @@ const rows = computed(() => graph.value.ordered().map((id) => {
   }))
   return {
     id,
-    errors: issues.filter(i => i.severity === 'error').length,
+    errors: issues.filter(i => i.severity === 'error' && i.code !== 'setting_required').length,
+    incomplete: issues.some(i => i.code === 'setting_required'),
     warnings: issues.filter(i => i.severity === 'warning').length,
     state: props.states?.[id],
     ports,
@@ -56,6 +58,7 @@ const rows = computed(() => graph.value.ordered().map((id) => {
         @click="selected = row.id"
       >
         <span class="flex-1 min-w-0 truncate font-medium text-highlighted text-sm">{{ label(row.id) }}</span>
+        <span v-if="row.incomplete" class="text-meta italic" :class="strict ? 'text-error' : 'text-muted'">{{ t('automations.summary.notConfigured') }}</span>
         <UIcon v-if="row.errors" name="i-lucide-circle-alert" class="size-4 text-error" />
         <span v-if="row.errors" class="sr-only">{{ t('automations.issues.errors', row.errors) }}</span>
         <UIcon v-if="!row.errors && row.warnings" name="i-lucide-triangle-alert" class="size-4 text-warning" />

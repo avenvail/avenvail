@@ -16,6 +16,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   change: []
   unsuggest: [path: string]
+  touch: [path: string]
   rename: [name: string]
   changeTrigger: []
   duplicate: []
@@ -34,6 +35,7 @@ const ctx = computed<FieldContext>(() => ({
   bindable: !props.trigger,
   sourceLabel: props.sourceLabel,
   unsuggest: path => emit('unsuggest', path),
+  touch: path => emit('touch', path),
 }))
 provide('workflow-field', ctx)
 

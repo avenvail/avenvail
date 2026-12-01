@@ -903,7 +903,7 @@
     "saveError": "Couldn't save the draft",
     "publish": "Publish",
     "published": "Published",
-    "publishedHelp": "Turn it on with the Enabled switch when you're ready.",
+    "publishedHelp": "Turn it on with the Active switch when you're ready.",
     "publishError": "Couldn't publish",
     "discard": "Discard changes",
     "discardTitle": "Discard unpublished changes?",
@@ -1205,6 +1205,39 @@
       "stepId": "Step id",
       "stepIdHelp": "Later steps refer to this step's values as steps.{id}.",
       "nameLabel": "Step name"
+    },
+    "active": {
+      "label": "Active",
+      "help": "Runs version {n} when its trigger fires. Draft changes apply after you publish.",
+      "needsPublish": "Publish the workflow before turning it on."
+    },
+    "problems": {
+      "title": "Problems",
+      "incomplete": "Needs setup",
+      "unset": "{n} step needs setup | {n} steps need setup",
+      "blocked": "Fix the problems first",
+      "blockedHelp": "The Problems list shows what needs attention."
+    },
+    "settings": {
+      "title": "Workflow settings",
+      "description": "Name, activation and how runs behave.",
+      "runOptions": "Run options",
+      "runOptionsHelp": "Saved with the draft. They take effect when you publish.",
+      "concurrency": "Runs at the same time",
+      "concurrencyHelp": "From 1 to 20.",
+      "history": {
+        "label": "Run history",
+        "standard": "Everything",
+        "standardHelp": "States, timing, outputs and logs.",
+        "minimal": "Minimal",
+        "minimalHelp": "States, timing and error codes only.",
+        "failures": "Details for failures",
+        "failuresHelp": "Outputs and logs only for failed steps."
+      },
+      "timeZone": "Time zone",
+      "timeZoneHelp": "Used for dates in text templates.",
+      "utc": "UTC",
+      "searchZones": "Search time zones"
     }
   },
   "automationNodes": {

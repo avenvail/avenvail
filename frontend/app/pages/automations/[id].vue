@@ -13,7 +13,7 @@ const issues = ref<ValidationIssue[]>([])
 const shapes = ref(new Map<string, StepShape>())
 const layout = ref<WorkflowLayout>({ positions: {} })
 const loadError = ref<unknown>(null)
-const canvas = ref<{ fit: () => void, reveal: (id: string) => void } | null>(null)
+const canvas = ref<{ fit: () => void, reveal: (id: string) => void, center: (id: string) => void } | null>(null)
 
 function applyValidation(result: { issues: ValidationIssue[], steps: StepShape[] }) {
   issues.value = result.issues
@@ -88,9 +88,38 @@ function sourceLabel(source: string) {
 
 const selectedStep = computed(() => selected.value ? graph.value.step(selected.value) : undefined)
 const selectedChoices = computed(() => selected.value ? valuesFor(graph.value, selected.value, outputsOf) : [])
-const selectedIssues = computed(() => issues.value.filter(i => i.stepId === selected.value))
+const attempted = ref(false)
+const touched = ref(new Set<string>())
+const problemsOpen = ref(false)
+
+function touch(stepId: string, path: string) {
+  const key = `${stepId}|${path}`
+  if (!touched.value.has(key)) touched.value = new Set(touched.value).add(key)
+}
+
+function shown(issue: ValidationIssue) {
+  if (attempted.value || issue.code !== 'setting_required' || !issue.stepId || !issue.path) return true
+  for (const key of touched.value) {
+    const [stepId, path] = [key.slice(0, key.indexOf('|')), key.slice(key.indexOf('|') + 1)]
+    if (stepId === issue.stepId && (issue.path === path || issue.path.startsWith(`${path}/`))) return true
+  }
+  return false
+}
+
+const selectedIssues = computed(() => issues.value.filter(i => i.stepId === selected.value && shown(i)))
 const errors = computed(() => issues.value.filter(i => i.severity === 'error'))
-const warnings = computed(() => issues.value.filter(i => i.severity === 'warning'))
+
+function blocked() {
+  if (!errors.value.length) return false
+  attempted.value = true
+  problemsOpen.value = true
+  toast.add({ title: t('automations.problems.blocked'), description: t('automations.problems.blockedHelp'), color: 'error', icon: 'i-lucide-circle-alert' })
+  return true
+}
+
+function openTest() {
+  if (!blocked()) testOpen.value = true
+}
 
 const saveState = ref<'saved' | 'saving' | 'failed'>('saved')
 let saveTimer: ReturnType<typeof setTimeout> | null = null
@@ -419,7 +448,11 @@ async function startTest(fileId: string, tagId: string | null) {
   }
   catch (e) {
     const data = (e as { data?: Problem }).data
-    if (data?.code === 'workflow_invalid' && Array.isArray(data.args?.issues)) issues.value = data.args.issues as ValidationIssue[]
+    if (data?.code === 'workflow_invalid' && Array.isArray(data.args?.issues)) {
+      issues.value = data.args.issues as ValidationIssue[]
+      attempted.value = true
+      problemsOpen.value = true
+    }
     toast.add({ title: t('automations.test.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
   }
   finally {
@@ -452,12 +485,17 @@ async function publish() {
   publishing.value = true
   try {
     await flush()
+    if (blocked()) return
     workflow.value = await api<WorkflowItem>(`/api/v1/workflows/${id.value}/publish`, { method: 'POST' })
     toast.add({ title: t('automations.published'), description: workflow.value.enabled ? undefined : t('automations.publishedHelp'), color: 'success', icon: 'i-lucide-check' })
   }
   catch (e) {
     const data = (e as { data?: Problem }).data
-    if (data?.code === 'workflow_invalid' && Array.isArray(data.args?.issues)) issues.value = data.args.issues as ValidationIssue[]
+    if (data?.code === 'workflow_invalid' && Array.isArray(data.args?.issues)) {
+      issues.value = data.args.issues as ValidationIssue[]
+      attempted.value = true
+      problemsOpen.value = true
+    }
     toast.add({ title: t('automations.publishError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
   }
   finally {
@@ -497,12 +535,10 @@ async function setEnabled(enabled: boolean) {
   }
 }
 
-const renameOpen = ref(false)
-const newName = ref('')
-async function renameWorkflow() {
+const settingsOpen = ref(false)
+async function renameWorkflow(name: string) {
   try {
-    workflow.value = await api<WorkflowItem>(`/api/v1/workflows/${id.value}`, { method: 'PATCH', body: { name: newName.value.trim() } })
-    renameOpen.value = false
+    workflow.value = await api<WorkflowItem>(`/api/v1/workflows/${id.value}`, { method: 'PATCH', body: { name } })
   }
   catch (e) {
     toast.add({ title: t('automations.renameError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -524,7 +560,7 @@ async function deleteWorkflow() {
 }
 
 const menu = computed<DropdownMenuItem[][]>(() => [[
-  { label: t('automations.rename'), icon: 'i-lucide-pencil', onSelect: () => { newName.value = workflow.value?.name ?? ''; renameOpen.value = true } },
+  { label: t('automations.settings.title'), icon: 'i-lucide-settings-2', onSelect: () => { settingsOpen.value = true } },
   { label: t('automations.discard'), icon: 'i-lucide-undo-2', disabled: !workflow.value?.draftChanged || workflow.value?.publishedRevision === null, onSelect: () => { discardOpen.value = true } },
 ], [
   { label: t('automations.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { deleteOpen.value = true } },
@@ -581,18 +617,23 @@ const view = ref<'canvas' | 'outline'>(import.meta.client && window.matchMedia('
 
 const isManual = computed(() => catalogue.find(definition.value?.trigger.type)?.id === 'tessra.core.manual')
 
-function issueTarget(issue: ValidationIssue) {
-  if (issue.stepId) {
-    selected.value = issue.stepId
-    nextTick(() => {
-      const field = issue.path && document.querySelector(`[data-testid="setting-${CSS.escape(issue.path)}"]`)
-      ;(field as HTMLElement | null)?.scrollIntoView({ block: 'center' })
-    })
+function goToIssue(issue: ValidationIssue) {
+  if (!issue.stepId) {
+    if (issue.path?.startsWith('/options')) settingsOpen.value = true
+    return
   }
-}
-
-function issueStep(issue: ValidationIssue) {
-  return issue.stepId ? sourceLabel(issue.stepId) : t('automations.issues.workflow')
+  const stepId = issue.stepId
+  selectedEdge.value = null
+  selected.value = stepId
+  setPanelOpen(true)
+  if (issue.path) touch(stepId, issue.path)
+  canvas.value?.center(stepId)
+  nextTick(() => {
+    const field = issue.path && document.querySelector<HTMLElement>(`[data-testid="setting-${CSS.escape(issue.path)}"]`)
+    if (!field) return
+    field.scrollIntoView({ block: 'center' })
+    field.querySelector<HTMLElement>('input, textarea, button[role="combobox"], [tabindex="0"], button')?.focus({ preventScroll: true })
+  })
 }
 </script>
 
@@ -606,30 +647,27 @@ function issueStep(issue: ValidationIssue) {
         </template>
         <template #title>
           <span class="truncate" data-testid="workflow-title">{{ workflow?.name }}</span>
-          <template v-if="workflow">
-            <UBadge v-if="workflow.publishedRevision === null" color="neutral" variant="subtle" data-testid="draft-status">
-              {{ t('automations.status.notPublished') }}
-            </UBadge>
-            <UBadge v-else-if="workflow.draftChanged" color="neutral" variant="subtle" data-testid="draft-status">
-              {{ t('automations.status.unpublishedChanges') }}
-            </UBadge>
-            <UBadge v-else color="success" variant="subtle" data-testid="draft-status">
-              {{ t('automations.status.published', { n: workflow.publishedRevision }) }}
-            </UBadge>
-          </template>
+          <span v-if="workflow" class="flex items-center gap-1.5 text-meta text-muted font-normal shrink-0">
+            <span data-testid="draft-status">{{ workflow.publishedRevision === null ? t('automations.status.notPublished') : workflow.draftChanged ? t('automations.status.unpublishedChanges') : t('automations.status.published', { n: workflow.publishedRevision }) }}</span>
+            <template v-if="tab === 'editor'">
+              <span aria-hidden="true" class="hidden sm:inline">·</span>
+              <span class="hidden sm:inline" :class="{ 'text-error': saveState === 'failed' }" aria-live="polite" data-testid="save-state">{{ t(`automations.save.${saveState}`) }}</span>
+            </template>
+          </span>
         </template>
         <template v-if="workflow" #right>
-          <span class="text-meta text-muted hidden sm:inline" aria-live="polite" data-testid="save-state">
-            {{ t(`automations.save.${saveState}`) }}
-          </span>
-          <USwitch
-            :model-value="workflow.enabled"
-            :disabled="workflow.publishedRevision === null || toggling"
-            :label="t('automations.enabled')"
-            data-testid="workflow-enabled"
-            @update:model-value="setEnabled"
-          />
-          <UButton icon="i-lucide-flask-conical" color="neutral" variant="outline" data-testid="workflow-test" @click="testOpen = true">
+          <UTooltip :text="workflow.publishedRevision === null ? t('automations.active.needsPublish') : t('automations.active.help', { n: workflow.publishedRevision })">
+            <USwitch
+              :model-value="workflow.enabled"
+              :disabled="workflow.publishedRevision === null || toggling"
+              :label="t('automations.active.label')"
+              size="sm"
+              class="pe-2 me-1 border-e border-default"
+              data-testid="workflow-enabled"
+              @update:model-value="setEnabled"
+            />
+          </UTooltip>
+          <UButton icon="i-lucide-flask-conical" color="neutral" variant="outline" data-testid="workflow-test" @click="openTest">
             {{ t('automations.test.action') }}
           </UButton>
           <UButton
@@ -641,6 +679,9 @@ function issueStep(issue: ValidationIssue) {
           >
             {{ t('automations.publish') }}
           </UButton>
+          <UTooltip :text="t('automations.settings.title')">
+            <UButton icon="i-lucide-settings-2" color="neutral" variant="ghost" :aria-label="t('automations.settings.title')" data-testid="workflow-settings" @click="settingsOpen = true" />
+          </UTooltip>
           <UDropdownMenu :items="menu" :content="{ align: 'end' }">
             <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" :aria-label="t('automations.more')" data-testid="workflow-more" />
           </UDropdownMenu>
@@ -699,7 +740,8 @@ function issueStep(issue: ValidationIssue) {
       </UAlert>
 
       <template v-else-if="workflow && definition && tab === 'editor'">
-        <div class="flex-1 min-w-0 relative" :class="{ 'overflow-y-auto p-4': view === 'outline' }">
+        <div class="flex-1 min-w-0 flex flex-col">
+        <div class="flex-1 min-h-0 relative" :class="{ 'overflow-y-auto p-4': view === 'outline' }">
           <div
             v-if="testRun"
             class="flex flex-wrap items-center gap-2 bg-default border border-default rounded-md px-3 py-1.5 shadow-xs text-sm"
@@ -725,6 +767,7 @@ function issueStep(issue: ValidationIssue) {
             :issues="issues"
             :states="testStates"
             :viewport-key="workflow.id"
+            :strict="attempted"
             @connect="connect"
             @add="(from, port, at, anchor) => from ? openPicker(from, port, at, anchor) : openAdd(at)"
             @insert="openInsert"
@@ -742,6 +785,7 @@ function issueStep(issue: ValidationIssue) {
             :ports-of="portsOf"
             :issues="issues"
             :states="testStates"
+            :strict="attempted"
             @connect="connect"
             @disconnect="disconnect"
             @add="openPicker"
@@ -752,6 +796,8 @@ function issueStep(issue: ValidationIssue) {
               {{ t('automations.removeConnection') }}
             </UButton>
           </div>
+        </div>
+        <AutomationsProblemsPanel v-model:open="problemsOpen" :issues="issues" :strict="attempted" :source-label="sourceLabel" @select="goToIssue" />
         </div>
 
         <aside
@@ -792,6 +838,7 @@ function issueStep(issue: ValidationIssue) {
               :source-label="sourceLabel"
               @change="changed(true)"
               @unsuggest="unsuggest(selectedStep.id, $event)"
+              @touch="touch(selectedStep.id, $event)"
               @rename="rename(selectedStep.id, $event)"
               @change-trigger="picker = { kind: 'trigger', from: null, port: 'next' }"
               @duplicate="duplicateStep(selectedStep.id)"
@@ -818,41 +865,11 @@ function issueStep(issue: ValidationIssue) {
               </template>
             </div>
           </template>
-          <div v-else class="space-y-4" data-testid="issue-summary">
+          <div v-else class="space-y-4" data-testid="inspector-empty">
             <p class="text-sm text-muted">
               {{ t('automations.selectHelp') }}
             </p>
             <UAlert v-if="isManual" color="neutral" variant="subtle" icon="i-lucide-info" :description="t('automations.manualHelp')" />
-            <div v-if="issues.length" class="space-y-2">
-              <p class="font-medium text-highlighted text-sm">
-                {{ t('automations.issues.summary', { errors: errors.length, warnings: warnings.length }) }}
-              </p>
-              <ul class="space-y-1">
-                <li v-for="(issue, i) in [...errors, ...warnings]" :key="i">
-                  <button
-                    type="button"
-                    class="w-full flex items-start gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-elevated disabled:cursor-default"
-                    :disabled="!issue.stepId"
-                    @click="issueTarget(issue)"
-                  >
-                    <UIcon
-                      :name="issue.severity === 'error' ? 'i-lucide-circle-alert' : 'i-lucide-triangle-alert'"
-                      class="size-4 shrink-0 mt-0.5"
-                      :class="issue.severity === 'error' ? 'text-error' : 'text-warning'"
-                    />
-                    <span class="min-w-0">
-                      <span class="font-medium text-highlighted">{{ issueStep(issue) }}</span>
-                      <span class="sr-only">{{ t(`automations.issues.${issue.severity}`) }}</span>
-                      <span class="block text-muted">{{ issue.message }}</span>
-                    </span>
-                  </button>
-                </li>
-              </ul>
-            </div>
-            <p v-else class="flex items-center gap-2 text-sm text-muted" data-testid="no-issues">
-              <UIcon name="i-lucide-check" class="size-4 text-success" />
-              {{ t('automations.issues.none') }}
-            </p>
           </div>
         </aside>
       </template>
@@ -870,25 +887,17 @@ function issueStep(issue: ValidationIssue) {
         @pick="pick"
       />
 
-      <UModal v-model:open="renameOpen" :title="t('automations.rename')">
-        <template #body>
-          <form id="workflow-rename" @submit.prevent="renameWorkflow">
-            <UFormField :label="t('automations.name')">
-              <UInput v-model="newName" autofocus maxlength="100" class="w-full" />
-            </UFormField>
-          </form>
-        </template>
-        <template #footer>
-          <div class="flex justify-end gap-2 w-full">
-            <UButton color="neutral" variant="ghost" @click="renameOpen = false">
-              {{ t('common.cancel') }}
-            </UButton>
-            <UButton type="submit" form="workflow-rename" :disabled="!newName.trim()">
-              {{ t('common.save') }}
-            </UButton>
-          </div>
-        </template>
-      </UModal>
+<AutomationsWorkflowSettings
+        v-if="workflow && definition"
+        v-model:open="settingsOpen"
+        :workflow="workflow"
+        :definition="definition"
+        :issues="issues"
+        :toggling="toggling"
+        @rename="renameWorkflow"
+        @set-enabled="setEnabled"
+        @change="changed(true)"
+      />
 
       <UModal v-model:open="discardOpen" :title="t('automations.discardTitle')" :description="t('automations.discardHelp')">
         <template #footer>

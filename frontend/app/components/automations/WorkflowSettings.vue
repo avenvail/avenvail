@@ -1,0 +1,99 @@
+<script setup lang="ts">
+const props = defineProps<{ workflow: WorkflowItem, definition: WorkflowDefinition, issues: ValidationIssue[], toggling: boolean }>()
+const open = defineModel<boolean>('open', { default: false })
+const emit = defineEmits<{ rename: [name: string], setEnabled: [enabled: boolean], change: [] }>()
+const { t } = useI18n()
+
+const name = ref(props.workflow.name)
+watch(open, (value) => { if (value) name.value = props.workflow.name })
+
+function commitName() {
+  const next = name.value.trim()
+  if (next && next !== props.workflow.name) emit('rename', next)
+}
+
+const options = computed(() => props.definition.options ?? {})
+
+function setOption(key: string, value: unknown) {
+  const next = { ...options.value }
+  if (value === undefined || value === null || value === '') delete next[key]
+  else next[key] = value
+  if (Object.keys(next).length) props.definition.options = next
+  else delete props.definition.options
+  emit('change')
+}
+
+function optionError(key: string) {
+  return props.issues.find(i => !i.stepId && i.path === `/options/${key}` && i.severity === 'error')?.message
+}
+
+const historyItems = computed(() => ['standard', 'minimal', 'failures'].map(value => ({
+  value,
+  label: t(`automations.settings.history.${value}`),
+  description: t(`automations.settings.history.${value}Help`),
+})))
+
+const zones = import.meta.client && typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
+</script>
+
+<template>
+  <USlideover v-model:open="open" :title="t('automations.settings.title')" :description="t('automations.settings.description')">
+    <template #body>
+      <div class="space-y-6" data-testid="workflow-settings-panel">
+        <UFormField :label="t('automations.name')">
+          <UInput v-model="name" maxlength="100" class="w-full" data-testid="settings-name" @blur="commitName" @keydown.enter.prevent="commitName" />
+        </UFormField>
+
+        <section class="space-y-2">
+          <USwitch
+            :model-value="workflow.enabled"
+            :disabled="workflow.publishedRevision === null || toggling"
+            :label="t('automations.active.label')"
+            :description="workflow.publishedRevision === null ? t('automations.active.needsPublish') : t('automations.active.help', { n: workflow.publishedRevision })"
+            data-testid="settings-enabled"
+            @update:model-value="emit('setEnabled', $event)"
+          />
+        </section>
+
+        <section class="space-y-4 border-t border-default pt-5">
+          <div>
+            <h3 class="text-sm font-medium text-highlighted">
+              {{ t('automations.settings.runOptions') }}
+            </h3>
+            <p class="text-sm text-muted">
+              {{ t('automations.settings.runOptionsHelp') }}
+            </p>
+          </div>
+          <UFormField :label="t('automations.settings.concurrency')" :help="t('automations.settings.concurrencyHelp')" :error="optionError('maxConcurrentRuns')" data-testid="option-maxConcurrentRuns">
+            <UInputNumber
+              :model-value="(options.maxConcurrentRuns as number | undefined) ?? 4"
+              :min="1"
+              :max="20"
+              class="w-40"
+              @update:model-value="setOption('maxConcurrentRuns', $event === 4 ? undefined : $event)"
+            />
+          </UFormField>
+          <UFormField :label="t('automations.settings.history.label')" :error="optionError('history')" data-testid="option-history">
+            <USelect
+              :model-value="(options.history as string | undefined) ?? 'standard'"
+              :items="historyItems"
+              class="w-full"
+              @update:model-value="setOption('history', $event === 'standard' ? undefined : $event)"
+            />
+          </UFormField>
+          <UFormField :label="t('automations.settings.timeZone')" :help="t('automations.settings.timeZoneHelp')" :error="optionError('timeZone')" data-testid="option-timeZone">
+            <USelectMenu
+              :model-value="(options.timeZone as string | undefined)"
+              :items="zones"
+              :placeholder="t('automations.settings.utc')"
+              :search-input="{ placeholder: t('automations.settings.searchZones') }"
+              clear
+              class="w-full"
+              @update:model-value="setOption('timeZone', $event)"
+            />
+          </UFormField>
+        </section>
+      </div>
+    </template>
+  </USlideover>
+</template>

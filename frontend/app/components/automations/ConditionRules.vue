@@ -78,6 +78,12 @@ function update(index: number, key: string, value: unknown) {
     if (!caseApplies(row)) delete row.caseSensitive
   }
   rules.value = next
+  ctx.value.touch(pointer(pointer(props.path, index), key))
+}
+
+function operatorError(index: number) {
+  const at = pointer(pointer(props.path, index), 'operator')
+  return ctx.value.issues.find(x => x.path === at && x.severity === 'error')?.message
 }
 
 function add() {
@@ -116,7 +122,7 @@ const matchItems = computed(() => [
         compact
         @update:model-value="update(i, 'value', $event)"
       />
-      <UFormField :label="t('automations.rules.operator')" size="sm" :data-testid="`setting-${pointer(pointer(path, i), 'operator')}`" :data-issue="ctx.issues.some(x => x.path === pointer(pointer(path, i), 'operator') && x.severity === 'error') ? 'error' : undefined">
+      <UFormField :label="t('automations.rules.operator')" size="sm" :error="operatorError(i)" :data-testid="`setting-${pointer(pointer(path, i), 'operator')}`" :data-issue="operatorError(i) ? 'error' : undefined">
         <USelect
           :model-value="rule.operator as string | undefined"
           :items="operatorItems(rule)"
