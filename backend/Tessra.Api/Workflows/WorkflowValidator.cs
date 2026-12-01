@@ -87,6 +87,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
         if (!graph.HasCycle)
         {
             CheckPrimarySaves(definition, graph, nodes, workflowKind, issues);
+            CheckSupersededContent(definition, graph, nodes, issues);
         }
 
         var resources = new List<(WorkflowType Type, Guid Id, string? StepId, string Path)>();
@@ -321,6 +322,40 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
             if (target && (!step.Settings.TryGetPropertyValue("target", out var value) || (SettingsCheck.IsBinding(value, out var reference, out _) && reference == "subject")))
             {
                 issues.Add(ValidationIssue.Error("target_pending", "The upload isn't saved yet at this step. Put it after the Save file step that saves the upload, or choose another file.", step.Id, "/target"));
+            }
+        }
+    }
+
+    /// <summary>Warns when Save file reads content that a content step before it also read and changed.</summary>
+    private void CheckSupersededContent(WorkflowDefinition definition, WorkflowGraph graph, Dictionary<string, NodeRegistration> nodes, List<ValidationIssue> issues)
+    {
+        var reads = new Dictionary<string, List<string>>();
+        foreach (var step in definition.Steps)
+        {
+            if (!nodes.TryGetValue(step.Id, out var node) || node.Descriptor.Kind != NodeKind.Content || step.ParsedType?.Id == SaveFileType)
+            {
+                continue;
+            }
+            foreach (var spec in registry.Settings(node).Where(s => s.Type == WorkflowType.Content))
+            {
+                if (step.Settings.TryGetPropertyValue(spec.Name, out var value) && SettingsCheck.IsBinding(value, out var reference, out _) && reference is not null)
+                {
+                    reads.TryAdd(step.Id, []);
+                    reads[step.Id].Add(reference);
+                }
+            }
+        }
+        foreach (var save in definition.Steps.Where(s => s.ParsedType?.Id == SaveFileType))
+        {
+            if (!save.Settings.TryGetPropertyValue("content", out var value) || !SettingsCheck.IsBinding(value, out var reference, out _) || reference is null)
+            {
+                continue;
+            }
+            var changers = reads.Where(r => r.Value.Contains(reference) && graph.IsAncestor(r.Key, save.Id)).Select(r => r.Key).ToList();
+            var last = changers.FirstOrDefault(c => !changers.Any(o => o != c && graph.IsAncestor(c, o)));
+            if (last is not null)
+            {
+                issues.Add(ValidationIssue.Warning("content_superseded", $"This saves the content from before '{last}' changed it. To save the changed version, set Content to '{last}' › Content.", save.Id, "/content"));
             }
         }
     }

@@ -191,11 +191,11 @@ public sealed class IntakeTests : IDisposable
         return id;
     }
 
-    private async Task<IReadOnlyList<string>> IssueCodesAsync(string definition, string kind = "intake")
+    private async Task<IReadOnlyList<string>> IssueCodesAsync(string definition, string kind = "intake", string severity = "error")
     {
         var created = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Draft", kind, definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
         var result = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{created.GetProperty("id").GetGuid()}/validate");
-        return [.. result.GetProperty("issues").EnumerateArray().Where(i => i.GetProperty("severity").GetString() == "error").Select(i => i.GetProperty("code").GetString()!)];
+        return [.. result.GetProperty("issues").EnumerateArray().Where(i => i.GetProperty("severity").GetString() == severity).Select(i => i.GetProperty("code").GetString()!)];
     }
 
     private static string Intake(string steps, string edges, string trigger = """{ "mimeTypes": ["image/*"] }""", string options = "{}") =>
@@ -620,6 +620,20 @@ public sealed class IntakeTests : IDisposable
             { "id": "r", "type": "tessra.core.rename@1", "settings": { "name": "x" } }
             """,
             """{ "from": "trigger", "to": "s" }, { "from": "s", "to": "r" }""")));
+        Assert.Contains("content_superseded", await IssueCodesAsync(Intake(
+            """
+            { "id": "a", "type": "tessra.images.resize@1", "settings": { "content": { "ref": "trigger.content" }, "maxWidth": 50 } },
+            { "id": "b", "type": "tessra.images.compress@1", "settings": { "content": { "ref": "steps.a.content" } } },
+            { "id": "s", "type": "tessra.core.save-file@1", "settings": { "content": { "ref": "steps.a.content" }, "primary": true } }
+            """,
+            """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "b" }, { "from": "b", "to": "s" }"""), severity: "warning"));
+        Assert.DoesNotContain("content_superseded", await IssueCodesAsync(Intake(
+            """
+            { "id": "a", "type": "tessra.images.resize@1", "settings": { "content": { "ref": "trigger.content" }, "maxWidth": 50 } },
+            { "id": "b", "type": "tessra.images.compress@1", "settings": { "content": { "ref": "steps.a.content" } } },
+            { "id": "s", "type": "tessra.core.save-file@1", "settings": { "content": { "ref": "steps.b.content" }, "primary": true } }
+            """,
+            """{ "from": "trigger", "to": "a" }, { "from": "a", "to": "b" }, { "from": "b", "to": "s" }"""), severity: "warning"));
         Assert.Contains("primary_not_allowed", await IssueCodesAsync(
             """
             { "schemaVersion": 1, "kind": "library", "trigger": { "type": "tessra.core.manual@1" },
