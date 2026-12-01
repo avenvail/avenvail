@@ -64,11 +64,11 @@ test('automations: an intake workflow is created from the list and failed upload
 
   await page.goto('/settings/tokens')
   await page.getByTestId(`token-intake-${token.id}`).click()
-  await page.getByText('A specific workflow').click()
+  await page.getByRole('dialog').getByText('A specific workflow', { exact: true }).click()
   await page.getByRole('combobox').filter({ hasText: 'Choose an intake workflow' }).click()
   await page.getByRole('option', { name: `e2e-${run}-big-only` }).click()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByText('Saved upload intake')).toBeVisible()
+  await expect(page.getByText('Saved upload intake', { exact: true })).toBeVisible()
 
   const name = `e2e-${run}-small.png`
   const upload = await page.request.post('/api/v1/uploads', {

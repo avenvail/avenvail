@@ -27,7 +27,7 @@ services:
   # Documentation site with live reload: `docker compose up docs`, then http://localhost:3001
   docs:
     profiles: [docs]
-    image: node:24-slim
+    image: node:26-slim
     working_dir: /docs
     command: sh -c "npm install -g pnpm@11.24.0 && pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0"
     ports:

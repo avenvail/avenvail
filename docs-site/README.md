@@ -25,7 +25,7 @@ One-time setup in the Cloudflare dashboard:
    - Root directory: `docs-site`
    - Build command: `pnpm install --frozen-lockfile && pnpm generate`
    - Deploy command: `pnpm run deploy`
-   - Build variable: `NODE_VERSION` = `24`
+   - Build variables: `NODE_VERSION` = `26`, `PNPM_VERSION` = `11.24.0`
    - Build watch paths: include `docs-site/*`, so app-only changes don't redeploy the docs
 3. In the Worker's **Settings › Domains & Routes**, add the custom domain `docs.tessra.dev`.
 

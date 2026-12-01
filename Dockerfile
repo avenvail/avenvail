@@ -3,7 +3,7 @@
 # The build stages run on the builder's own architecture; their output is architecture-neutral.
 
 # --- Frontend: static Nuxt SPA ------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:24-slim AS frontend
+FROM --platform=$BUILDPLATFORM node:26-slim AS frontend
 RUN npm install -g pnpm@11.24.0
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./

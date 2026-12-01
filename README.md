@@ -82,7 +82,7 @@ See [docs/self-hosting/backup-restore.md](docs/self-hosting/backup-restore.md) a
 
 ## Develop
 
-Requirements: .NET SDK 10.0.4xx, Node 24, pnpm 11.
+Requirements: .NET SDK 10.0.4xx, Node 26, pnpm 11.
 
 ```bash
 # API on :5080 (Development environment)
