@@ -829,7 +829,7 @@ Library nodes available from step 2 on: manual and file triggers, set values, re
 
 **Later, on the same contracts:** external worker execution (tier 2, serving the same descriptors), schedules and webhooks, human review steps, file versions with Replace content, import and export, and the community plugin index. No distributed workers, extra infrastructure or scripting runtime.
 
-**Docs:** `docs/automations.md` (user guide), this document kept in step with what's built, and `docs/plugins.md` extended with "Writing a node" and "Writing a connection type".
+**Docs:** the Automations guide in the docs site (`docs-site/content/2.automations`), this document kept in step with what's built, and `docs/plugins.md` extended with "Writing a node" and "Writing a connection type".
 
 ## Required tests
 

@@ -24,6 +24,19 @@ services:
       - ./deployments/dev/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
       - s3-data:/data
 
+  # Documentation site with live reload: `docker compose up docs`, then http://localhost:3001
+  docs:
+    profiles: [docs]
+    image: node:24-slim
+    working_dir: /docs
+    command: sh -c "npm install -g pnpm@11.24.0 && pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0"
+    ports:
+      - "3001:3000"
+    volumes:
+      - ./docs-site:/docs
+      - docs-node-modules:/docs/node_modules
+
 volumes:
   tessra-data:
   s3-data:
+  docs-node-modules:

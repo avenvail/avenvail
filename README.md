@@ -13,10 +13,13 @@ backend/plugins/       Plugins compiled into the server (image thumbnails)
 backend/Tessra.Tests   xUnit integration tests (real SQLite + local storage)
 frontend/              Nuxt 4 SPA dashboard (Nuxt UI)
 deployments/           ShareX template, dev S3 config, DigitalOcean installer
+docs-site/             User documentation site (Nuxt Content)
 docs/adr/              Architecture decision records
 ```
 
 To add background jobs or file processors, see [Writing a plugin](docs/plugins.md).
+
+The user documentation (starting with Automations) is a separate static site in `docs-site/`. Run it with `docker compose up docs` and open http://localhost:3001, or `pnpm install && pnpm dev` inside `docs-site/`.
 
 ## Run it (Docker)
 
