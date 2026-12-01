@@ -31,6 +31,13 @@ export interface ConnectionPreset {
   settings: Record<string, unknown>
   hosting: ConnectionHosting
   docsPath: string | null
+  category: string
+  logo: string | null
+  setupUrl: string | null
+  keywords: string[]
+  advanced: string[]
+  primary: string[]
+  required: string[]
 }
 
 export interface ConnectionType {
@@ -46,7 +53,33 @@ export interface ConnectionType {
   provides: ProvidedCapability[]
   settings: ObjectSchema
   presets: ConnectionPreset[]
+  category: string
+  logo: string | null
+  setupUrl: string | null
+  keywords: string[]
+  listed: boolean
 }
+
+/** A service people can add, from a connection type or one of its presets. */
+export interface ConnectionService {
+  key: string
+  typeId: string
+  presetId: string | null
+  name: string
+  description: string
+  logo: string
+  category: string
+  hosting: ConnectionHosting | null
+  setupUrl: string | null
+  docsPath: string | null
+  keywords: string[]
+  settings: Record<string, unknown>
+  advanced: string[]
+  primary: string[]
+  required: string[]
+}
+
+export const connectionCategoryOrder = ['ai-local', 'ai-hosted', 'ai-gateway', 'ai-custom', 'notifications', 'webhooks', 'other']
 
 export type CheckStatus = 'passed' | 'warning' | 'failed' | 'skipped'
 
@@ -95,6 +128,23 @@ export interface ConnectionItem {
   revision: number
   createdAt: string
   updatedAt: string
+  timeoutSeconds: number | null
+}
+
+export interface ConnectionTestItem {
+  at: string
+  status: TestStatus
+  passed: boolean
+  checks: ConnectionCheck[] | null
+}
+
+export interface ConnectionDraft {
+  typeId: string
+  presetId?: string | null
+  connectionId?: string
+  settings: Record<string, unknown>
+  allowPrivateNetwork?: boolean
+  timeoutSeconds?: number | null
 }
 
 export function isSecretValue(value: unknown): value is { set: boolean } {
@@ -189,5 +239,61 @@ export function useConnections() {
 
   const byId = computed(() => new Map(connections.value.map(c => [c.id, c])))
 
-  return { connections, types, capabilities, loaded, refresh, upsert, remove, type, typeName, typeDescription, settingTitle, settingDescription, presetName, presetDescription, capabilityName, featureName, fitting, canSendTest, byId }
+  const services = computed<ConnectionService[]>(() => types.value.flatMap((x) => {
+    const list: ConnectionService[] = x.presets.map(p => ({
+      key: `${x.id}:${p.id}`,
+      typeId: x.id,
+      presetId: p.id,
+      name: presetName(x.id, p),
+      description: presetDescription(x.id, p),
+      logo: p.logo || x.logo || p.icon || x.icon,
+      category: p.category,
+      hosting: p.hosting,
+      setupUrl: p.setupUrl ?? x.setupUrl,
+      docsPath: p.docsPath,
+      keywords: p.keywords,
+      settings: p.settings,
+      advanced: p.advanced,
+      primary: p.primary,
+      required: p.required,
+    }))
+    if (x.listed) {
+      list.unshift({
+        key: x.id,
+        typeId: x.id,
+        presetId: null,
+        name: typeName(x.id),
+        description: typeDescription(x.id),
+        logo: x.logo || x.icon,
+        category: x.category,
+        hosting: null,
+        setupUrl: x.setupUrl,
+        docsPath: null,
+        keywords: x.keywords,
+        settings: {},
+        advanced: [],
+        primary: [],
+        required: [],
+      })
+    }
+    return list
+  }))
+
+  /** The service a connection was set up as: its preset, or its type. */
+  function serviceOf(item: { typeId: string, presetId: string | null }) {
+    return services.value.find(s => s.typeId === item.typeId && s.presetId === item.presetId)
+      ?? services.value.find(s => s.typeId === item.typeId && !s.presetId)
+      ?? services.value.find(s => s.typeId === item.typeId)
+  }
+
+  function categoryName(id: string) {
+    const key = `connections.categories.${id}`
+    return te(key, 'en') ? t(key) : id.replace(/[-_.]/g, ' ').replace(/^\w/, c => c.toUpperCase())
+  }
+
+  function settingPlaceholder(typeId: string, key: string, schema: SettingSchema) {
+    return text(typeId, `settings.${key}.placeholder`, schema['x-placeholder'] ?? '') || undefined
+  }
+
+  return { connections, types, capabilities, loaded, refresh, upsert, remove, type, typeName, typeDescription, settingTitle, settingDescription, presetName, presetDescription, capabilityName, featureName, fitting, canSendTest, byId, services, serviceOf, categoryName, settingPlaceholder }
 }

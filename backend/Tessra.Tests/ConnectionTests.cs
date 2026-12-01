@@ -416,6 +416,45 @@ public sealed class ConnectionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Unsaved_settings_can_be_tested_without_storing_anything()
+    {
+        var draft = await ApiJsonAsync(HttpMethod.Post, "/api/v1/connections/draft/test", new { typeId = "tessra.http.webhook", settings = new { url = $"{_receiver.Url}/hook" } });
+        Assert.Equal("passed", draft.GetProperty("status").GetString());
+        Assert.Contains(draft.GetProperty("checks").EnumerateArray(), c => c.GetProperty("id").GetString() == "reachable");
+        Assert.Empty((await ApiJsonAsync(HttpMethod.Get, "/api/v1/connections")).GetProperty("items").EnumerateArray());
+
+        var id = (await WebhookAsync($"{_receiver.Url}/hook/secret-kept")).GetProperty("id").GetGuid();
+        var edited = await ApiJsonAsync(HttpMethod.Post, "/api/v1/connections/draft/test", new { connectionId = id, settings = new { url = "", deduplicates = true } });
+        Assert.Equal("passed", edited.GetProperty("status").GetString());
+        var stored = await ApiJsonAsync(HttpMethod.Get, $"/api/v1/connections/{id}");
+        Assert.Equal(JsonValueKind.Null, stored.GetProperty("lastTest").ValueKind);
+        Assert.False(stored.GetProperty("settings").GetProperty("deduplicates").GetBoolean());
+
+        var invalid = await ApiJsonAsync(HttpMethod.Post, "/api/v1/connections/draft/test", new { typeId = "tessra.http.webhook", settings = new { url = "nope" } }, HttpStatusCode.UnprocessableEntity);
+        Assert.Equal("connection_settings_invalid", invalid.GetProperty("code").GetString());
+        Assert.Empty(_receiver.Requests);
+    }
+
+    [Fact]
+    public async Task A_connection_can_shorten_its_request_timeout()
+    {
+        var created = await ApiJsonAsync(HttpMethod.Post, "/api/v1/connections",
+            new { typeId = "tessra.http.webhook", name = "Quick", settings = new { url = $"{_receiver.Url}/hook" }, timeoutSeconds = 3 }, HttpStatusCode.Created);
+        Assert.Equal(3, created.GetProperty("timeoutSeconds").GetInt32());
+        var id = created.GetProperty("id").GetGuid();
+        await ApiJsonAsync(HttpMethod.Post, "/api/v1/connections",
+            new { typeId = "tessra.http.webhook", name = "Slow", settings = new { url = $"{_receiver.Url}/hook" }, timeoutSeconds = 11 }, HttpStatusCode.BadRequest);
+        await ApiJsonAsync(HttpMethod.Patch, $"/api/v1/connections/{id}", new { timeoutSeconds = -1 }, HttpStatusCode.BadRequest);
+        var reset = await ApiJsonAsync(HttpMethod.Patch, $"/api/v1/connections/{id}", new { timeoutSeconds = 0 });
+        Assert.Equal(JsonValueKind.Null, reset.GetProperty("timeoutSeconds").ValueKind);
+
+        var types = await ApiJsonAsync(HttpMethod.Get, "/api/v1/connection-types");
+        var webhook = types.GetProperty("items").EnumerateArray().Single(t => t.GetProperty("id").GetString() == "tessra.http.webhook");
+        Assert.True(webhook.GetProperty("listed").GetBoolean());
+        Assert.Equal("webhooks", webhook.GetProperty("category").GetString());
+    }
+
+    [Fact]
     public async Task A_test_message_is_sent_only_when_asked_and_counts_as_usage()
     {
         var id = (await WebhookAsync($"{_receiver.Url}/hook", headers: "X-Key: abcdefgh")).GetProperty("id").GetGuid();

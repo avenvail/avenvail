@@ -18,7 +18,8 @@ public sealed record ResolvedConnection(
     IReadOnlyList<string> Secrets,
     Uri? Endpoint,
     OutboundOrigins Origins,
-    bool OwnerIsAdmin);
+    bool OwnerIsAdmin,
+    bool Metered = true);
 
 /// <summary>Stores connections with their secrets encrypted, and creates their clients and tests.</summary>
 public sealed class ConnectionService(
@@ -33,6 +34,8 @@ public sealed class ConnectionService(
     public static readonly TimeSpan MaxTestDuration = TimeSpan.FromMinutes(2);
 
     private IDataProtector Protector => protection.CreateProtector(ProtectorPurpose);
+
+    public ConnectionRegistry Registry => registry;
 
     /// <summary>Every setting with secrets in plain text. Never send the result to the browser.</summary>
     public JsonObject Values(Connection connection)
@@ -136,7 +139,8 @@ public sealed class ConnectionService(
     /// The connection ready to use, or null when its type isn't installed or its settings can't be used: stored by a
     /// newer version of the type, or older ones the type can't migrate. Migrated settings are stored.
     /// </summary>
-    public async Task<ResolvedConnection?> ResolveAsync(Connection connection, CancellationToken ct)
+    /// <param name="metered">False for a connection that isn't stored, whose requests can't be counted.</param>
+    public async Task<ResolvedConnection?> ResolveAsync(Connection connection, CancellationToken ct, bool metered = true)
     {
         if (registry.Type(connection.TypeId) is not { } type || connection.SettingsVersion > type.Descriptor.SettingsVersion)
         {
@@ -161,7 +165,7 @@ public sealed class ConnectionService(
             return null;
         }
         var admin = await db.Users.AnyAsync(u => u.Id == connection.OwnerId && u.Role == UserRole.Admin, ct);
-        return new ResolvedConnection(connection, type, settings, FeaturesOf(connection), SecretsOf(type, values), Endpoint(type, settings), Origins(type, settings), admin);
+        return new ResolvedConnection(connection, type, settings, FeaturesOf(connection), SecretsOf(type, values), Endpoint(type, settings), Origins(type, settings), admin, metered);
     }
 
     private async Task<JsonObject?> MigrateAsync(Connection connection, ConnectionTypeRegistration type, JsonObject values, CancellationToken ct)
@@ -227,13 +231,17 @@ public sealed class ConnectionService(
         var d = connection.Type.Descriptor;
         return new OutboundPolicy(
             c.AllowPrivateNetwork && connection.OwnerIsAdmin,
-            d.Timeout,
+            Timeout(c, d),
             connection.Origins,
             d.MaxRequestBytes,
-            new UsageHandler(limiter, new ConnectionLimits(c.Id, c.Revision, c.MaxRequestsPerMinute, c.MaxRequestsPerDay, c.MaxConcurrent, c.MaxTokensPerDay)),
+            new UsageHandler(limiter, new ConnectionLimits(c.Id, c.Revision, c.MaxRequestsPerMinute, c.MaxRequestsPerDay, c.MaxConcurrent, c.MaxTokensPerDay, connection.Metered)),
             beforeSend,
             d.MaxResponseBytes);
     }
+
+    /// <summary>The connection's own timeout when it's shorter than the type's.</summary>
+    public static TimeSpan Timeout(Connection connection, ConnectionTypeDescriptor type) =>
+        connection.TimeoutSeconds is { } seconds && TimeSpan.FromSeconds(seconds) < type.Timeout ? TimeSpan.FromSeconds(seconds) : type.Timeout;
 
     /// <summary>The connection's guarded client. <paramref name="beforeSend"/> runs before each request goes out.</summary>
     public HttpClient Http(ResolvedConnection connection, Func<CancellationToken, Task>? beforeSend = null) => outbound.Create(Policy(connection, beforeSend));
@@ -385,7 +393,7 @@ public sealed class ConnectionService(
     }
 
     private object Context(ResolvedConnection c, HttpClient http) => TypedOf(c).Context(
-        c, http, new ConnectionUsageReporter(limiter, c.Entity.Id, c.Entity.MaxTokensPerDay), (address, ct) => outbound.ReachAsync(Policy(c), address, ct));
+        c, http, c.Metered ? new ConnectionUsageReporter(limiter, c.Entity.Id, c.Entity.MaxTokensPerDay) : UnmeteredUsage.Instance, (address, ct) => outbound.ReachAsync(Policy(c), address, ct));
 
     private static ITyped TypedOf(ResolvedConnection c) => (ITyped)Activator.CreateInstance(typeof(Typed<>).MakeGenericType(c.Type.Descriptor.SettingsType))!;
 

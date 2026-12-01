@@ -15,7 +15,10 @@
       "active": "Active",
       "expired": "Expired",
       "revoked": "Revoked"
-    }
+    },
+    "close": "Close",
+    "yes": "Yes",
+    "no": "No"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -2604,30 +2607,25 @@
   },
   "connections": {
     "tab": "Connections",
-    "intro": "Connections hold the addresses and credentials of outside services. Steps use them without seeing the secrets.",
+    "intro": "Connections hold the addresses and credentials of outside services, such as AI providers and Discord. Steps use them without seeing the secrets.",
     "new": "Add connection",
     "empty": "No connections yet",
-    "emptyHelp": "Add one to send webhooks or notifications from your workflows.",
+    "emptyHelp": "Add one to use AI models or send webhooks and notifications from your workflows.",
     "loadError": "Couldn't load connections",
     "createTitle": "Add a connection",
     "editTitle": "Edit {name}",
-    "dialogHelp": "Secrets are encrypted and never shown again. Tessra tests the connection when you save, without sending anything a service could act on.",
-    "type": "Kind",
     "name": "Name",
     "secretKept": "Saved. Leave empty to keep it.",
     "secretClear": "Clear",
     "secretCleared": "Cleared when you save.",
     "secretUndo": "Keep it",
     "limits": "Usage limits",
-    "limitsHelp": "Leave empty for no limit. A step that reaches a limit waits instead of failing. Every request counts, retries and tests included.",
+    "limitsHelp": "A step that reaches a limit waits instead of failing. Every request counts, retries and tests included.",
     "perMinute": "Requests a minute",
     "perDay": "Requests a day",
     "concurrent": "At the same time",
     "privateNetwork": "Allow private network addresses",
     "privateNetworkHelp": "Lets this connection reach services on your own network, such as a home server. Only admins can turn this on.",
-    "createAndTest": "Add and test",
-    "saveAndTest": "Save and test",
-    "testing": "Testing…",
     "createError": "Couldn't add the connection",
     "saveError": "Couldn't save the connection",
     "test": "Test",
@@ -2639,14 +2637,15 @@
     "deleteInUse": "Published workflows use it: {workflows}. Change them first.",
     "deleteError": "Couldn't delete the connection",
     "notInstalled": "No longer installed",
-    "usedBy": "Used by {n} workflow | Used by {n} workflows",
     "notTested": "Not tested",
-    "requestsToday": "{n} request today | {n} requests today",
+    "requestsToday": "{n} request | {n} requests",
     "column": {
       "name": "Name",
-      "endpoint": "Sends to",
       "status": "Last test",
-      "usage": "Usage"
+      "usage": "Today",
+      "category": "Category",
+      "workflows": "Workflows",
+      "actions": "Actions"
     },
     "checks": {
       "reachable": "Reachable",
@@ -2693,29 +2692,101 @@
       "failed": "{name} has problems",
       "unverified": "{name} couldn't be verified"
     },
-    "status": {
-      "passed": "Working",
-      "warning": "Warnings",
-      "failed": "Problems",
-      "unverified": "Not verified"
-    },
     "checkOptional": "optional",
     "sendTest": "Send test message",
     "sendTestDone": "Test message sent to {name}",
     "sendTestError": "Couldn't send a test message to {name}",
-    "preset": "Service",
-    "presetHelp": "Presets fill in the address. You can change everything afterwards.",
-    "presetDocs": "Setup guide",
     "advancedSettings": "Advanced settings",
-    "hosting": {
-      "local": "Runs on your own machine or network, if the address points there.",
-      "self-hosted": "Runs on a server you choose.",
-      "hosted": "A hosted service: files and text a step sends leave your server.",
-      "gateway": "A hosted gateway: it forwards requests to other providers, which may change by its own routing rules."
-    },
-    "hostingNote": "This describes the preset only. Data always goes to the address above: {host}.",
     "defaultModelChanged": "Steps that don't choose a model will use the new default:",
-    "defaultModelChangedNone": "No workflow relies on the default model yet."
+    "pickHelp": "Choose the service to connect.",
+    "addService": "Add {service}",
+    "back": "Choose another service",
+    "add": "Add connection",
+    "added": "{name} added",
+    "saved": "{name} saved",
+    "saveAnyway": "Save anyway",
+    "confirmTitle": "{n} published workflow uses this connection | {n} published workflows use this connection",
+    "confirmHelp": "Their next runs use the new settings: {workflows}.",
+    "testConnection": "Test connection",
+    "getKey": "Get a key",
+    "setupGuide": "Setup guide",
+    "tessraGuide": "Tessra guide",
+    "showSecret": "Show",
+    "hideSecret": "Hide",
+    "secretSaved": "Saved",
+    "secretNotSet": "Not set",
+    "notSet": "Not set",
+    "timeout": "Request timeout",
+    "timeoutHelp": "How long one request may take, in seconds.",
+    "timeoutDefault": "{n} seconds",
+    "seconds": "{n} seconds",
+    "noLimit": "No limit",
+    "tokensPerDay": "Tokens a day",
+    "published": "Published",
+    "draftOnly": "Draft",
+    "details": "Details",
+    "backToList": "Back to connections",
+    "requests": "{n} request | {n} requests",
+    "tokensShort": "{n} tokens",
+    "tokensToday": "{n} tokens",
+    "lastTest": {
+      "passed": "Passed",
+      "warning": "Passed with warnings",
+      "failed": "Failed",
+      "unverified": "Not verified"
+    },
+    "disclosure": {
+      "hosted": "Files and text that steps send go to {host}.",
+      "gateway": "Files and text that steps send go to {host}, which forwards them to the model's provider.",
+      "ai": "Files and text that steps send go to {host}.",
+      "other": "Requests go to {host}."
+    },
+    "categories": {
+      "ai-local": "Local AI",
+      "ai-hosted": "AI providers",
+      "ai-gateway": "AI gateways",
+      "ai-custom": "Self-hosted AI",
+      "notifications": "Notifications",
+      "webhooks": "Webhooks",
+      "other": "Other"
+    },
+    "picker": {
+      "all": "All services",
+      "search": "Search services…",
+      "searchIn": "Search in {category}…",
+      "categories": "Categories",
+      "results": "Services",
+      "none": "Nothing matches “{query}”.",
+      "noneIn": "Nothing in {category} matches “{query}”.",
+      "noneHelp": "Try another name, or use an OpenAI-compatible API for other services.",
+      "otherMatches": "No matches in other categories. | 1 match in other categories. | {n} matches in other categories.",
+      "searchAll": "Search all categories",
+      "move": "Move",
+      "choose": "Choose",
+      "close": "Close",
+      "count": "{n} services | {n} service | {n} services"
+    },
+    "detail": {
+      "sections": "Sections",
+      "configuration": "Configuration",
+      "models": "Models",
+      "usage": "Usage",
+      "workflows": "Dependent workflows",
+      "service": "Service",
+      "lastTest": "Last test",
+      "missing": "This connection no longer exists",
+      "requestsToday": "Requests today",
+      "tokensToday": "Tokens today",
+      "requests14": "Requests, 14 days",
+      "tokens14": "Tokens, 14 days",
+      "noUsage": "No requests in the last 14 days.",
+      "unknownTokens": "{n} request didn't report token counts. | {n} requests didn't report token counts.",
+      "limits": "Limits: {perMinute} a minute, {perDay} a day, {concurrent} at once. Days are UTC.",
+      "followsDefault": "Follows the default model",
+      "noWorkflows": "No workflow uses this connection yet."
+    },
+    "on": "On",
+    "off": "Off"
   },
   "connectionTypes": {
     "tessra": {
@@ -2766,23 +2837,27 @@
             },
             "apiKey": {
               "title": "API key",
-              "description": "Leave empty for local servers that don't need one."
+              "description": "Encrypted, and never shown again."
             },
             "defaultModel": {
               "title": "Default model",
-              "description": "Used by steps that don't choose a model. Changing it changes those steps."
+              "description": "Used by steps that don't choose a model. Changing it changes those steps.",
+              "placeholder": "No default model"
             },
             "temperature": {
               "title": "Temperature",
-              "description": "How varied answers are, from 0 to 2. Leave empty to use the model's own default."
+              "description": "How varied answers are, from 0 to 2. Steps can set their own.",
+              "placeholder": "Model default"
             },
             "maxOutputTokens": {
               "title": "Max output tokens",
-              "description": "The longest answer a step may ask for, in tokens. Leave empty for 1,024."
+              "description": "The longest answer a step may ask for, in tokens. Steps can set their own.",
+              "placeholder": "Server default"
             },
             "maxInputCharacters": {
               "title": "Max input characters",
-              "description": "The most characters of text a step may send. Leave empty for the server's limit."
+              "description": "The most characters of text a step may send.",
+              "placeholder": "Server limit"
             },
             "anyModelStructuredOutput": {
               "title": "Every model takes a schema",
@@ -2804,27 +2879,27 @@
             },
             "openai": {
               "name": "OpenAI",
-              "description": "OpenAI's hosted models."
+              "description": "GPT models through the OpenAI API."
             },
             "openrouter": {
               "name": "OpenRouter",
-              "description": "One key for models from many providers, routed by OpenRouter."
+              "description": "One key for models from many providers."
             },
             "groq": {
               "name": "Groq",
-              "description": "Open models on Groq's hosted service."
+              "description": "Open models on Groq's fast hosted service."
             },
             "azure-openai": {
               "name": "Azure OpenAI",
-              "description": "Models deployed in your Azure OpenAI resource. Replace YOUR-RESOURCE in the address; use deployment names as models."
+              "description": "Models deployed in your Azure OpenAI resource. Use deployment names as models."
             },
             "vercel-ai-gateway": {
               "name": "Vercel AI Gateway",
-              "description": "One key for models from many providers, routed by Vercel. Models are named provider/model."
+              "description": "One key for models from many providers, routed by Vercel."
             },
             "custom": {
-              "name": "Custom",
-              "description": "Any other OpenAI-compatible API."
+              "name": "OpenAI-compatible API",
+              "description": "Any other service with an OpenAI-compatible chat API."
             }
           }
         },
@@ -2838,15 +2913,18 @@
             },
             "defaultModel": {
               "title": "Default model",
-              "description": "Used by steps that don't choose a model. Changing it changes those steps."
+              "description": "Used by steps that don't choose a model. Changing it changes those steps.",
+              "placeholder": "No default model"
             },
             "maxOutputTokens": {
               "title": "Max output tokens",
-              "description": "The longest answer a step may ask for, in tokens. Leave empty for 1,024."
+              "description": "The longest answer a step may ask for, in tokens. Steps can set their own.",
+              "placeholder": "Server default"
             },
             "maxInputCharacters": {
               "title": "Max input characters",
-              "description": "The most characters of text a step may send. Leave empty for the server's limit."
+              "description": "The most characters of text a step may send.",
+              "placeholder": "Server limit"
             },
             "baseUrl": {
               "title": "Address",
@@ -2870,19 +2948,23 @@
             },
             "defaultModel": {
               "title": "Default model",
-              "description": "Used by steps that don't choose a model. Changing it changes those steps."
+              "description": "Used by steps that don't choose a model. Changing it changes those steps.",
+              "placeholder": "No default model"
             },
             "temperature": {
               "title": "Temperature",
-              "description": "How varied answers are, from 0 to 2. Leave empty to use the model's own default."
+              "description": "How varied answers are, from 0 to 2. Steps can set their own.",
+              "placeholder": "Model default"
             },
             "maxOutputTokens": {
               "title": "Max output tokens",
-              "description": "The longest answer a step may ask for, in tokens. Leave empty for 1,024."
+              "description": "The longest answer a step may ask for, in tokens. Steps can set their own.",
+              "placeholder": "Server default"
             },
             "maxInputCharacters": {
               "title": "Max input characters",
-              "description": "The most characters of text a step may send. Leave empty for the server's limit."
+              "description": "The most characters of text a step may send.",
+              "placeholder": "Server limit"
             },
             "baseUrl": {
               "title": "Address",
@@ -2901,28 +2983,47 @@
   },
   "ai": {
     "model": {
-      "useDefault": "Connection default ({model})",
-      "useDefaultUnset": "Connection default (none set)",
-      "inherits": "Follows the connection's default model.",
-      "placeholder": "Choose or type a model",
+      "choose": "Choose a model",
+      "placeholder": "Choose or enter a model",
+      "noConnection": "Choose a connection first",
+      "search": "Search models by name or ID",
+      "useDefault": "Connection default",
+      "inheritValue": "Connection default ({model})",
+      "defaultIs": "Currently {model}",
+      "noDefault": "The connection has no default model",
+      "resolved": "Uses {model}, the connection's default.",
+      "noDefaultHelp": "The connection has no default model. Choose one here or set one on the connection.",
+      "models": "Models",
+      "otherModels": "Other",
+      "allProviders": "All providers",
+      "provider": "Provider",
+      "requires": "Only models with",
       "manual": "Use “{model}”",
-      "notListed": "Not in the provider's model list. It's sent as typed.",
-      "noConnection": "Choose a connection first.",
-      "refresh": "Refresh model list",
+      "manualHelp": "Sent exactly as entered",
+      "context": "{n} context",
+      "unknownFeatures": "{features} unknown",
+      "loading": "Loading models…",
+      "empty": "No matching models. Type a model ID to use it as entered.",
+      "hidden": "{n} hidden by filters | {n} hidden by filters",
+      "refresh": "Refresh",
       "refreshError": "Couldn't refresh the model list",
-      "loadError": "Couldn't load the model list",
-      "listError": "Couldn't list models: {error}",
-      "stale": "The list may be out of date: {error}",
-      "neverListed": "Models haven't been listed yet.",
-      "cannotList": "This service doesn't list its models. Type the model's name.",
-      "fetchedAt": "Listed {time}",
-      "features": "Model features",
-      "featuresHelp": "What Tessra knows about this model. Your settings take precedence over everything else.",
+      "listed": "{n} models, listed {time}",
+      "stale": "List from {time}. The last refresh failed.",
+      "listError": "Couldn't list models.",
+      "cannotList": "This service doesn't list its models. Enter a model ID.",
+      "neverListed": "Models not listed yet.",
+      "notListed": "Not in the provider's model list. Tessra sends it exactly as entered.",
+      "notInList": "Not in the provider's list",
+      "lacks": "This model doesn't support {features}.",
+      "model": "Model",
+      "contextColumn": "Context",
+      "actions": "Actions for {model}",
       "check": "Check with test requests",
-      "checkHelp": "Sends a few small requests to this model. They count towards usage.",
-      "checkDone": "Feature check finished",
+      "checkDone": "Feature check for {model} finished",
       "checkError": "Couldn't check the model's features",
       "saveError": "Couldn't save the model's features",
+      "more": "{n} more model. Search to find it. | {n} more models. Search to find them.",
+      "legend": "✓ supported · ✕ not supported · ? unknown. Checking sends a few small requests, which count towards usage. Set a feature yourself when Tessra guesses wrong.",
       "override": {
         "auto": "As detected",
         "yes": "Supported",

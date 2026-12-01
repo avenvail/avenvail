@@ -175,6 +175,9 @@ namespace Tessra.Api.Data.Migrations
                     b.Property<int>("SettingsVersion")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("TimeoutSeconds")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("TypeId")
                         .IsRequired()
                         .HasMaxLength(100)

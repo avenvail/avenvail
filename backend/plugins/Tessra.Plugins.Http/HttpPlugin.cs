@@ -28,6 +28,8 @@ public sealed class WebhookConnection : ConnectionTypeDescriptor<WebhookConnecti
     public override string Name => "Webhook";
     public override string Description => "Sends JSON to an address you choose, with optional secret headers.";
     public override string Icon => "i-lucide-webhook";
+    public override string Category => ConnectionCategories.Webhooks;
+    public override IReadOnlyList<string> Keywords => ["http", "post", "json", "api"];
     public override IReadOnlyList<ProvidedCapability> Provides => [new(HttpEndpoint.CapabilityId, HttpEndpoint.CapabilityVersion, [HttpEndpoint.Deduplicates])];
     public override int MaxRequestBytes => 25 * 1024 * 1024;
 

@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Tessra.Api.Ai;
 using Tessra.Api.Connections;
 using Tessra.Api.Data;
 using Tessra.Api.Jobs;
@@ -82,7 +83,7 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         var types = await ApiAsync(HttpMethod.Get, "/api/v1/connection-types");
         var openAi = types.GetProperty("items").EnumerateArray().Single(t => t.GetProperty("id").GetString() == "tessra.ai.openai-compatible");
         var presets = openAi.GetProperty("presets").EnumerateArray().Select(p => p.GetProperty("id").GetString()).ToList();
-        Assert.Equal(["ollama", "lm-studio", "vllm", "openai", "openrouter", "groq", "azure-openai", "vercel-ai-gateway", "custom"], presets);
+        Assert.Equal(["ollama", "lm-studio", "vllm", "openai", "groq", "azure-openai", "openrouter", "vercel-ai-gateway", "custom"], presets);
         var vercel = openAi.GetProperty("presets").EnumerateArray().Single(p => p.GetProperty("id").GetString() == "vercel-ai-gateway");
         Assert.Equal("https://ai-gateway.vercel.sh/v1", vercel.GetProperty("settings").GetProperty("baseUrl").GetString());
         Assert.Equal("gateway", vercel.GetProperty("hosting").GetString());
@@ -103,6 +104,51 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         Assert.Empty(catalog.GetProperty("models").EnumerateArray());
 
         await ApiAsync(HttpMethod.Post, "/api/v1/connections", new { typeId = "tessra.ai.openai-compatible", presetId = "nope", name = "X", settings = new { } }, HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Presets_describe_how_to_present_the_service()
+    {
+        var types = await ApiAsync(HttpMethod.Get, "/api/v1/connection-types");
+        var openAi = types.GetProperty("items").EnumerateArray().Single(t => t.GetProperty("id").GetString() == "tessra.ai.openai-compatible");
+        Assert.False(openAi.GetProperty("listed").GetBoolean());
+        var presets = openAi.GetProperty("presets").EnumerateArray().ToDictionary(p => p.GetProperty("id").GetString()!);
+        Assert.Equal("ai-local", presets["ollama"].GetProperty("category").GetString());
+        Assert.Equal(["apiKey"], presets["ollama"].GetProperty("advanced").EnumerateArray().Select(v => v.GetString()));
+        Assert.Equal("ai-hosted", presets["openai"].GetProperty("category").GetString());
+        Assert.Equal("https://platform.openai.com/api-keys", presets["openai"].GetProperty("setupUrl").GetString());
+        Assert.Equal(["baseUrl"], presets["openai"].GetProperty("advanced").EnumerateArray().Select(v => v.GetString()));
+        Assert.Equal(["apiKey"], presets["openai"].GetProperty("required").EnumerateArray().Select(v => v.GetString()));
+        Assert.Empty(presets["azure-openai"].GetProperty("advanced").EnumerateArray());
+        Assert.Equal("ai-gateway", presets["openrouter"].GetProperty("category").GetString());
+        Assert.Equal("ai-custom", presets["custom"].GetProperty("category").GetString());
+        Assert.Equal("Model default", openAi.GetProperty("settings").GetProperty("properties").GetProperty("temperature").GetProperty("x-placeholder").GetString());
+
+        var missing = await ApiAsync(HttpMethod.Post, "/api/v1/connections",
+            new { typeId = "tessra.ai.openai-compatible", presetId = "openai", name = "OpenAI", settings = new { } }, HttpStatusCode.UnprocessableEntity);
+        Assert.Equal("/apiKey", missing.GetProperty("args").GetProperty("issues")[0].GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public async Task Models_of_unsaved_settings_are_listed_without_storing_anything()
+    {
+        var draft = new { typeId = "tessra.ai.openai-compatible", presetId = "custom", settings = new { baseUrl = BaseUrl } };
+        var catalog = await ApiAsync(HttpMethod.Post, "/api/v1/connections/draft/models", draft);
+        Assert.Equal(["llama3.2:latest", "qwen2.5vl:7b"], catalog.GetProperty("models").EnumerateArray().Select(m => m.GetProperty("id").GetString()));
+        Assert.False(catalog.GetProperty("stale").GetBoolean());
+
+        var tested = await ApiAsync(HttpMethod.Post, "/api/v1/connections/draft/test", draft);
+        Assert.Equal("passed", tested.GetProperty("status").GetString());
+
+        var failing = await ApiAsync(HttpMethod.Post, "/api/v1/connections/draft/models", new { typeId = "tessra.ai.openai-compatible", settings = new { baseUrl = "http://127.0.0.1:9/v1" } });
+        Assert.NotNull(failing.GetProperty("error").GetString());
+        Assert.Empty(failing.GetProperty("models").EnumerateArray());
+
+        Assert.Empty((await ApiAsync(HttpMethod.Get, "/api/v1/connections")).GetProperty("items").EnumerateArray());
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        Assert.Equal(0, await db.Set<ConnectionUsage>().CountAsync());
+        Assert.Equal(0, await db.Set<AiModelCatalog>().CountAsync());
     }
 
     [Fact]

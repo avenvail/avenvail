@@ -1,191 +1,276 @@
 <script setup lang="ts">
-const props = defineProps<{ connectionId: string | undefined, inherit?: boolean, disabled?: boolean, id?: string }>()
+import type { CommandPaletteItem } from '@nuxt/ui'
+
+const props = defineProps<{
+  connectionId?: string
+  draft?: ConnectionDraft
+  inherit?: boolean
+  requiredFeatures?: string[]
+  disabled?: boolean
+  id?: string
+  placeholder?: string
+}>()
 const model = defineModel<string | undefined>()
 
 const { t } = useI18n()
 const toast = useToast()
-const { catalog, loading, error, refresh, setFeatures, check } = useAiModels(() => props.connectionId)
+const stored = useAiModels(() => props.draft ? undefined : props.connectionId)
+const draftCatalog = ref<AiCatalog | null>(null)
+const draftLoading = ref(false)
+
+const catalog = computed(() => props.draft ? draftCatalog.value : stored.catalog.value)
+const loading = computed(() => props.draft ? draftLoading.value : stored.loading.value)
+const ready = computed(() => !!props.draft || !!props.connectionId)
 
 const INHERIT = '__inherit__'
-const typed = ref<string[]>([])
+const filterable: string[] = ['images', 'structured-output', 'json-mode']
 
-const effective = computed(() => model.value || (props.inherit ? catalog.value?.defaultModel ?? undefined : undefined))
+const open = ref(false)
+const search = ref('')
+const ALL = '__all__'
+const provider = ref<string>(ALL)
+const required = ref<string[]>([])
+
+watch(() => props.requiredFeatures, (v) => { required.value = [...(v ?? [])] }, { immediate: true })
+watch(() => props.draft?.typeId, () => { draftCatalog.value = null })
+
+const defaultModel = computed(() => catalog.value?.defaultModel ?? null)
+const effective = computed(() => model.value || (props.inherit ? defaultModel.value ?? undefined : undefined))
 const current = computed(() => catalog.value?.models.find(m => m.id === effective.value))
+const models = computed(() => catalog.value?.models ?? [])
 
-const items = computed(() => {
-  const list: { label: string, value: string, description?: string }[] = []
+function providerOf(id: string) {
+  const i = id.indexOf('/')
+  return i > 0 ? id.slice(0, i) : ''
+}
+
+const providers = computed(() => [...new Set(models.value.map(m => providerOf(m.id)).filter(Boolean))].sort())
+const grouped = computed(() => providers.value.length > 1)
+const offered = computed(() => filterable.filter(f => catalog.value?.connectionFeatures.includes(f)))
+
+function state(m: AiModelItem | undefined, feature: string) {
+  return m?.features[feature]?.supported ?? null
+}
+
+function contextLabel(m: AiModelItem) {
+  return m.contextTokens ? t('ai.model.context', { n: compactNumber(m.contextTokens) }) : ''
+}
+
+function compactNumber(n: number) {
+  return n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}K` : `${n}`
+}
+
+function summary(m: AiModelItem) {
+  const parts = [contextLabel(m), ...offered.value.filter(f => state(m, f) === true).map(f => t(`ai.features.${f}`))]
+  const unknown = required.value.filter(f => state(m, f) === null).map(f => t(`ai.features.${f}`))
+  if (unknown.length) parts.push(t('ai.model.unknownFeatures', { features: unknown.join(', ') }))
+  return parts.filter(Boolean).join(' · ')
+}
+
+const visible = computed(() => models.value.filter(m =>
+  (provider.value === ALL || providerOf(m.id) === provider.value)
+  && required.value.every(f => state(m, f) !== false)))
+
+const hidden = computed(() => models.value.length - visible.value.length)
+
+const groups = computed(() => {
+  const toItem = (m: AiModelItem) => ({
+    id: m.id,
+    label: m.name || m.id,
+    suffix: m.name && m.name !== m.id ? m.id : undefined,
+    description: summary(m) || undefined,
+    active: m.id === model.value,
+  })
+  const list: { id: string, label?: string, items: ReturnType<typeof toItem>[], ignoreFilter?: boolean }[] = []
   if (props.inherit) {
-    const fallback = catalog.value?.defaultModel
-    list.push({ label: fallback ? t('ai.model.useDefault', { model: fallback }) : t('ai.model.useDefaultUnset'), value: INHERIT })
+    list.push({
+      id: 'default',
+      items: [{
+        id: INHERIT,
+        label: t('ai.model.useDefault'),
+        suffix: undefined,
+        description: defaultModel.value ? t('ai.model.defaultIs', { model: defaultModel.value }) : t('ai.model.noDefault'),
+        active: !model.value,
+      }],
+    })
   }
-  const ids = new Set<string>()
-  for (const m of catalog.value?.models ?? []) {
-    ids.add(m.id)
-    list.push({ label: m.name || m.id, value: m.id, description: m.name && m.name !== m.id ? m.id : undefined })
-  }
-  for (const id of [model.value, ...typed.value]) {
-    if (id && !ids.has(id)) {
-      ids.add(id)
-      list.push({ label: id, value: id })
+  if (grouped.value && provider.value === ALL) {
+    for (const p of providers.value) {
+      const items = visible.value.filter(m => providerOf(m.id) === p).map(toItem)
+      if (items.length) list.push({ id: `p:${p}`, label: p, items })
     }
+    const rest = visible.value.filter(m => !providerOf(m.id)).map(toItem)
+    if (rest.length) list.push({ id: 'p:', label: t('ai.model.otherModels'), items: rest })
+  }
+  else if (visible.value.length) {
+    list.push({ id: 'models', label: props.inherit ? t('ai.model.models') : undefined, items: visible.value.map(toItem) })
+  }
+  const typed = search.value.trim()
+  if (typed && !models.value.some(m => m.id === typed)) {
+    list.push({ id: 'manual', ignoreFilter: true, items: [{ id: typed, label: t('ai.model.manual', { model: typed }), suffix: undefined, description: t('ai.model.manualHelp'), active: false }] })
   }
   return list
 })
 
-const selected = computed({
-  get: () => model.value || (props.inherit ? INHERIT : undefined),
-  set: (v: string | undefined) => { model.value = !v || v === INHERIT ? undefined : v },
-})
-
-function create(value: string) {
-  const id = value.trim()
+function pick(item: CommandPaletteItem) {
+  const id = (item as { id?: string }).id
   if (!id) return
-  typed.value = [...typed.value, id]
-  model.value = id
+  model.value = id === INHERIT ? undefined : id
+  open.value = false
+  search.value = ''
 }
 
-const notice = computed(() => {
-  if (!props.connectionId) return t('ai.model.noConnection')
-  if (error.value && !catalog.value) return t('ai.model.loadError')
-  const c = catalog.value
-  if (!c) return undefined
-  if (c.error && !c.fetchedAt) return t('ai.model.listError', { error: c.error })
-  if (c.stale && c.error) return t('ai.model.stale', { error: c.error })
-  if (!c.canList) return t('ai.model.cannotList')
-  if (model.value && current.value && !current.value.listed) return t('ai.model.notListed')
-  if (model.value && !current.value && c.fetchedAt) return t('ai.model.notListed')
-  if (!c.fetchedAt) return t('ai.model.neverListed')
-  if (props.inherit && !model.value) return t('ai.model.inherits')
-  return undefined
-})
-
-async function reload() {
+async function refresh() {
   try {
-    await refresh()
+    if (props.draft) {
+      draftLoading.value = true
+      draftCatalog.value = await api<AiCatalog>('/api/v1/connections/draft/models', { method: 'POST', body: props.draft })
+    }
+    else {
+      await stored.refresh()
+    }
   }
   catch (e) {
     toast.add({ title: t('ai.model.refreshError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
   }
-}
-
-function override(feature: string) {
-  const state = current.value?.features[feature]
-  return state?.source === 'user' ? (state.supported ? 'yes' : 'no') : 'auto'
-}
-
-const overrideItems = computed(() => (['auto', 'yes', 'no'] as const).map(v => ({ label: t(`ai.model.override.${v}`), value: v })))
-
-async function setOverride(feature: string, value: 'auto' | 'yes' | 'no') {
-  if (!effective.value) return
-  try {
-    await setFeatures(effective.value, { [feature]: value === 'auto' ? null : value === 'yes' })
-  }
-  catch (e) {
-    toast.add({ title: t('ai.model.saveError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-  }
-}
-
-const checking = ref(false)
-async function runCheck() {
-  if (!effective.value) return
-  checking.value = true
-  try {
-    await check(effective.value)
-    toast.add({ title: t('ai.model.checkDone'), color: 'success', icon: 'i-lucide-circle-check' })
-  }
-  catch (e) {
-    toast.add({ title: t('ai.model.checkError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-  }
   finally {
-    checking.value = false
+    draftLoading.value = false
   }
 }
 
-function support(state: AiFeatureState | undefined) {
-  if (!state || state.supported === null) return { label: t('ai.support.unknown'), color: 'neutral' as const }
-  return state.supported ? { label: t('ai.support.yes'), color: 'success' as const } : { label: t('ai.support.no'), color: 'neutral' as const }
-}
+watch(open, (value) => {
+  if (!value) return
+  const c = catalog.value
+  if (!loading.value && (props.draft ? !c : c && c.canList && !c.fetchedAt && !c.error)) refresh()
+})
+
+const listed = computed(() => !!catalog.value?.fetchedAt)
+const notListed = computed(() => !!model.value && listed.value && !models.value.some(m => m.id === model.value && m.listed))
+const missingFeatures = computed(() => effective.value ? required.value.filter(f => state(current.value, f) === false) : [])
+
+const status = computed(() => {
+  const c = catalog.value
+  if (!c) return null
+  if (c.error && c.fetchedAt) return { text: t('ai.model.stale', { time: formatRelative(c.fetchedAt) }), warn: true, detail: c.error }
+  if (c.error) return { text: t('ai.model.listError'), warn: true, detail: c.error }
+  if (!c.canList) return { text: t('ai.model.cannotList'), warn: false }
+  if (c.fetchedAt) return { text: t('ai.model.listed', { n: c.models.filter(m => m.listed).length, time: formatRelative(c.fetchedAt) }), warn: false }
+  return { text: t('ai.model.neverListed'), warn: false }
+})
+
+const triggerLabel = computed(() => {
+  if (model.value) return current.value?.name || model.value
+  if (props.inherit) return defaultModel.value ? t('ai.model.inheritValue', { model: defaultModel.value }) : t('ai.model.useDefault')
+  return ''
+})
 </script>
 
 <template>
-  <div class="space-y-1 w-full" data-testid="ai-model-picker">
-    <div class="flex items-center gap-1">
-      <USelectMenu
+  <div class="space-y-1.5 w-full" data-testid="ai-model-picker">
+    <UPopover v-model:open="open" :content="{ align: 'start', side: 'bottom' }" :ui="{ content: 'w-[min(30rem,calc(100vw-2rem))] max-h-[min(30rem,var(--reka-popover-content-available-height))] flex flex-col' }">
+      <UButton
         :id="id"
-        v-model="selected"
-        :items="items"
-        value-key="value"
-        :placeholder="t('ai.model.placeholder')"
-        :disabled="disabled || !connectionId"
-        :loading="loading"
-        :create-item="{ position: 'bottom', when: 'always' }"
-        class="flex-1 min-w-0"
-        @create="create"
+        color="neutral"
+        variant="outline"
+        block
+        :disabled="disabled || !ready"
+        :icon="model || !inherit ? 'i-lucide-cpu' : 'i-lucide-link-2'"
+        trailing-icon="i-lucide-chevrons-up-down"
+        class="justify-between font-normal"
+        :ui="{ trailingIcon: 'text-dimmed ms-auto' }"
+        :aria-label="t('ai.model.choose')"
+        data-testid="ai-model-trigger"
       >
-        <template #create-item-label="{ item }">
-          {{ t('ai.model.manual', { model: item }) }}
-        </template>
-      </USelectMenu>
-      <UTooltip v-if="catalog?.canList !== false" :text="t('ai.model.refresh')">
-        <UButton
-          icon="i-lucide-refresh-cw"
-          color="neutral"
-          variant="ghost"
-          :aria-label="t('ai.model.refresh')"
-          :loading="loading"
-          :disabled="disabled || !connectionId"
-          data-testid="ai-model-refresh"
-          @click="reload"
-        />
-      </UTooltip>
-      <UPopover v-if="effective && catalog">
-        <UTooltip :text="t('ai.model.features')">
-          <UButton icon="i-lucide-list-checks" color="neutral" variant="ghost" :aria-label="t('ai.model.features')" data-testid="ai-model-features" />
-        </UTooltip>
-        <template #content>
-          <div class="p-3 space-y-3 w-80">
-            <div>
-              <p class="text-sm font-medium text-highlighted truncate">
-                {{ effective }}
-              </p>
-              <p class="text-xs text-muted">
-                {{ t('ai.model.featuresHelp') }}
-              </p>
-            </div>
-            <ul class="space-y-2">
-              <li v-for="f in aiModelFeatures" :key="f" class="flex items-center gap-2 text-sm">
-                <div class="flex-1 min-w-0">
-                  <div class="flex items-center gap-2">
-                    <span class="text-highlighted">{{ t(`ai.features.${f}`) }}</span>
-                    <UBadge :label="support(current?.features[f]).label" :color="support(current?.features[f]).color" variant="subtle" size="sm" />
-                  </div>
-                  <p class="text-xs text-muted">
-                    {{ t(`ai.source.${current?.features[f]?.source ?? 'unknown'}`) }}
-                  </p>
-                </div>
-                <USelect
-                  v-if="current?.features[f]?.source !== 'connection'"
-                  :model-value="override(f)"
-                  :items="overrideItems"
-                  size="xs"
-                  class="w-32"
-                  :disabled="disabled"
-                  @update:model-value="setOverride(f, $event as 'auto' | 'yes' | 'no')"
-                />
-              </li>
-            </ul>
-            <div class="border-t border-default pt-2 space-y-1">
-              <UButton size="sm" color="neutral" variant="outline" icon="i-lucide-flask-conical" :label="t('ai.model.check')" :loading="checking" :disabled="disabled" block data-testid="ai-model-check" @click="runCheck" />
-              <p class="text-xs text-muted">
-                {{ t('ai.model.checkHelp') }}
-              </p>
+        <span v-if="triggerLabel" class="truncate" :class="{ 'text-muted': !model }">{{ triggerLabel }}</span>
+        <span v-else class="truncate text-dimmed">{{ ready ? placeholder || t('ai.model.placeholder') : t('ai.model.noConnection') }}</span>
+      </UButton>
+      <template #content>
+        <div class="flex flex-col min-h-0 flex-1">
+          <div v-if="grouped || offered.length" class="flex flex-wrap items-center gap-1.5 px-2 pt-2" data-testid="ai-model-filters">
+            <USelect
+              v-if="grouped"
+              v-model="provider"
+              :items="[{ label: t('ai.model.allProviders'), value: ALL }, ...providers.map(p => ({ label: p, value: p }))]"
+              size="xs"
+              class="w-40"
+              :aria-label="t('ai.model.provider')"
+            />
+            <div v-if="offered.length" role="group" :aria-label="t('ai.model.requires')" class="flex flex-wrap gap-1">
+              <UButton
+                v-for="f in offered"
+                :key="f"
+                :label="t(`ai.features.${f}`)"
+                size="xs"
+                color="neutral"
+                :variant="required.includes(f) ? 'soft' : 'ghost'"
+                :icon="required.includes(f) ? 'i-lucide-check' : undefined"
+                :aria-pressed="required.includes(f)"
+                @click="required = required.includes(f) ? required.filter(x => x !== f) : [...required, f]"
+              />
             </div>
           </div>
-        </template>
-      </UPopover>
-    </div>
-    <p v-if="notice" class="text-xs text-muted" :class="{ 'text-warning': catalog?.error }">
-      {{ notice }}
+          <UCommandPalette
+            v-model:search-term="search"
+            :groups="groups"
+            :fuse="{ resultLimit: 1000 }"
+            preserve-group-order
+            :placeholder="t('ai.model.search')"
+            :loading="loading"
+            :close="false"
+            class="min-h-0 flex-1"
+            :ui="{ input: '[&>input]:h-10', itemDescription: 'truncate', itemLabelSuffix: 'font-mono text-xs' }"
+            @update:model-value="pick"
+          >
+            <template #empty>
+              <p class="py-6 text-center text-sm text-muted">
+                {{ loading ? t('ai.model.loading') : t('ai.model.empty') }}
+              </p>
+            </template>
+          </UCommandPalette>
+          <div class="flex items-center gap-2 border-t border-default px-3 py-2 text-meta">
+            <span class="flex-1 min-w-0 truncate" :class="status?.warn ? 'text-warning' : 'text-muted'" :title="status?.detail">
+              {{ status?.text }}<template v-if="hidden"> · {{ t('ai.model.hidden', hidden) }}</template>
+            </span>
+            <UButton
+              v-if="catalog?.canList !== false"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-refresh-cw"
+              :label="t('ai.model.refresh')"
+              :loading="loading"
+              data-testid="ai-model-refresh"
+              @click="refresh"
+            />
+          </div>
+        </div>
+      </template>
+    </UPopover>
+
+    <p v-if="inherit && !model && ready" class="text-meta" :class="defaultModel ? 'text-muted' : 'text-warning'" data-testid="ai-model-resolved">
+      {{ defaultModel ? t('ai.model.resolved', { model: defaultModel }) : t('ai.model.noDefaultHelp') }}
     </p>
+    <p v-if="notListed" class="text-meta text-warning flex items-start gap-1">
+      <UIcon name="i-lucide-triangle-alert" class="size-3.5 shrink-0 mt-0.5" />
+      {{ t('ai.model.notListed') }}
+    </p>
+    <p v-if="missingFeatures.length" class="text-meta text-warning flex items-start gap-1">
+      <UIcon name="i-lucide-triangle-alert" class="size-3.5 shrink-0 mt-0.5" />
+      {{ t('ai.model.lacks', { features: missingFeatures.map(f => t(`ai.features.${f}`)).join(', ') }) }}
+    </p>
+    <ul v-if="effective && offered.length" class="flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-muted" data-testid="ai-model-features">
+      <li v-if="current?.contextTokens">
+        {{ contextLabel(current) }}
+      </li>
+      <li v-for="f in offered" :key="f" class="inline-flex items-center gap-1" :title="t(`ai.source.${current?.features[f]?.source ?? 'unknown'}`)">
+        <UIcon
+          :name="state(current, f) === true ? 'i-lucide-check' : state(current, f) === false ? 'i-lucide-x' : 'i-lucide-circle-help'"
+          class="size-3.5"
+          :class="{ 'text-dimmed': state(current, f) === null }"
+        />
+        <span :class="{ 'line-through': state(current, f) === false }">{{ t(`ai.features.${f}`) }}</span>
+        <span class="sr-only">{{ t(`ai.support.${state(current, f) === true ? 'yes' : state(current, f) === false ? 'no' : 'unknown'}`) }}</span>
+      </li>
+    </ul>
   </div>
 </template>

@@ -127,7 +127,8 @@ function blocked() {
   return true
 }
 
-function openTest() {
+async function openTest() {
+  await flush()
   if (!blocked()) testOpen.value = true
 }
 
@@ -159,13 +160,13 @@ async function save() {
   const seq = ++saveSeq
   try {
     const result = await api<ValidationResponse>(`/api/v1/workflows/${id.value}/draft`, { method: 'PUT', body: { definition: definition.value, layout: layout.value } })
-    if (seq === saveSeq) {
+    if (seq === saveSeq && !saveTimer) {
       applyValidation(result)
       saveState.value = 'saved'
     }
   }
   catch (e) {
-    if (seq === saveSeq) {
+    if (seq === saveSeq && !saveTimer) {
       saveState.value = 'failed'
       toast.add({ title: t('automations.saveError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
     }

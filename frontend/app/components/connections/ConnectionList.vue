@@ -3,7 +3,7 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 
 const { t } = useI18n()
 const toast = useToast()
-const { connections, refresh, upsert, remove, typeName, type, canSendTest } = useConnections()
+const { connections, refresh, upsert, remove, typeName, canSendTest, serviceOf, categoryName } = useConnections()
 
 const statusStyles: Record<TestStatus, { icon: string, class: string }> = {
   passed: { icon: 'i-lucide-circle-check', class: 'text-success' },
@@ -56,7 +56,6 @@ async function test(item: ConnectionItem) {
       color: tested.lastTest?.passed ? 'success' : status === 'failed' ? 'error' : 'warning',
       icon: statusStyles[status].icon,
     })
-    if (!tested.lastTest?.passed) openEdit(tested)
   }
   catch (e) {
     toast.add({ title: t('connections.testError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -103,19 +102,24 @@ function actions(item: ConnectionItem): DropdownMenuItem[][] {
     { label: t('connections.test'), icon: 'i-lucide-plug-zap', disabled: !item.installed, onSelect: () => test(item) },
     ...(canSendTest(item) ? [{ label: t('connections.sendTest'), icon: 'i-lucide-send', disabled: !item.installed, onSelect: () => sendTest(item) }] : []),
     { label: t('connections.edit'), icon: 'i-lucide-pencil', disabled: !item.installed, onSelect: () => openEdit(item) },
+    { label: t('connections.details'), icon: 'i-lucide-panel-right', to: `/automations/connections/${item.id}` },
   ], [
     { label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { deleting.value = item } },
   ]]
 }
 
-function host(endpoint: string | null) {
-  if (!endpoint) return ''
-  try {
-    return new URL(endpoint).host
-  }
-  catch {
-    return endpoint
-  }
+function isAi(item: ConnectionItem) {
+  return item.provides.some(p => p.id === 'ai.chat')
+}
+
+function tokens(item: ConnectionItem) {
+  const u = item.today
+  if (!u) return 0
+  return u.inputTokens + u.outputTokens
+}
+
+function compact(n: number) {
+  return new Intl.NumberFormat(formatLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 }
 </script>
 
@@ -155,8 +159,11 @@ function host(endpoint: string | null) {
             <th class="text-start font-medium px-3 py-2">
               {{ t('connections.column.name') }}
             </th>
-            <th class="text-start font-medium px-3 py-2 hidden md:table-cell">
-              {{ t('connections.column.endpoint') }}
+            <th class="text-start font-medium px-3 py-2 hidden lg:table-cell">
+              {{ t('connections.column.category') }}
+            </th>
+            <th class="text-end font-medium px-3 py-2 hidden md:table-cell">
+              {{ t('connections.column.workflows') }}
             </th>
             <th class="text-start font-medium px-3 py-2 hidden md:table-cell">
               {{ t('connections.column.status') }}
@@ -164,36 +171,44 @@ function host(endpoint: string | null) {
             <th class="text-start font-medium px-3 py-2 hidden lg:table-cell">
               {{ t('connections.column.usage') }}
             </th>
-            <th class="w-10" />
+            <th class="w-10">
+              <span class="sr-only">{{ t('connections.column.actions') }}</span>
+            </th>
           </tr>
         </thead>
         <tbody class="divide-y divide-default">
-          <tr v-for="item in connections" :key="item.id" class="h-14" data-testid="connection-row">
+          <tr v-for="item in connections" :key="item.id" class="h-14 hover:bg-elevated/40" data-testid="connection-row">
             <td class="px-3 py-2 max-w-0 w-2/5">
-              <div class="flex items-center gap-2 min-w-0">
-                <UIcon :name="type(item.typeId)?.icon || 'i-lucide-plug'" class="size-4 shrink-0 text-muted" />
-                <button type="button" class="font-medium text-highlighted hover:underline truncate text-start" :disabled="!item.installed" @click="openEdit(item)">
-                  {{ item.name }}
-                </button>
-              </div>
-              <div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-meta text-muted">
-                <span>{{ item.installed ? typeName(item.typeId) : t('connections.notInstalled') }}</span>
-                <span v-if="item.usedBy.length">· {{ t('connections.usedBy', item.usedBy.length) }}</span>
+              <div class="flex items-center gap-2.5 min-w-0">
+                <ConnectionsServiceLogo :logo="serviceOf(item)?.logo" size="sm" />
+                <div class="min-w-0">
+                  <NuxtLink v-if="item.installed" :to="`/automations/connections/${item.id}`" class="block font-medium text-highlighted hover:underline truncate" data-testid="connection-link">
+                    {{ item.name }}
+                  </NuxtLink>
+                  <span v-else class="block font-medium text-highlighted truncate">{{ item.name }}</span>
+                  <span class="block text-meta text-muted truncate">{{ item.installed ? serviceOf(item)?.name ?? typeName(item.typeId) : t('connections.notInstalled') }}</span>
+                </div>
               </div>
             </td>
-            <td class="px-3 py-2 text-muted hidden md:table-cell font-mono text-sm truncate max-w-0">
-              {{ host(item.endpoint) }}
+            <td class="px-3 py-2 text-muted hidden lg:table-cell whitespace-nowrap">
+              {{ serviceOf(item) ? categoryName(serviceOf(item)!.category) : '' }}
             </td>
-            <td class="px-3 py-2 hidden md:table-cell whitespace-nowrap" data-testid="connection-status">
+            <td class="px-3 py-2 text-end tabular-nums hidden md:table-cell" :class="item.usedBy.length ? 'text-default' : 'text-muted'" :title="item.usedBy.map(u => u.name).join(', ')">
+              {{ item.usedBy.length }}
+            </td>
+            <td class="px-3 py-2 hidden md:table-cell whitespace-nowrap text-sm" data-testid="connection-status">
               <span v-if="item.lastTest" class="inline-flex items-center gap-1.5" :title="formatDate(item.lastTest.at)">
                 <UIcon :name="statusStyles[item.lastTest.status].icon" class="size-4" :class="statusStyles[item.lastTest.status].class" />
-                {{ t(`connections.status.${item.lastTest.status}`) }}
+                <span>{{ t(`connections.lastTest.${item.lastTest.status}`) }}</span>
+                <span class="text-muted">· {{ formatRelative(item.lastTest.at) }}</span>
               </span>
               <span v-else class="text-muted">{{ t('connections.notTested') }}</span>
             </td>
-            <td class="px-3 py-2 text-muted hidden lg:table-cell tabular-nums whitespace-nowrap">
-              {{ t('connections.requestsToday', item.today?.requests ?? 0) }}
-              <span v-if="item.limits.perDay"> / {{ item.limits.perDay }}</span>
+            <td class="px-3 py-2 text-muted hidden lg:table-cell tabular-nums whitespace-nowrap text-sm">
+              {{ t('connections.requestsToday', item.today?.requests ?? 0) }}<span v-if="item.limits.perDay"> / {{ compact(item.limits.perDay) }}</span>
+              <template v-if="isAi(item)">
+                · {{ t('connections.tokensToday', { n: compact(tokens(item)) }) }}<span v-if="item.limits.tokensPerDay"> / {{ compact(item.limits.tokensPerDay) }}</span>
+              </template>
             </td>
             <td class="px-2 py-2 text-end">
               <UDropdownMenu :items="actions(item)" :content="{ align: 'end' }">
@@ -205,7 +220,7 @@ function host(endpoint: string | null) {
       </table>
     </div>
 
-    <ConnectionsConnectionDialog v-model:open="dialogOpen" :connection="editing" @edit="openEdit" />
+    <ConnectionsConnectionDialog v-model:open="dialogOpen" :connection="editing" />
 
     <UModal
       :open="!!deleting"

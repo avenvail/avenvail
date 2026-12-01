@@ -1,0 +1,78 @@
+<script setup lang="ts">
+const props = defineProps<{
+  capability: string
+  version?: number
+  features?: string[]
+  disabled?: boolean
+  placeholder?: string
+  size?: 'sm' | 'md'
+  id?: string
+}>()
+const model = defineModel<string | undefined>()
+
+const { t } = useI18n()
+const store = useConnections()
+if (!store.loaded.value) store.refresh().catch(() => {})
+
+const key = computed(() => `${props.capability}@${props.version ?? 1}`)
+const ADD = '__add__'
+const adding = ref(false)
+
+const items = computed(() => [
+  ...store.fitting(props.capability, props.version ?? 1, props.features ?? []).map(c => ({
+    label: c.name,
+    value: c.id,
+    icon: store.serviceOf(c)?.logo || store.type(c.typeId)?.icon || 'i-lucide-plug',
+    description: (store.serviceOf(c)?.name ?? store.typeName(c.typeId)) === c.name ? undefined : store.serviceOf(c)?.name ?? store.typeName(c.typeId),
+  })),
+  { label: t('connections.new'), value: ADD, icon: 'i-lucide-plus', description: undefined },
+])
+
+const needs = computed(() => {
+  const features = (props.features ?? []).map(f => store.featureName(key.value, f))
+  const name = store.capabilityName(props.capability, props.version ?? 1)
+  return features.length ? t('automations.values.connectionNeedsFeatures', { capability: name, features: features.join(', ') }) : t('automations.values.connectionNeeds', { capability: name })
+})
+
+const value = computed({
+  get: () => model.value,
+  set: (v: string | undefined) => {
+    if (v === ADD) adding.value = true
+    else model.value = v
+  },
+})
+const selected = computed(() => items.value.find(i => i.value === model.value))
+const missing = computed(() => !!model.value && store.loaded.value && !store.byId.value.get(model.value))
+</script>
+
+<template>
+  <div class="space-y-1">
+    <USelectMenu
+      :id="id"
+      v-model="value"
+      :items="items"
+      value-key="value"
+      :icon="selected?.icon ?? 'i-lucide-plug'"
+      :placeholder="placeholder ?? t('automations.values.chooseConnection')"
+      :disabled="disabled"
+      :size="size"
+      class="w-full"
+      data-testid="connection-picker"
+    >
+      <template #empty>
+        <p class="text-sm text-muted text-start">
+          {{ needs }}
+        </p>
+      </template>
+    </USelectMenu>
+    <p v-if="missing" class="text-meta text-warning">
+      {{ t('automations.values.connectionMissing') }}
+    </p>
+    <ConnectionsConnectionDialog
+      v-model:open="adding"
+      :capability="key"
+      :features="features"
+      @saved="model = $event.id"
+    />
+  </div>
+</template>

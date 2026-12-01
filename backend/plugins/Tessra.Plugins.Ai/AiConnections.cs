@@ -22,9 +22,13 @@ public abstract class AiConnectionDescriptor<TSettings> : ConnectionTypeDescript
     where TSettings : class, IAiConnectionSettings
 {
     public const string ModelHelp = "Used by steps that don't choose a model. Changing it changes those steps.";
-    public const string TemperatureHelp = "How varied answers are, from 0 to 2. Leave empty to use the model's own default.";
-    public const string MaxOutputHelp = "The longest answer a step may ask for, in tokens. Leave empty for 1,024.";
-    public const string MaxInputHelp = "The most characters of text a step may send. Leave empty for the server's limit.";
+    public const string TemperatureHelp = "How varied answers are, from 0 to 2. Steps can set their own.";
+    public const string MaxOutputHelp = "The longest answer a step may ask for, in tokens. Steps can set their own.";
+    public const string MaxInputHelp = "The most characters of text a step may send.";
+    public const string ModelPlaceholder = "No default model";
+    public const string TemperaturePlaceholder = "Model default";
+    public const string MaxOutputPlaceholder = "Server default";
+    public const string MaxInputPlaceholder = "Server limit";
 
     public override string Icon => "i-lucide-sparkles";
 
@@ -44,11 +48,11 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
 
     public sealed record Settings(
         [property: Setting("Address", Help = "The API's base address, ending in /v1 for most services."), Required, MaxLength(500), RegularExpression(@"^https?://\S+$")] string BaseUrl,
-        [property: Setting("API key", Help = "Leave empty for local servers that don't need one."), Secret, MaxLength(1000)] string? ApiKey = null,
-        [property: Setting("Default model", Help = ModelHelp), MaxLength(200), Editor(EditorAttribute.AiModel)] string? DefaultModel = null,
-        [property: Setting("Temperature", Help = TemperatureHelp), Advanced, Range(0.0, 2.0)] double? Temperature = null,
-        [property: Setting("Max output tokens", Help = MaxOutputHelp), Advanced, Range(1, 1_000_000)] int? MaxOutputTokens = null,
-        [property: Setting("Max input characters", Help = MaxInputHelp), Advanced, Range(1, 10_000_000)] int? MaxInputCharacters = null,
+        [property: Setting("API key", Help = "Encrypted, and never shown again."), Secret, MaxLength(1000)] string? ApiKey = null,
+        [property: Setting("Default model", Help = ModelHelp, Placeholder = ModelPlaceholder), MaxLength(200), Editor(EditorAttribute.AiModel)] string? DefaultModel = null,
+        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = TemperaturePlaceholder), Advanced, Range(0.0, 2.0)] double? Temperature = null,
+        [property: Setting("Max output tokens", Help = MaxOutputHelp, Placeholder = MaxOutputPlaceholder), Advanced, Range(1, 1_000_000)] int? MaxOutputTokens = null,
+        [property: Setting("Max input characters", Help = MaxInputHelp, Placeholder = MaxInputPlaceholder), Advanced, Range(1, 10_000_000)] int? MaxInputCharacters = null,
         [property: Setting("Every model takes a schema", Help = "Servers such as Ollama, LM Studio and vLLM hold any model's answers to a JSON Schema. Turn this off if yours rejects structured output."), Advanced] bool AnyModelStructuredOutput = false)
         : IAiConnectionSettings;
 
@@ -58,29 +62,49 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
     public override IReadOnlyList<ProvidedCapability> Provides =>
         [new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.JsonMode, AiChat.Temperature, AiChat.ModelList])];
 
+    public override string Category => ConnectionCategories.CustomAi;
+
     public override IReadOnlyList<ConnectionPreset> Presets =>
     [
-        Preset("ollama", "Ollama", "Models running on your own machine. Recommended for keeping files private.", "i-lucide-house", "http://localhost:11434/v1", ConnectionHosting.Local, true, "ollama"),
-        Preset("lm-studio", "LM Studio", "Models served by LM Studio on your own machine.", "i-lucide-monitor", "http://localhost:1234/v1", ConnectionHosting.Local, true),
-        Preset("vllm", "vLLM", "Models served by vLLM on your own server.", "i-lucide-server", "http://localhost:8000/v1", ConnectionHosting.SelfHosted, true),
-        Preset("openai", "OpenAI", "OpenAI's hosted models.", "i-lucide-cloud", "https://api.openai.com/v1", ConnectionHosting.Hosted),
-        Preset("openrouter", "OpenRouter", "One key for models from many providers, routed by OpenRouter.", "i-lucide-route", "https://openrouter.ai/api/v1", ConnectionHosting.Gateway, docs: "gateways"),
-        Preset("groq", "Groq", "Open models on Groq's hosted service.", "i-lucide-zap", "https://api.groq.com/openai/v1", ConnectionHosting.Hosted),
-        Preset("azure-openai", "Azure OpenAI", "Models deployed in your Azure OpenAI resource. Replace YOUR-RESOURCE in the address; use deployment names as models.", "i-lucide-cloud", "https://YOUR-RESOURCE.openai.azure.com/openai/v1", ConnectionHosting.Hosted),
-        Preset("vercel-ai-gateway", "Vercel AI Gateway", "One key for models from many providers, routed by Vercel. Models are named provider/model.", "i-lucide-triangle", "https://ai-gateway.vercel.sh/v1", ConnectionHosting.Gateway, docs: "gateways"),
-        new("custom", "Custom", "Any other OpenAI-compatible API.", "i-lucide-plug", [], ConnectionHosting.SelfHosted) { DocsPath = Docs() },
+        Preset("ollama", "Ollama", "Models running on your own machine. Recommended for keeping files private.", "http://localhost:11434/v1", ConnectionHosting.Local, ConnectionCategories.LocalAi, "i-simple-icons-ollama", "https://ollama.com/download", anySchema: true, docs: "ollama"),
+        Preset("lm-studio", "LM Studio", "Models served by LM Studio on your own machine.", "http://localhost:1234/v1", ConnectionHosting.Local, ConnectionCategories.LocalAi, "i-simple-icons-lmstudio", "https://lmstudio.ai/docs/app/api", anySchema: true),
+        Preset("vllm", "vLLM", "Models served by vLLM on your own server.", "http://localhost:8000/v1", ConnectionHosting.SelfHosted, ConnectionCategories.CustomAi, "i-simple-icons-vllm", "https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html", anySchema: true),
+        Preset("openai", "OpenAI", "GPT models through the OpenAI API.", "https://api.openai.com/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-simple-icons-openai", "https://platform.openai.com/api-keys", fixedAddress: true, keywords: ["gpt", "chatgpt"]),
+        Preset("groq", "Groq", "Open models on Groq's fast hosted service.", "https://api.groq.com/openai/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-lucide-zap", "https://console.groq.com/keys", fixedAddress: true, keywords: ["llama"]),
+        Preset("azure-openai", "Azure OpenAI", "Models deployed in your Azure OpenAI resource. Use deployment names as models.", "https://YOUR-RESOURCE.openai.azure.com/openai/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-simple-icons-microsoftazure", "https://portal.azure.com", keywords: ["microsoft", "foundry"]),
+        Preset("openrouter", "OpenRouter", "One key for models from many providers.", "https://openrouter.ai/api/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-openrouter", "https://openrouter.ai/settings/keys", fixedAddress: true, docs: "gateways"),
+        Preset("vercel-ai-gateway", "Vercel AI Gateway", "One key for models from many providers, routed by Vercel.", "https://ai-gateway.vercel.sh/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-vercel", "https://vercel.com/docs/ai-gateway/authentication", fixedAddress: true, docs: "gateways"),
+        new("custom", "OpenAI-compatible API", "Any other service with an OpenAI-compatible chat API.", "i-lucide-plug", [], ConnectionHosting.SelfHosted)
+        {
+            DocsPath = Docs(),
+            Category = ConnectionCategories.CustomAi,
+            Logo = "i-lucide-braces",
+            Keywords = ["custom", "openai compatible", "llama.cpp", "localai", "self-hosted"],
+        },
     ];
 
     protected override Uri? EndpointOf(Settings settings) => new(settings.BaseUrl);
 
-    private static ConnectionPreset Preset(string id, string name, string description, string icon, string url, ConnectionHosting hosting, bool anySchema = false, string? docs = null)
+    private static ConnectionPreset Preset(
+        string id, string name, string description, string url, ConnectionHosting hosting, string category, string logo, string setupUrl,
+        bool anySchema = false, bool fixedAddress = false, string? docs = null, IReadOnlyList<string>? keywords = null)
     {
         var settings = new JsonObject { ["baseUrl"] = url };
         if (anySchema)
         {
             settings["anyModelStructuredOutput"] = true;
         }
-        return new ConnectionPreset(id, name, description, icon, settings, hosting) { DocsPath = Docs(docs) };
+        var icon = hosting is ConnectionHosting.Local or ConnectionHosting.SelfHosted ? "i-lucide-server" : "i-lucide-cloud";
+        return new ConnectionPreset(id, name, description, icon, settings, hosting)
+        {
+            DocsPath = Docs(docs),
+            Category = category,
+            Logo = logo,
+            SetupUrl = setupUrl,
+            Keywords = keywords ?? [],
+            Advanced = hosting is ConnectionHosting.Local ? ["apiKey"] : fixedAddress ? ["baseUrl"] : [],
+            Required = hosting is ConnectionHosting.Hosted or ConnectionHosting.Gateway ? ["apiKey"] : [],
+        };
     }
 
     internal static string Docs(string? page = null) => page is null ? "/automations/ai/connections" : $"/automations/ai/connections#{page}";
@@ -93,9 +117,9 @@ public sealed class AnthropicConnection : AiConnectionDescriptor<AnthropicConnec
 
     public sealed record Settings(
         [property: Setting("API key", Help = "From the Claude Console, under API keys."), Required, Secret, MaxLength(1000)] string ApiKey,
-        [property: Setting("Default model", Help = ModelHelp), MaxLength(200), Editor(EditorAttribute.AiModel)] string? DefaultModel = null,
-        [property: Setting("Max output tokens", Help = MaxOutputHelp), Advanced, Range(1, 1_000_000)] int? MaxOutputTokens = null,
-        [property: Setting("Max input characters", Help = MaxInputHelp), Advanced, Range(1, 10_000_000)] int? MaxInputCharacters = null,
+        [property: Setting("Default model", Help = ModelHelp, Placeholder = ModelPlaceholder), MaxLength(200), Editor(EditorAttribute.AiModel)] string? DefaultModel = null,
+        [property: Setting("Max output tokens", Help = MaxOutputHelp, Placeholder = MaxOutputPlaceholder), Advanced, Range(1, 1_000_000)] int? MaxOutputTokens = null,
+        [property: Setting("Max input characters", Help = MaxInputHelp, Placeholder = MaxInputPlaceholder), Advanced, Range(1, 10_000_000)] int? MaxInputCharacters = null,
         [property: Setting("Address", Help = "Change only to use a proxy in front of the Anthropic API."), Advanced, MaxLength(500), RegularExpression(@"^https?://\S+$")] string BaseUrl = DefaultBaseUrl)
         : IAiConnectionSettings
     {
@@ -110,7 +134,16 @@ public sealed class AnthropicConnection : AiConnectionDescriptor<AnthropicConnec
         [new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.ModelList])];
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
-        [new("anthropic", "Anthropic", "Claude models through the Anthropic API.", "i-lucide-cloud", [], ConnectionHosting.Hosted) { DocsPath = OpenAiCompatibleConnection.Docs("anthropic") }];
+        [new("anthropic", "Anthropic", "Claude models through the Anthropic API.", "i-lucide-cloud", [], ConnectionHosting.Hosted)
+        {
+            DocsPath = OpenAiCompatibleConnection.Docs("anthropic"),
+            Category = ConnectionCategories.HostedAi,
+            Logo = "i-simple-icons-anthropic",
+            SetupUrl = "https://console.anthropic.com/settings/keys",
+            Keywords = ["claude"],
+        }];
+
+    public override string Category => ConnectionCategories.HostedAi;
 
     protected override Uri? EndpointOf(Settings settings) => new(settings.BaseUrl);
 }
@@ -122,10 +155,10 @@ public sealed class GeminiConnection : AiConnectionDescriptor<GeminiConnection.S
 
     public sealed record Settings(
         [property: Setting("API key", Help = "From Google AI Studio."), Required, Secret, MaxLength(1000)] string ApiKey,
-        [property: Setting("Default model", Help = ModelHelp), MaxLength(200), Editor(EditorAttribute.AiModel)] string? DefaultModel = null,
-        [property: Setting("Temperature", Help = TemperatureHelp), Advanced, Range(0.0, 2.0)] double? Temperature = null,
-        [property: Setting("Max output tokens", Help = MaxOutputHelp), Advanced, Range(1, 1_000_000)] int? MaxOutputTokens = null,
-        [property: Setting("Max input characters", Help = MaxInputHelp), Advanced, Range(1, 10_000_000)] int? MaxInputCharacters = null,
+        [property: Setting("Default model", Help = ModelHelp, Placeholder = ModelPlaceholder), MaxLength(200), Editor(EditorAttribute.AiModel)] string? DefaultModel = null,
+        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = TemperaturePlaceholder), Advanced, Range(0.0, 2.0)] double? Temperature = null,
+        [property: Setting("Max output tokens", Help = MaxOutputHelp, Placeholder = MaxOutputPlaceholder), Advanced, Range(1, 1_000_000)] int? MaxOutputTokens = null,
+        [property: Setting("Max input characters", Help = MaxInputHelp, Placeholder = MaxInputPlaceholder), Advanced, Range(1, 10_000_000)] int? MaxInputCharacters = null,
         [property: Setting("Address", Help = "Change only to use a proxy in front of the Gemini API."), Advanced, MaxLength(500), RegularExpression(@"^https?://\S+$")] string BaseUrl = DefaultBaseUrl)
         : IAiConnectionSettings;
 
@@ -136,7 +169,16 @@ public sealed class GeminiConnection : AiConnectionDescriptor<GeminiConnection.S
         [new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.JsonMode, AiChat.Temperature, AiChat.ModelList])];
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
-        [new("gemini", "Google Gemini", "Gemini models through the Gemini API.", "i-lucide-cloud", [], ConnectionHosting.Hosted) { DocsPath = OpenAiCompatibleConnection.Docs("gemini") }];
+        [new("gemini", "Google Gemini", "Gemini models through the Gemini API.", "i-lucide-cloud", [], ConnectionHosting.Hosted)
+        {
+            DocsPath = OpenAiCompatibleConnection.Docs("gemini"),
+            Category = ConnectionCategories.HostedAi,
+            Logo = "i-simple-icons-googlegemini",
+            SetupUrl = "https://aistudio.google.com/apikey",
+            Keywords = ["google", "ai studio"],
+        }];
+
+    public override string Category => ConnectionCategories.HostedAi;
 
     protected override Uri? EndpointOf(Settings settings) => new(settings.BaseUrl);
 }

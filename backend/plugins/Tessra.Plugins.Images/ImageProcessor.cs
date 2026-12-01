@@ -81,7 +81,7 @@ public sealed class ImageProcessor : IFileProcessor
                 return DateTime.SpecifyKind(taken, DateTimeKind.Unspecified);
             }
         }
-        catch (Exception e) when (e is ImageProcessingException or IOException)
+        catch (Exception e) when (e is ImageProcessingException or IOException or ArgumentException)
         {
         }
         return null;

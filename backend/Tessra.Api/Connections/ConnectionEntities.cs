@@ -29,6 +29,8 @@ public sealed class Connection
     public int? MaxConcurrent { get; set; }
     /// <summary>A daily budget of tokens, enforced with reservations before each request.</summary>
     public long? MaxTokensPerDay { get; set; }
+    /// <summary>Shorter than the type's timeout, or null for the type's.</summary>
+    public int? TimeoutSeconds { get; set; }
     public DateTime? LastTestedAt { get; set; }
     /// <summary>A <see cref="Tessra.Plugins.Connections.ConnectionTestStatus"/>, lowercase.</summary>
     public string? LastTestStatus { get; set; }

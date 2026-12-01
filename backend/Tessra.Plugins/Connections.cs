@@ -142,6 +142,33 @@ public abstract class ConnectionTypeDescriptor
     /// preset only fills in settings; the connection works the same as one set up by hand.
     /// </summary>
     public virtual IReadOnlyList<ConnectionPreset> Presets => [];
+
+    /// <summary>Where the service is listed when adding a connection. One of <see cref="ConnectionCategories"/>, or a new id of your own.</summary>
+    public virtual string Category => ConnectionCategories.Other;
+
+    /// <summary>The service's logo as an icon name, such as <c>i-simple-icons-discord</c>. <see cref="Icon"/> when null.</summary>
+    public virtual string? Logo => null;
+
+    /// <summary>Where users find the credentials or setup steps the service needs.</summary>
+    public virtual string? SetupUrl => null;
+
+    /// <summary>Other words people search for the service by.</summary>
+    public virtual IReadOnlyList<string> Keywords => [];
+
+    /// <summary>Lists the type itself when adding a connection. By default only types without presets are listed; presets always are.</summary>
+    public virtual bool Listed => Presets.Count == 0;
+}
+
+/// <summary>The groups services are listed under when adding a connection.</summary>
+public static class ConnectionCategories
+{
+    public const string LocalAi = "ai-local";
+    public const string HostedAi = "ai-hosted";
+    public const string AiGateways = "ai-gateway";
+    public const string CustomAi = "ai-custom";
+    public const string Notifications = "notifications";
+    public const string Webhooks = "webhooks";
+    public const string Other = "other";
 }
 
 /// <summary>A starting point for a connection: a name, an icon and some settings, such as a provider's address.</summary>
@@ -152,6 +179,26 @@ public sealed record ConnectionPreset(string Id, string Name, string Description
 {
     /// <summary>A path on the docs site that explains this preset, such as <c>/automations/ai/ollama</c>.</summary>
     public string? DocsPath { get; init; }
+
+    /// <summary>Where the preset is listed when adding a connection. The type's <see cref="ConnectionTypeDescriptor.Category"/> when null.</summary>
+    public string? Category { get; init; }
+
+    /// <summary>The service's logo as an icon name. <see cref="Icon"/> when null.</summary>
+    public string? Logo { get; init; }
+
+    /// <summary>Where users find the credentials or setup steps the service needs, such as its API keys page.</summary>
+    public string? SetupUrl { get; init; }
+
+    public IReadOnlyList<string> Keywords { get; init; } = [];
+
+    /// <summary>Settings shown under Advanced for this preset, such as a hosted provider's fixed address.</summary>
+    public IReadOnlyList<string> Advanced { get; init; } = [];
+
+    /// <summary>Advanced settings shown with the main ones for this preset.</summary>
+    public IReadOnlyList<string> Primary { get; init; } = [];
+
+    /// <summary>Optional settings this preset can't work without, such as a hosted provider's API key. Checked when adding a connection.</summary>
+    public IReadOnlyList<string> Required { get; init; } = [];
 }
 
 /// <summary>

@@ -6,7 +6,8 @@ using Tessra.Plugins.Workflows;
 
 namespace Tessra.Api.Connections;
 
-public sealed record ConnectionLimits(Guid ConnectionId, int Revision, int? PerMinute, int? PerDay, int? Concurrent, long? TokensPerDay = null);
+/// <param name="Metered">False for a connection that isn't stored: its requests are limited but not counted.</param>
+public sealed record ConnectionLimits(Guid ConnectionId, int Revision, int? PerMinute, int? PerDay, int? Concurrent, long? TokensPerDay = null, bool Metered = true);
 
 /// <summary>
 /// Applies a connection's usage limits and counts its usage. The per-minute window and concurrent slots live in this
@@ -42,7 +43,7 @@ public sealed class ConnectionLimiter(IServiceScopeFactory scopes, TimeProvider 
         }
         try
         {
-            if (!await ReserveAsync(limits.ConnectionId, "Requests", 1, limits.PerDay, ct))
+            if (limits.Metered && !await ReserveAsync(limits.ConnectionId, "Requests", 1, limits.PerDay, ct))
             {
                 throw new RetryLaterException("connection_limit_reached", $"The connection allows {limits.PerDay} requests a day.", now.Date.AddDays(1));
             }
@@ -169,4 +170,21 @@ public sealed class UsageHandler(ConnectionLimiter limiter, ConnectionLimits lim
 public sealed class ConnectionUsageReporter(ConnectionLimiter limiter, Guid connectionId, long? tokenBudget) : IConnectionUsage
 {
     public Task<ITokenReservation> ReserveTokensAsync(int estimate, CancellationToken ct) => limiter.ReserveTokensAsync(connectionId, tokenBudget, estimate, ct);
+}
+
+/// <summary>Usage for a connection that isn't stored yet: nothing to charge.</summary>
+public sealed class UnmeteredUsage : IConnectionUsage
+{
+    public static readonly UnmeteredUsage Instance = new();
+
+    public Task<ITokenReservation> ReserveTokensAsync(int estimate, CancellationToken ct) => Task.FromResult<ITokenReservation>(Reservation.Instance);
+
+    private sealed class Reservation : ITokenReservation
+    {
+        public static readonly Reservation Instance = new();
+
+        public Task SettleAsync(int? input, int? output, CancellationToken ct) => Task.CompletedTask;
+
+        public Task ReleaseAsync(CancellationToken ct) => Task.CompletedTask;
+    }
 }

@@ -90,6 +90,27 @@ public sealed class AiCatalogService(TessraDbContext db, ConnectionService conne
     public async Task<AiCatalogItem> ItemAsync(ResolvedConnection connection, CancellationToken ct)
     {
         var catalog = await db.Set<AiModelCatalog>().AsNoTracking().SingleOrDefaultAsync(c => c.ConnectionId == connection.Entity.Id, ct) ?? new AiModelCatalog();
+        return Item(connection, catalog);
+    }
+
+    /// <summary>
+    /// The models of a connection that isn't saved, or of a saved one with changed settings, listed now and stored
+    /// nowhere. A failure comes back as the catalog's error.
+    /// </summary>
+    public async Task<AiCatalogItem> PreviewAsync(ResolvedConnection connection, CancellationToken ct)
+    {
+        var catalog = new AiModelCatalog { ConnectionId = connection.Entity.Id };
+        if (connection.Metered && await db.Set<AiModelCatalog>().AsNoTracking().SingleOrDefaultAsync(c => c.ConnectionId == connection.Entity.Id, ct) is { } stored)
+        {
+            catalog.Overrides = stored.Overrides;
+            catalog.Tested = stored.Tested;
+        }
+        await ListAsync(connection, catalog, ct);
+        return Item(connection, catalog);
+    }
+
+    private AiCatalogItem Item(ResolvedConnection connection, AiModelCatalog catalog)
+    {
         var client = Client(connection, out var http);
         using (http)
         {
@@ -132,6 +153,12 @@ public sealed class AiCatalogService(TessraDbContext db, ConnectionService conne
     public async Task RefreshAsync(ResolvedConnection connection, CancellationToken ct)
     {
         var catalog = await TrackedAsync(connection.Entity.Id, ct);
+        await ListAsync(connection, catalog, ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task ListAsync(ResolvedConnection connection, AiModelCatalog catalog, CancellationToken ct)
+    {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(MaxRefreshDuration);
         var client = Client(connection, out var http);
@@ -156,7 +183,6 @@ public sealed class AiCatalogService(TessraDbContext db, ConnectionService conne
                 catalog.ErrorAt = time.GetUtcNow().UtcDateTime;
             }
         }
-        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>Sets or clears (null) the user's word on a model's features.</summary>

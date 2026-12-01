@@ -152,6 +152,19 @@ public sealed class ProcessingTests : IDisposable
     }
 
     [Fact]
+    public async Task Malformed_image_metadata_is_a_file_outcome_not_a_failed_job()
+    {
+        var bytes = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGNgYPj/n4GBgYmBgYEBAB0EAwFBgnSWAAAAAElFTkSuQmCC");
+        var id = Id(await UploadAsync(bytes, "short-chunk.png"));
+
+        await RunJobsAsync();
+
+        var file = await GetFileAsync(id, await _factory.LoginAsync());
+        Assert.Equal("failed", file.GetProperty("processing")[0].GetProperty("state").GetString());
+        Assert.Equal(0, await WithDb(db => db.Jobs.CountAsync(j => j.State == JobState.Failed || j.State == JobState.Queued)));
+    }
+
+    [Fact]
     public async Task Exif_orientation_and_date_taken_are_applied_and_the_thumbnail_has_no_metadata()
     {
         var upload = await UploadAsync(JpegWithExif(200, 100, orientation: 6, takenAt: "2024:05:01 10:20:30"), "phone.jpg");

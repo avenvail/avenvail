@@ -569,6 +569,17 @@ export function formatDate(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : i18n().t('common.never')
 }
 
+/** Such as "3 hours ago", for times that matter mostly by how recent they are. */
+export function formatRelative(iso: string): string {
+  const seconds = (new Date(iso).getTime() - Date.now()) / 1000
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31_536_000], ['month', 2_592_000], ['day', 86_400], ['hour', 3600], ['minute', 60]]
+  const format = new Intl.RelativeTimeFormat(formatLocale(), { numeric: 'auto' })
+  for (const [unit, size] of units) {
+    if (Math.abs(seconds) >= size) return format.format(Math.round(seconds / size), unit)
+  }
+  return format.format(0, 'minute')
+}
+
 /** Capture times are the camera's wall clock with no time zone, so they are shown as stored. */
 export function formatTakenAt(iso: string): string {
   return new Date(iso).toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })

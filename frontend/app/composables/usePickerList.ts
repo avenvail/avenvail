@@ -1,9 +1,9 @@
-export interface PickerRow {
+export interface PickerRow<T = PickerEntry> {
   key: string
-  entry: PickerEntry
+  entry: T
 }
 
-export function usePickerList(rows: Ref<PickerRow[]>, onChoose: (entry: PickerEntry) => void) {
+export function usePickerList<T extends object = PickerEntry>(rows: Ref<PickerRow<T>[]>, onChoose: (entry: T) => void) {
   const listId = useId()
   const active = ref(0)
   let chosen = false
@@ -23,8 +23,8 @@ export function usePickerList(rows: Ref<PickerRow[]>, onChoose: (entry: PickerEn
     active.value = Math.min(count - 1, Math.max(0, active.value + by))
   }
 
-  function choose(entry: PickerEntry | undefined) {
-    if (!entry || entry.unavailable || chosen) return
+  function choose(entry: T | undefined) {
+    if (!entry || (entry as { unavailable?: unknown }).unavailable || chosen) return
     chosen = true
     onChoose(entry)
   }

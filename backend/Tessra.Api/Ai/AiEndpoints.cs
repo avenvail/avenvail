@@ -30,6 +30,20 @@ public static class AiEndpoints
         models.MapPut("/models/features", SetFeaturesAsync).DisableAntiforgery();
         models.MapPost("/models/check", CheckAsync).DisableAntiforgery();
         models.MapGet("/inheriting", InheritingAsync);
+        app.MapPost("/api/v1/connections/draft/models", DraftModelsAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery();
+    }
+
+    /// <summary>Lists the models of settings that aren't saved, so a model can be picked before saving. Stores nothing.</summary>
+    private static async Task<IResult> DraftModelsAsync(ConnectionEndpoints.DraftRequest body, ClaimsPrincipal user, ConnectionService connections, AiCatalogService catalog, CancellationToken ct)
+    {
+        var draft = await ConnectionEndpoints.DraftAsync(body, user, connections, ct);
+        if (draft.Problem is { } problem)
+        {
+            return problem;
+        }
+        return AiCatalogService.IsAi(draft.Connection!.Type)
+            ? Results.Json(await catalog.PreviewAsync(draft.Connection, ct), WorkflowJson.Options)
+            : ApiProblems.Result(StatusCodes.Status400BadRequest, "connection_not_ai", "This connection doesn't provide AI models.");
     }
 
     private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, ConnectionService connections, AiCatalogService catalog, CancellationToken ct) =>
