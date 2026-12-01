@@ -906,6 +906,29 @@ async function undoTrash(ids: string[]) {
   }
 }
 
+const manualWorkflows = ref<WorkflowItem[] | null>(null)
+watch(() => selection.size.value > 0, async (any) => {
+  if (!any || manualWorkflows.value) return
+  manualWorkflows.value = (await api<{ items: WorkflowItem[] }>('/api/v1/workflows').catch(() => ({ items: [] }))).items
+    .filter(w => w.enabled && w.triggerType?.startsWith('tessra.core.manual@'))
+})
+
+async function runWorkflow(workflow: WorkflowItem) {
+  try {
+    const result = await api<{ runs: { fileId: string, runId: string }[], skipped: string[] }>(`/api/v1/workflows/${workflow.id}/runs`, { method: 'POST', body: { fileIds: [...selection.ids.value] } })
+    toast.add({
+      title: t('automations.started', { n: result.runs.length, name: workflow.name }, result.runs.length),
+      description: result.skipped.length ? t('automations.skipped', result.skipped.length) : undefined,
+      color: 'success',
+      icon: 'i-lucide-check',
+      actions: [{ label: t('automations.viewRuns'), color: 'neutral', variant: 'outline', to: `/automations/${workflow.id}?tab=runs` }],
+    })
+  }
+  catch (e) {
+    toast.add({ title: t('automations.runError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+}
+
 const bulkMenu = computed(() => [[
   { label: t('bulk.selectLoaded', { n: files.value.length }, files.value.length), icon: 'i-lucide-check-check', onSelect: () => selection.selectAll() },
   { label: t('bulk.clear'), icon: 'i-lucide-x', kbds: ['escape'], onSelect: () => selection.clear() },
@@ -913,6 +936,9 @@ const bulkMenu = computed(() => [[
   { label: t('files.upload'), icon: 'i-lucide-upload', onSelect: () => picker.value?.click() },
   { label: t('folders.new'), icon: 'i-lucide-folder-plus', onSelect: () => { nameDialog.value = { mode: 'create', parentId: folderId.value } } },
   { label: t('move.toNew'), icon: 'i-lucide-folder-input', onSelect: () => { nameDialog.value = { mode: 'create', parentId: folderId.value, moveIds: [...selection.ids.value] } } },
+  ...(manualWorkflows.value?.length
+    ? [{ label: t('automations.runOnFiles'), icon: 'i-lucide-workflow', children: manualWorkflows.value.map(w => ({ label: w.name, onSelect: () => runWorkflow(w) })) }]
+    : []),
 ], [
   { label: t('bulk.trashFiles', { n: selection.size.value }, selection.size.value), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { bulkTrashOpen.value = true } },
 ]])

@@ -15,7 +15,8 @@ export default defineNuxtConfig({
 
   // Local-first: no font downloads and no runtime icon API calls. Icons are bundled.
   ui: { fonts: false },
-  icon: { provider: 'none', clientBundle: { scan: { globInclude: ['**/*.{vue,ts}'] }, icons: ['lucide:link-2-off'] } },
+  // Workflow node icons come from the API, so the built-in nodes' icons are listed here.
+  icon: { provider: 'none', clientBundle: { scan: { globInclude: ['**/*.{vue,ts}'] }, icons: ['lucide:link-2-off', 'lucide:tag', 'lucide:split', 'lucide:link', 'lucide:upload', 'lucide:play', 'lucide:folder-input', 'lucide:pencil', 'lucide:variable', 'lucide:octagon-x', 'lucide:git-fork', 'lucide:trash-2', 'lucide:hourglass', 'lucide:puzzle'] } },
 
   // Share and API routes live on the backend, so locales never appear in URLs.
   i18n: {

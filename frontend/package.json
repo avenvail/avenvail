@@ -15,6 +15,7 @@
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@nuxt/ui": "4.13.1",
     "@nuxtjs/i18n": "10.6.0",
+    "@vue-flow/core": "1.48.2",
     "nuxt": "4.7.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3"

@@ -1,0 +1,157 @@
+<script setup lang="ts">
+import type { FieldContext } from './SettingField.vue'
+
+const props = defineProps<{
+  step: StepDefinition
+  node: NodeItem | undefined
+  trigger: boolean
+  choices: ValueChoice[]
+  issues: ValidationIssue[]
+  suggested: Set<string>
+  readonly: boolean
+  singlePort: boolean
+  sourceLabel: (source: string) => string
+}>()
+const emit = defineEmits<{
+  change: []
+  unsuggest: [path: string]
+  rename: [name: string]
+  changeTrigger: []
+  duplicate: []
+  remove: []
+}>()
+
+const { t } = useI18n()
+const catalogue = useWorkflowNodes()
+
+const ctx = computed<FieldContext>(() => ({
+  node: props.node,
+  choices: props.choices,
+  issues: props.issues,
+  suggested: props.suggested,
+  readonly: props.readonly,
+  bindable: !props.trigger,
+  sourceLabel: props.sourceLabel,
+  unsuggest: path => emit('unsuggest', path),
+}))
+provide('workflow-field', ctx)
+
+const groups = computed(() => props.node ? sortedSettings(props.node.settings) : { main: [], advanced: [], required: new Set<string>() })
+
+function update(key: string, value: unknown) {
+  if (value === undefined) delete props.step.settings[key]
+  else props.step.settings[key] = value
+  emit('change')
+}
+
+const onErrorItems = computed(() => (['fail', 'continue', 'route'] as OnError[])
+  .filter(v => v !== 'continue' || props.singlePort)
+  .map(v => ({ label: t(`automations.onError.${v}`), value: v })))
+
+function setOnError(value: OnError) {
+  if (value === 'fail') delete props.step.onError
+  else props.step.onError = value
+  emit('change')
+}
+
+const stepIssues = computed(() => props.issues.filter(i => !i.path || i.path === '/type' || i.path === '/onError' || i.path.startsWith('/edges')))
+const advancedOpen = ref(false)
+const hasAdvancedIssue = computed(() => props.issues.some(i => i.path === '/onError' || groups.value.advanced.some(([k]) => i.path?.startsWith(`/${k}`))))
+watch(hasAdvancedIssue, v => { if (v) advancedOpen.value = true }, { immediate: true })
+
+const name = ref(props.step.name ?? '')
+watch(() => props.step.id, () => { name.value = props.step.name ?? '' })
+</script>
+
+<template>
+  <div class="space-y-5" data-testid="step-settings">
+    <div class="flex items-start gap-2">
+      <UIcon :name="node?.icon || 'i-lucide-puzzle'" class="size-5 shrink-0 mt-0.5 text-muted" />
+      <div class="min-w-0 flex-1">
+        <p class="font-medium text-highlighted">
+          {{ trigger ? t('automations.trigger') : catalogue.nodeName(node, step.type) }}
+        </p>
+        <p class="text-sm text-muted">
+          {{ trigger ? catalogue.nodeName(node, step.type) : catalogue.nodeDescription(node) }}
+        </p>
+        <p v-if="node && node.pluginId !== 'tessra.core'" class="text-meta text-dimmed mt-0.5">
+          {{ t('automations.providedBy', { plugin: node.pluginId }) }}
+        </p>
+      </div>
+    </div>
+
+    <div v-if="!readonly" class="flex flex-wrap gap-1">
+      <UButton v-if="trigger" icon="i-lucide-replace" size="sm" color="neutral" variant="outline" data-testid="change-trigger" @click="emit('changeTrigger')">
+        {{ t('automations.changeTrigger') }}
+      </UButton>
+      <template v-else>
+        <UButton icon="i-lucide-copy" size="sm" color="neutral" variant="outline" data-testid="step-duplicate" @click="emit('duplicate')">
+          {{ t('automations.duplicate') }}
+        </UButton>
+        <UButton icon="i-lucide-trash-2" size="sm" color="error" variant="ghost" data-testid="step-delete" @click="emit('remove')">
+          {{ t('common.delete') }}
+        </UButton>
+      </template>
+    </div>
+
+    <UAlert
+      v-for="(issue, i) in stepIssues"
+      :key="i"
+      :color="issue.severity === 'error' ? 'error' : 'warning'"
+      variant="subtle"
+      :icon="issue.severity === 'error' ? 'i-lucide-circle-alert' : 'i-lucide-triangle-alert'"
+      :description="issue.message"
+    />
+
+    <UFormField v-if="!trigger" :label="t('automations.stepName')" :help="t('automations.stepNameHelp', { id: step.id })">
+      <UInput v-model="name" :placeholder="catalogue.nodeName(node, step.type)" maxlength="100" :disabled="readonly" class="w-full" data-testid="step-name" @update:model-value="emit('rename', String($event))" />
+    </UFormField>
+
+    <template v-if="node">
+      <AutomationsSettingField
+        v-for="[key, schema] in groups.main"
+        :key="key"
+        :model-value="step.settings[key]"
+        :schema="schema"
+        :name="key"
+        :names="[key]"
+        :path="`/${key}`"
+        :required="groups.required.has(key)"
+        @update:model-value="update(key, $event)"
+      />
+      <p v-if="!groups.main.length && !groups.advanced.length && trigger" class="text-sm text-muted">
+        {{ t('automations.noSettings') }}
+      </p>
+    </template>
+
+    <UCollapsible v-if="!trigger" v-model:open="advancedOpen" class="border-t border-default pt-3">
+      <UButton
+        color="neutral"
+        variant="ghost"
+        :label="t('automations.advanced')"
+        trailing-icon="i-lucide-chevron-down"
+        class="px-0 -mx-0 w-full justify-between"
+        :ui="{ trailingIcon: 'transition-transform group-data-[state=open]:rotate-180' }"
+        data-testid="advanced"
+      />
+      <template #content>
+        <div class="space-y-5 pt-3">
+          <AutomationsSettingField
+            v-for="[key, schema] in groups.advanced"
+            :key="key"
+            :model-value="step.settings[key]"
+            :schema="schema"
+            :name="key"
+            :names="[key]"
+            :path="`/${key}`"
+            :required="groups.required.has(key)"
+            @update:model-value="update(key, $event)"
+          />
+          <UFormField :label="t('automations.onError.label')" :help="t(`automations.onError.${step.onError ?? 'fail'}Help`)">
+            <USelect :model-value="step.onError ?? 'fail'" :items="onErrorItems" :disabled="readonly" class="w-full" data-testid="on-error" @update:model-value="setOnError($event as OnError)" />
+          </UFormField>
+        </div>
+      </template>
+    </UCollapsible>
+  </div>
+</template>

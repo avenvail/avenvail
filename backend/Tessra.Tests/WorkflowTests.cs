@@ -859,4 +859,37 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal(["true", "false"], items["tessra.core.condition@1"].GetProperty("ports").EnumerateArray().Select(p => p.GetString()!).ToArray());
         Assert.Equal("file.tagged", items["tessra.core.tag-added@1"].GetProperty("eventType").GetString());
     }
+    [Fact]
+    public async Task Saving_a_draft_returns_each_steps_ports_and_outputs_for_its_settings()
+    {
+        var created = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Shapes" }, HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+        var definition = Manual(
+            """
+            { "id": "pick", "type": "tessra.core.switch@1", "settings": { "value": { "ref": "trigger.file.extension" }, "cases": [{ "port": "png", "value": "png" }, { "port": "jpg", "value": "jpg" }] }, "onError": "route" },
+            { "id": "vars", "type": "tessra.core.set-values@1", "settings": { "values": [{ "name": "label", "value": "x" }] } }
+            """,
+            """{ "from": "trigger", "to": "pick" }, { "from": "pick", "port": "png", "to": "vars" }""");
+        var saved = await ApiJsonAsync(HttpMethod.Put, $"/api/v1/workflows/{id}/draft", new { definition = JsonNode.Parse(definition) });
+        var shapes = saved.GetProperty("steps").EnumerateArray().ToDictionary(s => s.GetProperty("stepId").GetString()!);
+        Assert.Equal(["png", "jpg", "default", "error"], shapes["pick"].GetProperty("ports").EnumerateArray().Select(p => p.GetString()!).ToArray());
+        var vars = shapes["vars"].GetProperty("outputs").EnumerateArray().Single();
+        Assert.Equal("label", vars.GetProperty("name").GetString());
+        Assert.Equal("any", vars.GetProperty("type").GetString());
+        Assert.Equal("file", shapes["trigger"].GetProperty("outputs")[0].GetProperty("type").GetString());
+
+        var detail = await ApiJsonAsync(HttpMethod.Get, $"/api/v1/workflows/{id}");
+        Assert.Equal(3, detail.GetProperty("steps").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Runs_name_their_file()
+    {
+        var workflow = await PublishAsync(Manual("""{ "id": "noop", "type": "tessra.core.stop@1" }""", """{ "from": "trigger", "to": "noop" }"""));
+        var file = await UploadAsync("named"u8.ToArray(), "named-run.txt");
+        var run = await RunOnAsync(workflow, file);
+        var runs = await ApiJsonAsync(HttpMethod.Get, $"/api/v1/workflows/{workflow}/runs");
+        Assert.Equal("named-run.txt", runs.GetProperty("items")[0].GetProperty("subjectFileName").GetString());
+        Assert.Equal("named-run.txt", (await RunAsync(run)).GetProperty("run").GetProperty("subjectFileName").GetString());
+    }
 }

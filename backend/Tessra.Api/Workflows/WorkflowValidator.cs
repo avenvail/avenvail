@@ -5,7 +5,10 @@ using Tessra.Plugins.Workflows;
 
 namespace Tessra.Api.Workflows;
 
-public sealed record ValidationResult(WorkflowDefinition? Definition, IReadOnlyList<ValidationIssue> Issues)
+/// <summary>A step's outputs and ports for its current settings, so editors can offer them.</summary>
+public sealed record StepShape(string StepId, IReadOnlyList<string> Ports, IReadOnlyList<NodeOutput> Outputs);
+
+public sealed record ValidationResult(WorkflowDefinition? Definition, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<StepShape>? Shapes = null)
 {
     public bool IsValid => Definition is not null && Issues.All(i => i.Severity != "error");
 }
@@ -38,12 +41,14 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
 
         var graph = new WorkflowGraph(definition);
         var ports = new Dictionary<string, IReadOnlyList<string>>();
+        var shapes = new List<StepShape>();
         foreach (var step in definition.Steps.Prepend(definition.Trigger))
         {
             if (nodes.TryGetValue(step.Id, out var node))
             {
                 var declared = node.Descriptor.PortsFor(step.Settings);
                 ports[step.Id] = step.OnError == "route" ? [.. declared, NodeDescriptor.ErrorPort] : declared;
+                shapes.Add(new StepShape(step.Id, ports[step.Id], node.Descriptor.OutputsFor(step.Settings)));
                 if (step.OnError == "continue" && declared is not [NodeDescriptor.NextPort])
                 {
                     issues.Add(ValidationIssue.Error("on_error_continue_not_allowed", "Continue on error is only for steps with one next step. Use route or fail here.", step.Id, "/onError"));
@@ -102,7 +107,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
             CollectResources(specs, step.Settings, "", step.Id, resources);
         }
         await CheckResourcesAsync(resources, ownerId, issues, ct);
-        return new ValidationResult(definition, issues);
+        return new ValidationResult(definition, issues, shapes);
     }
 
     private void CheckNode(StepDefinition step, bool isTrigger, string workflowKind, bool ownerIsAdmin, Dictionary<string, NodeRegistration> nodes, List<ValidationIssue> issues)

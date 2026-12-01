@@ -30,13 +30,18 @@ public static class WorkflowEndpoints
         Guid Id, string Kind, string Name, bool Enabled, int? PublishedRevision, bool DraftChanged, string? TriggerType,
         DateTime CreatedAt, DateTime UpdatedAt, LastRun? LastRun, int RecentFailures);
 
-    public sealed record WorkflowDetail(WorkflowItem Workflow, JsonNode? Draft, JsonNode? Published, IReadOnlyList<ValidationIssue> Issues);
+    public sealed record WorkflowDetail(WorkflowItem Workflow, JsonNode? Draft, JsonNode? Published, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps);
 
-    public sealed record ValidationResponse(bool Valid, IReadOnlyList<ValidationIssue> Issues);
+    public sealed record OutputItem(string Name, string Type, bool Sensitive);
+
+    public sealed record ShapeItem(string StepId, IReadOnlyList<string> Ports, IReadOnlyList<OutputItem> Outputs);
+
+    public sealed record ValidationResponse(bool Valid, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps);
 
     public sealed record RunItem(
         Guid Id, Guid WorkflowId, Guid RevisionId, string State, Guid? SubjectFileId, int RetryNumber, bool CancelRequested,
-        DateTime CreatedAt, DateTime? StartedAt, DateTime? CompletedAt, string? ErrorCode, string? ErrorMessage, bool HistoryDeleted, bool Retryable);
+        DateTime CreatedAt, DateTime? StartedAt, DateTime? CompletedAt, string? ErrorCode, string? ErrorMessage, bool HistoryDeleted, bool Retryable,
+        string? SubjectFileName = null);
 
     public sealed record StepItem(string StepId, string NodeType, string State, string? Port, int Attempts, string? ContinuationReason, DateTime? ResumeAt, string? ErrorCode, DateTime? StartedAt, DateTime? CompletedAt);
 
@@ -136,7 +141,7 @@ public static class WorkflowEndpoints
         var draft = await db.WorkflowDrafts.SingleAsync(d => d.WorkflowId == id, ct);
         var published = await PublishedAsync(db, workflow, ct);
         var result = await validator.ValidateAsync(draft.Definition, workflow.Kind, workflow.OwnerId, AuthPolicies.IsAdmin(user), ct);
-        return Results.Ok(new WorkflowDetail(await ItemAsync(db, workflow, ct), JsonNode.Parse(draft.Definition), published is null ? null : JsonNode.Parse(published.Definition), result.Issues));
+        return Results.Ok(new WorkflowDetail(await ItemAsync(db, workflow, ct), JsonNode.Parse(draft.Definition), published is null ? null : JsonNode.Parse(published.Definition), result.Issues, Shapes(result)));
     }
 
     private static async Task<IResult> RenameAsync(Guid id, RenameRequest body, ClaimsPrincipal user, TessraDbContext db, CancellationToken ct)
@@ -186,7 +191,7 @@ public static class WorkflowEndpoints
         workflow.UpdatedAt = draft.UpdatedAt;
         await db.SaveChangesAsync(ct);
         var result = await validator.ValidateAsync(definition, workflow.Kind, workflow.OwnerId, AuthPolicies.IsAdmin(user), ct);
-        return Results.Ok(new ValidationResponse(result.IsValid, result.Issues));
+        return Results.Ok(new ValidationResponse(result.IsValid, result.Issues, Shapes(result)));
     }
 
     private static async Task<IResult> ValidateAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, WorkflowValidator validator, CancellationToken ct)
@@ -197,7 +202,7 @@ public static class WorkflowEndpoints
         }
         var draft = await db.WorkflowDrafts.SingleAsync(d => d.WorkflowId == id, ct);
         var result = await validator.ValidateAsync(draft.Definition, workflow.Kind, workflow.OwnerId, AuthPolicies.IsAdmin(user), ct);
-        return Results.Ok(new ValidationResponse(result.IsValid, result.Issues));
+        return Results.Ok(new ValidationResponse(result.IsValid, result.Issues, Shapes(result)));
     }
 
     /// <summary>Validates the draft and copies it into a new immutable revision. Running runs keep theirs.</summary>
@@ -339,7 +344,8 @@ public static class WorkflowEndpoints
             query = query.Where(r => r.State == s);
         }
         var runs = await query.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id).Take(Math.Clamp(limit ?? 50, 1, 200)).ToListAsync(ct);
-        return Results.Ok(new { items = runs.Select(RunItemOf).ToList() });
+        var names = await FileNamesAsync(db, runs, ct);
+        return Results.Ok(new { items = runs.Select(r => RunItemOf(r) with { SubjectFileName = r.SubjectFileId is { } f ? names.GetValueOrDefault(f) : null }).ToList() });
     }
 
     private static async Task<IResult> RunAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, CancellationToken ct)
@@ -354,8 +360,9 @@ public static class WorkflowEndpoints
         var history = run.HistoryDeletedAt is null
             ? await db.WorkflowStepHistory.AsNoTracking().Where(h => h.RunId == id).OrderBy(h => h.CompletedAt).ThenBy(h => h.Id).ToListAsync(ct)
             : [];
+        var names = await FileNamesAsync(db, [run], ct);
         return Results.Ok(new RunDetail(
-            RunItemOf(run),
+            RunItemOf(run) with { SubjectFileName = run.SubjectFileId is { } f ? names.GetValueOrDefault(f) : null },
             JsonNode.Parse(revision.Revision.Definition)!,
             [.. steps.OrderBy(s => order.GetValueOrDefault(s.StepId, int.MaxValue)).Select(s => new StepItem(
                 s.StepId, $"{s.NodeType}@{s.NodeVersion}", StateName(s.State), s.Port, s.Attempts, s.ContinuationReason, s.ResumeAt, s.ErrorCode, s.StartedAt, s.CompletedAt))],
@@ -445,6 +452,14 @@ public static class WorkflowEndpoints
             w.CreatedAt, w.UpdatedAt, last is null ? null : new LastRun(last.Id, StateName(last.State), last.CreatedAt), failures);
     }
 
+    private static async Task<Dictionary<Guid, string>> FileNamesAsync(TessraDbContext db, IReadOnlyList<WorkflowRun> runs, CancellationToken ct)
+    {
+        var ids = runs.Where(r => r.SubjectFileId is not null).Select(r => r.SubjectFileId!.Value).Distinct().ToList();
+        return ids.Count == 0
+            ? []
+            : await db.Files.AsNoTracking().Where(f => ids.Contains(f.Id) && f.State == FileState.Active).ToDictionaryAsync(f => f.Id, f => f.DisplayName, ct);
+    }
+
     private static RunItem RunItemOf(WorkflowRun r) => new(
         r.Id, r.WorkflowId, r.RevisionId, StateName(r.State), r.SubjectFileId, r.RetryNumber, r.CancelRequestedAt is not null,
         r.CreatedAt, r.StartedAt, r.CompletedAt, r.ErrorCode, r.ErrorMessage, r.HistoryDeletedAt is not null,
@@ -483,6 +498,9 @@ public static class WorkflowEndpoints
 
     private static bool TryState(string name, out RunState state) =>
         Enum.TryParse(name.Replace("_", ""), ignoreCase: true, out state);
+
+    private static List<ShapeItem> Shapes(ValidationResult result) =>
+        [.. (result.Shapes ?? []).Select(s => new ShapeItem(s.StepId, s.Ports, [.. s.Outputs.Select(o => new OutputItem(o.Name, Kebab(o.Type), o.Sensitive))]))];
 
     private static string Kebab<T>(T value) where T : struct, Enum => JsonNamingPolicy.KebabCaseLower.ConvertName(value.ToString());
 

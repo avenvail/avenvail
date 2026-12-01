@@ -95,6 +95,7 @@
     "files": "Files",
     "folders": "Folders",
     "shares": "Shared links",
+    "automations": "Automations",
     "trash": "Trash",
     "settings": "Settings",
     "sharex": "ShareX",
@@ -848,5 +849,486 @@
       }
     },
     "processorJob": "File processing ({id})"
+  },
+  "automations": {
+    "intro": "Automations run a workflow of steps on your files: when files are uploaded, when a tag is added, or when you start them.",
+    "new": "New workflow",
+    "newHelp": "Choose what starts it. You can change this later.",
+    "create": "Create",
+    "createError": "Couldn't create the workflow",
+    "loadError": "Couldn't load automations",
+    "loadOneError": "Couldn't load the workflow",
+    "empty": "No workflows yet",
+    "emptyHelp": "Create a workflow to rename, tag, move or share files for you.",
+    "name": "Name",
+    "trigger": "Trigger",
+    "triggerNamed": "Trigger: {name}",
+    "column": {
+      "name": "Workflow",
+      "trigger": "Starts on",
+      "lastRun": "Last run",
+      "enabled": "Enabled"
+    },
+    "status": {
+      "notPublished": "Not published",
+      "unpublishedChanges": "Unpublished changes",
+      "published": "Version {n}"
+    },
+    "recentFailures": "{n} failed run recently | {n} failed runs recently",
+    "enableFor": "Enable {name}",
+    "enabled": "Enabled",
+    "enableError": "Couldn't enable the workflow",
+    "disableError": "Couldn't disable the workflow",
+    "back": "Back to automations",
+    "more": "More actions",
+    "tabs": {
+      "editor": "Editor",
+      "runs": "Runs"
+    },
+    "view": {
+      "canvas": "Canvas",
+      "outline": "Outline"
+    },
+    "addStep": "Add step",
+    "addAfter": "Add a step after this one",
+    "addAfterPort": "Add a step for {port}",
+    "save": {
+      "saved": "Draft saved",
+      "saving": "Saving…",
+      "failed": "Not saved"
+    },
+    "saveError": "Couldn't save the draft",
+    "publish": "Publish",
+    "published": "Published",
+    "publishedHelp": "Turn it on with the Enabled switch when you're ready.",
+    "publishError": "Couldn't publish",
+    "discard": "Discard changes",
+    "discardTitle": "Discard unpublished changes?",
+    "discardHelp": "The draft goes back to the published version.",
+    "discardError": "Couldn't discard the changes",
+    "rename": "Rename",
+    "renameError": "Couldn't rename the workflow",
+    "delete": "Delete workflow",
+    "deleteTitle": "Delete {name}?",
+    "deleteHelp": "Runs that haven't finished are canceled. Past runs stay in history until they expire.",
+    "deleteError": "Couldn't delete the workflow",
+    "cycle": "Steps can't lead back to an earlier step.",
+    "edgeSelected": "Connection selected",
+    "removeConnection": "Remove",
+    "panel": "Step settings",
+    "selectHelp": "Select a step to change its settings. Use the + beside a selected step, or Add step, to continue the workflow.",
+    "manualHelp": "Run this workflow from Files: select files, open More actions and choose Run automation.",
+    "changeTrigger": "Change trigger",
+    "duplicate": "Duplicate",
+    "providedBy": "From {plugin}",
+    "stepName": "Label",
+    "stepNameHelp": "Shown on the canvas. The step's id is {id}.",
+    "noSettings": "This trigger has no settings.",
+    "advanced": "Advanced",
+    "onError": {
+      "label": "If this step fails",
+      "fail": "Stop the run",
+      "failHelp": "The run fails and later steps don't run.",
+      "continue": "Continue",
+      "continueHelp": "Later steps run; this step's values are missing.",
+      "route": "Take the error path",
+      "routeHelp": "Adds an Error output to connect steps that handle the failure."
+    },
+    "ports": {
+      "true": "True",
+      "false": "False",
+      "default": "Otherwise",
+      "error": "Error"
+    },
+    "categories": {
+      "triggers": "Triggers",
+      "logic": "Logic",
+      "organize": "Organize",
+      "content": "Content",
+      "data": "Data",
+      "share-and-notify": "Share and notify",
+      "ai-and-text": "AI and text",
+      "flow": "Flow"
+    },
+    "picker": {
+      "title": "Add a step",
+      "triggerTitle": "Choose a trigger",
+      "search": "Search steps…",
+      "none": "No steps match."
+    },
+    "canvas": {
+      "label": "Workflow canvas",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit to screen"
+    },
+    "outline": {
+      "label": "Workflow steps",
+      "then": "Then",
+      "when": "When {port}",
+      "nothing": "Nothing",
+      "addStep": "Add",
+      "addStepAfter": "Add a step after {name} ({port})",
+      "connect": "Connect…",
+      "connectFrom": "Connect {name} ({port}) to a step",
+      "disconnect": "Remove the connection from {from} to {to}"
+    },
+    "issues": {
+      "summary": "{errors} errors, {warnings} warnings",
+      "errors": "{n} error | {n} errors",
+      "warnings": "{n} warning | {n} warnings",
+      "error": "Error",
+      "warning": "Warning",
+      "workflow": "Workflow",
+      "none": "Ready to publish."
+    },
+    "values": {
+      "literal": "Fixed value",
+      "reference": "Value from an earlier step",
+      "template": "Text with values",
+      "mode": "How {name} is set",
+      "choose": "Choose a value",
+      "pick": "Values you can use",
+      "none": "No earlier values fit here.",
+      "mayBeMissing": "May be missing",
+      "suggested": "Suggested",
+      "insert": "Insert value",
+      "subject": "The run's file",
+      "run": "Run",
+      "owner": "Owner",
+      "runFile": "The run's file",
+      "chooseFolder": "All files",
+      "chooseTag": "Choose a tag",
+      "chooseTags": "Choose tags",
+      "item": "Item {n}",
+      "addItem": "Add",
+      "removeItem": "Remove item {n}"
+    },
+    "fields": {
+      "file": "File",
+      "tag": "Tag",
+      "id": "Id",
+      "name": "Name",
+      "originalName": "Original name",
+      "extension": "Extension",
+      "mimeType": "Type",
+      "category": "Category",
+      "size": "Size",
+      "createdAt": "Uploaded",
+      "takenAt": "Taken",
+      "width": "Width",
+      "height": "Height",
+      "folder": "Folder",
+      "tags": "Tags",
+      "revision": "Revision",
+      "path": "Path",
+      "startedAt": "Started",
+      "workflowId": "Workflow id",
+      "test": "Test run",
+      "username": "User name",
+      "url": "Link",
+      "expiresAt": "Expires",
+      "result": "Result",
+      "case": "Case",
+      "error.code": "Error code",
+      "error.message": "Error message"
+    },
+    "runOnFiles": "Run automation",
+    "started": "Started {name} on {n} file | Started {name} on {n} files",
+    "skipped": "{n} file was skipped | {n} files were skipped",
+    "viewRuns": "View runs",
+    "runError": "Couldn't start the workflow",
+    "runStates": {
+      "queued": "Queued",
+      "running": "Running",
+      "retrying": "Retrying",
+      "waiting": "Waiting",
+      "needs_attention": "Needs attention",
+      "canceling": "Canceling",
+      "succeeded": "Succeeded",
+      "completed_with_errors": "Completed with errors",
+      "failed": "Failed",
+      "canceled": "Canceled"
+    },
+    "stepStates": {
+      "pending": "Pending",
+      "ready": "Ready",
+      "running": "Running",
+      "retrying": "Retrying",
+      "waiting": "Waiting",
+      "needs_confirmation": "Needs confirmation",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "skipped": "Skipped",
+      "canceled": "Canceled"
+    },
+    "runs": {
+      "filterLabel": "Filter runs",
+      "filter": {
+        "all": "All",
+        "open": "Unfinished",
+        "failed": "Failed",
+        "succeeded": "Succeeded"
+      },
+      "column": {
+        "state": "Status",
+        "file": "File",
+        "started": "Started"
+      },
+      "empty": "No runs",
+      "emptyHelp": "Runs appear here once the workflow is published, enabled and started.",
+      "fileGone": "File no longer available",
+      "loadError": "Couldn't load runs"
+    },
+    "run": {
+      "title": "Run",
+      "titleFor": "Run of {name}",
+      "back": "Back to the workflow",
+      "loadError": "Couldn't load the run",
+      "cancel": "Cancel run",
+      "cancelError": "Couldn't cancel the run",
+      "retry": "Retry",
+      "retryError": "Couldn't retry the run",
+      "completed": "Finished",
+      "retries": "Retries",
+      "history": "Steps",
+      "stepHistory": "Step: {name}",
+      "allSteps": "All steps",
+      "historyDeleted": "This run's history was deleted.",
+      "attempts": "{n} attempt | {n} attempts",
+      "retryNumber": "Retry {n}",
+      "details": "Settings and outputs",
+      "settings": "Settings",
+      "outputs": "Outputs",
+      "ms": "{n} ms",
+      "seconds": "{n} s"
+    }
+  },
+  "automationNodes": {
+    "tessra": {
+      "core": {
+        "manual": {
+          "name": "Run manually",
+          "description": "Runs when you start it on files."
+        },
+        "file-uploaded": {
+          "name": "File uploaded",
+          "description": "Runs when a file is saved, before processing.",
+          "settings": {
+            "mimeTypes": {
+              "title": "File types",
+              "description": "MIME types such as image/png or image/*. Empty means every file."
+            },
+            "folder": {
+              "title": "Folder",
+              "description": "Only files uploaded into this folder."
+            }
+          }
+        },
+        "tag-added": {
+          "name": "Tag added",
+          "description": "Runs when a tag is added to a file.",
+          "settings": {
+            "tags": {
+              "title": "Tags",
+              "description": "Runs when any of these tags is added. Empty means any tag."
+            }
+          }
+        },
+        "condition": {
+          "name": "Condition",
+          "description": "Continues on true or false depending on rules.",
+          "settings": {
+            "rules": {
+              "title": "Rules",
+              "value": {
+                "title": "Value"
+              },
+              "operator": {
+                "title": "Operator",
+                "values": {
+                  "equals": "equals",
+                  "not-equals": "doesn't equal",
+                  "contains": "contains",
+                  "not-contains": "doesn't contain",
+                  "starts-with": "starts with",
+                  "ends-with": "ends with",
+                  "matches": "matches the pattern",
+                  "gt": "is greater than",
+                  "gte": "is at least",
+                  "lt": "is less than",
+                  "lte": "is at most",
+                  "exists": "exists",
+                  "not-exists": "doesn't exist",
+                  "is-null": "is empty (null)",
+                  "is-not-null": "isn't null",
+                  "is-empty": "is empty",
+                  "is-not-empty": "isn't empty"
+                }
+              },
+              "operand": {
+                "title": "Compare with"
+              },
+              "caseSensitive": {
+                "title": "Case-sensitive"
+              }
+            },
+            "match": {
+              "title": "Match",
+              "values": {
+                "all": "All rules",
+                "any": "Any rule"
+              }
+            }
+          }
+        },
+        "switch": {
+          "name": "Switch",
+          "description": "Continues on the first case the value equals, or on default.",
+          "settings": {
+            "value": {
+              "title": "Value"
+            },
+            "cases": {
+              "title": "Cases",
+              "port": {
+                "title": "Output"
+              },
+              "value": {
+                "title": "Equals"
+              }
+            },
+            "caseSensitive": {
+              "title": "Case-sensitive"
+            }
+          }
+        },
+        "set-values": {
+          "name": "Set values",
+          "description": "Names values so later steps can use them.",
+          "settings": {
+            "values": {
+              "title": "Values",
+              "name": {
+                "title": "Name"
+              },
+              "value": {
+                "title": "Value"
+              }
+            }
+          }
+        },
+        "rename": {
+          "name": "Rename",
+          "description": "Gives the file a new name. Links don't change.",
+          "settings": {
+            "name": {
+              "title": "New name"
+            },
+            "keepExtension": {
+              "title": "Keep the extension"
+            },
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another."
+            }
+          }
+        },
+        "add-tags": {
+          "name": "Add tags",
+          "description": "Tags the file. Tags it already has are left as they are.",
+          "settings": {
+            "tags": {
+              "title": "Tags"
+            },
+            "names": {
+              "title": "Tag names",
+              "description": "Tags with these names are created when they don't exist."
+            },
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another."
+            }
+          }
+        },
+        "remove-tags": {
+          "name": "Remove tags",
+          "description": "Takes tags off the file.",
+          "settings": {
+            "tags": {
+              "title": "Tags"
+            },
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another."
+            }
+          }
+        },
+        "move-to-folder": {
+          "name": "Move to folder",
+          "description": "Moves the file into a folder, creating subfolders when asked. Links don't change.",
+          "settings": {
+            "folder": {
+              "title": "Folder",
+              "description": "Leave empty for All files."
+            },
+            "createPath": {
+              "title": "Subfolders",
+              "description": "Folders to create inside it, such as {'{{'} trigger.file.createdAt {'|'} date: 'yyyy/MM' {'}}'}."
+            },
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another."
+            }
+          }
+        },
+        "create-share": {
+          "name": "Create share link",
+          "description": "Creates an unlisted link to the file.",
+          "settings": {
+            "expiresIn": {
+              "title": "Expires after",
+              "description": "An ISO 8601 duration, such as P7D. Empty means never."
+            },
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another."
+            }
+          }
+        },
+        "trash": {
+          "name": "Move to trash",
+          "description": "Moves the file to Trash and turns off its links.",
+          "settings": {
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another."
+            }
+          }
+        },
+        "wait": {
+          "name": "Wait",
+          "description": "Pauses the run for a while or until a time, without holding a worker.",
+          "settings": {
+            "duration": {
+              "title": "Wait for",
+              "description": "An ISO 8601 duration, such as PT10M or P1D."
+            },
+            "until": {
+              "title": "Wait until"
+            }
+          }
+        },
+        "stop": {
+          "name": "Stop",
+          "description": "Ends the run as succeeded; remaining steps are skipped.",
+          "settings": {
+            "reason": {
+              "title": "Reason"
+            }
+          }
+        }
+      }
+    }
   }
 }
