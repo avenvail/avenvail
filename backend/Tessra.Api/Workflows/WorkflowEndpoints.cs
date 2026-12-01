@@ -28,6 +28,8 @@ public static class WorkflowEndpoints
 
     public sealed record ConfirmRequest(string? Action);
 
+    public sealed record RecentNodeRequest(string? Id);
+
     public sealed record TestStarted(Guid RunId);
 
     public sealed record LastRun(Guid Id, string State, DateTime CreatedAt);
@@ -66,7 +68,7 @@ public static class WorkflowEndpoints
         string PluginId, string PluginRelease, IReadOnlyList<NodeOutput> Outputs, IReadOnlyList<string> Ports, JsonObject Settings,
         bool InternalMutation, bool ExternalProcessing, string DataTransmitted, bool ExternalMutation, bool MayCost, string RetrySafety,
         string ResourceClass, bool AdminOnly, int TimeoutSeconds, int MaxAttempts, string? WorkflowKind, string? EventType, bool Latest,
-        IReadOnlyList<string>? WorkflowKinds);
+        IReadOnlyList<string>? WorkflowKinds, IReadOnlyList<string> Aliases, IReadOnlyList<string> Keywords);
 
     public static void MapWorkflowEndpoints(this IEndpointRouteBuilder app)
     {
@@ -94,6 +96,8 @@ public static class WorkflowEndpoints
         runs.MapDelete("/{id:guid}/history", DeleteHistoryAsync).DisableAntiforgery();
 
         app.MapGet("/api/v1/workflow-nodes", Nodes).RequireAuthorization(AuthPolicies.Session);
+        app.MapGet("/api/v1/workflow-nodes/recent", RecentNodesAsync).RequireAuthorization(AuthPolicies.Session);
+        app.MapPost("/api/v1/workflow-nodes/recent", UseNodeAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery();
     }
 
     public static string DefaultDefinition(string kind) => kind == WorkflowKinds.Intake
@@ -540,9 +544,68 @@ public static class WorkflowEndpoints
                 d.Outputs, d.PortsFor([]), SettingsSchema.ToJsonSchema(registry.Settings(n)), d.InternalMutation, d.ExternalProcessing,
                 Kebab(d.DataTransmitted), d.ExternalMutation, d.MayCost, Kebab(d.RetrySafety), Kebab(d.ResourceClass), d.AdminOnly,
                 (int)d.Timeout.TotalSeconds, d.Retry.MaxAttempts, trigger?.WorkflowKind, trigger?.EventType, registry.LatestVersion(d.Id) == d.Version,
-                trigger is not null ? [trigger.WorkflowKind] : d.WorkflowKinds);
+                trigger is not null ? [trigger.WorkflowKind] : d.WorkflowKinds, d.Aliases, d.Keywords);
         }).ToList();
         return Results.Json(new { items }, WorkflowJson.Options);
+    }
+
+    public const string RecentNodesKey = "workflow-nodes.recent";
+
+    public const int MaxRecentNodes = 8;
+
+    private static async Task<IResult> RecentNodesAsync(ClaimsPrincipal user, TessraDbContext db, NodeRegistry registry, CancellationToken ct)
+    {
+        var ownerId = FileEndpoints.OwnerId(user);
+        var stored = await db.UserPreferences.AsNoTracking().SingleOrDefaultAsync(p => p.UserId == ownerId && p.Key == RecentNodesKey, ct);
+        return Results.Json(new { items = RecentIds(stored, registry) }, WorkflowJson.Options);
+    }
+
+    /// <summary>Moves a node to the front of the user's recently added steps.</summary>
+    private static async Task<IResult> UseNodeAsync(RecentNodeRequest body, ClaimsPrincipal user, TessraDbContext db, NodeRegistry registry, CancellationToken ct)
+    {
+        var id = body.Id?.Trim();
+        if (string.IsNullOrEmpty(id) || registry.LatestVersion(id) is null)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "node_unknown", "There's no node with this id.");
+        }
+        var ownerId = FileEndpoints.OwnerId(user);
+        var stored = await db.UserPreferences.SingleOrDefaultAsync(p => p.UserId == ownerId && p.Key == RecentNodesKey, ct);
+        var items = RecentIds(stored, registry).Where(x => x != id).Prepend(id).Take(MaxRecentNodes).ToList();
+        var value = JsonSerializer.Serialize(items);
+        if (stored is null)
+        {
+            db.UserPreferences.Add(new UserPreference { UserId = ownerId, Key = RecentNodesKey, Value = value });
+        }
+        else
+        {
+            stored.Value = value;
+            stored.UpdatedAt = DateTime.UtcNow;
+        }
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            return ApiProblems.Result(StatusCodes.Status409Conflict, "recent_nodes_conflict", "Recent steps changed at the same time. Try again.");
+        }
+        return Results.Json(new { items }, WorkflowJson.Options);
+    }
+
+    private static List<string> RecentIds(UserPreference? stored, NodeRegistry registry)
+    {
+        if (stored is null)
+        {
+            return [];
+        }
+        try
+        {
+            return (JsonSerializer.Deserialize<List<string>>(stored.Value) ?? []).Where(x => registry.LatestVersion(x) is not null).ToList();
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 
     private static async Task CancelOpenRunsAsync(TessraDbContext db, WorkflowEngine engine, Guid workflowId, CancellationToken ct)

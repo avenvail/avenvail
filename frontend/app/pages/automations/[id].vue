@@ -338,10 +338,12 @@ function pick(node: NodeItem) {
   const d = definition.value
   const context = picker.value
   if (!d || !context) return
+  picker.value = null
   if (context.kind === 'trigger') {
     d.trigger = { type: node.type, settings: {} }
     selected.value = triggerId
     changed()
+    focusInspector(triggerId)
     return
   }
   const stepId = newStepId(d, node.id)
@@ -371,6 +373,18 @@ function pick(node: NodeItem) {
   selected.value = stepId
   selectedEdge.value = null
   changed()
+  focusInspector(stepId)
+}
+
+function focusInspector(stepId: string) {
+  nextTick(() => requestAnimationFrame(() => {
+    if (selected.value !== stepId) return
+    const panel = document.querySelector<HTMLElement>('[data-testid="inspector"]')
+    const field = panel?.querySelector<HTMLElement>('[data-testid^="setting-"] :is(input, textarea, button[role="combobox"], [tabindex="0"], button)')
+    const target = field ?? panel?.querySelector<HTMLElement>('[data-testid="step-more"], [data-testid="change-trigger"]')
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'nearest' })
+  }))
 }
 
 function connect(edge: EdgeDefinition) {
@@ -910,6 +924,7 @@ function goToIssue(issue: ValidationIssue) {
         :kind="picker?.kind ?? 'step'"
         :workflow-kind="definition.kind"
         :anchor="picker?.anchor"
+        :source-outputs="picker?.from ? outputsOf(picker.from) : []"
         @pick="pick"
       />
 

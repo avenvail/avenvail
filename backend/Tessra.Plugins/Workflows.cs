@@ -131,6 +131,12 @@ public abstract class NodeDescriptor
     /// <summary>A Lucide icon name, such as <c>i-lucide-tag</c>.</summary>
     public virtual string Icon => "i-lucide-box";
 
+    /// <summary>Other names people may search for, such as <c>Set file name</c> for Rename.</summary>
+    public virtual IReadOnlyList<string> Aliases => [];
+
+    /// <summary>Extra search terms for the node picker. They aren't shown.</summary>
+    public virtual IReadOnlyList<string> Keywords => [];
+
     public virtual IReadOnlyList<NodeOutput> Outputs => [];
 
     public virtual RetryPolicy Retry => new();

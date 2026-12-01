@@ -138,7 +138,9 @@
     "connection_lost": "The connection to the service failed. It may have received the request.",
     "connection_limit_reached": "The connection reached one of its usage limits.",
     "outbound_blocked": "Tessra doesn't send requests to that address.",
-    "provider_throttled": "The service asked Tessra to slow down."
+    "provider_throttled": "The service asked Tessra to slow down.",
+    "node_unknown": "There's no step with this id.",
+    "recent_nodes_conflict": "Recent steps changed at the same time. Try again."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -1116,10 +1118,35 @@
       "title": "Add a step",
       "triggerTitle": "Choose a trigger",
       "search": "Search steps…",
-      "none": "No steps match.",
-      "all": "All",
+      "searchTriggers": "Search triggers…",
+      "searchIn": "Search in {category}…",
       "categories": "Categories",
-      "searchTriggers": "Search triggers…"
+      "all": "All steps",
+      "allTriggers": "All triggers",
+      "recent": "Recently used",
+      "suggested": "Suggested",
+      "results": "Steps",
+      "none": "Nothing matches “{query}”.",
+      "noneHelp": "Try another word, or browse the categories.",
+      "noneIn": "Nothing in {category} matches “{query}”.",
+      "otherMatches": "No matches in other categories. | 1 match in other categories. | {n} matches in other categories.",
+      "searchAll": "Search all categories",
+      "scoped": "Searching in {category}.",
+      "empty": "There are no steps here yet.",
+      "browseAll": "Browse all steps",
+      "move": "Move",
+      "add": "Add",
+      "close": "Close",
+      "count": "{n} steps | {n} step | {n} steps",
+      "countTriggers": "{n} triggers | {n} trigger | {n} triggers",
+      "needsConnection": "Uses a {capability} connection",
+      "needsConnectionSetup": "Uses a {capability} connection. You can add the step now and set one up in Connections.",
+      "onlyKind": "Only available in {kind} workflows.",
+      "kindNames": {
+        "library": "library",
+        "intake": "upload intake"
+      },
+      "adminOnly": "Only administrators can use this step."
     },
     "canvas": {
       "label": "Workflow canvas",
@@ -1600,7 +1627,8 @@
               }
             }
           },
-          "keywords": "if filter check compare branch true false rule"
+          "keywords": "if filter check compare branch true false rule",
+          "aliases": "If, Filter"
         },
         "switch": {
           "name": "Switch",
@@ -1622,7 +1650,8 @@
               "title": "Case-sensitive"
             }
           },
-          "keywords": "case route branch match equals"
+          "keywords": "case route branch match equals",
+          "aliases": "Route, Branch"
         },
         "set-values": {
           "name": "Set values",
@@ -1638,7 +1667,8 @@
               }
             }
           },
-          "keywords": "variable name store remember"
+          "keywords": "variable name store remember",
+          "aliases": "Variables"
         },
         "rename": {
           "name": "Rename",
@@ -1655,7 +1685,8 @@
               "description": "The run's file unless you choose another."
             }
           },
-          "keywords": "name filename title"
+          "keywords": "name filename title",
+          "aliases": "Set file name, Change name"
         },
         "add-tags": {
           "name": "Add tags",
@@ -1706,7 +1737,8 @@
               "description": "The run's file unless you choose another."
             }
           },
-          "keywords": "folder organize sort directory file"
+          "keywords": "folder organize sort directory file",
+          "aliases": "File into folder, Organize"
         },
         "create-share": {
           "name": "Create share link",
@@ -1721,7 +1753,8 @@
               "description": "The run's file unless you choose another."
             }
           },
-          "keywords": "link share public url publish"
+          "keywords": "link share public url publish",
+          "aliases": "Share file, Public link"
         },
         "trash": {
           "name": "Move to trash",
@@ -1732,7 +1765,8 @@
               "description": "The run's file unless you choose another."
             }
           },
-          "keywords": "delete remove bin"
+          "keywords": "delete remove bin",
+          "aliases": "Delete file, Remove file"
         },
         "wait": {
           "name": "Wait",
@@ -1746,7 +1780,8 @@
               "title": "Wait until"
             }
           },
-          "keywords": "delay pause later sleep schedule"
+          "keywords": "delay pause later sleep schedule",
+          "aliases": "Delay, Pause"
         },
         "stop": {
           "name": "Stop",
@@ -1756,7 +1791,8 @@
               "title": "Reason"
             }
           },
-          "keywords": "end halt finish cancel"
+          "keywords": "end halt finish cancel",
+          "aliases": "End, Finish"
         },
         "file-received": {
           "name": "File received",
@@ -1999,7 +2035,8 @@
               }
             }
           },
-          "keywords": "webhook http post json api home assistant n8n zapier"
+          "keywords": "webhook http post json api home assistant n8n zapier",
+          "aliases": "HTTP request, POST"
         },
         "notify": {
           "name": "Send notification",
@@ -2025,7 +2062,8 @@
               "description": "A file to attach, for connections that take attachments."
             }
           },
-          "keywords": "notify notification message discord chat alert"
+          "keywords": "notify notification message discord chat alert",
+          "aliases": "Message, Alert"
         }
       },
       "images": {
@@ -2037,7 +2075,8 @@
               "title": "Content"
             }
           },
-          "keywords": "exif gps location privacy clean remove metadata"
+          "keywords": "exif gps location privacy clean remove metadata",
+          "aliases": "Remove EXIF"
         },
         "auto-crop": {
           "name": "Auto-crop",
@@ -2070,7 +2109,8 @@
               "title": "Enlarge smaller images"
             }
           },
-          "keywords": "scale shrink smaller dimensions width height"
+          "keywords": "scale shrink smaller dimensions width height",
+          "aliases": "Scale"
         },
         "convert": {
           "name": "Convert image",
@@ -2092,7 +2132,8 @@
               "description": "For JPEG and WebP."
             }
           },
-          "keywords": "format png jpeg jpg webp change type"
+          "keywords": "format png jpeg jpg webp change type",
+          "aliases": "Change format"
         },
         "compress": {
           "name": "Compress image",
@@ -2106,7 +2147,8 @@
               "description": "For JPEG and WebP. PNG is compressed without loss."
             }
           },
-          "keywords": "optimize smaller size quality reduce"
+          "keywords": "optimize smaller size quality reduce",
+          "aliases": "Optimize, Shrink"
         }
       }
     }

@@ -150,7 +150,7 @@ watch(() => props.step.id, () => { name.value = props.step.name ?? '' })
         <p class="text-sm text-muted">
           {{ trigger ? t('automations.trigger') : step.name ? catalogue.nodeName(node, step.type) : catalogue.nodeDescription(node) }}
         </p>
-        <p v-if="node && !node.pluginId.startsWith('tessra.')" class="text-meta text-dimmed mt-0.5">
+        <p v-if="node && !isFirstParty(node.pluginId)" class="text-meta text-dimmed mt-0.5">
           {{ t('automations.providedBy', { plugin: node.pluginId }) }}
         </p>
       </div>

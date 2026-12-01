@@ -860,6 +860,28 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal("file.tagged", items["tessra.core.tag-added@1"].GetProperty("eventType").GetString());
     }
     [Fact]
+    public async Task Recently_added_nodes_are_kept_per_user_newest_first()
+    {
+        Assert.Empty((await ApiJsonAsync(HttpMethod.Get, "/api/v1/workflow-nodes/recent")).GetProperty("items").EnumerateArray());
+        await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflow-nodes/recent", new { id = "tessra.core.rename" });
+        await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflow-nodes/recent", new { id = "tessra.core.condition" });
+        var items = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflow-nodes/recent", new { id = "tessra.core.rename" });
+        Assert.Equal(["tessra.core.rename", "tessra.core.condition"], items.GetProperty("items").EnumerateArray().Select(x => x.GetString()!).ToArray());
+        await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflow-nodes/recent", new { id = "tessra.core.nope" }, HttpStatusCode.BadRequest);
+        var stored = await ApiJsonAsync(HttpMethod.Get, "/api/v1/workflow-nodes/recent");
+        Assert.Equal(2, stored.GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Node_catalog_includes_search_aliases_and_keywords()
+    {
+        var nodes = await ApiJsonAsync(HttpMethod.Get, "/api/v1/workflow-nodes");
+        var rename = nodes.GetProperty("items").EnumerateArray().First(n => n.GetProperty("type").GetString() == "tessra.core.rename@1");
+        Assert.Equal(JsonValueKind.Array, rename.GetProperty("aliases").ValueKind);
+        Assert.Equal(JsonValueKind.Array, rename.GetProperty("keywords").ValueKind);
+    }
+
+    [Fact]
     public async Task Saving_a_draft_returns_each_steps_ports_and_outputs_for_its_settings()
     {
         var created = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Shapes" }, HttpStatusCode.Created);

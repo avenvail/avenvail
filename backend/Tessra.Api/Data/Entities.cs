@@ -21,6 +21,15 @@ public sealed class User : IdentityUser<Guid>
     public DateTime? LastSignInAt { get; set; }
 }
 
+/// <summary>A small per-user setting, stored as JSON, such as the steps the user added recently.</summary>
+public sealed class UserPreference
+{
+    public Guid UserId { get; init; }
+    public required string Key { get; init; }
+    public required string Value { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
 public enum UserRole
 {
     Member,

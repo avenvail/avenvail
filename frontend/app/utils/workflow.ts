@@ -66,6 +66,8 @@ export interface NodeItem {
   eventType: string | null
   latest: boolean
   workflowKinds: string[] | null
+  aliases?: string[]
+  keywords?: string[]
 }
 
 export type OnError = 'fail' | 'continue' | 'route'

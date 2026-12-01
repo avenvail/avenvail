@@ -18,6 +18,7 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
     public DbSet<FileTag> FileTags => Set<FileTag>();
     public DbSet<OutboxEvent> OutboxEvents => Set<OutboxEvent>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
     public DbSet<Job> Jobs => Set<Job>();
     public DbSet<Derivative> Derivatives => Set<Derivative>();
     public DbSet<ProcessorRun> ProcessorRuns => Set<ProcessorRun>();
@@ -154,6 +155,14 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
             r.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
             r.Property(x => x.Error).HasMaxLength(2000);
             r.HasIndex(x => new { x.Processor, x.Version });
+        });
+
+        model.Entity<UserPreference>(p =>
+        {
+            p.HasKey(x => new { x.UserId, x.Key });
+            p.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            p.Property(x => x.Key).HasMaxLength(100);
+            p.Property(x => x.Value).HasMaxLength(4000);
         });
 
         model.Entity<AuditEvent>(a =>

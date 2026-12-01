@@ -1,0 +1,82 @@
+export function useNodePicker(context: MaybeRefOrGetter<PickerContext>) {
+  const { t, te } = useI18n()
+  const catalogue = useWorkflowNodes()
+  const connectionStore = useConnections()
+  const recent = useRecentNodes()
+
+  function categoryLabel(id: string) {
+    return te(`automations.categories.${id}`) ? t(`automations.categories.${id}`) : id
+  }
+
+  function list(key: string) {
+    return te(key, 'en') ? t(key).split(',').map(s => s.trim()).filter(Boolean) : []
+  }
+
+  function missingConnection(need: ConnectionNeed) {
+    return connectionStore.loaded.value && !connectionStore.fitting(need.capability, need.version, need.features).length
+  }
+
+  function reasonText(u: Unavailable | null) {
+    if (!u) return ''
+    if (u.reason === 'admin-only') return t('automations.picker.adminOnly')
+    const kinds = u.kinds.map(k => te(`automations.picker.kindNames.${k}`) ? t(`automations.picker.kindNames.${k}`) : k)
+    return t('automations.picker.onlyKind', { kind: kinds.join(', ') })
+  }
+
+  const entries = computed<PickerEntry[]>(() => {
+    const ctx = toValue(context)
+    return pickerNodes(catalogue.nodes.value, ctx.kind).map((node) => {
+      const unavailable = unavailability(node, ctx)
+      const connections = connectionNeeds(node)
+      const i18nAliases = list(`automationNodes.${node.id}.aliases`)
+      return {
+        node,
+        name: catalogue.nodeName(node),
+        description: catalogue.nodeDescription(node),
+        category: node.category,
+        categoryLabel: categoryLabel(node.category),
+        aliases: i18nAliases.length ? i18nAliases : node.aliases ?? [],
+        keywords: [...catalogue.nodeKeywords(node).split(/\s+/).filter(Boolean), ...node.keywords ?? []],
+        unavailable,
+        connections,
+        needs: connections.map(need => ({ name: connectionStore.capabilityName(need.capability, need.version), missing: missingConnection(need) })),
+        reason: reasonText(unavailable),
+        firstParty: isFirstParty(node.pluginId),
+      }
+    })
+  })
+
+  const categories = computed(() => {
+    const used = new Set(entries.value.map(e => e.category))
+    const known = (nodeCategories as readonly string[]).filter(c => used.has(c))
+    return [...known, ...[...used].filter(c => !known.includes(c)).sort()]
+      .map(id => ({ id, label: categoryLabel(id), count: entries.value.filter(e => e.category === id).length }))
+  })
+
+  function byCategory(category: string) {
+    return entries.value.filter(e => e.category === category)
+      .sort((a, b) => Number(!!a.unavailable) - Number(!!b.unavailable) || a.name.localeCompare(b.name))
+  }
+
+  const recentEntries = computed(() => recent.ids.value
+    .map(id => entries.value.find(e => e.node.id === id))
+    .filter((e): e is PickerEntry => !!e && !e.unavailable))
+
+  const fits = (entry: PickerEntry) => consumes(entry.node, toValue(context).sourceOutputs)
+
+  const suggested = computed(() => entries.value.filter(e => !e.unavailable && fits(e)).sort((a, b) => a.name.localeCompare(b.name)))
+
+  function search(query: string, category: string | null = null) {
+    return searchEntries(category ? entries.value.filter(e => e.category === category) : entries.value, query, fits)
+  }
+
+  async function prepare() {
+    await Promise.all([
+      catalogue.load(),
+      recent.load(),
+      connectionStore.loaded.value ? null : connectionStore.refresh().catch(() => {}),
+    ])
+  }
+
+  return { entries, categories, categoryLabel, byCategory, recent: recentEntries, suggested, search, prepare, use: recent.use }
+}
