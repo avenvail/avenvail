@@ -2,6 +2,7 @@
 import type { DropdownMenuItem, TabsItem } from '@nuxt/ui'
 
 const route = useRoute()
+const docs = useDocs()
 const { t } = useI18n()
 const toast = useToast()
 const catalogue = useWorkflowNodes()
@@ -694,6 +695,9 @@ function goToIssue(issue: ValidationIssue) {
           >
             {{ t('automations.publish') }}
           </UButton>
+          <UTooltip :text="t('docs.editor')">
+            <UButton :to="docs('/automations/editor')" target="_blank" icon="i-lucide-book-open" color="neutral" variant="ghost" :aria-label="t('docs.editor')" data-testid="workflow-docs" />
+          </UTooltip>
           <UTooltip :text="t('automations.settings.title')">
             <UButton icon="i-lucide-settings-2" color="neutral" variant="ghost" :aria-label="t('automations.settings.title')" data-testid="workflow-settings" @click="settingsOpen = true" />
           </UTooltip>

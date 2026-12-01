@@ -80,6 +80,9 @@ const zones = import.meta.client && typeof Intl.supportedValuesOf === 'function'
             />
           </UFormField>
           <UFormField v-if="workflow.kind === 'intake'" :label="t('automations.settings.onFailure.label')" :help="t('automations.settings.onFailure.help')" :error="optionError('onFailure')" data-testid="option-onFailure">
+            <template #hint>
+              <AppDocsLink path="/automations/quarantine#failure-policies" />
+            </template>
             <USelect
               :model-value="(options.onFailure as string | undefined) ?? 'quarantine'"
               :items="failureItems"

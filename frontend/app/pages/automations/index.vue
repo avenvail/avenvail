@@ -120,6 +120,7 @@ function triggerName(item: WorkflowItem) {
     <template #body>
       <p class="text-muted max-w-2xl">
         {{ t('automations.intro') }}
+        <AppDocsLink path="/automations" :label="t('docs.automations')" class="align-baseline" />
       </p>
 
       <UTabs v-model="tab" :items="tabs" :content="false" variant="link" class="w-full" data-testid="automations-tabs" />
@@ -214,6 +215,9 @@ function triggerName(item: WorkflowItem) {
               <UInput v-model="createName" autofocus maxlength="100" class="w-full" data-testid="workflow-name" />
             </UFormField>
             <UFormField :label="t('automations.kind.label')">
+              <template #hint>
+                <AppDocsLink path="/automations#two-kinds-of-workflow" />
+              </template>
               <URadioGroup v-model="createKind" :items="kindItems" data-testid="workflow-kind" />
             </UFormField>
             <UFormField v-if="createKind === 'library'" :label="t('automations.trigger')" :help="catalogue.nodeDescription(catalogue.find(createTrigger))">

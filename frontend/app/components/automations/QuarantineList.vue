@@ -81,6 +81,7 @@ function actions(item: QuarantineItem) {
   <div class="space-y-4" data-testid="quarantine">
     <p class="text-sm text-muted max-w-2xl">
       {{ t('automations.quarantine.intro') }}
+      <AppDocsLink path="/automations/quarantine" class="align-baseline" />
     </p>
 
     <UAlert v-if="error" color="error" variant="subtle" :title="t('automations.quarantine.loadError')" :description="problemMessage(error)">

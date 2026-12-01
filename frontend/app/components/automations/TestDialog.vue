@@ -47,6 +47,9 @@ const ready = computed(() => !!fileId.value && (!props.needsTag || !!tagId.value
     <template #body>
       <form id="workflow-test" class="space-y-4" @submit.prevent="ready && emit('start', fileId!, tagId ?? null)">
         <UFormField :label="t('automations.test.file')" required>
+          <template #hint>
+            <AppDocsLink path="/automations/testing" />
+          </template>
           <USelectMenu
             v-model="fileId"
             v-model:search-term="search"

@@ -5,6 +5,7 @@ const { t } = useI18n()
 const open = ref(false)
 const { designSystem } = useRuntimeConfig().public
 const route = useRoute()
+const docs = useDocs()
 const items = computed<NavigationMenuItem[]>(() => [
   { label: t('nav.files'), icon: 'i-lucide-files', to: '/', active: route.path === '/', onSelect: () => { open.value = false } },
   { label: t('nav.shares'), icon: 'i-lucide-link', to: '/shares', onSelect: () => { open.value = false } },
@@ -12,6 +13,9 @@ const items = computed<NavigationMenuItem[]>(() => [
   { label: t('nav.trash'), icon: 'i-lucide-trash-2', to: '/trash', onSelect: () => { open.value = false } },
   { label: t('nav.settings'), icon: 'i-lucide-settings', to: '/settings', active: route.path.startsWith('/settings'), onSelect: () => { open.value = false } },
   ...(designSystem ? [{ label: t('nav.designSystem'), icon: 'i-lucide-palette', to: '/design-system', onSelect: () => { open.value = false } }] : []),
+])
+const helpItems = computed<NavigationMenuItem[]>(() => [
+  { label: t('nav.docs'), icon: 'i-lucide-book-open', to: docs(), target: '_blank' },
 ])
 </script>
 
@@ -37,6 +41,7 @@ const items = computed<NavigationMenuItem[]>(() => [
       <template #default="{ collapsed }">
         <UDashboardSearchButton :collapsed="collapsed" :label="t('search.button')" class="bg-transparent ring-default" />
         <UNavigationMenu :collapsed="collapsed" :items="items" orientation="vertical" tooltip popover :aria-label="t('nav.main')" />
+        <UNavigationMenu :collapsed="collapsed" :items="helpItems" orientation="vertical" tooltip :aria-label="t('nav.help')" class="mt-auto" data-testid="nav-docs" />
       </template>
 
       <template #footer="{ collapsed }">

@@ -117,7 +117,14 @@
     "designSystem": "Design system",
     "tags": "Tags",
     "users": "Users",
-    "operations": "Operations"
+    "operations": "Operations",
+    "docs": "Documentation",
+    "help": "Help"
+  },
+  "docs": {
+    "learnMore": "Learn more",
+    "automations": "How automations work",
+    "editor": "Editor documentation"
   },
   "userMenu": {
     "account": "Account",

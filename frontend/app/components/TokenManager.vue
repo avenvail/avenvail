@@ -249,6 +249,9 @@ function status(token: ApiToken): LinkState {
       <template #body>
         <form id="token-intake" class="space-y-4" @submit.prevent="saveIntake">
           <UFormField :label="t('tokens.intake.mode')" name="mode">
+            <template #hint>
+              <AppDocsLink path="/automations/intake#choosing-a-workflow" />
+            </template>
             <URadioGroup v-model="intake.mode" :items="intakeModes" />
           </UFormField>
           <UFormField v-if="intake.mode === 'workflow'" :label="t('tokens.intake.chooseWorkflow')" name="workflowId" :help="workflowItems.length ? undefined : t('tokens.intake.noWorkflows')">

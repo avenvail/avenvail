@@ -2,6 +2,7 @@
 // ASP.NET Core host serves on the same origin as the API (spec §4, docs/adr/0001).
 const api = process.env.TESSRA_API_URL ?? 'http://localhost:5080'
 const designSystem = process.env.NODE_ENV !== 'production' || process.env.TESSRA_DESIGN_SYSTEM === '1'
+const docsUrl = process.env.TESSRA_DOCS_URL ?? 'https://docs.tessra.dev'
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
@@ -34,7 +35,7 @@ export default defineNuxtConfig({
     },
   },
 
-  runtimeConfig: { public: { designSystem } },
+  runtimeConfig: { public: { designSystem, docsUrl } },
 
   app: {
     head: {
