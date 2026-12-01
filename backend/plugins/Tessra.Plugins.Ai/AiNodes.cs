@@ -31,6 +31,20 @@ public abstract class AiNodeDescriptor<TSettings> : NodeDescriptor<TSettings>
     /// <summary>Room for a slow local model to answer twice: once, and once more to fix its format.</summary>
     public override TimeSpan Timeout => TimeSpan.FromMinutes(8);
 
+    public override ConfigurationSurface Surface => ConfigurationSurface.Both;
+
+    /// <summary>The section holding the step's own settings, between the inputs and the instructions.</summary>
+    protected abstract SettingGroup Task { get; }
+
+    public override IReadOnlyList<SettingGroup> Groups =>
+    [
+        new("model", "Model", Collapsible: false, Help: "The connection receives everything this step sends. Leave the model empty to use the connection's default."),
+        new("inputs", "Inputs", Collapsible: false, Help: "What the AI reads. Only the text and image chosen here are sent."),
+        Task,
+        new("instructions", "Instructions", EmptySummary: "None"),
+        new("generation", "Generation settings", EmptySummary: "Connection defaults"),
+    ];
+
     public override IReadOnlyList<string> ConnectionFeaturesFor(string setting, JsonObject settings) =>
         setting == "connection" && settings["image"] is not null ? [AiChat.Images] : [];
 
@@ -59,24 +73,24 @@ public abstract class AiNodeDescriptor<TSettings> : NodeDescriptor<TSettings>
 }
 
 public sealed record AiCategory(
-    [property: Setting("Id", Help = "Stays the same when you rename the label, so later steps can match on it."), Required, MaxLength(50), RegularExpression("^[a-z0-9][a-z0-9_-]*$")] string Id,
-    [property: Setting("Label"), Required, MaxLength(100)] string Label,
-    [property: Setting("Description", Help = "What belongs here, in words the model can follow."), MaxLength(500)] string? Description = null);
+    [property: Setting("Id", Help = "Stays the same when you rename the category, so later steps can match on it."), Required, MaxLength(50), RegularExpression("^[a-z0-9][a-z0-9_-]*$")] string Id,
+    [property: Setting("Category name"), Required, MaxLength(100)] string Label,
+    [property: Setting("What belongs in this category", Help = "Describe the files that fit, in words the AI can follow, such as “Receipts and invoices from shops or restaurants”."), MaxLength(500)] string? Description = null);
 
 public sealed class ClassifyNode : AiNodeDescriptor<ClassifyNode.Settings>
 {
     public const int MaxCategories = 50;
 
     public sealed record Settings(
-        [property: Setting("Connection", Help = "An AI connection, such as Ollama."), Required, Connection(AiChat.CapabilityId, AiChat.CapabilityVersion)] ConnectionRef Connection,
-        [property: Setting("Categories"), Required, MaxLength(MaxCategories)] IReadOnlyList<AiCategory> Categories,
-        [property: Setting("Text", Help = "What to classify, such as OCR text, an attachment, or a template with the file's name."), Bindable, Multiline, MaxLength(20_000)] TextInput? Text = null,
-        [property: Setting("Image", Help = "An image to classify, for models that take images."), Bindable] ContentRef? Image = null,
-        [property: Setting("Model", Help = ModelHelp), MaxLength(200), Editor(EditorAttribute.AiModel)] string? Model = null,
-        [property: Setting("Allow no match", Help = "Lets the model answer that no category fits. When off, it must choose one.")] bool AllowNoMatch = true,
-        [property: Setting("Instructions", Help = "Extra guidance, such as how to choose between close categories."), Multiline, MaxLength(2_000)] string? Instructions = null,
-        [property: Setting("Temperature", Help = TemperatureHelp), Advanced, Range(0.0, 2.0)] double? Temperature = null,
-        [property: Setting("Max output tokens", Help = MaxOutputHelp), Advanced, Range(1, 1_000_000)] int? MaxOutputTokens = null,
+        [property: Setting("Connection", Help = "An AI connection, such as Ollama.", Placeholder = "Choose a connection"), Required, Connection(AiChat.CapabilityId, AiChat.CapabilityVersion), Group("model")] ConnectionRef Connection,
+        [property: Setting("Categories"), Required, MaxLength(MaxCategories), Editor(EditorAttribute.AiCategories), Group("categories")] IReadOnlyList<AiCategory> Categories,
+        [property: Setting("Text", Help = "What to classify, such as OCR text, an attachment, or a template with the file's name.", Placeholder = "No text"), Bindable, Multiline, MaxLength(20_000), Group("inputs")] TextInput? Text = null,
+        [property: Setting("Image", Help = "An image to classify, for models that take images."), Bindable, Editor(EditorAttribute.AiImage), Group("inputs")] ContentRef? Image = null,
+        [property: Setting("Model", Help = ModelHelp), MaxLength(200), Editor(EditorAttribute.AiModel), Group("model")] string? Model = null,
+        [property: Setting("Allow no match", Help = "Lets the model answer that no category fits. When off, it must choose one."), Group("categories")] bool AllowNoMatch = true,
+        [property: Setting("Instructions", Help = "Extra guidance, such as how to choose between close categories.", Placeholder = "Optional guidance for the AI"), Multiline, MaxLength(2_000), Group("instructions")] string? Instructions = null,
+        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = "Connection default"), Group("generation"), Range(0.0, 2.0)] double? Temperature = null,
+        [property: Setting("Max output tokens", Help = MaxOutputHelp, Placeholder = "Connection default"), Group("generation"), Range(1, 1_000_000)] int? MaxOutputTokens = null,
         [property: Setting("Max input characters", Help = MaxInputHelp), Advanced, Range(1, 10_000_000)] int? MaxInputCharacters = null,
         [property: Setting("When text is too long", Help = TooLongHelp), Advanced] OversizedInput WhenTooLong = OversizedInput.Fail,
         [property: Setting("Require structured output", Help = RequireHelp), Advanced] bool RequireStructuredOutput = false)
@@ -92,13 +106,21 @@ public sealed class ClassifyNode : AiNodeDescriptor<ClassifyNode.Settings>
 
     public override IReadOnlyList<NodeOutput> Outputs =>
     [
-        new("category", WorkflowType.String),
-        new("label", WorkflowType.String),
-        new("matched", WorkflowType.Boolean),
-        new("confidence", WorkflowType.Number),
-        new("reason", WorkflowType.String),
-        new("ai", WorkflowType.Object),
+        new("category", WorkflowType.String, Label: "Category id", Description: "The chosen category's id, such as receipts. Empty when nothing matched. It stays the same when you rename the category, so compare against it in later steps."),
+        new("label", WorkflowType.String, Label: "Category name", Description: "The chosen category's name at the time of the run."),
+        new("matched", WorkflowType.Boolean, Label: "Matched", Description: "Whether a category was chosen."),
+        new("confidence", WorkflowType.Number, Label: "Confidence", Description: "How sure the AI was, from 0 to 1."),
+        new("reason", WorkflowType.String, Label: "Reason", Description: "One short sentence from the AI."),
+        new("ai", WorkflowType.Object, Label: "AI details", Description: "The model that answered, its settings and token usage."),
     ];
+
+    protected override SettingGroup Task => new("categories", "Categories", Collapsible: false,
+        Help: "The possible answers. The AI picks the one that fits best. Categories aren't folders or tags; add later steps to act on the answer.");
+
+    public override NodeGuide Guide => new(
+        "Chooses the best matching category from the categories you define. Categories are possible answers, not folders or tags.",
+        "The text and image chosen under Inputs. Nothing else from the file is sent.",
+        "The chosen category's id and name, whether anything matched, a confidence and a short reason. Later steps, such as If or Save file, act on it.");
 }
 
 public sealed class ClassifyExecutor(AiRunner runner) : INodeExecutor<ClassifyNode.Settings>
@@ -164,7 +186,7 @@ public enum AiValueType
 }
 
 public sealed record AiExtractField(
-    [property: Setting("Key", Help = "The output's name, such as total. Letters and digits, starting with a lowercase letter."), Required, MaxLength(40), RegularExpression("^[a-z][a-zA-Z0-9]*$")] string Key,
+    [property: Setting("Name", Help = "The output's name, such as total. Letters and digits, starting with a lowercase letter."), Required, MaxLength(40), RegularExpression("^[a-z][a-zA-Z0-9]*$")] string Key,
     [property: Setting("Type")] AiValueType Type = AiValueType.Text,
     [property: Setting("Description", Help = "What the value is, such as “The total paid, without the currency”."), MaxLength(500)] string? Description = null,
     [property: Setting("Required", Help = "Fail the step when the value isn't found. Otherwise it's empty and listed in missing.")] bool Required = false);
@@ -175,14 +197,14 @@ public sealed class ExtractNode : AiNodeDescriptor<ExtractNode.Settings>
     public static readonly IReadOnlyList<string> Reserved = ["missing", "ai"];
 
     public sealed record Settings(
-        [property: Setting("Connection", Help = "An AI connection, such as Ollama."), Required, Connection(AiChat.CapabilityId, AiChat.CapabilityVersion)] ConnectionRef Connection,
-        [property: Setting("Values"), Required, MaxLength(MaxFields)] IReadOnlyList<AiExtractField> Fields,
-        [property: Setting("Text", Help = "Where to find the values, such as OCR text or an attachment."), Bindable, Multiline, MaxLength(20_000)] TextInput? Text = null,
-        [property: Setting("Image", Help = "An image to read the values from, such as a photo of a receipt, for models that take images."), Bindable] ContentRef? Image = null,
-        [property: Setting("Model", Help = ModelHelp), MaxLength(200), Editor(EditorAttribute.AiModel)] string? Model = null,
-        [property: Setting("Instructions", Help = "Extra guidance, such as which date to use when there are several."), Multiline, MaxLength(2_000)] string? Instructions = null,
-        [property: Setting("Temperature", Help = TemperatureHelp), Advanced, Range(0.0, 2.0)] double? Temperature = null,
-        [property: Setting("Max output tokens", Help = MaxOutputHelp), Advanced, Range(1, 1_000_000)] int? MaxOutputTokens = null,
+        [property: Setting("Connection", Help = "An AI connection, such as Ollama.", Placeholder = "Choose a connection"), Required, Connection(AiChat.CapabilityId, AiChat.CapabilityVersion), Group("model")] ConnectionRef Connection,
+        [property: Setting("Values to extract"), Required, MaxLength(MaxFields), Editor(EditorAttribute.AiValues), Group("values")] IReadOnlyList<AiExtractField> Fields,
+        [property: Setting("Text", Help = "Where to find the values, such as OCR text or an attachment.", Placeholder = "No text"), Bindable, Multiline, MaxLength(20_000), Group("inputs")] TextInput? Text = null,
+        [property: Setting("Image", Help = "An image to read the values from, such as a photo of a receipt, for models that take images."), Bindable, Editor(EditorAttribute.AiImage), Group("inputs")] ContentRef? Image = null,
+        [property: Setting("Model", Help = ModelHelp), MaxLength(200), Editor(EditorAttribute.AiModel), Group("model")] string? Model = null,
+        [property: Setting("Instructions", Help = "Extra guidance, such as which date to use when there are several.", Placeholder = "Optional guidance for the AI"), Multiline, MaxLength(2_000), Group("instructions")] string? Instructions = null,
+        [property: Setting("Temperature", Help = TemperatureHelp, Placeholder = "Connection default"), Group("generation"), Range(0.0, 2.0)] double? Temperature = null,
+        [property: Setting("Max output tokens", Help = MaxOutputHelp, Placeholder = "Connection default"), Group("generation"), Range(1, 1_000_000)] int? MaxOutputTokens = null,
         [property: Setting("Max input characters", Help = MaxInputHelp), Advanced, Range(1, 10_000_000)] int? MaxInputCharacters = null,
         [property: Setting("When text is too long", Help = TooLongHelp), Advanced] OversizedInput WhenTooLong = OversizedInput.Fail,
         [property: Setting("Require structured output", Help = RequireHelp), Advanced] bool RequireStructuredOutput = false)
@@ -196,7 +218,19 @@ public sealed class ExtractNode : AiNodeDescriptor<ExtractNode.Settings>
     public override IReadOnlyList<string> Aliases => ["Extract fields", "Parse with AI"];
     public override IReadOnlyList<string> Keywords => ["ai", "llm", "receipt", "invoice", "parse", "fields", "metadata"];
 
-    public override IReadOnlyList<NodeOutput> Outputs => [new("missing", WorkflowType.StringList), new("ai", WorkflowType.Object)];
+    public override IReadOnlyList<NodeOutput> Outputs =>
+    [
+        new("missing", WorkflowType.StringList, Label: "Missing values", Description: "The names of values the AI couldn't find."),
+        new("ai", WorkflowType.Object, Label: "AI details", Description: "The model that answered, its settings and token usage."),
+    ];
+
+    protected override SettingGroup Task => new("values", "Values to extract", Collapsible: false,
+        Help: "Each value becomes an output of this step. Values the AI can't find stay empty.");
+
+    public override NodeGuide Guide => new(
+        "Reads typed values, such as a receipt's total and date, from text or an image. Nothing is guessed or written to your library.",
+        "The text and image chosen under Inputs. Nothing else from the file is sent.",
+        "One output per value, named as you define them, plus the values that are missing. Later steps, such as Save file, can write them to fields.");
 
     public override IReadOnlyList<NodeOutput> OutputsFor(JsonObject settings)
     {
@@ -212,7 +246,7 @@ public sealed class ExtractNode : AiNodeDescriptor<ExtractNode.Settings>
                     "boolean" => WorkflowType.Boolean,
                     "text-list" => WorkflowType.StringList,
                     _ => WorkflowType.String,
-                }));
+                }, Description: field["description"] is JsonValue d && d.TryGetValue<string>(out var about) && !string.IsNullOrWhiteSpace(about) ? about : null));
             }
         }
         return [.. outputs, .. Outputs];

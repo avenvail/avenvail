@@ -86,9 +86,17 @@ export interface NodeItem {
   aliases?: string[]
   keywords?: string[]
   groups?: SettingGroup[]
+  surface?: 'inline' | 'expanded' | 'both'
+  guide?: NodeGuide | null
 }
 
 export type OnError = 'fail' | 'continue' | 'route'
+
+export interface NodeGuide {
+  does: string
+  reads: string
+  returns: string
+}
 
 export interface StepDefinition {
   id: string

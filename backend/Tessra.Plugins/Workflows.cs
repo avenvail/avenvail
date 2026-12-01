@@ -142,6 +142,12 @@ public abstract class NodeDescriptor
     /// <summary>Sections of the settings in the inspector, in order. Settings without a group come first.</summary>
     public virtual IReadOnlyList<SettingGroup> Groups => [];
 
+    /// <summary>Where the editor configures the node: the inspector, a larger dialog, or both.</summary>
+    public virtual ConfigurationSurface Surface => ConfigurationSurface.Inline;
+
+    /// <summary>A plain-language explanation shown above the settings in the larger dialog.</summary>
+    public virtual NodeGuide? Guide => null;
+
     public virtual RetryPolicy Retry => new();
 
     /// <summary>At most 10 minutes.</summary>
@@ -622,11 +628,31 @@ public sealed class EditorAttribute(string editor) : Attribute
     /// <summary>On a list of output fields with name and type: a compact structured output editor.</summary>
     public const string StructuredOutput = "structured-output";
 
+    /// <summary>On a list of categories with id, label and description: names and descriptions, with ids kept out of sight.</summary>
+    public const string AiCategories = "ai-categories";
+
+    /// <summary>On a list of values with key, type, description and required: a value editor that can start from custom fields.</summary>
+    public const string AiValues = "ai-values";
+
     public string Editor { get; } = editor;
 
     /// <summary>Other settings this editor also edits. They aren't shown on their own.</summary>
     public string[] With { get; init; } = [];
 }
+
+public enum ConfigurationSurface
+{
+    Inline,
+    /// <summary>The inspector shows summaries and opens the dialog to edit.</summary>
+    Expanded,
+    /// <summary>Editable in the inspector, with the dialog offered for more room.</summary>
+    Both,
+}
+
+/// <param name="Does">What the step accomplishes.</param>
+/// <param name="Reads">What information it consumes.</param>
+/// <param name="Returns">What information it returns.</param>
+public sealed record NodeGuide(string Does, string Reads, string Returns);
 
 /// <summary>Places a setting in one of the node's <see cref="NodeDescriptor.Groups"/>.</summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]

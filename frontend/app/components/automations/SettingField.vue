@@ -3,6 +3,7 @@ import type { ValueMode } from './ValueModeMenu.vue'
 
 export interface FieldContext {
   node: NodeItem | undefined
+  stepId: string
   choices: ValueChoice[]
   issues: ValidationIssue[]
   suggested: Set<string>
@@ -274,6 +275,8 @@ const describedby = computed(() => help.value ? helpId : undefined)
         <template v-else>
           <AutomationsFieldsTags v-if="editor === 'tags'" :id="fieldId" v-model="model" :schema="schema" :path="path" :placeholder="placeholder" />
           <AutomationsFieldsAiModel v-else-if="editor === 'ai-model'" :id="fieldId" v-model="model" :schema="schema" :placeholder="placeholder" :siblings="siblingValues" />
+          <AutomationsFieldsAiCategories v-else-if="editor === 'ai-categories' && type === 'list'" v-model="model" :schema="schema" :path="path" />
+          <AutomationsFieldsAiValues v-else-if="editor === 'ai-values' && type === 'list'" v-model="model" :schema="schema" :path="path" />
           <AutomationsFieldsStructuredOutput v-else-if="editor === 'structured-output' && type === 'list'" v-model="model" :schema="schema" :names="names" :path="path" :required="required" />
           <URadioGroup v-else-if="choiceItems.length > 1" :id="fieldId" v-model="choiceValue" :items="choiceItems" :disabled="ctx.readonly" variant="list" :size="size" :aria-describedby="describedby" data-testid="setting-choices" />
           <p v-else-if="choiceItems.length === 1" class="text-sm text-default py-1">

@@ -10,14 +10,14 @@ const id = computed(() => String(route.params.id))
 
 const workflow = ref<WorkflowItem | null>(null)
 const definition = ref<WorkflowDefinition | null>(null)
-const issues = ref<ValidationIssue[]>([])
+const serverIssues = ref<ValidationIssue[]>([])
 const shapes = ref(new Map<string, StepShape>())
 const layout = ref<WorkflowLayout>({ positions: {} })
 const loadError = ref<unknown>(null)
 const canvas = ref<{ fit: () => void, reveal: (id: string) => void, center: (id: string) => void } | null>(null)
 
 function applyValidation(result: { issues: ValidationIssue[], steps: StepShape[] }) {
-  issues.value = result.issues
+  serverIssues.value = result.issues
   shapes.value = new Map(result.steps.map(s => [s.stepId, s]))
 }
 
@@ -67,6 +67,9 @@ const suggested = ref(new Map<string, Set<string>>())
 function nodeOf(stepId: string) {
   return catalogue.find(graph.value.step(stepId)?.type)
 }
+
+const modelIssues = useAiModelIssues(() => (definition.value?.steps ?? []).map(step => ({ id: step.id, node: catalogue.find(step.type), settings: step.settings })))
+const issues = computed(() => [...serverIssues.value, ...modelIssues.value])
 
 function portsOf(stepId: string): string[] {
   const shape = shapes.value.get(stepId)
@@ -466,6 +469,63 @@ function removeSelection() {
 }
 
 const testOpen = ref(false)
+const configureOpen = ref(false)
+let returnToConfigure = false
+watch(testOpen, (open) => {
+  if (open || !returnToConfigure) return
+  returnToConfigure = false
+  configureOpen.value = true
+})
+watch(selected, () => { configureOpen.value = false })
+
+function configure(stepId: string) {
+  const node = nodeOf(stepId)
+  if (stepId === triggerId || !node || (node.surface ?? 'inline') === 'inline') return
+  selected.value = stepId
+  nextTick(() => { configureOpen.value = true })
+}
+
+const stepBindings = computed(() => {
+  const step = selectedStep.value
+  if (!step || !definition.value) return null
+  return {
+    step: selected.value === triggerId ? definition.value.trigger as StepDefinition : step,
+    node: nodeOf(step.id),
+    trigger: step.id === triggerId,
+    choices: selectedChoices.value,
+    issues: selectedIssues.value,
+    suggested: suggested.value.get(step.id) ?? new Set<string>(),
+    readonly: false,
+    singlePort: (shapes.value.get(step.id)?.ports ?? nodeOf(step.id)?.ports ?? []).filter(p => p !== 'error').join() === 'next',
+    workflowKind: definition.value.kind,
+    strict: attempted.value,
+    outputs: outputsOf(step.id),
+    testStep: testStep.value,
+    testHistory: testHistory.value,
+    sourceLabel,
+    sourceIcon,
+  }
+})
+
+const stepEvents = computed(() => {
+  const id = selectedStep.value?.id ?? ''
+  return {
+    change: () => changed(true),
+    unsuggest: (path: string) => unsuggest(id, path),
+    touch: (path: string) => touch(id, path),
+    rename: (name: string) => rename(id, name),
+    changeTrigger: () => { picker.value = { kind: 'trigger', from: null, port: 'next' } },
+    duplicate: () => duplicateStep(id),
+    remove: () => removeStep(id),
+    configure: () => { configureOpen.value = true },
+    test: () => {
+      if (blocked()) return
+      returnToConfigure = configureOpen.value
+      configureOpen.value = false
+      testOpen.value = true
+    },
+  }
+})
 const testing = ref(false)
 const testRun = ref<RunDetail | null>(null)
 let testTimer: ReturnType<typeof setTimeout> | null = null
@@ -490,7 +550,7 @@ async function startTest(fileId: string, tagId: string | null, switches: { exter
   catch (e) {
     const data = (e as { data?: Problem }).data
     if (data?.code === 'workflow_invalid' && Array.isArray(data.args?.issues)) {
-      issues.value = data.args.issues as ValidationIssue[]
+      serverIssues.value = data.args.issues as ValidationIssue[]
       attempted.value = true
       problemsOpen.value = true
     }
@@ -533,7 +593,7 @@ async function publish() {
   catch (e) {
     const data = (e as { data?: Problem }).data
     if (data?.code === 'workflow_invalid' && Array.isArray(data.args?.issues)) {
-      issues.value = data.args.issues as ValidationIssue[]
+      serverIssues.value = data.args.issues as ValidationIssue[]
       attempted.value = true
       problemsOpen.value = true
     }
@@ -821,6 +881,7 @@ function goToIssue(issue: ValidationIssue) {
             @duplicate="duplicateStep"
             @disconnect="disconnect"
             @change-trigger="picker = { kind: 'trigger', from: null, port: 'next' }"
+            @configure="configure"
           />
           <AutomationsWorkflowOutline
             v-else
@@ -866,30 +927,10 @@ function goToIssue(issue: ValidationIssue) {
             @keydown.right.prevent="setPanelWidth(panelWidth - 16)"
           />
           <AutomationsStepSettings
-            v-if="selectedStep"
+            v-if="selectedStep && stepBindings"
             :key="`${selectedStep.id}${selectedStep.type}${editKey}`"
-            :step="selected === triggerId ? definition.trigger as StepDefinition : selectedStep"
-            :node="nodeOf(selectedStep.id)"
-            :trigger="selectedStep.id === triggerId"
-            :choices="selectedChoices"
-            :issues="selectedIssues"
-            :suggested="suggested.get(selectedStep.id) ?? new Set()"
-            :readonly="false"
-            :single-port="(shapes.get(selectedStep.id)?.ports ?? nodeOf(selectedStep.id)?.ports ?? []).filter(p => p !== 'error').join() === 'next'"
-            :workflow-kind="definition.kind"
-            :strict="attempted"
-            :outputs="outputsOf(selectedStep.id)"
-            :test-step="testStep"
-            :test-history="testHistory"
-            :source-label="sourceLabel"
-            :source-icon="sourceIcon"
-            @change="changed(true)"
-            @unsuggest="unsuggest(selectedStep.id, $event)"
-            @touch="touch(selectedStep.id, $event)"
-            @rename="rename(selectedStep.id, $event)"
-            @change-trigger="picker = { kind: 'trigger', from: null, port: 'next' }"
-            @duplicate="duplicateStep(selectedStep.id)"
-            @remove="removeStep(selectedStep.id)"
+            v-bind="stepBindings"
+            v-on="stepEvents"
             @close="selected = null"
           />
           <div v-else class="p-4 space-y-4 overflow-y-auto" data-testid="inspector-empty">
@@ -902,6 +943,16 @@ function goToIssue(issue: ValidationIssue) {
       </template>
 
       <AutomationsWorkflowRuns v-else-if="workflow && tab === 'runs'" :workflow-id="workflow.id" />
+
+      <AutomationsStepConfigure v-if="selectedStep && stepBindings && !stepBindings.trigger" v-model:open="configureOpen" :title="catalogue.stepLabel(selectedStep, stepBindings.node)">
+        <AutomationsStepSettings
+          :key="`${selectedStep.id}${selectedStep.type}${editKey}`"
+          v-bind="stepBindings"
+          variant="expanded"
+          v-on="stepEvents"
+          @close="configureOpen = false"
+        />
+      </AutomationsStepConfigure>
 
       <AutomationsTestDialog v-model:open="testOpen" :needs-tag="needsTag" :busy="testing" :external="testExternal" @start="startTest" />
 

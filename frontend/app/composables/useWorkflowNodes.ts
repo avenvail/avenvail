@@ -79,10 +79,16 @@ export function useWorkflowNodes() {
     return text(node, `outputs.${output.name}.description`, output.description ?? '')
   }
 
+  function guide(node: NodeItem | undefined): NodeGuide | undefined {
+    if (!node?.guide) return undefined
+    const g = node.guide
+    return { does: text(node, 'guide.does', g.does), reads: text(node, 'guide.reads', g.reads), returns: text(node, 'guide.returns', g.returns) }
+  }
+
   function stepLabel(step: StepDefinition | undefined, node?: NodeItem) {
     if (!step) return ''
     return step.name || nodeName(node ?? find(step.type), step.id)
   }
 
-  return { nodes, loaded, load, find, byType, nodeName, nodeDescription, nodeKeywords, settingTitle, settingDescription, settingPlaceholder, enumLabel, choiceLabel, choiceHelp, groupLabel, groupHelp, groupEmpty, outputLabel, outputDescription, stepLabel }
+  return { nodes, loaded, load, find, byType, nodeName, nodeDescription, nodeKeywords, settingTitle, settingDescription, settingPlaceholder, enumLabel, choiceLabel, choiceHelp, groupLabel, groupHelp, groupEmpty, outputLabel, outputDescription, guide, stepLabel }
 }

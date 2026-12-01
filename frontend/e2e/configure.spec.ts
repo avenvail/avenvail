@@ -1,0 +1,106 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { signIn } from './helpers'
+
+async function call<T>(page: Page, method: string, path: string, data?: unknown): Promise<T> {
+  const origin = new URL(page.url()).origin
+  const response = await page.request.fetch(path, { method, data, headers: { 'Origin': origin, 'X-Tessra-Request': '1' } })
+  expect(response.ok(), `${method} ${path}: ${response.status()} ${await response.text()}`).toBeTruthy()
+  return (response.status() === 204 ? null : await response.json()) as T
+}
+
+interface Detail { draft: { trigger: unknown, steps: { id: string, type: string, settings: Record<string, unknown> }[], edges: unknown[] } }
+
+test('configure: the larger editor shares the draft, keeps category ids and checks the model', async ({ page }) => {
+  test.setTimeout(120_000)
+  const run = Date.now().toString(36)
+  await signIn(page)
+  const connection = await call<{ id: string }>(page, 'POST', '/api/v1/connections', {
+    typeId: 'tessra.ai.openai-compatible',
+    presetId: 'ollama',
+    name: `AI ${run}`,
+    allowPrivateNetwork: true,
+    settings: { baseUrl: 'http://127.0.0.1:9/v1', defaultModel: `blind-${run}` },
+  })
+  await call(page, 'PUT', `/api/v1/connections/${connection.id}/models/features`, { model: `blind-${run}`, features: { images: false } })
+
+  const workflow = await call<{ id: string }>(page, 'POST', '/api/v1/workflows', { name: `e2e-${run}-configure`, kind: 'intake' })
+  const detail = await call<Detail>(page, 'GET', `/api/v1/workflows/${workflow.id}`)
+  const draft = detail.draft
+  draft.steps = [
+    { id: 'sort', type: 'tessra.ai.classify@1', settings: { connection: { id: connection.id } } },
+    { id: 'read', type: 'tessra.ai.extract@1', settings: { connection: { id: connection.id } } },
+    ...draft.steps,
+  ]
+  const save = draft.steps.find(s => s.type.startsWith('tessra.core.save-file'))!
+  draft.edges = [{ from: 'trigger', port: 'next', to: 'sort' }, { from: 'sort', port: 'next', to: 'read' }, { from: 'read', port: 'next', to: save.id }]
+  await call(page, 'PUT', `/api/v1/workflows/${workflow.id}/draft`, { definition: draft })
+
+  await page.goto(`/automations/${workflow.id}`)
+  await page.getByTestId('node-sort').click()
+  const inspector = page.getByTestId('inspector')
+  await inspector.getByTestId('step-configure').click()
+
+  const dialog = page.getByTestId('step-configure-dialog')
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByTestId('step-guide')).toContainText('not folders or tags')
+  await expect(dialog.getByTestId('configure-nav').getByRole('button')).toHaveText(['Overview', 'Model', 'Inputs', 'Categories', 'Instructions', 'Generation settings', 'Outputs', 'Advanced', 'Test'])
+
+  const categories = dialog.getByTestId('ai-categories')
+  await categories.getByTestId('category-add').click()
+  await page.keyboard.type('Receipts')
+  await categories.getByTestId('category-description').fill('Receipts and invoices from shops.')
+  await expect(categories.getByTestId('category-explain')).toContainText('receipts')
+  await categories.getByTestId('category-name').fill('Receipts and bills')
+  await expect(page.getByTestId('save-state')).toHaveText('Draft saved')
+  let saved = await call<Detail>(page, 'GET', `/api/v1/workflows/${workflow.id}`)
+  expect(saved.draft.steps.find(s => s.id === 'sort')!.settings.categories).toEqual([{ id: 'receipts', label: 'Receipts and bills', description: 'Receipts and invoices from shops.' }])
+  await expect(inspector.getByTestId('category-name')).toHaveValue('Receipts and bills')
+
+  const a11y = await new AxeBuilder({ page }).include('[data-testid="step-configure-dialog"]').analyze()
+  expect(a11y.violations.map(v => v.id)).toEqual([])
+
+  await dialog.getByTestId('inspector-close').click()
+  await expect(dialog).toBeHidden()
+
+  await page.getByTestId('node-read').dblclick()
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByTestId('step-title')).toHaveText('AI extract')
+  const values = dialog.getByTestId('ai-values')
+  await values.getByTestId('value-add').click()
+  await page.keyboard.type('total')
+  await values.getByTestId('value-type').click()
+  await page.getByRole('option', { name: 'Number', exact: true }).click()
+  await expect(values.getByTestId('value-preview')).toContainText('"total": 12.5')
+
+  await dialog.getByTestId('configure-nav-inputs').click()
+  await dialog.getByTestId('setting-/image').getByTestId('value-ref').click()
+  await page.getByTestId('value-search').fill('content')
+  await page.getByTestId('value-tree').getByRole('option').first().click()
+  const checks = dialog.getByTestId('ai-model-checks')
+  await expect(checks.locator('[data-support="unsupported"]')).toContainText('images')
+  await dialog.getByTestId('inspector-close').click()
+  await expect(dialog).toBeHidden()
+
+  await page.getByTestId('workflow-publish').click()
+  await expect(page.getByText(`blind-${run} doesn't support images`).first()).toBeVisible()
+  saved = await call<Detail>(page, 'GET', `/api/v1/workflows/${workflow.id}`)
+  expect(saved.draft.steps.find(s => s.id === 'read')!.settings.fields).toEqual([{ key: 'total', type: 'number' }])
+})
+
+test('configure: a new classify step names its first category from what you type', async ({ page }) => {
+  const run = Date.now().toString(36)
+  await signIn(page)
+  const workflow = await call<{ id: string }>(page, 'POST', '/api/v1/workflows', { name: `e2e-${run}-classify`, kind: 'intake' })
+  await page.goto(`/automations/${workflow.id}`)
+  await page.getByTestId('add-step').click()
+  await page.getByPlaceholder('Search steps…').fill('classify')
+  await page.getByTestId('node-picker').getByRole('option').first().click()
+  const inspector = page.getByTestId('inspector')
+  await inspector.getByTestId('category-name').fill('Fruit')
+  await inspector.getByTestId('category-name').blur()
+  await expect(page.getByTestId('save-state')).toHaveText('Draft saved')
+  const saved = await call<Detail>(page, 'GET', `/api/v1/workflows/${workflow.id}`)
+  expect(saved.draft.steps.find(s => s.type.startsWith('tessra.ai.classify'))!.settings.categories).toEqual([{ id: 'fruit', label: 'Fruit' }])
+  await expect(inspector.getByText('Id is required')).toHaveCount(0)
+})

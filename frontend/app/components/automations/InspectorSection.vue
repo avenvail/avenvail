@@ -8,6 +8,8 @@ const props = defineProps<{
   configured?: boolean
   errors?: number
   reveal?: boolean
+  anchor?: string
+  flat?: boolean
 }>()
 const { t } = useI18n()
 const prefs = useSectionPrefs()
@@ -32,7 +34,26 @@ defineExpose({ open: () => { open.value = true } })
 </script>
 
 <template>
-  <section class="border-t border-default first:border-t-0" :data-testid="prefKey ? `section-${prefKey.split(':').pop()}` : undefined" :data-open="!collapsible || open">
+  <section
+    v-if="flat"
+    :id="anchor"
+    class="border-t border-default first:border-t-0 px-6 py-5 space-y-4 scroll-mt-2"
+    :aria-labelledby="title ? `${contentId}-title` : undefined"
+    :data-testid="prefKey ? `section-${prefKey.split(':').pop()}` : undefined"
+    data-open="true"
+  >
+    <div v-if="title || help" class="space-y-1">
+      <h3 v-if="title" :id="`${contentId}-title`" class="flex items-center gap-2 text-sm font-semibold text-highlighted">
+        {{ title }}
+        <UIcon v-if="errors" name="i-lucide-circle-alert" class="size-4 text-error" :aria-label="t('automations.inspector.sectionErrors', errors)" />
+      </h3>
+      <p v-if="help" class="text-sm text-muted max-w-prose">
+        {{ help }}
+      </p>
+    </div>
+    <slot />
+  </section>
+  <section v-else class="border-t border-default first:border-t-0" :data-testid="prefKey ? `section-${prefKey.split(':').pop()}` : undefined" :data-open="!collapsible || open">
     <div v-if="collapsible" class="flex items-center">
       <button
         type="button"

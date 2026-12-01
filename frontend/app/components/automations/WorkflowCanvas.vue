@@ -27,6 +27,7 @@ const emit = defineEmits<{
   changeTrigger: []
   move: [id: string, position: Point]
   arrange: []
+  configure: [id: string]
 }>()
 
 const { t } = useI18n()
@@ -295,6 +296,7 @@ defineExpose({ fit, reveal, center })
         @connect="onConnect"
         @connect-end="onConnectEnd"
         @node-click="onNodeClick"
+        @node-double-click="(e: NodeMouseEvent) => emit('configure', e.node.id)"
         @node-drag-stop="onDragStop"
         @node-mouse-enter="(e: NodeMouseEvent) => hoveredNode = e.node.id"
         @node-mouse-leave="hoveredNode = null"

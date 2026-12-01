@@ -883,6 +883,18 @@ public sealed class WorkflowTests : IDisposable
         var rename = items["tessra.core.rename@1"];
         Assert.Empty(rename.GetProperty("groups").EnumerateArray());
         Assert.False(rename.GetProperty("settings").GetProperty("properties").GetProperty("name").TryGetProperty("x-group", out _));
+        Assert.Equal("inline", rename.GetProperty("surface").GetString());
+        Assert.Equal(JsonValueKind.Null, rename.GetProperty("guide").ValueKind);
+
+        var classify = items["tessra.ai.classify@1"];
+        Assert.Equal("both", classify.GetProperty("surface").GetString());
+        Assert.Contains("not folders or tags", classify.GetProperty("guide").GetProperty("does").GetString());
+        Assert.Equal(["model", "inputs", "categories", "instructions", "generation"], classify.GetProperty("groups").EnumerateArray().Select(g => g.GetProperty("id").GetString()!).ToArray());
+        var ai = classify.GetProperty("settings").GetProperty("properties");
+        Assert.Equal("ai-categories", ai.GetProperty("categories").GetProperty("x-editor").GetString());
+        Assert.Equal("ai-image", ai.GetProperty("image").GetProperty("x-editor").GetString());
+        Assert.Equal("generation", ai.GetProperty("temperature").GetProperty("x-group").GetString());
+        Assert.True(ai.GetProperty("maxInputCharacters").GetProperty("x-advanced").GetBoolean());
     }
 
     private sealed class BadGroupNode : NodeDescriptor<BadGroupNode.Settings>
