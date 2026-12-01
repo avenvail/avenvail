@@ -112,11 +112,11 @@ public sealed class SendWebhookExecutor : INodeExecutor<SendWebhookNode.Settings
 public sealed class NotifyNode : NodeDescriptor<NotifyNode.Settings>
 {
     public sealed record Settings(
-        [property: Setting("Connection", Help = "Where the message goes, such as a Discord channel."), Required, Connection(Notify.CapabilityId, Notify.CapabilityVersion)] ConnectionRef Connection,
-        [property: Setting("Message", Help = "Text or a template, such as “Uploaded {{subject.name}}”. It's sent whole; if the service takes less, the step fails and says how to fit it."), Bindable, Required, Multiline, MaxLength(NotifyExecutor.MaxText)] TextInput Text,
-        [property: Setting("Title"), Bindable, Advanced, MaxLength(256)] string? Title = null,
-        [property: Setting("Link", Help = "An http or https address the title links to, such as a share link."), Bindable, Advanced, MaxLength(2000)] string? Link = null,
-        [property: Setting("Attachment", Help = "A file to attach, for connections that take attachments."), Bindable, Advanced] ContentRef? Attachment = null);
+        [property: Setting("Connection", Placeholder = "Choose where to send it"), Required, Connection(Notify.CapabilityId, Notify.CapabilityVersion)] ConnectionRef Connection,
+        [property: Setting("Message", Help = "It's sent whole. If the service takes less, the step fails and says how to fit it.", Placeholder = "Uploaded {{ subject.name }}"), Bindable, Required, Multiline, MaxLength(NotifyExecutor.MaxText)] TextInput Text,
+        [property: Setting("Title"), Bindable, MaxLength(256), Group("options")] string? Title = null,
+        [property: Setting("Link", Help = "An http or https address the title links to, such as a share link.", Placeholder = "https://"), Bindable, MaxLength(2000), Group("options")] string? Link = null,
+        [property: Setting("File", Help = "For connections that take attachments."), Bindable, Group("attachment")] ContentRef? Attachment = null);
 
     public override string Id => "tessra.core.notify";
     public override int Version => 1;
@@ -130,7 +130,13 @@ public sealed class NotifyNode : NodeDescriptor<NotifyNode.Settings>
     public override string Name => "Send notification";
     public override string Description => "Posts a short message through a connection, such as a Discord webhook.";
     public override string Icon => "i-lucide-bell";
-    public override IReadOnlyList<NodeOutput> Outputs => [new("messageId", WorkflowType.String)];
+    public override IReadOnlyList<NodeOutput> Outputs => [new("messageId", WorkflowType.String, Label: "Message ID", Description: "The service's id for the message, when it returns one.")];
+
+    public override IReadOnlyList<SettingGroup> Groups =>
+    [
+        new("attachment", "Attachment", EmptySummary: "None"),
+        new("options", "More message options", EmptySummary: "None"),
+    ];
 
     public override IReadOnlyList<string> ConnectionFeaturesFor(string setting, JsonObject settings) =>
         setting == "connection" && settings["attachment"] is not null ? [Notify.Attachments] : [];

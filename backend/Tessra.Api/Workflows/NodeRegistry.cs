@@ -32,9 +32,45 @@ public sealed record SettingSpec(
     string? Pattern = null,
     bool Secret = false,
     Tessra.Plugins.Connections.ConnectionAttribute? Connection = null,
-    string? Editor = null)
+    SettingPresentation? Presentation = null)
 {
     public bool HasDefault => Default is not null || !Required;
+}
+
+/// <summary>How the inspector shows a setting. None of it changes what the setting accepts.</summary>
+public sealed record SettingPresentation(
+    string? Editor = null,
+    IReadOnlyList<string>? EditorWith = null,
+    string? Group = null,
+    string? VisibleWhenSetting = null,
+    JsonNode? VisibleWhenValue = null,
+    string? Placeholder = null,
+    IReadOnlyList<(JsonNode? Value, string Label, string? Help, string? WorkflowKind)>? Choices = null,
+    IReadOnlyList<(string Setting, JsonNode? Value, string Text)>? PlaceholdersWhen = null)
+{
+    public static SettingPresentation? From(EditorAttribute? editor, GroupAttribute? group, VisibleWhenAttribute? visibleWhen, SettingAttribute? setting, IReadOnlyList<ChoiceAttribute> choices, IReadOnlyList<PlaceholderWhenAttribute> placeholders)
+    {
+        if (editor is null && group is null && visibleWhen is null && setting?.Placeholder is null && choices.Count == 0 && placeholders.Count == 0)
+        {
+            return null;
+        }
+        return new SettingPresentation(
+            editor?.Editor,
+            editor is { With.Length: > 0 } ? editor.With : null,
+            group?.Id,
+            visibleWhen?.Setting,
+            visibleWhen is null ? null : Literal(visibleWhen.Value),
+            setting?.Placeholder,
+            choices.Count == 0 ? null : [.. choices.Select(c => (Literal(c.Value), c.Label, c.Help, c.WorkflowKind))],
+            placeholders.Count == 0 ? null : [.. placeholders.Select(p => (p.Setting, Literal(p.Value), p.Text))]);
+    }
+
+    private static JsonNode? Literal(object? value) => value switch
+    {
+        null => null,
+        Enum e => JsonValue.Create(JsonNamingPolicy.KebabCaseLower.ConvertName(e.ToString())),
+        _ => JsonSerializer.SerializeToNode(value, value.GetType(), WorkflowJson.Options),
+    };
 }
 
 public static class NodeServiceCollectionExtensions
@@ -74,6 +110,35 @@ public sealed class NodeRegistry
                 throw new InvalidOperationException($"Two nodes are registered as '{r.TypeKey}'.");
             }
             _settings[r.TypeKey] = SettingsSchema.For(r.Descriptor.SettingsType);
+            CheckPresentation(r, _settings[r.TypeKey]);
+        }
+    }
+
+    private static void CheckPresentation(NodeRegistration node, IReadOnlyList<SettingSpec> settings)
+    {
+        var groups = node.Descriptor.Groups.Select(g => g.Id).ToList();
+        if (groups.Count != groups.Distinct(StringComparer.Ordinal).Count())
+        {
+            throw new InvalidOperationException($"Node '{node.TypeKey}' declares a settings group twice.");
+        }
+        var names = settings.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var s in settings)
+        {
+            if (s.Presentation is not { } view)
+            {
+                continue;
+            }
+            if (view.Group is { } group && !groups.Contains(group))
+            {
+                throw new InvalidOperationException($"Setting '{s.Name}' of node '{node.TypeKey}' is in group '{group}', which the node doesn't declare.");
+            }
+            foreach (var other in (view.EditorWith ?? []).Append(view.VisibleWhenSetting).Concat((view.PlaceholdersWhen ?? []).Select(p => p.Setting)).OfType<string>())
+            {
+                if (other == s.Name || !names.Contains(other))
+                {
+                    throw new InvalidOperationException($"Setting '{s.Name}' of node '{node.TypeKey}' refers to '{other}', which isn't another of its settings.");
+                }
+            }
         }
     }
 
@@ -144,7 +209,9 @@ public static class SettingsSchema
                 Attr<Tessra.Plugins.Connections.SecretAttribute>() is not null,
                 kind == WorkflowType.Connection ? Attr<Tessra.Plugins.Connections.ConnectionAttribute>()
                     ?? throw new InvalidOperationException($"Setting '{property.Name}' of {type.Name} names a connection, so it needs a [Connection] attribute.") : null,
-                Attr<EditorAttribute>()?.Editor));
+                SettingPresentation.From(Attr<EditorAttribute>(), Attr<GroupAttribute>(), Attr<VisibleWhenAttribute>(), Attr<SettingAttribute>(),
+                    [.. property.GetCustomAttributes<ChoiceAttribute>(), .. parameter?.GetCustomAttributes<ChoiceAttribute>() ?? []],
+                    [.. property.GetCustomAttributes<PlaceholderWhenAttribute>(), .. parameter?.GetCustomAttributes<PlaceholderWhenAttribute>() ?? []])));
         }
         return specs;
     }
@@ -342,9 +409,36 @@ public static class SettingsSchema
         {
             p["x-multiline"] = true;
         }
-        if (s.Editor is { } editor)
+        if (s.Presentation is { } view)
         {
-            p["x-editor"] = editor;
+            if (view.Editor is { } editor)
+            {
+                p["x-editor"] = editor;
+            }
+            if (view.EditorWith is { } with)
+            {
+                p["x-editor-with"] = new JsonArray([.. with.Select(w => (JsonNode)w)]);
+            }
+            if (view.Group is { } group)
+            {
+                p["x-group"] = group;
+            }
+            if (view.VisibleWhenSetting is { } when)
+            {
+                p["x-visible-when"] = new JsonObject { ["setting"] = when, ["equals"] = view.VisibleWhenValue?.DeepClone() };
+            }
+            if (view.Placeholder is { } placeholder)
+            {
+                p["x-placeholder"] = placeholder;
+            }
+            if (view.PlaceholdersWhen is { } placeholders)
+            {
+                p["x-placeholder-when"] = new JsonArray([.. placeholders.Select(w => (JsonNode)new JsonObject { ["setting"] = w.Setting, ["equals"] = w.Value?.DeepClone(), ["text"] = w.Text })]);
+            }
+            if (view.Choices is { } choices)
+            {
+                p["x-choices"] = new JsonArray([.. choices.Select(c => (JsonNode)new JsonObject { ["value"] = c.Value?.DeepClone(), ["label"] = c.Label, ["help"] = c.Help, ["workflowKind"] = c.WorkflowKind })]);
+            }
         }
         return p;
     }

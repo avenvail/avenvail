@@ -18,6 +18,12 @@ export interface SettingSchema {
   'x-capability-version'?: number
   'x-features'?: string[]
   'x-editor'?: string
+  'x-editor-with'?: string[]
+  'x-group'?: string
+  'x-visible-when'?: { setting: string, equals: unknown }
+  'x-placeholder'?: string
+  'x-placeholder-when'?: { setting: string, equals: unknown, text: string }[]
+  'x-choices'?: { value: unknown, label: string, help?: string | null, workflowKind?: string | null }[]
   'title'?: string
   'description'?: string
   'enum'?: string[]
@@ -42,6 +48,16 @@ export interface NodeOutput {
   name: string
   type: ValueType
   sensitive?: boolean
+  label?: string | null
+  description?: string | null
+}
+
+export interface SettingGroup {
+  id: string
+  label: string
+  collapsible: boolean
+  help?: string | null
+  emptySummary?: string | null
 }
 
 export interface NodeItem {
@@ -69,6 +85,7 @@ export interface NodeItem {
   workflowKinds: string[] | null
   aliases?: string[]
   keywords?: string[]
+  groups?: SettingGroup[]
 }
 
 export type OnError = 'fail' | 'continue' | 'route'
@@ -536,17 +553,81 @@ export function suggestValue(choices: ValueChoice[], want: ValueType): string | 
   return exact?.path ?? null
 }
 
-export function sortedSettings(schema: ObjectSchema) {
-  const required = new Set(schema.required ?? [])
-  const entries = Object.entries(schema.properties ?? {})
-  const visible = entries.filter(([, s]) => !s['x-advanced'])
-  return {
-    main: [...visible.filter(([n]) => required.has(n)), ...visible.filter(([n]) => !required.has(n))],
-    advanced: entries.filter(([, s]) => s['x-advanced']),
-    required,
-  }
-}
-
 export function pointer(base: string, segment: string | number) {
   return `${base}/${String(segment).replace(/~/g, '~0').replace(/\//g, '~1')}`
+}
+
+export type SettingEntry = [string, SettingSchema]
+
+export interface InspectorSection {
+  id: string
+  kind: 'input' | 'main' | 'group' | 'advanced'
+  group?: SettingGroup
+  fields: SettingEntry[]
+}
+
+const inputTypes = new Set<ValueType>(['content', 'file', 'attachment', 'working-attachment'])
+
+function current(settings: Record<string, unknown>, properties: Record<string, SettingSchema> | undefined, key: string) {
+  return JSON.stringify(settings[key] ?? properties?.[key]?.default ?? null)
+}
+
+export function isVisible(schema: SettingSchema, settings: Record<string, unknown>, properties?: Record<string, SettingSchema>) {
+  const when = schema['x-visible-when']
+  return !when || current(settings, properties, when.setting) === JSON.stringify(when.equals ?? null)
+}
+
+export function placeholderFor(schema: SettingSchema, settings: Record<string, unknown>, properties?: Record<string, SettingSchema>) {
+  for (const when of schema['x-placeholder-when'] ?? []) {
+    if (current(settings, properties, when.setting) === JSON.stringify(when.equals ?? null)) return when.text
+  }
+  return schema['x-placeholder'] ?? undefined
+}
+
+/** Whether a setting holds something other than its default. */
+export function isConfigured(value: unknown, schema: SettingSchema) {
+  if (value === undefined || value === null || value === '') return false
+  if (Array.isArray(value)) return value.length > 0
+  if (schema.default !== undefined && JSON.stringify(value) === JSON.stringify(schema.default)) return false
+  if (schema['x-type'] === 'boolean' && value === false && schema.default === undefined) return false
+  return true
+}
+
+/** The inspector's sections: inputs, the main settings, the node's groups in order, then Advanced. */
+export function inspectorSections(node: NodeItem): InspectorSection[] {
+  const properties = Object.entries(node.settings.properties ?? {})
+  const consumed = new Set(properties.flatMap(([, s]) => s['x-editor-with'] ?? []))
+  const required = new Set(node.settings.required ?? [])
+  const groups = node.groups ?? []
+  const known = new Set(groups.map(g => g.id))
+  const shown = properties.filter(([key]) => !consumed.has(key))
+  const ungrouped = shown.filter(([, s]) => !s['x-advanced'] && !(s['x-group'] && known.has(s['x-group'])))
+  const byRequired = (entries: SettingEntry[]) => [...entries.filter(([k]) => required.has(k)), ...entries.filter(([k]) => !required.has(k))]
+  const sections: InspectorSection[] = [
+    { id: 'input', kind: 'input', fields: byRequired(ungrouped.filter(([, s]) => inputTypes.has(s['x-type']))) },
+    { id: 'main', kind: 'main', fields: byRequired(ungrouped.filter(([, s]) => !inputTypes.has(s['x-type']))) },
+    ...groups.map(group => ({
+      id: group.id,
+      kind: 'group' as const,
+      group,
+      fields: shown.filter(([, s]) => s['x-group'] === group.id && (!s['x-advanced'] || !group.collapsible)),
+    })),
+    { id: 'advanced', kind: 'advanced', fields: shown.filter(([, s]) => s['x-advanced'] && !(s['x-group'] && known.has(s['x-group']) && !groups.find(g => g.id === s['x-group'])?.collapsible)) },
+  ]
+  return sections.filter(s => s.fields.length || s.kind === 'advanced')
+}
+
+/** Splits template text into literal text and {{ placeholders }}. */
+export function templateParts(text: string): ({ text: string } | { expr: string, path: string, filters: string[] })[] {
+  const parts: ({ text: string } | { expr: string, path: string, filters: string[] })[] = []
+  const pattern = /\{\{([\s\S]*?)\}\}/g
+  let last = 0
+  for (const match of text.matchAll(pattern)) {
+    if (match.index! > last) parts.push({ text: text.slice(last, match.index) })
+    const inner = match[1]!.split('|').map(p => p.trim())
+    parts.push({ expr: match[0], path: inner[0] ?? '', filters: inner.slice(1).map(f => f.split(':')[0]!.trim()).filter(Boolean) })
+    last = match.index! + match[0].length
+  }
+  if (last < text.length) parts.push({ text: text.slice(last) })
+  return parts
 }

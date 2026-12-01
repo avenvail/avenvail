@@ -79,6 +79,10 @@ function outputsOf(stepId: string): NodeOutput[] {
   return shapes.value.get(stepId)?.outputs ?? nodeOf(stepId)?.outputs ?? []
 }
 
+function sourceIcon(source: string) {
+  return nodeOf(source)?.icon
+}
+
 function sourceLabel(source: string) {
   if (source === 'subject') return t('automations.values.subject')
   if (source === triggerId) return t('automations.trigger')
@@ -380,7 +384,7 @@ function focusInspector(stepId: string) {
   nextTick(() => requestAnimationFrame(() => {
     if (selected.value !== stepId) return
     const panel = document.querySelector<HTMLElement>('[data-testid="inspector"]')
-    const field = panel?.querySelector<HTMLElement>('[data-testid^="setting-"] :is(input, textarea, button[role="combobox"], [tabindex="0"], button)')
+    const field = panel?.querySelector<HTMLElement>('[data-testid^="setting-"] :is(input, textarea, button[role="combobox"], [role="textbox"], [tabindex="0"], button):not([data-testid="value-mode"])')
     const target = field ?? panel?.querySelector<HTMLElement>('[data-testid="step-more"], [data-testid="change-trigger"]')
     target?.focus({ preventScroll: true })
     target?.scrollIntoView({ block: 'nearest' })
@@ -603,8 +607,8 @@ const menu = computed<DropdownMenuItem[][]>(() => [[
   { label: t('automations.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { deleteOpen.value = true } },
 ]])
 
-const panelLimits = { min: 320, max: 640 }
-const panelWidth = ref(380)
+const panelLimits = { min: 320, max: 600 }
+const panelWidth = ref(400)
 const panelOpen = ref(true)
 
 onMounted(() => {
@@ -842,14 +846,14 @@ function goToIssue(issue: ValidationIssue) {
 
         <aside
           v-show="panelOpen"
-          class="relative shrink-0 border-s border-default overflow-y-auto p-4 bg-default max-md:absolute max-md:inset-y-0 max-md:end-0 max-md:z-10 max-md:shadow-lg max-md:!w-full max-md:max-w-sm"
+          class="relative shrink-0 border-s border-default bg-default flex flex-col min-h-0 max-md:absolute max-md:inset-y-0 max-md:end-0 max-md:z-10 max-md:shadow-lg max-md:!w-full max-md:max-w-sm"
           :class="{ 'max-md:hidden': !selectedStep }"
           :style="{ width: `${panelWidth}px` }"
           :aria-label="t('automations.panel')"
           data-testid="inspector"
         >
           <div
-            class="absolute inset-y-0 start-0 w-1.5 -ms-0.5 cursor-ew-resize hover:bg-primary/30 max-md:hidden touch-none"
+            class="absolute inset-y-0 start-0 z-20 w-1.5 -ms-0.5 cursor-ew-resize hover:bg-primary/30 max-md:hidden touch-none"
             role="separator"
             aria-orientation="vertical"
             :aria-label="t('automations.inspector.resize')"
@@ -861,51 +865,34 @@ function goToIssue(issue: ValidationIssue) {
             @keydown.left.prevent="setPanelWidth(panelWidth + 16)"
             @keydown.right.prevent="setPanelWidth(panelWidth - 16)"
           />
-          <template v-if="selectedStep">
-            <div class="flex justify-end -mt-1 -me-1 mb-1 md:hidden">
-              <UButton icon="i-lucide-x" color="neutral" variant="ghost" size="sm" :aria-label="t('common.dismiss')" @click="selected = null" />
-            </div>
-            <AutomationsStepSettings
-              :key="`${selectedStep.id}${selectedStep.type}${editKey}`"
-              :step="selected === triggerId ? definition.trigger as StepDefinition : selectedStep"
-              :node="nodeOf(selectedStep.id)"
-              :trigger="selectedStep.id === triggerId"
-              :choices="selectedChoices"
-              :issues="selectedIssues"
-              :suggested="suggested.get(selectedStep.id) ?? new Set()"
-              :readonly="false"
-              :single-port="(shapes.get(selectedStep.id)?.ports ?? nodeOf(selectedStep.id)?.ports ?? []).filter(p => p !== 'error').join() === 'next'"
-              :source-label="sourceLabel"
-              @change="changed(true)"
-              @unsuggest="unsuggest(selectedStep.id, $event)"
-              @touch="touch(selectedStep.id, $event)"
-              @rename="rename(selectedStep.id, $event)"
-              @change-trigger="picker = { kind: 'trigger', from: null, port: 'next' }"
-              @duplicate="duplicateStep(selectedStep.id)"
-              @remove="removeStep(selectedStep.id)"
-            />
-            <div v-if="testStep" class="mt-5 border-t border-default pt-4 space-y-2 text-sm" data-testid="step-test-result">
-              <p class="font-medium text-highlighted flex items-center gap-1.5">
-                <UIcon :name="stepStatus[testStep.state].icon" class="size-4" :class="statusText[stepStatus[testStep.state].color]" />
-                {{ t('automations.test.stepResult', { state: t(`automations.stepStates.${testStep.state}`) }) }}
-              </p>
-              <template v-for="(entry, i) in testHistory" :key="i">
-                <p v-if="entry.errorMessage" class="text-error">
-                  {{ entry.errorMessage }}
-                </p>
-                <p v-if="entry.log" class="whitespace-pre-wrap text-muted">
-                  {{ entry.log }}
-                </p>
-                <div v-if="entry.outputs && Object.keys(entry.outputs).length">
-                  <p class="text-meta text-muted mb-1">
-                    {{ t('automations.run.outputs') }}
-                  </p>
-                  <pre class="text-xs font-mono bg-muted rounded-md p-2 overflow-x-auto">{{ JSON.stringify(entry.outputs, null, 2) }}</pre>
-                </div>
-              </template>
-            </div>
-          </template>
-          <div v-else class="space-y-4" data-testid="inspector-empty">
+          <AutomationsStepSettings
+            v-if="selectedStep"
+            :key="`${selectedStep.id}${selectedStep.type}${editKey}`"
+            :step="selected === triggerId ? definition.trigger as StepDefinition : selectedStep"
+            :node="nodeOf(selectedStep.id)"
+            :trigger="selectedStep.id === triggerId"
+            :choices="selectedChoices"
+            :issues="selectedIssues"
+            :suggested="suggested.get(selectedStep.id) ?? new Set()"
+            :readonly="false"
+            :single-port="(shapes.get(selectedStep.id)?.ports ?? nodeOf(selectedStep.id)?.ports ?? []).filter(p => p !== 'error').join() === 'next'"
+            :workflow-kind="definition.kind"
+            :strict="attempted"
+            :outputs="outputsOf(selectedStep.id)"
+            :test-step="testStep"
+            :test-history="testHistory"
+            :source-label="sourceLabel"
+            :source-icon="sourceIcon"
+            @change="changed(true)"
+            @unsuggest="unsuggest(selectedStep.id, $event)"
+            @touch="touch(selectedStep.id, $event)"
+            @rename="rename(selectedStep.id, $event)"
+            @change-trigger="picker = { kind: 'trigger', from: null, port: 'next' }"
+            @duplicate="duplicateStep(selectedStep.id)"
+            @remove="removeStep(selectedStep.id)"
+            @close="selected = null"
+          />
+          <div v-else class="p-4 space-y-4 overflow-y-auto" data-testid="inspector-empty">
             <p class="text-sm text-muted">
               {{ t('automations.selectHelp') }}
             </p>

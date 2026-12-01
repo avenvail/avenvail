@@ -860,6 +860,59 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal("file.tagged", items["tessra.core.tag-added@1"].GetProperty("eventType").GetString());
     }
     [Fact]
+    public async Task Node_catalog_carries_optional_presentation()
+    {
+        var nodes = await ApiJsonAsync(HttpMethod.Get, "/api/v1/workflow-nodes");
+        var items = nodes.GetProperty("items").EnumerateArray().ToDictionary(n => n.GetProperty("type").GetString()!);
+        var save = items["tessra.core.save-file@1"];
+        Assert.Equal(["destination", "tags", "fields", "attachments", "sharing"], save.GetProperty("groups").EnumerateArray().Select(g => g.GetProperty("id").GetString()!).ToArray());
+        Assert.False(save.GetProperty("groups")[0].GetProperty("collapsible").GetBoolean());
+        var props = save.GetProperty("settings").GetProperty("properties");
+        Assert.Equal("destination", props.GetProperty("name").GetProperty("x-group").GetString());
+        Assert.Equal("Keep the content's name", props.GetProperty("name").GetProperty("x-placeholder").GetString());
+        Assert.Equal("tags", props.GetProperty("tags").GetProperty("x-editor").GetString());
+        Assert.Equal("tagNames", props.GetProperty("tags").GetProperty("x-editor-with")[0].GetString());
+        var when = props.GetProperty("shareExpiresIn").GetProperty("x-visible-when");
+        Assert.Equal("share", when.GetProperty("setting").GetString());
+        Assert.True(when.GetProperty("equals").GetBoolean());
+        var choices = props.GetProperty("primary").GetProperty("x-choices").EnumerateArray().ToList();
+        Assert.False(choices[0].GetProperty("value").GetBoolean());
+        Assert.Equal("intake", choices[1].GetProperty("workflowKind").GetString());
+        Assert.Equal("Saved file", save.GetProperty("outputs")[0].GetProperty("label").GetString());
+
+        var rename = items["tessra.core.rename@1"];
+        Assert.Empty(rename.GetProperty("groups").EnumerateArray());
+        Assert.False(rename.GetProperty("settings").GetProperty("properties").GetProperty("name").TryGetProperty("x-group", out _));
+    }
+
+    private sealed class BadGroupNode : NodeDescriptor<BadGroupNode.Settings>
+    {
+        public sealed record Settings([property: Group("missing")] string? Name = null);
+
+        public override string Id => "tests.bad-group";
+        public override int Version => 1;
+        public override NodeKind Kind => NodeKind.Action;
+        public override string Name => "Bad group";
+    }
+
+    private sealed class BadVisibleNode : NodeDescriptor<BadVisibleNode.Settings>
+    {
+        public sealed record Settings([property: VisibleWhen("nope", true)] string? Name = null);
+
+        public override string Id => "tests.bad-visible";
+        public override int Version => 1;
+        public override NodeKind Kind => NodeKind.Action;
+        public override string Name => "Bad visible";
+    }
+
+    [Fact]
+    public void Presentation_must_name_declared_groups_and_settings()
+    {
+        Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new BadGroupNode(), null)]));
+        Assert.Throws<InvalidOperationException>(() => new NodeRegistry([new NodeRegistration("tests", "1", new BadVisibleNode(), null)]));
+    }
+
+    [Fact]
     public async Task Recently_added_nodes_are_kept_per_user_newest_first()
     {
         Assert.Empty((await ApiJsonAsync(HttpMethod.Get, "/api/v1/workflow-nodes/recent")).GetProperty("items").EnumerateArray());

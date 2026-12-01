@@ -7,17 +7,17 @@ public sealed class SaveFileNode : NodeDescriptor<SaveFileNode.Settings>
 {
     public sealed record Settings(
         [property: Setting("Content"), Bindable, Required] ContentRef Content,
-        [property: Setting("Save as the upload", Help = "Commits this content as the uploaded file, so its links start working. Intake workflows only.")] bool Primary = false,
-        [property: Setting("Name", Help = "Leave empty to keep the content's name."), Bindable, MaxLength(255)] string? Name = null,
-        [property: Setting("Folder", Help = "Leave empty to keep the upload's folder, or All files for other saves.")] FolderRef? Folder = null,
-        [property: Setting("Subfolders", Help = "Folders to create inside it, such as {{ trigger.content.receivedAt | date: 'yyyy-MM' }}."), Bindable, MaxLength(1000)] string? CreatePath = null,
-        [property: Setting("Tags"), MaxLength(20)] IReadOnlyList<TagRef>? Tags = null,
-        [property: Setting("Tag names", Help = "Tags with these names are created when they don't exist."), Bindable, MaxLength(20)] IReadOnlyList<string>? TagNames = null,
-        [property: Setting("Create a share link")] bool Share = false,
-        [property: Setting("Link expires after", Help = "Leave empty for a link that doesn't expire."), Advanced] TimeSpan? ShareExpiresIn = null,
+        [property: Setting("Save as"), Choice(false, "An additional file", Help = "Saved next to the upload as a new file."), Choice(true, "The upload", Help = "Commits this content as the uploaded file, so its links start working.", WorkflowKind = Tessra.Plugins.Workflows.WorkflowKinds.Intake)] bool Primary = false,
+        [property: Setting("Name", Placeholder = "Keep the content's name"), Bindable, MaxLength(255), Group("destination")] string? Name = null,
         [property: Setting("Keep the extension"), Advanced] bool KeepExtension = true,
-        [property: Setting("Fields"), MaxLength(20)] IReadOnlyList<FieldWrite>? Fields = null,
-        [property: Setting("Attachments"), MaxLength(10)] IReadOnlyList<AttachmentWrite>? Attachments = null);
+        [property: Setting("Folder", Placeholder = "All files"), PlaceholderWhen("primary", true, "Keep the upload's folder"), Group("destination")] FolderRef? Folder = null,
+        [property: Setting("Subfolders", Help = "Folders to create inside the folder, such as {{ trigger.content.receivedAt | date: 'yyyy-MM' }}.", Placeholder = "None"), Bindable, MaxLength(1000), Group("destination")] string? CreatePath = null,
+        [property: Setting("Tags"), MaxLength(20), Group("tags"), Editor(EditorAttribute.Tags, With = ["tagNames"])] IReadOnlyList<TagRef>? Tags = null,
+        [property: Setting("Tag names", Help = "Tags with these names are created when they don't exist."), Bindable, MaxLength(20), Group("tags")] IReadOnlyList<string>? TagNames = null,
+        [property: Setting("Create a share link"), Group("sharing")] bool Share = false,
+        [property: Setting("Link expires after", Placeholder = "Never expires"), Group("sharing"), VisibleWhen("share", true)] TimeSpan? ShareExpiresIn = null,
+        [property: Setting("Fields"), MaxLength(20), Group("fields")] IReadOnlyList<FieldWrite>? Fields = null,
+        [property: Setting("Attachments"), MaxLength(10), Group("attachments")] IReadOnlyList<AttachmentWrite>? Attachments = null);
 
     public override string Id => "tessra.core.save-file";
     public override int Version => 1;
@@ -28,7 +28,20 @@ public sealed class SaveFileNode : NodeDescriptor<SaveFileNode.Settings>
     public override string Name => "Save file";
     public override string Description => "Saves content to your library, with a folder, tags, fields, attachments and a share link.";
     public override string Icon => "i-lucide-save";
-    public override IReadOnlyList<NodeOutput> Outputs => [new("file", WorkflowType.File), new("shareUrl", WorkflowType.String)];
+    public override IReadOnlyList<NodeOutput> Outputs =>
+    [
+        new("file", WorkflowType.File, Label: "Saved file", Description: "The file in your library, with its folder, tags and fields."),
+        new("shareUrl", WorkflowType.String, Label: "Share link", Description: "Only when a share link was created."),
+    ];
+
+    public override IReadOnlyList<SettingGroup> Groups =>
+    [
+        new("destination", "Destination", Collapsible: false),
+        new("tags", "Tags", EmptySummary: "None"),
+        new("fields", "Fields", EmptySummary: "None"),
+        new("attachments", "Attachments", EmptySummary: "None"),
+        new("sharing", "Sharing", EmptySummary: "Not shared"),
+    ];
 }
 
 public sealed class SaveFileExecutor : INodeExecutor<SaveFileNode.Settings>

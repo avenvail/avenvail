@@ -68,7 +68,7 @@ public static class WorkflowEndpoints
         string PluginId, string PluginRelease, IReadOnlyList<NodeOutput> Outputs, IReadOnlyList<string> Ports, JsonObject Settings,
         bool InternalMutation, bool ExternalProcessing, string DataTransmitted, bool ExternalMutation, bool MayCost, string RetrySafety,
         string ResourceClass, bool AdminOnly, int TimeoutSeconds, int MaxAttempts, string? WorkflowKind, string? EventType, bool Latest,
-        IReadOnlyList<string>? WorkflowKinds, IReadOnlyList<string> Aliases, IReadOnlyList<string> Keywords);
+        IReadOnlyList<string>? WorkflowKinds, IReadOnlyList<string> Aliases, IReadOnlyList<string> Keywords, IReadOnlyList<SettingGroup> Groups);
 
     public static void MapWorkflowEndpoints(this IEndpointRouteBuilder app)
     {
@@ -544,7 +544,7 @@ public static class WorkflowEndpoints
                 d.Outputs, d.PortsFor([]), SettingsSchema.ToJsonSchema(registry.Settings(n)), d.InternalMutation, d.ExternalProcessing,
                 Kebab(d.DataTransmitted), d.ExternalMutation, d.MayCost, Kebab(d.RetrySafety), Kebab(d.ResourceClass), d.AdminOnly,
                 (int)d.Timeout.TotalSeconds, d.Retry.MaxAttempts, trigger?.WorkflowKind, trigger?.EventType, registry.LatestVersion(d.Id) == d.Version,
-                trigger is not null ? [trigger.WorkflowKind] : d.WorkflowKinds, d.Aliases, d.Keywords);
+                trigger is not null ? [trigger.WorkflowKind] : d.WorkflowKinds, d.Aliases, d.Keywords, d.Groups);
         }).ToList();
         return Results.Json(new { items }, WorkflowJson.Options);
     }

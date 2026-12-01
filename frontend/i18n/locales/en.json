@@ -1195,9 +1195,9 @@
     },
     "values": {
       "literal": "Fixed value",
-      "reference": "Value from an earlier step",
-      "template": "Text with values",
-      "mode": "How {name} is set",
+      "reference": "From a step",
+      "template": "Template",
+      "mode": "How {name} is set: {mode}",
       "choose": "Choose a value",
       "pick": "Values you can use",
       "none": "No earlier values fit here.",
@@ -1216,14 +1216,10 @@
       "item": "Item {n}",
       "addItem": "Add",
       "removeItem": "Remove item {n}",
-      "literalShort": "Fixed",
-      "referenceShort": "From a step",
-      "templateShort": "Text",
       "search": "Search values",
       "noMatch": "No values match.",
       "currentFile": "Current file",
       "previousSteps": "Previous steps",
-      "preview": "Shows as: {text}",
       "types": {
         "any": "Any",
         "string": "Text",
@@ -1248,7 +1244,31 @@
       "chooseConnection": "Choose a connection",
       "addConnection": "Add a connection",
       "connectionNeeds": "No connection provides {capability} yet.",
-      "connectionNeedsFeatures": "No connection provides {capability} with {features} yet."
+      "connectionNeedsFeatures": "No connection provides {capability} with {features} yet.",
+      "modeHelp": {
+        "literal": "Type or pick the value.",
+        "ref": "Use a value from the trigger or an earlier step.",
+        "template": "Text with values from earlier steps."
+      },
+      "raw": "Edit as expression",
+      "mayBeMissingHelp": "This value may be missing when the step runs.",
+      "searchFolders": "Search folders",
+      "units": {
+        "minutes": "Minutes",
+        "hours": "Hours",
+        "days": "Days"
+      },
+      "unit": "Unit",
+      "connectionMissing": "This connection no longer exists. Choose another.",
+      "newTag": "New",
+      "chooseOrCreateTags": "Choose or create tags",
+      "tagNamesFrom": "Tag names from a step",
+      "addTagNamesRef": "Add tag names from a step",
+      "removeTagNamesRef": "Remove tag names from a step",
+      "moreOptions": "More options",
+      "clearField": "Empty clears the field",
+      "fieldN": "Field {n}",
+      "addField": "Add field"
     },
     "fields": {
       "file": "File",
@@ -1438,7 +1458,8 @@
         "none": "nothing",
         "metadata": "file details and values you choose",
         "text": "text",
-        "file-content": "the file's content"
+        "file-content": "the file's content",
+        "settings": "the {items}"
       },
       "sendsTo": "Sends {data} to {where}.",
       "changesOutside": "Makes a change at {where}.",
@@ -1447,6 +1468,27 @@
       "retry": {
         "keyed": "Retried automatically only when the receiver ignores repeated deliveries. Otherwise an unclear failure asks you first.",
         "unsafe": "If a failure leaves it unclear whether this went through, the run stops and asks you instead of sending again."
+      },
+      "help": "About this step",
+      "docs": "Read the documentation",
+      "close": "Close step settings",
+      "sections": {
+        "input": "Input"
+      },
+      "sectionErrors": "{n} problem | {n} problems",
+      "summary": {
+        "items": "{label}: {n}",
+        "fromStep": "from a step",
+        "off": "{label} off",
+        "count": {
+          "tags": "{n} tag | {n} tags",
+          "fields": "{n} field | {n} fields",
+          "attachments": "{n} attachment | {n} attachments",
+          "headers": "{n} header | {n} headers",
+          "rules": "{n} rule | {n} rules",
+          "values": "{n} value | {n} values",
+          "mimeTypes": "{n} type | {n} types"
+        }
       }
     },
     "active": {
@@ -1551,6 +1593,48 @@
       "expired": "Deleted from quarantine",
       "savedBy": "Saved by {step}",
       "expires": "Deleted from quarantine {date}"
+    },
+    "template": {
+      "token": "Value: {value}"
+    },
+    "ai": {
+      "noImage": "No image",
+      "imageSent": "This image is sent with the request.",
+      "imageNotSent": "No image is sent. Only images you choose here are sent.",
+      "inherit": "Connection default",
+      "inheritModel": "Currently {model}",
+      "inheritValue": "Connection default ({model})",
+      "noDefault": "The connection has no default model",
+      "notListed": "Not in the model list",
+      "notListedHelp": "The connection's model list doesn't include this model. The step still uses it as entered.",
+      "connectionFirst": "Choose a connection first",
+      "searchModels": "Search or enter a model id",
+      "features": {
+        "images": "Images",
+        "structured-output": "Structured output",
+        "json-mode": "JSON mode"
+      },
+      "featureUnknown": "unknown",
+      "featureYes": "yes ({source})",
+      "featureNo": "no",
+      "sources": {
+        "provider": "reported by the provider",
+        "inferred": "inferred",
+        "tested": "tested",
+        "user": "set by you",
+        "unknown": "unknown",
+        "connection": "not supported by the connection"
+      },
+      "stale": "The model list may be out of date.",
+      "noList": "The model list isn't available.",
+      "refresh": "Refresh"
+    },
+    "outputs": {
+      "title": "Outputs",
+      "count": "No outputs | {n} output | {n} outputs",
+      "none": "This step doesn't produce values for later steps.",
+      "empty": "empty",
+      "testValue": "Last test:"
     }
   },
   "automationNodes": {
@@ -1821,26 +1905,41 @@
         },
         "save-file": {
           "name": "Save file",
-          "description": "Saves content to your library, with a folder, tags and a share link.",
+          "description": "Saves content to your library, with a folder, tags, fields, attachments and a share link.",
           "settings": {
             "content": {
               "title": "Content"
             },
             "primary": {
-              "title": "Save as the upload",
-              "description": "Commits this content as the uploaded file, so its links start working. Intake workflows only."
+              "title": "Save as",
+              "choices": {
+                "false": {
+                  "label": "An additional file",
+                  "help": "Saved next to the upload as a new file."
+                },
+                "true": {
+                  "label": "The upload",
+                  "help": "Commits this content as the uploaded file, so its links start working."
+                }
+              }
             },
             "name": {
               "title": "Name",
-              "description": "Leave empty to keep the content's name."
+              "placeholder": "Keep the content's name"
             },
             "folder": {
               "title": "Folder",
-              "description": "Leave empty to keep the upload's folder, or All files for other saves."
+              "placeholder": "All files",
+              "placeholderWhen": {
+                "primary": {
+                  "true": "Keep the upload's folder"
+                }
+              }
             },
             "createPath": {
               "title": "Subfolders",
-              "description": "Folders to create inside it, such as {'{{'} trigger.content.receivedAt {'|'} date: 'yyyy-MM' {'}}'}."
+              "description": "Folders to create inside the folder, such as {'{{'} trigger.content.receivedAt {'|'} date: 'yyyy-MM' {'}}'}.",
+              "placeholder": "None"
             },
             "tags": {
               "title": "Tags"
@@ -1854,7 +1953,7 @@
             },
             "shareExpiresIn": {
               "title": "Link expires after",
-              "description": "Leave empty for a link that doesn't expire."
+              "placeholder": "Never expires"
             },
             "keepExtension": {
               "title": "Keep the extension"
@@ -1908,7 +2007,38 @@
               }
             }
           },
-          "keywords": "save store keep library commit upload primary"
+          "keywords": "save store keep library commit upload primary",
+          "groups": {
+            "destination": {
+              "label": "Destination"
+            },
+            "tags": {
+              "label": "Tags",
+              "empty": "None"
+            },
+            "fields": {
+              "label": "Fields",
+              "empty": "None"
+            },
+            "attachments": {
+              "label": "Attachments",
+              "empty": "None"
+            },
+            "sharing": {
+              "label": "Sharing",
+              "empty": "Not shared"
+            }
+          },
+          "outputs": {
+            "file": {
+              "label": "Saved file",
+              "description": "The file in your library, with its folder, tags and fields."
+            },
+            "shareUrl": {
+              "label": "Share link",
+              "description": "Only when a share link was created."
+            }
+          }
         },
         "load-content": {
           "name": "Load content",
@@ -2050,26 +2180,44 @@
           "settings": {
             "connection": {
               "title": "Connection",
-              "description": "Where the message goes, such as a Discord channel."
+              "placeholder": "Choose where to send it"
             },
             "text": {
               "title": "Message",
-              "description": "Text or a template, such as “Uploaded {'{{'} subject.name {'}}'}”. It's sent whole; if the service takes less, the step fails and says how to fit it."
+              "description": "It's sent whole. If the service takes less, the step fails and says how to fit it.",
+              "placeholder": "Uploaded {'{{'} subject.name {'}}'}"
             },
             "title": {
               "title": "Title"
             },
             "link": {
               "title": "Link",
-              "description": "An http or https address the title links to, such as a share link."
+              "description": "An http or https address the title links to, such as a share link.",
+              "placeholder": "https://"
             },
             "attachment": {
-              "title": "Attachment",
-              "description": "A file to attach, for connections that take attachments."
+              "title": "File",
+              "description": "For connections that take attachments."
             }
           },
           "keywords": "notify notification message discord chat alert",
-          "aliases": "Message, Alert"
+          "aliases": "Message, Alert",
+          "groups": {
+            "attachment": {
+              "label": "Attachment",
+              "empty": "None"
+            },
+            "options": {
+              "label": "More message options",
+              "empty": "None"
+            }
+          },
+          "outputs": {
+            "messageId": {
+              "label": "Message ID",
+              "description": "The service's id for the message, when it returns one."
+            }
+          }
         }
       },
       "images": {

@@ -39,6 +39,7 @@ test('connections: add a webhook, keep its secret hidden and use it in a step', 
   await page.getByTestId('connection-picker').click()
   await page.getByRole('option', { name }).click()
   await expect(page.getByTestId('step-external')).toContainText('unreachable.invalid')
+  await expect(page.getByTestId('save-state')).toHaveText('Draft saved')
 
   await page.getByTestId('workflow-test').click()
   await expect(page.getByRole('switch', { name: 'Allow outside changes' })).not.toBeChecked()

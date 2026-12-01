@@ -130,7 +130,7 @@ public static class AiEndpoints
             var specs = nodes.Settings(node);
             var usesConnection = specs.Any(s => s.Connection?.Key == AiChat.CapabilityKey
                 && step.Settings[s.Name] is JsonObject r && r["id"] is JsonValue v && v.TryGetValue<Guid>(out var ref_) && ref_ == connectionId);
-            var inherits = specs.Any(s => s.Editor == EditorAttribute.AiModel
+            var inherits = specs.Any(s => s.Presentation?.Editor == EditorAttribute.AiModel
                 && (step.Settings[s.Name] is null || (step.Settings[s.Name] is JsonValue m && m.TryGetValue<string>(out var model) && string.IsNullOrWhiteSpace(model))));
             if (usesConnection && inherits)
             {

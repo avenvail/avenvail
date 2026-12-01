@@ -90,7 +90,7 @@ public static class WorkflowKinds
     public const string Intake = "intake";
 }
 
-public sealed record NodeOutput(string Name, WorkflowType Type, bool Sensitive = false);
+public sealed record NodeOutput(string Name, WorkflowType Type, bool Sensitive = false, string? Label = null, string? Description = null);
 
 public sealed record RetryPolicy(int MaxAttempts = 3, TimeSpan? BaseDelay = null);
 
@@ -138,6 +138,9 @@ public abstract class NodeDescriptor
     public virtual IReadOnlyList<string> Keywords => [];
 
     public virtual IReadOnlyList<NodeOutput> Outputs => [];
+
+    /// <summary>Sections of the settings in the inspector, in order. Settings without a group come first.</summary>
+    public virtual IReadOnlyList<SettingGroup> Groups => [];
 
     public virtual RetryPolicy Retry => new();
 
@@ -584,6 +587,9 @@ public sealed class SettingAttribute(string label) : Attribute
     public string Label { get; } = label;
 
     public string? Help { get; init; }
+
+    /// <summary>Shown in the empty input, such as <c>Keep the content's name</c>. Prefer it to help that explains an empty value.</summary>
+    public string? Placeholder { get; init; }
 }
 
 /// <summary>The setting may be a literal, a reference to a run value, or (for strings) a template.</summary>
@@ -597,10 +603,7 @@ public sealed class AdvancedAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
 public sealed class MultilineAttribute : Attribute;
 
-/// <summary>
-/// Asks the editor for a specialised control instead of the one its type gets, such as <see cref="AiModel"/>. Without
-/// that control, the editor falls back to the type's own.
-/// </summary>
+/// <summary>Picks a specialized editor for a setting. Editors the inspector doesn't know fall back to the default for the setting's type.</summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
 public sealed class EditorAttribute(string editor) : Attribute
 {
@@ -610,8 +613,68 @@ public sealed class EditorAttribute(string editor) : Attribute
     /// </summary>
     public const string AiModel = "ai-model";
 
+    /// <summary>On a tag list: one editor for existing tags and, with <see cref="With"/>, the tag names setting.</summary>
+    public const string Tags = "tags";
+
+    /// <summary>An image sent to an AI model, chosen explicitly from the run's content.</summary>
+    public const string AiImage = "ai-image";
+
+    /// <summary>On a list of output fields with name and type: a compact structured output editor.</summary>
+    public const string StructuredOutput = "structured-output";
+
     public string Editor { get; } = editor;
+
+    /// <summary>Other settings this editor also edits. They aren't shown on their own.</summary>
+    public string[] With { get; init; } = [];
 }
+
+/// <summary>Places a setting in one of the node's <see cref="NodeDescriptor.Groups"/>.</summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
+public sealed class GroupAttribute(string id) : Attribute
+{
+    public string Id { get; } = id;
+}
+
+/// <summary>Shows the setting only while another setting has this value. A hidden setting keeps its value.</summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
+public sealed class VisibleWhenAttribute(string setting, object? value) : Attribute
+{
+    /// <summary>The other setting's name, in camelCase.</summary>
+    public string Setting { get; } = setting;
+
+    public object? Value { get; } = value;
+}
+
+/// <summary>A placeholder used instead of <see cref="SettingAttribute.Placeholder"/> while another setting has this value.</summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, AllowMultiple = true)]
+public sealed class PlaceholderWhenAttribute(string setting, object? value, string text) : Attribute
+{
+    public string Setting { get; } = setting;
+
+    public object? Value { get; } = value;
+
+    public string Text { get; } = text;
+}
+
+/// <summary>Shows a boolean or enum setting as a list of labeled options. Repeat it once per value.</summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, AllowMultiple = true)]
+public sealed class ChoiceAttribute(object value, string label) : Attribute
+{
+    public object Value { get; } = value;
+
+    public string Label { get; } = label;
+
+    public string? Help { get; init; }
+
+    /// <summary>Offers the option only in this kind of workflow (<see cref="WorkflowKinds"/>).</summary>
+    public string? WorkflowKind { get; init; }
+}
+
+/// <summary>A section of a node's settings in the inspector. Settings join it with <see cref="GroupAttribute"/>.</summary>
+/// <param name="Collapsible">Collapsed until one of its settings has a value.</param>
+/// <param name="Help">Shown as contextual help on the section.</param>
+/// <param name="EmptySummary">Shown on the collapsed section while none of its settings has a value, such as <c>Not shared</c>.</param>
+public sealed record SettingGroup(string Id, string Label, bool Collapsible = true, string? Help = null, string? EmptySummary = null);
 
 public static class WorkflowJson
 {
