@@ -22,7 +22,10 @@ export function useSettingsNav() {
     {
       id: 'library',
       label: t('settingsGroups.library'),
-      items: [{ label: t('nav.tags'), icon: 'i-lucide-tags', to: '/settings/tags' }],
+      items: [
+        { label: t('nav.tags'), icon: 'i-lucide-tags', to: '/settings/tags' },
+        { label: t('nav.fields'), icon: 'i-lucide-text-cursor-input', to: '/settings/fields' },
+      ],
     },
     {
       id: 'access',

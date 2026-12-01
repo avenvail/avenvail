@@ -12,7 +12,26 @@ public sealed record StepDefinition(string Id, string Type, string? Name, JsonOb
 
 public sealed record EdgeDefinition(string From, string Port, string To);
 
-public sealed record WorkflowOptions(int MaxConcurrentRuns, string History, string? TimeZone, string OnFailure = OnFailurePolicies.Quarantine);
+public sealed record WorkflowOptions(int MaxConcurrentRuns, string History, string? TimeZone, string OnFailure = OnFailurePolicies.Quarantine, string FieldWrites = FieldWriteModes.KeepUserValues);
+
+/// <summary>The workflow-wide default for field writes; steps may choose another mode.</summary>
+public static class FieldWriteModes
+{
+    public const string KeepUserValues = "keep-user-values";
+    public const string Overwrite = "overwrite";
+    public const string IfEmpty = "if-empty";
+    public const string FailIfSet = "fail-if-set";
+
+    public static readonly string[] Defaults = [KeepUserValues, Overwrite, IfEmpty, FailIfSet];
+
+    public static Tessra.Plugins.Workflows.FieldWriteMode Parse(string mode) => mode switch
+    {
+        Overwrite => Tessra.Plugins.Workflows.FieldWriteMode.Overwrite,
+        IfEmpty => Tessra.Plugins.Workflows.FieldWriteMode.IfEmpty,
+        FailIfSet => Tessra.Plugins.Workflows.FieldWriteMode.FailIfSet,
+        _ => Tessra.Plugins.Workflows.FieldWriteMode.KeepUserValues,
+    };
+}
 
 public sealed record ValidationIssue(string Severity, string Code, string? StepId, string? Path, string Message)
 {
@@ -228,9 +247,10 @@ public sealed partial class WorkflowDefinition
         var history = "standard";
         string? tz = null;
         var onFailure = OnFailurePolicies.Quarantine;
+        var fieldWrites = FieldWriteModes.KeepUserValues;
         if (o is null)
         {
-            return new WorkflowOptions(max, history, tz, onFailure);
+            return new WorkflowOptions(max, history, tz, onFailure, fieldWrites);
         }
         foreach (var (key, value) in o)
         {
@@ -279,14 +299,21 @@ public sealed partial class WorkflowDefinition
                     }
                     break;
                 case "fieldWrites":
-                    issues.Add(ValidationIssue.Error("option_not_available", $"'{key}' isn't available yet.", path: "/options/" + key));
+                    if (Str(value) is { } mode && FieldWriteModes.Defaults.Contains(mode))
+                    {
+                        fieldWrites = mode;
+                    }
+                    else
+                    {
+                        issues.Add(ValidationIssue.Error("option_invalid", "fieldWrites must be keep-user-values, overwrite, if-empty or fail-if-set.", path: "/options/fieldWrites"));
+                    }
                     break;
                 default:
                     issues.Add(ValidationIssue.Error("unknown_field", $"Unknown option '{key}'.", path: "/options/" + key));
                     break;
             }
         }
-        return new WorkflowOptions(max, history, tz, onFailure);
+        return new WorkflowOptions(max, history, tz, onFailure, fieldWrites);
     }
 
     private static string? Str(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;

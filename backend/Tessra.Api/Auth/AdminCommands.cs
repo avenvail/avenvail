@@ -18,6 +18,7 @@ public static class AdminCommands
           admin backup <file or folder> [--no-blobs] [--keep <count>]
           admin verify-backup <file>
           admin restore <file> [--force]
+          admin rebuild-search
         """;
 
     public static bool IsAdminCommand(string[] args) => args is ["admin", ..];
@@ -41,6 +42,8 @@ public static class AdminCommands
                 case ["admin", "restore", var archive, .. var flags] when flags is [] or ["--force"]:
                     var result = await Backups(services, dataDir, output).RestoreAsync(archive, flags is ["--force"], CancellationToken.None);
                     return result.Problems.Count == 0 ? 0 : 1;
+                case ["admin", "rebuild-search"]:
+                    return await RebuildSearchAsync(services, output);
                 default:
                     await output.WriteLineAsync(Usage);
                     return 2;
@@ -81,6 +84,17 @@ public static class AdminCommands
             }
         }
         return (includeBlobs, keep);
+    }
+
+    private static async Task<int> RebuildSearchAsync(IServiceProvider services, TextWriter output)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        DatabaseMigrator.Migrate(db);
+        var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Tessra.Search");
+        var count = await FileData.SearchIndex.RebuildAsync(db, scope.ServiceProvider.GetRequiredService<IStorageProvider>(), logger, CancellationToken.None);
+        await output.WriteLineAsync($"Search index rebuilt: {count} attachments indexed.");
+        return 0;
     }
 
     private static async Task<int> ResetPasswordAsync(IServiceProvider services, string userName, TextWriter output)

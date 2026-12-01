@@ -180,6 +180,22 @@ public static class SettingsSchema
         {
             return (WorkflowType.Content, null, null);
         }
+        if (clr == typeof(FieldRef))
+        {
+            return (WorkflowType.Field, null, null);
+        }
+        if (clr == typeof(TextInput))
+        {
+            return (WorkflowType.Text, null, null);
+        }
+        if (clr == typeof(AttachmentRef))
+        {
+            return (WorkflowType.Attachment, null, null);
+        }
+        if (clr == typeof(WorkingAttachmentRef))
+        {
+            return (WorkflowType.WorkingAttachment, null, null);
+        }
         if (clr == typeof(JsonElement) || clr == typeof(JsonNode))
         {
             return (WorkflowType.Any, null, null);
@@ -231,6 +247,7 @@ public static class SettingsSchema
             case WorkflowType.String:
             case WorkflowType.Duration:
             case WorkflowType.DateTime:
+            case WorkflowType.Text:
                 p["type"] = "string";
                 break;
             case WorkflowType.Number:
@@ -257,6 +274,9 @@ public static class SettingsSchema
             case WorkflowType.Folder:
             case WorkflowType.Tag:
             case WorkflowType.Content:
+            case WorkflowType.Field:
+            case WorkflowType.Attachment:
+            case WorkflowType.WorkingAttachment:
                 p["type"] = "object";
                 p["properties"] = new JsonObject { ["id"] = new JsonObject { ["type"] = "string", ["format"] = "uuid" } };
                 break;

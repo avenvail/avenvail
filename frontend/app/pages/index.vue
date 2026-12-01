@@ -1234,7 +1234,8 @@ const bulkMenu = computed(() => [[
                   <p class="truncate text-default" :class="{ 'text-highlighted font-medium': selection.has(f.id) }" :title="f.name">
                     {{ f.name }}
                   </p>
-                  <p v-if="locations.get(f.id)" class="text-meta text-muted tabular-nums truncate" :title="locations.get(f.id)!.full" data-testid="file-location">
+                  <FilesSearchSnippet v-if="f.match" :match="f.match" />
+                  <p v-else-if="locations.get(f.id)" class="text-meta text-muted tabular-nums truncate" :title="locations.get(f.id)!.full" data-testid="file-location">
                     {{ locations.get(f.id)!.label }} · {{ formatBytes(f.size) }}
                   </p>
                   <p v-else class="text-meta text-muted tabular-nums truncate">
@@ -1317,7 +1318,11 @@ const bulkMenu = computed(() => [[
                 <td class="px-3 py-2 max-w-0 min-w-40 w-1/2">
                   <button type="button" class="flex items-center gap-2 min-w-0 w-full text-start focus-visible:outline-2 focus-visible:outline-primary rounded-sm" :data-file-id="f.id" :aria-pressed="selection.has(f.id)" @click.stop="onItemClick($event, f)">
                     <UIcon :name="fileIcon(f.mimeType)" class="size-4 shrink-0 text-muted" />
-                    <span class="truncate" :title="f.name">{{ f.name }}</span>
+                    <span v-if="f.match" class="min-w-0 flex-1">
+                      <span class="block truncate" :title="f.name">{{ f.name }}</span>
+                      <FilesSearchSnippet :match="f.match" />
+                    </span>
+                    <span v-else class="truncate" :title="f.name">{{ f.name }}</span>
                   </button>
                 </td>
                 <td v-if="showLocation" class="px-3 py-2 text-muted hidden sm:table-cell truncate max-w-48" :title="locations.get(f.id)?.full">

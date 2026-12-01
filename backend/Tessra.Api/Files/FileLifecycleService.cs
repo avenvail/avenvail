@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
+using Tessra.Api.FileData;
 
 namespace Tessra.Api.Files;
 
@@ -71,9 +72,16 @@ public sealed class FileLifecycleService(TessraDbContext db, StorageReconciler r
             d.Blob.State = BlobState.PendingDelete;
         }
         db.Derivatives.RemoveRange(derivatives);
+        var attachments = await db.Set<Attachment>().Include(a => a.Blob).Where(a => ids.Contains(a.FileId)).ToListAsync(ct);
+        foreach (var a in attachments)
+        {
+            await SearchIndex.RemoveAsync(db, a.Id, ct);
+            a.Blob.State = BlobState.PendingDelete;
+        }
+        db.RemoveRange(attachments);
         await db.SaveChangesAsync(ct);
 
-        foreach (var blobId in files.Where(f => f.BlobId is not null).Select(f => f.BlobId!.Value).Concat(derivatives.Select(d => d.BlobId)))
+        foreach (var blobId in files.Where(f => f.BlobId is not null).Select(f => f.BlobId!.Value).Concat(derivatives.Select(d => d.BlobId)).Concat(attachments.Select(a => a.BlobId)))
         {
             await reconciler.TryPurgeAsync(blobId, CancellationToken.None);
         }

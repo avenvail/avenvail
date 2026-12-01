@@ -136,6 +136,45 @@ public sealed class TagAddedTrigger : TriggerDescriptor<TagAddedTrigger.Settings
     }
 }
 
+public sealed class FieldChangedTrigger : TriggerDescriptor<FieldChangedTrigger.Settings>
+{
+    public sealed record Settings(
+        [property: Setting("Fields", Help = "Runs when any of these fields changes. Empty means any field."), MaxLength(20)] IReadOnlyList<FieldRef>? Fields = null,
+        [property: Setting("Only when set", Help = "Don't run when a field is cleared.")] bool OnlyWhenSet = true);
+
+    public override string Id => "tessra.core.field-changed";
+
+    public override string Name => "Field changed";
+
+    public override string Description => "Runs when a field's value on a file is set or changed.";
+
+    public override string Icon => "i-lucide-text-cursor-input";
+
+    public override string? EventType => TessraEvents.FileFieldChanged;
+
+    public override IReadOnlyList<NodeOutput> Outputs =>
+        [new("file", WorkflowType.File), new("fieldId", WorkflowType.String), new("value", WorkflowType.Any), new("previous", WorkflowType.Any)];
+
+    protected override Task<JsonObject?> DataAsync(TessraDbContext db, JsonObject file, JsonObject payload, Settings settings, CancellationToken ct)
+    {
+        if (JsonIds.Read(payload["fieldId"]) is not { } fieldId || (settings.Fields is { Count: > 0 } fields && !fields.Any(f => f.Id == fieldId)))
+        {
+            return Task.FromResult<JsonObject?>(null);
+        }
+        if (settings.OnlyWhenSet && payload["value"] is null)
+        {
+            return Task.FromResult<JsonObject?>(null);
+        }
+        return Task.FromResult<JsonObject?>(new JsonObject
+        {
+            ["file"] = file,
+            ["fieldId"] = fieldId.ToString(),
+            ["value"] = payload["value"]?.DeepClone(),
+            ["previous"] = payload["previous"]?.DeepClone(),
+        });
+    }
+}
+
 /// <summary>Starts an intake run when an upload resolves to the workflow. Uploads start these runs directly, not through events.</summary>
 public sealed class FileReceivedTrigger : NodeDescriptor<FileReceivedTrigger.Settings>, IWorkflowTrigger
 {
@@ -198,7 +237,7 @@ public static class CoreTriggers
     public static IServiceCollection AddWorkflowTriggers(this IServiceCollection services)
     {
         var release = typeof(CoreTriggers).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0";
-        foreach (var trigger in new NodeDescriptor[] { new ManualTrigger(), new FileUploadedTrigger(), new TagAddedTrigger(), new FileReceivedTrigger() })
+        foreach (var trigger in new NodeDescriptor[] { new ManualTrigger(), new FileUploadedTrigger(), new TagAddedTrigger(), new FieldChangedTrigger(), new FileReceivedTrigger() })
         {
             services.AddWorkflowNode(new NodeRegistration(PluginId, release, trigger, null));
         }

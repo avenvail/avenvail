@@ -420,6 +420,14 @@ const actions = computed(() => [
 
       <USeparator />
 
+      <FilesFileFields :file="file" />
+
+      <USeparator />
+
+      <FilesFileAttachments :file="file" />
+
+      <USeparator />
+
       <section class="flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2">
           <h3 class="font-semibold text-highlighted">

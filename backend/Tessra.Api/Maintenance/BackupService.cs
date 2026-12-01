@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
+using Tessra.Api.FileData;
 using Tessra.Api.Files;
 using Tessra.Api.Instance;
 using Tessra.Api.Sharing;
@@ -212,6 +213,11 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
             using (var db = Open(LiveDb))
             {
                 await new StorageReconciler(db, storage, Options.Create(options), NullLogger<StorageReconciler>.Instance).RunAsync(ct);
+                var indexed = await SearchIndex.RebuildAsync(db, storage, NullLogger.Instance, ct);
+                if (indexed > 0)
+                {
+                    await output.WriteLineAsync($"  Rebuilt the search index from {indexed:N0} attachment(s).");
+                }
             }
             await output.WriteLineAsync("Start Tessra again to use the restored installation.");
             return new RestoreResult(manifest, written, problems);

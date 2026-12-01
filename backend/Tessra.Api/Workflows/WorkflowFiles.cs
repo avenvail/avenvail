@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
+using Tessra.Api.FileData;
 using Tessra.Api.Files;
 using Tessra.Api.Jobs;
 using Tessra.Api.Processing;
@@ -13,8 +14,38 @@ using Tessra.Plugins.Workflows;
 
 namespace Tessra.Api.Workflows;
 
+public static class FieldValueNodes
+{
+    public static JsonNode? From(JsonElement value) =>
+        value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? null : JsonNode.Parse(value.GetRawText());
+
+    public static JsonElement ToElement(JsonNode? value) => JsonSerializer.SerializeToElement(value);
+}
+
 /// <summary>The run whose step is acting, as core actions need it.</summary>
-public sealed record RunIdentity(Guid RunId, Guid WorkflowId, Guid OwnerId, int Depth, IReadOnlyList<Guid> Ancestry, string StepId, Guid? SubjectFileId = null);
+public sealed record RunIdentity(
+    Guid RunId,
+    Guid WorkflowId,
+    Guid OwnerId,
+    int Depth,
+    IReadOnlyList<Guid> Ancestry,
+    string StepId,
+    Guid? SubjectFileId = null,
+    bool Test = false,
+    FieldWriteMode FieldWrites = FieldWriteMode.KeepUserValues,
+    Guid? RevisionId = null,
+    string? NodeType = null)
+{
+    /// <summary>Where a field value or attachment this step writes came from, as stored provenance.</summary>
+    public string Provenance() => new JsonObject
+    {
+        ["workflowId"] = WorkflowId,
+        ["revisionId"] = RevisionId,
+        ["runId"] = RunId,
+        ["stepId"] = StepId,
+        ["nodeType"] = NodeType,
+    }.ToJsonString();
+}
 
 /// <summary>
 /// The owner's library for one step attempt. Each change runs in a mutation transaction fenced by the job lease and
@@ -286,6 +317,102 @@ public sealed class WorkflowFiles(
             throw;
         }
     }
+
+    public Task<FieldWriteResult> SetFieldAsync(FileRef file, FieldRef field, JsonElement value, FieldWriteMode? mode, CancellationToken ct) =>
+        MutateAsync("field", file.Id, async (sp, db, f) =>
+        {
+            var definition = await db.Set<FieldDefinition>().SingleOrDefaultAsync(x => x.Id == field.Id && x.OwnerId == run.OwnerId, ct) ?? throw Unavailable("field");
+            FieldStore.Outcome outcome;
+            try
+            {
+                outcome = await FieldStore.WriteAsync(db, f.Id, run.OwnerId, definition, FieldValueNodes.From(value), mode ?? run.FieldWrites,
+                    ProvenanceSources.Workflow, run.Provenance(), payload => Event(db, FieldStore.ChangedEvent, payload), ct);
+            }
+            catch (FieldWriteException e)
+            {
+                throw new NodeException(e.Code, e.Message);
+            }
+            await db.SaveChangesAsync(ct);
+            return new FieldWriteResult(FieldValueNodes.ToElement(outcome.Value), outcome.Written);
+        }, ct);
+
+    private sealed record AttachRecord(Guid AttachmentId);
+
+    public async Task<AttachmentValue> AttachAsync(FileRef file, AttachRequest request, CancellationToken ct)
+    {
+        var key = $"{run.RunId}:{run.StepId}:{++_sequence}:attach";
+        await using var scope = scopes.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var db = sp.GetRequiredService<TessraDbContext>();
+        if (await RecordedAsync<AttachRecord>(db, key, ct) is { } done)
+        {
+            return await AttachmentAsync(db, done.AttachmentId, ct);
+        }
+        var name = Attachments.CleanName(request.Name)
+            ?? throw new NodeException("attachment_name_invalid", $"Attachment names must be 1 to {Attachments.MaxNameLength} characters.");
+        var text = (await TextSources.ReadAsync(sp, run, request.Content, Attachments.MaxBytes, ct)).Text;
+        byte[] bytes;
+        try
+        {
+            bytes = Attachments.Encode(request.Kind, text);
+        }
+        catch (AttachmentException e)
+        {
+            throw new NodeException(e.Code, e.Message);
+        }
+        var attachments = sp.GetRequiredService<Attachments>();
+        var blob = await attachments.WriteBlobAsync(bytes, ct);
+        AttachmentCommit commit;
+        try
+        {
+            await using var tx = await WorkflowFence.BeginAsync(db, lease, run.RunId, mutation: true, ct);
+            if (await RecordedAsync<AttachRecord>(db, key, ct) is { } raced)
+            {
+                await tx.RollbackAsync(ct);
+                await attachments.ReleaseAsync(blob);
+                return await AttachmentAsync(db, raced.AttachmentId, ct);
+            }
+            await LockAsync(db, file.Id, ct);
+            var target = await db.Files.AsNoTracking().SingleOrDefaultAsync(f => f.Id == file.Id && f.OwnerId == run.OwnerId && (f.State == FileState.Active || f.State == FileState.Pending), ct)
+                ?? throw Unavailable("file");
+            if (target.State == FileState.Pending)
+            {
+                throw new NodeException("target_pending", "The upload isn't saved yet. Save the primary file before changing it.");
+            }
+            commit = await Attachments.CommitAsync(db, file.Id, run.OwnerId, name, Attachments.Kind(request.Kind), text, blob, request.OnConflict,
+                ProvenanceSources.Workflow, run.Provenance(), ct);
+            if (commit.Created)
+            {
+                Event(db, TessraEvents.FileAttachmentAdded, new JsonObject { ["fileId"] = file.Id, ["ownerId"] = run.OwnerId, ["attachmentId"] = commit.Attachment.Id, ["name"] = commit.Attachment.Name });
+            }
+            db.WorkflowOperations.Add(new WorkflowOperation { Key = key, RunId = run.RunId, Result = JsonSerializer.Serialize(new AttachRecord(commit.Attachment.Id), WorkflowJson.Options) });
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+        catch (AttachmentException e)
+        {
+            db.ChangeTracker.Clear();
+            await attachments.ReleaseAsync(blob);
+            throw new NodeException(e.Code, e.Message, retryable: e.Code == "storage_commit_lost");
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            await attachments.ReleaseAsync(blob);
+            throw;
+        }
+        if (!commit.Created)
+        {
+            await attachments.ReleaseAsync(blob);
+        }
+        await attachments.PurgeAsync(commit.Replaced);
+        return Attachments.ToValue(commit.Attachment);
+    }
+
+    private static async Task<AttachmentValue> AttachmentAsync(TessraDbContext db, Guid id, CancellationToken ct) =>
+        await db.Set<Attachment>().AsNoTracking().SingleOrDefaultAsync(a => a.Id == id, ct) is { } a
+            ? Attachments.ToValue(a)
+            : throw new NodeException("resource_unavailable", "The attachment was deleted after this step added it.");
 
     private static string Name(SaveFileRequest request, WorkingItem item)
     {

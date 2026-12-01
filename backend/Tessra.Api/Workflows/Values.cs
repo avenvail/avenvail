@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using Microsoft.EntityFrameworkCore;
 using Tessra.Api.Data;
+using Tessra.Api.FileData;
 using Tessra.Api.Files;
 using Tessra.Plugins.Workflows;
 
@@ -61,7 +62,9 @@ public static class FileValues
             file.Height,
             folder,
             tags,
-            file.Revision);
+            file.Revision,
+            (await FieldStore.ValuesAsync(db, fileId, ct)).ToDictionary(f => f.Key, f => FieldValueNodes.ToElement(f.Value)),
+            await Attachments.ValuesAsync(db, fileId, ct));
         return (JsonObject)JsonSerializer.SerializeToNode(value, WorkflowJson.Options)!;
     }
 
@@ -400,7 +403,7 @@ public static class SettingsCheck
             {
                 issues.Add(ValidationIssue.Error("setting_not_bindable", $"{spec.Label ?? spec.Name} only takes a fixed value.", stepId, path));
             }
-            else if (template is not null && spec.Type != WorkflowType.String)
+            else if (template is not null && spec.Type is not (WorkflowType.String or WorkflowType.Text or WorkflowType.Any))
             {
                 issues.Add(ValidationIssue.Error("template_not_string", "Templates are only for text settings.", stepId, path));
             }
@@ -429,8 +432,12 @@ public static class SettingsCheck
             WorkflowType.StringList => value is JsonArray a && a.All(i => i is JsonValue iv && iv.TryGetValue<string>(out _)),
             WorkflowType.List => value is JsonArray,
             WorkflowType.Object => value is JsonObject,
-            WorkflowType.File or WorkflowType.Folder or WorkflowType.Tag or WorkflowType.Content =>
+            WorkflowType.File or WorkflowType.Folder or WorkflowType.Tag or WorkflowType.Content or WorkflowType.Field
+                or WorkflowType.Attachment or WorkflowType.WorkingAttachment =>
                 value is JsonObject o && o["id"] is JsonValue id && id.TryGetValue<string>(out var g) && Guid.TryParse(g, out _),
+            WorkflowType.Text => value is JsonValue tv && tv.TryGetValue<string>(out _)
+                || (onBinding is null && value is JsonObject to && to["type"] is JsonValue tt && tt.TryGetValue<string>(out var kind)
+                    && kind is "attachment" or "working-attachment" && to["id"] is JsonValue tid && tid.TryGetValue<string>(out var tg) && Guid.TryParse(tg, out _)),
             _ => false,
         };
         if (!ok)
@@ -493,10 +500,16 @@ public static class SettingsCheck
             case WorkflowType.Object:
                 Object(spec.Fields ?? [], value.AsObject(), path, stepId, issues, onBinding);
                 break;
-            case WorkflowType.Content when onBinding is not null:
+            case WorkflowType.Text when value is JsonValue:
+                if (spec.MaxLength is { } maxText && value.GetValue<string>().Length > maxText)
+                {
+                    issues.Add(ValidationIssue.Error("setting_too_long", $"{spec.Label ?? spec.Name} can be at most {maxText} characters.", stepId, path));
+                }
+                break;
+            case WorkflowType.Content or WorkflowType.Attachment or WorkflowType.WorkingAttachment when onBinding is not null:
                 issues.Add(ValidationIssue.Error("content_not_bound", $"{spec.Label ?? spec.Name} takes content from the trigger or an earlier step.", stepId, path));
                 break;
-            case WorkflowType.File or WorkflowType.Folder or WorkflowType.Tag when onBinding is not null:
+            case WorkflowType.File or WorkflowType.Folder or WorkflowType.Tag or WorkflowType.Field when onBinding is not null:
                 foreach (var (key, _) in value.AsObject())
                 {
                     if (key != "id")
@@ -538,6 +551,10 @@ public static class SettingsCheck
         WorkflowType.Folder => "a folder",
         WorkflowType.Tag => "a tag",
         WorkflowType.Content => "content",
+        WorkflowType.Field => "a field",
+        WorkflowType.Text => "text or a text attachment",
+        WorkflowType.Attachment => "an attachment",
+        WorkflowType.WorkingAttachment => "a working attachment",
         _ => "a value",
     };
 }

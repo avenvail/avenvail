@@ -275,11 +275,16 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
                 break;
         }
         var exact = segments.Length == segments[0] switch { "trigger" => 2, "steps" => 3, _ => 1 };
-        if (exact && output is not null && spec.Type != WorkflowType.Any && output.Type != WorkflowType.Any && spec.Type != output.Type)
+        if (exact && output is not null && !Compatible(spec.Type, output.Type))
         {
             issues.Add(ValidationIssue.Error("reference_type_mismatch", $"'{reference}' is a {output.Type.ToString().ToLowerInvariant()}, but this setting needs a {spec.Type.ToString().ToLowerInvariant()}.", step.Id, path));
         }
     }
+
+    /// <summary>Whether a value of type <paramref name="value"/> can be given to a setting of type <paramref name="setting"/>.</summary>
+    public static bool Compatible(WorkflowType setting, WorkflowType value) =>
+        setting == WorkflowType.Any || value == WorkflowType.Any || setting == value
+        || (setting == WorkflowType.Text && value is WorkflowType.String or WorkflowType.Attachment or WorkflowType.WorkingAttachment);
 
     public const string SaveFileType = "tessra.core.save-file";
 
@@ -394,7 +399,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
             var p = $"{path}/{spec.Name}";
             switch (spec.Type)
             {
-                case WorkflowType.File or WorkflowType.Folder or WorkflowType.Tag:
+                case WorkflowType.File or WorkflowType.Folder or WorkflowType.Tag or WorkflowType.Field:
                     if (JsonIds.Read(value["id"]) is { } id)
                     {
                         resources.Add((spec.Type, id, stepId, p + "/id"));
@@ -428,12 +433,15 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
         var folders = await db.Folders.Where(f => folderIds.Contains(f.Id) && f.OwnerId == ownerId && f.State == FolderState.Active).Select(f => f.Id).ToListAsync(ct);
         var tags = await db.Tags.Where(t => tagIds.Contains(t.Id) && t.OwnerId == ownerId).Select(t => t.Id).ToListAsync(ct);
         var files = await db.Files.Where(f => fileIds.Contains(f.Id) && f.OwnerId == ownerId && f.State == FileState.Active).Select(f => f.Id).ToListAsync(ct);
+        var fieldIds = resources.Where(r => r.Type == WorkflowType.Field).Select(r => r.Id).Distinct().ToList();
+        var fields = await db.Set<FileData.FieldDefinition>().Where(f => fieldIds.Contains(f.Id) && f.OwnerId == ownerId).Select(f => f.Id).ToListAsync(ct);
         foreach (var r in resources)
         {
             var exists = r.Type switch
             {
                 WorkflowType.Folder => folders.Contains(r.Id),
                 WorkflowType.Tag => tags.Contains(r.Id),
+                WorkflowType.Field => fields.Contains(r.Id),
                 _ => files.Contains(r.Id),
             };
             if (!exists)

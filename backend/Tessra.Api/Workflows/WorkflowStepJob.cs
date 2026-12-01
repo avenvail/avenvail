@@ -190,7 +190,8 @@ public sealed class WorkflowStepJob(
         using var stopWatch = new CancellationTokenSource();
         var watcher = WatchCancellationAsync(run.Id, canceled, stopWatch.Token);
         var ancestry = JsonSerializer.Deserialize<List<Guid>>(run.Ancestry) ?? [];
-        var identity = new RunIdentity(run.Id, run.WorkflowId, run.OwnerId, run.Depth, ancestry, step.Id, run.SubjectFileId);
+        var identity = new RunIdentity(run.Id, run.WorkflowId, run.OwnerId, run.Depth, ancestry, step.Id, run.SubjectFileId,
+            run.Test, FieldWriteModes.Parse(revision.Definition.Options.FieldWrites), run.RevisionId, step.Type);
         IWorkflowFiles files = run.Test ? new TestWorkflowFiles(scopes, lease, identity, options) : new WorkflowFiles(scopes, lease, identity, options);
         var content = new WorkflowContentStore(scopes, identity, working, options);
         await DiscardEarlierOutputAsync(run.Id, step.Id, ct);

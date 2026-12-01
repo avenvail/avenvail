@@ -1031,4 +1031,145 @@ public sealed class WorkflowTests : IDisposable
         var response = await ApiAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{runId}/retry");
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
+
+    private async Task<Guid> FieldAsync(string label, string type) =>
+        (await ApiJsonAsync(HttpMethod.Post, "/api/v1/fields", new { label, type }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+
+    private Task<List<Tessra.Api.FileData.FileField>> FileFieldsAsync(Guid fileId) =>
+        WithDb(db => db.Set<Tessra.Api.FileData.FileField>().AsNoTracking().Where(f => f.FileId == fileId).ToListAsync());
+
+    private Task<List<Tessra.Api.FileData.Attachment>> AttachmentRowsAsync(Guid fileId) =>
+        WithDb(db => db.Set<Tessra.Api.FileData.Attachment>().AsNoTracking().Where(a => a.FileId == fileId).OrderBy(a => a.NormalizedName).ToListAsync());
+
+    private static string DataSteps(Guid field) =>
+        $$$"""
+        { "id": "set", "type": "tessra.core.set-field@1", "settings": { "field": { "id": "{{{field}}}" }, "value": { "template": "INV-{{ trigger.file.size }}" } } },
+        { "id": "note", "type": "tessra.core.add-attachment@1", "settings": { "name": "Notes", "content": { "template": "Invoice for {{ subject.name }}" } } },
+        { "id": "copy", "type": "tessra.core.add-attachment@1", "settings": { "name": "Copy", "kind": "markdown", "content": { "ref": "steps.note.attachment" } } },
+        { "id": "seen", "type": "tessra.core.set-values@1", "settings": { "values": [{ "name": "number", "value": { "ref": "subject.fields.{{{field}}}" } }, { "name": "count", "value": { "ref": "subject.attachments" } }] } }
+        """;
+
+    private const string DataEdges = """
+        { "from": "trigger", "to": "set" }, { "from": "set", "to": "note" }, { "from": "note", "to": "copy" }, { "from": "copy", "to": "seen" }
+        """;
+
+    [Fact]
+    public async Task Data_nodes_set_fields_and_add_searchable_attachments_from_text_or_earlier_attachments()
+    {
+        var file = await UploadAsync("scan"u8.ToArray(), "scan.txt");
+        await DrainAsync();
+        var field = await FieldAsync("Invoice number", "text");
+        var workflow = await PublishAsync(Manual(DataSteps(field), DataEdges), name: "Invoices");
+        var listener = await PublishAsync($$$"""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "tessra.core.field-changed@1", "settings": { "fields": [{ "id": "{{{field}}}" }] } },
+              "steps": [{ "id": "t", "type": "tessra.core.rename@1", "settings": { "name": { "template": "{{ trigger.value }}" } } }], "edges": [{ "from": "trigger", "to": "t" }] }
+            """, name: "Listener");
+
+        var runId = await RunOnAsync(workflow, file);
+        await DrainAsync();
+
+        var run = await RunAsync(runId);
+        Assert.Equal("succeeded", State(run));
+        Assert.True(Outputs(run, "set").GetProperty("written").GetBoolean());
+        var seen = Outputs(run, "seen");
+        Assert.Equal("INV-4", seen.GetProperty("number").GetString());
+        Assert.Equal(2, seen.GetProperty("count").GetArrayLength());
+
+        var value = Assert.Single(await FileFieldsAsync(file));
+        Assert.Equal("\"INV-4\"", value.Value);
+        Assert.Equal("workflow", value.Source);
+        Assert.Contains(workflow.ToString(), value.Provenance, StringComparison.Ordinal);
+        var attachments = await AttachmentRowsAsync(file);
+        Assert.Equal(["Copy", "Notes"], attachments.Select(a => a.Name));
+        Assert.Equal("markdown", attachments[0].Kind);
+
+        var detail = await ApiJsonAsync(HttpMethod.Get, $"/api/v1/files/{file}");
+        Assert.Equal("Invoices", detail.GetProperty("fields")[0].GetProperty("provenance").GetProperty("workflowName").GetString());
+        var copy = await ApiAsync(HttpMethod.Get, detail.GetProperty("attachments")[0].GetProperty("contentUrl").GetString()!);
+        Assert.Equal("Invoice for scan.txt", await copy.Content.ReadAsStringAsync());
+        var search = await ApiJsonAsync(HttpMethod.Get, "/api/v1/files?q=invoice");
+        Assert.Equal(1, search.GetProperty("total").GetInt32());
+
+        Assert.Equal("INV-4.txt", (await FileAsync(file)).DisplayName);
+        Assert.True(await WithDb(db => db.WorkflowRuns.AnyAsync(r => r.WorkflowId == listener)));
+
+        var again = await RunOnAsync(workflow, file);
+        await DrainAsync();
+        Assert.False(Outputs(await RunAsync(again), "set").GetProperty("written").GetBoolean());
+        Assert.Equal(1, await WithDb(db => db.WorkflowRuns.CountAsync(r => r.WorkflowId == listener)));
+        Assert.Equal(2, (await AttachmentRowsAsync(file)).Count);
+    }
+
+    [Fact]
+    public async Task A_workflow_keeps_values_a_person_set_unless_told_otherwise()
+    {
+        var file = await UploadAsync("scan"u8.ToArray(), "scan.txt");
+        await DrainAsync();
+        var field = await FieldAsync("Status", "text");
+        await ApiJsonAsync(HttpMethod.Put, $"/api/v1/files/{file}/fields/{field}", new { value = "checked" });
+        string Step(string mode) => $$$"""{ "id": "set", "type": "tessra.core.set-field@1", "settings": { "field": { "id": "{{{field}}}" }, "value": "auto"{{{mode}}} } }""";
+
+        var keep = await PublishAsync(Manual(Step(""), """{ "from": "trigger", "to": "set" }"""));
+        var run = await RunOnAsync(keep, file);
+        await DrainAsync();
+        Assert.False(Outputs(await RunAsync(run), "set").GetProperty("written").GetBoolean());
+        Assert.Equal("\"checked\"", Assert.Single(await FileFieldsAsync(file)).Value);
+
+        var fail = await PublishAsync(Manual(Step(""", "mode": "fail-if-set" """), """{ "from": "trigger", "to": "set" }"""));
+        run = await RunOnAsync(fail, file);
+        await DrainAsync();
+        Assert.Equal("failed", State(await RunAsync(run)));
+
+        var overwrite = await PublishAsync(Manual(Step(""), """{ "from": "trigger", "to": "set" }""", """{ "fieldWrites": "overwrite" }"""));
+        run = await RunOnAsync(overwrite, file);
+        await DrainAsync();
+        Assert.True(Outputs(await RunAsync(run), "set").GetProperty("written").GetBoolean());
+        Assert.Equal("\"auto\"", Assert.Single(await FileFieldsAsync(file)).Value);
+    }
+
+    [Fact]
+    public async Task A_test_run_sets_fields_and_attachments_only_in_its_workspace()
+    {
+        var file = await UploadAsync("scan"u8.ToArray(), "scan.txt");
+        await DrainAsync();
+        var field = await FieldAsync("Invoice number", "text");
+        var workflow = await DraftAsync(Manual(DataSteps(field), DataEdges));
+        var events = await WithDb(db => db.OutboxEvents.CountAsync());
+        var blobs = await WithDb(db => db.Blobs.CountAsync());
+
+        var runId = await StartTestAsync(workflow, file);
+        await DrainAsync();
+
+        var run = await RunAsync(runId);
+        Assert.Equal("succeeded", State(run));
+        var seen = Outputs(run, "seen");
+        Assert.Equal("INV-4", seen.GetProperty("number").GetString());
+        Assert.Equal(2, seen.GetProperty("count").GetArrayLength());
+        var staged = Outputs(run, "copy").GetProperty("attachment").GetProperty("id").GetGuid();
+        Assert.False(await WithDb(db => db.Set<Tessra.Api.FileData.Attachment>().AnyAsync(a => a.Id == staged)));
+
+        Assert.Empty(await FileFieldsAsync(file));
+        Assert.Empty(await AttachmentRowsAsync(file));
+        Assert.Equal(events, await WithDb(db => db.OutboxEvents.CountAsync()));
+        Assert.Equal(blobs, await WithDb(db => db.Blobs.CountAsync(b => b.State == BlobState.Active)));
+        Assert.Equal(0, (await ApiJsonAsync(HttpMethod.Get, "/api/v1/files?q=invoice")).GetProperty("total").GetInt32());
+    }
+
+    [Fact]
+    public async Task Text_settings_accept_attachments_but_not_other_types()
+    {
+        var field = await FieldAsync("Number", "number");
+        var issues = await IssuesAsync(Manual(
+            $$$"""
+            { "id": "set", "type": "tessra.core.set-field@1", "settings": { "field": { "id": "{{{field}}}" }, "value": 1 } },
+            { "id": "note", "type": "tessra.core.add-attachment@1", "settings": { "name": "Notes", "content": { "ref": "steps.set.written" } } }
+            """,
+            """{ "from": "trigger", "to": "set" }, { "from": "set", "to": "note" }"""));
+        Assert.Contains(issues, i => i.GetProperty("stepId").GetString() == "note");
+
+        issues = await IssuesAsync(Manual(
+            """{ "id": "set", "type": "tessra.core.set-field@1", "settings": { "field": { "id": "00000000-0000-0000-0000-000000000001" }, "value": 1 } }""",
+            """{ "from": "trigger", "to": "set" }"""));
+        Assert.Contains(issues, i => i.GetProperty("stepId").GetString() == "set");
+    }
 }

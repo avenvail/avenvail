@@ -1,6 +1,7 @@
 import type { StatusStyle } from './status'
+import type { FieldDefinition, FieldType } from '../composables/useApi'
 
-export type ValueType = 'any' | 'string' | 'number' | 'boolean' | 'date-time' | 'duration' | 'string-list' | 'object' | 'list' | 'file' | 'folder' | 'tag' | 'content'
+export type ValueType = 'any' | 'string' | 'number' | 'boolean' | 'date-time' | 'duration' | 'string-list' | 'object' | 'list' | 'file' | 'folder' | 'tag' | 'content' | 'field' | 'text' | 'attachment' | 'working-attachment'
 
 export type RunState = 'queued' | 'running' | 'retrying' | 'waiting' | 'needs_attention' | 'canceling' | 'succeeded' | 'completed_with_errors' | 'failed' | 'canceled'
 export type StepState = 'pending' | 'ready' | 'running' | 'retrying' | 'waiting' | 'needs_confirmation' | 'succeeded' | 'failed' | 'skipped' | 'canceled'
@@ -253,7 +254,7 @@ export const valueFields: Partial<Record<ValueType, [string, ValueType][]>> = {
   file: [
     ['id', 'string'], ['name', 'string'], ['originalName', 'string'], ['extension', 'string'], ['mimeType', 'string'], ['category', 'string'],
     ['size', 'number'], ['createdAt', 'date-time'], ['takenAt', 'date-time'], ['width', 'number'], ['height', 'number'],
-    ['folder', 'folder'], ['tags', 'list'], ['revision', 'number'],
+    ['folder', 'folder'], ['tags', 'list'], ['attachments', 'list'], ['revision', 'number'],
   ],
   content: [
     ['id', 'string'], ['name', 'string'], ['extension', 'string'], ['mimeType', 'string'], ['category', 'string'], ['size', 'number'],
@@ -261,6 +262,19 @@ export const valueFields: Partial<Record<ValueType, [string, ValueType][]>> = {
   ],
   folder: [['id', 'string'], ['name', 'string'], ['path', 'string']],
   tag: [['id', 'string'], ['name', 'string']],
+  'attachment': [['id', 'string'], ['name', 'string'], ['kind', 'string'], ['size', 'number'], ['createdAt', 'date-time']],
+  'working-attachment': [['id', 'string'], ['name', 'string'], ['kind', 'string'], ['size', 'number']],
+}
+
+const fieldValueTypes: Record<FieldType, ValueType> = {
+  'text': 'string',
+  'long-text': 'string',
+  'number': 'number',
+  'date': 'string',
+  'boolean': 'boolean',
+  'choice': 'string',
+  'list': 'string-list',
+  'link': 'string',
 }
 
 export const runFields: [string, ValueType][] = [['id', 'string'], ['startedAt', 'date-time'], ['workflowId', 'string'], ['test', 'boolean']]
@@ -277,6 +291,7 @@ export function isTemplate(value: unknown): value is { template: string } {
 }
 
 export function compatible(want: ValueType, have: ValueType) {
+  if (want === 'text') return have === 'string' || have === 'attachment' || have === 'working-attachment' || have === 'text' || have === 'any'
   return want === 'any' || have === 'any' || want === have
 }
 
@@ -443,8 +458,19 @@ function expand(path: string, type: ValueType, source: string, label: string, ma
 }
 
 /** Values a step can read: its ancestors' outputs, the subject, the run and the owner. Nearest sources come first. */
-export function valuesFor(graph: WorkflowGraph, stepId: string, outputsOf: (id: string) => NodeOutput[]): ValueChoice[] {
-  const result: ValueChoice[] = [expand('subject', 'file', 'subject', 'subject', false)]
+export function valuesFor(graph: WorkflowGraph, stepId: string, outputsOf: (id: string) => NodeOutput[], fields: FieldDefinition[] = []): ValueChoice[] {
+  const subject = expand('subject', 'file', 'subject', 'subject', false)
+  if (fields.length) {
+    subject.children!.push({
+      path: 'subject.fields',
+      type: 'object',
+      source: 'subject',
+      label: 'fields',
+      mayBeMissing: false,
+      children: fields.map(f => ({ path: `subject.fields.${f.id}`, type: fieldValueTypes[f.type], source: 'subject', label: f.label, mayBeMissing: true })),
+    })
+  }
+  const result: ValueChoice[] = [subject]
   const ancestors = [...graph.ancestors(stepId)].sort((a, b) => a[1] - b[1])
   for (const [source] of ancestors) {
     const step = graph.step(source)
@@ -488,6 +514,10 @@ export function findChoice(choices: ValueChoice[], path: string): ValueChoice | 
 export function suggestValue(choices: ValueChoice[], want: ValueType): string | null {
   if (want === 'any') return null
   if (want === 'file') return 'subject'
+  if (want === 'text') {
+    const text = choices.find(c => (c.type === 'attachment' || c.type === 'working-attachment') && c.source !== 'subject' && !c.mayBeMissing)
+    return text?.path ?? null
+  }
   const exact = choices.find(c => c.source !== 'subject' && c.source !== 'run' && c.source !== 'owner' && c.type === want && !c.mayBeMissing)
   return exact?.path ?? null
 }

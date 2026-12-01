@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
+using Tessra.Api.FileData;
 using Tessra.Api.Files;
 using Tessra.Api.Jobs;
 using Tessra.Plugins.Workflows;
@@ -173,6 +174,82 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return saved;
+    }
+
+    public Task<FieldWriteResult> SetFieldAsync(FileRef file, FieldRef field, JsonElement value, FieldWriteMode? mode, CancellationToken ct) =>
+        MutateAsync("field", file.Id, async (db, f) =>
+        {
+            var definition = await db.Set<FieldDefinition>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == field.Id && x.OwnerId == run.OwnerId, ct) ?? throw Unavailable("field");
+            var key = field.Id.ToString();
+            var fields = new Dictionary<string, JsonElement>(f.Fields ?? new Dictionary<string, JsonElement>());
+            JsonNode? current = fields.TryGetValue(key, out var existing) ? FieldValueNodes.From(existing) : null;
+            var stored = await db.Set<FileField>().AsNoTracking().SingleOrDefaultAsync(x => x.FileId == f.Id && x.FieldId == field.Id, ct);
+            var source = stored is not null && JsonNode.DeepEquals(JsonNode.Parse(stored.Value), current) ? stored.Source : ProvenanceSources.Workflow;
+            FieldStore.Outcome outcome;
+            try
+            {
+                outcome = FieldStore.Decide(definition, current, current is null ? null : source, FieldValueNodes.From(value), mode ?? run.FieldWrites);
+            }
+            catch (FieldWriteException e)
+            {
+                throw new NodeException(e.Code, e.Message);
+            }
+            if (!outcome.Written)
+            {
+                return (f, new FieldWriteResult(FieldValueNodes.ToElement(outcome.Value), false));
+            }
+            if (outcome.Value is null)
+            {
+                fields.Remove(key);
+            }
+            else
+            {
+                fields[key] = FieldValueNodes.ToElement(outcome.Value);
+            }
+            return (f with { Fields = fields }, new FieldWriteResult(FieldValueNodes.ToElement(outcome.Value), true));
+        }, ct);
+
+    /// <summary>The text is staged as a working attachment of the test run, whose id stands in for the stored attachment.</summary>
+    public async Task<AttachmentValue> AttachAsync(FileRef file, AttachRequest request, CancellationToken ct)
+    {
+        var name = Attachments.CleanName(request.Name)
+            ?? throw new NodeException("attachment_name_invalid", $"Attachment names must be 1 to {Attachments.MaxNameLength} characters.");
+        WorkingAttachmentValue staged;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var text = (await TextSources.ReadAsync(scope.ServiceProvider, run, request.Content, Attachments.MaxBytes, ct)).Text;
+            var content = new WorkflowContentStore(scopes, run, scope.ServiceProvider.GetRequiredService<WorkingStorage>(), options);
+            staged = await content.CreateAttachmentAsync(name, request.Kind, text, ct);
+        }
+        return await MutateAsync("attach", file.Id, (db, f) =>
+        {
+            var list = (f.Attachments ?? []).ToList();
+            var same = list.FirstOrDefault(a => Attachments.Normalize(a.Name) == Attachments.Normalize(name));
+            if (same is not null)
+            {
+                switch (request.OnConflict)
+                {
+                    case AttachmentConflict.KeepExisting:
+                        return Task.FromResult((f, same));
+                    case AttachmentConflict.Fail:
+                        throw new NodeException("attachment_exists", $"The file already has an attachment named '{same.Name}'.");
+                    case AttachmentConflict.Rename:
+                        var stem = Path.GetFileNameWithoutExtension(name);
+                        var extension = Path.GetExtension(name);
+                        for (var i = 2; list.Any(a => Attachments.Normalize(a.Name) == Attachments.Normalize(name)); i++)
+                        {
+                            name = $"{stem} ({i}){extension}";
+                        }
+                        break;
+                    default:
+                        list.Remove(same);
+                        break;
+                }
+            }
+            var value = new AttachmentValue(staged.Id, name, request.Kind, staged.Size, DateTime.UtcNow);
+            list.Add(value);
+            return Task.FromResult((f with { Attachments = [.. list.OrderBy(a => Attachments.Normalize(a.Name), StringComparer.Ordinal)] }, value));
+        }, ct);
     }
 
     private async Task<T> MutateAsync<T>(string operation, Guid fileId, Func<TessraDbContext, WorkflowFile, Task<(WorkflowFile File, T Result)>> action, CancellationToken ct, bool trash = false)

@@ -56,8 +56,8 @@
         "maxConcurrentRuns": { "type": "integer", "minimum": 1, "maximum": 20, "default": 4 },
         "history": { "enum": ["standard", "minimal", "failures"], "default": "standard" },
         "timeZone": { "type": "string", "description": "An IANA time zone, such as America/Chicago." },
-        "onFailure": { "enum": ["quarantine", "discard", "save-received"], "description": "Intake only. Not available yet." },
-        "fieldWrites": { "type": "string", "description": "Not available yet." }
+        "onFailure": { "enum": ["quarantine", "discard", "save-received"], "description": "Intake only." },
+        "fieldWrites": { "enum": ["keep-user-values", "overwrite", "if-empty", "fail-if-set"], "default": "keep-user-values", "description": "How field writes treat a value that is already there, unless a step chooses otherwise." }
       }
     }
   },

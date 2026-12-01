@@ -66,6 +66,60 @@ export interface FileItem {
   width: number | null
   height: number | null
   takenAt: string | null
+  match?: SearchSnippet | null
+}
+
+export interface SearchSnippet {
+  attachmentId: string
+  attachmentName: string
+  parts: { text: string, hit: boolean }[]
+}
+
+export type FieldType = 'text' | 'long-text' | 'number' | 'date' | 'boolean' | 'choice' | 'list' | 'link'
+
+export type FieldValue = string | number | boolean | string[] | null
+
+export interface FieldDefinition {
+  id: string
+  key: string
+  label: string
+  type: FieldType
+  options: string[]
+  showOnShares: boolean
+  pluginId: string | null
+  fileCount: number
+  createdAt: string
+}
+
+export interface Provenance {
+  source: 'user' | 'api' | 'workflow'
+  tokenId: string | null
+  workflowId: string | null
+  workflowName: string | null
+  runId: string | null
+  stepId: string | null
+  at: string
+}
+
+export interface FileFieldValue {
+  fieldId: string
+  key: string
+  label: string
+  type: FieldType
+  value: FieldValue
+  provenance: Provenance
+}
+
+export type AttachmentKind = 'text' | 'markdown' | 'json'
+
+export interface AttachmentItem {
+  id: string
+  name: string
+  kind: AttachmentKind
+  size: number
+  contentUrl: string
+  createdAt: string
+  provenance: Provenance
 }
 
 export interface TagRef {
@@ -120,6 +174,8 @@ export interface FileDetail {
   takenAt: string | null
   processing: ProcessingRun[]
   shares: Share[]
+  fields: FileFieldValue[]
+  attachments: AttachmentItem[]
 }
 
 export interface ProcessingRun {

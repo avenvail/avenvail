@@ -215,6 +215,7 @@ public sealed class IntakeReservation
 public static class WorkingItemKinds
 {
     public const string Content = "content";
+    public const string WorkingAttachment = "working-attachment";
 }
 
 /// <summary>Bytes staged for one run under the data directory. Never in the library and never served.</summary>

@@ -88,7 +88,9 @@ function sourceLabel(source: string) {
 }
 
 const selectedStep = computed(() => selected.value ? graph.value.step(selected.value) : undefined)
-const selectedChoices = computed(() => selected.value ? valuesFor(graph.value, selected.value, outputsOf) : [])
+const { fields: userFields, refresh: refreshFields } = useFields()
+onMounted(() => { refreshFields().catch(() => {}) })
+const selectedChoices = computed(() => selected.value ? valuesFor(graph.value, selected.value, outputsOf, userFields.value) : [])
 const attempted = ref(false)
 const touched = ref(new Set<string>())
 const problemsOpen = ref(false)
@@ -303,7 +305,7 @@ function openAdd(at?: Point) {
 }
 
 function suggest(stepId: string, node: NodeItem, settings: Record<string, unknown>) {
-  const choices = valuesFor(graph.value, stepId, outputsOf)
+  const choices = valuesFor(graph.value, stepId, outputsOf, userFields.value)
   const paths = new Set<string>()
   for (const [key, schema] of Object.entries(node.settings.properties ?? {})) {
     if (!node.settings.required?.includes(key) || settings[key] !== undefined) continue

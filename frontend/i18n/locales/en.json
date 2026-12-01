@@ -93,7 +93,26 @@
     "file_processing": "This file is still being processed. Try again in a moment.",
     "token_intake_mode_invalid": "Choose automatic, a specific workflow or no workflow.",
     "token_intake_wait_invalid": "The wait must be between 0 and 60 seconds.",
-    "token_intake_workflow_invalid": "Choose one of your intake workflows."
+    "token_intake_workflow_invalid": "Choose one of your intake workflows.",
+    "field_not_found": "That field no longer exists.",
+    "field_label_invalid": "Field names must be 1 to {maxLength} characters.",
+    "field_key_invalid": "Keys use lowercase letters, digits, - and _, start with a letter or digit, and have at most 40 characters.",
+    "field_key_taken": "Another field already uses that key.",
+    "field_type_invalid": "Choose a field type.",
+    "field_choices_invalid": "A choice field needs 1 to 50 different choices of at most 100 characters.",
+    "field_limit": "You can have at most {max} fields.",
+    "field_value_invalid": "That value doesn't fit “{label}”.",
+    "field_values_incompatible": "{count} file(s) have values that don't fit. Clear them to continue.",
+    "field_already_set": "“{label}” already has a value.",
+    "field_mode_invalid": "Only list fields can be added to.",
+    "field_filter_invalid": "A field filter isn't valid.",
+    "attachment_name_invalid": "Attachment names must be 1 to {maxLength} characters.",
+    "attachment_kind_invalid": "Kind must be text, Markdown or JSON.",
+    "attachment_conflict_invalid": "Choose what happens when the name is taken.",
+    "attachment_exists": "The file already has an attachment with that name.",
+    "attachment_too_large": "Attachments can be at most {limit}.",
+    "attachment_json_invalid": "A JSON attachment must be valid JSON.",
+    "attachment_limit": "A file can have at most {max} attachments."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -116,6 +135,7 @@
     "home": "Tessra home",
     "designSystem": "Design system",
     "tags": "Tags",
+    "fields": "Fields",
     "users": "Users",
     "operations": "Operations",
     "docs": "Documentation",
@@ -275,7 +295,8 @@
     "includingSubfolders": "Including subfolders",
     "searchSubfolders": "Search subfolders",
     "matching": "No matching files | {n} matching file | {n} matching files",
-    "openFolder": "Open containing folder"
+    "openFolder": "Open containing folder",
+    "matchIn": "Found in {name}"
   },
   "fileDetail": {
     "loadError": "Could not load file",
@@ -333,7 +354,36 @@
     "previewFailed": "Couldn't make a preview",
     "previewPending": "Making a preview…",
     "retryPreview": "Try again",
-    "regeneratePreview": "Regenerate preview"
+    "regeneratePreview": "Regenerate preview",
+    "fields": {
+      "title": "Fields",
+      "add": "Add field",
+      "manage": "Manage fields",
+      "none": "No fields set on this file.",
+      "noneDefined": "Create fields in Settings to keep your own details on files.",
+      "saveError": "Could not save the field",
+      "clear": "Clear {name}",
+      "byWorkflow": "Set by {name} · {date}",
+      "byApi": "Set through the API · {date}",
+      "deletedWorkflow": "a deleted workflow"
+    },
+    "attachments": {
+      "title": "Attachments",
+      "none": "No attachments. Workflows can add text here, such as OCR results.",
+      "copy": "Copy text",
+      "copied": "Text copied",
+      "download": "Download {name}",
+      "delete": "Delete {name}",
+      "deleteTitle": "Delete “{name}”?",
+      "deleteHelp": "The attachment is removed for good. The file itself is not changed.",
+      "deleteError": "Could not delete the attachment",
+      "api": "API",
+      "kinds": {
+        "text": "Text",
+        "markdown": "Markdown",
+        "json": "JSON"
+      }
+    }
   },
   "tokens": {
     "title": "API tokens",
@@ -712,6 +762,47 @@
     "deleteConfirm": "Delete tag",
     "deleted": "Tag deleted"
   },
+  "fields": {
+    "title": "Fields",
+    "intro": "Your own details to keep on files, such as an invoice number or a due date. Workflows can fill them in too.",
+    "loadError": "Could not load fields",
+    "emptyTitle": "No fields yet",
+    "emptyDescription": "Create a field, then fill it in from a file's details panel or a workflow.",
+    "new": "New field",
+    "newTitle": "New field",
+    "editTitle": "Edit “{name}”",
+    "edit": "Edit",
+    "create": "Create field",
+    "created": "Field created",
+    "saved": "Field saved",
+    "fileCount": "Not used | Used on {n} file | Used on {n} files",
+    "actionsFor": "Actions for {name}",
+    "label": "Name",
+    "key": "Key",
+    "keyHelp": "Used in workflows and the API. Leave empty to make one from the name.",
+    "keyPlaceholder": "invoice-number",
+    "type": "Type",
+    "choices": "Choices",
+    "choicesHelp": "Press Enter after each choice.",
+    "incompatibleTitle": "Some values don't fit",
+    "incompatible": "{n} file has a value that doesn't fit the new type or choices. | {n} files have values that don't fit the new type or choices.",
+    "clearAndSave": "Clear {n} value and save | Clear {n} values and save",
+    "deleteTitle": "Delete “{name}”?",
+    "deleteHelp": "No files use this field. | Its value is removed from {n} file. | Its values are removed from {n} files.",
+    "deleteConfirm": "Delete field",
+    "deleted": "Field deleted",
+    "deleteError": "Could not delete the field",
+    "types": {
+      "text": "Text",
+      "long-text": "Long text",
+      "number": "Number",
+      "date": "Date",
+      "boolean": "Yes or no",
+      "choice": "Choice",
+      "list": "List",
+      "link": "Link"
+    }
+  },
   "bulk": {
     "toolbar": "Selection actions",
     "selected": "{n} selected | {n} selected",
@@ -1061,6 +1152,8 @@
       "chooseFolder": "All files",
       "chooseTag": "Choose a tag",
       "chooseTags": "Choose tags",
+      "chooseField": "Choose a field",
+      "noFields": "No fields yet. Create one in Settings.",
       "item": "Item {n}",
       "addItem": "Add",
       "removeItem": "Remove item {n}",
@@ -1084,7 +1177,12 @@
         "list": "List",
         "file": "File",
         "folder": "Folder",
-        "tag": "Tag"
+        "tag": "Tag",
+        "content": "Content",
+        "field": "Field",
+        "text": "Text or attachment",
+        "attachment": "Attachment",
+        "working-attachment": "Attachment"
       },
       "chooseTokens": "Any token"
     },
@@ -1104,6 +1202,8 @@
       "height": "Height",
       "folder": "Folder",
       "tags": "Tags",
+      "fields": "Fields",
+      "attachments": "Attachments",
       "revision": "Revision",
       "path": "Path",
       "startedAt": "Started",
@@ -1284,6 +1384,18 @@
         "minimalHelp": "States, timing and error codes only.",
         "failures": "Details for failures",
         "failuresHelp": "Outputs and logs only for failed steps."
+      },
+      "fieldWrites": {
+        "label": "Fields a person set",
+        "help": "What Set field does when a field already has a value. A step can choose otherwise.",
+        "keep-user-values": "Keep them",
+        "keep-user-valuesHelp": "Only replace values a workflow or the API set.",
+        "overwrite": "Replace them",
+        "overwriteHelp": "Always write the new value.",
+        "if-empty": "Only fill empty fields",
+        "if-emptyHelp": "Leave any field that has a value.",
+        "fail-if-set": "Fail the step",
+        "fail-if-setHelp": "Stop with an error when the field has a value."
       },
       "timeZone": "Time zone",
       "timeZoneHelp": "Used for dates in text templates.",
@@ -1645,6 +1757,54 @@
             },
             "keepExtension": {
               "title": "Keep the extension"
+            },
+            "fields": {
+              "title": "Fields",
+              "field": {
+                "title": "Field"
+              },
+              "value": {
+                "title": "Value",
+                "description": "Leave empty to clear the field."
+              },
+              "mode": {
+                "title": "If it already has a value",
+                "description": "Leave empty to use the workflow's setting.",
+                "values": {
+                  "keep-user-values": "Keep values a person set",
+                  "overwrite": "Replace",
+                  "if-empty": "Only if empty",
+                  "append": "Add to the list",
+                  "fail-if-set": "Fail"
+                }
+              }
+            },
+            "attachments": {
+              "title": "Attachments",
+              "name": {
+                "title": "Name"
+              },
+              "content": {
+                "title": "Text",
+                "description": "Text, a template, or text from an earlier step such as OCR."
+              },
+              "kind": {
+                "title": "Kind",
+                "values": {
+                  "text": "Text",
+                  "markdown": "Markdown",
+                  "json": "JSON"
+                }
+              },
+              "onConflict": {
+                "title": "If the name is taken",
+                "values": {
+                  "replace": "Replace it",
+                  "keep-existing": "Keep the existing one",
+                  "rename": "Add with a new name",
+                  "fail": "Fail"
+                }
+              }
             }
           },
           "keywords": "save store keep library commit upload primary"
@@ -1659,6 +1819,85 @@
             }
           },
           "keywords": "read open bytes copy edit image"
+        },
+        "set-field": {
+          "name": "Set field",
+          "description": "Sets one of your fields on the file. Values a person set are kept unless you choose otherwise.",
+          "settings": {
+            "field": {
+              "title": "Field"
+            },
+            "value": {
+              "title": "Value",
+              "description": "Leave empty to clear the field."
+            },
+            "mode": {
+              "title": "If it already has a value",
+              "description": "Leave empty to use the workflow's setting.",
+              "values": {
+                "keep-user-values": "Keep values a person set",
+                "overwrite": "Replace",
+                "if-empty": "Only if empty",
+                "append": "Add to the list",
+                "fail-if-set": "Fail"
+              }
+            },
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another."
+            }
+          },
+          "keywords": "field metadata property value column"
+        },
+        "add-attachment": {
+          "name": "Add attachment",
+          "description": "Stores text with the file. Text and Markdown attachments are searchable.",
+          "settings": {
+            "name": {
+              "title": "Name"
+            },
+            "content": {
+              "title": "Text",
+              "description": "Text, a template, or text from an earlier step such as OCR."
+            },
+            "kind": {
+              "title": "Kind",
+              "values": {
+                "text": "Text",
+                "markdown": "Markdown",
+                "json": "JSON"
+              }
+            },
+            "onConflict": {
+              "title": "If the name is taken",
+              "values": {
+                "replace": "Replace it",
+                "keep-existing": "Keep the existing one",
+                "rename": "Add with a new name",
+                "fail": "Fail"
+              }
+            },
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another."
+            }
+          },
+          "keywords": "attachment text note ocr store searchable"
+        },
+        "field-changed": {
+          "name": "Field changed",
+          "description": "Runs when a field's value on a file is set or changed.",
+          "settings": {
+            "fields": {
+              "title": "Fields",
+              "description": "Runs when any of these fields changes. Empty means any field."
+            },
+            "onlyWhenSet": {
+              "title": "Only when set",
+              "description": "Don't run when a field is cleared."
+            }
+          },
+          "keywords": "field value metadata changed set"
         }
       },
       "images": {

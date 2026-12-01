@@ -346,7 +346,7 @@ public static class WorkflowServiceCollectionExtensions
         services.AddScoped<IntakeService>();
         services.AddScoped<QuarantineService>();
         services.AddRecurringJob(WorkflowEngine.PruneJobType, TimeSpan.FromHours(1));
-        foreach (var eventType in new[] { TessraEvents.FileUploaded, TessraEvents.FileTagged })
+        foreach (var eventType in new[] { TessraEvents.FileUploaded, TessraEvents.FileTagged, TessraEvents.FileFieldChanged })
         {
             services.AddOutboxSubscription(eventType, WorkflowEngine.DispatchJobType, envelope: true, filter: typeof(WorkflowListeners));
         }

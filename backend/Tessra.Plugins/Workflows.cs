@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Tessra.Plugins.Workflows;
 
@@ -71,6 +72,14 @@ public enum WorkflowType
     Tag,
     /// <summary>A working file: content in progress inside one run, never in the library.</summary>
     Content,
+    /// <summary>A field definition, chosen from the owner's fields.</summary>
+    Field,
+    /// <summary>Text from a string, a template, or a stored or working text attachment. See <see cref="TextInput"/>.</summary>
+    Text,
+    /// <summary>A text attachment stored with a library file.</summary>
+    Attachment,
+    /// <summary>Text or structured output in progress inside one run, passed by reference.</summary>
+    WorkingAttachment,
 }
 
 public static class WorkflowKinds
@@ -273,7 +282,134 @@ public sealed record WorkflowFile(
     int? Height,
     FolderValue? Folder,
     IReadOnlyList<TagValue> Tags,
-    int Revision);
+    int Revision,
+    IReadOnlyDictionary<string, JsonElement>? Fields = null,
+    IReadOnlyList<AttachmentValue>? Attachments = null);
+
+public sealed record FieldRef(Guid Id);
+
+public sealed record AttachmentRef(Guid Id);
+
+public sealed record WorkingAttachmentRef(Guid Id);
+
+public enum AttachmentKind
+{
+    Text,
+    Markdown,
+    Json,
+}
+
+/// <summary>A text attachment stored with a library file.</summary>
+public sealed record AttachmentValue(Guid Id, string Name, AttachmentKind Kind, long Size, DateTime CreatedAt)
+{
+    public string Type => "attachment";
+}
+
+/// <summary>Text or structured output staged with a run. Add attachment or Save file stores it on a file.</summary>
+public sealed record WorkingAttachmentValue(Guid Id, string Name, AttachmentKind Kind, long Size)
+{
+    public string Type => "working-attachment";
+}
+
+/// <summary>
+/// A text setting that takes a literal, a template, a text value, or a stored or working text attachment. Read it with
+/// <see cref="IWorkflowContent.ReadTextAsync"/>, which loads attachments and applies a length limit.
+/// </summary>
+[JsonConverter(typeof(TextInputConverter))]
+public sealed record TextInput
+{
+    public string? Text { get; init; }
+
+    public AttachmentRef? Attachment { get; init; }
+
+    public WorkingAttachmentRef? WorkingAttachment { get; init; }
+
+    public static TextInput Of(string text) => new() { Text = text };
+}
+
+public sealed class TextInputConverter : JsonConverter<TextInput>
+{
+    public override TextInput? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            return TextInput.Of(reader.GetString()!);
+        }
+        using var doc = JsonDocument.ParseValue(ref reader);
+        var root = doc.RootElement;
+        if (root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty("type", out var type)
+            && root.TryGetProperty("id", out var idElement)
+            && idElement.TryGetGuid(out var id))
+        {
+            switch (type.GetString())
+            {
+                case "attachment":
+                    return new TextInput { Attachment = new AttachmentRef(id) };
+                case "working-attachment":
+                    return new TextInput { WorkingAttachment = new WorkingAttachmentRef(id) };
+            }
+        }
+        throw new JsonException("Text must be a string or a text attachment.");
+    }
+
+    public override void Write(Utf8JsonWriter writer, TextInput value, JsonSerializerOptions options)
+    {
+        if (value.Attachment is { } a)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("type", "attachment");
+            writer.WriteString("id", a.Id);
+            writer.WriteEndObject();
+        }
+        else if (value.WorkingAttachment is { } w)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("type", "working-attachment");
+            writer.WriteString("id", w.Id);
+            writer.WriteEndObject();
+        }
+        else
+        {
+            writer.WriteStringValue(value.Text ?? "");
+        }
+    }
+}
+
+/// <param name="Truncated">The text was longer than the limit and was cut.</param>
+public sealed record TextRead(string Text, bool Truncated);
+
+/// <summary>How a workflow's field write treats a value that's already there.</summary>
+public enum FieldWriteMode
+{
+    /// <summary>Sets the value unless a person set the current one.</summary>
+    KeepUserValues,
+    Overwrite,
+    /// <summary>Sets the value only when the field has none.</summary>
+    IfEmpty,
+    /// <summary>List fields: adds values not already present.</summary>
+    Append,
+    /// <summary>Fails with <c>field_already_set</c> when the field has a value.</summary>
+    FailIfSet,
+}
+
+/// <param name="Value">The field's value after the write.</param>
+/// <param name="Written">False when the mode left the current value, or the value was already there.</param>
+public sealed record FieldWriteResult(JsonElement Value, bool Written);
+
+public enum AttachmentConflict
+{
+    /// <summary>Replaces the existing attachment of that name.</summary>
+    Replace,
+    /// <summary>Leaves the existing attachment and returns it.</summary>
+    KeepExisting,
+    /// <summary>Adds " (2)", " (3)" and so on to the name.</summary>
+    Rename,
+    /// <summary>Fails with <c>attachment_exists</c>.</summary>
+    Fail,
+}
+
+public sealed record AttachRequest(string Name, AttachmentKind Kind, TextInput Content, AttachmentConflict OnConflict = AttachmentConflict.Replace);
 
 public sealed record ShareValue(string Url, DateTime? ExpiresAt);
 
@@ -334,6 +470,15 @@ public interface IWorkflowContent
 
     /// <summary>Copies a library file's content into a new working file.</summary>
     Task<WorkflowContent> LoadAsync(FileRef file, CancellationToken ct);
+
+    /// <summary>Stages text with the run, up to 1 MiB. Fails with <c>working_limit</c> like working files.</summary>
+    Task<WorkingAttachmentValue> CreateAttachmentAsync(string name, AttachmentKind kind, string text, CancellationToken ct);
+
+    /// <summary>
+    /// The text of a literal, a working attachment of this run or a stored attachment of the owner, cut to
+    /// <paramref name="maxCharacters"/>.
+    /// </summary>
+    Task<TextRead> ReadTextAsync(TextInput input, int maxCharacters, CancellationToken ct);
 }
 
 /// <summary>
@@ -360,6 +505,15 @@ public interface IWorkflowFiles
 
     /// <summary>Saves working content as a library file, or with <see cref="SaveFileRequest.Primary"/> as the run's reserved upload.</summary>
     Task<SavedFile> SaveAsync(SaveFileRequest request, CancellationToken ct);
+
+    /// <summary>
+    /// Sets a field, checked against its type. <paramref name="mode"/> decides what happens to a value that's already
+    /// there; null uses the workflow's <c>fieldWrites</c> option.
+    /// </summary>
+    Task<FieldWriteResult> SetFieldAsync(FileRef file, FieldRef field, JsonElement value, FieldWriteMode? mode, CancellationToken ct);
+
+    /// <summary>Stores text with the file under a name that is unique per file. Text and Markdown become searchable.</summary>
+    Task<AttachmentValue> AttachAsync(FileRef file, AttachRequest request, CancellationToken ct);
 }
 
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]

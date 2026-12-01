@@ -29,4 +29,7 @@ public static class TessraEvents
     public const string FileDeleted = "file.deleted";
     public const string FileTagged = "file.tagged";
     public const string FileUntagged = "file.untagged";
+    public const string FileFieldChanged = "file.field-changed";
+    public const string FileAttachmentAdded = "file.attachment-added";
+    public const string FileAttachmentRemoved = "file.attachment-removed";
 }

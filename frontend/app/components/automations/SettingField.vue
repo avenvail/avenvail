@@ -19,13 +19,15 @@ const { t, te } = useI18n()
 const catalogue = useWorkflowNodes()
 const { folders, refresh: refreshFolders, loaded: foldersLoaded, path: folderPath } = useFolders()
 const { tags, refresh: refreshTags, loaded: tagsLoaded } = useTags()
+const { fields, refresh: refreshFields, loaded: fieldsLoaded } = useFields()
 
 const type = computed(() => props.schema['x-type'])
 const bindable = computed(() => ctx.value.bindable && !!props.schema['x-bindable'])
+const refOnly = computed(() => type.value === 'content' || type.value === 'attachment' || type.value === 'working-attachment')
 type Mode = 'literal' | 'ref' | 'template'
 const chosenMode = ref<Mode | null>(null)
 const mode = computed<Mode>(() => {
-  if (type.value === 'content') return 'ref'
+  if (refOnly.value) return 'ref'
   if (isRefBinding(model.value)) return 'ref'
   if (isTemplate(model.value)) return 'template'
   if (model.value !== undefined) return 'literal'
@@ -41,6 +43,7 @@ const hasChildren = computed(() => type.value === 'object' || (type.value === 'l
 const fieldId = useId()
 
 if (type.value === 'folder' && !foldersLoaded.value) refreshFolders().catch(() => {})
+if (type.value === 'field' && !fieldsLoaded.value) refreshFields().catch(() => {})
 
 const tokenPicker = computed(() => ctx.value.node?.id === 'tessra.core.file-received' && props.name === 'tokens')
 const tokenItems = ref<{ label: string, value: string }[]>([])
@@ -60,7 +63,7 @@ function set(value: unknown) {
 const modes = computed(() => [
   { value: 'literal' as const, label: t('automations.values.literalShort'), title: t('automations.values.literal'), icon: 'i-lucide-type' },
   { value: 'ref' as const, label: t('automations.values.referenceShort'), title: t('automations.values.reference'), icon: 'i-lucide-braces' },
-  ...(type.value === 'string' || type.value === 'any'
+  ...(type.value === 'string' || type.value === 'any' || type.value === 'text'
     ? [{ value: 'template' as const, label: t('automations.values.templateShort'), title: t('automations.values.template'), icon: 'i-lucide-text-cursor-input' }]
     : []),
 ])
@@ -126,6 +129,7 @@ const folderItems = computed(() => folders.value
   .map(f => ({ label: folderPath(f.id).map(p => p.name).join(' / '), value: f.id }))
   .sort((a, b) => a.label.localeCompare(b.label)))
 const tagItems = computed(() => tags.value.map(tag => ({ label: tag.name, value: tag.id })))
+const fieldItems = computed(() => fields.value.map(f => ({ label: f.label, value: f.id })))
 
 const literalText = computed({
   get: () => model.value === undefined || model.value === null ? '' : String(model.value),
@@ -237,12 +241,12 @@ const maxItems = computed(() => props.schema.maxItems ?? 20)
     :data-issue="error ? 'error' : warning ? 'warning' : undefined"
     @focusout="leave"
   >
-    <template v-if="suggested || (bindable && !ctx.readonly && type !== 'content')" #hint>
+    <template v-if="suggested || (bindable && !ctx.readonly && !refOnly)" #hint>
       <div class="flex items-center gap-1.5">
         <UBadge v-if="suggested" color="neutral" variant="subtle" size="sm" icon="i-lucide-sparkles">
           {{ t('automations.values.suggested') }}
         </UBadge>
-        <div v-if="bindable && !ctx.readonly && type !== 'content'" class="flex rounded-md bg-elevated p-0.5" role="radiogroup" :aria-label="t('automations.values.mode', { name: label })" data-testid="value-mode">
+        <div v-if="bindable && !ctx.readonly && !refOnly" class="flex rounded-md bg-elevated p-0.5" role="radiogroup" :aria-label="t('automations.values.mode', { name: label })" data-testid="value-mode">
           <button
             v-for="m in modes"
             :key="m.value"
@@ -302,6 +306,13 @@ const maxItems = computed(() => props.schema.maxItems ?? 20)
           <USelectMenu v-else-if="tokenPicker" :id="fieldId" v-model="listValue" :items="tokenItems" value-key="value" multiple :placeholder="t('automations.values.chooseTokens')" :disabled="ctx.readonly" class="w-full" />
           <UInputTags v-else-if="type === 'string-list'" :id="fieldId" v-model="listValue" :max="maxItems" :disabled="ctx.readonly" class="w-full" />
           <USelectMenu v-else-if="type === 'folder'" :id="fieldId" v-model="idValue" :items="folderItems" value-key="value" :placeholder="t('automations.values.chooseFolder')" :disabled="ctx.readonly" class="w-full" />
+          <USelectMenu v-else-if="type === 'field'" :id="fieldId" v-model="idValue" :items="fieldItems" value-key="value" :placeholder="t('automations.values.chooseField')" :disabled="ctx.readonly" class="w-full">
+            <template #empty>
+              <NuxtLink to="/settings/fields" class="text-sm text-muted hover:text-highlighted">
+                {{ t('automations.values.noFields') }}
+              </NuxtLink>
+            </template>
+          </USelectMenu>
           <USelectMenu v-else-if="type === 'tag'" :id="fieldId" v-model="idValue" :items="tagItems" value-key="value" :placeholder="t('automations.values.chooseTag')" :disabled="ctx.readonly" class="w-full" />
           <p v-else-if="type === 'file'" class="text-sm text-muted py-1.5">
             {{ t('automations.values.runFile') }}

@@ -33,6 +33,12 @@ const historyItems = computed(() => ['standard', 'minimal', 'failures'].map(valu
   description: t(`automations.settings.history.${value}Help`),
 })))
 
+const fieldWriteItems = computed(() => ['keep-user-values', 'overwrite', 'if-empty', 'fail-if-set'].map(value => ({
+  value,
+  label: t(`automations.settings.fieldWrites.${value}`),
+  description: t(`automations.settings.fieldWrites.${value}Help`),
+})))
+
 const failureItems = computed(() => ['quarantine', 'discard', 'save-received'].map(value => ({
   value,
   label: t(`automations.settings.onFailure.${value}`),
@@ -104,6 +110,17 @@ const zones = import.meta.client && typeof Intl.supportedValuesOf === 'function'
               :items="historyItems"
               class="w-full"
               @update:model-value="setOption('history', $event === 'standard' ? undefined : $event)"
+            />
+          </UFormField>
+          <UFormField :label="t('automations.settings.fieldWrites.label')" :help="t('automations.settings.fieldWrites.help')" :error="optionError('fieldWrites')" data-testid="option-fieldWrites">
+            <template #hint>
+              <AppDocsLink path="/automations/reference/steps#set-field" />
+            </template>
+            <USelect
+              :model-value="(options.fieldWrites as string | undefined) ?? 'keep-user-values'"
+              :items="fieldWriteItems"
+              class="w-full"
+              @update:model-value="setOption('fieldWrites', $event === 'keep-user-values' ? undefined : $event)"
             />
           </UFormField>
           <UFormField :label="t('automations.settings.timeZone')" :help="t('automations.settings.timeZoneHelp')" :error="optionError('timeZone')" data-testid="option-timeZone">

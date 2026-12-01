@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
+using Tessra.Api.FileData;
 using Tessra.Api.Files;
 using Tessra.Api.Storage;
 using Tessra.Plugins;
@@ -118,6 +119,72 @@ public sealed class StagingAccounting(TessraDbContext db, WorkingStorage storage
         await QuarantineUsedAsync(ownerId, ct) + bytes <= Options.MaxQuarantineBytesPerUser;
 }
 
+/// <summary>Reads the text a <see cref="TextInput"/> stands for, within a run.</summary>
+public static class TextSources
+{
+    public static async Task<TextRead> ReadAsync(IServiceProvider services, RunIdentity run, TextInput input, int maxCharacters, CancellationToken ct)
+    {
+        if (input.WorkingAttachment is null && input.Attachment is null)
+        {
+            return Cut(input.Text ?? "", maxCharacters);
+        }
+        var db = services.GetRequiredService<TessraDbContext>();
+        var itemId = input.WorkingAttachment?.Id;
+        if (input.Attachment is { } a)
+        {
+            var stored = await db.Set<Attachment>().AsNoTracking().Include(x => x.Blob)
+                .SingleOrDefaultAsync(x => x.Id == a.Id && x.OwnerId == run.OwnerId && db.Files.Any(f => f.Id == x.FileId && f.State == FileState.Active), ct);
+            if (stored is not null)
+            {
+                var provider = services.GetRequiredService<IStorageProvider>();
+                Stream blob;
+                try
+                {
+                    blob = await provider.OpenReadAsync(stored.Blob.ObjectKey, null, ct);
+                }
+                catch (StorageObjectNotFoundException e)
+                {
+                    throw new NodeException("resource_unavailable", "The attachment's content is missing from storage.", inner: e);
+                }
+                await using (blob)
+                {
+                    return await ReadAsync(blob, maxCharacters, ct);
+                }
+            }
+            if (!run.Test)
+            {
+                throw new NodeException("resource_unavailable", "The attachment isn't available: it was deleted, or its file was trashed or belongs to someone else.");
+            }
+            itemId = a.Id;
+        }
+        var item = await db.WorkingItems.AsNoTracking()
+            .SingleOrDefaultAsync(i => i.Id == itemId && i.RunId == run.RunId && i.OwnerId == run.OwnerId && i.Kind == WorkingItemKinds.WorkingAttachment, ct)
+            ?? throw new NodeException("resource_unavailable", "That working attachment belongs to another run or is gone.");
+        await using var stream = services.GetRequiredService<WorkingStorage>().OpenRead(item.Path);
+        return await ReadAsync(stream, maxCharacters, ct);
+    }
+
+    private static async Task<TextRead> ReadAsync(Stream stream, int maxCharacters, CancellationToken ct)
+    {
+        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8);
+        var buffer = new char[Math.Min(maxCharacters, Attachments.MaxBytes) + 1];
+        var read = 0;
+        while (read < buffer.Length)
+        {
+            var n = await reader.ReadAsync(buffer.AsMemory(read), ct);
+            if (n == 0)
+            {
+                break;
+            }
+            read += n;
+        }
+        return read > maxCharacters ? new TextRead(new string(buffer, 0, maxCharacters), true) : new TextRead(new string(buffer, 0, read), false);
+    }
+
+    private static TextRead Cut(string text, int maxCharacters) =>
+        text.Length > maxCharacters ? new TextRead(text[..maxCharacters], true) : new TextRead(text, false);
+}
+
 /// <summary>Detects a working file's type from its bytes and reads facts plugins can find in it.</summary>
 public sealed class ContentInspection(IEnumerable<IContentInspector> inspectors, ILogger<ContentInspection> logger)
 {
@@ -167,6 +234,16 @@ public static class WorkingItems
         item.TakenAt,
         receivedAt,
         item.Source is null ? null : JsonSerializer.Deserialize<ContentSource>(item.Source, WorkflowJson.Options));
+
+    public static WorkingAttachmentValue ToAttachmentValue(WorkingItem item) =>
+        new(item.Id, item.Name, KindOf(item.MimeType), item.Size);
+
+    public static AttachmentKind KindOf(string mimeType) => mimeType switch
+    {
+        "text/markdown" => AttachmentKind.Markdown,
+        "application/json" => AttachmentKind.Json,
+        _ => AttachmentKind.Text,
+    };
 
     /// <summary>When the run received its content, or when it started for library runs.</summary>
     public static async Task<DateTime> ReceivedAtAsync(TessraDbContext db, Guid runId, CancellationToken ct) =>
@@ -291,6 +368,65 @@ public sealed class WorkflowContentStore(
         db.WorkingItems.Add(item);
         await db.SaveChangesAsync(ct);
         return WorkingItems.ToValue(item, await WorkingItems.ReceivedAtAsync(db, run.RunId, ct));
+    }
+
+    public async Task<WorkingAttachmentValue> CreateAttachmentAsync(string name, AttachmentKind kind, string text, CancellationToken ct)
+    {
+        if (Attachments.CleanName(name) is not { } clean)
+        {
+            throw new NodeException("attachment_name_invalid", $"Attachment names must be 1 to {Attachments.MaxNameLength} characters.");
+        }
+        byte[] bytes;
+        try
+        {
+            bytes = Attachments.Encode(kind, text);
+        }
+        catch (AttachmentException e)
+        {
+            throw new NodeException(e.Code, e.Message);
+        }
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        if (await AllowanceAsync(db, ct) < bytes.Length)
+        {
+            throw new NodeException("working_limit", "The step's output is larger than the run's working files may be.");
+        }
+        var id = Guid.CreateVersion7();
+        var path = WorkingStorage.WorkingPath(run.RunId, id);
+        try
+        {
+            await using (var file = storage.Create(path))
+            {
+                await file.WriteAsync(bytes, ct);
+            }
+            var item = new WorkingItem
+            {
+                Id = id,
+                RunId = run.RunId,
+                OwnerId = run.OwnerId,
+                StepId = run.StepId,
+                Kind = WorkingItemKinds.WorkingAttachment,
+                Path = path,
+                Name = clean,
+                MimeType = Attachments.ContentType(Attachments.Kind(kind)).Split(';')[0],
+                Size = bytes.Length,
+                Sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)),
+            };
+            db.WorkingItems.Add(item);
+            await db.SaveChangesAsync(ct);
+            return WorkingItems.ToAttachmentValue(item);
+        }
+        catch
+        {
+            storage.Delete(path);
+            throw;
+        }
+    }
+
+    public async Task<TextRead> ReadTextAsync(TextInput input, int maxCharacters, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await TextSources.ReadAsync(scope.ServiceProvider, run, input, maxCharacters, ct);
     }
 
     private async Task CheckCountAsync(TessraDbContext db, CancellationToken ct)

@@ -163,6 +163,7 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
         });
 
         WorkflowModel.Configure(model);
+        FileData.FileDataModel.Configure(model);
     }
 
     /// <summary>All timestamps are UTC; SQLite loses DateTimeKind, so restore it on read.</summary>

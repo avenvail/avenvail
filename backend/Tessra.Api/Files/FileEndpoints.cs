@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Tessra.Api.Common;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
+using Tessra.Api.FileData;
 using Tessra.Api.Processing;
 using Tessra.Api.Security;
 using Tessra.Api.Sharing;
@@ -31,7 +32,7 @@ public static class FileEndpoints
 
     public sealed record FileListItem(
         Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, IReadOnlyList<TagEndpoints.TagRef> Tags,
-        string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt);
+        string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt, SearchSnippet? Match = null);
 
     public sealed record ProcessingItem(string Processor, string State, string? Error, DateTime UpdatedAt);
 
@@ -51,7 +52,9 @@ public static class FileEndpoints
         int? Height,
         DateTime? TakenAt,
         IReadOnlyList<ProcessingItem> Processing,
-        IReadOnlyList<ShareApiEndpoints.ShareItem> Shares);
+        IReadOnlyList<ShareApiEndpoints.ShareItem> Shares,
+        IReadOnlyList<FieldEndpoints.FileFieldItem> Fields,
+        IReadOnlyList<AttachmentEndpoints.AttachmentItem> Attachments);
 
     public sealed record UpdateFileRequest(string? Name, int? Revision);
 
@@ -65,10 +68,12 @@ public static class FileEndpoints
     /// folder ID or <c>root</c>; without it the whole library is listed. <c>recursive</c> widens a folder ID to its
     /// descendants. <c>tag</c> keeps files with every given tag, or any of them when <c>match</c> is <c>any</c>.
     /// <c>id</c> limits the result to the given files, so a client can check whether they still match.
+    /// <c>q</c> matches names containing it and files whose text attachments contain its words. <c>field.{id}</c>
+    /// keeps files whose field has that value; an empty value keeps files where the field has any value.
     /// </summary>
     private static async Task<IResult> ListAsync(
         string? q, string? sort, string[]? type, string? folder, bool? recursive, Guid[]? tag, string? match, Guid[]? id, string? cursor, int? limit,
-        ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
+        HttpRequest request, ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
     {
         sort = sort switch
         {
@@ -143,10 +148,26 @@ public static class FileEndpoints
                 }
             }
         }
+        var fieldFilter = await FieldFilters.ApplyAsync(db, query, request.Query, ownerId, ct);
+        if (fieldFilter.Problem is { } problem)
+        {
+            return problem;
+        }
+        query = fieldFilter.Query;
+        string? textMatch = null;
         if (!string.IsNullOrWhiteSpace(q))
         {
             var pattern = "%" + EscapeLike(q.Trim()) + "%";
-            query = query.Where(f => EF.Functions.Like(f.DisplayName, pattern, "\\"));
+            textMatch = SearchIndex.Match(q);
+            if (textMatch is null)
+            {
+                query = query.Where(f => EF.Functions.Like(f.DisplayName, pattern, "\\"));
+            }
+            else
+            {
+                var textIds = SearchIndex.FileIds(db, textMatch);
+                query = query.Where(f => EF.Functions.Like(f.DisplayName, pattern, "\\") || textIds.Contains(f.Id));
+            }
         }
         if (types.Length > 0)
         {
@@ -182,6 +203,7 @@ public static class FileEndpoints
 
         var o = options.Value;
         var page = rows.Take(take).ToList();
+        var snippets = textMatch is null ? [] : await SearchIndex.SnippetsAsync(db, textMatch, [.. page.Select(r => r.Id)], ct);
         var next = rows.Count > take ? FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, page[^1].Size) : null;
         return Results.Ok(new FileListPage(
             [.. page.Select(r => new FileListItem(
@@ -191,7 +213,8 @@ public static class FileEndpoints
                 ThumbnailPath(r.Id, r.Thumbnail),
                 r.Width,
                 r.Height,
-                r.TakenAt))],
+                r.TakenAt,
+                snippets.GetValueOrDefault(r.Id)))],
             next,
             total));
     }
@@ -388,7 +411,9 @@ public static class FileEndpoints
             file.Height,
             file.TakenAt,
             processing,
-            [.. file.Shares.OrderBy(s => s.Id).Select(s => ShareApiEndpoints.Item(s, shares, options))]);
+            [.. file.Shares.OrderBy(s => s.Id).Select(s => ShareApiEndpoints.Item(s, shares, options))],
+            await FieldEndpoints.ForFileAsync(db, file.Id, ct),
+            await AttachmentEndpoints.ForFileAsync(db, file.Id, ct));
     }
 
     /// <summary>Null when the file has no thumbnail. The blob id changes when the thumbnail does, so the URL can be cached.</summary>

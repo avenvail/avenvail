@@ -15,7 +15,9 @@ public sealed class SaveFileNode : NodeDescriptor<SaveFileNode.Settings>
         [property: Setting("Tag names", Help = "Tags with these names are created when they don't exist."), Bindable, MaxLength(20)] IReadOnlyList<string>? TagNames = null,
         [property: Setting("Create a share link")] bool Share = false,
         [property: Setting("Link expires after", Help = "Leave empty for a link that doesn't expire."), Advanced] TimeSpan? ShareExpiresIn = null,
-        [property: Setting("Keep the extension"), Advanced] bool KeepExtension = true);
+        [property: Setting("Keep the extension"), Advanced] bool KeepExtension = true,
+        [property: Setting("Fields"), MaxLength(20)] IReadOnlyList<FieldWrite>? Fields = null,
+        [property: Setting("Attachments"), MaxLength(10)] IReadOnlyList<AttachmentWrite>? Attachments = null);
 
     public override string Id => "tessra.core.save-file";
     public override int Version => 1;
@@ -24,7 +26,7 @@ public sealed class SaveFileNode : NodeDescriptor<SaveFileNode.Settings>
     public override bool InternalMutation => true;
     public override ResourceClass ResourceClass => ResourceClass.Io;
     public override string Name => "Save file";
-    public override string Description => "Saves content to your library, with a folder, tags and a share link.";
+    public override string Description => "Saves content to your library, with a folder, tags, fields, attachments and a share link.";
     public override string Icon => "i-lucide-save";
     public override IReadOnlyList<NodeOutput> Outputs => [new("file", WorkflowType.File), new("shareUrl", WorkflowType.String)];
 }
@@ -35,6 +37,23 @@ public sealed class SaveFileExecutor : INodeExecutor<SaveFileNode.Settings>
     {
         var s = step.Settings;
         var saved = await step.Files.SaveAsync(new SaveFileRequest(s.Content, s.Name, s.KeepExtension, s.Folder, s.CreatePath, s.Tags, s.TagNames, s.Share, s.ShareExpiresIn, s.Primary), ct);
+        var file = new FileRef(saved.File.Id);
+        foreach (var field in s.Fields ?? [])
+        {
+            var result = await step.Files.SetFieldAsync(file, field.Field, field.Value, field.Mode, ct);
+            if (!result.Written)
+            {
+                step.Log($"Field {field.Field.Id} was left as it was.");
+            }
+        }
+        foreach (var attachment in s.Attachments ?? [])
+        {
+            await step.Files.AttachAsync(file, new AttachRequest(attachment.Name, attachment.Kind, attachment.Content, attachment.OnConflict), ct);
+        }
+        if ((s.Fields?.Count ?? 0) + (s.Attachments?.Count ?? 0) > 0)
+        {
+            saved = saved with { File = await step.Files.GetAsync(file, ct) };
+        }
         return saved.ShareUrl is { } url ? NodeResult.Next(new { file = saved.File, shareUrl = url }) : NodeResult.Next(new { file = saved.File });
     }
 }
