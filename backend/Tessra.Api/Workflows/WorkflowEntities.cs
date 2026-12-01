@@ -40,6 +40,8 @@ public sealed class WorkflowRevision
     public required string TriggerType { get; init; }
     public string? EventType { get; init; }
     public DateTime PublishedAt { get; init; } = DateTime.UtcNow;
+    /// <summary>A snapshot of the draft taken for a test run; never published.</summary>
+    public bool Test { get; init; }
 }
 
 public enum RunState
@@ -94,6 +96,8 @@ public sealed class WorkflowRun
     /// <summary>Workflow ids that led to this run, JSON array.</summary>
     public string Ancestry { get; init; } = "[]";
     public int StepsExecuted { get; set; }
+    /// <summary>A test of the draft: changes go to the run's test workspace instead of the library.</summary>
+    public bool Test { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public DateTime? StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
@@ -135,6 +139,15 @@ public sealed class WorkflowOperation
     public Guid RunId { get; init; }
     public required string Result { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+}
+
+/// <summary>A test run's simulated view of one library file; the run's changes land here and are discarded with it.</summary>
+public sealed class WorkflowTestFile
+{
+    public Guid RunId { get; init; }
+    public Guid FileId { get; init; }
+    public required string Value { get; set; }
+    public bool Trashed { get; set; }
 }
 
 /// <summary>What people see of a step: written when it finishes, with the history mode and redaction applied.</summary>
@@ -186,7 +199,7 @@ public static class WorkflowModel
         model.Entity<WorkflowRevision>(r =>
         {
             r.HasOne<Workflow>().WithMany().HasForeignKey(x => x.WorkflowId).OnDelete(DeleteBehavior.Cascade);
-            r.HasIndex(x => new { x.WorkflowId, x.Number }).IsUnique();
+            r.HasIndex(x => new { x.WorkflowId, x.Number }).IsUnique().HasFilter("\"Test\" = 0");
             r.HasIndex(x => x.EventType);
             r.Property(x => x.TriggerType).HasMaxLength(100);
             r.Property(x => x.EventType).HasMaxLength(100);
@@ -223,6 +236,11 @@ public static class WorkflowModel
             o.Property(x => x.Key).HasMaxLength(300);
             o.HasOne<WorkflowRun>().WithMany().HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Cascade);
             o.HasIndex(x => x.RunId);
+        });
+        model.Entity<WorkflowTestFile>(f =>
+        {
+            f.HasKey(x => new { x.RunId, x.FileId });
+            f.HasOne<WorkflowRun>().WithMany().HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<WorkflowStepHistory>(h =>
         {

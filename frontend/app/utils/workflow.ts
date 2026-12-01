@@ -139,6 +139,7 @@ export interface RunItem {
   errorCode: string | null
   errorMessage: string | null
   historyDeleted: boolean
+  test: boolean
   retryable: boolean
   subjectFileName?: string | null
 }

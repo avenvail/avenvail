@@ -91,7 +91,9 @@ public sealed class WorkflowStepJob(
             JsonObject? subject = null;
             if (run.SubjectFileId is { } subjectId)
             {
-                subject = await FileValues.LoadAsync(db, subjectId, run.OwnerId, ct);
+                subject = run.Test
+                    ? await TestWorkflowFiles.LoadAsync(db, run.Id, subjectId, run.OwnerId, ct)
+                    : await FileValues.LoadAsync(db, subjectId, run.OwnerId, ct);
                 if (subject is null)
                 {
                     await FinishAsync(run.Id, RunState.Canceled, "subject_unavailable", "The run's file was trashed or deleted.");
@@ -187,12 +189,17 @@ public sealed class WorkflowStepJob(
         using var stopWatch = new CancellationTokenSource();
         var watcher = WatchCancellationAsync(run.Id, canceled, stopWatch.Token);
         var ancestry = JsonSerializer.Deserialize<List<Guid>>(run.Ancestry) ?? [];
-        var files = new WorkflowFiles(scopes, lease, new RunIdentity(run.Id, run.WorkflowId, run.OwnerId, run.Depth, ancestry, step.Id), options);
+        var identity = new RunIdentity(run.Id, run.WorkflowId, run.OwnerId, run.Depth, ancestry, step.Id);
+        IWorkflowFiles files = run.Test ? new TestWorkflowFiles(scopes, lease, identity, options) : new WorkflowFiles(scopes, lease, identity, options);
 
         NodeResult? result = null;
         Exception? error = null;
         try
         {
+            if (run.Test && (descriptor.ExternalProcessing || descriptor.ExternalMutation))
+            {
+                throw new NodeException("test_external_unavailable", "Steps that reach outside Tessra can't run in tests yet.");
+            }
             var executor = services.GetRequiredService(executorType);
             var context = new StepContextData(run.Id, step.Id, attempt, run.OwnerId, DateTime.UtcNow + descriptor.Timeout,
                 run.SubjectFileId is { } s ? new FileRef(s) : null, files, Log);
@@ -351,7 +358,7 @@ public sealed class WorkflowStepJob(
         {
             ["trigger"] = JsonNode.Parse(run.TriggerData),
             ["steps"] = steps,
-            ["run"] = new JsonObject { ["id"] = run.Id, ["startedAt"] = run.StartedAt ?? run.CreatedAt, ["workflowId"] = run.WorkflowId, ["test"] = false },
+            ["run"] = new JsonObject { ["id"] = run.Id, ["startedAt"] = run.StartedAt ?? run.CreatedAt, ["workflowId"] = run.WorkflowId, ["test"] = run.Test },
             ["owner"] = new JsonObject { ["id"] = run.OwnerId, ["username"] = username },
         };
         if (subject is not null)

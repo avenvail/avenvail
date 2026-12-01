@@ -868,6 +868,9 @@ namespace Tessra.Api.Data.Migrations
                     b.Property<DateTime>("PublishedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("Test")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("TriggerType")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -881,7 +884,8 @@ namespace Tessra.Api.Data.Migrations
                     b.HasIndex("EventType");
 
                     b.HasIndex("WorkflowId", "Number")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"Test\" = 0");
 
                     b.ToTable("WorkflowRevisions");
                 });
@@ -956,6 +960,9 @@ namespace Tessra.Api.Data.Migrations
 
                     b.Property<Guid?>("SubjectFileId")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("Test")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("TriggerData")
                         .IsRequired()
@@ -1111,6 +1118,26 @@ namespace Tessra.Api.Data.Migrations
                     b.HasKey("RunId", "StepId");
 
                     b.ToTable("WorkflowStepRuns");
+                });
+
+            modelBuilder.Entity("Tessra.Api.Workflows.WorkflowTestFile", b =>
+                {
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Trashed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("RunId", "FileId");
+
+                    b.ToTable("WorkflowTestFiles");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
@@ -1324,6 +1351,15 @@ namespace Tessra.Api.Data.Migrations
                 });
 
             modelBuilder.Entity("Tessra.Api.Workflows.WorkflowStepRun", b =>
+                {
+                    b.HasOne("Tessra.Api.Workflows.WorkflowRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Tessra.Api.Workflows.WorkflowTestFile", b =>
                 {
                     b.HasOne("Tessra.Api.Workflows.WorkflowRun", null)
                         .WithMany()

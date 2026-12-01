@@ -892,4 +892,123 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal("named-run.txt", runs.GetProperty("items")[0].GetProperty("subjectFileName").GetString());
         Assert.Equal("named-run.txt", (await RunAsync(run)).GetProperty("run").GetProperty("subjectFileName").GetString());
     }
+    private async Task<Guid> DraftAsync(string definition) =>
+        (await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Draft", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+
+    private async Task<Guid> StartTestAsync(Guid workflowId, Guid fileId) =>
+        (await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{workflowId}/test", new { fileId })).GetProperty("runId").GetGuid();
+
+    private static JsonElement Outputs(JsonElement run, string step) =>
+        run.GetProperty("history").EnumerateArray().Last(h => h.GetProperty("stepId").GetString() == step).GetProperty("outputs");
+
+    [Fact]
+    public async Task A_test_changes_only_its_workspace_and_later_steps_see_the_changes()
+    {
+        var file = await UploadAsync("draft"u8.ToArray(), "original.txt");
+        await DrainAsync();
+        var listener = await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "tessra.core.tag-added@1" }, "steps": [{ "id": "t", "type": "tessra.core.rename@1", "settings": { "name": "from-listener" } }], "edges": [{ "from": "trigger", "to": "t" }] }""");
+        var workflow = await DraftAsync(Manual(
+            $$$"""
+            { "id": "rename", "type": "tessra.core.rename@1", "settings": { "name": "renamed" } },
+            { "id": "tag", "type": "tessra.core.add-tags@1", "settings": { "names": ["made-in-test"] } },
+            { "id": "move", "type": "tessra.core.move-to-folder@1", "settings": { "createPath": "Tested/Deeper" } },
+            { "id": "check", "type": "tessra.core.condition@1", "settings": { "rules": [{ "value": { "ref": "subject.name" }, "operator": "equals", "operand": "renamed.txt" }, { "value": { "ref": "subject.folder.path" }, "operator": "equals", "operand": "Tested/Deeper" }] } },
+            { "id": "seen", "type": "tessra.core.set-values@1", "settings": { "values": [{ "name": "tags", "value": { "ref": "subject.tags" } }, { "name": "test", "value": { "ref": "run.test" } }] } },
+            { "id": "trash", "type": "tessra.core.trash@1" }
+            """,
+            """
+            { "from": "trigger", "to": "rename" }, { "from": "rename", "to": "tag" }, { "from": "tag", "to": "move" }, { "from": "move", "to": "check" },
+            { "from": "check", "port": "true", "to": "seen" }, { "from": "seen", "to": "trash" }
+            """));
+        var events = await WithDb(db => db.OutboxEvents.CountAsync());
+
+        var runId = await StartTestAsync(workflow, file);
+        await DrainAsync();
+
+        var run = await RunAsync(runId);
+        Assert.Equal("succeeded", State(run));
+        Assert.True(run.GetProperty("run").GetProperty("test").GetBoolean());
+        Assert.Equal("succeeded", StepState(run, "trash"));
+        Assert.Equal("renamed.txt", Outputs(run, "rename").GetProperty("name").GetString());
+        var seen = Outputs(run, "seen");
+        Assert.Equal("made-in-test", seen.GetProperty("tags")[0].GetProperty("name").GetString());
+        Assert.True(seen.GetProperty("test").GetBoolean());
+
+        var stored = await FileAsync(file);
+        Assert.Equal("original.txt", stored.DisplayName);
+        Assert.Null(stored.FolderId);
+        Assert.Empty(stored.Tags);
+        Assert.Equal(FileState.Active, stored.State);
+        Assert.False(await WithDb(db => db.Tags.AnyAsync(t => t.Name == "made-in-test")));
+        Assert.False(await WithDb(db => db.Folders.AnyAsync(f => f.Name == "Tested")));
+        Assert.Equal(events, await WithDb(db => db.OutboxEvents.CountAsync()));
+        Assert.False(await WithDb(db => db.WorkflowRuns.AnyAsync(r => r.WorkflowId == listener)));
+        Assert.False(await WithDb(db => db.WorkflowTestFiles.AnyAsync(f => f.RunId == runId)));
+
+        var item = (await ApiJsonAsync(HttpMethod.Get, $"/api/v1/workflows/{workflow}")).GetProperty("workflow");
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("lastRun").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_test_runs_its_snapshot_after_the_draft_changes()
+    {
+        var file = await UploadAsync("snap"u8.ToArray(), "snap.txt");
+        var definition = Manual("""{ "id": "rename", "type": "tessra.core.rename@1", "settings": { "name": "v1" } }""", """{ "from": "trigger", "to": "rename" }""");
+        var workflow = await DraftAsync(definition);
+        var runId = await StartTestAsync(workflow, file);
+        await ApiJsonAsync(HttpMethod.Put, $"/api/v1/workflows/{workflow}/draft", new { definition = JsonNode.Parse(definition.Replace("\"v1\"", "\"v2\"")) });
+        await DrainAsync();
+
+        var run = await RunAsync(runId);
+        Assert.Equal("v1.txt", Outputs(run, "rename").GetProperty("name").GetString());
+        Assert.Contains("\"v1\"", run.GetProperty("definition").ToString());
+        Assert.Equal(0, await WithDb(db => db.WorkflowRevisions.CountAsync(r => r.WorkflowId == workflow && !r.Test)));
+        Assert.Equal("snap.txt", (await FileAsync(file)).DisplayName);
+    }
+
+    [Fact]
+    public async Task A_test_needs_a_valid_draft_and_a_file_the_trigger_accepts()
+    {
+        var file = await UploadAsync("text"u8.ToArray(), "plain.txt");
+        var invalid = await DraftAsync(Manual("""{ "id": "rename", "type": "tessra.core.rename@1", "settings": {} }""", """{ "from": "trigger", "to": "rename" }"""));
+        var response = await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{invalid}/test", new { fileId = file });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+
+        var images = await DraftAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "tessra.core.file-uploaded@1", "settings": { "mimeTypes": ["image/*"] } }, "steps": [{ "id": "stop", "type": "tessra.core.stop@1" }], "edges": [{ "from": "trigger", "to": "stop" }] }""");
+        response = await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{images}/test", new { fileId = file });
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("test_filtered", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.False(await WithDb(db => db.WorkflowRevisions.AnyAsync(r => r.WorkflowId == images)));
+    }
+
+    [Fact]
+    public async Task Trashing_in_a_test_hides_the_file_from_later_steps_only()
+    {
+        var file = await UploadAsync("gone"u8.ToArray(), "gone.txt");
+        var workflow = await DraftAsync(Manual(
+            """{ "id": "trash", "type": "tessra.core.trash@1" }, { "id": "rename", "type": "tessra.core.rename@1", "settings": { "name": "after" } }""",
+            """{ "from": "trigger", "to": "trash" }, { "from": "trash", "to": "rename" }"""));
+        var runId = await StartTestAsync(workflow, file);
+        await DrainAsync();
+        var run = await RunAsync(runId);
+        Assert.Equal("canceled", State(run));
+        Assert.Equal("subject_unavailable", run.GetProperty("run").GetProperty("errorCode").GetString());
+        Assert.Equal(FileState.Active, (await FileAsync(file)).State);
+    }
+
+    [Fact]
+    public async Task A_failed_test_isnt_retryable()
+    {
+        var file = await UploadAsync("fail"u8.ToArray(), "fail.txt");
+        var workflow = await DraftAsync(Manual(
+            """{ "id": "move", "type": "tessra.core.move-to-folder@1", "settings": { "createPath": "a//b" } }""",
+            """{ "from": "trigger", "to": "move" }"""));
+        var runId = await StartTestAsync(workflow, file);
+        await DrainAsync();
+        var run = await RunAsync(runId);
+        Assert.Equal("failed", State(run));
+        Assert.False(run.GetProperty("run").GetProperty("retryable").GetBoolean());
+        var response = await ApiAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{runId}/retry");
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
 }

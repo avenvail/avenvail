@@ -24,6 +24,10 @@ public static class WorkflowEndpoints
 
     public sealed record RunFilesRequest(IReadOnlyList<Guid>? FileIds);
 
+    public sealed record TestRequest(Guid? FileId, Guid? TagId);
+
+    public sealed record TestStarted(Guid RunId);
+
     public sealed record LastRun(Guid Id, string State, DateTime CreatedAt);
 
     public sealed record WorkflowItem(
@@ -41,7 +45,7 @@ public static class WorkflowEndpoints
     public sealed record RunItem(
         Guid Id, Guid WorkflowId, Guid RevisionId, string State, Guid? SubjectFileId, int RetryNumber, bool CancelRequested,
         DateTime CreatedAt, DateTime? StartedAt, DateTime? CompletedAt, string? ErrorCode, string? ErrorMessage, bool HistoryDeleted, bool Retryable,
-        string? SubjectFileName = null);
+        bool Test, string? SubjectFileName = null);
 
     public sealed record StepItem(string StepId, string NodeType, string State, string? Port, int Attempts, string? ContinuationReason, DateTime? ResumeAt, string? ErrorCode, DateTime? StartedAt, DateTime? CompletedAt);
 
@@ -74,6 +78,7 @@ public static class WorkflowEndpoints
         workflows.MapPost("/{id:guid}/enable", EnableAsync).DisableAntiforgery();
         workflows.MapPost("/{id:guid}/disable", DisableAsync).DisableAntiforgery();
         workflows.MapPost("/{id:guid}/runs", RunOnFilesAsync).DisableAntiforgery();
+        workflows.MapPost("/{id:guid}/test", TestAsync).DisableAntiforgery();
         workflows.MapGet("/{id:guid}/runs", RunsAsync);
 
         var runs = app.MapGroup("/api/v1/workflow-runs").RequireAuthorization(AuthPolicies.Session);
@@ -239,6 +244,50 @@ public static class WorkflowEndpoints
         workflow.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
         return Results.Ok(await ItemAsync(db, workflow, ct));
+    }
+
+    /// <summary>Validates the draft, snapshots it and runs the snapshot on a file in the run's test workspace.</summary>
+    private static async Task<IResult> TestAsync(
+        Guid id, TestRequest body, ClaimsPrincipal user, TessraDbContext db, WorkflowValidator validator, WorkflowStarter starter, CancellationToken ct)
+    {
+        if (await FindAsync(db, id, user, ct) is not { } workflow)
+        {
+            return NotFound();
+        }
+        if (body.FileId is not { } fileId)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "test_file_required", "Choose a file to test with.");
+        }
+        var draft = await db.WorkflowDrafts.AsNoTracking().SingleAsync(d => d.WorkflowId == id, ct);
+        var result = await validator.ValidateAsync(draft.Definition, workflow.Kind, workflow.OwnerId, AuthPolicies.IsAdmin(user), ct);
+        if (!result.IsValid)
+        {
+            return ApiProblems.Result(StatusCodes.Status422UnprocessableEntity, "workflow_invalid", "Fix the problems in the workflow before testing it.",
+                new { issues = result.Issues });
+        }
+        var snapshot = new WorkflowRevision
+        {
+            WorkflowId = id,
+            Definition = draft.Definition,
+            TriggerType = result.Definition!.Trigger.Type,
+            Test = true,
+        };
+        db.WorkflowRevisions.Add(snapshot);
+        await db.SaveChangesAsync(ct);
+        var payload = new JsonObject { ["fileId"] = fileId, ["ownerId"] = workflow.OwnerId };
+        if (body.TagId is { } tagId)
+        {
+            payload["tagId"] = tagId;
+        }
+        var started = await starter.StartTestAsync(workflow, await WorkflowEngine.LoadRevisionAsync(db, snapshot.Id, ct), payload, ct);
+        if (started.RunId is { } runId)
+        {
+            return Results.Ok(new TestStarted(runId));
+        }
+        await db.WorkflowRevisions.Where(r => r.Id == snapshot.Id).ExecuteDeleteAsync(ct);
+        return started.Outcome == StartOutcome.LimitReached
+            ? ApiProblems.Result(StatusCodes.Status429TooManyRequests, "workflow_run_limit", "Too many runs are unfinished. Try again when some have finished.")
+            : ApiProblems.Result(StatusCodes.Status409Conflict, "test_filtered", "The trigger wouldn't start for this file. Choose another file or change the trigger's settings.");
     }
 
     private static async Task<IResult> DiscardAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, CancellationToken ct)
@@ -443,10 +492,10 @@ public static class WorkflowEndpoints
     {
         var draft = await db.WorkflowDrafts.Where(d => d.WorkflowId == w.Id).Select(d => d.Definition).SingleAsync(ct);
         var published = await PublishedAsync(db, w, ct);
-        var last = await db.WorkflowRuns.Where(r => r.WorkflowId == w.Id).OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
+        var last = await db.WorkflowRuns.Where(r => r.WorkflowId == w.Id && !r.Test).OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
             .Select(r => new { r.Id, r.State, r.CreatedAt }).FirstOrDefaultAsync(ct);
         var since = DateTime.UtcNow.AddDays(-7);
-        var failures = await db.WorkflowRuns.CountAsync(r => r.WorkflowId == w.Id && r.State == RunState.Failed && r.CreatedAt > since, ct);
+        var failures = await db.WorkflowRuns.CountAsync(r => r.WorkflowId == w.Id && !r.Test && r.State == RunState.Failed && r.CreatedAt > since, ct);
         return new WorkflowItem(
             w.Id, w.Kind, w.Name, w.Enabled, published?.Number, published?.Definition != draft, published?.TriggerType,
             w.CreatedAt, w.UpdatedAt, last is null ? null : new LastRun(last.Id, StateName(last.State), last.CreatedAt), failures);
@@ -463,7 +512,7 @@ public static class WorkflowEndpoints
     private static RunItem RunItemOf(WorkflowRun r) => new(
         r.Id, r.WorkflowId, r.RevisionId, StateName(r.State), r.SubjectFileId, r.RetryNumber, r.CancelRequestedAt is not null,
         r.CreatedAt, r.StartedAt, r.CompletedAt, r.ErrorCode, r.ErrorMessage, r.HistoryDeletedAt is not null,
-        r.State == RunState.Failed && r.DataDeletedAt is null);
+        r.State == RunState.Failed && r.DataDeletedAt is null && !r.Test, r.Test);
 
     private static Task<WorkflowRevision?> PublishedAsync(TessraDbContext db, Workflow w, CancellationToken ct) =>
         w.PublishedRevisionId is { } revisionId

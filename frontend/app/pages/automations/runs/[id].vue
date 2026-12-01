@@ -101,6 +101,9 @@ function duration(start: string | null, end: string | null) {
         </template>
         <template #title>
           <span class="truncate">{{ workflowName ? t('automations.run.titleFor', { name: workflowName }) : t('automations.run.title') }}</span>
+          <UBadge v-if="detail?.run.test" color="neutral" variant="subtle" size="sm" class="ms-2 shrink-0" data-testid="run-test-badge">
+            {{ t('automations.test.badge') }}
+          </UBadge>
         </template>
         <template v-if="detail" #right>
           <UButton v-if="open" icon="i-lucide-circle-x" color="neutral" variant="outline" :loading="busy" :disabled="detail.run.cancelRequested" data-testid="run-cancel" @click="act('cancel')">

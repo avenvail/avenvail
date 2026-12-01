@@ -1,0 +1,78 @@
+<script setup lang="ts">
+const props = defineProps<{ needsTag: boolean, busy: boolean }>()
+const open = defineModel<boolean>('open', { default: false })
+const emit = defineEmits<{ start: [fileId: string, tagId: string | null] }>()
+
+const { t } = useI18n()
+const { tags, refresh: refreshTags, loaded: tagsLoaded } = useTags()
+
+const fileId = ref<string | undefined>()
+const tagId = ref<string | undefined>()
+const search = ref('')
+const files = ref<FileItem[]>([])
+const loading = ref(false)
+
+async function find() {
+  loading.value = true
+  try {
+    files.value = (await api<FilePage>('/api/v1/files', { query: { q: search.value || undefined, limit: 20 } })).items
+  }
+  catch {
+    files.value = []
+  }
+  finally {
+    loading.value = false
+  }
+}
+
+let timer: ReturnType<typeof setTimeout> | null = null
+watch(search, () => {
+  if (timer) clearTimeout(timer)
+  timer = setTimeout(find, 250)
+})
+
+watch(open, (value) => {
+  if (!value) return
+  find()
+  if (props.needsTag && !tagsLoaded.value) refreshTags().catch(() => {})
+}, { immediate: true })
+
+const fileItems = computed(() => files.value.map(f => ({ label: f.name, value: f.id, icon: fileIcon(f.mimeType) })))
+const tagItems = computed(() => tags.value.map(tag => ({ label: tag.name, value: tag.id })))
+const ready = computed(() => !!fileId.value && (!props.needsTag || !!tagId.value))
+</script>
+
+<template>
+  <UModal v-model:open="open" :title="t('automations.test.title')" :description="t('automations.test.help')">
+    <template #body>
+      <form id="workflow-test" class="space-y-4" @submit.prevent="ready && emit('start', fileId!, tagId ?? null)">
+        <UFormField :label="t('automations.test.file')" required>
+          <USelectMenu
+            v-model="fileId"
+            v-model:search-term="search"
+            :items="fileItems"
+            value-key="value"
+            :loading="loading"
+            ignore-filter
+            :placeholder="t('automations.test.chooseFile')"
+            class="w-full"
+            data-testid="test-file"
+          />
+        </UFormField>
+        <UFormField v-if="needsTag" :label="t('automations.test.tag')" :help="t('automations.test.tagHelp')" required>
+          <USelectMenu v-model="tagId" :items="tagItems" value-key="value" :placeholder="t('automations.values.chooseTag')" class="w-full" data-testid="test-tag" />
+        </UFormField>
+      </form>
+    </template>
+    <template #footer>
+      <div class="flex justify-end gap-2 w-full">
+        <UButton color="neutral" variant="ghost" @click="open = false">
+          {{ t('common.cancel') }}
+        </UButton>
+        <UButton type="submit" form="workflow-test" icon="i-lucide-flask-conical" :loading="busy" :disabled="!ready" data-testid="test-start">
+          {{ t('automations.test.start') }}
+        </UButton>
+      </div>
+    </template>
+  </UModal>
+</template>

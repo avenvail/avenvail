@@ -233,6 +233,53 @@ function removeSelection() {
   else if (selected.value && selected.value !== triggerId) removeStep(selected.value)
 }
 
+const testOpen = ref(false)
+const testing = ref(false)
+const testRun = ref<RunDetail | null>(null)
+let testTimer: ReturnType<typeof setTimeout> | null = null
+const needsTag = computed(() => catalogue.find(definition.value?.trigger.type)?.id === 'tessra.core.tag-added')
+const testStates = computed(() => testRun.value ? Object.fromEntries(testRun.value.steps.map(s => [s.stepId, s])) : undefined)
+const testStep = computed(() => testRun.value && selected.value ? testRun.value.steps.find(s => s.stepId === selected.value) : undefined)
+const testHistory = computed(() => testRun.value && selected.value ? testRun.value.history.filter(h => h.stepId === selected.value) : [])
+
+async function startTest(fileId: string, tagId: string | null) {
+  testing.value = true
+  try {
+    await flush()
+    const { runId } = await api<{ runId: string }>(`/api/v1/workflows/${id.value}/test`, { method: 'POST', body: { fileId, tagId } })
+    testOpen.value = false
+    await pollTest(runId)
+  }
+  catch (e) {
+    const data = (e as { data?: Problem }).data
+    if (data?.code === 'workflow_invalid' && Array.isArray(data.args?.issues)) issues.value = data.args.issues as ValidationIssue[]
+    toast.add({ title: t('automations.test.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+  finally {
+    testing.value = false
+  }
+}
+
+async function pollTest(runId: string) {
+  if (testTimer) clearTimeout(testTimer)
+  try {
+    testRun.value = await api<RunDetail>(`/api/v1/workflow-runs/${runId}`)
+  }
+  catch (e) {
+    toast.add({ title: t('automations.run.loadError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+    return
+  }
+  if (openRunStates.includes(testRun.value.run.state)) testTimer = setTimeout(() => pollTest(runId), 1000)
+}
+
+function clearTest() {
+  if (testTimer) clearTimeout(testTimer)
+  testTimer = null
+  testRun.value = null
+}
+
+onBeforeUnmount(clearTest)
+
 const publishing = ref(false)
 async function publish() {
   publishing.value = true
@@ -368,6 +415,9 @@ function issueStep(issue: ValidationIssue) {
             data-testid="workflow-enabled"
             @update:model-value="setEnabled"
           />
+          <UButton icon="i-lucide-flask-conical" color="neutral" variant="outline" data-testid="workflow-test" @click="testOpen = true">
+            {{ t('automations.test.action') }}
+          </UButton>
           <UButton
             icon="i-lucide-upload"
             :loading="publishing"
@@ -415,6 +465,20 @@ function issueStep(issue: ValidationIssue) {
 
       <template v-else-if="workflow && definition && tab === 'editor'">
         <div class="flex-1 min-w-0 relative" :class="{ 'overflow-y-auto p-4': view === 'outline' }">
+          <div
+            v-if="testRun"
+            class="flex flex-wrap items-center gap-2 bg-default border border-default rounded-md px-3 py-1.5 shadow-xs text-sm"
+            :class="view === 'canvas' ? 'absolute top-3 start-3 z-10 max-w-[calc(100%-1.5rem)]' : 'mb-3'"
+            role="status"
+            data-testid="test-status"
+          >
+            <UIcon :name="runStatus[testRun.run.state].icon" class="size-4 shrink-0" :class="statusText[runStatus[testRun.run.state].color]" />
+            <span class="min-w-0 truncate">{{ t('automations.test.status', { state: t(`automations.runStates.${testRun.run.state}`), file: testRun.run.subjectFileName ?? '' }) }}</span>
+            <UButton :to="`/automations/runs/${testRun.run.id}`" size="xs" color="neutral" variant="link" class="px-0">
+              {{ t('automations.test.details') }}
+            </UButton>
+            <UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.test.clear')" @click="clearTest" />
+          </div>
           <AutomationsWorkflowCanvas
             v-if="view === 'canvas'"
             v-model:selected="selected"
@@ -422,6 +486,7 @@ function issueStep(issue: ValidationIssue) {
             :definition="definition"
             :ports-of="portsOf"
             :issues="issues"
+            :states="testStates"
             @connect="connect"
             @add="openPicker"
           />
@@ -431,6 +496,7 @@ function issueStep(issue: ValidationIssue) {
             :definition="definition"
             :ports-of="portsOf"
             :issues="issues"
+            :states="testStates"
             @connect="connect"
             @disconnect="disconnect"
             @add="openPicker"
@@ -466,6 +532,26 @@ function issueStep(issue: ValidationIssue) {
               @duplicate="duplicateStep(selectedStep.id)"
               @remove="removeStep(selectedStep.id)"
             />
+            <div v-if="testStep" class="mt-5 border-t border-default pt-4 space-y-2 text-sm" data-testid="step-test-result">
+              <p class="font-medium text-highlighted flex items-center gap-1.5">
+                <UIcon :name="stepStatus[testStep.state].icon" class="size-4" :class="statusText[stepStatus[testStep.state].color]" />
+                {{ t('automations.test.stepResult', { state: t(`automations.stepStates.${testStep.state}`) }) }}
+              </p>
+              <template v-for="(entry, i) in testHistory" :key="i">
+                <p v-if="entry.errorMessage" class="text-error">
+                  {{ entry.errorMessage }}
+                </p>
+                <p v-if="entry.log" class="whitespace-pre-wrap text-muted">
+                  {{ entry.log }}
+                </p>
+                <div v-if="entry.outputs && Object.keys(entry.outputs).length">
+                  <p class="text-meta text-muted mb-1">
+                    {{ t('automations.run.outputs') }}
+                  </p>
+                  <pre class="text-xs font-mono bg-muted rounded-md p-2 overflow-x-auto">{{ JSON.stringify(entry.outputs, null, 2) }}</pre>
+                </div>
+              </template>
+            </div>
           </template>
           <div v-else class="space-y-4" data-testid="issue-summary">
             <p class="text-sm text-muted">
@@ -507,6 +593,8 @@ function issueStep(issue: ValidationIssue) {
       </template>
 
       <AutomationsWorkflowRuns v-else-if="workflow && tab === 'runs'" :workflow-id="workflow.id" />
+
+      <AutomationsTestDialog v-model:open="testOpen" :needs-tag="needsTag" :busy="testing" @start="startTest" />
 
       <AutomationsNodePicker
         v-if="definition"

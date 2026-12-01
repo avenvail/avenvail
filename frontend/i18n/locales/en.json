@@ -82,7 +82,10 @@
     "invalid_job_state": "That job state is not recognized.",
     "job_not_failed": "Only failed jobs can be retried.",
     "job_active": "A queued or running job can't be removed.",
-    "job_running": "This job is running now."
+    "job_running": "This job is running now.",
+    "test_file_required": "Choose a file to test with.",
+    "test_filtered": "The trigger wouldn't start for this file. Choose another file or change the trigger's settings.",
+    "workflow_run_limit": "Too many runs are unfinished. Try again when some have finished."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -1102,6 +1105,22 @@
       "outputs": "Outputs",
       "ms": "{n} ms",
       "seconds": "{n} s"
+    },
+    "test": {
+      "action": "Test",
+      "title": "Test the workflow",
+      "help": "Runs the current draft on a file. Changes stay in the test and don't touch your library.",
+      "file": "File",
+      "chooseFile": "Choose a file",
+      "tag": "Tag that was added",
+      "tagHelp": "The trigger runs when this tag is added.",
+      "start": "Start test",
+      "error": "Couldn't start the test",
+      "status": "Test on {file}: {state}",
+      "details": "Details",
+      "clear": "Clear test results",
+      "stepResult": "Test result: {state}",
+      "badge": "Test"
     }
   },
   "automationNodes": {

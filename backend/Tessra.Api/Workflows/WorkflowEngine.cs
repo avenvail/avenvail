@@ -58,7 +58,8 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
         Guid? subjectFileId,
         Guid? eventId,
         int depth,
-        IReadOnlyList<Guid> ancestry)
+        IReadOnlyList<Guid> ancestry,
+        bool test = false)
     {
         var now = DateTime.UtcNow;
         var run = new WorkflowRun
@@ -71,6 +72,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
             TriggerData = triggerData.ToJsonString(),
             Depth = depth,
             Ancestry = JsonSerializer.Serialize(ancestry),
+            Test = test,
             ExecutionExpiresAt = now + Options.LibraryExecutionLifetime,
         };
         db.WorkflowRuns.Add(run);
@@ -185,8 +187,12 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
         run.CompletedAt = now;
         run.ErrorCode = code;
         run.ErrorMessage = message is { Length: > 2000 } ? message[..2000] : message;
-        run.DataExpiresAt = now + (state == RunState.Failed ? Options.RecoveryPeriod : Options.ExecutionDataRetention);
-        run.HistoryExpiresAt = now + (state == RunState.Succeeded ? Options.SucceededHistoryRetention : Options.FailedHistoryRetention);
+        run.DataExpiresAt = now + (state == RunState.Failed && !run.Test ? Options.RecoveryPeriod : Options.ExecutionDataRetention);
+        run.HistoryExpiresAt = now + (state == RunState.Succeeded || run.Test ? Options.SucceededHistoryRetention : Options.FailedHistoryRetention);
+        if (run.Test)
+        {
+            db.WorkflowTestFiles.Where(f => f.RunId == run.Id).ExecuteDelete();
+        }
     }
 
     /// <summary>Starts runs held by concurrency limits, oldest first, as far as the limits now allow. Call after saving.</summary>
@@ -289,7 +295,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
     /// </summary>
     public async Task<string?> RetryAsync(TessraDbContext db, WorkflowRun run, CancellationToken ct)
     {
-        if (run.State != RunState.Failed)
+        if (run.State != RunState.Failed || run.Test)
         {
             return "run_not_retryable";
         }

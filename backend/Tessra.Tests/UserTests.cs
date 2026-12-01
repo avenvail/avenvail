@@ -95,7 +95,7 @@ public sealed class UserTests : IDisposable
         Assert.Equal("pending", listed.GetProperty("status").GetString());
         Assert.Equal("member", listed.GetProperty("role").GetString());
 
-        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, "/api/v1/account-setup/check", null, new { token = "x" + token[1..] })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Post, "/api/v1/account-setup/check", null, new { token = (token[0] == 'x' ? "y" : "x") + token[1..] })).StatusCode);
         var check = await Send(HttpMethod.Post, "/api/v1/account-setup/check", null, new { token });
         Assert.Equal("carol", (await Json(check)).GetProperty("userName").GetString());
 

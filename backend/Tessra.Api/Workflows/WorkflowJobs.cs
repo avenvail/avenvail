@@ -35,6 +35,15 @@ public sealed class WorkflowStarter(TessraDbContext db, NodeRegistry registry, W
             return new Started(StartOutcome.Filtered, null);
         }
         var revision = await WorkflowEngine.LoadRevisionAsync(db, revisionId, ct);
+        return await StartRevisionAsync(workflow, revision, payload, eventId, depth, ancestry, false, ct);
+    }
+
+    /// <summary>Starts a test run of <paramref name="revision"/>, a snapshot of the draft, on the file in <paramref name="payload"/>.</summary>
+    public Task<Started> StartTestAsync(Workflow workflow, LoadedRevision revision, JsonObject payload, CancellationToken ct) =>
+        StartRevisionAsync(workflow, revision, payload, null, 0, [], true, ct);
+
+    private async Task<Started> StartRevisionAsync(Workflow workflow, LoadedRevision revision, JsonObject payload, Guid? eventId, int depth, IReadOnlyList<Guid> ancestry, bool test, CancellationToken ct)
+    {
         if (registry.Find(revision.Definition.Trigger.Type)?.Descriptor is not IWorkflowTrigger trigger)
         {
             logger.LogWarning("Workflow {WorkflowId} has a trigger that isn't installed", workflow.Id);
@@ -58,7 +67,7 @@ public sealed class WorkflowStarter(TessraDbContext db, NodeRegistry registry, W
         }
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var run = engine.AddRun(db, workflow, revision, data, subject, eventId, depth, ancestry);
+        var run = engine.AddRun(db, workflow, revision, data, subject, eventId, depth, ancestry, test);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -160,6 +169,8 @@ public sealed class PruneWorkflowsJob(TessraDbContext db, WorkflowEngine engine,
             .ExecuteDeleteAsync(ct);
 
         await db.FileLocks.Where(l => l.ExpiresAt < now).ExecuteDeleteAsync(ct);
+        await db.WorkflowTestFiles.Where(f => db.WorkflowRuns.Any(r => r.Id == f.RunId && r.CompletedAt != null)).ExecuteDeleteAsync(ct);
+        await db.WorkflowRevisions.Where(v => v.Test && !db.WorkflowRuns.Any(r => r.RevisionId == v.Id)).ExecuteDeleteAsync(ct);
 
         var open = await db.WorkflowRuns
             .Where(r => r.State == RunState.Running || r.State == RunState.Retrying || r.State == RunState.Waiting || r.State == RunState.Canceling)

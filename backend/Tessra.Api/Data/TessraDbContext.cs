@@ -30,6 +30,7 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
     public DbSet<WorkflowOperation> WorkflowOperations => Set<WorkflowOperation>();
     public DbSet<WorkflowStepHistory> WorkflowStepHistory => Set<WorkflowStepHistory>();
     public DbSet<FileLock> FileLocks => Set<FileLock>();
+    public DbSet<WorkflowTestFile> WorkflowTestFiles => Set<WorkflowTestFile>();
 
     internal bool SignalJobsOnSave { get; set; }
 

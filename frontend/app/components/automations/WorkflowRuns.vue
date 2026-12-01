@@ -67,6 +67,9 @@ await load()
                 <UIcon :name="runStatus[run.state].icon" class="size-4" :class="statusText[runStatus[run.state].color]" />
                 {{ t(`automations.runStates.${run.state}`) }}
               </NuxtLink>
+              <UBadge v-if="run.test" color="neutral" variant="subtle" size="sm" class="ms-2">
+                {{ t('automations.test.badge') }}
+              </UBadge>
             </td>
             <td class="px-3 py-2 max-w-0 w-1/2 truncate text-muted">
               {{ run.subjectFileId ? run.subjectFileName ?? t('automations.runs.fileGone') : '' }}
