@@ -12,7 +12,7 @@ public sealed record StepDefinition(string Id, string Type, string? Name, JsonOb
 
 public sealed record EdgeDefinition(string From, string Port, string To);
 
-public sealed record WorkflowOptions(int MaxConcurrentRuns, string History, string? TimeZone);
+public sealed record WorkflowOptions(int MaxConcurrentRuns, string History, string? TimeZone, string OnFailure = OnFailurePolicies.Quarantine);
 
 public sealed record ValidationIssue(string Severity, string Code, string? StepId, string? Path, string Message)
 {
@@ -165,7 +165,7 @@ public sealed partial class WorkflowDefinition
             issues.Add(ValidationIssue.Error("too_many_edges", $"A workflow can have at most {MaxEdges} edges.", path: "/edges"));
         }
 
-        var options = ParseOptions(o["options"] as JsonObject, issues);
+        var options = ParseOptions(o["options"] as JsonObject, kind, issues);
         if (trigger is null || kind is null)
         {
             return null;
@@ -222,14 +222,15 @@ public sealed partial class WorkflowDefinition
         return new StepDefinition(id, type, name, settings, onError);
     }
 
-    private static WorkflowOptions ParseOptions(JsonObject? o, List<ValidationIssue> issues)
+    private static WorkflowOptions ParseOptions(JsonObject? o, string? kind, List<ValidationIssue> issues)
     {
         var max = 4;
         var history = "standard";
         string? tz = null;
+        var onFailure = OnFailurePolicies.Quarantine;
         if (o is null)
         {
-            return new WorkflowOptions(max, history, tz);
+            return new WorkflowOptions(max, history, tz, onFailure);
         }
         foreach (var (key, value) in o)
         {
@@ -264,6 +265,19 @@ public sealed partial class WorkflowDefinition
                     }
                     break;
                 case "onFailure":
+                    if (kind != "intake")
+                    {
+                        issues.Add(ValidationIssue.Error("option_invalid", "onFailure is only for intake workflows.", path: "/options/onFailure"));
+                    }
+                    else if (Str(value) is { } policy && OnFailurePolicies.All.Contains(policy))
+                    {
+                        onFailure = policy;
+                    }
+                    else
+                    {
+                        issues.Add(ValidationIssue.Error("option_invalid", "onFailure must be quarantine, discard or save-received.", path: "/options/onFailure"));
+                    }
+                    break;
                 case "fieldWrites":
                     issues.Add(ValidationIssue.Error("option_not_available", $"'{key}' isn't available yet.", path: "/options/" + key));
                     break;
@@ -272,7 +286,7 @@ public sealed partial class WorkflowDefinition
                     break;
             }
         }
-        return new WorkflowOptions(max, history, tz);
+        return new WorkflowOptions(max, history, tz, onFailure);
     }
 
     private static string? Str(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
@@ -424,12 +438,21 @@ public sealed class WorkflowGraph
         return result;
     }
 
+    /// <summary>True when every path from the trigger to <paramref name="node"/> passes through one of <paramref name="through"/>.</summary>
+    public bool AlwaysAfter(IReadOnlyCollection<string> through, string node) =>
+        through.Count > 0 && !through.Contains(node) && !ReachableWithout(node, through);
+
     private bool ReachableWithout(string target, string removed)
     {
         if (removed == WorkflowDefinition.TriggerId)
         {
             return false;
         }
+        return ReachableWithout(target, [removed]);
+    }
+
+    private bool ReachableWithout(string target, IReadOnlyCollection<string> removed)
+    {
         var seen = new HashSet<string> { WorkflowDefinition.TriggerId };
         var stack = new Stack<string>([WorkflowDefinition.TriggerId]);
         while (stack.Count > 0)
@@ -441,7 +464,7 @@ public sealed class WorkflowGraph
             }
             foreach (var e in _out[n])
             {
-                if (e.To != removed && seen.Add(e.To))
+                if (!removed.Contains(e.To) && seen.Add(e.To))
                 {
                     stack.Push(e.To);
                 }

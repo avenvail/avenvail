@@ -89,11 +89,10 @@ public sealed class NodeRegistry
 public static class SettingsSchema
 {
     private const int MaxDepth = 3;
-    private static readonly NullabilityInfoContext Nullability = new();
+    /// <summary>NullabilityInfoContext isn't thread-safe, and test hosts build registries in parallel, so each call gets its own.</summary>
+    public static IReadOnlyList<SettingSpec> For(Type type) => Fields(type, 0, new NullabilityInfoContext());
 
-    public static IReadOnlyList<SettingSpec> For(Type type) => Fields(type, 0);
-
-    private static List<SettingSpec> Fields(Type type, int depth)
+    private static List<SettingSpec> Fields(Type type, int depth, NullabilityInfoContext nullability)
     {
         if (depth > MaxDepth)
         {
@@ -112,10 +111,10 @@ public static class SettingsSchema
             T? Attr<T>() where T : Attribute => property.GetCustomAttribute<T>() ?? parameter?.GetCustomAttribute<T>();
 
             var nullable = parameter is not null
-                ? Nullability.Create(parameter).WriteState == NullabilityState.Nullable
-                : Nullability.Create(property).ReadState == NullabilityState.Nullable;
+                ? nullability.Create(parameter).WriteState == NullabilityState.Nullable
+                : nullability.Create(property).ReadState == NullabilityState.Nullable;
             var clr = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
-            var (kind, options, fields) = Map(clr, depth);
+            var (kind, options, fields) = Map(clr, depth, nullability);
             JsonNode? defaultValue = null;
             if (parameter is { HasDefaultValue: true, DefaultValue: { } value })
             {
@@ -143,7 +142,7 @@ public static class SettingsSchema
         return specs;
     }
 
-    private static (WorkflowType, IReadOnlyList<string>?, IReadOnlyList<SettingSpec>?) Map(Type clr, int depth)
+    private static (WorkflowType, IReadOnlyList<string>?, IReadOnlyList<SettingSpec>?) Map(Type clr, int depth, NullabilityInfoContext nullability)
     {
         if (clr == typeof(string) || clr == typeof(Guid))
         {
@@ -177,6 +176,10 @@ public static class SettingsSchema
         {
             return (WorkflowType.Tag, null, null);
         }
+        if (clr == typeof(ContentRef))
+        {
+            return (WorkflowType.Content, null, null);
+        }
         if (clr == typeof(JsonElement) || clr == typeof(JsonNode))
         {
             return (WorkflowType.Any, null, null);
@@ -192,10 +195,10 @@ public static class SettingsSchema
             {
                 return (WorkflowType.StringList, null, null);
             }
-            var (itemKind, _, itemFields) = Map(item, depth + 1);
+            var (itemKind, _, itemFields) = Map(item, depth + 1, nullability);
             return (WorkflowType.List, null, itemFields ?? [new SettingSpec("item", itemKind, true, false, false, false, false, null, null, null, null, null, null, null, null)]);
         }
-        return (WorkflowType.Object, null, Fields(clr, depth + 1));
+        return (WorkflowType.Object, null, Fields(clr, depth + 1, nullability));
     }
 
     /// <summary>The settings as JSON Schema, with the editor's hints under <c>x-</c> keys.</summary>
@@ -253,6 +256,7 @@ public static class SettingsSchema
             case WorkflowType.File:
             case WorkflowType.Folder:
             case WorkflowType.Tag:
+            case WorkflowType.Content:
                 p["type"] = "object";
                 p["properties"] = new JsonObject { ["id"] = new JsonObject { ["type"] = "string", ["format"] = "uuid" } };
                 break;

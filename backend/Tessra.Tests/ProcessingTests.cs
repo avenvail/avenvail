@@ -63,7 +63,7 @@ public sealed class ProcessingTests : IDisposable
     }
 
     /// <summary>A JPEG with an EXIF block holding an orientation and a date taken.</summary>
-    private static byte[] JpegWithExif(int width, int height, ushort orientation, string takenAt)
+    internal static byte[] JpegWithExif(int width, int height, ushort orientation, string takenAt)
     {
         var jpeg = Encode(width, height, SKEncodedImageFormat.Jpeg);
         var tiff = new List<byte>();

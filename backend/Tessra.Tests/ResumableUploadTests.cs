@@ -86,7 +86,7 @@ public sealed class ResumableUploadTests : IDisposable
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
         var blob = await db.Files.Where(f => f.Id == file.GetProperty("id").GetGuid()).Select(f => f.Blob).SingleAsync();
-        Assert.Equal(SHA256.HashData(data), blob.Sha256);
+        Assert.Equal(SHA256.HashData(data), blob!.Sha256);
         Assert.Equal(BlobState.Active, blob.State);
     }
 

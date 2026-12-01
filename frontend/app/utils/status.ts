@@ -32,6 +32,9 @@ export const uploadStatus: Record<UploadStatus, StatusStyle> = {
   done: { color: 'success', icon: 'i-lucide-check' },
   failed: { color: 'error', icon: 'i-lucide-circle-alert' },
   canceled: { color: 'neutral', icon: 'i-lucide-circle-x' },
+  processing: { color: 'info', icon: 'i-lucide-loader' },
+  quarantined: { color: 'warning', icon: 'i-lucide-shield-alert' },
+  discarded: { color: 'error', icon: 'i-lucide-circle-x' },
 }
 
 export const statusText: Record<StatusStyle['color'], string> = {

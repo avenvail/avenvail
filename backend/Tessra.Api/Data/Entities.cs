@@ -56,6 +56,21 @@ public sealed class ApiToken
     public int? LinkExpiryDays { get; init; }
     public DateTime? LastUsedAt { get; set; }
     public DateTime? RevokedAt { get; set; }
+    /// <summary>Which intake workflow uploads with this token go through: <see cref="IntakeModes"/>.</summary>
+    public string IntakeMode { get; set; } = IntakeModes.Automatic;
+    /// <summary>The assigned workflow when <see cref="IntakeMode"/> is <see cref="IntakeModes.Workflow"/>.</summary>
+    public Guid? IntakeWorkflowId { get; set; }
+    /// <summary>How long an upload waits for its intake workflow to save it before responding, 0 to 60.</summary>
+    public int IntakeWaitSeconds { get; set; }
+}
+
+public static class IntakeModes
+{
+    /// <summary>The first enabled intake workflow whose filters match, or none.</summary>
+    public const string Automatic = "automatic";
+    /// <summary>One workflow, which fails closed.</summary>
+    public const string Workflow = "workflow";
+    public const string Bypass = "bypass";
 }
 
 public enum BlobState
@@ -84,19 +99,22 @@ public enum FileState
     Active,
     Deleted,
     Trashed,
+    /// <summary>Reserved for an upload an intake workflow is still processing. Not in the library; see IntakeReservation.</summary>
+    Pending,
 }
 
 public sealed class StoredFile
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public Guid OwnerId { get; init; }
-    public Guid BlobId { get; init; }
-    public Blob Blob { get; init; } = null!;
+    /// <summary>Null only while the file is Pending.</summary>
+    public Guid? BlobId { get; set; }
+    public Blob? Blob { get; set; }
     public required string DisplayName { get; set; }
-    public required string OriginalName { get; init; }
+    public required string OriginalName { get; set; }
     /// <summary>Server-detected type; the client-declared type is never trusted.</summary>
-    public required string MimeType { get; init; }
-    public long Size { get; init; }
+    public required string MimeType { get; set; }
+    public long Size { get; set; }
     public FileState State { get; set; } = FileState.Active;
     /// <summary>SHA-256 of the per-upload deletion capability; null when none was issued.</summary>
     public byte[]? DeletionTokenHash { get; set; }
@@ -197,6 +215,8 @@ public sealed class Job
     public DateTime? LeaseExpiresAt { get; set; }
     /// <summary>Incremented on every claim; a worker may only record a result under the token it claimed with.</summary>
     public long LeaseToken { get; set; }
+    /// <summary>Higher is claimed first, though not strictly (see JobRunner).</summary>
+    public int Priority { get; init; }
     public string? LastError { get; set; }
 }
 
@@ -262,6 +282,8 @@ public sealed class UploadSession
     /// <summary>Bytes staged so far; the only offset the next chunk may start at.</summary>
     public long Offset { get; set; }
     public Guid? FolderId { get; init; }
+    /// <summary>The API token that created the session, for its intake settings.</summary>
+    public Guid? TokenId { get; init; }
     public bool Unlisted { get; init; }
     public int? LinkExpiryDays { get; init; }
     public UploadSessionState State { get; set; } = UploadSessionState.Open;

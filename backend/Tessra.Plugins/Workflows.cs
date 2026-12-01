@@ -69,6 +69,14 @@ public enum WorkflowType
     File,
     Folder,
     Tag,
+    /// <summary>A working file: content in progress inside one run, never in the library.</summary>
+    Content,
+}
+
+public static class WorkflowKinds
+{
+    public const string Library = "library";
+    public const string Intake = "intake";
 }
 
 public sealed record NodeOutput(string Name, WorkflowType Type, bool Sensitive = false);
@@ -120,6 +128,9 @@ public abstract class NodeDescriptor
     public virtual TimeSpan Timeout => TimeSpan.FromMinutes(2);
 
     public virtual bool AdminOnly => false;
+
+    /// <summary>The kinds of workflow (<see cref="WorkflowKinds"/>) the node may be used in, or null for any.</summary>
+    public virtual IReadOnlyList<string>? WorkflowKinds => null;
 
     /// <summary>A record whose properties are the node's settings. Tessra derives the settings schema and form from it.</summary>
     public abstract Type SettingsType { get; }
@@ -176,6 +187,9 @@ public sealed class NodeContext<TSettings>
 
     /// <summary>The owner's library. Every change is checked, fenced and idempotent.</summary>
     public required IWorkflowFiles Files { get; init; }
+
+    /// <summary>The run's working files. Content nodes read their input and create their output here.</summary>
+    public required IWorkflowContent Content { get; init; }
 
     public required Action<string> Log { get; init; }
 }
@@ -263,6 +277,65 @@ public sealed record WorkflowFile(
 
 public sealed record ShareValue(string Url, DateTime? ExpiresAt);
 
+public sealed record ContentRef(Guid Id);
+
+/// <param name="Kind"><c>web</c> or <c>api</c>.</param>
+public sealed record ContentSource(string Kind, Guid? TokenId, Guid? ProfileId);
+
+/// <summary>A working file as steps see it. Its bytes are only reachable through <see cref="IWorkflowContent"/>.</summary>
+public sealed record WorkflowContent(
+    Guid Id,
+    string Name,
+    string Extension,
+    string MimeType,
+    string Category,
+    long Size,
+    string Sha256,
+    int? Width,
+    int? Height,
+    DateTime? TakenAt,
+    DateTime ReceivedAt,
+    ContentSource? Source);
+
+/// <param name="Name">The saved file's name; the content's name when null.</param>
+/// <param name="KeepExtension">Adds the content's extension when <paramref name="Name"/> lacks it.</param>
+/// <param name="Folder">The folder to save into. When null, a primary save keeps the folder chosen at upload and other saves use All files.</param>
+/// <param name="Primary">Commits into the run's reserved upload instead of creating a new file. Intake workflows only.</param>
+public sealed record SaveFileRequest(
+    ContentRef Content,
+    string? Name = null,
+    bool KeepExtension = true,
+    FolderRef? Folder = null,
+    string? CreatePath = null,
+    IReadOnlyList<TagRef>? Tags = null,
+    IReadOnlyList<string>? TagNames = null,
+    bool Share = false,
+    TimeSpan? ShareExpiresIn = null,
+    bool Primary = false);
+
+public sealed record SavedFile(WorkflowFile File, string? ShareUrl);
+
+/// <summary>
+/// The run's working files: staged bytes with a detected type, private to the run and deleted with it. Content
+/// nodes never change their input; each output is a new working file, so branches can share one.
+/// </summary>
+public interface IWorkflowContent
+{
+    Task<WorkflowContent> GetAsync(ContentRef content, CancellationToken ct);
+
+    /// <summary>A seekable stream over the content's bytes.</summary>
+    Task<Stream> OpenReadAsync(ContentRef content, CancellationToken ct);
+
+    /// <summary>
+    /// Creates a working file from what <paramref name="write"/> writes. Its type and size are detected from the bytes.
+    /// Fails with <c>working_limit</c> when the run has made too many or too large working files.
+    /// </summary>
+    Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, CancellationToken ct);
+
+    /// <summary>Copies a library file's content into a new working file.</summary>
+    Task<WorkflowContent> LoadAsync(FileRef file, CancellationToken ct);
+}
+
 /// <summary>
 /// The owner's library as a workflow step sees it. Every change runs in a transaction fenced by the step's
 /// job lease, takes the file's mutation lock, is recorded as an operation so a repeat returns the first
@@ -284,6 +357,9 @@ public interface IWorkflowFiles
     Task<ShareValue> CreateShareAsync(FileRef file, TimeSpan? expiresIn, CancellationToken ct);
 
     Task TrashAsync(FileRef file, CancellationToken ct);
+
+    /// <summary>Saves working content as a library file, or with <see cref="SaveFileRequest.Primary"/> as the run's reserved upload.</summary>
+    Task<SavedFile> SaveAsync(SaveFileRequest request, CancellationToken ct);
 }
 
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]

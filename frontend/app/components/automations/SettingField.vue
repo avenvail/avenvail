@@ -25,6 +25,7 @@ const bindable = computed(() => ctx.value.bindable && !!props.schema['x-bindable
 type Mode = 'literal' | 'ref' | 'template'
 const chosenMode = ref<Mode | null>(null)
 const mode = computed<Mode>(() => {
+  if (type.value === 'content') return 'ref'
   if (isRefBinding(model.value)) return 'ref'
   if (isTemplate(model.value)) return 'template'
   if (model.value !== undefined) return 'literal'
@@ -40,6 +41,14 @@ const hasChildren = computed(() => type.value === 'object' || (type.value === 'l
 const fieldId = useId()
 
 if (type.value === 'folder' && !foldersLoaded.value) refreshFolders().catch(() => {})
+
+const tokenPicker = computed(() => ctx.value.node?.id === 'tessra.core.file-received' && props.name === 'tokens')
+const tokenItems = ref<{ label: string, value: string }[]>([])
+if (tokenPicker.value) {
+  api<ApiToken[]>('/api/v1/tokens')
+    .then((list) => { tokenItems.value = list.filter(tk => !tk.revokedAt && tk.scopes.includes('upload:create')).map(tk => ({ label: tk.name, value: tk.id })) })
+    .catch(() => {})
+}
 if ((type.value === 'tag' || (type.value === 'list' && scalarItem(props.schema)?.['x-type'] === 'tag')) && !tagsLoaded.value) refreshTags().catch(() => {})
 
 function set(value: unknown) {
@@ -228,12 +237,12 @@ const maxItems = computed(() => props.schema.maxItems ?? 20)
     :data-issue="error ? 'error' : warning ? 'warning' : undefined"
     @focusout="leave"
   >
-    <template v-if="suggested || (bindable && !ctx.readonly)" #hint>
+    <template v-if="suggested || (bindable && !ctx.readonly && type !== 'content')" #hint>
       <div class="flex items-center gap-1.5">
         <UBadge v-if="suggested" color="neutral" variant="subtle" size="sm" icon="i-lucide-sparkles">
           {{ t('automations.values.suggested') }}
         </UBadge>
-        <div v-if="bindable && !ctx.readonly" class="flex rounded-md bg-elevated p-0.5" role="radiogroup" :aria-label="t('automations.values.mode', { name: label })" data-testid="value-mode">
+        <div v-if="bindable && !ctx.readonly && type !== 'content'" class="flex rounded-md bg-elevated p-0.5" role="radiogroup" :aria-label="t('automations.values.mode', { name: label })" data-testid="value-mode">
           <button
             v-for="m in modes"
             :key="m.value"
@@ -290,6 +299,7 @@ const maxItems = computed(() => props.schema.maxItems ?? 20)
           <UInputNumber v-else-if="type === 'number'" :id="fieldId" v-model="numberValue" :min="schema.minimum" :max="schema.maximum" :disabled="ctx.readonly" class="w-full" />
           <UInput v-else-if="type === 'date-time'" :id="fieldId" v-model="dateValue" type="datetime-local" :disabled="ctx.readonly" class="w-full" />
           <UInput v-else-if="type === 'duration'" :id="fieldId" v-model="literalText" placeholder="P7D" :disabled="ctx.readonly" class="w-full font-mono" />
+          <USelectMenu v-else-if="tokenPicker" :id="fieldId" v-model="listValue" :items="tokenItems" value-key="value" multiple :placeholder="t('automations.values.chooseTokens')" :disabled="ctx.readonly" class="w-full" />
           <UInputTags v-else-if="type === 'string-list'" :id="fieldId" v-model="listValue" :max="maxItems" :disabled="ctx.readonly" class="w-full" />
           <USelectMenu v-else-if="type === 'folder'" :id="fieldId" v-model="idValue" :items="folderItems" value-key="value" :placeholder="t('automations.values.chooseFolder')" :disabled="ctx.readonly" class="w-full" />
           <USelectMenu v-else-if="type === 'tag'" :id="fieldId" v-model="idValue" :items="tagItems" value-key="value" :placeholder="t('automations.values.chooseTag')" :disabled="ctx.readonly" class="w-full" />

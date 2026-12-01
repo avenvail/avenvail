@@ -41,6 +41,7 @@ public sealed class WorkflowStepJob(
     NodeRegistry registry,
     WorkflowEngine engine,
     ResourceGate gate,
+    WorkingStorage working,
     IOptions<TessraOptions> options,
     ILogger<WorkflowStepJob> logger) : IJobHandler
 {
@@ -94,7 +95,7 @@ public sealed class WorkflowStepJob(
                 subject = run.Test
                     ? await TestWorkflowFiles.LoadAsync(db, run.Id, subjectId, run.OwnerId, ct)
                     : await FileValues.LoadAsync(db, subjectId, run.OwnerId, ct);
-                if (subject is null)
+                if (subject is null && !(run.Intake && await PrimaryPendingAsync(db, run, ct)))
                 {
                     await FinishAsync(run.Id, RunState.Canceled, "subject_unavailable", "The run's file was trashed or deleted.");
                     return;
@@ -189,8 +190,10 @@ public sealed class WorkflowStepJob(
         using var stopWatch = new CancellationTokenSource();
         var watcher = WatchCancellationAsync(run.Id, canceled, stopWatch.Token);
         var ancestry = JsonSerializer.Deserialize<List<Guid>>(run.Ancestry) ?? [];
-        var identity = new RunIdentity(run.Id, run.WorkflowId, run.OwnerId, run.Depth, ancestry, step.Id);
+        var identity = new RunIdentity(run.Id, run.WorkflowId, run.OwnerId, run.Depth, ancestry, step.Id, run.SubjectFileId);
         IWorkflowFiles files = run.Test ? new TestWorkflowFiles(scopes, lease, identity, options) : new WorkflowFiles(scopes, lease, identity, options);
+        var content = new WorkflowContentStore(scopes, identity, working, options);
+        await DiscardEarlierOutputAsync(run.Id, step.Id, ct);
 
         NodeResult? result = null;
         Exception? error = null;
@@ -202,7 +205,7 @@ public sealed class WorkflowStepJob(
             }
             var executor = services.GetRequiredService(executorType);
             var context = new StepContextData(run.Id, step.Id, attempt, run.OwnerId, DateTime.UtcNow + descriptor.Timeout,
-                run.SubjectFileId is { } s ? new FileRef(s) : null, files, Log);
+                run.SubjectFileId is { } s ? new FileRef(s) : null, files, content, Log);
             result = await (Task<NodeResult>)Invoke.MakeGenericMethod(descriptor.SettingsType).Invoke(null, [executor, context, settings, linked.Token])!;
         }
         catch (Exception e)
@@ -303,12 +306,32 @@ public sealed class WorkflowStepJob(
             Settings = (TSettings)settings,
             Subject = data.Subject,
             Files = data.Files,
+            Content = data.Content,
             Log = data.Log,
         };
         return await ((INodeExecutor<TSettings>)executor).ExecuteAsync(context, ct);
     }
 
-    private sealed record StepContextData(Guid RunId, string StepId, int Attempt, Guid OwnerId, DateTime Deadline, FileRef? Subject, IWorkflowFiles Files, Action<string> Log);
+    private sealed record StepContextData(Guid RunId, string StepId, int Attempt, Guid OwnerId, DateTime Deadline, FileRef? Subject, IWorkflowFiles Files, IWorkflowContent Content, Action<string> Log);
+
+    /// <summary>Whether the intake run's primary file is still unsaved, so its subject is missing rather than gone.</summary>
+    private static Task<bool> PrimaryPendingAsync(TessraDbContext db, WorkflowRun run, CancellationToken ct) => run.Test
+        ? Task.FromResult(true)
+        : db.IntakeReservations.AnyAsync(r => r.RunId == run.Id && r.State == ReservationStates.Pending, ct);
+
+    /// <summary>Working files an earlier attempt of this step made are unreferenced, since only a finished step's outputs are kept.</summary>
+    private async Task DiscardEarlierOutputAsync(Guid runId, string stepId, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        var items = await db.WorkingItems.Where(i => i.RunId == runId && i.StepId == stepId).ToListAsync(ct);
+        foreach (var item in items)
+        {
+            working.Delete(item.Path);
+        }
+        db.WorkingItems.RemoveRange(items);
+        await db.SaveChangesAsync(ct);
+    }
 
     private async Task WatchCancellationAsync(Guid runId, CancellationTokenSource canceled, CancellationToken stop)
     {

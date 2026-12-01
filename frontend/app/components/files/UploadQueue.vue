@@ -86,6 +86,9 @@ const copy = useCopyLink()
             </UButton>
             <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="t('common.dismiss')" @click="uploads.dismiss(job.id)" />
           </template>
+          <template v-else-if="job.status === 'processing'">
+            <UButton v-if="job.shareUrl" size="xs" color="neutral" variant="ghost" icon="i-lucide-copy" :aria-label="t('fileDetail.copyLink')" @click="copy(job.shareUrl)" />
+          </template>
           <template v-else-if="job.status === 'done' && job.fileId">
             <UButton v-if="job.shareUrl" size="xs" color="neutral" variant="ghost" icon="i-lucide-copy" :aria-label="t('fileDetail.copyLink')" @click="copy(job.shareUrl)" />
             <UButton size="xs" color="neutral" variant="outline" @click="emit('open', job.fileId)">

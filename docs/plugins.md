@@ -80,6 +80,7 @@ public sealed class ExampleProcessor : IFileProcessor
 - A processor must never change the original, and must protect itself against hostile input: check pixel counts before decoding, and set limits on anything that can grow.
 - Raise `Version` whenever the output changes; files made by an older version are processed again in the background.
 - A failed processor never affects the file. The inspector shows that the preview couldn't be made and offers a retry.
+- To read facts from content that isn't saved yet (an upload going through an intake workflow, a working file), also register an `IContentInspector` as a singleton on `plugin.Services`. It gets a seekable stream and must not dispose it.
 
 ## Workflow nodes
 
@@ -108,10 +109,11 @@ public sealed class UpperExecutor : INodeExecutor<UpperNode.Settings>
 }
 ```
 
-- **The settings record is the form.** Tessra derives the settings schema from it: `Required`, `MaxLength`, `Range` and `RegularExpression` from `System.ComponentModel.DataAnnotations`, and `Setting` (label, help), `Bindable`, `Advanced` and `Multiline` from the contracts. Nullable types may be `null`; constructor defaults are the defaults. Use `FileRef`, `FolderRef` and `TagRef` for library resources, and `JsonElement` for a value of any type (it tells a missing value, `Undefined`, from `null`).
+- **The settings record is the form.** Tessra derives the settings schema from it: `Required`, `MaxLength`, `Range` and `RegularExpression` from `System.ComponentModel.DataAnnotations`, and `Setting` (label, help), `Bindable`, `Advanced` and `Multiline` from the contracts. Nullable types may be `null`; constructor defaults are the defaults. Use `FileRef`, `FolderRef` and `TagRef` for library resources, `ContentRef` for a working file, and `JsonElement` for a value of any type (it tells a missing value, `Undefined`, from `null`).
 - **Raise `Version`** when settings, outputs or ports change in a way saved workflows can't use. Old revisions keep the version they pinned.
 - **Change files only through `step.Files`.** Each call is fenced by the step's lease and the run's cancellation, locks the file, and is recorded so a retry gets the first result instead of acting twice. Reaching the database directly is a review failure.
 - **Fail with `NodeException(code, message, retryable)`.** Other exceptions are retried unless the node declares `RetrySafety.Unsafe`.
+- **Content nodes** (`NodeKind.Content`) take a `ContentRef` setting (bindable) and return a new one. Read with `step.Content.OpenReadAsync` and write with `step.Content.CreateAsync(name, write)`; never change the input, and return the input's reference when there is nothing to do. Tessra detects the new file's type and enforces the run's working limits. `backend/plugins/Tessra.Plugins.Images/ImageNodes.cs` has examples.
 - Return `NodeResult.Next(outputs)`, `NodeResult.ToPort(port, outputs)` for nodes with several ports (override `PortsFor`), `NodeResult.Wait(until)` or `NodeResult.Stop(reason)`. Outputs must be declared and are at most 64 KiB.
 
 ## Testing

@@ -22,6 +22,8 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
     public const string StepJobType = "workflow.step";
     public const string DispatchJobType = "workflow.dispatch";
     public const string PruneJobType = "workflow.prune";
+    public const string FinalizeJobType = "workflow.finalize";
+    public const int IntakePriority = 1;
     public const int MaxStepsPerRun = 200;
     public const int MaxOutputBytes = 64 * 1024;
     public const int SensitiveHistoryLength = 512;
@@ -61,6 +63,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
         IReadOnlyList<Guid> ancestry,
         bool test = false)
     {
+        var intake = revision.Definition.Kind == WorkflowKinds.Intake;
         var now = DateTime.UtcNow;
         var run = new WorkflowRun
         {
@@ -73,7 +76,8 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
             Depth = depth,
             Ancestry = JsonSerializer.Serialize(ancestry),
             Test = test,
-            ExecutionExpiresAt = now + Options.LibraryExecutionLifetime,
+            Intake = intake,
+            ExecutionExpiresAt = now + (intake ? Options.IntakeExecutionLifetime : Options.LibraryExecutionLifetime),
         };
         db.WorkflowRuns.Add(run);
         var definition = revision.Definition;
@@ -154,18 +158,19 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
         var next = ready.OrderBy(id => graph.Depth[id]).ThenBy(id => id, StringComparer.Ordinal).First();
         run.State = RunState.Running;
         run.StartedAt ??= DateTime.UtcNow;
-        AddStepJob(db, run.Id, next, DateTime.UtcNow);
+        AddStepJob(db, run, next, DateTime.UtcNow);
         return next;
     }
 
-    public void AddStepJob(TessraDbContext db, Guid runId, string stepId, DateTime dueAt) =>
+    public void AddStepJob(TessraDbContext db, WorkflowRun run, string stepId, DateTime dueAt) =>
         db.Jobs.Add(new Job
         {
             Type = StepJobType,
-            Payload = JsonSerializer.Serialize(new StepPayload(runId, stepId)),
-            DedupKey = RunKey(runId),
+            Payload = JsonSerializer.Serialize(new StepPayload(run.Id, stepId)),
+            DedupKey = RunKey(run.Id),
             MaxAttempts = jobs.Get(StepJobType).MaxAttempts,
             DueAt = dueAt,
+            Priority = run.Intake ? IntakePriority : 0,
         });
 
     private static bool Activated(WorkflowStepRun source, EdgeDefinition edge) =>
@@ -175,6 +180,12 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
     public void Finish(TessraDbContext db, WorkflowRun run, LoadedRevision revision, IReadOnlyList<WorkflowStepRun> steps, RunState state, string? code, string? message)
     {
         var now = DateTime.UtcNow;
+        if (run.Intake && state is RunState.Succeeded or RunState.CompletedWithErrors && !PrimarySaved(db, run))
+        {
+            state = RunState.Failed;
+            code = "primary_not_saved";
+            message = "The run ended without saving the upload's primary file.";
+        }
         var leftover = state is RunState.Succeeded or RunState.CompletedWithErrors ? StepState.Skipped : StepState.Canceled;
         foreach (var step in steps.Where(s => !s.State.IsFinal()))
         {
@@ -193,7 +204,23 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
         {
             db.WorkflowTestFiles.Where(f => f.RunId == run.Id).ExecuteDelete();
         }
+        if (run.Intake || db.WorkingItems.Any(i => i.RunId == run.Id))
+        {
+            db.Jobs.Add(new Job
+            {
+                Type = FinalizeJobType,
+                Payload = JsonSerializer.Serialize(new { runId = run.Id }),
+                DedupKey = $"wf-finalize:{run.Id}",
+                MaxAttempts = jobs.Get(FinalizeJobType).MaxAttempts,
+                Priority = run.Intake ? IntakePriority : 0,
+            });
+        }
     }
+
+    /// <summary>Whether the intake run committed its primary file: the reservation, or for a test the overlay of its subject.</summary>
+    private static bool PrimarySaved(TessraDbContext db, WorkflowRun run) => run.Test
+        ? db.WorkflowTestFiles.Any(f => f.RunId == run.Id && f.FileId == run.SubjectFileId)
+        : db.IntakeReservations.Any(r => r.RunId == run.Id && r.State == ReservationStates.Active);
 
     /// <summary>Starts runs held by concurrency limits, oldest first, as far as the limits now allow. Call after saving.</summary>
     public async Task ReleaseHeldAsync(TessraDbContext db, Guid ownerId, CancellationToken ct)
@@ -308,6 +335,21 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
         {
             return "run_not_retryable";
         }
+        if (run.Intake)
+        {
+            var reservation = await db.IntakeReservations.AsNoTracking().SingleOrDefaultAsync(r => r.RunId == run.Id, ct);
+            if (reservation is null || !await db.WorkingItems.AnyAsync(i => i.Id == reservation.ReceivedItemId, ct))
+            {
+                return "retry_data_expired";
+            }
+            var reopened = await db.IntakeReservations
+                .Where(r => r.RunId == run.Id && r.State == ReservationStates.Quarantined)
+                .ExecuteUpdateAsync(u => u.SetProperty(r => r.State, ReservationStates.Pending).SetProperty(r => r.UpdatedAt, DateTime.UtcNow), ct);
+            if (reopened != 1)
+            {
+                return "reservation_changed";
+            }
+        }
         var revision = await LoadRevisionAsync(db, run.RevisionId, ct);
         var steps = await db.WorkflowStepRuns.Where(s => s.RunId == run.Id).ToListAsync(ct);
         foreach (var step in steps.Where(s => s.State != StepState.Succeeded))
@@ -331,7 +373,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<TessraOptions> opt
         run.CancelRequestedAt = null;
         run.DataExpiresAt = null;
         run.HistoryExpiresAt = null;
-        run.ExecutionExpiresAt = DateTime.UtcNow + Options.LibraryExecutionLifetime;
+        run.ExecutionExpiresAt = DateTime.UtcNow + (run.Intake ? Options.IntakeExecutionLifetime : Options.LibraryExecutionLifetime);
         if (await CanStartAsync(db, run.WorkflowId, run.OwnerId, revision.Definition.Options.MaxConcurrentRuns, run.Id, ct))
         {
             Advance(db, run, revision, steps);

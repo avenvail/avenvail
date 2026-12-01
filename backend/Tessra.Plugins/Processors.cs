@@ -44,3 +44,15 @@ public static class DerivativeKinds
 /// <param name="Width">Displayed size, after any EXIF rotation.</param>
 /// <param name="TakenAt">The capture time as the camera's clock showed it, with no time zone.</param>
 public sealed record FileFacts(int? Width = null, int? Height = null, DateTime? TakenAt = null);
+
+/// <summary>
+/// Reads facts (pixel size, date taken) from content that isn't saved yet, such as an upload going through an
+/// intake workflow or a working file a step made. Register it as a singleton on the plugin's services.
+/// </summary>
+public interface IContentInspector
+{
+    bool Accepts(string mimeType);
+
+    /// <param name="content">Seekable, starting at position 0.</param>
+    FileFacts? Inspect(Stream content);
+}

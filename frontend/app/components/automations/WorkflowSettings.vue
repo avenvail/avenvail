@@ -33,6 +33,12 @@ const historyItems = computed(() => ['standard', 'minimal', 'failures'].map(valu
   description: t(`automations.settings.history.${value}Help`),
 })))
 
+const failureItems = computed(() => ['quarantine', 'discard', 'save-received'].map(value => ({
+  value,
+  label: t(`automations.settings.onFailure.${value}`),
+  description: t(`automations.settings.onFailure.${value}Help`),
+})))
+
 const zones = import.meta.client && typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
 </script>
 
@@ -73,6 +79,22 @@ const zones = import.meta.client && typeof Intl.supportedValuesOf === 'function'
               @update:model-value="setOption('maxConcurrentRuns', $event === 4 ? undefined : $event)"
             />
           </UFormField>
+          <UFormField v-if="workflow.kind === 'intake'" :label="t('automations.settings.onFailure.label')" :help="t('automations.settings.onFailure.help')" :error="optionError('onFailure')" data-testid="option-onFailure">
+            <USelect
+              :model-value="(options.onFailure as string | undefined) ?? 'quarantine'"
+              :items="failureItems"
+              class="w-full"
+              @update:model-value="setOption('onFailure', $event === 'quarantine' ? undefined : $event)"
+            />
+          </UFormField>
+          <UAlert
+            v-if="workflow.kind === 'intake' && options.onFailure === 'save-received'"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-triangle-alert"
+            :description="t('automations.settings.onFailure.saveReceivedWarning')"
+            data-testid="save-received-warning"
+          />
           <UFormField :label="t('automations.settings.history.label')" :error="optionError('history')" data-testid="option-history">
             <USelect
               :model-value="(options.history as string | undefined) ?? 'standard'"

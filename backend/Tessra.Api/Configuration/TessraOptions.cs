@@ -205,6 +205,35 @@ public sealed class WorkflowEngineOptions
 
     /// <summary>How long a step waits before trying again when its file is locked or its resource class is full.</summary>
     public TimeSpan BusyDelay { get; set; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>From an upload's reservation to its run's final state.</summary>
+    public TimeSpan IntakeExecutionLifetime { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>How long quarantined uploads are kept, counted from when they were first quarantined.</summary>
+    public TimeSpan QuarantineRetention { get; set; } = TimeSpan.FromDays(30);
+
+    public int MaxWorkingFiles { get; set; } = 10;
+
+    /// <summary>A run's working files may total this many times its baseline: the received size, or the content it loaded.</summary>
+    public int MaxWorkingBytesFactor { get; set; } = 4;
+
+    public long MinWorkingBaselineBytes { get; set; } = 64L * 1024 * 1024;
+
+    /// <summary>Working files, quarantine and unfinished resumable uploads together.</summary>
+    public long MaxStagingBytes { get; set; } = 10L * 1024 * 1024 * 1024;
+
+    public long MaxStagingBytesPerUser { get; set; } = 2L * 1024 * 1024 * 1024;
+
+    public long MaxQuarantineBytesPerUser { get; set; } = 1L * 1024 * 1024 * 1024;
+
+    /// <summary>Staging refuses new work when less than this share of the disk is free.</summary>
+    public int MinFreeDiskPercent { get; set; } = 5;
+
+    /// <summary>When intake and library step jobs are both due, at least this share of claims goes to library jobs.</summary>
+    public double LibraryClaimShare { get; set; } = 0.25;
+
+    /// <summary>How long raw links to a file an intake workflow is still processing wait before answering 503.</summary>
+    public TimeSpan PendingServeWait { get; set; } = TimeSpan.FromSeconds(20);
 }
 
 public sealed class StorageOptions

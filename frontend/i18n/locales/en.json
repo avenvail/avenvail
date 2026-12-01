@@ -85,7 +85,15 @@
     "job_running": "This job is running now.",
     "test_file_required": "Choose a file to test with.",
     "test_filtered": "The trigger wouldn't start for this file. Choose another file or change the trigger's settings.",
-    "workflow_run_limit": "Too many runs are unfinished. Try again when some have finished."
+    "workflow_run_limit": "Too many runs are unfinished. Try again when some have finished.",
+    "intake_unavailable": "This token's intake workflow isn't available. It may be disabled, deleted or unpublished.",
+    "intake_rejected": "This token's intake workflow doesn't accept this file.",
+    "quarantine_full": "Quarantine is full. Release or delete quarantined uploads, then try again.",
+    "reservation_changed": "This upload changed in the meantime. Refresh and try again.",
+    "file_processing": "This file is still being processed. Try again in a moment.",
+    "token_intake_mode_invalid": "Choose automatic, a specific workflow or no workflow.",
+    "token_intake_wait_invalid": "The wait must be between 0 and 60 seconds.",
+    "token_intake_workflow_invalid": "Choose one of your intake workflows."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -363,6 +371,30 @@
         "label": "Change files",
         "description": "Reserved for file editing. No endpoint uses it yet."
       }
+    },
+    "intake": {
+      "label": "Upload intake",
+      "button": "Intake",
+      "title": "Upload intake for {name}",
+      "description": "Which intake workflow handles uploads made with this token.",
+      "mode": "Workflow",
+      "automatic": "Automatic",
+      "automaticHelp": "The first enabled intake workflow whose trigger matches. Uploads no workflow matches are saved as they are.",
+      "workflow": "A specific workflow",
+      "workflowHelp": "Always this workflow. Uploads it doesn't accept, or any upload while it's disabled, are refused.",
+      "bypass": "No workflow",
+      "bypassHelp": "Save uploads as they are.",
+      "chooseWorkflow": "Choose an intake workflow",
+      "noWorkflows": "You have no intake workflows yet.",
+      "wait": "Wait for processing (seconds)",
+      "waitHelp": "How long an upload waits for its workflow before answering. 0 answers at once with links that work once it's saved.",
+      "save": "Save",
+      "saved": "Saved upload intake",
+      "saveError": "Couldn't save upload intake",
+      "summary": {
+        "automatic": "Automatic",
+        "bypass": "No workflow"
+      }
     }
   },
   "tokenSecret": {
@@ -509,7 +541,10 @@
       "uploading": "Uploading",
       "done": "Uploaded",
       "failed": "Failed",
-      "canceled": "Canceled"
+      "canceled": "Canceled",
+      "processing": "Processing",
+      "quarantined": "Failed processing, in quarantine",
+      "discarded": "Failed processing, discarded"
     }
   },
   "sharing": {
@@ -1043,7 +1078,8 @@
         "file": "File",
         "folder": "Folder",
         "tag": "Tag"
-      }
+      },
+      "chooseTokens": "Any token"
     },
     "fields": {
       "file": "File",
@@ -1072,7 +1108,15 @@
       "result": "Result",
       "case": "Case",
       "error.code": "Error code",
-      "error.message": "Error message"
+      "error.message": "Error message",
+      "content": "Content",
+      "receivedAt": "Received",
+      "sha256": "SHA-256",
+      "source": "Source",
+      "kind": "Kind",
+      "tokenId": "Token",
+      "profileId": "Upload profile",
+      "shareUrl": "Share link"
     },
     "runOnFiles": "Run automation",
     "started": "Started {name} on {n} file | Started {name} on {n} files",
@@ -1237,7 +1281,65 @@
       "timeZone": "Time zone",
       "timeZoneHelp": "Used for dates in text templates.",
       "utc": "UTC",
-      "searchZones": "Search time zones"
+      "searchZones": "Search time zones",
+      "onFailure": {
+        "label": "When a run fails",
+        "help": "What happens to an upload whose run fails or doesn't save it.",
+        "quarantine": "Quarantine",
+        "quarantineHelp": "Keep it privately so you can retry, release or delete it.",
+        "discard": "Discard",
+        "discardHelp": "Delete it. Its links never work.",
+        "save-received": "Save as received",
+        "save-receivedHelp": "Save the unprocessed upload to your library.",
+        "saveReceivedWarning": "Uploads that fail processing will be saved and shared as received, including any metadata the workflow was meant to remove. Canceled runs are quarantined instead."
+      }
+    },
+    "kind": {
+      "label": "Kind",
+      "library": "Library workflow",
+      "libraryHelp": "Runs on files already in your library, when something happens or when you start it.",
+      "intake": "Upload intake",
+      "intakeHelp": "Runs on uploads before they're saved. Steps can clean, convert and file them, and failures go to quarantine.",
+      "intakeBadge": "Intake"
+    },
+    "quarantine": {
+      "tab": "Quarantine",
+      "intro": "Uploads whose intake workflow failed. They aren't in your library and their links don't work until you release them.",
+      "empty": "Nothing in quarantine",
+      "emptyHelp": "Uploads land here when an intake workflow fails and is set to quarantine.",
+      "loadError": "Couldn't load quarantine",
+      "column": {
+        "name": "Upload",
+        "workflow": "Workflow",
+        "error": "Error",
+        "quarantined": "Quarantined",
+        "expires": "Deleted"
+      },
+      "download": "Download",
+      "release": "Release",
+      "releaseTitle": "Release {name}?",
+      "releaseHelp": "Saves the upload exactly as it was received, without running the workflow. Its links start working.",
+      "releaseError": "Couldn't release the upload",
+      "released": "Released {name}",
+      "delete": "Delete",
+      "deleteTitle": "Delete {name}?",
+      "deleteHelp": "Deletes the upload for good. Its links stay broken.",
+      "deleteError": "Couldn't delete the upload",
+      "deleted": "Deleted {name}",
+      "retry": "Retry run",
+      "viewRun": "View run",
+      "changed": "This upload changed since the list loaded.",
+      "workflowsTab": "Workflows"
+    },
+    "reservation": {
+      "title": "Upload",
+      "pending": "Waiting for the run to save it",
+      "active": "Saved",
+      "quarantined": "In quarantine",
+      "discarded": "Discarded",
+      "expired": "Deleted from quarantine",
+      "savedBy": "Saved by {step}",
+      "expires": "Deleted from quarantine {date}"
     }
   },
   "automationNodes": {
@@ -1477,6 +1579,160 @@
             }
           },
           "keywords": "end halt finish cancel"
+        },
+        "file-received": {
+          "name": "File received",
+          "description": "Runs when an upload arrives, before it's saved. Save file puts it in your library.",
+          "settings": {
+            "mimeTypes": {
+              "title": "File types",
+              "description": "MIME types such as image/png or image/*. Empty means every file."
+            },
+            "maxSizeMb": {
+              "title": "Largest size (MB)",
+              "description": "Larger uploads don't match. Empty means any size."
+            },
+            "tokens": {
+              "title": "Tokens",
+              "description": "Only uploads made with these API tokens, when the workflow is picked automatically. Empty means any upload."
+            }
+          },
+          "keywords": "upload intake incoming sharex screenshot before saved"
+        },
+        "save-file": {
+          "name": "Save file",
+          "description": "Saves content to your library, with a folder, tags and a share link.",
+          "settings": {
+            "content": {
+              "title": "Content"
+            },
+            "primary": {
+              "title": "Save as the upload",
+              "description": "Commits this content as the uploaded file, so its links start working. Intake workflows only."
+            },
+            "name": {
+              "title": "Name",
+              "description": "Leave empty to keep the content's name."
+            },
+            "folder": {
+              "title": "Folder",
+              "description": "Leave empty to keep the upload's folder, or All files for other saves."
+            },
+            "createPath": {
+              "title": "Subfolders",
+              "description": "Folders to create inside it, such as {'{{'} trigger.content.receivedAt {'|'} date: 'yyyy-MM' {'}}'}."
+            },
+            "tags": {
+              "title": "Tags"
+            },
+            "tagNames": {
+              "title": "Tag names",
+              "description": "Tags with these names are created when they don't exist."
+            },
+            "share": {
+              "title": "Create a share link"
+            },
+            "shareExpiresIn": {
+              "title": "Link expires after",
+              "description": "Leave empty for a link that doesn't expire."
+            },
+            "keepExtension": {
+              "title": "Keep the extension"
+            }
+          },
+          "keywords": "save store keep library commit upload primary"
+        },
+        "load-content": {
+          "name": "Load content",
+          "description": "Reads a saved file's content so content steps can change it. The file itself never changes.",
+          "settings": {
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another."
+            }
+          },
+          "keywords": "read open bytes copy edit image"
+        }
+      },
+      "images": {
+        "strip-metadata": {
+          "name": "Strip metadata",
+          "description": "Removes EXIF, location and other metadata from an image, turning it upright first.",
+          "settings": {
+            "content": {
+              "title": "Content"
+            }
+          },
+          "keywords": "exif gps location privacy clean remove metadata"
+        },
+        "auto-crop": {
+          "name": "Auto-crop",
+          "description": "Trims a solid border, such as the empty space around a screenshot.",
+          "settings": {
+            "content": {
+              "title": "Content"
+            },
+            "tolerance": {
+              "title": "Tolerance",
+              "description": "How far a pixel may differ from the border color and still be trimmed."
+            }
+          },
+          "keywords": "trim crop border whitespace screenshot"
+        },
+        "resize": {
+          "name": "Resize",
+          "description": "Scales an image to fit within a width and height, keeping its proportions.",
+          "settings": {
+            "content": {
+              "title": "Content"
+            },
+            "maxWidth": {
+              "title": "Max width"
+            },
+            "maxHeight": {
+              "title": "Max height"
+            },
+            "enlarge": {
+              "title": "Enlarge smaller images"
+            }
+          },
+          "keywords": "scale shrink smaller dimensions width height"
+        },
+        "convert": {
+          "name": "Convert image",
+          "description": "Saves an image as PNG, JPEG or WebP.",
+          "settings": {
+            "content": {
+              "title": "Content"
+            },
+            "format": {
+              "title": "Format",
+              "values": {
+                "png": "PNG",
+                "jpeg": "JPEG",
+                "webp": "WebP"
+              }
+            },
+            "quality": {
+              "title": "Quality",
+              "description": "For JPEG and WebP."
+            }
+          },
+          "keywords": "format png jpeg jpg webp change type"
+        },
+        "compress": {
+          "name": "Compress image",
+          "description": "Makes an image smaller in the same format. Keeps the original when compressing doesn't help.",
+          "settings": {
+            "content": {
+              "title": "Content"
+            },
+            "quality": {
+              "title": "Quality",
+              "description": "For JPEG and WebP. PNG is compressed without loss."
+            }
+          },
+          "keywords": "optimize smaller size quality reduce"
         }
       }
     }

@@ -61,7 +61,7 @@ public sealed class FileLifecycleService(TessraDbContext db, StorageReconciler r
             file.DeletionTokenHash = null;
             file.Revision++;
             RevokeShares(file, now);
-            file.Blob.State = BlobState.PendingDelete;
+            file.Blob?.State = BlobState.PendingDelete;
             Event(file, "file.deleted");
         }
         var ids = files.Select(f => f.Id).ToList();
@@ -73,7 +73,7 @@ public sealed class FileLifecycleService(TessraDbContext db, StorageReconciler r
         db.Derivatives.RemoveRange(derivatives);
         await db.SaveChangesAsync(ct);
 
-        foreach (var blobId in files.Select(f => f.BlobId).Concat(derivatives.Select(d => d.BlobId)))
+        foreach (var blobId in files.Where(f => f.BlobId is not null).Select(f => f.BlobId!.Value).Concat(derivatives.Select(d => d.BlobId)))
         {
             await reconciler.TryPurgeAsync(blobId, CancellationToken.None);
         }

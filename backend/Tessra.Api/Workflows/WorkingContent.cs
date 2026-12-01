@@ -1,0 +1,372 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Tessra.Api.Configuration;
+using Tessra.Api.Data;
+using Tessra.Api.Files;
+using Tessra.Api.Storage;
+using Tessra.Plugins;
+using Tessra.Plugins.Workflows;
+
+namespace Tessra.Api.Workflows;
+
+/// <summary>Where working files and quarantined uploads live: local disk under the data directory, whatever the storage provider.</summary>
+public sealed class WorkingStorage
+{
+    public const string WorkingDir = "temp/workflows";
+    public const string QuarantineDir = "quarantine";
+
+    public WorkingStorage(string dataDirectory)
+    {
+        Root = Path.GetFullPath(dataDirectory);
+        Directory.CreateDirectory(Path.Combine(Root, WorkingDir));
+        Directory.CreateDirectory(Path.Combine(Root, QuarantineDir));
+    }
+
+    public string Root { get; }
+
+    public static string WorkingPath(Guid runId, Guid itemId) => $"{WorkingDir}/{runId:N}/{itemId:N}";
+
+    public static string QuarantinePath(Guid itemId) => $"{QuarantineDir}/{itemId:N}";
+
+    public string Full(string relative) => Path.Combine(Root, relative);
+
+    public FileStream Create(string relative)
+    {
+        var full = Full(relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        return new FileStream(full, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.Asynchronous);
+    }
+
+    public Stream OpenRead(string relative)
+    {
+        try
+        {
+            return new FileStream(Full(relative), FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            throw new NodeException("resource_unavailable", "The working file is gone; it may have expired.", inner: e);
+        }
+    }
+
+    public void Move(string from, string to)
+    {
+        var target = Full(to);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.Move(Full(from), target, overwrite: true);
+    }
+
+    public void Delete(string relative)
+    {
+        try
+        {
+            File.Delete(Full(relative));
+            var dir = Path.GetDirectoryName(Full(relative))!;
+            if (Path.GetFileName(Path.GetDirectoryName(dir)) == "workflows" && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+            {
+                Directory.Delete(dir);
+            }
+        }
+        catch (Exception e) when (e is DirectoryNotFoundException or IOException)
+        {
+        }
+    }
+
+    public long? AvailableBytes() => new DriveInfo(Root).AvailableFreeSpace;
+
+    public long TotalBytes() => new DriveInfo(Root).TotalSize;
+}
+
+/// <summary>Bytes held outside the library: working files, quarantine, reserved uploads and unfinished resumable uploads.</summary>
+public sealed class StagingAccounting(TessraDbContext db, WorkingStorage storage, IOptions<TessraOptions> options)
+{
+    private WorkflowEngineOptions Options => options.Value.Workflows;
+
+    public async Task<long> UsedAsync(Guid? ownerId, CancellationToken ct)
+    {
+        var items = db.WorkingItems.AsQueryable();
+        var sessions = db.UploadSessions.Where(s => s.State == UploadSessionState.Open);
+        if (ownerId is { } owner)
+        {
+            items = items.Where(i => i.OwnerId == owner);
+            sessions = sessions.Where(s => s.OwnerId == owner);
+        }
+        return (await items.SumAsync(i => (long?)i.Size, ct) ?? 0)
+            + (await sessions.SumAsync(s => (long?)s.Offset, ct) ?? 0);
+    }
+
+    /// <summary>Quarantined bytes plus what pending uploads reserve against the quarantine cap.</summary>
+    public async Task<long> QuarantineUsedAsync(Guid ownerId, CancellationToken ct) =>
+        await db.IntakeReservations
+            .Where(r => r.OwnerId == ownerId && (r.State == ReservationStates.Quarantined || (r.State == ReservationStates.Pending && r.QuarantineReserved)))
+            .SumAsync(r => (long?)r.ReservedBytes, ct) ?? 0;
+
+    /// <summary>Whether <paramref name="bytes"/> more fit within the global and per-user staging limits and the free disk floor.</summary>
+    public async Task<bool> FitsAsync(Guid ownerId, long bytes, CancellationToken ct)
+    {
+        if (storage.AvailableBytes() is { } free && (free - bytes) * 100 < storage.TotalBytes() * Options.MinFreeDiskPercent)
+        {
+            return false;
+        }
+        return await UsedAsync(null, ct) + bytes <= Options.MaxStagingBytes
+            && await UsedAsync(ownerId, ct) + bytes <= Options.MaxStagingBytesPerUser;
+    }
+
+    public async Task<bool> QuarantineFitsAsync(Guid ownerId, long bytes, CancellationToken ct) =>
+        await QuarantineUsedAsync(ownerId, ct) + bytes <= Options.MaxQuarantineBytesPerUser;
+}
+
+/// <summary>Detects a working file's type from its bytes and reads facts plugins can find in it.</summary>
+public sealed class ContentInspection(IEnumerable<IContentInspector> inspectors, ILogger<ContentInspection> logger)
+{
+    public async Task<(string MimeType, string Sha256, long Size, FileFacts? Facts)> InspectAsync(Stream content, string name, CancellationToken ct)
+    {
+        content.Position = 0;
+        var prefix = new byte[4096];
+        var read = await content.ReadAtLeastAsync(prefix, prefix.Length, throwOnEndOfStream: false, ct);
+        var mime = ContentTypes.Detect(prefix.AsSpan(0, read), name);
+        content.Position = 0;
+        var sha = Convert.ToHexStringLower(await SHA256.HashDataAsync(content, ct));
+        var size = content.Length;
+        FileFacts? facts = null;
+        foreach (var inspector in inspectors.Where(i => i.Accepts(mime)))
+        {
+            try
+            {
+                content.Position = 0;
+                facts = inspector.Inspect(content);
+                if (facts is not null)
+                {
+                    break;
+                }
+            }
+            catch (Exception e)
+            {
+                logger.LogInformation(e, "Inspecting {Name} as {Mime} failed", name, mime);
+            }
+        }
+        content.Position = 0;
+        return (mime, sha, size, facts);
+    }
+}
+
+public static class WorkingItems
+{
+    public static WorkflowContent ToValue(WorkingItem item, DateTime receivedAt) => new(
+        item.Id,
+        item.Name,
+        Path.GetExtension(item.Name).TrimStart('.').ToLowerInvariant(),
+        item.MimeType,
+        FileCategories.Of(item.MimeType),
+        item.Size,
+        item.Sha256,
+        item.Width,
+        item.Height,
+        item.TakenAt,
+        receivedAt,
+        item.Source is null ? null : JsonSerializer.Deserialize<ContentSource>(item.Source, WorkflowJson.Options));
+
+    /// <summary>When the run received its content, or when it started for library runs.</summary>
+    public static async Task<DateTime> ReceivedAtAsync(TessraDbContext db, Guid runId, CancellationToken ct) =>
+        await db.WorkflowRuns.Where(r => r.Id == runId).Select(r => r.CreatedAt).SingleAsync(ct);
+}
+
+/// <summary>
+/// The working files of one step attempt. Items are private to their run: a reference from another run is
+/// <c>resource_unavailable</c>. Limits are per run (count, and total size against the run's baseline) and global.
+/// </summary>
+public sealed class WorkflowContentStore(
+    IServiceScopeFactory scopes,
+    RunIdentity run,
+    WorkingStorage storage,
+    IOptions<TessraOptions> options) : IWorkflowContent
+{
+    private WorkflowEngineOptions Options => options.Value.Workflows;
+
+    public async Task<WorkflowContent> GetAsync(ContentRef content, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        var item = await FindAsync(db, content.Id, ct);
+        return WorkingItems.ToValue(item, await WorkingItems.ReceivedAtAsync(db, run.RunId, ct));
+    }
+
+    public async Task<Stream> OpenReadAsync(ContentRef content, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        var item = await FindAsync(db, content.Id, ct);
+        return storage.OpenRead(item.Path);
+    }
+
+    public async Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, CancellationToken ct)
+    {
+        var clean = UploadService.SanitizeFileName(name);
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        var allowance = await AllowanceAsync(db, ct);
+        var id = Guid.CreateVersion7();
+        var path = WorkingStorage.WorkingPath(run.RunId, id);
+        try
+        {
+            await using (var file = storage.Create(path))
+            {
+                await using (var limited = new LimitedWriteStream(file, allowance))
+                {
+                    await write(limited, ct);
+                }
+                await file.FlushAsync(ct);
+            }
+            return await AddAsync(scope.ServiceProvider, db, id, path, clean, baseline: false, ct);
+        }
+        catch
+        {
+            storage.Delete(path);
+            throw;
+        }
+    }
+
+    public async Task<WorkflowContent> LoadAsync(FileRef file, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        var source = await db.Files.AsNoTracking().Include(f => f.Blob)
+            .SingleOrDefaultAsync(f => f.Id == file.Id && f.OwnerId == run.OwnerId && f.State == FileState.Active, ct);
+        if (source?.Blob is not { } blob)
+        {
+            throw new NodeException("resource_unavailable", "The file isn't available: it was deleted, trashed or belongs to someone else.");
+        }
+        await CheckCountAsync(db, ct);
+        if (!await scope.ServiceProvider.GetRequiredService<StagingAccounting>().FitsAsync(run.OwnerId, source.Size, ct))
+        {
+            throw new NodeException("staging_full", "There's no room to stage more working files right now.", retryable: true);
+        }
+        var id = Guid.CreateVersion7();
+        var path = WorkingStorage.WorkingPath(run.RunId, id);
+        try
+        {
+            var provider = scope.ServiceProvider.GetRequiredService<IStorageProvider>();
+            await using (var input = await provider.OpenReadAsync(blob.ObjectKey, null, ct))
+            await using (var output = storage.Create(path))
+            {
+                await input.CopyToAsync(output, ct);
+            }
+            return await AddAsync(scope.ServiceProvider, db, id, path, source.DisplayName, baseline: true, ct);
+        }
+        catch
+        {
+            storage.Delete(path);
+            throw;
+        }
+    }
+
+    private async Task<WorkflowContent> AddAsync(IServiceProvider services, TessraDbContext db, Guid id, string path, string name, bool baseline, CancellationToken ct)
+    {
+        string mime;
+        string sha;
+        long size;
+        FileFacts? facts;
+        await using (var read = storage.OpenRead(path))
+        {
+            (mime, sha, size, facts) = await services.GetRequiredService<ContentInspection>().InspectAsync(read, name, ct);
+        }
+        var item = new WorkingItem
+        {
+            Id = id,
+            RunId = run.RunId,
+            OwnerId = run.OwnerId,
+            StepId = run.StepId,
+            Path = path,
+            Name = name,
+            MimeType = mime,
+            Size = size,
+            Sha256 = sha,
+            Width = facts?.Width,
+            Height = facts?.Height,
+            TakenAt = facts?.TakenAt,
+            Baseline = baseline,
+        };
+        db.WorkingItems.Add(item);
+        await db.SaveChangesAsync(ct);
+        return WorkingItems.ToValue(item, await WorkingItems.ReceivedAtAsync(db, run.RunId, ct));
+    }
+
+    private async Task CheckCountAsync(TessraDbContext db, CancellationToken ct)
+    {
+        if (await db.WorkingItems.CountAsync(i => i.RunId == run.RunId, ct) >= Options.MaxWorkingFiles)
+        {
+            throw new NodeException("working_limit", $"A run can have at most {Options.MaxWorkingFiles} working files.");
+        }
+    }
+
+    /// <summary>How many bytes the next working file may have.</summary>
+    private async Task<long> AllowanceAsync(TessraDbContext db, CancellationToken ct)
+    {
+        await CheckCountAsync(db, ct);
+        var items = await db.WorkingItems.Where(i => i.RunId == run.RunId).Select(i => new { i.Size, i.Baseline }).ToListAsync(ct);
+        var baseline = Math.Max(Options.MinWorkingBaselineBytes, items.Where(i => i.Baseline).Sum(i => i.Size));
+        var left = (baseline * Options.MaxWorkingBytesFactor) - items.Sum(i => i.Size);
+        if (left <= 0)
+        {
+            throw new NodeException("working_limit", $"A run's working files can total at most {Options.MaxWorkingBytesFactor} times what it received or loaded.");
+        }
+        var accounting = new StagingAccounting(db, storage, options);
+        var global = Math.Min(Options.MaxStagingBytes - await accounting.UsedAsync(null, ct), Options.MaxStagingBytesPerUser - await accounting.UsedAsync(run.OwnerId, ct));
+        if (global <= 0)
+        {
+            throw new NodeException("staging_full", "There's no room to stage more working files right now.", retryable: true);
+        }
+        return Math.Min(left, global);
+    }
+
+    private async Task<WorkingItem> FindAsync(TessraDbContext db, Guid id, CancellationToken ct) =>
+        await db.WorkingItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id && i.RunId == run.RunId && i.OwnerId == run.OwnerId, ct)
+        ?? throw new NodeException("resource_unavailable", "That working file belongs to another run or is gone.");
+
+    private sealed class LimitedWriteStream(Stream inner, long maxBytes) : Stream
+    {
+        private long _written;
+
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => _written;
+        public override long Position { get => _written; set => throw new NotSupportedException(); }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            Account(count);
+            inner.Write(buffer, offset, count);
+        }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Account(buffer.Length);
+            await inner.WriteAsync(buffer, cancellationToken);
+        }
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override void Flush() => inner.Flush();
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        private void Account(int count)
+        {
+            _written += count;
+            if (_written > maxBytes)
+            {
+                throw new NodeException("working_limit", "The step's output is larger than the run's working files may be.");
+            }
+        }
+    }
+}

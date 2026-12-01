@@ -91,6 +91,61 @@ async function revoke() {
   }
 }
 
+const intakeToken = ref<ApiToken | null>(null)
+const intakeOpen = computed({
+  get: () => !!intakeToken.value,
+  set: (v) => { if (!v) intakeToken.value = null },
+})
+const intake = reactive<TokenIntake>({ mode: 'automatic', workflowId: null, waitSeconds: 0 })
+const intakeSaving = ref(false)
+const intakeError = ref<string | null>(null)
+const intakeWorkflows = ref<WorkflowItem[]>([])
+
+const intakeModes = computed(() => (['automatic', 'workflow', 'bypass'] as const).map(value => ({
+  value,
+  label: t(`tokens.intake.${value}`),
+  description: t(`tokens.intake.${value}Help`),
+})))
+const workflowItems = computed(() => intakeWorkflows.value.map(w => ({ label: w.name, value: w.id })))
+
+async function editIntake(token: ApiToken) {
+  Object.assign(intake, token.intake)
+  intakeError.value = null
+  intakeToken.value = token
+  try {
+    intakeWorkflows.value = (await api<{ items: WorkflowItem[] }>('/api/v1/workflows')).items.filter(w => w.kind === 'intake')
+  }
+  catch (e) {
+    intakeError.value = problemMessage(e)
+  }
+}
+
+async function saveIntake() {
+  const token = intakeToken.value
+  if (!token) return
+  intakeSaving.value = true
+  intakeError.value = null
+  try {
+    await api(`/api/v1/tokens/${token.id}/intake`, {
+      method: 'PUT',
+      body: { mode: intake.mode, workflowId: intake.mode === 'workflow' ? intake.workflowId : null, waitSeconds: intake.waitSeconds },
+    })
+    toast.add({ title: t('tokens.intake.saved'), description: token.name, color: 'success', icon: 'i-lucide-check' })
+    intakeToken.value = null
+    await refresh()
+  }
+  catch (e) {
+    intakeError.value = problemMessage(e)
+  }
+  finally {
+    intakeSaving.value = false
+  }
+}
+
+function intakeSummary(token: ApiToken) {
+  return token.intake.mode === 'workflow' ? t('tokens.intake.workflow') : t(`tokens.intake.summary.${token.intake.mode}`)
+}
+
 function status(token: ApiToken): LinkState {
   if (token.revokedAt) return 'revoked'
   if (token.expiresAt && new Date(token.expiresAt) <= new Date()) return 'expired'
@@ -131,8 +186,18 @@ function status(token: ApiToken): LinkState {
             <template v-if="tk.linkExpiresInDays">
               · {{ t('tokens.linkExpiry', tk.linkExpiresInDays) }}
             </template>
+            <template v-if="tk.scopes.includes('upload:create')">
+              · {{ t('tokens.intake.label') }}: {{ intakeSummary(tk) }}
+            </template>
           </p>
         </div>
+        <UButton
+          v-if="!tk.revokedAt && tk.scopes.includes('upload:create')" size="sm" color="neutral" variant="ghost" icon="i-lucide-inbox"
+          :data-testid="`token-intake-${tk.id}`"
+          @click="editIntake(tk)"
+        >
+          {{ t('tokens.intake.button') }}
+        </UButton>
         <UButton
           v-if="!tk.revokedAt" size="sm" color="error" variant="ghost" icon="i-lucide-ban"
           @click="revoking = tk"
@@ -176,6 +241,33 @@ function status(token: ApiToken): LinkState {
               {{ t('tokens.create') }}
             </UButton>
           </template>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal v-model:open="intakeOpen" :title="t('tokens.intake.title', { name: intakeToken?.name ?? '' })" :description="t('tokens.intake.description')">
+      <template #body>
+        <form id="token-intake" class="space-y-4" @submit.prevent="saveIntake">
+          <UFormField :label="t('tokens.intake.mode')" name="mode">
+            <URadioGroup v-model="intake.mode" :items="intakeModes" />
+          </UFormField>
+          <UFormField v-if="intake.mode === 'workflow'" :label="t('tokens.intake.chooseWorkflow')" name="workflowId" :help="workflowItems.length ? undefined : t('tokens.intake.noWorkflows')">
+            <USelect :model-value="intake.workflowId ?? undefined" :items="workflowItems" :placeholder="t('tokens.intake.chooseWorkflow')" class="w-full" @update:model-value="intake.workflowId = $event ?? null" />
+          </UFormField>
+          <UFormField v-if="intake.mode !== 'bypass'" :label="t('tokens.intake.wait')" :help="t('tokens.intake.waitHelp')" name="waitSeconds">
+            <UInputNumber v-model="intake.waitSeconds" :min="0" :max="60" class="w-32" />
+          </UFormField>
+          <UAlert v-if="intakeError" color="error" variant="subtle" :title="intakeError" icon="i-lucide-circle-alert" />
+        </form>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="ghost" @click="intakeToken = null">
+            {{ t('common.cancel') }}
+          </UButton>
+          <UButton type="submit" form="token-intake" :loading="intakeSaving" :disabled="intake.mode === 'workflow' && !intake.workflowId">
+            {{ t('tokens.intake.save') }}
+          </UButton>
         </div>
       </template>
     </UModal>

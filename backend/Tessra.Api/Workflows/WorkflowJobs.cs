@@ -7,6 +7,7 @@ using Tessra.Api.Configuration;
 using Tessra.Api.Data;
 using Tessra.Api.Jobs;
 using Tessra.Plugins;
+using Tessra.Plugins.Workflows;
 
 namespace Tessra.Api.Workflows;
 
@@ -20,7 +21,13 @@ public enum StartOutcome
 }
 
 /// <summary>Starts runs of a workflow's published revision.</summary>
-public sealed class WorkflowStarter(TessraDbContext db, NodeRegistry registry, WorkflowEngine engine, IOptions<TessraOptions> options, ILogger<WorkflowStarter> logger)
+public sealed class WorkflowStarter(
+    TessraDbContext db,
+    NodeRegistry registry,
+    WorkflowEngine engine,
+    IServiceProvider services,
+    IOptions<TessraOptions> options,
+    ILogger<WorkflowStarter> logger)
 {
     public sealed record Started(StartOutcome Outcome, Guid? RunId);
 
@@ -41,6 +48,97 @@ public sealed class WorkflowStarter(TessraDbContext db, NodeRegistry registry, W
     /// <summary>Starts a test run of <paramref name="revision"/>, a snapshot of the draft, on the file in <paramref name="payload"/>.</summary>
     public Task<Started> StartTestAsync(Workflow workflow, LoadedRevision revision, JsonObject payload, CancellationToken ct) =>
         StartRevisionAsync(workflow, revision, payload, null, 0, [], true, ct);
+
+    /// <summary>
+    /// Starts a test of an intake workflow with a library file standing in for the upload: its content is copied into
+    /// the run as received content, and the reserved file is virtual, so a primary save only lands in the test workspace.
+    /// </summary>
+    public async Task<Started> StartIntakeTestAsync(Workflow workflow, LoadedRevision revision, Guid fileId, CancellationToken ct)
+    {
+        var file = await db.Files.AsNoTracking().Include(f => f.Blob)
+            .SingleOrDefaultAsync(f => f.Id == fileId && f.OwnerId == workflow.OwnerId && f.State == FileState.Active, ct);
+        if (file?.Blob is not { } blob || !FileReceivedTrigger.Matches(revision.Definition.Trigger.Settings, file.MimeType, file.Size, null, explicitly: true))
+        {
+            return new Started(StartOutcome.Filtered, null);
+        }
+        if (!await services.GetRequiredService<StagingAccounting>().FitsAsync(workflow.OwnerId, file.Size, ct))
+        {
+            return new Started(StartOutcome.LimitReached, null);
+        }
+        var working = services.GetRequiredService<WorkingStorage>();
+        var incoming = $"{WorkingStorage.WorkingDir}/incoming/{Guid.CreateVersion7():N}";
+        try
+        {
+            await using (var input = await services.GetRequiredService<Storage.IStorageProvider>().OpenReadAsync(blob.ObjectKey, null, ct))
+            await using (var output = working.Create(incoming))
+            {
+                await input.CopyToAsync(output, ct);
+            }
+            string mime;
+            string sha;
+            long size;
+            FileFacts? facts;
+            await using (var read = working.OpenRead(incoming))
+            {
+                (mime, sha, size, facts) = await services.GetRequiredService<ContentInspection>().InspectAsync(read, file.DisplayName, ct);
+            }
+            var source = JsonSerializer.Serialize(new ContentSource("web", null, null), WorkflowJson.Options);
+            var item = new WorkingItem
+            {
+                OwnerId = workflow.OwnerId,
+                Path = "",
+                Name = file.DisplayName,
+                MimeType = mime,
+                Size = size,
+                Sha256 = sha,
+                Width = facts?.Width ?? file.Width,
+                Height = facts?.Height ?? file.Height,
+                TakenAt = facts?.TakenAt ?? file.TakenAt,
+                Source = source,
+                Baseline = true,
+            };
+            var data = new JsonObject
+            {
+                ["content"] = JsonSerializer.SerializeToNode(WorkingItems.ToValue(item, DateTime.UtcNow), WorkflowJson.Options),
+                ["source"] = JsonNode.Parse(source),
+            };
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var run = engine.AddRun(db, workflow, revision, data, Guid.CreateVersion7(), null, 0, [], test: true);
+            var path = WorkingStorage.WorkingPath(run.Id, item.Id);
+            db.WorkingItems.Add(new WorkingItem
+            {
+                Id = item.Id,
+                RunId = run.Id,
+                OwnerId = item.OwnerId,
+                Path = path,
+                Name = item.Name,
+                MimeType = item.MimeType,
+                Size = item.Size,
+                Sha256 = item.Sha256,
+                Width = item.Width,
+                Height = item.Height,
+                TakenAt = item.TakenAt,
+                Source = item.Source,
+                Baseline = true,
+            });
+            await db.SaveChangesAsync(ct);
+            working.Move(incoming, path);
+            var held = true;
+            if (await engine.CanStartAsync(db, workflow.Id, workflow.OwnerId, revision.Definition.Options.MaxConcurrentRuns, run.Id, ct))
+            {
+                var steps = await db.WorkflowStepRuns.Where(s => s.RunId == run.Id).ToListAsync(ct);
+                engine.Advance(db, run, revision, steps);
+                held = false;
+                await db.SaveChangesAsync(ct);
+            }
+            await tx.CommitAsync(ct);
+            return new Started(held ? StartOutcome.Held : StartOutcome.Started, run.Id);
+        }
+        finally
+        {
+            working.Delete(incoming);
+        }
+    }
 
     private async Task<Started> StartRevisionAsync(Workflow workflow, LoadedRevision revision, JsonObject payload, Guid? eventId, int depth, IReadOnlyList<Guid> ancestry, bool test, CancellationToken ct)
     {
@@ -147,7 +245,7 @@ public sealed class WorkflowDispatchJob(TessraDbContext db, WorkflowStarter star
 }
 
 /// <summary>Enforces retention, and settles runs whose step job is gone or whose time ran out.</summary>
-public sealed class PruneWorkflowsJob(TessraDbContext db, WorkflowEngine engine, ILogger<PruneWorkflowsJob> logger) : IJobHandler
+public sealed class PruneWorkflowsJob(TessraDbContext db, WorkflowEngine engine, WorkingStorage working, QuarantineService quarantine, ILogger<PruneWorkflowsJob> logger) : IJobHandler
 {
     public async Task RunAsync(JobContext job, CancellationToken ct)
     {
@@ -163,7 +261,11 @@ public sealed class PruneWorkflowsJob(TessraDbContext db, WorkflowEngine engine,
                 .SetProperty(r => r.TriggerData, "{}")
                 .SetProperty(r => r.DataDeletedAt, now), ct);
             await tx.CommitAsync(ct);
+            var run = await db.WorkflowRuns.AsNoTracking().SingleAsync(r => r.Id == id, ct);
+            var reservation = await db.IntakeReservations.AsNoTracking().SingleOrDefaultAsync(r => r.RunId == id, ct);
+            await WorkflowFinalizeJob.CleanUpAsync(db, working, run, reservation, ct);
         }
+        var quarantineExpired = await quarantine.ExpireAsync(engine, ct);
 
         var historyGone = await db.WorkflowRuns.Where(r => r.HistoryExpiresAt < now && (r.DataDeletedAt != null || r.DataExpiresAt == null))
             .ExecuteDeleteAsync(ct);
@@ -204,9 +306,10 @@ public sealed class PruneWorkflowsJob(TessraDbContext db, WorkflowEngine engine,
                 await db.SaveChangesAsync(ct);
             }
         }
-        if (expired.Count + historyGone + stranded > 0)
+        if (expired.Count + historyGone + stranded + quarantineExpired > 0)
         {
-            logger.LogInformation("Workflow retention: {Data} runs' execution data removed, {History} runs removed, {Stranded} stranded runs settled", expired.Count, historyGone, stranded);
+            logger.LogInformation("Workflow retention: {Data} runs' execution data removed, {History} runs removed, {Stranded} stranded runs settled, {Quarantine} quarantined uploads expired",
+                expired.Count, historyGone, stranded, quarantineExpired);
         }
     }
 }
@@ -237,6 +340,11 @@ public static class WorkflowServiceCollectionExtensions
         services.AddJob<WorkflowStepJob>(WorkflowEngine.StepJobType, maxAttempts: 20, timeout: TimeSpan.FromMinutes(15));
         services.AddJob<WorkflowDispatchJob>(WorkflowEngine.DispatchJobType, maxAttempts: 5);
         services.AddJob<PruneWorkflowsJob>(WorkflowEngine.PruneJobType, maxAttempts: 3);
+        services.AddJob<WorkflowFinalizeJob>(WorkflowEngine.FinalizeJobType, maxAttempts: 10);
+        services.AddScoped<StagingAccounting>();
+        services.AddScoped<ContentInspection>();
+        services.AddScoped<IntakeService>();
+        services.AddScoped<QuarantineService>();
         services.AddRecurringJob(WorkflowEngine.PruneJobType, TimeSpan.FromHours(1));
         foreach (var eventType in new[] { TessraEvents.FileUploaded, TessraEvents.FileTagged })
         {

@@ -50,6 +50,8 @@ public sealed class JobRunner(
 
     private JobOptions Options => options.Value.Jobs;
 
+    private long _claims;
+
     /// <summary>Only one server uses a data directory, so at startup every running job belongs to a process that is gone.</summary>
     public async Task<int> RecoverAsync(CancellationToken ct)
     {
@@ -94,11 +96,13 @@ public sealed class JobRunner(
                 .SetProperty(j => j.LeaseExpiresAt, (DateTime?)null)
                 .SetProperty(j => j.LastError, "The job stopped responding, and it has no attempts left."), ct);
 
+        var share = Math.Clamp(options.Value.Workflows.LibraryClaimShare, 0.01, 1);
+        var lowFirst = Interlocked.Increment(ref _claims) % Math.Max(1, (long)Math.Round(1 / share)) == 0;
         for (var i = 0; i < 3; i++)
         {
-            var candidate = await db.Jobs
-                .Where(j => (j.State == JobState.Queued && j.DueAt <= now) || (j.State == JobState.Running && j.LeaseExpiresAt < now))
-                .OrderBy(j => j.DueAt)
+            var due = db.Jobs.Where(j => (j.State == JobState.Queued && j.DueAt <= now) || (j.State == JobState.Running && j.LeaseExpiresAt < now));
+            var candidate = await (lowFirst ? due.OrderBy(j => j.Priority) : due.OrderByDescending(j => j.Priority))
+                .ThenBy(j => j.DueAt)
                 .ThenBy(j => j.Id)
                 .Select(j => new { j.Id, j.State, j.LeaseToken })
                 .FirstOrDefaultAsync(ct);

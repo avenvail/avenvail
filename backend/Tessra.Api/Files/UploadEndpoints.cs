@@ -10,6 +10,7 @@ using Tessra.Api.Configuration;
 using Tessra.Api.Data;
 using Tessra.Api.Security;
 using Tessra.Api.Storage;
+using Tessra.Api.Workflows;
 
 namespace Tessra.Api.Files;
 
@@ -30,7 +31,7 @@ public static class UploadEndpoints
     /// buffering the form. Uploads with a token holding shares:create get an unlisted share; others stay private.
     /// The optional <c>folderId</c> query parameter files the upload into that folder.
     /// </summary>
-    private static async Task<IResult> UploadAsync(HttpContext ctx, UploadService uploads, TessraDbContext db, IOptions<TessraOptions> options, CancellationToken ct)
+    private static async Task<IResult> UploadAsync(HttpContext ctx, IntakeService intake, TessraDbContext db, IOptions<TessraOptions> options, CancellationToken ct)
     {
         var limits = options.Value;
         var maxBody = limits.MaxUploadBytes + MultipartOverhead;
@@ -78,8 +79,8 @@ public static class UploadEndpoints
 
                 var name = UploadService.SanitizeFileName(HeaderUtilities.RemoveQuotes(
                     disposition!.FileNameStar.HasValue ? disposition.FileNameStar : disposition.FileName).Value);
-                var result = await uploads.UploadAsync(new UploadRequest(ownerId, name, section.Body, visibility, linkLifetime, folderId), ct);
-                return Results.Created($"/api/v1/files/{result.File.Id}", UploadResponse.From(result, limits));
+                var result = await intake.UploadAsync(new UploadRequest(ownerId, name, section.Body, visibility, linkLifetime, folderId), TokenId(ctx.User), ct);
+                return Results.Created($"/api/v1/files/{result.Upload.File.Id}", UploadResponse.From(result.Upload, limits, result.State));
             }
         }
         catch (UploadTooLargeException)
@@ -98,6 +99,10 @@ public static class UploadEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status503ServiceUnavailable, "upload_abandoned", e.Message);
         }
+        catch (IntakeException e)
+        {
+            return ApiProblems.Result(e.Status, e.Code, e.Message);
+        }
         catch (InvalidDataException)
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "upload_invalid", "The multipart body is malformed.");
@@ -111,6 +116,9 @@ public static class UploadEndpoints
         user.Identity?.AuthenticationType == ApiTokenAuthenticationHandler.SchemeName && user.HasClaim(TessraClaims.Scope, TessraClaims.SharesCreate)
             ? UploadVisibility.Unlisted
             : UploadVisibility.Private;
+
+    internal static Guid? TokenId(ClaimsPrincipal user) =>
+        Guid.TryParse(user.FindFirstValue(TessraClaims.TokenId), out var id) ? id : null;
 
     internal static int? LinkExpiryDays(ClaimsPrincipal user) =>
         int.TryParse(user.FindFirstValue(TessraClaims.LinkExpiryDays), NumberStyles.None, CultureInfo.InvariantCulture, out var days) ? days : null;
@@ -137,9 +145,11 @@ public sealed record UploadResponse(
     string? ShareUrl,
     string? ThumbnailUrl,
     string DeletionUrl,
-    string ProcessingStatus)
+    string ProcessingStatus,
+    string State = "active")
 {
-    public static UploadResponse From(UploadResult result, TessraOptions options)
+    /// <param name="state"><c>active</c>, or <c>pending</c> while an intake workflow is still processing the upload; the links are the same either way.</param>
+    public static UploadResponse From(UploadResult result, TessraOptions options, string state = "active")
     {
         var file = result.File;
         string url;
@@ -165,6 +175,7 @@ public sealed record UploadResponse(
                 : null,
             options.Url($"/d/{result.DeletionToken}"),
             // No processors exist before 0.2; the event is recorded in the outbox.
-            "none");
+            "none",
+            state);
     }
 }

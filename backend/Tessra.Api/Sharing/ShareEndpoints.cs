@@ -9,6 +9,7 @@ using Tessra.Api.Data;
 using Tessra.Api.Files;
 using Tessra.Api.Security;
 using Tessra.Api.Storage;
+using Tessra.Api.Workflows;
 
 using Tessra.Plugins;
 
@@ -44,7 +45,8 @@ public static class ShareEndpoints
             .Include(s => s.File).ThenInclude(f => f.Blob)
             .Include(s => s.File).ThenInclude(f => f.Derivatives).ThenInclude(d => d.Blob)
             .AsSplitQuery()
-            .Where(s => s.TokenHash == hash && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now) && s.File.State == FileState.Active
+            .Where(s => s.TokenHash == hash && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now)
+                && (s.File.State == FileState.Active || (s.File.State == FileState.Pending && db.IntakeReservations.Any(r => r.FileId == s.FileId && r.State == ReservationStates.Pending)))
                 && db.Users.Any(u => u.Id == s.File.OwnerId && u.DisabledAt == null))
             .SingleOrDefaultAsync(ct);
     }
@@ -61,21 +63,46 @@ public static class ShareEndpoints
                 && db.Users.Any(u => u.Id == f.OwnerId && u.DisabledAt == null), ct);
     }
 
-    private static async Task<IResult> RawAsync(string token, HttpContext ctx, TessraDbContext db, IStorageProvider storage, IStringLocalizer<SharePageStrings> l, ILogger<Share> logger, CancellationToken ct)
+    /// <summary>The share of an active file; for one still being processed, waits briefly for it to be saved.</summary>
+    private static async Task<(Share? Share, IResult? Result)> ResolveServableAsync(string token, HttpContext ctx, TessraDbContext db, IOptions<TessraOptions> options, IStringLocalizer l, CancellationToken ct)
     {
         var share = await ResolveShareAsync(db, token, ct);
         if (share is null)
         {
-            return NotFoundPage(l);
+            return (null, NotFoundPage(l));
+        }
+        if (share.File.State != FileState.Pending)
+        {
+            return (share, null);
+        }
+        if (!await PendingUploads.WaitForActiveAsync(db, share.FileId, options, ct))
+        {
+            return (null, await PendingUploads.ProcessingAsync(db, share.FileId, ct) ? PendingUploads.Unavailable(ctx) : NotFoundPage(l));
+        }
+        db.ChangeTracker.Clear();
+        share = await ResolveShareAsync(db, token, ct);
+        return share is null ? (null, NotFoundPage(l)) : (share, null);
+    }
+
+    private static async Task<IResult> RawAsync(string token, HttpContext ctx, TessraDbContext db, IStorageProvider storage, IOptions<TessraOptions> options, IStringLocalizer<SharePageStrings> l, ILogger<Share> logger, CancellationToken ct)
+    {
+        var (share, refused) = await ResolveServableAsync(token, ctx, db, options, l, ct);
+        if (share is null)
+        {
+            return refused!;
         }
         await BlobServing.ServeAsync(ctx, storage, share.File, isPublic: true, share.ExpiresAt, logger, ct);
         return Results.Empty;
     }
 
-    private static async Task<IResult> ThumbnailAsync(string token, HttpContext ctx, TessraDbContext db, IStorageProvider storage, IStringLocalizer<SharePageStrings> l, ILogger<Share> logger, CancellationToken ct)
+    private static async Task<IResult> ThumbnailAsync(string token, HttpContext ctx, TessraDbContext db, IStorageProvider storage, IOptions<TessraOptions> options, IStringLocalizer<SharePageStrings> l, ILogger<Share> logger, CancellationToken ct)
     {
-        var share = await ResolveShareAsync(db, token, ct);
-        if (share is null || !await BlobServing.ServeThumbnailAsync(ctx, storage, share.File, isPublic: true, share.ExpiresAt, logger, ct))
+        var (share, refused) = await ResolveServableAsync(token, ctx, db, options, l, ct);
+        if (share is null)
+        {
+            return refused!;
+        }
+        if (!await BlobServing.ServeThumbnailAsync(ctx, storage, share.File, isPublic: true, share.ExpiresAt, logger, ct))
         {
             return NotFoundPage(l);
         }
@@ -88,6 +115,11 @@ public static class ShareEndpoints
         if (share is null)
         {
             return NotFoundPage(l);
+        }
+        if (share.File.State == FileState.Pending)
+        {
+            return Page(l["ProcessingTitle"], "<meta http-equiv=\"refresh\" content=\"3\">",
+                $"<main class=\"card\"><h1>{Enc(l["ProcessingHeading"])}</h1><p>{Enc(l["ProcessingText"])}</p></main>");
         }
         var file = share.File;
         var o = options.Value;

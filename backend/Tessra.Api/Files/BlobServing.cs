@@ -17,7 +17,7 @@ public static class BlobServing
 
     /// <param name="publicUntil">For a public share: serve with a shared-cache policy that never outlives this time (null means no expiry). Ignored when <paramref name="isPublic"/> is false.</param>
     public static Task ServeAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct) =>
-        ServeAsync(ctx, storage, file.Blob, file.MimeType, file.DisplayName, file.Id, isPublic, publicUntil, logger, ct);
+        ServeAsync(ctx, storage, file.Blob!, file.MimeType, file.DisplayName, file.Id, isPublic, publicUntil, logger, ct);
 
     /// <summary>Serves a file's thumbnail, or the original when it has none and is an image. Returns false when there is nothing to show.</summary>
     /// <param name="file">Loaded with its blob and derivatives (with their blobs).</param>

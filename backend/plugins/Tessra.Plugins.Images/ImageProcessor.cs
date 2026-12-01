@@ -12,7 +12,7 @@ public sealed class ImageProcessor : IFileProcessor
     public const long MaxPixels = 100_000_000;
     private const int Quality = 80;
 
-    private static readonly HashSet<string> Types = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+    internal static readonly HashSet<string> Types = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 
     public string Id => "tessra.images.thumbnails";
 
@@ -70,7 +70,7 @@ public sealed class ImageProcessor : IFileProcessor
         return Task.FromResult(result);
     }
 
-    private static DateTime? ReadTakenAt(Stream content)
+    internal static DateTime? ReadTakenAt(Stream content)
     {
         try
         {
@@ -87,7 +87,7 @@ public sealed class ImageProcessor : IFileProcessor
         return null;
     }
 
-    private static SKBitmap Orient(SKBitmap source, SKEncodedOrigin origin)
+    internal static SKBitmap Orient(SKBitmap source, SKEncodedOrigin origin)
     {
         if (origin is SKEncodedOrigin.TopLeft or SKEncodedOrigin.Default)
         {

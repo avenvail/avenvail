@@ -281,7 +281,7 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
         if (deletedMeanwhile.Count > 0)
         {
             var now = DateTime.UtcNow;
-            var files = await snapshot.Files.Include(f => f.Shares).Where(f => deletedMeanwhile.Contains(f.BlobId)).ToListAsync(ct);
+            var files = await snapshot.Files.Include(f => f.Shares).Where(f => f.BlobId != null && deletedMeanwhile.Contains(f.BlobId.Value)).ToListAsync(ct);
             foreach (var file in files.Where(f => f.State != FileState.Deleted))
             {
                 file.State = FileState.Deleted;
@@ -581,8 +581,8 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
         {
             try
             {
-                await using var stream = await storage.OpenReadAsync(file.Blob.ObjectKey, null, ct);
-                if (!(await SHA256.HashDataAsync(stream, ct)).AsSpan().SequenceEqual(file.Blob.Sha256))
+                await using var stream = await storage.OpenReadAsync(file.Blob!.ObjectKey, null, ct);
+                if (!(await SHA256.HashDataAsync(stream, ct)).AsSpan().SequenceEqual(file.Blob!.Sha256))
                 {
                     problems.Add($"\"{file.DisplayName}\" does not match its checksum.");
                 }
@@ -605,7 +605,7 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
         {
             try
             {
-                links.Add($"  {options.Url($"/s/{protector.Unprotect(share.ProtectedToken)}/raw")}  sha256 {Convert.ToHexStringLower(share.File.Blob.Sha256)}");
+                links.Add($"  {options.Url($"/s/{protector.Unprotect(share.ProtectedToken)}/raw")}  sha256 {Convert.ToHexStringLower(share.File.Blob!.Sha256)}");
             }
             catch (CryptographicException)
             {

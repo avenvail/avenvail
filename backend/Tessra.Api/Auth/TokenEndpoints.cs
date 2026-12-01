@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Tessra.Api.Common;
 using Tessra.Api.Data;
 using Tessra.Api.Security;
+using Tessra.Api.Workflows;
 
 namespace Tessra.Api.Auth;
 
@@ -11,7 +12,9 @@ public static class TokenEndpoints
 {
     public sealed record CreateTokenRequest(string Name, string[] Scopes, int? ExpiresInDays, int? LinkExpiresInDays);
 
-    public sealed record TokenItem(Guid Id, string Name, string Identifier, string[] Scopes, DateTime CreatedAt, DateTime? ExpiresAt, int? LinkExpiresInDays, DateTime? LastUsedAt, DateTime? RevokedAt);
+    public sealed record TokenItem(Guid Id, string Name, string Identifier, string[] Scopes, DateTime CreatedAt, DateTime? ExpiresAt, int? LinkExpiresInDays, DateTime? LastUsedAt, DateTime? RevokedAt, TokenIntake Intake);
+
+    public sealed record TokenIntake(string Mode, Guid? WorkflowId, int WaitSeconds);
 
     public sealed record CreatedToken(Guid Id, string Name, string Identifier, string[] Scopes, DateTime CreatedAt, DateTime? ExpiresAt, int? LinkExpiresInDays, string Token);
 
@@ -21,6 +24,7 @@ public static class TokenEndpoints
         tokens.MapGet("/", ListAsync);
         tokens.MapPost("/", CreateAsync).DisableAntiforgery();
         tokens.MapDelete("/{id:guid}", RevokeAsync).DisableAntiforgery();
+        tokens.MapPut("/{id:guid}/intake", SetIntakeAsync).DisableAntiforgery();
     }
 
     private static Guid OwnerId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -30,7 +34,7 @@ public static class TokenEndpoints
         var ownerId = OwnerId(user);
         var rows = await db.ApiTokens.Where(t => t.OwnerId == ownerId).OrderByDescending(t => t.Id).ToListAsync(ct);
         return Results.Ok(rows.Select(t => new TokenItem(
-            t.Id, t.Name, t.Identifier, [.. ApiTokens.ParseScopes(t.Scopes)], t.CreatedAt, t.ExpiresAt, t.LinkExpiryDays, t.LastUsedAt, t.RevokedAt)));
+            t.Id, t.Name, t.Identifier, [.. ApiTokens.ParseScopes(t.Scopes)], t.CreatedAt, t.ExpiresAt, t.LinkExpiryDays, t.LastUsedAt, t.RevokedAt, Intake(t))));
     }
 
     private static async Task<IResult> CreateAsync(CreateTokenRequest request, ClaimsPrincipal user, TessraDbContext db, CancellationToken ct)
@@ -77,6 +81,42 @@ public static class TokenEndpoints
         await db.SaveChangesAsync(ct);
         return Results.Created($"/api/v1/tokens/{token.Id}",
             new CreatedToken(token.Id, token.Name, token.Identifier, scopes, token.CreatedAt, token.ExpiresAt, token.LinkExpiryDays, secret));
+    }
+
+    private static TokenIntake Intake(ApiToken t) => new(t.IntakeMode, t.IntakeWorkflowId, t.IntakeWaitSeconds);
+
+    /// <summary>Which intake workflow handles uploads made with this token. Stands in for upload profiles.</summary>
+    private static async Task<IResult> SetIntakeAsync(Guid id, TokenIntake request, ClaimsPrincipal user, TessraDbContext db, CancellationToken ct)
+    {
+        var ownerId = OwnerId(user);
+        var token = await db.ApiTokens.SingleOrDefaultAsync(t => t.Id == id && t.OwnerId == ownerId, ct);
+        if (token is null)
+        {
+            return ApiProblems.NotFound();
+        }
+        if (request.Mode is not (IntakeModes.Automatic or IntakeModes.Workflow or IntakeModes.Bypass))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "token_intake_mode_invalid", "Mode must be automatic, workflow or bypass.");
+        }
+        if (request.WaitSeconds is < 0 or > 60)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "token_intake_wait_invalid", "WaitSeconds must be between 0 and 60.", new { min = 0, max = 60 });
+        }
+        Guid? workflowId = null;
+        if (request.Mode == IntakeModes.Workflow)
+        {
+            var exists = request.WorkflowId is { } wid && await db.Workflows.AnyAsync(w => w.Id == wid && w.OwnerId == ownerId && w.Kind == Tessra.Plugins.Workflows.WorkflowKinds.Intake && w.DeletedAt == null, ct);
+            if (!exists)
+            {
+                return ApiProblems.Result(StatusCodes.Status400BadRequest, "token_intake_workflow_invalid", "Choose one of your intake workflows.");
+            }
+            workflowId = request.WorkflowId;
+        }
+        token.IntakeMode = request.Mode;
+        token.IntakeWorkflowId = workflowId;
+        token.IntakeWaitSeconds = request.WaitSeconds;
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(Intake(token));
     }
 
     private static async Task<IResult> RevokeAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, CancellationToken ct)

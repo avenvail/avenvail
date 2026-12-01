@@ -9,7 +9,7 @@ const category = ref<string | null>(null)
 const available = computed(() => catalogue.nodes.value.filter(n => n.latest
   && (props.kind === 'trigger'
     ? n.kind === 'trigger' && n.workflowKind === props.workflowKind
-    : n.kind !== 'trigger' && (!n.workflowKind || n.workflowKind === props.workflowKind))))
+    : n.kind !== 'trigger' && (!n.workflowKind || n.workflowKind === props.workflowKind) && (!n.workflowKinds || n.workflowKinds.includes(props.workflowKind)))))
 
 const categories = computed(() => {
   const used = new Set(available.value.map(n => n.category))

@@ -5,6 +5,9 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="NotFoundTitle" xml:space="preserve"><value>Not found</value></data>
+  <data name="ProcessingTitle" xml:space="preserve"><value>Processing</value></data>
+  <data name="ProcessingHeading" xml:space="preserve"><value>Almost ready</value></data>
+  <data name="ProcessingText" xml:space="preserve"><value>This file is still being processed. The page refreshes on its own.</value></data>
   <data name="LinkUnavailableHeading" xml:space="preserve"><value>Link not available</value></data>
   <data name="LinkUnavailableText" xml:space="preserve"><value>This link is invalid, expired or was revoked.</value></data>
   <data name="NothingToDeleteHeading" xml:space="preserve"><value>Nothing to delete</value></data>

@@ -60,6 +60,8 @@ builder.Services.AddSingleton<IStorageProvider>(_ => tessra.Storage.Provider swi
     _ => new LocalStorageProvider(Dir("blobs")),
 });
 builder.Services.AddScoped<UploadService>();
+builder.Services.AddScoped<BlobWriter>();
+builder.Services.AddSingleton(new WorkingStorage(dataDir));
 builder.Services.AddSingleton<IUploadStaging>(_ => new DiskUploadStaging(Path.Combine(Dir("temp"), "uploads")));
 builder.Services.AddSingleton<UploadSessionLocks>();
 builder.Services.AddScoped<FileLifecycleService>();
@@ -213,6 +215,7 @@ app.MapShareApiEndpoints();
 app.MapInstanceEndpoints();
 app.MapJobEndpoints();
 app.MapWorkflowEndpoints();
+app.MapQuarantineEndpoints();
 
 // The SPA fallback must never shadow API, share, deletion or health routes.
 app.MapFallback("/api/{**rest}", () => ApiProblems.NotFound());

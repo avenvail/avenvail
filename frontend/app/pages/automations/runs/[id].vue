@@ -77,6 +77,30 @@ async function act(action: 'cancel' | 'retry') {
   }
 }
 
+async function resolve(action: 'release' | 'delete') {
+  const reservation = detail.value?.reservation
+  if (!reservation) return
+  busy.value = true
+  try {
+    await api(`/api/v1/quarantine/${reservation.fileId}${action === 'release' ? '/release' : ''}`, { method: action === 'release' ? 'POST' : 'DELETE' })
+    await load()
+  }
+  catch (e) {
+    toast.add({ title: t(action === 'release' ? 'automations.quarantine.releaseError' : 'automations.quarantine.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+  finally {
+    busy.value = false
+  }
+}
+
+const reservationIcon: Record<ReservationState, StatusStyle> = {
+  pending: { color: 'info', icon: 'i-lucide-loader' },
+  active: { color: 'success', icon: 'i-lucide-check' },
+  quarantined: { color: 'warning', icon: 'i-lucide-shield-alert' },
+  discarded: { color: 'neutral', icon: 'i-lucide-circle-x' },
+  expired: { color: 'neutral', icon: 'i-lucide-circle-x' },
+}
+
 function json(value: unknown) {
   return JSON.stringify(value, null, 2)
 }
@@ -112,6 +136,15 @@ function duration(start: string | null, end: string | null) {
           <UButton v-if="open" icon="i-lucide-circle-x" color="neutral" variant="outline" :loading="busy" :disabled="detail.run.cancelRequested" data-testid="run-cancel" @click="act('cancel')">
             {{ t('automations.run.cancel') }}
           </UButton>
+          <template v-if="detail.reservation?.state === 'quarantined'">
+            <UButton icon="i-lucide-download" color="neutral" variant="ghost" :to="`/api/v1/quarantine/${detail.reservation.fileId}/content`" external :aria-label="t('automations.quarantine.download')" />
+            <UButton icon="i-lucide-trash-2" color="error" variant="ghost" :loading="busy" data-testid="run-quarantine-delete" @click="resolve('delete')">
+              {{ t('automations.quarantine.delete') }}
+            </UButton>
+            <UButton icon="i-lucide-shield-check" color="neutral" variant="outline" :loading="busy" data-testid="run-quarantine-release" @click="resolve('release')">
+              {{ t('automations.quarantine.release') }}
+            </UButton>
+          </template>
           <UButton v-if="detail.run.retryable" icon="i-lucide-rotate-cw" :loading="busy" data-testid="run-retry" @click="act('retry')">
             {{ t('automations.run.retry') }}
           </UButton>
@@ -154,6 +187,21 @@ function duration(start: string | null, end: string | null) {
             </dt>
             <dd class="tabular-nums">
               {{ formatDate(detail.run.completedAt) }}
+            </dd>
+          </template>
+          <template v-if="detail.reservation">
+            <dt class="text-muted">
+              {{ t('automations.reservation.title') }}
+            </dt>
+            <dd class="flex flex-wrap items-center gap-x-1.5" data-testid="run-reservation">
+              <UIcon :name="reservationIcon[detail.reservation.state].icon" class="size-4" :class="statusText[reservationIcon[detail.reservation.state].color]" />
+              {{ t(`automations.reservation.${detail.reservation.state}`) }}
+              <span v-if="detail.reservation.committedByStepId" class="text-muted">
+                · {{ t('automations.reservation.savedBy', { step: label(detail.reservation.committedByStepId) }) }}
+              </span>
+              <span v-if="detail.reservation.state === 'quarantined' && detail.reservation.expiresAt" class="text-muted">
+                · {{ t('automations.reservation.expires', { date: formatDate(detail.reservation.expiresAt) }) }}
+              </span>
             </dd>
           </template>
           <template v-if="detail.run.retryNumber">

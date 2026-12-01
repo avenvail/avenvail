@@ -1,18 +1,26 @@
 <script setup lang="ts">
 const { t } = useI18n()
 const toast = useToast()
+const route = useRoute()
+const router = useRouter()
 const catalogue = useWorkflowNodes()
 
 const items = ref<WorkflowItem[]>([])
 const loading = ref(false)
 const error = ref<unknown>(null)
 const busy = ref<string | null>(null)
+const quarantineCount = ref<number | null>(null)
 
 async function load() {
   loading.value = true
   try {
-    const [list] = await Promise.all([api<{ items: WorkflowItem[] }>('/api/v1/workflows'), catalogue.load()])
-    items.value = list.items.filter(w => w.kind === 'library')
+    const [list, quarantined] = await Promise.all([
+      api<{ items: WorkflowItem[] }>('/api/v1/workflows'),
+      api<QuarantineItem[]>('/api/v1/quarantine').catch(() => null),
+      catalogue.load(),
+    ])
+    items.value = list.items
+    if (quarantined) quarantineCount.value = quarantined.length
     error.value = null
   }
   catch (e) {
@@ -25,16 +33,32 @@ async function load() {
 
 await load()
 
+const tab = computed({
+  get: () => route.query.tab === 'quarantine' ? 'quarantine' : 'workflows',
+  set: (value: string) => router.replace({ query: { ...route.query, tab: value === 'quarantine' ? 'quarantine' : undefined } }),
+})
+const tabs = computed(() => [
+  { label: t('automations.quarantine.workflowsTab'), value: 'workflows', icon: 'i-lucide-workflow' },
+  { label: t('automations.quarantine.tab'), value: 'quarantine', icon: 'i-lucide-shield-alert', badge: quarantineCount.value ? { label: String(quarantineCount.value), color: 'warning' as const, variant: 'subtle' as const } : undefined },
+])
+
 const triggers = computed(() => catalogue.nodes.value.filter(n => n.kind === 'trigger' && n.latest && n.workflowKind === 'library'))
 const triggerItems = computed(() => triggers.value.map(n => ({ label: catalogue.nodeName(n), value: n.type, icon: n.icon || undefined })))
 
 const createOpen = ref(false)
 const createName = ref('')
 const createTrigger = ref('tessra.core.manual@1')
+const createKind = ref<'library' | 'intake'>('library')
+const kindItems = computed(() => (['library', 'intake'] as const).map(value => ({
+  value,
+  label: t(`automations.kind.${value}`),
+  description: t(`automations.kind.${value}Help`),
+})))
 const creating = ref(false)
 
 function openCreate() {
   createName.value = ''
+  createKind.value = 'library'
   createTrigger.value = triggers.value.find(n => n.id === 'tessra.core.manual')?.type ?? triggers.value[0]?.type ?? ''
   createOpen.value = true
 }
@@ -44,8 +68,10 @@ async function create() {
   if (!name) return
   creating.value = true
   try {
-    const definition: WorkflowDefinition = { schemaVersion: 1, kind: 'library', trigger: { type: createTrigger.value }, steps: [], edges: [] }
-    const created = await api<WorkflowItem>('/api/v1/workflows', { method: 'POST', body: { name, kind: 'library', definition } })
+    const body = createKind.value === 'intake'
+      ? { name, kind: 'intake' }
+      : { name, kind: 'library', definition: { schemaVersion: 1, kind: 'library', trigger: { type: createTrigger.value }, steps: [], edges: [] } satisfies WorkflowDefinition }
+    const created = await api<WorkflowItem>('/api/v1/workflows', { method: 'POST', body })
     createOpen.value = false
     await navigateTo(`/automations/${created.id}`)
   }
@@ -96,7 +122,11 @@ function triggerName(item: WorkflowItem) {
         {{ t('automations.intro') }}
       </p>
 
-      <UAlert v-if="error" color="error" variant="subtle" :title="t('automations.loadError')" :description="problemMessage(error)">
+      <UTabs v-model="tab" :items="tabs" :content="false" variant="link" class="w-full" data-testid="automations-tabs" />
+
+      <AutomationsQuarantineList v-if="tab === 'quarantine'" @count="quarantineCount = $event" />
+
+      <UAlert v-else-if="error" color="error" variant="subtle" :title="t('automations.loadError')" :description="problemMessage(error)">
         <template #actions>
           <UButton size="xs" color="neutral" variant="outline" @click="load">
             {{ t('common.retry') }}
@@ -138,6 +168,9 @@ function triggerName(item: WorkflowItem) {
                   {{ item.name }}
                 </NuxtLink>
                 <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                  <UBadge v-if="item.kind === 'intake'" color="neutral" variant="outline" size="sm" icon="i-lucide-inbox" data-testid="workflow-intake-badge">
+                    {{ t('automations.kind.intakeBadge') }}
+                  </UBadge>
                   <UBadge v-if="item.publishedRevision === null" color="neutral" variant="subtle" size="sm">
                     {{ t('automations.status.notPublished') }}
                   </UBadge>
@@ -180,7 +213,10 @@ function triggerName(item: WorkflowItem) {
             <UFormField :label="t('automations.name')" required>
               <UInput v-model="createName" autofocus maxlength="100" class="w-full" data-testid="workflow-name" />
             </UFormField>
-            <UFormField :label="t('automations.trigger')" :help="catalogue.nodeDescription(catalogue.find(createTrigger))">
+            <UFormField :label="t('automations.kind.label')">
+              <URadioGroup v-model="createKind" :items="kindItems" data-testid="workflow-kind" />
+            </UFormField>
+            <UFormField v-if="createKind === 'library'" :label="t('automations.trigger')" :help="catalogue.nodeDescription(catalogue.find(createTrigger))">
               <USelect v-model="createTrigger" :items="triggerItems" class="w-full" data-testid="workflow-trigger" />
             </UFormField>
           </form>

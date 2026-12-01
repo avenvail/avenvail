@@ -148,6 +148,13 @@ export interface ApiToken {
   linkExpiresInDays: number | null
   lastUsedAt: string | null
   revokedAt: string | null
+  intake: TokenIntake
+}
+
+export interface TokenIntake {
+  mode: 'automatic' | 'workflow' | 'bypass'
+  workflowId: string | null
+  waitSeconds: number
 }
 
 export interface CreatedToken {
@@ -170,6 +177,13 @@ export interface UploadResponse {
   shareUrl: string | null
   thumbnailUrl: string | null
   deletionUrl: string
+  state?: 'active' | 'pending'
+}
+
+export interface UploadState {
+  fileId: string
+  state: 'pending' | 'active' | 'quarantined' | 'discarded' | 'deleted'
+  runId: string | null
 }
 
 export interface InstanceInfo {

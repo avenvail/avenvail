@@ -32,7 +32,7 @@ public abstract class TriggerDescriptor<TSettings> : NodeDescriptor<TSettings>, 
 
     public override NodeCategory Category => NodeCategory.Triggers;
 
-    public virtual string WorkflowKind => WorkflowKinds.Library;
+    public virtual string WorkflowKind => Tessra.Plugins.Workflows.WorkflowKinds.Library;
 
     public abstract string? EventType { get; }
 
@@ -136,6 +136,61 @@ public sealed class TagAddedTrigger : TriggerDescriptor<TagAddedTrigger.Settings
     }
 }
 
+/// <summary>Starts an intake run when an upload resolves to the workflow. Uploads start these runs directly, not through events.</summary>
+public sealed class FileReceivedTrigger : NodeDescriptor<FileReceivedTrigger.Settings>, IWorkflowTrigger
+{
+    public sealed record Settings(
+        [property: Setting("File types", Help = "MIME types such as image/png or image/*. Empty means every file."), MaxLength(20)] IReadOnlyList<string>? MimeTypes = null,
+        [property: Setting("Largest size (MB)", Help = "Larger uploads don't match. Empty means any size."), Range(0.001, 1_000_000)] double? MaxSizeMb = null,
+        [property: Setting("Tokens", Help = "Only uploads made with these API tokens, when the workflow is picked automatically. Empty means any upload."), MaxLength(20)] IReadOnlyList<string>? Tokens = null);
+
+    public const string TypeId = "tessra.core.file-received";
+
+    public override string Id => TypeId;
+
+    public override int Version => 1;
+
+    public override NodeKind Kind => NodeKind.Trigger;
+
+    public override NodeCategory Category => NodeCategory.Triggers;
+
+    public override string Name => "File received";
+
+    public override string Description => "Runs when an upload arrives, before it's saved. Save file puts it in your library.";
+
+    public override string Icon => "i-lucide-inbox";
+
+    public override IReadOnlyList<string> WorkflowKinds => [Tessra.Plugins.Workflows.WorkflowKinds.Intake];
+
+    public override IReadOnlyList<NodeOutput> Outputs => [new("content", WorkflowType.Content), new("source", WorkflowType.Object)];
+
+    public string WorkflowKind => Tessra.Plugins.Workflows.WorkflowKinds.Intake;
+
+    public string? EventType => null;
+
+    public Guid? SubjectOf(JsonObject payload) => null;
+
+    public Task<JsonObject?> TriggerDataAsync(TessraDbContext db, Guid ownerId, JsonObject payload, JsonObject settings, CancellationToken ct) =>
+        Task.FromResult<JsonObject?>(null);
+
+    /// <param name="explicitly">The workflow was assigned to the upload, so token filters don't apply.</param>
+    public static bool Matches(JsonObject settings, string mimeType, long size, Guid? tokenId, bool explicitly)
+    {
+        var s = settings.Deserialize<Settings>(WorkflowJson.Options) ?? new Settings();
+        if (s.MimeTypes is { Count: > 0 } types && !types.Any(p => p.EndsWith("/*", StringComparison.Ordinal)
+                ? mimeType.StartsWith(p[..^1], StringComparison.OrdinalIgnoreCase)
+                : string.Equals(p, mimeType, StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+        if (s.MaxSizeMb is { } max && size > max * 1024 * 1024)
+        {
+            return false;
+        }
+        return explicitly || s.Tokens is not { Count: > 0 } tokens || (tokenId is { } t && tokens.Any(x => Guid.TryParse(x, out var g) && g == t));
+    }
+}
+
 public static class CoreTriggers
 {
     public const string PluginId = "tessra.core";
@@ -143,7 +198,7 @@ public static class CoreTriggers
     public static IServiceCollection AddWorkflowTriggers(this IServiceCollection services)
     {
         var release = typeof(CoreTriggers).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0";
-        foreach (var trigger in new NodeDescriptor[] { new ManualTrigger(), new FileUploadedTrigger(), new TagAddedTrigger() })
+        foreach (var trigger in new NodeDescriptor[] { new ManualTrigger(), new FileUploadedTrigger(), new TagAddedTrigger(), new FileReceivedTrigger() })
         {
             services.AddWorkflowNode(new NodeRegistration(PluginId, release, trigger, null));
         }

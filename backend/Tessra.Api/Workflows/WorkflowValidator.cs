@@ -84,6 +84,11 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
             }
         }
 
+        if (!graph.HasCycle)
+        {
+            CheckPrimarySaves(definition, graph, nodes, workflowKind, issues);
+        }
+
         var resources = new List<(WorkflowType Type, Guid Id, string? StepId, string Path)>();
         foreach (var step in definition.Steps.Prepend(definition.Trigger))
         {
@@ -135,6 +140,10 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
         {
             issues.Add(ValidationIssue.Error("trigger_not_allowed", "A workflow has exactly one trigger.", step.Id, "/type"));
             return;
+        }
+        if (!isTrigger && node.Descriptor.WorkflowKinds is { } kinds && !kinds.Contains(workflowKind))
+        {
+            issues.Add(ValidationIssue.Error("node_kind_not_allowed", $"This step can't be used in {workflowKind} workflows.", step.Id, "/type"));
         }
         if (node.Descriptor.AdminOnly && !ownerIsAdmin)
         {
@@ -205,6 +214,11 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
                 break;
             case "subject":
                 output = segments.Length == 1 ? new NodeOutput("subject", WorkflowType.File) : null;
+                if (definition.Kind == WorkflowKinds.Intake && !graph.AlwaysAfter([.. PrimarySaves(definition)], step.Id))
+                {
+                    issues.Add(ValidationIssue.Error("target_pending", "The upload isn't saved yet at this step. Put it after the Save file step that saves the upload.", step.Id, path));
+                    return;
+                }
                 break;
             case "run" when segments.Length != 2 || !RunFields.Contains(segments[1]):
             case "owner" when segments.Length != 2 || !OwnerFields.Contains(segments[1]):
@@ -264,6 +278,74 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db)
         {
             issues.Add(ValidationIssue.Error("reference_type_mismatch", $"'{reference}' is a {output.Type.ToString().ToLowerInvariant()}, but this setting needs a {spec.Type.ToString().ToLowerInvariant()}.", step.Id, path));
         }
+    }
+
+    public const string SaveFileType = "tessra.core.save-file";
+
+    /// <summary>Steps that save the upload itself: Save file with <c>primary</c> on.</summary>
+    public static IEnumerable<string> PrimarySaves(WorkflowDefinition definition) =>
+        definition.Steps.Where(s => s.ParsedType?.Id == SaveFileType && s.Settings["primary"] is JsonValue v && v.TryGetValue<bool>(out var b) && b).Select(s => s.Id);
+
+    private static void CheckPrimarySaves(WorkflowDefinition definition, WorkflowGraph graph, Dictionary<string, NodeRegistration> nodes, string workflowKind, List<ValidationIssue> issues)
+    {
+        var primaries = PrimarySaves(definition).ToList();
+        if (workflowKind != WorkflowKinds.Intake)
+        {
+            foreach (var id in primaries)
+            {
+                issues.Add(ValidationIssue.Error("primary_not_allowed", "Only intake workflows save the upload itself.", id, "/primary"));
+            }
+            return;
+        }
+        if (primaries.Count == 0)
+        {
+            issues.Add(ValidationIssue.Error("primary_save_missing", "Add a Save file step with \"Save as the upload\" on. Without it, every upload ends up in quarantine."));
+        }
+        for (var i = 0; i < primaries.Count; i++)
+        {
+            for (var j = i + 1; j < primaries.Count; j++)
+            {
+                if (!Exclusive(graph, primaries[i], primaries[j]))
+                {
+                    issues.Add(ValidationIssue.Error("primary_save_conflict", $"'{primaries[i]}' and '{primaries[j]}' could both save the upload in one run. Put them on different branches of one condition.", primaries[j], "/primary"));
+                }
+            }
+        }
+        foreach (var step in definition.Steps)
+        {
+            if (!nodes.TryGetValue(step.Id, out var node) || primaries.Contains(step.Id) || graph.AlwaysAfter(primaries, step.Id))
+            {
+                continue;
+            }
+            var target = HasTarget(node);
+            if (target && (!step.Settings.TryGetPropertyValue("target", out var value) || (SettingsCheck.IsBinding(value, out var reference, out _) && reference == "subject")))
+            {
+                issues.Add(ValidationIssue.Error("target_pending", "The upload isn't saved yet at this step. Put it after the Save file step that saves the upload, or choose another file.", step.Id, "/target"));
+            }
+        }
+    }
+
+    private static bool HasTarget(NodeRegistration node) =>
+        node.Descriptor.SettingsType.GetProperty("Target") is { } p && p.PropertyType == typeof(FileRef);
+
+    /// <summary>True when no run can execute both steps: a step that runs before both sends them down different ports.</summary>
+    private static bool Exclusive(WorkflowGraph graph, string a, string b)
+    {
+        if (graph.IsAncestor(a, b) || graph.IsAncestor(b, a))
+        {
+            return false;
+        }
+        foreach (var c in graph.Nodes.Where(n => graph.Dominates(n, a) && graph.Dominates(n, b)))
+        {
+            var ports = graph.Outgoing(c).Select(e => e.Port).Distinct().ToList();
+            var toA = ports.Where(p => graph.DescendantsVia(c, e => e.Port == p).Contains(a)).ToHashSet();
+            var toB = ports.Where(p => graph.DescendantsVia(c, e => e.Port == p).Contains(b)).ToHashSet();
+            if (!toA.Overlaps(toB))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void CollectResources(IReadOnlyList<SettingSpec> specs, JsonObject settings, string path, string stepId, List<(WorkflowType, Guid, string?, string)> resources)

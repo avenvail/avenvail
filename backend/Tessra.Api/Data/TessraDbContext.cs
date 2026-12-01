@@ -31,6 +31,8 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
     public DbSet<WorkflowStepHistory> WorkflowStepHistory => Set<WorkflowStepHistory>();
     public DbSet<FileLock> FileLocks => Set<FileLock>();
     public DbSet<WorkflowTestFile> WorkflowTestFiles => Set<WorkflowTestFile>();
+    public DbSet<IntakeReservation> IntakeReservations => Set<IntakeReservation>();
+    public DbSet<WorkingItem> WorkingItems => Set<WorkingItem>();
 
     internal bool SignalJobsOnSave { get; set; }
 
@@ -54,6 +56,7 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
             t.HasIndex(x => x.SecretHash).IsUnique();
             t.HasIndex(x => new { x.OwnerId, x.CreatedAt });
             t.Property(x => x.Name).HasMaxLength(100);
+            t.Property(x => x.IntakeMode).HasMaxLength(20);
         });
 
         model.Entity<UploadSession>(u =>
@@ -75,7 +78,7 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
         {
             f.ToTable("Files");
             f.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
-            f.HasOne(x => x.Blob).WithMany().HasForeignKey(x => x.BlobId).OnDelete(DeleteBehavior.Restrict);
+            f.HasOne(x => x.Blob).WithMany().HasForeignKey(x => x.BlobId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
             f.HasIndex(x => new { x.OwnerId, x.State, x.CreatedAt });
             f.HasIndex(x => x.DeletionTokenHash).IsUnique();
             f.HasIndex(x => new { x.State, x.TrashedAt });

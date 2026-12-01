@@ -1,6 +1,6 @@
 import type { StatusStyle } from './status'
 
-export type ValueType = 'any' | 'string' | 'number' | 'boolean' | 'date-time' | 'duration' | 'string-list' | 'object' | 'list' | 'file' | 'folder' | 'tag'
+export type ValueType = 'any' | 'string' | 'number' | 'boolean' | 'date-time' | 'duration' | 'string-list' | 'object' | 'list' | 'file' | 'folder' | 'tag' | 'content'
 
 export type RunState = 'queued' | 'running' | 'retrying' | 'waiting' | 'needs_attention' | 'canceling' | 'succeeded' | 'completed_with_errors' | 'failed' | 'canceled'
 export type StepState = 'pending' | 'ready' | 'running' | 'retrying' | 'waiting' | 'needs_confirmation' | 'succeeded' | 'failed' | 'skipped' | 'canceled'
@@ -42,7 +42,7 @@ export interface NodeItem {
   type: string
   id: string
   version: number
-  kind: 'trigger' | 'action' | 'condition' | 'transform' | 'control'
+  kind: 'trigger' | 'action' | 'condition' | 'transform' | 'content' | 'control'
   category: string
   name: string
   description: string
@@ -56,6 +56,7 @@ export interface NodeItem {
   workflowKind: string | null
   eventType: string | null
   latest: boolean
+  workflowKinds: string[] | null
 }
 
 export type OnError = 'fail' | 'continue' | 'route'
@@ -145,8 +146,35 @@ export interface RunItem {
   errorMessage: string | null
   historyDeleted: boolean
   test: boolean
+  intake: boolean
   retryable: boolean
   subjectFileName?: string | null
+}
+
+export type ReservationState = 'pending' | 'active' | 'quarantined' | 'discarded' | 'expired'
+
+export interface ReservationItem {
+  fileId: string
+  state: ReservationState
+  onFailure: string
+  committedByStepId: string | null
+  quarantinedAt: string | null
+  expiresAt: string | null
+}
+
+export interface QuarantineItem {
+  fileId: string
+  runId: string
+  workflowId: string
+  workflowName: string
+  name: string
+  mimeType: string
+  size: number
+  errorCode: string | null
+  errorMessage: string | null
+  quarantinedAt: string | null
+  expiresAt: string | null
+  runRetryable: boolean
 }
 
 export interface StepItem {
@@ -184,6 +212,7 @@ export interface RunDetail {
   definition: WorkflowDefinition
   steps: StepItem[]
   history: HistoryItem[]
+  reservation: ReservationItem | null
 }
 
 export const triggerId = 'trigger'
@@ -225,6 +254,10 @@ export const valueFields: Partial<Record<ValueType, [string, ValueType][]>> = {
     ['id', 'string'], ['name', 'string'], ['originalName', 'string'], ['extension', 'string'], ['mimeType', 'string'], ['category', 'string'],
     ['size', 'number'], ['createdAt', 'date-time'], ['takenAt', 'date-time'], ['width', 'number'], ['height', 'number'],
     ['folder', 'folder'], ['tags', 'list'], ['revision', 'number'],
+  ],
+  content: [
+    ['id', 'string'], ['name', 'string'], ['extension', 'string'], ['mimeType', 'string'], ['category', 'string'], ['size', 'number'],
+    ['sha256', 'string'], ['width', 'number'], ['height', 'number'], ['takenAt', 'date-time'], ['receivedAt', 'date-time'],
   ],
   folder: [['id', 'string'], ['name', 'string'], ['path', 'string']],
   tag: [['id', 'string'], ['name', 'string']],

@@ -334,11 +334,20 @@ public static class FileEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> ContentAsync(Guid id, HttpContext ctx, TessraDbContext db, IStorageProvider storage, ILogger<StoredFile> logger, CancellationToken ct)
+    private static async Task<IResult> ContentAsync(Guid id, HttpContext ctx, TessraDbContext db, IStorageProvider storage, IOptions<TessraOptions> options, ILogger<StoredFile> logger, CancellationToken ct)
     {
         var ownerId = OwnerId(ctx.User);
         var file = await db.Files.Include(f => f.Blob)
-            .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Active, ct);
+            .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && (f.State == FileState.Active || f.State == FileState.Pending), ct);
+        if (file is { State: FileState.Pending })
+        {
+            if (!await PendingUploads.WaitForActiveAsync(db, id, options, ct))
+            {
+                return await PendingUploads.ProcessingAsync(db, id, ct) ? PendingUploads.Unavailable(ctx) : ApiProblems.NotFound();
+            }
+            db.ChangeTracker.Clear();
+            file = await db.Files.Include(f => f.Blob).SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Active, ct);
+        }
         if (file is null)
         {
             return ApiProblems.NotFound();

@@ -6,6 +6,7 @@ using Tessra.Api.Configuration;
 using Tessra.Api.Data;
 using Tessra.Api.Files;
 using Tessra.Api.Jobs;
+using Tessra.Api.Processing;
 using Tessra.Api.Sharing;
 using Tessra.Plugins;
 using Tessra.Plugins.Workflows;
@@ -13,7 +14,7 @@ using Tessra.Plugins.Workflows;
 namespace Tessra.Api.Workflows;
 
 /// <summary>The run whose step is acting, as core actions need it.</summary>
-public sealed record RunIdentity(Guid RunId, Guid WorkflowId, Guid OwnerId, int Depth, IReadOnlyList<Guid> Ancestry, string StepId);
+public sealed record RunIdentity(Guid RunId, Guid WorkflowId, Guid OwnerId, int Depth, IReadOnlyList<Guid> Ancestry, string StepId, Guid? SubjectFileId = null);
 
 /// <summary>
 /// The owner's library for one step attempt. Each change runs in a mutation transaction fenced by the job lease and
@@ -59,37 +60,43 @@ public sealed class WorkflowFiles(
     public Task<IReadOnlyList<TagValue>> AddTagsAsync(FileRef file, IReadOnlyList<TagRef> tags, IReadOnlyList<string> createNames, CancellationToken ct) =>
         MutateAsync<IReadOnlyList<TagValue>>("add-tags", file.Id, async (sp, db, f) =>
         {
-            var ids = tags.Select(t => t.Id).Distinct().ToList();
-            var owned = await db.Tags.Where(t => ids.Contains(t.Id) && t.OwnerId == run.OwnerId).ToListAsync(ct);
-            if (owned.Count != ids.Count)
-            {
-                throw Unavailable("tag");
-            }
-            foreach (var raw in createNames)
-            {
-                var name = TagNames.Clean(raw) ?? throw new NodeException("tag_name_invalid", $"'{raw}' isn't a valid tag name.");
-                var normalized = TagNames.Normalize(name);
-                var tag = owned.FirstOrDefault(t => t.NormalizedName == normalized)
-                    ?? await db.Tags.SingleOrDefaultAsync(t => t.OwnerId == run.OwnerId && t.NormalizedName == normalized, ct);
-                if (tag is null)
-                {
-                    tag = new Tag { OwnerId = run.OwnerId, Name = name, NormalizedName = normalized };
-                    db.Tags.Add(tag);
-                }
-                if (!owned.Contains(tag))
-                {
-                    owned.Add(tag);
-                }
-            }
-            var existing = await db.FileTags.Where(ft => ft.FileId == f.Id).Select(ft => ft.TagId).ToListAsync(ct);
-            foreach (var tag in owned.Where(t => !existing.Contains(t.Id)))
-            {
-                db.FileTags.Add(new FileTag { FileId = f.Id, TagId = tag.Id });
-                Event(db, TessraEvents.FileTagged, new JsonObject { ["fileId"] = f.Id, ["ownerId"] = f.OwnerId, ["tagId"] = tag.Id });
-            }
+            await TagAsync(db, f, tags, createNames, ct);
             await db.SaveChangesAsync(ct);
             return await TagsAsync(db, f.Id, ct);
         }, ct);
+
+    private async Task TagAsync(TessraDbContext db, StoredFile f, IReadOnlyList<TagRef> tags, IReadOnlyList<string> createNames, CancellationToken ct)
+    {
+        var ids = tags.Select(t => t.Id).Distinct().ToList();
+        var owned = await db.Tags.Where(t => ids.Contains(t.Id) && t.OwnerId == run.OwnerId).ToListAsync(ct);
+        if (owned.Count != ids.Count)
+        {
+            throw Unavailable("tag");
+        }
+        foreach (var raw in createNames)
+        {
+            var name = TagNames.Clean(raw) ?? throw new NodeException("tag_name_invalid", $"'{raw}' isn't a valid tag name.");
+            var normalized = TagNames.Normalize(name);
+            var tag = owned.FirstOrDefault(t => t.NormalizedName == normalized)
+                ?? db.Tags.Local.FirstOrDefault(t => t.OwnerId == run.OwnerId && t.NormalizedName == normalized)
+                ?? await db.Tags.SingleOrDefaultAsync(t => t.OwnerId == run.OwnerId && t.NormalizedName == normalized, ct);
+            if (tag is null)
+            {
+                tag = new Tag { OwnerId = run.OwnerId, Name = name, NormalizedName = normalized };
+                db.Tags.Add(tag);
+            }
+            if (!owned.Contains(tag))
+            {
+                owned.Add(tag);
+            }
+        }
+        var existing = await db.FileTags.Where(ft => ft.FileId == f.Id).Select(ft => ft.TagId).ToListAsync(ct);
+        foreach (var tag in owned.Where(t => !existing.Contains(t.Id)))
+        {
+            db.FileTags.Add(new FileTag { FileId = f.Id, TagId = tag.Id });
+            Event(db, TessraEvents.FileTagged, new JsonObject { ["fileId"] = f.Id, ["ownerId"] = f.OwnerId, ["tagId"] = tag.Id });
+        }
+    }
 
     public Task<IReadOnlyList<TagValue>> RemoveTagsAsync(FileRef file, IReadOnlyList<TagRef> tags, CancellationToken ct) =>
         MutateAsync<IReadOnlyList<TagValue>>("remove-tags", file.Id, async (sp, db, f) =>
@@ -108,36 +115,7 @@ public sealed class WorkflowFiles(
     public Task<FolderValue?> MoveAsync(FileRef file, FolderRef? folder, string? createPath, CancellationToken ct) =>
         MutateAsync("move", file.Id, async (sp, db, f) =>
         {
-            Guid? target = null;
-            if (folder is { } chosen)
-            {
-                if (!await db.Folders.AnyAsync(x => x.Id == chosen.Id && x.OwnerId == run.OwnerId && x.State == FolderState.Active, ct))
-                {
-                    throw Unavailable("folder");
-                }
-                target = chosen.Id;
-            }
-            if (!string.IsNullOrWhiteSpace(createPath))
-            {
-                var segments = createPath.Split('/').Select(s => s.Trim()).ToList();
-                if (segments.Count > MaxFolderDepth || segments.Any(s => FolderNames.Clean(s) is null))
-                {
-                    throw new NodeException("folder_path_invalid", $"'{createPath}' isn't a valid folder path: at most {MaxFolderDepth} names separated by /, none empty.");
-                }
-                foreach (var segment in segments.Select(s => FolderNames.Clean(s)!))
-                {
-                    var normalized = FolderNames.Normalize(segment);
-                    var existing = await db.Folders.FirstOrDefaultAsync(x => x.OwnerId == run.OwnerId && x.ParentId == target && x.State == FolderState.Active && x.NormalizedName == normalized, ct);
-                    if (existing is null)
-                    {
-                        existing = new Folder { OwnerId = run.OwnerId, ParentId = target, Name = segment, NormalizedName = normalized };
-                        db.Folders.Add(existing);
-                        Event(db, "folder.created", new JsonObject { ["folderId"] = existing.Id, ["ownerId"] = run.OwnerId, ["parentId"] = target });
-                        await db.SaveChangesAsync(ct);
-                    }
-                    target = existing.Id;
-                }
-            }
+            var target = await ResolveFolderAsync(db, folder, createPath, ct);
             if (f.FolderId != target)
             {
                 f.FolderId = target;
@@ -147,6 +125,42 @@ public sealed class WorkflowFiles(
             }
             return target is { } id ? await FileValues.FolderAsync(db, id, ct) : null;
         }, ct);
+
+    /// <summary>The folder <paramref name="folder"/> names (the root when null), with <paramref name="createPath"/> created under it.</summary>
+    private async Task<Guid?> ResolveFolderAsync(TessraDbContext db, FolderRef? folder, string? createPath, CancellationToken ct)
+    {
+        Guid? target = null;
+        if (folder is { } chosen)
+        {
+            if (!await db.Folders.AnyAsync(x => x.Id == chosen.Id && x.OwnerId == run.OwnerId && x.State == FolderState.Active, ct))
+            {
+                throw Unavailable("folder");
+            }
+            target = chosen.Id;
+        }
+        if (!string.IsNullOrWhiteSpace(createPath))
+        {
+            var segments = createPath.Split('/').Select(s => s.Trim()).ToList();
+            if (segments.Count > MaxFolderDepth || segments.Any(s => FolderNames.Clean(s) is null))
+            {
+                throw new NodeException("folder_path_invalid", $"'{createPath}' isn't a valid folder path: at most {MaxFolderDepth} names separated by /, none empty.");
+            }
+            foreach (var segment in segments.Select(s => FolderNames.Clean(s)!))
+            {
+                var normalized = FolderNames.Normalize(segment);
+                var existing = await db.Folders.FirstOrDefaultAsync(x => x.OwnerId == run.OwnerId && x.ParentId == target && x.State == FolderState.Active && x.NormalizedName == normalized, ct);
+                if (existing is null)
+                {
+                    existing = new Folder { OwnerId = run.OwnerId, ParentId = target, Name = segment, NormalizedName = normalized };
+                    db.Folders.Add(existing);
+                    Event(db, "folder.created", new JsonObject { ["folderId"] = existing.Id, ["ownerId"] = run.OwnerId, ["parentId"] = target });
+                    await db.SaveChangesAsync(ct);
+                }
+                target = existing.Id;
+            }
+        }
+        return target;
+    }
 
     public async Task<ShareValue> CreateShareAsync(FileRef file, TimeSpan? expiresIn, CancellationToken ct)
     {
@@ -174,6 +188,134 @@ public sealed class WorkflowFiles(
             return true;
         }, ct);
 
+    private sealed record SaveRecord(Guid FileId, Guid? ShareId);
+
+    public async Task<SavedFile> SaveAsync(SaveFileRequest request, CancellationToken ct)
+    {
+        var key = $"{run.RunId}:{run.StepId}:{++_sequence}:save";
+        await using var scope = scopes.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var db = sp.GetRequiredService<TessraDbContext>();
+        if (await RecordedAsync<SaveRecord>(db, key, ct) is { } done)
+        {
+            return await SavedAsync(sp, db, done, ct);
+        }
+        var item = await db.WorkingItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == request.Content.Id && i.RunId == run.RunId && i.OwnerId == run.OwnerId, ct)
+            ?? throw new NodeException("resource_unavailable", "That working file belongs to another run or is gone.");
+        IntakeReservation? reservation = null;
+        if (request.Primary)
+        {
+            reservation = await db.IntakeReservations.AsNoTracking().SingleOrDefaultAsync(r => r.RunId == run.RunId, ct)
+                ?? throw new NodeException("primary_unavailable", "Only intake workflows save a primary file.");
+            if (reservation.State != ReservationStates.Pending)
+            {
+                throw new NodeException("primary_already_saved", "The upload's primary file was already saved by another step.");
+            }
+        }
+
+        var writer = sp.GetRequiredService<BlobWriter>();
+        WrittenBlob blob;
+        await using (var input = sp.GetRequiredService<WorkingStorage>().OpenRead(item.Path))
+        {
+            blob = await writer.WriteAsync(input, item.Size, ct);
+        }
+        try
+        {
+            await using var tx = await WorkflowFence.BeginAsync(db, lease, run.RunId, mutation: true, ct);
+            if (await RecordedAsync<SaveRecord>(db, key, ct) is { } raced)
+            {
+                await tx.RollbackAsync(ct);
+                await writer.ReleaseAsync(blob);
+                return await SavedAsync(sp, db, raced, ct);
+            }
+            if (!await BlobWriter.ActivateAsync(db, blob, ct))
+            {
+                throw new NodeException("storage_commit_lost", "The saved content was reclaimed before it was committed.", retryable: true);
+            }
+            var now = DateTime.UtcNow;
+            StoredFile file;
+            if (reservation is not null)
+            {
+                await LockAsync(db, reservation.FileId, ct);
+                var claimed = await db.IntakeReservations
+                    .Where(r => r.FileId == reservation.FileId && r.State == ReservationStates.Pending)
+                    .ExecuteUpdateAsync(u => u
+                        .SetProperty(r => r.State, ReservationStates.Active)
+                        .SetProperty(r => r.CommittedByStepId, run.StepId)
+                        .SetProperty(r => r.UpdatedAt, now), ct);
+                if (claimed != 1)
+                {
+                    throw new NodeException("primary_already_saved", "The upload's primary file was already saved by another step.");
+                }
+                file = await db.Files.Include(f => f.Shares).SingleAsync(f => f.Id == reservation.FileId, ct);
+            }
+            else
+            {
+                file = new StoredFile { OwnerId = run.OwnerId, DisplayName = item.Name, OriginalName = item.Name, MimeType = item.MimeType };
+                db.Files.Add(file);
+            }
+            ReservedFiles.Fill(file, blob, item, Name(request, item));
+            if (request.Folder is not null || !string.IsNullOrWhiteSpace(request.CreatePath) || reservation is null)
+            {
+                file.FolderId = await ResolveFolderAsync(db, request.Folder, request.CreatePath, ct);
+            }
+            await db.SaveChangesAsync(ct);
+            if (request.Tags is { Count: > 0 } || request.TagNames is { Count: > 0 })
+            {
+                await TagAsync(db, file, request.Tags ?? [], request.TagNames ?? [], ct);
+            }
+            Guid? shareId = file.Shares.FirstOrDefault(s => s.RevokedAt == null)?.Id;
+            if (request.Share && shareId is null)
+            {
+                var (share, _) = sp.GetRequiredService<ShareIssuer>().Add(db, file, request.ShareExpiresIn is { } life ? now + life : null);
+                shareId = share.Id;
+            }
+            await sp.GetRequiredService<FileProcessing>().QueueAsync(file, ct: ct);
+            Event(db, TessraEvents.FileUploaded, ReservedFiles.UploadedPayload(file, item));
+            var record = new SaveRecord(file.Id, request.Share || reservation is not null ? shareId : null);
+            db.WorkflowOperations.Add(new WorkflowOperation { Key = key, RunId = run.RunId, Result = JsonSerializer.Serialize(record, WorkflowJson.Options) });
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            db.ChangeTracker.Clear();
+            return await SavedAsync(sp, db, record, ct);
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            await writer.ReleaseAsync(blob);
+            throw;
+        }
+    }
+
+    private static string Name(SaveFileRequest request, WorkingItem item)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name))
+        {
+            return item.Name;
+        }
+        var clean = UploadService.SanitizeFileName(request.Name);
+        var extension = Path.GetExtension(item.Name);
+        return request.KeepExtension && extension.Length > 0 && !clean.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? clean + extension : clean;
+    }
+
+    private async Task<SavedFile> SavedAsync(IServiceProvider sp, TessraDbContext db, SaveRecord record, CancellationToken ct)
+    {
+        var value = await FileValues.LoadAsync(db, record.FileId, run.OwnerId, ct) ?? throw Unavailable("file");
+        string? url = null;
+        if (record.ShareId is { } shareId && await db.Shares.AsNoTracking().SingleOrDefaultAsync(s => s.Id == shareId && s.RevokedAt == null, ct) is { } share)
+        {
+            url = options.Value.Url($"/s/{sp.GetRequiredService<ShareIssuer>().Unprotect(share)}");
+        }
+        return new SavedFile(value.Deserialize<WorkflowFile>(WorkflowJson.Options)!, url);
+    }
+
+    private static async Task<T?> RecordedAsync<T>(TessraDbContext db, string key, CancellationToken ct)
+        where T : class
+    {
+        var recorded = await db.WorkflowOperations.Where(o => o.Key == key).Select(o => o.Result).SingleOrDefaultAsync(ct);
+        return recorded is null ? null : JsonSerializer.Deserialize<T>(recorded, WorkflowJson.Options);
+    }
+
     private async Task<T> MutateAsync<T>(string operation, Guid fileId, Func<IServiceProvider, TessraDbContext, StoredFile, Task<T>> action, CancellationToken ct)
     {
         var key = $"{run.RunId}:{run.StepId}:{++_sequence}:{operation}";
@@ -187,8 +329,12 @@ public sealed class WorkflowFiles(
             return JsonSerializer.Deserialize<T>(recorded, WorkflowJson.Options)!;
         }
         await LockAsync(db, fileId, ct);
-        var file = await db.Files.SingleOrDefaultAsync(f => f.Id == fileId && f.OwnerId == run.OwnerId && f.State == FileState.Active, ct)
+        var file = await db.Files.SingleOrDefaultAsync(f => f.Id == fileId && f.OwnerId == run.OwnerId && (f.State == FileState.Active || f.State == FileState.Pending), ct)
             ?? throw Unavailable("file");
+        if (file.State == FileState.Pending)
+        {
+            throw new NodeException("target_pending", "The upload isn't saved yet. Save the primary file before changing it.");
+        }
         var result = await action(scope.ServiceProvider, db, file);
         db.WorkflowOperations.Add(new WorkflowOperation { Key = key, RunId = run.RunId, Result = JsonSerializer.Serialize(result, WorkflowJson.Options) });
         await db.SaveChangesAsync(ct);

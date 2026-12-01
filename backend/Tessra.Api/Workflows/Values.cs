@@ -429,7 +429,7 @@ public static class SettingsCheck
             WorkflowType.StringList => value is JsonArray a && a.All(i => i is JsonValue iv && iv.TryGetValue<string>(out _)),
             WorkflowType.List => value is JsonArray,
             WorkflowType.Object => value is JsonObject,
-            WorkflowType.File or WorkflowType.Folder or WorkflowType.Tag =>
+            WorkflowType.File or WorkflowType.Folder or WorkflowType.Tag or WorkflowType.Content =>
                 value is JsonObject o && o["id"] is JsonValue id && id.TryGetValue<string>(out var g) && Guid.TryParse(g, out _),
             _ => false,
         };
@@ -493,6 +493,9 @@ public static class SettingsCheck
             case WorkflowType.Object:
                 Object(spec.Fields ?? [], value.AsObject(), path, stepId, issues, onBinding);
                 break;
+            case WorkflowType.Content when onBinding is not null:
+                issues.Add(ValidationIssue.Error("content_not_bound", $"{spec.Label ?? spec.Name} takes content from the trigger or an earlier step.", stepId, path));
+                break;
             case WorkflowType.File or WorkflowType.Folder or WorkflowType.Tag when onBinding is not null:
                 foreach (var (key, _) in value.AsObject())
                 {
@@ -534,6 +537,7 @@ public static class SettingsCheck
         WorkflowType.File => "a file",
         WorkflowType.Folder => "a folder",
         WorkflowType.Tag => "a tag",
+        WorkflowType.Content => "content",
         _ => "a value",
     };
 }

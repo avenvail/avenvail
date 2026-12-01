@@ -7,6 +7,8 @@ Tessra's backup command writes one `.tar` file that holds everything needed to r
 - the contents of every file, read through the configured storage (local or S3) and checked against the SHA-256 recorded when it was uploaded;
 - a manifest with the size and SHA-256 of everything above.
 
+Uploads an intake automation is still processing and uploads in quarantine are **not** in the backup either: their content lives only in `/data/temp` and `/data/quarantine`. After a restore they show as quarantined with nothing to release, and expire with the quarantine retention.
+
 Configuration (`.env`, Compose file, proxy config) is **not** in the backup. Keep those, and the secrets in them, somewhere safe as well.
 
 A backup contains password hashes, encryption keys and every file. Treat it like the server itself: the file is created readable only by the Tessra user, and copies you make should be encrypted (see [Off-site copies](#off-site-copies-and-encryption)).

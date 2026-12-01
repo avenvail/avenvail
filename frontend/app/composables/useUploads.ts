@@ -1,4 +1,4 @@
-export type UploadStatus = 'queued' | 'uploading' | 'done' | 'failed' | 'canceled'
+export type UploadStatus = 'queued' | 'uploading' | 'processing' | 'done' | 'failed' | 'canceled' | 'quarantined' | 'discarded'
 
 export interface UploadJob {
   id: number
@@ -24,7 +24,7 @@ export function useUploads(onUploaded: () => void) {
 
   const active = computed(() => jobs.value.filter(j => j.status === 'queued' || j.status === 'uploading').length)
   const counts = computed(() => {
-    const c: Record<UploadStatus, number> = { queued: 0, uploading: 0, done: 0, failed: 0, canceled: 0 }
+    const c: Record<UploadStatus, number> = { queued: 0, uploading: 0, processing: 0, done: 0, failed: 0, canceled: 0, quarantined: 0, discarded: 0 }
     for (const j of jobs.value) c[j.status]++
     return c
   })
@@ -80,9 +80,15 @@ export function useUploads(onUploaded: () => void) {
         j.fileId = uploaded.id
         j.shareUrl = uploaded.shareUrl
       }
-      setStatus(id, 'done')
       files.delete(id)
-      onUploaded()
+      if (uploaded.state === 'pending') {
+        setStatus(id, 'processing')
+        follow(id, uploaded.id)
+      }
+      else {
+        setStatus(id, 'done')
+        onUploaded()
+      }
     }
     catch (e) {
       const err = e as Error
@@ -93,6 +99,20 @@ export function useUploads(onUploaded: () => void) {
     finally {
       aborts.delete(id)
       pump()
+    }
+  }
+
+  /** An intake workflow is still processing the upload; its links work once it's saved. */
+  async function follow(id: number, fileId: string) {
+    for (let delay = 1000; find(id)?.status === 'processing'; delay = Math.min(delay * 1.5, 10_000)) {
+      await new Promise(resolve => setTimeout(resolve, delay))
+      try {
+        const { state } = await api<UploadState>(`/api/v1/uploads/${fileId}/state`)
+        if (state === 'pending') continue
+        setStatus(id, state === 'active' ? 'done' : state === 'quarantined' ? 'quarantined' : 'discarded')
+        if (state === 'active') onUploaded()
+      }
+      catch { /* keep polling; the queue shows processing until the state is known */ }
     }
   }
 

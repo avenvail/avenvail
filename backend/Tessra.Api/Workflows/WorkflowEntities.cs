@@ -3,12 +3,6 @@ using Tessra.Api.Data;
 
 namespace Tessra.Api.Workflows;
 
-public static class WorkflowKinds
-{
-    public const string Library = "library";
-    public const string Intake = "intake";
-}
-
 public sealed class Workflow
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
@@ -100,6 +94,8 @@ public sealed class WorkflowRun
     public int StepsExecuted { get; set; }
     /// <summary>A test of the draft: changes go to the run's test workspace instead of the library.</summary>
     public bool Test { get; init; }
+    /// <summary>An intake run: its subject is the upload's reserved file, which only a primary save commits.</summary>
+    public bool Intake { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public DateTime? StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
@@ -182,6 +178,69 @@ public sealed class FileLock
     public DateTime ExpiresAt { get; set; }
 }
 
+public static class ReservationStates
+{
+    public const string Pending = "pending";
+    public const string Active = "active";
+    public const string Quarantined = "quarantined";
+    public const string Discarded = "discarded";
+    public const string Expired = "expired";
+}
+
+/// <summary>
+/// The lifecycle of an upload's reserved primary file, separate from its run's. Every transition is one
+/// conditional update in the transaction of the work it represents.
+/// </summary>
+public sealed class IntakeReservation
+{
+    public Guid FileId { get; init; }
+    public Guid RunId { get; init; }
+    public Guid OwnerId { get; init; }
+    public string State { get; set; } = ReservationStates.Pending;
+    public string? CommittedByStepId { get; set; }
+    /// <summary>The working item holding the content as received.</summary>
+    public Guid ReceivedItemId { get; init; }
+    public long ReservedBytes { get; init; }
+    /// <summary>Whether the received size is reserved against the quarantine cap (the workflow's policy is quarantine).</summary>
+    public bool QuarantineReserved { get; init; }
+    /// <summary>What happens when the run ends without saving the primary file, from the revision's options.</summary>
+    public required string OnFailure { get; init; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public DateTime? QuarantinedAt { get; set; }
+    /// <summary>When quarantined content is deleted.</summary>
+    public DateTime? ExpiresAt { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public static class WorkingItemKinds
+{
+    public const string Content = "content";
+}
+
+/// <summary>Bytes staged for one run under the data directory. Never in the library and never served.</summary>
+public sealed class WorkingItem
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid RunId { get; init; }
+    public Guid OwnerId { get; init; }
+    public string? StepId { get; init; }
+    public string Kind { get; init; } = WorkingItemKinds.Content;
+    /// <summary>Relative to the data directory: under temp/workflows while the run uses it, under quarantine once quarantined.</summary>
+    public required string Path { get; set; }
+    public required string Name { get; init; }
+    public required string MimeType { get; init; }
+    public long Size { get; init; }
+    public required string Sha256 { get; init; }
+    public int? Width { get; init; }
+    public int? Height { get; init; }
+    public DateTime? TakenAt { get; init; }
+    /// <summary>The source of received content, JSON; null for content a step made.</summary>
+    public string? Source { get; init; }
+    /// <summary>Received or loaded content, which sets how much working content the run may make.</summary>
+    public bool Baseline { get; init; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+}
+
 public static class WorkflowModel
 {
     public static void Configure(ModelBuilder model)
@@ -251,6 +310,29 @@ public static class WorkflowModel
             h.Property(x => x.NodeType).HasMaxLength(100);
             h.Property(x => x.State).HasConversion<string>().HasMaxLength(30);
             h.HasIndex(x => new { x.RunId, x.CompletedAt });
+        });
+        model.Entity<IntakeReservation>(r =>
+        {
+            r.HasKey(x => x.FileId);
+            r.HasOne<StoredFile>().WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Cascade);
+            r.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
+            r.Property(x => x.State).HasMaxLength(20);
+            r.Property(x => x.CommittedByStepId).HasMaxLength(40);
+            r.Property(x => x.OnFailure).HasMaxLength(20);
+            r.HasIndex(x => x.RunId).IsUnique();
+            r.HasIndex(x => new { x.OwnerId, x.State });
+            r.HasIndex(x => new { x.State, x.ExpiresAt });
+        });
+        model.Entity<WorkingItem>(w =>
+        {
+            w.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
+            w.Property(x => x.Kind).HasMaxLength(30);
+            w.Property(x => x.Name).HasMaxLength(255);
+            w.Property(x => x.MimeType).HasMaxLength(255);
+            w.Property(x => x.StepId).HasMaxLength(40);
+            w.Property(x => x.Path).HasMaxLength(200);
+            w.HasIndex(x => x.RunId);
+            w.HasIndex(x => x.OwnerId);
         });
         model.Entity<FileLock>(l =>
         {

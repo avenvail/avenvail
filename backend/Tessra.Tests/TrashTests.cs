@@ -140,7 +140,7 @@ public sealed class TrashTests : IDisposable
         Assert.Single(_factory.StoredObjects());
         var item = Assert.Single((await Json(await client.GetAsync("/api/v1/trash"))).GetProperty("items").EnumerateArray());
         Assert.Equal("recent.png", item.GetProperty("name").GetString());
-        Assert.Equal(BlobState.Deleted, Db(db => db.Files.Include(f => f.Blob).Single(f => f.Id == oldId).Blob.State));
+        Assert.Equal(BlobState.Deleted, Db(db => db.Files.Include(f => f.Blob).Single(f => f.Id == oldId).Blob!.State));
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public sealed class TrashTests : IDisposable
         {
             var file = db.Files.Include(f => f.Blob).Single(f => f.Id == id);
             file.State = FileState.Deleted;
-            file.Blob.State = BlobState.PendingDelete;
+            file.Blob!.State = BlobState.PendingDelete;
             return db.SaveChanges();
         });
         Assert.Single(_factory.StoredObjects());

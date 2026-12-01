@@ -11,6 +11,7 @@ using Tessra.Api.Configuration;
 using Tessra.Api.Data;
 using Tessra.Api.Security;
 using Tessra.Api.Storage;
+using Tessra.Api.Workflows;
 
 namespace Tessra.Api.Files;
 
@@ -103,6 +104,7 @@ public static class ResumableUploadEndpoints
             FolderId = body.FolderId,
             Unlisted = UploadEndpoints.VisibilityFor(user) == UploadVisibility.Unlisted,
             LinkExpiryDays = UploadEndpoints.LinkExpiryDays(user),
+            TokenId = UploadEndpoints.TokenId(user),
             CreatedAt = now,
             UpdatedAt = now,
             ExpiresAt = now + o.ResumableUploads.SessionLifetime,
@@ -225,7 +227,7 @@ public static class ResumableUploadEndpoints
         TessraDbContext db,
         IUploadStaging staging,
         UploadSessionLocks locks,
-        UploadService uploads,
+        IntakeService intake,
         IDataProtectionProvider protection,
         IOptions<TessraOptions> options,
         IHostApplicationLifetime lifetime)
@@ -256,23 +258,24 @@ public static class ResumableUploadEndpoints
         try
         {
             await using var content = staging.OpenRead(id, session.Size);
-            await uploads.UploadAsync(new UploadRequest(
+            var result = await intake.UploadAsync(new UploadRequest(
                 session.OwnerId,
                 session.FileName,
                 content,
                 session.Unlisted ? UploadVisibility.Unlisted : UploadVisibility.Private,
                 session.LinkExpiryDays is { } days ? TimeSpan.FromDays(days) : null,
                 session.FolderId,
-                OnCommit: result =>
+                OnCommit: committed =>
                 {
                     var now = DateTime.UtcNow;
-                    response = UploadResponse.From(result, o);
+                    response = UploadResponse.From(committed, o, committed.File.State == FileState.Pending ? ReservationStates.Pending : ReservationStates.Active);
                     session.State = UploadSessionState.Completed;
-                    session.FileId = result.File.Id;
+                    session.FileId = committed.File.Id;
                     session.ProtectedResult = protection.CreateProtector(ResultPurpose).Protect(JsonSerializer.Serialize(response, JsonSerializerOptions.Web));
                     session.UpdatedAt = now;
                     session.ExpiresAt = now + o.ResumableUploads.SessionLifetime;
-                }), ct);
+                }), session.TokenId, ct);
+            response = UploadResponse.From(result.Upload, o, result.State);
         }
         catch (StagedUploadMissingException)
         {
@@ -291,6 +294,10 @@ public static class ResumableUploadEndpoints
         catch (UploadAbandonedException e)
         {
             return ApiProblems.Result(StatusCodes.Status503ServiceUnavailable, "upload_abandoned", e.Message);
+        }
+        catch (IntakeException e)
+        {
+            return ApiProblems.Result(e.Status, e.Code, e.Message);
         }
         staging.Delete(id);
         return Results.Created($"/api/v1/files/{response!.Id}", response);

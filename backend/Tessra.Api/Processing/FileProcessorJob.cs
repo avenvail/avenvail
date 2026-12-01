@@ -47,7 +47,7 @@ public sealed partial class FileProcessorJob(
         ProcessorResult result;
         try
         {
-            result = await ProcessAsync(processor, input, file.Blob.ObjectKey, ct);
+            result = await ProcessAsync(processor, input, file.Blob!.ObjectKey, ct);
             Validate(result);
         }
         catch (Exception e)

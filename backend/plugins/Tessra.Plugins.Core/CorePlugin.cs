@@ -17,6 +17,8 @@ public sealed class CorePlugin : ITessraPlugin
         plugin.AddNode<MoveToFolderNode, MoveToFolderExecutor>();
         plugin.AddNode<CreateShareNode, CreateShareExecutor>();
         plugin.AddNode<TrashNode, TrashExecutor>();
+        plugin.AddNode<SaveFileNode, SaveFileExecutor>();
+        plugin.AddNode<LoadContentNode, LoadContentExecutor>();
         plugin.AddNode<WaitNode, WaitExecutor>();
         plugin.AddNode<StopNode, StopExecutor>();
     }
