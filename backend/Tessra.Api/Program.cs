@@ -20,6 +20,7 @@ using Tessra.Api.Processing;
 using Tessra.Api.Security;
 using Tessra.Api.Sharing;
 using Tessra.Api.Storage;
+using Tessra.Api.Workflows;
 
 if (args is ["healthcheck"])
 {
@@ -79,6 +80,7 @@ builder.Services.AddScoped<FileProcessorJob>();
 builder.Services.AddJob<ProcessBacklogJob>(ProcessBacklogJob.Type, maxAttempts: 3, timeout: TimeSpan.FromMinutes(30));
 builder.Services.AddRecurringJob(ProcessBacklogJob.Type, TimeSpan.FromHours(1));
 builder.Services.AddTessraPlugins(builder.Configuration);
+builder.Services.AddWorkflows();
 builder.Services.AddSingleton<Bootstrap>();
 builder.Services.AddScoped<UserAccounts>();
 
@@ -210,6 +212,7 @@ app.MapShareEndpoints();
 app.MapShareApiEndpoints();
 app.MapInstanceEndpoints();
 app.MapJobEndpoints();
+app.MapWorkflowEndpoints();
 
 // The SPA fallback must never shadow API, share, deletion or health routes.
 app.MapFallback("/api/{**rest}", () => ApiProblems.NotFound());

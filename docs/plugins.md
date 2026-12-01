@@ -81,6 +81,39 @@ public sealed class ExampleProcessor : IFileProcessor
 - Raise `Version` whenever the output changes; files made by an older version are processed again in the background.
 - A failed processor never affects the file. The inspector shows that the preview couldn't be made and offers a retry.
 
+## Workflow nodes
+
+A workflow node is two classes: a **descriptor** (data the editor and validation read) and an **executor** (the code that runs a step). The built-in nodes are a plugin like any other, in `backend/plugins/Tessra.Plugins.Core`; read them for complete examples. The full contract is in [workflows.md](workflows.md#nodes).
+
+```csharp
+public void Configure(ITessraPluginBuilder plugin) => plugin.AddNode<UpperNode, UpperExecutor>();
+
+public sealed class UpperNode : NodeDescriptor<UpperNode.Settings>
+{
+    public sealed record Settings(
+        [property: Setting("Text"), Bindable, Required, MaxLength(1000)] string Text);
+
+    public override string Id => "example.hello.upper";
+    public override int Version => 1;
+    public override NodeKind Kind => NodeKind.Transform;
+    public override NodeCategory Category => NodeCategory.AiAndText;
+    public override string Name => "Uppercase";
+    public override IReadOnlyList<NodeOutput> Outputs => [new("text", WorkflowType.String)];
+}
+
+public sealed class UpperExecutor : INodeExecutor<UpperNode.Settings>
+{
+    public Task<NodeResult> ExecuteAsync(NodeContext<UpperNode.Settings> step, CancellationToken ct) =>
+        Task.FromResult(NodeResult.Next(new { text = step.Settings.Text.ToUpperInvariant() }));
+}
+```
+
+- **The settings record is the form.** Tessra derives the settings schema from it: `Required`, `MaxLength`, `Range` and `RegularExpression` from `System.ComponentModel.DataAnnotations`, and `Setting` (label, help), `Bindable`, `Advanced` and `Multiline` from the contracts. Nullable types may be `null`; constructor defaults are the defaults. Use `FileRef`, `FolderRef` and `TagRef` for library resources, and `JsonElement` for a value of any type (it tells a missing value, `Undefined`, from `null`).
+- **Raise `Version`** when settings, outputs or ports change in a way saved workflows can't use. Old revisions keep the version they pinned.
+- **Change files only through `step.Files`.** Each call is fenced by the step's lease and the run's cancellation, locks the file, and is recorded so a retry gets the first result instead of acting twice. Reaching the database directly is a review failure.
+- **Fail with `NodeException(code, message, retryable)`.** Other exceptions are retried unless the node declares `RetrySafety.Unsafe`.
+- Return `NodeResult.Next(outputs)`, `NodeResult.ToPort(port, outputs)` for nodes with several ports (override `PortsFor`), `NodeResult.Wait(until)` or `NodeResult.Stop(reason)`. Outputs must be declared and are at most 64 KiB.
+
 ## Testing
 
-Tests can load a plugin directly with `services.AddTessraPlugins(configuration, typeof(MyPlugin))` in `TessraFactory.ExtraServices`, and drive jobs with `JobRunner.ClaimAsync` and `RunAsync`. See `backend/Tessra.Tests/ProcessingTests.cs`.
+Tests can load a plugin directly with `services.AddTessraPlugins(configuration, typeof(MyPlugin))` in `TessraFactory.ExtraServices`, and drive jobs with `JobRunner.ClaimAsync` and `RunAsync`. See `backend/Tessra.Tests/ProcessingTests.cs`, and `WorkflowTests.cs` for nodes.

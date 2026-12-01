@@ -1,0 +1,236 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Tessra.Api.Configuration;
+using Tessra.Api.Data;
+using Tessra.Api.Jobs;
+using Tessra.Plugins;
+
+namespace Tessra.Api.Workflows;
+
+public enum StartOutcome
+{
+    Started,
+    Held,
+    Duplicate,
+    Filtered,
+    LimitReached,
+}
+
+/// <summary>Starts runs of a workflow's published revision.</summary>
+public sealed class WorkflowStarter(TessraDbContext db, NodeRegistry registry, WorkflowEngine engine, IOptions<TessraOptions> options, ILogger<WorkflowStarter> logger)
+{
+    public sealed record Started(StartOutcome Outcome, Guid? RunId);
+
+    /// <summary>
+    /// Builds the trigger data from <paramref name="payload"/> and starts one run in its own transaction. A repeated
+    /// event for the same workflow and subject starts nothing.
+    /// </summary>
+    public async Task<Started> StartAsync(Workflow workflow, JsonObject payload, Guid? eventId, int depth, IReadOnlyList<Guid> ancestry, CancellationToken ct)
+    {
+        if (workflow.PublishedRevisionId is not { } revisionId)
+        {
+            return new Started(StartOutcome.Filtered, null);
+        }
+        var revision = await WorkflowEngine.LoadRevisionAsync(db, revisionId, ct);
+        if (registry.Find(revision.Definition.Trigger.Type)?.Descriptor is not IWorkflowTrigger trigger)
+        {
+            logger.LogWarning("Workflow {WorkflowId} has a trigger that isn't installed", workflow.Id);
+            return new Started(StartOutcome.Filtered, null);
+        }
+        var subject = trigger.SubjectOf(payload);
+        if (eventId is { } e && await db.WorkflowRuns.AnyAsync(r => r.WorkflowId == workflow.Id && r.EventId == e && r.SubjectFileId == subject, ct))
+        {
+            return new Started(StartOutcome.Duplicate, null);
+        }
+        if (await db.WorkflowRuns.CountAsync(r => r.OwnerId == workflow.OwnerId && r.State != RunState.Succeeded && r.State != RunState.CompletedWithErrors
+                && r.State != RunState.Failed && r.State != RunState.Canceled, ct) >= options.Value.Workflows.MaxOpenRunsPerUser)
+        {
+            logger.LogWarning("Workflow {WorkflowId} started no run: its owner has too many unfinished runs", workflow.Id);
+            return new Started(StartOutcome.LimitReached, null);
+        }
+        var data = await trigger.TriggerDataAsync(db, workflow.OwnerId, payload, revision.Definition.Trigger.Settings, ct);
+        if (data is null)
+        {
+            return new Started(StartOutcome.Filtered, null);
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var run = engine.AddRun(db, workflow, revision, data, subject, eventId, depth, ancestry);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is SqliteException { SqliteErrorCode: 19 } && eventId is not null)
+        {
+            db.ChangeTracker.Clear();
+            return new Started(StartOutcome.Duplicate, null);
+        }
+        var held = true;
+        if (await engine.CanStartAsync(db, workflow.Id, workflow.OwnerId, revision.Definition.Options.MaxConcurrentRuns, run.Id, ct))
+        {
+            var steps = await db.WorkflowStepRuns.Where(s => s.RunId == run.Id).ToListAsync(ct);
+            engine.Advance(db, run, revision, steps);
+            held = false;
+            await db.SaveChangesAsync(ct);
+        }
+        await tx.CommitAsync(ct);
+        return new Started(held ? StartOutcome.Held : StartOutcome.Started, run.Id);
+    }
+}
+
+/// <summary>Starts runs of every enabled workflow listening for an event, applying trigger filters and loop rules.</summary>
+public sealed class WorkflowDispatchJob(TessraDbContext db, WorkflowStarter starter, IOptions<TessraOptions> options, ILogger<WorkflowDispatchJob> logger) : IJobHandler
+{
+    public async Task RunAsync(JobContext job, CancellationToken ct)
+    {
+        var envelope = JsonNode.Parse(job.Payload)!.AsObject();
+        var eventId = JsonIds.Read(envelope["eventId"])!.Value;
+        var eventType = (string)envelope["eventType"]!;
+        if (envelope["payload"] is not JsonObject payload || JsonIds.Read(payload["ownerId"]) is not { } ownerId)
+        {
+            return;
+        }
+        if (!await db.Users.AnyAsync(u => u.Id == ownerId && u.DisabledAt == null && u.DeletedAt == null, ct))
+        {
+            return;
+        }
+        var workflows = await db.Workflows
+            .Where(w => w.OwnerId == ownerId && w.Enabled && w.DeletedAt == null && w.PublishedRevisionId != null &&
+                db.WorkflowRevisions.Any(r => r.Id == w.PublishedRevisionId && r.EventType == eventType))
+            .OrderBy(w => w.CreatedAt)
+            .ToListAsync(ct);
+        if (workflows.Count == 0)
+        {
+            return;
+        }
+
+        var depth = 0;
+        var chain = new List<Guid>();
+        Guid? causingRun = null;
+        if (payload["origin"] is JsonObject origin)
+        {
+            depth = (int?)origin["depth"] ?? 0;
+            chain.AddRange(JsonSerializer.Deserialize<List<Guid>>(origin["ancestry"]?.ToJsonString() ?? "[]") ?? []);
+            if (JsonIds.Read(origin["workflowId"]) is { } causing)
+            {
+                chain.Add(causing);
+            }
+            causingRun = JsonIds.Read(origin["runId"]);
+        }
+        foreach (var workflow in workflows)
+        {
+            if (chain.Contains(workflow.Id))
+            {
+                logger.LogInformation("Event {EventId} would start workflow {WorkflowId} again from run {RunId}; loops are stopped", eventId, workflow.Id, causingRun);
+                continue;
+            }
+            if (chain.Count > 0 && depth >= options.Value.Workflows.MaxChainDepth)
+            {
+                logger.LogInformation("Event {EventId} from run {RunId} is at the maximum chain depth; workflow {WorkflowId} doesn't start", eventId, causingRun, workflow.Id);
+                continue;
+            }
+            await starter.StartAsync(workflow, payload, eventId, chain.Count > 0 ? depth + 1 : 0, chain, ct);
+        }
+    }
+}
+
+/// <summary>Enforces retention, and settles runs whose step job is gone or whose time ran out.</summary>
+public sealed class PruneWorkflowsJob(TessraDbContext db, WorkflowEngine engine, ILogger<PruneWorkflowsJob> logger) : IJobHandler
+{
+    public async Task RunAsync(JobContext job, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+
+        var expired = await db.WorkflowRuns.Where(r => r.DataExpiresAt < now && r.DataDeletedAt == null).OrderBy(r => r.DataExpiresAt).Select(r => r.Id).Take(500).ToListAsync(ct);
+        foreach (var id in expired)
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await db.WorkflowOperations.Where(o => o.RunId == id).ExecuteDeleteAsync(ct);
+            await db.WorkflowStepRuns.Where(s => s.RunId == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Outputs, (string?)null), ct);
+            await db.WorkflowRuns.Where(r => r.Id == id).ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.TriggerData, "{}")
+                .SetProperty(r => r.DataDeletedAt, now), ct);
+            await tx.CommitAsync(ct);
+        }
+
+        var historyGone = await db.WorkflowRuns.Where(r => r.HistoryExpiresAt < now && (r.DataDeletedAt != null || r.DataExpiresAt == null))
+            .ExecuteDeleteAsync(ct);
+
+        await db.FileLocks.Where(l => l.ExpiresAt < now).ExecuteDeleteAsync(ct);
+
+        var open = await db.WorkflowRuns
+            .Where(r => r.State == RunState.Running || r.State == RunState.Retrying || r.State == RunState.Waiting || r.State == RunState.Canceling)
+            .Select(r => r.Id)
+            .ToListAsync(ct);
+        var stranded = 0;
+        foreach (var id in open)
+        {
+            var key = WorkflowEngine.RunKey(id);
+            var active = await db.Jobs.Where(j => j.DedupKey == key && (j.State == JobState.Queued || j.State == JobState.Running)).FirstOrDefaultAsync(ct);
+            var run = await db.WorkflowRuns.SingleAsync(r => r.Id == id, ct);
+            if (active is null)
+            {
+                var revision = await WorkflowEngine.LoadRevisionAsync(db, run.RevisionId, ct);
+                var steps = await db.WorkflowStepRuns.Where(s => s.RunId == id).ToListAsync(ct);
+                var lastError = await db.Jobs.Where(j => j.DedupKey == key).OrderByDescending(j => j.CompletedAt).Select(j => j.LastError).FirstOrDefaultAsync(ct);
+                if (run.State == RunState.Canceling)
+                {
+                    engine.Finish(db, run, revision, steps, RunState.Canceled, "canceled", "The run was canceled.");
+                }
+                else
+                {
+                    engine.Finish(db, run, revision, steps, RunState.Failed, "engine_error", lastError ?? "The run's step job stopped.");
+                }
+                await db.SaveChangesAsync(ct);
+                stranded++;
+            }
+            else if (active.State == JobState.Queued && run.ExecutionExpiresAt < now && active.DueAt > now)
+            {
+                active.DueAt = now;
+                await db.SaveChangesAsync(ct);
+            }
+        }
+        if (expired.Count + historyGone + stranded > 0)
+        {
+            logger.LogInformation("Workflow retention: {Data} runs' execution data removed, {History} runs removed, {Stranded} stranded runs settled", expired.Count, historyGone, stranded);
+        }
+    }
+}
+
+/// <summary>Dispatches an event only when its owner has an enabled workflow listening for it.</summary>
+public sealed class WorkflowListeners(TessraDbContext db) : IOutboxFilter
+{
+    public async Task<bool> WantsAsync(string eventType, string payload, CancellationToken ct)
+    {
+        var ownerId = JsonIds.Read(JsonNode.Parse(payload)?["ownerId"]);
+        return ownerId is { } owner && await db.Workflows.AnyAsync(w => w.OwnerId == owner && w.Enabled && w.DeletedAt == null &&
+            db.WorkflowRevisions.Any(r => r.Id == w.PublishedRevisionId && r.EventType == eventType), ct);
+    }
+}
+
+public static class WorkflowServiceCollectionExtensions
+{
+    public static IServiceCollection AddWorkflows(this IServiceCollection services)
+    {
+        services.AddWorkflowTriggers();
+        services.AddSingleton<NodeRegistry>();
+        services.AddSingleton<WorkflowEngine>();
+        services.AddSingleton<ResourceGate>();
+        services.AddScoped<JobLease>();
+        services.AddScoped<WorkflowValidator>();
+        services.AddScoped<WorkflowStarter>();
+        services.AddScoped<WorkflowListeners>();
+        services.AddJob<WorkflowStepJob>(WorkflowEngine.StepJobType, maxAttempts: 20, timeout: TimeSpan.FromMinutes(15));
+        services.AddJob<WorkflowDispatchJob>(WorkflowEngine.DispatchJobType, maxAttempts: 5);
+        services.AddJob<PruneWorkflowsJob>(WorkflowEngine.PruneJobType, maxAttempts: 3);
+        services.AddRecurringJob(WorkflowEngine.PruneJobType, TimeSpan.FromHours(1));
+        foreach (var eventType in new[] { TessraEvents.FileUploaded, TessraEvents.FileTagged })
+        {
+            services.AddOutboxSubscription(eventType, WorkflowEngine.DispatchJobType, envelope: true, filter: typeof(WorkflowListeners));
+        }
+        return services;
+    }
+}

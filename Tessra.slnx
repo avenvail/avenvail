@@ -5,6 +5,7 @@
     <Project Path="backend/Tessra.Tests/Tessra.Tests.csproj" />
   </Folder>
   <Folder Name="/backend/plugins/">
+    <Project Path="backend/plugins/Tessra.Plugins.Core/Tessra.Plugins.Core.csproj" />
     <Project Path="backend/plugins/Tessra.Plugins.Images/Tessra.Plugins.Images.csproj" />
   </Folder>
 </Solution>

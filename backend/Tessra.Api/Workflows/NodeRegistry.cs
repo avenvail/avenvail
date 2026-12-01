@@ -1,0 +1,301 @@
+using System.Collections;
+using System.ComponentModel.DataAnnotations;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Tessra.Plugins.Workflows;
+
+namespace Tessra.Api.Workflows;
+
+public sealed record NodeRegistration(string PluginId, string PluginRelease, NodeDescriptor Descriptor, Type? ExecutorType)
+{
+    public string TypeKey => $"{Descriptor.Id}@{Descriptor.Version}";
+}
+
+public sealed record SettingSpec(
+    string Name,
+    WorkflowType Type,
+    bool Required,
+    bool Nullable,
+    bool Bindable,
+    bool Advanced,
+    bool Multiline,
+    JsonNode? Default,
+    string? Label,
+    string? Help,
+    IReadOnlyList<string>? Options,
+    double? Min,
+    double? Max,
+    int? MaxLength,
+    IReadOnlyList<SettingSpec>? Fields,
+    string? Pattern = null)
+{
+    public bool HasDefault => Default is not null || !Required;
+}
+
+public static class NodeServiceCollectionExtensions
+{
+    public static IServiceCollection AddWorkflowNode(this IServiceCollection services, NodeRegistration registration)
+    {
+        if (registration.ExecutorType is { } executor)
+        {
+            var expected = typeof(INodeExecutor<>).MakeGenericType(registration.Descriptor.SettingsType);
+            if (!expected.IsAssignableFrom(executor))
+            {
+                throw new InvalidOperationException($"Executor {executor.Name} for node '{registration.Descriptor.Id}' must implement INodeExecutor<{registration.Descriptor.SettingsType.Name}>.");
+            }
+            services.TryAddScoped(executor);
+        }
+        if (registration.Descriptor.Timeout > TimeSpan.FromMinutes(10))
+        {
+            throw new InvalidOperationException($"Node '{registration.Descriptor.Id}' may declare a timeout of at most 10 minutes.");
+        }
+        services.AddSingleton(registration);
+        return services;
+    }
+}
+
+/// <summary>Every registered node type, by id and major version, with its settings schema.</summary>
+public sealed class NodeRegistry
+{
+    private readonly Dictionary<string, NodeRegistration> _nodes = [];
+    private readonly Dictionary<string, IReadOnlyList<SettingSpec>> _settings = [];
+
+    public NodeRegistry(IEnumerable<NodeRegistration> registrations)
+    {
+        foreach (var r in registrations)
+        {
+            if (!_nodes.TryAdd(r.TypeKey, r))
+            {
+                throw new InvalidOperationException($"Two nodes are registered as '{r.TypeKey}'.");
+            }
+            _settings[r.TypeKey] = SettingsSchema.For(r.Descriptor.SettingsType);
+        }
+    }
+
+    public IEnumerable<NodeRegistration> All => _nodes.Values.OrderBy(n => n.TypeKey, StringComparer.Ordinal);
+
+    public NodeRegistration? Find(string typeKey) => _nodes.GetValueOrDefault(typeKey);
+
+    public NodeRegistration? Find(string id, int version) => Find($"{id}@{version}");
+
+    public IReadOnlyList<SettingSpec> Settings(NodeRegistration node) => _settings[node.TypeKey];
+
+    public int? LatestVersion(string id) => _nodes.Values.Where(n => n.Descriptor.Id == id).Select(n => (int?)n.Descriptor.Version).Max();
+}
+
+/// <summary>Derives setting specs from a settings record, so every node's form and validation come from one place.</summary>
+public static class SettingsSchema
+{
+    private const int MaxDepth = 3;
+    private static readonly NullabilityInfoContext Nullability = new();
+
+    public static IReadOnlyList<SettingSpec> For(Type type) => Fields(type, 0);
+
+    private static List<SettingSpec> Fields(Type type, int depth)
+    {
+        if (depth > MaxDepth)
+        {
+            return [];
+        }
+        var ctor = type.GetConstructors().OrderByDescending(c => c.GetParameters().Length).FirstOrDefault();
+        var parameters = ctor?.GetParameters().ToDictionary(p => p.Name!, StringComparer.OrdinalIgnoreCase) ?? [];
+        var specs = new List<SettingSpec>();
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.CanRead && p.GetIndexParameters().Length == 0))
+        {
+            if (property.Name == "EqualityContract")
+            {
+                continue;
+            }
+            parameters.TryGetValue(property.Name, out var parameter);
+            T? Attr<T>() where T : Attribute => property.GetCustomAttribute<T>() ?? parameter?.GetCustomAttribute<T>();
+
+            var nullable = parameter is not null
+                ? Nullability.Create(parameter).WriteState == NullabilityState.Nullable
+                : Nullability.Create(property).ReadState == NullabilityState.Nullable;
+            var clr = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            var (kind, options, fields) = Map(clr, depth);
+            JsonNode? defaultValue = null;
+            if (parameter is { HasDefaultValue: true, DefaultValue: { } value })
+            {
+                defaultValue = JsonSerializer.SerializeToNode(value, clr, WorkflowJson.Options);
+            }
+            var range = Attr<RangeAttribute>();
+            specs.Add(new SettingSpec(
+                JsonNamingPolicy.CamelCase.ConvertName(property.Name),
+                kind,
+                Required: Attr<RequiredAttribute>() is not null,
+                Nullable: nullable || kind == WorkflowType.Any,
+                Bindable: Attr<BindableAttribute>() is not null,
+                Advanced: Attr<AdvancedAttribute>() is not null,
+                Multiline: Attr<MultilineAttribute>() is not null,
+                defaultValue,
+                Attr<SettingAttribute>()?.Label,
+                Attr<SettingAttribute>()?.Help,
+                options,
+                range is null ? null : Convert.ToDouble(range.Minimum, System.Globalization.CultureInfo.InvariantCulture),
+                range is null ? null : Convert.ToDouble(range.Maximum, System.Globalization.CultureInfo.InvariantCulture),
+                Attr<MaxLengthAttribute>()?.Length,
+                fields,
+                Attr<RegularExpressionAttribute>()?.Pattern));
+        }
+        return specs;
+    }
+
+    private static (WorkflowType, IReadOnlyList<string>?, IReadOnlyList<SettingSpec>?) Map(Type clr, int depth)
+    {
+        if (clr == typeof(string) || clr == typeof(Guid))
+        {
+            return (WorkflowType.String, null, null);
+        }
+        if (clr == typeof(bool))
+        {
+            return (WorkflowType.Boolean, null, null);
+        }
+        if (clr == typeof(int) || clr == typeof(long) || clr == typeof(double) || clr == typeof(decimal) || clr == typeof(float))
+        {
+            return (WorkflowType.Number, null, null);
+        }
+        if (clr == typeof(DateTime) || clr == typeof(DateTimeOffset))
+        {
+            return (WorkflowType.DateTime, null, null);
+        }
+        if (clr == typeof(TimeSpan))
+        {
+            return (WorkflowType.Duration, null, null);
+        }
+        if (clr == typeof(FileRef))
+        {
+            return (WorkflowType.File, null, null);
+        }
+        if (clr == typeof(FolderRef))
+        {
+            return (WorkflowType.Folder, null, null);
+        }
+        if (clr == typeof(TagRef))
+        {
+            return (WorkflowType.Tag, null, null);
+        }
+        if (clr == typeof(JsonElement) || clr == typeof(JsonNode))
+        {
+            return (WorkflowType.Any, null, null);
+        }
+        if (clr.IsEnum)
+        {
+            return (WorkflowType.String, [.. Enum.GetNames(clr).Select(JsonNamingPolicy.KebabCaseLower.ConvertName)], null);
+        }
+        if (clr != typeof(string) && typeof(IEnumerable).IsAssignableFrom(clr))
+        {
+            var item = clr.IsArray ? clr.GetElementType()! : clr.GetGenericArguments().FirstOrDefault() ?? typeof(object);
+            if (item == typeof(string))
+            {
+                return (WorkflowType.StringList, null, null);
+            }
+            var (itemKind, _, itemFields) = Map(item, depth + 1);
+            return (WorkflowType.List, null, itemFields ?? [new SettingSpec("item", itemKind, true, false, false, false, false, null, null, null, null, null, null, null, null)]);
+        }
+        return (WorkflowType.Object, null, Fields(clr, depth + 1));
+    }
+
+    /// <summary>The settings as JSON Schema, with the editor's hints under <c>x-</c> keys.</summary>
+    public static JsonObject ToJsonSchema(IReadOnlyList<SettingSpec> specs)
+    {
+        var properties = new JsonObject();
+        var required = new JsonArray();
+        foreach (var s in specs)
+        {
+            properties[s.Name] = Property(s);
+            if (s.Required)
+            {
+                required.Add(s.Name);
+            }
+        }
+        return new JsonObject
+        {
+            ["type"] = "object",
+            ["additionalProperties"] = false,
+            ["properties"] = properties,
+            ["required"] = required,
+        };
+    }
+
+    private static JsonObject Property(SettingSpec s)
+    {
+        var p = new JsonObject { ["x-type"] = JsonNamingPolicy.KebabCaseLower.ConvertName(s.Type.ToString()) };
+        switch (s.Type)
+        {
+            case WorkflowType.String:
+            case WorkflowType.Duration:
+            case WorkflowType.DateTime:
+                p["type"] = "string";
+                break;
+            case WorkflowType.Number:
+                p["type"] = "number";
+                break;
+            case WorkflowType.Boolean:
+                p["type"] = "boolean";
+                break;
+            case WorkflowType.StringList:
+                p["type"] = "array";
+                p["items"] = new JsonObject { ["type"] = "string" };
+                break;
+            case WorkflowType.List:
+                p["type"] = "array";
+                p["items"] = ToJsonSchema(s.Fields ?? []);
+                break;
+            case WorkflowType.Object:
+                foreach (var (k, v) in ToJsonSchema(s.Fields ?? []))
+                {
+                    p[k] = v?.DeepClone();
+                }
+                break;
+            case WorkflowType.File:
+            case WorkflowType.Folder:
+            case WorkflowType.Tag:
+                p["type"] = "object";
+                p["properties"] = new JsonObject { ["id"] = new JsonObject { ["type"] = "string", ["format"] = "uuid" } };
+                break;
+        }
+        if (s.Options is { } options)
+        {
+            p["enum"] = new JsonArray([.. options.Select(o => (JsonNode)o)]);
+        }
+        if (s.Min is { } min)
+        {
+            p["minimum"] = min;
+        }
+        if (s.Max is { } max)
+        {
+            p["maximum"] = max;
+        }
+        if (s.MaxLength is { } len)
+        {
+            p[s.Type is WorkflowType.List or WorkflowType.StringList ? "maxItems" : "maxLength"] = len;
+        }
+        if (s.Pattern is { } pattern)
+        {
+            p["pattern"] = pattern;
+        }
+        if (s.Default is { } d)
+        {
+            p["default"] = d.DeepClone();
+        }
+        if (s.Label is { } label)
+        {
+            p["title"] = label;
+        }
+        if (s.Help is { } help)
+        {
+            p["description"] = help;
+        }
+        p["x-nullable"] = s.Nullable;
+        p["x-bindable"] = s.Bindable;
+        p["x-advanced"] = s.Advanced;
+        if (s.Multiline)
+        {
+            p["x-multiline"] = true;
+        }
+        return p;
+    }
+}

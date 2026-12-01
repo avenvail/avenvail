@@ -3,6 +3,7 @@
 - **Status:** Approved for 0.3. The workflow schema (`schemaVersion: 1`) and the plugin contracts are frozen as **experimental version 1**: they may still change before 1.0, but only for reasons found while implementing (a failing test, a demonstrated limitation), and each change is recorded here.
 - **Date:** 2026-11-30
 - **Decision record:** [ADR 0012](adr/0012-automation-workflows.md)
+- **Built:** delivery steps 1 to 5 (engine, core nodes, API, history). See [Implementation notes](#implementation-notes).
 
 A workflow is a trigger followed by a directed acyclic graph of steps. Each step is a node supplied by a plugin, built in or community. Each step runs as its own durable job on the queue (ADR 0009). That means each step retries on its own, a broken step never blocks the server, and every run has a step-by-step history.
 
@@ -417,7 +418,7 @@ public sealed class RenameDescriptor : NodeDescriptor<RenameDescriptor.Settings>
     public override RetrySafety RetrySafety => RetrySafety.Safe;
     public override string Name => "Rename";
     public override string Icon => "i-lucide-pencil";
-    public override IReadOnlyList<NodeOutput> Outputs => [new("name", ValueType.String)];
+    public override IReadOnlyList<NodeOutput> Outputs => [new("name", WorkflowType.String)];
 }
 
 public sealed class RenameExecutor : INodeExecutor<RenameDescriptor.Settings>
@@ -454,7 +455,7 @@ public sealed class RenameExecutor : INodeExecutor<RenameDescriptor.Settings>
 - `Log(message)`: up to 8 KiB per step.
 - `Services`: the job's scope.
 
-Executors return `NodeResult.Next(outputs)`, `NodeResult.Port(name, outputs)`, `NodeResult.Wait(until, outputs)` or `NodeResult.Stop(reason)`. Outputs are checked against the descriptor and limited to 64 KiB; larger results go in working attachments. Failures throw `NodeException(code, message, retryable)`. An unexpected exception is retryable for `safe` and `keyed` steps, and for `unsafe` steps that hadn't called `BeginExternal()`; after that mark it makes the outcome uncertain (see above). `input_missing`, validation and permission errors are never retryable. Content executors must protect themselves against hostile input like file processors do.
+Executors return `NodeResult.Next(outputs)`, `NodeResult.ToPort(name, outputs)`, `NodeResult.Wait(until, outputs)` or `NodeResult.Stop(reason)`. Outputs are checked against the descriptor and limited to 64 KiB; larger results go in working attachments. Failures throw `NodeException(code, message, retryable)`. An unexpected exception is retryable for `safe` and `keyed` steps, and for `unsafe` steps that hadn't called `BeginExternal()`; after that mark it makes the outcome uncertain (see above). `input_missing`, validation and permission errors are never retryable. Content executors must protect themselves against hostile input like file processors do.
 
 ### Built-in nodes
 
@@ -855,6 +856,19 @@ Automated tests, mostly integration tests against SQLite with the job runner dri
 | Wait | Restart during a Wait resumes on time without holding a worker and without a second job for the step. |
 | Loops | Direct (A → A) and indirect (A → B → A) loops stopped by ancestry; depth cap. |
 | Data | Field write modes including `keep-user-values`; attachment conflicts; fields and attachments absent from share pages. |
+
+## Implementation notes
+
+What the first implementation (delivery steps 1 to 5) settled, and where it differs from the text above:
+
+- **Built:** definition parsing and validation with structured issues; settings schemas from settings records; the published JSON Schema (`docs/schemas/workflow-v1.json`); runs, step runs, one `workflow.step` job per run with atomic handover; dispatch for `file.uploaded` and `file.tagged` (only for owners with an enabled listener); manual runs; references, templates and missing/null semantics; condition, switch, joins and skip propagation; Wait continuations; fenced mutation and bookkeeping transactions; operation records; file locks; cancellation; retrying failed runs; loop ancestry and depth; concurrency limits per workflow and per user; resource classes (in process); drafts, revisions and publishing; history projection with modes and redaction of sensitive outputs; retention. Core nodes: condition, switch, set values, rename, add and remove tags, move to folder, create share link, move to trash, wait, stop. Triggers: manual, file uploaded, tag added.
+- **Not yet:** File ready (needs `file.processed`), field changed and moved-into-folder triggers; `BeginExternal` and `needs_confirmation` (no unsafe node exists yet); fair scheduling between intake and library (no intake yet); Re-run; the editor, test workspace, intake and later steps.
+- **Values of any type** are `JsonElement` settings: `Undefined` is missing, `JsonValueKind.Null` is `null`. Settings of type `any` are always nullable.
+- **Triggers** are part of the server (they need event and dispatch details), registered under the `tessra.core` plugin id. All other core nodes are in `backend/plugins/Tessra.Plugins.Core`.
+- **Operation keys** carry the call's sequence within the step, `{runId}:{stepId}:{n}:{operation}`, so a step can make several changes of one kind. Executors must make their calls in a deterministic order.
+- **References to a step with `onError: continue` or `route`** count as conditional: its normal outputs are missing after a failure, and its `error` value only exists on the error branch.
+- **Setting patterns:** `RegularExpression` on a setting is enforced (switch ports and value names use it).
+- **Job runner:** handlers that record their own outcome (the step job) mark it on a scoped `JobLease`, and outbox subscriptions can carry an envelope with the event id and a filter that skips events nobody listens for.
 
 ## Decisions
 

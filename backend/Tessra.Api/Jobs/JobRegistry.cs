@@ -6,8 +6,17 @@ namespace Tessra.Api.Jobs;
 
 public sealed record JobType(string Name, Type Handler, int MaxAttempts, TimeSpan Timeout);
 
-/// <summary>Turns each outbox event of <paramref name="EventType"/> into a <paramref name="JobType"/> job carrying the event payload.</summary>
-public sealed record OutboxSubscription(string EventType, string JobType);
+/// <summary>
+/// Turns each outbox event of <paramref name="EventType"/> into a <paramref name="JobType"/> job carrying the event payload,
+/// or with <paramref name="Envelope"/>, <c>{ eventId, eventType, payload }</c>. A <paramref name="Filter"/>
+/// (an <see cref="IOutboxFilter"/> resolved per dispatch) can skip events nobody listens for.
+/// </summary>
+public sealed record OutboxSubscription(string EventType, string JobType, bool Envelope = false, Type? Filter = null);
+
+public interface IOutboxFilter
+{
+    Task<bool> WantsAsync(string eventType, string payload, CancellationToken ct);
+}
 
 public sealed record RecurringJob(string JobType, TimeSpan Interval);
 
@@ -50,8 +59,8 @@ public static class JobServiceCollectionExtensions
         return services;
     }
 
-    public static IServiceCollection AddOutboxSubscription(this IServiceCollection services, string eventType, string jobType) =>
-        services.AddSingleton(new OutboxSubscription(eventType, jobType));
+    public static IServiceCollection AddOutboxSubscription(this IServiceCollection services, string eventType, string jobType, bool envelope = false, Type? filter = null) =>
+        services.AddSingleton(new OutboxSubscription(eventType, jobType, envelope, filter));
 
     public static IServiceCollection AddRecurringJob(this IServiceCollection services, string jobType, TimeSpan interval) =>
         services.AddSingleton(new RecurringJob(jobType, interval));

@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Description>Contracts for Tessra plugins: background jobs, event subscriptions and file processors.</Description>
+    <Description>Contracts for Tessra plugins: background jobs, event subscriptions, file processors and workflow nodes.</Description>
   </PropertyGroup>
 
   <ItemGroup>

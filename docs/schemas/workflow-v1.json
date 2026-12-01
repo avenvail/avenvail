@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/BrOstro/tessra/docs/schemas/workflow-v1.json",
+  "title": "Tessra workflow definition, schema version 1 (experimental)",
+  "description": "The structure of a workflow definition. Each step's settings are checked against its node's own schema, served by GET /api/v1/workflow-nodes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "trigger"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "kind": { "enum": ["library", "intake"] },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "$ref": "#/$defs/nodeType" },
+        "name": { "type": "string", "maxLength": 100 },
+        "settings": { "type": "object" }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "type"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$", "not": { "const": "trigger" } },
+          "type": { "$ref": "#/$defs/nodeType" },
+          "name": { "type": "string", "maxLength": 100 },
+          "settings": { "type": "object" },
+          "onError": { "enum": ["fail", "continue", "route"], "default": "fail" }
+        }
+      }
+    },
+    "edges": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "to"],
+        "properties": {
+          "from": { "type": "string" },
+          "port": { "type": "string", "default": "next" },
+          "to": { "type": "string" }
+        }
+      }
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxConcurrentRuns": { "type": "integer", "minimum": 1, "maximum": 20, "default": 4 },
+        "history": { "enum": ["standard", "minimal", "failures"], "default": "standard" },
+        "timeZone": { "type": "string", "description": "An IANA time zone, such as America/Chicago." },
+        "onFailure": { "enum": ["quarantine", "discard", "save-received"], "description": "Intake only. Not available yet." },
+        "fieldWrites": { "type": "string", "description": "Not available yet." }
+      }
+    }
+  },
+  "$defs": {
+    "nodeType": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+@[1-9][0-9]*$" },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref"],
+      "properties": { "ref": { "type": "string", "pattern": "^(trigger|subject|run|owner|steps\\.[a-z0-9][a-z0-9-]*)(\\.[A-Za-z0-9_-]+)*$" } }
+    },
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["template"],
+      "properties": { "template": { "type": "string" } }
+    }
+  }
+}

@@ -23,6 +23,8 @@ public sealed class TessraOptions
 
     public JobOptions Jobs { get; set; } = new();
 
+    public WorkflowEngineOptions Workflows { get; set; } = new();
+
     public ResumableUploadOptions ResumableUploads { get; set; } = new();
 
     /// <summary>
@@ -178,6 +180,31 @@ public sealed class JobOptions
     public TimeSpan SucceededRetention { get; set; } = TimeSpan.FromDays(7);
 
     public TimeSpan FailedRetention { get; set; } = TimeSpan.FromDays(30);
+}
+
+public sealed class WorkflowEngineOptions
+{
+    /// <summary>Runs per user that are executing or due, across all workflows.</summary>
+    public int MaxActiveRunsPerUser { get; set; } = 20;
+
+    /// <summary>Unfinished runs per user, waiting ones included. Beyond it, events start no new runs.</summary>
+    public int MaxOpenRunsPerUser { get; set; } = 1000;
+
+    public int MaxChainDepth { get; set; } = 3;
+
+    public TimeSpan LibraryExecutionLifetime { get; set; } = TimeSpan.FromDays(30);
+
+    /// <summary>How long a failed run keeps its execution data, so it can be retried.</summary>
+    public TimeSpan RecoveryPeriod { get; set; } = TimeSpan.FromDays(14);
+
+    public TimeSpan ExecutionDataRetention { get; set; } = TimeSpan.FromHours(24);
+
+    public TimeSpan SucceededHistoryRetention { get; set; } = TimeSpan.FromDays(30);
+
+    public TimeSpan FailedHistoryRetention { get; set; } = TimeSpan.FromDays(90);
+
+    /// <summary>How long a step waits before trying again when its file is locked or its resource class is full.</summary>
+    public TimeSpan BusyDelay { get; set; } = TimeSpan.FromSeconds(3);
 }
 
 public sealed class StorageOptions

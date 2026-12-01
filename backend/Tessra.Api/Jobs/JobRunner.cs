@@ -10,6 +10,31 @@ namespace Tessra.Api.Jobs;
 public sealed record ClaimedJob(Guid Id, string Type, string Payload, int Attempt, int MaxAttempts, long LeaseToken, string Worker);
 
 /// <summary>
+/// The lease the running job was claimed with, for handlers that fence their own transactions. A handler that
+/// records its job's outcome itself (handing over to a next job, or rescheduling) calls <see cref="Recorded"/>,
+/// and the runner leaves the job as the handler left it.
+/// </summary>
+public sealed class JobLease
+{
+    public Guid JobId { get; private set; }
+
+    public long LeaseToken { get; private set; }
+
+    public int Attempt { get; private set; }
+
+    public JobState? RecordedState { get; private set; }
+
+    internal void Set(ClaimedJob job)
+    {
+        JobId = job.Id;
+        LeaseToken = job.LeaseToken;
+        Attempt = job.Attempt;
+    }
+
+    public void Recorded(JobState state) => RecordedState = state;
+}
+
+/// <summary>
 /// Claims, runs and records jobs. Delivery is at least once: a job whose worker dies is run again once its
 /// lease expires, and a worker that lost its lease cannot record a result (the lease token fences it out).
 /// </summary>
@@ -136,10 +161,13 @@ public sealed class JobRunner(
         var heartbeat = HeartbeatAsync(job, leaseLost, stopHeartbeat.Token);
 
         Exception? error = null;
+        JobLease? lease = null;
         var elapsed = Stopwatch.StartNew();
         try
         {
             await using var scope = scopes.CreateAsyncScope();
+            lease = scope.ServiceProvider.GetService<JobLease>();
+            lease?.Set(job);
             var handler = (IJobHandler)scope.ServiceProvider.GetRequiredService(type.Handler);
             await handler.RunAsync(new JobContext(job.Id, job.Type, job.Payload, job.Attempt, job.MaxAttempts), linked.Token);
         }
@@ -157,6 +185,14 @@ public sealed class JobRunner(
         {
             logger.LogWarning("Job {JobId} ({Type}) lost its lease; another worker owns it now", job.Id, job.Type);
             return JobState.Running;
+        }
+        if (lease?.RecordedState is { } recorded)
+        {
+            if (error is not null)
+            {
+                logger.LogWarning(error, "Job {JobId} ({Type}) failed after recording its own outcome", job.Id, job.Type);
+            }
+            return recorded;
         }
         if (error is null)
         {
@@ -230,7 +266,19 @@ public sealed class JobRunner(
         {
             foreach (var sub in registry.Subscriptions.Where(s => s.EventType == e.Type))
             {
-                queue.AddJson(sub.JobType, e.Payload, dedupKey: $"event:{e.Id}:{sub.JobType}");
+                if (sub.Filter is { } filter && !await ((IOutboxFilter)scope.ServiceProvider.GetRequiredService(filter)).WantsAsync(e.Type, e.Payload, ct))
+                {
+                    continue;
+                }
+                var payload = sub.Envelope
+                    ? new System.Text.Json.Nodes.JsonObject
+                    {
+                        ["eventId"] = e.Id,
+                        ["eventType"] = e.Type,
+                        ["payload"] = System.Text.Json.Nodes.JsonNode.Parse(e.Payload),
+                    }.ToJsonString()
+                    : e.Payload;
+                queue.AddJson(sub.JobType, payload, dedupKey: $"event:{e.Id}:{sub.JobType}");
             }
             e.DispatchedAt = now;
         }

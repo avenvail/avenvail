@@ -1,0 +1,541 @@
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Tessra.Api.Configuration;
+using Tessra.Api.Data;
+using Tessra.Api.Jobs;
+using Tessra.Plugins;
+using Tessra.Plugins.Workflows;
+
+namespace Tessra.Api.Workflows;
+
+/// <summary>Limits how many steps of each resource class execute at once in this process.</summary>
+public sealed class ResourceGate
+{
+    private readonly Dictionary<ResourceClass, SemaphoreSlim> _slots = new()
+    {
+        [ResourceClass.Light] = new(8),
+        [ResourceClass.Cpu] = new(Math.Max(1, Environment.ProcessorCount / 2)),
+        [ResourceClass.Io] = new(4),
+        [ResourceClass.External] = new(4),
+        [ResourceClass.Ai] = new(1),
+    };
+
+    public bool TryEnter(ResourceClass resource) => _slots[resource].Wait(0);
+
+    public void Exit(ResourceClass resource) => _slots[resource].Release();
+}
+
+/// <summary>
+/// Runs one step of one run (payload <see cref="StepPayload"/>) and records its outcome itself: it hands the run's job
+/// key over to the next step, reschedules the same job (wait, retry, busy), or finishes the run, each in one fenced
+/// bookkeeping transaction.
+/// </summary>
+public sealed class WorkflowStepJob(
+    IServiceScopeFactory scopes,
+    IServiceProvider services,
+    JobLease lease,
+    NodeRegistry registry,
+    WorkflowEngine engine,
+    ResourceGate gate,
+    IOptions<TessraOptions> options,
+    ILogger<WorkflowStepJob> logger) : IJobHandler
+{
+    public const int MaxLogBytes = 8 * 1024;
+    private static readonly MethodInfo Invoke = typeof(WorkflowStepJob).GetMethod(nameof(InvokeAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    public static TimeSpan CancelPollInterval { get; set; } = TimeSpan.FromSeconds(1);
+
+    public async Task RunAsync(JobContext job, CancellationToken ct)
+    {
+        var payload = JsonSerializer.Deserialize<StepPayload>(job.Payload)!;
+        WorkflowRun run;
+        WorkflowStepRun stepRun;
+        LoadedRevision revision;
+        RunValues values;
+        string? username;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+            var found = await db.WorkflowRuns.AsNoTracking().SingleOrDefaultAsync(r => r.Id == payload.RunId, ct);
+            if (found is null || found.State.IsFinal())
+            {
+                return;
+            }
+            run = found;
+            revision = await WorkflowEngine.LoadRevisionAsync(db, run.RevisionId, ct);
+            if (run.CancelRequestedAt is not null)
+            {
+                await FinishAsync(run.Id, RunState.Canceled, "canceled", "The run was canceled.");
+                return;
+            }
+            if (DateTime.UtcNow > run.ExecutionExpiresAt)
+            {
+                await FinishAsync(run.Id, RunState.Failed, "execution_expired", "The run took longer than workflows may run.");
+                return;
+            }
+            stepRun = await db.WorkflowStepRuns.AsNoTracking().SingleAsync(s => s.RunId == run.Id && s.StepId == payload.StepId, ct);
+            if (stepRun.State.IsFinal())
+            {
+                await BookkeepAsync(run.Id, (db2, r, steps) => Task.FromResult(Handover(db2, r, revision, steps)));
+                return;
+            }
+            if (stepRun is { State: StepState.Waiting, ContinuationReason: "wait" })
+            {
+                await CompleteAsync(run.Id, revision, payload.StepId, NodeDescriptor.NextPort, stepRun.Outputs is { } o ? JsonNode.Parse(o)!.AsObject() : [], null, null, null);
+                return;
+            }
+            JsonObject? subject = null;
+            if (run.SubjectFileId is { } subjectId)
+            {
+                subject = await FileValues.LoadAsync(db, subjectId, run.OwnerId, ct);
+                if (subject is null)
+                {
+                    await FinishAsync(run.Id, RunState.Canceled, "subject_unavailable", "The run's file was trashed or deleted.");
+                    return;
+                }
+            }
+            username = await db.Users.Where(u => u.Id == run.OwnerId).Select(u => u.UserName).SingleOrDefaultAsync(ct);
+            values = await ValuesAsync(db, run, revision, payload.StepId, subject, username, ct);
+        }
+
+        var step = revision.Definition.Step(payload.StepId)!;
+        var (nodeId, version) = step.ParsedType!.Value;
+        if (registry.Find(nodeId, version) is not { ExecutorType: { } executorType } node)
+        {
+            await FailStepAsync(run.Id, revision, step, new NodeException("node_version_unavailable", $"Version {version} of '{nodeId}' isn't installed."), null, null);
+            return;
+        }
+        var descriptor = node.Descriptor;
+        var specs = registry.Settings(node);
+        JsonObject resolved;
+        object settings;
+        try
+        {
+            resolved = SettingsBinder.Resolve(specs, step.Settings, values, Zone(revision.Definition));
+            settings = SettingsBinder.Bind(descriptor.SettingsType, specs, resolved);
+        }
+        catch (NodeException e)
+        {
+            await FailStepAsync(run.Id, revision, step, e, null, null);
+            return;
+        }
+
+        if (!gate.TryEnter(descriptor.ResourceClass))
+        {
+            await RescheduleAsync(run.Id, step.Id, "resource", DateTime.UtcNow + options.Value.Workflows.BusyDelay, refund: true, null, null);
+            return;
+        }
+        try
+        {
+            var started = await BookkeepAsync(run.Id, (db, r, steps) =>
+            {
+                var s = steps.Single(x => x.StepId == step.Id);
+                if (r.StepsExecuted >= WorkflowEngine.MaxStepsPerRun)
+                {
+                    engine.Finish(db, r, revision, steps, RunState.Failed, "step_limit", $"A run can execute at most {WorkflowEngine.MaxStepsPerRun} steps.");
+                    CompleteJob(db);
+                    return Task.FromResult(JobState.Succeeded);
+                }
+                s.State = StepState.Running;
+                s.Attempts++;
+                s.StartedAt ??= DateTime.UtcNow;
+                s.ContinuationReason = null;
+                s.PluginId = node.PluginId;
+                s.PluginRelease = node.PluginRelease;
+                r.State = r.CancelRequestedAt is null ? RunState.Running : RunState.Canceling;
+                r.StartedAt ??= DateTime.UtcNow;
+                r.StepsExecuted++;
+                return Task.FromResult(JobState.Running);
+            });
+            if (started != JobState.Running)
+            {
+                return;
+            }
+            await ExecuteAsync(run, revision, step, node, executorType, settings, resolved, ct);
+        }
+        finally
+        {
+            gate.Exit(descriptor.ResourceClass);
+        }
+    }
+
+    private async Task ExecuteAsync(WorkflowRun run, LoadedRevision revision, StepDefinition step, NodeRegistration node, Type executorType, object settings, JsonObject resolved, CancellationToken ct)
+    {
+        var descriptor = node.Descriptor;
+        var log = new StringBuilder();
+        void Log(string message)
+        {
+            if (log.Length < MaxLogBytes)
+            {
+                log.AppendLine(message.Length + log.Length > MaxLogBytes ? message[..(MaxLogBytes - log.Length)] : message);
+            }
+        }
+
+        int attempt;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            attempt = await scope.ServiceProvider.GetRequiredService<TessraDbContext>().WorkflowStepRuns
+                .Where(s => s.RunId == run.Id && s.StepId == step.Id).Select(s => s.Attempts).SingleAsync(ct);
+        }
+        using var timeout = new CancellationTokenSource(descriptor.Timeout);
+        using var canceled = new CancellationTokenSource();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token, canceled.Token);
+        using var stopWatch = new CancellationTokenSource();
+        var watcher = WatchCancellationAsync(run.Id, canceled, stopWatch.Token);
+        var ancestry = JsonSerializer.Deserialize<List<Guid>>(run.Ancestry) ?? [];
+        var files = new WorkflowFiles(scopes, lease, new RunIdentity(run.Id, run.WorkflowId, run.OwnerId, run.Depth, ancestry, step.Id), options);
+
+        NodeResult? result = null;
+        Exception? error = null;
+        try
+        {
+            var executor = services.GetRequiredService(executorType);
+            var context = new StepContextData(run.Id, step.Id, attempt, run.OwnerId, DateTime.UtcNow + descriptor.Timeout,
+                run.SubjectFileId is { } s ? new FileRef(s) : null, files, Log);
+            result = await (Task<NodeResult>)Invoke.MakeGenericMethod(descriptor.SettingsType).Invoke(null, [executor, context, settings, linked.Token])!;
+        }
+        catch (Exception e)
+        {
+            error = e;
+        }
+        finally
+        {
+            await stopWatch.CancelAsync();
+            await watcher;
+        }
+
+        var logText = log.Length == 0 ? null : log.ToString();
+        if (error is LeaseLostException || (error is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            throw error;
+        }
+        if (error is RunCanceledException || (error is OperationCanceledException && canceled.IsCancellationRequested))
+        {
+            await FinishAsync(run.Id, RunState.Canceled, "canceled", "The run was canceled.");
+            return;
+        }
+        if (error is FileLockedException)
+        {
+            await RescheduleAsync(run.Id, step.Id, "file-lock", DateTime.UtcNow + options.Value.Workflows.BusyDelay, refund: true, resolved, logText);
+            return;
+        }
+        if (error is not null)
+        {
+            var failure = error switch
+            {
+                NodeException n => n,
+                OperationCanceledException when timeout.IsCancellationRequested => new NodeException("timeout", $"The step took longer than {descriptor.Timeout}.", retryable: true),
+                _ => new NodeException("unexpected_error", $"{error.GetType().Name}: {error.Message}", retryable: descriptor.RetrySafety != RetrySafety.Unsafe, error),
+            };
+            if (failure.Code != "unexpected_error")
+            {
+                logger.LogInformation("Step {StepId} of run {RunId} failed: {Code}", step.Id, run.Id, failure.Code);
+            }
+            else
+            {
+                logger.LogWarning(error, "Step {StepId} of run {RunId} threw", step.Id, run.Id);
+            }
+            if (failure.Retryable && attempt < descriptor.Retry.MaxAttempts)
+            {
+                var baseDelay = descriptor.Retry.BaseDelay ?? options.Value.Jobs.RetryDelay;
+                var delay = baseDelay * Math.Pow(2, attempt - 1) * (0.8 + (Random.Shared.NextDouble() * 0.4));
+                await RescheduleAsync(run.Id, step.Id, "retry", DateTime.UtcNow + delay, refund: false, resolved, logText, failure);
+                return;
+            }
+            await FailStepAsync(run.Id, revision, step, failure, resolved, logText);
+            return;
+        }
+
+        var outputs = result!.Outputs;
+        var declared = descriptor.OutputsFor(step.Settings);
+        if (outputs.Select(o => o.Key).FirstOrDefault(k => declared.All(d => d.Name != k)) is { } undeclared)
+        {
+            await FailStepAsync(run.Id, revision, step, new NodeException("outputs_invalid", $"The node returned '{undeclared}', which it doesn't declare."), resolved, logText);
+            return;
+        }
+        if (Encoding.UTF8.GetByteCount(outputs.ToJsonString()) > WorkflowEngine.MaxOutputBytes)
+        {
+            await FailStepAsync(run.Id, revision, step, new NodeException("outputs_too_large", "The step's outputs are larger than 64 KiB."), resolved, logText);
+            return;
+        }
+        switch (result.Kind)
+        {
+            case NodeResultKind.Wait:
+                await WaitAsync(run.Id, step.Id, result.Until!.Value, outputs, resolved, logText);
+                break;
+            case NodeResultKind.Stop:
+                await StopAsync(run.Id, revision, step, result.Reason, resolved, logText, node);
+                break;
+            default:
+                if (!descriptor.PortsFor(step.Settings).Contains(result.Port!))
+                {
+                    await FailStepAsync(run.Id, revision, step, new NodeException("port_unknown", $"The node chose '{result.Port}', which it doesn't have."), resolved, logText);
+                    return;
+                }
+                await CompleteAsync(run.Id, revision, step.Id, result.Port!, outputs, resolved, logText, node);
+                break;
+        }
+    }
+
+    private static async Task<NodeResult> InvokeAsync<TSettings>(object executor, StepContextData data, object settings, CancellationToken ct)
+        where TSettings : class
+    {
+        var context = new NodeContext<TSettings>
+        {
+            RunId = data.RunId,
+            StepId = data.StepId,
+            Attempt = data.Attempt,
+            IdempotencyKey = $"{data.RunId}:{data.StepId}",
+            DryRun = false,
+            OwnerId = data.OwnerId,
+            Deadline = data.Deadline,
+            Settings = (TSettings)settings,
+            Subject = data.Subject,
+            Files = data.Files,
+            Log = data.Log,
+        };
+        return await ((INodeExecutor<TSettings>)executor).ExecuteAsync(context, ct);
+    }
+
+    private sealed record StepContextData(Guid RunId, string StepId, int Attempt, Guid OwnerId, DateTime Deadline, FileRef? Subject, IWorkflowFiles Files, Action<string> Log);
+
+    private async Task WatchCancellationAsync(Guid runId, CancellationTokenSource canceled, CancellationToken stop)
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(CancelPollInterval, stop);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+                if (await db.WorkflowRuns.AnyAsync(r => r.Id == runId && r.CancelRequestedAt != null, stop))
+                {
+                    await canceled.CancelAsync();
+                    return;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning(e, "Checking run {RunId} for cancellation failed", runId);
+            }
+        }
+    }
+
+    private static async Task<RunValues> ValuesAsync(TessraDbContext db, WorkflowRun run, LoadedRevision revision, string stepId, JsonObject? subject, string? username, CancellationToken ct)
+    {
+        var steps = new JsonObject();
+        var done = await db.WorkflowStepRuns.AsNoTracking()
+            .Where(s => s.RunId == run.Id && s.StepId != WorkflowDefinition.TriggerId && s.Outputs != null && (s.State == StepState.Succeeded || s.State == StepState.Failed))
+            .Select(s => new { s.StepId, s.Outputs })
+            .ToListAsync(ct);
+        foreach (var s in done.Where(s => revision.Graph.IsAncestor(s.StepId, stepId)))
+        {
+            steps[s.StepId] = JsonNode.Parse(s.Outputs!);
+        }
+        var root = new JsonObject
+        {
+            ["trigger"] = JsonNode.Parse(run.TriggerData),
+            ["steps"] = steps,
+            ["run"] = new JsonObject { ["id"] = run.Id, ["startedAt"] = run.StartedAt ?? run.CreatedAt, ["workflowId"] = run.WorkflowId, ["test"] = false },
+            ["owner"] = new JsonObject { ["id"] = run.OwnerId, ["username"] = username },
+        };
+        if (subject is not null)
+        {
+            root["subject"] = subject;
+        }
+        return new RunValues(root);
+    }
+
+    private static TimeZoneInfo Zone(WorkflowDefinition definition) =>
+        definition.Options.TimeZone is { } tz && TimeZoneInfo.TryFindSystemTimeZoneById(tz, out var zone) ? zone : TimeZoneInfo.Utc;
+
+    private Task CompleteAsync(Guid runId, LoadedRevision revision, string stepId, string port, JsonObject outputs, JsonObject? settings, string? log, NodeRegistration? node = null) =>
+        BookkeepAsync(runId, (db, run, steps) =>
+        {
+            var s = steps.Single(x => x.StepId == stepId);
+            s.State = StepState.Succeeded;
+            s.Port = port;
+            s.Outputs = outputs.ToJsonString();
+            s.ErrorCode = null;
+            s.ErrorMessage = null;
+            s.ContinuationReason = null;
+            s.ResumeAt = null;
+            s.CompletedAt = DateTime.UtcNow;
+            db.WorkflowStepHistory.Add(WorkflowEngine.History(run, revision.Definition.Options.History, s, settings, node?.Descriptor, log));
+            return Task.FromResult(Handover(db, run, revision, steps));
+        });
+
+    private Task FailStepAsync(Guid runId, LoadedRevision revision, StepDefinition step, NodeException failure, JsonObject? settings, string? log) =>
+        BookkeepAsync(runId, (db, run, steps) =>
+        {
+            var s = steps.Single(x => x.StepId == step.Id);
+            s.State = StepState.Failed;
+            s.ErrorCode = failure.Code;
+            s.ErrorMessage = Trim(failure.Message);
+            s.ContinuationReason = null;
+            s.CompletedAt = DateTime.UtcNow;
+            switch (step.OnError)
+            {
+                case "continue":
+                    s.Port = NodeDescriptor.NextPort;
+                    s.Outputs = null;
+                    break;
+                case "route":
+                    s.Port = NodeDescriptor.ErrorPort;
+                    s.Outputs = new JsonObject { ["error"] = new JsonObject { ["code"] = failure.Code, ["message"] = s.ErrorMessage } }.ToJsonString();
+                    break;
+            }
+            db.WorkflowStepHistory.Add(WorkflowEngine.History(run, revision.Definition.Options.History, s, settings, null, log));
+            if (step.OnError == "fail")
+            {
+                engine.Finish(db, run, revision, steps, RunState.Failed, failure.Code, $"{step.Id}: {failure.Message}");
+                CompleteJob(db);
+                return Task.FromResult(JobState.Succeeded);
+            }
+            return Task.FromResult(Handover(db, run, revision, steps));
+        });
+
+    private Task StopAsync(Guid runId, LoadedRevision revision, StepDefinition step, string? reason, JsonObject? settings, string? log, NodeRegistration node) =>
+        BookkeepAsync(runId, (db, run, steps) =>
+        {
+            var s = steps.Single(x => x.StepId == step.Id);
+            s.State = StepState.Succeeded;
+            s.Outputs = "{}";
+            s.CompletedAt = DateTime.UtcNow;
+            db.WorkflowStepHistory.Add(WorkflowEngine.History(run, revision.Definition.Options.History, s, settings, node.Descriptor, log));
+            var state = steps.Any(x => x.State == StepState.Failed) ? RunState.CompletedWithErrors : RunState.Succeeded;
+            engine.Finish(db, run, revision, steps, state, null, reason);
+            CompleteJob(db);
+            return Task.FromResult(JobState.Succeeded);
+        });
+
+    private Task WaitAsync(Guid runId, string stepId, DateTime until, JsonObject outputs, JsonObject? settings, string? log) =>
+        BookkeepAsync(runId, async (db, run, steps) =>
+        {
+            var s = steps.Single(x => x.StepId == stepId);
+            s.State = StepState.Waiting;
+            s.ContinuationReason = "wait";
+            s.ResumeAt = until;
+            s.Outputs = outputs.ToJsonString();
+            run.State = RunState.Waiting;
+            await RescheduleJobAsync(db, until, refund: true);
+            return JobState.Queued;
+        });
+
+    private Task RescheduleAsync(Guid runId, string stepId, string reason, DateTime dueAt, bool refund, JsonObject? settings, string? log, NodeException? failure = null) =>
+        BookkeepAsync(runId, async (db, run, steps) =>
+        {
+            var s = steps.Single(x => x.StepId == stepId);
+            s.ContinuationReason = reason;
+            s.ResumeAt = dueAt;
+            if (reason == "retry")
+            {
+                s.State = StepState.Retrying;
+                s.ErrorCode = failure?.Code;
+                s.ErrorMessage = failure is null ? null : Trim(failure.Message);
+                run.State = RunState.Retrying;
+            }
+            else
+            {
+                if (s.State == StepState.Running && s.Attempts > 0)
+                {
+                    s.Attempts--;
+                }
+                s.State = StepState.Ready;
+            }
+            await RescheduleJobAsync(db, dueAt, refund);
+            return JobState.Queued;
+        });
+
+    private Task FinishAsync(Guid runId, RunState state, string code, string message) =>
+        BookkeepAsync(runId, async (db, run, steps) =>
+        {
+            var revision = await WorkflowEngine.LoadRevisionAsync(db, run.RevisionId, CancellationToken.None);
+            engine.Finish(db, run, revision, steps, state, code, message);
+            CompleteJob(db);
+            return JobState.Succeeded;
+        });
+
+    /// <summary>Hands the run's job key to the next ready step, or finishes the run.</summary>
+    private JobState Handover(TessraDbContext db, WorkflowRun run, LoadedRevision revision, IReadOnlyList<WorkflowStepRun> steps)
+    {
+        CompleteJob(db);
+        if (run.CancelRequestedAt is not null)
+        {
+            engine.Finish(db, run, revision, steps, RunState.Canceled, "canceled", "The run was canceled.");
+            return JobState.Succeeded;
+        }
+        engine.Advance(db, run, revision, steps);
+        return JobState.Succeeded;
+    }
+
+    private void CompleteJob(TessraDbContext db)
+    {
+        var now = DateTime.UtcNow;
+        db.Jobs.Where(j => j.Id == lease.JobId && j.LeaseToken == lease.LeaseToken && j.State == JobState.Running)
+            .ExecuteUpdate(s => s
+                .SetProperty(j => j.State, JobState.Succeeded)
+                .SetProperty(j => j.CompletedAt, now)
+                .SetProperty(j => j.LeaseOwner, (string?)null)
+                .SetProperty(j => j.LeaseExpiresAt, (DateTime?)null)
+                .SetProperty(j => j.LastError, (string?)null));
+    }
+
+    private async Task RescheduleJobAsync(TessraDbContext db, DateTime dueAt, bool refund)
+    {
+        await db.Jobs.Where(j => j.Id == lease.JobId && j.LeaseToken == lease.LeaseToken && j.State == JobState.Running)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.State, JobState.Queued)
+                .SetProperty(j => j.DueAt, dueAt)
+                .SetProperty(j => j.Attempts, j => refund ? j.Attempts - 1 : j.Attempts)
+                .SetProperty(j => j.LeaseOwner, (string?)null)
+                .SetProperty(j => j.LeaseExpiresAt, (DateTime?)null));
+        db.SignalJobsOnSave = true;
+    }
+
+    /// <summary>
+    /// One fenced bookkeeping transaction on the run and its steps. File locks held by this job are released whenever
+    /// the job leaves Running, and the job's outcome then counts as recorded.
+    /// </summary>
+    private async Task<JobState> BookkeepAsync(Guid runId, Func<TessraDbContext, WorkflowRun, List<WorkflowStepRun>, Task<JobState>> action)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
+        await using var tx = await WorkflowFence.BeginAsync(db, lease, runId, mutation: false, CancellationToken.None);
+        var run = await db.WorkflowRuns.SingleAsync(r => r.Id == runId);
+        var steps = await db.WorkflowStepRuns.Where(s => s.RunId == runId).ToListAsync();
+        var state = await action(db, run, steps);
+        if (state != JobState.Running)
+        {
+            await db.FileLocks.Where(l => l.HolderJobId == lease.JobId).ExecuteDeleteAsync();
+        }
+        await db.SaveChangesAsync();
+        if (state != JobState.Running && run.State is not (RunState.Running or RunState.Canceling))
+        {
+            await engine.ReleaseHeldAsync(db, run.OwnerId, CancellationToken.None);
+        }
+        await tx.CommitAsync();
+        if (state != JobState.Running)
+        {
+            lease.Recorded(state);
+        }
+        return state;
+    }
+
+    private static string Trim(string message) => message.Length <= 2000 ? message : message[..2000];
+}

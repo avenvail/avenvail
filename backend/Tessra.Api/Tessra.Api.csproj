@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Tessra.Plugins/Tessra.Plugins.csproj" />
+    <ProjectReference Include="../plugins/Tessra.Plugins.Core/Tessra.Plugins.Core.csproj" />
     <ProjectReference Include="../plugins/Tessra.Plugins.Images/Tessra.Plugins.Images.csproj" />
   </ItemGroup>
 

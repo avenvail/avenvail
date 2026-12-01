@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Description>Tessra's built-in workflow nodes: logic, organizing files, sharing and flow control.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Tessra.Plugins/Tessra.Plugins.csproj" />
+  </ItemGroup>
+
+</Project>

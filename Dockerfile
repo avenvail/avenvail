@@ -17,6 +17,7 @@ WORKDIR /src
 COPY global.json Directory.Build.props ./
 COPY backend/Tessra.Api/Tessra.Api.csproj backend/Tessra.Api/
 COPY backend/Tessra.Plugins/Tessra.Plugins.csproj backend/Tessra.Plugins/
+COPY backend/plugins/Tessra.Plugins.Core/Tessra.Plugins.Core.csproj backend/plugins/Tessra.Plugins.Core/
 COPY backend/plugins/Tessra.Plugins.Images/Tessra.Plugins.Images.csproj backend/plugins/Tessra.Plugins.Images/
 RUN dotnet restore backend/Tessra.Api/Tessra.Api.csproj
 COPY backend/Tessra.Api/ backend/Tessra.Api/

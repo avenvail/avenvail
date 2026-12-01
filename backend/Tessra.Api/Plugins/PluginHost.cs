@@ -3,7 +3,9 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyModel;
 using Tessra.Api.Jobs;
+using Tessra.Api.Workflows;
 using Tessra.Plugins;
+using Tessra.Plugins.Workflows;
 
 namespace Tessra.Api.Plugins;
 
@@ -43,8 +45,9 @@ public static partial class PluginHost
             {
                 continue;
             }
-            plugin.Configure(new Builder(plugin.Id, services, section));
             var assembly = type.Assembly.GetName();
+            var release = type.Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? assembly.Version?.ToString() ?? "0";
+            plugin.Configure(new Builder(plugin.Id, release, services, section));
             var info = new PluginInfo(plugin.Id, assembly.Name ?? type.Assembly.FullName ?? "", assembly.Version?.ToString());
             services.AddSingleton(info);
             loaded.Add(info);
@@ -65,7 +68,7 @@ public static partial class PluginHost
     [GeneratedRegex("^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$")]
     private static partial Regex IdPattern();
 
-    private sealed class Builder(string id, IServiceCollection services, IConfiguration configuration) : ITessraPluginBuilder
+    private sealed class Builder(string id, string release, IServiceCollection services, IConfiguration configuration) : ITessraPluginBuilder
     {
         public string PluginId => id;
 
@@ -111,6 +114,16 @@ public static partial class PluginHost
                 Own(processor.Id, "File processor");
                 return processor;
             });
+            return this;
+        }
+
+        public ITessraPluginBuilder AddNode<TDescriptor, TExecutor>()
+            where TDescriptor : NodeDescriptor, new()
+            where TExecutor : class, INodeExecutor
+        {
+            var descriptor = new TDescriptor();
+            Own(descriptor.Id, "Workflow node");
+            services.AddWorkflowNode(new NodeRegistration(id, release, descriptor, typeof(TExecutor)));
             return this;
         }
 

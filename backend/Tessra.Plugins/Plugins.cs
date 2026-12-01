@@ -40,4 +40,12 @@ public interface ITessraPluginBuilder
     /// </summary>
     ITessraPluginBuilder AddFileProcessor<TProcessor>()
         where TProcessor : class, IFileProcessor;
+
+    /// <summary>
+    /// Registers a workflow node: a descriptor, and an executor implementing
+    /// <see cref="Workflows.INodeExecutor{TSettings}"/> for the descriptor's settings type.
+    /// </summary>
+    ITessraPluginBuilder AddNode<TDescriptor, TExecutor>()
+        where TDescriptor : Workflows.NodeDescriptor, new()
+        where TExecutor : class, Workflows.INodeExecutor;
 }

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Tessra.Api.Files;
+using Tessra.Api.Workflows;
 
 namespace Tessra.Api.Data;
 
@@ -21,6 +22,14 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
     public DbSet<Derivative> Derivatives => Set<Derivative>();
     public DbSet<ProcessorRun> ProcessorRuns => Set<ProcessorRun>();
     public DbSet<UploadSession> UploadSessions => Set<UploadSession>();
+    public DbSet<Workflow> Workflows => Set<Workflow>();
+    public DbSet<WorkflowDraft> WorkflowDrafts => Set<WorkflowDraft>();
+    public DbSet<WorkflowRevision> WorkflowRevisions => Set<WorkflowRevision>();
+    public DbSet<WorkflowRun> WorkflowRuns => Set<WorkflowRun>();
+    public DbSet<WorkflowStepRun> WorkflowStepRuns => Set<WorkflowStepRun>();
+    public DbSet<WorkflowOperation> WorkflowOperations => Set<WorkflowOperation>();
+    public DbSet<WorkflowStepHistory> WorkflowStepHistory => Set<WorkflowStepHistory>();
+    public DbSet<FileLock> FileLocks => Set<FileLock>();
 
     internal bool SignalJobsOnSave { get; set; }
 
@@ -148,6 +157,8 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
             a.HasIndex(x => x.CreatedAt);
             a.Property(x => x.Action).HasMaxLength(50);
         });
+
+        WorkflowModel.Configure(model);
     }
 
     /// <summary>All timestamps are UTC; SQLite loses DateTimeKind, so restore it on read.</summary>

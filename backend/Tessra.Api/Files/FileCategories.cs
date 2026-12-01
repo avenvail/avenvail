@@ -37,6 +37,16 @@ public static class FileCategories
 
     private static readonly Expression<Func<StoredFile, bool>>[] Known = [Image, Video, Audio, Document, Text, Archive];
 
+    private static readonly (string Name, Func<StoredFile, bool> Test)[] Compiled =
+        [.. All.Select(c => (c, Any([c]).Compile()))];
+
+    /// <summary>The category of a detected MIME type.</summary>
+    public static string Of(string mimeType)
+    {
+        var probe = new StoredFile { DisplayName = "", OriginalName = "", MimeType = mimeType };
+        return Compiled.First(c => c.Test(probe)).Name;
+    }
+
     /// <summary>Files in any of the given categories.</summary>
     public static Expression<Func<StoredFile, bool>> Any(IEnumerable<string> categories)
     {
