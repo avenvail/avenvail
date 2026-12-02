@@ -24,7 +24,7 @@ public sealed class SendWebhookNode : NodeDescriptor<SendWebhookNode.Settings>
 {
     public sealed record Settings(
         [property: Setting("Connection", Help = "A webhook connection. Its address and headers stay secret."), Required, Connection(HttpEndpoint.CapabilityId, HttpEndpoint.CapabilityVersion)] ConnectionRef Connection,
-        [property: Setting("Body", Help = "Sent as JSON. Use values from the trigger and earlier steps."), Bindable] JsonElement Body = default,
+        [property: Setting("Body", Help = "Sent as JSON. Use values from the trigger and earlier steps."), Bindable, TextFormat(TextFormatAttribute.Json)] JsonElement Body = default,
         [property: Setting("File", Help = "Sends this content as the body instead, with its own type, such as an image."), Bindable, Advanced] ContentRef? File = null,
         [property: Setting("Method"), Advanced] WebhookMethod Method = WebhookMethod.Post,
         [property: Setting("Path", Help = "Added to the connection's address, such as /files."), Bindable, Advanced, MaxLength(500)] string? Path = null,
@@ -115,7 +115,7 @@ public sealed class NotifyNode : NodeDescriptor<NotifyNode.Settings>
 {
     public sealed record Settings(
         [property: Setting("Connection", Placeholder = "Choose where to send it"), Required, Connection(Notify.CapabilityId, Notify.CapabilityVersion)] ConnectionRef Connection,
-        [property: Setting("Message", Help = "It's sent whole. If the service takes less, the step fails and says how to fit it.", Placeholder = "Uploaded {{ subject.name }}"), Bindable, Required, Multiline, MaxLength(NotifyExecutor.MaxText)] TextInput Text,
+        [property: Setting("Message", Help = "It's sent whole. If the service takes less, the step fails and says how to fit it.", Placeholder = "Uploaded {{ subject.name }}"), Bindable, Required, Multiline, TextFormat(TextFormatAttribute.Markdown, Connection = "connection", Feature = Notify.Markdown), MaxLength(NotifyExecutor.MaxText)] TextInput Text,
         [property: Setting("Title"), Bindable, MaxLength(256), Group("options")] string? Title = null,
         [property: Setting("Link", Help = "An http or https address the title links to, such as a share link.", Placeholder = "https://"), Bindable, MaxLength(2000), Group("options")] string? Link = null,
         [property: Setting("File", Help = "For connections that take attachments."), Bindable, Group("attachment")] ContentRef? Attachment = null);

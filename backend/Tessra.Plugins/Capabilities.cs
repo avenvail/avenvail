@@ -13,6 +13,9 @@ public sealed class Notify : Capability<INotifyClient>
     /// <summary>The service accepts <see cref="Notification.Attachments"/>.</summary>
     public const string Attachments = "attachments";
 
+    /// <summary>The service shows Markdown formatting in <see cref="Notification.Text"/>, such as bold, lists and links.</summary>
+    public const string Markdown = "markdown";
+
     public override string Id => CapabilityId;
 
     public override int Version => CapabilityVersion;
@@ -20,7 +23,7 @@ public sealed class Notify : Capability<INotifyClient>
     public override string Name => "Notifications";
 
     public override IReadOnlyList<CapabilityFeature> Features =>
-        [new(Attachments, "Attachments", "Files can be attached to a message.")];
+        [new(Attachments, "Attachments", "Files can be attached to a message."), new(Markdown, "Markdown", "Messages can use Markdown formatting.")];
 
     public override bool CanSendTest => true;
 

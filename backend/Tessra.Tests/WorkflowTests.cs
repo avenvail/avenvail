@@ -907,6 +907,14 @@ public sealed class WorkflowTests : IDisposable
         var outputs = classify.GetProperty("outputs").EnumerateArray().ToDictionary(o => o.GetProperty("name").GetString()!);
         Assert.True(outputs["category"].GetProperty("mayBeEmpty").GetBoolean());
         Assert.Equal("0.85", outputs["confidence"].GetProperty("example").GetString());
+        Assert.Equal("markdown", ai.GetProperty("instructions").GetProperty("x-format").GetString());
+        Assert.False(ai.GetProperty("text").TryGetProperty("x-format", out _));
+
+        var message = items["tessra.core.notify@1"].GetProperty("settings").GetProperty("properties").GetProperty("text");
+        Assert.Equal("markdown", message.GetProperty("x-format").GetString());
+        Assert.Equal("connection", message.GetProperty("x-format-when").GetProperty("connection").GetString());
+        Assert.Equal("markdown", message.GetProperty("x-format-when").GetProperty("feature").GetString());
+        Assert.Equal("json", items["tessra.core.send-webhook@1"].GetProperty("settings").GetProperty("properties").GetProperty("body").GetProperty("x-format").GetString());
     }
 
     private sealed class BadGroupNode : NodeDescriptor<BadGroupNode.Settings>

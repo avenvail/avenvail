@@ -69,11 +69,12 @@ public sealed record SettingPresentation(
     string? Placeholder = null,
     IReadOnlyList<(JsonNode? Value, string Label, string? Help, string? WorkflowKind)>? Choices = null,
     IReadOnlyList<(string Setting, JsonNode? Value, string Text)>? PlaceholdersWhen = null,
-    bool Summary = false)
+    bool Summary = false,
+    TextFormatAttribute? Format = null)
 {
-    public static SettingPresentation? From(EditorAttribute? editor, GroupAttribute? group, VisibleWhenAttribute? visibleWhen, SettingAttribute? setting, IReadOnlyList<ChoiceAttribute> choices, IReadOnlyList<PlaceholderWhenAttribute> placeholders, bool summary = false)
+    public static SettingPresentation? From(EditorAttribute? editor, GroupAttribute? group, VisibleWhenAttribute? visibleWhen, SettingAttribute? setting, IReadOnlyList<ChoiceAttribute> choices, IReadOnlyList<PlaceholderWhenAttribute> placeholders, bool summary = false, TextFormatAttribute? format = null)
     {
-        if (editor is null && group is null && visibleWhen is null && setting?.Placeholder is null && choices.Count == 0 && placeholders.Count == 0 && !summary)
+        if (editor is null && group is null && visibleWhen is null && setting?.Placeholder is null && choices.Count == 0 && placeholders.Count == 0 && !summary && format is null)
         {
             return null;
         }
@@ -86,7 +87,8 @@ public sealed record SettingPresentation(
             setting?.Placeholder,
             choices.Count == 0 ? null : [.. choices.Select(c => (Literal(c.Value), c.Label, c.Help, c.WorkflowKind))],
             placeholders.Count == 0 ? null : [.. placeholders.Select(p => (p.Setting, Literal(p.Value), p.Text))],
-            summary);
+            summary,
+            format);
     }
 
     internal static JsonNode? Literal(object? value) => value switch
@@ -164,7 +166,11 @@ public sealed class NodeRegistry
             {
                 throw new InvalidOperationException($"Setting '{s.Name}' of node '{node.TypeKey}' is in group '{group}', which the node doesn't declare.");
             }
-            foreach (var other in (view.EditorWith ?? []).Append(view.VisibleWhenSetting).Concat((view.PlaceholdersWhen ?? []).Select(p => p.Setting)).OfType<string>())
+            if (view.Format is { } format && format.Format is not (TextFormatAttribute.Plain or TextFormatAttribute.Markdown or TextFormatAttribute.Json))
+            {
+                throw new InvalidOperationException($"Setting '{s.Name}' of node '{node.TypeKey}' has text format '{format.Format}'. Use plain, markdown or json.");
+            }
+            foreach (var other in (view.EditorWith ?? []).Append(view.VisibleWhenSetting).Append(view.Format?.Connection).Concat((view.PlaceholdersWhen ?? []).Select(p => p.Setting)).OfType<string>())
             {
                 if (other == s.Name || !names.Contains(other))
                 {
@@ -244,7 +250,8 @@ public static class SettingsSchema
                 SettingPresentation.From(Attr<EditorAttribute>(), Attr<GroupAttribute>(), Attr<VisibleWhenAttribute>(), Attr<SettingAttribute>(),
                     [.. property.GetCustomAttributes<ChoiceAttribute>(), .. parameter?.GetCustomAttributes<ChoiceAttribute>() ?? []],
                     [.. property.GetCustomAttributes<PlaceholderWhenAttribute>(), .. parameter?.GetCustomAttributes<PlaceholderWhenAttribute>() ?? []],
-                    Attr<SummaryAttribute>() is not null),
+                    Attr<SummaryAttribute>() is not null,
+                    Attr<TextFormatAttribute>()),
                 ConnectionsWhen(kind, [.. property.GetCustomAttributes<Tessra.Plugins.Connections.ConnectionWhenAttribute>(), .. parameter?.GetCustomAttributes<Tessra.Plugins.Connections.ConnectionWhenAttribute>() ?? []])));
         }
         return specs;
@@ -496,6 +503,14 @@ public static class SettingsSchema
             if (view.Summary)
             {
                 p["x-summary"] = true;
+            }
+            if (view.Format is { } format)
+            {
+                p["x-format"] = format.Format;
+                if (format.Connection is { } formatConnection)
+                {
+                    p["x-format-when"] = new JsonObject { ["connection"] = formatConnection, ["feature"] = format.Feature };
+                }
             }
             if (view.Choices is { } choices)
             {

@@ -3,7 +3,7 @@ import type { DropdownMenuItem } from '@nuxt/ui'
 
 export type ValueMode = 'literal' | 'ref' | 'template'
 
-const props = defineProps<{ modes: ValueMode[], mode: ValueMode, raw: boolean, name: string, literalLabel?: string, size?: 'sm' | 'md' }>()
+const props = defineProps<{ modes: ValueMode[], mode: ValueMode, raw: boolean, name: string, literalLabel?: string, size?: 'xs' | 'sm' | 'md' }>()
 const emit = defineEmits<{ select: [mode: ValueMode], raw: [raw: boolean] }>()
 const { t } = useI18n()
 
@@ -41,7 +41,7 @@ const items = computed<DropdownMenuItem[][]>(() => [
       <UButton
         :icon="raw && mode !== 'literal' ? 'i-lucide-code' : icons[mode]"
         color="neutral"
-        variant="outline"
+        :variant="size === 'xs' ? 'ghost' : 'outline'"
         :size="size ?? 'md'"
         square
         :aria-label="t('automations.values.mode', { name, mode: title(mode) })"

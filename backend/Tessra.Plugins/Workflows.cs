@@ -621,6 +621,33 @@ public sealed class MultilineAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
 public sealed class SummaryAttribute : Attribute;
 
+/// <summary>
+/// How the text of a string setting is written, so the editor offers the right formatting. Presentation only: the
+/// value is still the text as written, and templates render it unchanged.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
+public sealed class TextFormatAttribute(string format) : Attribute
+{
+    /// <summary>Text with no formatting, such as a file name.</summary>
+    public const string Plain = "plain";
+
+    /// <summary>Markdown, such as a chat message or AI instructions. Bold, italic, lists, links and code.</summary>
+    public const string Markdown = "markdown";
+
+    /// <summary>A JSON document, edited as source.</summary>
+    public const string Json = "json";
+
+    public string Format { get; } = format;
+
+    /// <summary>
+    /// A connection setting of the same step. When set, the format applies only while that connection provides
+    /// <see cref="Feature"/> for its capability; otherwise the text is edited as plain text.
+    /// </summary>
+    public string? Connection { get; init; }
+
+    public string? Feature { get; init; }
+}
+
 /// <summary>Picks a specialized editor for a setting. Editors the inspector doesn't know fall back to the default for the setting's type.</summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
 public sealed class EditorAttribute(string editor) : Attribute

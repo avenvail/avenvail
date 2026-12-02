@@ -1,6 +1,8 @@
 import type { StatusStyle } from './status'
 import type { FieldDefinition, FieldType } from '../composables/useApi'
 
+export type TextFormat = 'plain' | 'markdown' | 'json'
+
 export type ValueType = 'any' | 'string' | 'number' | 'boolean' | 'date-time' | 'duration' | 'string-list' | 'object' | 'list' | 'file' | 'folder' | 'tag' | 'content' | 'field' | 'text' | 'attachment' | 'working-attachment' | 'connection'
 
 export type RunState = 'queued' | 'running' | 'retrying' | 'waiting' | 'needs_attention' | 'canceling' | 'succeeded' | 'completed_with_errors' | 'failed' | 'canceled'
@@ -26,6 +28,8 @@ export interface SettingSchema {
   'x-placeholder-when'?: { setting: string, equals: unknown, text: string }[]
   'x-choices'?: { value: unknown, label: string, help?: string | null, workflowKind?: string | null }[]
   'x-summary'?: boolean
+  'x-format'?: TextFormat
+  'x-format-when'?: { connection: string, feature: string }
   'title'?: string
   'description'?: string
   'enum'?: string[]

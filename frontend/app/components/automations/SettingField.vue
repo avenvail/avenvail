@@ -28,6 +28,7 @@ const catalogue = useWorkflowNodes()
 const { fields, refresh: refreshFields, loaded: fieldsLoaded } = useFields()
 const { tags, refresh: refreshTags, loaded: tagsLoaded } = useTags()
 const rawPreference = useRawExpressions()
+const connections = useConnections()
 
 const type = computed(() => props.schema['x-type'])
 const editor = computed(() => props.schema['x-editor'])
@@ -110,9 +111,44 @@ const refPath = computed({
   },
 })
 
+if (props.schema['x-format-when'] && !connections.loaded.value) connections.refresh().catch(() => {})
+const formatConnection = computed(() => {
+  const when = props.schema['x-format-when']
+  const id = when ? (siblingValues.value[when.connection] as { id?: string } | undefined)?.id : undefined
+  return id ? connections.byId.value.get(id) : undefined
+})
+const textFormat = computed<TextFormat>(() => {
+  const format = props.schema['x-format'] ?? 'plain'
+  const when = props.schema['x-format-when']
+  if (!when || !formatConnection.value) return format
+  return Object.values(formatConnection.value.features).some(list => list.includes(when.feature)) ? format : 'plain'
+})
+const formatNotice = computed(() => props.schema['x-format'] && props.schema['x-format'] !== textFormat.value && formatConnection.value
+  ? t('automations.template.plainFallback', { connection: formatConnection.value.name })
+  : undefined)
+const formattedLiteral = computed(() => mode.value === 'literal' && (type.value === 'string' || type.value === 'text') && !!props.schema['x-format'] && props.schema['x-format'] !== 'plain' && !props.schema.enum && !props.schema['x-choices']?.length && !editor.value)
+const textEditor = computed(() => mode.value === 'template' || formattedLiteral.value)
+const headerControls = computed(() => textEditor.value && !!props.schema['x-multiline'] && !props.hideLabel)
+const templateField = ref<{ expand: () => void } | null>(null)
+
 const templateText = computed({
   get: () => isTemplate(model.value) ? model.value.template : '',
   set: (v: string) => { model.value = { template: v } },
+})
+const textValue = computed({
+  get: () => mode.value === 'template' ? templateText.value : literalText.value,
+  set: (v: string) => {
+    if (mode.value === 'template') templateText.value = v
+    else literalText.value = v
+  },
+})
+const literalSource = ref(false)
+const rawValue = computed({
+  get: () => formattedLiteral.value ? literalSource.value : raw.value,
+  set: (v: boolean) => {
+    if (formattedLiteral.value) literalSource.value = v
+    else setRaw(v)
+  },
 })
 
 const choiceItems = computed(() => (props.schema['x-choices'] ?? [])
@@ -217,16 +253,57 @@ const describedby = computed(() => help.value ? helpId : undefined)
         <UIcon name="i-lucide-circle-help" class="size-3.5 text-dimmed" />
       </UTooltip>
     </template>
-    <template v-if="suggested" #hint>
-      <UBadge color="neutral" variant="subtle" size="sm" icon="i-lucide-sparkles">
-        {{ t('automations.values.suggested') }}
-      </UBadge>
+    <template v-if="suggested || headerControls" #hint>
+      <span class="inline-flex items-center gap-0.5">
+        <UBadge v-if="suggested" color="neutral" variant="subtle" size="sm" icon="i-lucide-sparkles" class="me-1">
+          {{ t('automations.values.suggested') }}
+        </UBadge>
+        <template v-if="headerControls">
+          <AutomationsValueModeMenu
+            v-if="modes.length > 1 && !ctx.readonly"
+            :modes="modes"
+            :mode="mode"
+            :raw="raw"
+            :name="label"
+            :literal-label="literalLabel"
+            size="xs"
+            @select="setMode"
+            @raw="setRaw"
+          />
+          <UTooltip :text="rawValue ? t('automations.template.visualToggle') : t('automations.template.sourceToggle')">
+            <UButton
+              icon="i-lucide-code-xml"
+              size="xs"
+              color="neutral"
+              :variant="rawValue ? 'soft' : 'ghost'"
+              :active="rawValue"
+              :aria-pressed="rawValue"
+              :aria-label="t('automations.template.sourceToggle')"
+              class="text-muted"
+              data-testid="template-source-toggle"
+              @click="rawValue = !rawValue"
+            />
+          </UTooltip>
+          <UTooltip :text="t('automations.template.expand')">
+            <UButton
+              icon="i-lucide-maximize-2"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              :aria-label="t('automations.template.expand')"
+              class="text-muted"
+              data-testid="template-expand"
+              @click="templateField?.expand()"
+            />
+          </UTooltip>
+        </template>
+      </span>
     </template>
     <span v-if="help" :id="helpId" class="sr-only">{{ help }}</span>
 
     <div class="flex items-start gap-1.5">
       <AutomationsValueModeMenu
-        v-if="modes.length > 1 && !ctx.readonly"
+        v-if="modes.length > 1 && !ctx.readonly && !headerControls"
         :modes="modes"
         :mode="mode"
         :raw="raw"
@@ -262,36 +339,26 @@ const describedby = computed(() => help.value ? helpId : undefined)
           :describedby="describedby"
         />
 
-        <template v-else-if="mode === 'template'">
-          <UTextarea
-            v-if="raw"
-            :id="fieldId"
-            v-model="templateText"
-            :rows="schema['x-multiline'] ? 3 : 1"
-            autoresize
-            :maxlength="schema.maxLength"
-            :placeholder="placeholder"
-            :disabled="ctx.readonly"
-            class="w-full"
-            :ui="{ base: 'font-mono text-xs' }"
-            :aria-describedby="describedby"
-            data-testid="value-template"
-          />
-          <AutomationsTemplateInput
-            v-else
-            :id="fieldId"
-            v-model="templateText"
-            :choices="ctx.choices"
-            :source-label="ctx.sourceLabel"
-            :source-icon="ctx.sourceIcon"
-            :multiline="!!schema['x-multiline']"
-            :placeholder="placeholder"
-            :disabled="ctx.readonly"
-            :describedby="describedby"
-            :label="label"
-            :invalid="!!error"
-          />
-        </template>
+        <AutomationsTemplateField
+          v-else-if="textEditor"
+          :id="fieldId"
+          ref="templateField"
+          v-model="textValue"
+          v-model:source="rawValue"
+          :choices="ctx.choices"
+          :source-label="ctx.sourceLabel"
+          :source-icon="ctx.sourceIcon"
+          :multiline="!!schema['x-multiline']"
+          :placeholder="placeholder"
+          :disabled="ctx.readonly"
+          :describedby="describedby"
+          :label="label"
+          :invalid="!!error"
+          :format="mode === 'template' || formattedLiteral ? textFormat : 'plain'"
+          :tokens="mode === 'template'"
+          :max-length="schema.maxLength"
+          :notice="formatNotice"
+        />
 
         <template v-else>
           <AutomationsFieldsTags v-if="editor === 'tags'" :id="fieldId" v-model="model" :schema="schema" :path="path" :placeholder="placeholder" />

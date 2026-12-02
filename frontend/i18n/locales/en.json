@@ -1645,7 +1645,65 @@
       "copied": "Expression copied",
       "missing": "This value isn't available here. Its step may have been removed or moved after this one. Replace or remove it.",
       "invalid": "This isn't a value path Tessra knows. Edit it as an expression, or replace or remove it.",
-      "invalidFilter": "This expression uses a filter Tessra doesn't know. Edit it as an expression, or remove it."
+      "invalidFilter": "This expression uses a filter Tessra doesn't know. Edit it as an expression, or remove it.",
+      "format": {
+        "bold": "Bold",
+        "italic": "Italic",
+        "strike": "Strikethrough",
+        "code": "Inline code",
+        "link": "Link",
+        "style": "Text style",
+        "paragraph": "Paragraph",
+        "heading": "Heading {level}",
+        "bulletList": "Bulleted list",
+        "orderedList": "Numbered list",
+        "quote": "Quote",
+        "codeBlock": "Code block",
+        "undo": "Undo",
+        "redo": "Redo"
+      },
+      "linkAddress": "Link address",
+      "linkValue": "Use a value",
+      "linkRemove": "Remove link",
+      "linkApply": "Apply",
+      "linkUnsafe": "Use an http, https or mailto address, or a value from the run.",
+      "sourceToggle": "Edit as source",
+      "visualToggle": "Edit visually",
+      "expand": "Expand editor",
+      "formats": {
+        "markdown": "Markdown",
+        "json": "JSON",
+        "plain": "Plain text"
+      },
+      "fit": {
+        "rewrites": "The visual editor would write some of this Markdown differently, such as list markers or emphasis characters. It would look the same.",
+        "unsupported": "This text uses Markdown the visual editor can't keep, such as tables or HTML, so it opens as source.",
+        "editVisually": "Edit visually"
+      },
+      "plainFallback": "{connection} doesn't show Markdown, so this is edited as plain text. Any formatting characters are sent as they are.",
+      "expanded": {
+        "visual": "Visual",
+        "source": "Source",
+        "values": "Values",
+        "valuesHelp": "Click a value to insert it at the cursor.",
+        "preview": "Preview",
+        "previewHelp": "Values show as placeholders. Links and formatting show as the destination would.",
+        "previewEmpty": "Nothing to preview yet.",
+        "apply": "Apply",
+        "cancel": "Cancel",
+        "length": "{count} characters",
+        "lengthOf": "{count} of {max} characters",
+        "ok": "No problems found",
+        "discardTitle": "Discard your changes?",
+        "discard": "Discard",
+        "keepEditing": "Keep editing"
+      },
+      "issues": {
+        "unclosed": "A {'{{'} or {'}}'} isn't closed.",
+        "tooLong": "This is longer than {max} characters.",
+        "missing": "No values are unavailable | One value isn't available here | {count} values aren't available here",
+        "invalid": "No expressions are broken | One expression is broken | {count} expressions are broken"
+      }
     },
     "ai": {
       "noImage": "No image",

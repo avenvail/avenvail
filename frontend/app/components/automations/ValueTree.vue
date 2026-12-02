@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TreeItem } from '@nuxt/ui'
 
-const props = defineProps<{ choices: ValueChoice[], want: ValueType, sourceLabel: (source: string) => string }>()
+const props = defineProps<{ choices: ValueChoice[], want: ValueType, sourceLabel: (source: string) => string, panel?: boolean }>()
 const emit = defineEmits<{ pick: [path: string] }>()
 const { t, te } = useI18n()
 
@@ -101,11 +101,11 @@ function onSelect(e: Event, item: Item) {
 </script>
 
 <template>
-  <div class="w-80 max-w-[calc(100vw-2rem)]" data-testid="value-tree">
+  <div :class="panel ? 'flex h-full min-h-0 flex-col' : 'w-80 max-w-[calc(100vw-2rem)]'" data-testid="value-tree">
     <div class="p-1.5 border-b border-default">
-      <UInput v-model="search" icon="i-lucide-search" :placeholder="t('automations.values.search')" size="sm" variant="none" autofocus class="w-full" data-testid="value-search" />
+      <UInput v-model="search" icon="i-lucide-search" :placeholder="t('automations.values.search')" size="sm" variant="none" :autofocus="!panel" class="w-full" data-testid="value-search" />
     </div>
-    <div class="max-h-80 overflow-y-auto p-1">
+    <div class="overflow-y-auto p-1" :class="panel ? 'flex-1 min-h-0' : 'max-h-80'">
       <template v-if="search.trim()">
         <ul v-if="results.length" role="listbox" :aria-label="t('automations.values.pick')">
           <li v-for="item in results" :key="item.value" role="option" :aria-selected="false">

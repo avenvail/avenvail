@@ -96,9 +96,9 @@ export function inlineContent(text: string): DocNode[] {
 }
 
 /** Plain text as paragraphs, one per line. Placeholders spanning lines stay whole. */
-export function plainToDoc(text: string): DocNode {
+export function plainToDoc(text: string, tokens = true): DocNode {
   const lines: DocNode[][] = [[]]
-  for (const segment of splitTemplate(text)) {
+  for (const segment of tokens ? splitTemplate(text) : [{ text }]) {
     if ('expression' in segment) {
       lines.at(-1)!.push({ type: 'mergeField', attrs: { expression: segment.expression } })
       continue
@@ -122,4 +122,15 @@ function inlineText(nodes: DocNode[] | undefined): string {
 
 export function docToPlain(doc: DocNode): string {
   return (doc.content ?? []).map(block => inlineText(block.content)).join('\n')
+}
+
+const allowedSchemes = ['http:', 'https:', 'mailto:']
+
+/** Whether a link address is safe to send and preview: http, https, mailto or a value from the run, possibly inside one. */
+export function safeHref(href: string) {
+  const value = href.trim()
+  if (!value) return false
+  if (value.startsWith('{{')) return true
+  const scheme = /^([a-z][a-z0-9+.-]*:)/i.exec(value.replace(/[\u0000- ]/g, ''))?.[1]?.toLowerCase()
+  return !!scheme && allowedSchemes.includes(scheme)
 }

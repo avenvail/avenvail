@@ -32,7 +32,7 @@ public sealed class DiscordWebhookConnection : ConnectionTypeDescriptor<DiscordW
     public override string? Logo => "i-simple-icons-discord";
     public override string? SetupUrl => "https://support.discord.com/hc/en-us/articles/228383668";
     public override IReadOnlyList<string> Keywords => ["chat", "channel"];
-    public override IReadOnlyList<ProvidedCapability> Provides => [new(Notify.CapabilityId, Notify.CapabilityVersion, [Notify.Attachments])];
+    public override IReadOnlyList<ProvidedCapability> Provides => [new(Notify.CapabilityId, Notify.CapabilityVersion, [Notify.Attachments, Notify.Markdown])];
     public override int MaxRequestBytes => DiscordWebhookConnectionType.MaxUploadBytes;
 
     protected override Uri? EndpointOf(Settings settings) => new(new Uri(settings.WebhookUrl).GetLeftPart(UriPartial.Authority));
