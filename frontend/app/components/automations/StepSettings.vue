@@ -80,7 +80,7 @@ const advancedErrors = computed(() => props.issues.filter(i => i.severity === 'e
 const title = computed(() => props.trigger ? catalogue.nodeName(props.node, props.step.type) : props.step.name || catalogue.nodeName(props.node, props.step.type))
 const subtitle = computed(() => props.trigger ? t('automations.trigger') : props.step.name ? catalogue.nodeName(props.node, props.step.type) : '')
 const description = computed(() => catalogue.nodeDescription(props.node))
-const docsLink = computed(() => props.node && isFirstParty(props.node.pluginId) ? docs(`/automations/reference/steps#${slug(catalogue.nodeName(props.node))}`) : undefined)
+const docsLink = computed(() => props.node && isFirstParty(props.node.pluginId) ? docs(`/reference/steps#${slug(catalogue.nodeName(props.node))}`) : undefined)
 
 function slug(text: string) {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')

@@ -120,7 +120,7 @@ const zones = import.meta.client && typeof Intl.supportedValuesOf === 'function'
       </UFormField>
       <UFormField :label="t('automations.settings.fieldWrites.label')" :help="t('automations.settings.fieldWrites.help')" :error="optionError('fieldWrites')" data-testid="option-fieldWrites">
         <template #hint>
-          <AppDocsLink path="/automations/reference/steps#set-field" />
+          <AppDocsLink path="/reference/steps#set-field" />
         </template>
         <USelect
           :model-value="(options.fieldWrites as string | undefined) ?? 'keep-user-values'"

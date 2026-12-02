@@ -84,6 +84,6 @@ jobs:
           [[ "$version" == *-* ]] && prerelease=(--prerelease --latest=false)
           notes="Image: \`ghcr.io/${GITHUB_REPOSITORY,,}:$version\` (linux/amd64, linux/arm64)
 
-          Back up before upgrading. See [Upgrades](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/self-hosting/upgrades.md)."
+          Back up before upgrading. See [Updating Tessra](https://docs.tessra.dev/getting-started/updating)."
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Tessra $version" \
             --generate-notes --notes "$notes" "${prerelease[@]}"

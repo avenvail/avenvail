@@ -1,3 +1,5 @@
+import { redirects } from './redirects'
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
   modules: ['@nuxt/ui', '@nuxt/content'],
@@ -6,7 +8,13 @@ export default defineNuxtConfig({
   typescript: { strict: true },
 
   ui: { fonts: false },
-  icon: { provider: 'none', clientBundle: { scan: { globInclude: ['**/*.{vue,ts,md,yml}'] } } },
+  icon: {
+    provider: 'none',
+    clientBundle: {
+      scan: { globInclude: ['**/*.{vue,ts,md,yml}'] },
+      icons: ['lucide:rocket', 'lucide:folder', 'lucide:workflow', 'lucide:plug', 'lucide:sparkles', 'lucide:server', 'lucide:book-open', 'lucide:library'],
+    },
+  },
 
   content: {
     build: {
@@ -25,8 +33,10 @@ export default defineNuxtConfig({
     },
   },
 
+  routeRules: Object.fromEntries(Object.entries(redirects).map(([from, to]) => [from, { redirect: { to, statusCode: 301 } }])),
+
   nitro: {
     preset: 'static',
-    prerender: { routes: ['/'], crawlLinks: true },
+    prerender: { routes: ['/', '/_redirects', ...Object.keys(redirects)], crawlLinks: true },
   },
 })

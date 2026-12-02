@@ -133,7 +133,7 @@ function showFirstProblem() {
 
 const title = computed(() => catalogue.stepLabel(props.step, props.node))
 const description = computed(() => catalogue.nodeDescription(props.node))
-const docsLink = computed(() => props.node && isFirstParty(props.node.pluginId) ? docs(`/automations/reference/steps#${slug(catalogue.nodeName(props.node))}`) : undefined)
+const docsLink = computed(() => props.node && isFirstParty(props.node.pluginId) ? docs(`/reference/steps#${slug(catalogue.nodeName(props.node))}`) : undefined)
 
 function slug(text: string) {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')

@@ -79,7 +79,7 @@ async function createShareXToken() {
   }
 }
 
-const docs = 'https://github.com/BrOstro/tessra/blob/main/docs/self-hosting/'
+const docs = useDocs()
 </script>
 
 <template>
@@ -168,7 +168,7 @@ const docs = 'https://github.com/BrOstro/tessra/blob/main/docs/self-hosting/'
               <code class="text-code">Tessra__BaseUrl</code>
             </template>
           </i18n-t>
-          <ULink :to="`${docs}reverse-proxy.md`" target="_blank" class="text-primary inline-flex items-center gap-1">
+          <ULink :to="docs('/self-hosting/reverse-proxy')" target="_blank" class="text-primary inline-flex items-center gap-1">
             {{ t('setup.address.docs') }}
             <UIcon name="i-lucide-external-link" class="size-3.5" />
           </ULink>

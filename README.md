@@ -30,7 +30,7 @@ docker compose up --build
 
 On first start Tessra has no account. It writes a one-time setup secret to `/data/bootstrap-secret`. Read it with `docker compose exec tessra cat /data/bootstrap-secret`, open http://localhost:8080 and create the administrator.
 
-For a real installation (published image, HTTPS, configuration, backups, upgrades), see the **[self-hosting guide](docs/self-hosting/README.md)**.
+For a real installation (published image, HTTPS, configuration, backups, upgrades), see the **[documentation](https://docs.tessra.dev/getting-started/installation)**.
 
 ### API tokens
 
@@ -69,7 +69,7 @@ If Tessra stops mid-upload, the partial upload is cleaned up on a later run (eve
 
 ## Deploy on DigitalOcean
 
-[`deployments/digitalocean/tessra-droplet.sh`](deployments/digitalocean/tessra-droplet.sh) sets up a Droplet with Tessra, Caddy (automatic HTTPS) and daily backups. See [docs/self-hosting/digitalocean.md](docs/self-hosting/digitalocean.md). Releases are published to `ghcr.io/brostro/tessra` for amd64 and arm64; see [docs/releasing.md](docs/releasing.md).
+[`deployments/digitalocean/tessra-droplet.sh`](deployments/digitalocean/tessra-droplet.sh) sets up a Droplet with Tessra, Caddy (automatic HTTPS) and daily backups. See [DigitalOcean](https://docs.tessra.dev/self-hosting/digitalocean). Releases are published to `ghcr.io/brostro/tessra` for amd64 and arm64; see [docs/releasing.md](docs/releasing.md).
 
 ## Backup and restore
 
@@ -78,7 +78,7 @@ docker compose exec tessra dotnet Tessra.Api.dll admin backup /backups/
 docker compose stop tessra && docker compose run --rm tessra admin restore /backups/<file>
 ```
 
-See [docs/self-hosting/backup-restore.md](docs/self-hosting/backup-restore.md) and ADR 0008.
+See [Backups and restoration](https://docs.tessra.dev/self-hosting/backups) and ADR 0008.
 
 ## Develop
 

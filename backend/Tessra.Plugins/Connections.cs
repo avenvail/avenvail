@@ -177,7 +177,7 @@ public static class ConnectionCategories
 /// <param name="Hosting">Where the service usually runs. Shown to the user as a hint only: the address decides.</param>
 public sealed record ConnectionPreset(string Id, string Name, string Description, string Icon, JsonObject Settings, ConnectionHosting Hosting)
 {
-    /// <summary>A path on the docs site that explains this preset, such as <c>/automations/ai/ollama</c>.</summary>
+    /// <summary>A path on the docs site that explains this preset, such as <c>/connections/ai-providers#ollama</c>.</summary>
     public string? DocsPath { get; init; }
 
     /// <summary>Where the preset is listed when adding a connection. The type's <see cref="ConnectionTypeDescriptor.Category"/> when null.</summary>

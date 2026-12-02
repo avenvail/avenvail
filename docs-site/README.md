@@ -11,7 +11,11 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm generate` writes the static site to `.output/public`.
+`pnpm generate` writes the static site to `.output/public`, and `pnpm check-links` then checks every internal link and `#anchor` in it. CI runs both.
+
+## Moving a page
+
+Folders and numeric prefixes in `content/` set the sidebar order; URLs drop the prefixes. When a page moves, add its old URL to `redirects.ts`. The build turns each entry into a `_redirects` rule for Cloudflare and a fallback page at the old address, and `pnpm check-links` fails if a page still links to an old URL. Update links to the page from the app too (`docs(...)` and `AppDocsLink` in `frontend/`, `DocsPath` in connection presets).
 
 ## Deployment
 

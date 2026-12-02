@@ -11,7 +11,7 @@ A prerelease tag such as `v0.2.0-rc.1` pushes only `0.2.0-rc.1` and creates a pr
 ## Cutting a release
 
 1. Check that CI is green on the `main` commit you are releasing.
-2. For a new minor version, update `TESSRA_IMAGE` in `deployments/digitalocean/tessra-droplet.sh` and the image tags in `docs/self-hosting/` to `X.Y`, and merge that first.
+2. For a new minor version, update `TESSRA_IMAGE` in `deployments/digitalocean/tessra-droplet.sh` and the image tags in `docs-site/content/` (installation, updating and DigitalOcean pages) to `X.Y`, and merge that first.
 3. Tag and push:
 
    ```bash

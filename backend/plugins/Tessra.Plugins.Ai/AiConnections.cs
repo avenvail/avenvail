@@ -224,7 +224,7 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
         };
     }
 
-    internal static string Docs(string? page = null) => page is null ? "/automations/ai/connections" : $"/automations/ai/connections#{page}";
+    internal static string Docs(string? page = null) => page is null ? "/connections/ai-providers" : $"/connections/ai-providers#{page}";
 }
 
 public sealed class AnthropicConnection : AiConnectionDescriptor<AnthropicConnection.Settings>

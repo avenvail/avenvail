@@ -203,7 +203,7 @@ function compact(n: number) {
     <template #body>
       <p class="text-muted text-sm">
         {{ t('connections.description') }}
-        <AppDocsLink path="/automations/connections" class="align-baseline" />
+        <AppDocsLink path="/connections" class="align-baseline" />
       </p>
 
       <UAlert v-if="error" color="error" variant="subtle" :title="t('connections.loadError')" :description="problemMessage(error)">
