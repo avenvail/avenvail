@@ -26,7 +26,7 @@ export function aiStepNeeds(node: NodeItem | undefined, settings: Record<string,
   const connection = properties.find(([, s]) => s['x-type'] === 'connection' && capabilityOptions(s).some(o => aiCapabilities.includes(o.capability)))
   if (!modelKey || !connection) return undefined
   const [connectionKey, connectionSchema] = connection
-  const kind: AiModelKind = capabilityFor(connectionSchema, settings, node?.settings.properties)?.capability === 'ai.decide' ? 'decision' : 'language'
+  const kind = kindOf(capabilityFor(connectionSchema, settings, node?.settings.properties)?.capability)
   const requirements: AiRequirement[] = []
   for (const [key, schema] of properties) {
     if (schema['x-editor'] === 'ai-image' && present(settings[key])) requirements.push({ key: 'images', features: ['images'], path: `/${key}` })
@@ -43,10 +43,15 @@ export function aiStepNeeds(node: NodeItem | undefined, settings: Record<string,
   }
 }
 
-const aiCapabilities = ['ai.chat', 'ai.decide']
+const aiCapabilities = ['ai.chat', 'ai.decide', 'ai.extract']
+
+function kindOf(capability: string | undefined): AiModelKind {
+  return capability === 'ai.decide' ? 'decision' : capability === 'ai.extract' ? 'extraction' : 'language'
+}
 
 export function effectiveModel(needs: AiStepNeeds, catalog: AiCatalog | undefined) {
-  return needs.model ?? (needs.kind === 'decision' ? catalog?.defaultDecisionModel : catalog?.defaultModel) ?? undefined
+  const fallback = needs.kind === 'decision' ? catalog?.defaultDecisionModel : needs.kind === 'extraction' ? catalog?.defaultExtractionModel : catalog?.defaultModel
+  return needs.model ?? fallback ?? undefined
 }
 
 export function modelSupport(catalog: AiCatalog | undefined, model: string | undefined, features: string[]): AiSupport {

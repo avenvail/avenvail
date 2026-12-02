@@ -328,4 +328,67 @@ public sealed class AiAdapterTests
         Assert.Equal("system-one", type.MigrateSettings(1, new JsonObject { ["baseUrl"] = "https://openrouter.ai/api/v1" })!["decisions"]!.GetValue<string>());
         Assert.False(type.MigrateSettings(1, new JsonObject { ["baseUrl"] = "http://localhost:11434/v1" })!.ContainsKey("decisions"));
     }
+
+    [Fact]
+    public void Extraction_requests_follow_clairic_and_refuse_what_the_api_cant_read()
+    {
+        var image = new AiPart.Image("image/png", Convert.FromBase64String("iVBORw=="));
+        var request = new AiExtractionRequest("@cf/cloudflare/clairic", [new AiPart.Text("Invoice INV-2291, issued 2026-09-02, net 30."), image],
+        [
+            new AiField("invoice_number", AiValueKind.Text),
+            new AiField("due_date", AiValueKind.Date, " The issue date plus the payment terms. "),
+            new AiField("total", AiValueKind.Number),
+            new AiField("pallets", AiValueKind.Integer),
+            new AiField("paid", AiValueKind.Boolean),
+            new AiField("contacts", AiValueKind.TextList),
+        ], new DateOnly(2026, 12, 2));
+        Assert.Equal("clairic", CloudflareRun.Short(request.Model));
+        Assert.Equal("https://api.cloudflare.com/client/v4/accounts/abc/ai/run/@cf/cloudflare/clairic", CloudflareRun.Url("https://api.cloudflare.com/client/v4/accounts/abc/ai/v1/", "clairic"));
+        Same(Fixture("extractions/request-clairic.json"), AiExtractionWire.Body(request, "clairic", images: true, booleans: true));
+
+        Assert.Equal("input_invalid", Assert.Throws<NodeException>(() => AiExtractionWire.Body(request, "m", images: false, booleans: true)).Code);
+        Assert.Equal("settings_invalid", Assert.Throws<NodeException>(() => AiExtractionWire.Body(request with { Input = [new AiPart.Text("x")] }, "m", images: false, booleans: false)).Code);
+    }
+
+    [Fact]
+    public void Extraction_answers_are_read_from_the_cloudflare_envelope_and_checked_against_their_type()
+    {
+        var request = new AiExtractionRequest("clairic", [new AiPart.Text("Invoice")],
+        [
+            new AiField("invoice_number", AiValueKind.Text),
+            new AiField("due_date", AiValueKind.Date),
+            new AiField("total", AiValueKind.Number),
+            new AiField("contacts", AiValueKind.TextList),
+            new AiField("po_number", AiValueKind.Text),
+            new AiField("unasked", AiValueKind.Text),
+        ]);
+        var response = AiExtractionWire.Read(Fixture("extractions/response-cloudflare.json"), request);
+        var values = response.Values.ToDictionary(v => v.Name);
+        Assert.Equal("INV-2291", values["invoice_number"].Value!.GetValue<string>());
+        Assert.Equal("2026-10-02", values["due_date"].Value!.GetValue<string>());
+        Assert.Equal(1080, values["total"].Value!.GetValue<double>());
+        Assert.Equal(0.97, values["total"].Confidence);
+        Assert.Equal(["Dana Ruiz", "Priya Shah"], values["contacts"].Value!.AsArray().Select(c => c!.GetValue<string>()));
+        Assert.Null(values["po_number"].Value);
+        Assert.False(values.ContainsKey("unasked"));
+        Assert.Equal(122, response.Usage.InputTokens);
+        Assert.Equal(0, response.Usage.OutputTokens);
+        Assert.Equal("clairic-27b", response.Model);
+        Assert.False(response.Truncated);
+
+        var wrong = new AiExtractionRequest("clairic", [], [new AiField("total", AiValueKind.Boolean)]);
+        Assert.Equal("provider_invalid_response", Assert.Throws<NodeException>(() => AiExtractionWire.Read(Fixture("extractions/response-cloudflare.json"), wrong)).Code);
+    }
+
+    [Fact]
+    public void Cloudflare_and_openrouter_addresses_get_their_extraction_apis()
+    {
+        var type = new OpenAiCompatibleConnection();
+        var cloudflare = type.MigrateSettings(2, new JsonObject { ["baseUrl"] = "https://api.cloudflare.com/client/v4/accounts/abc/ai/v1" })!;
+        Assert.Equal("cloudflare", cloudflare["extractions"]!.GetValue<string>());
+        Assert.Equal("cloudflare", cloudflare["decisions"]!.GetValue<string>());
+        Assert.Equal("cloudflare", type.MigrateSettings(1, new JsonObject { ["baseUrl"] = "https://api.cloudflare.com/client/v4/accounts/abc/ai/v1" })!["decisions"]!.GetValue<string>());
+        Assert.Equal("open-router", type.MigrateSettings(2, new JsonObject { ["baseUrl"] = "https://openrouter.ai/api/v1" })!["extractions"]!.GetValue<string>());
+        Assert.False(type.MigrateSettings(2, new JsonObject { ["baseUrl"] = "https://ai-gateway.vercel.sh/v1" })!.ContainsKey("extractions"));
+    }
 }

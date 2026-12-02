@@ -181,7 +181,7 @@ public enum AiModelKind
     /// <summary>Typed questions: <see cref="IAiDecisionClient"/>.</summary>
     Decision,
 
-    /// <summary>Typed values from text and images.</summary>
+    /// <summary>Typed values from text and images: <see cref="IAiExtractionClient"/>.</summary>
     Extraction,
 
     /// <summary>Anything else a provider lists, such as embedding or image generation models.</summary>

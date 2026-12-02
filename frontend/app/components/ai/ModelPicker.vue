@@ -37,7 +37,7 @@ watch(() => props.requiredFeatures, (v) => { required.value = [...(v ?? [])] }, 
 watch(() => props.draft?.typeId, () => { draftCatalog.value = null })
 
 const kind = computed<AiModelKind>(() => props.kind ?? 'language')
-const defaultModel = computed(() => (kind.value === 'decision' ? catalog.value?.defaultDecisionModel : catalog.value?.defaultModel) ?? null)
+const defaultModel = computed(() => (kind.value === 'decision' ? catalog.value?.defaultDecisionModel : kind.value === 'extraction' ? catalog.value?.defaultExtractionModel : catalog.value?.defaultModel) ?? null)
 const effective = computed(() => model.value || (props.inherit ? defaultModel.value ?? undefined : undefined))
 const current = computed(() => catalog.value?.models.find(m => m.id === effective.value))
 const models = computed(() => (catalog.value?.models ?? []).filter(m => fitsKind(m, kind.value)))
@@ -49,7 +49,7 @@ function providerOf(id: string) {
 
 const providers = computed(() => [...new Set(models.value.map(m => providerOf(m.id)).filter(Boolean))].sort())
 const grouped = computed(() => providers.value.length > 1)
-const offered = computed(() => filterable.filter(f => catalog.value?.connectionFeatures.includes(f) && (kind.value !== 'decision' || f === 'images')))
+const offered = computed(() => filterable.filter(f => catalog.value?.connectionFeatures.includes(f) && (kind.value === 'language' || f === 'images')))
 
 function state(m: AiModelItem | undefined, feature: string) {
   return m?.features[feature]?.supported ?? null

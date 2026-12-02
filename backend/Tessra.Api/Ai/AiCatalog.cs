@@ -48,8 +48,9 @@ public sealed record AiModelItem(string Id, string? Name, bool Listed, int? Cont
 
 /// <param name="Stale">The last refresh failed, so the list may be out of date.</param>
 /// <param name="DefaultDecisionModel">The connection's default decision model, when it offers decision models.</param>
+/// <param name="DefaultExtractionModel">The connection's default extraction model, when it offers extraction models.</param>
 public sealed record AiCatalogItem(
-    string? DefaultModel, string? DefaultDecisionModel, bool CanList, DateTime? FetchedAt, string? Error, DateTime? ErrorAt, bool Stale,
+    string? DefaultModel, string? DefaultDecisionModel, string? DefaultExtractionModel, bool CanList, DateTime? FetchedAt, string? Error, DateTime? ErrorAt, bool Stale,
     IReadOnlyList<string> ConnectionFeatures, IReadOnlyList<AiModelItem> Models);
 
 /// <summary>One feature check: whether a small real request using the feature succeeded.</summary>
@@ -142,7 +143,10 @@ public sealed class AiCatalogService(TessraDbContext db, ConnectionService conne
                 return new AiModelItem(id, model?.Name, model is not null, model?.ContextTokens, model?.MaxOutputTokens, model?.Kind, features);
             }).OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase).ToList();
             return new AiCatalogItem(
-                client.Defaults.Model, DecisionDefaults(connection)?.Model, adapter.Contains(AiChat.ModelList), catalog.FetchedAt, catalog.Error, catalog.ErrorAt,
+                client.Defaults.Model,
+                DefaultsOf(connection, AiDecide.CapabilityKey, c => ((IAiDecisionClient)c).Defaults)?.Model,
+                DefaultsOf(connection, AiExtract.CapabilityKey, c => ((IAiExtractionClient)c).Defaults)?.Model,
+                adapter.Contains(AiChat.ModelList), catalog.FetchedAt, catalog.Error, catalog.ErrorAt,
                 catalog.ErrorAt is { } failed && (catalog.FetchedAt is null || failed > catalog.FetchedAt), adapter, items);
         }
     }
@@ -292,17 +296,18 @@ public sealed class AiCatalogService(TessraDbContext db, ConnectionService conne
         return (IAiChatClient)connections.CreateClient(connection, capability, http);
     }
 
-    private AiDefaults? DecisionDefaults(ResolvedConnection connection)
+    /// <summary>The connection's defaults for another kind of model, when it offers that capability.</summary>
+    private AiDefaults? DefaultsOf(ResolvedConnection connection, string capabilityKey, Func<object, AiDefaults> defaults)
     {
-        if (!connection.Features.ContainsKey(AiDecide.CapabilityKey) || !ConnectionRegistry.Provides(connection.Type.Descriptor, AiDecide.CapabilityKey))
+        if (!connection.Features.ContainsKey(capabilityKey) || !ConnectionRegistry.Provides(connection.Type.Descriptor, capabilityKey))
         {
             return null;
         }
         using var http = connections.Http(connection);
-        var client = (IAiDecisionClient)connections.CreateClient(connection, registry.Capability(AiDecide.CapabilityKey)!, http);
+        var client = connections.CreateClient(connection, registry.Capability(capabilityKey)!, http);
         try
         {
-            return client.Defaults;
+            return defaults(client);
         }
         finally
         {

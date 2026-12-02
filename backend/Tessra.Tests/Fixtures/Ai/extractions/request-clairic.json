@@ -1,0 +1,14 @@
+{
+  "model": "clairic",
+  "state": "Invoice INV-2291, issued 2026-09-02, net 30.",
+  "fields": {
+    "invoice_number": { "type": "text" },
+    "due_date": { "type": "date", "instructions": "The issue date plus the payment terms." },
+    "total": { "type": "number" },
+    "pallets": { "type": "number", "integer": true },
+    "paid": { "type": "boolean" },
+    "contacts": { "type": "list", "items": "text" }
+  },
+  "images": ["data:image/png;base64,iVBORw=="],
+  "reference_date": "2026-12-02"
+}

@@ -105,11 +105,15 @@ public static class AiEndpoints
         return Results.Json(new { checks, catalog = await catalog.ItemAsync(c.Connection!, ct) }, WorkflowJson.Options);
     }
 
-    /// <summary>The owner's workflows with a step that uses this connection without choosing a model, so they follow its default.</summary>
-    /// <summary>Workflows whose steps use the connection's default model of one kind: language (<c>ai.chat</c>) or decision (<c>ai.decide</c>).</summary>
+    /// <summary>Workflows whose steps use the connection's default model of one kind: language (<c>ai.chat</c>), decision (<c>ai.decide</c>) or extraction (<c>ai.extract</c>).</summary>
     private static async Task<IResult> InheritingAsync(Guid id, string? capability, ClaimsPrincipal user, TessraDbContext db, NodeRegistry nodes, CancellationToken ct)
     {
-        var key = capability == AiDecide.CapabilityId ? AiDecide.CapabilityKey : AiChat.CapabilityKey;
+        var key = capability switch
+        {
+            AiDecide.CapabilityId => AiDecide.CapabilityKey,
+            AiExtract.CapabilityId => AiExtract.CapabilityKey,
+            _ => AiChat.CapabilityKey,
+        };
         var ownerId = FileEndpoints.OwnerId(user);
         if (!await db.Set<Connection>().AnyAsync(c => c.Id == id && c.OwnerId == ownerId, ct))
         {

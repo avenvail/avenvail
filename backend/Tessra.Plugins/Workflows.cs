@@ -634,6 +634,9 @@ public sealed class EditorAttribute(string editor) : Attribute
     /// <summary>A decision model of the connection that the settings name, for a connection's default decision model.</summary>
     public const string AiDecisionModel = "ai-decision-model";
 
+    /// <summary>An extraction model of the connection that the settings name, for a connection's default extraction model.</summary>
+    public const string AiExtractionModel = "ai-extraction-model";
+
     /// <summary>On a tag list: one editor for existing tags and, with <see cref="With"/>, the tag names setting.</summary>
     public const string Tags = "tags";
 

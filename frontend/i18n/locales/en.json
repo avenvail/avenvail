@@ -2580,6 +2580,20 @@
               "title": "Image",
               "add": "Add image input"
             },
+            "method": {
+              "title": "Method",
+              "description": "Which kind of model reads the values.",
+              "choices": {
+                "extraction": {
+                  "label": "Extraction model",
+                  "help": "Reads each value with a confidence and leaves out what isn't stated. Needs a connection that offers extraction models."
+                },
+                "language": {
+                  "label": "Language model",
+                  "help": "Asks a chat model for the values in JSON. Works with every AI connection, including Ollama."
+                }
+              }
+            },
             "model": {
               "title": "Model"
             },
@@ -2639,6 +2653,10 @@
             "missing": {
               "label": "Missing values",
               "description": "The keys of values the model couldn't find."
+            },
+            "confidence": {
+              "label": "Confidence",
+              "description": "Each value's confidence by key, from 0 to 1, from an extraction model. Empty for language models."
             },
             "ai": {
               "label": "AI details",
@@ -2708,7 +2726,8 @@
       "notify": "notifications",
       "http": "HTTP endpoints",
       "ai.chat": "AI models",
-      "ai.decide": "AI decision models"
+      "ai.decide": "AI decision models",
+      "ai.extract": "AI extraction models"
     },
     "features": {
       "http": {
@@ -2726,6 +2745,10 @@
       },
       "ai.decide": {
         "images": "takes images"
+      },
+      "ai.extract": {
+        "images": "takes images",
+        "booleans": "reads yes-or-no values"
       }
     },
     "testResult": {
@@ -2923,12 +2946,35 @@
                 },
                 "system-one": {
                   "label": "System One API"
+                },
+                "cloudflare": {
+                  "label": "Cloudflare Workers AI"
                 }
               }
             },
             "defaultDecisionModel": {
               "title": "Default decision model",
               "description": "Used by steps that ask a decision model without choosing one.",
+              "placeholder": "No default model"
+            },
+            "extractions": {
+              "title": "Extraction models",
+              "description": "Whether the service also reads typed values with extraction models, and through which API.",
+              "choices": {
+                "none": {
+                  "label": "Not offered"
+                },
+                "cloudflare": {
+                  "label": "Cloudflare Workers AI"
+                },
+                "open-router": {
+                  "label": "OpenRouter extractions"
+                }
+              }
+            },
+            "defaultExtractionModel": {
+              "title": "Default extraction model",
+              "description": "Used by steps that ask an extraction model without choosing one.",
               "placeholder": "No default model"
             }
           },
@@ -2967,6 +3013,11 @@
             "vercel-ai-gateway": {
               "name": "Vercel AI Gateway",
               "description": "Multi-provider AI gateway"
+            },
+            "cloudflare-workers-ai": {
+              "name": "Cloudflare Workers AI",
+              "description": "Decision, extraction and chat models",
+              "setup": "Replace YOUR-ACCOUNT-ID in the address with your Cloudflare account ID, and use an API token with Workers AI access."
             },
             "llama-cpp": {
               "name": "llama.cpp",

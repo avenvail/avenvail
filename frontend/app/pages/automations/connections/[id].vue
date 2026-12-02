@@ -5,7 +5,7 @@ const route = useRoute()
 const { t } = useI18n()
 const toast = useToast()
 const store = useConnections()
-const { serviceOf, categoryName, settingTitle, settingPlaceholder, upsert, remove, canSendTest } = store
+const { serviceOf, categoryName, settingTitle, settingPlaceholder, choiceLabel, upsert, remove, canSendTest } = store
 const id = computed(() => String(route.params.id))
 
 const error = ref<unknown>(null)
@@ -67,6 +67,9 @@ const settings = computed(() => {
     }
     else if (typeof value === 'boolean') {
       text = value ? t('connections.on') : t('connections.off')
+    }
+    else if (schema['x-choices']?.some(x => String(x.value) === String(value))) {
+      text = choiceLabel(c.typeId, key, schema['x-choices'].find(x => String(x.value) === String(value))!)
     }
     else {
       text = String(value)

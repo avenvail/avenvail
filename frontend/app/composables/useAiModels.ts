@@ -26,6 +26,7 @@ export function fitsKind(item: Pick<AiModelItem, 'kind'>, kind: AiModelKind) {
 export interface AiCatalog {
   defaultModel: string | null
   defaultDecisionModel: string | null
+  defaultExtractionModel: string | null
   canList: boolean
   fetchedAt: string | null
   error: string | null
@@ -109,7 +110,7 @@ export function useAiModels(connectionId: MaybeRefOrGetter<string | undefined>) 
   return { catalog, loading, error, load, refresh, setFeatures, check }
 }
 
-export async function inheritingWorkflows(connectionId: string, capability: 'ai.chat' | 'ai.decide' = 'ai.chat') {
+export async function inheritingWorkflows(connectionId: string, capability: 'ai.chat' | 'ai.decide' | 'ai.extract' = 'ai.chat') {
   return (await api<{ items: AiInheritingWorkflow[] }>(`/api/v1/connections/${connectionId}/inheriting`, { query: { capability } })).items
 }
 

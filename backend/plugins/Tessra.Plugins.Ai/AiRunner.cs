@@ -132,22 +132,43 @@ public sealed class AiRunner(IAiModels models, AiLimits limits)
         where TSettings : class
     {
         var client = await step.Connections.GetAsync<IAiDecisionClient>(settings.Connection, ct);
-        var defaults = client.Defaults;
+        var adapter = await step.Connections.FeaturesAsync<IAiDecisionClient>(settings.Connection, ct);
+        var start = await PrepareAsync(step, settings, client.Defaults, adapter, client.Infer, AiDecide.ModelFeatures, AiModelKind.Decision, "decision", ct);
+        return new AiDecisionSession(step.Log, client, limits, settings, start.Model, start.Source, client.Defaults.Revision, start.Features, start.MaxInput);
+    }
+
+    /// <summary>Picks the extraction model and checks it, like <see cref="StartDecisionAsync"/>.</summary>
+    public async Task<AiExtractionSession> StartExtractionAsync<TSettings>(NodeContext<TSettings> step, IAiInputSettings settings, CancellationToken ct)
+        where TSettings : class
+    {
+        var client = await step.Connections.GetAsync<IAiExtractionClient>(settings.Connection, ct);
+        var adapter = await step.Connections.FeaturesAsync<IAiExtractionClient>(settings.Connection, ct);
+        var start = await PrepareAsync(step, settings, client.Defaults, adapter, client.Infer, AiExtract.ModelFeatures, AiModelKind.Extraction, "extraction", ct);
+        return new AiExtractionSession(step.Log, client, limits, settings, start.Model, start.Source, client.Defaults.Revision, start.Features, start.MaxInput, adapter);
+    }
+
+    private sealed record Start(string Model, string Source, IReadOnlyDictionary<string, AiFeatureState> Features, int MaxInput);
+
+    /// <summary>The model a decision or extraction step asks, checked against the catalog, with what it supports.</summary>
+    private async Task<Start> PrepareAsync<TSettings>(
+        NodeContext<TSettings> step, IAiInputSettings settings, AiDefaults defaults, IReadOnlyList<string> adapter, Func<string, IReadOnlyList<AiModelFeature>> infer,
+        IReadOnlyList<string> modelFeatures, AiModelKind kind, string kindName, CancellationToken ct)
+        where TSettings : class
+    {
         var chosen = string.IsNullOrWhiteSpace(settings.Model) ? null : settings.Model.Trim();
         var model = chosen ?? defaults.Model
-            ?? throw new NodeException("ai_model_missing", "Choose a decision model for this step, or set a default decision model on its connection.");
-        var adapter = await step.Connections.FeaturesAsync<IAiDecisionClient>(settings.Connection, ct);
+            ?? throw new NodeException("ai_model_missing", $"Choose a {kindName} model for this step, or set a default {kindName} model on its connection.");
         var catalog = await models.FindAsync(settings.Connection, model, ct);
-        if (catalog?.Model?.Kind is { } kind and not AiModelKind.Decision)
+        if (catalog?.Model?.Kind is { } found && found != kind)
         {
-            throw new NodeException("ai_model_wrong_kind", $"“{model}” isn't a decision model. Choose a decision model, or set the step's Method to Language model.");
+            throw new NodeException("ai_model_wrong_kind", $"“{model}” isn't a {kindName} model. Choose a {kindName} model, or set the step's Method to Language model.");
         }
-        var known = client.Infer(model).ToDictionary(f => f.Id);
+        var known = infer(model).ToDictionary(f => f.Id);
         foreach (var feature in catalog?.Features ?? [])
         {
             known[feature.Id] = feature;
         }
-        var features = AiDecide.ModelFeatures.ToDictionary(
+        var features = modelFeatures.ToDictionary(
             f => f,
             f => !adapter.Contains(f) ? new AiFeatureState(false, "connection")
                 : known.TryGetValue(f, out var k) ? new AiFeatureState(k.Supported, k.Source.ToString().ToLowerInvariant())
@@ -161,7 +182,7 @@ public sealed class AiRunner(IAiModels models, AiLimits limits)
         {
             throw new NodeException("ai_limit_exceeded", Format($"The step may send up to {maxInput:N0} characters, but this server allows {limits.MaxInputCharacters:N0}. Lower Max input characters on the step or its connection."));
         }
-        return new AiDecisionSession(step.Log, client, limits, settings, model, chosen is null ? "connection" : "step", defaults.Revision, features, maxInput);
+        return new Start(model, chosen is null ? "connection" : "step", features, maxInput);
     }
 
     private static string Format(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
@@ -338,6 +359,57 @@ public sealed class AiDecisionSession : AiStepSession
     private static bool Probability(double value) => value is >= 0 and <= 1;
 
     private static bool Probabilities(IReadOnlyDictionary<string, double>? values) => values is null || values.Values.All(Probability);
+}
+
+/// <summary>One step's request to an extraction model.</summary>
+public sealed class AiExtractionSession : AiStepSession
+{
+    private readonly IAiExtractionClient _client;
+    private readonly IReadOnlyList<string> _adapter;
+
+    internal AiExtractionSession(
+        Action<string> log, IAiExtractionClient client, AiLimits limits, IAiInputSettings settings, string model, string modelSource, int revision,
+        IReadOnlyDictionary<string, AiFeatureState> features, int maxInputCharacters, IReadOnlyList<string> adapter)
+        : base(log, limits, settings, model, modelSource, revision, features, maxInputCharacters)
+    {
+        _client = client;
+        _adapter = adapter;
+    }
+
+    /// <summary>
+    /// Reads the fields in one request. A field the model leaves out comes back empty. A value of another type fails
+    /// with <c>ai_invalid_output</c>.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, AiExtractedValue>> ExtractAsync(IReadOnlyList<AiPart> input, IReadOnlyList<AiField> fields, DateOnly? referenceDate, CancellationToken ct)
+    {
+        if (fields.FirstOrDefault(f => f.Kind == AiValueKind.Boolean) is { } yesNo && !_adapter.Contains(AiExtract.Booleans))
+        {
+            throw new NodeException("ai_model_missing_feature", $"This connection's extraction models don't read yes-or-no values, such as “{yesNo.Name}”.");
+        }
+        var response = await _client.ExtractAsync(new AiExtractionRequest(Model, input, fields, referenceDate), ct);
+        Count(response.Usage, response.Model, null);
+        if (response.Truncated)
+        {
+            Log("The extraction model stopped before reading every value, so some may be empty.");
+        }
+        var values = new Dictionary<string, AiExtractedValue>();
+        foreach (var field in fields)
+        {
+            values[field.Name] = response.Values.FirstOrDefault(v => v.Name == field.Name) ?? new AiExtractedValue(field.Name, null, null);
+            if (values[field.Name].Confidence is { } c && c is < 0 or > 1)
+            {
+                throw new NodeException("ai_invalid_output", $"The extraction model's confidence for “{field.Name}” isn't between 0 and 1.");
+            }
+        }
+        return values;
+    }
+
+    public override JsonObject Record()
+    {
+        var record = base.Record();
+        record["method"] = "extraction";
+        return record;
+    }
 }
 
 /// <summary>One AI step's requests to a language model, with what it chose and what happened, for its history.</summary>

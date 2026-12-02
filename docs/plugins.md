@@ -137,7 +137,7 @@ A connection is an outside service a user sets up once (a webhook, a Discord cha
 
 ### Capabilities
 
-A capability is an id, a major version and a client interface, with optional **features** a connection may or may not have. Its identity is the versioned key `id@version`, such as `notify@1`, and everything is keyed by it: provided capabilities, a connection's features, feature checks and `[Connection]` settings. Core defines `notify@1` (feature `attachments`), `http@1` (feature `deduplicates`), `ai.chat@1` (see [AI chat](#ai-chat)) and `ai.decide@1` (see [AI decisions](#ai-decisions)) in `Tessra.Plugins.Capabilities`. A plugin can add its own with `plugin.AddCapability<MyCapability>()`; its id must start with the plugin id.
+A capability is an id, a major version and a client interface, with optional **features** a connection may or may not have. Its identity is the versioned key `id@version`, such as `notify@1`, and everything is keyed by it: provided capabilities, a connection's features, feature checks and `[Connection]` settings. Core defines `notify@1` (feature `attachments`), `http@1` (feature `deduplicates`), `ai.chat@1` (see [AI chat](#ai-chat)), `ai.decide@1` (see [AI decisions](#ai-decisions)) and `ai.extract@1` (see [AI extraction](#ai-extraction)) in `Tessra.Plugins.Capabilities`. A plugin can add its own with `plugin.AddCapability<MyCapability>()`; its id must start with the plugin id.
 
 - A breaking change to the client interface is a new version, registered next to the old one. Nodes and connection types move over independently.
 - Startup fails when two capabilities share a key or a client interface, a client type isn't an interface, a feature id repeats or isn't lowercase, a connection type provides a capability twice or provides one (or a feature) that isn't registered, or a node's `[Connection]` setting asks for a capability or feature nobody registered.
@@ -253,9 +253,27 @@ public interface IAiDecisionClient
 
 - **Questions** are `AiQuestion.Predicate` (yes or no), `AiQuestion.Choice` (1 to 255 `AiOption`s) and `AiQuestion.Score` (2 to 10 ordered levels, lowest first), each with a unique name and instructions. **Answers** are `AiAnswer.Predicate` (the probability of yes), `AiAnswer.Choice` (the most likely value, the model's confidence and each option's probability), `AiAnswer.Score` (the probability-weighted level from 0, and each level's probability by label) or `AiAnswer.Refusal`. Confidence and probabilities are null when the model doesn't report them.
 - **One `DecideAsync` is one request.** Never retry, fall back to another model, or turn on a gateway's own fallbacks. Reserve tokens with `AiTokens.Estimate(body, input, 64)` and settle with the provider's counts.
-- **Wire formats.** Two are in use, both in `AiDecisionWire`: OpenAI's (`input` parts and a `questions` array: OpenAI and Vercel AI Gateway at `/decisions`) and TypeSafe's System One (`state` and a `questions` object with `noul`, `choice` and `score`: OpenRouter, TypeSafe and llama.cpp at `/systemone`, and Cloudflare's own `/ai/run`). System One has no common way to send images, so the OpenAI-compatible type doesn't offer `images` with it.
+- **Wire formats.** Two are in use, both in `AiDecisionWire`: OpenAI's (`input` parts and a `questions` array: OpenAI and Vercel AI Gateway at `/decisions`) and TypeSafe's System One (`state` and a `questions` object with `noul`, `choice` and `score`: OpenRouter, TypeSafe and llama.cpp at `/systemone`, and Cloudflare at `/ai/run/{model}`, inside a `result` envelope). System One has no common way to send images: the OpenAI-compatible type offers `images` with it only for Cloudflare, which takes data URLs in `images`.
 - **Model lists.** `AiModel.Kind` says what a listed model does (`Language`, `Decision`, `Extraction` or `Other`) when the provider says: Vercel's `type`, OpenRouter's output modalities. The picker lists models of the step's kind and those of unknown kind. Steps fail with `ai_model_wrong_kind` before sending when the list says the chosen model is of another kind.
 - `AiRunner.StartDecisionAsync` resolves the client, model, features and input limits for a node; `AiDecisionSession.DecideAsync` checks every answer against its question.
+
+### AI extraction
+
+`ai.extract@1` (`AiExtract`) reads typed values from text and images with an extraction model. Its features are `images` and `booleans` (fields of type `Boolean` can be asked for).
+
+```csharp
+public interface IAiExtractionClient
+{
+    AiDefaults Defaults { get; }                               // the connection's default extraction model, with its revision
+    IReadOnlyList<AiModelFeature> Infer(string model);
+    Task<AiExtractionResponse> ExtractAsync(AiExtractionRequest request, CancellationToken ct);
+}
+```
+
+- **Fields** are `AiField(name, kind, instructions)`, with kinds `Text`, `Number`, `Integer`, `Boolean`, `Date` and `TextList`. `AiExtractionRequest.ReferenceDate` anchors dates written without a year. **Values** are `AiExtractedValue(name, value, confidence)`: the value in its kind's JSON form, or null when the content doesn't state it. `Truncated` says the provider stopped before reading every value.
+- **One `ExtractAsync` is one request**, with tokens reserved like decisions (256 for the answer).
+- **Wire format.** Cloudflare's Clairic format (`state`, a `fields` object, `images` as data URLs, `reference_date`), in `AiExtractionWire`: Cloudflare at `/ai/run/{model}` and OpenRouter at `/api/alpha/extractions`, which takes text only and no `boolean` fields. Values of the wrong type fail with `provider_invalid_response`.
+- `AiRunner.StartExtractionAsync` and `AiExtractionSession.ExtractAsync` work like their decision counterparts. AI extract asks for `booleans` through `ConnectionFeaturesFor` only when its method is `extraction`, so validation flags a connection that can't read them.
 
 ### Lifetimes and ownership
 

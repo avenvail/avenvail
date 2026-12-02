@@ -36,6 +36,9 @@ public sealed class AiWorkflowTests : IAsyncLifetime
     /// <summary>Answers for decision requests, in order: the chosen value and its probability.</summary>
     private readonly ConcurrentQueue<(string Value, double Probability)?> _decisions = new();
 
+    /// <summary>Answers for extraction requests, in order: each field's answer object by name.</summary>
+    private readonly ConcurrentQueue<JsonObject> _extractions = new();
+
     private JsonObject _models = new() { ["data"] = new JsonArray(new JsonObject { ["id"] = "llama3.2:latest" }, new JsonObject { ["id"] = "qwen2.5vl:7b" }) };
 
     public async Task InitializeAsync()
@@ -81,6 +84,34 @@ public sealed class AiWorkflowTests : IAsyncLifetime
                         ["usage"] = new JsonObject { ["input_tokens"] = 40, ["output_tokens"] = 0 },
                     });
                     return;
+                case "/run/@cf/cloudflare/clairic":
+                case "/alpha/extractions":
+                    _extractions.TryDequeue(out var extracted);
+                    var result = new JsonObject
+                    {
+                        ["model"] = "clairic-27b",
+                        ["answers"] = extracted ?? [],
+                        ["truncated"] = false,
+                        ["usage"] = new JsonObject { ["input_tokens"] = 120, ["output_tokens"] = 0, ["passes"] = 2 },
+                    };
+                    await ctx.Response.WriteAsJsonAsync(ctx.Request.Path.Value!.StartsWith("/run/", StringComparison.Ordinal)
+                        ? new JsonObject { ["result"] = result, ["success"] = true, ["errors"] = new JsonArray() }
+                        : result);
+                    return;
+                case "/run/@cf/cloudflare/clef":
+                    var clef = JsonNode.Parse(_provider.Requests.Last().Body)!["questions"]!.AsObject().First();
+                    var top = clef.Value!["criteria"]!.AsObject().First().Key;
+                    await ctx.Response.WriteAsJsonAsync(new JsonObject
+                    {
+                        ["result"] = new JsonObject
+                        {
+                            ["model"] = "clef",
+                            ["answers"] = new JsonObject { [clef.Key] = new JsonObject { ["type"] = "choice", ["choice"] = top, ["probabilities"] = new JsonObject { [top] = 0.75 } } },
+                            ["usage"] = new JsonObject { ["input_tokens"] = 30, ["output_tokens"] = 0 },
+                        },
+                        ["success"] = true,
+                    });
+                    return;
                 case "/v1/chat/completions":
                     var body = JsonNode.Parse(_provider.Requests.Last().Body)!;
                     if (body["model"]!.GetValue<string>() == "gone")
@@ -120,7 +151,7 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         var types = await ApiAsync(HttpMethod.Get, "/api/v1/connection-types");
         var openAi = types.GetProperty("items").EnumerateArray().Single(t => t.GetProperty("id").GetString() == "tessra.ai.openai-compatible");
         var presets = openAi.GetProperty("presets").EnumerateArray().Select(p => p.GetProperty("id").GetString()).ToList();
-        Assert.Equal(["ollama", "lm-studio", "vllm", "openai", "groq", "azure-openai", "openrouter", "vercel-ai-gateway", "llama-cpp", "custom"], presets);
+        Assert.Equal(["ollama", "lm-studio", "vllm", "openai", "groq", "azure-openai", "openrouter", "vercel-ai-gateway", "cloudflare-workers-ai", "llama-cpp", "custom"], presets);
         var vercel = openAi.GetProperty("presets").EnumerateArray().Single(p => p.GetProperty("id").GetString() == "vercel-ai-gateway");
         Assert.Equal("https://ai-gateway.vercel.sh/v1", vercel.GetProperty("settings").GetProperty("baseUrl").GetString());
         Assert.Equal("gateway", vercel.GetProperty("hosting").GetString());
@@ -411,11 +442,96 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         var outputs = new ExtractNode().OutputsFor(JsonNode.Parse("""
             {"fields":[{"key":"total","label":"Total paid","type":"number","required":true},{"key":"purchaseDate","type":"date"}]}
             """)!.AsObject());
-        Assert.Equal(["total", "purchaseDate", "missing", "ai"], outputs.Select(o => o.Name));
+        Assert.Equal(["total", "purchaseDate", "missing", "confidence", "ai"], outputs.Select(o => o.Name));
         Assert.Equal("Total paid", outputs[0].Label);
         Assert.False(outputs[0].MayBeEmpty);
         Assert.Null(outputs[1].Label);
         Assert.True(outputs[1].MayBeEmpty);
+    }
+
+    [Fact]
+    public async Task Extract_reads_values_with_an_extraction_model_and_reports_each_confidence()
+    {
+        var id = await ConnectionAsync(extractions: "cloudflare", defaultExtractionModel: "@cf/cloudflare/clairic");
+        _extractions.Enqueue(new JsonObject
+        {
+            ["total"] = new JsonObject { ["type"] = "number", ["value"] = 7.4, ["confidence"] = 0.97, ["p_null"] = 0.01 },
+            ["date"] = new JsonObject { ["type"] = "date", ["value"] = "2026-11-30", ["confidence"] = 0.9, ["guess"] = "2026-11-30" },
+            ["paid"] = new JsonObject { ["type"] = "boolean", ["value"] = true, ["confidence"] = 0.8 },
+            ["merchant"] = new JsonObject { ["type"] = "text", ["value"] = null, ["p_null"] = 0.95 },
+        });
+        var run = await RunAsync(id, new
+        {
+            connection = new { id },
+            method = "extraction",
+            text = "BAKERY 30 Nov total 7.40 PAID",
+            instructions = "Use the purchase date.",
+            fields = new object[]
+            {
+                new { key = "total", type = "number", required = true, description = "The total paid" },
+                new { key = "date", type = "date" },
+                new { key = "paid", type = "boolean" },
+                new { key = "merchant", type = "text" },
+            },
+        }, "tessra.ai.extract@1");
+
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        var outputs = Outputs(run);
+        Assert.Equal(7.4, outputs.GetProperty("total").GetDouble());
+        Assert.Equal("2026-11-30", outputs.GetProperty("date").GetString());
+        Assert.True(outputs.GetProperty("paid").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, outputs.GetProperty("merchant").ValueKind);
+        Assert.Equal(["merchant"], outputs.GetProperty("missing").EnumerateArray().Select(m => m.GetString()));
+        Assert.Equal(0.97, outputs.GetProperty("confidence").GetProperty("total").GetDouble());
+        var ai = outputs.GetProperty("ai");
+        Assert.Equal("extraction", ai.GetProperty("method").GetString());
+        Assert.Equal("@cf/cloudflare/clairic", ai.GetProperty("model").GetString());
+        Assert.Equal(120, ai.GetProperty("inputTokens").GetInt32());
+
+        var request = JsonNode.Parse(_provider.Requests.Single(r => r.Path == "/run/@cf/cloudflare/clairic").Body)!;
+        Assert.Equal("clairic", request["model"]!.GetValue<string>());
+        Assert.Contains("BAKERY", request["state"]!.GetValue<string>());
+        Assert.Equal("number", request["fields"]!["total"]!["type"]!.GetValue<string>());
+        Assert.Equal("The total paid\nUse the purchase date.", request["fields"]!["total"]!["instructions"]!.GetValue<string>());
+        Assert.Equal("boolean", request["fields"]!["paid"]!["type"]!.GetValue<string>());
+        Assert.NotNull(request["reference_date"]);
+        Assert.Empty(Chats());
+        var usage = await WithDbAsync(db => db.Set<ConnectionUsage>().SingleAsync(u => u.ConnectionId == id));
+        Assert.Equal(120, usage.ChargedTokens);
+    }
+
+    [Fact]
+    public async Task Openrouter_extractions_send_text_and_validation_flags_what_they_cant_read()
+    {
+        var id = await ConnectionAsync(extractions: "open-router", defaultExtractionModel: "cloudflare/clairic");
+        _extractions.Enqueue(new JsonObject { ["items"] = new JsonObject { ["type"] = "list", ["value"] = new JsonArray("Croissant", "Coffee") } });
+        var run = await RunAsync(id, new { connection = new { id }, method = "extraction", text = "2 croissants, 1 coffee", fields = new object[] { new { key = "items", type = "text-list" } } }, "tessra.ai.extract@1");
+
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal(["Croissant", "Coffee"], Outputs(run).GetProperty("items").EnumerateArray().Select(i => i.GetString()));
+        var request = JsonNode.Parse(_provider.Requests.Single(r => r.Path == "/alpha/extractions").Body)!;
+        Assert.Equal("cloudflare/clairic", request["model"]!.GetValue<string>());
+        Assert.Equal("text", request["fields"]!["items"]!["items"]!.GetValue<string>());
+
+        Assert.Contains("connection_missing_feature", await ValidateAsync(new { connection = new { id }, method = "extraction", text = "Hi", fields = new object[] { new { key = "paid", type = "boolean" } } }, "tessra.ai.extract@1"));
+        Assert.Contains("connection_missing_feature", await ValidateAsync(new { connection = new { id }, method = "extraction", image = new { @ref = "trigger.file.content" }, fields = new object[] { new { key = "total", type = "number" } } }, "tessra.ai.extract@1"));
+        var local = await ConnectionAsync(defaultModel: "llama3.2:latest");
+        Assert.Contains("connection_wrong_capability", await ValidateAsync(new { connection = new { id = local }, method = "extraction", text = "Hi", fields = new object[] { new { key = "total", type = "number" } } }, "tessra.ai.extract@1"));
+        Assert.DoesNotContain("connection_missing_feature", await ValidateAsync(new { connection = new { id = local }, text = "Hi", fields = new object[] { new { key = "paid", type = "boolean" } } }, "tessra.ai.extract@1"));
+    }
+
+    [Fact]
+    public async Task Cloudflare_decisions_run_the_model_by_id_and_unwrap_the_result()
+    {
+        var id = await ConnectionAsync(decisions: "cloudflare", defaultDecisionModel: "clef");
+        var run = await RunAsync(id, new { connection = new { id }, method = "decision", text = "BAKERY total 7.40", categories = Receipts }, "tessra.ai.classify@1");
+
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal("receipt", Outputs(run).GetProperty("category").GetString());
+        Assert.Equal(0.75, Outputs(run).GetProperty("confidence").GetDouble());
+        var request = JsonNode.Parse(_provider.Requests.Single(r => r.Path == "/run/@cf/cloudflare/clef").Body)!;
+        Assert.Equal("clef", request["model"]!.GetValue<string>());
+        Assert.DoesNotContain("connection_missing_feature", await ValidateAsync(new { connection = new { id }, method = "decision", image = new { @ref = "trigger.file.content" }, categories = Receipts }));
     }
 
     [Fact]
@@ -578,14 +694,15 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         await inner(ctx);
     };
 
-    private async Task<Guid> ConnectionAsync(bool anySchema = true, string? defaultModel = null, string decisions = "none", string? defaultDecisionModel = null)
+    private async Task<Guid> ConnectionAsync(
+        bool anySchema = true, string? defaultModel = null, string decisions = "none", string? defaultDecisionModel = null, string extractions = "none", string? defaultExtractionModel = null)
     {
         var created = await ApiAsync(HttpMethod.Post, "/api/v1/connections", new
         {
             typeId = "tessra.ai.openai-compatible",
             presetId = "ollama",
             name = $"Local {Guid.NewGuid():N}"[..20],
-            settings = new { baseUrl = BaseUrl, anyModelStructuredOutput = anySchema, defaultModel, decisions, defaultDecisionModel },
+            settings = new { baseUrl = BaseUrl, anyModelStructuredOutput = anySchema, defaultModel, decisions, defaultDecisionModel, extractions, defaultExtractionModel },
         }, HttpStatusCode.Created);
         return created.GetProperty("id").GetGuid();
     }
@@ -606,15 +723,15 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         return workflow;
     }
 
-    /// <summary>The validation issue codes of a draft with one classify step.</summary>
-    private async Task<List<string>> ValidateAsync(object settings)
+    /// <summary>The validation issue codes of a draft with one AI step, classify unless named.</summary>
+    private async Task<List<string>> ValidateAsync(object settings, string type = "tessra.ai.classify@1")
     {
         var definition = new JsonObject
         {
             ["schemaVersion"] = 1,
             ["kind"] = "library",
             ["trigger"] = new JsonObject { ["type"] = "tessra.core.manual@1" },
-            ["steps"] = new JsonArray(new JsonObject { ["id"] = "ai", ["type"] = "tessra.ai.classify@1", ["settings"] = JsonSerializer.SerializeToNode(settings) }),
+            ["steps"] = new JsonArray(new JsonObject { ["id"] = "ai", ["type"] = type, ["settings"] = JsonSerializer.SerializeToNode(settings) }),
             ["edges"] = new JsonArray(new JsonObject { ["from"] = "trigger", ["to"] = "ai" }),
         };
         var workflow = (await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = $"V {Guid.NewGuid():N}"[..10], definition }, HttpStatusCode.Created)).GetProperty("id").GetGuid();

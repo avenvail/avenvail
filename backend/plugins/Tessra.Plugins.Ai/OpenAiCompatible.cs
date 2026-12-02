@@ -8,7 +8,12 @@ namespace Tessra.Plugins.Ai;
 public sealed class OpenAiCompatibleConnectionType : IConnectionType<OpenAiCompatibleConnection.Settings>
 {
     public object CreateClient(ConnectionContext<OpenAiCompatibleConnection.Settings> connection, Capability capability) =>
-        capability is AiDecide ? new OpenAiCompatibleDecisionClient(connection) : new OpenAiCompatibleClient(connection);
+        capability switch
+        {
+            AiDecide => new OpenAiCompatibleDecisionClient(connection),
+            AiExtract => new OpenAiCompatibleExtractionClient(connection),
+            _ => new OpenAiCompatibleClient(connection),
+        };
 
     public Task<ConnectionTestResult> TestAsync(ConnectionContext<OpenAiCompatibleConnection.Settings> connection, CancellationToken ct) =>
         AiHttp.TestAsync(new OpenAiCompatibleClient(connection), ct);

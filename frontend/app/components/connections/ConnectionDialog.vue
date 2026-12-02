@@ -220,7 +220,8 @@ function defaultChanged(key: string) {
 
 const languageModelChanged = computed(() => editing.value && isAi.value && defaultChanged('defaultModel'))
 const decisionModelChanged = computed(() => editing.value && isAi.value && defaultChanged('defaultDecisionModel'))
-const modelChanged = computed(() => languageModelChanged.value || decisionModelChanged.value)
+const extractionModelChanged = computed(() => editing.value && isAi.value && defaultChanged('defaultExtractionModel'))
+const modelChanged = computed(() => languageModelChanged.value || decisionModelChanged.value || extractionModelChanged.value)
 
 watch(modelChanged, async (changed) => {
   if (!changed || inheriting.value) return
@@ -228,6 +229,7 @@ watch(modelChanged, async (changed) => {
   const lists = await Promise.all([
     languageModelChanged.value ? inheritingWorkflows(id, 'ai.chat') : [],
     decisionModelChanged.value ? inheritingWorkflows(id, 'ai.decide') : [],
+    extractionModelChanged.value ? inheritingWorkflows(id, 'ai.extract') : [],
   ]).catch(() => null)
   inheriting.value = lists ? mergeInheriting(lists.flat()) : null
 })

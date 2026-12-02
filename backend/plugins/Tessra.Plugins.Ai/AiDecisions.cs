@@ -17,6 +17,9 @@ public enum AiDecisionApi
 
     /// <summary><c>POST /systemone</c>: TypeSafe's System One API, also served by OpenRouter and llama.cpp.</summary>
     SystemOne,
+
+    /// <summary><c>POST /ai/run/{model}</c> on Cloudflare Workers AI: System One questions, with images.</summary>
+    Cloudflare,
 }
 
 /// <summary>The two decision wire formats in use. Both are pure mappings, tested against documented examples.</summary>
@@ -86,13 +89,15 @@ internal static class AiDecisionWire
 
     /// <summary>
     /// System One takes one state, so text parts are joined. It has no portable way to send images: TypeSafe, OpenRouter
-    /// and Cloudflare each attach them differently, so images are refused before sending.
+    /// and llama.cpp each attach them differently, so images are refused before sending. Cloudflare takes them as data
+    /// URLs in <c>images</c>.
     /// </summary>
-    public static JsonObject SystemOneBody(AiDecisionRequest request)
+    public static JsonObject SystemOneBody(AiDecisionRequest request, string? model = null, bool images = false)
     {
-        if (request.Input.Any(p => p is AiPart.Image))
+        var pictures = request.Input.OfType<AiPart.Image>().ToList();
+        if (pictures.Count > 0 && !images)
         {
-            throw new NodeException("input_invalid", "This connection's decision API doesn't take images. Send text only, or use a connection with the OpenAI decision API.");
+            throw new NodeException("input_invalid", "This connection's decision API doesn't take images. Send text only, or use a connection whose decision API reads images.");
         }
         var questions = new JsonObject();
         foreach (var question in request.Questions)
@@ -119,16 +124,22 @@ internal static class AiDecisionWire
             }
             questions[question.Name] = q;
         }
-        return new JsonObject
+        var body = new JsonObject
         {
-            ["model"] = request.Model,
+            ["model"] = model ?? request.Model,
             ["state"] = string.Join("\n\n", request.Input.OfType<AiPart.Text>().Select(t => t.Value)),
             ["questions"] = questions,
         };
+        if (pictures.Count > 0)
+        {
+            body["images"] = new JsonArray([.. pictures.Select(i => (JsonNode)$"data:{i.MediaType};base64,{Convert.ToBase64String(i.Data)}")]);
+        }
+        return body;
     }
 
     public static AiDecisionResponse SystemOneRead(JsonObject response, AiDecisionRequest request)
     {
+        response = CloudflareRun.Unwrap(response);
         var answers = new List<AiAnswer>();
         foreach (var (name, node) in response["answers"] as JsonObject ?? [])
         {
@@ -159,8 +170,11 @@ internal static class AiDecisionWire
         return o;
     }
 
-    private static AiUsage Usage(JsonObject response) =>
-        new(AiHttp.Int(response["usage"]?["input_tokens"]), AiHttp.Int(response["usage"]?["output_tokens"]));
+    public static AiUsage Usage(JsonObject response)
+    {
+        var usage = CloudflareRun.Unwrap(response)["usage"];
+        return new AiUsage(AiHttp.Int(usage?["input_tokens"]), AiHttp.Int(usage?["output_tokens"]));
+    }
 
     private static NodeException Invalid(string name) =>
         Outbound.Classified("provider_invalid_response", $"The decision model's answer to “{name}” isn't in a known format.", ExternalOutcome.Uncertain);
@@ -230,20 +244,20 @@ internal sealed class OpenAiCompatibleDecisionClient(ConnectionContext<OpenAiCom
     public async Task<AiDecisionResponse> DecideAsync(AiDecisionRequest request, CancellationToken ct)
     {
         var api = Settings.Decisions;
-        var body = api switch
+        var (url, body) = api switch
         {
-            AiDecisionApi.OpenAi => AiDecisionWire.OpenAiBody(request),
-            AiDecisionApi.SystemOne => AiDecisionWire.SystemOneBody(request),
+            AiDecisionApi.OpenAi => (AiHttp.Join(Settings.BaseUrl, "decisions"), AiDecisionWire.OpenAiBody(request)),
+            AiDecisionApi.SystemOne => (AiHttp.Join(Settings.BaseUrl, "systemone"), AiDecisionWire.SystemOneBody(request)),
+            AiDecisionApi.Cloudflare => (CloudflareRun.Url(Settings.BaseUrl, request.Model), AiDecisionWire.SystemOneBody(request, CloudflareRun.Short(request.Model), images: true)),
             _ => throw new NodeException("connection_unavailable", "This connection doesn't offer decision models."),
         };
-        var answer = await AiHttp.PostAsync(connection, () => Post(api == AiDecisionApi.OpenAi ? "decisions" : "systemone"), body, request.Model, request.Input,
-            AiDecisionWire.ReservedOutputTokens, a => new AiUsage(AiHttp.Int(a["usage"]?["input_tokens"]), AiHttp.Int(a["usage"]?["output_tokens"])), ct);
+        var answer = await AiHttp.PostAsync(connection, () => Post(url), body, request.Model, request.Input, AiDecisionWire.ReservedOutputTokens, AiDecisionWire.Usage, ct);
         return api == AiDecisionApi.OpenAi ? AiDecisionWire.OpenAiRead(answer, request) : AiDecisionWire.SystemOneRead(answer, request);
     }
 
-    private HttpRequestMessage Post(string path)
+    private HttpRequestMessage Post(string url)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, AiHttp.Join(Settings.BaseUrl, path));
+        var request = new HttpRequestMessage(HttpMethod.Post, url);
         if (Blank(Settings.ApiKey) is { } key)
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
