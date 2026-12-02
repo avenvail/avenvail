@@ -262,20 +262,36 @@ const describedby = computed(() => help.value ? helpId : undefined)
           :describedby="describedby"
         />
 
-        <AutomationsTemplateEditor
-          v-else-if="mode === 'template'"
-          :id="fieldId"
-          v-model="templateText"
-          :choices="ctx.choices"
-          :source-label="ctx.sourceLabel"
-          :multiline="!!schema['x-multiline']"
-          :placeholder="placeholder"
-          :raw="raw"
-          :maxlength="schema.maxLength"
-          :disabled="ctx.readonly"
-          :describedby="describedby"
-          :label="label"
-        />
+        <template v-else-if="mode === 'template'">
+          <UTextarea
+            v-if="raw"
+            :id="fieldId"
+            v-model="templateText"
+            :rows="schema['x-multiline'] ? 3 : 1"
+            autoresize
+            :maxlength="schema.maxLength"
+            :placeholder="placeholder"
+            :disabled="ctx.readonly"
+            class="w-full"
+            :ui="{ base: 'font-mono text-xs' }"
+            :aria-describedby="describedby"
+            data-testid="value-template"
+          />
+          <AutomationsTemplateInput
+            v-else
+            :id="fieldId"
+            v-model="templateText"
+            :choices="ctx.choices"
+            :source-label="ctx.sourceLabel"
+            :source-icon="ctx.sourceIcon"
+            :multiline="!!schema['x-multiline']"
+            :placeholder="placeholder"
+            :disabled="ctx.readonly"
+            :describedby="describedby"
+            :label="label"
+            :invalid="!!error"
+          />
+        </template>
 
         <template v-else>
           <AutomationsFieldsTags v-if="editor === 'tags'" :id="fieldId" v-model="model" :schema="schema" :path="path" :placeholder="placeholder" />

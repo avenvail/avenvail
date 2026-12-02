@@ -11,9 +11,11 @@ export default defineConfig({
     permissions: ['clipboard-read', 'clipboard-write'],
   },
   projects: [
+    { name: 'unit', testMatch: /\.unit\.ts$/ },
     { name: 'setup', testMatch: /auth\.setup\.ts/ },
     {
       name: 'e2e',
+      testIgnore: /\.unit\.ts$/,
       dependencies: ['setup'],
       use: { storageState: '.auth/admin.json' },
     },

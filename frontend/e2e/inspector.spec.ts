@@ -49,9 +49,9 @@ test('inspector: Save file shows a summary and its editor keeps the saved form',
   await editor.click()
   await page.keyboard.type('Shot ')
   await page.keyboard.type('{{')
-  await page.getByTestId('value-search').fill('received')
-  await page.getByTestId('value-tree').getByRole('option').first().click()
-  await expect(editor.locator('[data-expr]')).toHaveText('Trigger › Content › Received')
+  await page.keyboard.type('receivedAt', { delay: 20 })
+  await page.keyboard.press('Enter')
+  await expect(editor.getByTestId('merge-field')).toContainText('Received')
   await expect(page.getByTestId('save-state')).toHaveText('Draft saved')
 
   const detail = await call<Detail>(page, 'GET', `/api/v1/workflows/${workflow.id}`)

@@ -482,6 +482,8 @@ export interface ValueChoice {
   source: string
   label: string
   mayBeMissing: boolean
+  title?: string | null
+  description?: string | null
   children?: ValueChoice[]
 }
 
@@ -518,9 +520,13 @@ export function valuesFor(graph: WorkflowGraph, stepId: string, outputsOf: (id: 
     const conditional = !graph.dominates(source, stepId) || step.onError === 'continue'
     const via = (error: boolean) => (graph.children.get(source) ?? []).some(e => (e.port === errorPort) === error && graph.reachable(e.to).has(stepId))
     const viaError = step.onError === 'route' && via(true)
-    const outputs = outputsOf(source).map(o => source === triggerId
-      ? expand(`trigger.${o.name}`, o.type, source, o.name, false)
-      : expand(`steps.${source}.${o.name}`, o.type, source, o.name, conditional || viaError))
+    const outputs: ValueChoice[] = outputsOf(source).map(o => ({
+      ...(source === triggerId
+        ? expand(`trigger.${o.name}`, o.type, source, o.name, false)
+        : expand(`steps.${source}.${o.name}`, o.type, source, o.name, conditional || viaError)),
+      title: o.label,
+      description: o.description,
+    }))
     if (viaError) {
       const missing = conditional || via(false)
       outputs.push(expand(`steps.${source}.error.code`, 'string', source, 'error.code', missing), expand(`steps.${source}.error.message`, 'string', source, 'error.message', missing))
@@ -649,17 +655,3 @@ export function inspectorSections(node: NodeItem): InspectorSection[] {
   return sections.filter(s => s.fields.length || s.kind === 'advanced')
 }
 
-/** Splits template text into literal text and {{ placeholders }}. */
-export function templateParts(text: string): ({ text: string } | { expr: string, path: string, filters: string[] })[] {
-  const parts: ({ text: string } | { expr: string, path: string, filters: string[] })[] = []
-  const pattern = /\{\{([\s\S]*?)\}\}/g
-  let last = 0
-  for (const match of text.matchAll(pattern)) {
-    if (match.index! > last) parts.push({ text: text.slice(last, match.index) })
-    const inner = match[1]!.split('|').map(p => p.trim())
-    parts.push({ expr: match[0], path: inner[0] ?? '', filters: inner.slice(1).map(f => f.split(':')[0]!.trim()).filter(Boolean) })
-    last = match.index! + match[0].length
-  }
-  if (last < text.length) parts.push({ text: text.slice(last) })
-  return parts
-}

@@ -1634,7 +1634,18 @@
       "expires": "Deleted from quarantine {date}"
     },
     "template": {
-      "token": "Value: {value}"
+      "token": "Value: {value}",
+      "source": "Source",
+      "type": "Type",
+      "filters": "Filters",
+      "replace": "Replace value",
+      "copy": "Copy expression",
+      "remove": "Remove value",
+      "removeNamed": "Remove {value}",
+      "copied": "Expression copied",
+      "missing": "This value isn't available here. Its step may have been removed or moved after this one. Replace or remove it.",
+      "invalid": "This isn't a value path Tessra knows. Edit it as an expression, or replace or remove it.",
+      "invalidFilter": "This expression uses a filter Tessra doesn't know. Edit it as an expression, or remove it."
     },
     "ai": {
       "noImage": "No image",
