@@ -24,9 +24,9 @@ explore:
   title: Explore Tessra
   items:
     - title: File library
-      description: Fields, attachments and search.
+      description: Uploading, folders, sharing, tags, fields and search.
       icon: i-lucide-folder
-      to: /library/fields
+      to: /library/uploading
     - title: Automations
       description: Workflows that process uploads and organize your library.
       icon: i-lucide-workflow
@@ -47,12 +47,25 @@ explore:
       description: Every trigger and step, with its settings and outputs.
       icon: i-lucide-library
       to: /reference/steps
+    - title: Plugin development
+      description: Add jobs, file processors, steps and connection types.
+      icon: i-lucide-puzzle
+      to: /development/plugins
 guides:
-  title: Guides
+  title: Popular guides
   items:
     - title: Compress and resize uploads
       description: Strip metadata, scale down and compress images before they're saved.
       to: /guides/compress-uploads
+    - title: Categorize screenshots using AI
+      description: Sort new screenshots into folders by what they show.
+      to: /guides/categorize-screenshots
+    - title: Send Discord notifications
+      description: Post a share link to a channel whenever you upload a file.
+      to: /guides/discord-notifications
+    - title: Extract information from receipts
+      description: Read the merchant, total and date from receipt photos into fields.
+      to: /guides/extract-receipts
 community:
   title: Community
   items:
@@ -65,7 +78,10 @@ community:
     - label: Request a feature
       icon: i-lucide-lightbulb
       to: https://github.com/BrOstro/tessra/issues/new
-    - label: Writing a plugin
-      icon: i-lucide-puzzle
-      to: https://github.com/BrOstro/tessra/blob/main/docs/plugins.md
+    - label: Local development
+      icon: i-lucide-code
+      to: /development
+    - label: Writing documentation
+      icon: i-lucide-pencil
+      to: /development/documentation
 ---

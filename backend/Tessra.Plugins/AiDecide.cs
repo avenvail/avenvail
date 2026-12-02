@@ -2,7 +2,7 @@ using Tessra.Plugins.Connections;
 
 namespace Tessra.Plugins.Capabilities;
 
-// Experimental version 1 of the ai.decide contract (docs/plugins.md, AI decisions). It may change before 1.0.
+// Experimental version 1 of the ai.decide contract (https://docs.tessra.dev/development/plugins#ai-decisions). It may change before 1.0.
 
 /// <summary>
 /// Asks a decision model typed questions about text and images: yes or no, one of several choices, or a level on a

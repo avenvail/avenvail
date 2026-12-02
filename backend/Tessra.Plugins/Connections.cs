@@ -8,7 +8,7 @@ using Tessra.Plugins.Workflows;
 
 namespace Tessra.Plugins.Connections;
 
-// Experimental version 1 of the connection contract (docs/plugins.md, Connections). It may change before 1.0.
+// Experimental version 1 of the connection contract (https://docs.tessra.dev/development/plugins#connections). It may change before 1.0.
 //
 // Lifetimes and ownership:
 // - An IConnectionType implementation is resolved from the step's (or the test's) dependency injection scope.

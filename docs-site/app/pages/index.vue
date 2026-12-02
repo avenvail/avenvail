@@ -39,7 +39,7 @@ useSeoMeta({ title: page.value.title, description: page.value.description })
       <h2 id="explore-title" class="text-xl font-semibold text-highlighted mb-4">
         {{ page.explore.title }}
       </h2>
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <HomeCard v-for="item in page.explore.items" :key="item.to" v-bind="item" compact />
       </div>
     </section>
@@ -68,9 +68,9 @@ useSeoMeta({ title: page.value.title, description: page.value.description })
         </h2>
         <ul class="space-y-1">
           <li v-for="item in page.community.items" :key="item.label">
-            <ULink :to="item.to" target="_blank" class="inline-flex items-center gap-2 py-1 text-sm text-muted hover:text-highlighted rounded-sm focus-visible:outline-2 focus-visible:outline-primary">
+            <ULink :to="item.to" :target="item.to.startsWith('http') ? '_blank' : undefined" class="inline-flex items-center gap-2 py-1 text-sm text-muted hover:text-highlighted rounded-sm focus-visible:outline-2 focus-visible:outline-primary">
               <UIcon :name="item.icon" class="size-4 shrink-0" />
-              {{ item.label }}<span class="sr-only"> (opens in a new tab)</span>
+              {{ item.label }}<span v-if="item.to.startsWith('http')" class="sr-only"> (opens in a new tab)</span>
             </ULink>
           </li>
         </ul>

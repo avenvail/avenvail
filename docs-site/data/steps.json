@@ -1,0 +1,687 @@
+{
+  "tessra.ai.classify@1": {
+    "name": "AI classify",
+    "kind": "transform",
+    "category": "ai-and-text",
+    "workflowKinds": null,
+    "connection": "ai.decide",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": true,
+    "retrySafety": "safe",
+    "timeoutSeconds": 480,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "category",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "matched",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "confidence",
+        "type": "number",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "probabilities",
+        "type": "object",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "ai",
+        "type": "object",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.ai.extract@1": {
+    "name": "AI extract",
+    "kind": "transform",
+    "category": "ai-and-text",
+    "workflowKinds": null,
+    "connection": "ai.extract",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": true,
+    "retrySafety": "safe",
+    "timeoutSeconds": 480,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "missing",
+        "type": "string-list",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "confidence",
+        "type": "object",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "ai",
+        "type": "object",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.add-attachment@1": {
+    "name": "Add attachment",
+    "kind": "action",
+    "category": "data",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": true,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "attachment",
+        "type": "attachment",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.add-tags@1": {
+    "name": "Add tags",
+    "kind": "action",
+    "category": "organize",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": true,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "tags",
+        "type": "list",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.condition@1": {
+    "name": "Condition",
+    "kind": "condition",
+    "category": "logic",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "result",
+        "type": "boolean",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.create-share@1": {
+    "name": "Create share link",
+    "kind": "action",
+    "category": "share-and-notify",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": true,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "url",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "expiresAt",
+        "type": "date-time",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.field-changed@1": {
+    "name": "Field changed",
+    "kind": "trigger",
+    "category": "triggers",
+    "workflowKinds": [
+      "library"
+    ],
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "file",
+        "type": "file",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "fieldId",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "value",
+        "type": "any",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "previous",
+        "type": "any",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.file-received@1": {
+    "name": "File received",
+    "kind": "trigger",
+    "category": "triggers",
+    "workflowKinds": [
+      "intake"
+    ],
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "source",
+        "type": "object",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.file-uploaded@1": {
+    "name": "File uploaded",
+    "kind": "trigger",
+    "category": "triggers",
+    "workflowKinds": [
+      "library"
+    ],
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "file",
+        "type": "file",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.load-content@1": {
+    "name": "Load content",
+    "kind": "content",
+    "category": "content",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.manual@1": {
+    "name": "Run manually",
+    "kind": "trigger",
+    "category": "triggers",
+    "workflowKinds": [
+      "library"
+    ],
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "file",
+        "type": "file",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.move-to-folder@1": {
+    "name": "Move to folder",
+    "kind": "action",
+    "category": "organize",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": true,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "folder",
+        "type": "folder",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.notify@1": {
+    "name": "Send notification",
+    "kind": "action",
+    "category": "share-and-notify",
+    "workflowKinds": null,
+    "connection": "notify",
+    "internalMutation": false,
+    "externalMutation": true,
+    "dataTransmitted": "text",
+    "mayCost": false,
+    "retrySafety": "unsafe",
+    "timeoutSeconds": 60,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "messageId",
+        "type": "string",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.remove-tags@1": {
+    "name": "Remove tags",
+    "kind": "action",
+    "category": "organize",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": true,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "tags",
+        "type": "list",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.rename@1": {
+    "name": "Rename",
+    "kind": "action",
+    "category": "organize",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": true,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "name",
+        "type": "string",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.save-file@1": {
+    "name": "Save file",
+    "kind": "action",
+    "category": "content",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": true,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "file",
+        "type": "file",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "shareUrl",
+        "type": "string",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.send-webhook@1": {
+    "name": "Send webhook",
+    "kind": "action",
+    "category": "share-and-notify",
+    "workflowKinds": null,
+    "connection": "http",
+    "internalMutation": false,
+    "externalMutation": true,
+    "dataTransmitted": "metadata",
+    "mayCost": false,
+    "retrySafety": "keyed",
+    "timeoutSeconds": 60,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "status",
+        "type": "number",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "response",
+        "type": "any",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "deliveryId",
+        "type": "string",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.set-field@1": {
+    "name": "Set field",
+    "kind": "action",
+    "category": "data",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": true,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "value",
+        "type": "any",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "written",
+        "type": "boolean",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.set-values@1": {
+    "name": "Set values",
+    "kind": "transform",
+    "category": "data",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": []
+  },
+  "tessra.core.stop@1": {
+    "name": "Stop",
+    "kind": "control",
+    "category": "flow",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": []
+  },
+  "tessra.core.switch@1": {
+    "name": "Switch",
+    "kind": "condition",
+    "category": "logic",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "case",
+        "type": "string",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.tag-added@1": {
+    "name": "Tag added",
+    "kind": "trigger",
+    "category": "triggers",
+    "workflowKinds": [
+      "library"
+    ],
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "file",
+        "type": "file",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "tag",
+        "type": "tag",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.core.trash@1": {
+    "name": "Move to trash",
+    "kind": "action",
+    "category": "organize",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": true,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": []
+  },
+  "tessra.core.wait@1": {
+    "name": "Wait",
+    "kind": "control",
+    "category": "flow",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": []
+  },
+  "tessra.images.auto-crop@1": {
+    "name": "Auto-crop",
+    "kind": "content",
+    "category": "content",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.images.compress@1": {
+    "name": "Compress image",
+    "kind": "content",
+    "category": "content",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.images.convert@1": {
+    "name": "Convert image",
+    "kind": "content",
+    "category": "content",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.images.resize@1": {
+    "name": "Resize",
+    "kind": "content",
+    "category": "content",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.images.strip-metadata@1": {
+    "name": "Strip metadata",
+    "kind": "content",
+    "category": "content",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      }
+    ]
+  }
+}

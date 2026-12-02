@@ -3,7 +3,7 @@ using Tessra.Plugins.Connections;
 
 namespace Tessra.Plugins.Capabilities;
 
-// Experimental version 1 of the ai.chat contract (docs/plugins.md, AI). It may change before 1.0.
+// Experimental version 1 of the ai.chat contract (https://docs.tessra.dev/development/plugins#ai-chat). It may change before 1.0.
 
 /// <summary>
 /// Sends instructions with text and images to a language model and returns its answer. A connection is access to a

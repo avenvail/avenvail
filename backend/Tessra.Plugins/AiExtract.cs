@@ -3,7 +3,7 @@ using Tessra.Plugins.Connections;
 
 namespace Tessra.Plugins.Capabilities;
 
-// Experimental version 1 of the ai.extract contract (docs/plugins.md, AI extraction). It may change before 1.0.
+// Experimental version 1 of the ai.extract contract (https://docs.tessra.dev/development/plugins#ai-extraction). It may change before 1.0.
 
 /// <summary>
 /// Reads typed values from text and images with an extraction model. A value the content doesn't state comes back

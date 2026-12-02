@@ -6,7 +6,7 @@ using Tessra.Plugins.Connections;
 namespace Tessra.Tests;
 
 /// <summary>
-/// Optional checks against a real provider. Skipped unless TESSRA_LIVE_AI_TYPE is set; see docs/plugins.md.
+/// Optional checks against a real provider. Skipped unless TESSRA_LIVE_AI_TYPE is set; see https://docs.tessra.dev/development/plugins.
 /// </summary>
 public sealed class AiLiveTests
 {
