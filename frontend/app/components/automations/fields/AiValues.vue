@@ -46,6 +46,28 @@ function keyOf(text: string, except?: number) {
   return key
 }
 
+const validKey = /^[a-z][a-zA-Z0-9]*$/
+
+watch(rows, (list) => {
+  if (ctx.value.readonly || list.every(r => r.key && validKey.test(r.key))) return
+  const marked = new Set(provisional.value)
+  const fixed: Value[] = []
+  for (const r of list) {
+    if (r.key && validKey.test(r.key)) {
+      fixed.push(r)
+      continue
+    }
+    const taken = new Set([...list, ...fixed].filter(o => o !== r).map(o => o.key).concat(reserved))
+    const base = keyOf(r.label ?? '', -1)
+    let key = base
+    for (let n = 2; taken.has(key); n++) key = `${base}${n}`
+    fixed.push({ ...r, key, type: r.type ?? 'text' })
+    if (!r.label?.trim()) marked.add(key)
+  }
+  provisional.value = marked
+  commit(fixed)
+}, { immediate: true })
+
 function nameOf(row: Value) {
   return row.label?.trim() || (row.key && !provisional.value.has(row.key) ? humanizeKey(row.key) : '')
 }
