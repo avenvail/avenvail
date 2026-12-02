@@ -20,23 +20,36 @@ internal static class AiHttp
     /// sent, cleared when the provider refused the request, settled with the provider's counts when it answered, and
     /// otherwise left charged.
     /// </summary>
-    public static async Task<JsonObject> CompleteAsync<TSettings>(
+    public static Task<JsonObject> CompleteAsync<TSettings>(
         ConnectionContext<TSettings> connection,
         Func<HttpRequestMessage> create,
         JsonObject body,
         AiChatRequest chat,
         Func<JsonObject, AiUsage> usage,
         CancellationToken ct)
+        where TSettings : class =>
+        PostAsync(connection, create, body, chat.Model, chat.Input, chat.Generation.MaxOutputTokens, usage, ct);
+
+    /// <summary>Sends any model request the same way, reserving <paramref name="maxOutputTokens"/> for the answer.</summary>
+    public static async Task<JsonObject> PostAsync<TSettings>(
+        ConnectionContext<TSettings> connection,
+        Func<HttpRequestMessage> create,
+        JsonObject body,
+        string model,
+        IReadOnlyList<AiPart> input,
+        int maxOutputTokens,
+        Func<JsonObject, AiUsage> usage,
+        CancellationToken ct)
         where TSettings : class
     {
         var text = body.ToJsonString();
-        var reservation = await connection.Usage.ReserveTokensAsync(AiTokens.Estimate(text, chat.Input, chat.Generation.MaxOutputTokens), ct);
+        var reservation = await connection.Usage.ReserveTokensAsync(AiTokens.Estimate(text, input, maxOutputTokens), ct);
         JsonObject answer;
         try
         {
             using var request = create();
             request.Content = new StringContent(text, Encoding.UTF8, "application/json");
-            using var response = await SendAsync(connection.Http, request, chat.Model, ct);
+            using var response = await SendAsync(connection.Http, request, model, ct);
             answer = await Outbound.ReadJsonAsync(response, MaxResponseBytes, ct) as JsonObject
                 ?? throw Outbound.Classified("provider_invalid_response", "The provider's answer isn't a JSON object.", ExternalOutcome.Uncertain);
         }

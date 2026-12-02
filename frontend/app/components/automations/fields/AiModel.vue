@@ -16,7 +16,7 @@ const value = computed({
 
 <template>
   <div class="space-y-1" data-testid="ai-model">
-    <AiModelPicker :id="id" v-model="value" :connection-id="needs?.connectionId" inherit compact :disabled="ctx?.readonly" />
+    <AiModelPicker :id="id" v-model="value" :connection-id="needs?.connectionId" :kind="needs?.kind" inherit compact :disabled="ctx?.readonly" />
     <ul v-if="problems.length" class="space-y-0.5 text-meta" data-testid="ai-model-checks">
       <li v-for="p in problems" :key="p.key" class="flex items-start gap-1.5" :class="p.support === 'unsupported' ? 'text-error' : 'text-warning'" :data-support="p.support">
         <UIcon :name="p.support === 'unsupported' ? 'i-lucide-circle-alert' : 'i-lucide-circle-help'" class="size-3.5 shrink-0 mt-0.5" />

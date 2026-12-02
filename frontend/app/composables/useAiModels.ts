@@ -12,11 +12,20 @@ export interface AiModelItem {
   listed: boolean
   contextTokens: number | null
   maxOutputTokens: number | null
+  kind: AiModelKind | null
   features: Record<string, AiFeatureState>
+}
+
+export type AiModelKind = 'language' | 'decision' | 'extraction' | 'other'
+
+/** Whether a model can serve requests of this kind. A model of unknown kind may. */
+export function fitsKind(item: Pick<AiModelItem, 'kind'>, kind: AiModelKind) {
+  return !item.kind || item.kind === kind
 }
 
 export interface AiCatalog {
   defaultModel: string | null
+  defaultDecisionModel: string | null
   canList: boolean
   fetchedAt: string | null
   error: string | null
@@ -100,6 +109,16 @@ export function useAiModels(connectionId: MaybeRefOrGetter<string | undefined>) 
   return { catalog, loading, error, load, refresh, setFeatures, check }
 }
 
-export async function inheritingWorkflows(connectionId: string) {
-  return (await api<{ items: AiInheritingWorkflow[] }>(`/api/v1/connections/${connectionId}/inheriting`)).items
+export async function inheritingWorkflows(connectionId: string, capability: 'ai.chat' | 'ai.decide' = 'ai.chat') {
+  return (await api<{ items: AiInheritingWorkflow[] }>(`/api/v1/connections/${connectionId}/inheriting`, { query: { capability } })).items
+}
+
+/** One entry per workflow, with the steps of both lists. */
+export function mergeInheriting(items: AiInheritingWorkflow[]) {
+  const byId = new Map<string, AiInheritingWorkflow>()
+  for (const item of items) {
+    const known = byId.get(item.workflowId)
+    byId.set(item.workflowId, known ? { ...known, published: known.published || item.published, steps: [...new Set([...known.steps, ...item.steps])] } : item)
+  }
+  return [...byId.values()]
 }

@@ -1,0 +1,10 @@
+{
+  "object": "list",
+  "data": [
+    { "id": "openai/gpt-5-mini", "object": "model", "name": "GPT-5 mini", "type": "language", "tags": ["vision", "tool-use"], "context_window": 400000, "max_tokens": 128000 },
+    { "id": "typesafe-ai/jev", "object": "model", "name": "Jev", "type": "decision", "tags": ["decision"], "context_window": 32000 },
+    { "id": "openai/gpt-6-luna-decisions", "object": "model", "name": "GPT-6 Luna Decisions", "type": "decision", "tags": ["decision", "vision"] },
+    { "id": "scaledown/extract-1", "object": "model", "name": "Extract 1", "type": "extraction", "tags": ["file-input", "vision"] },
+    { "id": "openai/text-embedding-3-small", "object": "model", "name": "Text Embedding 3 Small", "type": "embedding" }
+  ]
+}

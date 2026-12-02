@@ -33,6 +33,9 @@ public sealed class AiWorkflowTests : IAsyncLifetime
     /// <summary>Answers for chat requests, in order. Each is the assistant's message text.</summary>
     private readonly ConcurrentQueue<string> _answers = new();
 
+    /// <summary>Answers for decision requests, in order: the chosen value and its probability.</summary>
+    private readonly ConcurrentQueue<(string Value, double Probability)?> _decisions = new();
+
     private JsonObject _models = new() { ["data"] = new JsonArray(new JsonObject { ["id"] = "llama3.2:latest" }, new JsonObject { ["id"] = "qwen2.5vl:7b" }) };
 
     public async Task InitializeAsync()
@@ -44,6 +47,39 @@ public sealed class AiWorkflowTests : IAsyncLifetime
             {
                 case "/v1/models":
                     await ctx.Response.WriteAsJsonAsync(_models);
+                    return;
+                case "/v1/decisions":
+                    var question = JsonNode.Parse(_provider.Requests.Last().Body)!["questions"]![0]!;
+                    var options = question["choices"]!.AsArray().Select(c => c!["value"]!.GetValue<string>()).ToList();
+                    _decisions.TryDequeue(out var chosen);
+                    chosen ??= (options[0], 0.9);
+                    await ctx.Response.WriteAsJsonAsync(new
+                    {
+                        model = "openai/gpt-6-luna-decisions",
+                        answers = new[]
+                        {
+                            new
+                            {
+                                type = "choice",
+                                name = question["name"]!.GetValue<string>(),
+                                choice = chosen.Value.Value,
+                                confidence = 0.7,
+                                probabilities = options.Select(o => new { value = o, probability = o == chosen.Value.Value ? chosen.Value.Probability : (1 - chosen.Value.Probability) / (options.Count - 1) }),
+                            },
+                        },
+                        usage = new { input_tokens = 80, output_tokens = 0 },
+                        provider_metadata = new { gateway = new { routing = new { finalProvider = "openai" } } },
+                    });
+                    return;
+                case "/v1/systemone":
+                    var asked = JsonNode.Parse(_provider.Requests.Last().Body)!["questions"]!.AsObject().First();
+                    var first = asked.Value!["criteria"]!.AsObject().First().Key;
+                    await ctx.Response.WriteAsJsonAsync(new JsonObject
+                    {
+                        ["model"] = "kev-4b",
+                        ["answers"] = new JsonObject { [asked.Key] = new JsonObject { ["type"] = "choice", ["choice"] = first, ["probabilities"] = new JsonObject { [first] = 0.8 } } },
+                        ["usage"] = new JsonObject { ["input_tokens"] = 40, ["output_tokens"] = 0 },
+                    });
                     return;
                 case "/v1/chat/completions":
                     var body = JsonNode.Parse(_provider.Requests.Last().Body)!;
@@ -84,7 +120,7 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         var types = await ApiAsync(HttpMethod.Get, "/api/v1/connection-types");
         var openAi = types.GetProperty("items").EnumerateArray().Single(t => t.GetProperty("id").GetString() == "tessra.ai.openai-compatible");
         var presets = openAi.GetProperty("presets").EnumerateArray().Select(p => p.GetProperty("id").GetString()).ToList();
-        Assert.Equal(["ollama", "lm-studio", "vllm", "openai", "groq", "azure-openai", "openrouter", "vercel-ai-gateway", "custom"], presets);
+        Assert.Equal(["ollama", "lm-studio", "vllm", "openai", "groq", "azure-openai", "openrouter", "vercel-ai-gateway", "llama-cpp", "custom"], presets);
         var vercel = openAi.GetProperty("presets").EnumerateArray().Single(p => p.GetProperty("id").GetString() == "vercel-ai-gateway");
         Assert.Equal("https://ai-gateway.vercel.sh/v1", vercel.GetProperty("settings").GetProperty("baseUrl").GetString());
         Assert.Equal("gateway", vercel.GetProperty("hosting").GetString());
@@ -250,6 +286,123 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         var request = Assert.Single(Chats());
         Assert.False(request.ContainsKey("response_format"));
         Assert.Contains("JSON Schema", request["messages"]![0]!["content"]!.GetValue<string>());
+    }
+
+    private static readonly object[] Receipts =
+    [
+        new { id = "receipt", label = "Receipt", description = (string?)"A proof of purchase." },
+        new { id = "screenshot", label = "Screenshot", description = (string?)null },
+    ];
+
+    [Fact]
+    public async Task Classify_asks_a_decision_model_for_a_probability_per_category()
+    {
+        var id = await ConnectionAsync(decisions: "open-ai", defaultDecisionModel: "openai/gpt-6-luna-decisions");
+        _decisions.Enqueue(("receipt", 0.85));
+        var run = await RunAsync(id, new { connection = new { id }, method = "decision", text = "BAKERY — 2 croissants, total 7.40", categories = Receipts }, "tessra.ai.classify@1");
+
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        var outputs = Outputs(run);
+        Assert.Equal("receipt", outputs.GetProperty("category").GetString());
+        Assert.True(outputs.GetProperty("matched").GetBoolean());
+        Assert.Equal(0.85, outputs.GetProperty("confidence").GetDouble());
+        Assert.Equal(0.85, outputs.GetProperty("probabilities").GetProperty("receipt").GetDouble());
+        Assert.Equal(JsonValueKind.Null, outputs.GetProperty("reason").ValueKind);
+        var ai = outputs.GetProperty("ai");
+        Assert.Equal("decision", ai.GetProperty("method").GetString());
+        Assert.Equal("openai/gpt-6-luna-decisions", ai.GetProperty("model").GetString());
+        Assert.Equal("openai", ai.GetProperty("servedBy").GetString());
+        Assert.Equal(80, ai.GetProperty("inputTokens").GetInt32());
+
+        var request = (JsonObject)JsonNode.Parse(_provider.Requests.Single(r => r.Path == "/v1/decisions").Body)!;
+        var question = request["questions"]![0]!;
+        Assert.Equal("choice", question["type"]!.GetValue<string>());
+        Assert.Equal(["receipt", "screenshot", "_none"], question["choices"]!.AsArray().Select(c => c!["value"]!.GetValue<string>()));
+        Assert.Equal("Receipt: A proof of purchase.", question["choices"]![0]!["description"]!.GetValue<string>());
+        Assert.Contains("BAKERY", request["input"]![0]!["content"]![0]!["text"]!.GetValue<string>());
+        Assert.Empty(Chats());
+        var usage = await WithDbAsync(db => db.Set<ConnectionUsage>().SingleAsync(u => u.ConnectionId == id));
+        Assert.Equal(80, usage.ChargedTokens);
+    }
+
+    [Fact]
+    public async Task Decision_classify_treats_no_match_and_unlikely_answers_as_no_category()
+    {
+        var id = await ConnectionAsync(decisions: "open-ai", defaultDecisionModel: "jev");
+        _decisions.Enqueue(("_none", 0.7));
+        var run = await RunAsync(id, new { connection = new { id }, method = "decision", text = "A photo of a cat.", categories = Receipts }, "tessra.ai.classify@1");
+        Assert.False(Outputs(run).GetProperty("matched").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, Outputs(run).GetProperty("category").ValueKind);
+
+        _decisions.Enqueue(("receipt", 0.55));
+        run = await RunAsync(id, new { connection = new { id }, method = "decision", minProbability = 0.6, text = "Total 7.40?", categories = Receipts }, "tessra.ai.classify@1");
+        Assert.False(Outputs(run).GetProperty("matched").GetBoolean());
+        Assert.Equal(0.55, Outputs(run).GetProperty("confidence").GetDouble());
+
+        _decisions.Enqueue(("receipt", 0.9));
+        run = await RunAsync(id, new { connection = new { id }, method = "decision", allowNoMatch = false, text = "Total 7.40", categories = Receipts }, "tessra.ai.classify@1");
+        Assert.True(Outputs(run).GetProperty("matched").GetBoolean());
+        var choices = JsonNode.Parse(_provider.Requests.Last(r => r.Path == "/v1/decisions").Body)!["questions"]![0]!["choices"]!.AsArray();
+        Assert.DoesNotContain(choices, c => c!["value"]!.GetValue<string>() == "_none");
+    }
+
+    [Fact]
+    public async Task System_one_decisions_send_text_and_refuse_images_when_validating()
+    {
+        var id = await ConnectionAsync(decisions: "system-one", defaultDecisionModel: "kev-4b");
+        var run = await RunAsync(id, new { connection = new { id }, method = "decision", text = "Total 7.40", categories = Receipts }, "tessra.ai.classify@1");
+        Assert.Equal("receipt", Outputs(run).GetProperty("category").GetString());
+        var request = JsonNode.Parse(_provider.Requests.Single(r => r.Path == "/v1/systemone").Body)!;
+        Assert.Equal("kev-4b", request["model"]!.GetValue<string>());
+        Assert.Contains("Total 7.40", request["state"]!.GetValue<string>());
+
+        var issues = await ValidateAsync(new { connection = new { id }, method = "decision", image = new { @ref = "trigger.file.content" }, categories = Receipts });
+        Assert.Contains("connection_missing_feature", issues);
+    }
+
+    [Fact]
+    public async Task Steps_need_a_connection_that_offers_the_kind_of_model_their_method_uses()
+    {
+        var local = await ConnectionAsync(defaultModel: "llama3.2:latest");
+        Assert.Contains("connection_wrong_capability", await ValidateAsync(new { connection = new { id = local }, method = "decision", text = "Hi", categories = Receipts }));
+        Assert.DoesNotContain("connection_wrong_capability", await ValidateAsync(new { connection = new { id = local }, method = "language", text = "Hi", categories = Receipts }));
+        Assert.DoesNotContain("connection_wrong_capability", await ValidateAsync(new { connection = new { id = local }, text = "Hi", categories = Receipts }));
+
+        var nodes = await ApiAsync(HttpMethod.Get, "/api/v1/workflow-nodes");
+        var classify = nodes.GetProperty("items").EnumerateArray().Single(n => n.GetProperty("type").GetString() == "tessra.ai.classify@1");
+        Assert.Equal("decision", classify.GetProperty("initialSettings").GetProperty("method").GetString());
+        var connection = classify.GetProperty("settings").GetProperty("properties").GetProperty("connection");
+        Assert.Equal("ai.decide", connection.GetProperty("x-capability").GetString());
+        var when = Assert.Single(connection.GetProperty("x-capability-when").EnumerateArray());
+        Assert.Equal("language", when.GetProperty("equals").GetString());
+        Assert.Equal("ai.chat", when.GetProperty("capability").GetString());
+    }
+
+    [Fact]
+    public async Task A_language_model_chosen_for_decisions_fails_before_sending()
+    {
+        _models = JsonNode.Parse("""{ "data": [ { "id": "openai/gpt-5-mini", "type": "language" }, { "id": "typesafe-ai/jev", "type": "decision" } ] }""")!.AsObject();
+        var id = await ConnectionAsync(decisions: "open-ai");
+        var catalog = await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{id}/models/refresh");
+        Assert.Contains(catalog.GetProperty("models").EnumerateArray(), m => m.GetProperty("id").GetString() == "typesafe-ai/jev" && m.GetProperty("kind").GetString() == "decision");
+        var run = await RunAsync(id, new { connection = new { id }, method = "decision", model = "openai/gpt-5-mini", text = "Hi", categories = Receipts }, "tessra.ai.classify@1");
+        Assert.Equal("ai_model_wrong_kind", Step(run).GetProperty("errorCode").GetString());
+        Assert.DoesNotContain(_provider.Requests, r => r.Path == "/v1/decisions");
+
+        run = await RunAsync(id, new { connection = new { id }, method = "decision", text = "Hi", categories = Receipts }, "tessra.ai.classify@1");
+        Assert.Equal("ai_model_missing", Step(run).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task Workflows_that_inherit_the_default_decision_model_are_listed_separately()
+    {
+        var id = await ConnectionAsync(defaultModel: "llama3.2:latest", decisions: "open-ai", defaultDecisionModel: "jev");
+        await WorkflowAsync("Decides", new { connection = new { id }, method = "decision", text = "Hi", categories = Receipts }, "tessra.ai.classify@1");
+        await WorkflowAsync("Chats", new { connection = new { id }, text = "Hi", categories = Receipts }, "tessra.ai.classify@1");
+        var decisions = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{id}/inheriting?capability=ai.decide");
+        Assert.Equal("Decides", Assert.Single(decisions.GetProperty("items").EnumerateArray()).GetProperty("name").GetString());
+        var chats = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{id}/inheriting");
+        Assert.Equal("Chats", Assert.Single(chats.GetProperty("items").EnumerateArray()).GetProperty("name").GetString());
     }
 
     [Fact]
@@ -425,14 +578,14 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         await inner(ctx);
     };
 
-    private async Task<Guid> ConnectionAsync(bool anySchema = true, string? defaultModel = null)
+    private async Task<Guid> ConnectionAsync(bool anySchema = true, string? defaultModel = null, string decisions = "none", string? defaultDecisionModel = null)
     {
         var created = await ApiAsync(HttpMethod.Post, "/api/v1/connections", new
         {
             typeId = "tessra.ai.openai-compatible",
             presetId = "ollama",
             name = $"Local {Guid.NewGuid():N}"[..20],
-            settings = new { baseUrl = BaseUrl, anyModelStructuredOutput = anySchema, defaultModel },
+            settings = new { baseUrl = BaseUrl, anyModelStructuredOutput = anySchema, defaultModel, decisions, defaultDecisionModel },
         }, HttpStatusCode.Created);
         return created.GetProperty("id").GetGuid();
     }
@@ -451,6 +604,22 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/publish");
         await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/enable");
         return workflow;
+    }
+
+    /// <summary>The validation issue codes of a draft with one classify step.</summary>
+    private async Task<List<string>> ValidateAsync(object settings)
+    {
+        var definition = new JsonObject
+        {
+            ["schemaVersion"] = 1,
+            ["kind"] = "library",
+            ["trigger"] = new JsonObject { ["type"] = "tessra.core.manual@1" },
+            ["steps"] = new JsonArray(new JsonObject { ["id"] = "ai", ["type"] = "tessra.ai.classify@1", ["settings"] = JsonSerializer.SerializeToNode(settings) }),
+            ["edges"] = new JsonArray(new JsonObject { ["from"] = "trigger", ["to"] = "ai" }),
+        };
+        var workflow = (await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = $"V {Guid.NewGuid():N}"[..10], definition }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var validation = await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/validate");
+        return [.. validation.GetProperty("issues").EnumerateArray().Select(i => i.GetProperty("code").GetString()!)];
     }
 
     private async Task<JsonElement> RunAsync(Guid connection, object settings, string type)

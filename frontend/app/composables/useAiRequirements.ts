@@ -7,6 +7,7 @@ export interface AiRequirement {
 }
 
 export interface AiStepNeeds {
+  kind: AiModelKind
   connectionKey: string
   modelKey: string
   connectionId: string | undefined
@@ -22,15 +23,18 @@ function present(value: unknown) {
 export function aiStepNeeds(node: NodeItem | undefined, settings: Record<string, unknown>): AiStepNeeds | undefined {
   const properties = Object.entries(node?.settings.properties ?? {})
   const modelKey = properties.find(([, s]) => s['x-editor'] === 'ai-model')?.[0]
-  const connectionKey = properties.find(([, s]) => s['x-type'] === 'connection' && s['x-capability'] === 'ai.chat')?.[0]
-  if (!modelKey || !connectionKey) return undefined
+  const connection = properties.find(([, s]) => s['x-type'] === 'connection' && capabilityOptions(s).some(o => aiCapabilities.includes(o.capability)))
+  if (!modelKey || !connection) return undefined
+  const [connectionKey, connectionSchema] = connection
+  const kind: AiModelKind = capabilityFor(connectionSchema, settings, node?.settings.properties)?.capability === 'ai.decide' ? 'decision' : 'language'
   const requirements: AiRequirement[] = []
   for (const [key, schema] of properties) {
     if (schema['x-editor'] === 'ai-image' && present(settings[key])) requirements.push({ key: 'images', features: ['images'], path: `/${key}` })
   }
-  if (settings.requireStructuredOutput === true) requirements.push({ key: 'structured', features: ['structured-output', 'json-mode'], path: '/requireStructuredOutput' })
+  if (kind === 'language' && settings.requireStructuredOutput === true) requirements.push({ key: 'structured', features: ['structured-output', 'json-mode'], path: '/requireStructuredOutput' })
   const model = settings[modelKey]
   return {
+    kind,
     connectionKey,
     modelKey,
     connectionId: (settings[connectionKey] as { id?: string } | undefined)?.id,
@@ -39,8 +43,10 @@ export function aiStepNeeds(node: NodeItem | undefined, settings: Record<string,
   }
 }
 
+const aiCapabilities = ['ai.chat', 'ai.decide']
+
 export function effectiveModel(needs: AiStepNeeds, catalog: AiCatalog | undefined) {
-  return needs.model ?? catalog?.defaultModel ?? undefined
+  return needs.model ?? (needs.kind === 'decision' ? catalog?.defaultDecisionModel : catalog?.defaultModel) ?? undefined
 }
 
 export function modelSupport(catalog: AiCatalog | undefined, model: string | undefined, features: string[]): AiSupport {

@@ -355,7 +355,7 @@ function pick(node: NodeItem) {
     return
   }
   const stepId = newStepId(d, node.id)
-  const step: StepDefinition = { id: stepId, type: node.type, settings: {} }
+  const step: StepDefinition = { id: stepId, type: node.type, settings: structuredClone(toRaw(node.initialSettings ?? {})) }
   const replaced = context.insert !== undefined ? d.edges[context.insert] : undefined
   d.steps.push(step)
   if (context.from) d.edges.push(context.port === 'next' ? { from: context.from, to: stepId } : { from: context.from, port: context.port, to: stepId })

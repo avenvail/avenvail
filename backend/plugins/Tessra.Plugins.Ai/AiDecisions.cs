@@ -1,0 +1,255 @@
+using System.Globalization;
+using System.Net.Http.Headers;
+using System.Text.Json.Nodes;
+using Tessra.Plugins.Capabilities;
+using Tessra.Plugins.Connections;
+using Tessra.Plugins.Workflows;
+
+namespace Tessra.Plugins.Ai;
+
+/// <summary>Which decision API an OpenAI-compatible service offers.</summary>
+public enum AiDecisionApi
+{
+    None,
+
+    /// <summary><c>POST /decisions</c>: OpenAI's Decisions API, also served by Vercel AI Gateway.</summary>
+    OpenAi,
+
+    /// <summary><c>POST /systemone</c>: TypeSafe's System One API, also served by OpenRouter and llama.cpp.</summary>
+    SystemOne,
+}
+
+/// <summary>The two decision wire formats in use. Both are pure mappings, tested against documented examples.</summary>
+internal static class AiDecisionWire
+{
+    /// <summary>Room reserved for an answer. Decision models answer in a few tokens, and most bill none.</summary>
+    public const int ReservedOutputTokens = 64;
+
+    public static JsonObject OpenAiBody(AiDecisionRequest request)
+    {
+        var content = new JsonArray();
+        foreach (var part in request.Input)
+        {
+            content.Add(part switch
+            {
+                AiPart.Text t => new JsonObject { ["type"] = "input_text", ["text"] = t.Value },
+                AiPart.Image i => new JsonObject { ["type"] = "input_image", ["image_url"] = $"data:{i.MediaType};base64,{Convert.ToBase64String(i.Data)}" },
+                _ => throw new ArgumentOutOfRangeException(nameof(request)),
+            });
+        }
+        var questions = new JsonArray();
+        foreach (var question in request.Questions)
+        {
+            var q = new JsonObject { ["type"] = null, ["name"] = question.Name, ["instructions"] = question.Instructions };
+            switch (question)
+            {
+                case AiQuestion.Predicate:
+                    q["type"] = "predicate";
+                    break;
+                case AiQuestion.Choice c:
+                    q["type"] = "choice";
+                    q["choices"] = new JsonArray([.. c.Options.Select(o => (JsonNode)Option("value", o))]);
+                    break;
+                case AiQuestion.Score s:
+                    q["type"] = "score";
+                    q["levels"] = new JsonArray([.. s.Levels.Select(o => (JsonNode)Option("label", o))]);
+                    break;
+            }
+            questions.Add(q);
+        }
+        return new JsonObject
+        {
+            ["model"] = request.Model,
+            ["input"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = content }),
+            ["questions"] = questions,
+        };
+    }
+
+    public static AiDecisionResponse OpenAiRead(JsonObject response, AiDecisionRequest request)
+    {
+        var answers = new List<AiAnswer>();
+        foreach (var answer in (response["answers"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            var name = AiHttp.String(answer["name"]) ?? "";
+            var question = request.Questions.FirstOrDefault(q => q.Name == name);
+            answers.Add(AiHttp.String(answer["type"]) switch
+            {
+                "predicate" when Number(answer["probability"]) is { } p => new AiAnswer.Predicate(name, p),
+                "choice" when Value(answer["choice"]) is { } choice => new AiAnswer.Choice(name, choice, Number(answer["confidence"]), Listed(answer["probabilities"], p => Value(p["value"]))),
+                "score" when Number(answer["score"]) is { } score => new AiAnswer.Score(name, score, Number(answer["confidence"]), Listed(answer["probabilities"], p => AiHttp.String(p["label"]) ?? Level(question, p["value"]))),
+                "refusal" => new AiAnswer.Refusal(name),
+                _ => throw Invalid(name),
+            });
+        }
+        return new AiDecisionResponse(answers, Usage(response)) { Model = AiHttp.String(response["model"]), ServedBy = OpenAiCompatibleClient.ServedBy(response) };
+    }
+
+    /// <summary>
+    /// System One takes one state, so text parts are joined. It has no portable way to send images: TypeSafe, OpenRouter
+    /// and Cloudflare each attach them differently, so images are refused before sending.
+    /// </summary>
+    public static JsonObject SystemOneBody(AiDecisionRequest request)
+    {
+        if (request.Input.Any(p => p is AiPart.Image))
+        {
+            throw new NodeException("input_invalid", "This connection's decision API doesn't take images. Send text only, or use a connection with the OpenAI decision API.");
+        }
+        var questions = new JsonObject();
+        foreach (var question in request.Questions)
+        {
+            var q = new JsonObject { ["type"] = null, ["instructions"] = question.Instructions };
+            switch (question)
+            {
+                case AiQuestion.Predicate:
+                    q["type"] = "noul";
+                    break;
+                case AiQuestion.Choice c:
+                    q["type"] = "choice";
+                    var criteria = new JsonObject();
+                    foreach (var option in c.Options)
+                    {
+                        criteria[option.Value] = option.Description ?? option.Value;
+                    }
+                    q["criteria"] = criteria;
+                    break;
+                case AiQuestion.Score s:
+                    q["type"] = "score";
+                    q["criteria"] = new JsonArray([.. s.Levels.Select(l => (JsonNode)(l.Description is null ? l.Value : $"{l.Value}: {l.Description}"))]);
+                    break;
+            }
+            questions[question.Name] = q;
+        }
+        return new JsonObject
+        {
+            ["model"] = request.Model,
+            ["state"] = string.Join("\n\n", request.Input.OfType<AiPart.Text>().Select(t => t.Value)),
+            ["questions"] = questions,
+        };
+    }
+
+    public static AiDecisionResponse SystemOneRead(JsonObject response, AiDecisionRequest request)
+    {
+        var answers = new List<AiAnswer>();
+        foreach (var (name, node) in response["answers"] as JsonObject ?? [])
+        {
+            if (node is not JsonObject answer)
+            {
+                throw Invalid(name);
+            }
+            var question = request.Questions.FirstOrDefault(q => q.Name == name);
+            answers.Add(AiHttp.String(answer["type"]) switch
+            {
+                "noul" when Number(answer["noul"]) is { } p => new AiAnswer.Predicate(name, p),
+                "choice" when Value(answer["choice"]) is { } choice => new AiAnswer.Choice(name, choice, Number(answer["confidence"]), Keyed(answer["probabilities"], k => k)),
+                "score" when Number(answer["score"]) is { } score => new AiAnswer.Score(name, score, Number(answer["confidence"]), Keyed(answer["probabilities"], k => Level(question, JsonValue.Create(k)) ?? k)),
+                "refusal" => new AiAnswer.Refusal(name),
+                _ => throw Invalid(name),
+            });
+        }
+        return new AiDecisionResponse(answers, Usage(response)) { Model = AiHttp.String(response["model"]), ServedBy = OpenAiCompatibleClient.ServedBy(response) };
+    }
+
+    private static JsonObject Option(string key, AiOption option)
+    {
+        var o = new JsonObject { [key] = option.Value };
+        if (option.Description is { } description)
+        {
+            o["description"] = description;
+        }
+        return o;
+    }
+
+    private static AiUsage Usage(JsonObject response) =>
+        new(AiHttp.Int(response["usage"]?["input_tokens"]), AiHttp.Int(response["usage"]?["output_tokens"]));
+
+    private static NodeException Invalid(string name) =>
+        Outbound.Classified("provider_invalid_response", $"The decision model's answer to “{name}” isn't in a known format.", ExternalOutcome.Uncertain);
+
+    private static double? Number(JsonNode? node) => node is JsonValue v && v.TryGetValue<double>(out var d) ? d : null;
+
+    /// <summary>A choice value as sent. OpenAI and Vercel also allow booleans, which Tessra never sends.</summary>
+    private static string? Value(JsonNode? node) => node is JsonValue v
+        ? v.TryGetValue<string>(out var s) ? s : v.TryGetValue<bool>(out var b) ? (b ? "true" : "false") : null
+        : null;
+
+    /// <summary>A level's label from its index, for answers that name levels by number.</summary>
+    private static string? Level(AiQuestion? question, JsonNode? index)
+    {
+        if (question is not AiQuestion.Score score)
+        {
+            return null;
+        }
+        var i = AiHttp.Int(index) ?? (AiHttp.String(index) is { } text && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ? parsed : null);
+        return i is { } n && n >= 0 && n < score.Levels.Count ? score.Levels[n].Value : null;
+    }
+
+    private static Dictionary<string, double>? Listed(JsonNode? node, Func<JsonObject, string?> key)
+    {
+        if (node is not JsonArray items)
+        {
+            return null;
+        }
+        var result = new Dictionary<string, double>();
+        foreach (var item in items.OfType<JsonObject>())
+        {
+            if (key(item) is { } k && Number(item["probability"]) is { } p)
+            {
+                result[k] = p;
+            }
+        }
+        return result;
+    }
+
+    private static Dictionary<string, double>? Keyed(JsonNode? node, Func<string, string> key)
+    {
+        if (node is not JsonObject items)
+        {
+            return null;
+        }
+        var result = new Dictionary<string, double>();
+        foreach (var (k, v) in items)
+        {
+            if (Number(v) is { } p)
+            {
+                result[key(k)] = p;
+            }
+        }
+        return result;
+    }
+}
+
+/// <summary>The decision API of an OpenAI-compatible service, in whichever format its settings name.</summary>
+internal sealed class OpenAiCompatibleDecisionClient(ConnectionContext<OpenAiCompatibleConnection.Settings> connection) : IAiDecisionClient
+{
+    private OpenAiCompatibleConnection.Settings Settings => connection.Settings;
+
+    public AiDefaults Defaults => new(Blank(Settings.DefaultDecisionModel)) { Revision = connection.Revision };
+
+    public IReadOnlyList<AiModelFeature> Infer(string model) => [];
+
+    public async Task<AiDecisionResponse> DecideAsync(AiDecisionRequest request, CancellationToken ct)
+    {
+        var api = Settings.Decisions;
+        var body = api switch
+        {
+            AiDecisionApi.OpenAi => AiDecisionWire.OpenAiBody(request),
+            AiDecisionApi.SystemOne => AiDecisionWire.SystemOneBody(request),
+            _ => throw new NodeException("connection_unavailable", "This connection doesn't offer decision models."),
+        };
+        var answer = await AiHttp.PostAsync(connection, () => Post(api == AiDecisionApi.OpenAi ? "decisions" : "systemone"), body, request.Model, request.Input,
+            AiDecisionWire.ReservedOutputTokens, a => new AiUsage(AiHttp.Int(a["usage"]?["input_tokens"]), AiHttp.Int(a["usage"]?["output_tokens"])), ct);
+        return api == AiDecisionApi.OpenAi ? AiDecisionWire.OpenAiRead(answer, request) : AiDecisionWire.SystemOneRead(answer, request);
+    }
+
+    private HttpRequestMessage Post(string path)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, AiHttp.Join(Settings.BaseUrl, path));
+        if (Blank(Settings.ApiKey) is { } key)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        }
+        return request;
+    }
+
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}

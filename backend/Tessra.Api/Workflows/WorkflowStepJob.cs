@@ -413,8 +413,9 @@ public sealed class WorkflowStepJob(
         {
             if (resolved[spec.Name] is JsonObject value && JsonIds.Read(value["id"]) is { } id)
             {
-                var features = spec.Connection!.Features.Union(descriptor.ConnectionFeaturesFor(spec.Name, resolved)).ToList();
-                required[id] = [.. required.GetValueOrDefault(id) ?? [], new ConnectionRequirement(spec.Connection.Key, features)];
+                var requirement = spec.ConnectionFor(specs, resolved);
+                var features = requirement.Features.Union(descriptor.ConnectionFeaturesFor(spec.Name, resolved)).ToList();
+                required[id] = [.. required.GetValueOrDefault(id) ?? [], new ConnectionRequirement(requirement.Key, features)];
             }
         }
         return required;

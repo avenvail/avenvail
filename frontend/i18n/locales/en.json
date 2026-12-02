@@ -1125,6 +1125,7 @@
       "flow": "Flow"
     },
     "picker": {
+      "or": "or",
       "title": "Add a step",
       "triggerTitle": "Choose a trigger",
       "search": "Search steps…",
@@ -2426,8 +2427,27 @@
               "title": "Image",
               "add": "Add image input"
             },
+            "method": {
+              "title": "Method",
+              "description": "Which kind of model answers.",
+              "choices": {
+                "decision": {
+                  "label": "Decision model",
+                  "help": "Returns a probability for every category. Fast and cheap, but needs a connection that offers decision models."
+                },
+                "language": {
+                  "label": "Language model",
+                  "help": "Asks a chat model, which also gives a reason. Works with every AI connection, including Ollama."
+                }
+              }
+            },
             "allowNoMatch": {
               "title": "Allow no match when none of the categories fit"
+            },
+            "minProbability": {
+              "title": "Minimum probability",
+              "description": "Treat answers less likely than this, from 0 to 1, as no match. Empty accepts any answer.",
+              "placeholder": "Any"
             },
             "model": {
               "title": "Model"
@@ -2461,7 +2481,7 @@
               "placeholder": "Such as: prefer Receipts when a document shows a total"
             }
           },
-          "keywords": "ai llm category label triage route sort",
+          "keywords": "ai llm decision model category label triage route sort",
           "aliases": "Categorize, Sort with AI",
           "groups": {
             "model": {
@@ -2499,11 +2519,15 @@
             },
             "confidence": {
               "label": "Confidence",
-              "description": "The model's own estimate, from 0 to 1. It isn't a calibrated probability or a guarantee."
+              "description": "From 0 to 1. For a decision model, the selected category's probability. For a language model, its own estimate, which isn't calibrated."
+            },
+            "probabilities": {
+              "label": "Probabilities",
+              "description": "Each category's probability by id, from a decision model. Empty for language models."
             },
             "reason": {
               "label": "Reason",
-              "description": "One short sentence from the model."
+              "description": "One short sentence from a language model. Empty for decision models."
             },
             "ai": {
               "label": "AI details",
@@ -2683,7 +2707,8 @@
     "capabilities": {
       "notify": "notifications",
       "http": "HTTP endpoints",
-      "ai.chat": "AI models"
+      "ai.chat": "AI models",
+      "ai.decide": "AI decision models"
     },
     "features": {
       "http": {
@@ -2698,6 +2723,9 @@
         "json-mode": "enforces JSON",
         "temperature": "takes a temperature",
         "model-list": "lists its models"
+      },
+      "ai.decide": {
+        "images": "takes images"
       }
     },
     "testResult": {
@@ -2882,6 +2910,26 @@
             "anyModelStructuredOutput": {
               "title": "Every model takes a schema",
               "description": "Servers such as Ollama, LM Studio and vLLM hold any model's answers to a JSON Schema. Turn this off if yours rejects structured output."
+            },
+            "decisions": {
+              "title": "Decision models",
+              "description": "Whether the service also answers typed questions with decision models, and through which API.",
+              "choices": {
+                "none": {
+                  "label": "Not offered"
+                },
+                "open-ai": {
+                  "label": "OpenAI decisions API"
+                },
+                "system-one": {
+                  "label": "System One API"
+                }
+              }
+            },
+            "defaultDecisionModel": {
+              "title": "Default decision model",
+              "description": "Used by steps that ask a decision model without choosing one.",
+              "placeholder": "No default model"
             }
           },
           "presets": {
@@ -2901,7 +2949,7 @@
             },
             "openai": {
               "name": "OpenAI",
-              "description": "GPT models"
+              "description": "GPT and decision models"
             },
             "openrouter": {
               "name": "OpenRouter",
@@ -2919,6 +2967,11 @@
             "vercel-ai-gateway": {
               "name": "Vercel AI Gateway",
               "description": "Multi-provider AI gateway"
+            },
+            "llama-cpp": {
+              "name": "llama.cpp",
+              "description": "Local decision and chat models",
+              "setup": "Decision models need a llama-server build with /v1/systemone. Start llama-server with a model first."
             },
             "custom": {
               "name": "OpenAI-compatible API",

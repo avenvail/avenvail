@@ -13,7 +13,7 @@ export function useNodePicker(context: MaybeRefOrGetter<PickerContext>) {
   }
 
   function missingConnection(need: ConnectionNeed) {
-    return connectionStore.loaded.value && !connectionStore.fitting(need.capability, need.version, need.features).length
+    return connectionStore.loaded.value && need.options.every(o => !connectionStore.fitting(o.capability, o.version, o.features).length)
   }
 
   function reasonText(u: Unavailable | null) {
@@ -39,7 +39,7 @@ export function useNodePicker(context: MaybeRefOrGetter<PickerContext>) {
         keywords: [...catalogue.nodeKeywords(node).split(/\s+/).filter(Boolean), ...node.keywords ?? []],
         unavailable,
         connections,
-        needs: connections.map(need => ({ name: connectionStore.capabilityName(need.capability, need.version), missing: missingConnection(need) })),
+        needs: connections.map(need => ({ name: need.options.map(o => connectionStore.capabilityName(o.capability, o.version)).join(` ${t('automations.picker.or')} `), missing: missingConnection(need) })),
         reason: reasonText(unavailable),
         firstParty: isFirstParty(node.pluginId),
       }

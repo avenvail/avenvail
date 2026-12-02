@@ -404,6 +404,27 @@ public sealed class ConnectionAttribute(string capability, int version = 1) : At
     public string Key => Connections.Capability.KeyOf(Capability, Version);
 }
 
+/// <summary>
+/// Asks for another capability instead of the setting's <see cref="ConnectionAttribute"/> while another setting has
+/// this value, such as a method choice between two kinds of model. The first one that matches applies.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, AllowMultiple = true)]
+public sealed class ConnectionWhenAttribute(string setting, object? value, string capability, int version = 1) : Attribute
+{
+    /// <summary>The other setting's name, in camelCase.</summary>
+    public string Setting { get; } = setting;
+
+    public object? Value { get; } = value;
+
+    public string Capability { get; } = capability;
+
+    public int Version { get; } = version;
+
+    public string[] Features { get; init; } = [];
+
+    public ConnectionAttribute Connection => new(Capability, Version) { Features = Features };
+}
+
 public sealed record ConnectionRef(Guid Id);
 
 /// <summary>Resolves connections for a step. Checks the owner's access, the capability, features and usage limits.</summary>

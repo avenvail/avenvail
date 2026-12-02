@@ -51,6 +51,7 @@ public static class ConnectionServiceCollectionExtensions
         services.AddCapability(new CapabilityRegistration(null, new Notify()));
         services.AddCapability(new CapabilityRegistration(null, new HttpEndpoint()));
         services.AddCapability(new CapabilityRegistration(null, new AiChat()));
+        services.AddCapability(new CapabilityRegistration(null, new AiDecide()));
         services.AddSingleton<ConnectionRegistry>();
         services.AddSingleton<OutboundHttp>();
         services.AddSingleton<ConnectionLimiter>();
@@ -182,9 +183,8 @@ public sealed class ConnectionRegistry
     {
         foreach (var node in nodes.All)
         {
-            foreach (var spec in nodes.Settings(node).Where(s => s.Connection is not null))
+            foreach (var (spec, requirement) in nodes.Settings(node).SelectMany(s => s.ConnectionOptions.Select(r => (s, r))))
             {
-                var requirement = spec.Connection!;
                 if (Capability(requirement.Key) is not { } capability)
                 {
                     throw new InvalidOperationException($"Setting '{spec.Name}' of node '{node.TypeKey}' asks for capability '{requirement.Key}', which isn't registered.");

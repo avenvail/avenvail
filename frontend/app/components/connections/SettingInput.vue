@@ -18,7 +18,15 @@ const model = defineModel<unknown>()
 const emit = defineEmits<{ clear: [], keep: [] }>()
 
 const { t } = useI18n()
+const { choiceLabel } = useConnections()
 const reveal = ref(false)
+const options = computed(() => props.schema['x-choices']?.length
+  ? props.schema['x-choices'].map(c => ({ value: String(c.value), label: choiceLabel(props.typeId, props.fieldKey, c) }))
+  : props.schema.enum ?? [])
+const choice = computed({
+  get: () => (model.value as string | undefined) ?? (props.schema.default as string | undefined),
+  set: (v: string | undefined) => { model.value = v },
+})
 const id = useId()
 
 const text = computed({
@@ -91,14 +99,15 @@ const number = computed({
       </p>
     </template>
     <AiModelPicker
-      v-else-if="schema['x-editor'] === 'ai-model'"
+      v-else-if="schema['x-editor'] === 'ai-model' || schema['x-editor'] === 'ai-decision-model'"
       :id="id"
       v-model="text"
       :connection-id="draft ? undefined : connectionId"
       :draft="draft"
       :placeholder="placeholder"
+      :kind="schema['x-editor'] === 'ai-decision-model' ? 'decision' : 'language'"
     />
-    <USelect v-else-if="schema.enum" :id="id" v-model="text" :items="schema.enum" class="w-full" />
+    <USelect v-else-if="schema.enum" :id="id" v-model="choice" :items="options" class="w-full" />
     <USwitch v-else-if="schema['x-type'] === 'boolean'" :id="id" :model-value="(model as boolean | undefined) ?? schema.default === true" @update:model-value="model = $event" />
     <UInputNumber
       v-else-if="schema['x-type'] === 'number'"

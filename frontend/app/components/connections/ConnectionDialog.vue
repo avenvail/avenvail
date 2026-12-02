@@ -46,7 +46,7 @@ const offered = computed(() => {
   if (!props.capability) return services.value
   return services.value.filter((s) => {
     const p = types.value.find(x => x.id === s.typeId)?.provides.find(x => x.key === props.capability)
-    return p && (props.features ?? []).every(f => p.features.includes(f))
+    return p && (!s.capabilities || s.capabilities.includes(p.key)) && (props.features ?? []).every(f => p.features.includes(f))
   })
 })
 
@@ -214,12 +214,22 @@ const disclosure = computed(() => {
   return { text: t(`connections.disclosure.${kind}`, { host: host.value }), icon: hosting === 'local' || hosting === 'self-hosted' ? 'i-lucide-server' : 'i-lucide-globe' }
 })
 
-const modelChanged = computed(() => editing.value && isAi.value
-  && ((form.value.values.defaultModel as string | undefined) || undefined) !== ((props.connection?.settings.defaultModel as string | undefined) || undefined))
+function defaultChanged(key: string) {
+  return ((form.value.values[key] as string | undefined) || undefined) !== ((props.connection?.settings[key] as string | undefined) || undefined)
+}
+
+const languageModelChanged = computed(() => editing.value && isAi.value && defaultChanged('defaultModel'))
+const decisionModelChanged = computed(() => editing.value && isAi.value && defaultChanged('defaultDecisionModel'))
+const modelChanged = computed(() => languageModelChanged.value || decisionModelChanged.value)
 
 watch(modelChanged, async (changed) => {
   if (!changed || inheriting.value) return
-  inheriting.value = await inheritingWorkflows(props.connection!.id).catch(() => null)
+  const id = props.connection!.id
+  const lists = await Promise.all([
+    languageModelChanged.value ? inheritingWorkflows(id, 'ai.chat') : [],
+    decisionModelChanged.value ? inheritingWorkflows(id, 'ai.decide') : [],
+  ]).catch(() => null)
+  inheriting.value = lists ? mergeInheriting(lists.flat()) : null
 })
 
 const published = computed(() => props.connection?.usedBy ?? [])

@@ -106,8 +106,10 @@ public static class AiEndpoints
     }
 
     /// <summary>The owner's workflows with a step that uses this connection without choosing a model, so they follow its default.</summary>
-    private static async Task<IResult> InheritingAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, NodeRegistry nodes, CancellationToken ct)
+    /// <summary>Workflows whose steps use the connection's default model of one kind: language (<c>ai.chat</c>) or decision (<c>ai.decide</c>).</summary>
+    private static async Task<IResult> InheritingAsync(Guid id, string? capability, ClaimsPrincipal user, TessraDbContext db, NodeRegistry nodes, CancellationToken ct)
     {
+        var key = capability == AiDecide.CapabilityId ? AiDecide.CapabilityKey : AiChat.CapabilityKey;
         var ownerId = FileEndpoints.OwnerId(user);
         if (!await db.Set<Connection>().AnyAsync(c => c.Id == id && c.OwnerId == ownerId, ct))
         {
@@ -121,8 +123,8 @@ public static class AiEndpoints
         var items = new List<InheritingItem>();
         foreach (var workflow in workflows.OrderBy(w => w.Name, StringComparer.OrdinalIgnoreCase))
         {
-            var live = published.TryGetValue(workflow.Id, out var p) ? Inheriting(p, id, nodes) : [];
-            var draft = drafts.TryGetValue(workflow.Id, out var d) ? Inheriting(d, id, nodes) : [];
+            var live = published.TryGetValue(workflow.Id, out var p) ? Inheriting(p, id, key, nodes) : [];
+            var draft = drafts.TryGetValue(workflow.Id, out var d) ? Inheriting(d, id, key, nodes) : [];
             if (live.Count > 0 || draft.Count > 0)
             {
                 items.Add(new InheritingItem(workflow.Id, workflow.Name, live.Count > 0, [.. live.Union(draft)]));
@@ -131,7 +133,7 @@ public static class AiEndpoints
         return Results.Json(new { items }, WorkflowJson.Options);
     }
 
-    private static List<string> Inheriting(string json, Guid connectionId, NodeRegistry nodes)
+    private static List<string> Inheriting(string json, Guid connectionId, string capabilityKey, NodeRegistry nodes)
     {
         var definition = WorkflowDefinition.Parse(json, []);
         var steps = new List<string>();
@@ -142,7 +144,7 @@ public static class AiEndpoints
                 continue;
             }
             var specs = nodes.Settings(node);
-            var usesConnection = specs.Any(s => s.Connection?.Key == AiChat.CapabilityKey
+            var usesConnection = specs.Any(s => s.Connection is not null && s.ConnectionFor(specs, step.Settings).Key == capabilityKey
                 && step.Settings[s.Name] is JsonObject r && r["id"] is JsonValue v && v.TryGetValue<Guid>(out var ref_) && ref_ == connectionId);
             var inherits = specs.Any(s => s.Presentation?.Editor == EditorAttribute.AiModel
                 && (step.Settings[s.Name] is null || (step.Settings[s.Name] is JsonValue m && m.TryGetValue<string>(out var model) && string.IsNullOrWhiteSpace(model))));

@@ -1,0 +1,8 @@
+{
+  "model": "typesafe-ai/jev",
+  "answers": {
+    "refund": { "type": "noul", "noul": 0.98 },
+    "tone": { "type": "refusal" }
+  },
+  "usage": { "input_tokens": 275, "output_tokens": 20 }
+}

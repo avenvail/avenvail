@@ -1,4 +1,5 @@
-import type { NodeItem, NodeOutput, SettingSchema, ValueType } from './workflow'
+import type { CapabilityNeed, NodeItem, NodeOutput, SettingSchema, ValueType } from './workflow'
+import { capabilityOptions } from './workflow'
 
 export interface PickerContext {
   kind: 'step' | 'trigger'
@@ -9,10 +10,9 @@ export interface PickerContext {
 
 export type Unavailable = { reason: 'workflow-kind', kinds: string[] } | { reason: 'admin-only' }
 
+/** A connection setting, satisfied by a connection with any one of its options. */
 export interface ConnectionNeed {
-  capability: string
-  version: number
-  features: string[]
+  options: CapabilityNeed[]
 }
 
 export interface PickerEntry {
@@ -49,7 +49,7 @@ export function unavailability(node: NodeItem, ctx: Pick<PickerContext, 'workflo
 export function connectionNeeds(node: NodeItem): ConnectionNeed[] {
   return Object.values(node.settings.properties ?? {})
     .filter((s: SettingSchema) => s['x-type'] === 'connection' && s['x-capability'])
-    .map(s => ({ capability: s['x-capability']!, version: s['x-capability-version'] ?? 1, features: s['x-features'] ?? [] }))
+    .map(s => ({ options: capabilityOptions(s) }))
 }
 
 /** Mirrors WorkflowValidator.Compatible on the server. */

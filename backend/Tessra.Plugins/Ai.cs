@@ -161,12 +161,31 @@ public sealed record AiModel(string Id)
 {
     public string? Name { get; init; }
 
+    /// <summary>What the model does, when the provider's list says. Null when unknown.</summary>
+    public AiModelKind? Kind { get; init; }
+
     public int? ContextTokens { get; init; }
 
     public int? MaxOutputTokens { get; init; }
 
     /// <summary>Only what is known. A feature that isn't listed is unknown.</summary>
     public IReadOnlyList<AiModelFeature> Features { get; init; } = [];
+}
+
+/// <summary>What kind of requests a model answers.</summary>
+public enum AiModelKind
+{
+    /// <summary>Chat: <see cref="IAiChatClient"/>.</summary>
+    Language,
+
+    /// <summary>Typed questions: <see cref="IAiDecisionClient"/>.</summary>
+    Decision,
+
+    /// <summary>Typed values from text and images.</summary>
+    Extraction,
+
+    /// <summary>Anything else a provider lists, such as embedding or image generation models.</summary>
+    Other,
 }
 
 /// <summary>Whether one model has one feature (see <see cref="AiChat.ModelFeatures"/>), and how that is known.</summary>

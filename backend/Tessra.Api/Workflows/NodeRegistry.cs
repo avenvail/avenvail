@@ -32,10 +32,32 @@ public sealed record SettingSpec(
     string? Pattern = null,
     bool Secret = false,
     Tessra.Plugins.Connections.ConnectionAttribute? Connection = null,
-    SettingPresentation? Presentation = null)
+    SettingPresentation? Presentation = null,
+    IReadOnlyList<ConnectionWhen>? ConnectionsWhen = null)
 {
     public bool HasDefault => Default is not null || !Required;
+
+    /// <summary>Every capability this connection setting may ask for.</summary>
+    public IEnumerable<Tessra.Plugins.Connections.ConnectionAttribute> ConnectionOptions =>
+        Connection is null ? [] : [Connection, .. (ConnectionsWhen ?? []).Select(w => w.Connection)];
+
+    /// <summary>What this connection setting asks for with these settings: the first matching <see cref="ConnectionsWhen"/>, or <see cref="Connection"/>.</summary>
+    public Tessra.Plugins.Connections.ConnectionAttribute ConnectionFor(IReadOnlyList<SettingSpec> siblings, JsonObject settings)
+    {
+        foreach (var when in ConnectionsWhen ?? [])
+        {
+            var value = settings[when.Setting] ?? siblings.FirstOrDefault(s => s.Name == when.Setting)?.Default;
+            if (JsonNode.DeepEquals(value, when.Value))
+            {
+                return when.Connection;
+            }
+        }
+        return Connection ?? throw new InvalidOperationException($"Setting '{Name}' doesn't name a connection.");
+    }
 }
+
+/// <summary>A capability a connection setting asks for instead of its own while another setting has a value.</summary>
+public sealed record ConnectionWhen(string Setting, JsonNode? Value, Tessra.Plugins.Connections.ConnectionAttribute Connection);
 
 /// <summary>How the inspector shows a setting. None of it changes what the setting accepts.</summary>
 public sealed record SettingPresentation(
@@ -67,7 +89,7 @@ public sealed record SettingPresentation(
             summary);
     }
 
-    private static JsonNode? Literal(object? value) => value switch
+    internal static JsonNode? Literal(object? value) => value switch
     {
         null => null,
         Enum e => JsonValue.Create(JsonNamingPolicy.KebabCaseLower.ConvertName(e.ToString())),
@@ -130,6 +152,10 @@ public sealed class NodeRegistry
         var names = settings.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var s in settings)
         {
+            if ((s.ConnectionsWhen ?? []).FirstOrDefault(w => w.Setting == s.Name || !names.Contains(w.Setting)) is { } when)
+            {
+                throw new InvalidOperationException($"Setting '{s.Name}' of node '{node.TypeKey}' refers to '{when.Setting}', which isn't another of its settings.");
+            }
             if (s.Presentation is not { } view)
             {
                 continue;
@@ -218,9 +244,23 @@ public static class SettingsSchema
                 SettingPresentation.From(Attr<EditorAttribute>(), Attr<GroupAttribute>(), Attr<VisibleWhenAttribute>(), Attr<SettingAttribute>(),
                     [.. property.GetCustomAttributes<ChoiceAttribute>(), .. parameter?.GetCustomAttributes<ChoiceAttribute>() ?? []],
                     [.. property.GetCustomAttributes<PlaceholderWhenAttribute>(), .. parameter?.GetCustomAttributes<PlaceholderWhenAttribute>() ?? []],
-                    Attr<SummaryAttribute>() is not null)));
+                    Attr<SummaryAttribute>() is not null),
+                ConnectionsWhen(kind, [.. property.GetCustomAttributes<Tessra.Plugins.Connections.ConnectionWhenAttribute>(), .. parameter?.GetCustomAttributes<Tessra.Plugins.Connections.ConnectionWhenAttribute>() ?? []])));
         }
         return specs;
+    }
+
+    private static IReadOnlyList<ConnectionWhen>? ConnectionsWhen(WorkflowType kind, IReadOnlyList<Tessra.Plugins.Connections.ConnectionWhenAttribute> attributes)
+    {
+        if (attributes.Count == 0)
+        {
+            return null;
+        }
+        if (kind != WorkflowType.Connection)
+        {
+            throw new InvalidOperationException("[ConnectionWhen] only applies to connection settings.");
+        }
+        return [.. attributes.Select(a => new ConnectionWhen(a.Setting, SettingPresentation.Literal(a.Value), a.Connection))];
     }
 
     private static (WorkflowType, IReadOnlyList<string>?, IReadOnlyList<SettingSpec>?) Map(Type clr, int depth, NullabilityInfoContext nullability)
@@ -372,6 +412,17 @@ public static class SettingsSchema
             p["x-capability"] = connection.Capability;
             p["x-capability-version"] = connection.Version;
             p["x-features"] = new JsonArray([.. connection.Features.Select(f => (JsonNode)f)]);
+            if (s.ConnectionsWhen is { } alternatives)
+            {
+                p["x-capability-when"] = new JsonArray([.. alternatives.Select(w => (JsonNode)new JsonObject
+                {
+                    ["setting"] = w.Setting,
+                    ["equals"] = w.Value?.DeepClone(),
+                    ["capability"] = w.Connection.Capability,
+                    ["version"] = w.Connection.Version,
+                    ["features"] = new JsonArray([.. w.Connection.Features.Select(f => (JsonNode)f)]),
+                })]);
+            }
         }
         if (s.Secret)
         {

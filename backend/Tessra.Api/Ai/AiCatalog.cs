@@ -44,11 +44,12 @@ public sealed class AiModelCatalog
 
 public sealed record AiFeatureItem(bool? Supported, string Source, DateTime? CheckedAt = null);
 
-public sealed record AiModelItem(string Id, string? Name, bool Listed, int? ContextTokens, int? MaxOutputTokens, IReadOnlyDictionary<string, AiFeatureItem> Features);
+public sealed record AiModelItem(string Id, string? Name, bool Listed, int? ContextTokens, int? MaxOutputTokens, AiModelKind? Kind, IReadOnlyDictionary<string, AiFeatureItem> Features);
 
 /// <param name="Stale">The last refresh failed, so the list may be out of date.</param>
+/// <param name="DefaultDecisionModel">The connection's default decision model, when it offers decision models.</param>
 public sealed record AiCatalogItem(
-    string? DefaultModel, bool CanList, DateTime? FetchedAt, string? Error, DateTime? ErrorAt, bool Stale,
+    string? DefaultModel, string? DefaultDecisionModel, bool CanList, DateTime? FetchedAt, string? Error, DateTime? ErrorAt, bool Stale,
     IReadOnlyList<string> ConnectionFeatures, IReadOnlyList<AiModelItem> Models);
 
 /// <summary>One feature check: whether a small real request using the feature succeeded.</summary>
@@ -138,10 +139,10 @@ public sealed class AiCatalogService(TessraDbContext db, ConnectionService conne
                 var features = AiChat.ModelFeatures.ToDictionary(
                     f => f,
                     f => !adapter.Contains(f) ? new AiFeatureItem(false, "connection") : known.GetValueOrDefault(f) ?? new AiFeatureItem(null, "unknown"));
-                return new AiModelItem(id, model?.Name, model is not null, model?.ContextTokens, model?.MaxOutputTokens, features);
+                return new AiModelItem(id, model?.Name, model is not null, model?.ContextTokens, model?.MaxOutputTokens, model?.Kind, features);
             }).OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase).ToList();
             return new AiCatalogItem(
-                client.Defaults.Model, adapter.Contains(AiChat.ModelList), catalog.FetchedAt, catalog.Error, catalog.ErrorAt,
+                client.Defaults.Model, DecisionDefaults(connection)?.Model, adapter.Contains(AiChat.ModelList), catalog.FetchedAt, catalog.Error, catalog.ErrorAt,
                 catalog.ErrorAt is { } failed && (catalog.FetchedAt is null || failed > catalog.FetchedAt), adapter, items);
         }
     }
@@ -289,6 +290,24 @@ public sealed class AiCatalogService(TessraDbContext db, ConnectionService conne
         var capability = registry.Capability(AiChat.CapabilityKey)!;
         http = connections.Http(connection);
         return (IAiChatClient)connections.CreateClient(connection, capability, http);
+    }
+
+    private AiDefaults? DecisionDefaults(ResolvedConnection connection)
+    {
+        if (!connection.Features.ContainsKey(AiDecide.CapabilityKey) || !ConnectionRegistry.Provides(connection.Type.Descriptor, AiDecide.CapabilityKey))
+        {
+            return null;
+        }
+        using var http = connections.Http(connection);
+        var client = (IAiDecisionClient)connections.CreateClient(connection, registry.Capability(AiDecide.CapabilityKey)!, http);
+        try
+        {
+            return client.Defaults;
+        }
+        finally
+        {
+            (client as IDisposable)?.Dispose();
+        }
     }
 
     private static NodeException? Classify(Exception e, CancellationToken ct, ResolvedConnection connection) =>

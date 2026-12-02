@@ -1366,7 +1366,7 @@ public sealed class ConnectionTests : IAsyncLifetime
         var registry = new ConnectionRegistry([new CapabilityRegistration(null, new Notify())], []);
         var nodes = new TessraFactory().Services.GetRequiredService<NodeRegistry>();
         var missing = Assert.Throws<InvalidOperationException>(() => registry.CheckNodes(nodes));
-        Assert.Contains("ai.chat@1", missing.Message);
+        Assert.Matches(@"ai\.(chat|decide)@1", missing.Message);
         Assert.Throws<InvalidOperationException>(() => new ConnectionRegistry([new CapabilityRegistration(null, new BadClientCapability())], []));
         var notify = new CapabilityRegistration(null, new Notify());
         var twice = new ConnectionTypeRegistration("example.connections", "1", new TwiceConnection(), typeof(BrokenConnectionType));

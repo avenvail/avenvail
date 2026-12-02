@@ -94,7 +94,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db,
         }
 
         var resources = new List<(WorkflowType Type, Guid Id, string? StepId, string Path)>();
-        var connectionUses = new List<(SettingSpec Spec, IReadOnlyList<string> Features, Guid Id, string StepId, string Path)>();
+        var connectionUses = new List<(Tessra.Plugins.Connections.ConnectionAttribute Requirement, IReadOnlyList<string> Features, Guid Id, string StepId, string Path)>();
         foreach (var step in definition.Steps.Prepend(definition.Trigger))
         {
             if (!nodes.TryGetValue(step.Id, out var node))
@@ -119,7 +119,8 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db,
             {
                 if (step.Settings[spec.Name] is JsonObject value && JsonIds.Read(value["id"]) is { } connectionId)
                 {
-                    connectionUses.Add((spec, [.. spec.Connection!.Features.Union(node.Descriptor.ConnectionFeaturesFor(spec.Name, step.Settings))], connectionId, step.Id, $"/{spec.Name}/id"));
+                    var requirement = spec.ConnectionFor(specs, step.Settings);
+                    connectionUses.Add((requirement, [.. requirement.Features.Union(node.Descriptor.ConnectionFeaturesFor(spec.Name, step.Settings))], connectionId, step.Id, $"/{spec.Name}/id"));
                 }
             }
         }
@@ -437,20 +438,19 @@ public sealed class WorkflowValidator(NodeRegistry registry, TessraDbContext db,
         }
     }
 
-    private async Task CheckConnectionsAsync(List<(SettingSpec Spec, IReadOnlyList<string> Features, Guid Id, string StepId, string Path)> uses, Guid ownerId, List<ValidationIssue> issues, CancellationToken ct)
+    private async Task CheckConnectionsAsync(List<(Tessra.Plugins.Connections.ConnectionAttribute Requirement, IReadOnlyList<string> Features, Guid Id, string StepId, string Path)> uses, Guid ownerId, List<ValidationIssue> issues, CancellationToken ct)
     {
         var ids = uses.Select(u => u.Id).Distinct().ToList();
         var found = await db.Set<Connections.Connection>().AsNoTracking().Where(c => ids.Contains(c.Id) && c.OwnerId == ownerId).ToDictionaryAsync(c => c.Id, ct);
-        foreach (var (spec, features, id, stepId, path) in uses)
+        foreach (var (requirement, features, id, stepId, path) in uses)
         {
-            var requirement = spec.Connection!;
             if (!found.TryGetValue(id, out var connection) || connections.Type(connection.TypeId) is not { } type)
             {
                 issues.Add(ValidationIssue.Error("connection_unavailable", "That connection was deleted, or its kind of connection isn't installed.", stepId, path));
                 continue;
             }
             var capability = connections.Capability(requirement.Capability, requirement.Version);
-            if (capability is null || !Connections.ConnectionRegistry.Provides(type.Descriptor, requirement.Key))
+            if (capability is null || !Connections.ConnectionService.Offers(type, connection, requirement.Key))
             {
                 issues.Add(ValidationIssue.Error("connection_wrong_capability", $"“{connection.Name}” can't be used here. Choose a connection that provides {capability?.Name ?? requirement.Capability}.", stepId, path));
                 continue;

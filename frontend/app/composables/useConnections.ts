@@ -38,6 +38,8 @@ export interface ConnectionPreset {
   advanced: string[]
   primary: string[]
   required: string[]
+  /** What a connection made from it offers, or null when that depends on its settings. */
+  capabilities: string[] | null
   setup?: string | null
 }
 
@@ -78,6 +80,8 @@ export interface ConnectionService {
   advanced: string[]
   primary: string[]
   required: string[]
+  /** What a connection made from it offers, or null when that depends on its settings. */
+  capabilities: string[] | null
   setup: string | null
 }
 
@@ -208,6 +212,10 @@ export function useConnections() {
     return text(typeId, `settings.${key}.description`, schema.description ?? '')
   }
 
+  function choiceLabel(typeId: string, key: string, choice: { value: unknown, label: string }) {
+    return text(typeId, `settings.${key}.choices.${String(choice.value)}.label`, choice.label)
+  }
+
   function presetName(typeId: string, preset: ConnectionPreset) {
     return text(typeId, `presets.${preset.id}.name`, preset.name)
   }
@@ -262,6 +270,7 @@ export function useConnections() {
       settings: p.settings,
       advanced: p.advanced,
       primary: p.primary,
+      capabilities: p.capabilities ?? null,
       required: p.required,
     }))
     if (x.listed) {
@@ -282,6 +291,7 @@ export function useConnections() {
         advanced: [],
         primary: [],
         required: [],
+        capabilities: null,
       })
     }
     return list
@@ -303,5 +313,5 @@ export function useConnections() {
     return text(typeId, `settings.${key}.placeholder`, schema['x-placeholder'] ?? '') || undefined
   }
 
-  return { connections, types, capabilities, loaded, refresh, upsert, remove, type, typeName, typeDescription, settingTitle, settingDescription, presetName, presetDescription, capabilityName, featureName, fitting, canSendTest, byId, services, serviceOf, categoryName, settingPlaceholder }
+  return { connections, types, capabilities, loaded, refresh, upsert, remove, type, typeName, typeDescription, settingTitle, settingDescription, choiceLabel, presetName, presetDescription, capabilityName, featureName, fitting, canSendTest, byId, services, serviceOf, categoryName, settingPlaceholder }
 }

@@ -18,8 +18,14 @@ const key = computed(() => `${props.capability}@${props.version ?? 1}`)
 const ADD = '__add__'
 const adding = ref(false)
 
+const shown = computed(() => {
+  const list = store.fitting(props.capability, props.version ?? 1, props.features ?? [])
+  const current = model.value ? store.byId.value.get(model.value) : undefined
+  return current && !list.includes(current) ? [current, ...list] : list
+})
+
 const items = computed(() => [
-  ...store.fitting(props.capability, props.version ?? 1, props.features ?? []).map(c => ({
+  ...shown.value.map(c => ({
     label: c.name,
     value: c.id,
     icon: store.serviceOf(c)?.logo || store.type(c.typeId)?.icon || 'i-lucide-plug',

@@ -302,7 +302,7 @@ const describedby = computed(() => help.value ? helpId : undefined)
               </NuxtLink>
             </template>
           </USelectMenu>
-          <AutomationsFieldsConnection v-else-if="type === 'connection'" :id="fieldId" v-model="model" :schema="schema" :placeholder="placeholder" :size="size" />
+          <AutomationsFieldsConnection v-else-if="type === 'connection'" :id="fieldId" v-model="model" :schema="schema" :placeholder="placeholder" :size="size" :siblings="siblingValues" />
           <USelectMenu v-else-if="type === 'tag'" :id="fieldId" v-model="idValue" :items="tagItems" value-key="value" :placeholder="placeholder ?? t('automations.values.chooseTag')" :disabled="ctx.readonly" :size="size" class="w-full" />
           <div v-else-if="type === 'file'" class="flex items-center gap-1.5 h-8 text-sm text-default">
             <UIcon name="i-lucide-file" class="size-4 text-muted" />

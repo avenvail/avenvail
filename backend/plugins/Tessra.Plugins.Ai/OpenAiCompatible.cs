@@ -7,7 +7,8 @@ namespace Tessra.Plugins.Ai;
 
 public sealed class OpenAiCompatibleConnectionType : IConnectionType<OpenAiCompatibleConnection.Settings>
 {
-    public object CreateClient(ConnectionContext<OpenAiCompatibleConnection.Settings> connection, Capability capability) => new OpenAiCompatibleClient(connection);
+    public object CreateClient(ConnectionContext<OpenAiCompatibleConnection.Settings> connection, Capability capability) =>
+        capability is AiDecide ? new OpenAiCompatibleDecisionClient(connection) : new OpenAiCompatibleClient(connection);
 
     public Task<ConnectionTestResult> TestAsync(ConnectionContext<OpenAiCompatibleConnection.Settings> connection, CancellationToken ct) =>
         AiHttp.TestAsync(new OpenAiCompatibleClient(connection), ct);
@@ -132,15 +133,48 @@ internal sealed class OpenAiCompatibleClient(ConnectionContext<OpenAiCompatibleC
             var names = tags.Select(AiHttp.String).OfType<string>().ToHashSet();
             reported[AiChat.Images] = new(AiChat.Images, names.Contains("vision"), AiFeatureSource.Provider);
         }
+        var kind = Kind(item);
+        if (kind is AiModelKind.Decision && item["tags"] is JsonArray decisionTags)
+        {
+            reported[AiChat.Images] = new(AiChat.Images, decisionTags.Any(t => AiHttp.String(t) is "vision" or "image-input"), AiFeatureSource.Provider);
+        }
         var features = reported.Values.ToList();
         features.AddRange(Infer(id).Where(f => !reported.ContainsKey(f.Id)));
         return new AiModel(id)
         {
             Name = AiHttp.String(item["name"]),
+            Kind = kind,
             ContextTokens = AiHttp.Int(item["context_length"]) ?? AiHttp.Int(item["context_window"]),
             MaxOutputTokens = AiHttp.Int(item["top_provider"]?["max_completion_tokens"]) ?? AiHttp.Int(item["max_tokens"]),
             Features = features,
         };
+    }
+
+    /// <summary>
+    /// What a listed model does: Vercel's <c>type</c> (decision models were once called evaluation models), or
+    /// OpenRouter's output modalities. Plain OpenAI-style lists don't say.
+    /// </summary>
+    internal static AiModelKind? Kind(JsonObject item)
+    {
+        if (AiHttp.String(item["type"]) is { } type)
+        {
+            return type switch
+            {
+                "language" => AiModelKind.Language,
+                "decision" or "evaluation" => AiModelKind.Decision,
+                "extraction" => AiModelKind.Extraction,
+                _ => AiModelKind.Other,
+            };
+        }
+        if (item["architecture"]?["output_modalities"] is JsonArray outputs)
+        {
+            var names = outputs.Select(AiHttp.String).OfType<string>().ToHashSet();
+            return names.Contains("decisions") ? AiModelKind.Decision
+                : names.Contains("extractions") ? AiModelKind.Extraction
+                : names.Contains("text") ? AiModelKind.Language
+                : AiModelKind.Other;
+        }
+        return null;
     }
 
     private HttpRequestMessage Post()

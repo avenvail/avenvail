@@ -17,6 +17,7 @@ export interface SettingSchema {
   'x-capability'?: string
   'x-capability-version'?: number
   'x-features'?: string[]
+  'x-capability-when'?: { setting: string, equals: unknown, capability: string, version: number, features: string[] }[]
   'x-editor'?: string
   'x-editor-with'?: string[]
   'x-group'?: string
@@ -93,6 +94,7 @@ export interface NodeItem {
   keywords?: string[]
   groups?: SettingGroup[]
   surface?: 'inline' | 'expanded' | 'both'
+  initialSettings?: Record<string, unknown> | null
 }
 
 export type OnError = 'fail' | 'continue' | 'route'
@@ -582,6 +584,29 @@ function current(settings: Record<string, unknown>, properties: Record<string, S
 export function isVisible(schema: SettingSchema, settings: Record<string, unknown>, properties?: Record<string, SettingSchema>) {
   const when = schema['x-visible-when']
   return !when || current(settings, properties, when.setting) === JSON.stringify(when.equals ?? null)
+}
+
+export interface CapabilityNeed {
+  capability: string
+  version: number
+  features: string[]
+}
+
+/** Every capability a connection setting may ask for, its own first. */
+export function capabilityOptions(schema: SettingSchema): CapabilityNeed[] {
+  if (!schema['x-capability']) return []
+  return [
+    { capability: schema['x-capability'], version: schema['x-capability-version'] ?? 1, features: schema['x-features'] ?? [] },
+    ...(schema['x-capability-when'] ?? []).map(w => ({ capability: w.capability, version: w.version, features: w.features })),
+  ]
+}
+
+/** What a connection setting asks for with these settings. Mirrors SettingSpec.ConnectionFor on the server. */
+export function capabilityFor(schema: SettingSchema, settings: Record<string, unknown>, properties?: Record<string, SettingSchema>): CapabilityNeed | undefined {
+  for (const when of schema['x-capability-when'] ?? []) {
+    if (current(settings, properties, when.setting) === JSON.stringify(when.equals ?? null)) return { capability: when.capability, version: when.version, features: when.features }
+  }
+  return capabilityOptions(schema)[0]
 }
 
 export function placeholderFor(schema: SettingSchema, settings: Record<string, unknown>, properties?: Record<string, SettingSchema>) {

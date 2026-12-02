@@ -166,6 +166,12 @@ public abstract class NodeDescriptor
     /// <summary>The outputs a step with these settings produces, when they depend on its settings.</summary>
     public virtual IReadOnlyList<NodeOutput> OutputsFor(JsonObject settings) => Outputs;
 
+    /// <summary>
+    /// Settings a step added in the editor starts with. Use it to change what new steps choose without changing
+    /// saved steps, which keep the record's defaults for settings they don't store.
+    /// </summary>
+    public virtual JsonObject? InitialSettings => null;
+
     /// <summary>Turns settings saved with an older major version into current ones, or null when that isn't possible.</summary>
     public virtual JsonObject? UpgradeSettings(int fromVersion, JsonObject settings) => null;
 
@@ -624,6 +630,9 @@ public sealed class EditorAttribute(string editor) : Attribute
     /// connection's default model; the control shows the two differently.
     /// </summary>
     public const string AiModel = "ai-model";
+
+    /// <summary>A decision model of the connection that the settings name, for a connection's default decision model.</summary>
+    public const string AiDecisionModel = "ai-decision-model";
 
     /// <summary>On a tag list: one editor for existing tags and, with <see cref="With"/>, the tag names setting.</summary>
     public const string Tags = "tags";

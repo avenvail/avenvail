@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Tessra.Plugins.Ai;
 using Tessra.Plugins.Capabilities;
 using Tessra.Plugins.Connections;
+using Tessra.Plugins.Workflows;
 
 namespace Tessra.Tests;
 
@@ -218,5 +219,113 @@ public sealed class AiAdapterTests
     private sealed class NoUsage : IConnectionUsage
     {
         public Task<ITokenReservation> ReserveTokensAsync(int estimate, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    private static AiDecisionRequest Ticket(string model, bool image) => new(
+        model,
+        image
+            ? [new AiPart.Text("The package arrived with a broken screen. I want my money back."), new AiPart.Image("image/png", Png)]
+            : [new AiPart.Text("The package arrived with a broken screen. I want my money back.")],
+        [
+            new AiQuestion.Predicate("damaged", "Does the customer report a damaged item?"),
+            new AiQuestion.Choice("queue", "Which team should handle this ticket?", [new("billing", "Refunds and payments"), new("shipping", "Delivery and damaged items")]),
+            new AiQuestion.Score("urgency", "How urgent is this ticket?", [new("low"), new("medium"), new("high")]),
+        ]);
+
+    private static AiDecisionRequest BugReport() => new(
+        "typesafe/jev-1.13",
+        [new AiPart.Text("My checkout page shows a blank screen after I click Pay. I have tried two browsers.")],
+        [
+            new AiQuestion.Predicate("is_bug", "Is the customer reporting a software defect?"),
+            new AiQuestion.Choice("team", "Which team should own this ticket?",
+            [
+                new("account", "Login, permissions, or profile issues."),
+                new("frontend", "Rendering, layout, or browser compatibility issues."),
+                new("payments", "Checkout, billing, or payment processing issues."),
+            ]),
+            new AiQuestion.Score("urgency", "How urgent is this ticket?", [new("Can wait for the next release"), new("Should be fixed this week"), new("Blocking revenue right now")]),
+        ]);
+
+    [Fact]
+    public void OpenAi_decision_requests_send_input_parts_and_typed_questions()
+    {
+        Same(Fixture("decisions/request-openai.json"), AiDecisionWire.OpenAiBody(Ticket("openai/gpt-6-luna-decisions", image: true)));
+    }
+
+    [Fact]
+    public void OpenAi_decision_responses_give_probabilities_by_value_and_level_and_the_serving_provider()
+    {
+        var response = AiDecisionWire.OpenAiRead(Fixture("decisions/response-vercel.json"), Ticket("openai/gpt-6-luna-decisions", image: false));
+        Assert.Equal(0.95, Assert.IsType<AiAnswer.Predicate>(response.Answers[0]).Probability);
+        var queue = Assert.IsType<AiAnswer.Choice>(response.Answers[1]);
+        Assert.Equal("shipping", queue.Value);
+        Assert.Equal(0.81, queue.Confidence);
+        Assert.Equal(0.19, queue.Probabilities!["billing"]);
+        var urgency = Assert.IsType<AiAnswer.Score>(response.Answers[2]);
+        Assert.Equal(1.3, urgency.Value);
+        Assert.Equal(0.54, urgency.Probabilities!["medium"]);
+        Assert.Equal(new AiUsage(96, 0), response.Usage);
+        Assert.Equal("openai/gpt-6-luna-decisions", response.Model);
+        Assert.Equal("openai", response.ServedBy);
+    }
+
+    [Fact]
+    public void System_one_requests_key_questions_by_name_with_criteria()
+    {
+        Same(Fixture("decisions/request-systemone.json"), AiDecisionWire.SystemOneBody(BugReport()));
+    }
+
+    [Fact]
+    public void System_one_refuses_images_before_sending()
+    {
+        var e = Assert.Throws<NodeException>(() => AiDecisionWire.SystemOneBody(Ticket("typesafe/jev-1.13", image: true)));
+        Assert.Equal("input_invalid", e.Code);
+    }
+
+    [Fact]
+    public void System_one_responses_give_probabilities_with_levels_named_and_refusals()
+    {
+        var response = AiDecisionWire.SystemOneRead(Fixture("decisions/response-openrouter.json"), BugReport());
+        Assert.Equal(0.96, Assert.IsType<AiAnswer.Predicate>(response.Answers.Single(a => a.Name == "is_bug")).Probability);
+        var team = Assert.IsType<AiAnswer.Choice>(response.Answers.Single(a => a.Name == "team"));
+        Assert.Equal("payments", team.Value);
+        Assert.Equal(0.84, team.Probabilities!["payments"]);
+        var urgency = Assert.IsType<AiAnswer.Score>(response.Answers.Single(a => a.Name == "urgency"));
+        Assert.Equal(0.99, urgency.Probabilities!["Blocking revenue right now"]);
+        Assert.Equal(new AiUsage(476, 70), response.Usage);
+        Assert.Equal("TypeSafe", response.ServedBy);
+
+        var refused = AiDecisionWire.SystemOneRead(Fixture("decisions/response-typesafe-refusal.json"), BugReport());
+        Assert.IsType<AiAnswer.Refusal>(refused.Answers.Single(a => a.Name == "tone"));
+    }
+
+    [Fact]
+    public void Model_lists_say_which_models_are_decision_and_extraction_models()
+    {
+        var client = new OpenAiCompatibleClient(Context(new OpenAiCompatibleConnection.Settings("https://ai-gateway.vercel.sh/v1")));
+        var models = ((JsonArray)Fixture("decisions/models-vercel.json")["data"]!).OfType<JsonObject>().Select(client.Model).OfType<AiModel>().ToDictionary(m => m.Id);
+        Assert.Equal(AiModelKind.Language, models["openai/gpt-5-mini"].Kind);
+        Assert.Equal(AiModelKind.Decision, models["typesafe-ai/jev"].Kind);
+        Assert.False(models["typesafe-ai/jev"].Features.Single(f => f.Id == AiChat.Images).Supported);
+        Assert.True(models["openai/gpt-6-luna-decisions"].Features.Single(f => f.Id == AiChat.Images).Supported);
+        Assert.Equal(AiModelKind.Extraction, models["scaledown/extract-1"].Kind);
+        Assert.Equal(AiModelKind.Other, models["openai/text-embedding-3-small"].Kind);
+
+        var openRouter = (JsonObject)Fixture("openai/models-openrouter.json")["data"]![0]!;
+        Assert.Equal(AiModelKind.Language, OpenAiCompatibleClient.Kind(openRouter));
+        Assert.Null(OpenAiCompatibleClient.Kind((JsonObject)Fixture("openai/models-openai.json")["data"]![0]!));
+    }
+
+    [Fact]
+    public void Connections_to_known_services_offer_decisions_and_others_only_when_set()
+    {
+        var type = new OpenAiCompatibleConnection();
+        Assert.False(type.Features(new OpenAiCompatibleConnection.Settings("http://localhost:11434/v1")).ContainsKey(AiDecide.CapabilityKey));
+        Assert.Equal([AiDecide.Images], type.Features(new OpenAiCompatibleConnection.Settings("https://ai-gateway.vercel.sh/v1", Decisions: AiDecisionApi.OpenAi))[AiDecide.CapabilityKey]);
+        Assert.Empty(type.Features(new OpenAiCompatibleConnection.Settings("http://localhost:8080/v1", Decisions: AiDecisionApi.SystemOne))[AiDecide.CapabilityKey]);
+
+        Assert.Equal("open-ai", type.MigrateSettings(1, new JsonObject { ["baseUrl"] = "https://ai-gateway.vercel.sh/v1" })!["decisions"]!.GetValue<string>());
+        Assert.Equal("system-one", type.MigrateSettings(1, new JsonObject { ["baseUrl"] = "https://openrouter.ai/api/v1" })!["decisions"]!.GetValue<string>());
+        Assert.False(type.MigrateSettings(1, new JsonObject { ["baseUrl"] = "http://localhost:11434/v1" })!.ContainsKey("decisions"));
     }
 }

@@ -30,7 +30,7 @@ public static class ConnectionEndpoints
     public sealed record PresetItem(
         string Id, string Name, string Description, string Icon, JsonObject Settings, ConnectionHosting Hosting, string? DocsPath,
         string Category, string? Logo, string? SetupUrl, IReadOnlyList<string> Keywords, IReadOnlyList<string> Advanced, IReadOnlyList<string> Primary,
-        IReadOnlyList<string> Required, string? Setup);
+        IReadOnlyList<string> Required, string? Setup, IReadOnlyList<string>? Capabilities);
 
     public sealed record LimitsItem(int? PerMinute, int? PerDay, int? Concurrent, long? TokensPerDay = null);
 
@@ -79,7 +79,7 @@ public static class ConnectionEndpoints
             SettingsSchema.ToJsonSchema(registry.Settings(t)),
             [.. t.Descriptor.Presets.Select(p => new PresetItem(
                 p.Id, p.Name, p.Description, p.Icon, (JsonObject)p.Settings.DeepClone(), p.Hosting, p.DocsPath,
-                p.Category ?? t.Descriptor.Category, p.Logo, p.SetupUrl, p.Keywords, p.Advanced, p.Primary, p.Required, p.Setup))],
+                p.Category ?? t.Descriptor.Category, p.Logo, p.SetupUrl, p.Keywords, p.Advanced, p.Primary, p.Required, p.Setup, PresetCapabilities(registry, t, p)))],
             t.Descriptor.Category, t.Descriptor.Logo, t.Descriptor.SetupUrl, t.Descriptor.Keywords, t.Descriptor.Listed)).ToList(),
         capabilities = registry.Capabilities.Select(c => new CapabilityItem(c.Capability.Key, c.Capability.Id, c.Capability.Version, c.Capability.Name, c.Capability.Features, c.Capability.CanSendTest)).ToList(),
     }, WorkflowJson.Options);
@@ -432,6 +432,20 @@ public static class ConnectionEndpoints
             new LimitsItem(c.MaxRequestsPerMinute, c.MaxRequestsPerDay, c.MaxConcurrent, c.MaxTokensPerDay),
             c.LastTestedAt is { } at ? new TestItem(at, c.LastTestStatus ?? "unverified", c.LastTestStatus is "passed" or "warning", c.LastTest is null ? null : JsonNode.Parse(c.LastTest)) : null,
             usage is null ? null : Usage(usage), await UsedByAsync(db, c.Id, ct), c.Revision, c.CreatedAt, c.UpdatedAt, c.TimeoutSeconds);
+    }
+
+    /// <summary>The capabilities a connection made from the preset offers, or null when that depends on settings the preset leaves to the user.</summary>
+    private static IReadOnlyList<string>? PresetCapabilities(ConnectionRegistry registry, ConnectionTypeRegistration type, ConnectionPreset preset)
+    {
+        try
+        {
+            var settings = SettingsBinder.Bind(type.Descriptor.SettingsType, registry.Settings(type), (JsonObject)preset.Settings.DeepClone());
+            return [.. type.Descriptor.Features(settings).Keys.Where(k => ConnectionRegistry.Provides(type.Descriptor, k))];
+        }
+        catch (Exception e) when (e is NodeException or ArgumentException or FormatException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private static List<ProvidedItem> Provided(ConnectionRegistry registry, ConnectionTypeDescriptor type, IReadOnlyDictionary<string, IReadOnlyList<string>> features) =>

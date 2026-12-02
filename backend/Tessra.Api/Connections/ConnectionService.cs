@@ -196,6 +196,7 @@ public sealed class ConnectionService(
             return null;
         }
         Store(stored, specs, migrated);
+        stored.Features = JsonSerializer.Serialize(Declared(type, type.Descriptor.Features(SettingsBinder.Bind(type.Descriptor.SettingsType, specs, migrated))));
         stored.SettingsVersion = type.Descriptor.SettingsVersion;
         stored.Revision++;
         stored.UpdatedAt = DateTime.UtcNow;
@@ -203,6 +204,7 @@ public sealed class ConnectionService(
         connection.Settings = stored.Settings;
         connection.Secrets = stored.Secrets;
         connection.SettingsVersion = stored.SettingsVersion;
+        connection.Features = stored.Features;
         connection.Revision = stored.Revision;
         return migrated;
     }
@@ -221,6 +223,13 @@ public sealed class ConnectionService(
         connection.Settings = plain.ToJsonString();
         connection.Secrets = secret.Count == 0 ? null : Protector.Protect(secret.ToJsonString());
     }
+
+    /// <summary>
+    /// Whether the connection offers the capability: its type provides it, and its settings didn't leave it out of
+    /// <see cref="ConnectionTypeDescriptor.Features"/>.
+    /// </summary>
+    public static bool Offers(ConnectionTypeRegistration type, Connection connection, string capabilityKey) =>
+        ConnectionRegistry.Provides(type.Descriptor, capabilityKey) && FeaturesOf(connection).ContainsKey(capabilityKey);
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> FeaturesOf(Connection connection) =>
         JsonSerializer.Deserialize<Dictionary<string, List<string>>>(connection.Features)?.ToDictionary(p => p.Key, p => (IReadOnlyList<string>)p.Value) ?? [];
@@ -526,7 +535,7 @@ public sealed class StepConnections(
         var capability = Capability<TClient>(connection);
         var resolved = await ResolveAsync(connection, ct);
         var name = resolved.Entity.Name;
-        if (!ConnectionRegistry.Provides(resolved.Type.Descriptor, capability.Key))
+        if (!resolved.Features.ContainsKey(capability.Key) || !ConnectionRegistry.Provides(resolved.Type.Descriptor, capability.Key))
         {
             throw new NodeException("connection_unavailable", $"The connection “{name}” doesn't provide {capability.Name}.");
         }

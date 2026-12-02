@@ -49,21 +49,25 @@ public enum OversizedInput
     UseStart,
 }
 
-/// <summary>The settings every AI step shares. Generation settings left null come from the connection, then the server.</summary>
-public interface IAiStepSettings
+/// <summary>The settings every AI step shares, whatever kind of model it uses.</summary>
+public interface IAiInputSettings
 {
     ConnectionRef Connection { get; }
 
-    /// <summary>Null uses the connection's default model.</summary>
+    /// <summary>Null uses the connection's default model of the kind the step uses.</summary>
     string? Model { get; }
-
-    double? Temperature { get; }
-
-    int? MaxOutputTokens { get; }
 
     int? MaxInputCharacters { get; }
 
     OversizedInput WhenTooLong { get; }
+}
+
+/// <summary>The settings of an AI step that uses a language model. Generation settings left null come from the connection, then the server.</summary>
+public interface IAiStepSettings : IAiInputSettings
+{
+    double? Temperature { get; }
+
+    int? MaxOutputTokens { get; }
 
     /// <summary>Fails instead of falling back to JSON mode or prompted JSON when the model can't enforce the schema.</summary>
     bool RequireStructuredOutput { get; }
@@ -123,18 +127,51 @@ public sealed class AiRunner(IAiModels models, AiLimits limits)
         return new AiSession(step.Log, client, limits, settings, model, chosen is null ? "connection" : "step", defaults.Revision, features, maxOutput, maxInput, temperature);
     }
 
+    /// <summary>Resolves a step that asks a decision model, through the connection's <c>ai.decide@1</c>.</summary>
+    public async Task<AiDecisionSession> StartDecisionAsync<TSettings>(NodeContext<TSettings> step, IAiInputSettings settings, CancellationToken ct)
+        where TSettings : class
+    {
+        var client = await step.Connections.GetAsync<IAiDecisionClient>(settings.Connection, ct);
+        var defaults = client.Defaults;
+        var chosen = string.IsNullOrWhiteSpace(settings.Model) ? null : settings.Model.Trim();
+        var model = chosen ?? defaults.Model
+            ?? throw new NodeException("ai_model_missing", "Choose a decision model for this step, or set a default decision model on its connection.");
+        var adapter = await step.Connections.FeaturesAsync<IAiDecisionClient>(settings.Connection, ct);
+        var catalog = await models.FindAsync(settings.Connection, model, ct);
+        if (catalog?.Model?.Kind is { } kind and not AiModelKind.Decision)
+        {
+            throw new NodeException("ai_model_wrong_kind", $"“{model}” isn't a decision model. Choose a decision model, or set the step's Method to Language model.");
+        }
+        var known = client.Infer(model).ToDictionary(f => f.Id);
+        foreach (var feature in catalog?.Features ?? [])
+        {
+            known[feature.Id] = feature;
+        }
+        var features = AiDecide.ModelFeatures.ToDictionary(
+            f => f,
+            f => !adapter.Contains(f) ? new AiFeatureState(false, "connection")
+                : known.TryGetValue(f, out var k) ? new AiFeatureState(k.Supported, k.Source.ToString().ToLowerInvariant())
+                : new AiFeatureState(null, "unknown"));
+        if (catalog is { CatalogLoaded: true, Model: null })
+        {
+            step.Log($"The connection's model list doesn't include “{model}”. Tessra sends it as chosen; refresh the list if the model is new.");
+        }
+        var maxInput = settings.MaxInputCharacters ?? defaults.MaxInputCharacters ?? limits.MaxInputCharacters;
+        if (maxInput > limits.MaxInputCharacters)
+        {
+            throw new NodeException("ai_limit_exceeded", Format($"The step may send up to {maxInput:N0} characters, but this server allows {limits.MaxInputCharacters:N0}. Lower Max input characters on the step or its connection."));
+        }
+        return new AiDecisionSession(step.Log, client, limits, settings, model, chosen is null ? "connection" : "step", defaults.Revision, features, maxInput);
+    }
+
     private static string Format(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 }
 
-/// <summary>One AI step's requests, with what it chose and what happened, for its history.</summary>
-public sealed class AiSession
+/// <summary>What every AI step reads and records, whatever kind of model it asks.</summary>
+public abstract class AiStepSession
 {
-    private const int MaxRepairOutputCharacters = 4_000;
-
-    private readonly Action<string> _log;
-    private readonly IAiChatClient _client;
     private readonly AiLimits _limits;
-    private readonly IAiStepSettings _settings;
+    private readonly IAiInputSettings _settings;
     private readonly string _modelSource;
     private readonly int _revision;
     private int _inputUsed;
@@ -143,36 +180,30 @@ public sealed class AiSession
     private long? _inputTokens;
     private long? _outputTokens;
     private bool _unknownUsage;
-    private AiOutputMode? _mode;
     private string? _answeredBy;
     private string? _servedBy;
 
-    internal AiSession(
-        Action<string> log, IAiChatClient client, AiLimits limits, IAiStepSettings settings, string model, string modelSource, int revision,
-        IReadOnlyDictionary<string, AiFeatureState> features, int maxOutputTokens, int maxInputCharacters, double? temperature)
+    private protected AiStepSession(
+        Action<string> log, AiLimits limits, IAiInputSettings settings, string model, string modelSource, int revision,
+        IReadOnlyDictionary<string, AiFeatureState> features, int maxInputCharacters)
     {
-        _log = log;
-        _client = client;
+        Log = log;
         _limits = limits;
         _settings = settings;
         Model = model;
         _modelSource = modelSource;
         _revision = revision;
         Features = features;
-        MaxOutputTokens = maxOutputTokens;
         MaxInputCharacters = maxInputCharacters;
-        Temperature = temperature;
     }
 
     public string Model { get; }
 
     public IReadOnlyDictionary<string, AiFeatureState> Features { get; }
 
-    public int MaxOutputTokens { get; }
-
     public int MaxInputCharacters { get; }
 
-    public double? Temperature { get; }
+    private protected Action<string> Log { get; }
 
     /// <summary>
     /// The text, within the step's remaining input allowance. Longer text fails with <c>ai_input_too_large</c>, or
@@ -190,7 +221,7 @@ public sealed class AiSession
                     $"The {what} is longer than the {MaxInputCharacters:N0} characters this step may send. Raise Max input characters, or set “When text is too long” to send only the start."));
             }
             _truncated = true;
-            _log(string.Create(CultureInfo.InvariantCulture, $"The {what} was cut to its first {read.Text.Length:N0} characters."));
+            Log(string.Create(CultureInfo.InvariantCulture, $"The {what} was cut to its first {read.Text.Length:N0} characters."));
         }
         _inputUsed += read.Text.Length;
         return read.Text;
@@ -216,7 +247,7 @@ public sealed class AiSession
             case { Supported: false }:
                 throw new NodeException("ai_model_missing_feature", $"“{Model}” doesn't take images. Choose a model that does, or mark it as taking images in the connection's model list.");
             case { Supported: null }:
-                _log($"It isn't known whether “{Model}” takes images. Sending the image anyway.");
+                Log($"It isn't known whether “{Model}” takes images. Sending the image anyway.");
                 break;
         }
         await using var stream = await content.OpenReadAsync(image, ct);
@@ -224,6 +255,114 @@ public sealed class AiSession
         await stream.CopyToAsync(buffer, ct);
         return new AiPart.Image(info.MimeType, buffer.ToArray());
     }
+
+    /// <summary>What the step chose and what the provider reported, for the step's history.</summary>
+    public virtual JsonObject Record() => new()
+    {
+        ["model"] = Model,
+        ["modelSource"] = _modelSource,
+        ["answeredBy"] = _answeredBy,
+        ["servedBy"] = _servedBy,
+        ["connectionRevision"] = _revision,
+        ["maxInputCharacters"] = MaxInputCharacters,
+        ["inputTruncated"] = _truncated,
+        ["requests"] = _requests,
+        ["inputTokens"] = _unknownUsage ? null : _inputTokens,
+        ["outputTokens"] = _unknownUsage ? null : _outputTokens,
+    };
+
+    private protected void Count(AiUsage usage, string? answeredBy, string? servedBy)
+    {
+        _requests++;
+        _answeredBy = answeredBy ?? _answeredBy;
+        _servedBy = servedBy ?? _servedBy;
+        if (usage.InputTokens is { } i && usage.OutputTokens is { } o)
+        {
+            _inputTokens = (_inputTokens ?? 0) + i;
+            _outputTokens = (_outputTokens ?? 0) + o;
+        }
+        else
+        {
+            _unknownUsage = true;
+        }
+    }
+}
+
+/// <summary>One step's request to a decision model.</summary>
+public sealed class AiDecisionSession : AiStepSession
+{
+    private readonly IAiDecisionClient _client;
+
+    internal AiDecisionSession(
+        Action<string> log, IAiDecisionClient client, AiLimits limits, IAiInputSettings settings, string model, string modelSource, int revision,
+        IReadOnlyDictionary<string, AiFeatureState> features, int maxInputCharacters)
+        : base(log, limits, settings, model, modelSource, revision, features, maxInputCharacters)
+    {
+        _client = client;
+    }
+
+    /// <summary>
+    /// Asks the questions in one request and checks that each is answered, by name and type, with probabilities
+    /// from 0 to 1 and choices among the options asked. A refused question fails with <c>ai_refused</c>.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, AiAnswer>> DecideAsync(IReadOnlyList<AiPart> input, IReadOnlyList<AiQuestion> questions, CancellationToken ct)
+    {
+        var response = await _client.DecideAsync(new AiDecisionRequest(Model, input, questions), ct);
+        Count(response.Usage, response.Model, response.ServedBy);
+        var answers = new Dictionary<string, AiAnswer>();
+        foreach (var question in questions)
+        {
+            var answer = response.Answers.FirstOrDefault(a => a.Name == question.Name)
+                ?? throw new NodeException("ai_invalid_output", $"The decision model didn't answer “{question.Name}”.");
+            answers[question.Name] = Checked(question, answer);
+        }
+        return answers;
+    }
+
+    public override JsonObject Record()
+    {
+        var record = base.Record();
+        record["method"] = "decision";
+        return record;
+    }
+
+    private static AiAnswer Checked(AiQuestion question, AiAnswer answer) => (question, answer) switch
+    {
+        (_, AiAnswer.Refusal) => throw new NodeException("ai_refused", $"The decision model declined to answer “{question.Name}”."),
+        (AiQuestion.Predicate, AiAnswer.Predicate p) when Probability(p.Probability) => p,
+        (AiQuestion.Choice c, AiAnswer.Choice a) when c.Options.Any(o => o.Value == a.Value) && Probabilities(a.Probabilities) && (a.Confidence is null || Probability(a.Confidence.Value)) => a,
+        (AiQuestion.Score s, AiAnswer.Score a) when a.Value >= 0 && a.Value <= s.Levels.Count - 1 && Probabilities(a.Probabilities) && (a.Confidence is null || Probability(a.Confidence.Value)) => a,
+        _ => throw new NodeException("ai_invalid_output", $"The decision model's answer to “{question.Name}” doesn't fit the question."),
+    };
+
+    private static bool Probability(double value) => value is >= 0 and <= 1;
+
+    private static bool Probabilities(IReadOnlyDictionary<string, double>? values) => values is null || values.Values.All(Probability);
+}
+
+/// <summary>One AI step's requests to a language model, with what it chose and what happened, for its history.</summary>
+public sealed class AiSession : AiStepSession
+{
+    private const int MaxRepairOutputCharacters = 4_000;
+
+    private readonly IAiChatClient _client;
+    private readonly IAiStepSettings _settings;
+    private AiOutputMode? _mode;
+
+    internal AiSession(
+        Action<string> log, IAiChatClient client, AiLimits limits, IAiStepSettings settings, string model, string modelSource, int revision,
+        IReadOnlyDictionary<string, AiFeatureState> features, int maxOutputTokens, int maxInputCharacters, double? temperature)
+        : base(log, limits, settings, model, modelSource, revision, features, maxInputCharacters)
+    {
+        _client = client;
+        _settings = settings;
+        MaxOutputTokens = maxOutputTokens;
+        Temperature = temperature;
+    }
+
+    public int MaxOutputTokens { get; }
+
+    public double? Temperature { get; }
 
     /// <summary>
     /// Asks for an answer matching <paramref name="schema"/>, held to it as strictly as the model allows, then
@@ -244,7 +383,7 @@ public sealed class AiSession
         {
             return answer!;
         }
-        _log($"The answer didn't match the expected format ({problems[0]}). Asking once more.");
+        Log($"The answer didn't match the expected format ({problems[0]}). Asking once more.");
         var previous = response.Text.Length > MaxRepairOutputCharacters ? response.Text[..MaxRepairOutputCharacters] + "…" : response.Text;
         var repair = new List<AiPart>(input)
         {
@@ -259,28 +398,20 @@ public sealed class AiSession
         return answer!;
     }
 
-    /// <summary>What the step chose and what the provider reported, for the step's history.</summary>
-    public JsonObject Record() => new()
+    public override JsonObject Record()
     {
-        ["model"] = Model,
-        ["modelSource"] = _modelSource,
-        ["answeredBy"] = _answeredBy,
-        ["servedBy"] = _servedBy,
-        ["connectionRevision"] = _revision,
-        ["outputMode"] = _mode is { } mode ? mode switch
+        var record = base.Record();
+        record["method"] = "language";
+        record["outputMode"] = _mode is { } mode ? mode switch
         {
             AiOutputMode.Native => "native",
             AiOutputMode.JsonMode => "json-mode",
             _ => "prompted",
-        } : null,
-        ["temperature"] = Temperature,
-        ["maxOutputTokens"] = MaxOutputTokens,
-        ["maxInputCharacters"] = MaxInputCharacters,
-        ["inputTruncated"] = _truncated,
-        ["requests"] = _requests,
-        ["inputTokens"] = _unknownUsage ? null : _inputTokens,
-        ["outputTokens"] = _unknownUsage ? null : _outputTokens,
-    };
+        } : null;
+        record["temperature"] = Temperature;
+        record["maxOutputTokens"] = MaxOutputTokens;
+        return record;
+    }
 
     private AiOutputMode Mode()
     {
@@ -297,7 +428,7 @@ public sealed class AiSession
                     ? "This step requires structured output, which this connection can't enforce."
                     : $"This step requires structured output, which “{Model}” doesn't support. Choose another model or turn off Require structured output.");
             }
-            _log($"It isn't known whether “{Model}” supports structured output. Asking for it, as the step requires.");
+            Log($"It isn't known whether “{Model}” supports structured output. Asking for it, as the step requires.");
             return AiOutputMode.Native;
         }
         return Features[AiChat.JsonMode].Supported == true ? AiOutputMode.JsonMode : AiOutputMode.Prompted;
@@ -307,19 +438,8 @@ public sealed class AiSession
 
     private async Task<AiChatResponse> SendAsync(AiChatRequest request, CancellationToken ct)
     {
-        _requests++;
         var response = await _client.CompleteAsync(request, ct);
-        _answeredBy = response.Model ?? _answeredBy;
-        _servedBy = response.ServedBy ?? _servedBy;
-        if (response.Usage.InputTokens is { } i && response.Usage.OutputTokens is { } o)
-        {
-            _inputTokens = (_inputTokens ?? 0) + i;
-            _outputTokens = (_outputTokens ?? 0) + o;
-        }
-        else
-        {
-            _unknownUsage = true;
-        }
+        Count(response.Usage, response.Model, response.ServedBy);
         return response.Finish switch
         {
             AiFinish.Complete => response,
