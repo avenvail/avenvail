@@ -54,17 +54,17 @@ explore:
 guides:
   title: Popular guides
   items:
-    - title: Compress and resize uploads
-      description: Strip metadata, scale down and compress images before they're saved.
+    - title: Optimize ShareX uploads
+      description: Strip metadata, crop and shrink large screenshots before they're saved.
       to: /guides/compress-uploads
-    - title: Categorize screenshots using AI
-      description: Sort new screenshots into folders by what they show.
+    - title: Build a self-organizing screenshot library
+      description: Name, file and tag new screenshots by what they show.
       to: /guides/categorize-screenshots
-    - title: Send Discord notifications
-      description: Post a share link to a channel whenever you upload a file.
+    - title: Send rich Discord notifications
+      description: Post each upload with its details, a share link and a preview.
       to: /guides/discord-notifications
-    - title: Extract information from receipts
-      description: Read the merchant, total and date from receipt photos into fields.
+    - title: Extract and organize receipts
+      description: Read receipts into fields, name them, and file them by month.
       to: /guides/extract-receipts
 community:
   title: Community

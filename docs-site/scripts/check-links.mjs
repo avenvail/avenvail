@@ -1,4 +1,4 @@
-import { readFile, readdir } from 'node:fs/promises'
+import { access, readFile, readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 
 const root = new URL('../.output/public/', import.meta.url).pathname
@@ -37,6 +37,7 @@ for (const [path, { links }] of pages) {
       continue
     }
     const page = pages.get(to)
+    if (!page && !hash && /\.[a-z0-9]+$/i.test(to) && await access(join(root, to)).then(() => true, () => false)) continue
     if (!page) problems.push(`${path}: missing page ${href}`)
     else if (hash && !page.ids.has(decodeURIComponent(hash))) problems.push(`${path}: missing anchor ${href}`)
   }
