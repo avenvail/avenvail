@@ -1176,8 +1176,8 @@
       "close": "Close",
       "count": "{n} steps | {n} step | {n} steps",
       "countTriggers": "{n} triggers | {n} trigger | {n} triggers",
-      "needsConnection": "Uses a {capability} connection",
-      "needsConnectionSetup": "Uses a {capability} connection. You can add the step now and set one up in Connections.",
+      "needsConnection": "Uses a connection with {capability}",
+      "needsConnectionSetup": "Uses a connection with {capability}. You can add the step now and set one up in Connections.",
       "onlyKind": "Only available in {kind} workflows.",
       "kindNames": {
         "library": "library",

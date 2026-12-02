@@ -60,6 +60,25 @@ public sealed class DocsStepCatalogTests : IDisposable
             "docs-site/data/steps.json is out of date. Run the tests with UPDATE_DOCS_STEPS=1 and update the step reference.");
     }
 
+    [Fact]
+    public async Task Every_step_icon_is_bundled_with_the_frontend()
+    {
+        using var client = _factory.AnonymousClient();
+        var cookie = await _factory.LoginAsync();
+        var response = await client.SendAsync(TessraFactory.SameOrigin(HttpMethod.Get, "/api/v1/workflow-nodes", null, cookie));
+        response.EnsureSuccessStatusCode();
+        var nodes = JsonNode.Parse(await response.Content.ReadAsStringAsync())!["items"]!.AsArray();
+        var config = await File.ReadAllTextAsync(Path.Combine(RepositoryRoot(), "frontend", "nuxt.config.ts"));
+        var missing = nodes
+            .Select(n => (string)n!["icon"]!)
+            .Where(icon => icon.StartsWith("i-lucide-", StringComparison.Ordinal))
+            .Select(icon => $"'lucide:{icon["i-lucide-".Length..]}'")
+            .Distinct()
+            .Where(icon => !config.Contains(icon, StringComparison.Ordinal))
+            .ToList();
+        Assert.True(missing.Count == 0, $"Add these step icons to icon.clientBundle.icons in frontend/nuxt.config.ts: {string.Join(", ", missing)}");
+    }
+
     private static string RepositoryRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
