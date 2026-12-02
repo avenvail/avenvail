@@ -64,4 +64,10 @@ public interface ITessraPluginBuilder
     ITessraPluginBuilder AddConnectionType<TDescriptor, TImplementation>()
         where TDescriptor : Connections.ConnectionTypeDescriptor, new()
         where TImplementation : class, Connections.IConnectionType;
+
+    /// <summary>
+    /// Registers a workflow template: a <c>tessra.workflow-template</c> document whose <c>id</c> starts with the
+    /// plugin id. It's offered under Start from a template. An invalid template fails at startup.
+    /// </summary>
+    ITessraPluginBuilder AddWorkflowTemplate(string json);
 }

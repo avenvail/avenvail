@@ -331,6 +331,7 @@ public static class WorkflowServiceCollectionExtensions
     {
         services.AddWorkflowTriggers();
         services.AddSingleton<NodeRegistry>();
+        services.AddSingleton<WorkflowTemplateRegistry>();
         services.AddSingleton<WorkflowEngine>();
         services.AddSingleton<ResourceGate>();
         services.AddScoped<JobLease>();

@@ -11,12 +11,13 @@ using Tessra.Api.Ai;
 using Tessra.Api.Connections;
 using Tessra.Api.Data;
 using Tessra.Api.Jobs;
+using Tessra.Api.Plugins;
 using Tessra.Plugins.Ai;
 
 namespace Tessra.Tests;
 
 /// <summary>AI connections, the model catalog and the AI steps, against fake providers.</summary>
-public sealed class AiWorkflowTests : IAsyncLifetime
+public sealed partial class AiWorkflowTests : IAsyncLifetime
 {
     private readonly TessraFactory _factory = new()
     {
@@ -25,6 +26,7 @@ public sealed class AiWorkflowTests : IAsyncLifetime
             ["Tessra:Outbound:AllowedHosts:0"] = "127.0.0.1",
             ["Tessra:Plugins:tessra.ai:MaxInputCharacters"] = "2000",
         },
+        ExtraServices = s => s.AddTessraPlugins(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), typeof(TestConnectionsPlugin)),
     };
 
     private Receiver _provider = null!;

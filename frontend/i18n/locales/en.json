@@ -1823,6 +1823,33 @@
       "consent": "A test only sends data to outside services when you allow external processing in the test dialog.",
       "run": "Test workflow",
       "single": "Testing one step on its own is coming later. A test runs the workflow on a file you choose."
+    },
+    "templates": {
+      "empty": "Empty workflow",
+      "fromTemplate": "From a template",
+      "help": "Start from a ready-made workflow. You choose what it uses, and it's added as a draft.",
+      "unavailable": "Needs steps that aren't installed.",
+      "importedHelp": "Imported from a file.",
+      "loadError": "Couldn't load templates",
+      "import": "Import",
+      "importError": "Couldn't import the template",
+      "notJson": "That file isn't a workflow template.",
+      "add": "Add workflow",
+      "draftNote": "It's added as a draft and won't run until you publish and turn it on.",
+      "leaveEmpty": "Leave empty and choose later",
+      "create": {
+        "folder": "Create the folder “{name}”",
+        "tag": "Create the tag “{name}”",
+        "field": "Create the field “{name}”"
+      },
+      "download": "Download as template",
+      "downloadError": "Couldn't download the template",
+      "resourceHelp": {
+        "connection": "Its steps use a connection with {capability}.",
+        "folder": "A folder its steps use. A new one is created at the top level.",
+        "tag": "A tag its steps use.",
+        "field": "A {type} field its steps fill in, with the key {key}."
+      }
     }
   },
   "automationNodes": {
@@ -3831,6 +3858,28 @@
       "user": "set by you",
       "unknown": "not known",
       "connection": "this kind of connection can't"
+    }
+  },
+  "workflowTemplates": {
+    "tessra": {
+      "ai": {
+        "screenshots": {
+          "name": "Sort, name and tag screenshots",
+          "description": "Files each new screenshot into a folder by what it shows, gives it a descriptive name, and tags it."
+        },
+        "receipts": {
+          "name": "Extract receipt details",
+          "description": "Checks whether each new image is a receipt. Receipts get their merchant, date and total as fields and move to a Receipts folder."
+        },
+        "describe-images": {
+          "name": "Describe and tag images",
+          "description": "Writes a description of each new image as a searchable attachment, and tags it."
+        },
+        "upload-summaries": {
+          "name": "Send upload summaries",
+          "description": "Summarizes each new image in a sentence and sends it with the file's name, such as to a Discord channel."
+        }
+      }
     }
   }
 }

@@ -181,6 +181,7 @@ app.Lifetime.ApplicationStopped.Register(dataLock.Dispose);
 try
 {
     app.Services.GetRequiredService<ConnectionRegistry>().CheckNodes(app.Services.GetRequiredService<NodeRegistry>());
+    app.Services.GetRequiredService<WorkflowTemplateRegistry>();
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
     DatabaseMigrator.Migrate(db);
@@ -225,6 +226,7 @@ app.MapShareApiEndpoints();
 app.MapInstanceEndpoints();
 app.MapJobEndpoints();
 app.MapWorkflowEndpoints();
+app.MapWorkflowTemplateEndpoints();
 app.MapConnectionEndpoints();
 app.MapAiEndpoints();
 app.MapQuarantineEndpoints();

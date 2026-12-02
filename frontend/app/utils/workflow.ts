@@ -154,6 +154,33 @@ export interface WorkflowItem {
   recentFailures: number
 }
 
+export type TemplateResourceType = 'connection' | 'folder' | 'tag' | 'field'
+
+export interface TemplateResource {
+  key: string
+  type: TemplateResourceType
+  name: string
+  fieldKey: string | null
+  fieldType: string | null
+  fieldOptions: string[] | null
+  capability: string | null
+  capabilityVersion: number | null
+  features: string[] | null
+}
+
+export interface TemplateItem {
+  id: string | null
+  pluginId: string | null
+  name: string
+  description: string | null
+  kind: string
+  triggerType: string | null
+  stepTypes: string[]
+  available: boolean
+  missing: string[]
+  resources: TemplateResource[]
+}
+
 export interface WorkflowDetail {
   workflow: WorkflowItem
   draft: WorkflowDefinition
@@ -659,3 +686,23 @@ export function inspectorSections(node: NodeItem): InspectorSection[] {
   return sections.filter(s => s.fields.length || s.kind === 'advanced')
 }
 
+
+export const TEMPLATE_CREATE = '__create__'
+export const TEMPLATE_NONE = '__none__'
+
+/** The import request's resources: an existing id, one to create, or nothing. */
+export function templateResources(choices: Record<string, string | undefined>) {
+  return Object.fromEntries(Object.entries(choices).map(([key, value]) => [
+    key,
+    !value || value === TEMPLATE_NONE ? null : value === TEMPLATE_CREATE ? { create: true } : { id: value },
+  ]))
+}
+
+export function downloadJson(value: unknown, name: string) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2) + '\n'], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

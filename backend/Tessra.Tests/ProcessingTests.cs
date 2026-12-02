@@ -383,7 +383,19 @@ public sealed class ProcessingTests : IDisposable
         var error = Assert.Throws<InvalidOperationException>(() =>
             new ServiceCollection().AddTessraPlugins(new ConfigurationBuilder().Build(), typeof(BadJobPlugin)));
         Assert.Contains("must start with 'example.bad.'", error.Message, StringComparison.Ordinal);
+
+        error = Assert.Throws<InvalidOperationException>(() =>
+            new ServiceCollection().AddTessraPlugins(new ConfigurationBuilder().Build(), typeof(BadTemplatePlugin)));
+        Assert.Contains("Workflow template 'tessra.ai.other' must start with 'example.bad.'", error.Message, StringComparison.Ordinal);
     }
+}
+
+public sealed class BadTemplatePlugin : ITessraPlugin
+{
+    public string Id => "example.bad";
+
+    public void Configure(ITessraPluginBuilder plugin) => plugin.AddWorkflowTemplate(
+        """{"format":"tessra.workflow-template","version":1,"id":"tessra.ai.other","name":"Other","definition":{"schemaVersion":1,"kind":"library","trigger":{"type":"tessra.core.manual@1"},"steps":[],"edges":[]}}""");
 }
 
 public sealed class BadJobPlugin : ITessraPlugin

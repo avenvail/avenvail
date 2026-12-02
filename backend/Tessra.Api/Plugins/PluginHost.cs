@@ -151,6 +151,19 @@ public static partial class PluginHost
             return this;
         }
 
+        public ITessraPluginBuilder AddWorkflowTemplate(string json)
+        {
+            var issues = new List<ValidationIssue>();
+            var template = WorkflowTemplate.Parse(json, issues);
+            if (template is null)
+            {
+                throw new InvalidOperationException($"A workflow template of plugin '{id}' is invalid: {string.Join(" ", issues.Select(i => $"{i.Path}: {i.Message}"))}");
+            }
+            Own(template.Id ?? "", "Workflow template");
+            services.AddSingleton(new WorkflowTemplateRegistration(id, template));
+            return this;
+        }
+
         private void Own(string name, string what)
         {
             if (!name.StartsWith(id + ".", StringComparison.Ordinal) || name.Length > 90)

@@ -1,0 +1,59 @@
+{
+  "format": "tessra.workflow-template",
+  "version": 1,
+  "id": "tessra.ai.receipts",
+  "name": "Extract receipt details",
+  "description": "Checks whether each new image is a receipt. Receipts get their merchant, date and total as fields and move to a Receipts folder.",
+  "resources": [
+    { "key": "ai", "type": "connection", "name": "AI connection" },
+    { "key": "merchant", "type": "field", "name": "Merchant", "fieldKey": "merchant", "fieldType": "text" },
+    { "key": "date", "type": "field", "name": "Receipt date", "fieldKey": "receipt-date", "fieldType": "date" },
+    { "key": "total", "type": "field", "name": "Total", "fieldKey": "total", "fieldType": "number" },
+    { "key": "receipts", "type": "folder", "name": "Receipts" }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": { "type": "tessra.core.file-uploaded@1", "settings": { "mimeTypes": ["image/png", "image/jpeg", "image/webp"] } },
+    "steps": [
+      { "id": "load", "type": "tessra.core.load-content@1", "settings": {} },
+      {
+        "id": "detect",
+        "type": "tessra.ai.detect@1",
+        "settings": {
+          "connection": { "resource": "ai" },
+          "method": "language",
+          "question": "Is this a receipt, invoice or order confirmation?",
+          "image": { "ref": "steps.load.content" }
+        }
+      },
+      {
+        "id": "extract",
+        "type": "tessra.ai.extract@1",
+        "settings": {
+          "connection": { "resource": "ai" },
+          "method": "language",
+          "image": { "ref": "steps.load.content" },
+          "fields": [
+            { "key": "merchant", "label": "Merchant", "type": "text", "description": "The store or business name." },
+            { "key": "date", "label": "Date", "type": "date", "description": "The date of the purchase." },
+            { "key": "total", "label": "Total", "type": "number", "description": "The total paid, without the currency symbol." }
+          ]
+        }
+      },
+      { "id": "set-merchant", "type": "tessra.core.set-field@1", "settings": { "field": { "resource": "merchant" }, "value": { "ref": "steps.extract.merchant" } } },
+      { "id": "set-date", "type": "tessra.core.set-field@1", "settings": { "field": { "resource": "date" }, "value": { "ref": "steps.extract.date" } } },
+      { "id": "set-total", "type": "tessra.core.set-field@1", "settings": { "field": { "resource": "total" }, "value": { "ref": "steps.extract.total" } } },
+      { "id": "move", "type": "tessra.core.move-to-folder@1", "settings": { "folder": { "resource": "receipts" } } }
+    ],
+    "edges": [
+      { "from": "trigger", "to": "load" },
+      { "from": "load", "to": "detect" },
+      { "from": "detect", "port": "yes", "to": "extract" },
+      { "from": "extract", "to": "set-merchant" },
+      { "from": "set-merchant", "to": "set-date" },
+      { "from": "set-date", "to": "set-total" },
+      { "from": "set-total", "to": "move" }
+    ]
+  }
+}

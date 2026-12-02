@@ -205,7 +205,7 @@ public static class WorkflowEndpoints
         return Results.NoContent();
     }
 
-    private const int MaxLayoutLength = 64 * 1024;
+    internal const int MaxLayoutLength = 64 * 1024;
 
     private static async Task<IResult> SaveDraftAsync(Guid id, DraftRequest body, ClaimsPrincipal user, TessraDbContext db, WorkflowValidator validator, CancellationToken ct)
     {
@@ -621,7 +621,7 @@ public static class WorkflowEndpoints
         }
     }
 
-    private static async Task<WorkflowItem> ItemAsync(TessraDbContext db, Workflow w, CancellationToken ct)
+    internal static async Task<WorkflowItem> ItemAsync(TessraDbContext db, Workflow w, CancellationToken ct)
     {
         var draft = await db.WorkflowDrafts.Where(d => d.WorkflowId == w.Id).Select(d => d.Definition).SingleAsync(ct);
         var published = await PublishedAsync(db, w, ct);
@@ -652,7 +652,7 @@ public static class WorkflowEndpoints
             ? db.WorkflowRevisions.AsNoTracking().SingleOrDefaultAsync(r => r.Id == revisionId, ct)
             : Task.FromResult<WorkflowRevision?>(null);
 
-    private static Task<Workflow?> FindAsync(TessraDbContext db, Guid id, ClaimsPrincipal user, CancellationToken ct, bool includeDeleted = false)
+    internal static Task<Workflow?> FindAsync(TessraDbContext db, Guid id, ClaimsPrincipal user, CancellationToken ct, bool includeDeleted = false)
     {
         var ownerId = FileEndpoints.OwnerId(user);
         return db.Workflows.SingleOrDefaultAsync(w => w.Id == id && w.OwnerId == ownerId && (includeDeleted || w.DeletedAt == null), ct);
@@ -664,7 +664,7 @@ public static class WorkflowEndpoints
         return db.WorkflowRuns.SingleOrDefaultAsync(r => r.Id == id && r.OwnerId == ownerId, ct);
     }
 
-    private static string? Canonical(JsonNode definition)
+    internal static string? Canonical(JsonNode definition)
     {
         if (definition is not JsonObject)
         {

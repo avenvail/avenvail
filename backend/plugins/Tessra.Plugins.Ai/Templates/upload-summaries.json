@@ -1,0 +1,42 @@
+{
+  "format": "tessra.workflow-template",
+  "version": 1,
+  "id": "tessra.ai.upload-summaries",
+  "name": "Send upload summaries",
+  "description": "Summarizes each new image in a sentence and sends it with the file's name, such as to a Discord channel.",
+  "resources": [
+    { "key": "ai", "type": "connection", "name": "AI connection" },
+    { "key": "notify", "type": "connection", "name": "Notification connection" }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": { "type": "tessra.core.file-uploaded@1", "settings": { "mimeTypes": ["image/png", "image/jpeg", "image/webp"] } },
+    "steps": [
+      { "id": "load", "type": "tessra.core.load-content@1", "settings": {} },
+      {
+        "id": "summarize",
+        "type": "tessra.ai.summarize@1",
+        "settings": {
+          "connection": { "resource": "ai" },
+          "image": { "ref": "steps.load.content" },
+          "length": "sentence"
+        }
+      },
+      {
+        "id": "send",
+        "type": "tessra.core.notify@1",
+        "settings": {
+          "connection": { "resource": "notify" },
+          "title": { "template": "{{ trigger.file.name }}" },
+          "text": { "ref": "steps.summarize.summary" }
+        }
+      }
+    ],
+    "edges": [
+      { "from": "trigger", "to": "load" },
+      { "from": "load", "to": "summarize" },
+      { "from": "summarize", "to": "send" }
+    ]
+  }
+}

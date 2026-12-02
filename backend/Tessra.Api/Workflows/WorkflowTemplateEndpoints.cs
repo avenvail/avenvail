@@ -1,0 +1,299 @@
+using System.Security.Claims;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Tessra.Api.Common;
+using Tessra.Api.Data;
+using Tessra.Api.FileData;
+using Tessra.Api.Files;
+using Tessra.Api.Security;
+using Tessra.Plugins.Workflows;
+
+namespace Tessra.Api.Workflows;
+
+public static class WorkflowTemplateEndpoints
+{
+    public sealed record ResourceItem(
+        string Key, string Type, string Name, string? FieldKey, string? FieldType, IReadOnlyList<string>? FieldOptions,
+        string? Capability, int? CapabilityVersion, IReadOnlyList<string>? Features);
+
+    public sealed record TemplateItem(
+        string? Id, string? PluginId, string Name, string? Description, string Kind, string? TriggerType, IReadOnlyList<string> StepTypes,
+        bool Available, IReadOnlyList<string> Missing, IReadOnlyList<ResourceItem> Resources);
+
+    public sealed record InspectRequest(JsonNode? Template);
+
+    public sealed record ImportRequest(string? Name, string? TemplateId, JsonNode? Template, Dictionary<string, JsonNode?>? Resources);
+
+    public static void MapWorkflowTemplateEndpoints(this IEndpointRouteBuilder app)
+    {
+        var templates = app.MapGroup("/api/v1/workflow-templates").RequireAuthorization(AuthPolicies.Session);
+        templates.MapGet("/", List);
+        templates.MapPost("/inspect", Inspect).DisableAntiforgery();
+
+        var workflows = app.MapGroup("/api/v1/workflows").RequireAuthorization(AuthPolicies.Session);
+        workflows.MapPost("/import", ImportAsync).DisableAntiforgery();
+        workflows.MapGet("/{id:guid}/template", ExportAsync);
+    }
+
+    private static IResult List(WorkflowTemplateRegistry registry, NodeRegistry nodes) =>
+        Results.Ok(new { items = registry.All.Select(t => Item(t.Registration.Template, t.Registration.PluginId, t.Missing, nodes)).ToList() });
+
+    private static IResult Inspect(InspectRequest body, NodeRegistry nodes)
+    {
+        var issues = new List<ValidationIssue>();
+        var missing = new List<string>();
+        if (Parse(body.Template, nodes, issues, missing) is not { } template)
+        {
+            return Invalid(issues);
+        }
+        return Results.Ok(Item(template, null, missing, nodes));
+    }
+
+    /// <summary>
+    /// Creates an unpublished workflow from a template. Each resource is an existing one (<c>{"id": …}</c>), one to
+    /// create or reuse by name (<c>{"create": true}</c>; not connections), or left out, which leaves its settings empty.
+    /// </summary>
+    private static async Task<IResult> ImportAsync(ImportRequest body, ClaimsPrincipal user, TessraDbContext db, WorkflowTemplateRegistry registry, NodeRegistry nodes, CancellationToken ct)
+    {
+        var issues = new List<ValidationIssue>();
+        var missing = new List<string>();
+        WorkflowTemplate? template;
+        if (body.TemplateId is { } templateId)
+        {
+            template = registry.Find(templateId);
+            if (template is null)
+            {
+                return ApiProblems.Result(StatusCodes.Status404NotFound, "template_not_found", "That template isn't installed.");
+            }
+            template.Check(nodes, issues, missing);
+        }
+        else
+        {
+            template = Parse(body.Template, nodes, issues, missing);
+            if (template is null)
+            {
+                return Invalid(issues);
+            }
+        }
+        if (missing.Count > 0)
+        {
+            return ApiProblems.Result(StatusCodes.Status409Conflict, "template_unavailable", $"This template needs steps that aren't installed: {string.Join(", ", missing)}.", new { missing });
+        }
+        var name = (body.Name ?? template.Name).Trim();
+        if (name.Length is 0 or > 100)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "workflow_name_invalid", "Workflow names are 1 to 100 characters.");
+        }
+
+        var ownerId = FileEndpoints.OwnerId(user);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var chosen = new Dictionary<string, Guid>();
+        foreach (var (key, value) in body.Resources ?? [])
+        {
+            if (template.Resources.FirstOrDefault(r => r.Key == key) is not { } resource)
+            {
+                return ApiProblems.Result(StatusCodes.Status400BadRequest, "template_resource_unknown", $"'{key}' isn't one of the template's resources.", new { key });
+            }
+            if (value is null)
+            {
+                continue;
+            }
+            var id = value is JsonObject { Count: 1 } o && o["create"] is JsonValue c && c.TryGetValue<bool>(out var create) && create
+                ? await CreateAsync(db, ownerId, resource, ct)
+                : await ExistingAsync(db, ownerId, resource, JsonIds.Read(value["id"]), ct);
+            if (id is null)
+            {
+                return ApiProblems.Result(StatusCodes.Status400BadRequest, "template_resource_invalid", $"Choose an existing {resource.Type} for “{resource.Name}”{(resource.Type == TemplateResourceTypes.Connection ? "" : ", or create one")}.", new { key });
+            }
+            chosen[key] = id.Value;
+        }
+
+        var definition = WorkflowEndpoints.Canonical(template.Instantiate(nodes, chosen));
+        if (definition is null)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "definition_invalid", $"The definition must be a JSON object of at most {WorkflowDefinition.MaxBytes / 1024} KiB.");
+        }
+        var layout = template.Layout?.ToJsonString();
+        var workflow = new Workflow { OwnerId = ownerId, Kind = template.Kind, Name = name };
+        db.Workflows.Add(workflow);
+        db.WorkflowDrafts.Add(new WorkflowDraft { WorkflowId = workflow.Id, Definition = definition, Layout = layout?.Length > WorkflowEndpoints.MaxLayoutLength ? null : layout });
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return Results.Created($"/api/v1/workflows/{workflow.Id}", await WorkflowEndpoints.ItemAsync(db, workflow, ct));
+    }
+
+    /// <summary>The workflow's draft as a template: ids become resources named after what they point to, and chosen files are left out.</summary>
+    private static async Task<IResult> ExportAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, NodeRegistry nodes, CancellationToken ct)
+    {
+        if (await WorkflowEndpoints.FindAsync(db, id, user, ct) is not { } workflow)
+        {
+            return ApiProblems.Result(StatusCodes.Status404NotFound, "workflow_not_found", "That workflow no longer exists.");
+        }
+        var draft = await db.WorkflowDrafts.SingleAsync(d => d.WorkflowId == id, ct);
+        if (JsonNode.Parse(draft.Definition) is not JsonObject definition)
+        {
+            return ApiProblems.Result(StatusCodes.Status409Conflict, "definition_invalid", "The draft can't be read.");
+        }
+
+        var used = new List<(WorkflowType Type, Guid Id)>();
+        WorkflowTemplate.Rewrite(nodes, (JsonObject)definition.DeepClone(), [], (type, value, _, _) =>
+        {
+            if (type != WorkflowType.File && JsonIds.Read(value["id"]) is { } resourceId)
+            {
+                used.Add((type, resourceId));
+            }
+            return value;
+        });
+        var ownerId = workflow.OwnerId;
+        var ids = used.Select(u => u.Id).Distinct().ToList();
+        var connections = await db.Set<Connections.Connection>().Where(c => ids.Contains(c.Id) && c.OwnerId == ownerId).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+        var folders = await db.Folders.Where(f => ids.Contains(f.Id) && f.OwnerId == ownerId && f.State == FolderState.Active).ToDictionaryAsync(f => f.Id, f => f.Name, ct);
+        var tags = await db.Tags.Where(t => ids.Contains(t.Id) && t.OwnerId == ownerId).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+        var fields = await db.Set<FieldDefinition>().Where(f => ids.Contains(f.Id) && f.OwnerId == ownerId).ToDictionaryAsync(f => f.Id, ct);
+
+        var resources = new List<TemplateResource>();
+        var keys = new Dictionary<(WorkflowType, Guid), string>();
+        foreach (var (type, resourceId) in used)
+        {
+            if (keys.ContainsKey((type, resourceId)))
+            {
+                continue;
+            }
+            TemplateResource? resource = type switch
+            {
+                WorkflowType.Connection when connections.TryGetValue(resourceId, out var n) => new("", TemplateResourceTypes.Connection, n),
+                WorkflowType.Folder when folders.TryGetValue(resourceId, out var n) => new("", TemplateResourceTypes.Folder, n),
+                WorkflowType.Tag when tags.TryGetValue(resourceId, out var n) => new("", TemplateResourceTypes.Tag, n),
+                WorkflowType.Field when fields.TryGetValue(resourceId, out var f) => new("", TemplateResourceTypes.Field, f.Label, f.Key, f.Type,
+                    f.Options is null ? null : JsonSerializer.Deserialize<List<string>>(f.Options)),
+                _ => null,
+            };
+            if (resource is null)
+            {
+                continue;
+            }
+            var key = WorkflowTemplate.KeyFrom(resource.Name, resource.Type);
+            for (var n = 2; resources.Any(r => r.Key == key); n++)
+            {
+                key = $"{WorkflowTemplate.KeyFrom(resource.Name, resource.Type)}-{n}";
+            }
+            keys[(type, resourceId)] = key;
+            resources.Add(resource with { Key = key });
+        }
+        WorkflowTemplate.Rewrite(nodes, definition, [], (type, value, _, _) =>
+            JsonIds.Read(value["id"]) is { } resourceId && keys.TryGetValue((type, resourceId), out var key) ? WorkflowTemplate.PlaceholderFor(key) : null);
+
+        var template = new WorkflowTemplate
+        {
+            Name = workflow.Name,
+            Kind = workflow.Kind,
+            Definition = definition,
+            Layout = draft.Layout is null ? null : JsonNode.Parse(draft.Layout) as JsonObject,
+            Resources = resources,
+        };
+        return Results.Ok(template.ToJson());
+    }
+
+    private static WorkflowTemplate? Parse(JsonNode? json, NodeRegistry nodes, List<ValidationIssue> issues, List<string> missing)
+    {
+        var template = WorkflowTemplate.Parse(json, issues);
+        template?.Check(nodes, issues, missing);
+        return issues.Count > 0 ? null : template;
+    }
+
+    private static TemplateItem Item(WorkflowTemplate template, string? pluginId, IReadOnlyList<string> missing, NodeRegistry nodes)
+    {
+        var needs = template.ConnectionNeeds(nodes);
+        var steps = template.Definition["steps"] as JsonArray ?? [];
+        return new TemplateItem(
+            template.Id, pluginId, template.Name, template.Description, template.Kind,
+            template.Definition["trigger"]?["type"]?.GetValue<string>(),
+            [.. steps.Select(s => s?["type"]?.GetValue<string>()).OfType<string>()],
+            missing.Count == 0, missing,
+            [.. template.Resources.Select(r =>
+            {
+                var need = needs.GetValueOrDefault(r.Key);
+                return new ResourceItem(r.Key, r.Type, r.Name, r.FieldKey, r.FieldType, r.FieldOptions, need?.Capability, need?.Version, need?.Features);
+            })]);
+    }
+
+    private static IResult Invalid(List<ValidationIssue> issues) =>
+        ApiProblems.Result(StatusCodes.Status422UnprocessableEntity, "template_invalid", issues.FirstOrDefault()?.Message ?? "That template can't be read.", new { issues });
+
+    private static async Task<Guid?> ExistingAsync(TessraDbContext db, Guid ownerId, TemplateResource resource, Guid? id, CancellationToken ct)
+    {
+        if (id is not { } value)
+        {
+            return null;
+        }
+        var exists = resource.Type switch
+        {
+            TemplateResourceTypes.Connection => await db.Set<Connections.Connection>().AnyAsync(c => c.Id == value && c.OwnerId == ownerId, ct),
+            TemplateResourceTypes.Folder => await db.Folders.AnyAsync(f => f.Id == value && f.OwnerId == ownerId && f.State == FolderState.Active, ct),
+            TemplateResourceTypes.Tag => await db.Tags.AnyAsync(t => t.Id == value && t.OwnerId == ownerId, ct),
+            _ => await db.Set<FieldDefinition>().AnyAsync(f => f.Id == value && f.OwnerId == ownerId, ct),
+        };
+        return exists ? value : null;
+    }
+
+    /// <summary>The folder at the top level, tag, or field (by key) with the resource's name, created when there's none.</summary>
+    private static async Task<Guid?> CreateAsync(TessraDbContext db, Guid ownerId, TemplateResource resource, CancellationToken ct)
+    {
+        switch (resource.Type)
+        {
+            case TemplateResourceTypes.Folder:
+                if (FolderNames.Clean(resource.Name) is not { } folderName)
+                {
+                    return null;
+                }
+                var normalizedFolder = FolderNames.Normalize(folderName);
+                if (await db.Folders.FirstOrDefaultAsync(f => f.OwnerId == ownerId && f.ParentId == null && f.State == FolderState.Active && f.NormalizedName == normalizedFolder, ct) is { } existingFolder)
+                {
+                    return existingFolder.Id;
+                }
+                var folder = new Folder { OwnerId = ownerId, Name = folderName, NormalizedName = normalizedFolder };
+                db.Folders.Add(folder);
+                FolderEndpoints.Event(db, folder, "folder.created");
+                await db.SaveChangesAsync(ct);
+                return folder.Id;
+            case TemplateResourceTypes.Tag:
+                if (TagNames.Clean(resource.Name) is not { } tagName)
+                {
+                    return null;
+                }
+                var normalizedTag = TagNames.Normalize(tagName);
+                if (await db.Tags.FirstOrDefaultAsync(t => t.OwnerId == ownerId && t.NormalizedName == normalizedTag, ct) is { } existingTag)
+                {
+                    return existingTag.Id;
+                }
+                var tag = new Tag { OwnerId = ownerId, Name = tagName, NormalizedName = normalizedTag };
+                db.Tags.Add(tag);
+                await db.SaveChangesAsync(ct);
+                return tag.Id;
+            case TemplateResourceTypes.Field:
+                var key = resource.FieldKey ?? FieldTypes.KeyFrom(resource.Name);
+                if (await db.Set<FieldDefinition>().FirstOrDefaultAsync(f => f.OwnerId == ownerId && f.Key == key, ct) is { } existingField)
+                {
+                    return existingField.Id;
+                }
+                if (!FieldTypes.KeyPattern().IsMatch(key) || (resource.FieldType == FieldTypes.Choice && resource.FieldOptions is not { Count: > 0 }) || await db.Set<FieldDefinition>().CountAsync(f => f.OwnerId == ownerId, ct) >= FieldEndpoints.MaxFieldsPerUser)
+                {
+                    return null;
+                }
+                var field = new FieldDefinition
+                {
+                    OwnerId = ownerId,
+                    Key = key,
+                    Label = resource.Name,
+                    Type = resource.FieldType ?? FieldTypes.Text,
+                    Options = resource.FieldOptions is { Count: > 0 } options ? JsonSerializer.Serialize(options) : null,
+                };
+                db.Add(field);
+                await db.SaveChangesAsync(ct);
+                return field.Id;
+            default:
+                return null;
+        }
+    }
+}

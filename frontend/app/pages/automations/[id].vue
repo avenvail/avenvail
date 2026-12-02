@@ -693,9 +693,22 @@ async function deleteWorkflow() {
   }
 }
 
+async function downloadTemplate() {
+  try {
+    await flush()
+    const template = await api<unknown>(`/api/v1/workflows/${id.value}/template`)
+    const slug = (workflow.value?.name ?? 'workflow').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'workflow'
+    downloadJson(template, `${slug}.tessra-template.json`)
+  }
+  catch (e) {
+    toast.add({ title: t('automations.templates.downloadError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+}
+
 const menu = computed<DropdownMenuItem[][]>(() => [[
   { label: t('automations.settings.title'), icon: 'i-lucide-settings-2', onSelect: () => { tab.value = 'settings' } },
   { label: t('automations.discard'), icon: 'i-lucide-undo-2', disabled: !workflow.value?.draftChanged || workflow.value?.publishedRevision === null, onSelect: () => { discardOpen.value = true } },
+  { label: t('automations.templates.download'), icon: 'i-lucide-file-down', onSelect: downloadTemplate },
 ], [
   { label: t('automations.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { deleteOpen.value = true } },
 ]])

@@ -211,7 +211,7 @@ public static class FolderEndpoints
 
     private static FolderItem Item(Folder f) => new(f.Id, f.ParentId, f.Name, f.CreatedAt, f.Revision);
 
-    private static void Event(TessraDbContext db, Folder folder, string type) => db.OutboxEvents.Add(new OutboxEvent
+    internal static void Event(TessraDbContext db, Folder folder, string type) => db.OutboxEvents.Add(new OutboxEvent
     {
         Type = type,
         Payload = JsonSerializer.Serialize(new { folderId = folder.Id, ownerId = folder.OwnerId, parentId = folder.ParentId }),
