@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Tessra.Plugins.Ai;
 using Tessra.Plugins.Capabilities;
@@ -283,6 +284,19 @@ public sealed class AiAdapterTests
     }
 
     [Fact]
+    public void Openrouter_decisions_put_images_in_the_state()
+    {
+        var body = AiDecisionWire.OpenRouterBody(Ticket("typesafe/jev-1.14", image: true));
+        var state = body["state"]!.AsArray();
+        Assert.Equal(JsonValueKind.String, state[0]!.GetValueKind());
+        Assert.Equal("image_url", state[^1]!["type"]!.GetValue<string>());
+        Assert.StartsWith("data:image/", state[^1]!["image_url"]!["url"]!.GetValue<string>());
+        Assert.Null(body["images"]);
+
+        Assert.Equal(JsonValueKind.String, AiDecisionWire.OpenRouterBody(BugReport())["state"]!.GetValueKind());
+    }
+
+    [Fact]
     public void System_one_responses_give_probabilities_with_levels_named_and_refusals()
     {
         var response = AiDecisionWire.SystemOneRead(Fixture("decisions/response-openrouter.json"), BugReport());
@@ -314,6 +328,34 @@ public sealed class AiAdapterTests
         var openRouter = (JsonObject)Fixture("openai/models-openrouter.json")["data"]![0]!;
         Assert.Equal(AiModelKind.Language, OpenAiCompatibleClient.Kind(openRouter));
         Assert.Null(OpenAiCompatibleClient.Kind((JsonObject)Fixture("openai/models-openai.json")["data"]![0]!));
+
+        static JsonObject Routed(params string[] endpoints) => new()
+        {
+            ["endpoints"] = new JsonArray([.. endpoints.Select(e => (JsonNode)e)]),
+            ["architecture"] = new JsonObject { ["output_modalities"] = new JsonArray("decisions") },
+        };
+        Assert.Equal(AiModelKind.Extraction, OpenAiCompatibleClient.Kind(Routed("/api/alpha/extractions")));
+        Assert.Equal(AiModelKind.Decision, OpenAiCompatibleClient.Kind(Routed("/api/alpha/decisions")));
+        Assert.Null(OpenAiCompatibleClient.Kind(Routed("/api/alpha/decisions", "/api/alpha/extractions")));
+        Assert.Equal(AiModelKind.Decision, OpenAiCompatibleClient.Kind(Routed("/api/v1/chat/completions")));
+    }
+
+    [Fact]
+    public void Cloudflare_search_results_become_models_that_fit_any_kind_when_they_generate_text()
+    {
+        var client = new OpenAiCompatibleClient(Context(new OpenAiCompatibleConnection.Settings("https://api.cloudflare.com/client/v4/accounts/abc/ai/v1")));
+        var clairic = client.CloudflareModel(new JsonObject
+        {
+            ["id"] = "0b2e3c4d",
+            ["name"] = "@cf/cloudflare/clairic",
+            ["task"] = new JsonObject { ["name"] = "Text Generation" },
+            ["properties"] = new JsonArray(new JsonObject { ["property_id"] = "context_window", ["value"] = "65536" }),
+        })!;
+        Assert.Equal("@cf/cloudflare/clairic", clairic.Id);
+        Assert.Null(clairic.Kind);
+        Assert.Equal(65536, clairic.ContextTokens);
+        Assert.Equal(AiModelKind.Other, client.CloudflareModel(new JsonObject { ["name"] = "@cf/baai/bge-m3", ["task"] = new JsonObject { ["name"] = "Text Embeddings" } })!.Kind);
+        Assert.Null(client.CloudflareModel(new JsonObject { ["id"] = "x" }));
     }
 
     [Fact]
@@ -325,7 +367,10 @@ public sealed class AiAdapterTests
         Assert.Empty(type.Features(new OpenAiCompatibleConnection.Settings("http://localhost:8080/v1", Decisions: AiDecisionApi.SystemOne))[AiDecide.CapabilityKey]);
 
         Assert.Equal("open-ai", type.MigrateSettings(1, new JsonObject { ["baseUrl"] = "https://ai-gateway.vercel.sh/v1" })!["decisions"]!.GetValue<string>());
-        Assert.Equal("system-one", type.MigrateSettings(1, new JsonObject { ["baseUrl"] = "https://openrouter.ai/api/v1" })!["decisions"]!.GetValue<string>());
+        Assert.Equal([AiDecide.Images], type.Features(new OpenAiCompatibleConnection.Settings("https://openrouter.ai/api/v1", Decisions: AiDecisionApi.OpenRouter))[AiDecide.CapabilityKey]);
+        Assert.Equal("open-router", type.MigrateSettings(1, new JsonObject { ["baseUrl"] = "https://openrouter.ai/api/v1" })!["decisions"]!.GetValue<string>());
+        Assert.Equal("open-router", type.MigrateSettings(3, new JsonObject { ["baseUrl"] = "https://openrouter.ai/api/v1", ["decisions"] = "system-one" })!["decisions"]!.GetValue<string>());
+        Assert.Equal("system-one", type.MigrateSettings(3, new JsonObject { ["baseUrl"] = "http://localhost:8080/v1", ["decisions"] = "system-one" })!["decisions"]!.GetValue<string>());
         Assert.False(type.MigrateSettings(1, new JsonObject { ["baseUrl"] = "http://localhost:11434/v1" })!.ContainsKey("decisions"));
     }
 
@@ -348,6 +393,23 @@ public sealed class AiAdapterTests
 
         Assert.Equal("input_invalid", Assert.Throws<NodeException>(() => AiExtractionWire.Body(request, "m", images: false, booleans: true)).Code);
         Assert.Equal("settings_invalid", Assert.Throws<NodeException>(() => AiExtractionWire.Body(request with { Input = [new AiPart.Text("x")] }, "m", images: false, booleans: false)).Code);
+    }
+
+    [Fact]
+    public void Openrouter_extractions_send_images_as_assets_the_state_refers_to()
+    {
+        var request = new AiExtractionRequest("cloudflare/clairic", [new AiPart.Text("Receipt"), new AiPart.Image("image/jpeg", [1, 2, 3]), new AiPart.Image("image/webp", [4])],
+            [new AiField("total", AiValueKind.Number)]);
+        var body = AiExtractionWire.Body(request, request.Model, images: true, booleans: false, assets: true);
+        Assert.Equal("Receipt\n\nImages: image-1, image-2", body["state"]!.GetValue<string>());
+        Assert.Equal("jpg", body["assets"]!["image-1"]!["format"]!.GetValue<string>());
+        Assert.Equal("AQID", body["assets"]!["image-1"]!["data_base64"]!.GetValue<string>());
+        Assert.Equal("webp", body["assets"]!["image-2"]!["format"]!.GetValue<string>());
+        Assert.Null(body["images"]);
+
+        var gif = request with { Input = [new AiPart.Image("image/gif", [1])] };
+        Assert.Equal("input_invalid", Assert.Throws<NodeException>(() => AiExtractionWire.Body(gif, gif.Model, images: true, booleans: false, assets: true)).Code);
+        Assert.Equal([AiExtract.Images], new OpenAiCompatibleConnection().Features(new OpenAiCompatibleConnection.Settings("https://openrouter.ai/api/v1", Extractions: AiExtractionApi.OpenRouter))[AiExtract.CapabilityKey]);
     }
 
     [Fact]

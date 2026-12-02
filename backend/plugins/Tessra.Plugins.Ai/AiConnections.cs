@@ -57,13 +57,14 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
         [property: Setting("Decision models", Help = "Whether the service also answers typed questions with decision models, and through which API."), Advanced,
             Choice(AiDecisionApi.None, "Not offered"),
             Choice(AiDecisionApi.OpenAi, "OpenAI decisions API", Help = "POST /decisions, as OpenAI and Vercel AI Gateway serve it."),
-            Choice(AiDecisionApi.SystemOne, "System One API", Help = "POST /systemone, as TypeSafe, OpenRouter and llama.cpp serve it. Text only."),
-            Choice(AiDecisionApi.Cloudflare, "Cloudflare Workers AI", Help = "Models such as Clef, run through Cloudflare's /ai/run API.")] AiDecisionApi Decisions = AiDecisionApi.None,
+            Choice(AiDecisionApi.SystemOne, "System One API", Help = "POST /systemone, as TypeSafe and llama.cpp serve it. Text only."),
+            Choice(AiDecisionApi.Cloudflare, "Cloudflare Workers AI", Help = "Models such as Clef, run through Cloudflare's /ai/run API."),
+            Choice(AiDecisionApi.OpenRouter, "OpenRouter decisions", Help = "OpenRouter's alpha /api/alpha/decisions, with images.")] AiDecisionApi Decisions = AiDecisionApi.None,
         [property: Setting("Default decision model", Help = "Used by steps that ask a decision model without choosing one.", Placeholder = ModelPlaceholder), Advanced, MaxLength(200), Editor(EditorAttribute.AiDecisionModel)] string? DefaultDecisionModel = null,
         [property: Setting("Extraction models", Help = "Whether the service also reads typed values with extraction models, and through which API."), Advanced,
             Choice(AiExtractionApi.None, "Not offered"),
             Choice(AiExtractionApi.Cloudflare, "Cloudflare Workers AI", Help = "Models such as Clairic, run through Cloudflare's /ai/run API."),
-            Choice(AiExtractionApi.OpenRouter, "OpenRouter extractions", Help = "OpenRouter's alpha /api/alpha/extractions. Text only, with no yes-or-no values.")] AiExtractionApi Extractions = AiExtractionApi.None,
+            Choice(AiExtractionApi.OpenRouter, "OpenRouter extractions", Help = "OpenRouter's alpha /api/alpha/extractions, with images but no yes-or-no values.")] AiExtractionApi Extractions = AiExtractionApi.None,
         [property: Setting("Default extraction model", Help = "Used by steps that ask an extraction model without choosing one.", Placeholder = ModelPlaceholder), Advanced, MaxLength(200), Editor(EditorAttribute.AiExtractionModel)] string? DefaultExtractionModel = null)
         : IAiConnectionSettings;
 
@@ -77,8 +78,11 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
         new(AiExtract.CapabilityId, AiExtract.CapabilityVersion, [AiExtract.Images, AiExtract.Booleans]),
     ];
 
-    /// <summary>Settings at version 2 name the decision API, and at version 3 the extraction API. Earlier connections of services that offer them get them.</summary>
-    public override int SettingsVersion => 3;
+    /// <summary>
+    /// Settings at version 2 name the decision API, and at version 3 the extraction API. Earlier connections of services
+    /// that offer them get them. At version 4, OpenRouter decisions move from System One to OpenRouter's own API.
+    /// </summary>
+    public override int SettingsVersion => 4;
 
     public override JsonObject? MigrateSettings(int fromVersion, JsonObject settings)
     {
@@ -95,6 +99,10 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
                 settings["decisions"] = "cloudflare";
             }
         }
+        if (fromVersion < 4 && DecisionsAt(address) == "open-router" && settings["decisions"] is JsonValue d && d.TryGetValue<string>(out var api) && api == "system-one")
+        {
+            settings["decisions"] = "open-router";
+        }
         return settings;
     }
 
@@ -109,7 +117,7 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
             case AiDecisionApi.SystemOne:
                 features[AiDecide.CapabilityKey] = [];
                 break;
-            case AiDecisionApi.Cloudflare:
+            case AiDecisionApi.Cloudflare or AiDecisionApi.OpenRouter:
                 features[AiDecide.CapabilityKey] = [AiDecide.Images];
                 break;
         }
@@ -119,7 +127,7 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
                 features[AiExtract.CapabilityKey] = [AiExtract.Images, AiExtract.Booleans];
                 break;
             case AiExtractionApi.OpenRouter:
-                features[AiExtract.CapabilityKey] = [];
+                features[AiExtract.CapabilityKey] = [AiExtract.Images];
                 break;
         }
         return features;
@@ -129,7 +137,7 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
     internal static string? DecisionsAt(string address) =>
         !Uri.TryCreate(address, UriKind.Absolute, out var uri) ? null
         : uri.Host.Equals("api.openai.com", StringComparison.OrdinalIgnoreCase) || uri.Host.Equals("ai-gateway.vercel.sh", StringComparison.OrdinalIgnoreCase) ? "open-ai"
-        : uri.Host.Equals("openrouter.ai", StringComparison.OrdinalIgnoreCase) ? "system-one"
+        : uri.Host.Equals("openrouter.ai", StringComparison.OrdinalIgnoreCase) ? "open-router"
         : IsCloudflare(uri) ? "cloudflare"
         : null;
 
@@ -139,6 +147,8 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
         : uri.Host.Equals("openrouter.ai", StringComparison.OrdinalIgnoreCase) ? "open-router"
         : IsCloudflare(uri) ? "cloudflare"
         : null;
+
+    internal static bool IsCloudflare(string address) => Uri.TryCreate(address, UriKind.Absolute, out var uri) && IsCloudflare(uri);
 
     private static bool IsCloudflare(Uri uri) =>
         uri.Host.Equals("api.cloudflare.com", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath.Contains("/ai/", StringComparison.OrdinalIgnoreCase);
@@ -156,7 +166,7 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
         Preset("groq", "Groq", "Fast hosted inference", "https://api.groq.com/openai/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-lucide-zap", "https://console.groq.com/keys", fixedAddress: true, keywords: ["llama"]),
         Preset("azure-openai", "Azure OpenAI", "Azure-hosted models", "https://YOUR-RESOURCE.openai.azure.com/openai/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-simple-icons-microsoftazure", "https://portal.azure.com", keywords: ["microsoft", "foundry"],
             setup: "Use your deployment names as model names."),
-        Preset("openrouter", "OpenRouter", "Multi-provider AI gateway", "https://openrouter.ai/api/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-openrouter", "https://openrouter.ai/settings/keys", fixedAddress: true, docs: "gateways", decisions: "system-one", extractions: "open-router"),
+        Preset("openrouter", "OpenRouter", "Multi-provider AI gateway", "https://openrouter.ai/api/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-openrouter", "https://openrouter.ai/settings/keys", fixedAddress: true, docs: "gateways", decisions: "open-router", extractions: "open-router"),
         Preset("vercel-ai-gateway", "Vercel AI Gateway", "Multi-provider AI gateway", "https://ai-gateway.vercel.sh/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-vercel", "https://vercel.com/docs/ai-gateway/authentication", fixedAddress: true, docs: "gateways", decisions: "open-ai", decisionModel: "openai/gpt-6-luna-decisions"),
         Preset("cloudflare-workers-ai", "Cloudflare Workers AI", "Decision, extraction and chat models", "https://api.cloudflare.com/client/v4/accounts/YOUR-ACCOUNT-ID/ai/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-simple-icons-cloudflare", "https://dash.cloudflare.com/profile/api-tokens", docs: "cloudflare-workers-ai", keywords: ["workers ai", "clef", "clairic", "decision models", "extraction models"],
             setup: "Replace YOUR-ACCOUNT-ID in the address with your Cloudflare account ID, and use an API token with Workers AI access.", decisions: "cloudflare", decisionModel: "@cf/cloudflare/clef", extractions: "cloudflare", extractionModel: "@cf/cloudflare/clairic"),

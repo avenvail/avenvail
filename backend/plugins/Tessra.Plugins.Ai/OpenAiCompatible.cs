@@ -30,9 +30,92 @@ internal sealed class OpenAiCompatibleClient(ConnectionContext<OpenAiCompatibleC
 
     public async Task<IReadOnlyList<AiModel>> ListModelsAsync(CancellationToken ct)
     {
+        if (OpenAiCompatibleConnection.IsCloudflare(Settings.BaseUrl))
+        {
+            return await CloudflareModelsAsync(ct);
+        }
         var body = await AiHttp.GetJsonAsync(connection.Http, AiHttp.Join(Settings.BaseUrl, "models"), Authorize, ct);
-        return body["data"] is JsonArray data ? [.. data.OfType<JsonObject>().Select(Model).OfType<AiModel>()] : [];
+        var models = Models(body);
+        if (Settings.Decisions != AiDecisionApi.None || Settings.Extractions == AiExtractionApi.OpenRouter)
+        {
+            var known = models.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+            foreach (var query in ExtraListings())
+            {
+                JsonObject more;
+                try
+                {
+                    more = await AiHttp.GetJsonAsync(connection.Http, AiHttp.Join(Settings.BaseUrl, query), Authorize, ct);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    continue;
+                }
+                models.AddRange(Models(more).Where(m => known.Add(m.Id)));
+            }
+        }
+        return models;
     }
+
+    /// <summary>OpenRouter leaves decision and extraction models out of its default list.</summary>
+    private IEnumerable<string> ExtraListings()
+    {
+        if (Settings.Decisions is AiDecisionApi.SystemOne or AiDecisionApi.OpenRouter)
+        {
+            yield return "models?output_modalities=decisions";
+        }
+        if (Settings.Extractions == AiExtractionApi.OpenRouter)
+        {
+            yield return "models?endpoints=/api/alpha/extractions";
+        }
+    }
+
+    /// <summary>Cloudflare's OpenAI-compatible API has no model list, so its model search is read a page at a time.</summary>
+    private async Task<IReadOnlyList<AiModel>> CloudflareModelsAsync(CancellationToken ct)
+    {
+        const int pageSize = 100;
+        var models = new List<AiModel>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var page = 1; page <= 20; page++)
+        {
+            var url = AiHttp.Join(CloudflareRun.WithoutVersion(Settings.BaseUrl), $"models/search?per_page={pageSize}&page={page}");
+            var body = await AiHttp.GetJsonAsync(connection.Http, url, Authorize, ct);
+            var items = (body["result"] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
+            models.AddRange(items.Select(CloudflareModel).OfType<AiModel>().Where(m => seen.Add(m.Id)));
+            if (items.Count < pageSize)
+            {
+                break;
+            }
+        }
+        return models;
+    }
+
+    /// <summary>
+    /// A model from Cloudflare's search. Its tasks don't tell decision and extraction models from language models, so
+    /// text generation models fit any kind.
+    /// </summary>
+    internal AiModel? CloudflareModel(JsonObject item)
+    {
+        if (AiHttp.String(item["name"]) is not { Length: > 0 } id)
+        {
+            return null;
+        }
+        var properties = (item["properties"] as JsonArray)?.OfType<JsonObject>()
+            .Where(p => AiHttp.String(p["property_id"]) is not null)
+            .GroupBy(p => AiHttp.String(p["property_id"])!)
+            .ToDictionary(g => g.Key, g => g.First()["value"]) ?? [];
+        var context = properties.GetValueOrDefault("context_window") is { } window
+            ? AiHttp.Int(window) ?? (int.TryParse(AiHttp.String(window), out var parsed) ? parsed : null)
+            : null;
+        return new AiModel(id)
+        {
+            Kind = AiHttp.String(item["task"]?["name"]) is null or "Text Generation" ? null : AiModelKind.Other,
+            ContextTokens = context,
+            Features = Infer(id),
+        };
+    }
+
+    private List<AiModel> Models(JsonObject body) =>
+        body["data"] is JsonArray data ? [.. data.OfType<JsonObject>().Select(Model).OfType<AiModel>()] : [];
 
     public async Task<AiChatResponse> CompleteAsync(AiChatRequest request, CancellationToken ct)
     {
@@ -157,7 +240,8 @@ internal sealed class OpenAiCompatibleClient(ConnectionContext<OpenAiCompatibleC
 
     /// <summary>
     /// What a listed model does: Vercel's <c>type</c> (decision models were once called evaluation models), or
-    /// OpenRouter's output modalities. Plain OpenAI-style lists don't say.
+    /// OpenRouter's endpoints, then its output modalities. A model on both decision and extraction endpoints fits
+    /// either. Plain OpenAI-style lists don't say.
     /// </summary>
     internal static AiModelKind? Kind(JsonObject item)
     {
@@ -170,6 +254,16 @@ internal sealed class OpenAiCompatibleClient(ConnectionContext<OpenAiCompatibleC
                 "extraction" => AiModelKind.Extraction,
                 _ => AiModelKind.Other,
             };
+        }
+        if (item["endpoints"] is JsonArray endpoints)
+        {
+            var routes = endpoints.Select(AiHttp.String).OfType<string>().ToHashSet();
+            var decides = routes.Any(r => r.EndsWith("/decisions", StringComparison.Ordinal) || r.EndsWith("/systemone", StringComparison.Ordinal));
+            var extracts = routes.Any(r => r.EndsWith("/extractions", StringComparison.Ordinal));
+            if (decides || extracts)
+            {
+                return decides && extracts ? null : decides ? AiModelKind.Decision : AiModelKind.Extraction;
+            }
         }
         if (item["architecture"]?["output_modalities"] is JsonArray outputs)
         {

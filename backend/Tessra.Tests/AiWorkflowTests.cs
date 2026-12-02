@@ -48,6 +48,17 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         {
             switch (ctx.Request.Path.Value)
             {
+                case "/v1/models" when ctx.Request.Query["output_modalities"] == "decisions":
+                    await ctx.Response.WriteAsJsonAsync(new JsonObject
+                    {
+                        ["data"] = new JsonArray(
+                        new JsonObject { ["id"] = "typesafe/jev-1.14", ["endpoints"] = new JsonArray("/api/alpha/decisions"), ["architecture"] = new JsonObject { ["input_modalities"] = new JsonArray("text"), ["output_modalities"] = new JsonArray("decisions") } },
+                        new JsonObject { ["id"] = "cloudflare/clairic", ["endpoints"] = new JsonArray("/api/alpha/extractions"), ["architecture"] = new JsonObject { ["input_modalities"] = new JsonArray("text", "image"), ["output_modalities"] = new JsonArray("decisions") } })
+                    });
+                    return;
+                case "/v1/models" when ctx.Request.Query["endpoints"] == "/api/alpha/extractions":
+                    ctx.Response.StatusCode = 500;
+                    return;
                 case "/v1/models":
                     await ctx.Response.WriteAsJsonAsync(_models);
                     return;
@@ -75,6 +86,7 @@ public sealed class AiWorkflowTests : IAsyncLifetime
                     });
                     return;
                 case "/v1/systemone":
+                case "/alpha/decisions":
                     var asked = JsonNode.Parse(_provider.Requests.Last().Body)!["questions"]!.AsObject().First();
                     var first = asked.Value!["criteria"]!.AsObject().First().Key;
                     await ctx.Response.WriteAsJsonAsync(new JsonObject
@@ -392,6 +404,31 @@ public sealed class AiWorkflowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Openrouter_decisions_go_to_its_decisions_api_and_take_images()
+    {
+        var id = await ConnectionAsync(decisions: "open-router", defaultDecisionModel: "typesafe/jev-1.14");
+        var run = await RunAsync(id, new { connection = new { id }, method = "decision", text = "Total 7.40", categories = Receipts }, "tessra.ai.classify@1");
+        Assert.Equal("receipt", Outputs(run).GetProperty("category").GetString());
+        var request = JsonNode.Parse(_provider.Requests.Single(r => r.Path == "/alpha/decisions").Body)!;
+        Assert.Equal("typesafe/jev-1.14", request["model"]!.GetValue<string>());
+
+        Assert.DoesNotContain("connection_missing_feature", await ValidateAsync(new { connection = new { id }, method = "decision", image = new { @ref = "trigger.file.content" }, categories = Receipts }));
+    }
+
+    [Fact]
+    public async Task Openrouter_lists_its_decision_and_extraction_models_too()
+    {
+        var draft = new { typeId = "tessra.ai.openai-compatible", presetId = "openrouter", settings = new { baseUrl = BaseUrl, decisions = "open-router", extractions = "open-router" } };
+        var catalog = await ApiAsync(HttpMethod.Post, "/api/v1/connections/draft/models", draft);
+        Assert.Equal(["cloudflare/clairic", "llama3.2:latest", "qwen2.5vl:7b", "typesafe/jev-1.14"], catalog.GetProperty("models").EnumerateArray().Select(m => m.GetProperty("id").GetString()));
+        Assert.Equal("extraction", Model(catalog, "cloudflare/clairic").GetProperty("kind").GetString());
+        Assert.Equal("decision", Model(catalog, "typesafe/jev-1.14").GetProperty("kind").GetString());
+
+        var plain = await ApiAsync(HttpMethod.Post, "/api/v1/connections/draft/models", new { typeId = "tessra.ai.openai-compatible", presetId = "custom", settings = new { baseUrl = BaseUrl } });
+        Assert.Equal(2, plain.GetProperty("models").GetArrayLength());
+    }
+
+    [Fact]
     public async Task Steps_need_a_connection_that_offers_the_kind_of_model_their_method_uses()
     {
         var local = await ConnectionAsync(defaultModel: "llama3.2:latest");
@@ -501,7 +538,7 @@ public sealed class AiWorkflowTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Openrouter_extractions_send_text_and_validation_flags_what_they_cant_read()
+    public async Task Openrouter_extractions_take_images_and_validation_flags_yes_or_no_values()
     {
         var id = await ConnectionAsync(extractions: "open-router", defaultExtractionModel: "cloudflare/clairic");
         _extractions.Enqueue(new JsonObject { ["items"] = new JsonObject { ["type"] = "list", ["value"] = new JsonArray("Croissant", "Coffee") } });
@@ -514,7 +551,7 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         Assert.Equal("text", request["fields"]!["items"]!["items"]!.GetValue<string>());
 
         Assert.Contains("connection_missing_feature", await ValidateAsync(new { connection = new { id }, method = "extraction", text = "Hi", fields = new object[] { new { key = "paid", type = "boolean" } } }, "tessra.ai.extract@1"));
-        Assert.Contains("connection_missing_feature", await ValidateAsync(new { connection = new { id }, method = "extraction", image = new { @ref = "trigger.file.content" }, fields = new object[] { new { key = "total", type = "number" } } }, "tessra.ai.extract@1"));
+        Assert.DoesNotContain("connection_missing_feature", await ValidateAsync(new { connection = new { id }, method = "extraction", image = new { @ref = "trigger.file.content" }, fields = new object[] { new { key = "total", type = "number" } } }, "tessra.ai.extract@1"));
         var local = await ConnectionAsync(defaultModel: "llama3.2:latest");
         Assert.Contains("connection_wrong_capability", await ValidateAsync(new { connection = new { id = local }, method = "extraction", text = "Hi", fields = new object[] { new { key = "total", type = "number" } } }, "tessra.ai.extract@1"));
         Assert.DoesNotContain("connection_missing_feature", await ValidateAsync(new { connection = new { id = local }, text = "Hi", fields = new object[] { new { key = "paid", type = "boolean" } } }, "tessra.ai.extract@1"));

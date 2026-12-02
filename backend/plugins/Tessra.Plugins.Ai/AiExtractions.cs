@@ -15,7 +15,7 @@ public enum AiExtractionApi
     /// <summary><c>POST /ai/run/{model}</c> on Cloudflare Workers AI, for Clairic.</summary>
     Cloudflare,
 
-    /// <summary><c>POST /api/alpha/extractions</c> on OpenRouter. Text only, with no yes-or-no values.</summary>
+    /// <summary><c>POST /api/alpha/extractions</c> on OpenRouter. Images go in <c>assets</c>, and there are no yes-or-no values.</summary>
     OpenRouter,
 }
 
@@ -41,7 +41,10 @@ internal static class CloudflareRun
     }
 }
 
-/// <summary>The extraction wire format that Cloudflare's Clairic defined and OpenRouter copies. A pure mapping.</summary>
+/// <summary>
+/// The extraction wire format that Cloudflare's Clairic defined and OpenRouter copies. A pure mapping. Cloudflare takes
+/// images as data URLs; OpenRouter takes them as named assets that the state refers to.
+/// </summary>
 internal static class AiExtractionWire
 {
     public const int MaxImages = 4;
@@ -49,7 +52,7 @@ internal static class AiExtractionWire
     /// <summary>Room reserved for an answer. Extraction models bill no output tokens.</summary>
     public const int ReservedOutputTokens = 256;
 
-    public static JsonObject Body(AiExtractionRequest request, string model, bool images, bool booleans)
+    public static JsonObject Body(AiExtractionRequest request, string model, bool images, bool booleans, bool assets = false)
     {
         var fields = new JsonObject();
         foreach (var field in request.Fields)
@@ -90,7 +93,22 @@ internal static class AiExtractionWire
             {
                 throw new NodeException("input_invalid", $"Extraction models take at most {MaxImages} images.");
             }
-            body["images"] = new JsonArray([.. pictures.Select(i => (JsonNode)$"data:{i.MediaType};base64,{Convert.ToBase64String(i.Data)}")]);
+            if (assets)
+            {
+                var named = new JsonObject();
+                foreach (var (picture, index) in pictures.Select((p, i) => (p, i + 1)))
+                {
+                    named[$"image-{index}"] = new JsonObject { ["format"] = AssetFormat(picture.MediaType), ["data_base64"] = Convert.ToBase64String(picture.Data) };
+                }
+                var references = string.Join(", ", named.Select(a => a.Key));
+                var text = AiHttp.String(body["state"]);
+                body["state"] = string.IsNullOrEmpty(text) ? $"Images: {references}" : $"{text}\n\nImages: {references}";
+                body["assets"] = named;
+            }
+            else
+            {
+                body["images"] = new JsonArray([.. pictures.Select(i => (JsonNode)$"data:{i.MediaType};base64,{Convert.ToBase64String(i.Data)}")]);
+            }
         }
         if (request.ReferenceDate is { } date)
         {
@@ -98,6 +116,14 @@ internal static class AiExtractionWire
         }
         return body;
     }
+
+    private static string AssetFormat(string mediaType) => mediaType.ToLowerInvariant() switch
+    {
+        "image/png" => "png",
+        "image/jpeg" or "image/jpg" => "jpg",
+        "image/webp" => "webp",
+        _ => throw new NodeException("input_invalid", "OpenRouter extraction models take PNG, JPEG or WebP images."),
+    };
 
     public static AiExtractionResponse Read(JsonObject response, AiExtractionRequest request)
     {
@@ -166,7 +192,7 @@ internal sealed class OpenAiCompatibleExtractionClient(ConnectionContext<OpenAiC
         var (url, body) = Settings.Extractions switch
         {
             AiExtractionApi.Cloudflare => (CloudflareRun.Url(Settings.BaseUrl, request.Model), AiExtractionWire.Body(request, CloudflareRun.Short(request.Model), images: true, booleans: true)),
-            AiExtractionApi.OpenRouter => (AiHttp.Join(CloudflareRun.WithoutVersion(Settings.BaseUrl), "alpha/extractions"), AiExtractionWire.Body(request, request.Model, images: false, booleans: false)),
+            AiExtractionApi.OpenRouter => (AiHttp.Join(CloudflareRun.WithoutVersion(Settings.BaseUrl), "alpha/extractions"), AiExtractionWire.Body(request, request.Model, images: true, booleans: false, assets: true)),
             _ => throw new NodeException("connection_unavailable", "This connection doesn't offer extraction models."),
         };
         var answer = await AiHttp.PostAsync(connection, () => Post(url), body, request.Model, request.Input, AiExtractionWire.ReservedOutputTokens, AiExtractionWire.Usage, ct);
