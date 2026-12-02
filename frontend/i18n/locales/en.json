@@ -1135,7 +1135,10 @@
       "true": "True",
       "false": "False",
       "default": "Otherwise",
-      "error": "Error"
+      "error": "Error",
+      "yes": "Yes",
+      "no": "No",
+      "unsure": "Unsure"
     },
     "categories": {
       "triggers": "Triggers",
@@ -2751,6 +2754,549 @@
             "confidence": {
               "label": "Confidence",
               "description": "Each value's confidence by key, from 0 to 1, from an extraction model. Empty for language models."
+            },
+            "ai": {
+              "label": "AI details",
+              "description": "The model that answered, its settings and token usage."
+            }
+          }
+        },
+        "describe-image": {
+          "name": "AI describe image",
+          "description": "Writes a description or alt text for an image.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a connection"
+            },
+            "image": {
+              "title": "Image",
+              "add": "Add image input"
+            },
+            "text": {
+              "title": "Context",
+              "placeholder": "Such as the file's name, or OCR text",
+              "add": "Add text input"
+            },
+            "model": {
+              "title": "Model"
+            },
+            "length": {
+              "title": "Length",
+              "choices": {
+                "alt-text": {
+                  "label": "Alt text",
+                  "help": "One sentence for screen readers, up to about 125 characters."
+                },
+                "short": {
+                  "label": "Short",
+                  "help": "Two or three sentences."
+                },
+                "detailed": {
+                  "label": "Detailed",
+                  "help": "Subjects, setting, visible text and notable details, in a paragraph or two."
+                }
+              }
+            },
+            "language": {
+              "title": "Language",
+              "placeholder": "English"
+            },
+            "instructions": {
+              "title": "Instructions",
+              "placeholder": "Such as: mention the product name when one is visible"
+            },
+            "temperature": {
+              "title": "Temperature",
+              "description": "How varied answers are, from 0 to 2. Not sent to models that don't take it.",
+              "placeholder": "0.2"
+            },
+            "maxOutputTokens": {
+              "title": "Max output tokens",
+              "placeholder": "Use connection default"
+            },
+            "maxInputCharacters": {
+              "title": "Max input characters",
+              "placeholder": "Use connection default"
+            },
+            "whenTooLong": {
+              "title": "When text is too long",
+              "values": {
+                "fail": "Fail the step",
+                "use-start": "Send only the start"
+              }
+            }
+          },
+          "keywords": "ai llm vision caption alt text accessibility describe",
+          "aliases": "Caption image, Alt text",
+          "groups": {
+            "model": {
+              "label": "Model"
+            },
+            "inputs": {
+              "label": "Which image should be described?"
+            },
+            "description": {
+              "label": "What kind of description do you want?",
+              "help": "This step only writes text. Add a Set field or Add attachment step to store it with the file."
+            },
+            "instructions": {
+              "label": "Additional instructions",
+              "empty": "None",
+              "help": "Tessra already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
+            },
+            "generation": {
+              "label": "Generation settings",
+              "empty": "Connection defaults"
+            }
+          },
+          "outputs": {
+            "description": {
+              "label": "Description",
+              "description": "The model's description of the image, as plain text."
+            },
+            "ai": {
+              "label": "AI details",
+              "description": "The model that answered, its settings and token usage."
+            }
+          }
+        },
+        "summarize": {
+          "name": "AI summarize",
+          "description": "Summarizes text or an image in a sentence, a paragraph or bullet points.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a connection"
+            },
+            "text": {
+              "title": "Text",
+              "placeholder": "OCR text, an attachment, or a template",
+              "add": "Add text input"
+            },
+            "image": {
+              "title": "Image",
+              "add": "Add image input"
+            },
+            "model": {
+              "title": "Model"
+            },
+            "length": {
+              "title": "Length",
+              "choices": {
+                "sentence": {
+                  "label": "One sentence"
+                },
+                "paragraph": {
+                  "label": "A paragraph"
+                },
+                "bullets": {
+                  "label": "Bullet points",
+                  "help": "Up to five, as a Markdown list."
+                }
+              }
+            },
+            "language": {
+              "title": "Language",
+              "placeholder": "The content's language"
+            },
+            "instructions": {
+              "title": "Instructions",
+              "placeholder": "Such as: focus on amounts and deadlines"
+            },
+            "temperature": {
+              "title": "Temperature",
+              "description": "How varied answers are, from 0 to 2. Not sent to models that don't take it.",
+              "placeholder": "0.2"
+            },
+            "maxOutputTokens": {
+              "title": "Max output tokens",
+              "placeholder": "Use connection default"
+            },
+            "maxInputCharacters": {
+              "title": "Max input characters",
+              "placeholder": "Use connection default"
+            },
+            "whenTooLong": {
+              "title": "When text is too long",
+              "values": {
+                "fail": "Fail the step",
+                "use-start": "Send only the start"
+              }
+            }
+          },
+          "keywords": "ai llm summary digest notification ocr",
+          "aliases": "Summary, TL;DR",
+          "groups": {
+            "model": {
+              "label": "Model"
+            },
+            "inputs": {
+              "label": "What should be summarized?"
+            },
+            "summary": {
+              "label": "How detailed should the summary be?",
+              "help": "This step only writes text. Use the summary in a later step, such as Send notification or Set field."
+            },
+            "instructions": {
+              "label": "Additional instructions",
+              "empty": "None",
+              "help": "Tessra already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
+            },
+            "generation": {
+              "label": "Generation settings",
+              "empty": "Connection defaults"
+            }
+          },
+          "outputs": {
+            "summary": {
+              "label": "Summary",
+              "description": "The summary. Bullet points come as a Markdown list; other lengths as plain text."
+            },
+            "ai": {
+              "label": "AI details",
+              "description": "The model that answered, its settings and token usage."
+            }
+          }
+        },
+        "generate-text": {
+          "name": "AI generate text",
+          "description": "Writes text from your instructions, such as a file name or a message, optionally about text or an image.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a connection"
+            },
+            "prompt": {
+              "title": "What to write",
+              "placeholder": "Such as: a short file name for this screenshot, in lowercase words joined by dashes"
+            },
+            "text": {
+              "title": "Text",
+              "placeholder": "OCR text, an attachment, or a template",
+              "add": "Add text input"
+            },
+            "image": {
+              "title": "Image",
+              "add": "Add image input"
+            },
+            "model": {
+              "title": "Model"
+            },
+            "format": {
+              "title": "Format",
+              "choices": {
+                "plain": {
+                  "label": "Plain text"
+                },
+                "markdown": {
+                  "label": "Markdown",
+                  "help": "Headings, lists and emphasis, for notifications and attachments that show Markdown."
+                }
+              }
+            },
+            "temperature": {
+              "title": "Temperature",
+              "description": "How varied answers are, from 0 to 2. Not sent to models that don't take it.",
+              "placeholder": "0.7"
+            },
+            "maxOutputTokens": {
+              "title": "Max output tokens",
+              "placeholder": "Use connection default"
+            },
+            "maxInputCharacters": {
+              "title": "Max input characters",
+              "placeholder": "Use connection default"
+            },
+            "whenTooLong": {
+              "title": "When text is too long",
+              "values": {
+                "fail": "Fail the step",
+                "use-start": "Send only the start"
+              }
+            }
+          },
+          "keywords": "ai llm prompt write name message chat",
+          "aliases": "Write with AI, Prompt",
+          "groups": {
+            "model": {
+              "label": "Model"
+            },
+            "prompt": {
+              "label": "What do you want the AI to write?",
+              "help": "Say what to write and how. This step only writes text; later steps decide what to do with it."
+            },
+            "inputs": {
+              "label": "What is it about?",
+              "help": "Optional material the text is about. It's sent separately from your instructions."
+            },
+            "generation": {
+              "label": "Generation settings",
+              "empty": "Connection defaults"
+            }
+          },
+          "outputs": {
+            "text": {
+              "label": "Text",
+              "description": "What the model wrote."
+            },
+            "ai": {
+              "label": "AI details",
+              "description": "The model that answered, its settings and token usage."
+            }
+          }
+        },
+        "detect": {
+          "name": "AI detect",
+          "description": "Answers a yes-or-no question about an image or text, and continues on Yes, No or Unsure.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a connection"
+            },
+            "question": {
+              "title": "Question",
+              "placeholder": "Such as: Is this a receipt?"
+            },
+            "text": {
+              "title": "Text",
+              "placeholder": "OCR text, an attachment, or a template",
+              "add": "Add text input"
+            },
+            "image": {
+              "title": "Image",
+              "add": "Add image input"
+            },
+            "method": {
+              "title": "Method",
+              "description": "Which kind of model answers.",
+              "choices": {
+                "decision": {
+                  "label": "Decision model",
+                  "help": "Returns the probability that the answer is yes. Fast and cheap, but needs a connection that offers decision models."
+                },
+                "language": {
+                  "label": "Language model",
+                  "help": "Asks a chat model, which also gives a reason. Works with every AI connection, including Ollama."
+                }
+              }
+            },
+            "model": {
+              "title": "Model"
+            },
+            "minConfidence": {
+              "title": "Minimum confidence",
+              "description": "Answers less certain than this, from 0.5 to 1, take the Unsure exit."
+            },
+            "instructions": {
+              "title": "Instructions",
+              "placeholder": "Such as: an order confirmation counts as a receipt"
+            },
+            "temperature": {
+              "title": "Temperature",
+              "description": "How varied answers are, from 0 to 2. Not sent to models that don't take it.",
+              "placeholder": "Use connection default"
+            },
+            "maxOutputTokens": {
+              "title": "Max output tokens",
+              "placeholder": "Use connection default"
+            },
+            "maxInputCharacters": {
+              "title": "Max input characters",
+              "placeholder": "Use connection default"
+            },
+            "whenTooLong": {
+              "title": "When text is too long",
+              "values": {
+                "fail": "Fail the step",
+                "use-start": "Send only the start"
+              }
+            },
+            "requireStructuredOutput": {
+              "title": "Require structured output",
+              "description": "Fail when the model can't hold its answer to the expected format, instead of checking a looser answer."
+            }
+          },
+          "keywords": "ai llm decision model yes no question condition branch is this",
+          "aliases": "Ask yes or no, Check with AI",
+          "groups": {
+            "model": {
+              "label": "Model"
+            },
+            "inputs": {
+              "label": "What should the question be about?"
+            },
+            "question": {
+              "label": "What do you want the AI to look for?",
+              "help": "Ask a question the content can answer with yes or no. Connect steps to the Yes, No and Unsure exits."
+            },
+            "instructions": {
+              "label": "Additional instructions",
+              "empty": "None",
+              "help": "Tessra already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
+            },
+            "generation": {
+              "label": "Generation settings",
+              "empty": "Connection defaults"
+            }
+          },
+          "outputs": {
+            "answer": {
+              "label": "Answer",
+              "description": "yes, no or unsure, matching the exit the run took."
+            },
+            "confidence": {
+              "label": "Confidence",
+              "description": "How sure the answer is, from 0.5 to 1. For a decision model, the probability of the more likely answer. For a language model, its own estimate, which isn't calibrated."
+            },
+            "probability": {
+              "label": "Probability of yes",
+              "description": "From 0 to 1, from a decision model. Empty for language models."
+            },
+            "reason": {
+              "label": "Reason",
+              "description": "One short sentence from a language model. Empty for decision models."
+            },
+            "ai": {
+              "label": "AI details",
+              "description": "The model that answered, its settings and token usage."
+            }
+          }
+        },
+        "suggest-tags": {
+          "name": "AI suggest tags",
+          "description": "Picks fitting tags from yours for an image or text, and can suggest new ones when none fit.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a connection"
+            },
+            "text": {
+              "title": "Text",
+              "placeholder": "OCR text, an attachment, or a template",
+              "add": "Add text input"
+            },
+            "image": {
+              "title": "Image",
+              "add": "Add image input"
+            },
+            "method": {
+              "title": "Method",
+              "description": "Which kind of model picks the tags.",
+              "choices": {
+                "language": {
+                  "label": "Language model",
+                  "help": "Picks from your tags, and can suggest new ones when none fit. Works with every AI connection, including Ollama."
+                },
+                "decision": {
+                  "label": "Decision model",
+                  "help": "Gives each tag you choose a probability. Needs tags chosen below and a connection that offers decision models."
+                }
+              }
+            },
+            "model": {
+              "title": "Model"
+            },
+            "tags": {
+              "title": "Choose from",
+              "description": "Empty offers your 500 most used tags. A decision model needs tags chosen here, up to 50.",
+              "placeholder": "All your tags"
+            },
+            "maxTags": {
+              "title": "Most tags"
+            },
+            "whenNoTagFits": {
+              "title": "When no tag fits",
+              "choices": {
+                "leave-untagged": {
+                  "label": "Leave the file untagged",
+                  "help": "The step finds no tags, and Matched is false."
+                },
+                "suggest-new": {
+                  "label": "Suggest new tags",
+                  "help": "The model proposes new names in New tags. Add tags creates them."
+                }
+              }
+            },
+            "maxNewTags": {
+              "title": "Most new tags"
+            },
+            "minProbability": {
+              "title": "Minimum probability",
+              "description": "Tags less likely than this, from 0 to 1, aren't chosen."
+            },
+            "instructions": {
+              "title": "Instructions",
+              "placeholder": "Such as: prefer one specific tag over several broad ones"
+            },
+            "temperature": {
+              "title": "Temperature",
+              "description": "How varied answers are, from 0 to 2. Not sent to models that don't take it.",
+              "placeholder": "Use connection default"
+            },
+            "maxOutputTokens": {
+              "title": "Max output tokens",
+              "placeholder": "Use connection default"
+            },
+            "maxInputCharacters": {
+              "title": "Max input characters",
+              "placeholder": "Use connection default"
+            },
+            "whenTooLong": {
+              "title": "When text is too long",
+              "values": {
+                "fail": "Fail the step",
+                "use-start": "Send only the start"
+              }
+            },
+            "requireStructuredOutput": {
+              "title": "Require structured output",
+              "description": "Fail when the model can't hold its answer to the expected format, instead of checking a looser answer."
+            }
+          },
+          "keywords": "ai llm decision model tags labels keywords organize",
+          "aliases": "Auto-tag, Tag with AI",
+          "groups": {
+            "model": {
+              "label": "Model"
+            },
+            "inputs": {
+              "label": "What should be tagged?"
+            },
+            "tags": {
+              "label": "Which tags may the AI suggest?",
+              "help": "This step only suggests tags. Add an Add tags step to tag the file, and give it New tags to create new ones. The names of the tags offered are sent to the connection."
+            },
+            "instructions": {
+              "label": "Additional instructions",
+              "empty": "None",
+              "help": "Tessra already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
+            },
+            "generation": {
+              "label": "Generation settings",
+              "empty": "Connection defaults"
+            }
+          },
+          "outputs": {
+            "tags": {
+              "label": "Tags",
+              "description": "Existing tags that fit, most fitting first. Give them to Add tags' Tags."
+            },
+            "tagNames": {
+              "label": "Tag names",
+              "description": "The names of those tags, for messages and templates."
+            },
+            "newTags": {
+              "label": "New tags",
+              "description": "Suggested names for tags that don't exist yet, only when none of yours fit and the step may suggest them. Give them to Add tags' Tag names to create them."
+            },
+            "matched": {
+              "label": "Matched",
+              "description": "Whether any of your existing tags fit."
+            },
+            "probabilities": {
+              "label": "Probabilities",
+              "description": "Each offered tag's probability by name, from a decision model. Empty for language models."
             },
             "ai": {
               "label": "AI details",

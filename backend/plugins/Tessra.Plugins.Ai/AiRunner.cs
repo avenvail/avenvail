@@ -83,7 +83,8 @@ public sealed class AiRunner(IAiModels models, AiLimits limits)
 {
     public static readonly IReadOnlyList<string> ImageTypes = ["image/png", "image/jpeg", "image/webp"];
 
-    public async Task<AiSession> StartAsync<TSettings>(NodeContext<TSettings> step, IAiStepSettings settings, CancellationToken ct)
+    /// <param name="temperature">The step type's own default, used when neither the step nor the connection sets one.</param>
+    public async Task<AiSession> StartAsync<TSettings>(NodeContext<TSettings> step, IAiStepSettings settings, CancellationToken ct, double? temperature = null)
         where TSettings : class
     {
         var client = await step.Connections.GetAsync<IAiChatClient>(settings.Connection, ct);
@@ -118,7 +119,7 @@ public sealed class AiRunner(IAiModels models, AiLimits limits)
         {
             throw new NodeException("ai_limit_exceeded", Format($"The step may send up to {maxInput:N0} characters, but this server allows {limits.MaxInputCharacters:N0}. Lower Max input characters on the step or its connection."));
         }
-        var temperature = settings.Temperature ?? defaults.Temperature;
+        temperature = settings.Temperature ?? defaults.Temperature ?? temperature;
         if (temperature is not null && features[AiChat.Temperature].Supported == false)
         {
             step.Log($"“{model}” doesn't take a temperature, so none was sent.");
@@ -420,6 +421,7 @@ public sealed class AiSession : AiStepSession
     private readonly IAiChatClient _client;
     private readonly IAiStepSettings _settings;
     private AiOutputMode? _mode;
+    private bool _text;
 
     internal AiSession(
         Action<string> log, IAiChatClient client, AiLimits limits, IAiStepSettings settings, string model, string modelSource, int revision,
@@ -470,6 +472,15 @@ public sealed class AiSession : AiStepSession
         return answer!;
     }
 
+    /// <summary>Asks for free text. An empty answer fails with <c>ai_invalid_output</c>.</summary>
+    public async Task<string> CompleteTextAsync(string instructions, IReadOnlyList<AiPart> input, CancellationToken ct)
+    {
+        _text = true;
+        var response = await SendAsync(new AiChatRequest(Model, instructions, input, Generation(), null), ct);
+        var text = response.Text.Trim();
+        return text.Length > 0 ? text : throw new NodeException("ai_invalid_output", "The model's answer was empty.");
+    }
+
     public override JsonObject Record()
     {
         var record = base.Record();
@@ -479,7 +490,7 @@ public sealed class AiSession : AiStepSession
             AiOutputMode.Native => "native",
             AiOutputMode.JsonMode => "json-mode",
             _ => "prompted",
-        } : null;
+        } : _text ? "text" : null;
         record["temperature"] = Temperature;
         record["maxOutputTokens"] = MaxOutputTokens;
         return record;

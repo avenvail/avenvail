@@ -98,7 +98,7 @@ const edges = computed<Edge[]>(() => props.definition.edges.map((e, i) => {
 }))
 
 function portLabel(port: string) {
-  return ['true', 'false', 'default', 'error'].includes(port) ? t(`automations.ports.${port}`) : port
+  return ['true', 'false', 'default', 'error', 'yes', 'no', 'unsure'].includes(port) ? t(`automations.ports.${port}`) : port
 }
 
 let connecting: { from: string, port: string, x: number, y: number, done: boolean } | null = null

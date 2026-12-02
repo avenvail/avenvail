@@ -33,7 +33,7 @@ public sealed class RenameExecutor : INodeExecutor<RenameNode.Settings>
 public sealed class AddTagsNode : NodeDescriptor<AddTagsNode.Settings>
 {
     public sealed record Settings(
-        [property: Setting("Tags"), MaxLength(20)] IReadOnlyList<TagRef>? Tags = null,
+        [property: Setting("Tags"), Bindable, MaxLength(20)] IReadOnlyList<TagRef>? Tags = null,
         [property: Setting("Tag names", Help = "Tags with these names are created when they don't exist."), Bindable, MaxLength(20)] IReadOnlyList<string>? Names = null,
         [property: Setting("File", Help = "The run's file unless you choose another."), Bindable, Advanced] FileRef? Target = null);
 

@@ -217,7 +217,7 @@ public sealed class WorkflowStepJob(
             if (Placeholder(run, descriptor) is { } reason)
             {
                 Log(reason);
-                result = NodeResult.Next(await PlaceholdersAsync(descriptor.OutputsFor(step.Settings), content, linked.Token));
+                result = NodeResult.ToPort(descriptor.PlaceholderPort(step.Settings), await PlaceholdersAsync(descriptor.OutputsFor(step.Settings), content, linked.Token));
             }
             else
             {

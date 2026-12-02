@@ -50,6 +50,73 @@
       }
     ]
   },
+  "tessra.ai.describe-image@1": {
+    "name": "AI describe image",
+    "kind": "transform",
+    "category": "ai-and-text",
+    "workflowKinds": null,
+    "connection": "ai.chat",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": true,
+    "retrySafety": "safe",
+    "timeoutSeconds": 480,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "description",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "ai",
+        "type": "object",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.ai.detect@1": {
+    "name": "AI detect",
+    "kind": "transform",
+    "category": "ai-and-text",
+    "workflowKinds": null,
+    "connection": "ai.decide",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": true,
+    "retrySafety": "safe",
+    "timeoutSeconds": 480,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "answer",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "confidence",
+        "type": "number",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "probability",
+        "type": "number",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "ai",
+        "type": "object",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "tessra.ai.extract@1": {
     "name": "AI extract",
     "kind": "transform",
@@ -73,6 +140,104 @@
         "name": "confidence",
         "type": "object",
         "mayBeEmpty": true
+      },
+      {
+        "name": "ai",
+        "type": "object",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.ai.generate-text@1": {
+    "name": "AI generate text",
+    "kind": "transform",
+    "category": "ai-and-text",
+    "workflowKinds": null,
+    "connection": "ai.chat",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": true,
+    "retrySafety": "safe",
+    "timeoutSeconds": 480,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "text",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "ai",
+        "type": "object",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.ai.suggest-tags@1": {
+    "name": "AI suggest tags",
+    "kind": "transform",
+    "category": "ai-and-text",
+    "workflowKinds": null,
+    "connection": "ai.chat",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": true,
+    "retrySafety": "safe",
+    "timeoutSeconds": 480,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "tags",
+        "type": "list",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "tagNames",
+        "type": "string-list",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "newTags",
+        "type": "string-list",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "matched",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "probabilities",
+        "type": "object",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "ai",
+        "type": "object",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "tessra.ai.summarize@1": {
+    "name": "AI summarize",
+    "kind": "transform",
+    "category": "ai-and-text",
+    "workflowKinds": null,
+    "connection": "ai.chat",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": true,
+    "retrySafety": "safe",
+    "timeoutSeconds": 480,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "summary",
+        "type": "string",
+        "mayBeEmpty": false
       },
       {
         "name": "ai",

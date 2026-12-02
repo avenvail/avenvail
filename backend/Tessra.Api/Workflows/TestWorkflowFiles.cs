@@ -29,6 +29,12 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
         return (await CurrentAsync(db, file.Id, ct)).File;
     }
 
+    public async Task<IReadOnlyList<TagValue>> ListTagsAsync(IReadOnlyList<TagRef>? only, int limit, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await WorkflowFiles.ListTagsAsync(scope.ServiceProvider.GetRequiredService<TessraDbContext>(), run.OwnerId, only, limit, ct);
+    }
+
     public Task<WorkflowFile> RenameAsync(FileRef file, string name, bool keepExtension, CancellationToken ct) =>
         MutateAsync("rename", file.Id, (db, f) =>
         {

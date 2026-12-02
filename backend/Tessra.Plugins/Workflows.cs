@@ -163,6 +163,9 @@ public abstract class NodeDescriptor
     /// <summary>The ports a step with these settings exposes. Most nodes have one, <see cref="NextPort"/>.</summary>
     public virtual IReadOnlyList<string> PortsFor(JsonObject settings) => [NextPort];
 
+    /// <summary>The port a test takes when it doesn't run the step and uses placeholder outputs instead.</summary>
+    public virtual string PlaceholderPort(JsonObject settings) => PortsFor(settings).FirstOrDefault() ?? NextPort;
+
     /// <summary>The outputs a step with these settings produces, when they depend on its settings.</summary>
     public virtual IReadOnlyList<NodeOutput> OutputsFor(JsonObject settings) => Outputs;
 
@@ -571,6 +574,9 @@ public interface IWorkflowFiles
     Task<IReadOnlyList<TagValue>> AddTagsAsync(FileRef file, IReadOnlyList<TagRef> tags, IReadOnlyList<string> createNames, CancellationToken ct);
 
     Task<IReadOnlyList<TagValue>> RemoveTagsAsync(FileRef file, IReadOnlyList<TagRef> tags, CancellationToken ct);
+
+    /// <summary>The owner's tags, most used first, at most <paramref name="limit"/>. With <paramref name="only"/>, just those of them that still exist.</summary>
+    Task<IReadOnlyList<TagValue>> ListTagsAsync(IReadOnlyList<TagRef>? only, int limit, CancellationToken ct);
 
     /// <summary>Moves the file into <paramref name="folder"/> (the root when null), creating <paramref name="createPath"/> under it first.</summary>
     Task<FolderValue?> MoveAsync(FileRef file, FolderRef? folder, string? createPath, CancellationToken ct);

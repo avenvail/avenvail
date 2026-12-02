@@ -69,6 +69,28 @@ public sealed class WorkflowFiles(
         return value.Deserialize<WorkflowFile>(WorkflowJson.Options)!;
     }
 
+    public async Task<IReadOnlyList<TagValue>> ListTagsAsync(IReadOnlyList<TagRef>? only, int limit, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await ListTagsAsync(scope.ServiceProvider.GetRequiredService<TessraDbContext>(), run.OwnerId, only, limit, ct);
+    }
+
+    internal static async Task<IReadOnlyList<TagValue>> ListTagsAsync(TessraDbContext db, Guid ownerId, IReadOnlyList<TagRef>? only, int limit, CancellationToken ct)
+    {
+        var tags = db.Tags.AsNoTracking().Where(t => t.OwnerId == ownerId);
+        if (only is not null)
+        {
+            var ids = only.Select(t => t.Id).Distinct().ToList();
+            tags = tags.Where(t => ids.Contains(t.Id));
+        }
+        return await tags
+            .OrderByDescending(t => db.FileTags.Count(ft => ft.TagId == t.Id))
+            .ThenBy(t => t.NormalizedName)
+            .Take(limit)
+            .Select(t => new TagValue(t.Id, t.Name))
+            .ToListAsync(ct);
+    }
+
     public Task<WorkflowFile> RenameAsync(FileRef file, string name, bool keepExtension, CancellationToken ct) =>
         MutateAsync("rename", file.Id, async (sp, db, f) =>
         {

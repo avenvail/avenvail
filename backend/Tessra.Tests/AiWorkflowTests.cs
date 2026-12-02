@@ -39,6 +39,9 @@ public sealed class AiWorkflowTests : IAsyncLifetime
     /// <summary>Answers for extraction requests, in order: each field's answer object by name.</summary>
     private readonly ConcurrentQueue<JsonObject> _extractions = new();
 
+    /// <summary>Probabilities for yes-or-no decision questions, in the order they are asked.</summary>
+    private readonly ConcurrentQueue<double> _predicates = new();
+
     private JsonObject _models = new() { ["data"] = new JsonArray(new JsonObject { ["id"] = "llama3.2:latest" }, new JsonObject { ["id"] = "qwen2.5vl:7b" }) };
 
     public async Task InitializeAsync()
@@ -61,6 +64,20 @@ public sealed class AiWorkflowTests : IAsyncLifetime
                     return;
                 case "/v1/models":
                     await ctx.Response.WriteAsJsonAsync(_models);
+                    return;
+                case "/v1/decisions" when JsonNode.Parse(_provider.Requests.Last().Body)!["questions"]![0]!["type"]!.GetValue<string>() == "predicate":
+                    var predicates = JsonNode.Parse(_provider.Requests.Last().Body)!["questions"]!.AsArray();
+                    await ctx.Response.WriteAsJsonAsync(new
+                    {
+                        model = "openai/gpt-6-luna-decisions",
+                        answers = predicates.Select(q => new
+                        {
+                            type = "predicate",
+                            name = q!["name"]!.GetValue<string>(),
+                            probability = _predicates.TryDequeue(out var p) ? p : 0.9,
+                        }),
+                        usage = new { input_tokens = 60, output_tokens = 0 },
+                    });
                     return;
                 case "/v1/decisions":
                     var question = JsonNode.Parse(_provider.Requests.Last().Body)!["questions"]![0]!;
@@ -718,6 +735,197 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         }
     }
 
+    [Fact]
+    public async Task Text_steps_answer_in_free_text_and_fail_on_an_empty_answer()
+    {
+        var id = await ConnectionAsync(defaultModel: "llama3.2:latest");
+        _answers.Enqueue("  Two croissants for 7.40 at a bakery.  ");
+        var run = await RunAsync(id, new { connection = new { id }, text = "BAKERY — 2 croissants, total 7.40", length = "sentence" }, "tessra.ai.summarize@1");
+        var outputs = Outputs(run);
+        Assert.Equal("Two croissants for 7.40 at a bakery.", outputs.GetProperty("summary").GetString());
+        Assert.Equal("text", outputs.GetProperty("ai").GetProperty("outputMode").GetString());
+        var request = Assert.Single(Chats());
+        Assert.False(request.ContainsKey("response_format"));
+        Assert.Contains("one sentence", request["messages"]![0]!["content"]!.GetValue<string>(), StringComparison.OrdinalIgnoreCase);
+
+        _answers.Enqueue("Thanks for your order!");
+        run = await RunAsync(id, new { connection = new { id }, prompt = "Write a thank-you note for an order." }, "tessra.ai.generate-text@1");
+        Assert.Equal("Thanks for your order!", Outputs(run).GetProperty("text").GetString());
+        Assert.Contains("thank-you note", Chats().Last()["messages"]!.AsArray().Last()!.ToJsonString());
+
+        _answers.Enqueue("   ");
+        run = await RunAsync(id, new { connection = new { id }, text = "Hello" }, "tessra.ai.summarize@1");
+        Assert.Equal("ai_invalid_output", Step(run).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task Describe_image_sends_the_image_and_fails_for_models_without_images()
+    {
+        var id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b");
+        _answers.Enqueue("A single grey pixel.");
+        var workflow = await WorkflowAsync("Describe", new JsonArray(
+            new JsonObject { ["id"] = "load", ["type"] = "tessra.core.load-content@1", ["settings"] = new JsonObject() },
+            new JsonObject { ["id"] = "ai", ["type"] = "tessra.ai.describe-image@1", ["settings"] = JsonSerializer.SerializeToNode(new { connection = new { id }, image = new { @ref = "steps.load.content" }, length = "alt-text" }) }),
+            new JsonArray(new JsonObject { ["from"] = "load", ["to"] = "ai" }));
+        var run = await StartAsync(workflow, await UploadAsync(png: true));
+        Assert.True(Step(run).GetProperty("state").GetString() == "succeeded", Step(run).GetRawText());
+        Assert.Equal("A single grey pixel.", Outputs(run).GetProperty("description").GetString());
+        Assert.Contains("data:image/png;base64,", Assert.Single(Chats())["messages"]![1]!.ToJsonString());
+
+        await ApiAsync(HttpMethod.Put, $"/api/v1/connections/{id}/models/features", new { model = "qwen2.5vl:7b", features = new Dictionary<string, bool?> { ["images"] = false } });
+        run = await StartAsync(workflow, await UploadAsync(png: true));
+        Assert.Equal("ai_model_missing_feature", Step(run).GetProperty("errorCode").GetString());
+        Assert.Single(Chats());
+    }
+
+    [Fact]
+    public async Task Detect_takes_yes_no_or_unsure_from_a_decision_models_probability()
+    {
+        var id = await ConnectionAsync(decisions: "open-ai", defaultDecisionModel: "openai/gpt-6-luna-decisions");
+        var settings = new { connection = new { id }, question = "Is this a receipt?", text = "BAKERY — total 7.40" };
+
+        _predicates.Enqueue(0.92);
+        var run = await RunAsync(id, settings, "tessra.ai.detect@1");
+        var history = run.GetProperty("history").EnumerateArray().Single(h => h.GetProperty("stepId").GetString() == "ai");
+        Assert.Equal("yes", history.GetProperty("port").GetString());
+        Assert.Equal("yes", Outputs(run).GetProperty("answer").GetString());
+        Assert.Equal(0.92, Outputs(run).GetProperty("probability").GetDouble());
+        var question = JsonNode.Parse(_provider.Requests.Last(r => r.Path == "/v1/decisions").Body)!["questions"]![0]!;
+        Assert.Equal("predicate", question["type"]!.GetValue<string>());
+        Assert.StartsWith("Is this a receipt?", question["instructions"]!.GetValue<string>());
+
+        _predicates.Enqueue(0.1);
+        run = await RunAsync(id, settings, "tessra.ai.detect@1");
+        Assert.Equal("no", Outputs(run).GetProperty("answer").GetString());
+        Assert.Equal(0.9, Outputs(run).GetProperty("confidence").GetDouble(), 6);
+
+        _predicates.Enqueue(0.6);
+        run = await RunAsync(id, settings, "tessra.ai.detect@1");
+        Assert.Equal("unsure", Outputs(run).GetProperty("answer").GetString());
+        Assert.Contains("below the minimum confidence", Log(run));
+        Assert.Empty(Chats());
+    }
+
+    [Fact]
+    public async Task Detect_with_a_language_model_can_answer_unsure_itself()
+    {
+        var id = await ConnectionAsync(defaultModel: "llama3.2:latest");
+        var settings = new { connection = new { id }, method = "language", question = "Is this a receipt?", text = "A photo of a cat." };
+
+        _answers.Enqueue("""{"answer":"no","confidence":0.95,"reason":"It shows a cat."}""");
+        var run = await RunAsync(id, settings, "tessra.ai.detect@1");
+        Assert.Equal("no", Outputs(run).GetProperty("answer").GetString());
+        Assert.Equal("It shows a cat.", Outputs(run).GetProperty("reason").GetString());
+        Assert.Equal(JsonValueKind.Null, Outputs(run).GetProperty("probability").ValueKind);
+        var schema = Chats().Single()["response_format"]!["json_schema"]!["schema"]!;
+        Assert.Equal(["yes", "no", "unsure"], schema["properties"]!["answer"]!["enum"]!.AsArray().Select(v => v!.GetValue<string>()));
+
+        _answers.Enqueue("""{"answer":"yes","confidence":0.6,"reason":"Maybe."}""");
+        Assert.Equal("unsure", Outputs(await RunAsync(id, settings, "tessra.ai.detect@1")).GetProperty("answer").GetString());
+
+        _answers.Enqueue("""{"answer":"unsure","confidence":0.9,"reason":"Too blurry."}""");
+        Assert.Equal("unsure", Outputs(await RunAsync(id, settings, "tessra.ai.detect@1")).GetProperty("answer").GetString());
+    }
+
+    [Fact]
+    public async Task Test_runs_send_nothing_and_take_the_unsure_exit()
+    {
+        var id = await ConnectionAsync(decisions: "open-ai", defaultDecisionModel: "jev");
+        var steps = new JsonArray(
+            new JsonObject { ["id"] = "ai", ["type"] = "tessra.ai.detect@1", ["settings"] = JsonSerializer.SerializeToNode(new { connection = new { id }, question = "Is this a receipt?", text = "Total 7.40" }) },
+            new JsonObject { ["id"] = "after", ["type"] = "tessra.core.add-tags@1", ["settings"] = JsonSerializer.SerializeToNode(new { names = new[] { "unsure" } }) });
+        var workflow = await WorkflowAsync("Detect test", steps, new JsonArray(new JsonObject { ["from"] = "ai", ["port"] = "unsure", ["to"] = "after" }), publish: false);
+        var started = await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/test", new { fileId = await UploadAsync() });
+        await DrainAsync();
+        var run = await ApiAsync(HttpMethod.Get, $"/api/v1/workflow-runs/{started.GetProperty("runId").GetGuid()}");
+        var history = run.GetProperty("history").EnumerateArray().ToList();
+        Assert.Equal("unsure", history.Single(h => h.GetProperty("stepId").GetString() == "ai").GetProperty("port").GetString());
+        Assert.Contains(history, h => h.GetProperty("stepId").GetString() == "after");
+        Assert.DoesNotContain(_provider.Requests, r => r.Path == "/v1/decisions");
+    }
+
+    private async Task<Guid> TagAsync(string name) =>
+        (await ApiAsync(HttpMethod.Post, "/api/v1/tags", new { name }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+
+    [Fact]
+    public async Task Suggest_tags_picks_from_your_tags_and_suggests_new_ones_only_when_none_fit()
+    {
+        var id = await ConnectionAsync(defaultModel: "llama3.2:latest");
+        var receipts = await TagAsync("Receipts");
+        await TagAsync("Travel");
+        await TagAsync("Cats");
+        var used = await UploadAsync();
+        await ApiAsync(HttpMethod.Post, $"/api/v1/files/{used}/tags", new { name = "Cats" });
+
+        _answers.Enqueue("""{"tags":["receipts","Groceries"]}""");
+        var run = await RunAsync(id, new { connection = new { id }, text = "BAKERY — total 7.40" }, "tessra.ai.suggest-tags@1");
+        var outputs = Outputs(run);
+        Assert.Equal(receipts, Assert.Single(outputs.GetProperty("tags").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Equal(["Receipts"], outputs.GetProperty("tagNames").EnumerateArray().Select(t => t.GetString()));
+        Assert.True(outputs.GetProperty("matched").GetBoolean());
+        Assert.Empty(outputs.GetProperty("newTags").EnumerateArray());
+        Assert.Contains("Groceries", Log(run));
+        var instructions = Chats().Last()["messages"]![0]!["content"]!.GetValue<string>();
+        Assert.True(instructions.IndexOf("- Cats", StringComparison.Ordinal) < instructions.IndexOf("- Receipts", StringComparison.Ordinal), instructions);
+        Assert.False(Chats().Last()["response_format"]!["json_schema"]!["schema"]!["properties"]!.AsObject().ContainsKey("newTags"));
+
+        _answers.Enqueue("""{"tags":[],"newTags":["#Pet  photos","pet photos","a, b"]}""");
+        run = await RunAsync(id, new { connection = new { id }, text = "A dog.", whenNoTagFits = "suggest-new" }, "tessra.ai.suggest-tags@1");
+        outputs = Outputs(run);
+        Assert.False(outputs.GetProperty("matched").GetBoolean());
+        Assert.Equal(["Pet photos"], outputs.GetProperty("newTags").EnumerateArray().Select(t => t.GetString()));
+
+        _answers.Enqueue("""{"tags":["Travel"],"newTags":["Holiday"]}""");
+        run = await RunAsync(id, new { connection = new { id }, text = "A beach.", whenNoTagFits = "suggest-new" }, "tessra.ai.suggest-tags@1");
+        Assert.Empty(Outputs(run).GetProperty("newTags").EnumerateArray());
+        Assert.Equal(["Travel"], Outputs(run).GetProperty("tagNames").EnumerateArray().Select(t => t.GetString()));
+    }
+
+    [Fact]
+    public async Task Suggest_tags_with_a_decision_model_scores_each_chosen_tag()
+    {
+        var id = await ConnectionAsync(decisions: "open-ai", defaultDecisionModel: "jev");
+        var receipts = await TagAsync("Receipts");
+        var travel = await TagAsync("Travel");
+        var chosen = new[] { new { id = receipts }, new { id = travel } };
+
+        _predicates.Enqueue(0.8);
+        _predicates.Enqueue(0.3);
+        var run = await RunAsync(id, new { connection = new { id }, method = "decision", tags = chosen, text = "Total 7.40" }, "tessra.ai.suggest-tags@1");
+        var outputs = Outputs(run);
+        Assert.Equal(["Receipts"], outputs.GetProperty("tagNames").EnumerateArray().Select(t => t.GetString()));
+        Assert.Equal(0.3, outputs.GetProperty("probabilities").GetProperty("Travel").GetDouble());
+        var questions = JsonNode.Parse(_provider.Requests.Last(r => r.Path == "/v1/decisions").Body)!["questions"]!.AsArray();
+        Assert.Equal(2, questions.Count);
+        Assert.Contains("“Receipts”", questions[0]!["instructions"]!.GetValue<string>());
+
+        run = await RunAsync(id, new { connection = new { id }, method = "decision", text = "Total 7.40" }, "tessra.ai.suggest-tags@1");
+        Assert.Equal("settings_invalid", Step(run).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task Add_tags_takes_suggested_tags_and_creates_new_ones()
+    {
+        var id = await ConnectionAsync(defaultModel: "llama3.2:latest");
+        var travel = await TagAsync("Travel");
+        var steps = new JsonArray(
+            new JsonObject { ["id"] = "ai", ["type"] = "tessra.ai.suggest-tags@1", ["settings"] = JsonSerializer.SerializeToNode(new { connection = new { id }, text = "A beach.", whenNoTagFits = "suggest-new" }) },
+            new JsonObject { ["id"] = "tag", ["type"] = "tessra.core.add-tags@1", ["settings"] = JsonSerializer.SerializeToNode(new { tags = new { @ref = "steps.ai.tags" }, names = new { @ref = "steps.ai.newTags" } }) });
+        var workflow = await WorkflowAsync("Tag it", steps, new JsonArray(new JsonObject { ["from"] = "ai", ["to"] = "tag" }));
+
+        _answers.Enqueue("""{"tags":["Travel"],"newTags":[]}""");
+        var file = await UploadAsync();
+        var run = await StartAsync(workflow, file);
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal([travel], await WithDbAsync(db => db.FileTags.Where(t => t.FileId == file).Select(t => t.TagId).ToListAsync()));
+
+        _answers.Enqueue("""{"tags":[],"newTags":["Beach days"]}""");
+        file = await UploadAsync();
+        run = await StartAsync(workflow, file);
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal(["Beach days"], await WithDbAsync(db => db.FileTags.Where(t => t.FileId == file).Select(t => t.Tag.Name).ToListAsync()));
+    }
+
     private static JsonElement Model(JsonElement catalog, string id) =>
         catalog.GetProperty("models").EnumerateArray().Single(m => m.GetProperty("id").GetString() == id);
 
@@ -744,19 +952,26 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         return created.GetProperty("id").GetGuid();
     }
 
-    private async Task<Guid> WorkflowAsync(string name, object settings, string type)
+    private async Task<Guid> WorkflowAsync(string name, object settings, string type) =>
+        await WorkflowAsync(name, new JsonArray(new JsonObject { ["id"] = "ai", ["type"] = type, ["settings"] = JsonSerializer.SerializeToNode(settings) }), new JsonArray());
+
+    private async Task<Guid> WorkflowAsync(string name, JsonArray steps, JsonArray edges, bool publish = true)
     {
+        edges.Insert(0, new JsonObject { ["from"] = "trigger", ["to"] = steps[0]!["id"]!.GetValue<string>() });
         var definition = new JsonObject
         {
             ["schemaVersion"] = 1,
             ["kind"] = "library",
             ["trigger"] = new JsonObject { ["type"] = "tessra.core.manual@1" },
-            ["steps"] = new JsonArray(new JsonObject { ["id"] = "ai", ["type"] = type, ["settings"] = JsonSerializer.SerializeToNode(settings) }),
-            ["edges"] = new JsonArray(new JsonObject { ["from"] = "trigger", ["to"] = "ai" }),
+            ["steps"] = steps,
+            ["edges"] = edges,
         };
         var workflow = (await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name, definition }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
-        await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/publish");
-        await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/enable");
+        if (publish)
+        {
+            await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/publish");
+            await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/enable");
+        }
         return workflow;
     }
 
@@ -776,24 +991,36 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         return [.. validation.GetProperty("issues").EnumerateArray().Select(i => i.GetProperty("code").GetString()!)];
     }
 
-    private async Task<JsonElement> RunAsync(Guid connection, object settings, string type)
+    private async Task<JsonElement> RunAsync(Guid connection, object settings, string type, bool png = false) =>
+        await StartAsync(await WorkflowAsync($"AI {Guid.NewGuid():N}"[..12], settings, type), await UploadAsync(png));
+
+    private async Task<JsonElement> StartAsync(Guid workflow, Guid file)
     {
-        var workflow = await WorkflowAsync($"AI {Guid.NewGuid():N}"[..12], settings, type);
-        var upload = new MultipartFormDataContent();
-        var file = new ByteArrayContent("hello"u8.ToArray());
-        file.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
-        upload.Add(file, "file", "hello.txt");
-        using var tokenClient = _factory.TokenClient();
-        var uploaded = await (await tokenClient.PostAsync("/api/v1/uploads", upload)).Content.ReadFromJsonAsync<JsonElement>();
-        await DrainAsync();
-        var started = await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/runs", new { fileIds = new[] { uploaded.GetProperty("id").GetGuid() } });
+        var started = await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/runs", new { fileIds = new[] { file } });
         var run = started.GetProperty("runs")[0].GetProperty("runId").GetGuid();
         await DrainAsync();
         return await ApiAsync(HttpMethod.Get, $"/api/v1/workflow-runs/{run}");
     }
 
+    private static readonly byte[] Pixel = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+
+    private async Task<Guid> UploadAsync(bool png = false)
+    {
+        var upload = new MultipartFormDataContent();
+        var file = new ByteArrayContent(png ? Pixel : "hello"u8.ToArray());
+        file.Headers.ContentType = new MediaTypeHeaderValue(png ? "image/png" : "text/plain");
+        upload.Add(file, "file", png ? "pixel.png" : "hello.txt");
+        using var tokenClient = _factory.TokenClient();
+        var uploaded = await (await tokenClient.PostAsync("/api/v1/uploads", upload)).Content.ReadFromJsonAsync<JsonElement>();
+        await DrainAsync();
+        return uploaded.GetProperty("id").GetGuid();
+    }
+
     private static JsonElement Step(JsonElement run) =>
         run.GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("stepId").GetString() == "ai");
+
+    private static string? Log(JsonElement run) =>
+        run.GetProperty("history").EnumerateArray().Single(h => h.GetProperty("stepId").GetString() == "ai").GetProperty("log").GetString();
 
     private static JsonElement Outputs(JsonElement run)
     {

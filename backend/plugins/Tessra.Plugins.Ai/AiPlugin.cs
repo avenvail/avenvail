@@ -15,5 +15,10 @@ public sealed class AiPlugin : ITessraPlugin
         plugin.AddConnectionType<GeminiConnection, GeminiConnectionType>();
         plugin.AddNode<ClassifyNode, ClassifyExecutor>();
         plugin.AddNode<ExtractNode, ExtractExecutor>();
+        plugin.AddNode<DescribeImageNode, DescribeImageExecutor>();
+        plugin.AddNode<SummarizeNode, SummarizeExecutor>();
+        plugin.AddNode<GenerateTextNode, GenerateTextExecutor>();
+        plugin.AddNode<DetectNode, DetectExecutor>();
+        plugin.AddNode<SuggestTagsNode, SuggestTagsExecutor>();
     }
 }
