@@ -14,7 +14,9 @@ provide('navigation', navigation)
 <template>
   <UApp>
     <AppHeader />
-    <UError :error="error" />
+    <main id="content">
+      <UError :error="error" />
+    </main>
     <AppFooter />
     <ClientOnly>
       <LazyUContentSearch :files="files" :navigation="navigation" />

@@ -14,6 +14,12 @@ export default defineAppConfig({
       search: 'i-lucide-search',
       menu: 'i-lucide-menu',
     },
+    prose: {
+      p: { base: 'my-6 leading-7 text-pretty' },
+      ul: { base: 'list-disc ps-6 my-6 marker:text-(--ui-border-accented)' },
+      ol: { base: 'list-decimal ps-6 my-6 marker:text-muted' },
+      img: { slots: { base: 'rounded-md border border-default' } },
+    },
   },
   repository: 'https://github.com/BrOstro/tessra',
 })

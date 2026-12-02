@@ -78,3 +78,35 @@
   --ui-border-accented: #45454F;
   --ui-border-inverted: #FAFAFA;
 }
+
+:root {
+  --ui-header-height: 4rem;
+  --docs-nav-width: 15rem;
+  --docs-toc-width: 13rem;
+  --docs-article-width: 56.25rem;
+  --docs-prose-width: 46rem;
+}
+
+@media (min-width: 80rem) {
+  :root {
+    --docs-nav-width: 17rem;
+    --docs-toc-width: 14.5rem;
+  }
+}
+
+@media (min-width: 96rem) {
+  :root {
+    --docs-nav-width: 18.75rem;
+    --docs-toc-width: 16.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+.docs-prose > :is(p, ul, ol, blockquote, h2, h3, h4) {
+  max-width: var(--docs-prose-width);
+}
