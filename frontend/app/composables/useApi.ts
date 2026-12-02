@@ -73,6 +73,9 @@ export interface SearchSnippet {
   attachmentId: string
   attachmentName: string
   parts: { text: string, hit: boolean }[]
+  from?: string | null
+  fromName?: string | null
+  fromIcon?: string | null
 }
 
 export type FieldType = 'text' | 'long-text' | 'number' | 'date' | 'boolean' | 'choice' | 'list' | 'link'

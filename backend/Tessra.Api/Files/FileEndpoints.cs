@@ -73,7 +73,7 @@ public static class FileEndpoints
     /// </summary>
     private static async Task<IResult> ListAsync(
         string? q, string? sort, string[]? type, string? folder, bool? recursive, Guid[]? tag, string? match, Guid[]? id, string? cursor, int? limit,
-        HttpRequest request, ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
+        HttpRequest request, ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, Workflows.NodeRegistry nodes, CancellationToken ct)
     {
         sort = sort switch
         {
@@ -204,6 +204,13 @@ public static class FileEndpoints
         var o = options.Value;
         var page = rows.Take(take).ToList();
         var snippets = textMatch is null ? [] : await SearchIndex.SnippetsAsync(db, textMatch, [.. page.Select(r => r.Id)], ct);
+        foreach (var (fileId, snippet) in snippets)
+        {
+            if (snippet.From is { } from && nodes.LatestVersion(from) is { } version && nodes.Find(from, version) is { } node)
+            {
+                snippets[fileId] = snippet with { FromName = node.Descriptor.Name, FromIcon = node.Descriptor.Icon };
+            }
+        }
         var next = rows.Count > take ? FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, page[^1].Size) : null;
         return Results.Ok(new FileListPage(
             [.. page.Select(r => new FileListItem(

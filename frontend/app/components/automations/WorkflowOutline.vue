@@ -25,7 +25,7 @@ function label(id: string) {
 }
 
 function portLabel(port: string) {
-  return ['true', 'false', 'default', 'error', 'yes', 'no', 'unsure'].includes(port) ? t(`automations.ports.${port}`) : port
+  return ['true', 'false', 'default', 'error', 'yes', 'no', 'unsure', 'no-text'].includes(port) ? t(`automations.ports.${port}`) : port
 }
 
 const rows = computed(() => graph.value.ordered().map((id) => {

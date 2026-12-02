@@ -25,7 +25,7 @@ const sdkVersion = JSON.parse(readFileSync(globalJsonPath, 'utf8')).sdk?.version
 if (!exactVersion.test(sdkVersion)) fail(globalJsonPath, `sdk.version "${sdkVersion}" is not an exact version`);
 const sdkMajor = sdkVersion.split('.')[0];
 
-for (const file of findFiles(join(root, 'backend'), (n) => n.endsWith('.csproj'))) {
+for (const file of ['backend', 'workers'].flatMap((dir) => findFiles(join(root, dir), (n) => n.endsWith('.csproj')))) {
   const xml = readFileSync(file, 'utf8');
   const tfm = xml.match(/<TargetFramework>net(\d+)\.\d+<\/TargetFramework>/)?.[1];
   if (!tfm) fail(file, 'no single netN.0 TargetFramework');

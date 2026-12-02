@@ -22,6 +22,7 @@ COPY backend/plugins/Tessra.Plugins.Core/Tessra.Plugins.Core.csproj backend/plug
 COPY backend/plugins/Tessra.Plugins.Discord/Tessra.Plugins.Discord.csproj backend/plugins/Tessra.Plugins.Discord/
 COPY backend/plugins/Tessra.Plugins.Http/Tessra.Plugins.Http.csproj backend/plugins/Tessra.Plugins.Http/
 COPY backend/plugins/Tessra.Plugins.Images/Tessra.Plugins.Images.csproj backend/plugins/Tessra.Plugins.Images/
+COPY backend/plugins/Tessra.Plugins.Ocr/Tessra.Plugins.Ocr.csproj backend/plugins/Tessra.Plugins.Ocr/
 RUN dotnet restore backend/Tessra.Api/Tessra.Api.csproj
 COPY backend/Tessra.Api/ backend/Tessra.Api/
 COPY backend/Tessra.Plugins/ backend/Tessra.Plugins/

@@ -169,6 +169,10 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
     public async Task DisposeAsync()
     {
         await _provider.DisposeAsync();
+        if (_ocr is not null)
+        {
+            await _ocr.DisposeAsync();
+        }
         _factory.Dispose();
     }
 

@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Ai;
+using Tessra.Api.Ocr;
 using Tessra.Api.Auth;
 using Tessra.Api.Common;
 using Tessra.Api.Configuration;
@@ -229,6 +230,7 @@ app.MapWorkflowEndpoints();
 app.MapWorkflowTemplateEndpoints();
 app.MapConnectionEndpoints();
 app.MapAiEndpoints();
+app.MapOcrEndpoints();
 app.MapQuarantineEndpoints();
 
 // The SPA fallback must never shadow API, share, deletion or health routes.

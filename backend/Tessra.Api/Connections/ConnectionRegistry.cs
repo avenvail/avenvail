@@ -53,6 +53,7 @@ public static class ConnectionServiceCollectionExtensions
         services.AddCapability(new CapabilityRegistration(null, new AiChat()));
         services.AddCapability(new CapabilityRegistration(null, new AiDecide()));
         services.AddCapability(new CapabilityRegistration(null, new AiExtract()));
+        services.AddCapability(new CapabilityRegistration(null, new TextRecognition()));
         services.AddSingleton<ConnectionRegistry>();
         services.AddSingleton<OutboundHttp>();
         services.AddSingleton<ConnectionLimiter>();

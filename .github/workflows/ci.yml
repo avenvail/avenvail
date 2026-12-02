@@ -36,6 +36,8 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
+      - name: Install Tesseract for the OCR worker tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu
       - run: dotnet restore Tessra.slnx
       - run: dotnet format Tessra.slnx --verify-no-changes --no-restore
       - run: dotnet build Tessra.slnx -c Release --no-restore
@@ -57,7 +59,34 @@ jobs:
         if: failure()
         with:
           name: test-results
-          path: backend/**/TestResults/
+          path: |
+            backend/**/TestResults/
+            workers/**/TestResults/
+
+  ocr:
+    name: OCR worker image
+    runs-on: ubuntu-latest
+    env:
+      OCR_TOKEN: ci-ocr-token-0123456789
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -f workers/ocr/Dockerfile -t tessra-ocr:ci .
+      - name: Start the worker read-only, as Compose does
+        run: >
+          docker run -d --name ocr -p 8090:8080 --read-only --tmpfs /tmp:size=256m
+          -e OCR_TOKEN=$OCR_TOKEN tessra-ocr:ci
+      - name: Wait until healthy
+        run: timeout 60 bash -c 'until [ "$(docker inspect -f {{.State.Health.Status}} ocr)" = healthy ]; do sleep 2; done'
+      - name: Refuses requests without the token
+        run: test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8090/v1/manifest)" = 401
+      - name: Reads a screenshot
+        run: |
+          curl -sf -H "Authorization: Bearer $OCR_TOKEN" http://localhost:8090/v1/manifest | grep -q '"code":"eng"'
+          curl -sf -H "Authorization: Bearer $OCR_TOKEN" -H 'Content-Type: image/png' \
+            --data-binary @workers/ocr/Tessra.Ocr.Worker.Tests/Fixtures/dark.png \
+            http://localhost:8090/v1/ocr | grep -q 'order 48213'
+      - if: failure()
+        run: docker logs ocr
 
   frontend:
     name: Frontend

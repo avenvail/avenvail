@@ -23,6 +23,7 @@
     <ProjectReference Include="../plugins/Tessra.Plugins.Discord/Tessra.Plugins.Discord.csproj" />
     <ProjectReference Include="../plugins/Tessra.Plugins.Http/Tessra.Plugins.Http.csproj" />
     <ProjectReference Include="../plugins/Tessra.Plugins.Images/Tessra.Plugins.Images.csproj" />
+    <ProjectReference Include="../plugins/Tessra.Plugins.Ocr/Tessra.Plugins.Ocr.csproj" />
   </ItemGroup>
 
   <ItemGroup>

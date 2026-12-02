@@ -166,6 +166,7 @@ public static class ConnectionCategories
     public const string HostedAi = "ai-hosted";
     public const string AiGateways = "ai-gateway";
     public const string CustomAi = "ai-custom";
+    public const string Ocr = "ocr";
     public const string Notifications = "notifications";
     public const string Webhooks = "webhooks";
     public const string Other = "other";

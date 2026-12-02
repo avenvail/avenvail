@@ -848,5 +848,51 @@
         "mayBeEmpty": false
       }
     ]
+  },
+  "tessra.ocr.extract-text@1": {
+    "name": "Extract text",
+    "kind": "transform",
+    "category": "ai-and-text",
+    "workflowKinds": null,
+    "connection": "ocr",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 300,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "text",
+        "type": "working-attachment",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "preview",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "hasText",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "confidence",
+        "type": "number",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "words",
+        "type": "list",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "ocr",
+        "type": "object",
+        "mayBeEmpty": false
+      }
+    ]
   }
 }

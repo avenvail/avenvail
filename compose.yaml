@@ -14,6 +14,25 @@ services:
       - ./backups:/backups
     env_file: .env
 
+  # Optional OCR worker: `docker compose --profile ocr up -d`, or set COMPOSE_PROFILES=ocr in .env.
+  # Set TESSRA_OCR_TOKEN in .env first (openssl rand -hex 32). Not published on a host port:
+  # Tessra reaches it at http://ocr:8080. See https://docs.tessra.dev/ocr
+  ocr:
+    profiles: [ocr]
+    build:
+      context: .
+      dockerfile: workers/ocr/Dockerfile
+    image: tessra-ocr:local
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    environment:
+      OCR_TOKEN: ${TESSRA_OCR_TOKEN:-}
+    # To add languages, put .traineddata files in ./tessdata and uncomment:
+    # volumes:
+    #   - ./tessdata:/tessdata:ro
+
   # Optional S3-compatible storage for local testing (SeaweedFS; MinIO no longer publishes
   # Docker Hub images). See README "Testing S3 locally".
   s3:

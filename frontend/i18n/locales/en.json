@@ -337,7 +337,8 @@
     "searchSubfolders": "Search subfolders",
     "matching": "No matching files | {n} matching file | {n} matching files",
     "openFolder": "Open containing folder",
-    "matchIn": "Found in {name}"
+    "matchIn": "Found in {name}",
+    "matchFrom": "Found in {name}, made by the {step} step"
   },
   "fileDetail": {
     "loadError": "Could not load file",
@@ -1138,7 +1139,8 @@
       "error": "Error",
       "yes": "Yes",
       "no": "No",
-      "unsure": "Unsure"
+      "unsure": "Unsure",
+      "no-text": "No text found"
     },
     "categories": {
       "triggers": "Triggers",
@@ -1850,6 +1852,12 @@
         "tag": "A tag its steps use.",
         "field": "A {type} field its steps fill in, with the key {key}."
       }
+    },
+    "ocr": {
+      "languagesDefault": "Connection default ({languages})",
+      "languagesConnectionDefault": "Connection default",
+      "languagesUnavailable": "Couldn't list the worker's languages. Type codes such as eng or eng+deu.",
+      "languagesMissing": "The worker doesn't have {languages}. Add its language data, or choose another language."
     }
   },
   "automationNodes": {
@@ -3331,6 +3339,125 @@
             }
           }
         }
+      },
+      "ocr": {
+        "extract-text": {
+          "name": "Extract text",
+          "description": "Reads the text in an image with OCR.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose an OCR connection"
+            },
+            "image": {
+              "title": "Image",
+              "add": "Add image input"
+            },
+            "language": {
+              "title": "Language",
+              "placeholder": "Connection default"
+            },
+            "preset": {
+              "title": "Preset",
+              "choices": {
+                "auto": {
+                  "label": "Automatic",
+                  "help": "Finds the layout by itself. A good start for most images."
+                },
+                "screenshot": {
+                  "label": "Screenshot",
+                  "help": "Enlarges small interface text, light or dark."
+                },
+                "document": {
+                  "label": "Document",
+                  "help": "Receipts, forms and single-column pages, read line by line so amounts stay with their labels."
+                },
+                "sparse": {
+                  "label": "Sparse text",
+                  "help": "Scattered words in photos, signs and busy images."
+                }
+              }
+            },
+            "segmentation": {
+              "title": "Page segmentation",
+              "values": {
+                "preset": "Preset default",
+                "auto": "Automatic",
+                "block": "One block of text",
+                "sparse": "Sparse text",
+                "line": "One line"
+              }
+            },
+            "scale": {
+              "title": "Scale",
+              "description": "Enlarges the image 1 to 4 times before reading. Larger reads small text better, but takes longer.",
+              "placeholder": "Preset default"
+            },
+            "invert": {
+              "title": "Invert colors",
+              "description": "For light text on a dark background.",
+              "values": {
+                "preset": "Preset default",
+                "on": "On",
+                "off": "Off"
+              }
+            },
+            "threshold": {
+              "title": "Black and white",
+              "description": "Turns the image into black and white first, which can help with uneven backgrounds.",
+              "values": {
+                "preset": "Preset default",
+                "on": "On",
+                "off": "Off"
+              }
+            }
+          },
+          "keywords": "ocr tesseract text recognition scan screenshot receipt",
+          "aliases": "OCR, Read text, Recognize text",
+          "groups": {
+            "engine": {
+              "label": "OCR"
+            },
+            "inputs": {
+              "label": "Which image should be read?"
+            },
+            "recognition": {
+              "label": "What kind of image is it?",
+              "help": "This step only reads text. Add an Add attachment step to store it with the file, where search finds it."
+            },
+            "advanced": {
+              "label": "Preprocessing",
+              "empty": "Preset defaults",
+              "help": "Overrides how the preset prepares the image. Leave these alone unless text is being missed."
+            }
+          },
+          "outputs": {
+            "text": {
+              "label": "Text",
+              "description": "The recognized text, line by line, for Add attachment or an AI step. Empty when the image has no text."
+            },
+            "preview": {
+              "label": "Preview",
+              "description": "The first 500 characters of the text, for conditions and templates."
+            },
+            "hasText": {
+              "label": "Has text",
+              "description": "Whether any text was found."
+            },
+            "confidence": {
+              "label": "Confidence",
+              "description": "How sure the engine is of the text, from 0 to 1, weighted by word length."
+            },
+            "words": {
+              "label": "Words",
+              "description": "Each word with its confidence and position in the image, up to 2000."
+            },
+            "ocr": {
+              "label": "OCR details",
+              "description": "The languages, preset and image size used, and how long it took."
+            }
+          }
+        }
       }
     }
   },
@@ -3498,7 +3625,8 @@
       "ai-custom": "OpenAI-compatible",
       "notifications": "Notifications",
       "webhooks": "Webhooks",
-      "other": "Other"
+      "other": "Other",
+      "ocr": "Text recognition"
     },
     "picker": {
       "all": "All services",
@@ -3536,7 +3664,15 @@
       "noWorkflows": "No workflow uses this connection yet."
     },
     "on": "On",
-    "off": "Off"
+    "off": "Off",
+    "setup": {
+      "ocr": {
+        "text": "Text recognition runs in the optional Tessra OCR worker, a second container next to Tessra. Start it, then create a connection with its API key.",
+        "command": "docker compose --profile ocr up -d",
+        "docs": "/ocr",
+        "link": "How to set up OCR"
+      }
+    }
   },
   "connectionTypes": {
     "tessra": {
@@ -3787,6 +3923,34 @@
             }
           }
         }
+      },
+      "ocr": {
+        "worker": {
+          "name": "Tessra OCR",
+          "description": "Local text recognition",
+          "settings": {
+            "url": {
+              "title": "Worker address",
+              "description": "Where Tessra reaches the OCR worker. With Docker Compose it's http://ocr:8080."
+            },
+            "apiKey": {
+              "title": "API key",
+              "description": "The worker's OCR_TOKEN. Encrypted, and never shown again."
+            },
+            "defaultLanguage": {
+              "title": "Default language",
+              "description": "Tesseract language codes, such as eng, or eng+deu for more than one. Steps can choose their own.",
+              "placeholder": "eng"
+            }
+          },
+          "presets": {
+            "tessra-ocr": {
+              "name": "Tessra OCR",
+              "description": "Local text recognition",
+              "setup": "Runs Tesseract in a container next to Tessra, so images never leave your server. Start it with docker compose --profile ocr up -d, then use its OCR_TOKEN as the API key."
+            }
+          }
+        }
       }
     }
   },
@@ -3878,6 +4042,12 @@
         "upload-summaries": {
           "name": "Send upload summaries",
           "description": "Summarizes each new image in a sentence and sends it with the file's name, such as to a Discord channel."
+        }
+      },
+      "ocr": {
+        "searchable-images": {
+          "name": "Make images searchable",
+          "description": "Reads the text in each new image with OCR and saves it as an OCR text attachment, which search finds. Runs after the upload, so uploads never wait for it."
         }
       }
     }

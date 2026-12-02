@@ -5,7 +5,7 @@ on:
     branches: [main]
     tags: ['v*.*.*']
   pull_request:
-    paths: [Dockerfile, .dockerignore, .github/workflows/image.yml]
+    paths: [Dockerfile, .dockerignore, .github/workflows/image.yml, workers/ocr/**]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +17,13 @@ concurrency:
 
 jobs:
   publish:
+    name: Publish ${{ matrix.image.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - { name: tessra, suffix: '', dockerfile: Dockerfile }
+          - { name: tessra-ocr, suffix: -ocr, dockerfile: workers/ocr/Dockerfile }
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -38,7 +45,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ghcr.io/${{ github.repository }}${{ matrix.image.suffix }}
           flavor: |
             latest=${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
           tags: |
@@ -59,14 +66,15 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
+          file: ${{ matrix.image.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name != 'pull_request' }}
           build-args: VERSION=${{ steps.version.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.image.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}
 
   release:
     if: github.ref_type == 'tag'
@@ -83,6 +91,7 @@ jobs:
           prerelease=()
           [[ "$version" == *-* ]] && prerelease=(--prerelease --latest=false)
           notes="Image: \`ghcr.io/${GITHUB_REPOSITORY,,}:$version\` (linux/amd64, linux/arm64)
+          Optional OCR worker: \`ghcr.io/${GITHUB_REPOSITORY,,}-ocr:$version\`
 
           Back up before upgrading. See [Updating Tessra](https://docs.tessra.dev/getting-started/updating)."
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Tessra $version" \

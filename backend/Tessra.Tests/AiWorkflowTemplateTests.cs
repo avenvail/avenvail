@@ -13,7 +13,7 @@ public sealed partial class AiWorkflowTests
     public async Task Templates_list_their_resources_and_what_each_connection_needs()
     {
         var items = (await ApiAsync(HttpMethod.Get, "/api/v1/workflow-templates")).GetProperty("items").EnumerateArray().ToList();
-        Assert.Equal(["tessra.ai.screenshots", "tessra.ai.receipts", "tessra.ai.describe-images", "tessra.ai.upload-summaries"], items.Select(i => i.GetProperty("id").GetString()));
+        Assert.Equal(["tessra.ai.screenshots", "tessra.ai.receipts", "tessra.ai.describe-images", "tessra.ai.upload-summaries", "tessra.ocr.searchable-images"], items.Select(i => i.GetProperty("id").GetString()));
         Assert.All(items, i => Assert.True(i.GetProperty("available").GetBoolean()));
         var ai = items[0].GetProperty("resources").EnumerateArray().Single();
         Assert.Equal("connection", ai.GetProperty("type").GetString());

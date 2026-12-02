@@ -362,6 +362,7 @@ const describedby = computed(() => help.value ? helpId : undefined)
 
         <template v-else>
           <AutomationsFieldsTags v-if="editor === 'tags'" :id="fieldId" v-model="model" :schema="schema" :path="path" :placeholder="placeholder" />
+          <AutomationsFieldsOcrLanguages v-else-if="editor === 'ocr-languages'" :id="fieldId" v-model="model" :siblings="siblingValues" />
           <AutomationsFieldsAiModel v-else-if="editor === 'ai-model'" :id="fieldId" v-model="model" :schema="schema" :placeholder="placeholder" :siblings="siblingValues" />
           <AutomationsFieldsAiCategories v-else-if="editor === 'ai-categories' && type === 'list'" v-model="model" :schema="schema" :path="path" />
           <AutomationsFieldsAiValues v-else-if="editor === 'ai-values' && type === 'list'" v-model="model" :schema="schema" :path="path" />

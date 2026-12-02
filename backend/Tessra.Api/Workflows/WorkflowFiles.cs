@@ -36,15 +36,26 @@ public sealed record RunIdentity(
     Guid? RevisionId = null,
     string? NodeType = null)
 {
-    /// <summary>Where a field value or attachment this step writes came from, as stored provenance.</summary>
-    public string Provenance() => new JsonObject
+    /// <summary>
+    /// Where a field value or attachment this step writes came from, as stored provenance. <paramref name="contentFrom"/>
+    /// is the type of the earlier step whose output is being stored, such as OCR text that Add attachment saves.
+    /// </summary>
+    public string Provenance(string? contentFrom = null)
     {
-        ["workflowId"] = WorkflowId,
-        ["revisionId"] = RevisionId,
-        ["runId"] = RunId,
-        ["stepId"] = StepId,
-        ["nodeType"] = NodeType,
-    }.ToJsonString();
+        var provenance = new JsonObject
+        {
+            ["workflowId"] = WorkflowId,
+            ["revisionId"] = RevisionId,
+            ["runId"] = RunId,
+            ["stepId"] = StepId,
+            ["nodeType"] = NodeType,
+        };
+        if (contentFrom is not null)
+        {
+            provenance["contentFrom"] = contentFrom;
+        }
+        return provenance.ToJsonString();
+    }
 }
 
 /// <summary>
@@ -373,6 +384,11 @@ public sealed class WorkflowFiles(
         var name = Attachments.CleanName(request.Name)
             ?? throw new NodeException("attachment_name_invalid", $"Attachment names must be 1 to {Attachments.MaxNameLength} characters.");
         var text = (await TextSources.ReadAsync(sp, run, request.Content, Attachments.MaxBytes, ct)).Text;
+        var contentFrom = request.Content.WorkingAttachment is { } working
+            ? await db.WorkingItems.AsNoTracking().Where(i => i.Id == working.Id && i.RunId == run.RunId)
+                .Join(db.WorkflowStepRuns, i => new { i.RunId, StepId = i.StepId! }, s => new { s.RunId, s.StepId }, (i, s) => s.NodeType)
+                .FirstOrDefaultAsync(ct)
+            : null;
         byte[] bytes;
         try
         {
@@ -402,7 +418,7 @@ public sealed class WorkflowFiles(
                 throw new NodeException("target_pending", "The upload isn't saved yet. Save the primary file before changing it.");
             }
             commit = await Attachments.CommitAsync(db, file.Id, run.OwnerId, name, Attachments.Kind(request.Kind), text, blob, request.OnConflict,
-                ProvenanceSources.Workflow, run.Provenance(), ct);
+                ProvenanceSources.Workflow, run.Provenance(contentFrom), ct);
             if (commit.Created)
             {
                 Event(db, TessraEvents.FileAttachmentAdded, new JsonObject { ["fileId"] = file.Id, ["ownerId"] = run.OwnerId, ["attachmentId"] = commit.Attachment.Id, ["name"] = commit.Attachment.Name });

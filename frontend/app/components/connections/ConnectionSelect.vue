@@ -10,7 +10,7 @@ const props = defineProps<{
 }>()
 const model = defineModel<string | undefined>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const store = useConnections()
 if (!store.loaded.value) store.refresh().catch(() => {})
 
@@ -42,6 +42,8 @@ const needs = computed(() => {
   return features.length ? t('automations.values.connectionNeedsFeatures', { capability: name, features: features.join(', ') }) : t('automations.values.connectionNeeds', { capability: name })
 })
 
+const setup = computed(() => te(`connections.setup.${props.capability}.text`, 'en') ? props.capability : null)
+
 const value = computed({
   get: () => model.value,
   set: (v: string | undefined) => {
@@ -72,6 +74,11 @@ const missing = computed(() => !!model.value && store.loaded.value && !store.byI
       <p class="text-meta text-muted">
         {{ needs }}
       </p>
+      <div v-if="setup" class="space-y-1.5 rounded-md border border-default p-2.5 text-meta text-muted" data-testid="connection-setup">
+        <p>{{ t(`connections.setup.${setup}.text`) }}</p>
+        <code class="block rounded bg-elevated px-2 py-1 font-mono text-default select-all">{{ t(`connections.setup.${setup}.command`) }}</code>
+        <AppDocsLink :path="t(`connections.setup.${setup}.docs`)" :label="t(`connections.setup.${setup}.link`)" />
+      </div>
     </div>
     <USelectMenu
       v-else

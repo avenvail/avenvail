@@ -10,7 +10,14 @@ namespace Tessra.Api.FileData;
 /// <summary>A span of a search snippet; <paramref name="Hit"/> marks text that matched.</summary>
 public sealed record SnippetPart(string Text, bool Hit);
 
-public sealed record SearchSnippet(Guid AttachmentId, string AttachmentName, IReadOnlyList<SnippetPart> Parts);
+/// <param name="From">The step type whose output the attachment holds, such as <c>tessra.ocr.extract-text</c>, when a workflow stored it.</param>
+public sealed record SearchSnippet(Guid AttachmentId, string AttachmentName, IReadOnlyList<SnippetPart> Parts, string? From = null)
+{
+    /// <summary>The step's name, such as Extract text, when <see cref="From"/> is a known step.</summary>
+    public string? FromName { get; init; }
+
+    public string? FromIcon { get; init; }
+}
 
 /// <summary>
 /// Full-text search over text and Markdown attachments, in the SQLite FTS5 table <c>AttachmentSearch</c>. Entries
@@ -72,9 +79,27 @@ public static partial class SearchIndex
             .ToListAsync(ct);
         var best = rows.GroupBy(r => r.FileId).Select(g => g.First()).ToList();
         var attachmentIds = best.Select(r => r.AttachmentId).ToList();
-        var names = await db.Set<Attachment>().AsNoTracking().Where(a => attachmentIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
-        return best.Where(r => names.ContainsKey(r.AttachmentId))
-            .ToDictionary(r => r.FileId, r => new SearchSnippet(r.AttachmentId, names[r.AttachmentId], Parts(r.Snippet)));
+        var attachments = await db.Set<Attachment>().AsNoTracking().Where(a => attachmentIds.Contains(a.Id))
+            .ToDictionaryAsync(a => a.Id, a => new { a.Name, a.Provenance }, ct);
+        return best.Where(r => attachments.ContainsKey(r.AttachmentId))
+            .ToDictionary(r => r.FileId, r => new SearchSnippet(r.AttachmentId, attachments[r.AttachmentId].Name, Parts(r.Snippet), ContentFrom(attachments[r.AttachmentId].Provenance)));
+    }
+
+    /// <summary>The <c>contentFrom</c> of a workflow attachment's provenance.</summary>
+    public static string? ContentFrom(string? provenance)
+    {
+        if (provenance is null)
+        {
+            return null;
+        }
+        try
+        {
+            return System.Text.Json.Nodes.JsonNode.Parse(provenance)?["contentFrom"]?.GetValue<string>();
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private static List<SnippetPart> Parts(string snippet)

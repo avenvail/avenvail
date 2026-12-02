@@ -287,7 +287,7 @@ function duration(start: string | null, end: string | null) {
                 <span class="font-medium text-highlighted text-sm">{{ label(step.stepId) }}</span>
                 <span class="text-meta text-muted">{{ t(`automations.stepStates.${step.state}`) }}</span>
                 <UBadge v-if="step.port && step.port !== 'next'" color="neutral" variant="subtle" size="sm">
-                  {{ ['true', 'false', 'default', 'error'].includes(step.port) ? t(`automations.ports.${step.port}`) : step.port }}
+                  {{ ['true', 'false', 'default', 'error', 'yes', 'no', 'unsure', 'no-text'].includes(step.port) ? t(`automations.ports.${step.port}`) : step.port }}
                 </UBadge>
                 <span v-if="step.attempts > 1" class="text-meta text-muted">{{ t('automations.run.attempts', step.attempts) }}</span>
                 <span class="ms-auto text-meta text-muted tabular-nums">{{ duration(step.startedAt, step.completedAt) }}</span>

@@ -10,5 +10,10 @@
     <Project Path="backend/plugins/Tessra.Plugins.Discord/Tessra.Plugins.Discord.csproj" />
     <Project Path="backend/plugins/Tessra.Plugins.Http/Tessra.Plugins.Http.csproj" />
     <Project Path="backend/plugins/Tessra.Plugins.Images/Tessra.Plugins.Images.csproj" />
+    <Project Path="backend/plugins/Tessra.Plugins.Ocr/Tessra.Plugins.Ocr.csproj" />
+  </Folder>
+  <Folder Name="/workers/ocr/">
+    <Project Path="workers/ocr/Tessra.Ocr.Worker/Tessra.Ocr.Worker.csproj" />
+    <Project Path="workers/ocr/Tessra.Ocr.Worker.Tests/Tessra.Ocr.Worker.Tests.csproj" />
   </Folder>
 </Solution>
