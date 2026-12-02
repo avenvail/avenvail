@@ -1,11 +1,10 @@
 <script setup lang="ts">
 const props = defineProps<{ workflow: WorkflowItem, definition: WorkflowDefinition, issues: ValidationIssue[], toggling: boolean }>()
-const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ rename: [name: string], setEnabled: [enabled: boolean], change: [] }>()
 const { t } = useI18n()
 
 const name = ref(props.workflow.name)
-watch(open, (value) => { if (value) name.value = props.workflow.name })
+watch(() => props.workflow.name, (value) => { name.value = value })
 
 function commitName() {
   const next = name.value.trim()
@@ -49,93 +48,98 @@ const zones = import.meta.client && typeof Intl.supportedValuesOf === 'function'
 </script>
 
 <template>
-  <USlideover v-model:open="open" :title="t('automations.settings.title')" :description="t('automations.settings.description')">
-    <template #body>
-      <div class="space-y-6" data-testid="workflow-settings-panel">
-        <UFormField :label="t('automations.name')">
-          <UInput v-model="name" maxlength="100" class="w-full" data-testid="settings-name" @blur="commitName" @keydown.enter.prevent="commitName" />
-        </UFormField>
+  <div class="max-w-2xl w-full space-y-6" data-testid="workflow-settings-panel">
+    <div>
+      <h2 class="text-highlighted font-semibold">
+        {{ t('automations.settings.title') }}
+      </h2>
+      <p class="text-sm text-muted">
+        {{ t('automations.settings.description') }}
+      </p>
+    </div>
 
-        <section class="space-y-2">
-          <USwitch
-            :model-value="workflow.enabled"
-            :disabled="workflow.publishedRevision === null || toggling"
-            :label="t('automations.active.label')"
-            :description="workflow.publishedRevision === null ? t('automations.active.needsPublish') : t('automations.active.help', { n: workflow.publishedRevision })"
-            data-testid="settings-enabled"
-            @update:model-value="emit('setEnabled', $event)"
-          />
-        </section>
+    <UFormField :label="t('automations.name')">
+      <UInput v-model="name" maxlength="100" class="w-full" data-testid="settings-name" @blur="commitName" @keydown.enter.prevent="commitName" />
+    </UFormField>
 
-        <section class="space-y-4 border-t border-default pt-5">
-          <div>
-            <h3 class="text-sm font-medium text-highlighted">
-              {{ t('automations.settings.runOptions') }}
-            </h3>
-            <p class="text-sm text-muted">
-              {{ t('automations.settings.runOptionsHelp') }}
-            </p>
-          </div>
-          <UFormField :label="t('automations.settings.concurrency')" :help="t('automations.settings.concurrencyHelp')" :error="optionError('maxConcurrentRuns')" data-testid="option-maxConcurrentRuns">
-            <UInputNumber
-              :model-value="(options.maxConcurrentRuns as number | undefined) ?? 4"
-              :min="1"
-              :max="20"
-              class="w-40"
-              @update:model-value="setOption('maxConcurrentRuns', $event === 4 ? undefined : $event)"
-            />
-          </UFormField>
-          <UFormField v-if="workflow.kind === 'intake'" :label="t('automations.settings.onFailure.label')" :help="t('automations.settings.onFailure.help')" :error="optionError('onFailure')" data-testid="option-onFailure">
-            <template #hint>
-              <AppDocsLink path="/automations/quarantine#failure-policies" />
-            </template>
-            <USelect
-              :model-value="(options.onFailure as string | undefined) ?? 'quarantine'"
-              :items="failureItems"
-              class="w-full"
-              @update:model-value="setOption('onFailure', $event === 'quarantine' ? undefined : $event)"
-            />
-          </UFormField>
-          <UAlert
-            v-if="workflow.kind === 'intake' && options.onFailure === 'save-received'"
-            color="warning"
-            variant="subtle"
-            icon="i-lucide-triangle-alert"
-            :description="t('automations.settings.onFailure.saveReceivedWarning')"
-            data-testid="save-received-warning"
-          />
-          <UFormField :label="t('automations.settings.history.label')" :error="optionError('history')" data-testid="option-history">
-            <USelect
-              :model-value="(options.history as string | undefined) ?? 'standard'"
-              :items="historyItems"
-              class="w-full"
-              @update:model-value="setOption('history', $event === 'standard' ? undefined : $event)"
-            />
-          </UFormField>
-          <UFormField :label="t('automations.settings.fieldWrites.label')" :help="t('automations.settings.fieldWrites.help')" :error="optionError('fieldWrites')" data-testid="option-fieldWrites">
-            <template #hint>
-              <AppDocsLink path="/automations/reference/steps#set-field" />
-            </template>
-            <USelect
-              :model-value="(options.fieldWrites as string | undefined) ?? 'keep-user-values'"
-              :items="fieldWriteItems"
-              class="w-full"
-              @update:model-value="setOption('fieldWrites', $event === 'keep-user-values' ? undefined : $event)"
-            />
-          </UFormField>
-          <UFormField :label="t('automations.settings.timeZone')" :help="t('automations.settings.timeZoneHelp')" :error="optionError('timeZone')" data-testid="option-timeZone">
-            <USelectMenu
-              :model-value="(options.timeZone as string | undefined)"
-              :items="zones"
-              :placeholder="t('automations.settings.utc')"
-              :search-input="{ placeholder: t('automations.settings.searchZones') }"
-              clear
-              class="w-full"
-              @update:model-value="setOption('timeZone', $event)"
-            />
-          </UFormField>
-        </section>
+    <section class="space-y-2">
+      <USwitch
+        :model-value="workflow.enabled"
+        :disabled="workflow.publishedRevision === null || toggling"
+        :label="t('automations.active.label')"
+        :description="workflow.publishedRevision === null ? t('automations.active.needsPublish') : t('automations.active.help', { n: workflow.publishedRevision })"
+        data-testid="settings-enabled"
+        @update:model-value="emit('setEnabled', $event)"
+      />
+    </section>
+
+    <section class="space-y-4 border-t border-default pt-5">
+      <div>
+        <h3 class="text-sm font-medium text-highlighted">
+          {{ t('automations.settings.runOptions') }}
+        </h3>
+        <p class="text-sm text-muted">
+          {{ t('automations.settings.runOptionsHelp') }}
+        </p>
       </div>
-    </template>
-  </USlideover>
+      <UFormField :label="t('automations.settings.concurrency')" :help="t('automations.settings.concurrencyHelp')" :error="optionError('maxConcurrentRuns')" data-testid="option-maxConcurrentRuns">
+        <UInputNumber
+          :model-value="(options.maxConcurrentRuns as number | undefined) ?? 4"
+          :min="1"
+          :max="20"
+          class="w-40"
+          @update:model-value="setOption('maxConcurrentRuns', $event === 4 ? undefined : $event)"
+        />
+      </UFormField>
+      <UFormField v-if="workflow.kind === 'intake'" :label="t('automations.settings.onFailure.label')" :help="t('automations.settings.onFailure.help')" :error="optionError('onFailure')" data-testid="option-onFailure">
+        <template #hint>
+          <AppDocsLink path="/automations/quarantine#failure-policies" />
+        </template>
+        <USelect
+          :model-value="(options.onFailure as string | undefined) ?? 'quarantine'"
+          :items="failureItems"
+          class="w-full"
+          @update:model-value="setOption('onFailure', $event === 'quarantine' ? undefined : $event)"
+        />
+      </UFormField>
+      <UAlert
+        v-if="workflow.kind === 'intake' && options.onFailure === 'save-received'"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-triangle-alert"
+        :description="t('automations.settings.onFailure.saveReceivedWarning')"
+        data-testid="save-received-warning"
+      />
+      <UFormField :label="t('automations.settings.history.label')" :error="optionError('history')" data-testid="option-history">
+        <USelect
+          :model-value="(options.history as string | undefined) ?? 'standard'"
+          :items="historyItems"
+          class="w-full"
+          @update:model-value="setOption('history', $event === 'standard' ? undefined : $event)"
+        />
+      </UFormField>
+      <UFormField :label="t('automations.settings.fieldWrites.label')" :help="t('automations.settings.fieldWrites.help')" :error="optionError('fieldWrites')" data-testid="option-fieldWrites">
+        <template #hint>
+          <AppDocsLink path="/automations/reference/steps#set-field" />
+        </template>
+        <USelect
+          :model-value="(options.fieldWrites as string | undefined) ?? 'keep-user-values'"
+          :items="fieldWriteItems"
+          class="w-full"
+          @update:model-value="setOption('fieldWrites', $event === 'keep-user-values' ? undefined : $event)"
+        />
+      </UFormField>
+      <UFormField :label="t('automations.settings.timeZone')" :help="t('automations.settings.timeZoneHelp')" :error="optionError('timeZone')" data-testid="option-timeZone">
+        <USelectMenu
+          :model-value="(options.timeZone as string | undefined)"
+          :items="zones"
+          :placeholder="t('automations.settings.utc')"
+          :search-input="{ placeholder: t('automations.settings.searchZones') }"
+          clear
+          class="w-full"
+          @update:model-value="setOption('timeZone', $event)"
+        />
+      </UFormField>
+    </section>
+  </div>
 </template>

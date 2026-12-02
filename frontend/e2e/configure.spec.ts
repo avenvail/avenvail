@@ -72,6 +72,7 @@ test('configure: the summary sidebar and tabbed editor share the draft, keep cat
   await dialog.getByTestId('configure-done').click()
   await expect(dialog).toBeHidden()
 
+  await page.getByTestId('canvas-fit').click()
   await page.getByTestId('node-read').dblclick()
   await expect(dialog).toBeVisible()
   await expect(dialog.getByTestId('step-title')).toHaveText('AI extract')

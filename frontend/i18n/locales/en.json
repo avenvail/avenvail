@@ -164,6 +164,9 @@
     "folders": "Folders",
     "shares": "Shared links",
     "automations": "Automations",
+    "workflows": "Workflows",
+    "connections": "Connections",
+    "quarantine": "Quarantine",
     "trash": "Trash",
     "settings": "Settings",
     "sharex": "ShareX",
@@ -1025,8 +1028,20 @@
     "processorJob": "File processing ({id})"
   },
   "automations": {
-    "intro": "Automations run a workflow of steps on your files: when files are uploaded, when a tag is added, or when you start them.",
     "new": "New workflow",
+    "description": "Workflows run steps on your files when something happens or when you start them.",
+    "search": "Search workflows",
+    "filter": {
+      "label": "Status",
+      "all": "All statuses",
+      "active": "Active",
+      "inactive": "Inactive",
+      "draft": "Not published",
+      "changes": "Unpublished changes",
+      "failing": "Recent failures"
+    },
+    "noMatches": "No workflows match these filters",
+    "clearFilters": "Clear filters",
     "newHelp": "Choose what starts it. You can change this later.",
     "create": "Create",
     "createError": "Couldn't create the workflow",
@@ -1039,9 +1054,10 @@
     "triggerNamed": "Trigger: {name}",
     "column": {
       "name": "Workflow",
-      "trigger": "Starts on",
+      "trigger": "Trigger",
       "lastRun": "Last run",
-      "enabled": "Enabled"
+      "enabled": "Enabled",
+      "actions": "Actions"
     },
     "status": {
       "notPublished": "Not published",
@@ -1053,11 +1069,18 @@
     "enabled": "Enabled",
     "enableError": "Couldn't enable the workflow",
     "disableError": "Couldn't disable the workflow",
-    "back": "Back to automations",
     "more": "More actions",
+    "moreFor": "More actions for {name}",
+    "actions": {
+      "edit": "Open editor",
+      "runs": "Run history",
+      "enable": "Enable",
+      "disable": "Disable"
+    },
     "tabs": {
       "editor": "Editor",
-      "runs": "Runs"
+      "runs": "Runs",
+      "settings": "Settings"
     },
     "view": {
       "canvas": "Canvas",
@@ -1363,8 +1386,6 @@
     },
     "run": {
       "title": "Run",
-      "titleFor": "Run of {name}",
-      "back": "Back to the workflow",
       "loadError": "Couldn't load the run",
       "cancel": "Cancel run",
       "cancelError": "Couldn't cancel the run",
@@ -1503,7 +1524,9 @@
         }
       },
       "addSetting": "Add {name}",
-      "removeSetting": "Remove {name}"
+      "removeSetting": "Remove {name}",
+      "pin": "Keep open",
+      "unpin": "Close when nothing is selected"
     },
     "active": {
       "label": "Active",
@@ -1566,14 +1589,14 @@
       "library": "Library workflow",
       "libraryHelp": "Runs on files already in your library, when something happens or when you start it.",
       "intake": "Upload intake",
-      "intakeHelp": "Runs on uploads before they're saved. Steps can clean, convert and file them, and failures go to quarantine.",
-      "intakeBadge": "Intake"
+      "intakeHelp": "Runs on uploads before they're saved. Steps can clean, convert and file them, and failures go to quarantine."
     },
     "quarantine": {
-      "tab": "Quarantine",
-      "intro": "Uploads whose intake workflow failed. They aren't in your library and their links don't work until you release them.",
+      "description": "Uploads whose intake workflow failed. Retry, release or delete them.",
       "empty": "Nothing in quarantine",
       "emptyHelp": "Uploads land here when an intake workflow fails and is set to quarantine.",
+      "unresolved": "{n} upload is waiting for you | {n} uploads are waiting for you",
+      "unresolvedHelp": "They aren't in your library, and their links don't work until you retry or release them.",
       "loadError": "Couldn't load quarantine",
       "column": {
         "name": "Upload",
@@ -1594,9 +1617,11 @@
       "deleteError": "Couldn't delete the upload",
       "deleted": "Deleted {name}",
       "retry": "Retry run",
+      "retryAll": "Retry all {n}",
+      "retryAllDone": "Retried {n} run | Retried {n} runs",
+      "retryAllError": "{n} run couldn't be retried | {n} runs couldn't be retried",
       "viewRun": "View run",
-      "changed": "This upload changed since the list loaded.",
-      "workflowsTab": "Workflows"
+      "changed": "This upload changed since the list loaded."
     },
     "reservation": {
       "title": "Upload",
@@ -2668,11 +2693,25 @@
     }
   },
   "connections": {
-    "tab": "Connections",
-    "intro": "Connections hold the addresses and credentials of outside services, such as AI providers and Discord. Steps use them without seeing the secrets.",
+    "description": "Outside services that steps use, such as AI providers and webhooks. Secrets stay here.",
     "new": "Add connection",
+    "create": "Create connection",
     "empty": "No connections yet",
     "emptyHelp": "Add one to use AI models or send webhooks and notifications from your workflows.",
+    "search": "Search connections",
+    "noMatches": "No connections match these filters",
+    "clearFilters": "Clear filters",
+    "kinds": {
+      "label": "Type",
+      "all": "All types",
+      "ai": "AI"
+    },
+    "hosting": {
+      "local": "Local",
+      "self-hosted": "Private network",
+      "hosted": "Hosted",
+      "gateway": "Gateway"
+    },
     "loadError": "Couldn't load connections",
     "createTitle": "Add a connection",
     "editTitle": "Edit {name}",
@@ -2705,7 +2744,6 @@
       "name": "Name",
       "status": "Last test",
       "usage": "Today",
-      "category": "Category",
       "workflows": "Workflows",
       "actions": "Actions"
     },
@@ -2796,7 +2834,6 @@
     "published": "Published",
     "draftOnly": "Draft",
     "details": "Details",
-    "backToList": "Back to connections",
     "requests": "{n} request | {n} requests",
     "tokensShort": "{n} tokens",
     "tokensToday": "{n} tokens",
@@ -2816,7 +2853,7 @@
       "ai-local": "Local AI",
       "ai-hosted": "AI providers",
       "ai-gateway": "AI gateways",
-      "ai-custom": "Self-hosted AI",
+      "ai-custom": "OpenAI-compatible",
       "notifications": "Notifications",
       "webhooks": "Webhooks",
       "other": "Other"

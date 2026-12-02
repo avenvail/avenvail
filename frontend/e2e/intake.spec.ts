@@ -79,7 +79,7 @@ test('automations: an intake workflow is created from the list and failed upload
   const body = await upload.json() as { url: string, state: string }
   expect(body.state).toBe('pending')
 
-  await page.goto('/automations?tab=quarantine')
+  await page.goto('/automations/quarantine')
   const row = page.getByTestId('quarantine-row').filter({ hasText: name })
   await expect(async () => {
     await page.reload()

@@ -24,15 +24,17 @@ const shown = computed(() => {
   return current && !list.includes(current) ? [current, ...list] : list
 })
 
+const options = computed(() => shown.value.map(c => ({
+  label: c.name,
+  value: c.id,
+  icon: store.serviceOf(c)?.logo || store.type(c.typeId)?.icon || 'i-lucide-plug',
+  description: (store.serviceOf(c)?.name ?? store.typeName(c.typeId)) === c.name ? undefined : store.serviceOf(c)?.name ?? store.typeName(c.typeId),
+})))
 const items = computed(() => [
-  ...shown.value.map(c => ({
-    label: c.name,
-    value: c.id,
-    icon: store.serviceOf(c)?.logo || store.type(c.typeId)?.icon || 'i-lucide-plug',
-    description: (store.serviceOf(c)?.name ?? store.typeName(c.typeId)) === c.name ? undefined : store.serviceOf(c)?.name ?? store.typeName(c.typeId),
-  })),
-  { label: t('connections.new'), value: ADD, icon: 'i-lucide-plus', description: undefined },
+  options.value,
+  [{ label: t('connections.create'), value: ADD, icon: 'i-lucide-plus', description: undefined }],
 ])
+const empty = computed(() => store.loaded.value && !model.value && shown.value.length === 0)
 
 const needs = computed(() => {
   const features = (props.features ?? []).map(f => store.featureName(key.value, f))
@@ -47,13 +49,32 @@ const value = computed({
     else model.value = v
   },
 })
-const selected = computed(() => items.value.find(i => i.value === model.value))
+const selected = computed(() => options.value.find(i => i.value === model.value))
 const missing = computed(() => !!model.value && store.loaded.value && !store.byId.value.get(model.value))
 </script>
 
 <template>
   <div class="space-y-1">
+    <div v-if="empty" class="space-y-1.5" data-testid="connection-picker-empty">
+      <UButton
+        :id="id"
+        icon="i-lucide-plus"
+        color="neutral"
+        variant="outline"
+        :size="size"
+        :disabled="disabled"
+        block
+        data-testid="connection-create"
+        @click="adding = true"
+      >
+        {{ t('connections.create') }}
+      </UButton>
+      <p class="text-meta text-muted">
+        {{ needs }}
+      </p>
+    </div>
     <USelectMenu
+      v-else
       :id="id"
       v-model="value"
       :items="items"

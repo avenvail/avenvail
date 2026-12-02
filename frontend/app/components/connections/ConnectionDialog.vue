@@ -209,7 +209,8 @@ const host = computed(() => {
 
 const disclosure = computed(() => {
   if (!host.value) return null
-  const hosting = service.value?.hosting ?? props.connection?.hosting
+  const declared = service.value?.hosting ?? props.connection?.hosting
+  const hosting = hostingFor(`http://${host.value}`, declared) ?? declared
   const kind = hosting === 'gateway' ? 'gateway' : hosting === 'hosted' ? 'hosted' : isAi.value ? 'ai' : 'other'
   return { text: t(`connections.disclosure.${kind}`, { host: host.value }), icon: hosting === 'local' || hosting === 'self-hosted' ? 'i-lucide-server' : 'i-lucide-globe' }
 })

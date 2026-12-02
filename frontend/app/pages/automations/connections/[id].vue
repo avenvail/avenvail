@@ -5,7 +5,7 @@ const route = useRoute()
 const { t } = useI18n()
 const toast = useToast()
 const store = useConnections()
-const { serviceOf, categoryName, settingTitle, settingPlaceholder, choiceLabel, upsert, remove, canSendTest } = store
+const { serviceOf, settingTitle, settingPlaceholder, choiceLabel, upsert, remove, canSendTest } = store
 const id = computed(() => String(route.params.id))
 
 const error = ref<unknown>(null)
@@ -19,6 +19,11 @@ const item = computed(() => store.byId.value.get(id.value) ?? null)
 const service = computed(() => item.value ? serviceOf(item.value) : undefined)
 const type = computed(() => item.value ? store.type(item.value.typeId) : undefined)
 const isAi = computed(() => !!item.value?.provides.some(p => p.id === 'ai.chat'))
+const hosting = computed(() => item.value ? hostingFor(item.value.endpoint, item.value.hosting) : null)
+const breadcrumb = computed(() => [
+  { label: t('nav.connections'), to: '/automations/connections' },
+  ...(item.value ? [{ label: item.value.name, icon: service.value?.logo || 'i-lucide-plug', ui: { link: 'text-highlighted' } }] : []),
+])
 
 async function load() {
   try {
@@ -37,7 +42,7 @@ async function load() {
 
 await load()
 
-useHead({ title: () => item.value?.name ?? t('connections.tab') })
+useHead({ title: () => item.value?.name ?? t('nav.connections') })
 
 const statusStyles: Record<TestStatus, { icon: string, class: string }> = {
   passed: { icon: 'i-lucide-circle-check', class: 'text-success' },
@@ -121,7 +126,7 @@ async function confirmDelete() {
   try {
     await api(`/api/v1/connections/${item.value.id}`, { method: 'DELETE' })
     remove(item.value.id)
-    await navigateTo('/automations?tab=connections')
+    await navigateTo('/automations/connections')
   }
   catch (e) {
     toast.add({ title: t('connections.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -150,13 +155,9 @@ const sections = computed(() => [
       <UDashboardNavbar :ui="{ title: 'truncate' }">
         <template #leading>
           <UDashboardSidebarCollapse />
-          <UButton to="/automations?tab=connections" icon="i-lucide-arrow-left" color="neutral" variant="ghost" :aria-label="t('connections.backToList')" />
         </template>
         <template #title>
-          <span v-if="item" class="flex items-center gap-2 min-w-0">
-            <ConnectionsServiceLogo :logo="service?.logo" size="sm" />
-            <span class="truncate">{{ item.name }}</span>
-          </span>
+          <UBreadcrumb :items="breadcrumb" class="min-w-0" data-testid="connection-breadcrumb" />
         </template>
         <template v-if="item?.installed" #right>
           <UButton color="neutral" variant="outline" icon="i-lucide-plug-zap" :loading="busy" data-testid="connection-detail-test" @click="test">
@@ -189,7 +190,7 @@ const sections = computed(() => [
               {{ t('connections.detail.service') }}
             </dt>
             <dd class="text-highlighted">
-              {{ service?.name }} <span v-if="service" class="text-muted">· {{ categoryName(service.category) }}</span>
+              {{ service?.name }} <span v-if="hosting" class="text-muted">· {{ t(`connections.hosting.${hosting}`) }}</span>
             </dd>
             <template v-for="s in settings" :key="s.key">
               <dt class="text-muted">

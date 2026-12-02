@@ -2,7 +2,12 @@
 const props = defineProps<{ workflowId: string }>()
 const { t } = useI18n()
 
-const filter = ref<'all' | 'open' | 'failed' | 'succeeded'>('all')
+type RunFilter = 'all' | 'open' | 'failed' | 'succeeded'
+const filterModel = defineModel<string>('filter', { default: 'all' })
+const filter = computed<RunFilter>({
+  get: () => (['open', 'failed', 'succeeded'] as string[]).includes(filterModel.value) ? filterModel.value as RunFilter : 'all',
+  set: (value) => { filterModel.value = value },
+})
 const filters = computed(() => (['all', 'open', 'failed', 'succeeded'] as const).map(value => ({ label: t(`automations.runs.filter.${value}`), value })))
 const items = ref<RunItem[]>([])
 const loading = ref(false)

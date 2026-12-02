@@ -1,26 +1,29 @@
 <script setup lang="ts">
+import type { DropdownMenuItem } from '@nuxt/ui'
+
 const { t } = useI18n()
 const toast = useToast()
 const route = useRoute()
 const router = useRouter()
 const catalogue = useWorkflowNodes()
 
+if (route.query.tab === 'connections' || route.query.tab === 'quarantine') {
+  await navigateTo(`/automations/${route.query.tab}`, { replace: true })
+}
+
 const items = ref<WorkflowItem[]>([])
 const loading = ref(false)
 const error = ref<unknown>(null)
 const busy = ref<string | null>(null)
-const quarantineCount = ref<number | null>(null)
 
 async function load() {
   loading.value = true
   try {
-    const [list, quarantined] = await Promise.all([
+    const [list] = await Promise.all([
       api<{ items: WorkflowItem[] }>('/api/v1/workflows'),
-      api<QuarantineItem[]>('/api/v1/quarantine').catch(() => null),
       catalogue.load(),
     ])
     items.value = list.items
-    if (quarantined) quarantineCount.value = quarantined.length
     error.value = null
   }
   catch (e) {
@@ -33,15 +36,38 @@ async function load() {
 
 await load()
 
-const tab = computed({
-  get: () => route.query.tab === 'quarantine' || route.query.tab === 'connections' ? route.query.tab as string : 'workflows',
-  set: (value: string) => router.replace({ query: { ...route.query, tab: value === 'workflows' ? undefined : value } }),
+type StatusFilter = 'all' | 'active' | 'inactive' | 'draft' | 'changes' | 'failing'
+const statuses: StatusFilter[] = ['all', 'active', 'inactive', 'draft', 'changes', 'failing']
+
+const query = computed({
+  get: () => typeof route.query.q === 'string' ? route.query.q : '',
+  set: (value: string) => router.replace({ query: { ...route.query, q: value || undefined } }),
 })
-const tabs = computed(() => [
-  { label: t('automations.quarantine.workflowsTab'), value: 'workflows', icon: 'i-lucide-workflow' },
-  { label: t('connections.tab'), value: 'connections', icon: 'i-lucide-plug' },
-  { label: t('automations.quarantine.tab'), value: 'quarantine', icon: 'i-lucide-shield-alert', badge: quarantineCount.value ? { label: String(quarantineCount.value), color: 'warning' as const, variant: 'subtle' as const } : undefined },
-])
+const status = computed<StatusFilter>({
+  get: () => statuses.includes(route.query.status as StatusFilter) ? route.query.status as StatusFilter : 'all',
+  set: value => router.replace({ query: { ...route.query, status: value === 'all' ? undefined : value } }),
+})
+const statusItems = computed(() => statuses.map(value => ({ value, label: t(`automations.filter.${value}`) })))
+
+function matchesStatus(item: WorkflowItem, filter: StatusFilter) {
+  switch (filter) {
+    case 'active': return item.enabled
+    case 'inactive': return item.publishedRevision !== null && !item.enabled
+    case 'draft': return item.publishedRevision === null
+    case 'changes': return item.publishedRevision !== null && item.draftChanged
+    case 'failing': return item.recentFailures > 0
+    default: return true
+  }
+}
+
+const shown = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  return items.value.filter(item => matchesStatus(item, status.value) && (!q || item.name.toLowerCase().includes(q) || triggerName(item).toLowerCase().includes(q)))
+})
+
+function clearFilters() {
+  router.replace({ query: { ...route.query, q: undefined, status: undefined } })
+}
 
 const triggers = computed(() => catalogue.nodes.value.filter(n => n.kind === 'trigger' && n.latest && n.workflowKind === 'library'))
 const triggerItems = computed(() => triggers.value.map(n => ({ label: catalogue.nodeName(n), value: n.type, icon: n.icon || undefined })))
@@ -98,39 +124,99 @@ async function setEnabled(item: WorkflowItem, enabled: boolean) {
   }
 }
 
+const intakeTrigger = 'tessra.core.file-received@1'
+
+function triggerType(item: WorkflowItem) {
+  return item.triggerType ?? (item.kind === 'intake' ? intakeTrigger : null)
+}
+
 function triggerName(item: WorkflowItem) {
-  return catalogue.nodeName(catalogue.find(item.triggerType ?? undefined), item.triggerType ?? '')
+  const type = triggerType(item)
+  return type ? catalogue.nodeName(catalogue.find(type), type) : ''
+}
+
+function triggerIcon(item: WorkflowItem) {
+  return catalogue.find(triggerType(item) ?? undefined)?.icon || 'i-lucide-zap'
+}
+
+const deleting = ref<WorkflowItem | null>(null)
+const deleteBusy = ref(false)
+
+async function confirmDelete() {
+  const item = deleting.value
+  if (!item) return
+  deleteBusy.value = true
+  try {
+    await api(`/api/v1/workflows/${item.id}`, { method: 'DELETE' })
+    items.value = items.value.filter(i => i.id !== item.id)
+    deleting.value = null
+  }
+  catch (e) {
+    toast.add({ title: t('automations.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+  }
+  finally {
+    deleteBusy.value = false
+  }
+}
+
+function actions(item: WorkflowItem): DropdownMenuItem[][] {
+  return [[
+    { label: t('automations.actions.edit'), icon: 'i-lucide-pencil', to: `/automations/${item.id}` },
+    { label: t('automations.actions.runs'), icon: 'i-lucide-history', to: `/automations/${item.id}?tab=runs` },
+    { label: t('automations.settings.title'), icon: 'i-lucide-settings-2', to: `/automations/${item.id}?tab=settings` },
+  ], [
+    item.enabled
+      ? { label: t('automations.actions.disable'), icon: 'i-lucide-pause', disabled: busy.value === item.id, onSelect: () => setEnabled(item, false) }
+      : { label: t('automations.actions.enable'), icon: 'i-lucide-play', disabled: item.publishedRevision === null || busy.value === item.id, onSelect: () => setEnabled(item, true) },
+  ], [
+    { label: t('automations.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { deleting.value = item } },
+  ]]
 }
 </script>
 
 <template>
   <UDashboardPanel id="automations">
     <template #header>
-      <UDashboardNavbar :title="t('nav.automations')">
+      <UDashboardNavbar :title="t('nav.workflows')">
         <template #leading>
           <UDashboardSidebarCollapse />
         </template>
-        <template v-if="tab === 'workflows'" #right>
+        <template #right>
           <UButton icon="i-lucide-plus" data-testid="workflow-new" @click="openCreate">
             {{ t('automations.new') }}
           </UButton>
         </template>
       </UDashboardNavbar>
+      <UDashboardToolbar v-if="items.length">
+        <template #left>
+          <UInput
+            v-model="query"
+            icon="i-lucide-search"
+            :placeholder="t('automations.search')"
+            :aria-label="t('automations.search')"
+            size="sm"
+            class="w-full sm:w-64"
+            data-testid="workflow-search"
+          />
+          <USelect
+            v-model="status"
+            :items="statusItems"
+            size="sm"
+            class="w-44"
+            :aria-label="t('automations.filter.label')"
+            data-testid="workflow-status-filter"
+          />
+        </template>
+      </UDashboardToolbar>
     </template>
 
     <template #body>
-      <p v-if="tab === 'workflows'" class="text-muted max-w-2xl">
-        {{ t('automations.intro') }}
+      <p class="text-muted text-sm">
+        {{ t('automations.description') }}
         <AppDocsLink path="/automations" :label="t('docs.automations')" class="align-baseline" />
       </p>
 
-      <UTabs v-model="tab" :items="tabs" :content="false" variant="link" class="w-full" data-testid="automations-tabs" />
-
-      <AutomationsQuarantineList v-if="tab === 'quarantine'" @count="quarantineCount = $event" />
-
-      <ConnectionsConnectionList v-else-if="tab === 'connections'" />
-
-      <UAlert v-else-if="error" color="error" variant="subtle" :title="t('automations.loadError')" :description="problemMessage(error)">
+      <UAlert v-if="error" color="error" variant="subtle" :title="t('automations.loadError')" :description="problemMessage(error)">
         <template #actions>
           <UButton size="xs" color="neutral" variant="outline" @click="load">
             {{ t('common.retry') }}
@@ -145,6 +231,15 @@ function triggerName(item: WorkflowItem) {
         :description="t('automations.emptyHelp')"
         :actions="[{ label: t('automations.new'), icon: 'i-lucide-plus', onClick: openCreate }]"
         class="py-16"
+      />
+
+      <UEmpty
+        v-else-if="shown.length === 0"
+        icon="i-lucide-search-x"
+        :title="t('automations.noMatches')"
+        :actions="[{ label: t('automations.clearFilters'), color: 'neutral', variant: 'outline', onClick: clearFilters }]"
+        class="py-16"
+        data-testid="workflow-no-matches"
       />
 
       <div v-else class="border border-default rounded-lg overflow-x-auto">
@@ -163,32 +258,38 @@ function triggerName(item: WorkflowItem) {
               <th class="text-end font-medium px-3 py-2">
                 {{ t('automations.column.enabled') }}
               </th>
+              <th class="w-10">
+                <span class="sr-only">{{ t('automations.column.actions') }}</span>
+              </th>
             </tr>
           </thead>
           <tbody class="divide-y divide-default">
-            <tr v-for="item in items" :key="item.id" class="h-14" data-testid="workflow-row">
+            <tr v-for="item in shown" :key="item.id" class="h-14 hover:bg-elevated/40" data-testid="workflow-row">
               <td class="px-3 py-2 max-w-0 w-1/2">
                 <NuxtLink :to="`/automations/${item.id}`" class="font-medium text-highlighted hover:underline truncate block" :title="item.name">
                   {{ item.name }}
                 </NuxtLink>
-                <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
-                  <UBadge v-if="item.kind === 'intake'" color="neutral" variant="outline" size="sm" icon="i-lucide-inbox" data-testid="workflow-intake-badge">
-                    {{ t('automations.kind.intakeBadge') }}
-                  </UBadge>
-                  <UBadge v-if="item.publishedRevision === null" color="neutral" variant="subtle" size="sm">
-                    {{ t('automations.status.notPublished') }}
-                  </UBadge>
-                  <UBadge v-else-if="item.draftChanged" color="neutral" variant="subtle" size="sm">
-                    {{ t('automations.status.unpublishedChanges') }}
-                  </UBadge>
-                  <span v-if="item.recentFailures" class="text-meta text-error flex items-center gap-1">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-muted">
+                  <span class="md:hidden">{{ triggerName(item) }}</span>
+                  <span v-if="item.publishedRevision === null" data-testid="workflow-status">{{ t('automations.status.notPublished') }}</span>
+                  <span v-else-if="item.draftChanged" data-testid="workflow-status">{{ t('automations.status.unpublishedChanges') }}</span>
+                  <NuxtLink
+                    v-if="item.recentFailures"
+                    :to="`/automations/${item.id}?tab=runs&runs=failed`"
+                    class="text-error inline-flex items-center gap-1 min-h-6 hover:underline"
+                    data-testid="workflow-failures"
+                  >
                     <UIcon name="i-lucide-circle-alert" class="size-3.5" />
                     {{ t('automations.recentFailures', item.recentFailures) }}
-                  </span>
+                  </NuxtLink>
                 </div>
               </td>
-              <td class="px-3 py-2 text-muted hidden md:table-cell">
-                {{ triggerName(item) }}
+              <td class="px-3 py-2 text-muted hidden md:table-cell" data-testid="workflow-trigger">
+                <span v-if="triggerType(item)" class="inline-flex items-center gap-1.5 min-w-0">
+                  <UIcon :name="triggerIcon(item)" class="size-4 shrink-0" />
+                  <span class="truncate">{{ triggerName(item) }}</span>
+                </span>
+                <span v-else class="text-dimmed">—</span>
               </td>
               <td class="px-3 py-2 text-muted whitespace-nowrap hidden md:table-cell">
                 <NuxtLink v-if="item.lastRun" :to="`/automations/runs/${item.lastRun.id}`" class="inline-flex items-center gap-1.5 hover:underline">
@@ -206,10 +307,33 @@ function triggerName(item: WorkflowItem) {
                   @update:model-value="setEnabled(item, $event)"
                 />
               </td>
+              <td class="px-2 py-2 text-end">
+                <UDropdownMenu :items="actions(item)" :content="{ align: 'end' }">
+                  <UButton icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" :aria-label="t('automations.moreFor', { name: item.name })" data-testid="workflow-more" />
+                </UDropdownMenu>
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
+
+      <UModal
+        :open="!!deleting"
+        :title="t('automations.deleteTitle', { name: deleting?.name ?? '' })"
+        :description="t('automations.deleteHelp')"
+        @update:open="v => { if (!v) deleting = null }"
+      >
+        <template #footer>
+          <div class="flex justify-end gap-2 w-full">
+            <UButton color="neutral" variant="ghost" @click="deleting = null">
+              {{ t('common.cancel') }}
+            </UButton>
+            <UButton color="error" :loading="deleteBusy" data-testid="delete-confirm" @click="confirmDelete">
+              {{ t('common.delete') }}
+            </UButton>
+          </div>
+        </template>
+      </UModal>
 
       <UModal v-model:open="createOpen" :title="t('automations.new')" :description="t('automations.newHelp')">
         <template #body>

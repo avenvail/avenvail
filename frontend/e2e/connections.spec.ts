@@ -13,7 +13,7 @@ test('connections: add a webhook, keep its secret hidden and use it in a step', 
   const name = `Hook ${run}`
   await signIn(page)
 
-  await page.goto('/automations?tab=connections')
+  await page.goto('/automations/connections')
   await page.getByTestId('connection-new').first().click()
   await expect(page.getByTestId('connection-service-picker')).toBeVisible()
   await axe(page, 'service picker')
@@ -73,7 +73,7 @@ test('connections: going back keeps what was entered, and steps can add a connec
   const run = Date.now().toString(36)
   await signIn(page)
 
-  await page.goto('/automations?tab=connections')
+  await page.goto('/automations/connections')
   await page.getByTestId('connection-new').first().click()
   const logo = page.getByTestId('connection-service-tessra.ai.openai-compatible:ollama').locator('.iconify').first()
   await expect.poll(() => logo.evaluate(e => getComputedStyle(e).maskImage)).toContain('url(')
@@ -101,8 +101,14 @@ test('connections: going back keeps what was entered, and steps can add a connec
   await page.getByTestId('inspector').getByTestId('step-configure').click()
   const dialog = page.getByTestId('step-configure-dialog')
 
-  await dialog.getByTestId('connection-picker').click()
-  await page.getByRole('option', { name: 'Add connection' }).click()
+  await expect(dialog.getByTestId('connection-create').or(dialog.getByTestId('connection-picker'))).toBeVisible()
+  if (await dialog.getByTestId('connection-create').isVisible()) {
+    await dialog.getByTestId('connection-create').click()
+  }
+  else {
+    await dialog.getByTestId('connection-picker').click()
+    await page.getByRole('option', { name: 'Create connection' }).click()
+  }
   await expect(page.getByTestId('connection-form')).toBeVisible()
   await page.getByTestId('connection-name').fill(`In place ${run}`)
   await page.getByTestId('connection-setting-url').locator('input').fill(`https://unreachable.invalid/${run}`)

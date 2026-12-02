@@ -30,6 +30,12 @@ async function load() {
 
 await load()
 
+const breadcrumb = computed(() => [
+  { label: t('nav.workflows'), to: '/automations' },
+  ...(detail.value && workflowName.value ? [{ label: workflowName.value, to: `/automations/${detail.value.run.workflowId}?tab=runs` }] : []),
+  { label: t('automations.run.title'), ui: { link: 'text-highlighted' } },
+])
+
 const open = computed(() => !!detail.value && openRunStates.includes(detail.value.run.state))
 let timer: ReturnType<typeof setInterval> | null = null
 watch(open, (value) => {
@@ -134,16 +140,9 @@ function duration(start: string | null, end: string | null) {
       <UDashboardNavbar :ui="{ title: 'truncate' }">
         <template #leading>
           <UDashboardSidebarCollapse />
-          <UButton
-            :to="detail ? `/automations/${detail.run.workflowId}?tab=runs` : '/automations'"
-            icon="i-lucide-arrow-left"
-            color="neutral"
-            variant="ghost"
-            :aria-label="t('automations.run.back')"
-          />
         </template>
         <template #title>
-          <span class="truncate">{{ workflowName ? t('automations.run.titleFor', { name: workflowName }) : t('automations.run.title') }}</span>
+          <UBreadcrumb :items="breadcrumb" class="min-w-0" data-testid="run-breadcrumb" />
           <UBadge v-if="detail?.run.test" color="neutral" variant="subtle" size="sm" class="ms-2 shrink-0" data-testid="run-test-badge">
             {{ t('automations.test.badge') }}
           </UBadge>

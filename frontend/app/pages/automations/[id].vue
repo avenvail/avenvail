@@ -52,12 +52,24 @@ async function load() {
 
 await load()
 
-const tab = ref(route.query.tab === 'runs' ? 'runs' : 'editor')
+type EditorTab = 'editor' | 'runs' | 'settings'
+const tab = computed<EditorTab>({
+  get: () => route.query.tab === 'runs' || route.query.tab === 'settings' ? route.query.tab : 'editor',
+  set: value => navigateTo({ query: { ...route.query, tab: value === 'editor' ? undefined : value, runs: value === 'runs' ? route.query.runs : undefined } }, { replace: true }),
+})
 const tabs = computed<TabsItem[]>(() => [
   { label: t('automations.tabs.editor'), value: 'editor', icon: 'i-lucide-workflow' },
   { label: t('automations.tabs.runs'), value: 'runs', icon: 'i-lucide-history' },
+  { label: t('automations.tabs.settings'), value: 'settings', icon: 'i-lucide-settings-2' },
 ])
-watch(tab, value => navigateTo({ query: { ...route.query, tab: value === 'runs' ? 'runs' : undefined } }, { replace: true }))
+const runFilter = computed({
+  get: () => typeof route.query.runs === 'string' ? route.query.runs : 'all',
+  set: (value: string) => navigateTo({ query: { ...route.query, runs: value === 'all' ? undefined : value } }, { replace: true }),
+})
+const breadcrumb = computed(() => [
+  { label: t('nav.workflows'), to: '/automations' },
+  { label: workflow.value?.name ?? '', ui: { link: 'text-highlighted' } },
+])
 
 const graph = computed(() => new WorkflowGraph(definition.value ?? { schemaVersion: 1, kind: 'library', trigger: { type: '' }, steps: [], edges: [] }))
 const selected = ref<string | null>(null)
@@ -658,7 +670,6 @@ async function setEnabled(enabled: boolean) {
   }
 }
 
-const settingsOpen = ref(false)
 async function renameWorkflow(name: string) {
   try {
     workflow.value = await api<WorkflowItem>(`/api/v1/workflows/${id.value}`, { method: 'PATCH', body: { name } })
@@ -683,21 +694,35 @@ async function deleteWorkflow() {
 }
 
 const menu = computed<DropdownMenuItem[][]>(() => [[
-  { label: t('automations.settings.title'), icon: 'i-lucide-settings-2', onSelect: () => { settingsOpen.value = true } },
+  { label: t('automations.settings.title'), icon: 'i-lucide-settings-2', onSelect: () => { tab.value = 'settings' } },
   { label: t('automations.discard'), icon: 'i-lucide-undo-2', disabled: !workflow.value?.draftChanged || workflow.value?.publishedRevision === null, onSelect: () => { discardOpen.value = true } },
 ], [
   { label: t('automations.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { deleteOpen.value = true } },
 ]])
 
+const view = ref<'canvas' | 'outline'>(import.meta.client && window.matchMedia('(min-width: 768px)').matches ? 'canvas' : 'outline')
 const panelLimits = { min: 320, max: 600 }
 const panelWidth = ref(400)
-const panelOpen = ref(true)
+const panelPinned = ref(false)
+const panelOpen = ref(false)
+const contextKey = computed(() => `tessra:workflow-context:${id.value}`)
 
 onMounted(() => {
   try {
     const width = Number(localStorage.getItem('tessra:workflow-panel-width'))
     if (width) panelWidth.value = Math.min(panelLimits.max, Math.max(panelLimits.min, width))
-    panelOpen.value = localStorage.getItem('tessra:workflow-panel-open') !== 'false'
+    panelPinned.value = localStorage.getItem('tessra:workflow-panel-pinned') === 'true'
+    const context = JSON.parse(sessionStorage.getItem(contextKey.value) ?? 'null') as { selected?: string | null, view?: 'canvas' | 'outline' } | null
+    if (context?.view) view.value = context.view
+    if (context?.selected && (context.selected === triggerId || graph.value.step(context.selected))) selected.value = context.selected
+  }
+  catch {}
+  panelOpen.value = panelPinned.value || !!selected.value
+})
+
+watch([selected, () => view.value], ([value, mode]) => {
+  try {
+    sessionStorage.setItem(contextKey.value, JSON.stringify({ selected: value, view: mode }))
   }
   catch {}
 })
@@ -712,14 +737,33 @@ function setPanelWidth(width: number) {
 
 function setPanelOpen(open: boolean) {
   panelOpen.value = open
+  if (!open && panelPinned.value) setPanelPinned(false)
+  if (open && selected.value) revealSelected()
+}
+
+function setPanelPinned(pinned: boolean) {
+  panelPinned.value = pinned
+  if (pinned) panelOpen.value = true
   try {
-    localStorage.setItem('tessra:workflow-panel-open', String(open))
+    localStorage.setItem('tessra:workflow-panel-pinned', String(pinned))
   }
   catch {}
 }
 
+function revealSelected() {
+  const stepId = selected.value
+  if (stepId) nextTick(() => setTimeout(() => canvas.value?.reveal(stepId), 60))
+}
+
 watch(selected, (value) => {
-  if (value && !panelOpen.value) panelOpen.value = true
+  if (value) {
+    const opening = !panelOpen.value
+    panelOpen.value = true
+    if (opening) revealSelected()
+  }
+  else if (!panelPinned.value) {
+    panelOpen.value = false
+  }
 })
 
 function startResize(e: PointerEvent) {
@@ -736,13 +780,12 @@ function startResize(e: PointerEvent) {
   target.addEventListener('pointerup', up)
 }
 
-const view = ref<'canvas' | 'outline'>(import.meta.client && window.matchMedia('(min-width: 768px)').matches ? 'canvas' : 'outline')
 
 const isManual = computed(() => catalogue.find(definition.value?.trigger.type)?.id === 'tessra.core.manual')
 
 function goToIssue(issue: ValidationIssue) {
   if (!issue.stepId) {
-    if (issue.path?.startsWith('/options')) settingsOpen.value = true
+    if (issue.path?.startsWith('/options')) tab.value = 'settings'
     return
   }
   const stepId = issue.stepId
@@ -767,10 +810,13 @@ function goToIssue(issue: ValidationIssue) {
       <UDashboardNavbar :ui="{ title: 'truncate' }">
         <template #leading>
           <UDashboardSidebarCollapse />
-          <UButton to="/automations" icon="i-lucide-arrow-left" color="neutral" variant="ghost" :aria-label="t('automations.back')" />
         </template>
         <template #title>
-          <span class="truncate" data-testid="workflow-title">{{ workflow?.name }}</span>
+          <UBreadcrumb :items="breadcrumb" class="min-w-0" :ui="{ item: 'min-w-0', link: 'min-w-0' }" data-testid="workflow-breadcrumb">
+            <template #item-label="{ item, index }">
+              <span class="truncate" :data-testid="index === 1 ? 'workflow-title' : undefined">{{ item.label }}</span>
+            </template>
+          </UBreadcrumb>
           <span v-if="workflow" class="flex items-center gap-1.5 text-meta text-muted font-normal shrink-0">
             <span data-testid="draft-status">{{ workflow.publishedRevision === null ? t('automations.status.notPublished') : workflow.draftChanged ? t('automations.status.unpublishedChanges') : t('automations.status.published', { n: workflow.publishedRevision }) }}</span>
             <template v-if="tab === 'editor'">
@@ -806,9 +852,6 @@ function goToIssue(issue: ValidationIssue) {
           <UTooltip :text="t('docs.editor')">
             <UButton :to="docs('/automations/editor')" target="_blank" icon="i-lucide-book-open" color="neutral" variant="ghost" :aria-label="t('docs.editor')" data-testid="workflow-docs" />
           </UTooltip>
-          <UTooltip :text="t('automations.settings.title')">
-            <UButton icon="i-lucide-settings-2" color="neutral" variant="ghost" :aria-label="t('automations.settings.title')" data-testid="workflow-settings" @click="settingsOpen = true" />
-          </UTooltip>
           <UDropdownMenu :items="menu" :content="{ align: 'end' }">
             <UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" :aria-label="t('automations.more')" data-testid="workflow-more" />
           </UDropdownMenu>
@@ -839,19 +882,30 @@ function goToIssue(issue: ValidationIssue) {
             <UButton icon="i-lucide-plus" size="sm" color="neutral" variant="outline" data-testid="add-step" @click="openAdd()">
               {{ t('automations.addStep') }}
             </UButton>
-            <UTooltip :text="panelOpen ? t('automations.inspector.collapse') : t('automations.inspector.expand')">
-              <UButton
-                :icon="panelOpen ? 'i-lucide-panel-right-close' : 'i-lucide-panel-right-open'"
-                size="sm"
-                color="neutral"
-                variant="ghost"
-                class="max-md:hidden"
-                :aria-label="panelOpen ? t('automations.inspector.collapse') : t('automations.inspector.expand')"
-                :aria-pressed="panelOpen"
-                data-testid="inspector-toggle"
-                @click="setPanelOpen(!panelOpen)"
-              />
-            </UTooltip>
+            <UFieldGroup size="sm" class="max-md:hidden">
+              <UTooltip :text="panelOpen ? t('automations.inspector.collapse') : t('automations.inspector.expand')">
+                <UButton
+                  :icon="panelOpen ? 'i-lucide-panel-right-close' : 'i-lucide-panel-right-open'"
+                  color="neutral"
+                  variant="ghost"
+                  :aria-label="panelOpen ? t('automations.inspector.collapse') : t('automations.inspector.expand')"
+                  :aria-pressed="panelOpen"
+                  data-testid="inspector-toggle"
+                  @click="setPanelOpen(!panelOpen)"
+                />
+              </UTooltip>
+              <UTooltip :text="panelPinned ? t('automations.inspector.unpin') : t('automations.inspector.pin')">
+                <UButton
+                  :icon="panelPinned ? 'i-lucide-pin-off' : 'i-lucide-pin'"
+                  :color="panelPinned ? 'primary' : 'neutral'"
+                  variant="ghost"
+                  :aria-label="panelPinned ? t('automations.inspector.unpin') : t('automations.inspector.pin')"
+                  :aria-pressed="panelPinned"
+                  data-testid="inspector-pin"
+                  @click="setPanelPinned(!panelPinned)"
+                />
+              </UTooltip>
+            </UFieldGroup>
           </template>
         </template>
       </UDashboardToolbar>
@@ -965,7 +1019,18 @@ function goToIssue(issue: ValidationIssue) {
         </aside>
       </template>
 
-      <AutomationsWorkflowRuns v-else-if="workflow && tab === 'runs'" :workflow-id="workflow.id" />
+      <AutomationsWorkflowRuns v-else-if="workflow && tab === 'runs'" v-model:filter="runFilter" :workflow-id="workflow.id" />
+
+      <AutomationsWorkflowSettings
+        v-else-if="workflow && definition && tab === 'settings'"
+        :workflow="workflow"
+        :definition="definition"
+        :issues="issues"
+        :toggling="toggling"
+        @rename="renameWorkflow"
+        @set-enabled="setEnabled"
+        @change="changed(true)"
+      />
 
       <AutomationsStepEditor
         v-if="selectedStep && stepBindings && !stepBindings.trigger"
@@ -989,18 +1054,6 @@ function goToIssue(issue: ValidationIssue) {
         :anchor="picker?.anchor"
         :source-outputs="picker?.from ? outputsOf(picker.from) : []"
         @pick="pick"
-      />
-
-<AutomationsWorkflowSettings
-        v-if="workflow && definition"
-        v-model:open="settingsOpen"
-        :workflow="workflow"
-        :definition="definition"
-        :issues="issues"
-        :toggling="toggling"
-        @rename="renameWorkflow"
-        @set-enabled="setEnabled"
-        @change="changed(true)"
       />
 
       <UModal v-model:open="discardOpen" :title="t('automations.discardTitle')" :description="t('automations.discardHelp')">

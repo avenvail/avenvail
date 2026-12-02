@@ -262,8 +262,15 @@ function reveal(id: string) {
   const width = (node.dimensions.width || 240) * zoom
   const height = (node.dimensions.height || 60) * zoom
   const margin = 40
-  if (left >= margin && top >= margin && left + width <= dimensions.value.width - margin && top + height <= dimensions.value.height - margin) return
-  center(id)
+  const trailing = 72
+  if (left >= margin && top >= margin && left + width <= dimensions.value.width - trailing && top + height <= dimensions.value.height - margin) return
+  if (width + margin + trailing > dimensions.value.width || height + margin * 2 > dimensions.value.height) {
+    center(id)
+    return
+  }
+  const dx = left < margin ? margin - left : Math.min(0, dimensions.value.width - trailing - (left + width))
+  const dy = top < margin ? margin - top : Math.min(0, dimensions.value.height - margin - (top + height))
+  setViewport({ x: x + dx, y: y + dy, zoom }, { duration: 200 })
 }
 
 function center(id: string) {

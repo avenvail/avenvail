@@ -73,7 +73,7 @@ test('automations: build, publish and run a workflow from the editor', async ({ 
   const problems = page.getByTestId('problem-list')
   await expect(problems).toBeVisible()
   await page.getByTestId('workflow-canvas').click({ position: { x: 400, y: 40 } })
-  await expect(page.getByTestId('inspector-empty')).toBeVisible()
+  await expect(page.getByTestId('inspector')).toBeHidden()
   await problems.getByTestId('problem').filter({ hasText: 'Condition' }).first().click()
   await expect(dialog.getByTestId('step-title')).toHaveText('Condition')
   await expect(dialog.getByTestId('setting-/rules/0/operator')).toHaveAttribute('data-issue', 'error')
@@ -159,10 +159,10 @@ test('automations: build, publish and run a workflow from the editor', async ({ 
   await page.getByTestId('view-canvas').click()
   await page.keyboard.press('Escape')
 
-  await page.getByTestId('workflow-settings').click()
+  await page.getByRole('tab', { name: 'Settings' }).click()
   await expect(page.getByTestId('settings-name')).toHaveValue(name)
   await expect(page.getByTestId('settings-enabled')).toBeDisabled()
-  await page.keyboard.press('Escape')
+  await page.getByRole('tab', { name: 'Editor' }).click()
 
   await page.getByTestId('workflow-publish').click()
   await expect(page.getByTestId('draft-status')).toHaveText('Version 1')
