@@ -30,7 +30,7 @@ public static class ConnectionEndpoints
     public sealed record PresetItem(
         string Id, string Name, string Description, string Icon, JsonObject Settings, ConnectionHosting Hosting, string? DocsPath,
         string Category, string? Logo, string? SetupUrl, IReadOnlyList<string> Keywords, IReadOnlyList<string> Advanced, IReadOnlyList<string> Primary,
-        IReadOnlyList<string> Required);
+        IReadOnlyList<string> Required, string? Setup);
 
     public sealed record LimitsItem(int? PerMinute, int? PerDay, int? Concurrent, long? TokensPerDay = null);
 
@@ -79,7 +79,7 @@ public static class ConnectionEndpoints
             SettingsSchema.ToJsonSchema(registry.Settings(t)),
             [.. t.Descriptor.Presets.Select(p => new PresetItem(
                 p.Id, p.Name, p.Description, p.Icon, (JsonObject)p.Settings.DeepClone(), p.Hosting, p.DocsPath,
-                p.Category ?? t.Descriptor.Category, p.Logo, p.SetupUrl, p.Keywords, p.Advanced, p.Primary, p.Required))],
+                p.Category ?? t.Descriptor.Category, p.Logo, p.SetupUrl, p.Keywords, p.Advanced, p.Primary, p.Required, p.Setup))],
             t.Descriptor.Category, t.Descriptor.Logo, t.Descriptor.SetupUrl, t.Descriptor.Keywords, t.Descriptor.Listed)).ToList(),
         capabilities = registry.Capabilities.Select(c => new CapabilityItem(c.Capability.Key, c.Capability.Id, c.Capability.Version, c.Capability.Name, c.Capability.Features, c.Capability.CanSendTest)).ToList(),
     }, WorkflowJson.Options);

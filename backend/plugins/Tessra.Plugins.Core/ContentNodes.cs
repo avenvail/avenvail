@@ -19,6 +19,8 @@ public sealed class SaveFileNode : NodeDescriptor<SaveFileNode.Settings>
         [property: Setting("Fields"), MaxLength(20), Group("fields")] IReadOnlyList<FieldWrite>? Fields = null,
         [property: Setting("Attachments"), MaxLength(10), Group("attachments")] IReadOnlyList<AttachmentWrite>? Attachments = null);
 
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
+
     public override string Id => "tessra.core.save-file";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;

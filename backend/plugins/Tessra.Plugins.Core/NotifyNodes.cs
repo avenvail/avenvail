@@ -30,6 +30,8 @@ public sealed class SendWebhookNode : NodeDescriptor<SendWebhookNode.Settings>
         [property: Setting("Path", Help = "Added to the connection's address, such as /files."), Bindable, Advanced, MaxLength(500)] string? Path = null,
         [property: Setting("Headers", Help = "Extra headers for this step. The connection's own headers can't be replaced."), Advanced, MaxLength(10)] IReadOnlyList<WebhookHeader>? Headers = null);
 
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
+
     public override string Id => "tessra.core.send-webhook";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Action;

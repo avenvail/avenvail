@@ -26,7 +26,7 @@ public sealed class WebhookConnection : ConnectionTypeDescriptor<WebhookConnecti
 
     public override string Id => "tessra.http.webhook";
     public override string Name => "Webhook";
-    public override string Description => "Sends JSON to an address you choose, with optional secret headers.";
+    public override string Description => "Custom HTTP requests";
     public override string Icon => "i-lucide-webhook";
     public override string Category => ConnectionCategories.Webhooks;
     public override IReadOnlyList<string> Keywords => ["http", "post", "json", "api"];

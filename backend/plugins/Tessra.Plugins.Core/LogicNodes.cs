@@ -49,6 +49,8 @@ public sealed class ConditionNode : NodeDescriptor<ConditionNode.Settings>
         [property: Setting("Rules"), Required, MaxLength(20)] IReadOnlyList<Rule> Rules,
         [property: Setting("Match")] Match Match = Match.All);
 
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
+
     public override string Id => "tessra.core.condition";
     public override int Version => 1;
     public override NodeKind Kind => NodeKind.Condition;
@@ -87,6 +89,8 @@ public sealed class SwitchNode : NodeDescriptor<SwitchNode.Settings>
         [property: Setting("Value"), Bindable] JsonElement Value,
         [property: Setting("Cases"), Required, MaxLength(20)] IReadOnlyList<Case> Cases,
         [property: Setting("Case-sensitive"), Advanced] bool CaseSensitive = false);
+
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
 
     public override string Id => "tessra.core.switch";
     public override int Version => 1;

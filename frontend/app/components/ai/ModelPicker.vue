@@ -9,6 +9,7 @@ const props = defineProps<{
   disabled?: boolean
   id?: string
   placeholder?: string
+  compact?: boolean
 }>()
 const model = defineModel<string | undefined>()
 
@@ -160,9 +161,15 @@ const status = computed(() => {
 
 const triggerLabel = computed(() => {
   if (model.value) return current.value?.name || model.value
-  if (props.inherit) return defaultModel.value ? t('ai.model.inheritValue', { model: defaultModel.value }) : t('ai.model.useDefault')
+  if (props.inherit) return defaultModel.value && !props.compact ? t('ai.model.inheritValue', { model: defaultModel.value }) : t('ai.model.useDefault')
   return ''
 })
+const effectiveNote = computed(() => {
+  if (!props.compact || !effective.value) return ''
+  return model.value && (current.value?.name || model.value) === model.value ? '' : effective.value
+})
+const supportIcon = (f: string) => state(current.value, f) === true ? 'i-lucide-check' : state(current.value, f) === false ? 'i-lucide-x' : 'i-lucide-circle-help'
+const supportText = (f: string) => t(`ai.support.${state(current.value, f) === true ? 'yes' : state(current.value, f) === false ? 'no' : 'unknown'}`)
 </script>
 
 <template>
@@ -247,7 +254,30 @@ const triggerLabel = computed(() => {
       </template>
     </UPopover>
 
-    <p v-if="inherit && !model && ready" class="text-meta" :class="defaultModel ? 'text-muted' : 'text-warning'" data-testid="ai-model-resolved">
+    <div v-if="compact && (effectiveNote || (effective && offered.length))" class="flex items-center gap-1 min-w-0 text-meta text-muted" data-testid="ai-model-resolved">
+      <span v-if="effectiveNote" class="font-mono truncate" :title="effectiveNote">{{ effectiveNote }}</span>
+      <UPopover v-if="effective && offered.length" :content="{ align: 'start' }">
+        <UButton icon="i-lucide-info" size="xs" color="neutral" variant="ghost" class="-my-1" :aria-label="t('ai.model.details', { model: effective })" data-testid="ai-model-details" />
+        <template #content>
+          <div class="p-3 w-64 space-y-2 text-sm">
+            <p class="font-medium text-highlighted truncate">
+              {{ current?.name || effective }}
+            </p>
+            <p v-if="current?.contextTokens" class="text-meta text-muted">
+              {{ contextLabel(current) }}
+            </p>
+            <ul class="space-y-1">
+              <li v-for="f in offered" :key="f" class="flex items-center gap-2 text-meta">
+                <UIcon :name="supportIcon(f)" class="size-3.5 shrink-0" :class="state(current, f) === null ? 'text-dimmed' : state(current, f) ? 'text-success' : 'text-error'" />
+                <span class="flex-1 text-default">{{ t(`ai.features.${f}`) }}</span>
+                <span class="text-dimmed" :title="t(`ai.source.${current?.features[f]?.source ?? 'unknown'}`)">{{ supportText(f) }}</span>
+              </li>
+            </ul>
+          </div>
+        </template>
+      </UPopover>
+    </div>
+    <p v-if="inherit && !model && ready && (!compact || !defaultModel)" class="text-meta" :class="defaultModel ? 'text-muted' : 'text-warning'" :data-testid="compact ? 'ai-model-no-default' : 'ai-model-resolved'">
       {{ defaultModel ? t('ai.model.resolved', { model: defaultModel }) : t('ai.model.noDefaultHelp') }}
     </p>
     <p v-if="notListed" class="text-meta text-warning flex items-start gap-1">
@@ -258,7 +288,7 @@ const triggerLabel = computed(() => {
       <UIcon name="i-lucide-triangle-alert" class="size-3.5 shrink-0 mt-0.5" />
       {{ t('ai.model.lacks', { features: missingFeatures.map(f => t(`ai.features.${f}`)).join(', ') }) }}
     </p>
-    <ul v-if="effective && offered.length" class="flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-muted" data-testid="ai-model-features">
+    <ul v-if="!compact && effective && offered.length" class="flex flex-wrap gap-x-3 gap-y-0.5 text-meta text-muted" data-testid="ai-model-features">
       <li v-if="current?.contextTokens">
         {{ contextLabel(current) }}
       </li>

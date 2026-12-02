@@ -389,7 +389,7 @@ function focusInspector(stepId: string) {
     if (selected.value !== stepId) return
     const panel = document.querySelector<HTMLElement>('[data-testid="inspector"]')
     const field = panel?.querySelector<HTMLElement>('[data-testid^="setting-"] :is(input, textarea, button[role="combobox"], [role="textbox"], [tabindex="0"], button):not([data-testid="value-mode"])')
-    const target = field ?? panel?.querySelector<HTMLElement>('[data-testid="step-more"], [data-testid="change-trigger"]')
+    const target = field ?? panel?.querySelector<HTMLElement>('[data-testid="step-configure"]') ?? panel?.querySelector<HTMLElement>('[data-testid="step-more"], [data-testid="change-trigger"]')
     target?.focus({ preventScroll: true })
     target?.scrollIntoView({ block: 'nearest' })
   }))
@@ -471,6 +471,7 @@ function removeSelection() {
 
 const testOpen = ref(false)
 const configureOpen = ref(false)
+const configureFocus = ref<string | null>(null)
 let returnToConfigure = false
 watch(testOpen, (open) => {
   if (open || !returnToConfigure) return
@@ -479,11 +480,27 @@ watch(testOpen, (open) => {
 })
 watch(selected, () => { configureOpen.value = false })
 
-function configure(stepId: string) {
+function configure(stepId: string, focus?: string) {
   const node = nodeOf(stepId)
-  if (stepId === triggerId || !node || (node.surface ?? 'inline') === 'inline') return
+  if (stepId === triggerId || !node || (node.surface ?? 'inline') === 'inline') return false
   selected.value = stepId
-  nextTick(() => { configureOpen.value = true })
+  nextTick(() => {
+    configureFocus.value = focus ?? null
+    configureOpen.value = true
+  })
+  return true
+}
+
+function usages(stepId: string, output: string, value: string) {
+  const ref = `steps.${stepId}.${output}`
+  const literal = JSON.stringify(value)
+  return (definition.value?.steps ?? [])
+    .filter(s => s.id !== stepId)
+    .filter((s) => {
+      const text = JSON.stringify(s.settings ?? {})
+      return text.includes(ref) && text.includes(literal)
+    })
+    .map(s => catalogue.stepLabel(s))
 }
 
 const stepBindings = computed(() => {
@@ -505,6 +522,7 @@ const stepBindings = computed(() => {
     testHistory: testHistory.value,
     sourceLabel,
     sourceIcon,
+    usages: (output: string, value: string) => usages(step.id, output, value),
   }
 })
 
@@ -518,7 +536,10 @@ const stepEvents = computed(() => {
     changeTrigger: () => { picker.value = { kind: 'trigger', from: null, port: 'next' } },
     duplicate: () => duplicateStep(id),
     remove: () => removeStep(id),
-    configure: () => { configureOpen.value = true },
+    configure: (focus?: string) => {
+      configureFocus.value = focus ?? null
+      configureOpen.value = true
+    },
     test: () => {
       if (blocked()) return
       returnToConfigure = configureOpen.value
@@ -730,6 +751,7 @@ function goToIssue(issue: ValidationIssue) {
   setPanelOpen(true)
   if (issue.path) touch(stepId, issue.path)
   canvas.value?.center(stepId)
+  if (issue.path && issue.path !== '/type' && !issue.path.startsWith('/edges') && nodeOf(stepId)?.surface === 'expanded' && configure(stepId, issue.path)) return
   nextTick(() => {
     const field = issue.path && document.querySelector<HTMLElement>(`[data-testid="setting-${CSS.escape(issue.path)}"]`)
     if (!field) return
@@ -945,15 +967,17 @@ function goToIssue(issue: ValidationIssue) {
 
       <AutomationsWorkflowRuns v-else-if="workflow && tab === 'runs'" :workflow-id="workflow.id" />
 
-      <AutomationsStepConfigure v-if="selectedStep && stepBindings && !stepBindings.trigger" v-model:open="configureOpen" :title="catalogue.stepLabel(selectedStep, stepBindings.node)">
-        <AutomationsStepSettings
-          :key="`${selectedStep.id}${selectedStep.type}${editKey}`"
-          v-bind="stepBindings"
-          variant="expanded"
-          v-on="stepEvents"
-          @close="configureOpen = false"
-        />
-      </AutomationsStepConfigure>
+      <AutomationsStepEditor
+        v-if="selectedStep && stepBindings && !stepBindings.trigger"
+        :key="`${selectedStep.id}${selectedStep.type}${editKey}`"
+        v-model:open="configureOpen"
+        v-bind="stepBindings"
+        :focus="configureFocus"
+        @change="stepEvents.change"
+        @unsuggest="stepEvents.unsuggest"
+        @touch="stepEvents.touch"
+        @test="stepEvents.test"
+      />
 
       <AutomationsTestDialog v-model:open="testOpen" :needs-tag="needsTag" :busy="testing" :external="testExternal" @start="startTest" />
 

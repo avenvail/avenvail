@@ -69,7 +69,7 @@ public static class WorkflowEndpoints
         bool InternalMutation, bool ExternalProcessing, string DataTransmitted, bool ExternalMutation, bool MayCost, string RetrySafety,
         string ResourceClass, bool AdminOnly, int TimeoutSeconds, int MaxAttempts, string? WorkflowKind, string? EventType, bool Latest,
         IReadOnlyList<string>? WorkflowKinds, IReadOnlyList<string> Aliases, IReadOnlyList<string> Keywords, IReadOnlyList<SettingGroup> Groups,
-        string Surface, NodeGuide? Guide);
+        string Surface);
 
     public static void MapWorkflowEndpoints(this IEndpointRouteBuilder app)
     {
@@ -546,7 +546,7 @@ public static class WorkflowEndpoints
                 Kebab(d.DataTransmitted), d.ExternalMutation, d.MayCost, Kebab(d.RetrySafety), Kebab(d.ResourceClass), d.AdminOnly,
                 (int)d.Timeout.TotalSeconds, d.Retry.MaxAttempts, trigger?.WorkflowKind, trigger?.EventType, registry.LatestVersion(d.Id) == d.Version,
                 trigger is not null ? [trigger.WorkflowKind] : d.WorkflowKinds, d.Aliases, d.Keywords, d.Groups,
-                Kebab(d.Surface), d.Guide);
+                Kebab(d.Surface));
         }).ToList();
         return Results.Json(new { items }, WorkflowJson.Options);
     }

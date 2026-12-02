@@ -13,12 +13,13 @@ export interface FieldContext {
   workflowKind: string
   sourceLabel: (source: string) => string
   sourceIcon: (source: string) => string | undefined
+  usages?: (output: string, value: string) => string[]
   unsuggest: (path: string) => void
   touch: (path: string) => void
   update: (key: string, value: unknown) => void
 }
 
-const props = defineProps<{ schema: SettingSchema, name: string, names: string[], path: string, required?: boolean, compact?: boolean, label?: string, preferReference?: boolean, hideLabel?: boolean, siblings?: Record<string, unknown> }>()
+const props = defineProps<{ schema: SettingSchema, name: string, names: string[], path: string, required?: boolean, compact?: boolean, label?: string, preferReference?: boolean, autoOpen?: boolean, hideLabel?: boolean, siblings?: Record<string, unknown> }>()
 const model = defineModel<unknown>()
 const ctx = inject<ComputedRef<FieldContext>>('workflow-field')!
 
@@ -48,7 +49,8 @@ const placeholder = computed(() => {
   const text = placeholderFor(props.schema, siblingValues.value, props.names.length === 1 ? ctx.value.node?.settings.properties : undefined)
   return text ? catalogue.settingPlaceholder(ctx.value.node, props.names, text, siblingValues.value) : undefined
 })
-const issues = computed(() => ctx.value.issues.filter(i => i.path === props.path || (i.path?.startsWith(`${props.path}/`) && !hasChildren.value)))
+const modelChecks = new Set(['model_feature_unsupported', 'model_feature_unknown'])
+const issues = computed(() => ctx.value.issues.filter(i => !modelChecks.has(i.code) && (i.path === props.path || (i.path?.startsWith(`${props.path}/`) && !hasChildren.value))))
 const error = computed(() => issues.value.find(i => i.severity === 'error')?.message)
 const warning = computed(() => issues.value.find(i => i.severity === 'warning')?.message)
 const suggested = computed(() => ctx.value.suggested.has(props.path))
@@ -97,6 +99,9 @@ function setRaw(value: boolean) {
 }
 
 const refPicker = ref<{ open: () => void } | null>(null)
+onMounted(() => {
+  if (props.autoOpen && mode.value === 'ref' && model.value === undefined) setTimeout(() => refPicker.value?.open(), 50)
+})
 const refPath = computed({
   get: () => isRefBinding(model.value) ? model.value.ref : '',
   set: (v: string) => {

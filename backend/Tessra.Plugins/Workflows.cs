@@ -90,7 +90,9 @@ public static class WorkflowKinds
     public const string Intake = "intake";
 }
 
-public sealed record NodeOutput(string Name, WorkflowType Type, bool Sensitive = false, string? Label = null, string? Description = null);
+/// <param name="MayBeEmpty">The output can be null even when the step succeeds, such as a category when nothing matched.</param>
+/// <param name="Example">An illustrative value shown with the output in the editor, such as <c>0.85</c>.</param>
+public sealed record NodeOutput(string Name, WorkflowType Type, bool Sensitive = false, string? Label = null, string? Description = null, bool MayBeEmpty = false, string? Example = null);
 
 public sealed record RetryPolicy(int MaxAttempts = 3, TimeSpan? BaseDelay = null);
 
@@ -144,9 +146,6 @@ public abstract class NodeDescriptor
 
     /// <summary>Where the editor configures the node: the inspector, a larger dialog, or both.</summary>
     public virtual ConfigurationSurface Surface => ConfigurationSurface.Inline;
-
-    /// <summary>A plain-language explanation shown above the settings in the larger dialog.</summary>
-    public virtual NodeGuide? Guide => null;
 
     public virtual RetryPolicy Retry => new();
 
@@ -609,6 +608,13 @@ public sealed class AdvancedAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
 public sealed class MultilineAttribute : Attribute;
 
+/// <summary>
+/// The setting describes what the step does, so the canvas shows its value under the step's name, such as a
+/// classify step's category names. Lists of objects show each item's label or name.
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
+public sealed class SummaryAttribute : Attribute;
+
 /// <summary>Picks a specialized editor for a setting. Editors the inspector doesn't know fall back to the default for the setting's type.</summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
 public sealed class EditorAttribute(string editor) : Attribute
@@ -645,14 +651,9 @@ public enum ConfigurationSurface
     Inline,
     /// <summary>The inspector shows summaries and opens the dialog to edit.</summary>
     Expanded,
-    /// <summary>Editable in the inspector, with the dialog offered for more room.</summary>
+    /// <summary>Editable in the inspector, with the dialog offered for more room. Prefer <see cref="Expanded"/> for steps with many sections.</summary>
     Both,
 }
-
-/// <param name="Does">What the step accomplishes.</param>
-/// <param name="Reads">What information it consumes.</param>
-/// <param name="Returns">What information it returns.</param>
-public sealed record NodeGuide(string Does, string Reads, string Returns);
 
 /// <summary>Places a setting in one of the node's <see cref="NodeDescriptor.Groups"/>.</summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
@@ -700,7 +701,11 @@ public sealed class ChoiceAttribute(object value, string label) : Attribute
 /// <param name="Collapsible">Collapsed until one of its settings has a value.</param>
 /// <param name="Help">Shown as contextual help on the section.</param>
 /// <param name="EmptySummary">Shown on the collapsed section while none of its settings has a value, such as <c>Not shared</c>.</param>
-public sealed record SettingGroup(string Id, string Label, bool Collapsible = true, string? Help = null, string? EmptySummary = null);
+/// <param name="Advanced">Shown on the larger editor's Advanced tab instead of with the main settings.</param>
+/// <param name="Columns">Settings per row in the larger editor, 1 or 2. Long text, lists and editors always take a full row.</param>
+/// <param name="AddOptional">Optional settings without a value are offered as Add buttons instead of empty fields.</param>
+public sealed record SettingGroup(string Id, string Label, bool Collapsible = true, string? Help = null, string? EmptySummary = null,
+    bool Advanced = false, int Columns = 1, bool AddOptional = false);
 
 public static class WorkflowJson
 {

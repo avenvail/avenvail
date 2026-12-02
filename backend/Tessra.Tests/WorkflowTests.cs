@@ -884,17 +884,29 @@ public sealed class WorkflowTests : IDisposable
         Assert.Empty(rename.GetProperty("groups").EnumerateArray());
         Assert.False(rename.GetProperty("settings").GetProperty("properties").GetProperty("name").TryGetProperty("x-group", out _));
         Assert.Equal("inline", rename.GetProperty("surface").GetString());
-        Assert.Equal(JsonValueKind.Null, rename.GetProperty("guide").ValueKind);
+        Assert.False(rename.TryGetProperty("guide", out _));
 
         var classify = items["tessra.ai.classify@1"];
-        Assert.Equal("both", classify.GetProperty("surface").GetString());
-        Assert.Contains("not folders or tags", classify.GetProperty("guide").GetProperty("does").GetString());
-        Assert.Equal(["model", "inputs", "categories", "instructions", "generation"], classify.GetProperty("groups").EnumerateArray().Select(g => g.GetProperty("id").GetString()!).ToArray());
+        Assert.Equal("expanded", classify.GetProperty("surface").GetString());
+        var groups = classify.GetProperty("groups").EnumerateArray().ToList();
+        Assert.Equal(["model", "inputs", "categories", "instructions", "generation"], groups.Select(g => g.GetProperty("id").GetString()!).ToArray());
+        Assert.Equal(2, groups[0].GetProperty("columns").GetInt32());
+        Assert.True(groups[1].GetProperty("addOptional").GetBoolean());
+        Assert.Equal("What should be classified?", groups[1].GetProperty("label").GetString());
+        Assert.False(groups[2].GetProperty("advanced").GetBoolean());
+        Assert.True(groups[3].GetProperty("advanced").GetBoolean());
+        Assert.True(groups[4].GetProperty("advanced").GetBoolean());
         var ai = classify.GetProperty("settings").GetProperty("properties");
         Assert.Equal("ai-categories", ai.GetProperty("categories").GetProperty("x-editor").GetString());
+        Assert.Equal("allowNoMatch", ai.GetProperty("categories").GetProperty("x-editor-with")[0].GetString());
+        Assert.True(ai.GetProperty("categories").GetProperty("x-summary").GetBoolean());
+        Assert.False(ai.GetProperty("text").TryGetProperty("x-summary", out _));
         Assert.Equal("ai-image", ai.GetProperty("image").GetProperty("x-editor").GetString());
         Assert.Equal("generation", ai.GetProperty("temperature").GetProperty("x-group").GetString());
-        Assert.True(ai.GetProperty("maxInputCharacters").GetProperty("x-advanced").GetBoolean());
+        Assert.Equal("generation", ai.GetProperty("maxInputCharacters").GetProperty("x-group").GetString());
+        var outputs = classify.GetProperty("outputs").EnumerateArray().ToDictionary(o => o.GetProperty("name").GetString()!);
+        Assert.True(outputs["category"].GetProperty("mayBeEmpty").GetBoolean());
+        Assert.Equal("0.85", outputs["confidence"].GetProperty("example").GetString());
     }
 
     private sealed class BadGroupNode : NodeDescriptor<BadGroupNode.Settings>

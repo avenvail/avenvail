@@ -18,7 +18,8 @@
     },
     "close": "Close",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "edit": "Edit"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -1431,7 +1432,12 @@
       "days": "{n} day | {n} days",
       "hours": "{n} hour | {n} hours",
       "minutes": "{n} minute | {n} minutes",
-      "seconds": "{n} second | {n} seconds"
+      "seconds": "{n} second | {n} seconds",
+      "modelDefault": "{model} · Connection default",
+      "allowsNoMatch": "Allows no match",
+      "alwaysMatch": "Always picks a category",
+      "nothingAdded": "Nothing added",
+      "editSection": "Edit {section}"
     },
     "undo": "Undo",
     "redo": "Redo",
@@ -1494,7 +1500,9 @@
           "values": "{n} value | {n} values",
           "mimeTypes": "{n} type | {n} types"
         }
-      }
+      },
+      "addSetting": "Add {name}",
+      "removeSetting": "Remove {name}"
     },
     "active": {
       "label": "Active",
@@ -1604,31 +1612,53 @@
     },
     "ai": {
       "noImage": "No image",
-      "imageSent": "This image is sent with the request.",
-      "imageNotSent": "No image is sent. Only images you choose here are sent.",
       "categories": {
-        "name": "Category name",
-        "description": "What belongs in this category",
-        "namePlaceholder": "Receipts",
+        "name": "Category",
+        "description": "What belongs in this category?",
+        "namePlaceholder": "Fruit",
+        "descriptionPlaceholder": "Fruits such as apples and oranges",
         "add": "Add category",
         "empty": "No categories yet. Add the possible answers the AI can choose from.",
+        "actions": "Actions",
+        "rowActions": "Actions for {name}",
         "up": "Move up",
         "down": "Move down",
-        "remove": "Remove {name}",
+        "removeItem": "Remove",
         "untitled": "untitled category",
-        "noMatchAllowed": "When nothing fits, the step answers with no category: matched is false and the category is empty.",
-        "noMatchOff": "The AI always picks the closest category, even when none fits well.",
-        "example": "For example, when the AI picks {name}, the step returns {id} as its category. Later steps compare {ref} against it, such as in an If step; renaming the category keeps the id."
+        "nameOf": "Category {n}",
+        "descriptionOf": "What belongs in {name}",
+        "nameRequired": "Enter a category name.",
+        "duplicate": "Another category has this name.",
+        "exampleTitle": "Example",
+        "exampleInput": {
+          "image": "An image of “{text}”",
+          "text": "Text about “{text}”",
+          "content": "Content about “{text}”"
+        },
+        "exampleOther": "Anything that fits none of them",
+        "noMatch": "No match",
+        "removeTitle": "Remove {name}?",
+        "removeUsed": "{steps} uses this category. Removing it doesn't change that step, so check it afterwards."
       },
       "values": {
-        "keyPlaceholder": "total",
+        "table": "Values to extract",
+        "namePlaceholder": "Total",
+        "descriptionPlaceholder": "Such as: the total paid, without the currency",
         "add": "Add value",
-        "fromField": "From a custom field",
+        "fromField": "Use existing fields",
         "empty": "No values yet. Add what the AI should read, such as a total or a date.",
         "remove": "Remove {name}",
         "untitled": "untitled value",
+        "nameOf": "Value {n}",
+        "typeOf": "Type of {name}",
+        "requiredOf": "{name} is required",
+        "descriptionOf": "Description of {name}",
+        "nameRequired": "Enter a value name.",
+        "duplicate": "Another value has this name.",
         "preview": "Example output",
-        "previewHelp": "Later steps use each value by name, such as {ref}. Values the AI can't find are empty and listed in missing."
+        "sampleYes": "Yes",
+        "sampleList": "First, Second",
+        "sampleText": "Example text"
       },
       "check": {
         "noModel": "Choose a model. The connection has no default model.",
@@ -1643,6 +1673,10 @@
         "supported": "Supports {feature}",
         "unsupported": "Doesn't support {feature}",
         "unknown": "Not known whether it supports {feature}"
+      },
+      "model": {
+        "unsupported": "{model} doesn't support {feature}",
+        "unknown": "Not known whether {model} supports {feature}"
       }
     },
     "outputs": {
@@ -1650,24 +1684,32 @@
       "count": "No outputs | {n} output | {n} outputs",
       "none": "This step doesn't produce values for later steps.",
       "empty": "empty",
-      "testValue": "Last test:"
-    },
-    "guide": {
-      "does": "What it does",
-      "reads": "What it reads",
-      "returns": "What it returns"
+      "testValue": "Last test:",
+      "copied": "Reference copied",
+      "copyError": "Couldn't copy the reference",
+      "copy": "Copy {ref}",
+      "fromTest": "Values from the latest test run are shown with each output.",
+      "mayBeEmpty": "May be empty",
+      "example": "Example: {value}"
     },
     "configure": {
       "action": "Configure step",
-      "open": "Open the larger editor",
-      "close": "Back to the inspector",
-      "description": "Changes apply to the draft right away, the same as in the inspector.",
-      "sections": "Sections",
-      "overview": "Overview",
-      "test": "Test",
+      "close": "Close",
       "notSet": "Not set",
-      "outputsHelp": "What later steps can use. Insert them in later steps' settings from the value picker.",
-      "testHelp": "Results from the latest test run of this workflow. They stay with the test run and never become live outputs."
+      "outputsHelp": "Later steps can use these values. Pick them from the value picker in a later step's settings, or copy a reference.",
+      "testHelp": "Results from the latest test run of this workflow. They stay with the test run and never become live outputs.",
+      "docs": "Documentation",
+      "done": "Done",
+      "execution": "Execution",
+      "problems": "{n} problem | {n} problems",
+      "warnings": "{n} warning | {n} warnings",
+      "nothingHere": "This step has nothing else to set up.",
+      "tabs": {
+        "configuration": "Configuration",
+        "advanced": "Advanced",
+        "outputs": "Outputs",
+        "test": "Test"
+      }
     },
     "stepTest": {
       "state": "Result",
@@ -2356,11 +2398,10 @@
       "ai": {
         "classify": {
           "name": "AI classify",
-          "description": "Asks an AI model which of your categories fits text or an image. It only answers; later steps act on the category.",
+          "description": "Chooses the best matching category for an image or text.",
           "settings": {
             "connection": {
               "title": "Connection",
-              "description": "An AI connection, such as Ollama.",
               "placeholder": "Choose a connection"
             },
             "categories": {
@@ -2370,47 +2411,42 @@
                 "description": "Stays the same when you rename the category, so later steps can match on it."
               },
               "label": {
-                "title": "Category name"
+                "title": "Category"
               },
               "description": {
-                "title": "What belongs in this category",
-                "description": "Describe the files that fit, in words the AI can follow, such as “Receipts and invoices from shops or restaurants”."
+                "title": "What belongs in this category?"
               }
             },
             "text": {
               "title": "Text",
-              "description": "What to classify, such as OCR text, an attachment, or a template with the file's name.",
-              "placeholder": "No text"
+              "placeholder": "OCR text, an attachment, or a template",
+              "add": "Add text input"
             },
             "image": {
               "title": "Image",
-              "description": "An image to classify, for models that take images."
+              "add": "Add image input"
             },
             "allowNoMatch": {
-              "title": "Allow no match",
-              "description": "Lets the model answer that no category fits. When off, it must choose one."
+              "title": "Allow no match when none of the categories fit"
             },
             "model": {
-              "title": "Model",
-              "description": "Leave empty to use the connection's default model."
+              "title": "Model"
             },
             "temperature": {
               "title": "Temperature",
-              "description": "How varied answers are, from 0 to 2. Empty uses the connection's setting. Not sent to models that don't take it.",
-              "placeholder": "Connection default"
+              "description": "How varied answers are, from 0 to 2. Not sent to models that don't take it.",
+              "placeholder": "Use connection default"
             },
             "maxOutputTokens": {
               "title": "Max output tokens",
-              "description": "The longest answer, in tokens. Empty uses the connection's setting.",
-              "placeholder": "Connection default"
+              "placeholder": "Use connection default"
             },
             "maxInputCharacters": {
               "title": "Max input characters",
-              "description": "The most characters of text to send. Empty uses the connection's setting."
+              "placeholder": "Use connection default"
             },
             "whenTooLong": {
               "title": "When text is too long",
-              "description": "Fail, or send only the start and record that the text was cut.",
               "values": {
                 "fail": "Fail the step",
                 "use-start": "Send only the start"
@@ -2422,79 +2458,71 @@
             },
             "instructions": {
               "title": "Instructions",
-              "description": "Extra guidance, such as how to choose between close categories.",
-              "placeholder": "Optional guidance for the AI"
+              "placeholder": "Such as: prefer Receipts when a document shows a total"
             }
           },
           "keywords": "ai llm category label triage route sort",
           "aliases": "Categorize, Sort with AI",
           "groups": {
             "model": {
-              "label": "Model",
-              "help": "The connection receives everything this step sends. Leave the model empty to use the connection's default."
+              "label": "Model"
             },
             "inputs": {
-              "label": "Inputs",
-              "help": "What the AI reads. Only the text and image chosen here are sent."
+              "label": "What should be classified?"
             },
             "instructions": {
-              "label": "Instructions",
-              "empty": "None"
+              "label": "Additional instructions",
+              "empty": "None",
+              "help": "Tessra already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
             },
             "generation": {
               "label": "Generation settings",
               "empty": "Connection defaults"
             },
             "categories": {
-              "label": "Categories",
-              "help": "The possible answers. The AI picks the one that fits best. Categories aren't folders or tags; add later steps to act on the answer."
+              "label": "What categories should the AI choose from?",
+              "help": "Define the possible categories. The AI chooses the category that best matches your image or text. Later steps can use that result to organize your files."
             }
           },
           "outputs": {
             "category": {
-              "label": "Category id",
-              "description": "The chosen category's id, such as receipts. Empty when nothing matched. It stays the same when you rename the category, so compare against it in later steps."
+              "label": "Category",
+              "description": "The stable identifier of the selected category. It stays the same when you rename the category, so compare against it in later steps."
             },
             "label": {
               "label": "Category name",
-              "description": "The chosen category's name at the time of the run."
+              "description": "The selected category's display name at the time of the run."
             },
             "matched": {
               "label": "Matched",
-              "description": "Whether a category was chosen."
+              "description": "Whether a category was selected."
             },
             "confidence": {
               "label": "Confidence",
-              "description": "How sure the AI was, from 0 to 1."
+              "description": "The model's own estimate, from 0 to 1. It isn't a calibrated probability or a guarantee."
             },
             "reason": {
               "label": "Reason",
-              "description": "One short sentence from the AI."
+              "description": "One short sentence from the model."
             },
             "ai": {
               "label": "AI details",
               "description": "The model that answered, its settings and token usage."
             }
-          },
-          "guide": {
-            "does": "Chooses the best matching category from the categories you define. Categories are possible answers, not folders or tags.",
-            "reads": "The text and image chosen under Inputs. Nothing else from the file is sent.",
-            "returns": "The chosen category's id and name, whether anything matched, a confidence and a short reason. Later steps, such as If or Save file, act on it."
           }
         },
         "extract": {
           "name": "AI extract",
-          "description": "Asks an AI model for typed values from text or an image, such as a receipt's total. Values it can't find stay empty; nothing is guessed or written.",
+          "description": "Reads typed values, such as a receipt's total and date, from an image or text.",
           "settings": {
             "connection": {
               "title": "Connection",
-              "description": "An AI connection, such as Ollama.",
               "placeholder": "Choose a connection"
             },
             "fields": {
               "title": "Values to extract",
               "key": {
-                "title": "Name",
+                "title": "Key",
                 "description": "The output's name, such as total. Letters and digits, starting with a lowercase letter."
               },
               "type": {
@@ -2509,44 +2537,43 @@
                 }
               },
               "description": {
-                "title": "Description",
-                "description": "What the value is, such as “The total paid, without the currency”."
+                "title": "Description"
               },
               "required": {
                 "title": "Required",
                 "description": "Fail the step when the value isn't found. Otherwise it's empty and listed in missing."
+              },
+              "label": {
+                "title": "Value"
               }
             },
             "text": {
               "title": "Text",
-              "description": "Where to find the values, such as OCR text or an attachment.",
-              "placeholder": "No text"
+              "placeholder": "OCR text, an attachment, or a template",
+              "add": "Add text input"
             },
             "image": {
               "title": "Image",
-              "description": "An image to read the values from, such as a photo of a receipt, for models that take images."
+              "add": "Add image input"
             },
             "model": {
-              "title": "Model",
-              "description": "Leave empty to use the connection's default model."
+              "title": "Model"
             },
             "temperature": {
               "title": "Temperature",
-              "description": "How varied answers are, from 0 to 2. Empty uses the connection's setting. Not sent to models that don't take it.",
-              "placeholder": "Connection default"
+              "description": "How varied answers are, from 0 to 2. Not sent to models that don't take it.",
+              "placeholder": "Use connection default"
             },
             "maxOutputTokens": {
               "title": "Max output tokens",
-              "description": "The longest answer, in tokens. Empty uses the connection's setting.",
-              "placeholder": "Connection default"
+              "placeholder": "Use connection default"
             },
             "maxInputCharacters": {
               "title": "Max input characters",
-              "description": "The most characters of text to send. Empty uses the connection's setting."
+              "placeholder": "Use connection default"
             },
             "whenTooLong": {
               "title": "When text is too long",
-              "description": "Fail, or send only the start and record that the text was cut.",
               "values": {
                 "fail": "Fail the step",
                 "use-start": "Send only the start"
@@ -2558,48 +2585,41 @@
             },
             "instructions": {
               "title": "Instructions",
-              "description": "Extra guidance, such as which date to use when there are several.",
-              "placeholder": "Optional guidance for the AI"
+              "placeholder": "Such as: use the purchase date, not the print date"
             }
           },
           "keywords": "ai llm receipt invoice parse fields metadata",
           "aliases": "Extract fields, Parse with AI",
           "groups": {
             "model": {
-              "label": "Model",
-              "help": "The connection receives everything this step sends. Leave the model empty to use the connection's default."
+              "label": "Model"
             },
             "inputs": {
-              "label": "Inputs",
-              "help": "What the AI reads. Only the text and image chosen here are sent."
+              "label": "What information should be analyzed?"
             },
             "instructions": {
-              "label": "Instructions",
-              "empty": "None"
+              "label": "Additional instructions",
+              "empty": "None",
+              "help": "Tessra already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
             },
             "generation": {
               "label": "Generation settings",
               "empty": "Connection defaults"
             },
             "values": {
-              "label": "Values to extract",
-              "help": "Each value becomes an output of this step. Values the AI can't find stay empty."
+              "label": "What information do you want to extract?",
+              "help": "This step only reads values. Values the AI can't find stay empty, and nothing is guessed. Add a Save file or Set field step to store them."
             }
           },
           "outputs": {
             "missing": {
               "label": "Missing values",
-              "description": "The names of values the AI couldn't find."
+              "description": "The keys of values the model couldn't find."
             },
             "ai": {
               "label": "AI details",
               "description": "The model that answered, its settings and token usage."
             }
-          },
-          "guide": {
-            "does": "Reads typed values, such as a receipt's total and date, from text or an image. Nothing is guessed or written to your library.",
-            "reads": "The text and image chosen under Inputs. Nothing else from the file is sent.",
-            "returns": "One output per value, named as you define them, plus the values that are missing. Later steps, such as Save file, can write them to fields."
           }
         }
       }
@@ -2793,7 +2813,7 @@
       "http": {
         "webhook": {
           "name": "Webhook",
-          "description": "Sends JSON or files to an address you choose, with optional secret headers.",
+          "description": "Custom HTTP requests",
           "settings": {
             "url": {
               "title": "Address",
@@ -2813,7 +2833,7 @@
       "discord": {
         "webhook": {
           "name": "Discord webhook",
-          "description": "Posts messages to a Discord channel.",
+          "description": "Discord channel notifications",
           "settings": {
             "webhookUrl": {
               "title": "Webhook URL",
@@ -2867,39 +2887,42 @@
           "presets": {
             "ollama": {
               "name": "Ollama",
-              "description": "Models running on your own machine. Recommended for keeping files private."
+              "description": "Local AI inference",
+              "setup": "Runs models on your own machine, so files never leave it. Install Ollama and pull a model first."
             },
             "lm-studio": {
               "name": "LM Studio",
-              "description": "Models served by LM Studio on your own machine."
+              "description": "Desktop AI inference",
+              "setup": "Start the local server in LM Studio and load a model first."
             },
             "vllm": {
               "name": "vLLM",
-              "description": "Models served by vLLM on your own server."
+              "description": "Self-hosted model inference"
             },
             "openai": {
               "name": "OpenAI",
-              "description": "GPT models through the OpenAI API."
+              "description": "GPT models"
             },
             "openrouter": {
               "name": "OpenRouter",
-              "description": "One key for models from many providers."
+              "description": "Multi-provider AI gateway"
             },
             "groq": {
               "name": "Groq",
-              "description": "Open models on Groq's fast hosted service."
+              "description": "Fast hosted inference"
             },
             "azure-openai": {
               "name": "Azure OpenAI",
-              "description": "Models deployed in your Azure OpenAI resource. Use deployment names as models."
+              "description": "Azure-hosted models",
+              "setup": "Use your deployment names as model names."
             },
             "vercel-ai-gateway": {
               "name": "Vercel AI Gateway",
-              "description": "One key for models from many providers, routed by Vercel."
+              "description": "Multi-provider AI gateway"
             },
             "custom": {
               "name": "OpenAI-compatible API",
-              "description": "Any other service with an OpenAI-compatible chat API."
+              "description": "Custom AI endpoint"
             }
           }
         },
@@ -2934,7 +2957,7 @@
           "presets": {
             "anthropic": {
               "name": "Anthropic",
-              "description": "Claude models through the Anthropic API."
+              "description": "Claude models"
             }
           }
         },
@@ -2974,7 +2997,7 @@
           "presets": {
             "gemini": {
               "name": "Google Gemini",
-              "description": "Gemini models through the Gemini API."
+              "description": "Gemini models"
             }
           }
         }
@@ -3028,7 +3051,8 @@
         "auto": "As detected",
         "yes": "Supported",
         "no": "Not supported"
-      }
+      },
+      "details": "Details for {model}"
     },
     "features": {
       "images": "Image input",

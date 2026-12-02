@@ -39,8 +39,8 @@ const rows = computed(() => groups.value.flatMap(g => g.items.map(entry => ({ ke
 const list = usePickerList(rows, service => emit('pick', service))
 
 const sidebar = computed(() => [
-  { id: null as string | null, label: t('connections.picker.all'), count: props.services.length },
-  ...categories.value.map(c => ({ id: c as string | null, label: categoryName(c), count: props.services.filter(s => s.category === c).length })),
+  { id: null as string | null, label: t('connections.picker.all') },
+  ...categories.value.map(c => ({ id: c as string | null, label: categoryName(c) })),
 ])
 
 function selectCategory(id: string | null) {
@@ -82,18 +82,17 @@ onMounted(() => nextTick(() => input.value?.inputRef?.focus()))
           v-for="c in sidebar"
           :key="c.id ?? 'all'"
           type="button"
-          class="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm text-start shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
+          class="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-start shrink-0 focus-visible:outline-2 focus-visible:outline-primary"
           :class="category === c.id ? 'bg-elevated text-highlighted font-medium' : 'text-muted hover:bg-elevated/60 hover:text-default'"
           :aria-pressed="category === c.id"
           @click="selectCategory(c.id)"
         >
           <span class="truncate">{{ c.label }}</span>
-          <span class="text-xs text-dimmed tabular-nums max-sm:hidden">{{ c.count }}</span>
         </button>
       </nav>
       <div class="flex-1 min-h-0 min-w-0 overflow-y-auto p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" tabindex="0">
         <div :id="list.listId" role="listbox" :aria-label="t('connections.picker.results')">
-          <div v-for="g in groups" :key="g.id" role="group" :aria-labelledby="g.label ? `${list.listId}-${g.id}` : undefined" :aria-label="g.label ? undefined : currentName" class="not-first:mt-3">
+          <div v-for="g in groups" :key="g.id" role="group" :aria-labelledby="g.label ? `${list.listId}-${g.id}` : undefined" :aria-label="g.label ? undefined : currentName" class="not-first:mt-4">
             <p v-if="g.label" :id="`${list.listId}-${g.id}`" class="px-3 pt-1 pb-1 text-xs font-medium text-muted">
               {{ g.label }}
             </p>
@@ -103,19 +102,19 @@ onMounted(() => nextTick(() => input.value?.inputRef?.focus()))
               :key="service.key"
               role="option"
               :aria-selected="list.activeId.value === list.rowId(service.key)"
-              class="group flex items-center gap-3 rounded-md px-3 py-2.5 min-h-15 cursor-pointer select-none"
+              class="group flex items-center gap-3 rounded-md px-3 h-14 cursor-pointer select-none"
               :class="list.activeId.value === list.rowId(service.key) ? 'bg-elevated' : 'hover:bg-elevated/60'"
               :data-testid="`connection-service-${service.key}`"
               @click="list.choose(service)"
               @mousemove="list.activeId.value !== list.rowId(service.key) && (list.active.value = rows.findIndex(r => r.key === service.key))"
             >
-              <ConnectionsServiceLogo :logo="service.logo" />
+              <ConnectionsServiceLogo :logo="service.logo" plain />
               <div class="min-w-0 flex-1">
                 <div class="flex items-baseline gap-2 min-w-0">
                   <span class="text-sm font-medium text-highlighted truncate">{{ service.name }}</span>
                   <span v-if="searching && !category" class="text-xs text-dimmed truncate">{{ categoryName(service.category) }}</span>
                 </div>
-                <p class="text-[13px] leading-snug text-muted line-clamp-2">
+                <p class="text-[13px] leading-snug text-muted truncate">
                   {{ service.description }}
                 </p>
               </div>

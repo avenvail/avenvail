@@ -79,10 +79,8 @@ export function useWorkflowNodes() {
     return text(node, `outputs.${output.name}.description`, output.description ?? '')
   }
 
-  function guide(node: NodeItem | undefined): NodeGuide | undefined {
-    if (!node?.guide) return undefined
-    const g = node.guide
-    return { does: text(node, 'guide.does', g.does), reads: text(node, 'guide.reads', g.reads), returns: text(node, 'guide.returns', g.returns) }
+  function settingText(node: NodeItem | undefined, path: string[], part: string, fallback: string) {
+    return text(node, `settings.${path.join('.')}.${part}`, fallback)
   }
 
   function stepLabel(step: StepDefinition | undefined, node?: NodeItem) {
@@ -90,5 +88,5 @@ export function useWorkflowNodes() {
     return step.name || nodeName(node ?? find(step.type), step.id)
   }
 
-  return { nodes, loaded, load, find, byType, nodeName, nodeDescription, nodeKeywords, settingTitle, settingDescription, settingPlaceholder, enumLabel, choiceLabel, choiceHelp, groupLabel, groupHelp, groupEmpty, outputLabel, outputDescription, guide, stepLabel }
+  return { nodes, loaded, load, find, byType, nodeName, nodeDescription, nodeKeywords, settingTitle, settingDescription, settingPlaceholder, enumLabel, choiceLabel, choiceHelp, groupLabel, groupHelp, groupEmpty, outputLabel, outputDescription, settingText, stepLabel }
 }

@@ -51,6 +51,21 @@ export function modelSupport(catalog: AiCatalog | undefined, model: string | und
   return 'unknown'
 }
 
+/** The effective model of one AI step and the features it lacks, read from the cached catalog. */
+export function useAiStepModel(node: () => NodeItem | undefined, settings: () => Record<string, unknown>) {
+  const needs = computed(() => aiStepNeeds(node(), settings()))
+  const { catalog } = useAiModels(() => needs.value?.connectionId)
+  const effective = computed(() => needs.value ? effectiveModel(needs.value, catalog.value) : undefined)
+  const inherited = computed(() => !!needs.value && !needs.value.model)
+  const problems = computed(() => {
+    if (!needs.value || !effective.value || !catalog.value) return []
+    return needs.value.requirements
+      .map(r => ({ key: r.key, path: r.path, support: modelSupport(catalog.value, effective.value, r.features) }))
+      .filter(p => p.support !== 'supported')
+  })
+  return { needs, catalog, effective, inherited, problems }
+}
+
 /** Model problems of every AI step, from the cached model catalogs. Unsupported blocks testing and publishing; unknown only warns. */
 export function useAiModelIssues(steps: () => { id: string, node: NodeItem | undefined, settings: Record<string, unknown> }[]) {
   const { t } = useI18n()

@@ -11,6 +11,7 @@ using Tessra.Api.Ai;
 using Tessra.Api.Connections;
 using Tessra.Api.Data;
 using Tessra.Api.Jobs;
+using Tessra.Plugins.Ai;
 
 namespace Tessra.Tests;
 
@@ -114,6 +115,9 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         Assert.False(openAi.GetProperty("listed").GetBoolean());
         var presets = openAi.GetProperty("presets").EnumerateArray().ToDictionary(p => p.GetProperty("id").GetString()!);
         Assert.Equal("ai-local", presets["ollama"].GetProperty("category").GetString());
+        Assert.Equal("Local AI inference", presets["ollama"].GetProperty("description").GetString());
+        Assert.Contains("pull a model", presets["ollama"].GetProperty("setup").GetString());
+        Assert.Equal(JsonValueKind.Null, presets["openai"].GetProperty("setup").ValueKind);
         Assert.Equal(["apiKey"], presets["ollama"].GetProperty("advanced").EnumerateArray().Select(v => v.GetString()));
         Assert.Equal("ai-hosted", presets["openai"].GetProperty("category").GetString());
         Assert.Equal("https://platform.openai.com/api-keys", presets["openai"].GetProperty("setupUrl").GetString());
@@ -246,6 +250,19 @@ public sealed class AiWorkflowTests : IAsyncLifetime
         var request = Assert.Single(Chats());
         Assert.False(request.ContainsKey("response_format"));
         Assert.Contains("JSON Schema", request["messages"]![0]!["content"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Extract_outputs_use_value_labels_and_keep_their_keys()
+    {
+        var outputs = new ExtractNode().OutputsFor(JsonNode.Parse("""
+            {"fields":[{"key":"total","label":"Total paid","type":"number","required":true},{"key":"purchaseDate","type":"date"}]}
+            """)!.AsObject());
+        Assert.Equal(["total", "purchaseDate", "missing", "ai"], outputs.Select(o => o.Name));
+        Assert.Equal("Total paid", outputs[0].Label);
+        Assert.False(outputs[0].MayBeEmpty);
+        Assert.Null(outputs[1].Label);
+        Assert.True(outputs[1].MayBeEmpty);
     }
 
     [Fact]

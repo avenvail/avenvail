@@ -26,7 +26,7 @@ public sealed class DiscordWebhookConnection : ConnectionTypeDescriptor<DiscordW
 
     public override string Id => "tessra.discord.webhook";
     public override string Name => "Discord webhook";
-    public override string Description => "Posts messages to a Discord channel.";
+    public override string Description => "Discord channel notifications";
     public override string Icon => "i-lucide-message-square";
     public override string Category => ConnectionCategories.Notifications;
     public override string? Logo => "i-simple-icons-discord";

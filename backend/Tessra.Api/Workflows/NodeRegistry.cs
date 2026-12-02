@@ -46,11 +46,12 @@ public sealed record SettingPresentation(
     JsonNode? VisibleWhenValue = null,
     string? Placeholder = null,
     IReadOnlyList<(JsonNode? Value, string Label, string? Help, string? WorkflowKind)>? Choices = null,
-    IReadOnlyList<(string Setting, JsonNode? Value, string Text)>? PlaceholdersWhen = null)
+    IReadOnlyList<(string Setting, JsonNode? Value, string Text)>? PlaceholdersWhen = null,
+    bool Summary = false)
 {
-    public static SettingPresentation? From(EditorAttribute? editor, GroupAttribute? group, VisibleWhenAttribute? visibleWhen, SettingAttribute? setting, IReadOnlyList<ChoiceAttribute> choices, IReadOnlyList<PlaceholderWhenAttribute> placeholders)
+    public static SettingPresentation? From(EditorAttribute? editor, GroupAttribute? group, VisibleWhenAttribute? visibleWhen, SettingAttribute? setting, IReadOnlyList<ChoiceAttribute> choices, IReadOnlyList<PlaceholderWhenAttribute> placeholders, bool summary = false)
     {
-        if (editor is null && group is null && visibleWhen is null && setting?.Placeholder is null && choices.Count == 0 && placeholders.Count == 0)
+        if (editor is null && group is null && visibleWhen is null && setting?.Placeholder is null && choices.Count == 0 && placeholders.Count == 0 && !summary)
         {
             return null;
         }
@@ -62,7 +63,8 @@ public sealed record SettingPresentation(
             visibleWhen is null ? null : Literal(visibleWhen.Value),
             setting?.Placeholder,
             choices.Count == 0 ? null : [.. choices.Select(c => (Literal(c.Value), c.Label, c.Help, c.WorkflowKind))],
-            placeholders.Count == 0 ? null : [.. placeholders.Select(p => (p.Setting, Literal(p.Value), p.Text))]);
+            placeholders.Count == 0 ? null : [.. placeholders.Select(p => (p.Setting, Literal(p.Value), p.Text))],
+            summary);
     }
 
     private static JsonNode? Literal(object? value) => value switch
@@ -120,6 +122,10 @@ public sealed class NodeRegistry
         if (groups.Count != groups.Distinct(StringComparer.Ordinal).Count())
         {
             throw new InvalidOperationException($"Node '{node.TypeKey}' declares a settings group twice.");
+        }
+        if (node.Descriptor.Groups.FirstOrDefault(g => g.Columns is < 1 or > 2) is { } wide)
+        {
+            throw new InvalidOperationException($"Group '{wide.Id}' of node '{node.TypeKey}' has {wide.Columns} columns. Use 1 or 2.");
         }
         var names = settings.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var s in settings)
@@ -211,7 +217,8 @@ public static class SettingsSchema
                     ?? throw new InvalidOperationException($"Setting '{property.Name}' of {type.Name} names a connection, so it needs a [Connection] attribute.") : null,
                 SettingPresentation.From(Attr<EditorAttribute>(), Attr<GroupAttribute>(), Attr<VisibleWhenAttribute>(), Attr<SettingAttribute>(),
                     [.. property.GetCustomAttributes<ChoiceAttribute>(), .. parameter?.GetCustomAttributes<ChoiceAttribute>() ?? []],
-                    [.. property.GetCustomAttributes<PlaceholderWhenAttribute>(), .. parameter?.GetCustomAttributes<PlaceholderWhenAttribute>() ?? []])));
+                    [.. property.GetCustomAttributes<PlaceholderWhenAttribute>(), .. parameter?.GetCustomAttributes<PlaceholderWhenAttribute>() ?? []],
+                    Attr<SummaryAttribute>() is not null)));
         }
         return specs;
     }
@@ -434,6 +441,10 @@ public static class SettingsSchema
             if (view.PlaceholdersWhen is { } placeholders)
             {
                 p["x-placeholder-when"] = new JsonArray([.. placeholders.Select(w => (JsonNode)new JsonObject { ["setting"] = w.Setting, ["equals"] = w.Value?.DeepClone(), ["text"] = w.Text })]);
+            }
+            if (view.Summary)
+            {
+                p["x-summary"] = true;
             }
             if (view.Choices is { } choices)
             {

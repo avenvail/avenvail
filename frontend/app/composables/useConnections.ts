@@ -38,6 +38,7 @@ export interface ConnectionPreset {
   advanced: string[]
   primary: string[]
   required: string[]
+  setup?: string | null
 }
 
 export interface ConnectionType {
@@ -77,6 +78,7 @@ export interface ConnectionService {
   advanced: string[]
   primary: string[]
   required: string[]
+  setup: string | null
 }
 
 export const connectionCategoryOrder = ['ai-local', 'ai-hosted', 'ai-gateway', 'ai-custom', 'notifications', 'webhooks', 'other']
@@ -214,6 +216,10 @@ export function useConnections() {
     return text(typeId, `presets.${preset.id}.description`, preset.description)
   }
 
+  function presetSetup(typeId: string, preset: ConnectionPreset) {
+    return preset.setup ? text(typeId, `presets.${preset.id}.setup`, preset.setup) : null
+  }
+
   function capabilityName(id: string, version = 1) {
     const key = `connections.capabilities.${id}`
     return te(key, 'en') ? t(key) : capabilities.value.find(c => c.id === id && c.version === version)?.name ?? id
@@ -250,6 +256,7 @@ export function useConnections() {
       category: p.category,
       hosting: p.hosting,
       setupUrl: p.setupUrl ?? x.setupUrl,
+      setup: presetSetup(x.id, p),
       docsPath: p.docsPath,
       keywords: p.keywords,
       settings: p.settings,
@@ -268,6 +275,7 @@ export function useConnections() {
         category: x.category,
         hosting: null,
         setupUrl: x.setupUrl,
+        setup: null,
         docsPath: null,
         keywords: x.keywords,
         settings: {},

@@ -66,15 +66,18 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
     [
-        Preset("ollama", "Ollama", "Models running on your own machine. Recommended for keeping files private.", "http://localhost:11434/v1", ConnectionHosting.Local, ConnectionCategories.LocalAi, "i-simple-icons-ollama", "https://ollama.com/download", anySchema: true, docs: "ollama"),
-        Preset("lm-studio", "LM Studio", "Models served by LM Studio on your own machine.", "http://localhost:1234/v1", ConnectionHosting.Local, ConnectionCategories.LocalAi, "i-simple-icons-lmstudio", "https://lmstudio.ai/docs/app/api", anySchema: true),
-        Preset("vllm", "vLLM", "Models served by vLLM on your own server.", "http://localhost:8000/v1", ConnectionHosting.SelfHosted, ConnectionCategories.CustomAi, "i-simple-icons-vllm", "https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html", anySchema: true),
-        Preset("openai", "OpenAI", "GPT models through the OpenAI API.", "https://api.openai.com/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-simple-icons-openai", "https://platform.openai.com/api-keys", fixedAddress: true, keywords: ["gpt", "chatgpt"]),
-        Preset("groq", "Groq", "Open models on Groq's fast hosted service.", "https://api.groq.com/openai/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-lucide-zap", "https://console.groq.com/keys", fixedAddress: true, keywords: ["llama"]),
-        Preset("azure-openai", "Azure OpenAI", "Models deployed in your Azure OpenAI resource. Use deployment names as models.", "https://YOUR-RESOURCE.openai.azure.com/openai/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-simple-icons-microsoftazure", "https://portal.azure.com", keywords: ["microsoft", "foundry"]),
-        Preset("openrouter", "OpenRouter", "One key for models from many providers.", "https://openrouter.ai/api/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-openrouter", "https://openrouter.ai/settings/keys", fixedAddress: true, docs: "gateways"),
-        Preset("vercel-ai-gateway", "Vercel AI Gateway", "One key for models from many providers, routed by Vercel.", "https://ai-gateway.vercel.sh/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-vercel", "https://vercel.com/docs/ai-gateway/authentication", fixedAddress: true, docs: "gateways"),
-        new("custom", "OpenAI-compatible API", "Any other service with an OpenAI-compatible chat API.", "i-lucide-plug", [], ConnectionHosting.SelfHosted)
+        Preset("ollama", "Ollama", "Local AI inference", "http://localhost:11434/v1", ConnectionHosting.Local, ConnectionCategories.LocalAi, "i-simple-icons-ollama", "https://ollama.com/download", anySchema: true, docs: "ollama",
+            setup: "Runs models on your own machine, so files never leave it. Install Ollama and pull a model first."),
+        Preset("lm-studio", "LM Studio", "Desktop AI inference", "http://localhost:1234/v1", ConnectionHosting.Local, ConnectionCategories.LocalAi, "i-simple-icons-lmstudio", "https://lmstudio.ai/docs/app/api", anySchema: true,
+            setup: "Start the local server in LM Studio and load a model first."),
+        Preset("vllm", "vLLM", "Self-hosted model inference", "http://localhost:8000/v1", ConnectionHosting.SelfHosted, ConnectionCategories.CustomAi, "i-simple-icons-vllm", "https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html", anySchema: true),
+        Preset("openai", "OpenAI", "GPT models", "https://api.openai.com/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-simple-icons-openai", "https://platform.openai.com/api-keys", fixedAddress: true, keywords: ["gpt", "chatgpt"]),
+        Preset("groq", "Groq", "Fast hosted inference", "https://api.groq.com/openai/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-lucide-zap", "https://console.groq.com/keys", fixedAddress: true, keywords: ["llama"]),
+        Preset("azure-openai", "Azure OpenAI", "Azure-hosted models", "https://YOUR-RESOURCE.openai.azure.com/openai/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-simple-icons-microsoftazure", "https://portal.azure.com", keywords: ["microsoft", "foundry"],
+            setup: "Use your deployment names as model names."),
+        Preset("openrouter", "OpenRouter", "Multi-provider AI gateway", "https://openrouter.ai/api/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-openrouter", "https://openrouter.ai/settings/keys", fixedAddress: true, docs: "gateways"),
+        Preset("vercel-ai-gateway", "Vercel AI Gateway", "Multi-provider AI gateway", "https://ai-gateway.vercel.sh/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-vercel", "https://vercel.com/docs/ai-gateway/authentication", fixedAddress: true, docs: "gateways"),
+        new("custom", "OpenAI-compatible API", "Custom AI endpoint", "i-lucide-plug", [], ConnectionHosting.SelfHosted)
         {
             DocsPath = Docs(),
             Category = ConnectionCategories.CustomAi,
@@ -87,7 +90,7 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
 
     private static ConnectionPreset Preset(
         string id, string name, string description, string url, ConnectionHosting hosting, string category, string logo, string setupUrl,
-        bool anySchema = false, bool fixedAddress = false, string? docs = null, IReadOnlyList<string>? keywords = null)
+        bool anySchema = false, bool fixedAddress = false, string? docs = null, IReadOnlyList<string>? keywords = null, string? setup = null)
     {
         var settings = new JsonObject { ["baseUrl"] = url };
         if (anySchema)
@@ -102,6 +105,7 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
             Logo = logo,
             SetupUrl = setupUrl,
             Keywords = keywords ?? [],
+            Setup = setup,
             Advanced = hosting is ConnectionHosting.Local ? ["apiKey"] : fixedAddress ? ["baseUrl"] : [],
             Required = hosting is ConnectionHosting.Hosted or ConnectionHosting.Gateway ? ["apiKey"] : [],
         };
@@ -134,7 +138,7 @@ public sealed class AnthropicConnection : AiConnectionDescriptor<AnthropicConnec
         [new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.ModelList])];
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
-        [new("anthropic", "Anthropic", "Claude models through the Anthropic API.", "i-lucide-cloud", [], ConnectionHosting.Hosted)
+        [new("anthropic", "Anthropic", "Claude models", "i-lucide-cloud", [], ConnectionHosting.Hosted)
         {
             DocsPath = OpenAiCompatibleConnection.Docs("anthropic"),
             Category = ConnectionCategories.HostedAi,
@@ -169,7 +173,7 @@ public sealed class GeminiConnection : AiConnectionDescriptor<GeminiConnection.S
         [new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.JsonMode, AiChat.Temperature, AiChat.ModelList])];
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
-        [new("gemini", "Google Gemini", "Gemini models through the Gemini API.", "i-lucide-cloud", [], ConnectionHosting.Hosted)
+        [new("gemini", "Google Gemini", "Gemini models", "i-lucide-cloud", [], ConnectionHosting.Hosted)
         {
             DocsPath = OpenAiCompatibleConnection.Docs("gemini"),
             Category = ConnectionCategories.HostedAi,

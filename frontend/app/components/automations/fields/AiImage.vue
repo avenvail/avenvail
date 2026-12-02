@@ -10,23 +10,18 @@ defineExpose({ open: () => picker.value?.open() })
 </script>
 
 <template>
-  <div class="space-y-1">
-    <AutomationsValueRef
-      :id="fieldId"
-      ref="picker"
-      v-model="model"
-      want="content"
-      :choices="ctx.choices"
-      :source-label="ctx.sourceLabel"
-      :source-icon="ctx.sourceIcon"
-      :raw="raw"
-      :disabled="ctx.readonly"
-      :size="size"
-      :placeholder="t('automations.ai.noImage')"
-      :describedby="describedby"
-    />
-    <p class="text-meta text-muted">
-      {{ model ? t('automations.ai.imageSent') : t('automations.ai.imageNotSent') }}
-    </p>
-  </div>
+  <AutomationsValueRef
+    :id="fieldId"
+    ref="picker"
+    v-model="model"
+    want="content"
+    :choices="ctx.choices"
+    :source-label="ctx.sourceLabel"
+    :source-icon="ctx.sourceIcon"
+    :raw="raw"
+    :disabled="ctx.readonly"
+    :size="size"
+    :placeholder="t('automations.ai.noImage')"
+    :describedby="describedby"
+  />
 </template>

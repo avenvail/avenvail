@@ -24,6 +24,7 @@ export interface SettingSchema {
   'x-placeholder'?: string
   'x-placeholder-when'?: { setting: string, equals: unknown, text: string }[]
   'x-choices'?: { value: unknown, label: string, help?: string | null, workflowKind?: string | null }[]
+  'x-summary'?: boolean
   'title'?: string
   'description'?: string
   'enum'?: string[]
@@ -50,6 +51,8 @@ export interface NodeOutput {
   sensitive?: boolean
   label?: string | null
   description?: string | null
+  mayBeEmpty?: boolean
+  example?: string | null
 }
 
 export interface SettingGroup {
@@ -58,6 +61,9 @@ export interface SettingGroup {
   collapsible: boolean
   help?: string | null
   emptySummary?: string | null
+  advanced?: boolean
+  columns?: number
+  addOptional?: boolean
 }
 
 export interface NodeItem {
@@ -87,16 +93,9 @@ export interface NodeItem {
   keywords?: string[]
   groups?: SettingGroup[]
   surface?: 'inline' | 'expanded' | 'both'
-  guide?: NodeGuide | null
 }
 
 export type OnError = 'fail' | 'continue' | 'route'
-
-export interface NodeGuide {
-  does: string
-  reads: string
-  returns: string
-}
 
 export interface StepDefinition {
   id: string

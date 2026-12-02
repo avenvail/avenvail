@@ -358,6 +358,9 @@ const title = computed(() => {
       <ConnectionsServicePicker v-if="stage === 'pick'" :services="offered" @pick="pick" />
 
       <form v-else-if="service && type" id="connection-form" class="space-y-4" data-testid="connection-form" @submit.prevent="save">
+        <p v-if="service.setup && !editing" class="text-sm text-muted" data-testid="connection-setup">
+          {{ service.setup }}
+        </p>
         <UFormField :label="t('connections.name')" required>
           <UInput v-model="form.name" maxlength="100" class="w-full" data-testid="connection-name" />
         </UFormField>

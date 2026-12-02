@@ -1,5 +1,21 @@
 const unary = new Set(['exists', 'not-exists', 'is-null', 'is-not-null', 'is-empty', 'is-not-empty'])
 
+/** "purchaseDate" as "Purchase date". */
+export function humanizeKey(key: string) {
+  const words = key.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/** What a list item calls itself: its label or name, or its key made readable. */
+export function itemLabel(item: unknown) {
+  if (!item || typeof item !== 'object') return typeof item === 'string' ? item : ''
+  const o = item as Record<string, unknown>
+  for (const k of ['label', 'name', 'title']) {
+    if (typeof o[k] === 'string' && (o[k] as string).trim()) return (o[k] as string).trim()
+  }
+  return typeof o.key === 'string' && o.key ? humanizeKey(o.key) : ''
+}
+
 export function useStepSummary() {
   const { t, te } = useI18n()
   const catalogue = useWorkflowNodes()
@@ -122,6 +138,14 @@ export function useStepSummary() {
       }
       case 'tessra.core.stop':
         return value(s.reason, sourceLabel)
+    }
+    const flagged = Object.entries(node?.settings.properties ?? {}).filter(([, schema]) => schema['x-summary'])
+    if (flagged.length) {
+      const parts = flagged.map(([key]) => {
+        const v = s[key]
+        return Array.isArray(v) && v.some(x => x && typeof x === 'object') ? joined(v.map(itemLabel).filter(Boolean)) : value(v, sourceLabel)
+      }).filter(Boolean)
+      if (parts.length) return parts.join(' · ')
     }
     const required = node?.settings.required ?? []
     for (const key of required) {

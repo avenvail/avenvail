@@ -191,6 +191,9 @@ public sealed record ConnectionPreset(string Id, string Name, string Description
 
     public IReadOnlyList<string> Keywords { get; init; } = [];
 
+    /// <summary>Setup notes shown on the service's configuration screen, such as which model names it takes. The listing shows only <see cref="Description"/>.</summary>
+    public string? Setup { get; init; }
+
     /// <summary>Settings shown under Advanced for this preset, such as a hosted provider's fixed address.</summary>
     public IReadOnlyList<string> Advanced { get; init; } = [];
 
