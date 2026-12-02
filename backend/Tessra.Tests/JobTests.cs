@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Tessra.Api.Data;
 using Tessra.Api.Files;
 using Tessra.Api.Jobs;
@@ -29,9 +30,36 @@ public sealed class ProbeJob(Probe probe) : IJobHandler
     }
 }
 
+public sealed class ErrorLog : ILoggerProvider
+{
+    public ConcurrentQueue<string> Entries { get; } = new();
+
+    public ILogger CreateLogger(string categoryName) => new Logger(this, categoryName);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Logger(ErrorLog log, string category) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel))
+            {
+                log.Entries.Enqueue($"{category}: {formatter(state, exception)}");
+            }
+        }
+    }
+}
+
 public sealed class JobTests : IDisposable
 {
     private readonly Probe _probe = new();
+    private readonly ErrorLog _errors = new();
     private readonly List<TessraFactory> _factories = [];
     private readonly TessraFactory _factory;
 
@@ -54,6 +82,7 @@ public sealed class JobTests : IDisposable
             ExtraServices = s =>
             {
                 s.AddSingleton(_probe);
+                s.AddSingleton<ILoggerProvider>(_errors);
                 s.AddJob<ProbeJob>(ProbeJob.Type, maxAttempts: 3);
                 s.AddOutboxSubscription("file.uploaded", ProbeJob.Type);
             },
@@ -316,6 +345,19 @@ public sealed class JobTests : IDisposable
 
         Assert.True(await runner.RunRecurringNowAsync(StorageCleanupJob.Type, CancellationToken.None));
         Assert.True((await Cleanups()).Single(j => j.State == JobState.Queued).DueAt <= DateTime.UtcNow);
+    }
+
+    [Fact]
+    public async Task Concurrent_scheduling_queues_each_recurring_job_once_without_errors()
+    {
+        var registry = _factory.Services.GetRequiredService<JobRegistry>();
+        var runner = Runner;
+
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => runner.ScheduleRecurringAsync(CancellationToken.None))));
+
+        var queued = await WithDb(db => db.Jobs.Where(j => j.State == JobState.Queued).Select(j => j.Type).ToListAsync());
+        Assert.Equal(registry.Recurring.Select(r => r.JobType).Order(), queued.Order());
+        Assert.Empty(_errors.Entries);
     }
 
     [Fact]

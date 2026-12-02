@@ -52,6 +52,9 @@ public sealed class JobRunner(
 
     private long _claims;
 
+    // The dispatch loop and workers both schedule recurring jobs; this keeps their check-then-insert from racing.
+    private readonly SemaphoreSlim _scheduling = new(1, 1);
+
     /// <summary>Only one server uses a data directory, so at startup every running job belongs to a process that is gone.</summary>
     public async Task<int> RecoverAsync(CancellationToken ct)
     {
@@ -293,6 +296,19 @@ public sealed class JobRunner(
     /// <summary>Makes sure each recurring job has its next run queued.</summary>
     public async Task ScheduleRecurringAsync(CancellationToken ct)
     {
+        await _scheduling.WaitAsync(ct);
+        try
+        {
+            await ScheduleRecurringCoreAsync(ct);
+        }
+        finally
+        {
+            _scheduling.Release();
+        }
+    }
+
+    private async Task ScheduleRecurringCoreAsync(CancellationToken ct)
+    {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
         var queue = scope.ServiceProvider.GetRequiredService<JobQueue>();
@@ -314,6 +330,19 @@ public sealed class JobRunner(
 
     /// <summary>Moves a recurring job's next run to now, or queues one. Returns false when it is already running.</summary>
     public async Task<bool> RunRecurringNowAsync(string jobType, CancellationToken ct)
+    {
+        await _scheduling.WaitAsync(ct);
+        try
+        {
+            return await RunRecurringNowCoreAsync(jobType, ct);
+        }
+        finally
+        {
+            _scheduling.Release();
+        }
+    }
+
+    private async Task<bool> RunRecurringNowCoreAsync(string jobType, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
