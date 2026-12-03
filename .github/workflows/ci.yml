@@ -144,6 +144,8 @@ jobs:
           -e Tessra__BootstrapSecret=$TESSRA_E2E_SECRET
           -e Tessra__MaxUploadBytes=1048576
           -e Tessra__ResumableUploads__ChunkBytes=262144
+          -e Tessra__Imports__Roots__0=/import
+          -v ${{ github.workspace }}/frontend/e2e/fixtures/import:/import:ro
           tessra:e2e
       - uses: pnpm/action-setup@v4
         with:

@@ -31,6 +31,8 @@ public sealed class TessraOptions
 
     public OidcOptions Oidc { get; set; } = new();
 
+    public Imports.ImportOptions Imports { get; set; } = new();
+
     /// <summary>
     /// One-time secret required to create the administrator on first run. When neither this nor
     /// <see cref="BootstrapSecretFile"/> is set, one is generated into the data directory.

@@ -60,6 +60,64 @@ export interface JobOverview {
   recurring: RecurringJobItem[]
 }
 
+export type ImportRunState = 'scanning' | 'ready' | 'running' | 'paused' | 'completed' | 'canceled' | 'failed'
+
+export type ImportAction = 'start' | 'pause' | 'resume' | 'cancel' | 'retry_failed' | 'import_new' | 'report'
+
+export interface ImportCapabilities {
+  sources: { kind: string, available: boolean }[]
+  roots: string[]
+  maxFileBytes: number
+}
+
+export interface ImportRunItem {
+  id: string
+  sourceId: string
+  sourceKind: string
+  sourceName: string
+  state: ImportRunState
+  interrupted: boolean
+  targetUserId: string
+  targetUserName: string | null
+  targetFolderName: string | null
+  createdAt: string
+  startedAt: string | null
+  completedAt: string | null
+  error: string | null
+  bytesDone: number
+  current: { name: string | null, bytes: number, size: number } | null
+  actions: ImportAction[]
+}
+
+export interface ImportGroupCount {
+  kind: 'file' | 'folder'
+  plan: 'import' | 'import_privately' | 'reuse' | 'skip'
+  state: 'pending' | 'imported' | 'imported_privately' | 'reused' | 'skipped' | 'failed' | 'canceled'
+  reason: string | null
+  count: number
+  bytes: number
+}
+
+export interface ImportRunDetail {
+  run: ImportRunItem
+  groups: ImportGroupCount[]
+  bytesPlanned: number
+  availableBytes: number | null
+}
+
+export interface ImportItemRow {
+  id: string
+  kind: 'file' | 'folder'
+  key: string
+  name: string
+  size: number
+  plan: ImportGroupCount['plan']
+  state: ImportGroupCount['state']
+  reason: string | null
+  error: string | null
+  targetId: string | null
+}
+
 export interface SetupLink {
   setupUrl: string
   expiresAt: string

@@ -21,7 +21,20 @@ public enum UploadVisibility
 }
 
 /// <param name="OnCommit">Runs inside the commit transaction, so changes it makes to tracked entities commit with the file.</param>
-public sealed record UploadRequest(Guid OwnerId, string FileName, Stream Content, UploadVisibility Visibility, TimeSpan? LinkLifetime = null, Guid? FolderId = null, Action<UploadResult>? OnCommit = null);
+/// <param name="CreatedAt">Keeps an original upload date, for imports.</param>
+/// <param name="RaiseUploadedEvent">False for imports, so upload workflows don't run.</param>
+/// <param name="BeforeCommit">Runs inside the commit transaction before saving; throwing rolls the upload back.</param>
+public sealed record UploadRequest(
+    Guid OwnerId,
+    string FileName,
+    Stream Content,
+    UploadVisibility Visibility,
+    TimeSpan? LinkLifetime = null,
+    Guid? FolderId = null,
+    Action<UploadResult>? OnCommit = null,
+    DateTime? CreatedAt = null,
+    bool RaiseUploadedEvent = true,
+    Func<UploadResult, Task>? BeforeCommit = null);
 
 public sealed record UploadResult(StoredFile File, string? ShareToken, string DeletionToken);
 
@@ -92,6 +105,7 @@ public sealed class UploadService(
                 MimeType = mime,
                 Size = stored.Size,
                 DeletionTokenHash = SecretTokens.Hash(deletionToken),
+                CreatedAt = request.CreatedAt ?? DateTime.UtcNow,
             };
 
             // Not cancellable: once bytes are stored, finishing the commit is cheaper than cleanup.
@@ -119,13 +133,20 @@ public sealed class UploadService(
                 (_, shareToken) = shares.Add(db, file, expiresAt: request.LinkLifetime is { } life ? DateTime.UtcNow.Add(life) : null);
             }
             await processing.QueueAsync(file, ct: CancellationToken.None);
-            db.OutboxEvents.Add(new OutboxEvent
+            if (request.RaiseUploadedEvent)
             {
-                Type = "file.uploaded",
-                Payload = JsonSerializer.Serialize(new { fileId = file.Id, ownerId = file.OwnerId }),
-            });
+                db.OutboxEvents.Add(new OutboxEvent
+                {
+                    Type = "file.uploaded",
+                    Payload = JsonSerializer.Serialize(new { fileId = file.Id, ownerId = file.OwnerId }),
+                });
+            }
             var result = new UploadResult(file, shareToken, deletionToken);
             request.OnCommit?.Invoke(result);
+            if (request.BeforeCommit is { } before)
+            {
+                await before(result);
+            }
             await db.SaveChangesAsync(CancellationToken.None);
             await tx.CommitAsync(CancellationToken.None);
             return result;

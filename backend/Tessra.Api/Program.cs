@@ -16,6 +16,7 @@ using Tessra.Api.Data;
 using Tessra.Api.FileData;
 using Tessra.Api.Files;
 using Tessra.Api.Instance;
+using Tessra.Api.Imports;
 using Tessra.Api.Jobs;
 using Tessra.Api.Maintenance;
 using Tessra.Api.Plugins;
@@ -86,6 +87,10 @@ builder.Services.AddJob<SearchReconcileJob>(SearchReconcileJob.Type, maxAttempts
 builder.Services.AddRecurringJob(SearchReconcileJob.Type, TimeSpan.FromHours(6));
 builder.Services.AddScoped<FileProcessing>();
 builder.Services.AddScoped<FileProcessorJob>();
+builder.Services.AddScoped<ImportEngine>();
+builder.Services.AddScoped<FolderImportReader>();
+builder.Services.AddScoped<IImportReader>(sp => sp.GetRequiredService<FolderImportReader>());
+builder.Services.AddJob<ImportJob>(ImportJob.Type, maxAttempts: 5, timeout: TimeSpan.FromHours(2));
 builder.Services.AddJob<ProcessBacklogJob>(ProcessBacklogJob.Type, maxAttempts: 3, timeout: TimeSpan.FromMinutes(30));
 builder.Services.AddRecurringJob(ProcessBacklogJob.Type, TimeSpan.FromHours(1));
 builder.Services.AddTessraPlugins(builder.Configuration);
@@ -243,6 +248,7 @@ app.MapConnectionEndpoints();
 app.MapAiEndpoints();
 app.MapOcrEndpoints();
 app.MapQuarantineEndpoints();
+app.MapImportEndpoints();
 
 // The SPA fallback must never shadow API, share, deletion or health routes.
 app.MapFallback("/api/{**rest}", () => ApiProblems.NotFound());

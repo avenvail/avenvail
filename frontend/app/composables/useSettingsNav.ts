@@ -42,6 +42,7 @@ export function useSettingsNav() {
           items: [
             { label: t('nav.users'), icon: 'i-lucide-users', to: '/settings/users' },
             { label: t('nav.storage'), icon: 'i-lucide-hard-drive', to: '/settings/storage' },
+            { label: t('nav.imports'), icon: 'i-lucide-import', to: '/settings/imports' },
             { label: t('nav.operations'), icon: 'i-lucide-activity', to: '/settings/operations' },
           ],
         }]

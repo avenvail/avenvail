@@ -12,6 +12,9 @@ services:
       - tessra-data:/data
       # Backups written by `admin backup /backups/`. On Linux, `mkdir backups && sudo chown 1654 backups` first.
       - ./backups:/backups
+      # Optional, for imports: a read-only folder Tessra may import from. Also set
+      # Tessra__Imports__Roots__0=/import in .env. See https://docs.tessra.dev/self-hosting/importing
+      # - ./import:/import:ro
     env_file: .env
 
   # Optional OCR worker: `docker compose --profile ocr up -d`, or set COMPOSE_PROFILES=ocr in .env.

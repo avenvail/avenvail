@@ -35,6 +35,10 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
     public DbSet<WorkflowTestFile> WorkflowTestFiles => Set<WorkflowTestFile>();
     public DbSet<IntakeReservation> IntakeReservations => Set<IntakeReservation>();
     public DbSet<WorkingItem> WorkingItems => Set<WorkingItem>();
+    public DbSet<Imports.ImportSource> ImportSources => Set<Imports.ImportSource>();
+    public DbSet<Imports.ImportRun> ImportRuns => Set<Imports.ImportRun>();
+    public DbSet<Imports.ImportItem> ImportItems => Set<Imports.ImportItem>();
+    public DbSet<Imports.ImportedRecord> ImportedRecords => Set<Imports.ImportedRecord>();
 
     internal bool SignalJobsOnSave { get; set; }
 
@@ -218,6 +222,7 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
         Connections.ConnectionModel.Configure(model);
         Ai.AiModelCatalog.Configure(model);
         FileData.FileDataModel.Configure(model);
+        Imports.ImportModel.Configure(model);
     }
 
     /// <summary>All timestamps are UTC; SQLite loses DateTimeKind, so restore it on read.</summary>
