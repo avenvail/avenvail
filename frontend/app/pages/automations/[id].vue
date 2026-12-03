@@ -562,7 +562,6 @@ const stepEvents = computed(() => {
 })
 const testing = ref(false)
 const testRun = ref<RunDetail | null>(null)
-let testTimer: ReturnType<typeof setTimeout> | null = null
 const needsTag = computed(() => catalogue.find(definition.value?.trigger.type)?.id === 'avenvail.core.tag-added')
 const testStates = computed(() => testRun.value ? Object.fromEntries(testRun.value.steps.map(s => [s.stepId, s])) : undefined)
 const testStep = computed(() => testRun.value && selected.value ? testRun.value.steps.find(s => s.stepId === selected.value) : undefined)
@@ -595,21 +594,29 @@ async function startTest(fileId: string, tagId: string | null, switches: { exter
   }
 }
 
+let testRunId: string | null = null
 async function pollTest(runId: string) {
-  if (testTimer) clearTimeout(testTimer)
+  testRunId = runId
   try {
-    testRun.value = await api<RunDetail>(`/api/v1/workflow-runs/${runId}`)
+    const fresh = await api<RunDetail>(`/api/v1/workflow-runs/${runId}`)
+    if (testRunId === runId) testRun.value = fresh
   }
   catch (e) {
     toast.add({ title: t('automations.run.loadError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-    return
   }
-  if (openRunStates.includes(testRun.value.run.state)) testTimer = setTimeout(() => pollTest(runId), 1000)
 }
 
+const testOpenRun = computed(() => !!testRun.value && openRunStates.includes(testRun.value.run.state))
+useLiveRefresh(async () => { if (testRunId) await pollTest(testRunId) }, {
+  events: ['runs.changed'],
+  active: () => !!testRunId,
+  matches: change => !!testRunId && (change.runIds?.includes(testRunId) ?? false),
+  fallback: 2000,
+  polling: () => testOpenRun.value,
+})
+
 function clearTest() {
-  if (testTimer) clearTimeout(testTimer)
-  testTimer = null
+  testRunId = null
   testRun.value = null
 }
 

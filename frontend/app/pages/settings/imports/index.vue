@@ -21,13 +21,11 @@ async function load() {
 }
 await load()
 
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => {
-  timer = setInterval(() => {
-    if (runs.value.some(r => r.state === 'scanning' || r.state === 'running')) load()
-  }, 3000)
+useLiveRefresh(load, {
+  events: ['imports.changed'],
+  fallback: 3000,
+  polling: () => runs.value.some(r => r.state === 'scanning' || r.state === 'running'),
 })
-onUnmounted(() => clearInterval(timer))
 
 const kindName = (kind: string) => te(`imports.kinds.${kind}.name`) ? t(`imports.kinds.${kind}.name`) : kind
 </script>

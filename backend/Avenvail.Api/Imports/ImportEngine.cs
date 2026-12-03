@@ -37,6 +37,7 @@ public sealed class ImportEngine(
     IEnumerable<IImportReader> readers,
     JobLease lease,
     JobSignal signal,
+    LiveEvents live,
     ShareIssuer issuer,
     ReservedPaths reserved,
     LegacyHosts legacyHosts,
@@ -56,14 +57,45 @@ public sealed class ImportEngine(
     public async Task RunAsync(Guid runId, CancellationToken ct)
     {
         var run = await db.ImportRuns.Include(r => r.Source).AsNoTracking().SingleOrDefaultAsync(r => r.Id == runId, ct);
-        switch (run?.State)
+        if (run is null)
         {
-            case ImportRunState.Scanning:
-                await ScanAsync(run, ct);
-                break;
-            case ImportRunState.Running:
-                await CopyAsync(run, ct);
-                break;
+            return;
+        }
+        _owner = run.CreatedById;
+        try
+        {
+            switch (run.State)
+            {
+                case ImportRunState.Scanning:
+                    await ScanAsync(run, ct);
+                    break;
+                case ImportRunState.Running:
+                    await CopyAsync(run, ct);
+                    break;
+            }
+        }
+        finally
+        {
+            Changed(run.Id);
+        }
+    }
+
+    private Guid? _owner;
+
+    /// <summary>For writes already committed outside a transaction: progress and the end of a turn.</summary>
+    private void Changed(Guid runId)
+    {
+        if (_owner is not { } owner)
+        {
+            return;
+        }
+        try
+        {
+            live.Publish([new LiveNotice(owner, LiveEventNames.ImportsChanged, ImportRunId: runId)]);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "Sending live updates for import {RunId} failed", runId);
         }
     }
 
@@ -592,6 +624,7 @@ public sealed class ImportEngine(
                 .SetProperty(r => r.CurrentName, name)
                 .SetProperty(r => r.CurrentBytes, bytes)
                 .SetProperty(r => r.CurrentSize, size));
+            Changed(runId);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

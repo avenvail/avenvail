@@ -6,6 +6,7 @@ using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
 using Avenvail.Api.Jobs;
+using Avenvail.Api.Live;
 using Avenvail.Api.Processing;
 using Avenvail.Api.Security;
 using Avenvail.Api.Sharing;
@@ -84,6 +85,7 @@ public static class ReservedFiles
                 await writer.ReleaseAsync(blob);
                 return false;
             }
+            db.Invalidate(new LiveNotice(reservation.OwnerId, LiveEventNames.QuarantineChanged, from == ReservationStates.Quarantined ? "released" : "saved", FileId: reservation.FileId));
             var file = await db.Files.SingleAsync(f => f.Id == reservation.FileId, ct);
             Fill(file, blob, item, file.DisplayName);
             await sp.GetRequiredService<FileProcessing>().QueueAsync(file, ct: ct);
@@ -117,6 +119,8 @@ public static class ReservedFiles
         {
             return false;
         }
+        var owner = await db.IntakeReservations.Where(r => r.FileId == fileId).Select(r => r.OwnerId).SingleAsync(ct);
+        db.Invalidate(new LiveNotice(owner, LiveEventNames.QuarantineChanged, to, FileId: fileId));
         await db.Shares.Where(s => s.FileId == fileId && s.RevokedAt == null).ExecuteUpdateAsync(u => u.SetProperty(s => s.RevokedAt, now), ct);
         await db.Files.Where(f => f.Id == fileId).ExecuteUpdateAsync(u => u
             .SetProperty(f => f.State, FileState.Deleted)
@@ -453,6 +457,7 @@ public sealed class WorkflowFinalizeJob(IServiceProvider services, AvenvailDbCon
         {
             return;
         }
+        db.Invalidate(new LiveNotice(reservation.OwnerId, LiveEventNames.QuarantineChanged, "quarantined", FileId: reservation.FileId));
         await db.WorkflowRuns.Where(r => r.Id == run.Id && (r.DataExpiresAt == null || r.DataExpiresAt < expires))
             .ExecuteUpdateAsync(u => u.SetProperty(r => r.DataExpiresAt, expires), ct);
         await db.SaveChangesAsync(ct);

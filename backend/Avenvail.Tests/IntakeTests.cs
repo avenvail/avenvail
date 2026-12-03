@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SkiaSharp;
 using Avenvail.Api.Data;
 using Avenvail.Api.Jobs;
+using Avenvail.Api.Live;
 using Avenvail.Api.Plugins;
 using Avenvail.Api.Security;
 using Avenvail.Api.Workflows;
@@ -391,12 +392,18 @@ public sealed class IntakeTests : IDisposable
         var workflow = await PublishAsync(Intake(BreakThenSave, BreakEdges));
         var (_, secret) = await TokenAsync(IntakeModes.Workflow, workflow);
         BreakNode.FailuresLeft = 1;
+        using var live = _factory.Services.GetRequiredService<LiveEvents>().TryOpen(_factory.AdminId(), null, out _)!;
         var upload = await UploadAsync(Screenshot(30, 30, 0), "a.png", secret);
         var fileId = upload.GetProperty("id").GetGuid();
         var raw = upload.GetProperty("url").GetString()!;
         await DrainAsync();
 
         var reservation = (await ReservationAsync(fileId))!;
+        var quarantined = live.Drain().ToDictionary(e => e.Event, e => e.Data);
+        Assert.Contains("quarantined", quarantined[LiveEventNames.QuarantineChanged]);
+        Assert.Contains(fileId.ToString(), quarantined[LiveEventNames.QuarantineChanged]);
+        Assert.Contains(reservation.RunId.ToString(), quarantined[LiveEventNames.RunsChanged]);
+        Assert.False(quarantined.ContainsKey(LiveEventNames.FilesChanged));
         Assert.Equal(ReservationStates.Quarantined, reservation.State);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(raw)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(upload.GetProperty("shareUrl").GetString()!)).StatusCode);
@@ -414,7 +421,11 @@ public sealed class IntakeTests : IDisposable
         Assert.True(run.GetProperty("run").GetProperty("retryable").GetBoolean());
         await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{reservation.RunId}/retry");
         Assert.Equal(ReservationStates.Pending, (await ReservationAsync(fileId))!.State);
+        Assert.Contains("retried", live.Drain().Single(e => e.Event == LiveEventNames.QuarantineChanged).Data);
         await DrainAsync();
+        var saved = live.Drain().ToDictionary(e => e.Event, e => e.Data);
+        Assert.Contains("saved", saved[LiveEventNames.QuarantineChanged]);
+        Assert.Contains(fileId.ToString(), saved[LiveEventNames.FilesChanged]);
 
         Assert.Equal(ReservationStates.Active, (await ReservationAsync(fileId))!.State);
         Assert.Equal(HttpStatusCode.OK, (await GetAsync(raw)).StatusCode);

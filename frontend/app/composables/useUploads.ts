@@ -102,10 +102,29 @@ export function useUploads(onUploaded: () => void) {
     }
   }
 
+  const live = useLiveEvents()
+  const waiters = new Map<string, () => void>()
+  const wake = (change: LiveChange) => { for (const fileId of change.fileIds ?? []) waiters.get(fileId)?.() }
+  live.on('quarantine.changed', wake)
+  live.on('files.changed', wake)
+  live.onResync(() => { for (const done of [...waiters.values()]) done() })
+
+  function wait(fileId: string, ms: number) {
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(done, ms)
+      function done() {
+        clearTimeout(timer)
+        waiters.delete(fileId)
+        resolve()
+      }
+      waiters.set(fileId, done)
+    })
+  }
+
   /** An intake workflow is still processing the upload; its links work once it's saved. */
   async function follow(id: number, fileId: string) {
-    for (let delay = 1000; find(id)?.status === 'processing'; delay = Math.min(delay * 1.5, 10_000)) {
-      await new Promise(resolve => setTimeout(resolve, delay))
+    for (let delay = 2000; find(id)?.status === 'processing'; delay = Math.min(delay * 1.5, 5000)) {
+      await wait(fileId, live.connected.value ? 30_000 : delay)
       try {
         const { state } = await api<UploadState>(`/api/v1/uploads/${fileId}/state`)
         if (state === 'pending') continue

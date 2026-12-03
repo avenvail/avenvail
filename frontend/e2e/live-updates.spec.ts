@@ -115,3 +115,31 @@ test('the app works when the live stream is unavailable', async ({ page }) => {
   await upload(page.request, folderId, `polled-${run}.txt`)
   await expect(card(page, `polled-${run}.txt`).or(page.getByTestId('new-files'))).toBeVisible({ timeout: 45_000 })
 })
+
+test('a run page follows its steps without reloading', async ({ page }) => {
+  const run = unique()
+  const folderId = await folder(page.request, `e2e-${run}-run`)
+  const fileId = await upload(page.request, folderId, `run-${run}.txt`)
+  const created = await page.request.post('/api/v1/workflows', { headers, data: { name: `Live run ${run}`, definition: {
+    schemaVersion: 1,
+    kind: 'library',
+    trigger: { type: 'avenvail.core.manual@1' },
+    steps: [
+      { id: 'wait', type: 'avenvail.core.wait@1', settings: { duration: 'PT3S' } },
+      { id: 'rename', type: 'avenvail.core.rename@1', settings: { name: `ran-${run}.txt` } },
+    ],
+    edges: [{ from: 'trigger', to: 'wait' }, { from: 'wait', to: 'rename' }],
+  } } })
+  const workflowId = (await created.json()).id as string
+  await page.request.post(`/api/v1/workflows/${workflowId}/publish`, { headers })
+  await page.request.post(`/api/v1/workflows/${workflowId}/enable`, { headers })
+
+  const started = await page.request.post(`/api/v1/workflows/${workflowId}/runs`, { headers, data: { fileIds: [fileId] } })
+  const runId = (await started.json()).runs[0].runId as string
+  const ready = page.waitForResponse(r => r.url().includes('/api/v1/events') && r.status() === 200)
+  await page.goto(`/automations/runs/${runId}`)
+  await ready
+  await expect(page.getByTestId('run-step-rename')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId('run-state')).toHaveText('Succeeded', { timeout: 15_000 })
+  await page.request.post(`/api/v1/workflows/${workflowId}/disable`, { headers })
+})

@@ -131,6 +131,8 @@ export function useLiveSharedState() {
   const refreshFolders = new Refresher(() => folders.refresh(), 300)
   const refreshTags = new Refresher(() => tags.refresh(), 300)
   const refreshFields = new Refresher(() => fields.refresh(), 300)
+  const quarantine = useQuarantineCount()
+  const refreshQuarantine = new Refresher(() => quarantine.refresh(), 300)
   const moves = new Set(['created', 'imported', 'moved', 'restored'])
 
   function foldersStale() {
@@ -145,9 +147,11 @@ export function useLiveSharedState() {
   })
   on('tags.changed', () => { if (tags.loaded.value) refreshTags.request() })
   on('fields.changed', () => { if (fields.loaded.value) refreshFields.request() })
+  on('quarantine.changed', () => { if (quarantine.count.value !== null) refreshQuarantine.request() })
   onResync(() => {
     foldersStale()
     if (tags.loaded.value) refreshTags.request()
     if (fields.loaded.value) refreshFields.request()
+    if (quarantine.count.value !== null) refreshQuarantine.request()
   })
 }

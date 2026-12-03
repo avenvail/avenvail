@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
+using Avenvail.Api.Live;
 using Avenvail.Api.Jobs;
 using Avenvail.Plugins.Workflows;
 
@@ -459,6 +460,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<AvenvailOptions> o
             {
                 return "reservation_changed";
             }
+            db.Invalidate(new LiveNotice(run.OwnerId, LiveEventNames.QuarantineChanged, "retried", FileId: reservation.FileId));
         }
         var revision = await LoadRevisionAsync(db, run.RevisionId, ct);
         var steps = await db.WorkflowStepRuns.Where(s => s.RunId == run.Id).ToListAsync(ct);

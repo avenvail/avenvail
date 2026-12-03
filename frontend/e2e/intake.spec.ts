@@ -70,6 +70,9 @@ test('automations: an intake workflow is created from the list and failed upload
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('Saved upload intake', { exact: true })).toBeVisible()
 
+  const live = page.waitForResponse(r => r.url().includes('/api/v1/events') && r.status() === 200)
+  await page.goto('/automations/quarantine')
+  await live
   const name = `e2e-${run}-small.png`
   const upload = await page.request.post('/api/v1/uploads', {
     headers: { Authorization: `Bearer ${token.token}` },
@@ -79,12 +82,8 @@ test('automations: an intake workflow is created from the list and failed upload
   const body = await upload.json() as { url: string, state: string }
   expect(body.state).toBe('pending')
 
-  await page.goto('/automations/quarantine')
   const row = page.getByTestId('quarantine-row').filter({ hasText: name })
-  await expect(async () => {
-    await page.reload()
-    await expect(row).toBeVisible({ timeout: 1000 })
-  }).toPass({ timeout: 30_000 })
+  await expect(row).toBeVisible({ timeout: 30_000 })
   await expect(row).toContainText(`e2e-${run}-big-only`)
   expect((await page.request.get(body.url)).status()).toBe(404)
 

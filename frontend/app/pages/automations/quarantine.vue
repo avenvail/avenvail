@@ -13,8 +13,8 @@ const confirmOpen = computed({
   set: (v) => { if (!v) confirming.value = null },
 })
 
-async function load() {
-  loading.value = true
+async function load(quiet = false) {
+  if (!quiet) loading.value = true
   try {
     items.value = await api<QuarantineItem[]>('/api/v1/quarantine')
     sidebarCount.count.value = items.value.length
@@ -29,6 +29,7 @@ async function load() {
 }
 
 await load()
+useLiveRefresh(() => load(true), { events: ['quarantine.changed'], fallback: 60_000 })
 
 async function confirm() {
   const pending = confirming.value
@@ -116,7 +117,7 @@ function actions(item: QuarantineItem) {
           >
             {{ t('automations.quarantine.retryAll', retryable.length) }}
           </UButton>
-          <UButton icon="i-lucide-refresh-cw" color="neutral" variant="ghost" :loading="loading" :aria-label="t('common.reload')" @click="load" />
+          <UButton icon="i-lucide-refresh-cw" color="neutral" variant="ghost" :loading="loading" :aria-label="t('common.reload')" @click="load()" />
         </template>
       </UDashboardNavbar>
     </template>
@@ -130,7 +131,7 @@ function actions(item: QuarantineItem) {
 
         <UAlert v-if="error" color="error" variant="subtle" :title="t('automations.quarantine.loadError')" :description="problemMessage(error)">
           <template #actions>
-            <UButton size="xs" color="neutral" variant="outline" @click="load">
+            <UButton size="xs" color="neutral" variant="outline" @click="load()">
               {{ t('common.retry') }}
             </UButton>
           </template>

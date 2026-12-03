@@ -78,3 +78,30 @@ export function useFallbackPoll(refresh: () => unknown, interval: number, active
   }
   return { polling }
 }
+
+interface LiveRefreshOptions {
+  events: LiveEvent[]
+  /** Only changes this returns true for refresh; every change otherwise. */
+  matches?: (change: LiveChange) => boolean
+  /** While false, nothing refreshes. */
+  active?: () => boolean
+  /** While the stream is down, refresh this often (ms) as long as `polling()` holds. */
+  fallback: number
+  polling?: () => boolean
+}
+
+/** Reloads a page's data when the stream says it changed, after reconnects, and on a fallback timer while it's down. */
+export function useLiveRefresh(load: () => Promise<unknown>, o: LiveRefreshOptions) {
+  const { on, onResync } = useLiveEvents()
+  const active = o.active ?? (() => true)
+  const refresher = new Refresher(async () => { await load() }, 150)
+  for (const event of o.events) {
+    on(event, (change) => {
+      if (active() && (o.matches?.(change) ?? true)) refresher.request()
+    })
+  }
+  onResync(() => { if (active()) refresher.request() })
+  useFallbackPoll(() => refresher.request(), o.fallback, () => active() && (o.polling?.() ?? true))
+  onScopeDispose(() => refresher.cancel())
+  return { refresh: () => refresher.request() }
+}

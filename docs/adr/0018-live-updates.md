@@ -14,7 +14,7 @@ Pages polled for changes they couldn't see: workflow spinners, preview processin
 - `GET /api/v1/events` is a Server-Sent Events stream (`TypedResults.ServerSentEvents`). One `EventSource` per browser tab.
 - Browser sessions only: the `Session` policy refuses API tokens, nothing is read from the query string, and the request must be same-origin (`Sec-Fetch-Site` and `Origin`). Unauthenticated requests get the usual JSON 401, never a redirect.
 - Events are **invalidation hints**: ids and reason codes, never names, contents or extracted data. Clients refetch through the normal permission-checked API. There are no event ids and no replay; every (re)connect starts with `ready`, after which the client refetches what it shows.
-- Event names: `files.changed`, `files.removed`, `folders.changed`, `runs.changed`, `tags.changed`, `fields.changed`, `workflows.changed`, `resync`, plus `ready` and `heartbeat`. `quarantine.changed` and `imports.changed` are reserved. Clients ignore unknown events and fields. The contract is experimental.
+- Event names: `files.changed`, `files.removed`, `folders.changed`, `runs.changed`, `tags.changed`, `fields.changed`, `workflows.changed`, `quarantine.changed`, `imports.changed`, `resync`, plus `ready` and `heartbeat`. Clients ignore unknown events and fields. The contract is experimental.
 - Responses carry `Cache-Control: no-cache, no-store, no-transform`, `X-Accel-Buffering: no` and `Content-Encoding: identity`, a 3 second reconnect hint and a heartbeat every 25 seconds.
 
 ### Publishing only after commit
@@ -50,4 +50,4 @@ Pages polled for changes they couldn't see: workflow spinners, preview processin
 - Delivery is best-effort. A dropped event costs freshness, not correctness: reconnects and visibility changes refetch.
 - One process only. Running several servers would need a shared bus; there are no plans for that.
 - Reverse proxies must not buffer or compress `text/event-stream`. Caddy and nginx are covered in the reverse proxy docs.
-- Not yet covered: run detail and test-run pages, intake and upload queue, quarantine and imports pages still poll. They move over in a follow-up.
+- Run pages, test runs, the upload queue, quarantine, imports and the workflow list follow the stream too (second PR). Workflow step progress is announced with its run, quarantine moves with `quarantine.changed`, and imports with `imports.changed`, which the import engine publishes directly after its progress updates because those run outside a transaction. Each keeps a fallback poll for when the stream is down.

@@ -16,8 +16,8 @@ const loading = ref(false)
 const error = ref<unknown>(null)
 const busy = ref<string | null>(null)
 
-async function load() {
-  loading.value = true
+async function load(quiet = false) {
+  if (!quiet) loading.value = true
   try {
     const [list] = await Promise.all([
       api<{ items: WorkflowItem[] }>('/api/v1/workflows'),
@@ -35,6 +35,7 @@ async function load() {
 }
 
 await load()
+useLiveRefresh(() => load(true), { events: ['workflows.changed'], fallback: 60_000 })
 
 type StatusFilter = 'all' | 'active' | 'inactive' | 'draft' | 'changes' | 'failing'
 const statuses: StatusFilter[] = ['all', 'active', 'inactive', 'draft', 'changes', 'failing']
@@ -309,7 +310,7 @@ function actions(item: WorkflowItem): DropdownMenuItem[][] {
 
       <UAlert v-if="error" color="error" variant="subtle" :title="t('automations.loadError')" :description="problemMessage(error)">
         <template #actions>
-          <UButton size="xs" color="neutral" variant="outline" @click="load">
+          <UButton size="xs" color="neutral" variant="outline" @click="load()">
             {{ t('common.retry') }}
           </UButton>
         </template>

@@ -37,12 +37,12 @@ const breadcrumb = computed(() => [
 ])
 
 const open = computed(() => !!detail.value && openRunStates.includes(detail.value.run.state))
-let timer: ReturnType<typeof setInterval> | null = null
-watch(open, (value) => {
-  if (timer) clearInterval(timer)
-  timer = value ? setInterval(load, 2000) : null
-}, { immediate: true })
-onBeforeUnmount(() => { if (timer) clearInterval(timer) })
+useLiveRefresh(load, {
+  events: ['runs.changed'],
+  matches: change => change.runIds?.includes(id.value) ?? false,
+  fallback: 3000,
+  polling: () => open.value,
+})
 
 const graph = computed(() => detail.value ? new WorkflowGraph(detail.value.definition) : null)
 const states = computed(() => Object.fromEntries((detail.value?.steps ?? []).map(s => [s.stepId, s])))

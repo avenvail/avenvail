@@ -59,16 +59,16 @@ function choose(group: ImportGroup | null) {
   loadItems()
 }
 
-let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => {
-  timer = setInterval(async () => {
-    if (!active.value) return
-    const before = run.value?.state
-    await load()
-    if (before !== run.value?.state || !active.value) await loadItems()
-  }, 2000)
+useLiveRefresh(async () => {
+  const before = run.value?.state
+  await load()
+  if (before !== run.value?.state || !active.value) await loadItems()
+}, {
+  events: ['imports.changed'],
+  matches: change => change.importRunIds?.includes(id.value) ?? false,
+  fallback: 3000,
+  polling: () => !!active.value,
 })
-onUnmounted(() => clearInterval(timer))
 
 const busy = ref<ImportAction | null>(null)
 const cancelOpen = ref(false)

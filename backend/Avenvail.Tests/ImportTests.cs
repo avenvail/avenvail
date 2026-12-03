@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Avenvail.Api.Data;
 using Avenvail.Api.Imports;
 using Avenvail.Api.Jobs;
+using Avenvail.Api.Live;
 
 namespace Avenvail.Tests;
 
@@ -126,10 +127,15 @@ public sealed class ImportTests : IDisposable
         Assert.Equal(13, detail.GetProperty("bytesPlanned").GetInt64());
         Assert.Empty(await FilesAsync());
 
+        using var live = _factory.Services.GetRequiredService<LiveEvents>().TryOpen(_factory.AdminId(), null, out _)!;
         await PostAsync($"/api/v1/imports/{id}/start");
         await RunJobsAsync();
 
         Assert.Equal(ImportRunState.Completed, (await RunAsync(id)).State);
+        var changes = live.Drain().ToDictionary(e => e.Event, e => e.Data);
+        Assert.Contains(id.ToString(), changes[LiveEventNames.ImportsChanged]);
+        Assert.Contains("imported", changes[LiveEventNames.FilesChanged]);
+        Assert.True(changes.ContainsKey(LiveEventNames.FoldersChanged));
         var items = await ItemsAsync(id);
         Assert.All(items, i => Assert.NotEqual(ImportItemState.Pending, i.State));
         Assert.Equal(["system_file", "system_file", "system_file"],

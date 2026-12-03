@@ -286,9 +286,18 @@ public static class LiveChanges
                     notices.Add(notice);
                 }
                 break;
-            case WorkflowRun r when entry.State == EntityState.Added
-                || (entry.State == EntityState.Modified && (Changed(entry, nameof(WorkflowRun.State)) || Changed(entry, nameof(WorkflowRun.CancelRequestedAt)))):
-                notices.Add(new LiveNotice(r.OwnerId, LiveEventNames.RunsChanged, RunId: r.Id, WorkflowId: r.WorkflowId, FileId: r.SubjectFileId));
+            case WorkflowRun r when entry.State is EntityState.Added or EntityState.Modified:
+                var stateChanged = entry.State == EntityState.Added || Changed(entry, nameof(WorkflowRun.State)) || Changed(entry, nameof(WorkflowRun.CancelRequestedAt));
+                notices.Add(new LiveNotice(r.OwnerId, LiveEventNames.RunsChanged, RunId: r.Id, WorkflowId: r.WorkflowId, FileId: stateChanged ? r.SubjectFileId : null));
+                break;
+            case WorkflowStepRun s when entry.State is EntityState.Added or EntityState.Modified:
+                if (entry.Context.ChangeTracker.Entries<WorkflowRun>().FirstOrDefault(e => e.Entity.Id == s.RunId)?.Entity is { } run)
+                {
+                    notices.Add(new LiveNotice(run.OwnerId, LiveEventNames.RunsChanged, RunId: run.Id, WorkflowId: run.WorkflowId));
+                }
+                break;
+            case Imports.ImportRun i when entry.State is EntityState.Added or EntityState.Modified:
+                notices.Add(new LiveNotice(i.CreatedById, LiveEventNames.ImportsChanged, ImportRunId: i.Id));
                 break;
             case Tag t when entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted:
                 notices.Add(new LiveNotice(t.OwnerId, LiveEventNames.TagsChanged));

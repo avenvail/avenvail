@@ -7,6 +7,7 @@ using Avenvail.Api.Data;
 using Avenvail.Api.FileData;
 using Avenvail.Api.Files;
 using Avenvail.Api.Jobs;
+using Avenvail.Api.Live;
 using Avenvail.Api.Processing;
 using Avenvail.Api.Sharing;
 using Avenvail.Plugins;
@@ -311,6 +312,7 @@ public sealed class WorkflowFiles(
                 {
                     throw new NodeException("primary_already_saved", "The upload's primary file was already saved by another step.");
                 }
+                db.Invalidate(new LiveNotice(reservation.OwnerId, LiveEventNames.QuarantineChanged, "saved", FileId: reservation.FileId));
                 file = await db.Files.Include(f => f.Shares).SingleAsync(f => f.Id == reservation.FileId, ct);
             }
             else
