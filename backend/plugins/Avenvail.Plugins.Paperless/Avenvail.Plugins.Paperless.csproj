@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Description>Paperless-ngx connections and a step that files documents in Paperless.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Avenvail.Plugins/Avenvail.Plugins.csproj" />
+  </ItemGroup>
+
+</Project>

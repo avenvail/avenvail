@@ -895,6 +895,42 @@
       }
     ]
   },
+  "avenvail.paperless.send@1": {
+    "name": "Send to Paperless",
+    "kind": "action",
+    "category": "share-and-notify",
+    "workflowKinds": null,
+    "connection": "avenvail.paperless.documents",
+    "internalMutation": false,
+    "externalMutation": true,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "unsafe",
+    "timeoutSeconds": 600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "status",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "documentId",
+        "type": "number",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "url",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "taskId",
+        "type": "string",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "avenvail.webdav.copy@1": {
     "name": "Copy to WebDAV",
     "kind": "action",

@@ -1,0 +1,164 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Http;
+
+namespace Avenvail.Tests;
+
+/// <summary>The Paperless-ngx connection and the Send to Paperless step, against a fake Paperless.</summary>
+public sealed partial class AiWorkflowTests
+{
+    private const string PaperlessToken = "paperless-token-0123456789";
+
+    private Receiver? _paperless;
+
+    /// <summary>Tags, correspondents and document types on the fake Paperless, by kind and then name.</summary>
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, int>> _paperlessNames = new();
+
+    /// <summary>The consumption result for the next upload: SUCCESS, a duplicate, or another failure.</summary>
+    private (string Status, string? Result, int? Document) _paperlessTask = ("SUCCESS", "Success. New document id 128 created", 128);
+
+    private int _paperlessIds = 10;
+
+    private async Task<Receiver> PaperlessAsync()
+    {
+        if (_paperless is not null)
+        {
+            return _paperless;
+        }
+        _paperless = await Receiver.StartAsync();
+        _paperless.Handle = async ctx =>
+        {
+            if (ctx.Request.Headers.Authorization != $"Token {PaperlessToken}")
+            {
+                ctx.Response.StatusCode = 401;
+                await ctx.Response.WriteAsJsonAsync(new { detail = "Invalid token." });
+                return;
+            }
+            var path = ctx.Request.Path.Value!;
+            ctx.Response.Headers["X-Version"] = "2.20.0";
+            switch (path)
+            {
+                case "/api/documents/post_document/":
+                    await ctx.Response.WriteAsJsonAsync("2bd1f5b4-4c8e-4f3a-9f39-0c7d0e1f0a11");
+                    return;
+                case "/api/tasks/":
+                    await ctx.Response.WriteAsJsonAsync(new[]
+                    {
+                        new { task_id = (string)ctx.Request.Query["task_id"]!, status = _paperlessTask.Status, result = _paperlessTask.Result, related_document = _paperlessTask.Document?.ToString() },
+                    });
+                    return;
+                case "/api/tags/" or "/api/correspondents/" or "/api/document_types/":
+                    var names = _paperlessNames.GetOrAdd(path, _ => new(StringComparer.OrdinalIgnoreCase));
+                    if (ctx.Request.Method == "POST")
+                    {
+                        var created = Interlocked.Increment(ref _paperlessIds);
+                        names[JsonNode.Parse(_paperless!.Requests.Last().Body)!["name"]!.GetValue<string>()] = created;
+                        ctx.Response.StatusCode = 201;
+                        await ctx.Response.WriteAsJsonAsync(new { id = created });
+                        return;
+                    }
+                    var wanted = (string?)ctx.Request.Query["name__iexact"];
+                    var results = names.Where(n => wanted is null || string.Equals(n.Key, wanted, StringComparison.OrdinalIgnoreCase)).Select(n => new { id = n.Value, name = n.Key }).ToArray();
+                    await ctx.Response.WriteAsJsonAsync(new { count = results.Length, results });
+                    return;
+                default:
+                    ctx.Response.StatusCode = 404;
+                    return;
+            }
+        };
+        return _paperless;
+    }
+
+    private async Task<Guid> PaperlessConnectionAsync(string token = PaperlessToken)
+    {
+        var server = await PaperlessAsync();
+        var created = await ApiAsync(HttpMethod.Post, "/api/v1/connections", new
+        {
+            typeId = "avenvail.paperless.server",
+            name = $"Paperless {Guid.NewGuid():N}"[..16],
+            settings = new { url = server.Url, token },
+        }, HttpStatusCode.Created);
+        return created.GetProperty("id").GetGuid();
+    }
+
+    private async Task<JsonElement> PaperlessRunAsync(object settings) =>
+        await StartAsync(await WorkflowAsync($"PL {Guid.NewGuid():N}"[..12], settings, "avenvail.paperless.send@1"), await UploadAsync());
+
+    [Fact]
+    public async Task Testing_a_Paperless_connection_checks_the_token()
+    {
+        var good = await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{await PaperlessConnectionAsync()}/test");
+        Assert.Equal("passed", good.GetProperty("lastTest").GetProperty("status").GetString());
+        Assert.Contains("2.20.0", good.GetProperty("lastTest").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "auth").GetProperty("message").GetString());
+        Assert.Contains("version=5", _paperless!.Requests.Last().Headers["Accept"]);
+
+        var bad = await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{await PaperlessConnectionAsync("wrong-token-0123456789")}/test");
+        Assert.Equal("failed", bad.GetProperty("lastTest").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "auth").GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task Send_to_Paperless_resolves_names_uploads_and_saves_the_link()
+    {
+        var connection = await PaperlessConnectionAsync();
+        _paperlessNames.GetOrAdd("/api/tags/", _ => new(StringComparer.OrdinalIgnoreCase))["Receipts"] = 3;
+        var field = (await ApiAsync(HttpMethod.Post, "/api/v1/fields", new { label = "Paperless", type = "link" }, HttpStatusCode.Created)).GetProperty("id").GetString();
+        var workflow = await WorkflowAsync("Paperless", new
+        {
+            connection = new { id = connection },
+            title = new { template = "Receipt {{ subject.name }}" },
+            created = "2026-11-30T00:00:00Z",
+            correspondent = "Corner Café",
+            tags = new[] { "receipts", "2026" },
+            linkField = new { id = field },
+        }, "avenvail.paperless.send@1");
+        var file = await UploadAsync();
+        var run = await StartAsync(workflow, file);
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+
+        var outputs = Outputs(run);
+        Assert.Equal("added", outputs.GetProperty("status").GetString());
+        Assert.Equal(128, outputs.GetProperty("documentId").GetInt32());
+        Assert.Equal($"{_paperless!.Url.TrimEnd('/')}/documents/128/details", outputs.GetProperty("url").GetString());
+
+        var upload = _paperless.Requests.Single(r => r.Path == "/api/documents/post_document/");
+        Assert.Contains("name=document; filename=hello.txt", upload.Body);
+        Assert.Contains("Receipt hello.txt", upload.Body);
+        Assert.Contains("2026-11-30", upload.Body);
+        Assert.Contains("name=tags\r\n\r\n3\r\n", upload.Body);
+        Assert.Equal(2, _paperlessNames["/api/tags/"].Count);
+        Assert.Contains("Corner Café", _paperlessNames["/api/correspondents/"].Keys);
+
+        var detail = await ApiAsync(HttpMethod.Get, $"/api/v1/files/{file}");
+        var saved = detail.GetProperty("fields").EnumerateArray().Single(f => f.GetProperty("fieldId").GetString() == field);
+        Assert.Equal(outputs.GetProperty("url").GetString(), saved.GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public async Task Paperless_duplicates_succeed_and_other_failures_fail_the_step()
+    {
+        var connection = await PaperlessConnectionAsync();
+        _paperlessTask = ("FAILURE", "hello.txt: Not consuming hello.txt: It is a duplicate of Receipt (#42).", null);
+        var duplicate = await PaperlessRunAsync(new { connection = new { id = connection } });
+        Assert.Equal("duplicate", Outputs(duplicate).GetProperty("status").GetString());
+        Assert.Equal(42, Outputs(duplicate).GetProperty("documentId").GetInt32());
+
+        _paperlessTask = ("FAILURE", "hello.txt: Unsupported mime type text/x-unknown", null);
+        var failed = await PaperlessRunAsync(new { connection = new { id = connection } });
+        Assert.Equal("paperless_consume_failed", Step(failed).GetProperty("errorCode").GetString());
+
+        var missing = await PaperlessRunAsync(new { connection = new { id = connection }, documentType = "Invoice", createMissing = false });
+        Assert.Equal("paperless_not_found", Step(missing).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task Send_to_Paperless_can_skip_waiting()
+    {
+        var connection = await PaperlessConnectionAsync();
+        var run = await PaperlessRunAsync(new { connection = new { id = connection }, wait = false });
+        Assert.Equal("queued", Outputs(run).GetProperty("status").GetString());
+        Assert.Equal("2bd1f5b4-4c8e-4f3a-9f39-0c7d0e1f0a11", Outputs(run).GetProperty("taskId").GetString());
+        Assert.DoesNotContain(_paperless!.Requests, r => r.Path.StartsWith("/api/tasks/", StringComparison.Ordinal));
+    }
+}

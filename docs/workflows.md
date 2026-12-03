@@ -485,6 +485,7 @@ Core nodes are in a `avenvail.core` plugin, image nodes extend `avenvail.images`
 | Send notification (`avenvail.core.notify`, `notify` capability; Discord in `avenvail.discord`) | action, unsafe | Connection, message, title, link → `messageId` | 9 |
 | AI classify, AI extract (`avenvail.ai`) | transform | `ai.chat` connection, content or text, categories or fields → `category`, `confidence`, `description`, values; large text as working attachments | 9 |
 | OCR (`avenvail.ocr`, sidecar) | transform | Content, language → `text` (working attachment), `confidence` | 9 |
+| Send to Paperless (`avenvail.paperless`, own `avenvail.paperless.documents` capability) | action, unsafe | Connection, title, date, correspondent, document type and tag names (created when missing), wait, link field, file or content → `status`, `documentId`, `url`, `taskId` | later |
 | Copy to WebDAV, Move to WebDAV (`avenvail.webdav`, own `avenvail.webdav.files` capability) | action, keyed when replacing or leaving a taken name | Connection, folder and name templates, conflict, file or content → `path`, `url`, `written` | later |
 
 Conditions on types: strings (equals, contains, starts and ends with, glob, regex with the non-backtracking engine and a 50 ms limit), numbers and dates (comparisons, between, older or newer than), lists (contains, any, all), booleans, files and content (MIME type, category, folder, tag, field, attachment), and for all types `exists`, `is null`, `is empty`. String comparisons are case-insensitive unless the rule says otherwise.

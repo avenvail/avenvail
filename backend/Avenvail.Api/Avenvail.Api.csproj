@@ -36,6 +36,7 @@
     <ProjectReference Include="../plugins/Avenvail.Plugins.Http/Avenvail.Plugins.Http.csproj" />
     <ProjectReference Include="../plugins/Avenvail.Plugins.Images/Avenvail.Plugins.Images.csproj" />
     <ProjectReference Include="../plugins/Avenvail.Plugins.Ocr/Avenvail.Plugins.Ocr.csproj" />
+    <ProjectReference Include="../plugins/Avenvail.Plugins.Paperless/Avenvail.Plugins.Paperless.csproj" />
     <ProjectReference Include="../plugins/Avenvail.Plugins.WebDav/Avenvail.Plugins.WebDav.csproj" />
   </ItemGroup>
 

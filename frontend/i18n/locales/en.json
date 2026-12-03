@@ -3734,6 +3734,97 @@
             }
           }
         }
+      },
+      "paperless": {
+        "send": {
+          "name": "Send to Paperless",
+          "description": "Files the document in Paperless-ngx with a title, date, correspondent, type and tags.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a Paperless connection"
+            },
+            "title": {
+              "title": "Title",
+              "placeholder": "Paperless decides"
+            },
+            "created": {
+              "title": "Date",
+              "description": "The document's own date, such as a receipt's. Paperless reads it from the document when empty.",
+              "placeholder": "Paperless decides"
+            },
+            "correspondent": {
+              "title": "Correspondent",
+              "description": "A name, such as a value an AI step extracted.",
+              "placeholder": "Paperless decides"
+            },
+            "documentType": {
+              "title": "Document type",
+              "placeholder": "Paperless decides"
+            },
+            "tags": {
+              "title": "Tags",
+              "description": "Tag names. Paperless adds its own matching tags too."
+            },
+            "createMissing": {
+              "title": "Create missing names",
+              "description": "Creates tags, correspondents and document types Paperless doesn't have yet. Off fails the step instead."
+            },
+            "wait": {
+              "title": "Wait until it's filed",
+              "description": "Waits up to two minutes for Paperless to finish, so the step can return the document's link."
+            },
+            "linkField": {
+              "title": "Save the link in a field",
+              "description": "A link field on the file, so its details open the document in Paperless."
+            },
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another."
+            },
+            "content": {
+              "title": "Content",
+              "description": "Sends this content instead of a saved file, such as a converted scan or an upload in an intake workflow."
+            }
+          },
+          "keywords": "paperless paperless-ngx document receipt invoice scan pdf archive dms",
+          "aliases": "Upload to Paperless, File document, Archive document",
+          "groups": {
+            "paperless": {
+              "label": "Paperless"
+            },
+            "document": {
+              "label": "How should Paperless file it?",
+              "help": "Names are matched ignoring case. Empty settings are left to Paperless and its matching rules."
+            },
+            "result": {
+              "label": "When it's filed",
+              "empty": "Wait for the link"
+            },
+            "source": {
+              "label": "Which file?",
+              "empty": "The run's file"
+            }
+          },
+          "outputs": {
+            "status": {
+              "label": "Status",
+              "description": "added, duplicate (Paperless already had it), or queued (still being processed when the step stopped waiting)."
+            },
+            "documentId": {
+              "label": "Document ID",
+              "description": "The new document, or the one it duplicates."
+            },
+            "url": {
+              "label": "Link",
+              "description": "The document's page in Paperless."
+            },
+            "taskId": {
+              "label": "Task ID",
+              "description": "Paperless's id for processing the upload."
+            }
+          }
+        }
       }
     }
   },
@@ -3811,7 +3902,8 @@
       "ai.chat": "AI models",
       "ai.decide": "AI decision models",
       "ai.extract": "AI extraction models",
-      "avenvail.webdav.files": "WebDAV folders"
+      "avenvail.webdav.files": "WebDAV folders",
+      "avenvail.paperless.documents": "Paperless-ngx documents"
     },
     "features": {
       "http": {
@@ -4267,6 +4359,22 @@
             "webdav": {
               "name": "WebDAV",
               "description": "Any WebDAV server"
+            }
+          }
+        }
+      },
+      "paperless": {
+        "server": {
+          "name": "Paperless-ngx",
+          "description": "Document management",
+          "settings": {
+            "url": {
+              "title": "Address",
+              "description": "Where you open Paperless in the browser, such as https://paperless.example.com."
+            },
+            "token": {
+              "title": "API token",
+              "description": "In Paperless: your profile › API Auth Token. Encrypted, and never shown again."
             }
           }
         }
