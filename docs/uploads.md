@@ -1,9 +1,9 @@
 # Uploads
 
-Tessra has two ways to upload a file.
+Avenvail has two ways to upload a file.
 
 - **`POST /api/v1/uploads`** takes the whole file in one `multipart/form-data` request with a `file` field. ShareX and simple scripts use it. A dropped connection means starting again.
-- **Upload sessions** (`/api/v1/upload-sessions`) take the file in pieces, so a dropped connection costs at most one piece, and no single request is larger than `Tessra:ResumableUploads:ChunkBytes` (8 MiB by default). The web app uses them for every file larger than one piece.
+- **Upload sessions** (`/api/v1/upload-sessions`) take the file in pieces, so a dropped connection costs at most one piece, and no single request is larger than `Avenvail:ResumableUploads:ChunkBytes` (8 MiB by default). The web app uses them for every file larger than one piece.
 
 Both need a signed-in session or a token with `upload:create`, end in the same commit (content detection, SHA-256, `file.uploaded` event, processors) and return the same response. A token with `shares:create` gets an unlisted share link either way.
 
@@ -35,7 +35,7 @@ Content-Type: application/json
 }
 ```
 
-`size` is the exact file size and may not exceed `Tessra:MaxUploadBytes` (`413 upload_too_large`). There must be room for it on the server's disk (`507 storage_full`).
+`size` is the exact file size and may not exceed `Avenvail:MaxUploadBytes` (`413 upload_too_large`). There must be room for it on the server's disk (`507 storage_full`).
 
 ### Send pieces
 
@@ -66,7 +66,7 @@ POST /api/v1/upload-sessions/{id}/complete
 
 `GET /api/v1/upload-sessions/{id}` returns the session. After a dropped connection, read it and continue from `offset`. Once finished, `state` is `completed` and `file` holds the upload response. `GET /api/v1/upload-sessions` lists your unfinished sessions.
 
-An unfinished session expires `Tessra:ResumableUploads:SessionLifetime` (a day) after its last piece, and a finished one a day after it finished. After that the session returns `404`. The **Unfinished upload cleanup** job removes expired sessions and their bytes every hour.
+An unfinished session expires `Avenvail:ResumableUploads:SessionLifetime` (a day) after its last piece, and a finished one a day after it finished. After that the session returns `404`. The **Unfinished upload cleanup** job removes expired sessions and their bytes every hour.
 
 ### Cancel
 

@@ -21,7 +21,7 @@ Content types come from server-side magic-byte detection (`ContentTypes.Detect`)
 
 PDF is excluded from inline rendering for now. Chromium's PDF viewer is known not to render inside sandboxed documents, and this has not been verified across browsers. Re-evaluate PDF with a browser test.
 
-Range requests are implemented in Tessra (single range, `If-Range`, 416) rather than relying on seekable streams, so the S3 provider uses the same code path through ranged GETs.
+Range requests are implemented in Avenvail (single range, `If-Range`, 416) rather than relying on seekable streams, so the S3 provider uses the same code path through ranged GETs.
 
 ## Consequences
 

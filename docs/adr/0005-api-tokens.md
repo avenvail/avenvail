@@ -9,8 +9,8 @@ ShareX, curl and scripts authenticate with bearer tokens. The spike used one tok
 
 ## Decision
 
-- **Format:** `tsr_` followed by 43 base64url characters (256 random bits). The prefix lets secret scanners and people recognize a leaked Tessra token.
-- **Identifier:** the first 12 characters (`tsr_` plus 8) are stored in clear and shown in lists so the owner can tell tokens apart. They reveal 48 of the 256 bits.
+- **Format:** `avn_` followed by 43 base64url characters (256 random bits). The prefix lets secret scanners and people recognize a leaked Avenvail token.
+- **Identifier:** the first 12 characters (`avn_` plus 8) are stored in clear and shown in lists so the owner can tell tokens apart. They reveal 48 of the 256 bits.
 - **Storage:** only SHA-256 of the whole token. Unsalted SHA-256 is appropriate because the input is high-entropy random data; passwords use Identity's hasher instead. The secret is returned once, by the create call.
 - **Validation:** every request hashes the presented token and looks it up, rejecting revoked and expired tokens. No cache, so revocation applies to the next request. `LastUsedAt` is written at most once a minute per token.
 - **Scopes:** `upload:create`, `files:read`, `files:write`, `shares:create`, granted independently and stored space-separated. A browser session carries all of them. An upload gets a public share link only when its token has `shares:create`.

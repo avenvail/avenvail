@@ -1,8 +1,8 @@
-# Tessra | Project specification
+# Avenvail | Project specification
 
 **Version:** 0.2 (proposed baseline; revised after first review)  
 **Date:** November 27, 2026  
-**Domain:** tessra.dev  
+**Domain:** avenvail.dev  
 **Status:** Architecture spike (0.0) implemented; see `docs/spike-0.0.md`  
 **Audience:** Maintainers, contributors, designers, self-hosters and coding agents
 
@@ -33,14 +33,14 @@ This document is the source of truth for the intended product. Requirements mark
 
 ## 1. Product vision and principles
 
-Tessra is an open-source, self-hosted file hosting, sharing and automation platform. Its initial entry point is an excellent ShareX upload experience: capture a screenshot, upload it to infrastructure you control, receive a stable link immediately, and find or manage the file later. Over time, Tessra turns uploads into inputs for configurable file-centric workflows. Users can extract text, classify content, generate derivatives, tag, organize, route to storage and notify external systems without stitching together unrelated applications.
+Avenvail is an open-source, self-hosted file hosting, sharing and automation platform. Its initial entry point is an excellent ShareX upload experience: capture a screenshot, upload it to infrastructure you control, receive a stable link immediately, and find or manage the file later. Over time, Avenvail turns uploads into inputs for configurable file-centric workflows. Users can extract text, classify content, generate derivatives, tag, organize, route to storage and notify external systems without stitching together unrelated applications.
 
-Tessra is not a ShareX replacement, general-purpose cloud drive, collaborative document editor, universal automation engine or AI SaaS. It is the infrastructure that receives, manages and processes files from many clients. ShareX is a first-class client, not a dependency of the backend.
+Avenvail is not a ShareX replacement, general-purpose cloud drive, collaborative document editor, universal automation engine or AI SaaS. It is the infrastructure that receives, manages and processes files from many clients. ShareX is a first-class client, not a dependency of the backend.
 
 ### Product principles
 
 - **Simple by default.** One image, one persistent data mount, no external database or message broker required. A first-time administrator can configure ShareX without editing JSON manually.
-- **Local-first control.** Files and metadata belong to the operator. No required Tessra account, hosted control plane, telemetry, AI API or internet access after required artifacts are installed.
+- **Local-first control.** Files and metadata belong to the operator. No required Avenvail account, hosted control plane, telemetry, AI API or internet access after required artifacts are installed.
 - **Stable links.** Organization, renaming and storage migration must not accidentally break existing shares.
 - **Composable automation.** Typed inputs and outputs allow independently developed nodes to work together.
 - **Explicit trust.** Installing an extension, making a file public or transmitting content to an AI provider is an intentional action, not a hidden default.
@@ -50,7 +50,7 @@ Tessra is not a ShareX replacement, general-purpose cloud drive, collaborative d
 
 ### Differentiation
 
-The relevant product categories are self-hosted uploaders (e.g., Zipline and Chibisafe), document organization tools (e.g., Paperless-ngx) and automation systems (e.g., n8n). Tessra's intended differentiation is the combination of immediate sharing, independent storage, searchable organization and built-in file workflows. This is positioning, not a verified current feature-by-feature competitive survey.
+The relevant product categories are self-hosted uploaders (e.g., Zipline and Chibisafe), document organization tools (e.g., Paperless-ngx) and automation systems (e.g., n8n). Avenvail's intended differentiation is the combination of immediate sharing, independent storage, searchable organization and built-in file workflows. This is positioning, not a verified current feature-by-feature competitive survey.
 
 ## 2. Users, journeys and scope
 
@@ -64,7 +64,7 @@ The relevant product categories are self-hosted uploaders (e.g., Zipline and Chi
 
 ### Primary journeys
 
-1. Install Tessra, open setup wizard, establish administrator and public base URL, choose local or S3 storage, generate a scoped ShareX configuration and test an upload.
+1. Install Avenvail, open setup wizard, establish administrator and public base URL, choose local or S3 storage, generate a scoped ShareX configuration and test an upload.
 2. Capture an image in ShareX. The API stores it, commits metadata and returns a share URL or authenticated file URL according to the selected profile. Background processing does not block the response.
 3. Open the dashboard, search or filter files, preview, rename, tag, move and copy or revoke a share link.
 4. Create an automation: file uploaded -> image filter -> OCR -> AI classification -> add tags -> move to folder. Inspect run history and retry a failed step.
@@ -134,7 +134,7 @@ flowchart TD
   Worker --> AI[Optional OCR and AI providers]
 ```
 
-Production default: build the dashboard as a client-rendered Nuxt SPA (`ssr: false`, `nuxt generate`). ASP.NET Core serves those static assets and the API on the same origin; there is no Node process in the runtime image. Documentation is a separate Nuxt Content static site (published at docs.tessra.dev and buildable for offline use) and is not bundled into the application image. This removes Nuxt Content runtime behavior from the application's critical path, keeps the image smaller and lets docs ship independently of app releases. The in-app UI links to the documentation version matching the running release. Reintroduce SSR only if a concrete requirement arises (public share pages are rendered by ASP.NET Core, not Nuxt).
+Production default: build the dashboard as a client-rendered Nuxt SPA (`ssr: false`, `nuxt generate`). ASP.NET Core serves those static assets and the API on the same origin; there is no Node process in the runtime image. Documentation is a separate Nuxt Content static site (published at docs.avenvail.dev and buildable for offline use) and is not bundled into the application image. This removes Nuxt Content runtime behavior from the application's critical path, keeps the image smaller and lets docs ship independently of app releases. The in-app UI links to the documentation version matching the running release. Reintroduce SSR only if a concrete requirement arises (public share pages are rendered by ASP.NET Core, not Nuxt).
 
 | Layer | Proposed technology | Rationale |
 | --- | --- | --- |
@@ -179,21 +179,21 @@ HTTP endpoints delegate to application services; workers call the same services 
 ## 5. Repository and engineering conventions
 
 ```text
-tessra/
+avenvail/
   frontend/                 # Nuxt SPA dashboard (app/, public/)
   docs-site/                # Nuxt Content documentation site (added when docs work starts)
   backend/
-    Tessra.Api/             # Endpoints, auth, hosting, static assets
-    Tessra.Core/            # Feature modules, domain/application services
-    Tessra.Infrastructure/  # EF Core, storage adapters, job persistence
-    Tessra.Extensions.Abstractions/
-    Tessra.Extensions.Builtin/
-    Tessra.Tests/           # Unit + integration tests; split when needed
+    Avenvail.Api/             # Endpoints, auth, hosting, static assets
+    Avenvail.Core/            # Feature modules, domain/application services
+    Avenvail.Infrastructure/  # EF Core, storage adapters, job persistence
+    Avenvail.Extensions.Abstractions/
+    Avenvail.Extensions.Builtin/
+    Avenvail.Tests/           # Unit + integration tests; split when needed
   sdk/                      # Language-neutral schemas; SDKs later
   extensions/examples/
   deployments/unraid/
   docs/adr/                 # Architectural decisions; public docs in Nuxt Content
-  Tessra.slnx
+  Avenvail.slnx
   Dockerfile
   compose.yaml
   PROJECT.md
@@ -348,7 +348,7 @@ Generate `.sxcu` with configured public base URL, POST method, multipart field `
 
 ```json
 {
-  "Name": "Tessra - Standard",
+  "Name": "Avenvail - Standard",
   "DestinationType": "ImageUploader, TextUploader, FileUploader",
   "RequestMethod": "POST",
   "RequestURL": "https://files.example.com/api/v1/uploads",
@@ -362,13 +362,13 @@ Generate `.sxcu` with configured public base URL, POST method, multipart field `
 }
 ```
 
-`ErrorMessage` maps the Problem Details `detail` field so ShareX shows the server's actionable error (for example, "file exceeds the 100 MiB limit") instead of a generic failure. `TextUploader` makes ShareX text captures go to Tessra as ordinary file uploads; no separate paste endpoint exists.
+`ErrorMessage` maps the Problem Details `detail` field so ShareX shows the server's actionable error (for example, "file exceeds the 100 MiB limit") instead of a generic failure. `TextUploader` makes ShareX text captures go to Avenvail as ordinary file uploads; no separate paste endpoint exists.
 
 Configuration syntax must be tested with the real client. Treat exported configuration files as secrets; generate once from a newly issued token and never log the contents. Profiles may select public/unlisted or private sharing, TTL, folder, storage and workflow. Provide a copyable curl example and a test-upload screen. Future integrations: CLI, shell scripts, Flameshot, mobile shortcuts and webhooks. All should use the same API, not custom backend paths.
 
 ## 9. Authentication, authorization and security
 
-Treat a Tessra instance as internet-exposed even if most users run it on a home LAN. Security is a launch requirement, not a post-MVP feature.
+Treat an Avenvail instance as internet-exposed even if most users run it on a home LAN. Security is a launch requirement, not a post-MVP feature.
 
 ### Identity and permissions
 
@@ -416,15 +416,15 @@ The workflow design lives in [docs/workflows.md](docs/workflows.md) (ADR 0012); 
 
 Contributors should be able to implement a new processor without editing Nuxt or core backend code. Extensions are discovered through a versioned manifest; configuration UI is generated from schemas. Built-in nodes use the same conceptual interfaces as community nodes, allowing contracts to be exercised before public release.
 
-Tier 1: trusted compiled C# built-ins registered via DI. Tier 2: external language-agnostic HTTP or process workers that implement a constrained protocol and run with separately managed isolation. Tier 3 (future): WASM sandbox for lightweight portable nodes. Do not load untrusted DLLs with AssemblyLoadContext, npm packages into the app, or arbitrary frontend JavaScript. A separate process alone is not a sandbox: restrict OS privileges, mounts, networking, CPU/memory and credentials. Never grant the Tessra service access to the Docker socket for convenience. In v0.4, administrators deploy extension workers themselves using documented Compose examples; Tessra registers compatible endpoints rather than executing arbitrary downloaded binaries.
+Tier 1: trusted compiled C# built-ins registered via DI. Tier 2: external language-agnostic HTTP or process workers that implement a constrained protocol and run with separately managed isolation. Tier 3 (future): WASM sandbox for lightweight portable nodes. Do not load untrusted DLLs with AssemblyLoadContext, npm packages into the app, or arbitrary frontend JavaScript. A separate process alone is not a sandbox: restrict OS privileges, mounts, networking, CPU/memory and credentials. Never grant the Avenvail service access to the Docker socket for convenience. In v0.4, administrators deploy extension workers themselves using documented Compose examples; Avenvail registers compatible endpoints rather than executing arbitrary downloaded binaries.
 
-**OCR is the first external worker.** In v0.3, Tesseract OCR ships as an optional first-party sidecar container (`tessra/ocr-worker`) that speaks a pre-release draft of the Tier 2 protocol, not as a binary inside the main image. This keeps native and ARM dependencies out of the core image and makes the protocol prove itself in real use before v0.4 freezes it publicly. The draft protocol may change incompatibly before v0.4. Because the first-party worker is versioned with the server, it can change alongside it.
+**OCR is the first external worker.** In v0.3, Tesseract OCR ships as an optional first-party sidecar container (`avenvail/ocr-worker`) that speaks a pre-release draft of the Tier 2 protocol, not as a binary inside the main image. This keeps native and ARM dependencies out of the core image and makes the protocol prove itself in real use before v0.4 freezes it publicly. The draft protocol may change incompatibly before v0.4. Because the first-party worker is versioned with the server, it can change alongside it.
 
 ### Extension contract
 
 ```json
 {
-  "id": "tessra.ocr",
+  "id": "avenvail.ocr",
   "name": "Tesseract OCR",
   "version": "1.0.0",
   "apiVersion": 1,
@@ -437,7 +437,7 @@ Tier 1: trusted compiled C# built-ins registered via DI. Tier 2: external langua
     "accepts": ["image/*"],
     "inputSchema": {
       "type": "object",
-      "properties": {"file": {"type": "string", "format": "tessra-file-ref"}},
+      "properties": {"file": {"type": "string", "format": "avenvail-file-ref"}},
       "required": ["file"]
     },
     "configSchema": {
@@ -457,7 +457,7 @@ Manifest examples are proposed, not final SDK. Use JSON Schema with a documented
 
 ### Runtime protocol and permissions
 
-Discovery/health endpoint reports API version and manifest. Invocation request includes run ID, step ID, node version, idempotency key, deadline, validated inputs and config, plus limited capability grants. Worker returns structured outputs, artifact references or a typed error (retryable vs permanent). Start with bounded synchronous HTTP calls; long-running async operation handles may be added later. Support cancellation where possible and reject oversized responses. Authenticate workers and Tessra mutually as appropriate; use TLS outside trusted local networks. Never expose the extension control endpoint publicly without authentication.
+Discovery/health endpoint reports API version and manifest. Invocation request includes run ID, step ID, node version, idempotency key, deadline, validated inputs and config, plus limited capability grants. Worker returns structured outputs, artifact references or a typed error (retryable vs permanent). Start with bounded synchronous HTTP calls; long-running async operation handles may be added later. Support cancellation where possible and reject oversized responses. Authenticate workers and Avenvail mutually as appropriate; use TLS outside trusted local networks. Never expose the extension control endpoint publicly without authentication.
 
 Files are delivered through short-lived, run-scoped capability URLs or bounded streams; do not mount the entire storage root. Extension outputs are treated as untrusted, validated and committed by core services. A move or tag permission is checked server-side and scoped to the run owner/file. Extension credentials are opt-in and narrowly scoped. External workers can retain data they receive, so permissions do not guarantee confidentiality outside an operator-controlled environment.
 
@@ -481,7 +481,7 @@ Search progression: MVP filename and basic filters; v0.2 metadata/tags; v0.3 FTS
 
 ## 13. UX and design system
 
-Tessra should look like a polished modern developer tool, not an administrative template. Nuxt UI components are the baseline. Use neutral surfaces, restrained accent (proposed violet; final branding TBD), clear hierarchy, compact desktop layouts, responsive mobile layouts and accessible light/dark modes. Avoid excessive cards, decorative gradients and oversized dashboard metrics. Use semantic color tokens and consistent iconography. Files are the primary surface.
+Avenvail should look like a polished modern developer tool, not an administrative template. Nuxt UI components are the baseline. Use neutral surfaces, restrained accent (proposed violet; final branding TBD), clear hierarchy, compact desktop layouts, responsive mobile layouts and accessible light/dark modes. Avoid excessive cards, decorative gradients and oversized dashboard metrics. Use semantic color tokens and consistent iconography. Files are the primary surface.
 
 | Screen | Essential behavior |
 | --- | --- |
@@ -509,19 +509,19 @@ Multi-stage Docker build: Node/pnpm builds static Nuxt assets; .NET SDK builds a
 
 ```yaml
 services:
-  tessra:
-    image: ghcr.io/tessra/tessra:0.1.0
+  avenvail:
+    image: ghcr.io/avenvail/avenvail:0.7.0
     restart: unless-stopped
     ports:
       - "8080:8080"
     volumes:
       - ./data:/data
     environment:
-      Tessra__BaseUrl: https://files.example.com
-      Tessra__DataDirectory: /data
+      Avenvail__BaseUrl: https://files.example.com
+      Avenvail__DataDirectory: /data
 ```
 
-This image, tag and environment schema are planned, not currently verified. Provide a secure bootstrap secret via documented Docker secrets or a generated local setup procedure. Never include a default password. Support Nginx Proxy Manager, Caddy and Traefik; document upload body/time limits and trusted proxies. Document tunnel limits prominently: Cloudflare Tunnel and Cloudflare's proxy cap request bodies (100 MB on the free plan at the time of writing), which silently caps uploads below the configured Tessra limit for many home users. Resumable chunked uploads (0.2, docs/uploads.md) keep browser uploads under those caps; ShareX still uses the single-request endpoint. OCR and other heavy native tools do not ship in the main image (see §11). Provide Unraid Community Applications template when packaging is stable.
+This image, tag and environment schema are planned, not currently verified. Provide a secure bootstrap secret via documented Docker secrets or a generated local setup procedure. Never include a default password. Support Nginx Proxy Manager, Caddy and Traefik; document upload body/time limits and trusted proxies. Document tunnel limits prominently: Cloudflare Tunnel and Cloudflare's proxy cap request bodies (100 MB on the free plan at the time of writing), which silently caps uploads below the configured Avenvail limit for many home users. Resumable chunked uploads (0.2, docs/uploads.md) keep browser uploads under those caps; ShareX still uses the single-request endpoint. OCR and other heavy native tools do not ship in the main image (see §11). Provide Unraid Community Applications template when packaging is stable.
 
 | Persistent location | Purpose |
 | --- | --- |
@@ -634,10 +634,10 @@ Getting started: introduction, quickstart, ShareX, browser uploads. Self-hosting
 
 ### Branding and distribution
 
-- tessra.dev: public landing page and project information.
-- docs.tessra.dev: optional dedicated public docs deployment; docs may also be under /docs.
-- demo.tessra.dev: optional sandbox with sample data and strict abuse limits; no anonymous unrestricted file hosting.
-- extensions.tessra.dev: optional future community index UI.
+- avenvail.dev: public landing page and project information.
+- docs.avenvail.dev: optional dedicated public docs deployment; docs may also be under /docs.
+- demo.avenvail.dev: optional sandbox with sample data and strict abuse limits; no anonymous unrestricted file hosting.
+- extensions.avenvail.dev: optional future community index UI.
 - GitHub and GHCR: proposed source, releases and images; organization/repository availability not verified.
 
 None of these domains may be required by an installed instance. Keep the product brand independent of ShareX and individual AI services. Document which features need external network access.
@@ -671,7 +671,7 @@ None of these domains may be required by an installed instance. Keep the product
 | --- | --- |
 | Scope overwhelms a solo maintainer | Milestone gates, usable uploader before advanced graph/SDK |
 | Docs and app versions drift | Docs site versioned per release; app links to matching docs version |
-| Tunnels/proxies cap upload size below Tessra's limit | Prominent proxy docs, clear ShareX error message, resumable uploads in the web app (0.2) |
+| Tunnels/proxies cap upload size below Avenvail's limit | Prominent proxy docs, clear ShareX error message, resumable uploads in the web app (0.2) |
 | Large files exhaust memory/disk | Stream, quota reservation, limits, reconciliation |
 | SQLite write contention | WAL, short transactions, bounded worker concurrency; measure before PostgreSQL |
 | Extension compromise or data exfiltration | Out-of-process isolation, explicit permissions, no automatic executable installs |

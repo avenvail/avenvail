@@ -5,7 +5,7 @@ const { repository } = useAppConfig()
 <template>
   <UHeader
     to="/"
-    title="Tessra docs"
+    title="Avenvail docs"
     mode="slideover"
     :menu="{ side: 'left' }"
     :ui="{
@@ -31,7 +31,7 @@ const { repository } = useAppConfig()
     <template #right>
       <UContentSearchButton class="lg:hidden" />
       <UColorModeButton />
-      <UButton :to="repository" target="_blank" icon="i-simple-icons-github" color="neutral" variant="ghost" aria-label="Tessra on GitHub" />
+      <UButton :to="repository" target="_blank" icon="i-simple-icons-github" color="neutral" variant="ghost" aria-label="Avenvail on GitHub" />
     </template>
 
     <template #body>

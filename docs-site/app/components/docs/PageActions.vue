@@ -7,7 +7,7 @@ const links = computed(() => {
   const file = `docs-site/content/${props.stem}.${props.extension}`
   const issue = new URLSearchParams({
     title: `Docs: ${props.title}`,
-    body: `Page: https://docs.tessra.dev${route.path}\n\n`,
+    body: `Page: https://docs.avenvail.dev${route.path}\n\n`,
   })
   return [
     { label: 'Edit this page', icon: 'i-lucide-pencil', to: `${repository}/edit/main/${file}` },

@@ -11,8 +11,8 @@ Object storage is not transactional with SQLite (PROJECT.md §6). The spike wrot
 
 - **Reserve, then write.** An upload first commits a `Blob` row in state `Pending` that names the key it will write. Only then are bytes streamed to that key. The upload commit flips the blob to `Active` with a conditional update (`WHERE State = 'Pending'`) in the same transaction as the file, share and `file.uploaded` outbox event. A response is sent only after that commit.
 - **Fail clean.** If the write or the commit fails, the upload deletes the object and the reservation. If that cleanup also fails, the reservation stays `Pending` for the reconciler.
-- **Reconcile.** `StorageReconciler` runs every `Tessra:Cleanup:Interval` (default 15 minutes). It:
-  1. Claims `Pending` reservations older than `Tessra:Cleanup:PendingUploadGrace` (default 24 hours) by moving them to `PendingDelete`, again conditionally. An upload that commits at the same moment either wins (the blob is `Active`) or loses and fails with `503 upload_abandoned`. It never commits a file whose bytes are being deleted.
+- **Reconcile.** `StorageReconciler` runs every `Avenvail:Cleanup:Interval` (default 15 minutes). It:
+  1. Claims `Pending` reservations older than `Avenvail:Cleanup:PendingUploadGrace` (default 24 hours) by moving them to `PendingDelete`, again conditionally. An upload that commits at the same moment either wins (the blob is `Active`) or loses and fails with `503 upload_abandoned`. It never commits a file whose bytes are being deleted.
   2. Deletes the object of each `PendingDelete` blob, but only if no active file references it, then marks it `Deleted`.
   3. Asks the provider to purge partial writes older than the grace period: local `.staging` files, and S3 multipart uploads under the prefix that were never completed or aborted.
 - **Deletes go through the same path.** Deleting a file marks it deleted, revokes its shares and marks the blob `PendingDelete` in one transaction, then tries the object delete immediately. A failure is retried by the next reconciliation run.

@@ -5,7 +5,7 @@
 
 ## Context
 
-Workflows are the feature that sets Tessra apart (PROJECT.md §10). The durable job queue (ADR 0009) and compiled-in plugins (ADR 0010) exist, so workflows build on them. Plugin authors will depend on the node contract and the values passed between steps, and intake processing touches the upload path, so these need to be settled before code is written. Three architecture reviews required corrections (28, 20, then 13) and set the delivery order; all are applied. The full design is in [docs/workflows.md](../workflows.md).
+Workflows are the feature that sets Avenvail apart (PROJECT.md §10). The durable job queue (ADR 0009) and compiled-in plugins (ADR 0010) exist, so workflows build on them. Plugin authors will depend on the node contract and the values passed between steps, and intake processing touches the upload path, so these need to be settled before code is written. Three architecture reviews required corrections (28, 20, then 13) and set the delivery order; all are applied. The full design is in [docs/workflows.md](../workflows.md).
 
 ## Decision
 

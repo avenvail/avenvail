@@ -39,7 +39,7 @@ function duration(seconds: number) {
 const rows = computed(() => {
   const s = step.value
   if (!s) return []
-  const changes = [s.internalMutation && 'Your library', s.externalMutation && 'Something outside Tessra'].filter(Boolean).join(', ')
+  const changes = [s.internalMutation && 'Your library', s.externalMutation && 'Something outside Avenvail'].filter(Boolean).join(', ')
   const retries = {
     safe: `Up to ${s.maxAttempts} attempts`,
     keyed: 'Retried only when the receiver ignores [repeated deliveries](/connections#repeated-deliveries)',

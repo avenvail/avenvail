@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/BrOstro/tessra/docs/schemas/workflow-v1.json",
-  "title": "Tessra workflow definition, schema version 1 (experimental)",
+  "$id": "https://github.com/avenvail/avenvail/docs/schemas/workflow-v1.json",
+  "title": "Avenvail workflow definition, schema version 1 (experimental)",
   "description": "The structure of a workflow definition. Each step's settings are checked against its node's own schema, served by GET /api/v1/workflow-nodes.",
   "type": "object",
   "additionalProperties": false,

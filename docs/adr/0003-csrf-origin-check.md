@@ -11,8 +11,8 @@ The dashboard is a same-origin SPA calling Minimal APIs with an HttpOnly session
 
 `CsrfOriginCheck` middleware rejects (403, `code: csrf_rejected`) every `POST`/`PUT`/`PATCH`/`DELETE` under `/api` that has no `Authorization: Bearer` header unless both of these hold:
 
-1. `Origin`, or the origin of `Referer` when `Origin` is absent, equals the configured `Tessra:BaseUrl` origin.
-2. The request carries `X-Tessra-Request: 1`. A cross-site HTML form cannot set custom headers, and cross-site `fetch` cannot set them without a CORS preflight, which Tessra never approves.
+1. `Origin`, or the origin of `Referer` when `Origin` is absent, equals the configured `Avenvail:BaseUrl` origin.
+2. The request carries `X-Avenvail-Request: 1`. A cross-site HTML form cannot set custom headers, and cross-site `fetch` cannot set them without a CORS preflight, which Avenvail never approves.
 
 The session cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` whenever the base URL is https.
 

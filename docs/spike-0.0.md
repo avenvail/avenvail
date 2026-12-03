@@ -7,7 +7,7 @@
 | Question | Result | Evidence |
 | --- | --- | --- |
 | Nuxt SPA served by ASP.NET Core on one origin | ✅ | Deep links → `index.html`; `/api`, `/s`, `/d`, `/health` never shadowed (integration tests + container) |
-| Same-origin cookie auth + CSRF | ✅ | HttpOnly/SameSite=Lax cookie; Origin + `X-Tessra-Request` enforced (tests). Dev proxy on :3000 verified end to end |
+| Same-origin cookie auth + CSRF | ✅ | HttpOnly/SameSite=Lax cookie; Origin + `X-Avenvail-Request` enforced (tests). Dev proxy on :3000 verified end to end |
 | Streamed upload, bounded memory, limit without Content-Length | ✅ | 1 GiB chunked upload through the container: RSS 67 MiB idle → ~110 MiB peak, SHA-256 of served bytes matches. Oversized chunked upload → 413 and no stored object (test) |
 | Local storage adapter | ✅ | Staging file + fsync + atomic move; path containment; restart keeps links working |
 | S3 adapter (single PUT + multipart, ranges, delete) | ✅ against SeaweedFS 4.55 | 20 KB and 25 MB uploads hash-match; ranged reads return 206 with correct bytes; delete removes object |
@@ -28,7 +28,7 @@
 - **SQLite loses `DateTimeKind`**: a converter now returns UTC on read. Without it, API timestamps lacked `Z` and browsers would read them as local time.
 - **Two auth schemes on one endpoint** both tried to challenge and crashed the response. Fixed with one policy scheme that picks Bearer or cookie per request.
 - **Nuxt dev server** answered every request with "Dev server is unavailable" in the spike's sandboxed shell until it ran with `--no-fork`. On a normal Windows workstation plain `pnpm dev` works (verified 2026-11-27), so this was the sandbox.
-- **ShareX rejects a `.sxcu` with no `Version`** ("Unsupported custom uploader", from `CustomUploaderItem.CheckBackwardCompatibility`). The template now sets `"Version": "18.0.1"`, which also stops ShareX converting `{json:...}` to its old syntax. ShareX also refuses to auto-open the uploaded link after capture ("Invalid URL" in its log) for both `localhost:5080` and `127.0.0.1:8080`, though the upload succeeds and the link works in a browser. A real hostname is likely needed; recheck once Tessra runs behind one.
+- **ShareX rejects a `.sxcu` with no `Version`** ("Unsupported custom uploader", from `CustomUploaderItem.CheckBackwardCompatibility`). The template now sets `"Version": "18.0.1"`, which also stops ShareX converting `{json:...}` to its old syntax. ShareX also refuses to auto-open the uploaded link after capture ("Invalid URL" in its log) for both `localhost:5080` and `127.0.0.1:8080`, though the upload succeeds and the link works in a browser. A real hostname is likely needed; recheck once Avenvail runs behind one.
 - **Malformed JSON** on login was a Development-only 500 (and a bodyless 400 elsewhere). Binding failures now throw in every environment and map to a 400 problem with `code: bad_request`.
 - **The SPA shell had no `Cache-Control`**. HTML is now `no-cache`, so a redeploy is picked up; `/_nuxt/` stays immutable.
 - **PDF inline under `CSP: sandbox`** is unverified; PDFs are attachment-only for now (ADR 0004).

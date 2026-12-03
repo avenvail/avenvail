@@ -34,5 +34,5 @@ export default defineAppConfig({
       },
     },
   },
-  repository: 'https://github.com/BrOstro/tessra',
+  repository: 'https://github.com/avenvail/avenvail',
 })

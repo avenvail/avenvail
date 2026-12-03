@@ -12,7 +12,7 @@ The original plan put the dashboard and the Nuxt Content documentation into one 
 - The dashboard is a client-rendered Nuxt SPA (`ssr: false`). `nuxt generate` writes static files to `.output/public`, which the Dockerfile copies into the API's `wwwroot`. The runtime image contains no Node process.
 - ASP.NET Core serves the SPA and the API on one origin. `MapFallbackToFile("index.html")` handles deep links. Explicit 404 fallbacks for `/api/**`, `/s/**`, `/d/**` and `/health/**` ensure the SPA never shadows server routes.
 - Public share pages (`/s/{token}`) and deletion pages (`/d/{token}`) are rendered by ASP.NET Core, so link-preview crawlers get OpenGraph tags without running JavaScript.
-- Documentation will be a separate Nuxt Content static site (`docs-site/`, published at docs.tessra.dev). It is not part of the application image.
+- Documentation will be a separate Nuxt Content static site (`docs-site/`, published at docs.avenvail.dev). It is not part of the application image.
 - In development, Nitro `devProxy` forwards `/api`, `/s/`, `/d/` and `/health` from `localhost:3000` to the API. Browser, cookie and CSRF-origin behavior therefore match production.
 
 ## Consequences

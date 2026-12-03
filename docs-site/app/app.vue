@@ -2,7 +2,7 @@
 const { data: navigation } = await useAsyncData('navigation', () => queryCollectionNavigation('docs'))
 const { data: files } = useLazyAsyncData('search', () => queryCollectionSearchSections('docs'), { server: false })
 
-useSeoMeta({ titleTemplate: title => title ? `${title} - Tessra docs` : 'Tessra docs' })
+useSeoMeta({ titleTemplate: title => title ? `${title} - Avenvail docs` : 'Avenvail docs' })
 
 provide('navigation', navigation)
 </script>

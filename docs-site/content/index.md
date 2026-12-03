@@ -1,10 +1,10 @@
 ---
-title: Tessra documentation
+title: Avenvail documentation
 description: Everything you need to install, configure and automate your self-hosted file library.
 start:
   title: Get started
   items:
-    - title: Install Tessra
+    - title: Install Avenvail
       description: Run the Docker image, put it behind HTTPS and create the administrator.
       icon: i-lucide-download
       to: /getting-started/installation
@@ -21,7 +21,7 @@ start:
       icon: i-lucide-workflow
       to: /automations/first-workflow
 explore:
-  title: Explore Tessra
+  title: Explore Avenvail
   items:
     - title: File library
       description: Uploading, folders, sharing, tags, fields and search.
@@ -52,7 +52,7 @@ explore:
       icon: i-lucide-puzzle
       to: /development/plugins
     - title: Comparisons
-      description: How Tessra's features compare with Zipline, XBackBone and other self-hosted tools.
+      description: How Avenvail's features compare with Zipline, XBackBone and other self-hosted tools.
       icon: i-lucide-scale
       to: /comparisons
 guides:
@@ -75,13 +75,13 @@ community:
   items:
     - label: GitHub repository
       icon: i-simple-icons-github
-      to: https://github.com/BrOstro/tessra
+      to: https://github.com/avenvail/avenvail
     - label: Report a bug
       icon: i-lucide-bug
-      to: https://github.com/BrOstro/tessra/issues/new
+      to: https://github.com/avenvail/avenvail/issues/new
     - label: Request a feature
       icon: i-lucide-lightbulb
-      to: https://github.com/BrOstro/tessra/issues/new
+      to: https://github.com/avenvail/avenvail/issues/new
     - label: Local development
       icon: i-lucide-code
       to: /development
