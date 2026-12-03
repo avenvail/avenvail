@@ -41,8 +41,11 @@ public static partial class FieldTypes
     {
         var slug = SlugPattern().Replace(label.Trim().ToLowerInvariant(), "-").Trim('-');
         slug = slug.Length > MaxKeyLength ? slug[..MaxKeyLength].TrimEnd('-') : slug;
-        return slug.Length == 0 ? "field" : slug;
+        return slug.Length == 0 ? "field" : IsReserved(slug) ? slug + "-field" : slug;
     }
+
+    /// <summary>Keys the search syntax uses itself, such as <c>tag</c>, which fields can't take.</summary>
+    public static bool IsReserved(string key) => SearchProperties.Reserved.Contains(key);
 
     [GeneratedRegex("[^a-z0-9_]+")]
     private static partial Regex SlugPattern();

@@ -3,7 +3,7 @@ const props = defineProps<{ needsTag: boolean, busy: boolean, external?: { proce
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ start: [fileId: string, tagId: string | null, switches: { externalProcessing: boolean, externalMutations: boolean }] }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const { tags, refresh: refreshTags, loaded: tagsLoaded } = useTags()
 
 const allowProcessing = ref(false)
@@ -13,14 +13,18 @@ const tagId = ref<string | undefined>()
 const search = ref('')
 const files = ref<FileItem[]>([])
 const loading = ref(false)
+const invalid = ref<string | null>(null)
 
 async function find() {
   loading.value = true
   try {
-    files.value = (await api<FilePage>('/api/v1/files', { query: { q: search.value || undefined, limit: 20 } })).items
+    files.value = (await api<FilePage>('/api/v1/files', { query: { q: search.value || undefined, sort: hasSearchWords(search.value) ? 'best' : undefined, limit: 20 } })).items
+    invalid.value = null
   }
-  catch {
+  catch (e) {
     files.value = []
+    const problems = (e as { data?: Problem })?.data?.args?.problems as SearchProblem[] | undefined
+    invalid.value = problems?.length ? problems.map(p => te(`searchErrors.${p.code}`) ? t(`searchErrors.${p.code}`, p.args) : p.message).join(' ') : null
   }
   finally {
     loading.value = false
@@ -64,7 +68,11 @@ const ready = computed(() => !!fileId.value && (!props.needsTag || !!tagId.value
             :placeholder="t('automations.test.chooseFile')"
             class="w-full"
             data-testid="test-file"
-          />
+          >
+            <template v-if="invalid" #empty>
+              <span class="text-error">{{ invalid }}</span>
+            </template>
+          </USelectMenu>
         </UFormField>
         <UFormField v-if="needsTag" :label="t('automations.test.tag')" :help="t('automations.test.tagHelp')" required>
           <USelectMenu v-model="tagId" :items="tagItems" value-key="value" :placeholder="t('automations.values.chooseTag')" class="w-full" data-testid="test-tag" />

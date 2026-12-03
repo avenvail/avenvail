@@ -109,7 +109,7 @@ const titles = { rename: 'tags.renameTitle', merge: 'tags.mergeTitle', delete: '
       <li v-for="tag in tags" :key="tag.id" class="flex items-center gap-3 px-3 py-2">
         <UIcon name="i-lucide-tag" class="size-4 shrink-0 text-muted" />
         <span class="font-medium text-highlighted truncate min-w-0">{{ tag.name }}</span>
-        <NuxtLink :to="{ path: '/', query: { tag: tag.id } }" class="text-meta text-muted hover:text-highlighted tabular-nums whitespace-nowrap">
+        <NuxtLink :to="{ path: '/', query: { q: `tag:${quoteSearchValue(tag.name)}` } }" class="text-meta text-muted hover:text-highlighted tabular-nums whitespace-nowrap">
           {{ t('tags.fileCount', { n: tag.fileCount }, tag.fileCount) }}
         </NuxtLink>
         <UDropdownMenu :items="menu(tag)" :content="{ align: 'end' }">

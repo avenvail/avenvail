@@ -277,7 +277,7 @@ public static class WorkflowTemplateEndpoints
                 {
                     return existingField.Id;
                 }
-                if (!FieldTypes.KeyPattern().IsMatch(key) || (resource.FieldType == FieldTypes.Choice && resource.FieldOptions is not { Count: > 0 }) || await db.Set<FieldDefinition>().CountAsync(f => f.OwnerId == ownerId, ct) >= FieldEndpoints.MaxFieldsPerUser)
+                if (!FieldTypes.KeyPattern().IsMatch(key) || FieldTypes.IsReserved(key) || (resource.FieldType == FieldTypes.Choice && resource.FieldOptions is not { Count: > 0 }) || await db.Set<FieldDefinition>().CountAsync(f => f.OwnerId == ownerId, ct) >= FieldEndpoints.MaxFieldsPerUser)
                 {
                     return null;
                 }

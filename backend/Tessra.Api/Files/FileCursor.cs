@@ -11,12 +11,13 @@ public sealed record FileCursor(Guid Id, string? Name, long Size)
 {
     private const string NoCase = "NOCASE";
 
+    /// <summary>For <c>best</c>, <paramref name="size"/> carries the score.</summary>
     public static string Encode(string sort, Guid id, string name, long size)
     {
         var key = sort switch
         {
             "name-asc" or "name-desc" => name,
-            "size-asc" or "size-desc" => size.ToString(CultureInfo.InvariantCulture),
+            "size-asc" or "size-desc" or "best" => size.ToString(CultureInfo.InvariantCulture),
             _ => "",
         };
         return WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes($"{sort}\n{id}\n{key}"));
@@ -38,7 +39,7 @@ public sealed record FileCursor(Guid Id, string? Name, long Size)
             return null;
         }
         long size = 0;
-        if (sort.StartsWith("size", StringComparison.Ordinal) && !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out size))
+        if ((sort.StartsWith("size", StringComparison.Ordinal) || sort == "best") && !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out size))
         {
             return null;
         }

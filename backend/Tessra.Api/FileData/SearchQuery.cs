@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Tessra.Api.FileData;
 
 /// <summary>A word or phrase as an FTS5 query, built only from quoted words so input is never read as an operator.</summary>
-public sealed record SearchTerm(string Fts);
+public sealed record SearchTerm(string Fts, string Text);
 
 /// <summary>
 /// A parsed search box query. Every <see cref="Include"/> term must match somewhere on a file, each within one source
@@ -18,66 +18,56 @@ public sealed partial record SearchQuery(IReadOnlyList<SearchTerm> Include, IRea
     public bool IsEmpty => Include.Count == 0 && Exclude.Count == 0 && NameText.Length == 0;
 
     /// <summary>An FTS5 query matching any include term, for picking snippets.</summary>
-    public string? AnyInclude => Include.Count == 0 ? null : string.Join(" OR ", Include.Select(t => t.Fts));
+    public string? AnyInclude => Include.Count == 0 ? null : string.Join(" OR ", Include.Select(t => "(" + t.Fts + ")"));
 
-    public static SearchQuery Parse(string? q)
+    public static SearchQuery Parse(string? q) => From(SearchSyntax.Parse(q));
+
+    /// <summary>The words and phrases of a parsed query; filters are left to <see cref="SearchFilters"/>.</summary>
+    public static SearchQuery From(IEnumerable<SyntaxPart> parts)
     {
         var include = new List<SearchTerm>();
         var exclude = new List<SearchTerm>();
         var name = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var text = q ?? "";
-        var i = 0;
-        while (i < text.Length)
+        foreach (var part in parts)
         {
-            if (char.IsWhiteSpace(text[i]))
+            if (part.Kind == SearchPartKinds.Filter)
             {
-                i++;
                 continue;
             }
-            var negative = text[i] == '-' && i + 1 < text.Length && !char.IsWhiteSpace(text[i + 1]);
-            if (negative)
-            {
-                i++;
-            }
-            string raw;
-            var phrase = text[i] == '"';
-            if (phrase)
-            {
-                var end = text.IndexOf('"', i + 1);
-                raw = end < 0 ? text[(i + 1)..] : text[(i + 1)..end];
-                i = end < 0 ? text.Length : end + 1;
-            }
-            else
-            {
-                var start = i;
-                while (i < text.Length && !char.IsWhiteSpace(text[i]))
-                {
-                    i++;
-                }
-                raw = text[start..i];
-            }
-            var words = WordPattern().Matches(raw).Select(m => m.Value).ToList();
-            if (!negative && raw.Trim().Length > 0)
+            var phrase = part.Kind == SearchPartKinds.Phrase;
+            var raw = part.Values[0];
+            if (!part.Negated && raw.Trim().Length > 0)
             {
                 name.Add(raw.Trim());
             }
+            var words = Words(raw);
             if (words.Count == 0)
             {
                 continue;
             }
-            var terms = phrase || negative
-                ? [new SearchTerm(Quote(string.Join(' ', words)) + (phrase ? "" : words.Count == 1 ? "*" : ""))]
-                : words.Select(w => new SearchTerm(Quote(w) + "*"));
+            var terms = phrase || part.Negated
+                ? [new SearchTerm(Quote(string.Join(' ', words)) + (phrase ? "" : words.Count == 1 ? "*" : ""), string.Join(' ', words))]
+                : words.Select(w => new SearchTerm(Quote(w) + "*", w));
             foreach (var term in terms)
             {
-                if (include.Count + exclude.Count < MaxTerms && seen.Add((negative ? "-" : "+") + term.Fts))
+                if (include.Count + exclude.Count < MaxTerms && seen.Add((part.Negated ? "-" : "+") + term.Fts))
                 {
-                    (negative ? exclude : include).Add(term);
+                    (part.Negated ? exclude : include).Add(term);
                 }
             }
         }
         return new SearchQuery(include, exclude, string.Join(' ', name));
+    }
+
+    /// <summary>The words FTS5 sees in <paramref name="text"/>.</summary>
+    public static List<string> Words(string text) => [.. WordPattern().Matches(text).Select(m => m.Value)];
+
+    /// <summary>An FTS5 query for <paramref name="text"/>: every word as a prefix, or the exact phrase.</summary>
+    public static string? Fts(string text, bool phrase)
+    {
+        var words = Words(text);
+        return words.Count == 0 ? null : phrase ? Quote(string.Join(' ', words)) : string.Join(' ', words.Select(w => Quote(w) + "*"));
     }
 
     private static string Quote(string words) => new StringBuilder().Append('"').Append(words.Replace("\"", "", StringComparison.Ordinal)).Append('"').ToString();

@@ -78,6 +78,23 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
                 Row($"Search: {label} (`{text}`, {total:N0} matches; count, first page and reasons)", time);
             }
 
+            var syntax = new[]
+            {
+                ("Best match: common word", _vocab[1]),
+                ("Best match: mid-frequency word", _vocab[400]),
+                ("Best match: three words across sources", $"{seed.TagName} {seed.AltWord} {seed.OcrWord}"),
+                ("Filter: word in one field", $"alt-text:{seed.AltWord}"),
+                ("Filter: list item", $"labels:{_vocab[1]}"),
+                ("Filter: number comparison", "amount>500"),
+                ("Filter: word and number comparison", $"{_vocab[400]} amount<100"),
+                ("Filter: field has no value", "-note:"),
+            };
+            foreach (var (label, text) in syntax)
+            {
+                var (time, total) = await QueryAsync(db, owner, text, label.StartsWith("Best", StringComparison.Ordinal));
+                Row($"Search: {label} (`{text}`, {total:N0} matches; count, first page and reasons)", time);
+            }
+
             var someFiles = await db.Files.OrderBy(f => f.Id).Take(6).Select(f => f.Id).ToListAsync();
             Row("Save: add a tag to one file (median of 5)", await MedianAsync(someFiles, async file =>
             {
@@ -135,18 +152,26 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
         db.ChangeTracker.Clear();
     }
 
-    private static async Task<(TimeSpan, int)> QueryAsync(TessraDbContext db, Guid owner, string text)
+    private static async Task<(TimeSpan, int)> QueryAsync(TessraDbContext db, Guid owner, string text, bool best = false)
     {
         var times = new List<TimeSpan>();
         var total = 0;
         for (var i = 0; i < 5; i++)
         {
             var sw = Stopwatch.StartNew();
-            var search = SearchQuery.Parse(text);
-            var query = db.Search.Filter(db, db.Files.Where(f => f.OwnerId == owner && f.State == FileState.Active), search, owner);
+            var search = await SearchFilters.ParseAsync(db, text, owner, CancellationToken.None);
+            Assert.True(search.IsValid, text);
+            var query = SearchFilters.Apply(db, db.Files.Where(f => f.OwnerId == owner && f.State == FileState.Active), search, owner);
+            if (!search.Text.IsEmpty)
+            {
+                query = db.Search.Filter(db, query, search.Text, owner);
+            }
             total = await query.CountAsync();
-            var page = await query.OrderByDescending(f => f.CreatedAt).ThenByDescending(f => f.Id).Take(61).Select(f => f.Id).ToListAsync();
-            await db.Search.MatchesAsync(db, search, owner, page, 3, CancellationToken.None);
+            var page = best
+                ? await query.Join(db.Search.Scores(db, search.Text, owner), f => f.Id, s => s.FileId, (f, s) => new { f.Id, s.Score })
+                    .OrderByDescending(x => x.Score).ThenByDescending(x => x.Id).Take(61).Select(x => x.Id).ToListAsync()
+                : await query.OrderByDescending(f => f.CreatedAt).ThenByDescending(f => f.Id).Take(61).Select(f => f.Id).ToListAsync();
+            await db.Search.MatchesAsync(db, search.Highlight, owner, page, 3, CancellationToken.None);
             times.Add(sw.Elapsed);
         }
         return (times.Order().ElementAt(times.Count / 2), total);

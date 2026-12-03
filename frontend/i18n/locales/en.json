@@ -150,7 +150,9 @@
     "ai_model_invalid": "Name a model of at most 200 characters.",
     "ai_feature_unknown": "That isn't a model feature Tessra knows.",
     "ai_model_list_unsupported": "The provider doesn't list its models. Enter model names by hand.",
-    "ai_model_unavailable": "The provider doesn't serve that model. Choose another one."
+    "ai_model_unavailable": "The provider doesn't serve that model. Choose another one.",
+    "search_invalid": "This search can't run. Check its filters.",
+    "field_key_reserved": "Search uses {key}: itself, so a field can't have the key {key}."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -267,12 +269,12 @@
     "upload": "Upload",
     "chooseFiles": "Choose files",
     "searchLabel": "Search files",
-    "typeLabel": "File type",
     "sortLabel": "Sort",
     "viewLabel": "View",
     "gridView": "Grid view",
     "listView": "List view",
     "sort": {
+      "best": "Best match",
       "newest": "Newest uploaded",
       "oldest": "Oldest uploaded",
       "name-asc": "Name (A–Z)",
@@ -281,7 +283,6 @@
       "size-desc": "Largest first"
     },
     "type": {
-      "all": "All types",
       "image": "Images",
       "video": "Videos",
       "audio": "Audio",
@@ -319,19 +320,9 @@
     "deleted": "File deleted",
     "undo": "Undo",
     "restoreError": "Could not restore file",
-    "allTags": "All tags",
-    "tagLabel": "Tag filter: {tag}",
-    "searchTags": "Search tags",
     "count": "No files | {n} file | {n} files",
     "searchAll": "Search files...",
     "searchFolder": "Search this folder...",
-    "tagsSelected": "{n} tags",
-    "tagMatchLabel": "Tag matching",
-    "tagMatch": {
-      "all": "Match all",
-      "any": "Match any"
-    },
-    "removeTag": "Remove tag filter {name}",
     "includeSubfolders": "Include subfolders",
     "includingSubfolders": "Including subfolders",
     "searchSubfolders": "Search subfolders",
@@ -694,7 +685,64 @@
     "searching": "Searching…",
     "empty": "Nothing matches “{q}”.",
     "folders": "Folders",
-    "tags": "Tags"
+    "tags": "Tags",
+    "viewAll": "View all results for “{q}”",
+    "invalid": "This search can't run: {problem}",
+    "filters": "Filters",
+    "filtersTitle": "Show files where",
+    "addFilter": "Add filter",
+    "removeFilter": "Remove filter",
+    "chooseProperty": "Choose what to filter",
+    "findProperty": "Find a field…",
+    "property": {
+      "label": "Filter by",
+      "tag": "Tag",
+      "type": "Type",
+      "in": "Folder"
+    },
+    "op": {
+      "label": "Condition",
+      "contains": "contains",
+      "not-contains": "doesn't contain",
+      "has": "has any value",
+      "empty": "is empty",
+      "is": "is any of",
+      "is-not": "is none of",
+      "includes": "includes any of",
+      "excludes": "includes none of",
+      "eq": "equals",
+      "gt": "is greater than",
+      "gte": "is at least",
+      "lt": "is less than",
+      "lte": "is at most",
+      "on": "is on",
+      "after": "is after",
+      "on-or-after": "is on or after",
+      "before": "is before",
+      "on-or-before": "is on or before",
+      "yes": "is yes",
+      "no": "is no",
+      "any-of": "has any of",
+      "none-of": "has none of",
+      "in": "is in",
+      "not-in": "isn't in"
+    },
+    "value": "Value",
+    "chooseValues": "Choose…",
+    "chooseFolder": "Choose a folder…",
+    "addItem": "Add an item…",
+    "typeValue": "Type a value…",
+    "editInSearch": "Edit this filter in the search box.",
+    "reservedKey": "Search uses {key}: itself. Change this field's key to filter by it.",
+    "chip": {
+      "any": "{name}: any",
+      "none": "{name}: none",
+      "is": "{name}: {values}",
+      "not": "{name}: not {values}"
+    },
+    "editFilter": "Edit filter {filter}",
+    "removeChip": "Remove filter {filter}",
+    "invalidTitle": "This search can't run"
   },
   "trash": {
     "intro": "Deleted files stay here for {days} day, then they are deleted for good. Restoring a file brings it back private: links it had stay off, so create a new link to share it again. | Deleted files stay here for {days} days, then they are deleted for good. Restoring a file brings it back private: links it had stay off, so create a new link to share it again.",
@@ -4055,5 +4103,20 @@
         }
       }
     }
+  },
+  "searchErrors": {
+    "search_field_unknown": "No field has the key {key}. To search for text with a colon, put it in quotes, such as \"10:30\".",
+    "search_comparison_unsupported": "{label} can't be compared. Comparisons work with number and date fields only.",
+    "search_value_required": "Add a value after {key}",
+    "search_number_invalid": "{label} is a number field, and {value} isn't a number.",
+    "search_date_invalid": "{label} is a date field. Use a date such as 2026-12-01.",
+    "search_boolean_invalid": "{label} is a yes/no field. Use yes or no.",
+    "search_choice_unknown": "{value} isn't one of the choices of {label}.",
+    "search_value_no_words": "Search {label} for at least one word or number.",
+    "search_tag_unknown": "No tag is named {value}.",
+    "search_type_unknown": "{value} isn't a type. Types are {types}.",
+    "search_folder_unknown": "No folder is named {value}.",
+    "search_folder_ambiguous": "Several folders are named {value}: {paths}. Use the folder's path.",
+    "search_too_many_filters": "Use at most {max} filters at once."
   }
 }

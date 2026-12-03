@@ -20,6 +20,7 @@ public static class FileEndpoints
     {
         var files = app.MapGroup("/api/v1/files");
         files.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead);
+        files.MapGet("/search-query", ParseSearchAsync).RequireAuthorization(AuthPolicies.FilesRead);
         files.MapGet("/{id:guid}", GetAsync).RequireAuthorization(AuthPolicies.FilesRead);
         files.MapPatch("/{id:guid}", UpdateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
         files.MapPost("/{id:guid}/move", MoveAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
@@ -63,7 +64,7 @@ public static class FileEndpoints
 
     private const int MatchesPerFile = 3;
 
-    private static readonly string[] Sorts = ["newest", "oldest", "name-asc", "name-desc", "size-asc", "size-desc"];
+    private static readonly string[] Sorts = ["newest", "oldest", "name-asc", "name-desc", "size-asc", "size-desc", "best"];
 
     /// <summary>
     /// Owner-scoped listing with filename search, type and tag filters and keyset pagination. <c>folder</c> is a
@@ -88,7 +89,7 @@ public static class FileEndpoints
         };
         if (!Sorts.Contains(sort))
         {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_sort", "Sort must be newest, oldest, name-asc, name-desc, size-asc or size-desc.");
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_sort", "Sort must be newest, oldest, name-asc, name-desc, size-asc, size-desc or best.");
         }
         var types = type ?? [];
         if (types.Any(t => !FileCategories.All.Contains(t)))
@@ -107,6 +108,11 @@ public static class FileEndpoints
         var take = Math.Clamp(limit ?? 60, 1, 200);
 
         var ownerId = OwnerId(user);
+        var search = await SearchFilters.ParseAsync(db, q, ownerId, ct);
+        if (!search.IsValid)
+        {
+            return InvalidSearch(search);
+        }
         var query = db.Files.Where(f => f.OwnerId == ownerId && f.State == FileState.Active);
         if (folder == "root")
         {
@@ -157,22 +163,36 @@ public static class FileEndpoints
         {
             return problem;
         }
-        query = fieldFilter.Query;
-        var search = SearchQuery.Parse(q);
-        if (!search.IsEmpty)
+        query = SearchFilters.Apply(db, fieldFilter.Query, search, ownerId);
+        if (!search.Text.IsEmpty)
         {
-            query = db.Search.Filter(db, query, search, ownerId);
+            query = db.Search.Filter(db, query, search.Text, ownerId);
         }
         if (types.Length > 0)
         {
             query = query.Where(FileCategories.Any(types));
         }
         int? total = after is null ? await query.CountAsync(ct) : null;
-        query = FileCursor.Apply(query, sort, after);
+        List<(Guid Id, int Score)>? ranked = null;
+        if (sort == "best" && !search.Text.IsEmpty)
+        {
+            var scored = query.Join(db.Search.Scores(db, search.Text, ownerId), f => f.Id, s => s.FileId, (f, s) => new { f.Id, s.Score });
+            if (after is not null)
+            {
+                var score = (int)after.Size;
+                scored = scored.Where(x => x.Score < score || (x.Score == score && x.Id.CompareTo(after.Id) < 0));
+            }
+            ranked = [.. (await scored.OrderByDescending(x => x.Score).ThenByDescending(x => x.Id).Take(take + 1).ToListAsync(ct)).Select(x => (x.Id, x.Score))];
+            var rankedIds = ranked.Select(r => r.Id).ToList();
+            query = query.Where(f => rankedIds.Contains(f.Id));
+        }
+        else
+        {
+            query = FileCursor.Apply(query, sort, after).Take(take + 1);
+        }
 
         var now = DateTime.UtcNow;
         var rows = await query
-            .Take(take + 1)
             .Select(f => new
             {
                 f.Id,
@@ -195,16 +215,23 @@ public static class FileEndpoints
             })
             .ToListAsync(ct);
 
+        if (ranked is not null)
+        {
+            var order = ranked.Select((r, i) => (r.Id, i)).ToDictionary(x => x.Id, x => x.i);
+            rows = [.. rows.OrderBy(r => order[r.Id])];
+        }
         var o = options.Value;
         var page = rows.Take(take).ToList();
-        var matches = await db.Search.MatchesAsync(db, search, ownerId, [.. page.Select(r => r.Id)], MatchesPerFile, ct);
+        var matches = await db.Search.MatchesAsync(db, search.Highlight, ownerId, [.. page.Select(r => r.Id)], MatchesPerFile, ct);
         foreach (var (fileId, list) in matches)
         {
             matches[fileId] = [.. list.Select(m => m.From is { } from && nodes.LatestVersion(from) is { } version && nodes.Find(from, version) is { } node
                 ? m with { FromName = node.Descriptor.Name, FromIcon = node.Descriptor.Icon }
                 : m)];
         }
-        var next = rows.Count > take ? FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, page[^1].Size) : null;
+        var next = rows.Count <= take ? null
+            : ranked is not null ? FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, ranked[take - 1].Score)
+            : FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, page[^1].Size);
         return Results.Ok(new FileListPage(
             [.. page.Select(r => new FileListItem(
                 r.Id, r.DisplayName, r.MimeType, r.Size, r.CreatedAt, r.Revision, r.FolderId, r.Tags,
@@ -219,6 +246,15 @@ public static class FileEndpoints
             total));
     }
 
+
+    public sealed record SearchQueryResult(IReadOnlyList<SearchPart> Parts, IReadOnlyList<SearchProblem> Problems);
+
+    /// <summary>How <c>q</c> is read: its words, phrases and filters with their labels, and what's wrong with any of them.</summary>
+    private static async Task<IResult> ParseSearchAsync(string? q, ClaimsPrincipal user, TessraDbContext db, CancellationToken ct)
+    {
+        var search = await SearchFilters.ParseAsync(db, q, OwnerId(user), ct);
+        return Results.Ok(new SearchQueryResult(search.Parts, search.Problems));
+    }
 
     private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
     {
@@ -418,6 +454,14 @@ public static class FileEndpoints
     internal static string? ThumbnailPath(Guid id, Guid? blobId) => blobId is { } b ? $"/api/v1/files/{id}/thumbnail?v={b.ToString("N")[^12..]}" : null;
 
     internal static string ContentPath(Guid id) => $"/api/v1/files/{id}/content";
+
+    /// <summary>A search with filters that can't run, such as an unknown field key; never run in part.</summary>
+    internal static IResult InvalidSearch(ParsedSearch search)
+    {
+        var problems = search.AllProblems.ToList();
+        return ApiProblems.Result(StatusCodes.Status400BadRequest, "search_invalid", string.Join(" ", problems.Select(p => p.Message)),
+            new { problems = problems.Select(p => new { p.Code, p.Message, p.Args }) });
+    }
 
     internal static IResult Conflict() =>
         ApiProblems.Result(StatusCodes.Status409Conflict, "revision_conflict", "The file changed since you loaded it. Reload it and try again.");

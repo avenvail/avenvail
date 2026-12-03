@@ -4,7 +4,7 @@ import type { ContextMenuItem } from '@nuxt/ui'
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 function stored(key: string) {
   try {
@@ -23,17 +23,14 @@ function remember(key: string, value: string) {
 
 const sortValues = ['newest', 'oldest', 'name-asc', 'name-desc', 'size-asc', 'size-desc']
 const typeValues = ['image', 'video', 'audio', 'document', 'text', 'archive', 'other']
-const sortOptions = computed(() => sortValues.map(value => ({ label: t(`files.sort.${value}`), value })))
-const typeOptions = computed(() => ['all', ...typeValues].map(value => ({ label: t(`files.type.${value}`), value })))
-const matchOptions = computed(() => ['all', 'any'].map(value => ({ label: t(`files.tagMatch.${value}`), value })))
 
-const sort = ref(sortValues.find(v => v === stored('tessra.files.sort')) ?? 'newest')
+const remembered = sortValues.find(v => v === stored('tessra.files.sort')) ?? 'newest'
 const view = ref<'grid' | 'list'>(stored('tessra.files.view') === 'list' ? 'list' : 'grid')
-watch(sort, v => remember('tessra.files.sort', v))
 watch(view, v => remember('tessra.files.view', v))
 
 const { refresh: refreshFolders, create: createFolder, children, path, subtree, byId } = useFolders()
 const { tags: allTags, loaded: tagsLoaded, byId: tagsById, refresh: refreshTags } = useTags()
+const { loaded: fieldsLoaded, refresh: refreshFields } = useFields()
 
 const folderId = computed(() => typeof route.query.folder === 'string' ? route.query.folder : null)
 const currentFolder = computed(() => folderId.value ? byId.value.get(folderId.value) ?? null : null)
@@ -43,17 +40,26 @@ const breadcrumb = computed(() => [
 ])
 
 const q = computed(() => typeof route.query.q === 'string' ? route.query.q.trim() : '')
-const type = computed(() => typeValues.find(v => v === route.query.type) ?? 'all')
-const tagIds = computed(() => {
-  const raw = route.query.tag
-  const list = (Array.isArray(raw) ? raw : [raw]).filter((v): v is string => typeof v === 'string' && v.length > 0)
-  return [...new Set(tagsLoaded.value ? list.filter(id => tagsById.value.has(id)) : list)]
-})
-const tagMatch = computed(() => route.query.match === 'any' && tagIds.value.length > 1 ? 'any' : 'all')
 const includeSubfolders = computed(() => route.query.recursive !== 'false')
-const filtered = computed(() => !!q.value || type.value !== 'all' || tagIds.value.length > 0)
+const filtered = computed(() => !!q.value)
 const recursive = computed(() => !!folderId.value && filtered.value && includeSubfolders.value)
-const selectedTags = computed(() => tagIds.value.map(id => tagsById.value.get(id)).filter((tag): tag is Tag => !!tag))
+const words = computed(() => hasSearchWords(q.value))
+
+const sort = ref(words.value ? 'best' : remembered)
+let sortBeforeSearch = remembered
+watch(sort, (v) => {
+  if (v !== 'best') remember('tessra.files.sort', v)
+})
+watch(words, (now) => {
+  if (now && sort.value !== 'best') {
+    sortBeforeSearch = sort.value
+    sort.value = 'best'
+  }
+  else if (!now && sort.value === 'best') {
+    sort.value = sortBeforeSearch
+  }
+})
+const sortOptions = computed(() => [...(words.value ? ['best'] : []), ...sortValues].map(value => ({ label: t(`files.sort.${value}`), value })))
 
 type QueryPatch = Record<string, string | string[] | undefined>
 function setFilters(patch: QueryPatch, replace = false) {
@@ -62,7 +68,6 @@ function setFilters(patch: QueryPatch, replace = false) {
     const value = query[key]
     if (value === undefined || value === '' || (Array.isArray(value) && !value.length)) delete query[key]
   }
-  if (!Array.isArray(query.tag) || query.tag.length < 2) delete query.match
   return replace ? router.replace({ query }) : router.push({ query })
 }
 
@@ -81,35 +86,83 @@ watch(q, (v) => {
   }
 })
 
-const typeFilter = computed({
-  get: () => type.value,
-  set: v => setFilters({ type: v === 'all' ? undefined : v }),
-})
-const tagFilter = computed({
-  get: () => tagIds.value,
-  set: (v: string[]) => setFilters({ tag: v, match: tagMatch.value === 'any' ? 'any' : undefined }),
-})
-const tagMatchFilter = computed({
-  get: () => tagMatch.value,
-  set: v => setFilters({ match: v === 'any' ? 'any' : undefined }),
-})
+/** Old links filtered with type=, tag= and match=; they now become search filters. */
+watch([() => route.query, tagsLoaded], () => {
+  const raw = route.query.tag
+  const tagList = (Array.isArray(raw) ? raw : [raw]).filter((v): v is string => typeof v === 'string' && v.length > 0)
+  const legacyType = typeValues.find(v => v === route.query.type)
+  if (!tagList.length && !route.query.type && !route.query.match) return
+  if (tagList.length && !tagsLoaded.value) return
+  const names = tagList.map(id => tagsById.value.get(id)?.name).filter((n): n is string => !!n)
+  const filters: SearchFilter[] = [
+    ...(legacyType ? [{ key: 'type', op: ':' as const, negated: false, values: [legacyType] }] : []),
+    ...(route.query.match === 'any' && names.length > 1
+      ? [{ key: 'tag', op: ':' as const, negated: false, values: names }]
+      : names.map(name => ({ key: 'tag', op: ':' as const, negated: false, values: [name] }))),
+  ]
+  const next = [q.value, ...filters.map(formatSearchFilter)].filter(Boolean).join(' ')
+  setFilters({ q: next || undefined, tag: undefined, type: undefined, match: undefined }, true)
+}, { immediate: true })
+
 const includeSubfoldersFilter = computed({
   get: () => includeSubfolders.value,
   set: (v: boolean | 'indeterminate') => setFilters({ recursive: v === false ? 'false' : undefined }),
 })
-const tagSummary = computed(() => tagIds.value.length > 1
-  ? t('files.tagsSelected', { n: tagIds.value.length })
-  : selectedTags.value[0]?.name ?? t('files.allTags'))
-const tagItems = computed(() => allTags.value.map(tag => ({ label: tag.name, value: tag.id })))
 
-function removeTag(id: string) {
-  tagFilter.value = tagIds.value.filter(t => t !== id)
+const parsed = ref<SearchQueryResult & { q: string }>({ q: '', parts: [], problems: [] })
+let parseSeq = 0
+async function parse(text: string) {
+  const seq = ++parseSeq
+  const result = text
+    ? await api<SearchQueryResult>('/api/v1/files/search-query', { query: { q: text } }).catch(() => ({ parts: [], problems: [] }))
+    : { parts: [], problems: [] }
+  if (seq === parseSeq) parsed.value = { q: text, ...result }
 }
+watch(q, v => parse(v), { immediate: true })
+const filterParts = computed(() => parsed.value.parts.filter(p => p.kind === 'filter'))
+
+function problemText(problem: SearchProblem) {
+  return te(`searchErrors.${problem.code}`) ? t(`searchErrors.${problem.code}`, problem.args) : problem.message
+}
+
+function chipLabel(part: SearchPart) {
+  if (part.problem) return parsed.value.q.slice(part.start, part.start + part.length)
+  const name = part.property === 'field' ? part.label ?? part.key : t(`search.property.${part.property}`)
+  const values = part.property === 'type' ? part.values.map(v => t(`files.type.${v.toLowerCase()}`)) : part.values
+  if (!values.length) return t(part.negated ? 'search.chip.none' : 'search.chip.any', { name })
+  if (part.op !== ':') return `${name} ${part.op} ${values[0]}`
+  return t(part.negated ? 'search.chip.not' : 'search.chip.is', { name, values: values.join(', ') })
+}
+
+function removePart(part: SearchPart) {
+  clearTimeout(searchTimer)
+  search.value = removeSearchParts(parsed.value.q, [part])
+  setFilters({ q: search.value || undefined })
+}
+
+const builder = ref<{ reset: () => void }>()
+const builderOpen = ref(false)
+watch(builderOpen, async (open) => {
+  if (!open) return
+  await Promise.all([
+    fieldsLoaded.value ? null : refreshFields().catch(() => {}),
+    tagsLoaded.value ? null : refreshTags().catch(() => {}),
+    parsed.value.q === search.value.trim() ? null : parse(search.value.trim()),
+  ])
+  await nextTick()
+  builder.value?.reset()
+})
+
+const invalidSearch = computed(() => {
+  const data = (error.value as { data?: Problem } | null)?.data
+  if (data?.code !== 'search_invalid') return []
+  return ((data.args?.problems ?? []) as SearchProblem[]).map(problemText)
+})
 
 function clearFilters() {
   clearTimeout(searchTimer)
   search.value = ''
-  setFilters({ q: undefined, type: undefined, tag: undefined, match: undefined, recursive: undefined })
+  setFilters({ q: undefined, recursive: undefined })
 }
 
 const files = ref<FileItem[]>([])
@@ -125,11 +178,8 @@ function params(cursor?: string) {
   return {
     q: q.value || undefined,
     sort: sort.value === 'newest' ? undefined : sort.value,
-    type: type.value === 'all' ? undefined : type.value,
     folder: folderId.value ?? undefined,
     recursive: recursive.value ? 'true' : undefined,
-    tag: tagIds.value.length ? tagIds.value : undefined,
-    match: tagMatch.value === 'any' ? 'any' : undefined,
     cursor,
   }
 }
@@ -262,7 +312,7 @@ async function pruneSelection() {
   selection.replace([...selection.ids.value].filter(id => loaded.has(id) || keep.has(id)))
 }
 
-const filterKey = computed(() => JSON.stringify([q.value, type.value, tagIds.value, tagMatch.value, recursive.value]))
+const filterKey = computed(() => JSON.stringify([q.value, recursive.value]))
 watch([folderId, filterKey, sort], async ([folder, filters], [previousFolder, previousFilters]) => {
   if (folder !== previousFolder) {
     extras.value = new Map()
@@ -1073,18 +1123,18 @@ function hasMatchReasons(f: FileItem) {
         <div class="flex flex-wrap items-center gap-2">
           <UInput
             v-model="search" icon="i-lucide-search" :placeholder="t(folderId ? 'files.searchFolder' : 'files.searchAll')" :aria-label="t('files.searchLabel')"
-            class="w-full sm:w-auto sm:flex-1 sm:min-w-44 sm:max-w-72" :ui="{ base: 'ring-default' }" data-testid="file-search"
+            class="w-full sm:w-auto sm:flex-1 sm:min-w-44 sm:max-w-md" :ui="{ base: 'ring-default' }" data-testid="file-search"
           />
-          <USelect v-model="typeFilter" :items="typeOptions" :aria-label="t('files.typeLabel')" class="w-36" :ui="{ base: 'ring-default' }" data-testid="type-filter" />
-          <USelectMenu
-            v-if="allTags.length || tagIds.length" v-model="tagFilter" multiple :items="tagItems" value-key="value" icon="i-lucide-tag"
-            :placeholder="t('files.allTags')" :aria-label="t('files.tagLabel', { tag: tagSummary })" :search-input="{ placeholder: t('files.searchTags') }"
-            class="w-44" :ui="{ base: 'ring-default' }" data-testid="tag-filter"
-          >
-            <template #default>
-              <span class="truncate" :class="{ 'text-dimmed': !tagIds.length }">{{ tagSummary }}</span>
+          <UPopover v-model:open="builderOpen" :content="{ align: 'start' }">
+            <UButton icon="i-lucide-list-filter" color="neutral" variant="outline" :label="t('search.filters')" data-testid="filters-button">
+              <template v-if="filterParts.length" #trailing>
+                <UBadge :label="String(filterParts.length)" size="sm" color="neutral" variant="soft" class="tabular-nums" />
+              </template>
+            </UButton>
+            <template #content>
+              <FilesFilterBuilder ref="builder" :q="parsed.q" :parts="parsed.parts" @change="search = $event" />
             </template>
-          </USelectMenu>
+          </UPopover>
           <USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-44 sm:ms-auto" :ui="{ base: 'ring-default' }" />
           <div class="flex rounded-md border border-default p-0.5 gap-0.5" role="group" :aria-label="t('files.viewLabel')">
             <UButton
@@ -1098,16 +1148,20 @@ function hasMatchReasons(f: FileItem) {
           </div>
         </div>
         <div v-if="filtered" class="flex flex-wrap items-center gap-2 -mt-1" data-testid="filter-bar">
-          <UButton
-            v-for="tag in selectedTags" :key="tag.id" size="xs" color="neutral" variant="outline" trailing-icon="i-lucide-x"
-            :aria-label="t('files.removeTag', { name: tag.name })" class="max-w-48" @click="removeTag(tag.id)"
-          >
-            <span class="truncate">{{ tag.name }}</span>
-          </UButton>
-          <USelect
-            v-if="tagIds.length > 1" v-model="tagMatchFilter" :items="matchOptions" size="xs" :aria-label="t('files.tagMatchLabel')"
-            class="w-28" :ui="{ base: 'ring-default' }" data-testid="tag-match"
-          />
+          <UFieldGroup v-for="part in filterParts" :key="`${part.start}-${part.length}`" size="xs" class="max-w-full" data-testid="filter-chip">
+            <UButton
+              :color="part.problem ? 'error' : 'neutral'" variant="outline" :icon="part.problem ? 'i-lucide-circle-alert' : undefined" class="min-w-0 max-w-64"
+              :title="part.problem ? problemText(part.problem) : undefined"
+              :aria-label="part.problem ? `${chipLabel(part)}: ${problemText(part.problem)}` : t('search.editFilter', { filter: chipLabel(part) })"
+              @click="builderOpen = true"
+            >
+              <span class="truncate">{{ chipLabel(part) }}</span>
+            </UButton>
+            <UButton
+              :color="part.problem ? 'error' : 'neutral'" variant="outline" icon="i-lucide-x" :aria-label="t('search.removeChip', { filter: chipLabel(part) })"
+              data-testid="filter-chip-remove" @click="removePart(part)"
+            />
+          </UFieldGroup>
           <UCheckbox v-if="folderId" v-model="includeSubfoldersFilter" size="sm" :label="t('files.includeSubfolders')" class="px-1" data-testid="include-subfolders" />
           <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" @click="clearFilters">
             {{ t('files.clearFilters') }}
@@ -1151,7 +1205,11 @@ function hasMatchReasons(f: FileItem) {
       <h3 v-if="subfolders.length && (files.length || processing.length) && !error" class="text-sm font-medium text-muted -mb-2">
         {{ t('files.title') }}
       </h3>
-      <UAlert v-if="error" color="error" variant="subtle" :title="t('files.loadError')" :description="problemMessage(error)">
+      <UEmpty
+        v-if="invalidSearch.length" icon="i-lucide-circle-alert" :title="t('search.invalidTitle')" :description="invalidSearch.join(' ')"
+        :actions="[{ label: t('files.clearFilters'), color: 'neutral', variant: 'outline', onClick: clearFilters }]" class="py-16" data-testid="search-invalid"
+      />
+      <UAlert v-else-if="error" color="error" variant="subtle" :title="t('files.loadError')" :description="problemMessage(error)">
         <template #actions>
           <UButton size="xs" color="neutral" variant="outline" @click="load">
             {{ t('common.retry') }}
@@ -1341,7 +1399,7 @@ function hasMatchReasons(f: FileItem) {
                 <td class="px-3 py-2 hidden xl:table-cell max-w-56">
                   <div class="flex flex-wrap gap-1">
                     <NuxtLink
-                      v-for="tag in f.tags.slice(0, 3)" :key="tag.id" :to="{ path: '/', query: { ...(folderId ? { folder: folderId } : {}), tag: tag.id } }"
+                      v-for="tag in f.tags.slice(0, 3)" :key="tag.id" :to="{ path: '/', query: { ...(folderId ? { folder: folderId } : {}), q: `tag:${quoteSearchValue(tag.name)}` } }"
                       class="max-w-full rounded-md focus-visible:outline-2 focus-visible:outline-primary" @click.stop
                     >
                       <UBadge size="sm" color="neutral" variant="outline" class="max-w-full hover:bg-elevated">

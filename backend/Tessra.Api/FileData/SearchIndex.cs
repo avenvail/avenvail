@@ -33,6 +33,8 @@ public sealed record SearchMatch(string Kind, Guid? SourceId, string? SourceName
     public string? FromIcon { get; init; }
 }
 
+public sealed record FileScore(Guid FileId, int Score);
+
 /// <summary>What a reconcile or rebuild changed.</summary>
 public sealed record SearchRepair(int FilesRefreshed, int AttachmentsRemoved, int AttachmentsAdded)
 {
@@ -48,6 +50,12 @@ public interface ISearchIndex
 {
     /// <summary>Narrows <paramref name="files"/> to those matching <paramref name="query"/>. The caller scopes files to their owner.</summary>
     IQueryable<StoredFile> Filter(TessraDbContext db, IQueryable<StoredFile> files, SearchQuery query, Guid ownerId);
+
+    /// <summary>
+    /// A Best match score for every file of the owner matching <paramref name="query"/> by word or name: per word its best
+    /// single match (name, exact tag, tag, field, attachment), summed, plus how closely the whole query matches the name.
+    /// </summary>
+    IQueryable<FileScore> Scores(TessraDbContext db, SearchQuery query, Guid ownerId);
 
     /// <summary>Up to <paramref name="perFile"/> matched sources for each of the given files, best first.</summary>
     Task<Dictionary<Guid, IReadOnlyList<SearchMatch>>> MatchesAsync(TessraDbContext db, SearchQuery query, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct);
@@ -199,6 +207,61 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
         var sql = $"""SELECT "FileId" AS "Value" FROM ({string.Join(all ? " INTERSECT " : " UNION ", selects)})""";
         return db.Database.SqlQueryRaw<Guid>(sql, [.. parameters]);
     }
+
+    public IQueryable<FileScore> Scores(TessraDbContext db, SearchQuery query, Guid ownerId)
+    {
+        var parameters = new List<object>
+        {
+            new SqliteParameter("@bo", Key(ownerId)),
+            new SqliteParameter("@bq", query.NameText),
+            new SqliteParameter("@bqe", SearchIndex.EscapeLike(query.NameText) + ".%"),
+            new SqliteParameter("@bqp", SearchIndex.EscapeLike(query.NameText) + "%"),
+            new SqliteParameter("@bqs", "%" + SearchIndex.EscapeLike(query.NameText) + "%"),
+            new SqliteParameter("@bql", query.NameText.Length),
+        };
+        var joins = new StringBuilder();
+        var sum = new StringBuilder();
+        for (var i = 0; i < query.Include.Count; i++)
+        {
+            parameters.Add(new SqliteParameter($"@bt{i}", query.Include[i].Fts));
+            parameters.Add(new SqliteParameter($"@bw{i}", query.Include[i].Text));
+            joins.Append(System.Globalization.CultureInfo.InvariantCulture, $"""
+                 LEFT JOIN (
+                    SELECT e."FileId", MAX(CASE e."Source" WHEN 'name' THEN {NameWeight}
+                        WHEN 'tag' THEN CASE WHEN lower(e."Body") = lower(@bw{i}) THEN {ExactTagWeight} ELSE {TagWeight} END
+                        WHEN 'field' THEN {FieldWeight} ELSE {AttachmentWeight} END) AS "W"
+                    FROM "SearchEntriesFts" JOIN "SearchEntries" e ON e."Id" = "SearchEntriesFts"."rowid"
+                    WHERE "SearchEntriesFts" MATCH @bt{i} AND e."OwnerId" = @bo
+                    GROUP BY e."FileId"
+                ) t{i} ON t{i}."FileId" = f."Id"
+                """);
+            sum.Append(System.Globalization.CultureInfo.InvariantCulture, $" + COALESCE(t{i}.\"W\", 0)");
+        }
+        var name = query.NameText.Length == 0
+            ? "0"
+            : $"""
+                CASE WHEN lower(f."DisplayName") = lower(@bq)
+                        OR (f."DisplayName" LIKE @bqe ESCAPE '\' AND instr(substr(f."DisplayName", @bql + 2), '.') = 0) THEN {ExactNameWeight}
+                    WHEN f."DisplayName" LIKE @bqp ESCAPE '\' THEN {NamePrefixWeight}
+                    WHEN f."DisplayName" LIKE @bqs ESCAPE '\' THEN {NameSubstringWeight}
+                    ELSE 0 END
+                """;
+        var sql = $"""
+            SELECT f."Id" AS "FileId", ({name}){sum} AS "Score"
+            FROM "Files" f{joins}
+            WHERE f."OwnerId" = @bo
+            """;
+        return db.Database.SqlQueryRaw<FileScore>(sql, [.. parameters]);
+    }
+
+    public const int ExactNameWeight = 300;
+    public const int NamePrefixWeight = 200;
+    public const int NameSubstringWeight = 100;
+    public const int NameWeight = 40;
+    public const int ExactTagWeight = 35;
+    public const int TagWeight = 30;
+    public const int FieldWeight = 20;
+    public const int AttachmentWeight = 10;
 
     private sealed record MatchRow(Guid FileId, string Source, Guid? SourceId, string Snippet);
 

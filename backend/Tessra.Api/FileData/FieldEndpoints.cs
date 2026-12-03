@@ -75,6 +75,10 @@ public static class FieldEndpoints
         {
             return KeyInvalid();
         }
+        if (FieldTypes.IsReserved(key))
+        {
+            return KeyReserved(key);
+        }
         if (CleanChoices(type, body.Options) is not { } options)
         {
             return ChoicesInvalid();
@@ -132,6 +136,10 @@ public static class FieldEndpoints
             if (!FieldTypes.KeyPattern().IsMatch(body.Key))
             {
                 return KeyInvalid();
+            }
+            if (body.Key != field.Key && FieldTypes.IsReserved(body.Key))
+            {
+                return KeyReserved(body.Key);
             }
             field.Key = body.Key;
         }
@@ -335,6 +343,9 @@ public static class FieldEndpoints
 
     private static IResult LabelInvalid() =>
         ApiProblems.Result(StatusCodes.Status400BadRequest, "field_label_invalid", $"Field names must be 1 to {FieldTypes.MaxLabelLength} characters.", new { maxLength = FieldTypes.MaxLabelLength });
+
+    private static IResult KeyReserved(string key) =>
+        ApiProblems.Result(StatusCodes.Status400BadRequest, "field_key_reserved", $"Search uses {key}: itself, so a field can't have the key {key}.", new { key });
 
     private static IResult KeyInvalid() =>
         ApiProblems.Result(StatusCodes.Status400BadRequest, "field_key_invalid", "Keys use lowercase letters, digits, - and _, start with a letter or digit, and have at most 40 characters.");
