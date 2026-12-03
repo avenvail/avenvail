@@ -223,7 +223,7 @@ function arrange() {
   setTimeout(fit, 50)
 }
 
-const storageKey = computed(() => props.viewportKey ? `tessra:workflow-viewport:${props.viewportKey}` : null)
+const storageKey = computed(() => props.viewportKey ? `avenvail:workflow-viewport:${props.viewportKey}` : null)
 
 function onPaneReady() {
   const key = storageKey.value

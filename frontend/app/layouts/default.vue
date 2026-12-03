@@ -59,7 +59,7 @@ const helpItems = computed<NavigationMenuItem[]>(() => [
 </script>
 
 <template>
-  <UDashboardGroup storage="local" storage-key="tessra.dashboard" unit="rem">
+  <UDashboardGroup storage="local" storage-key="avenvail.dashboard" unit="rem">
     <UDashboardSidebar
       id="main"
       v-model:open="open"

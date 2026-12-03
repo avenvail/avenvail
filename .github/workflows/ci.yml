@@ -38,21 +38,21 @@ jobs:
           global-json-file: global.json
       - name: Install Tesseract for the OCR worker tests
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu
-      - run: dotnet restore Tessra.slnx
-      - run: dotnet format Tessra.slnx --verify-no-changes --no-restore
-      - run: dotnet build Tessra.slnx -c Release --no-restore
+      - run: dotnet restore Avenvail.slnx
+      - run: dotnet format Avenvail.slnx --verify-no-changes --no-restore
+      - run: dotnet build Avenvail.slnx -c Release --no-restore
       - name: Start SeaweedFS for the S3 contract tests
         run: >
           docker run -d --name s3 -p 8333:8333
           -v "$PWD/deployments/ci/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro"
           chrislusf/seaweedfs:4.55
           server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
-      - run: dotnet test Tessra.slnx -c Release --no-build --logger "trx;LogFileName=results.trx"
+      - run: dotnet test Avenvail.slnx -c Release --no-build --logger "trx;LogFileName=results.trx"
         env:
-          TESSRA_TEST_S3_REQUIRED: "1"
-          TESSRA_TEST_S3_SERVICE_URL: http://localhost:8333
-          TESSRA_TEST_S3_ACCESS_KEY: tessra-ci
-          TESSRA_TEST_S3_SECRET_KEY: tessra-ci-throwaway-secret
+          AVENVAIL_TEST_S3_REQUIRED: "1"
+          AVENVAIL_TEST_S3_SERVICE_URL: http://localhost:8333
+          AVENVAIL_TEST_S3_ACCESS_KEY: avenvail-ci
+          AVENVAIL_TEST_S3_SECRET_KEY: avenvail-ci-throwaway-secret
       - if: failure()
         run: docker logs s3
       - uses: actions/upload-artifact@v4
@@ -70,11 +70,11 @@ jobs:
       OCR_TOKEN: ci-ocr-token-0123456789
     steps:
       - uses: actions/checkout@v5
-      - run: docker build -f workers/ocr/Dockerfile -t tessra-ocr:ci .
+      - run: docker build -f workers/ocr/Dockerfile -t avenvail-ocr:ci .
       - name: Start the worker read-only, as Compose does
         run: >
           docker run -d --name ocr -p 8090:8080 --read-only --tmpfs /tmp:size=256m
-          -e OCR_TOKEN=$OCR_TOKEN tessra-ocr:ci
+          -e OCR_TOKEN=$OCR_TOKEN avenvail-ocr:ci
       - name: Wait until healthy
         run: timeout 60 bash -c 'until [ "$(docker inspect -f {{.State.Health.Status}} ocr)" = healthy ]; do sleep 2; done'
       - name: Refuses requests without the token
@@ -83,7 +83,7 @@ jobs:
         run: |
           curl -sf -H "Authorization: Bearer $OCR_TOKEN" http://localhost:8090/v1/manifest | grep -q '"code":"eng"'
           curl -sf -H "Authorization: Bearer $OCR_TOKEN" -H 'Content-Type: image/png' \
-            --data-binary @workers/ocr/Tessra.Ocr.Worker.Tests/Fixtures/dark.png \
+            --data-binary @workers/ocr/Avenvail.Ocr.Worker.Tests/Fixtures/dark.png \
             http://localhost:8090/v1/ocr | grep -q 'order 48213'
       - if: failure()
         run: docker logs ocr
@@ -133,22 +133,22 @@ jobs:
     name: End-to-end
     runs-on: ubuntu-latest
     env:
-      TESSRA_E2E_SECRET: e2e-bootstrap-secret-0123456789
+      AVENVAIL_E2E_SECRET: e2e-bootstrap-secret-0123456789
     steps:
       - uses: actions/checkout@v5
-      - run: docker build -t tessra:e2e .
-      - name: Start Tessra
+      - run: docker build -t avenvail:e2e .
+      - name: Start Avenvail
         run: >
-          docker run -d --name tessra -p 8080:8080
-          -e Tessra__BaseUrl=http://localhost:8080
-          -e Tessra__BootstrapSecret=$TESSRA_E2E_SECRET
-          -e Tessra__MaxUploadBytes=1048576
-          -e Tessra__ResumableUploads__ChunkBytes=262144
-          -e Tessra__Imports__Roots__0=/import
+          docker run -d --name avenvail -p 8080:8080
+          -e Avenvail__BaseUrl=http://localhost:8080
+          -e Avenvail__BootstrapSecret=$AVENVAIL_E2E_SECRET
+          -e Avenvail__MaxUploadBytes=1048576
+          -e Avenvail__ResumableUploads__ChunkBytes=262144
+          -e Avenvail__Imports__Roots__0=/import
           -v ${{ github.workspace }}/frontend/e2e/fixtures/import:/import:ro
-          -e Tessra__Imports__Roots__1=/zipline
+          -e Avenvail__Imports__Roots__1=/zipline
           -v ${{ github.workspace }}/frontend/e2e/fixtures/zipline:/zipline:ro
-          tessra:e2e
+          avenvail:e2e
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: frontend/package.json
@@ -161,12 +161,12 @@ jobs:
         working-directory: frontend
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: frontend
-      - name: Wait for Tessra
+      - name: Wait for Avenvail
         run: timeout 60 bash -c 'until curl -sf http://localhost:8080/health/ready; do sleep 1; done'
       - run: pnpm e2e
         working-directory: frontend
       - if: failure()
-        run: docker logs tessra
+        run: docker logs avenvail
       - uses: actions/upload-artifact@v4
         if: always()
         with:

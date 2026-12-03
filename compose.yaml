@@ -1,37 +1,37 @@
-# Copy .env.example to .env and set Tessra__BaseUrl first.
+# Copy .env.example to .env and set Avenvail__BaseUrl first.
 services:
-  tessra:
+  avenvail:
     build: .
-    image: tessra:spike
+    image: avenvail:spike
     restart: unless-stopped
     ports:
       - "8080:8080"
     volumes:
       # Named volume: the container runs as a non-root user (UID 1654). To use a bind mount
       # instead, create the directory and `chown 1654 ./data` first.
-      - tessra-data:/data
+      - avenvail-data:/data
       # Backups written by `admin backup /backups/`. On Linux, `mkdir backups && sudo chown 1654 backups` first.
       - ./backups:/backups
-      # Optional, for imports: a read-only folder Tessra may import from. Also set
-      # Tessra__Imports__Roots__0=/import in .env. See https://docs.tessra.dev/self-hosting/importing
+      # Optional, for imports: a read-only folder Avenvail may import from. Also set
+      # Avenvail__Imports__Roots__0=/import in .env. See https://docs.avenvail.dev/self-hosting/importing
       # - ./import:/import:ro
     env_file: .env
 
   # Optional OCR worker: `docker compose --profile ocr up -d`, or set COMPOSE_PROFILES=ocr in .env.
-  # Set TESSRA_OCR_TOKEN in .env first (openssl rand -hex 32). Not published on a host port:
-  # Tessra reaches it at http://ocr:8080. See https://docs.tessra.dev/ocr
-  ocr:
+  # Set AVENVAIL_OCR_TOKEN in .env first (openssl rand -hex 32). Not published on a host port:
+  # Avenvail reaches it at http://avenvail-ocr:8080. See https://docs.avenvail.dev/ocr
+  avenvail-ocr:
     profiles: [ocr]
     build:
       context: .
       dockerfile: workers/ocr/Dockerfile
-    image: tessra-ocr:local
+    image: avenvail-ocr:local
     restart: unless-stopped
     read_only: true
     tmpfs:
       - /tmp:size=256m
     environment:
-      OCR_TOKEN: ${TESSRA_OCR_TOKEN:-}
+      OCR_TOKEN: ${AVENVAIL_OCR_TOKEN:-}
     # To add languages, put .traineddata files in ./tessdata and uncomment:
     # volumes:
     #   - ./tessdata:/tessdata:ro
@@ -59,6 +59,6 @@ services:
       - docs-node-modules:/docs/node_modules
 
 volumes:
-  tessra-data:
+  avenvail-data:
   s3-data:
   docs-node-modules:

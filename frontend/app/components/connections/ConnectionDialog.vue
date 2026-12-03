@@ -403,7 +403,7 @@ const title = computed(() => {
             {{ t('connections.setupGuide') }}<UIcon name="i-lucide-arrow-up-right" class="size-3" />
           </ULink>
           <ULink v-if="service.docsPath" :to="docs(service.docsPath)" target="_blank" class="hover:underline">
-            {{ t('connections.tessraGuide') }}
+            {{ t('connections.avenvailGuide') }}
           </ULink>
         </p>
 

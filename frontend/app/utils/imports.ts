@@ -36,7 +36,7 @@ export function previewGroups(groups: ImportGroupCount[]): ImportGroup[] {
     { key: 'foldersReused', icon: 'i-lucide-folder', tone: 'muted', filter: { kind: 'folder', plan: 'reuse' }, ...sum(folders.filter(g => g.plan === 'reuse')) },
     { key: 'alreadyImported', icon: 'i-lucide-check', tone: 'muted', filter: { reason: 'already_imported', kind: 'file' }, ...sum(skipped('already_imported')) },
     { key: 'changed', icon: 'i-lucide-file-diff', tone: 'warning', filter: { reason: 'changed_since_import' }, ...sum(skipped('changed_since_import')) },
-    { key: 'deleted', icon: 'i-lucide-trash-2', tone: 'muted', filter: { reason: 'deleted_in_tessra' }, ...sum(skipped('deleted_in_tessra')) },
+    { key: 'deleted', icon: 'i-lucide-trash-2', tone: 'muted', filter: { reason: 'deleted_in_library' }, ...sum(skipped('deleted_in_library')) },
     { key: 'unsupported', icon: 'i-lucide-ban', tone: 'warning', filter: { reason: unsupportedReasons.join(',') }, ...sum(groups.filter(g => g.plan === 'skip' && g.reason !== null && unsupportedReasons.includes(g.reason))) },
     { key: 'linkConflicts', icon: 'i-lucide-link-2-off', tone: 'warning', filter: { reason: 'link_conflict' }, ...sum(groups.filter(g => g.reason === 'link_conflict')) },
     { key: 'linksToImport', icon: 'i-lucide-link', tone: 'default', filter: { kind: 'link', plan: 'import' }, ...sum(links.filter(g => g.plan === 'import')) },

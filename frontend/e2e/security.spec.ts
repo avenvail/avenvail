@@ -1,8 +1,8 @@
 import { createHmac } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 
-const origin = new URL(process.env.TESSRA_E2E_URL ?? 'http://localhost:8080').origin
-const headers = { 'X-Tessra-Request': '1', 'Origin': origin }
+const origin = new URL(process.env.AVENVAIL_E2E_URL ?? 'http://localhost:8080').origin
+const headers = { 'X-Avenvail-Request': '1', 'Origin': origin }
 
 function totp(key: string): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'

@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/Avenvail.Api/Avenvail.Api.csproj" />
+    <Project Path="backend/Avenvail.Plugins/Avenvail.Plugins.csproj" />
+    <Project Path="backend/Avenvail.Tests/Avenvail.Tests.csproj" />
+  </Folder>
+  <Folder Name="/backend/plugins/">
+    <Project Path="backend/plugins/Avenvail.Plugins.Ai/Avenvail.Plugins.Ai.csproj" />
+    <Project Path="backend/plugins/Avenvail.Plugins.Core/Avenvail.Plugins.Core.csproj" />
+    <Project Path="backend/plugins/Avenvail.Plugins.Discord/Avenvail.Plugins.Discord.csproj" />
+    <Project Path="backend/plugins/Avenvail.Plugins.Http/Avenvail.Plugins.Http.csproj" />
+    <Project Path="backend/plugins/Avenvail.Plugins.Images/Avenvail.Plugins.Images.csproj" />
+    <Project Path="backend/plugins/Avenvail.Plugins.Ocr/Avenvail.Plugins.Ocr.csproj" />
+  </Folder>
+  <Folder Name="/workers/ocr/">
+    <Project Path="workers/ocr/Avenvail.Ocr.Worker/Avenvail.Ocr.Worker.csproj" />
+    <Project Path="workers/ocr/Avenvail.Ocr.Worker.Tests/Avenvail.Ocr.Worker.Tests.csproj" />
+  </Folder>
+</Solution>

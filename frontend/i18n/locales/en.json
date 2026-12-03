@@ -30,7 +30,7 @@
   },
   "apiErrors": {
     "bad_request": "The request could not be read.",
-    "csrf_rejected": "The request was blocked because it did not come from this site. Open Tessra at its configured address and try again.",
+    "csrf_rejected": "The request was blocked because it did not come from this site. Open Avenvail at its configured address and try again.",
     "rate_limited": "Too many requests. Wait a minute and try again.",
     "unauthorized": "Sign in to continue.",
     "forbidden": "You do not have access to this.",
@@ -137,26 +137,26 @@
     "provider_rejected": "The service refused the request.",
     "provider_error": "The service failed.",
     "connection_auth_failed": "The service refused the connection's credentials.",
-    "connection_unreachable": "Tessra couldn't connect to the service.",
+    "connection_unreachable": "Avenvail couldn't connect to the service.",
     "connection_timeout": "The service didn't answer in time.",
     "connection_lost": "The connection to the service failed. It may have received the request.",
     "connection_limit_reached": "The connection reached one of its usage limits.",
-    "outbound_blocked": "Tessra doesn't send requests to that address.",
-    "provider_throttled": "The service asked Tessra to slow down.",
+    "outbound_blocked": "Avenvail doesn't send requests to that address.",
+    "provider_throttled": "The service asked Avenvail to slow down.",
     "node_unknown": "There's no step with this id.",
     "recent_nodes_conflict": "Recent steps changed at the same time. Try again.",
     "connection_preset_unknown": "That preset isn't available for this kind of connection.",
     "connection_not_ai": "This connection doesn't provide AI models.",
     "ai_model_invalid": "Name a model of at most 200 characters.",
-    "ai_feature_unknown": "That isn't a model feature Tessra knows.",
+    "ai_feature_unknown": "That isn't a model feature Avenvail knows.",
     "ai_model_list_unsupported": "The provider doesn't list its models. Enter model names by hand.",
     "ai_model_unavailable": "The provider doesn't serve that model. Choose another one.",
     "password_login_disabled": "Password sign-in is turned off on this server. Use single sign-on.",
     "sso_not_configured": "Single sign-on is not set up on this server.",
     "sso_only_account": "Set a password first, so you can still sign in without single sign-on.",
-    "sso_not_linked": "That account isn't linked to Tessra yet. Sign in with your password and link it in Settings, or ask your administrator for an invite.",
-    "sso_in_use": "That single sign-on account is already linked to another Tessra user.",
-    "sso_group_denied": "Your single sign-on account isn't in a group allowed to use Tessra.",
+    "sso_not_linked": "That account isn't linked to Avenvail yet. Sign in with your password and link it in Settings, or ask your administrator for an invite.",
+    "sso_in_use": "That single sign-on account is already linked to another Avenvail user.",
+    "sso_group_denied": "Your single sign-on account isn't in a group allowed to use Avenvail.",
     "sso_canceled": "Single sign-on was canceled.",
     "sso_failed": "Single sign-on didn't complete. Try again, and check the server log if it keeps happening.",
     "account_disabled": "This account is disabled. Ask your administrator.",
@@ -178,13 +178,13 @@
     "import_root_missing": "The import root doesn't exist inside the container. Check the volume mount.",
     "import_path_unsafe": "Paths must stay inside the import root and can't pass through symbolic links.",
     "import_path_missing": "There is no folder at that path.",
-    "import_unreadable": "Tessra can't read that folder.",
+    "import_unreadable": "Avenvail can't read that folder.",
     "import_target_user": "Choose an active user to import into.",
     "import_busy": "Another import is scanning or running. Wait for it to finish or pause it.",
     "import_state": "The import can't do that right now. Refresh and try again.",
     "import_nothing_failed": "No items in this import failed.",
     "import_zipline_export_invalid": "That file isn't a Zipline export.",
-    "import_zipline_version": "Tessra imports exports from Zipline 4.4 or later. Upgrade Zipline, then export again.",
+    "import_zipline_version": "Avenvail imports exports from Zipline 4.4 or later. Upgrade Zipline, then export again.",
     "import_export_too_large": "The export is larger than this server accepts.",
     "import_zipline_export_missing": "The uploaded export is gone. Upload it again.",
     "import_zipline_user": "Choose a Zipline user from the export.",
@@ -217,7 +217,7 @@
     "tokens": "API tokens",
     "storage": "Storage",
     "password": "Password",
-    "home": "Tessra home",
+    "home": "Avenvail home",
     "designSystem": "Design system",
     "tags": "Tags",
     "fields": "Fields",
@@ -245,7 +245,7 @@
     }
   },
   "login": {
-    "title": "Sign in to Tessra",
+    "title": "Sign in to Avenvail",
     "userName": "User name",
     "password": "Password",
     "submit": "Sign in",
@@ -276,7 +276,7 @@
     },
     "account": {
       "title": "Create the administrator",
-      "intro": "This account manages Tessra. You need the bootstrap secret: the one you configured, or the one Tessra wrote to {file} in its data directory."
+      "intro": "This account manages Avenvail. You need the bootstrap secret: the one you configured, or the one Avenvail wrote to {file} in its data directory."
     },
     "bootstrapSecret": "Bootstrap secret",
     "userName": "User name",
@@ -290,16 +290,16 @@
     "signIn": "Sign in",
     "address": {
       "title": "Check the public address",
-      "intro": "This is the address people and ShareX use to reach Tessra.",
-      "linksStartWith": "Every link Tessra creates starts with",
+      "intro": "This is the address people and ShareX use to reach Avenvail.",
+      "linksStartWith": "Every link Avenvail creates starts with",
       "mismatchTitle": "This page is open at a different address",
       "mismatchBody": "You are visiting {current}. Links you share will use the address above, so make sure it is the one other people can reach.",
-      "proxy": "If Tessra sits behind a reverse proxy such as Caddy or nginx, this should be the proxy's https address, not the internal one. To change it, set {setting} and restart Tessra.",
+      "proxy": "If Avenvail sits behind a reverse proxy such as Caddy or nginx, this should be the proxy's https address, not the internal one. To change it, set {setting} and restart Avenvail.",
       "docs": "Reverse proxy guide"
     },
     "storage": {
       "title": "Check storage",
-      "intro": "Tessra writes, reads and deletes a small test file to confirm uploads will work. Running the test does not change any settings."
+      "intro": "Avenvail writes, reads and deletes a small test file to confirm uploads will work. Running the test does not change any settings."
     },
     "sharex": {
       "title": "Connect ShareX",
@@ -308,7 +308,7 @@
     "createSharexToken": "Create ShareX token",
     "finish": {
       "title": "You're all set",
-      "intro": "Tessra is ready to use.",
+      "intro": "Avenvail is ready to use.",
       "account": "Administrator {name} created",
       "address": "Links use {url}",
       "sharexDone": "ShareX token created. Manage tokens and link options in {link}.",
@@ -548,11 +548,11 @@
   },
   "tokenSecret": {
     "warningTitle": "Copy this token now",
-    "warningBody": "Tessra stores only a hash, so this is the only time the token is shown. Treat it, and any config file made from it, like a password.",
+    "warningBody": "Avenvail stores only a hash, so this is the only time the token is shown. Treat it, and any config file made from it, like a password.",
     "copyToken": "Copy token",
     "tokenCopied": "Token copied",
     "downloadSharex": "Download ShareX config",
-    "sharexHint": "Double-click the downloaded {file} file to add Tessra to ShareX. It uploads to {url}.",
+    "sharexHint": "Double-click the downloaded {file} file to add Avenvail to ShareX. It uploads to {url}.",
     "curlLabel": "Or test with curl",
     "curlHelp": "In Windows PowerShell, type curl.exe instead of curl.",
     "copyCurl": "Copy curl command",
@@ -604,7 +604,7 @@
       },
       "private": {
         "label": "Private link",
-        "description": "Only you can open it, while signed in to Tessra."
+        "description": "Only you can open it, while signed in to Avenvail."
       }
     },
     "linkExpiryLabel": "Links expire",
@@ -619,7 +619,7 @@
     "stepsTitle": "Connect ShareX",
     "steps": {
       "1": "Double-click the downloaded .sxcu file and confirm the import. Or in ShareX open Destinations, Custom uploader settings, Import.",
-      "2": "In Destinations, set Image uploader, Text uploader and File uploader to Custom, and pick Tessra for each.",
+      "2": "In Destinations, set Image uploader, Text uploader and File uploader to Custom, and pick Avenvail for each.",
       "3": "Under After capture tasks, tick Upload image to host.",
       "4": "Take a screenshot. ShareX copies the link, and its history keeps a deletion URL that asks before it deletes."
     },
@@ -632,7 +632,7 @@
     "send": "Send test upload",
     "again": "Send another",
     "hint": "It shows up in Files.",
-    "imageLabel": "Tessra test upload",
+    "imageLabel": "Avenvail test upload",
     "failed": "Test upload failed",
     "failedDetail": "ShareX would show: {detail}",
     "url": "Link",
@@ -706,7 +706,7 @@
     "noExpiry": "Never expires"
   },
   "shares": {
-    "intro": "Every link you have shared. Revoking a link stops it working through Tessra right away, but copies people already downloaded or caches elsewhere can't be recalled.",
+    "intro": "Every link you have shared. Revoking a link stops it working through Avenvail right away, but copies people already downloaded or caches elsewhere can't be recalled.",
     "filterLabel": "Show links",
     "filter": {
       "active": "Active",
@@ -1012,7 +1012,7 @@
   },
   "users": {
     "title": "Users",
-    "intro": "Everyone who can sign in to this Tessra. Each user has a private library. Administrators manage accounts and the instance, but can't see other users' files.",
+    "intro": "Everyone who can sign in to this Avenvail. Each user has a private library. Administrators manage accounts and the instance, but can't see other users' files.",
     "add": "Add user",
     "addTitle": "Add user",
     "addHelp": "You get a one-time link to send them, where they choose their own password.",
@@ -1066,7 +1066,7 @@
     "linkTitle": "Send {name} their setup link",
     "linkTitleReset": "Send {name} their reset link",
     "linkHelp": "Anyone with this link can set the password for {name}, so send it privately. It expires {date}.",
-    "linkOnce": "The link works once. Tessra doesn't show it again, but you can make a new one from the user's menu.",
+    "linkOnce": "The link works once. Avenvail doesn't show it again, but you can make a new one from the user's menu.",
     "setupLink": "Setup link",
     "copyLink": "Copy link",
     "sso": "SSO",
@@ -1088,7 +1088,7 @@
   },
   "operations": {
     "title": "Operations",
-    "intro": "Background jobs Tessra runs for you. A job that fails is retried on its own, a little later each time. Jobs that run out of attempts are listed here.",
+    "intro": "Background jobs Avenvail runs for you. A job that fails is retried on its own, a little later each time. Jobs that run out of attempts are listed here.",
     "refresh": "Refresh",
     "loadError": "Couldn't load background jobs",
     "counts": {
@@ -1116,7 +1116,7 @@
     "startedAt": "Started {date}, attempt {n}",
     "failedTitle": "Failed jobs",
     "emptyTitle": "No failed jobs",
-    "emptyDescription": "Everything Tessra ran in the background finished.",
+    "emptyDescription": "Everything Avenvail ran in the background finished.",
     "failedAt": "Failed {date} after {n} attempt | Failed {date} after {n} attempts",
     "retried": "{name} queued again",
     "removed": "Removed from the list",
@@ -1526,7 +1526,7 @@
       "seconds": "{n} s",
       "confirm": {
         "title": "Did “{step}” go through?",
-        "description": "The step failed after it started sending, so Tessra can't tell whether the change was made. Check the service, then choose what to do.",
+        "description": "The step failed after it started sending, so Avenvail can't tell whether the change was made. Check the service, then choose what to do.",
         "retry": "Send again",
         "done": "It went through",
         "fail": "Fail the step",
@@ -1548,7 +1548,7 @@
       "clear": "Clear test results",
       "stepResult": "Test result: {state}",
       "badge": "Test",
-      "externalHelp": "Steps that reach outside Tessra don't run in tests unless you allow them. They return placeholder values instead.",
+      "externalHelp": "Steps that reach outside Avenvail don't run in tests unless you allow them. They return placeholder values instead.",
       "externalMutations": "Allow outside changes",
       "externalMutationsHelp": "Steps such as Send notification and Send webhook really send.",
       "externalProcessing": "Allow sending content to outside services",
@@ -1764,8 +1764,8 @@
       "removeNamed": "Remove {value}",
       "copied": "Expression copied",
       "missing": "This value isn't available here. Its step may have been removed or moved after this one. Replace or remove it.",
-      "invalid": "This isn't a value path Tessra knows. Edit it as an expression, or replace or remove it.",
-      "invalidFilter": "This expression uses a filter Tessra doesn't know. Edit it as an expression, or remove it.",
+      "invalid": "This isn't a value path Avenvail knows. Edit it as an expression, or replace or remove it.",
+      "invalidFilter": "This expression uses a filter Avenvail doesn't know. Edit it as an expression, or remove it.",
       "format": {
         "bold": "Bold",
         "italic": "Italic",
@@ -1976,7 +1976,7 @@
     }
   },
   "automationNodes": {
-    "tessra": {
+    "avenvail": {
       "core": {
         "manual": {
           "name": "Run manually",
@@ -2740,7 +2740,7 @@
             "instructions": {
               "label": "Additional instructions",
               "empty": "None",
-              "help": "Tessra already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
+              "help": "Avenvail already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
             },
             "generation": {
               "label": "Generation settings",
@@ -2885,7 +2885,7 @@
             "instructions": {
               "label": "Additional instructions",
               "empty": "None",
-              "help": "Tessra already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
+              "help": "Avenvail already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
             },
             "generation": {
               "label": "Generation settings",
@@ -2993,7 +2993,7 @@
             "instructions": {
               "label": "Additional instructions",
               "empty": "None",
-              "help": "Tessra already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
+              "help": "Avenvail already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
             },
             "generation": {
               "label": "Generation settings",
@@ -3091,7 +3091,7 @@
             "instructions": {
               "label": "Additional instructions",
               "empty": "None",
-              "help": "Tessra already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
+              "help": "Avenvail already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
             },
             "generation": {
               "label": "Generation settings",
@@ -3283,7 +3283,7 @@
             "instructions": {
               "label": "Additional instructions",
               "empty": "None",
-              "help": "Tessra already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
+              "help": "Avenvail already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
             },
             "generation": {
               "label": "Generation settings",
@@ -3420,7 +3420,7 @@
             "instructions": {
               "label": "Additional instructions",
               "empty": "None",
-              "help": "Tessra already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
+              "help": "Avenvail already tells the AI how to do this step. Add guidance only when it needs more, such as how to choose between close categories."
             },
             "generation": {
               "label": "Generation settings",
@@ -3677,7 +3677,7 @@
       "passed": "The test passed.",
       "warning": "The test passed with warnings.",
       "failed": "The test found problems.",
-      "unverified": "Tessra couldn't verify this connection. Nothing required could be checked."
+      "unverified": "Avenvail couldn't verify this connection. Nothing required could be checked."
     },
     "testResultFor": {
       "passed": "{name} works",
@@ -3703,7 +3703,7 @@
     "testConnection": "Test connection",
     "getKey": "Get a key",
     "setupGuide": "Setup guide",
-    "tessraGuide": "Tessra guide",
+    "avenvailGuide": "Avenvail guide",
     "showSecret": "Show",
     "hideSecret": "Hide",
     "secretSaved": "Saved",
@@ -3782,7 +3782,7 @@
     "off": "Off",
     "setup": {
       "ocr": {
-        "text": "Text recognition runs in the optional Tessra OCR worker, a second container next to Tessra. Start it, then create a connection with its API key.",
+        "text": "Text recognition runs in the optional Avenvail OCR worker, a second container next to Avenvail. Start it, then create a connection with its API key.",
         "command": "docker compose --profile ocr up -d",
         "docs": "/ocr",
         "link": "How to set up OCR"
@@ -3790,7 +3790,7 @@
     }
   },
   "connectionTypes": {
-    "tessra": {
+    "avenvail": {
       "http": {
         "webhook": {
           "name": "Webhook",
@@ -3798,7 +3798,7 @@
           "settings": {
             "url": {
               "title": "Address",
-              "description": "The full address deliveries go to, such as https://hooks.example.com/tessra. Kept secret."
+              "description": "The full address deliveries go to, such as https://hooks.example.com/avenvail. Kept secret."
             },
             "headers": {
               "title": "Headers",
@@ -3806,7 +3806,7 @@
             },
             "deduplicates": {
               "title": "The receiver ignores repeated deliveries",
-              "description": "Turn on only if you've set the receiver up to drop requests whose Tessra-Delivery header it has already seen. Tessra can't check this. Failed deliveries are then retried instead of waiting for you."
+              "description": "Turn on only if you've set the receiver up to drop requests whose Avenvail-Delivery header it has already seen. Avenvail can't check this. Failed deliveries are then retried instead of waiting for you."
             }
           }
         }
@@ -4041,12 +4041,12 @@
       },
       "ocr": {
         "worker": {
-          "name": "Tessra OCR",
+          "name": "Avenvail OCR",
           "description": "Local text recognition",
           "settings": {
             "url": {
               "title": "Worker address",
-              "description": "Where Tessra reaches the OCR worker. With Docker Compose it's http://ocr:8080."
+              "description": "Where Avenvail reaches the OCR worker. With Docker Compose it's http://avenvail-ocr:8080."
             },
             "apiKey": {
               "title": "API key",
@@ -4059,10 +4059,10 @@
             }
           },
           "presets": {
-            "tessra-ocr": {
-              "name": "Tessra OCR",
+            "avenvail-ocr": {
+              "name": "Avenvail OCR",
               "description": "Local text recognition",
-              "setup": "Runs Tesseract in a container next to Tessra, so images never leave your server. Start it with docker compose --profile ocr up -d, then use its OCR_TOKEN as the API key."
+              "setup": "Runs Tesseract in a container next to Avenvail, so images never leave your server. Start it with docker compose --profile ocr up -d, then use its AVENVAIL_OCR_TOKEN value as the API key."
             }
           }
         }
@@ -4100,7 +4100,7 @@
       "listError": "Couldn't list models.",
       "cannotList": "This service doesn't list its models. Enter a model ID.",
       "neverListed": "Models not listed yet.",
-      "notListed": "Not in the provider's model list. Tessra sends it exactly as entered.",
+      "notListed": "Not in the provider's model list. Avenvail sends it exactly as entered.",
       "notInList": "Not in the provider's list",
       "lacks": "This model doesn't support {features}.",
       "model": "Model",
@@ -4111,7 +4111,7 @@
       "checkError": "Couldn't check the model's features",
       "saveError": "Couldn't save the model's features",
       "more": "{n} more model. Search to find it. | {n} more models. Search to find them.",
-      "legend": "✓ supported · ✕ not supported · ? unknown. Checking sends a few small requests, which count towards usage. Set a feature yourself when Tessra guesses wrong.",
+      "legend": "✓ supported · ✕ not supported · ? unknown. Checking sends a few small requests, which count towards usage. Set a feature yourself when Avenvail guesses wrong.",
       "override": {
         "auto": "As detected",
         "yes": "Supported",
@@ -4140,7 +4140,7 @@
     }
   },
   "workflowTemplates": {
-    "tessra": {
+    "avenvail": {
       "ai": {
         "screenshots": {
           "name": "Sort, name and tag screenshots",
@@ -4169,7 +4169,7 @@
   },
   "security": {
     "title": "Sign-in and security",
-    "intro": "How you sign in to Tessra. API tokens, such as the one ShareX uses, are separate and keep working when you change these.",
+    "intro": "How you sign in to Avenvail. API tokens, such as the one ShareX uses, are separate and keep working when you change these.",
     "passwordTitle": "Password",
     "setPasswordTitle": "Set a password",
     "setPasswordIntro": "You sign in with single sign-on only. Set a password to also sign in without it.",
@@ -4226,7 +4226,7 @@
     "copy": "Copy",
     "download": "Download",
     "codesCopied": "Recovery codes copied",
-    "fileHeading": "Tessra recovery codes. Each code works once.",
+    "fileHeading": "Avenvail recovery codes. Each code works once.",
     "saved": "I've saved them"
   },
   "passkeys": {
@@ -4256,7 +4256,7 @@
     "newImport": "New import",
     "historyTitle": "Import history",
     "emptyTitle": "No imports yet",
-    "emptyDescription": "Start a new import to copy files into Tessra.",
+    "emptyDescription": "Start a new import to copy files into Avenvail.",
     "loadError": "Couldn't load imports",
     "back": "All imports",
     "refresh": "Refresh",
@@ -4277,7 +4277,7 @@
       }
     },
     "unavailable": "Not set up on this server.",
-    "noRoots": "Folder imports need an import root. Mount a folder into the container and list it in Tessra__Imports__Roots__0.",
+    "noRoots": "Folder imports need an import root. Mount a folder into the container and list it in Avenvail__Imports__Roots__0.",
     "rootLabel": "Import root",
     "pathLabel": "Folder inside the root",
     "pathHelp": "Relative to the import root. Leave empty to import the whole root.",
@@ -4319,7 +4319,7 @@
       "foldersReused": "Folders that already exist",
       "alreadyImported": "Already imported",
       "changed": "Changed since an earlier import",
-      "deleted": "Deleted in Tessra after an earlier import",
+      "deleted": "Deleted in Avenvail after an earlier import",
       "unsupported": "Skipped (not supported)",
       "imported": "Files imported",
       "importedPrivately": "Files imported privately",
@@ -4367,14 +4367,14 @@
     },
     "reasons": {
       "already_imported": "Already imported",
-      "changed_since_import": "Changed since it was imported; Tessra doesn't overwrite it",
-      "deleted_in_tessra": "Deleted in Tessra after an earlier import; not restored",
+      "changed_since_import": "Changed since it was imported; Avenvail doesn't overwrite it",
+      "deleted_in_library": "Deleted in Avenvail after an earlier import; not restored",
       "merges_existing": "Uses an existing folder with the same name",
       "system_file": "Hidden or system file",
       "too_large": "Larger than the upload limit",
       "symlink": "Symbolic link; links aren't followed",
       "special_file": "Device, socket or named pipe",
-      "unreadable": "Tessra can't read it",
+      "unreadable": "Avenvail can't read it",
       "too_deep": "Nested too deeply",
       "source_missing": "No longer in the source",
       "changed_since_scan": "Changed after the scan; import new files to pick it up",
@@ -4396,14 +4396,14 @@
       "root_missing": "The import root no longer exists inside the container.",
       "path_unsafe": "The source path is no longer safe to read.",
       "path_missing": "The source folder no longer exists.",
-      "unreadable": "Tessra couldn't read part of the source.",
+      "unreadable": "Avenvail couldn't read part of the source.",
       "too_many_items": "The source has too many items. Import a smaller folder.",
       "source_invalid": "The source settings aren't valid.",
       "storage_full": "Storage is full. Free up space, then resume.",
       "export_missing": "The uploaded export is gone. Start a new import and upload it again.",
       "zipline_user": "That Zipline user isn't in the export.",
-      "storage_mismatch": "Tessra couldn't find Zipline's files there. Check the folder, or the bucket and prefix.",
-      "storage_unreachable": "Tessra couldn't read the bucket. Check the endpoint and keys, then start a new import.",
+      "storage_mismatch": "Avenvail couldn't find Zipline's files there. Check the folder, or the bucket and prefix.",
+      "storage_unreachable": "Avenvail couldn't read the bucket. Check the endpoint and keys, then start a new import.",
       "credentials_missing": "The storage keys were removed. Start a new import with the keys."
     },
     "into": "{user}",
@@ -4412,7 +4412,7 @@
     "defaultFolder": "Imported",
     "zipline": {
       "exportLabel": "Zipline export",
-      "exportHelp": "In Zipline, open Server settings › Export and download the export. Tessra reads only the files, folders, tags, short links and routes; it never keeps the export.",
+      "exportHelp": "In Zipline, open Server settings › Export and download the export. Avenvail reads only the files, folders, tags, short links and routes; it never keeps the export.",
       "exportDrop": "Drop the export here or choose the file",
       "reading": "Reading the export…",
       "exportRead": "Zipline {version} · {users} user | Zipline {version} · {users} users",
@@ -4437,14 +4437,14 @@
       "keysHelp": "Stored encrypted, used only to read files, and deleted when the import finishes.",
       "visibilityLabel": "Shared files",
       "visibilityLinks": "Keep old links working",
-      "visibilityLinksHelp": "Public files get a Tessra share, and their old Zipline addresses redirect to it.",
+      "visibilityLinksHelp": "Public files get an Avenvail share, and their old Zipline addresses redirect to it.",
       "visibilityShares": "Share public files",
-      "visibilitySharesHelp": "Public files get a Tessra share with a new link. Old addresses don't redirect.",
+      "visibilitySharesHelp": "Public files get an Avenvail share with a new link. Old addresses don't redirect.",
       "visibilityPrivate": "Import everything privately",
       "visibilityPrivateHelp": "No shares and no redirects.",
       "privateNote": "Files with a password, a view limit or an expiry that has passed are always imported privately.",
       "hostnamesLabel": "Old hostnames",
-      "hostnamesHelp": "The hostnames your Zipline links used, such as i.example.com. Point them at Tessra once the import is done.",
+      "hostnamesHelp": "The hostnames your Zipline links used, such as i.example.com. Point them at Avenvail once the import is done.",
       "hostnamesPlaceholder": "Add a hostname",
       "filesRouteLabel": "Files route",
       "urlsRouteLabel": "Short link route",
@@ -4460,7 +4460,7 @@
     "linksHelpNoHosts": "Old addresses won't redirect for this import.",
     "linksSharesPlanned": "Shares to create",
     "linksPlanned": "Old addresses to redirect",
-    "linksConflicts": "Old addresses taken by Tessra or another import",
+    "linksConflicts": "Old addresses taken by Avenvail or another import",
     "linksSharesActive": "Active shares from this import",
     "linksActive": "Old addresses redirecting",
     "itemShared": "Shared",

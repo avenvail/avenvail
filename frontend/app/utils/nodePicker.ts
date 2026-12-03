@@ -31,7 +31,7 @@ export interface PickerEntry {
 }
 
 export function isFirstParty(pluginId: string) {
-  return pluginId === 'tessra' || pluginId.startsWith('tessra.')
+  return pluginId === 'avenvail' || pluginId.startsWith('avenvail.')
 }
 
 export function pickerNodes(nodes: NodeItem[], kind: PickerContext['kind']) {

@@ -1,0 +1,292 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Avenvail.Api.Configuration;
+using Avenvail.Api.Data;
+using Avenvail.Api.FileData;
+
+namespace Avenvail.Api.Files;
+
+/// <summary>
+/// Moves files and folders between Active, Trashed and Deleted. Trashing revokes shares and the
+/// deletion link for good, so restoring never brings a link back. A trashed folder takes its
+/// contents along and restoring it brings them back together. Deleting marks blobs, derivatives included, PendingDelete in
+/// the same transaction and then tries the object deletes; the reconciler retries failed ones.
+/// </summary>
+public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler reconciler, IOptions<AvenvailOptions> options)
+{
+    private const int BatchSize = 200;
+
+    public int RetentionDays => options.Value.TrashRetentionDays;
+
+    /// <summary>Trashes the file, or deletes it outright when retention is zero. Returns true when trashed.</summary>
+    /// <param name="file">Loaded with its blob and shares.</param>
+    public Task<bool> TrashAsync(StoredFile file, CancellationToken ct) => TrashAsync([file], ct);
+
+    /// <param name="files">Loaded with their blobs and shares.</param>
+    public async Task<bool> TrashAsync(IReadOnlyCollection<StoredFile> files, CancellationToken ct)
+    {
+        if (RetentionDays == 0)
+        {
+            await DeleteAsync(files, ct);
+            return false;
+        }
+        var now = DateTime.UtcNow;
+        foreach (var file in files)
+        {
+            Trash(file, now, null);
+        }
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    /// <summary>Restores a file trashed on its own, to the root when its folder is gone.</summary>
+    public async Task RestoreAsync(StoredFile file, CancellationToken ct)
+    {
+        if (file.FolderId is { } folderId && !await db.Folders.AnyAsync(f => f.Id == folderId && f.OwnerId == file.OwnerId && f.State == FolderState.Active, ct))
+        {
+            file.FolderId = null;
+        }
+        Restore(file);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <param name="files">Loaded with their blobs and shares.</param>
+    public async Task DeleteAsync(IReadOnlyCollection<StoredFile> files, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        foreach (var file in files)
+        {
+            file.State = FileState.Deleted;
+            file.DeletedAt = now;
+            file.DeletionTokenHash = null;
+            file.Revision++;
+            RevokeShares(file, now);
+            file.Blob?.State = BlobState.PendingDelete;
+            Event(file, "file.deleted");
+        }
+        var ids = files.Select(f => f.Id).ToList();
+        var derivatives = await db.Derivatives.Include(d => d.Blob).Where(d => ids.Contains(d.FileId)).ToListAsync(ct);
+        foreach (var d in derivatives)
+        {
+            d.Blob.State = BlobState.PendingDelete;
+        }
+        db.Derivatives.RemoveRange(derivatives);
+        var attachments = await db.Set<Attachment>().Include(a => a.Blob).Where(a => ids.Contains(a.FileId)).ToListAsync(ct);
+        foreach (var a in attachments)
+        {
+            await db.Search.RemoveAttachmentAsync(db, a.Id, ct);
+            a.Blob.State = BlobState.PendingDelete;
+        }
+        db.RemoveRange(attachments);
+        await db.SaveChangesAsync(ct);
+
+        foreach (var blobId in files.Where(f => f.BlobId is not null).Select(f => f.BlobId!.Value).Concat(derivatives.Select(d => d.BlobId)).Concat(attachments.Select(a => a.BlobId)))
+        {
+            await reconciler.TryPurgeAsync(blobId, CancellationToken.None);
+        }
+    }
+
+    /// <summary>Trashes the folder with everything in it, or deletes it all when retention is zero. Returns true when trashed.</summary>
+    public async Task<bool> TrashFolderAsync(Folder folder, CancellationToken ct)
+    {
+        var folderIds = await SubtreeAsync(folder, ct);
+        var subfolders = await db.Folders.Where(f => folderIds.Contains(f.Id) && f.Id != folder.Id && f.OwnerId == folder.OwnerId && f.State == FolderState.Active).ToListAsync(ct);
+        var files = await Files().Where(f => f.FolderId != null && folderIds.Contains(f.FolderId.Value) && f.OwnerId == folder.OwnerId && f.State == FileState.Active).ToListAsync(ct);
+        if (RetentionDays == 0)
+        {
+            foreach (var f in subfolders.Append(folder))
+            {
+                MarkDeleted(f);
+            }
+            await DeleteAsync(files, ct);
+            return false;
+        }
+
+        var now = DateTime.UtcNow;
+        folder.State = FolderState.Trashed;
+        folder.TrashedAt = now;
+        folder.Revision++;
+        foreach (var sub in subfolders)
+        {
+            sub.State = FolderState.Trashed;
+            sub.TrashedAt = now;
+            sub.TrashedWithId = folder.Id;
+            sub.Revision++;
+        }
+        foreach (var file in files)
+        {
+            Trash(file, now, folder.Id);
+        }
+        FolderEvent(folder, "folder.trashed");
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    /// <summary>Restores a trashed folder and what was trashed with it, to the root when its parent is gone.</summary>
+    public async Task RestoreFolderAsync(Folder folder, CancellationToken ct)
+    {
+        if (folder.ParentId is { } parentId && !await db.Folders.AnyAsync(f => f.Id == parentId && f.OwnerId == folder.OwnerId && f.State == FolderState.Active, ct))
+        {
+            folder.ParentId = null;
+        }
+        folder.Name = await FolderNames.FreeNameAsync(db, folder.OwnerId, folder.ParentId, folder.Name, ct);
+        folder.NormalizedName = FolderNames.Normalize(folder.Name);
+        folder.State = FolderState.Active;
+        folder.TrashedAt = null;
+        folder.Revision++;
+        foreach (var sub in await db.Folders.Where(f => f.TrashedWithId == folder.Id && f.OwnerId == folder.OwnerId && f.State == FolderState.Trashed).ToListAsync(ct))
+        {
+            sub.State = FolderState.Active;
+            sub.TrashedAt = null;
+            sub.TrashedWithId = null;
+            sub.Revision++;
+        }
+        foreach (var file in await db.Files.Where(f => f.TrashedWithId == folder.Id && f.OwnerId == folder.OwnerId && f.State == FileState.Trashed).ToListAsync(ct))
+        {
+            Restore(file);
+        }
+        FolderEvent(folder, "folder.restored");
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Deletes a trashed folder and what was trashed with it. Returns how many files were deleted.</summary>
+    public async Task<int> DeleteFolderAsync(Folder folder, CancellationToken ct)
+    {
+        var subfolders = await db.Folders.Where(f => f.TrashedWithId == folder.Id && f.OwnerId == folder.OwnerId && f.State == FolderState.Trashed).ToListAsync(ct);
+        foreach (var f in subfolders.Append(folder))
+        {
+            MarkDeleted(f);
+        }
+        var files = await Files().Where(f => f.TrashedWithId == folder.Id && f.OwnerId == folder.OwnerId && f.State == FileState.Trashed).ToListAsync(ct);
+        await DeleteAsync(files, ct);
+        return files.Count;
+    }
+
+    /// <summary>Deletes everything in the owner's trash. Returns how many trash items were deleted.</summary>
+    public async Task<int> EmptyAsync(Guid ownerId, CancellationToken ct)
+    {
+        var total = 0;
+        foreach (var folder in await TrashedFolders().Where(f => f.OwnerId == ownerId).ToListAsync(ct))
+        {
+            await DeleteFolderAsync(folder, ct);
+            total++;
+        }
+        while (true)
+        {
+            var batch = await TrashedFiles().Where(f => f.OwnerId == ownerId).Take(BatchSize).ToListAsync(ct);
+            if (batch.Count == 0)
+            {
+                return total;
+            }
+            await DeleteAsync(batch, ct);
+            total += batch.Count;
+        }
+    }
+
+    /// <summary>Deletes trash past retention. Work that races a restore is left for the next run.</summary>
+    public async Task<int> PurgeExpiredTrashAsync(CancellationToken ct)
+    {
+        var cutoff = DateTime.UtcNow.AddDays(-RetentionDays);
+        var total = 0;
+        try
+        {
+            foreach (var folder in await TrashedFolders().Where(f => f.TrashedAt < cutoff).ToListAsync(ct))
+            {
+                total += await DeleteFolderAsync(folder, ct);
+            }
+            while (true)
+            {
+                var batch = await TrashedFiles().Where(f => f.TrashedAt < cutoff).Take(BatchSize).ToListAsync(ct);
+                if (batch.Count == 0)
+                {
+                    return total;
+                }
+                await DeleteAsync(batch, ct);
+                total += batch.Count;
+            }
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return total;
+        }
+    }
+
+    /// <summary>The folder and all of its active descendants.</summary>
+    public async Task<HashSet<Guid>> SubtreeAsync(Folder folder, CancellationToken ct)
+    {
+        var all = await db.Folders.AsNoTracking()
+            .Where(f => f.OwnerId == folder.OwnerId && f.State == FolderState.Active)
+            .Select(f => new { f.Id, f.ParentId })
+            .ToListAsync(ct);
+        var children = all.Where(f => f.ParentId is not null).ToLookup(f => f.ParentId!.Value, f => f.Id);
+        var subtree = new HashSet<Guid> { folder.Id };
+        var pending = new Stack<Guid>([folder.Id]);
+        while (pending.TryPop(out var id))
+        {
+            foreach (var child in children[id])
+            {
+                if (subtree.Add(child))
+                {
+                    pending.Push(child);
+                }
+            }
+        }
+        return subtree;
+    }
+
+    private IQueryable<StoredFile> Files() => db.Files.Include(f => f.Blob).Include(f => f.Shares);
+
+    private IQueryable<StoredFile> TrashedFiles() =>
+        Files().Where(f => f.State == FileState.Trashed && f.TrashedWithId == null).OrderBy(f => f.TrashedAt).ThenBy(f => f.Id);
+
+    private IQueryable<Folder> TrashedFolders() =>
+        db.Folders.Where(f => f.State == FolderState.Trashed && f.TrashedWithId == null).OrderBy(f => f.TrashedAt).ThenBy(f => f.Id);
+
+    private void Trash(StoredFile file, DateTime now, Guid? with)
+    {
+        file.State = FileState.Trashed;
+        file.TrashedAt = now;
+        file.TrashedWithId = with;
+        file.DeletionTokenHash = null;
+        file.Revision++;
+        RevokeShares(file, now);
+        Event(file, "file.trashed");
+    }
+
+    private void Restore(StoredFile file)
+    {
+        file.State = FileState.Active;
+        file.TrashedAt = null;
+        file.TrashedWithId = null;
+        file.Revision++;
+        Event(file, "file.restored");
+    }
+
+    private static void MarkDeleted(Folder folder)
+    {
+        folder.State = FolderState.Deleted;
+        folder.Revision++;
+    }
+
+    private static void RevokeShares(StoredFile file, DateTime now)
+    {
+        foreach (var share in file.Shares.Where(s => s.RevokedAt is null))
+        {
+            share.RevokedAt = now;
+        }
+    }
+
+    private void Event(StoredFile file, string type) => db.OutboxEvents.Add(new OutboxEvent
+    {
+        Type = type,
+        Payload = JsonSerializer.Serialize(new { fileId = file.Id, ownerId = file.OwnerId }),
+    });
+
+    private void FolderEvent(Folder folder, string type) => db.OutboxEvents.Add(new OutboxEvent
+    {
+        Type = type,
+        Payload = JsonSerializer.Serialize(new { folderId = folder.Id, ownerId = folder.OwnerId }),
+    });
+}

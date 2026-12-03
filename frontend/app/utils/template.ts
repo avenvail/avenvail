@@ -1,4 +1,4 @@
-/** Template text as the backend reads it (Tessra.Api Templates): literal text with `{{ path | filter: args }}` placeholders. */
+/** Template text as the backend reads it (Avenvail.Api Templates): literal text with `{{ path | filter: args }}` placeholders. */
 
 export const templateFilters = ['date', 'lower', 'upper', 'slug', 'truncate', 'replace', 'default', 'optional', 'size', 'join'] as const
 

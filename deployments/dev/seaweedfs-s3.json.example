@@ -1,8 +1,8 @@
 {
   "identities": [
     {
-      "name": "tessra",
-      "credentials": [{ "accessKey": "tessra", "secretKey": "REPLACE_WITH_SECRET" }],
+      "name": "avenvail",
+      "credentials": [{ "accessKey": "avenvail", "secretKey": "REPLACE_WITH_SECRET" }],
       "actions": ["Admin", "Read", "Write", "List", "Tagging"]
     }
   ]

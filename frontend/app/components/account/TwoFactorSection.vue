@@ -88,7 +88,7 @@ function downloadCodes() {
   const blob = new Blob([`${t('twoFactor.fileHeading')}\n\n${codes.value!.join('\n')}\n`], { type: 'text/plain' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = 'tessra-recovery-codes.txt'
+  a.download = 'avenvail-recovery-codes.txt'
   a.click()
   URL.revokeObjectURL(a.href)
 }

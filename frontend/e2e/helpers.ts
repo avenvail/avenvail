@@ -1,8 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 
 const userName = 'admin'
-const password = process.env.TESSRA_E2E_PASSWORD ?? 'e2e correct horse battery'
-const secret = process.env.TESSRA_E2E_SECRET ?? ''
+const password = process.env.AVENVAIL_E2E_PASSWORD ?? 'e2e correct horse battery'
+const secret = process.env.AVENVAIL_E2E_SECRET ?? ''
 
 export async function signIn(page: Page) {
   await page.goto('/')

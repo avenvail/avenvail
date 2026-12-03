@@ -15,20 +15,20 @@ RUN pnpm generate
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
 WORKDIR /src
 COPY global.json Directory.Build.props ./
-COPY backend/Tessra.Api/Tessra.Api.csproj backend/Tessra.Api/
-COPY backend/Tessra.Plugins/Tessra.Plugins.csproj backend/Tessra.Plugins/
-COPY backend/plugins/Tessra.Plugins.Ai/Tessra.Plugins.Ai.csproj backend/plugins/Tessra.Plugins.Ai/
-COPY backend/plugins/Tessra.Plugins.Core/Tessra.Plugins.Core.csproj backend/plugins/Tessra.Plugins.Core/
-COPY backend/plugins/Tessra.Plugins.Discord/Tessra.Plugins.Discord.csproj backend/plugins/Tessra.Plugins.Discord/
-COPY backend/plugins/Tessra.Plugins.Http/Tessra.Plugins.Http.csproj backend/plugins/Tessra.Plugins.Http/
-COPY backend/plugins/Tessra.Plugins.Images/Tessra.Plugins.Images.csproj backend/plugins/Tessra.Plugins.Images/
-COPY backend/plugins/Tessra.Plugins.Ocr/Tessra.Plugins.Ocr.csproj backend/plugins/Tessra.Plugins.Ocr/
-RUN dotnet restore backend/Tessra.Api/Tessra.Api.csproj
-COPY backend/Tessra.Api/ backend/Tessra.Api/
-COPY backend/Tessra.Plugins/ backend/Tessra.Plugins/
+COPY backend/Avenvail.Api/Avenvail.Api.csproj backend/Avenvail.Api/
+COPY backend/Avenvail.Plugins/Avenvail.Plugins.csproj backend/Avenvail.Plugins/
+COPY backend/plugins/Avenvail.Plugins.Ai/Avenvail.Plugins.Ai.csproj backend/plugins/Avenvail.Plugins.Ai/
+COPY backend/plugins/Avenvail.Plugins.Core/Avenvail.Plugins.Core.csproj backend/plugins/Avenvail.Plugins.Core/
+COPY backend/plugins/Avenvail.Plugins.Discord/Avenvail.Plugins.Discord.csproj backend/plugins/Avenvail.Plugins.Discord/
+COPY backend/plugins/Avenvail.Plugins.Http/Avenvail.Plugins.Http.csproj backend/plugins/Avenvail.Plugins.Http/
+COPY backend/plugins/Avenvail.Plugins.Images/Avenvail.Plugins.Images.csproj backend/plugins/Avenvail.Plugins.Images/
+COPY backend/plugins/Avenvail.Plugins.Ocr/Avenvail.Plugins.Ocr.csproj backend/plugins/Avenvail.Plugins.Ocr/
+RUN dotnet restore backend/Avenvail.Api/Avenvail.Api.csproj
+COPY backend/Avenvail.Api/ backend/Avenvail.Api/
+COPY backend/Avenvail.Plugins/ backend/Avenvail.Plugins/
 COPY backend/plugins/ backend/plugins/
 ARG VERSION=0.0.0-dev
-RUN dotnet publish backend/Tessra.Api/Tessra.Api.csproj -c Release -o /app --no-restore \
+RUN dotnet publish backend/Avenvail.Api/Avenvail.Api.csproj -c Release -o /app --no-restore \
     -p:UseAppHost=false -p:InformationalVersion=$VERSION
 
 # --- Runtime: non-root, one port, one data mount -------------------------------
@@ -38,10 +38,10 @@ COPY --from=backend /app ./
 COPY --from=frontend /src/frontend/.output/public ./wwwroot
 RUN mkdir -p /data /backups && chown "$APP_UID" /data /backups
 ENV ASPNETCORE_HTTP_PORTS=8080 \
-    Tessra__DataDirectory=/data \
+    Avenvail__DataDirectory=/data \
     DOTNET_CLI_TELEMETRY_OPTOUT=1
 VOLUME /data
 EXPOSE 8080
 USER $APP_UID
-HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 CMD ["dotnet", "Tessra.Api.dll", "healthcheck"]
-ENTRYPOINT ["dotnet", "Tessra.Api.dll"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 CMD ["dotnet", "Avenvail.Api.dll", "healthcheck"]
+ENTRYPOINT ["dotnet", "Avenvail.Api.dll"]

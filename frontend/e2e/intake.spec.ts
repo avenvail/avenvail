@@ -26,7 +26,7 @@ function png(width: number, height: number) {
 
 async function call<T>(page: Page, method: string, path: string, data?: unknown): Promise<T> {
   const origin = new URL(page.url()).origin
-  const response = await page.request.fetch(path, { method, data, headers: { 'Origin': origin, 'X-Tessra-Request': '1' } })
+  const response = await page.request.fetch(path, { method, data, headers: { 'Origin': origin, 'X-Avenvail-Request': '1' } })
   expect(response.ok(), `${method} ${path}: ${response.status()} ${await response.text()}`).toBeTruthy()
   return (response.status() === 204 ? null : await response.json()) as T
 }
@@ -51,10 +51,10 @@ test('automations: an intake workflow is created from the list and failed upload
     definition: {
       schemaVersion: 1,
       kind: 'intake',
-      trigger: { type: 'tessra.core.file-received@1', settings: { mimeTypes: ['image/*'], tokens: [token.id] } },
+      trigger: { type: 'avenvail.core.file-received@1', settings: { mimeTypes: ['image/*'], tokens: [token.id] } },
       steps: [
-        { id: 'big', type: 'tessra.core.condition@1', settings: { rules: [{ value: { ref: 'trigger.content.width' }, operator: 'gte', operand: 1000 }] } },
-        { id: 'save', type: 'tessra.core.save-file@1', settings: { content: { ref: 'trigger.content' }, primary: true } },
+        { id: 'big', type: 'avenvail.core.condition@1', settings: { rules: [{ value: { ref: 'trigger.content.width' }, operator: 'gte', operand: 1000 }] } },
+        { id: 'save', type: 'avenvail.core.save-file@1', settings: { content: { ref: 'trigger.content' }, primary: true } },
       ],
       edges: [{ from: 'trigger', to: 'big' }, { from: 'big', port: 'true', to: 'save' }],
     },

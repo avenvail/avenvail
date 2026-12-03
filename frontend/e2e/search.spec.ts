@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { signIn } from './helpers'
 
-const headers = { 'X-Tessra-Request': '1', 'Origin': new URL(process.env.TESSRA_E2E_URL ?? 'http://localhost:8080').origin }
+const headers = { 'X-Avenvail-Request': '1', 'Origin': new URL(process.env.AVENVAIL_E2E_URL ?? 'http://localhost:8080').origin }
 
 test('search finds words across tags, fields and attachments and keeps the folder', async ({ page }) => {
   const run = Date.now().toString(36) + Math.random().toString(36).slice(2, 6)

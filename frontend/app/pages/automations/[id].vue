@@ -563,7 +563,7 @@ const stepEvents = computed(() => {
 const testing = ref(false)
 const testRun = ref<RunDetail | null>(null)
 let testTimer: ReturnType<typeof setTimeout> | null = null
-const needsTag = computed(() => catalogue.find(definition.value?.trigger.type)?.id === 'tessra.core.tag-added')
+const needsTag = computed(() => catalogue.find(definition.value?.trigger.type)?.id === 'avenvail.core.tag-added')
 const testStates = computed(() => testRun.value ? Object.fromEntries(testRun.value.steps.map(s => [s.stepId, s])) : undefined)
 const testStep = computed(() => testRun.value && selected.value ? testRun.value.steps.find(s => s.stepId === selected.value) : undefined)
 const testHistory = computed(() => testRun.value && selected.value ? testRun.value.history.filter(h => h.stepId === selected.value) : [])
@@ -698,7 +698,7 @@ async function downloadTemplate() {
     await flush()
     const template = await api<unknown>(`/api/v1/workflows/${id.value}/template`)
     const slug = (workflow.value?.name ?? 'workflow').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'workflow'
-    downloadJson(template, `${slug}.tessra-template.json`)
+    downloadJson(template, `${slug}.avenvail-template.json`)
   }
   catch (e) {
     toast.add({ title: t('automations.templates.downloadError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -718,13 +718,13 @@ const panelLimits = { min: 320, max: 600 }
 const panelWidth = ref(400)
 const panelPinned = ref(false)
 const panelOpen = ref(false)
-const contextKey = computed(() => `tessra:workflow-context:${id.value}`)
+const contextKey = computed(() => `avenvail:workflow-context:${id.value}`)
 
 onMounted(() => {
   try {
-    const width = Number(localStorage.getItem('tessra:workflow-panel-width'))
+    const width = Number(localStorage.getItem('avenvail:workflow-panel-width'))
     if (width) panelWidth.value = Math.min(panelLimits.max, Math.max(panelLimits.min, width))
-    panelPinned.value = localStorage.getItem('tessra:workflow-panel-pinned') === 'true'
+    panelPinned.value = localStorage.getItem('avenvail:workflow-panel-pinned') === 'true'
     const context = JSON.parse(sessionStorage.getItem(contextKey.value) ?? 'null') as { selected?: string | null, view?: 'canvas' | 'outline' } | null
     if (context?.view) view.value = context.view
     if (context?.selected && (context.selected === triggerId || graph.value.step(context.selected))) selected.value = context.selected
@@ -743,7 +743,7 @@ watch([selected, () => view.value], ([value, mode]) => {
 function setPanelWidth(width: number) {
   panelWidth.value = Math.round(Math.min(panelLimits.max, Math.max(panelLimits.min, width)))
   try {
-    localStorage.setItem('tessra:workflow-panel-width', String(panelWidth.value))
+    localStorage.setItem('avenvail:workflow-panel-width', String(panelWidth.value))
   }
   catch {}
 }
@@ -758,7 +758,7 @@ function setPanelPinned(pinned: boolean) {
   panelPinned.value = pinned
   if (pinned) panelOpen.value = true
   try {
-    localStorage.setItem('tessra:workflow-panel-pinned', String(pinned))
+    localStorage.setItem('avenvail:workflow-panel-pinned', String(pinned))
   }
   catch {}
 }
@@ -794,7 +794,7 @@ function startResize(e: PointerEvent) {
 }
 
 
-const isManual = computed(() => catalogue.find(definition.value?.trigger.type)?.id === 'tessra.core.manual')
+const isManual = computed(() => catalogue.find(definition.value?.trigger.type)?.id === 'avenvail.core.manual')
 
 function goToIssue(issue: ValidationIssue) {
   if (!issue.stepId) {

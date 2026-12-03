@@ -1,0 +1,67 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.ai.screenshots",
+  "name": "Sort, name and tag screenshots",
+  "description": "Files each new screenshot into a folder by what it shows, gives it a descriptive name, and tags it.",
+  "resources": [
+    { "key": "ai", "type": "connection", "name": "AI connection" }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": { "mimeTypes": ["image/png", "image/jpeg", "image/webp"] } },
+    "steps": [
+      { "id": "load", "type": "avenvail.core.load-content@1", "settings": {} },
+      {
+        "id": "classify",
+        "type": "avenvail.ai.classify@1",
+        "settings": {
+          "connection": { "resource": "ai" },
+          "method": "language",
+          "image": { "ref": "steps.load.content" },
+          "allowNoMatch": false,
+          "categories": [
+            { "id": "chat", "label": "Chats", "description": "Messages, chat apps, email and social media posts." },
+            { "id": "code", "label": "Code", "description": "Code editors, terminals, logs and error messages." },
+            { "id": "document", "label": "Documents", "description": "Articles, documents, slides and web pages that are mostly text." },
+            { "id": "receipt", "label": "Receipts", "description": "Receipts, invoices, orders and payment confirmations." },
+            { "id": "other", "label": "Other", "description": "Anything else, such as games, photos, maps and app screens." }
+          ]
+        }
+      },
+      {
+        "id": "name",
+        "type": "avenvail.ai.generate-text@1",
+        "settings": {
+          "connection": { "resource": "ai" },
+          "image": { "ref": "steps.load.content" },
+          "prompt": "A short file name for this screenshot: three to six lowercase words joined by dashes that say what it shows. No file extension and no dates."
+        }
+      },
+      { "id": "rename", "type": "avenvail.core.rename@1", "settings": { "name": { "ref": "steps.name.text" } } },
+      { "id": "move", "type": "avenvail.core.move-to-folder@1", "settings": { "createPath": { "template": "Screenshots/{{ steps.classify.label }}" } } },
+      {
+        "id": "suggest",
+        "type": "avenvail.ai.suggest-tags@1",
+        "settings": {
+          "connection": { "resource": "ai" },
+          "method": "language",
+          "image": { "ref": "steps.load.content" },
+          "maxTags": 3,
+          "whenNoTagFits": "suggest-new"
+        }
+      },
+      { "id": "tag", "type": "avenvail.core.add-tags@1", "settings": { "tags": { "ref": "steps.suggest.tags" }, "names": { "ref": "steps.suggest.newTags" } } }
+    ],
+    "edges": [
+      { "from": "trigger", "to": "load" },
+      { "from": "load", "to": "classify" },
+      { "from": "classify", "to": "name" },
+      { "from": "name", "to": "rename" },
+      { "from": "rename", "to": "move" },
+      { "from": "move", "to": "suggest" },
+      { "from": "suggest", "to": "tag" }
+    ]
+  }
+}

@@ -12,7 +12,7 @@ export const shareXScopes = ['upload:create', 'shares:create']
 export function sxcu(info: InstanceInfo, token: string) {
   return {
     Version: '18.0.1',
-    Name: `Tessra (${new URL(info.baseUrl).host})`,
+    Name: `Avenvail (${new URL(info.baseUrl).host})`,
     DestinationType: 'ImageUploader, TextUploader, FileUploader',
     RequestMethod: 'POST',
     RequestURL: info.uploadUrl,
@@ -31,7 +31,7 @@ export function downloadSxcu(info: InstanceInfo, created: CreatedToken) {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `tessra-${new URL(info.baseUrl).hostname}.sxcu`
+  a.download = `avenvail-${new URL(info.baseUrl).hostname}.sxcu`
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
@@ -62,7 +62,7 @@ function testImage(label: string): Promise<Blob> {
 /** Uploads like ShareX does: bearer token only, no session cookie. */
 export async function testUpload(token: string, label: string): Promise<UploadResponse> {
   const body = new FormData()
-  body.append('file', await testImage(label), 'tessra-test.png')
+  body.append('file', await testImage(label), 'avenvail-test.png')
   return await $fetch<UploadResponse>('/api/v1/uploads', {
     method: 'POST',
     body,

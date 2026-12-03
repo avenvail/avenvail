@@ -3,7 +3,7 @@ import { signIn } from './helpers'
 
 async function call<T>(page: Page, method: string, path: string, data?: unknown): Promise<T> {
   const origin = new URL(page.url()).origin
-  const response = await page.request.fetch(path, { method, data, headers: { 'Origin': origin, 'X-Tessra-Request': '1' } })
+  const response = await page.request.fetch(path, { method, data, headers: { 'Origin': origin, 'X-Avenvail-Request': '1' } })
   expect(response.ok(), `${method} ${path}: ${response.status()} ${await response.text()}`).toBeTruthy()
   return (response.status() === 204 ? null : await response.json()) as T
 }
@@ -18,7 +18,7 @@ async function setup(page: Page, template: string) {
   const workflow = await call<{ id: string }>(page, 'POST', '/api/v1/workflows', { name: `e2e-${run}-format`, kind: 'library' })
   const detail = await call<Detail>(page, 'GET', `/api/v1/workflows/${workflow.id}`)
   const draft = detail.draft
-  draft.steps = [{ id: 'ping', type: 'tessra.core.notify@1', settings: { text: { template } } }]
+  draft.steps = [{ id: 'ping', type: 'avenvail.core.notify@1', settings: { text: { template } } }]
   draft.edges = [{ from: 'trigger', port: 'next', to: 'ping' }]
   await call(page, 'PUT', `/api/v1/workflows/${workflow.id}/draft`, { definition: draft })
   await page.goto(`/automations/${workflow.id}`)
@@ -137,7 +137,7 @@ test('links: unsafe addresses are refused and a value can be the address', async
   const popover = page.getByTestId('link-popover')
   await popover.getByTestId('link-href').fill('javascript:alert(1)')
   await expect(popover.getByTestId('link-apply')).toBeDisabled()
-  await popover.getByTestId('link-href').fill('https://tessra.dev')
+  await popover.getByTestId('link-href').fill('https://avenvail.dev')
   await popover.getByTestId('link-apply').click()
   await expect(editor.locator('a')).toHaveText('Docs')
 

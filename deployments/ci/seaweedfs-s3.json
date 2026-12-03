@@ -1,8 +1,8 @@
 {
   "identities": [
     {
-      "name": "tessra-ci",
-      "credentials": [{ "accessKey": "tessra-ci", "secretKey": "tessra-ci-throwaway-secret" }],
+      "name": "avenvail-ci",
+      "credentials": [{ "accessKey": "avenvail-ci", "secretKey": "avenvail-ci-throwaway-secret" }],
       "actions": ["Admin", "Read", "Write", "List", "Tagging"]
     }
   ]

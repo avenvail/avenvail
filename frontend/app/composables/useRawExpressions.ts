@@ -1,4 +1,4 @@
-const key = 'tessra:raw-expressions'
+const key = 'avenvail:raw-expressions'
 
 /** Whether bound values open as raw expressions instead of the visual editor. */
 export function useRawExpressions() {

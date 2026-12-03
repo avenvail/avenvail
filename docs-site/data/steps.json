@@ -1,5 +1,5 @@
 {
-  "tessra.ai.classify@1": {
+  "avenvail.ai.classify@1": {
     "name": "AI classify",
     "kind": "transform",
     "category": "ai-and-text",
@@ -50,7 +50,7 @@
       }
     ]
   },
-  "tessra.ai.describe-image@1": {
+  "avenvail.ai.describe-image@1": {
     "name": "AI describe image",
     "kind": "transform",
     "category": "ai-and-text",
@@ -76,7 +76,7 @@
       }
     ]
   },
-  "tessra.ai.detect@1": {
+  "avenvail.ai.detect@1": {
     "name": "AI detect",
     "kind": "transform",
     "category": "ai-and-text",
@@ -117,7 +117,7 @@
       }
     ]
   },
-  "tessra.ai.extract@1": {
+  "avenvail.ai.extract@1": {
     "name": "AI extract",
     "kind": "transform",
     "category": "ai-and-text",
@@ -148,7 +148,7 @@
       }
     ]
   },
-  "tessra.ai.generate-text@1": {
+  "avenvail.ai.generate-text@1": {
     "name": "AI generate text",
     "kind": "transform",
     "category": "ai-and-text",
@@ -174,7 +174,7 @@
       }
     ]
   },
-  "tessra.ai.suggest-tags@1": {
+  "avenvail.ai.suggest-tags@1": {
     "name": "AI suggest tags",
     "kind": "transform",
     "category": "ai-and-text",
@@ -220,7 +220,7 @@
       }
     ]
   },
-  "tessra.ai.summarize@1": {
+  "avenvail.ai.summarize@1": {
     "name": "AI summarize",
     "kind": "transform",
     "category": "ai-and-text",
@@ -246,7 +246,7 @@
       }
     ]
   },
-  "tessra.core.add-attachment@1": {
+  "avenvail.core.add-attachment@1": {
     "name": "Add attachment",
     "kind": "action",
     "category": "data",
@@ -267,7 +267,7 @@
       }
     ]
   },
-  "tessra.core.add-tags@1": {
+  "avenvail.core.add-tags@1": {
     "name": "Add tags",
     "kind": "action",
     "category": "organize",
@@ -288,7 +288,7 @@
       }
     ]
   },
-  "tessra.core.condition@1": {
+  "avenvail.core.condition@1": {
     "name": "Condition",
     "kind": "condition",
     "category": "logic",
@@ -309,7 +309,7 @@
       }
     ]
   },
-  "tessra.core.create-share@1": {
+  "avenvail.core.create-share@1": {
     "name": "Create share link",
     "kind": "action",
     "category": "share-and-notify",
@@ -335,7 +335,7 @@
       }
     ]
   },
-  "tessra.core.field-changed@1": {
+  "avenvail.core.field-changed@1": {
     "name": "Field changed",
     "kind": "trigger",
     "category": "triggers",
@@ -373,7 +373,7 @@
       }
     ]
   },
-  "tessra.core.file-received@1": {
+  "avenvail.core.file-received@1": {
     "name": "File received",
     "kind": "trigger",
     "category": "triggers",
@@ -401,7 +401,7 @@
       }
     ]
   },
-  "tessra.core.file-uploaded@1": {
+  "avenvail.core.file-uploaded@1": {
     "name": "File uploaded",
     "kind": "trigger",
     "category": "triggers",
@@ -424,7 +424,7 @@
       }
     ]
   },
-  "tessra.core.load-content@1": {
+  "avenvail.core.load-content@1": {
     "name": "Load content",
     "kind": "content",
     "category": "content",
@@ -445,7 +445,7 @@
       }
     ]
   },
-  "tessra.core.manual@1": {
+  "avenvail.core.manual@1": {
     "name": "Run manually",
     "kind": "trigger",
     "category": "triggers",
@@ -468,7 +468,7 @@
       }
     ]
   },
-  "tessra.core.move-to-folder@1": {
+  "avenvail.core.move-to-folder@1": {
     "name": "Move to folder",
     "kind": "action",
     "category": "organize",
@@ -489,7 +489,7 @@
       }
     ]
   },
-  "tessra.core.notify@1": {
+  "avenvail.core.notify@1": {
     "name": "Send notification",
     "kind": "action",
     "category": "share-and-notify",
@@ -510,7 +510,7 @@
       }
     ]
   },
-  "tessra.core.remove-tags@1": {
+  "avenvail.core.remove-tags@1": {
     "name": "Remove tags",
     "kind": "action",
     "category": "organize",
@@ -531,7 +531,7 @@
       }
     ]
   },
-  "tessra.core.rename@1": {
+  "avenvail.core.rename@1": {
     "name": "Rename",
     "kind": "action",
     "category": "organize",
@@ -552,7 +552,7 @@
       }
     ]
   },
-  "tessra.core.save-file@1": {
+  "avenvail.core.save-file@1": {
     "name": "Save file",
     "kind": "action",
     "category": "content",
@@ -578,7 +578,7 @@
       }
     ]
   },
-  "tessra.core.send-webhook@1": {
+  "avenvail.core.send-webhook@1": {
     "name": "Send webhook",
     "kind": "action",
     "category": "share-and-notify",
@@ -609,7 +609,7 @@
       }
     ]
   },
-  "tessra.core.set-field@1": {
+  "avenvail.core.set-field@1": {
     "name": "Set field",
     "kind": "action",
     "category": "data",
@@ -635,7 +635,7 @@
       }
     ]
   },
-  "tessra.core.set-values@1": {
+  "avenvail.core.set-values@1": {
     "name": "Set values",
     "kind": "transform",
     "category": "data",
@@ -650,7 +650,7 @@
     "maxAttempts": 3,
     "outputs": []
   },
-  "tessra.core.stop@1": {
+  "avenvail.core.stop@1": {
     "name": "Stop",
     "kind": "control",
     "category": "flow",
@@ -665,7 +665,7 @@
     "maxAttempts": 3,
     "outputs": []
   },
-  "tessra.core.switch@1": {
+  "avenvail.core.switch@1": {
     "name": "Switch",
     "kind": "condition",
     "category": "logic",
@@ -686,7 +686,7 @@
       }
     ]
   },
-  "tessra.core.tag-added@1": {
+  "avenvail.core.tag-added@1": {
     "name": "Tag added",
     "kind": "trigger",
     "category": "triggers",
@@ -714,7 +714,7 @@
       }
     ]
   },
-  "tessra.core.trash@1": {
+  "avenvail.core.trash@1": {
     "name": "Move to trash",
     "kind": "action",
     "category": "organize",
@@ -729,7 +729,7 @@
     "maxAttempts": 3,
     "outputs": []
   },
-  "tessra.core.wait@1": {
+  "avenvail.core.wait@1": {
     "name": "Wait",
     "kind": "control",
     "category": "flow",
@@ -744,7 +744,7 @@
     "maxAttempts": 3,
     "outputs": []
   },
-  "tessra.images.auto-crop@1": {
+  "avenvail.images.auto-crop@1": {
     "name": "Auto-crop",
     "kind": "content",
     "category": "content",
@@ -765,7 +765,7 @@
       }
     ]
   },
-  "tessra.images.compress@1": {
+  "avenvail.images.compress@1": {
     "name": "Compress image",
     "kind": "content",
     "category": "content",
@@ -786,7 +786,7 @@
       }
     ]
   },
-  "tessra.images.convert@1": {
+  "avenvail.images.convert@1": {
     "name": "Convert image",
     "kind": "content",
     "category": "content",
@@ -807,7 +807,7 @@
       }
     ]
   },
-  "tessra.images.resize@1": {
+  "avenvail.images.resize@1": {
     "name": "Resize",
     "kind": "content",
     "category": "content",
@@ -828,7 +828,7 @@
       }
     ]
   },
-  "tessra.images.strip-metadata@1": {
+  "avenvail.images.strip-metadata@1": {
     "name": "Strip metadata",
     "kind": "content",
     "category": "content",
@@ -849,7 +849,7 @@
       }
     ]
   },
-  "tessra.ocr.extract-text@1": {
+  "avenvail.ocr.extract-text@1": {
     "name": "Extract text",
     "kind": "transform",
     "category": "ai-and-text",

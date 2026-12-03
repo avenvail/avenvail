@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
 import { signIn } from './helpers'
 
-const headers = { 'X-Tessra-Request': '1', 'Origin': new URL(process.env.TESSRA_E2E_URL ?? 'http://localhost:8080').origin }
+const headers = { 'X-Avenvail-Request': '1', 'Origin': new URL(process.env.AVENVAIL_E2E_URL ?? 'http://localhost:8080').origin }
 
 test('workflow templates: add one as a draft, download it and import it again', async ({ page }) => {
   test.setTimeout(90_000)
@@ -10,7 +10,7 @@ test('workflow templates: add one as a draft, download it and import it again', 
   await signIn(page)
   const response = await page.request.post('/api/v1/connections', {
     headers,
-    data: { typeId: 'tessra.ai.openai-compatible', presetId: 'openai', name: `Local ${run}`, settings: { baseUrl: 'https://ai.invalid/v1', apiKey: 'not-a-key' } },
+    data: { typeId: 'avenvail.ai.openai-compatible', presetId: 'openai', name: `Local ${run}`, settings: { baseUrl: 'https://ai.invalid/v1', apiKey: 'not-a-key' } },
   })
   expect(response.status(), await response.text()).toBe(201)
   const connection = await response.json() as { id: string }
@@ -41,11 +41,11 @@ test('workflow templates: add one as a draft, download it and import it again', 
   const download = page.waitForEvent('download')
   await page.getByRole('menuitem', { name: 'Download as template' }).click()
   const file = await download
-  expect(file.suggestedFilename()).toBe(`e2e-${run}-receipts.tessra-template.json`)
+  expect(file.suggestedFilename()).toBe(`e2e-${run}-receipts.avenvail-template.json`)
   const path = await file.path()
   const { readFile } = await import('node:fs/promises')
   const text = await readFile(path, 'utf8')
-  expect(text).toContain('"format": "tessra.workflow-template"')
+  expect(text).toContain('"format": "avenvail.workflow-template"')
   expect(text).not.toContain(connection.id)
 
   await page.goto('/automations')

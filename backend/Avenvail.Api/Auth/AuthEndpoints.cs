@@ -1,0 +1,164 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Avenvail.Api.Common;
+using Avenvail.Api.Configuration;
+using Avenvail.Api.Data;
+using Avenvail.Api.Security;
+
+namespace Avenvail.Api.Auth;
+
+public static class AuthEndpoints
+{
+    public const string LoginRateLimit = "login";
+
+    public sealed record LoginRequest(string UserName, string Password);
+
+    public sealed record ChangePasswordRequest(string? CurrentPassword, string NewPassword);
+
+    public sealed record SetupRequest(string BootstrapSecret, string UserName, string Password);
+
+    public sealed record SetupStatus(bool Required);
+
+    public sealed record Me(Guid Id, string Name, string Role);
+
+    public sealed record LoginResult(bool TwoFactorRequired);
+
+    public static void MapAuthEndpoints(this IEndpointRouteBuilder app)
+    {
+        var auth = app.MapGroup("/api/v1/auth");
+        auth.MapPost("/login", LoginAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery();
+        auth.MapPost("/logout", async (SignInManager<User> signIn) =>
+        {
+            await signIn.SignOutAsync();
+            return Results.NoContent();
+        }).DisableAntiforgery();
+        auth.MapGet("/me", (ClaimsPrincipal user) =>
+            new Me(Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!), user.Identity!.Name ?? "",
+                AuthPolicies.IsAdmin(user) ? UserEndpoints.RoleName(UserRole.Admin) : UserEndpoints.RoleName(UserRole.Member)))
+            .RequireAuthorization();
+        auth.MapPost("/password", ChangePasswordAsync)
+            .RequireAuthorization(AuthPolicies.Session)
+            .RequireRateLimiting(LoginRateLimit)
+            .DisableAntiforgery();
+
+        var setup = app.MapGroup("/api/v1/setup");
+        setup.MapGet("", (Bootstrap bootstrap) => new SetupStatus(bootstrap.Required));
+        setup.MapPost("", SetupAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery();
+    }
+
+    private static async Task<IResult> LoginAsync(LoginRequest request, SignInManager<User> signIn, AvenvailDbContext db, IOptions<AvenvailOptions> options)
+    {
+        if (options.Value.Oidc.DisablePasswordLogin)
+        {
+            return PasswordLoginDisabled();
+        }
+        var userName = request.UserName ?? "";
+        var result = await signIn.PasswordSignInAsync(userName, request.Password ?? "", isPersistent: false, lockoutOnFailure: true);
+        if (result.IsLockedOut)
+        {
+            return ApiProblems.Result(StatusCodes.Status401Unauthorized, "locked_out", "Too many failed sign-in attempts. Try again in a few minutes.");
+        }
+        if (result.RequiresTwoFactor)
+        {
+            return Results.Ok(new LoginResult(TwoFactorRequired: true));
+        }
+        if (!result.Succeeded)
+        {
+            return ApiProblems.Result(StatusCodes.Status401Unauthorized, "invalid_credentials", "Incorrect user name or password.");
+        }
+        var normalized = signIn.UserManager.NormalizeName(userName);
+        var now = DateTime.UtcNow;
+        await db.Users.Where(u => u.NormalizedUserName == normalized)
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.LastSignInAt, now));
+        return Results.NoContent();
+    }
+
+    /// <summary>Changes the password, or sets a first one for an account that signs in with single sign-on only.</summary>
+    private static async Task<IResult> ChangePasswordAsync(ChangePasswordRequest request, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn, IOptions<AvenvailOptions> options)
+    {
+        var user = await users.GetUserAsync(principal);
+        if (user is null)
+        {
+            return ApiProblems.Result(StatusCodes.Status401Unauthorized, "unauthorized", "Sign in to continue.");
+        }
+        if (options.Value.Oidc.DisablePasswordLogin)
+        {
+            return PasswordLoginDisabled();
+        }
+        if (user.PasswordHash is not null && !await users.CheckPasswordAsync(user, request.CurrentPassword ?? ""))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "current_password_incorrect", "The current password is incorrect.");
+        }
+        var result = user.PasswordHash is null
+            ? await users.AddPasswordAsync(user, request.NewPassword ?? "")
+            : await users.ChangePasswordAsync(user, request.CurrentPassword ?? "", request.NewPassword ?? "");
+        if (!result.Succeeded)
+        {
+            return IdentityRejected(result, users.Options);
+        }
+        await signIn.RefreshSignInAsync(user);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> SetupAsync(SetupRequest request, Bootstrap bootstrap, AvenvailDbContext db, UserManager<User> users, SignInManager<User> signIn, CancellationToken ct)
+    {
+        await bootstrap.Gate.WaitAsync(ct);
+        try
+        {
+            if (!bootstrap.Required || await db.Users.AnyAsync(ct))
+            {
+                return ApiProblems.Result(StatusCodes.Status409Conflict, "setup_complete", "Setup has already been completed. Sign in instead.");
+            }
+            if (!bootstrap.Matches(request.BootstrapSecret ?? ""))
+            {
+                return ApiProblems.Result(StatusCodes.Status401Unauthorized, "invalid_bootstrap_secret", "The bootstrap secret is incorrect.");
+            }
+
+            var name = request.UserName?.Trim() ?? "";
+            if (name.Length > UserEndpoints.MaxUserNameLength)
+            {
+                return ApiProblems.Result(StatusCodes.Status400BadRequest, "user_name_invalid",
+                    $"User names must be 1 to {UserEndpoints.MaxUserNameLength} characters.", new { maxLength = UserEndpoints.MaxUserNameLength });
+            }
+            var user = new User { UserName = name, Role = UserRole.Admin, LastSignInAt = DateTime.UtcNow };
+            var result = await users.CreateAsync(user, request.Password ?? "");
+            if (!result.Succeeded)
+            {
+                return IdentityRejected(result, users.Options);
+            }
+            bootstrap.Complete();
+            Audit.Add(db, user.Id, "user.created", user.Id, new { userName = user.UserName, role = UserEndpoints.RoleName(user.Role), via = "setup" });
+            await db.SaveChangesAsync(ct);
+            await signIn.SignInAsync(user, isPersistent: false);
+            return Results.NoContent();
+        }
+        finally
+        {
+            bootstrap.Gate.Release();
+        }
+    }
+
+    internal static IResult PasswordLoginDisabled() =>
+        ApiProblems.Result(StatusCodes.Status403Forbidden, "password_login_disabled", "Password sign-in is turned off on this server. Use single sign-on.");
+
+    internal static IResult IdentityRejected(IdentityResult result, IdentityOptions options)
+    {
+        var detail = string.Join(" ", result.Errors.Select(e => e.Description));
+        var codes = result.Errors.Select(e => e.Code).ToHashSet();
+        if (codes.Contains(nameof(IdentityErrorDescriber.PasswordTooShort)))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "password_too_short", detail, new { minLength = options.Password.RequiredLength });
+        }
+        if (codes.Contains(nameof(IdentityErrorDescriber.DuplicateUserName)))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "user_name_taken", detail);
+        }
+        if (codes.Contains(nameof(IdentityErrorDescriber.InvalidUserName)))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "user_name_invalid", detail);
+        }
+        return ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed", detail);
+    }
+}

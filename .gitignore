@@ -14,7 +14,7 @@ node_modules/
 frontend/test-results/
 frontend/.auth/
 frontend/playwright-report/
-backend/Tessra.Api/wwwroot/
+backend/Avenvail.Api/wwwroot/
 .data/
 dist
 

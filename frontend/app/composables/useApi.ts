@@ -398,7 +398,7 @@ export interface Problem {
 }
 
 /** Every unsafe request must carry this header (CSRF control, docs/adr/0003). */
-export const csrfHeaders = { 'X-Tessra-Request': '1' } as const
+export const csrfHeaders = { 'X-Avenvail-Request': '1' } as const
 
 export const api = $fetch.create({
   credentials: 'same-origin',
@@ -483,7 +483,7 @@ function waitOnline() {
 }
 
 function sessionKey(file: File, folderId: string | null) {
-  return `tessra.upload:${folderId ?? ''}:${file.name}:${file.size}:${file.lastModified}`
+  return `avenvail.upload:${folderId ?? ''}:${file.name}:${file.size}:${file.lastModified}`
 }
 
 const sessionIds = new Map<string, string>()

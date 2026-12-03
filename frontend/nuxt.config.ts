@@ -1,8 +1,8 @@
 // The dashboard is a client-rendered SPA: `nuxt generate` emits static files that the
 // ASP.NET Core host serves on the same origin as the API (spec §4, docs/adr/0001).
-const api = process.env.TESSRA_API_URL ?? 'http://localhost:5080'
-const designSystem = process.env.NODE_ENV !== 'production' || process.env.TESSRA_DESIGN_SYSTEM === '1'
-const docsUrl = process.env.TESSRA_DOCS_URL ?? 'https://docs.tessra.dev'
+const api = process.env.AVENVAIL_API_URL ?? 'http://localhost:5080'
+const designSystem = process.env.NODE_ENV !== 'production' || process.env.AVENVAIL_DESIGN_SYSTEM === '1'
+const docsUrl = process.env.AVENVAIL_DOCS_URL ?? 'https://docs.avenvail.dev'
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
@@ -24,7 +24,7 @@ export default defineNuxtConfig({
     strategy: 'no_prefix',
     defaultLocale: 'en',
     locales: [{ code: 'en', language: 'en-US', name: 'English', file: 'en.json' }],
-    detectBrowserLanguage: { useCookie: true, cookieKey: 'tessra_locale', fallbackLocale: 'en' },
+    detectBrowserLanguage: { useCookie: true, cookieKey: 'avenvail_locale', fallbackLocale: 'en' },
   },
 
   hooks: {
@@ -39,7 +39,7 @@ export default defineNuxtConfig({
 
   app: {
     head: {
-      title: 'Tessra',
+      title: 'Avenvail',
       meta: [{ name: 'robots', content: 'noindex' }],
     },
   },

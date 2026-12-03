@@ -320,7 +320,7 @@ export const stepStatus: Record<StepState, StatusStyle> = {
   canceled: { color: 'neutral', icon: 'i-lucide-circle-x' },
 }
 
-/** Fields of the file, folder and tag values every run sees (Tessra.Plugins WorkflowFile). */
+/** Fields of the file, folder and tag values every run sees (Avenvail.Plugins WorkflowFile). */
 export const valueFields: Partial<Record<ValueType, [string, ValueType][]>> = {
   file: [
     ['id', 'string'], ['name', 'string'], ['originalName', 'string'], ['extension', 'string'], ['mimeType', 'string'], ['category', 'string'],

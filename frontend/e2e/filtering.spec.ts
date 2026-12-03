@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { signIn } from './helpers'
 
-const headers = { 'X-Tessra-Request': '1', 'Origin': new URL(process.env.TESSRA_E2E_URL ?? 'http://localhost:8080').origin }
+const headers = { 'X-Avenvail-Request': '1', 'Origin': new URL(process.env.AVENVAIL_E2E_URL ?? 'http://localhost:8080').origin }
 const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex')
 
 async function folder(request: APIRequestContext, name: string, parentId: string | null = null) {

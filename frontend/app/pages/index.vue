@@ -24,9 +24,9 @@ function remember(key: string, value: string) {
 const sortValues = ['newest', 'oldest', 'name-asc', 'name-desc', 'size-asc', 'size-desc']
 const typeValues = ['image', 'video', 'audio', 'document', 'text', 'archive', 'other']
 
-const remembered = sortValues.find(v => v === stored('tessra.files.sort')) ?? 'newest'
-const view = ref<'grid' | 'list'>(stored('tessra.files.view') === 'list' ? 'list' : 'grid')
-watch(view, v => remember('tessra.files.view', v))
+const remembered = sortValues.find(v => v === stored('avenvail.files.sort')) ?? 'newest'
+const view = ref<'grid' | 'list'>(stored('avenvail.files.view') === 'list' ? 'list' : 'grid')
+watch(view, v => remember('avenvail.files.view', v))
 
 const { refresh: refreshFolders, create: createFolder, children, path, subtree, byId } = useFolders()
 const { tags: allTags, loaded: tagsLoaded, byId: tagsById, refresh: refreshTags } = useTags()
@@ -48,7 +48,7 @@ const words = computed(() => hasSearchWords(q.value))
 const sort = ref(words.value ? 'best' : remembered)
 let sortBeforeSearch = remembered
 watch(sort, (v) => {
-  if (v !== 'best') remember('tessra.files.sort', v)
+  if (v !== 'best') remember('avenvail.files.sort', v)
 })
 watch(words, (now) => {
   if (now && sort.value !== 'best') {
@@ -415,13 +415,13 @@ const explorerMin = 180
 const explorerMax = 420
 onMounted(() => {
   try {
-    explorerOpen.value = localStorage.getItem('tessra.files.explorer') !== 'closed'
-    const width = Number(localStorage.getItem('tessra.files.explorerWidth'))
+    explorerOpen.value = localStorage.getItem('avenvail.files.explorer') !== 'closed'
+    const width = Number(localStorage.getItem('avenvail.files.explorerWidth'))
     if (width) explorerWidth.value = Math.min(explorerMax, Math.max(explorerMin, width))
   }
   catch { /* storage unavailable */ }
 })
-watch(explorerOpen, v => remember('tessra.files.explorer', v ? 'open' : 'closed'))
+watch(explorerOpen, v => remember('avenvail.files.explorer', v ? 'open' : 'closed'))
 
 function toggleExplorer() {
   if (treeWide.value) explorerOpen.value = !explorerOpen.value
@@ -430,7 +430,7 @@ function toggleExplorer() {
 
 function resizeExplorer(width: number) {
   explorerWidth.value = Math.round(Math.min(explorerMax, Math.max(explorerMin, width)))
-  remember('tessra.files.explorerWidth', String(explorerWidth.value))
+  remember('avenvail.files.explorerWidth', String(explorerWidth.value))
 }
 
 function startResize(e: PointerEvent) {
@@ -960,7 +960,7 @@ const manualWorkflows = ref<WorkflowItem[] | null>(null)
 watch(() => selection.size.value > 0, async (any) => {
   if (!any || manualWorkflows.value) return
   manualWorkflows.value = (await api<{ items: WorkflowItem[] }>('/api/v1/workflows').catch(() => ({ items: [] }))).items
-    .filter(w => w.enabled && w.triggerType?.startsWith('tessra.core.manual@'))
+    .filter(w => w.enabled && w.triggerType?.startsWith('avenvail.core.manual@'))
 })
 
 async function runWorkflow(workflow: WorkflowItem) {

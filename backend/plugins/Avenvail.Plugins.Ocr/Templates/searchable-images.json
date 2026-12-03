@@ -1,0 +1,41 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.ocr.searchable-images",
+  "name": "Make images searchable",
+  "description": "Reads the text in each new image with OCR and saves it as an OCR text attachment, which search finds. Runs after the upload, so uploads never wait for it.",
+  "resources": [
+    { "key": "ocr", "type": "connection", "name": "OCR connection" }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": { "mimeTypes": ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"] } },
+    "steps": [
+      { "id": "load", "type": "avenvail.core.load-content@1", "settings": {} },
+      {
+        "id": "ocr",
+        "type": "avenvail.ocr.extract-text@1",
+        "settings": {
+          "connection": { "resource": "ocr" },
+          "image": { "ref": "steps.load.content" },
+          "preset": "auto"
+        }
+      },
+      {
+        "id": "attach",
+        "type": "avenvail.core.add-attachment@1",
+        "settings": {
+          "name": "OCR text",
+          "content": { "ref": "steps.ocr.text" },
+          "kind": "text"
+        }
+      }
+    ],
+    "edges": [
+      { "from": "trigger", "to": "load" },
+      { "from": "load", "to": "ocr" },
+      { "from": "ocr", "to": "attach" }
+    ]
+  }
+}

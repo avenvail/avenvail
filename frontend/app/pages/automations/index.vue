@@ -74,7 +74,7 @@ const triggerItems = computed(() => triggers.value.map(n => ({ label: catalogue.
 
 const createOpen = ref(false)
 const createName = ref('')
-const createTrigger = ref('tessra.core.manual@1')
+const createTrigger = ref('avenvail.core.manual@1')
 const createKind = ref<'library' | 'intake'>('library')
 const createStart = ref<'empty' | 'template'>('empty')
 const kindItems = computed(() => (['library', 'intake'] as const).map(value => ({
@@ -132,7 +132,7 @@ async function loadTemplates() {
 function openCreate(start: 'empty' | 'template' = 'empty') {
   createName.value = ''
   createKind.value = 'library'
-  createTrigger.value = triggers.value.find(n => n.id === 'tessra.core.manual')?.type ?? triggers.value[0]?.type ?? ''
+  createTrigger.value = triggers.value.find(n => n.id === 'avenvail.core.manual')?.type ?? triggers.value[0]?.type ?? ''
   createStart.value = start
   imported.value = null
   templateId.value = undefined
@@ -211,7 +211,7 @@ async function setEnabled(item: WorkflowItem, enabled: boolean) {
   }
 }
 
-const intakeTrigger = 'tessra.core.file-received@1'
+const intakeTrigger = 'avenvail.core.file-received@1'
 
 function triggerType(item: WorkflowItem) {
   return item.triggerType ?? (item.kind === 'intake' ? intakeTrigger : null)

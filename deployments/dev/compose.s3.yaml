@@ -1,27 +1,27 @@
-# Tessra on S3 storage (SeaweedFS), for trying the S3 adapter locally. No .env needed:
+# Avenvail on S3 storage (SeaweedFS), for trying the S3 adapter locally. No .env needed:
 #   docker compose -f deployments/dev/compose.s3.yaml up --build
 # Then open http://localhost:8081 (8081 so it can run beside the main stack on 8080; set
-# TESSRA_PORT to change it). The setup secret is printed by:
-#   docker compose -f deployments/dev/compose.s3.yaml exec tessra cat /data/bootstrap-secret
+# AVENVAIL_PORT to change it). The setup secret is printed by:
+#   docker compose -f deployments/dev/compose.s3.yaml exec avenvail cat /data/bootstrap-secret
 # Throwaway credentials only; never expose this stack.
-name: tessra-s3-dev
+name: avenvail-s3-dev
 
 services:
-  tessra:
+  avenvail:
     build: ../..
     ports:
-      - "${TESSRA_PORT:-8081}:8080"
+      - "${AVENVAIL_PORT:-8081}:8080"
     volumes:
-      - tessra-data:/data
+      - avenvail-data:/data
       - ../../backups:/backups
     environment:
-      Tessra__BaseUrl: http://localhost:${TESSRA_PORT:-8081}
-      Tessra__Storage__Provider: s3
-      Tessra__Storage__S3__ServiceUrl: http://s3:8333
-      Tessra__Storage__S3__AllowInsecureHttp: "true"
-      Tessra__Storage__S3__Bucket: tessra
-      Tessra__Storage__S3__AccessKey: tessra-ci
-      Tessra__Storage__S3__SecretKey: tessra-ci-throwaway-secret
+      Avenvail__BaseUrl: http://localhost:${AVENVAIL_PORT:-8081}
+      Avenvail__Storage__Provider: s3
+      Avenvail__Storage__S3__ServiceUrl: http://s3:8333
+      Avenvail__Storage__S3__AllowInsecureHttp: "true"
+      Avenvail__Storage__S3__Bucket: avenvail
+      Avenvail__Storage__S3__AccessKey: avenvail-ci
+      Avenvail__Storage__S3__SecretKey: avenvail-ci-throwaway-secret
     depends_on:
       s3:
         condition: service_healthy
@@ -32,8 +32,8 @@ services:
     command:
       - |
         weed server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json &
-        until echo "s3.bucket.list" | weed shell 2>/dev/null | grep -q tessra; do
-          echo "s3.bucket.create -name tessra" | weed shell >/dev/null 2>&1
+        until echo "s3.bucket.list" | weed shell 2>/dev/null | grep -q avenvail; do
+          echo "s3.bucket.create -name avenvail" | weed shell >/dev/null 2>&1
           sleep 1
         done
         touch /tmp/ready
@@ -47,5 +47,5 @@ services:
       - s3-data:/data
 
 volumes:
-  tessra-data:
+  avenvail-data:
   s3-data:

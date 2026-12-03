@@ -1,0 +1,274 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.FileData;
+
+namespace Avenvail.Tests;
+
+/// <summary>The Avenvail OCR connection and the Extract text step, against a fake OCR worker.</summary>
+public sealed partial class AiWorkflowTests
+{
+    private const string OcrToken = "test-ocr-token-0123456789";
+
+    private Receiver? _ocr;
+
+    /// <summary>The text the fake worker reads from every image.</summary>
+    private string _ocrText = "Order 48213 ships Friday\nTotal 129.50";
+
+    private int _ocrProtocol = 1;
+
+    private int? _ocrStatus;
+
+    private async Task<Receiver> OcrWorkerAsync()
+    {
+        if (_ocr is not null)
+        {
+            return _ocr;
+        }
+        _ocr = await Receiver.StartAsync();
+        _ocr.Handle = async ctx =>
+        {
+            if (ctx.Request.Headers.Authorization != $"Bearer {OcrToken}")
+            {
+                ctx.Response.StatusCode = 401;
+                await ctx.Response.WriteAsJsonAsync(new { error = new { code = "unauthorized", message = "The token doesn't match.", retryable = false } });
+                return;
+            }
+            switch (ctx.Request.Path.Value)
+            {
+                case "/v1/manifest":
+                    await ctx.Response.WriteAsJsonAsync(new JsonObject
+                    {
+                        ["id"] = "avenvail.ocr",
+                        ["version"] = "1.0.0",
+                        ["protocol"] = _ocrProtocol,
+                        ["engine"] = "tesseract 5.3.4",
+                        ["languages"] = new JsonArray(new JsonObject { ["code"] = "deu", ["name"] = "German" }, new JsonObject { ["code"] = "eng", ["name"] = "English" }),
+                        ["limits"] = new JsonObject { ["maxImageBytes"] = 20 * 1024 * 1024, ["maxPixels"] = 40_000_000, ["concurrency"] = 2, ["timeoutSeconds"] = 50 },
+                    });
+                    return;
+                case "/v1/ocr" when _ocrStatus is { } status:
+                    ctx.Response.StatusCode = status;
+                    await ctx.Response.WriteAsJsonAsync(new { error = new { code = "image_too_large", message = "The image is too large for this worker.", retryable = false } });
+                    return;
+                case "/v1/ocr" when ctx.Request.Query["languages"] == "fra":
+                    ctx.Response.StatusCode = 422;
+                    await ctx.Response.WriteAsJsonAsync(new { error = new { code = "language_unavailable", message = "This worker doesn't have fra.", retryable = false } });
+                    return;
+                case "/v1/ocr":
+                    var words = _ocrText.Split('\n').SelectMany((line, i) => line.Split(' ').Select(w => new { text = w, confidence = 0.95, left = 10, top = 10 + i * 20, width = 40, height = 12, block = 0, line = i }));
+                    await ctx.Response.WriteAsJsonAsync(new { text = _ocrText, confidence = _ocrText.Length == 0 ? (double?)null : 0.93, words = _ocrText.Length == 0 ? [] : words.ToArray(), width = 1, height = 1, scale = 2, durationMs = 42 });
+                    return;
+                default:
+                    ctx.Response.StatusCode = 404;
+                    return;
+            }
+        };
+        return _ocr;
+    }
+
+    private async Task<Guid> OcrConnectionAsync(string? token = OcrToken, string? defaultLanguage = null)
+    {
+        var worker = await OcrWorkerAsync();
+        var created = await ApiAsync(HttpMethod.Post, "/api/v1/connections", new
+        {
+            typeId = "avenvail.ocr.worker",
+            presetId = "avenvail-ocr",
+            name = $"OCR {Guid.NewGuid():N}"[..12],
+            settings = new { url = worker.Url, apiKey = token, defaultLanguage },
+        }, HttpStatusCode.Created);
+        return created.GetProperty("id").GetGuid();
+    }
+
+    private async Task<JsonElement> OcrRunAsync(Guid connection, object? extra = null, JsonArray? more = null, JsonArray? edges = null)
+    {
+        var settings = JsonSerializer.SerializeToNode(new { connection = new { id = connection }, image = new JsonObject { ["ref"] = "steps.load.content" } })!.AsObject();
+        if (extra is not null)
+        {
+            foreach (var (key, value) in JsonSerializer.SerializeToNode(extra)!.AsObject())
+            {
+                settings[key] = value?.DeepClone();
+            }
+        }
+        var steps = new JsonArray(
+            new JsonObject { ["id"] = "load", ["type"] = "avenvail.core.load-content@1", ["settings"] = new JsonObject() },
+            new JsonObject { ["id"] = "ai", ["type"] = "avenvail.ocr.extract-text@1", ["settings"] = settings });
+        foreach (var step in more ?? [])
+        {
+            steps.Add(step!.DeepClone());
+        }
+        var allEdges = new JsonArray(new JsonObject { ["from"] = "load", ["to"] = "ai" });
+        foreach (var edge in edges ?? [])
+        {
+            allEdges.Add(edge!.DeepClone());
+        }
+        return await StartAsync(await WorkflowAsync($"OCR {Guid.NewGuid():N}"[..12], steps, allEdges), await UploadAsync(png: true));
+    }
+
+    [Fact]
+    public async Task The_OCR_connection_is_listed_under_text_recognition_with_the_compose_address()
+    {
+        var types = await ApiAsync(HttpMethod.Get, "/api/v1/connection-types");
+        var ocr = types.GetProperty("items").EnumerateArray().Single(t => t.GetProperty("id").GetString() == "avenvail.ocr.worker");
+        Assert.Equal("ocr", ocr.GetProperty("category").GetString());
+        var preset = Assert.Single(ocr.GetProperty("presets").EnumerateArray());
+        Assert.Equal("http://avenvail-ocr:8080", preset.GetProperty("settings").GetProperty("url").GetString());
+        Assert.Equal("local", preset.GetProperty("hosting").GetString());
+        Assert.Contains(ocr.GetProperty("provides").EnumerateArray(), p => p.GetProperty("id").GetString() == "ocr");
+
+        var saved = await ApiAsync(HttpMethod.Post, "/api/v1/connections", new
+        {
+            typeId = "avenvail.ocr.worker",
+            presetId = "avenvail-ocr",
+            name = "Offline OCR",
+            settings = new { url = "http://127.0.0.1:9", apiKey = OcrToken },
+        }, HttpStatusCode.Created);
+        var test = await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{saved.GetProperty("id").GetGuid()}/test");
+        Assert.Equal("failed", test.GetProperty("lastTest").GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task Testing_checks_the_key_compatibility_languages_and_limits()
+    {
+        var good = await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{await OcrConnectionAsync(defaultLanguage: "eng+deu")}/test");
+        var checks = good.GetProperty("lastTest").GetProperty("checks").EnumerateArray().ToDictionary(c => c.GetProperty("id").GetString()!);
+        Assert.Equal("passed", good.GetProperty("lastTest").GetProperty("status").GetString());
+        Assert.Equal(["reachable", "auth", "compatible", "model", "limits"], checks.Keys);
+        Assert.Contains("deu, eng", checks["model"].GetProperty("message").GetString());
+        Assert.Contains("20 MiB", checks["limits"].GetProperty("message").GetString());
+
+        var badKey = await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{await OcrConnectionAsync(token: "not-the-token-at-all")}/test");
+        Assert.Equal("failed", badKey.GetProperty("lastTest").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "auth").GetProperty("status").GetString());
+
+        var missing = await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{await OcrConnectionAsync(defaultLanguage: "fra")}/test");
+        Assert.Contains("doesn't have fra", missing.GetProperty("lastTest").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "model").GetProperty("message").GetString());
+
+        _ocrProtocol = 2;
+        var newer = await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{await OcrConnectionAsync()}/test");
+        Assert.Equal("failed", newer.GetProperty("lastTest").GetProperty("status").GetString());
+        Assert.Contains("version 2", newer.GetProperty("lastTest").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "compatible").GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task The_language_picker_lists_the_workers_languages()
+    {
+        var languages = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{await OcrConnectionAsync(defaultLanguage: "deu")}/ocr/languages");
+        Assert.Equal(["deu", "eng"], languages.GetProperty("languages").EnumerateArray().Select(l => l.GetProperty("code").GetString()));
+        Assert.Equal(["deu"], languages.GetProperty("defaultLanguages").EnumerateArray().Select(l => l.GetString()));
+
+        var failing = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{await OcrConnectionAsync(token: "not-the-token-at-all")}/ocr/languages", expected: HttpStatusCode.BadGateway);
+        Assert.Equal("connection_auth_failed", failing.GetProperty("code").GetString());
+        await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{await ConnectionAsync()}/ocr/languages", expected: HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Extract_text_stages_the_text_and_sends_the_options_to_the_worker()
+    {
+        var connection = await OcrConnectionAsync();
+        var run = await OcrRunAsync(connection, new { language = "eng+deu", preset = "document", scale = 3, invert = "on" });
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        var outputs = Outputs(run);
+        Assert.Equal("working-attachment", outputs.GetProperty("text").GetProperty("type").GetString());
+        Assert.Equal("OCR text", outputs.GetProperty("text").GetProperty("name").GetString());
+        Assert.True(outputs.GetProperty("hasText").GetBoolean());
+        Assert.Equal(0.93, outputs.GetProperty("confidence").GetDouble());
+        Assert.Equal(6, outputs.GetProperty("words").GetArrayLength());
+        Assert.Equal(["eng", "deu"], outputs.GetProperty("ocr").GetProperty("languages").EnumerateArray().Select(l => l.GetString()));
+
+        var request = _ocr!.Requests.Single(r => r.Path.StartsWith("/v1/ocr", StringComparison.Ordinal));
+        Assert.Contains("languages=eng%2Bdeu", request.Path);
+        Assert.Contains("preset=document", request.Path);
+        Assert.Contains("scale=3", request.Path);
+        Assert.Contains("invert=on", request.Path);
+        Assert.DoesNotContain("threshold", request.Path);
+        Assert.Contains("timeout=", request.Path);
+        Assert.NotEmpty(request.Body);
+        Assert.EndsWith(":ai", request.Headers["Idempotency-Key"]);
+        Assert.Equal(run.GetProperty("run").GetProperty("id").GetString(), request.Headers["Avenvail-Run"]);
+    }
+
+    [Fact]
+    public async Task No_text_takes_its_own_path_and_failures_fail_the_step()
+    {
+        var connection = await OcrConnectionAsync();
+        _ocrText = "";
+        var empty = await OcrRunAsync(connection,
+            more: [new JsonObject { ["id"] = "after", ["type"] = "avenvail.core.add-attachment@1", ["settings"] = new JsonObject { ["name"] = "OCR text", ["content"] = new JsonObject { ["ref"] = "steps.ai.text" } } }],
+            edges: [new JsonObject { ["from"] = "ai", ["to"] = "after" }]);
+        Assert.Equal("succeeded", empty.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal("no-text", Step(empty).GetProperty("port").GetString());
+        Assert.False(Outputs(empty).GetProperty("hasText").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, Outputs(empty).GetProperty("text").ValueKind);
+        Assert.Equal("skipped", empty.GetProperty("history").EnumerateArray().Single(h => h.GetProperty("stepId").GetString() == "after").GetProperty("state").GetString());
+
+        _ocrText = "Hello";
+        _ocrStatus = 413;
+        var failed = await OcrRunAsync(connection);
+        Assert.Equal("failed", failed.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal("ocr_image_too_large", Step(failed).GetProperty("errorCode").GetString());
+
+        _ocrStatus = null;
+        var language = await OcrRunAsync(connection, new { language = "fra" });
+        Assert.Equal("ocr_language_unavailable", Step(language).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task An_unreachable_worker_fails_the_step_without_affecting_uploads()
+    {
+        var saved = await ApiAsync(HttpMethod.Post, "/api/v1/connections", new
+        {
+            typeId = "avenvail.ocr.worker",
+            presetId = "avenvail-ocr",
+            name = "Stopped OCR",
+            settings = new { url = "http://127.0.0.1:9", apiKey = OcrToken },
+        }, HttpStatusCode.Created);
+        var run = await OcrRunAsync(saved.GetProperty("id").GetGuid());
+        Assert.NotEqual("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal(("retrying", "connection_unreachable"), (Step(run).GetProperty("state").GetString(), Step(run).GetProperty("errorCode").GetString()));
+        Assert.Equal(1, await WithDbAsync(db => db.Files.CountAsync(f => f.State == Avenvail.Api.Data.FileState.Active)));
+    }
+
+    [Fact]
+    public async Task OCR_text_feeds_AI_steps_directly()
+    {
+        var ocr = await OcrConnectionAsync();
+        var ai = await ConnectionAsync(defaultModel: "llama3.2:latest");
+        _answers.Enqueue("An order shipping on Friday.");
+        var run = await OcrRunAsync(ocr,
+            more: [new JsonObject
+            {
+                ["id"] = "summary",
+                ["type"] = "avenvail.ai.summarize@1",
+                ["settings"] = new JsonObject { ["connection"] = new JsonObject { ["id"] = ai }, ["text"] = new JsonObject { ["ref"] = "steps.ai.text" }, ["length"] = "sentence" },
+            }],
+            edges: [new JsonObject { ["from"] = "ai", ["to"] = "summary" }]);
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        Assert.Contains("Order 48213 ships Friday", Assert.Single(Chats()).ToJsonString());
+    }
+
+    [Fact]
+    public async Task The_searchable_images_template_stores_OCR_text_that_search_finds_and_labels()
+    {
+        var connection = await OcrConnectionAsync();
+        var workflow = await ImportAsync("avenvail.ocr.searchable-images", new { ocr = new { id = connection } });
+        _ocrText = "Invoice reminder\nYour order 48213 ships on Friday";
+        var file = await UploadAsync(png: true);
+        Assert.Equal("succeeded", (await LastRunAsync(workflow)).GetProperty("run").GetProperty("state").GetString());
+
+        var attachment = await WithDbAsync(db => db.Set<Attachment>().SingleAsync(a => a.FileId == file));
+        Assert.Equal("OCR text", attachment.Name);
+        Assert.Equal("avenvail.ocr.extract-text", SearchIndex.ContentFrom(attachment.Provenance));
+
+        var found = await ApiAsync(HttpMethod.Get, "/api/v1/files?q=48213");
+        var item = Assert.Single(found.GetProperty("items").EnumerateArray());
+        Assert.Equal(file, item.GetProperty("id").GetGuid());
+        var match = item.GetProperty("matches").EnumerateArray().Single(m => m.GetProperty("kind").GetString() == "attachment");
+        Assert.Equal("OCR text", match.GetProperty("sourceName").GetString());
+        Assert.Equal("avenvail.ocr.extract-text", match.GetProperty("from").GetString());
+        Assert.Equal("Extract text", match.GetProperty("fromName").GetString());
+        Assert.Equal("i-lucide-scan-text", match.GetProperty("fromIcon").GetString());
+        Assert.Contains(match.GetProperty("parts").EnumerateArray(), p => p.GetProperty("hit").GetBoolean() && p.GetProperty("text").GetString() == "48213");
+    }
+}

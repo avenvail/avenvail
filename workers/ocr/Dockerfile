@@ -5,12 +5,12 @@ FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG TARGETARCH
 WORKDIR /src
 COPY global.json Directory.Build.props ./
-COPY workers/ocr/Tessra.Ocr.Worker/Tessra.Ocr.Worker.csproj workers/ocr/Tessra.Ocr.Worker/
+COPY workers/ocr/Avenvail.Ocr.Worker/Avenvail.Ocr.Worker.csproj workers/ocr/Avenvail.Ocr.Worker/
 RUN if [ "$TARGETARCH" = arm64 ]; then echo linux-arm64; else echo linux-x64; fi > /rid \
-    && dotnet restore workers/ocr/Tessra.Ocr.Worker/Tessra.Ocr.Worker.csproj -r "$(cat /rid)"
-COPY workers/ocr/Tessra.Ocr.Worker/ workers/ocr/Tessra.Ocr.Worker/
+    && dotnet restore workers/ocr/Avenvail.Ocr.Worker/Avenvail.Ocr.Worker.csproj -r "$(cat /rid)"
+COPY workers/ocr/Avenvail.Ocr.Worker/ workers/ocr/Avenvail.Ocr.Worker/
 ARG VERSION=0.0.0-dev
-RUN dotnet publish workers/ocr/Tessra.Ocr.Worker/Tessra.Ocr.Worker.csproj -c Release -o /app --no-restore \
+RUN dotnet publish workers/ocr/Avenvail.Ocr.Worker/Avenvail.Ocr.Worker.csproj -c Release -o /app --no-restore \
     -r "$(cat /rid)" --self-contained false -p:UseAppHost=false -p:InformationalVersion=$VERSION
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
@@ -23,9 +23,9 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=build /app ./
 ENV ASPNETCORE_HTTP_PORTS=8080 \
-    OCR_TEMP_DIRECTORY=/tmp/tessra-ocr \
+    OCR_TEMP_DIRECTORY=/tmp/avenvail-ocr \
     DOTNET_CLI_TELEMETRY_OPTOUT=1
 EXPOSE 8080
 USER $APP_UID
-HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 CMD ["dotnet", "Tessra.Ocr.Worker.dll", "healthcheck"]
-ENTRYPOINT ["dotnet", "Tessra.Ocr.Worker.dll"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 CMD ["dotnet", "Avenvail.Ocr.Worker.dll", "healthcheck"]
+ENTRYPOINT ["dotnet", "Avenvail.Ocr.Worker.dll"]

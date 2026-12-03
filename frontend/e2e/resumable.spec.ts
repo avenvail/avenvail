@@ -5,7 +5,7 @@ import { signIn } from './helpers'
 test('a large upload survives a dropped chunk and resumes', async ({ page }) => {
   await signIn(page)
   const info = await (await page.request.get('/api/v1/instance')).json() as { maxUploadBytes: number, uploadChunkBytes: number }
-  test.skip(info.uploadChunkBytes * 2 >= info.maxUploadBytes, 'Run the server with Tessra__ResumableUploads__ChunkBytes well under Tessra__MaxUploadBytes for this test.')
+  test.skip(info.uploadChunkBytes * 2 >= info.maxUploadBytes, 'Run the server with Avenvail__ResumableUploads__ChunkBytes well under Avenvail__MaxUploadBytes for this test.')
 
   const name = `e2e-${Date.now().toString(36)}-resumable.bin`
   const body = randomBytes(info.uploadChunkBytes * 2 + 1234)

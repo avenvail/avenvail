@@ -9,6 +9,6 @@ defineProps<{ wordmark?: boolean }>()
       <rect x="8.5" y="8.5" width="7" height="7" rx="1.5" />
       <rect x="15" y="2" width="7" height="7" rx="1.5" />
     </svg>
-    <span v-if="wordmark" class="text-base font-semibold tracking-tight text-highlighted lowercase">tessra</span>
+    <span v-if="wordmark" class="text-base font-semibold tracking-tight text-highlighted lowercase">avenvail</span>
   </span>
 </template>

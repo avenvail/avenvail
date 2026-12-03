@@ -14,7 +14,7 @@ test('ShareX setup issues a token, config and working test upload', async ({ pag
   await page.getByRole('button', { name: 'Create token and config' }).click()
 
   const token = await page.locator('input[readonly]').first().inputValue()
-  expect(token).toMatch(/^tsr_/)
+  expect(token).toMatch(/^avn_/)
 
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download ShareX config' }).click()

@@ -70,7 +70,7 @@ const literalLabel = computed(() => type.value === 'file' ? t('automations.value
 if (type.value === 'field' && !fieldsLoaded.value) refreshFields().catch(() => {})
 if ((type.value === 'tag' || (type.value === 'list' && scalarItem(props.schema)?.['x-type'] === 'tag')) && !tagsLoaded.value) refreshTags().catch(() => {})
 
-const tokenPicker = computed(() => ctx.value.node?.id === 'tessra.core.file-received' && props.name === 'tokens')
+const tokenPicker = computed(() => ctx.value.node?.id === 'avenvail.core.file-received' && props.name === 'tokens')
 const tokenItems = ref<{ label: string, value: string }[]>([])
 if (tokenPicker.value) {
   api<ApiToken[]>('/api/v1/tokens')

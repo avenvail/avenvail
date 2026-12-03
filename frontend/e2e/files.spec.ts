@@ -63,7 +63,7 @@ test('upload, search, rename, share, revoke and move to trash', async ({ page, r
 test('an upload over the size limit fails visibly and leaves no file', async ({ page }) => {
   await signIn(page)
   const info = await (await page.request.get('/api/v1/instance')).json() as { maxUploadBytes: number }
-  test.skip(info.maxUploadBytes > 8 * 1024 * 1024, 'Run the server with a small Tessra__MaxUploadBytes for this test.')
+  test.skip(info.maxUploadBytes > 8 * 1024 * 1024, 'Run the server with a small Avenvail__MaxUploadBytes for this test.')
 
   const name = `e2e-${Date.now().toString(36)}-big.bin`
   await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.alloc(info.maxUploadBytes + 1024 * 1024) })

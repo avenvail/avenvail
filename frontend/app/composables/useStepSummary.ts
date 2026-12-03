@@ -90,53 +90,53 @@ export function useStepSummary() {
     const node = catalogue.find(step.type)
     const s = (step.settings ?? {}) as Record<string, unknown>
     switch (node?.id) {
-      case 'tessra.core.manual':
+      case 'avenvail.core.manual':
         return t('automations.summary.manual')
-      case 'tessra.core.file-uploaded': {
+      case 'avenvail.core.file-uploaded': {
         const types = Array.isArray(s.mimeTypes) && s.mimeTypes.length ? joined(s.mimeTypes as string[]) : t('automations.summary.anyFile')
         const where = folder(s.folder)
         return where ? t('automations.summary.inFolder', { what: types, folder: where }) : types
       }
-      case 'tessra.core.tag-added':
+      case 'avenvail.core.tag-added':
         return joined(tags(s.tags)) || t('automations.summary.anyTag')
-      case 'tessra.core.condition': {
+      case 'avenvail.core.condition': {
         const rules = Array.isArray(s.rules) ? (s.rules as Record<string, unknown>[]).map(r => rule(r, node, sourceLabel)).filter(Boolean) : []
         if (!rules.length) return ''
         const glue = s.match === 'any' ? t('automations.summary.or') : t('automations.summary.and')
         return rules.length > 2 ? t('automations.summary.more', { items: rules[0], n: rules.length - 1 }) : rules.join(` ${glue} `)
       }
-      case 'tessra.core.switch': {
+      case 'avenvail.core.switch': {
         const on = value(s.value, sourceLabel)
         return on ? t('automations.summary.switch', { value: on }) : ''
       }
-      case 'tessra.core.set-values':
+      case 'avenvail.core.set-values':
         return Array.isArray(s.values) ? joined((s.values as { name?: string }[]).map(v => v.name ?? '').filter(Boolean)) : ''
-      case 'tessra.core.rename': {
+      case 'avenvail.core.rename': {
         const name = value(s.name, sourceLabel)
         return name ? t('automations.summary.to', { value: name }) : ''
       }
-      case 'tessra.core.add-tags':
-      case 'tessra.core.remove-tags': {
+      case 'avenvail.core.add-tags':
+      case 'avenvail.core.remove-tags': {
         const names = [...tags(s.tags), value(s.names, sourceLabel)].filter(Boolean)
         return joined(names)
       }
-      case 'tessra.core.move-to-folder': {
+      case 'avenvail.core.move-to-folder': {
         const base = folder(s.folder)
         const sub = value(s.createPath, sourceLabel)
         const target = [base, sub].filter(Boolean).join('/')
         return t('automations.summary.to', { value: target || t('automations.summary.allFiles') })
       }
-      case 'tessra.core.create-share': {
+      case 'avenvail.core.create-share': {
         const life = duration(s.expiresIn)
         return life ? t('automations.summary.expires', { duration: life }) : t('automations.summary.noExpiry')
       }
-      case 'tessra.core.wait': {
+      case 'avenvail.core.wait': {
         const life = duration(s.duration)
         if (life) return t('automations.summary.for', { duration: life })
         const until = value(s.until, sourceLabel)
         return until ? t('automations.summary.until', { value: until }) : ''
       }
-      case 'tessra.core.stop':
+      case 'avenvail.core.stop':
         return value(s.reason, sourceLabel)
     }
     const flagged = Object.entries(node?.settings.properties ?? {}).filter(([, schema]) => schema['x-summary'])

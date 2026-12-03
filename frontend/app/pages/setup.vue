@@ -165,7 +165,7 @@ const docs = useDocs()
           </UAlert>
           <i18n-t keypath="setup.address.proxy" tag="p">
             <template #setting>
-              <code class="text-code">Tessra__BaseUrl</code>
+              <code class="text-code">Avenvail__BaseUrl</code>
             </template>
           </i18n-t>
           <ULink :to="docs('/self-hosting/reverse-proxy')" target="_blank" class="text-primary inline-flex items-center gap-1">

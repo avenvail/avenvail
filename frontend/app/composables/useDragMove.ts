@@ -1,5 +1,5 @@
-const fileType = 'application/x-tessra-file'
-const folderType = 'application/x-tessra-folder'
+const fileType = 'application/x-avenvail-file'
+const folderType = 'application/x-avenvail-folder'
 
 export interface DraggedFile {
   id: string

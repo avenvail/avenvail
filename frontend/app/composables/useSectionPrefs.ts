@@ -1,4 +1,4 @@
-const key = 'tessra:inspector-sections'
+const key = 'avenvail:inspector-sections'
 
 /** Sections of the step inspector the user opened or closed, by node and section. */
 export function useSectionPrefs() {

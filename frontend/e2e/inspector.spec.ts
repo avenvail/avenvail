@@ -4,7 +4,7 @@ import { signIn } from './helpers'
 
 async function call<T>(page: Page, method: string, path: string, data?: unknown): Promise<T> {
   const origin = new URL(page.url()).origin
-  const response = await page.request.fetch(path, { method, data, headers: { 'Origin': origin, 'X-Tessra-Request': '1' } })
+  const response = await page.request.fetch(path, { method, data, headers: { 'Origin': origin, 'X-Avenvail-Request': '1' } })
   expect(response.ok(), `${method} ${path}: ${response.status()} ${await response.text()}`).toBeTruthy()
   return (response.status() === 204 ? null : await response.json()) as T
 }

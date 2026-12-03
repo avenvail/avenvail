@@ -4,7 +4,7 @@ import { signIn } from './helpers'
 
 async function call<T>(page: Page, method: string, path: string, data?: unknown): Promise<T> {
   const origin = new URL(page.url()).origin
-  const response = await page.request.fetch(path, { method, data, headers: { 'Origin': origin, 'X-Tessra-Request': '1' } })
+  const response = await page.request.fetch(path, { method, data, headers: { 'Origin': origin, 'X-Avenvail-Request': '1' } })
   expect(response.ok(), `${method} ${path}: ${response.status()} ${await response.text()}`).toBeTruthy()
   return (response.status() === 204 ? null : await response.json()) as T
 }
@@ -16,7 +16,7 @@ test('configure: the summary sidebar and tabbed editor share the draft, keep cat
   const run = Date.now().toString(36)
   await signIn(page)
   const connection = await call<{ id: string }>(page, 'POST', '/api/v1/connections', {
-    typeId: 'tessra.ai.openai-compatible',
+    typeId: 'avenvail.ai.openai-compatible',
     presetId: 'ollama',
     name: `AI ${run}`,
     allowPrivateNetwork: true,
@@ -28,11 +28,11 @@ test('configure: the summary sidebar and tabbed editor share the draft, keep cat
   const detail = await call<Detail>(page, 'GET', `/api/v1/workflows/${workflow.id}`)
   const draft = detail.draft
   draft.steps = [
-    { id: 'sort', type: 'tessra.ai.classify@1', settings: { connection: { id: connection.id } } },
-    { id: 'read', type: 'tessra.ai.extract@1', settings: { connection: { id: connection.id } } },
+    { id: 'sort', type: 'avenvail.ai.classify@1', settings: { connection: { id: connection.id } } },
+    { id: 'read', type: 'avenvail.ai.extract@1', settings: { connection: { id: connection.id } } },
     ...draft.steps,
   ]
-  const save = draft.steps.find(s => s.type.startsWith('tessra.core.save-file'))!
+  const save = draft.steps.find(s => s.type.startsWith('avenvail.core.save-file'))!
   draft.edges = [{ from: 'trigger', port: 'next', to: 'sort' }, { from: 'sort', port: 'next', to: 'read' }, { from: 'read', port: 'next', to: save.id }]
   await call(page, 'PUT', `/api/v1/workflows/${workflow.id}/draft`, { definition: draft })
 
@@ -112,7 +112,7 @@ test('configure: a new classify step names its first category from what you type
   await dialog.getByTestId('category-name').blur()
   await expect(page.getByTestId('save-state')).toHaveText('Draft saved')
   const saved = await call<Detail>(page, 'GET', `/api/v1/workflows/${workflow.id}`)
-  expect(saved.draft.steps.find(s => s.type.startsWith('tessra.ai.classify'))!.settings.categories).toEqual([{ id: 'fruit', label: 'Fruit' }])
+  expect(saved.draft.steps.find(s => s.type.startsWith('avenvail.ai.classify'))!.settings.categories).toEqual([{ id: 'fruit', label: 'Fruit' }])
   await expect(dialog.getByText('Id is required')).toHaveCount(0)
 })
 
@@ -131,6 +131,6 @@ test('configure: a new extract step keys its first value from what you type', as
   await dialog.getByTestId('value-name').blur()
   await expect(page.getByTestId('save-state')).toHaveText('Draft saved')
   const saved = await call<Detail>(page, 'GET', `/api/v1/workflows/${workflow.id}`)
-  expect(saved.draft.steps.find(s => s.type.startsWith('tessra.ai.extract'))!.settings.fields).toEqual([{ key: 'total', label: 'total', type: 'text', description: 'The total paid' }])
+  expect(saved.draft.steps.find(s => s.type.startsWith('avenvail.ai.extract'))!.settings.fields).toEqual([{ key: 'total', label: 'total', type: 'text', description: 'The total paid' }])
   await expect(dialog.getByTestId('value-error')).toHaveCount(0)
 })

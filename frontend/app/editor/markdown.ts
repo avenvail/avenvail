@@ -15,7 +15,7 @@ function markdown() {
 }
 
 function placeholderKey(text: string) {
-  let key = 'TESSRAMF'
+  let key = 'AVENVAILMF'
   while (text.includes(key)) key += 'X'
   return key
 }

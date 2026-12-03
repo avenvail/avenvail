@@ -1,0 +1,358 @@
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Avenvail.Plugins.Workflows;
+
+namespace Avenvail.Plugins.Core;
+
+public enum Operator
+{
+    Equals,
+    NotEquals,
+    Contains,
+    NotContains,
+    StartsWith,
+    EndsWith,
+    Matches,
+    Gt,
+    Gte,
+    Lt,
+    Lte,
+    Exists,
+    NotExists,
+    IsNull,
+    IsNotNull,
+    IsEmpty,
+    IsNotEmpty,
+}
+
+public enum Match
+{
+    All,
+    Any,
+}
+
+public sealed record Rule(
+    [property: Setting("Value"), Bindable] JsonElement Value,
+    [property: Setting("Operator"), Required] Operator Operator,
+    [property: Setting("Compare with"), Bindable] JsonElement Operand = default,
+    [property: Setting("Case-sensitive"), Advanced] bool CaseSensitive = false);
+
+public sealed class ConditionNode : NodeDescriptor<ConditionNode.Settings>
+{
+    public const string TruePort = "true";
+    public const string FalsePort = "false";
+
+    public sealed record Settings(
+        [property: Setting("Rules"), Required, MaxLength(20)] IReadOnlyList<Rule> Rules,
+        [property: Setting("Match")] Match Match = Match.All);
+
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
+
+    public override string Id => "avenvail.core.condition";
+    public override int Version => 1;
+    public override NodeKind Kind => NodeKind.Condition;
+    public override NodeCategory Category => NodeCategory.Logic;
+    public override string Name => "Condition";
+    public override string Description => "Continues on true or false depending on rules.";
+    public override string Icon => "i-lucide-split";
+    public override IReadOnlyList<NodeOutput> Outputs => [new("result", WorkflowType.Boolean)];
+    public override IReadOnlyList<string> PortsFor(JsonObject settings) => [TruePort, FalsePort];
+}
+
+public sealed class ConditionExecutor : INodeExecutor<ConditionNode.Settings>
+{
+    public Task<NodeResult> ExecuteAsync(NodeContext<ConditionNode.Settings> step, CancellationToken ct)
+    {
+        var results = step.Settings.Rules.Select((r, i) =>
+        {
+            var result = Rules.Evaluate(r);
+            step.Log($"Rule {i + 1}: {r.Operator} → {result.Matched}{(result.Note is { } note ? $" ({note})" : "")}");
+            return result.Matched;
+        }).ToList();
+        var matched = step.Settings.Match == Match.All ? results.All(x => x) : results.Any(x => x);
+        return Task.FromResult(NodeResult.ToPort(matched ? ConditionNode.TruePort : ConditionNode.FalsePort, new { result = matched }));
+    }
+}
+
+public sealed record Case(
+    [property: Setting("Output"), Required, RegularExpression("^[a-z0-9][a-z0-9-]{0,39}$"), MaxLength(40)] string Port,
+    [property: Setting("Equals")] JsonElement Value);
+
+public sealed class SwitchNode : NodeDescriptor<SwitchNode.Settings>
+{
+    public const string DefaultPort = "default";
+
+    public sealed record Settings(
+        [property: Setting("Value"), Bindable] JsonElement Value,
+        [property: Setting("Cases"), Required, MaxLength(20)] IReadOnlyList<Case> Cases,
+        [property: Setting("Case-sensitive"), Advanced] bool CaseSensitive = false);
+
+    public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
+
+    public override string Id => "avenvail.core.switch";
+    public override int Version => 1;
+    public override NodeKind Kind => NodeKind.Condition;
+    public override NodeCategory Category => NodeCategory.Logic;
+    public override string Name => "Switch";
+    public override string Description => "Continues on the first case the value equals, or on default.";
+    public override string Icon => "i-lucide-git-fork";
+    public override IReadOnlyList<NodeOutput> Outputs => [new("case", WorkflowType.String)];
+
+    public override IReadOnlyList<string> PortsFor(JsonObject settings)
+    {
+        var ports = new List<string>();
+        if (settings["cases"] is JsonArray cases)
+        {
+            foreach (var c in cases)
+            {
+                if (c?["port"] is JsonValue v && v.TryGetValue<string>(out var port) && port is not (DefaultPort or NodeDescriptor.ErrorPort) && !ports.Contains(port))
+                {
+                    ports.Add(port);
+                }
+            }
+        }
+        ports.Add(DefaultPort);
+        return ports;
+    }
+}
+
+public sealed class SwitchExecutor : INodeExecutor<SwitchNode.Settings>
+{
+    public Task<NodeResult> ExecuteAsync(NodeContext<SwitchNode.Settings> step, CancellationToken ct)
+    {
+        var s = step.Settings;
+        foreach (var c in s.Cases)
+        {
+            if (Rules.Evaluate(new Rule(s.Value, Operator.Equals, c.Value, s.CaseSensitive)).Matched)
+            {
+                return Task.FromResult(NodeResult.ToPort(c.Port, new { @case = c.Port }));
+            }
+        }
+        return Task.FromResult(NodeResult.ToPort(SwitchNode.DefaultPort, new { @case = SwitchNode.DefaultPort }));
+    }
+}
+
+public sealed record NamedValue(
+    [property: Setting("Name"), Required, RegularExpression("^[A-Za-z][A-Za-z0-9_]{0,39}$"), MaxLength(40)] string Name,
+    [property: Setting("Value"), Bindable] JsonElement Value);
+
+public sealed class SetValuesNode : NodeDescriptor<SetValuesNode.Settings>
+{
+    public sealed record Settings([property: Setting("Values"), Required, MaxLength(20)] IReadOnlyList<NamedValue> Values);
+
+    public override string Id => "avenvail.core.set-values";
+    public override int Version => 1;
+    public override NodeKind Kind => NodeKind.Transform;
+    public override NodeCategory Category => NodeCategory.Data;
+    public override string Name => "Set values";
+    public override string Description => "Names values so later steps can use them.";
+    public override string Icon => "i-lucide-variable";
+
+    public override IReadOnlyList<NodeOutput> OutputsFor(JsonObject settings) =>
+        settings["values"] is JsonArray values
+            ? [.. values.Select(v => v?["name"] is JsonValue n && n.TryGetValue<string>(out var name) ? name : null)
+                .OfType<string>().Distinct().Select(name => new NodeOutput(name, WorkflowType.Any))]
+            : [];
+}
+
+public sealed class SetValuesExecutor : INodeExecutor<SetValuesNode.Settings>
+{
+    public Task<NodeResult> ExecuteAsync(NodeContext<SetValuesNode.Settings> step, CancellationToken ct)
+    {
+        var outputs = new JsonObject();
+        foreach (var v in step.Settings.Values)
+        {
+            if (v.Value.ValueKind != JsonValueKind.Undefined)
+            {
+                outputs[v.Name] = JsonNode.Parse(v.Value.GetRawText());
+            }
+        }
+        return Task.FromResult(NodeResult.Next(outputs));
+    }
+}
+
+public sealed class WaitNode : NodeDescriptor<WaitNode.Settings>
+{
+    public static readonly TimeSpan MaxWait = TimeSpan.FromDays(30);
+
+    public sealed record Settings(
+        [property: Setting("Wait for", Help = "An ISO 8601 duration, such as PT10M or P1D."), Bindable] TimeSpan? Duration = null,
+        [property: Setting("Wait until"), Bindable] DateTime? Until = null);
+
+    public override string Id => "avenvail.core.wait";
+    public override int Version => 1;
+    public override NodeKind Kind => NodeKind.Control;
+    public override NodeCategory Category => NodeCategory.Flow;
+    public override string Name => "Wait";
+    public override string Description => "Pauses the run for a while or until a time, without holding a worker.";
+    public override string Icon => "i-lucide-hourglass";
+}
+
+public sealed class WaitExecutor : INodeExecutor<WaitNode.Settings>
+{
+    public Task<NodeResult> ExecuteAsync(NodeContext<WaitNode.Settings> step, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var until = step.Settings.Until?.ToUniversalTime()
+            ?? (step.Settings.Duration is { } d ? now + d : throw new NodeException("wait_invalid", "Choose how long to wait or until when."));
+        if (until - now > WaitNode.MaxWait)
+        {
+            throw new NodeException("wait_too_long", "A step can wait at most 30 days.");
+        }
+        return Task.FromResult(NodeResult.Wait(until < now ? now : until));
+    }
+}
+
+public sealed class StopNode : NodeDescriptor<StopNode.Settings>
+{
+    public sealed record Settings([property: Setting("Reason"), Bindable, MaxLength(500)] string? Reason = null);
+
+    public override string Id => "avenvail.core.stop";
+    public override int Version => 1;
+    public override NodeKind Kind => NodeKind.Control;
+    public override NodeCategory Category => NodeCategory.Flow;
+    public override string Name => "Stop";
+    public override string Description => "Ends the run as succeeded; remaining steps are skipped.";
+    public override string Icon => "i-lucide-octagon-x";
+    public override IReadOnlyList<string> PortsFor(JsonObject settings) => [];
+}
+
+public sealed class StopExecutor : INodeExecutor<StopNode.Settings>
+{
+    public Task<NodeResult> ExecuteAsync(NodeContext<StopNode.Settings> step, CancellationToken ct) =>
+        Task.FromResult(NodeResult.Stop(step.Settings.Reason));
+}
+
+/// <summary>Rule evaluation. Comparisons on missing or null values are false, with a note saying which.</summary>
+public static class Rules
+{
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(50);
+
+    public readonly record struct Result(bool Matched, string? Note = null);
+
+    public static Result Evaluate(Rule rule)
+    {
+        var v = rule.Value;
+        var missing = v.ValueKind == JsonValueKind.Undefined;
+        var isNull = v.ValueKind == JsonValueKind.Null;
+        switch (rule.Operator)
+        {
+            case Operator.Exists:
+                return new(!missing);
+            case Operator.NotExists:
+                return new(missing);
+            case Operator.IsNull:
+                return new(isNull);
+            case Operator.IsNotNull:
+                return new(!missing && !isNull);
+            case Operator.IsEmpty:
+                return new(Empty(v));
+            case Operator.IsNotEmpty:
+                return new(!missing && !isNull && !Empty(v));
+        }
+        if (missing || isNull)
+        {
+            return new(false, missing ? "the value is missing" : "the value is null");
+        }
+        var o = rule.Operand;
+        if (o.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
+        {
+            return new(false, "nothing to compare with");
+        }
+        var comparison = rule.CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        return rule.Operator switch
+        {
+            Operator.Equals => new(Equal(v, o, comparison)),
+            Operator.NotEquals => new(!Equal(v, o, comparison)),
+            Operator.Contains => new(Contains(v, o, comparison)),
+            Operator.NotContains => new(!Contains(v, o, comparison)),
+            Operator.StartsWith => new(Text(v).StartsWith(Text(o), comparison)),
+            Operator.EndsWith => new(Text(v).EndsWith(Text(o), comparison)),
+            Operator.Matches => new(Matches(v, o, rule.CaseSensitive)),
+            _ => Compare(v, o) is { } c
+                ? new(rule.Operator switch
+                {
+                    Operator.Gt => c > 0,
+                    Operator.Gte => c >= 0,
+                    Operator.Lt => c < 0,
+                    _ => c <= 0,
+                })
+                : new(false, "the values can't be compared"),
+        };
+    }
+
+    private static bool Empty(JsonElement v) => v.ValueKind switch
+    {
+        JsonValueKind.String => v.GetString()!.Length == 0,
+        JsonValueKind.Array => v.GetArrayLength() == 0,
+        _ => false,
+    };
+
+    private static bool Equal(JsonElement a, JsonElement b, StringComparison comparison)
+    {
+        if (a.ValueKind == JsonValueKind.Number && b.ValueKind == JsonValueKind.Number)
+        {
+            return a.GetDouble() == b.GetDouble();
+        }
+        if (a.ValueKind is JsonValueKind.True or JsonValueKind.False || b.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            return a.ValueKind == b.ValueKind;
+        }
+        return string.Equals(Key(a), Key(b), comparison);
+    }
+
+    private static bool Contains(JsonElement v, JsonElement o, StringComparison comparison) => v.ValueKind switch
+    {
+        JsonValueKind.Array => v.EnumerateArray().Any(i => Equal(i, o, comparison) || (i.ValueKind == JsonValueKind.Object && string.Equals(Text(i), Text(o), comparison))),
+        _ => Text(v).Contains(Text(o), comparison),
+    };
+
+    private static bool Matches(JsonElement v, JsonElement o, bool caseSensitive)
+    {
+        try
+        {
+            var options = RegexOptions.NonBacktracking | (caseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase);
+            return Regex.IsMatch(Text(v), Text(o), options, RegexTimeout);
+        }
+        catch (ArgumentException e)
+        {
+            throw new NodeException("regex_invalid", $"The pattern isn't valid: {e.Message}");
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            throw new NodeException("regex_timeout", "The pattern took too long to match.");
+        }
+    }
+
+    private static int? Compare(JsonElement a, JsonElement b)
+    {
+        if (a.ValueKind == JsonValueKind.Number && b.ValueKind == JsonValueKind.Number)
+        {
+            return a.GetDouble().CompareTo(b.GetDouble());
+        }
+        if (a.ValueKind == JsonValueKind.String && b.ValueKind == JsonValueKind.String &&
+            DateTimeOffset.TryParse(a.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var da) &&
+            DateTimeOffset.TryParse(b.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var db))
+        {
+            return da.CompareTo(db);
+        }
+        return null;
+    }
+
+    /// <summary>Resources compare by id; other values by their text.</summary>
+    private static string Key(JsonElement v) =>
+        v.ValueKind == JsonValueKind.Object && v.TryGetProperty("id", out var id) ? id.ToString() : Text(v);
+
+    private static string Text(JsonElement v) => v.ValueKind switch
+    {
+        JsonValueKind.String => v.GetString()!,
+        JsonValueKind.Number => v.GetRawText(),
+        JsonValueKind.True => "true",
+        JsonValueKind.False => "false",
+        JsonValueKind.Object when v.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String => n.GetString()!,
+        _ => v.GetRawText(),
+    };
+}
