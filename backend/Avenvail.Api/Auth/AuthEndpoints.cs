@@ -43,7 +43,7 @@ public static class AuthEndpoints
         auth.MapGet("/me", (ClaimsPrincipal user) =>
             new Me(Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!), user.Identity!.Name ?? "",
                 AuthPolicies.IsAdmin(user) ? UserEndpoints.RoleName(UserRole.Admin) : UserEndpoints.RoleName(UserRole.Member)))
-            .RequireAuthorization().WithSummary("Get the signed-in user");
+            .RequireAuthorization().WithSummary("Get the current user");
         auth.MapPost("/password", ChangePasswordAsync)
             .RequireAuthorization(AuthPolicies.Session)
             .RequireRateLimiting(LoginRateLimit)

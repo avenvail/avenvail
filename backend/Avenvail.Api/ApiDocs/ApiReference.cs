@@ -99,6 +99,7 @@ public static partial class ApiReference
         ("/api/v1/auth/login/two-factor", "Two-factor and passkeys"),
         ("/api/v1/auth/passkey", "Two-factor and passkeys"),
         ("/api/v1/account/", "Two-factor and passkeys"),
+        ("/api/v1/auth/me", "Account"),
         ("/api/v1/auth/sso", "Single sign-on"),
         ("/api/v1/account-setup/sso", "Single sign-on"),
         ("/api/v1/auth", "Sign-in"),
@@ -114,18 +115,45 @@ public static partial class ApiReference
     private static readonly string[] TagOrder =
     [
         "Uploads", "Files", "Folders", "Tags", "Fields", "Attachments", "Shares", "Trash", "Workflows", "Workflow runs", "Quarantine",
-        "Connections", "Imports", "Live updates", "Sign-in", "Two-factor and passkeys", "Single sign-on", "API tokens", "Users", "Instance", "Other",
+        "Connections", "Imports", "Live updates", "Account", "Sign-in", "Two-factor and passkeys", "Single sign-on", "API tokens", "Users", "Instance", "Other",
     ];
 
-    public static IServiceCollection AddAvenvailApiReference(this IServiceCollection services) =>
-        services.AddOpenApi("v1", o =>
+    /// <summary>Endpoints for the dashboard only, kept documented for the app and its tests but never published.</summary>
+    public const string InternalDocument = "internal";
+
+    /// <summary>
+    /// The published document lists only what an API token can call. The internal one, not generated at build
+    /// time or served, lists every endpoint.
+    /// </summary>
+    public static IServiceCollection AddAvenvailApiReference(this IServiceCollection services)
+    {
+        services.AddOpenApi("v1", o => Configure(o, d => IsApi(d) && IsTokenCallable(d)));
+        if (!IsBuildTimeGeneration)
         {
-            o.ShouldInclude = d => d.RelativePath?.StartsWith("api/v1/", StringComparison.Ordinal) == true;
-            o.CreateSchemaReferenceId = SchemaId;
-            o.AddSchemaTransformer(DescribeSchema);
-            o.AddDocumentTransformer(DescribeDocument);
-            o.AddOperationTransformer(DescribeOperation);
-        });
+            services.AddOpenApi(InternalDocument, o => Configure(o, IsApi));
+        }
+        return services;
+    }
+
+    private static void Configure(OpenApiOptions o, Func<Microsoft.AspNetCore.Mvc.ApiExplorer.ApiDescription, bool> include)
+    {
+        o.ShouldInclude = include;
+        o.CreateSchemaReferenceId = SchemaId;
+        o.AddSchemaTransformer(DescribeSchema);
+        o.AddDocumentTransformer(DescribeDocument);
+        o.AddOperationTransformer(DescribeOperation);
+    }
+
+    private static bool IsApi(Microsoft.AspNetCore.Mvc.ApiExplorer.ApiDescription d) =>
+        d.RelativePath?.StartsWith("api/v1/", StringComparison.Ordinal) == true;
+
+    private static bool IsTokenCallable(Microsoft.AspNetCore.Mvc.ApiExplorer.ApiDescription d)
+    {
+        var metadata = d.ActionDescriptor.EndpointMetadata;
+        var authorize = metadata.OfType<IAuthorizeData>().ToList();
+        return authorize.Count > 0 && !metadata.OfType<IAllowAnonymous>().Any() &&
+            !authorize.Any(a => a.Policy is AuthPolicies.Session or AuthPolicies.Admin);
+    }
 
     public static void MapAvenvailApiReference(this IEndpointRouteBuilder app) =>
         app.MapOpenApi(Path).AllowAnonymous();
@@ -181,8 +209,9 @@ public static partial class ApiReference
             Title = "Avenvail API",
             Version = "v1",
             Description = "The HTTP API of a self-hosted Avenvail instance. Requests go to your own instance, for example "
-                + "`https://files.example.com/api/v1/files`. Endpoints marked for API tokens accept "
-                + "`Authorization: Bearer avn_...` with the listed scope; the rest need a signed-in browser session.",
+                + "`https://files.example.com/api/v1/files`. Every endpoint here accepts an API token as "
+                + "`Authorization: Bearer avn_...` with the listed scope. The web app also uses internal endpoints that "
+                + "aren't listed: they need a signed-in browser session and may change in any release.",
             License = new OpenApiLicense { Name = "MIT", Identifier = "MIT" },
         };
         document.ExternalDocs = new OpenApiExternalDocs { Description = "Using the API", Url = new Uri("https://docs.avenvail.dev/reference/api") };
