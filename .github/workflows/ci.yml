@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -18,8 +19,80 @@ env:
   DOTNET_NOLOGO: 1
 
 jobs:
+  changes:
+    name: Changes
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pins: ${{ steps.run.outputs.pins }}
+      dotnet: ${{ steps.run.outputs.dotnet }}
+      backend: ${{ steps.run.outputs.backend }}
+      ocr: ${{ steps.run.outputs.ocr }}
+      frontend: ${{ steps.run.outputs.frontend }}
+      docs: ${{ steps.run.outputs.docs }}
+      e2e: ${{ steps.run.outputs.e2e }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            all:
+              - .github/workflows/ci.yml
+            pins:
+              - scripts/check-pins.mjs
+              - global.json
+              - dotnet-tools.json
+              - '**/*.csproj'
+              - frontend/package.json
+            dotnet: &dotnet
+              - backend/**
+              - workers/**
+              - Avenvail.slnx
+              - Directory.Build.props
+              - global.json
+              - dotnet-tools.json
+            backend:
+              - *dotnet
+              - deployments/ci/**
+              - docs-site/public/openapi.json
+              - docs-site/data/steps.json
+              - frontend/nuxt.config.ts
+            ocr:
+              - workers/ocr/**
+              - global.json
+              - Directory.Build.props
+            frontend:
+              - frontend/**
+            docs:
+              - docs-site/**
+            e2e:
+              - backend/Avenvail.Api/**
+              - backend/Avenvail.Plugins/**
+              - backend/plugins/**
+              - frontend/**
+              - Dockerfile
+              - .dockerignore
+              - global.json
+              - Directory.Build.props
+      - id: run
+        env:
+          ALL: ${{ github.event_name != 'pull_request' || steps.filter.outputs.all == 'true' }}
+          FILTERS: ${{ toJSON(steps.filter.outputs) }}
+        run: |
+          for job in pins dotnet backend ocr frontend docs e2e; do
+            if [ "$ALL" = true ]; then value=true
+            else value=$(jq -r --arg job "$job" '.[$job] // "false"' <<< "$FILTERS"); fi
+            echo "$job=$value" >> "$GITHUB_OUTPUT"
+          done
+
   pins:
     name: Package pins
+    needs: changes
+    if: needs.changes.outputs.pins == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -30,6 +103,8 @@ jobs:
 
   format:
     name: Backend format
+    needs: changes
+    if: needs.changes.outputs.dotnet == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -41,6 +116,8 @@ jobs:
 
   backend:
     name: Backend
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -81,6 +158,8 @@ jobs:
 
   ocr:
     name: OCR worker image
+    needs: changes
+    if: needs.changes.outputs.ocr == 'true'
     runs-on: ubuntu-latest
     env:
       OCR_TOKEN: ci-ocr-token-0123456789
@@ -106,6 +185,8 @@ jobs:
 
   frontend:
     name: Frontend
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -134,6 +215,8 @@ jobs:
 
   docs:
     name: Docs site
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -155,6 +238,8 @@ jobs:
 
   e2e:
     name: End-to-end
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     env:
       AVENVAIL_E2E_SECRET: e2e-bootstrap-secret-0123456789
@@ -213,3 +298,12 @@ jobs:
         with:
           name: playwright-report
           path: frontend/playwright-report/
+
+  passed:
+    name: CI passed
+    if: always() && github.event.pull_request.draft != true
+    needs: [changes, pins, format, backend, ocr, frontend, docs, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
