@@ -229,10 +229,11 @@ public static class ShareEndpoints
         new HtmlPageResult(status,
             $"<!doctype html><html lang=\"{Enc(CultureInfo.CurrentUICulture.Name)}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
             "<meta name=\"robots\" content=\"noindex\">" +
+            "<link rel=\"icon\" href=\"/favicon.ico\" sizes=\"48x48\"><link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\"><link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\">" +
             $"<title>{Enc(title)}</title>{head}<style>{Styles}</style></head><body><header>{Logo}</header>{body}</body></html>");
 
     private const string Logo =
-        "<span class=\"logo\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"2\" y=\"15\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"8.5\" y=\"8.5\" width=\"7\" height=\"7\" rx=\"1.5\"/><rect x=\"15\" y=\"2\" width=\"7\" height=\"7\" rx=\"1.5\"/></svg>avenvail</span>";
+        "<span class=\"logo\"><svg viewBox=\"0 0 64 64\" aria-hidden=\"true\"><path d=\"M7 51L25 13L43 51H34L25 29L15 51Z\"/><path d=\"M34 13L45 35L56 13H64L45 54L27 13Z\" opacity=\".65\"/></svg>avenvail</span>";
 
     private const string FileIcon =
         "<svg class=\"icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/></svg>";
@@ -243,15 +244,15 @@ public static class ShareEndpoints
     // Mirrors the dashboard tokens in frontend/app/assets/css/main.css.
     private const string Styles =
         ":root{color-scheme:light dark;--bg:#fff;--muted:#f7f7f9;--elevated:#f0f0f3;--border:#e4e4e7;--text:#27272a;--hi:#18181b;--dim:#62626e;" +
-        "--primary:#6c56bb;--primary-hover:#59439f;--on-primary:#fff;--danger:#b91c1c;--danger-hover:#991b1b;--outline:#85858f}" +
+        "--logo:#7560c5;--primary:#6c56bb;--primary-hover:#59439f;--on-primary:#fff;--danger:#b91c1c;--danger-hover:#991b1b;--outline:#85858f}" +
         "@media (prefers-color-scheme:dark){:root{--bg:#101014;--muted:#15151a;--elevated:#1c1c23;--border:#2c2c34;--text:#e4e4e7;--hi:#fafafa;--dim:#a1a1aa;" +
-        "--primary:#a394e9;--primary-hover:#beb1f5;--on-primary:#18181b;--danger:#fca5a5;--danger-hover:#fecaca;--outline:#777782}}" +
+        "--logo:#a394e9;--primary:#a394e9;--primary-hover:#beb1f5;--on-primary:#18181b;--danger:#fca5a5;--danger-hover:#fecaca;--outline:#777782}}" +
         "*{box-sizing:border-box}" +
         "body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:24px;padding:16px 16px 48px;background:var(--muted);color:var(--text);" +
         "font:14px/1.57 \"Inter Variable\",Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;-webkit-font-smoothing:antialiased}" +
         "header{width:100%;max-width:1040px}" +
         ".logo{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:16px;letter-spacing:-.01em;color:var(--hi)}" +
-        ".logo svg{width:20px;height:20px;fill:var(--primary)}" +
+        ".logo svg{width:24px;height:24px;fill:var(--logo)}" +
         "main{width:100%;max-width:1040px;background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden}" +
         ".preview{margin:0;background:var(--elevated);display:grid;place-items:center;min-height:240px}" +
         ".preview img,.preview video{display:block;max-width:100%;max-height:72vh;object-fit:contain}" +

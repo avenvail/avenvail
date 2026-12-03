@@ -41,6 +41,11 @@ export default defineNuxtConfig({
     head: {
       title: 'Avenvail',
       meta: [{ name: 'robots', content: 'noindex' }],
+      link: [
+        { rel: 'icon', href: '/favicon.ico', sizes: '48x48' },
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      ],
     },
   },
 

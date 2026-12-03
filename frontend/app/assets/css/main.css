@@ -71,6 +71,7 @@
   --ui-header-height: 3.5rem;
 
   --t-control-outline: #85858F;
+  --t-logo: #7560C5;
   --t-sidebar-width: 15rem;
   --t-inspector-width: 24rem;
 
@@ -109,6 +110,7 @@
   --ui-border-inverted: #FAFAFA;
 
   --t-control-outline: #777782;
+  --t-logo: var(--ui-color-primary-400);
 
   --t-primary-hover: var(--ui-color-primary-300);
   --t-secondary-hover: var(--ui-color-secondary-200);
