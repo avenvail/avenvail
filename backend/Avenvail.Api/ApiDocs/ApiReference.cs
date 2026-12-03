@@ -231,6 +231,7 @@ public static partial class ApiReference
         {
             operation.Description = summary;
         }
+        MarkNullableQueryParametersOptional(operation, description);
         var tag = TagsByPath.First(t => path.StartsWith(t.Prefix, StringComparison.Ordinal)).Tag;
         operation.Tags = new HashSet<OpenApiTagReference> { new(tag, context.Document) };
 
@@ -275,6 +276,21 @@ public static partial class ApiReference
         AddProblem(operation, "403", "The session or token may not do this.");
         AddProblem(operation, "default", "Problem Details with a stable `code`.");
         return Task.CompletedTask;
+    }
+
+    /// <summary>The Request Delegate Generator reports nullable array query parameters as required.</summary>
+    private static void MarkNullableQueryParametersOptional(OpenApiOperation operation, Microsoft.AspNetCore.Mvc.ApiExplorer.ApiDescription description)
+    {
+        var nullability = new NullabilityInfoContext();
+        foreach (var parameter in (operation.Parameters ?? []).OfType<OpenApiParameter>().Where(p => p is { In: ParameterLocation.Query, Required: true }))
+        {
+            var info = description.ParameterDescriptions
+                .FirstOrDefault(d => d.Name == parameter.Name)?.ParameterDescriptor is Microsoft.AspNetCore.Mvc.Infrastructure.IParameterInfoParameterDescriptor { ParameterInfo: { } p } ? p : null;
+            if (info is not null && nullability.Create(info).ReadState == NullabilityState.Nullable)
+            {
+                parameter.Required = false;
+            }
+        }
     }
 
     private static readonly Lazy<Dictionary<string, string>> HandlerDocs = new(() =>

@@ -275,10 +275,10 @@ app.MapImportEndpoints();
 app.MapLiveEndpoints();
 
 // The SPA fallback must never shadow API, share, deletion or health routes.
-app.MapFallback("/api/{**rest}", () => ApiProblems.NotFound());
-app.MapFallback("/s/{**rest}", () => ApiProblems.NotFound());
-app.MapFallback("/d/{**rest}", () => ApiProblems.NotFound());
-app.MapFallback("/health/{**rest}", () => ApiProblems.NotFound());
+app.MapFallback("/api/{**rest}", ctx => ApiProblems.NotFound().ExecuteAsync(ctx));
+app.MapFallback("/s/{**rest}", ctx => ApiProblems.NotFound().ExecuteAsync(ctx));
+app.MapFallback("/d/{**rest}", ctx => ApiProblems.NotFound().ExecuteAsync(ctx));
+app.MapFallback("/health/{**rest}", ctx => ApiProblems.NotFound().ExecuteAsync(ctx));
 app.MapFallbackToFile("index.html").WithMetadata(new SpaFallback());
 
 await app.RunAsync();

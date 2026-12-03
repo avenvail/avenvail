@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Avenvail.Api.Auth;
@@ -20,6 +21,9 @@ public sealed class AvenvailFactory : WebApplicationFactory<Program>
     public const string AdminPassword = "correct horse battery staple";
     public const string TestBootstrapSecret = "test-bootstrap-secret-0123456789";
 
+    private static readonly Lazy<string> TemplateDb = new(CreateTemplateDb, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private readonly bool _useTemplate;
     private string? _uploadToken;
 
     public string DataDir { get; }
@@ -42,15 +46,59 @@ public sealed class AvenvailFactory : WebApplicationFactory<Program>
     /// <summary>Extra configuration, applied last.</summary>
     public IReadOnlyDictionary<string, string> Settings { get; init; } = new Dictionary<string, string>();
 
-    public AvenvailFactory(string? dataDir = null)
+    public AvenvailFactory(string? dataDir = null) : this(dataDir, useTemplate: true)
     {
+    }
+
+    private AvenvailFactory(string? dataDir, bool useTemplate)
+    {
+        _useTemplate = useTemplate;
         DataDir = dataDir ?? Directory.CreateTempSubdirectory("avenvail-test-").FullName;
         WebRoot = Directory.CreateDirectory(Path.Combine(DataDir, "wwwroot")).FullName;
         File.WriteAllText(Path.Combine(WebRoot, "index.html"), "<!doctype html><title>spa-index</title>");
     }
 
+    /// <summary>Migrating and seeding the administrator dominate startup, so it happens once per run and each fresh data directory starts from a copy.</summary>
+    private static string CreateTemplateDb()
+    {
+        var dir = Directory.CreateTempSubdirectory("avenvail-template-").FullName;
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        };
+        using (var factory = new AvenvailFactory(dir, useTemplate: false) { KeepData = true })
+        {
+            _ = factory.Services;
+        }
+        SqliteConnection.ClearAllPools();
+        return Path.Combine(dir, "db");
+    }
+
+    private void CopyTemplateDb()
+    {
+        var target = Directory.CreateDirectory(Path.Combine(DataDir, "db")).FullName;
+        if (Directory.EnumerateFileSystemEntries(target).Any())
+        {
+            return;
+        }
+        foreach (var file in Directory.EnumerateFiles(TemplateDb.Value).Where(f => !f.EndsWith("-shm", StringComparison.Ordinal)))
+        {
+            File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+        }
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        if (_useTemplate && SeedAdmin)
+        {
+            CopyTemplateDb();
+        }
         builder.UseEnvironment("Testing");
         builder.UseWebRoot(WebRoot);
         builder.UseSetting("Avenvail:BaseUrl", BaseUrl);
