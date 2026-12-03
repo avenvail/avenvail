@@ -7,6 +7,7 @@ using Avenvail.Api.Data;
 using Avenvail.Api.FileData;
 using Avenvail.Api.Files;
 using Avenvail.Api.Jobs;
+using Avenvail.Api.Live;
 using Avenvail.Api.Sharing;
 using Avenvail.Api.Workflows;
 using Avenvail.Plugins;
@@ -525,6 +526,14 @@ public sealed class ImportEngine(
 
     private void Record(ImportedRecord? existing, ImportRun run, ImportItem item, Guid targetId, Guid? shareId)
     {
+        if (item.Kind == ImportItemKind.File)
+        {
+            db.Invalidate(new LiveNotice(run.TargetUserId, LiveEventNames.FilesChanged, "imported", FileId: targetId));
+        }
+        else if (item.Kind == ImportItemKind.Folder)
+        {
+            db.Invalidate(new LiveNotice(run.TargetUserId, LiveEventNames.FoldersChanged, FolderId: targetId));
+        }
         if (existing is not null)
         {
             db.ImportedRecords.Attach(existing);

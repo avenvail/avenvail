@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Avenvail.Api.Data;
+using Avenvail.Api.Live;
 using Avenvail.Api.Security;
 
 namespace Avenvail.Api.Auth;
@@ -17,6 +18,7 @@ public sealed class SessionClaimsFactory(UserManager<User> users, IOptions<Ident
         var identity = await base.GenerateClaimsAsync(user);
         identity.AddClaims(AvenvailClaims.AllScopes.Select(s => new Claim(AvenvailClaims.Scope, s)));
         identity.AddClaim(new Claim(Options.ClaimsIdentity.RoleClaimType, user.Role.ToString()));
+        identity.AddClaim(new Claim(LiveEndpoints.SessionClaim, Guid.NewGuid().ToString("N")));
         return identity;
     }
 }
@@ -49,7 +51,13 @@ public static class SessionValidation
         if (!ctx.Principal!.IsInRole(user.Role.ToString()))
         {
             var signIn = ctx.HttpContext.RequestServices.GetRequiredService<SignInManager<User>>();
-            ctx.ReplacePrincipal(await signIn.CreateUserPrincipalAsync(user));
+            var principal = await signIn.CreateUserPrincipalAsync(user);
+            if (ctx.Principal.FindFirstValue(LiveEndpoints.SessionClaim) is { } session && principal.Identity is ClaimsIdentity identity)
+            {
+                identity.RemoveClaim(identity.FindFirst(LiveEndpoints.SessionClaim));
+                identity.AddClaim(new Claim(LiveEndpoints.SessionClaim, session));
+            }
+            ctx.ReplacePrincipal(principal);
             ctx.ShouldRenew = true;
         }
     }

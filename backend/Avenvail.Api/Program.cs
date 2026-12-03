@@ -18,6 +18,7 @@ using Avenvail.Api.Files;
 using Avenvail.Api.Instance;
 using Avenvail.Api.Imports;
 using Avenvail.Api.Jobs;
+using Avenvail.Api.Live;
 using Avenvail.Api.Maintenance;
 using Avenvail.Api.Plugins;
 using Avenvail.Api.Processing;
@@ -49,9 +50,10 @@ builder.Services.Configure<AvenvailOptions>(builder.Configuration.GetSection(Ave
 
 builder.Services.AddSingleton<JobSignal>();
 builder.Services.AddSingleton<JobSignalInterceptor>();
+builder.Services.AddLiveUpdates();
 builder.Services.AddDbContext<AvenvailDbContext>((sp, o) =>
 {
-    o.AddInterceptors(sp.GetRequiredService<JobSignalInterceptor>());
+    o.AddInterceptors(sp.GetRequiredService<JobSignalInterceptor>(), sp.GetRequiredService<LiveInterceptor>());
     o.UseSqlite($"Data Source={Path.Combine(dbDir, "avenvail.db")}");
     if (builder.Environment.IsEnvironment("Testing"))
     {
@@ -167,6 +169,7 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy(AuthEndpoints.LoginRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+    o.AddLiveRateLimit(avenvail.Live);
 });
 
 builder.Services.AddProblemDetails();
@@ -257,6 +260,7 @@ app.MapAiEndpoints();
 app.MapOcrEndpoints();
 app.MapQuarantineEndpoints();
 app.MapImportEndpoints();
+app.MapLiveEndpoints();
 
 // The SPA fallback must never shadow API, share, deletion or health routes.
 app.MapFallback("/api/{**rest}", () => ApiProblems.NotFound());

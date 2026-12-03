@@ -369,6 +369,7 @@
       "location": "Location"
     },
     "loadMore": "Load more",
+    "newFiles": "{n} new file | {n} new files",
     "dropToUpload": "Drop files to upload",
     "detailsTitle": "File details",
     "closeDetails": "Close details",
@@ -397,6 +398,7 @@
   },
   "fileDetail": {
     "loadError": "Could not load file",
+    "removed": "This file was moved to the trash or deleted.",
     "noPreview": "No preview for this file type.",
     "fileName": "File name",
     "rename": "Rename",

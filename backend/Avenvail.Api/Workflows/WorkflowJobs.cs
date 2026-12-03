@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.Jobs;
+using Avenvail.Api.Live;
 using Avenvail.Plugins;
 using Avenvail.Plugins.Workflows;
 
@@ -189,7 +190,7 @@ public sealed class WorkflowStarter(
 }
 
 /// <summary>Starts runs of every enabled workflow listening for an event, applying trigger filters and loop rules.</summary>
-public sealed class WorkflowDispatchJob(AvenvailDbContext db, WorkflowStarter starter, IOptions<AvenvailOptions> options, ILogger<WorkflowDispatchJob> logger) : IJobHandler
+public sealed class WorkflowDispatchJob(AvenvailDbContext db, WorkflowStarter starter, JobLease lease, IOptions<AvenvailOptions> options, ILogger<WorkflowDispatchJob> logger) : IJobHandler
 {
     public async Task RunAsync(JobContext job, CancellationToken ct)
     {
@@ -199,6 +200,10 @@ public sealed class WorkflowDispatchJob(AvenvailDbContext db, WorkflowStarter st
         if (envelope["payload"] is not JsonObject payload || JsonIds.Read(payload["ownerId"]) is not { } ownerId)
         {
             return;
+        }
+        if (JsonIds.Read(payload["fileId"]) is { } fileId)
+        {
+            lease.AfterCompletion.Add(new LiveNotice(ownerId, LiveEventNames.RunsChanged, "dispatched", FileId: fileId));
         }
         if (!await db.Users.AnyAsync(u => u.Id == ownerId && u.DisabledAt == null && u.DeletedAt == null, ct))
         {

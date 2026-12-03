@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
+using Avenvail.Api.Live;
 using Avenvail.Api.Storage;
 using Avenvail.Plugins;
 
@@ -40,6 +41,7 @@ public sealed partial class FileProcessorJob(
         if (!processor.Accepts(input))
         {
             await processing.SetRunAsync(file.Id, processor, ProcessorRunState.Skipped, null, ct);
+            db.Invalidate(Processed(file));
             await db.SaveChangesAsync(ct);
             return;
         }
@@ -55,6 +57,7 @@ public sealed partial class FileProcessorJob(
             if (e is PermanentJobException || job.IsLastAttempt)
             {
                 await processing.SetRunAsync(file.Id, processor, ProcessorRunState.Failed, Trim(e is PermanentJobException ? e.Message : $"{e.GetType().Name}: {e.Message}"), CancellationToken.None);
+                db.Invalidate(Processed(file));
                 await db.SaveChangesAsync(CancellationToken.None);
             }
             // A file the processor can't handle is the file's outcome, shown on the file, not a failed job.
@@ -66,7 +69,7 @@ public sealed partial class FileProcessorJob(
             throw;
         }
 
-        await CommitAsync(file.Id, processor, result, ct);
+        await CommitAsync(file, processor, result, ct);
         logger.LogInformation("{Processor} processed file {FileId}", processor.Id, file.Id);
     }
 
@@ -114,8 +117,11 @@ public sealed partial class FileProcessorJob(
         }
     }
 
-    private async Task CommitAsync(Guid fileId, IFileProcessor processor, ProcessorResult result, CancellationToken ct)
+    private static LiveNotice Processed(StoredFile file) => new(file.OwnerId, LiveEventNames.FilesChanged, "processed", FileId: file.Id);
+
+    private async Task CommitAsync(StoredFile file, IFileProcessor processor, ProcessorResult result, CancellationToken ct)
     {
+        var fileId = file.Id;
         var now = DateTime.UtcNow;
         var blobs = result.Derivatives.Select(d =>
         {
@@ -203,6 +209,7 @@ public sealed partial class FileProcessorJob(
                 }
             }
             await processing.SetRunAsync(fileId, processor, ProcessorRunState.Succeeded, null, CancellationToken.None);
+            db.Invalidate(Processed(file));
             await db.SaveChangesAsync(CancellationToken.None);
             await tx.CommitAsync(CancellationToken.None);
         }

@@ -7,6 +7,7 @@ const { designSystem } = useRuntimeConfig().public
 const route = useRoute()
 const docs = useDocs()
 const quarantine = useQuarantineCount()
+useLiveSharedState()
 const inAutomations = computed(() => route.path === '/automations' || route.path.startsWith('/automations/'))
 const expanded = ref<string[]>(inAutomations.value ? ['automations'] : [])
 watch(inAutomations, (value) => {

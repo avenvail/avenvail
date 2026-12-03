@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Avenvail.Api.Common;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
+using Avenvail.Api.Live;
 using Avenvail.Api.Security;
 
 namespace Avenvail.Api.Auth;
@@ -29,9 +30,14 @@ public static class AuthEndpoints
     {
         var auth = app.MapGroup("/api/v1/auth");
         auth.MapPost("/login", LoginAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery();
-        auth.MapPost("/logout", async (SignInManager<User> signIn) =>
+        auth.MapPost("/logout", async (SignInManager<User> signIn, ClaimsPrincipal user, LiveEvents live) =>
         {
             await signIn.SignOutAsync();
+            if (Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+                && user.FindFirstValue(signIn.Options.ClaimsIdentity.SecurityStampClaimType) is not null)
+            {
+                live.EndSessions(userId, onlySession: true, user.FindFirstValue(LiveEndpoints.SessionClaim));
+            }
             return Results.NoContent();
         }).DisableAntiforgery();
         auth.MapGet("/me", (ClaimsPrincipal user) =>

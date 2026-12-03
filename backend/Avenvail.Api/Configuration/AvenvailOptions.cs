@@ -33,6 +33,8 @@ public sealed class AvenvailOptions
 
     public Imports.ImportOptions Imports { get; set; } = new();
 
+    public LiveOptions Live { get; set; } = new();
+
     /// <summary>
     /// One-time secret required to create the administrator on first run. When neither this nor
     /// <see cref="BootstrapSecretFile"/> is set, one is generated into the data directory.
@@ -198,6 +200,30 @@ public sealed class ResumableUploadOptions
 
     /// <summary>How long an unfinished upload is kept after its last chunk before its staged bytes are removed.</summary>
     public TimeSpan SessionLifetime { get; set; } = TimeSpan.FromHours(24);
+}
+
+public sealed class LiveOptions
+{
+    public int MaxStreamsPerUser { get; set; } = 8;
+
+    public int MaxStreams { get; set; } = 500;
+
+    /// <summary>New streams a user may open per minute.</summary>
+    public int ConnectsPerMinute { get; set; } = 30;
+
+    public TimeSpan Heartbeat { get; set; } = TimeSpan.FromSeconds(25);
+
+    /// <summary>A stream ends after this, or when its session expires if sooner, and the browser reconnects.</summary>
+    public TimeSpan MaxLifetime { get; set; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>How often an open stream checks that its account and session are still valid.</summary>
+    public TimeSpan RevalidateInterval { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>Changes are held this long after the first one, then sent together.</summary>
+    public TimeSpan CoalesceWindow { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>Distinct ids a stream may hold before its pending changes collapse into one resync.</summary>
+    public int MaxPendingIds { get; set; } = 500;
 }
 
 public sealed class JobOptions

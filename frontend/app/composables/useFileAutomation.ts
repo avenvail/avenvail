@@ -23,17 +23,18 @@ export async function fetchAutomation(ids: string[]) {
 }
 
 const firstDelay = 2000
-const maxDelay = 10_000
+const maxDelay = 5000
 
-/** Polls files whose workflows are running and reports each one whose status changes. */
+/** While the live stream is down, polls files whose workflows are running and reports each one whose status changes. */
 export function useFileAutomation(files: () => FileItem[], onChanged: (id: string) => void) {
+  const { connected } = useLiveEvents()
   let timer: ReturnType<typeof setTimeout> | undefined
   let delay = firstDelay
   const running = computed(() => files().filter(f => f.automation?.state === 'running').map(f => f.id))
 
   function schedule() {
     clearTimeout(timer)
-    if (running.value.length) timer = setTimeout(poll, delay)
+    if (running.value.length && !connected.value) timer = setTimeout(poll, delay)
   }
 
   async function poll() {
@@ -53,8 +54,8 @@ export function useFileAutomation(files: () => FileItem[], onChanged: (id: strin
     schedule()
   }
 
-  watch(() => running.value.join(), (now, before) => {
-    if (now === before) return
+  watch([() => running.value.join(), connected], ([now, on], [before, wasOn]) => {
+    if (now === before && on === wasOn) return
     delay = firstDelay
     schedule()
   }, { immediate: true })

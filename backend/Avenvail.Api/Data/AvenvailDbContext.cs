@@ -10,6 +10,8 @@ namespace Avenvail.Api.Data;
 
 public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> options) : IdentityUserContext<User, Guid>(options)
 {
+    public Live.LiveCapture Live { get; } = new();
+
     public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<Blob> Blobs => Set<Blob>();
     public DbSet<StoredFile> Files => Set<StoredFile>();

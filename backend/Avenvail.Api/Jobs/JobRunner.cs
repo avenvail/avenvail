@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
+using Avenvail.Api.Live;
 using Avenvail.Plugins;
 
 namespace Avenvail.Api.Jobs;
@@ -32,6 +33,9 @@ public sealed class JobLease
     }
 
     public void Recorded(JobState state) => RecordedState = state;
+
+    /// <summary>Invalidations to send once the runner records the job as finished, for state that depends on the job itself.</summary>
+    public List<LiveNotice> AfterCompletion { get; } = [];
 }
 
 /// <summary>
@@ -41,6 +45,7 @@ public sealed class JobLease
 public sealed class JobRunner(
     IServiceScopeFactory scopes,
     JobRegistry registry,
+    LiveEvents live,
     IOptions<AvenvailOptions> options,
     ILogger<JobRunner> logger)
 {
@@ -139,7 +144,18 @@ public sealed class JobRunner(
     /// </summary>
     public async Task<JobState> RunAsync(ClaimedJob job, CancellationToken abort)
     {
-        var state = await ExecuteAsync(job, abort);
+        var (state, completion) = await ExecuteAsync(job, abort);
+        if (state is JobState.Succeeded or JobState.Failed && completion is { Count: > 0 })
+        {
+            try
+            {
+                live.Publish(completion);
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning(e, "Sending live updates for job {JobId} failed", job.Id);
+            }
+        }
         if (state is JobState.Succeeded or JobState.Failed && registry.Recurring.Any(r => r.JobType == job.Type))
         {
             try
@@ -154,12 +170,19 @@ public sealed class JobRunner(
         return state;
     }
 
-    private async Task<JobState> ExecuteAsync(ClaimedJob job, CancellationToken abort)
+    private async Task<(JobState, List<LiveNotice>?)> ExecuteAsync(ClaimedJob job, CancellationToken abort)
     {
         if (registry.Find(job.Type) is not { } type)
         {
-            return await FailAsync(job, $"No handler is registered for job type '{job.Type}'.");
+            return (await FailAsync(job, $"No handler is registered for job type '{job.Type}'."), null);
         }
+        JobLease? lease = null;
+        var state = await ExecuteAsync(job, type, l => lease = l, abort);
+        return (state, lease?.AfterCompletion);
+    }
+
+    private async Task<JobState> ExecuteAsync(ClaimedJob job, JobType type, Action<JobLease?> leased, CancellationToken abort)
+    {
 
         using var timeout = new CancellationTokenSource(type.Timeout);
         using var leaseLost = new CancellationTokenSource();
@@ -175,6 +198,7 @@ public sealed class JobRunner(
             await using var scope = scopes.CreateAsyncScope();
             lease = scope.ServiceProvider.GetService<JobLease>();
             lease?.Set(job);
+            leased(lease);
             var handler = (IJobHandler)scope.ServiceProvider.GetRequiredService(type.Handler);
             await handler.RunAsync(new JobContext(job.Id, job.Type, job.Payload, job.Attempt, job.MaxAttempts), linked.Token);
         }

@@ -1,0 +1,117 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+
+const headers = { 'X-Avenvail-Request': '1', 'Origin': new URL(process.env.AVENVAIL_E2E_URL ?? 'http://localhost:8080').origin }
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQ0lEQVR42u3PQQkAAAgEsEtnMDMZ0Ap+hcEKLNXzWgQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQErhZfZ9EAhrelRAAAAABJRU5ErkJggg==', 'base64')
+
+function unique() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+}
+
+async function folder(request: APIRequestContext, name: string) {
+  const created = await request.post('/api/v1/folders', { headers, data: { name } })
+  expect(created.status()).toBe(201)
+  return (await created.json()).id as string
+}
+
+async function upload(request: APIRequestContext, folderId: string, name: string, buffer = Buffer.from(`${name}\n`), mimeType = 'text/plain') {
+  const uploaded = await request.post(`/api/v1/uploads?folderId=${folderId}`, { headers, multipart: { file: { name, mimeType, buffer } } })
+  expect(uploaded.status()).toBe(201)
+  return (await uploaded.json()).id as string
+}
+
+/** Opens the folder and waits until the page's live stream has said it is ready. */
+async function openLive(page: Page, folderId: string) {
+  const ready = page.waitForResponse(r => r.url().includes('/api/v1/events') && r.status() === 200)
+  await page.goto(`/?folder=${folderId}`)
+  await ready
+  await expect(page.getByRole('button', { name: 'Upload' })).toBeVisible()
+}
+
+const card = (page: Page, name: string) => page.getByTestId('file-card').filter({ hasText: name })
+
+test('uploads, renames, moves, tags and trash elsewhere show up without a reload', async ({ page }) => {
+  const run = unique()
+  const folderId = await folder(page.request, `e2e-${run}-live`)
+  const other = await folder(page.request, `e2e-${run}-elsewhere`)
+  await openLive(page, folderId)
+
+  const fileId = await upload(page.request, folderId, `live-${run}.txt`)
+  await expect(card(page, `live-${run}.txt`)).toBeVisible({ timeout: 5000 })
+
+  const detail = await (await page.request.get(`/api/v1/files/${fileId}`)).json()
+  await page.request.patch(`/api/v1/files/${fileId}`, { headers, data: { name: `renamed-${run}.txt`, revision: detail.revision } })
+  await expect(card(page, `renamed-${run}.txt`)).toBeVisible({ timeout: 5000 })
+
+  await page.goto(`/?folder=${folderId}&q=${encodeURIComponent(`tag:live-${run}`)}`)
+  await expect(page.getByTestId('file-card')).toHaveCount(0)
+  await page.request.post(`/api/v1/files/${fileId}/tags`, { headers, data: { name: `live-${run}` } })
+  await expect(card(page, `renamed-${run}.txt`)).toBeVisible({ timeout: 5000 })
+
+  const moved = await (await page.request.get(`/api/v1/files/${fileId}`)).json()
+  await page.request.post(`/api/v1/files/${fileId}/move`, { headers, data: { folderId: other, revision: moved.revision } })
+  await expect(card(page, `renamed-${run}.txt`)).toHaveCount(0, { timeout: 5000 })
+
+  await page.goto(`/?folder=${other}`)
+  await expect(card(page, `renamed-${run}.txt`)).toBeVisible()
+  await page.request.delete(`/api/v1/files/${fileId}`, { headers })
+  await expect(card(page, `renamed-${run}.txt`)).toHaveCount(0, { timeout: 5000 })
+})
+
+test('a processed preview appears on its own', async ({ page }) => {
+  const run = unique()
+  const folderId = await folder(page.request, `e2e-${run}-preview`)
+  await openLive(page, folderId)
+  await upload(page.request, folderId, `preview-${run}.png`, png, 'image/png')
+  await expect(card(page, `preview-${run}.png`).locator('img[src*="/thumbnail"]')).toBeVisible({ timeout: 15_000 })
+})
+
+test('two tabs both follow changes', async ({ page, context }) => {
+  const run = unique()
+  const folderId = await folder(page.request, `e2e-${run}-tabs`)
+  const second = await context.newPage()
+  await openLive(page, folderId)
+  await openLive(second, folderId)
+  await upload(page.request, folderId, `both-${run}.txt`)
+  await expect(card(page, `both-${run}.txt`)).toBeVisible({ timeout: 5000 })
+  await expect(card(second, `both-${run}.txt`)).toBeVisible({ timeout: 5000 })
+  await second.close()
+})
+
+test('changes made while disconnected show up after reconnecting', async ({ page, context }) => {
+  const run = unique()
+  const folderId = await folder(page.request, `e2e-${run}-offline`)
+  await openLive(page, folderId)
+
+  await context.setOffline(true)
+  await upload(page.request, folderId, `offline-${run}.txt`)
+  await page.waitForTimeout(1000)
+  await expect(card(page, `offline-${run}.txt`)).toHaveCount(0)
+  await context.setOffline(false)
+  await expect(card(page, `offline-${run}.txt`)).toBeVisible({ timeout: 20_000 })
+})
+
+test('many files arriving at once cost a few requests, not one each', async ({ page }) => {
+  const run = unique()
+  const folderId = await folder(page.request, `e2e-${run}-burst`)
+  await openLive(page, folderId)
+  let listRequests = 0
+  page.on('request', (r) => { if (r.url().includes('/api/v1/files?') || r.url().endsWith('/api/v1/files')) listRequests++ })
+
+  await Promise.all(Array.from({ length: 30 }, (_, i) => upload(page.request, folderId, `burst-${run}-${i}.txt`)))
+  await expect(page.getByTestId('file-card')).toHaveCount(30, { timeout: 15_000 })
+  expect(listRequests).toBeLessThanOrEqual(12)
+})
+
+test('the app works when the live stream is unavailable', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.route('**/api/v1/events', route => route.fulfill({ status: 503, body: '' }))
+  const run = unique()
+  const folderId = await folder(page.request, `e2e-${run}-nostream`)
+  await page.goto(`/?folder=${folderId}`)
+  await expect(page.getByRole('button', { name: 'Upload' })).toBeVisible()
+  await page.getByTestId('file-input').setInputFiles({ name: `mine-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from('mine\n') })
+  await expect(card(page, `mine-${run}.txt`)).toBeVisible({ timeout: 10_000 })
+
+  await upload(page.request, folderId, `polled-${run}.txt`)
+  await expect(card(page, `polled-${run}.txt`).or(page.getByTestId('new-files'))).toBeVisible({ timeout: 45_000 })
+})

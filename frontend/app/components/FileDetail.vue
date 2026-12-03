@@ -36,15 +36,16 @@ const previewFailed = computed(() => file.value?.processing.find(r => r.state ==
 const previewPending = computed(() => file.value?.processing.some(r => r.state === 'queued') ?? false)
 const reprocessing = ref(false)
 
+const live = useLiveEvents()
 let pollTimer: ReturnType<typeof setTimeout> | undefined
 let polls = 0
-watch(previewPending, (pending) => {
+watch([previewPending, live.connected], ([pending, connected]) => {
   clearTimeout(pollTimer)
   if (!pending) {
     polls = 0
     return
   }
-  if (polls++ >= 15) return
+  if (connected || polls++ >= 24) return
   pollTimer = setTimeout(async () => {
     const id = props.id
     try {
@@ -53,7 +54,7 @@ watch(previewPending, (pending) => {
       if (!fresh.processing.some(r => r.state === 'queued')) emit('changed', fresh)
     }
     catch { /* the next load shows the error */ }
-  }, 2000)
+  }, 5000)
 }, { immediate: true })
 onBeforeUnmount(() => clearTimeout(pollTimer))
 
@@ -82,7 +83,7 @@ let runDelay = 2000
 
 function pollRuns() {
   clearTimeout(runTimer)
-  if (!runsKey.value.startsWith('running')) return
+  if (live.connected.value || !runsKey.value.startsWith('running')) return
   const id = props.id
   runTimer = setTimeout(async () => {
     try {
@@ -91,16 +92,35 @@ function pollRuns() {
       if (automationKey(status) !== runsKey.value) await refresh(true)
     }
     catch { /* try again on the next poll */ }
-    runDelay = Math.min(runDelay * 1.5, 10_000)
+    runDelay = Math.min(runDelay * 1.5, 5000)
     pollRuns()
   }, runDelay)
 }
 
-watch([() => props.id, runsKey], () => {
+watch([() => props.id, runsKey, live.connected], () => {
   runDelay = 2000
   pollRuns()
 }, { immediate: true })
 onBeforeUnmount(() => clearTimeout(runTimer))
+
+let staleWhileRenaming = false
+function liveRefresh() {
+  if (!file.value || file.value.id !== props.id) return
+  if (renaming.value) {
+    staleWhileRenaming = true
+    return
+  }
+  refresh(false)
+}
+const mentions = (change: LiveChange) => change.fileIds?.includes(props.id) ?? false
+live.on('files.changed', (change) => { if (mentions(change)) liveRefresh() })
+live.on('runs.changed', (change) => { if (mentions(change)) liveRefresh() })
+live.on('files.removed', (change) => {
+  if (!mentions(change) || file.value?.id !== props.id) return
+  file.value = null
+  loadError.value = t('fileDetail.removed')
+})
+live.onResync(liveRefresh)
 
 function runIcon(run: FileRunItem) {
   if (isRunningState(run.state)) return { name: 'i-lucide-loader-circle', class: 'text-muted animate-spin motion-reduce:animate-none' }
@@ -174,6 +194,11 @@ const visibleShares = computed(() => showRevoked.value ? shares.value : shares.v
 watch(() => props.id, () => { showRevoked.value = false })
 
 const renaming = ref(false)
+watch(renaming, (now) => {
+  if (now || !staleWhileRenaming) return
+  staleWhileRenaming = false
+  liveRefresh()
+})
 const newName = ref('')
 const renameError = ref<string | null>(null)
 const conflict = ref(false)

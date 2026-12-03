@@ -186,6 +186,7 @@ function params(cursor?: string) {
 
 async function load() {
   const seq = ++requestSeq
+  liveList.reset()
   controller?.abort()
   controller = new AbortController()
   loading.value = true
@@ -267,6 +268,22 @@ async function patchQuery(patch: QueryPatch) {
 
 const selection = useFileSelection(() => files.value.map(f => f.id))
 const automation = useFileAutomation(() => files.value, reconcile)
+const liveList = useLiveFileList({
+  files,
+  total,
+  sort,
+  hasMore: () => !!nextCursor.value,
+  params: () => params(),
+  generation: () => requestSeq,
+  reload: load,
+  atTop: () => (workspace.value?.scrollTop ?? 0) < 80,
+})
+useFallbackPoll(() => refreshFolders().catch(() => {}), 60_000)
+
+async function showNewFiles() {
+  await liveList.showIncoming()
+  workspace.value?.scrollTo({ top: 0, behavior: 'smooth' })
+}
 const extras = ref(new Map<string, FileItem>())
 const checkMode = ref(false)
 const inspectorOpen = ref(true)
@@ -1204,6 +1221,15 @@ function hasMatchReasons(f: FileItem) {
           </UDropdownMenu>
         </li>
       </ul>
+
+      <div v-if="liveList.incoming.value.length && !error" class="sticky top-0 z-10 flex justify-center -my-2 pointer-events-none">
+        <UButton
+          size="sm" color="neutral" variant="outline" icon="i-lucide-arrow-up" class="pointer-events-auto shadow-sm bg-default" data-testid="new-files"
+          @click="showNewFiles"
+        >
+          {{ t('files.newFiles', { n: liveList.incoming.value.length }, liveList.incoming.value.length) }}
+        </UButton>
+      </div>
 
       <h3 v-if="subfolders.length && (files.length || processing.length) && !error" class="text-sm font-medium text-muted -mb-2">
         {{ t('files.title') }}
