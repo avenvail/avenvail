@@ -44,6 +44,10 @@ public sealed partial class AiWorkflowTests
                 "PUT" => Put(path, exists),
                 _ => 405,
             };
+            if (ctx.Request.Method == "HEAD" && exists)
+            {
+                ctx.Response.ContentLength = 50L * 1024 * 1024;
+            }
             return Task.CompletedTask;
         };
         return _dav;

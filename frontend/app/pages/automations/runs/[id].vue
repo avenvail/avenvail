@@ -102,6 +102,7 @@
 					color="warning"
 					variant="subtle"
 					icon="i-lucide-circle-help"
+					class="shrink-0"
 					:title="t('automations.run.confirm.title', { step: label(step.stepId) })"
 					:data-testid="`run-confirm-${step.stepId}`"
 				>
@@ -124,9 +125,9 @@
 					</template>
 				</UAlert>
 
-				<UAlert v-if="detail.run.errorMessage" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="detail.run.errorCode ?? undefined" :description="detail.run.errorMessage" />
+				<UAlert v-if="detail.run.errorMessage" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="detail.run.errorCode ?? undefined" :description="detail.run.errorMessage" class="shrink-0" />
 
-				<div class="h-72 border border-default rounded-lg overflow-hidden max-md:hidden">
+				<div class="h-72 shrink-0 border border-default rounded-lg overflow-hidden max-md:hidden">
 					<AutomationsWorkflowCanvas v-model:selected="selected" :definition="detail.definition" :ports-of="portsOf" :positions="positions" :states="states" readonly />
 				</div>
 

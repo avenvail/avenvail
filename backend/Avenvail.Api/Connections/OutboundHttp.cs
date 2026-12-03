@@ -338,7 +338,7 @@ public sealed class OutboundHttp
 
         private static async Task<HttpResponseMessage> LimitAsync(HttpResponseMessage response, int maxBytes, CancellationTokenSource deadline, CancellationToken ct)
         {
-            if (response.Content.Headers.ContentLength > maxBytes)
+            if (response.RequestMessage?.Method != HttpMethod.Head && response.Content.Headers.ContentLength > maxBytes)
             {
                 response.Dispose();
                 throw new OutboundLimitException($"The service's response is larger than {Size(maxBytes)}.");
