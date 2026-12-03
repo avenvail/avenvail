@@ -66,21 +66,21 @@ public static class ImportEndpoints
     public static void MapImportEndpoints(this IEndpointRouteBuilder app)
     {
         var imports = app.MapGroup("/api/v1/imports").RequireAuthorization(AuthPolicies.Admin);
-        imports.MapGet("/capabilities", Capability).WithSummary("List import sources and roots");
-        imports.MapGet("/", ListAsync).WithSummary("List imports");
-        imports.MapPost("/", CreateAsync).DisableAntiforgery().WithSummary("Plan an import").Produces<RunItem>(StatusCodes.Status201Created);
-        imports.MapPost("/zipline/exports", ReadZiplineExportAsync).DisableAntiforgery().WithSummary("Read a Zipline export").WithRequestBody<JsonObject>("application/json").Produces<ZiplineExportSummary>();
-        imports.MapGet("/{id:guid}", GetAsync).WithSummary("Get an import").Produces<RunDetail>();
-        imports.MapGet("/{id:guid}/items", ItemsAsync).WithSummary("List an import's items").Produces<ItemPage>();
-        imports.MapGet("/{id:guid}/report.csv", ReportAsync).WithSummary("Download an import report").ProducesFile("text/csv");
-        imports.MapPost("/{id:guid}/start", StartAsync).DisableAntiforgery().WithSummary("Start an import").Produces(StatusCodes.Status204NoContent);
-        imports.MapPost("/{id:guid}/pause", PauseAsync).DisableAntiforgery().WithSummary("Pause an import").Produces(StatusCodes.Status204NoContent);
-        imports.MapPost("/{id:guid}/resume", ResumeAsync).DisableAntiforgery().WithSummary("Resume an import").Produces(StatusCodes.Status204NoContent);
-        imports.MapPost("/{id:guid}/cancel", CancelAsync).DisableAntiforgery().WithSummary("Cancel an import").Produces(StatusCodes.Status204NoContent);
-        imports.MapPost("/{id:guid}/retry-failed", RetryFailedAsync).DisableAntiforgery().WithSummary("Retry an import's failed items").Produces(StatusCodes.Status204NoContent);
-        imports.MapPost("/{id:guid}/remove-links", RemoveLinksAsync).DisableAntiforgery().WithSummary("Remove an import's old links").Produces(StatusCodes.Status204NoContent);
-        imports.MapPost("/{id:guid}/revoke-shares", RevokeSharesAsync).DisableAntiforgery().WithSummary("Revoke an import's shares").Produces(StatusCodes.Status204NoContent);
-        imports.MapPost("/sources/{sourceId:guid}/runs", ImportNewAsync).DisableAntiforgery().WithSummary("Import new files from a source again").Produces<RunItem>(StatusCodes.Status201Created);
+        imports.MapGet("/capabilities", Capability).WithName("GetImportCapabilities").WithSummary("List import sources and roots");
+        imports.MapGet("/", ListAsync).WithName("ListImports").WithSummary("List imports");
+        imports.MapPost("/", CreateAsync).DisableAntiforgery().WithName("CreateImport").WithSummary("Plan an import").Produces<RunItem>(StatusCodes.Status201Created);
+        imports.MapPost("/zipline/exports", ReadZiplineExportAsync).DisableAntiforgery().WithName("ReadZiplineExport").WithSummary("Read a Zipline export").WithRequestBody<JsonObject>("application/json").Produces<ZiplineExportSummary>();
+        imports.MapGet("/{id:guid}", GetAsync).WithName("GetImport").WithSummary("Get an import").Produces<RunDetail>();
+        imports.MapGet("/{id:guid}/items", ItemsAsync).WithName("ListImportItems").WithSummary("List an import's items").Produces<ItemPage>();
+        imports.MapGet("/{id:guid}/report.csv", ReportAsync).WithName("GetImportReport").WithSummary("Download an import report").ProducesFile("text/csv");
+        imports.MapPost("/{id:guid}/start", StartAsync).DisableAntiforgery().WithName("StartImport").WithSummary("Start an import").Produces(StatusCodes.Status204NoContent);
+        imports.MapPost("/{id:guid}/pause", PauseAsync).DisableAntiforgery().WithName("PauseImport").WithSummary("Pause an import").Produces(StatusCodes.Status204NoContent);
+        imports.MapPost("/{id:guid}/resume", ResumeAsync).DisableAntiforgery().WithName("ResumeImport").WithSummary("Resume an import").Produces(StatusCodes.Status204NoContent);
+        imports.MapPost("/{id:guid}/cancel", CancelAsync).DisableAntiforgery().WithName("CancelImport").WithSummary("Cancel an import").Produces(StatusCodes.Status204NoContent);
+        imports.MapPost("/{id:guid}/retry-failed", RetryFailedAsync).DisableAntiforgery().WithName("RetryImportFailed").WithSummary("Retry an import's failed items").Produces(StatusCodes.Status204NoContent);
+        imports.MapPost("/{id:guid}/remove-links", RemoveLinksAsync).DisableAntiforgery().WithName("RemoveImportLinks").WithSummary("Remove an import's old links").Produces(StatusCodes.Status204NoContent);
+        imports.MapPost("/{id:guid}/revoke-shares", RevokeSharesAsync).DisableAntiforgery().WithName("RevokeImportShares").WithSummary("Revoke an import's shares").Produces(StatusCodes.Status204NoContent);
+        imports.MapPost("/sources/{sourceId:guid}/runs", ImportNewAsync).DisableAntiforgery().WithName("RunImportSource").WithSummary("Import new files from a source again").Produces<RunItem>(StatusCodes.Status201Created);
     }
 
     private static Capabilities Capability(IEnumerable<IImportReader> readers, IOptions<AvenvailOptions> options) =>

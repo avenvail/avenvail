@@ -26,6 +26,7 @@
     "@tiptap/vue-3": "3.35.0",
     "@vue-flow/core": "1.48.2",
     "nuxt": "4.7.0",
+    "ofetch": "1.5.1",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "uqr": "0.1.2"

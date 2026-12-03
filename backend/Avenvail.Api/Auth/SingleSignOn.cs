@@ -131,12 +131,12 @@ public static class SingleSignOn
         {
             var oidc = options.Value.Oidc;
             return new SignInOptions(!oidc.DisablePasswordLogin, oidc.Enabled ? new SsoOption(oidc.DisplayName) : null);
-        }).WithSummary("List the sign-in options");
-        auth.MapGet("/methods", MethodsAsync).RequireAuthorization(AuthPolicies.Session).WithSummary("List your sign-in methods").Produces<SignInMethods>();
-        auth.MapGet("/sso/start", StartAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithSummary("Start single sign-on").Produces(StatusCodes.Status302Found);
-        auth.MapGet("/sso/complete", CompleteAsync).WithSummary("Finish single sign-on").Produces(StatusCodes.Status302Found);
-        auth.MapDelete("/sso", UnlinkAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery().WithSummary("Unlink single sign-on").Produces(StatusCodes.Status204NoContent);
-        app.MapPost("/api/v1/account-setup/sso", PrepareSetupAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).DisableAntiforgery().WithSummary("Prepare account setup with single sign-on").Produces(StatusCodes.Status204NoContent);
+        }).WithName("GetSignInOptions").WithSummary("List the sign-in options");
+        auth.MapGet("/methods", MethodsAsync).RequireAuthorization(AuthPolicies.Session).WithName("GetSignInMethods").WithSummary("List your sign-in methods").Produces<SignInMethods>();
+        auth.MapGet("/sso/start", StartAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithName("StartSso").WithSummary("Start single sign-on").Produces(StatusCodes.Status302Found);
+        auth.MapGet("/sso/complete", CompleteAsync).WithName("CompleteSso").WithSummary("Finish single sign-on").Produces(StatusCodes.Status302Found);
+        auth.MapDelete("/sso", UnlinkAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery().WithName("UnlinkSso").WithSummary("Unlink single sign-on").Produces(StatusCodes.Status204NoContent);
+        app.MapPost("/api/v1/account-setup/sso", PrepareSetupAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).DisableAntiforgery().WithName("PrepareAccountSetupSso").WithSummary("Prepare account setup with single sign-on").Produces(StatusCodes.Status204NoContent);
     }
 
     private static async Task<IResult> MethodsAsync(ClaimsPrincipal principal, UserManager<User> users, IOptions<AvenvailOptions> options, AvenvailDbContext db, CancellationToken ct)

@@ -67,12 +67,12 @@ public static class ResumableUploadEndpoints
     public static void MapResumableUploadEndpoints(this IEndpointRouteBuilder app)
     {
         var sessions = app.MapGroup("/api/v1/upload-sessions").RequireAuthorization(AuthPolicies.Upload).DisableAntiforgery();
-        sessions.MapPost("", CreateAsync).WithSummary("Start a resumable upload").Produces<UploadSessionResponse>(StatusCodes.Status201Created);
-        sessions.MapGet("", ListAsync).WithSummary("List open upload sessions").Produces<UploadSessionList>();
-        sessions.MapGet("/{id:guid}", GetAsync).WithSummary("Get an upload session").Produces<UploadSessionResponse>();
-        sessions.MapPatch("/{id:guid}", WriteAsync).WithSummary("Upload a chunk").WithRequestBody<Stream>("application/offset+octet-stream").WithParameter(ParameterLocation.Header, OffsetHeader, "Byte offset of this chunk; must match the session's current offset.", required: true).Produces<UploadSessionResponse>();
-        sessions.MapPost("/{id:guid}/complete", CompleteAsync).WithSummary("Finish a resumable upload").Produces<UploadResponse>(StatusCodes.Status201Created).Produces<UploadResponse>();
-        sessions.MapDelete("/{id:guid}", CancelAsync).WithSummary("Cancel a resumable upload").Produces(StatusCodes.Status204NoContent);
+        sessions.MapPost("", CreateAsync).WithName("CreateUploadSession").WithSummary("Start a resumable upload").Produces<UploadSessionResponse>(StatusCodes.Status201Created);
+        sessions.MapGet("", ListAsync).WithName("ListUploadSessions").WithSummary("List open upload sessions").Produces<UploadSessionList>();
+        sessions.MapGet("/{id:guid}", GetAsync).WithName("GetUploadSession").WithSummary("Get an upload session").Produces<UploadSessionResponse>();
+        sessions.MapPatch("/{id:guid}", WriteAsync).WithName("UploadChunk").WithSummary("Upload a chunk").WithRequestBody<Stream>("application/offset+octet-stream").WithParameter(ParameterLocation.Header, OffsetHeader, "Byte offset of this chunk; must match the session's current offset.", required: true).Produces<UploadSessionResponse>();
+        sessions.MapPost("/{id:guid}/complete", CompleteAsync).WithName("CompleteUploadSession").WithSummary("Finish a resumable upload").Produces<UploadResponse>(StatusCodes.Status201Created).Produces<UploadResponse>();
+        sessions.MapDelete("/{id:guid}", CancelAsync).WithName("CancelUploadSession").WithSummary("Cancel a resumable upload").Produces(StatusCodes.Status204NoContent);
     }
 
     private static async Task<IResult> CreateAsync(

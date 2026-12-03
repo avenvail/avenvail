@@ -22,11 +22,11 @@ public static class JobEndpoints
     public static void MapJobEndpoints(this IEndpointRouteBuilder app)
     {
         var jobs = app.MapGroup("/api/v1/jobs").RequireAuthorization(AuthPolicies.Admin);
-        jobs.MapGet("/overview", OverviewAsync).WithSummary("Get the job queue overview");
-        jobs.MapGet("/", ListAsync).WithSummary("List jobs").Produces<ItemList<JobItem>>();
-        jobs.MapPost("/{id:guid}/retry", RetryAsync).DisableAntiforgery().WithSummary("Retry a job").Produces(StatusCodes.Status204NoContent);
-        jobs.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery().WithSummary("Delete a job").Produces(StatusCodes.Status204NoContent);
-        jobs.MapPost("/recurring/{type}/run", RunNowAsync).DisableAntiforgery().WithSummary("Run a recurring job now").Produces(StatusCodes.Status204NoContent);
+        jobs.MapGet("/overview", OverviewAsync).WithName("GetJobOverview").WithSummary("Get the job queue overview");
+        jobs.MapGet("/", ListAsync).WithName("ListJobs").WithSummary("List jobs").Produces<ItemList<JobItem>>();
+        jobs.MapPost("/{id:guid}/retry", RetryAsync).DisableAntiforgery().WithName("RetryJob").WithSummary("Retry a job").Produces(StatusCodes.Status204NoContent);
+        jobs.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery().WithName("DeleteJob").WithSummary("Delete a job").Produces(StatusCodes.Status204NoContent);
+        jobs.MapPost("/recurring/{type}/run", RunNowAsync).DisableAntiforgery().WithName("RunRecurringJob").WithSummary("Run a recurring job now").Produces(StatusCodes.Status204NoContent);
     }
 
     public static string StateName(JobState state) => state.ToString().ToLowerInvariant();

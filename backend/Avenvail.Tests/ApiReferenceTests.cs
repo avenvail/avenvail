@@ -21,12 +21,21 @@ public sealed class ApiReferenceTests : IDisposable
         Assert.True(document["paths"]!.AsObject().Count > 100);
 
         var problems = new List<string>();
+        var operationIds = new HashSet<string>();
         foreach (var (path, item) in document["paths"]!.AsObject())
         {
             foreach (var (method, operation) in item!.AsObject())
             {
                 var name = $"{method.ToUpperInvariant()} {path}";
-                if (string.IsNullOrWhiteSpace((string?)operation!["summary"]))
+                if (string.IsNullOrWhiteSpace((string?)operation!["operationId"]))
+                {
+                    problems.Add($"{name}: add .WithName(...), a verb and noun such as GetFile, which names the dashboard's generated function");
+                }
+                else if (!operationIds.Add((string)operation["operationId"]!))
+                {
+                    problems.Add($"{name}: the name {operation["operationId"]} is already used");
+                }
+                if (string.IsNullOrWhiteSpace((string?)operation["summary"]))
                 {
                     problems.Add($"{name}: add .WithSummary(...)");
                 }

@@ -56,21 +56,21 @@ public static class TwoFactor
     public static void MapTwoFactorEndpoints(this IEndpointRouteBuilder app)
     {
         var auth = app.MapGroup("/api/v1/auth").RequireRateLimiting(AuthEndpoints.LoginRateLimit).DisableAntiforgery();
-        auth.MapPost("/login/two-factor", SecondStepAsync).WithSummary("Finish signing in with a second factor").Produces(StatusCodes.Status204NoContent);
-        auth.MapPost("/passkey/options", PasskeyRequestOptionsAsync).WithSummary("Get passkey sign-in options").Produces<JsonObject>();
-        auth.MapPost("/passkey", PasskeySignInAsync).WithSummary("Sign in with a passkey").Produces(StatusCodes.Status204NoContent);
+        auth.MapPost("/login/two-factor", SecondStepAsync).WithName("LoginTwoFactor").WithSummary("Finish signing in with a second factor").Produces(StatusCodes.Status204NoContent);
+        auth.MapPost("/passkey/options", PasskeyRequestOptionsAsync).WithName("GetPasskeySignInOptions").WithSummary("Get passkey sign-in options").Produces<JsonObject>();
+        auth.MapPost("/passkey", PasskeySignInAsync).WithName("LoginPasskey").WithSummary("Sign in with a passkey").Produces(StatusCodes.Status204NoContent);
 
         var account = app.MapGroup("/api/v1/account").RequireAuthorization(AuthPolicies.Session).DisableAntiforgery();
-        account.MapGet("/two-factor", StatusAsync).WithSummary("Get two-factor status").Produces<TwoFactorStatus>();
-        account.MapPost("/two-factor/setup", SetupAsync).WithSummary("Start authenticator app setup").Produces<AuthenticatorSetup>();
-        account.MapPost("/two-factor/enable", EnableAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithSummary("Turn on two-factor authentication").Produces<RecoveryCodes>();
-        account.MapPost("/two-factor/disable", DisableAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithSummary("Turn off two-factor authentication").Produces(StatusCodes.Status204NoContent);
-        account.MapPost("/two-factor/recovery-codes", RegenerateAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithSummary("Replace recovery codes").Produces<RecoveryCodes>();
-        account.MapGet("/passkeys", ListPasskeysAsync).WithSummary("List passkeys").Produces<ItemList<PasskeyItem>>();
-        account.MapPost("/passkeys/options", PasskeyCreationOptionsAsync).WithSummary("Get passkey registration options").Produces<JsonObject>();
-        account.MapPost("/passkeys", AddPasskeyAsync).WithSummary("Add a passkey").Produces<PasskeyItem>();
-        account.MapPatch("/passkeys/{id}", RenamePasskeyAsync).WithSummary("Rename a passkey").Produces<PasskeyItem>();
-        account.MapDelete("/passkeys/{id}", RemovePasskeyAsync).WithSummary("Remove a passkey").Produces(StatusCodes.Status204NoContent);
+        account.MapGet("/two-factor", StatusAsync).WithName("GetTwoFactorStatus").WithSummary("Get two-factor status").Produces<TwoFactorStatus>();
+        account.MapPost("/two-factor/setup", SetupAsync).WithName("SetupTwoFactor").WithSummary("Start authenticator app setup").Produces<AuthenticatorSetup>();
+        account.MapPost("/two-factor/enable", EnableAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithName("EnableTwoFactor").WithSummary("Turn on two-factor authentication").Produces<RecoveryCodes>();
+        account.MapPost("/two-factor/disable", DisableAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithName("DisableTwoFactor").WithSummary("Turn off two-factor authentication").Produces(StatusCodes.Status204NoContent);
+        account.MapPost("/two-factor/recovery-codes", RegenerateAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithName("ReplaceRecoveryCodes").WithSummary("Replace recovery codes").Produces<RecoveryCodes>();
+        account.MapGet("/passkeys", ListPasskeysAsync).WithName("ListPasskeys").WithSummary("List passkeys").Produces<ItemList<PasskeyItem>>();
+        account.MapPost("/passkeys/options", PasskeyCreationOptionsAsync).WithName("GetPasskeyRegistrationOptions").WithSummary("Get passkey registration options").Produces<JsonObject>();
+        account.MapPost("/passkeys", AddPasskeyAsync).WithName("AddPasskey").WithSummary("Add a passkey").Produces<PasskeyItem>();
+        account.MapPatch("/passkeys/{id}", RenamePasskeyAsync).WithName("RenamePasskey").WithSummary("Rename a passkey").Produces<PasskeyItem>();
+        account.MapDelete("/passkeys/{id}", RemovePasskeyAsync).WithName("RemovePasskey").WithSummary("Remove a passkey").Produces(StatusCodes.Status204NoContent);
     }
 
     /// <summary>Second step of a password sign-in: an authenticator code or one recovery code.</summary>

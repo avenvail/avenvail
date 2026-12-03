@@ -27,12 +27,12 @@ public static class AiEndpoints
     public static void MapAiEndpoints(this IEndpointRouteBuilder app)
     {
         var models = app.MapGroup("/api/v1/connections/{id:guid}").RequireAuthorization(AuthPolicies.Session);
-        models.MapGet("/models", GetAsync).WithSummary("List a connection's models").Produces<AiCatalogItem>();
-        models.MapPost("/models/refresh", RefreshAsync).DisableAntiforgery().WithSummary("Refresh a connection's models").Produces<AiCatalogItem>();
-        models.MapPut("/models/features", SetFeaturesAsync).DisableAntiforgery().WithSummary("Set a model's features").Produces<AiCatalogItem>();
-        models.MapPost("/models/check", CheckAsync).DisableAntiforgery().WithSummary("Check a model's features").Produces<CheckResponse>();
-        models.MapGet("/inheriting", InheritingAsync).WithSummary("List workflows using the default model").Produces<ItemList<InheritingItem>>();
-        app.MapPost("/api/v1/connections/draft/models", DraftModelsAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery().WithSummary("List models for an unsaved connection").Produces<AiCatalogItem>();
+        models.MapGet("/models", GetAsync).WithName("ListConnectionModels").WithSummary("List a connection's models").Produces<AiCatalogItem>();
+        models.MapPost("/models/refresh", RefreshAsync).DisableAntiforgery().WithName("RefreshConnectionModels").WithSummary("Refresh a connection's models").Produces<AiCatalogItem>();
+        models.MapPut("/models/features", SetFeaturesAsync).DisableAntiforgery().WithName("SetModelFeatures").WithSummary("Set a model's features").Produces<AiCatalogItem>();
+        models.MapPost("/models/check", CheckAsync).DisableAntiforgery().WithName("CheckModelFeatures").WithSummary("Check a model's features").Produces<CheckResponse>();
+        models.MapGet("/inheriting", InheritingAsync).WithName("ListInheritingWorkflows").WithSummary("List workflows using the default model").Produces<ItemList<InheritingItem>>();
+        app.MapPost("/api/v1/connections/draft/models", DraftModelsAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery().WithName("ListDraftConnectionModels").WithSummary("List models for an unsaved connection").Produces<AiCatalogItem>();
     }
 
     /// <summary>Lists the models of settings that aren't saved, so a model can be picked before saving. Stores nothing.</summary>

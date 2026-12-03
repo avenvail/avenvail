@@ -13,11 +13,11 @@ public static class FolderEndpoints
     public static void MapFolderEndpoints(this IEndpointRouteBuilder app)
     {
         var folders = app.MapGroup("/api/v1/folders");
-        folders.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("List folders").Produces<FolderList>();
-        folders.MapPost("/", CreateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Create a folder").Produces<FolderItem>(StatusCodes.Status201Created);
-        folders.MapPatch("/{id:guid}", RenameAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Rename a folder").Produces<FolderItem>();
-        folders.MapPost("/{id:guid}/move", MoveAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Move a folder").Produces<FolderItem>();
-        folders.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Move a folder to the trash").Produces(StatusCodes.Status204NoContent);
+        folders.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("ListFolders").WithSummary("List folders").Produces<FolderList>();
+        folders.MapPost("/", CreateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("CreateFolder").WithSummary("Create a folder").Produces<FolderItem>(StatusCodes.Status201Created);
+        folders.MapPatch("/{id:guid}", RenameAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("RenameFolder").WithSummary("Rename a folder").Produces<FolderItem>();
+        folders.MapPost("/{id:guid}/move", MoveAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("MoveFolder").WithSummary("Move a folder").Produces<FolderItem>();
+        folders.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("TrashFolder").WithSummary("Move a folder to the trash").Produces(StatusCodes.Status204NoContent);
     }
 
     public sealed record FolderItem(Guid Id, Guid? ParentId, string Name, DateTime CreatedAt, int Revision, int FileCount = 0);

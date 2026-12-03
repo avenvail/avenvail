@@ -22,10 +22,10 @@ public static class TokenEndpoints
     public static void MapTokenEndpoints(this IEndpointRouteBuilder app)
     {
         var tokens = app.MapGroup("/api/v1/tokens").RequireAuthorization(AuthPolicies.Session);
-        tokens.MapGet("/", ListAsync).WithSummary("List API tokens").Produces<IReadOnlyList<TokenItem>>();
-        tokens.MapPost("/", CreateAsync).DisableAntiforgery().WithSummary("Create an API token").Produces<CreatedToken>(StatusCodes.Status201Created);
-        tokens.MapDelete("/{id:guid}", RevokeAsync).DisableAntiforgery().WithSummary("Revoke an API token").Produces(StatusCodes.Status204NoContent);
-        tokens.MapPut("/{id:guid}/intake", SetIntakeAsync).DisableAntiforgery().WithSummary("Set a token's intake workflow").Produces<TokenIntake>();
+        tokens.MapGet("/", ListAsync).WithName("ListTokens").WithSummary("List API tokens").Produces<IReadOnlyList<TokenItem>>();
+        tokens.MapPost("/", CreateAsync).DisableAntiforgery().WithName("CreateToken").WithSummary("Create an API token").Produces<CreatedToken>(StatusCodes.Status201Created);
+        tokens.MapDelete("/{id:guid}", RevokeAsync).DisableAntiforgery().WithName("RevokeToken").WithSummary("Revoke an API token").Produces(StatusCodes.Status204NoContent);
+        tokens.MapPut("/{id:guid}/intake", SetIntakeAsync).DisableAntiforgery().WithName("SetTokenIntake").WithSummary("Set a token's intake workflow").Produces<TokenIntake>();
     }
 
     private static Guid OwnerId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);

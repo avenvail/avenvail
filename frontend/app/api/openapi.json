@@ -29,6 +29,7 @@
         ],
         "summary": "Prepare account setup with single sign-on",
         "description": "Remembers a setup link for the SSO round trip in a short-lived cookie, so the token never appears in a URL.",
+        "operationId": "PrepareAccountSetupSso",
         "requestBody": {
           "content": {
             "application/json": {
@@ -63,6 +64,7 @@
         ],
         "summary": "Upload a file",
         "description": "Streams the first multipart section named `file` straight to storage without buffering the form. Uploads with a token holding shares:create get an unlisted share; others stay private. The optional `folderId` query parameter files the upload into that folder.\n\nAPI token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "UploadFile",
         "parameters": [
           {
             "name": "folderId",
@@ -154,6 +156,7 @@
         ],
         "summary": "Act on several files",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "BulkFiles",
         "requestBody": {
           "content": {
             "application/json": {
@@ -225,6 +228,7 @@
         ],
         "summary": "Act on several trashed items",
         "description": "Restores or deletes trashed files and folders one by one, so one failure leaves the others applied.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "BulkTrash",
         "requestBody": {
           "content": {
             "application/json": {
@@ -296,6 +300,7 @@
         ],
         "summary": "List shares",
         "description": "Every share of the owner's active files, newest first, with keyset paging on the share id.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListShares",
         "parameters": [
           {
             "name": "state",
@@ -381,6 +386,7 @@
         ],
         "summary": "List a file's shares",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListFileShares",
         "parameters": [
           {
             "name": "id",
@@ -454,6 +460,7 @@
         ],
         "summary": "Share a file",
         "description": "API token with the `shares:create` scope, or a dashboard session.",
+        "operationId": "ShareFile",
         "parameters": [
           {
             "name": "id",
@@ -542,6 +549,7 @@
         ],
         "summary": "Revoke a share",
         "description": "Idempotent. Copies already fetched or held in public caches cannot be recalled.\n\nAPI token with the `shares:create` scope, or a dashboard session.",
+        "operationId": "RevokeShare",
         "parameters": [
           {
             "name": "id",
@@ -607,6 +615,7 @@
         ],
         "summary": "List workflow steps",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ListWorkflowNodes",
         "responses": {
           "200": {
             "description": "OK",
@@ -663,6 +672,7 @@
         ],
         "summary": "List recently used steps",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ListRecentWorkflowNodes",
         "responses": {
           "200": {
             "description": "OK",
@@ -717,6 +727,7 @@
         ],
         "summary": "Record a used step",
         "description": "Moves a node to the front of the user's recently added steps.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "RecordRecentWorkflowNode",
         "requestBody": {
           "content": {
             "application/json": {
@@ -783,6 +794,7 @@
         ],
         "summary": "List connection types",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ListConnectionTypes",
         "responses": {
           "200": {
             "description": "OK",
@@ -839,6 +851,7 @@
         ],
         "summary": "List models for an unsaved connection",
         "description": "Lists the models of settings that aren't saved, so a model can be picked before saving. Stores nothing.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "ListDraftConnectionModels",
         "requestBody": {
           "content": {
             "application/json": {
@@ -905,6 +918,7 @@
         ],
         "summary": "List OCR languages",
         "description": "The languages an OCR connection's engine has, asked now, for the Extract text step's language picker.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "ListOcrLanguages",
         "parameters": [
           {
             "name": "id",
@@ -972,6 +986,7 @@
         ],
         "summary": "Get an upload's intake state",
         "description": "Lets a client follow an upload an intake workflow is still processing.\n\nAPI token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "GetUploadState",
         "parameters": [
           {
             "name": "fileId",
@@ -1044,6 +1059,7 @@
         ],
         "summary": "Stream live update hints",
         "description": "**Experimental.** This endpoint may change or disappear in any release.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "StreamEvents",
         "responses": {
           "200": {
             "description": "OK",
@@ -1110,6 +1126,7 @@
           "Sign-in"
         ],
         "summary": "Sign in with a password",
+        "operationId": "Login",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1153,6 +1170,7 @@
           "Sign-in"
         ],
         "summary": "Sign out",
+        "operationId": "Logout",
         "responses": {
           "204": {
             "description": "No Content"
@@ -1177,6 +1195,7 @@
         ],
         "summary": "Get the current user",
         "description": "Any API token or a dashboard session.",
+        "operationId": "GetMe",
         "responses": {
           "200": {
             "description": "OK",
@@ -1236,6 +1255,7 @@
         ],
         "summary": "Change your password",
         "description": "Changes the password, or sets a first one for an account that signs in with single sign-on only.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "ChangePassword",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1294,6 +1314,7 @@
           "Sign-in"
         ],
         "summary": "Check whether first-run setup is needed",
+        "operationId": "GetSetupStatus",
         "responses": {
           "200": {
             "description": "OK",
@@ -1322,6 +1343,7 @@
           "Sign-in"
         ],
         "summary": "Complete first-run setup",
+        "operationId": "CompleteSetup",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1355,6 +1377,7 @@
           "Sign-in"
         ],
         "summary": "List the sign-in options",
+        "operationId": "GetSignInOptions",
         "responses": {
           "200": {
             "description": "OK",
@@ -1386,6 +1409,7 @@
         ],
         "summary": "List your sign-in methods",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetSignInMethods",
         "responses": {
           "200": {
             "description": "OK",
@@ -1441,6 +1465,7 @@
           "Single sign-on"
         ],
         "summary": "Start single sign-on",
+        "operationId": "StartSso",
         "parameters": [
           {
             "name": "intent",
@@ -1473,6 +1498,7 @@
           "Single sign-on"
         ],
         "summary": "Finish single sign-on",
+        "operationId": "CompleteSso",
         "responses": {
           "302": {
             "description": "Found"
@@ -1497,6 +1523,7 @@
         ],
         "summary": "Unlink single sign-on",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "UnlinkSso",
         "responses": {
           "204": {
             "description": "No Content"
@@ -1546,6 +1573,7 @@
         ],
         "summary": "Finish signing in with a second factor",
         "description": "Second step of a password sign-in: an authenticator code or one recovery code.",
+        "operationId": "LoginTwoFactor",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1579,6 +1607,7 @@
           "Two-factor and passkeys"
         ],
         "summary": "Get passkey sign-in options",
+        "operationId": "GetPasskeySignInOptions",
         "responses": {
           "200": {
             "description": "OK",
@@ -1609,6 +1638,7 @@
           "Two-factor and passkeys"
         ],
         "summary": "Sign in with a passkey",
+        "operationId": "LoginPasskey",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1643,6 +1673,7 @@
         ],
         "summary": "Get two-factor status",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetTwoFactorStatus",
         "responses": {
           "200": {
             "description": "OK",
@@ -1699,6 +1730,7 @@
         ],
         "summary": "Start authenticator app setup",
         "description": "Starts setup with a new secret. Nothing changes for sign-in until a code from it is confirmed.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "SetupTwoFactor",
         "responses": {
           "200": {
             "description": "OK",
@@ -1755,6 +1787,7 @@
         ],
         "summary": "Turn on two-factor authentication",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "EnableTwoFactor",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1821,6 +1854,7 @@
         ],
         "summary": "Turn off two-factor authentication",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "DisableTwoFactor",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1880,6 +1914,7 @@
         ],
         "summary": "Replace recovery codes",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ReplaceRecoveryCodes",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1946,6 +1981,7 @@
         ],
         "summary": "List passkeys",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ListPasskeys",
         "responses": {
           "200": {
             "description": "OK",
@@ -2000,6 +2036,7 @@
         ],
         "summary": "Add a passkey",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "AddPasskey",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2066,6 +2103,7 @@
         ],
         "summary": "Get passkey registration options",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetPasskeyRegistrationOptions",
         "responses": {
           "200": {
             "description": "OK",
@@ -2122,6 +2160,7 @@
         ],
         "summary": "Rename a passkey",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "RenamePasskey",
         "parameters": [
           {
             "name": "id",
@@ -2196,6 +2235,7 @@
         ],
         "summary": "Remove a passkey",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "RemovePasskey",
         "parameters": [
           {
             "name": "id",
@@ -2255,6 +2295,7 @@
         ],
         "summary": "List API tokens",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ListTokens",
         "responses": {
           "200": {
             "description": "OK",
@@ -2312,6 +2353,7 @@
         ],
         "summary": "Create an API token",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "CreateToken",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2378,6 +2420,7 @@
         ],
         "summary": "Revoke an API token",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "RevokeToken",
         "parameters": [
           {
             "name": "id",
@@ -2438,6 +2481,7 @@
         ],
         "summary": "Set a token's intake workflow",
         "description": "Which intake workflow handles uploads made with this token. Stands in for upload profiles.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "SetTokenIntake",
         "parameters": [
           {
             "name": "id",
@@ -2515,6 +2559,7 @@
         ],
         "summary": "List users",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "ListUsers",
         "responses": {
           "200": {
             "description": "OK",
@@ -2569,6 +2614,7 @@
         ],
         "summary": "Create a user",
         "description": "Creates an account without a password and returns a one-time link where the user chooses one.\n\nDashboard session only, for administrators; API tokens are refused.",
+        "operationId": "CreateUser",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2635,6 +2681,7 @@
         ],
         "summary": "Update a user",
         "description": "Changes the role or disables and re-enables the account. Disabling signs the user out and stops their tokens and shares.\n\nDashboard session only, for administrators; API tokens are refused.",
+        "operationId": "UpdateUser",
         "parameters": [
           {
             "name": "id",
@@ -2710,6 +2757,7 @@
         ],
         "summary": "Delete a user",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "DeleteUser",
         "parameters": [
           {
             "name": "id",
@@ -2777,6 +2825,7 @@
         ],
         "summary": "Create a new setup link",
         "description": "Resets the password: the user is signed out, the old password stops working and the new link lets them choose one.\n\nDashboard session only, for administrators; API tokens are refused.",
+        "operationId": "CreateSetupLink",
         "parameters": [
           {
             "name": "id",
@@ -2844,6 +2893,7 @@
         ],
         "summary": "List the audit log",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "ListAuditLog",
         "parameters": [
           {
             "name": "limit",
@@ -2909,6 +2959,7 @@
           "Sign-in"
         ],
         "summary": "Check an account setup link",
+        "operationId": "CheckAccountSetup",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2949,6 +3000,7 @@
           "Sign-in"
         ],
         "summary": "Finish setting up an account",
+        "operationId": "CompleteAccountSetup",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2983,6 +3035,7 @@
         ],
         "summary": "Start a resumable upload",
         "description": "API token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "CreateUploadSession",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3052,6 +3105,7 @@
         ],
         "summary": "List open upload sessions",
         "description": "API token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "ListUploadSessions",
         "responses": {
           "200": {
             "description": "OK",
@@ -3113,6 +3167,7 @@
         ],
         "summary": "Get an upload session",
         "description": "API token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "GetUploadSession",
         "parameters": [
           {
             "name": "id",
@@ -3183,6 +3238,7 @@
         ],
         "summary": "Upload a chunk",
         "description": "API token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "UploadChunk",
         "parameters": [
           {
             "name": "id",
@@ -3273,6 +3329,7 @@
         ],
         "summary": "Cancel a resumable upload",
         "description": "API token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "CancelUploadSession",
         "parameters": [
           {
             "name": "id",
@@ -3338,6 +3395,7 @@
         ],
         "summary": "Finish a resumable upload",
         "description": "Commits the staged bytes as a file. Runs to the end even if the client goes away (a proxy may time out on a large file), and the result stays readable from GET and from repeating this call.\n\nAPI token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "CompleteUploadSession",
         "parameters": [
           {
             "name": "id",
@@ -3420,6 +3478,7 @@
         ],
         "summary": "List files",
         "description": "Owner-scoped listing with filename search, type and tag filters and keyset pagination. `folder` is a folder ID or `root`; without it the whole library is listed. `recursive` widens a folder ID to its descendants. `tag` keeps files with every given tag, or any of them when `match` is `any`. `id` limits the result to the given files, so a client can check whether they still match. `q` matches names containing it, and files where each of its words starts a word somewhere on the file: its name, a tag, a searchable field or a text attachment. A quoted phrase must appear within one of those, and a word or phrase after `-` leaves out files that have it anywhere. `field.{id}` keeps files whose field has that value; an empty value keeps files where the field has any value.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListFiles",
         "parameters": [
           {
             "name": "q",
@@ -3565,6 +3624,7 @@
         ],
         "summary": "Parse a search query",
         "description": "How `q` is read: its words, phrases and filters with their labels, and what's wrong with any of them.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ParseSearchQuery",
         "parameters": [
           {
             "name": "q",
@@ -3635,6 +3695,7 @@
         ],
         "summary": "Get files' automation status",
         "description": "What workflows are doing with the given files. Files with nothing to show are left out.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "GetFilesAutomation",
         "parameters": [
           {
             "name": "id",
@@ -3709,6 +3770,7 @@
         ],
         "summary": "Get a file",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "GetFile",
         "parameters": [
           {
             "name": "id",
@@ -3779,6 +3841,7 @@
         ],
         "summary": "Rename a file",
         "description": "Renames a file. Share URLs and the object key do not change.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "RenameFile",
         "parameters": [
           {
             "name": "id",
@@ -3859,6 +3922,7 @@
         ],
         "summary": "Move a file to the trash",
         "description": "Moves the file to Trash, or deletes it for good when trash retention is zero.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "TrashFile",
         "parameters": [
           {
             "name": "id",
@@ -3924,6 +3988,7 @@
         ],
         "summary": "Move a file to a folder",
         "description": "Moves the file into a folder, or to the root when folderId is null. Share URLs and the object key do not change.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "MoveFile",
         "parameters": [
           {
             "name": "id",
@@ -4006,6 +4071,7 @@
         ],
         "summary": "Download a file",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "GetFileContent",
         "parameters": [
           {
             "name": "id",
@@ -4076,6 +4142,7 @@
         ],
         "summary": "Check a file's content headers",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "CheckFileContent",
         "parameters": [
           {
             "name": "id",
@@ -4148,6 +4215,7 @@
         ],
         "summary": "Get a file's thumbnail",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "GetFileThumbnail",
         "parameters": [
           {
             "name": "id",
@@ -4216,8 +4284,9 @@
         "tags": [
           "Files"
         ],
-        "summary": "Get a file's thumbnail",
+        "summary": "Check a file's thumbnail headers",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "CheckFileThumbnail",
         "parameters": [
           {
             "name": "id",
@@ -4290,6 +4359,7 @@
         ],
         "summary": "Process a file again",
         "description": "Runs every file processor on the file again, such as after a thumbnail failed.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "ReprocessFile",
         "parameters": [
           {
             "name": "id",
@@ -4362,6 +4432,7 @@
         ],
         "summary": "List the trash",
         "description": "Files and folders trashed on their own; contents trashed with a folder are counted on it.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListTrash",
         "parameters": [
           {
             "name": "cursor",
@@ -4438,6 +4509,7 @@
         ],
         "summary": "Empty the trash",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "EmptyTrash",
         "responses": {
           "200": {
             "description": "OK",
@@ -4499,6 +4571,7 @@
         ],
         "summary": "Restore from the trash",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "RestoreTrashItem",
         "parameters": [
           {
             "name": "id",
@@ -4571,6 +4644,7 @@
         ],
         "summary": "Delete from the trash permanently",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "DeleteTrashItem",
         "parameters": [
           {
             "name": "id",
@@ -4636,6 +4710,7 @@
         ],
         "summary": "List folders",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListFolders",
         "responses": {
           "200": {
             "description": "OK",
@@ -4695,6 +4770,7 @@
         ],
         "summary": "Create a folder",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "CreateFolder",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4766,6 +4842,7 @@
         ],
         "summary": "Rename a folder",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "RenameFolder",
         "parameters": [
           {
             "name": "id",
@@ -4846,6 +4923,7 @@
         ],
         "summary": "Move a folder to the trash",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "TrashFolder",
         "parameters": [
           {
             "name": "id",
@@ -4911,6 +4989,7 @@
         ],
         "summary": "Move a folder",
         "description": "Moves a folder under another one, or to the root when folderId is null. Never into itself or a descendant.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "MoveFolder",
         "parameters": [
           {
             "name": "id",
@@ -4993,6 +5072,7 @@
         ],
         "summary": "List tags",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListTags",
         "responses": {
           "200": {
             "description": "OK",
@@ -5052,6 +5132,7 @@
         ],
         "summary": "Create a tag",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "CreateTag",
         "requestBody": {
           "content": {
             "application/json": {
@@ -5123,6 +5204,7 @@
         ],
         "summary": "Rename a tag",
         "description": "Renames a tag. A name another tag already uses is refused; merge the tags instead.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "RenameTag",
         "parameters": [
           {
             "name": "id",
@@ -5203,6 +5285,7 @@
         ],
         "summary": "Delete a tag",
         "description": "Deletes the tag and takes it off every file. The files themselves are untouched.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "DeleteTag",
         "parameters": [
           {
             "name": "id",
@@ -5268,6 +5351,7 @@
         ],
         "summary": "Merge a tag into another",
         "description": "Moves every file of this tag onto another tag, then deletes this one.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "MergeTag",
         "parameters": [
           {
             "name": "id",
@@ -5350,6 +5434,7 @@
         ],
         "summary": "Tag a file",
         "description": "Tags the file by name, creating the tag when the owner has none by that name. Tagging twice is a no-op.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "TagFile",
         "parameters": [
           {
             "name": "fileId",
@@ -5432,6 +5517,7 @@
         ],
         "summary": "Untag a file",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "UntagFile",
         "parameters": [
           {
             "name": "fileId",
@@ -5513,6 +5599,7 @@
         ],
         "summary": "List fields",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListFields",
         "responses": {
           "200": {
             "description": "OK",
@@ -5575,6 +5662,7 @@
         ],
         "summary": "Create a field",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "CreateField",
         "requestBody": {
           "content": {
             "application/json": {
@@ -5646,6 +5734,7 @@
         ],
         "summary": "Update a field",
         "description": "Changes a field. A new type or choice list converts every existing value; values that can't be converted refuse the change with `field_values_incompatible`, unless `dropIncompatible` clears them.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "UpdateField",
         "parameters": [
           {
             "name": "id",
@@ -5726,6 +5815,7 @@
         ],
         "summary": "Delete a field",
         "description": "Deletes the field and its value on every file. Workflows that use it fail to validate until they're changed.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "DeleteField",
         "parameters": [
           {
             "name": "id",
@@ -5791,6 +5881,7 @@
         ],
         "summary": "List a file's field values",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListFileFields",
         "parameters": [
           {
             "name": "fileId",
@@ -5866,6 +5957,7 @@
         ],
         "summary": "Set a file's field value",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "SetFileField",
         "parameters": [
           {
             "name": "fileId",
@@ -5958,6 +6050,7 @@
         ],
         "summary": "Clear a file's field value",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "ClearFileField",
         "parameters": [
           {
             "name": "fileId",
@@ -6042,6 +6135,7 @@
         ],
         "summary": "List a file's attachments",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListAttachments",
         "parameters": [
           {
             "name": "fileId",
@@ -6115,6 +6209,7 @@
         ],
         "summary": "Add a text attachment",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "CreateAttachment",
         "parameters": [
           {
             "name": "fileId",
@@ -6207,6 +6302,7 @@
         ],
         "summary": "Download an attachment",
         "description": "Shown inline as text (never rendered), or downloaded with `?download=1`.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "GetAttachmentContent",
         "parameters": [
           {
             "name": "fileId",
@@ -6288,6 +6384,7 @@
         ],
         "summary": "Delete an attachment",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "DeleteAttachment",
         "parameters": [
           {
             "name": "fileId",
@@ -6362,6 +6459,7 @@
         ],
         "summary": "Get instance information",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetInstance",
         "responses": {
           "200": {
             "description": "OK",
@@ -6418,6 +6516,7 @@
         ],
         "summary": "Test the storage backend",
         "description": "Writes, stats, reads back and deletes a random probe object under `probes/`.\n\nDashboard session only, for administrators; API tokens are refused.",
+        "operationId": "TestStorage",
         "responses": {
           "200": {
             "description": "OK",
@@ -6474,6 +6573,7 @@
         ],
         "summary": "Get the job queue overview",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "GetJobOverview",
         "responses": {
           "200": {
             "description": "OK",
@@ -6530,6 +6630,7 @@
         ],
         "summary": "List jobs",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "ListJobs",
         "parameters": [
           {
             "name": "state",
@@ -6603,6 +6704,7 @@
         ],
         "summary": "Retry a job",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "RetryJob",
         "parameters": [
           {
             "name": "id",
@@ -6663,6 +6765,7 @@
         ],
         "summary": "Delete a job",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "DeleteJob",
         "parameters": [
           {
             "name": "id",
@@ -6723,6 +6826,7 @@
         ],
         "summary": "Run a recurring job now",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "RunRecurringJob",
         "parameters": [
           {
             "name": "type",
@@ -6782,6 +6886,7 @@
         ],
         "summary": "List workflows",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ListWorkflows",
         "responses": {
           "200": {
             "description": "OK",
@@ -6836,6 +6941,7 @@
         ],
         "summary": "Create a workflow",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "CreateWorkflow",
         "requestBody": {
           "content": {
             "application/json": {
@@ -6902,6 +7008,7 @@
         ],
         "summary": "Get a workflow",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetWorkflow",
         "parameters": [
           {
             "name": "id",
@@ -6967,6 +7074,7 @@
         ],
         "summary": "Rename a workflow",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "RenameWorkflow",
         "parameters": [
           {
             "name": "id",
@@ -7042,6 +7150,7 @@
         ],
         "summary": "Delete a workflow",
         "description": "Deletes the workflow and cancels its unfinished runs. Run history stays until retention removes it.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "DeleteWorkflow",
         "parameters": [
           {
             "name": "id",
@@ -7102,6 +7211,7 @@
         ],
         "summary": "Save a workflow draft",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "SaveWorkflowDraft",
         "parameters": [
           {
             "name": "id",
@@ -7179,6 +7289,7 @@
         ],
         "summary": "Validate a workflow draft",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ValidateWorkflow",
         "parameters": [
           {
             "name": "id",
@@ -7246,6 +7357,7 @@
         ],
         "summary": "Publish a workflow",
         "description": "Validates the draft and copies it into a new immutable revision. Running runs keep theirs.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "PublishWorkflow",
         "parameters": [
           {
             "name": "id",
@@ -7313,6 +7425,7 @@
         ],
         "summary": "Discard a workflow draft",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "DiscardWorkflowDraft",
         "parameters": [
           {
             "name": "id",
@@ -7380,6 +7493,7 @@
         ],
         "summary": "Turn on a workflow",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "EnableWorkflow",
         "parameters": [
           {
             "name": "id",
@@ -7447,6 +7561,7 @@
         ],
         "summary": "Turn off a workflow",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "DisableWorkflow",
         "parameters": [
           {
             "name": "id",
@@ -7530,6 +7645,7 @@
         ],
         "summary": "Run a workflow on files",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "RunWorkflow",
         "parameters": [
           {
             "name": "id",
@@ -7605,6 +7721,7 @@
         ],
         "summary": "List a workflow's runs",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ListWorkflowRuns",
         "parameters": [
           {
             "name": "id",
@@ -7687,6 +7804,7 @@
         ],
         "summary": "Test a workflow",
         "description": "Validates the draft, snapshots it and runs the snapshot on a file in the run's test workspace.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "TestWorkflow",
         "parameters": [
           {
             "name": "id",
@@ -7764,6 +7882,7 @@
         ],
         "summary": "Get a workflow run",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetWorkflowRun",
         "parameters": [
           {
             "name": "id",
@@ -7831,6 +7950,7 @@
         ],
         "summary": "Cancel a workflow run",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "CancelWorkflowRun",
         "parameters": [
           {
             "name": "id",
@@ -7898,6 +8018,7 @@
         ],
         "summary": "Retry a workflow run",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "RetryWorkflowRun",
         "parameters": [
           {
             "name": "id",
@@ -7965,6 +8086,7 @@
         ],
         "summary": "Confirm a paused step",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ConfirmWorkflowStep",
         "parameters": [
           {
             "name": "id",
@@ -8050,6 +8172,7 @@
         ],
         "summary": "Delete a run's history",
         "description": "Deletes what the run page shows. Execution data stays until its own retention, so a failed run can still be retried.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "DeleteWorkflowRunHistory",
         "parameters": [
           {
             "name": "id",
@@ -8110,6 +8233,7 @@
         ],
         "summary": "List workflow templates",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ListWorkflowTemplates",
         "responses": {
           "200": {
             "description": "OK",
@@ -8166,6 +8290,7 @@
         ],
         "summary": "Inspect a workflow template",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "InspectWorkflowTemplate",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8232,6 +8357,7 @@
         ],
         "summary": "Create a workflow from a template",
         "description": "Creates an unpublished workflow from a template. Each resource is an existing one (`{\"id\": …}`), one to create or reuse by name (`{\"create\": true}`; not connections), or left out, which leaves its settings empty.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "ImportWorkflow",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8298,6 +8424,7 @@
         ],
         "summary": "Export a workflow as a template",
         "description": "The workflow's draft as a template: ids become resources named after what they point to, and chosen files are left out.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "ExportWorkflow",
         "parameters": [
           {
             "name": "id",
@@ -8365,6 +8492,7 @@
         ],
         "summary": "List connections",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ListConnections",
         "responses": {
           "200": {
             "description": "OK",
@@ -8419,6 +8547,7 @@
         ],
         "summary": "Create a connection",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "CreateConnection",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8485,6 +8614,7 @@
         ],
         "summary": "Get a connection",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetConnection",
         "parameters": [
           {
             "name": "id",
@@ -8550,6 +8680,7 @@
         ],
         "summary": "Update a connection",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "UpdateConnection",
         "parameters": [
           {
             "name": "id",
@@ -8625,6 +8756,7 @@
         ],
         "summary": "Delete a connection",
         "description": "Refused while a published workflow uses the connection. Drafts that use it fail to validate afterwards.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "DeleteConnection",
         "parameters": [
           {
             "name": "id",
@@ -8685,6 +8817,7 @@
         ],
         "summary": "Test a connection",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "TestConnection",
         "parameters": [
           {
             "name": "id",
@@ -8752,6 +8885,7 @@
         ],
         "summary": "Send a test message",
         "description": "Sends one test message or delivery, because the user asked. Testing a connection never does this.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "SendConnectionTest",
         "parameters": [
           {
             "name": "id",
@@ -8819,6 +8953,7 @@
         ],
         "summary": "Get a connection's usage",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetConnectionUsage",
         "parameters": [
           {
             "name": "id",
@@ -8894,6 +9029,7 @@
         ],
         "summary": "Test an unsaved connection",
         "description": "Tests settings that aren't saved yet, such as a new connection's, without storing anything. A saved connection's usage limits apply and its requests count; a new connection's requests aren't counted anywhere.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "TestDraftConnection",
         "requestBody": {
           "content": {
             "application/json": {
@@ -8960,6 +9096,7 @@
         ],
         "summary": "List a connection's models",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ListConnectionModels",
         "parameters": [
           {
             "name": "id",
@@ -9027,6 +9164,7 @@
         ],
         "summary": "Refresh a connection's models",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "RefreshConnectionModels",
         "parameters": [
           {
             "name": "id",
@@ -9094,6 +9232,7 @@
         ],
         "summary": "Set a model's features",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "SetModelFeatures",
         "parameters": [
           {
             "name": "id",
@@ -9171,6 +9310,7 @@
         ],
         "summary": "Check a model's features",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "CheckModelFeatures",
         "parameters": [
           {
             "name": "id",
@@ -9248,6 +9388,7 @@
         ],
         "summary": "List workflows using the default model",
         "description": "Workflows whose steps use the connection's default model of one kind: language (`ai.chat`), decision (`ai.decide`) or extraction (`ai.extract`).\n\nDashboard session only; API tokens are refused.",
+        "operationId": "ListInheritingWorkflows",
         "parameters": [
           {
             "name": "id",
@@ -9322,6 +9463,7 @@
         ],
         "summary": "List quarantined files",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ListQuarantine",
         "responses": {
           "200": {
             "description": "OK",
@@ -9381,6 +9523,7 @@
         ],
         "summary": "Download a quarantined file",
         "description": "Always an attachment: quarantined content failed processing and is never rendered inline.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "GetQuarantinedContent",
         "parameters": [
           {
             "name": "fileId",
@@ -9448,6 +9591,7 @@
         ],
         "summary": "Release a quarantined file",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ReleaseQuarantinedFile",
         "parameters": [
           {
             "name": "fileId",
@@ -9508,6 +9652,7 @@
         ],
         "summary": "Delete a quarantined file",
         "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "DeleteQuarantinedFile",
         "parameters": [
           {
             "name": "fileId",
@@ -9568,6 +9713,7 @@
         ],
         "summary": "List import sources and roots",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "GetImportCapabilities",
         "responses": {
           "200": {
             "description": "OK",
@@ -9624,6 +9770,7 @@
         ],
         "summary": "List imports",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "ListImports",
         "responses": {
           "200": {
             "description": "OK",
@@ -9681,6 +9828,7 @@
         ],
         "summary": "Plan an import",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "CreateImport",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9747,6 +9895,7 @@
         ],
         "summary": "Read a Zipline export",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "ReadZiplineExport",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9813,6 +9962,7 @@
         ],
         "summary": "Get an import",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "GetImport",
         "parameters": [
           {
             "name": "id",
@@ -9880,6 +10030,7 @@
         ],
         "summary": "List an import's items",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "ListImportItems",
         "parameters": [
           {
             "name": "id",
@@ -9991,6 +10142,7 @@
         ],
         "summary": "Download an import report",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "GetImportReport",
         "parameters": [
           {
             "name": "id",
@@ -10058,6 +10210,7 @@
         ],
         "summary": "Start an import",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "StartImport",
         "parameters": [
           {
             "name": "id",
@@ -10118,6 +10271,7 @@
         ],
         "summary": "Pause an import",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "PauseImport",
         "parameters": [
           {
             "name": "id",
@@ -10178,6 +10332,7 @@
         ],
         "summary": "Resume an import",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "ResumeImport",
         "parameters": [
           {
             "name": "id",
@@ -10238,6 +10393,7 @@
         ],
         "summary": "Cancel an import",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "CancelImport",
         "parameters": [
           {
             "name": "id",
@@ -10298,6 +10454,7 @@
         ],
         "summary": "Retry an import's failed items",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "RetryImportFailed",
         "parameters": [
           {
             "name": "id",
@@ -10358,6 +10515,7 @@
         ],
         "summary": "Remove an import's old links",
         "description": "Deletes the legacy links an import created. Files and their shares stay.\n\nDashboard session only, for administrators; API tokens are refused.",
+        "operationId": "RemoveImportLinks",
         "parameters": [
           {
             "name": "id",
@@ -10418,6 +10576,7 @@
         ],
         "summary": "Revoke an import's shares",
         "description": "Revokes the shares an import created. The files stay; their legacy links stop working with the shares.\n\nDashboard session only, for administrators; API tokens are refused.",
+        "operationId": "RevokeImportShares",
         "parameters": [
           {
             "name": "id",
@@ -10478,6 +10637,7 @@
         ],
         "summary": "Import new files from a source again",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "RunImportSource",
         "parameters": [
           {
             "name": "sourceId",

@@ -17,10 +17,10 @@ public static class AttachmentEndpoints
     public static void MapAttachmentEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/v1/files/{fileId:guid}/attachments");
-        group.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("List a file's attachments").Produces<IReadOnlyList<AttachmentItem>>();
-        group.MapPost("/", CreateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Add a text attachment").Produces<AttachmentItem>().Produces<AttachmentItem>(StatusCodes.Status201Created);
-        group.MapGet("/{id:guid}/content", ContentAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("Download an attachment").ProducesFile();
-        group.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Delete an attachment").Produces(StatusCodes.Status204NoContent);
+        group.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("ListAttachments").WithSummary("List a file's attachments").Produces<IReadOnlyList<AttachmentItem>>();
+        group.MapPost("/", CreateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("CreateAttachment").WithSummary("Add a text attachment").Produces<AttachmentItem>().Produces<AttachmentItem>(StatusCodes.Status201Created);
+        group.MapGet("/{id:guid}/content", ContentAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("GetAttachmentContent").WithSummary("Download an attachment").ProducesFile();
+        group.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("DeleteAttachment").WithSummary("Delete an attachment").Produces(StatusCodes.Status204NoContent);
     }
 
     public sealed record AttachmentItem(Guid Id, string Name, [property: ApiValues(typeof(AttachmentKind))] string Kind, long Size, string ContentUrl, DateTime CreatedAt, FieldEndpoints.ProvenanceItem Provenance);

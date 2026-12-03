@@ -62,17 +62,17 @@ public static class ConnectionEndpoints
 
     public static void MapConnectionEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/v1/connection-types", Types).RequireAuthorization(AuthPolicies.Session).WithSummary("List connection types").Produces<TypesResponse>();
+        app.MapGet("/api/v1/connection-types", Types).RequireAuthorization(AuthPolicies.Session).WithName("ListConnectionTypes").WithSummary("List connection types").Produces<TypesResponse>();
         var connections = app.MapGroup("/api/v1/connections").RequireAuthorization(AuthPolicies.Session);
-        connections.MapGet("/", ListAsync).WithSummary("List connections").Produces<ItemList<ConnectionItem>>();
-        connections.MapPost("/", CreateAsync).DisableAntiforgery().WithSummary("Create a connection").Produces<ConnectionItem>(StatusCodes.Status201Created);
-        connections.MapGet("/{id:guid}", GetAsync).WithSummary("Get a connection").Produces<ConnectionItem>();
-        connections.MapPatch("/{id:guid}", UpdateAsync).DisableAntiforgery().WithSummary("Update a connection").Produces<ConnectionItem>();
-        connections.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery().WithSummary("Delete a connection").Produces(StatusCodes.Status204NoContent);
-        connections.MapPost("/{id:guid}/test", TestAsync).DisableAntiforgery().WithSummary("Test a connection").Produces<ConnectionItem>();
-        connections.MapPost("/{id:guid}/send-test", SendTestAsync).DisableAntiforgery().WithSummary("Send a test message").Produces<SendTestResponse>();
-        connections.MapGet("/{id:guid}/usage", UsageAsync).WithSummary("Get a connection's usage").Produces<ItemList<UsageItem>>();
-        connections.MapPost("/draft/test", TestDraftAsync).DisableAntiforgery().WithSummary("Test an unsaved connection").Produces<TestItem>();
+        connections.MapGet("/", ListAsync).WithName("ListConnections").WithSummary("List connections").Produces<ItemList<ConnectionItem>>();
+        connections.MapPost("/", CreateAsync).DisableAntiforgery().WithName("CreateConnection").WithSummary("Create a connection").Produces<ConnectionItem>(StatusCodes.Status201Created);
+        connections.MapGet("/{id:guid}", GetAsync).WithName("GetConnection").WithSummary("Get a connection").Produces<ConnectionItem>();
+        connections.MapPatch("/{id:guid}", UpdateAsync).DisableAntiforgery().WithName("UpdateConnection").WithSummary("Update a connection").Produces<ConnectionItem>();
+        connections.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery().WithName("DeleteConnection").WithSummary("Delete a connection").Produces(StatusCodes.Status204NoContent);
+        connections.MapPost("/{id:guid}/test", TestAsync).DisableAntiforgery().WithName("TestConnection").WithSummary("Test a connection").Produces<ConnectionItem>();
+        connections.MapPost("/{id:guid}/send-test", SendTestAsync).DisableAntiforgery().WithName("SendConnectionTest").WithSummary("Send a test message").Produces<SendTestResponse>();
+        connections.MapGet("/{id:guid}/usage", UsageAsync).WithName("GetConnectionUsage").WithSummary("Get a connection's usage").Produces<ItemList<UsageItem>>();
+        connections.MapPost("/draft/test", TestDraftAsync).DisableAntiforgery().WithName("TestDraftConnection").WithSummary("Test an unsaved connection").Produces<TestItem>();
     }
 
     private static IResult Types(ConnectionRegistry registry) => Results.Json(new TypesResponse(

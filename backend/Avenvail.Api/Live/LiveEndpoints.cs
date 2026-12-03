@@ -42,7 +42,7 @@ public static class LiveEndpoints
         app.MapGet("/api/v1/events", OpenAsync)
             .RequireAuthorization(AuthPolicies.Session)
             .RequireRateLimiting(ConnectRateLimit)
-            .WithSummary("Stream live update hints")
+            .WithName("StreamEvents").WithSummary("Stream live update hints")
             .Experimental()
             .ProducesFile("text/event-stream")
             .ProducesProblem(StatusCodes.Status429TooManyRequests);

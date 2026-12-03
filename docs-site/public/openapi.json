@@ -29,6 +29,7 @@
         ],
         "summary": "Upload a file",
         "description": "Streams the first multipart section named `file` straight to storage without buffering the form. Uploads with a token holding shares:create get an unlisted share; others stay private. The optional `folderId` query parameter files the upload into that folder.\n\nAPI token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "UploadFile",
         "parameters": [
           {
             "name": "folderId",
@@ -120,6 +121,7 @@
         ],
         "summary": "Act on several files",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "BulkFiles",
         "requestBody": {
           "content": {
             "application/json": {
@@ -191,6 +193,7 @@
         ],
         "summary": "Act on several trashed items",
         "description": "Restores or deletes trashed files and folders one by one, so one failure leaves the others applied.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "BulkTrash",
         "requestBody": {
           "content": {
             "application/json": {
@@ -262,6 +265,7 @@
         ],
         "summary": "List shares",
         "description": "Every share of the owner's active files, newest first, with keyset paging on the share id.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListShares",
         "parameters": [
           {
             "name": "state",
@@ -347,6 +351,7 @@
         ],
         "summary": "List a file's shares",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListFileShares",
         "parameters": [
           {
             "name": "id",
@@ -420,6 +425,7 @@
         ],
         "summary": "Share a file",
         "description": "API token with the `shares:create` scope, or a dashboard session.",
+        "operationId": "ShareFile",
         "parameters": [
           {
             "name": "id",
@@ -508,6 +514,7 @@
         ],
         "summary": "Revoke a share",
         "description": "Idempotent. Copies already fetched or held in public caches cannot be recalled.\n\nAPI token with the `shares:create` scope, or a dashboard session.",
+        "operationId": "RevokeShare",
         "parameters": [
           {
             "name": "id",
@@ -573,6 +580,7 @@
         ],
         "summary": "Get an upload's intake state",
         "description": "Lets a client follow an upload an intake workflow is still processing.\n\nAPI token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "GetUploadState",
         "parameters": [
           {
             "name": "fileId",
@@ -645,6 +653,7 @@
         ],
         "summary": "Get the current user",
         "description": "Any API token or a dashboard session.",
+        "operationId": "GetMe",
         "responses": {
           "200": {
             "description": "OK",
@@ -704,6 +713,7 @@
         ],
         "summary": "Start a resumable upload",
         "description": "API token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "CreateUploadSession",
         "requestBody": {
           "content": {
             "application/json": {
@@ -773,6 +783,7 @@
         ],
         "summary": "List open upload sessions",
         "description": "API token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "ListUploadSessions",
         "responses": {
           "200": {
             "description": "OK",
@@ -834,6 +845,7 @@
         ],
         "summary": "Get an upload session",
         "description": "API token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "GetUploadSession",
         "parameters": [
           {
             "name": "id",
@@ -904,6 +916,7 @@
         ],
         "summary": "Upload a chunk",
         "description": "API token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "UploadChunk",
         "parameters": [
           {
             "name": "id",
@@ -994,6 +1007,7 @@
         ],
         "summary": "Cancel a resumable upload",
         "description": "API token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "CancelUploadSession",
         "parameters": [
           {
             "name": "id",
@@ -1059,6 +1073,7 @@
         ],
         "summary": "Finish a resumable upload",
         "description": "Commits the staged bytes as a file. Runs to the end even if the client goes away (a proxy may time out on a large file), and the result stays readable from GET and from repeating this call.\n\nAPI token with the `upload:create` scope, or a dashboard session.",
+        "operationId": "CompleteUploadSession",
         "parameters": [
           {
             "name": "id",
@@ -1141,6 +1156,7 @@
         ],
         "summary": "List files",
         "description": "Owner-scoped listing with filename search, type and tag filters and keyset pagination. `folder` is a folder ID or `root`; without it the whole library is listed. `recursive` widens a folder ID to its descendants. `tag` keeps files with every given tag, or any of them when `match` is `any`. `id` limits the result to the given files, so a client can check whether they still match. `q` matches names containing it, and files where each of its words starts a word somewhere on the file: its name, a tag, a searchable field or a text attachment. A quoted phrase must appear within one of those, and a word or phrase after `-` leaves out files that have it anywhere. `field.{id}` keeps files whose field has that value; an empty value keeps files where the field has any value.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListFiles",
         "parameters": [
           {
             "name": "q",
@@ -1286,6 +1302,7 @@
         ],
         "summary": "Parse a search query",
         "description": "How `q` is read: its words, phrases and filters with their labels, and what's wrong with any of them.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ParseSearchQuery",
         "parameters": [
           {
             "name": "q",
@@ -1356,6 +1373,7 @@
         ],
         "summary": "Get files' automation status",
         "description": "What workflows are doing with the given files. Files with nothing to show are left out.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "GetFilesAutomation",
         "parameters": [
           {
             "name": "id",
@@ -1430,6 +1448,7 @@
         ],
         "summary": "Get a file",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "GetFile",
         "parameters": [
           {
             "name": "id",
@@ -1500,6 +1519,7 @@
         ],
         "summary": "Rename a file",
         "description": "Renames a file. Share URLs and the object key do not change.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "RenameFile",
         "parameters": [
           {
             "name": "id",
@@ -1580,6 +1600,7 @@
         ],
         "summary": "Move a file to the trash",
         "description": "Moves the file to Trash, or deletes it for good when trash retention is zero.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "TrashFile",
         "parameters": [
           {
             "name": "id",
@@ -1645,6 +1666,7 @@
         ],
         "summary": "Move a file to a folder",
         "description": "Moves the file into a folder, or to the root when folderId is null. Share URLs and the object key do not change.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "MoveFile",
         "parameters": [
           {
             "name": "id",
@@ -1727,6 +1749,7 @@
         ],
         "summary": "Download a file",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "GetFileContent",
         "parameters": [
           {
             "name": "id",
@@ -1797,6 +1820,7 @@
         ],
         "summary": "Check a file's content headers",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "CheckFileContent",
         "parameters": [
           {
             "name": "id",
@@ -1869,6 +1893,7 @@
         ],
         "summary": "Get a file's thumbnail",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "GetFileThumbnail",
         "parameters": [
           {
             "name": "id",
@@ -1937,8 +1962,9 @@
         "tags": [
           "Files"
         ],
-        "summary": "Get a file's thumbnail",
+        "summary": "Check a file's thumbnail headers",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "CheckFileThumbnail",
         "parameters": [
           {
             "name": "id",
@@ -2011,6 +2037,7 @@
         ],
         "summary": "Process a file again",
         "description": "Runs every file processor on the file again, such as after a thumbnail failed.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "ReprocessFile",
         "parameters": [
           {
             "name": "id",
@@ -2083,6 +2110,7 @@
         ],
         "summary": "List the trash",
         "description": "Files and folders trashed on their own; contents trashed with a folder are counted on it.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListTrash",
         "parameters": [
           {
             "name": "cursor",
@@ -2159,6 +2187,7 @@
         ],
         "summary": "Empty the trash",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "EmptyTrash",
         "responses": {
           "200": {
             "description": "OK",
@@ -2220,6 +2249,7 @@
         ],
         "summary": "Restore from the trash",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "RestoreTrashItem",
         "parameters": [
           {
             "name": "id",
@@ -2292,6 +2322,7 @@
         ],
         "summary": "Delete from the trash permanently",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "DeleteTrashItem",
         "parameters": [
           {
             "name": "id",
@@ -2357,6 +2388,7 @@
         ],
         "summary": "List folders",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListFolders",
         "responses": {
           "200": {
             "description": "OK",
@@ -2416,6 +2448,7 @@
         ],
         "summary": "Create a folder",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "CreateFolder",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2487,6 +2520,7 @@
         ],
         "summary": "Rename a folder",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "RenameFolder",
         "parameters": [
           {
             "name": "id",
@@ -2567,6 +2601,7 @@
         ],
         "summary": "Move a folder to the trash",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "TrashFolder",
         "parameters": [
           {
             "name": "id",
@@ -2632,6 +2667,7 @@
         ],
         "summary": "Move a folder",
         "description": "Moves a folder under another one, or to the root when folderId is null. Never into itself or a descendant.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "MoveFolder",
         "parameters": [
           {
             "name": "id",
@@ -2714,6 +2750,7 @@
         ],
         "summary": "List tags",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListTags",
         "responses": {
           "200": {
             "description": "OK",
@@ -2773,6 +2810,7 @@
         ],
         "summary": "Create a tag",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "CreateTag",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2844,6 +2882,7 @@
         ],
         "summary": "Rename a tag",
         "description": "Renames a tag. A name another tag already uses is refused; merge the tags instead.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "RenameTag",
         "parameters": [
           {
             "name": "id",
@@ -2924,6 +2963,7 @@
         ],
         "summary": "Delete a tag",
         "description": "Deletes the tag and takes it off every file. The files themselves are untouched.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "DeleteTag",
         "parameters": [
           {
             "name": "id",
@@ -2989,6 +3029,7 @@
         ],
         "summary": "Merge a tag into another",
         "description": "Moves every file of this tag onto another tag, then deletes this one.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "MergeTag",
         "parameters": [
           {
             "name": "id",
@@ -3071,6 +3112,7 @@
         ],
         "summary": "Tag a file",
         "description": "Tags the file by name, creating the tag when the owner has none by that name. Tagging twice is a no-op.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "TagFile",
         "parameters": [
           {
             "name": "fileId",
@@ -3153,6 +3195,7 @@
         ],
         "summary": "Untag a file",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "UntagFile",
         "parameters": [
           {
             "name": "fileId",
@@ -3234,6 +3277,7 @@
         ],
         "summary": "List fields",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListFields",
         "responses": {
           "200": {
             "description": "OK",
@@ -3296,6 +3340,7 @@
         ],
         "summary": "Create a field",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "CreateField",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3367,6 +3412,7 @@
         ],
         "summary": "Update a field",
         "description": "Changes a field. A new type or choice list converts every existing value; values that can't be converted refuse the change with `field_values_incompatible`, unless `dropIncompatible` clears them.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "UpdateField",
         "parameters": [
           {
             "name": "id",
@@ -3447,6 +3493,7 @@
         ],
         "summary": "Delete a field",
         "description": "Deletes the field and its value on every file. Workflows that use it fail to validate until they're changed.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "DeleteField",
         "parameters": [
           {
             "name": "id",
@@ -3512,6 +3559,7 @@
         ],
         "summary": "List a file's field values",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListFileFields",
         "parameters": [
           {
             "name": "fileId",
@@ -3587,6 +3635,7 @@
         ],
         "summary": "Set a file's field value",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "SetFileField",
         "parameters": [
           {
             "name": "fileId",
@@ -3679,6 +3728,7 @@
         ],
         "summary": "Clear a file's field value",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "ClearFileField",
         "parameters": [
           {
             "name": "fileId",
@@ -3763,6 +3813,7 @@
         ],
         "summary": "List a file's attachments",
         "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListAttachments",
         "parameters": [
           {
             "name": "fileId",
@@ -3836,6 +3887,7 @@
         ],
         "summary": "Add a text attachment",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "CreateAttachment",
         "parameters": [
           {
             "name": "fileId",
@@ -3928,6 +3980,7 @@
         ],
         "summary": "Download an attachment",
         "description": "Shown inline as text (never rendered), or downloaded with `?download=1`.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "GetAttachmentContent",
         "parameters": [
           {
             "name": "fileId",
@@ -4009,6 +4062,7 @@
         ],
         "summary": "Delete an attachment",
         "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "DeleteAttachment",
         "parameters": [
           {
             "name": "fileId",

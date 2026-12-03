@@ -77,16 +77,19 @@ export interface Problem {
 /** Every unsafe request must carry this header (CSRF control, docs/adr/0003). */
 export const csrfHeaders = { 'X-Avenvail-Request': '1' } as const
 
-export const api = $fetch.create({
+/** Request options shared by `api` and the generated API functions (app/api/client.ts). */
+export const apiFetchOptions = {
 	credentials: 'same-origin',
 	headers: csrfHeaders,
-	async onResponseError({ response }) {
+	async onResponseError({ response }: { response: Response }) {
 		if (response.status === 401 && !['/login', '/setup', '/join'].includes(useRoute().path)) {
 			useState<Me | null>('me').value = null
 			await navigateTo('/login')
 		}
 	},
-})
+} as const
+
+export const api = $fetch.create(apiFetchOptions)
 
 function i18n() {
 	return useNuxtApp().$i18n

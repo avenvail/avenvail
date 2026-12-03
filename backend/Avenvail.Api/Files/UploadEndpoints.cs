@@ -26,7 +26,7 @@ public static class UploadEndpoints
         app.MapPost("/api/v1/uploads", UploadAsync)
             .RequireAuthorization(AuthPolicies.Upload)
             .DisableAntiforgery()
-            .WithSummary("Upload a file")
+            .WithName("UploadFile").WithSummary("Upload a file")
             .WithRequestBody<UploadForm>("multipart/form-data")
             .WithParameter(ParameterLocation.Query, "folderId", "Folder to file the upload into.", format: "uuid")
             .Produces<UploadResponse>(StatusCodes.Status201Created);

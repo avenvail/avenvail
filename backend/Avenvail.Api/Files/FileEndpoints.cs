@@ -21,17 +21,18 @@ public static class FileEndpoints
     public static void MapFileEndpoints(this IEndpointRouteBuilder app)
     {
         var files = app.MapGroup("/api/v1/files");
-        files.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("List files").Produces<FileListPage>();
-        files.MapGet("/search-query", ParseSearchAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("Parse a search query").Produces<SearchQueryResult>();
-        files.MapGet("/automation", AutomationAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("Get files' automation status").Produces<ItemList<AutomationItem>>();
-        files.MapGet("/{id:guid}", GetAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("Get a file").Produces<FileDetail>();
-        files.MapPatch("/{id:guid}", UpdateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Rename a file").Produces<FileDetail>();
-        files.MapPost("/{id:guid}/move", MoveAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Move a file to a folder").Produces<FileDetail>();
-        files.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Move a file to the trash").Produces(StatusCodes.Status204NoContent);
-        files.MapGet("/{id:guid}/content", ContentAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("Download a file").ProducesFile();
-        files.MapMethods("/{id:guid}/content", ["HEAD"], ContentAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("Check a file's content headers").ProducesFile();
-        files.MapMethods("/{id:guid}/thumbnail", ["GET", "HEAD"], ThumbnailAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("Get a file's thumbnail").ProducesFile("image/webp");
-        files.MapPost("/{id:guid}/reprocess", ReprocessAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Process a file again").Produces<FileDetail>();
+        files.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("ListFiles").WithSummary("List files").Produces<FileListPage>();
+        files.MapGet("/search-query", ParseSearchAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("ParseSearchQuery").WithSummary("Parse a search query").Produces<SearchQueryResult>();
+        files.MapGet("/automation", AutomationAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("GetFilesAutomation").WithSummary("Get files' automation status").Produces<ItemList<AutomationItem>>();
+        files.MapGet("/{id:guid}", GetAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("GetFile").WithSummary("Get a file").Produces<FileDetail>();
+        files.MapPatch("/{id:guid}", UpdateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("RenameFile").WithSummary("Rename a file").Produces<FileDetail>();
+        files.MapPost("/{id:guid}/move", MoveAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("MoveFile").WithSummary("Move a file to a folder").Produces<FileDetail>();
+        files.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("TrashFile").WithSummary("Move a file to the trash").Produces(StatusCodes.Status204NoContent);
+        files.MapGet("/{id:guid}/content", ContentAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("GetFileContent").WithSummary("Download a file").ProducesFile();
+        files.MapMethods("/{id:guid}/content", ["HEAD"], ContentAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("CheckFileContent").WithSummary("Check a file's content headers").ProducesFile();
+        files.MapGet("/{id:guid}/thumbnail", ThumbnailAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("GetFileThumbnail").WithSummary("Get a file's thumbnail").ProducesFile("image/webp");
+        files.MapMethods("/{id:guid}/thumbnail", ["HEAD"], ThumbnailAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("CheckFileThumbnail").WithSummary("Check a file's thumbnail headers").ProducesFile("image/webp");
+        files.MapPost("/{id:guid}/reprocess", ReprocessAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("ReprocessFile").WithSummary("Process a file again").Produces<FileDetail>();
     }
 
     public sealed record FileListItem(

@@ -18,10 +18,10 @@ public static class TrashEndpoints
     public static void MapTrashEndpoints(this IEndpointRouteBuilder app)
     {
         var trash = app.MapGroup("/api/v1/trash");
-        trash.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("List the trash").Produces<TrashPage>();
-        trash.MapPost("/{id:guid}/restore", RestoreAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Restore from the trash").Produces<RestoreResult>();
-        trash.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Delete from the trash permanently").Produces(StatusCodes.Status204NoContent);
-        trash.MapDelete("/", EmptyAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Empty the trash").Produces<EmptyResult>();
+        trash.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("ListTrash").WithSummary("List the trash").Produces<TrashPage>();
+        trash.MapPost("/{id:guid}/restore", RestoreAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("RestoreTrashItem").WithSummary("Restore from the trash").Produces<RestoreResult>();
+        trash.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("DeleteTrashItem").WithSummary("Delete from the trash permanently").Produces(StatusCodes.Status204NoContent);
+        trash.MapDelete("/", EmptyAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("EmptyTrash").WithSummary("Empty the trash").Produces<EmptyResult>();
     }
 
     public sealed record TrashItem(
