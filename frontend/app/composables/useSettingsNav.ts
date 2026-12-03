@@ -1,51 +1,51 @@
 export interface SettingsLink {
-  label: string
-  icon: string
-  to: string
+	label: string
+	icon: string
+	to: string
 }
 
 export interface SettingsGroup {
-  id: string
-  label: string
-  items: SettingsLink[]
+	id: string
+	label: string
+	items: SettingsLink[]
 }
 
 export function useSettingsNav() {
-  const { t } = useI18n()
-  const me = useState<Me | null>('me')
-  return computed<SettingsGroup[]>(() => [
-    {
-      id: 'personal',
-      label: t('settingsGroups.personal'),
-      items: [{ label: t('nav.security'), icon: 'i-lucide-lock', to: '/settings/security' }],
-    },
-    {
-      id: 'library',
-      label: t('settingsGroups.library'),
-      items: [
-        { label: t('nav.tags'), icon: 'i-lucide-tags', to: '/settings/tags' },
-        { label: t('nav.fields'), icon: 'i-lucide-text-cursor-input', to: '/settings/fields' },
-      ],
-    },
-    {
-      id: 'access',
-      label: t('settingsGroups.access'),
-      items: [
-        { label: t('nav.sharex'), icon: 'i-lucide-camera', to: '/settings/sharex' },
-        { label: t('nav.tokens'), icon: 'i-lucide-key-round', to: '/settings/tokens' },
-      ],
-    },
-    ...(me.value?.role === 'admin'
-      ? [{
-          id: 'instance',
-          label: t('settingsGroups.instance'),
-          items: [
-            { label: t('nav.users'), icon: 'i-lucide-users', to: '/settings/users' },
-            { label: t('nav.storage'), icon: 'i-lucide-hard-drive', to: '/settings/storage' },
-            { label: t('nav.imports'), icon: 'i-lucide-import', to: '/settings/imports' },
-            { label: t('nav.operations'), icon: 'i-lucide-activity', to: '/settings/operations' },
-          ],
-        }]
-      : []),
-  ])
+	const { t } = useI18n()
+	const me = useState<Me | null>('me')
+	return computed<SettingsGroup[]>(() => [
+		{
+			id: 'personal',
+			label: t('settingsGroups.personal'),
+			items: [{ label: t('nav.security'), icon: 'i-lucide-lock', to: '/settings/security' }],
+		},
+		{
+			id: 'library',
+			label: t('settingsGroups.library'),
+			items: [
+				{ label: t('nav.tags'), icon: 'i-lucide-tags', to: '/settings/tags' },
+				{ label: t('nav.fields'), icon: 'i-lucide-text-cursor-input', to: '/settings/fields' },
+			],
+		},
+		{
+			id: 'access',
+			label: t('settingsGroups.access'),
+			items: [
+				{ label: t('nav.sharex'), icon: 'i-lucide-camera', to: '/settings/sharex' },
+				{ label: t('nav.tokens'), icon: 'i-lucide-key-round', to: '/settings/tokens' },
+			],
+		},
+		...(me.value?.role === 'admin'
+			? [{
+					id: 'instance',
+					label: t('settingsGroups.instance'),
+					items: [
+						{ label: t('nav.users'), icon: 'i-lucide-users', to: '/settings/users' },
+						{ label: t('nav.storage'), icon: 'i-lucide-hard-drive', to: '/settings/storage' },
+						{ label: t('nav.imports'), icon: 'i-lucide-import', to: '/settings/imports' },
+						{ label: t('nav.operations'), icon: 'i-lucide-activity', to: '/settings/operations' },
+					],
+				}]
+			: []),
+	])
 }

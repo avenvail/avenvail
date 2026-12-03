@@ -10,7 +10,9 @@
     "typecheck": "nuxt typecheck",
     "postinstall": "nuxt prepare",
     "e2e": "playwright test",
-    "api:types": "openapi-ts"
+    "api:types": "openapi-ts",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",
@@ -33,8 +35,11 @@
     "@hey-api/openapi-ts": "0.99.0",
     "@iconify-json/lucide": "1.2.160",
     "@iconify-json/simple-icons": "1.2.105",
+    "@nuxt/eslint": "1.17.0",
     "@playwright/test": "1.63.0",
     "@types/node": "^26.6.11",
+    "eslint": "10.16.0",
+    "eslint-plugin-format": "2.0.1",
     "vue-tsc": "3.3.14"
   },
   "packageManager": "pnpm@11.24.0",

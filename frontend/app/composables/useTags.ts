@@ -1,13 +1,13 @@
 export function useTags() {
-  const tags = useState<Tag[]>('tags', () => [])
-  const loaded = useState('tags-loaded', () => false)
+	const tags = useState<Tag[]>('tags', () => [])
+	const loaded = useState('tags-loaded', () => false)
 
-  async function refresh() {
-    tags.value = (await api<{ items: Tag[] }>('/api/v1/tags')).items
-    loaded.value = true
-  }
+	async function refresh() {
+		tags.value = (await api<{ items: Tag[] }>('/api/v1/tags')).items
+		loaded.value = true
+	}
 
-  const byId = computed(() => new Map(tags.value.map(tag => [tag.id, tag])))
+	const byId = computed(() => new Map(tags.value.map(tag => [tag.id, tag])))
 
-  return { tags, loaded, refresh, byId }
+	return { tags, loaded, refresh, byId }
 }

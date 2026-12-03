@@ -3,30 +3,30 @@ const state = ref<LiveState>('idle')
 
 /** The tab's one live connection, created on first use in the browser. */
 export function liveConnection() {
-  if (!import.meta.client) return null
-  connection ??= new LiveConnection({
-    url: '/api/v1/events',
-    createSource: url => new EventSource(url, { withCredentials: false }),
-    canReconnect: async () => {
-      try {
-        await api('/api/v1/auth/me')
-        return true
-      }
-      catch (e) {
-        const status = (e as { statusCode?: number }).statusCode
-        return status !== 401 && status !== 403
-      }
-    },
-    onState: (s) => { state.value = s },
-  })
-  return connection
+	if (!import.meta.client) return null
+	connection ??= new LiveConnection({
+		url: '/api/v1/events',
+		createSource: url => new EventSource(url, { withCredentials: false }),
+		canReconnect: async () => {
+			try {
+				await api('/api/v1/auth/me')
+				return true
+			}
+			catch (e) {
+				const status = (e as { statusCode?: number }).statusCode
+				return status !== 401 && status !== 403
+			}
+		},
+		onState: (s) => { state.value = s },
+	})
+	return connection
 }
 
 if (import.meta.hot) {
-  import.meta.hot.dispose(() => {
-    connection?.stop()
-    connection = null
-  })
+	import.meta.hot.dispose(() => {
+		connection?.stop()
+		connection = null
+	})
 }
 
 /**
@@ -34,19 +34,19 @@ if (import.meta.hot) {
  * false whenever polling should cover for the stream.
  */
 export function useLiveEvents() {
-  const live = liveConnection()
+	const live = liveConnection()
 
-  function keep(off: () => void) {
-    if (getCurrentScope()) onScopeDispose(off)
-    return off
-  }
+	function keep(off: () => void) {
+		if (getCurrentScope()) onScopeDispose(off)
+		return off
+	}
 
-  return {
-    connected: computed(() => state.value === 'open'),
-    state: readonly(state),
-    on: (event: LiveEvent, handler: (change: LiveChange) => void) => keep(live?.on(event, handler) ?? (() => {})),
-    onResync: (handler: () => void) => keep(live?.onResync(handler) ?? (() => {})),
-  }
+	return {
+		connected: computed(() => state.value === 'open'),
+		state: readonly(state),
+		on: (event: LiveEvent, handler: (change: LiveChange) => void) => keep(live?.on(event, handler) ?? (() => {})),
+		onResync: (handler: () => void) => keep(live?.onResync(handler) ?? (() => {})),
+	}
 }
 
 /**
@@ -54,54 +54,54 @@ export function useLiveEvents() {
  * once whenever the tab becomes visible again.
  */
 export function useFallbackPoll(refresh: () => unknown, interval: number, active: () => boolean = () => true) {
-  const { connected } = useLiveEvents()
-  let timer: ReturnType<typeof setInterval> | undefined
-  const visible = ref(import.meta.client ? document.visibilityState === 'visible' : false)
-  const polling = computed(() => !connected.value && visible.value && active())
+	const { connected } = useLiveEvents()
+	let timer: ReturnType<typeof setInterval> | undefined
+	const visible = ref(import.meta.client ? document.visibilityState === 'visible' : false)
+	const polling = computed(() => !connected.value && visible.value && active())
 
-  function onVisibility() {
-    visible.value = document.visibilityState === 'visible'
-    if (visible.value && !connected.value && active()) refresh()
-  }
+	function onVisibility() {
+		visible.value = document.visibilityState === 'visible'
+		if (visible.value && !connected.value && active()) refresh()
+	}
 
-  watch(polling, (on) => {
-    clearInterval(timer)
-    timer = on ? setInterval(() => refresh(), interval) : undefined
-  }, { immediate: true })
+	watch(polling, (on) => {
+		clearInterval(timer)
+		timer = on ? setInterval(() => refresh(), interval) : undefined
+	}, { immediate: true })
 
-  if (import.meta.client) {
-    document.addEventListener('visibilitychange', onVisibility)
-    onScopeDispose(() => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', onVisibility)
-    })
-  }
-  return { polling }
+	if (import.meta.client) {
+		document.addEventListener('visibilitychange', onVisibility)
+		onScopeDispose(() => {
+			clearInterval(timer)
+			document.removeEventListener('visibilitychange', onVisibility)
+		})
+	}
+	return { polling }
 }
 
 interface LiveRefreshOptions {
-  events: LiveEvent[]
-  /** Only changes this returns true for refresh; every change otherwise. */
-  matches?: (change: LiveChange) => boolean
-  /** While false, nothing refreshes. */
-  active?: () => boolean
-  /** While the stream is down, refresh this often (ms) as long as `polling()` holds. */
-  fallback: number
-  polling?: () => boolean
+	events: LiveEvent[]
+	/** Only changes this returns true for refresh; every change otherwise. */
+	matches?: (change: LiveChange) => boolean
+	/** While false, nothing refreshes. */
+	active?: () => boolean
+	/** While the stream is down, refresh this often (ms) as long as `polling()` holds. */
+	fallback: number
+	polling?: () => boolean
 }
 
 /** Reloads a page's data when the stream says it changed, after reconnects, and on a fallback timer while it's down. */
 export function useLiveRefresh(load: () => Promise<unknown>, o: LiveRefreshOptions) {
-  const { on, onResync } = useLiveEvents()
-  const active = o.active ?? (() => true)
-  const refresher = new Refresher(async () => { await load() }, 150)
-  for (const event of o.events) {
-    on(event, (change) => {
-      if (active() && (o.matches?.(change) ?? true)) refresher.request()
-    })
-  }
-  onResync(() => { if (active()) refresher.request() })
-  useFallbackPoll(() => refresher.request(), o.fallback, () => active() && (o.polling?.() ?? true))
-  onScopeDispose(() => refresher.cancel())
-  return { refresh: () => refresher.request() }
+	const { on, onResync } = useLiveEvents()
+	const active = o.active ?? (() => true)
+	const refresher = new Refresher(async () => { await load() }, 150)
+	for (const event of o.events) {
+		on(event, (change) => {
+			if (active() && (o.matches?.(change) ?? true)) refresher.request()
+		})
+	}
+	onResync(() => { if (active()) refresher.request() })
+	useFallbackPoll(() => refresher.request(), o.fallback, () => active() && (o.polling?.() ?? true))
+	onScopeDispose(() => refresher.cancel())
+	return { refresh: () => refresher.request() }
 }

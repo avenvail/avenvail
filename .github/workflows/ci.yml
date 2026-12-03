@@ -210,6 +210,7 @@ jobs:
             echo "::error::The API types are out of date. Run pnpm api:types in frontend/ and commit app/api/generated."
             exit 1
           fi
+      - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm generate
 
@@ -232,6 +233,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: docs-site/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm generate
       - run: pnpm check

@@ -1,3 +1,11 @@
+<template>
+	<UApp :locale="uiLocale">
+		<NuxtLayout>
+			<NuxtPage />
+		</NuxtLayout>
+	</UApp>
+</template>
+
 <script setup lang="ts">
 import { en } from '@nuxt/ui/locale'
 
@@ -8,11 +16,3 @@ const uiLocale = computed(() => uiLocales[locale.value as keyof typeof uiLocales
 
 useHead({ htmlAttrs: { lang: () => uiLocale.value.code, dir: () => uiLocale.value.dir } })
 </script>
-
-<template>
-  <UApp :locale="uiLocale">
-    <NuxtLayout>
-      <NuxtPage />
-    </NuxtLayout>
-  </UApp>
-</template>

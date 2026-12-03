@@ -2,204 +2,204 @@ const unary = new Set(['exists', 'not-exists', 'is-null', 'is-not-null', 'is-emp
 
 /** "purchaseDate" as "Purchase date". */
 export function humanizeKey(key: string) {
-  const words = key.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().toLowerCase()
-  return words.charAt(0).toUpperCase() + words.slice(1)
+	const words = key.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().toLowerCase()
+	return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 /** What a list item calls itself: its label or name, or its key made readable. */
 export function itemLabel(item: unknown) {
-  if (!item || typeof item !== 'object') return typeof item === 'string' ? item : ''
-  const o = item as Record<string, unknown>
-  for (const k of ['label', 'name', 'title']) {
-    if (typeof o[k] === 'string' && (o[k] as string).trim()) return (o[k] as string).trim()
-  }
-  return typeof o.key === 'string' && o.key ? humanizeKey(o.key) : ''
+	if (!item || typeof item !== 'object') return typeof item === 'string' ? item : ''
+	const o = item as Record<string, unknown>
+	for (const k of ['label', 'name', 'title']) {
+		if (typeof o[k] === 'string' && (o[k] as string).trim()) return (o[k] as string).trim()
+	}
+	return typeof o.key === 'string' && o.key ? humanizeKey(o.key) : ''
 }
 
 export function useStepSummary() {
-  const { t, te } = useI18n()
-  const catalogue = useWorkflowNodes()
-  const { byId: tagsById } = useTags()
-  const { path: folderPath } = useFolders()
+	const { t, te } = useI18n()
+	const catalogue = useWorkflowNodes()
+	const { byId: tagsById } = useTags()
+	const { path: folderPath } = useFolders()
 
-  function field(name: string) {
-    const key = `automations.fields.${name}`
-    return te(key) ? t(key) : name
-  }
+	function field(name: string) {
+		const key = `automations.fields.${name}`
+		return te(key) ? t(key) : name
+	}
 
-  function refText(path: string, sourceLabel: (source: string) => string) {
-    const parts = path.split('.')
-    if (parts[0] === 'steps') return [sourceLabel(parts[1] ?? ''), ...parts.slice(2).map(field)].join(' › ')
-    if (parts[0] === 'subject' || parts[0] === 'trigger') return parts.slice(1).map(field).join(' › ')
-    return parts.map(field).join(' › ')
-  }
+	function refText(path: string, sourceLabel: (source: string) => string) {
+		const parts = path.split('.')
+		if (parts[0] === 'steps') return [sourceLabel(parts[1] ?? ''), ...parts.slice(2).map(field)].join(' › ')
+		if (parts[0] === 'subject' || parts[0] === 'trigger') return parts.slice(1).map(field).join(' › ')
+		return parts.map(field).join(' › ')
+	}
 
-  /** A reference with its source, such as "Resize › Content" or "Trigger › File › Width". */
-  function refLabel(path: string, sourceLabel: (source: string) => string) {
-    const parts = path.split('.')
-    if (parts[0] === 'steps') return [sourceLabel(parts[1] ?? ''), ...parts.slice(2).map(field)].join(' › ')
-    if (parts[0] === 'trigger') return [sourceLabel('trigger'), ...parts.slice(1).map(field)].join(' › ')
-    if (parts[0] === 'subject') return [sourceLabel('subject'), ...parts.slice(1).map(field)].join(' › ')
-    return [sourceLabel(parts[0] ?? ''), ...parts.slice(1).map(field)].join(' › ')
-  }
+	/** A reference with its source, such as "Resize › Content" or "Trigger › File › Width". */
+	function refLabel(path: string, sourceLabel: (source: string) => string) {
+		const parts = path.split('.')
+		if (parts[0] === 'steps') return [sourceLabel(parts[1] ?? ''), ...parts.slice(2).map(field)].join(' › ')
+		if (parts[0] === 'trigger') return [sourceLabel('trigger'), ...parts.slice(1).map(field)].join(' › ')
+		if (parts[0] === 'subject') return [sourceLabel('subject'), ...parts.slice(1).map(field)].join(' › ')
+		return [sourceLabel(parts[0] ?? ''), ...parts.slice(1).map(field)].join(' › ')
+	}
 
-  function templateText(template: string) {
-    return template.replace(/\{\{\s*([\w.]+)[^}]*\}\}/g, (_, path: string) => `{${field(path.split('.').pop() ?? path)}}`)
-  }
+	function templateText(template: string) {
+		return template.replace(/\{\{\s*([\w.]+)[^}]*\}\}/g, (_, path: string) => `{${field(path.split('.').pop() ?? path)}}`)
+	}
 
-  function value(v: unknown, sourceLabel: (source: string) => string): string {
-    if (v === undefined || v === null || v === '') return ''
-    if (isRefBinding(v)) return refText(v.ref, sourceLabel)
-    if (isTemplate(v)) return templateText(v.template)
-    if (Array.isArray(v)) return v.map(x => value(x, sourceLabel)).filter(Boolean).join(', ')
-    if (typeof v === 'object') return ''
-    return typeof v === 'string' && v.includes('{{') ? templateText(v) : String(v)
-  }
+	function value(v: unknown, sourceLabel: (source: string) => string): string {
+		if (v === undefined || v === null || v === '') return ''
+		if (isRefBinding(v)) return refText(v.ref, sourceLabel)
+		if (isTemplate(v)) return templateText(v.template)
+		if (Array.isArray(v)) return v.map(x => value(x, sourceLabel)).filter(Boolean).join(', ')
+		if (typeof v === 'object') return ''
+		return typeof v === 'string' && v.includes('{{') ? templateText(v) : String(v)
+	}
 
-  function tags(list: unknown) {
-    return Array.isArray(list) ? list.map(x => tagsById.value.get((x as { id?: string })?.id ?? '')?.name).filter(Boolean) as string[] : []
-  }
+	function tags(list: unknown) {
+		return Array.isArray(list) ? list.map(x => tagsById.value.get((x as { id?: string })?.id ?? '')?.name).filter(Boolean) as string[] : []
+	}
 
-  function folder(ref: unknown) {
-    const id = (ref as { id?: string } | null)?.id
-    return id ? folderPath(id).map(f => f.name).join('/') : ''
-  }
+	function folder(ref: unknown) {
+		const id = (ref as { id?: string } | null)?.id
+		return id ? folderPath(id).map(f => f.name).join('/') : ''
+	}
 
-  function duration(iso: unknown) {
-    if (typeof iso !== 'string') return ''
-    const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(iso)
-    if (!m) return iso
-    const units: [string | undefined, string][] = [[m[1], 'days'], [m[2], 'hours'], [m[3], 'minutes'], [m[4], 'seconds']]
-    return units.filter(([n]) => n && Number(n) > 0).map(([n, unit]) => t(`automations.summary.${unit}`, Number(n))).join(' ')
-  }
+	function duration(iso: unknown) {
+		if (typeof iso !== 'string') return ''
+		const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(iso)
+		if (!m) return iso
+		const units: [string | undefined, string][] = [[m[1], 'days'], [m[2], 'hours'], [m[3], 'minutes'], [m[4], 'seconds']]
+		return units.filter(([n]) => n && Number(n) > 0).map(([n, unit]) => t(`automations.summary.${unit}`, Number(n))).join(' ')
+	}
 
-  function joined(items: string[], max = 3) {
-    if (items.length <= max) return items.join(', ')
-    return t('automations.summary.more', { items: items.slice(0, max).join(', '), n: items.length - max })
-  }
+	function joined(items: string[], max = 3) {
+		if (items.length <= max) return items.join(', ')
+		return t('automations.summary.more', { items: items.slice(0, max).join(', '), n: items.length - max })
+	}
 
-  function rule(r: Record<string, unknown>, node: NodeItem | undefined, sourceLabel: (source: string) => string) {
-    const operator = typeof r.operator === 'string' ? catalogue.enumLabel(node, ['rules', 'operator'], r.operator) : ''
-    const left = value(r.value, sourceLabel)
-    if (!left || !operator) return ''
-    return unary.has(String(r.operator)) ? `${left} ${operator}` : `${left} ${operator} ${value(r.operand, sourceLabel) || '…'}`
-  }
+	function rule(r: Record<string, unknown>, node: NodeItem | undefined, sourceLabel: (source: string) => string) {
+		const operator = typeof r.operator === 'string' ? catalogue.enumLabel(node, ['rules', 'operator'], r.operator) : ''
+		const left = value(r.value, sourceLabel)
+		if (!left || !operator) return ''
+		return unary.has(String(r.operator)) ? `${left} ${operator}` : `${left} ${operator} ${value(r.operand, sourceLabel) || '…'}`
+	}
 
-  /** A short, human summary of what a step is set to do, or '' when there's nothing useful to say. */
-  function summarize(step: StepDefinition, sourceLabel: (source: string) => string): string {
-    const node = catalogue.find(step.type)
-    const s = (step.settings ?? {}) as Record<string, unknown>
-    switch (node?.id) {
-      case 'avenvail.core.manual':
-        return t('automations.summary.manual')
-      case 'avenvail.core.file-uploaded': {
-        const types = Array.isArray(s.mimeTypes) && s.mimeTypes.length ? joined(s.mimeTypes as string[]) : t('automations.summary.anyFile')
-        const where = folder(s.folder)
-        return where ? t('automations.summary.inFolder', { what: types, folder: where }) : types
-      }
-      case 'avenvail.core.tag-added':
-        return joined(tags(s.tags)) || t('automations.summary.anyTag')
-      case 'avenvail.core.condition': {
-        const rules = Array.isArray(s.rules) ? (s.rules as Record<string, unknown>[]).map(r => rule(r, node, sourceLabel)).filter(Boolean) : []
-        if (!rules.length) return ''
-        const glue = s.match === 'any' ? t('automations.summary.or') : t('automations.summary.and')
-        return rules.length > 2 ? t('automations.summary.more', { items: rules[0], n: rules.length - 1 }) : rules.join(` ${glue} `)
-      }
-      case 'avenvail.core.switch': {
-        const on = value(s.value, sourceLabel)
-        return on ? t('automations.summary.switch', { value: on }) : ''
-      }
-      case 'avenvail.core.set-values':
-        return Array.isArray(s.values) ? joined((s.values as { name?: string }[]).map(v => v.name ?? '').filter(Boolean)) : ''
-      case 'avenvail.core.rename': {
-        const name = value(s.name, sourceLabel)
-        return name ? t('automations.summary.to', { value: name }) : ''
-      }
-      case 'avenvail.core.add-tags':
-      case 'avenvail.core.remove-tags': {
-        const names = [...tags(s.tags), value(s.names, sourceLabel)].filter(Boolean)
-        return joined(names)
-      }
-      case 'avenvail.core.move-to-folder': {
-        const base = folder(s.folder)
-        const sub = value(s.createPath, sourceLabel)
-        const target = [base, sub].filter(Boolean).join('/')
-        return t('automations.summary.to', { value: target || t('automations.summary.allFiles') })
-      }
-      case 'avenvail.core.create-share': {
-        const life = duration(s.expiresIn)
-        return life ? t('automations.summary.expires', { duration: life }) : t('automations.summary.noExpiry')
-      }
-      case 'avenvail.core.wait': {
-        const life = duration(s.duration)
-        if (life) return t('automations.summary.for', { duration: life })
-        const until = value(s.until, sourceLabel)
-        return until ? t('automations.summary.until', { value: until }) : ''
-      }
-      case 'avenvail.core.stop':
-        return value(s.reason, sourceLabel)
-    }
-    const flagged = Object.entries(node?.settings.properties ?? {}).filter(([, schema]) => schema['x-summary'])
-    if (flagged.length) {
-      const parts = flagged.map(([key]) => {
-        const v = s[key]
-        return Array.isArray(v) && v.some(x => x && typeof x === 'object') ? joined(v.map(itemLabel).filter(Boolean)) : value(v, sourceLabel)
-      }).filter(Boolean)
-      if (parts.length) return parts.join(' · ')
-    }
-    const required = node?.settings.required ?? []
-    for (const key of required) {
-      const text = value(s[key], sourceLabel)
-      if (text) return text
-    }
-    return ''
-  }
+	/** A short, human summary of what a step is set to do, or '' when there's nothing useful to say. */
+	function summarize(step: StepDefinition, sourceLabel: (source: string) => string): string {
+		const node = catalogue.find(step.type)
+		const s = (step.settings ?? {}) as Record<string, unknown>
+		switch (node?.id) {
+			case 'avenvail.core.manual':
+				return t('automations.summary.manual')
+			case 'avenvail.core.file-uploaded': {
+				const types = Array.isArray(s.mimeTypes) && s.mimeTypes.length ? joined(s.mimeTypes as string[]) : t('automations.summary.anyFile')
+				const where = folder(s.folder)
+				return where ? t('automations.summary.inFolder', { what: types, folder: where }) : types
+			}
+			case 'avenvail.core.tag-added':
+				return joined(tags(s.tags)) || t('automations.summary.anyTag')
+			case 'avenvail.core.condition': {
+				const rules = Array.isArray(s.rules) ? (s.rules as Record<string, unknown>[]).map(r => rule(r, node, sourceLabel)).filter(Boolean) : []
+				if (!rules.length) return ''
+				const glue = s.match === 'any' ? t('automations.summary.or') : t('automations.summary.and')
+				return rules.length > 2 ? t('automations.summary.more', { items: rules[0], n: rules.length - 1 }) : rules.join(` ${glue} `)
+			}
+			case 'avenvail.core.switch': {
+				const on = value(s.value, sourceLabel)
+				return on ? t('automations.summary.switch', { value: on }) : ''
+			}
+			case 'avenvail.core.set-values':
+				return Array.isArray(s.values) ? joined((s.values as { name?: string }[]).map(v => v.name ?? '').filter(Boolean)) : ''
+			case 'avenvail.core.rename': {
+				const name = value(s.name, sourceLabel)
+				return name ? t('automations.summary.to', { value: name }) : ''
+			}
+			case 'avenvail.core.add-tags':
+			case 'avenvail.core.remove-tags': {
+				const names = [...tags(s.tags), value(s.names, sourceLabel)].filter(Boolean)
+				return joined(names)
+			}
+			case 'avenvail.core.move-to-folder': {
+				const base = folder(s.folder)
+				const sub = value(s.createPath, sourceLabel)
+				const target = [base, sub].filter(Boolean).join('/')
+				return t('automations.summary.to', { value: target || t('automations.summary.allFiles') })
+			}
+			case 'avenvail.core.create-share': {
+				const life = duration(s.expiresIn)
+				return life ? t('automations.summary.expires', { duration: life }) : t('automations.summary.noExpiry')
+			}
+			case 'avenvail.core.wait': {
+				const life = duration(s.duration)
+				if (life) return t('automations.summary.for', { duration: life })
+				const until = value(s.until, sourceLabel)
+				return until ? t('automations.summary.until', { value: until }) : ''
+			}
+			case 'avenvail.core.stop':
+				return value(s.reason, sourceLabel)
+		}
+		const flagged = Object.entries(node?.settings.properties ?? {}).filter(([, schema]) => schema['x-summary'])
+		if (flagged.length) {
+			const parts = flagged.map(([key]) => {
+				const v = s[key]
+				return Array.isArray(v) && v.some(x => x && typeof x === 'object') ? joined(v.map(itemLabel).filter(Boolean)) : value(v, sourceLabel)
+			}).filter(Boolean)
+			if (parts.length) return parts.join(' · ')
+		}
+		const required = node?.settings.required ?? []
+		for (const key of required) {
+			const text = value(s[key], sourceLabel)
+			if (text) return text
+		}
+		return ''
+	}
 
-  const connections = useConnections()
+	const connections = useConnections()
 
-  function count(key: string, n: number, label: string) {
-    const known = `automations.inspector.summary.count.${key}`
-    return te(known) ? t(known, n) : t('automations.inspector.summary.items', { label, n })
-  }
+	function count(key: string, n: number, label: string) {
+		const known = `automations.inspector.summary.count.${key}`
+		return te(known) ? t(known, n) : t('automations.inspector.summary.items', { label, n })
+	}
 
-  /** What a collapsed section holds, such as "3 tags" or "Never expires". */
-  function sectionSummary(node: NodeItem, fields: SettingEntry[], settings: Record<string, unknown>, sourceLabel: (source: string) => string): string {
-    const properties = node.settings.properties ?? {}
-    const visible = fields.filter(([, schema]) => isVisible(schema, settings, properties))
-    const gates = new Set(visible.map(([, schema]) => schema['x-visible-when']?.setting).filter(Boolean))
-    const configured = fields.some(([key, schema]) => isConfigured(settings[key], schema))
-    const parts: string[] = []
-    for (const [key, schema] of visible) {
-      const v = settings[key]
-      const label = catalogue.settingTitle(node, [key], schema)
-      if (schema['x-editor'] === 'tags') {
-        const names = settings[schema['x-editor-with']?.[0] ?? '']
-        const n = (Array.isArray(v) ? v.length : 0) + (Array.isArray(names) ? names.length : 0)
-        if (n) parts.push(count('tags', n, label))
-        if (isRefBinding(names)) parts.push(t('automations.inspector.summary.fromStep'))
-        continue
-      }
-      if (gates.has(key)) continue
-      if (!isConfigured(v, schema)) {
-        const placeholder = configured ? placeholderFor(schema, settings, properties) : undefined
-        if (placeholder) parts.push(catalogue.settingPlaceholder(node, [key], placeholder, settings))
-        continue
-      }
-      if (isRefBinding(v) || isTemplate(v)) parts.push(value(v, sourceLabel))
-      else if (Array.isArray(v)) parts.push(count(key, v.length, label))
-      else if (schema['x-choices']) {
-        const choice = schema['x-choices'].find(c => JSON.stringify(c.value) === JSON.stringify(v))
-        if (choice) parts.push(catalogue.choiceLabel(node, [key], choice))
-      }
-      else if (schema.enum) parts.push(catalogue.enumLabel(node, [key], String(v)))
-      else if (schema['x-type'] === 'boolean') parts.push(v ? label : t('automations.inspector.summary.off', { label }))
-      else if (schema['x-type'] === 'duration') parts.push(`${label} ${duration(v)}`.trim())
-      else if (schema['x-type'] === 'folder') parts.push(folder(v))
-      else if (schema['x-type'] === 'connection') parts.push(connections.byId.value.get((v as { id?: string }).id ?? '')?.name ?? '')
-      else if (typeof v !== 'object') parts.push(value(v, sourceLabel))
-    }
-    return joined(parts.filter(Boolean))
-  }
+	/** What a collapsed section holds, such as "3 tags" or "Never expires". */
+	function sectionSummary(node: NodeItem, fields: SettingEntry[], settings: Record<string, unknown>, sourceLabel: (source: string) => string): string {
+		const properties = node.settings.properties ?? {}
+		const visible = fields.filter(([, schema]) => isVisible(schema, settings, properties))
+		const gates = new Set(visible.map(([, schema]) => schema['x-visible-when']?.setting).filter(Boolean))
+		const configured = fields.some(([key, schema]) => isConfigured(settings[key], schema))
+		const parts: string[] = []
+		for (const [key, schema] of visible) {
+			const v = settings[key]
+			const label = catalogue.settingTitle(node, [key], schema)
+			if (schema['x-editor'] === 'tags') {
+				const names = settings[schema['x-editor-with']?.[0] ?? '']
+				const n = (Array.isArray(v) ? v.length : 0) + (Array.isArray(names) ? names.length : 0)
+				if (n) parts.push(count('tags', n, label))
+				if (isRefBinding(names)) parts.push(t('automations.inspector.summary.fromStep'))
+				continue
+			}
+			if (gates.has(key)) continue
+			if (!isConfigured(v, schema)) {
+				const placeholder = configured ? placeholderFor(schema, settings, properties) : undefined
+				if (placeholder) parts.push(catalogue.settingPlaceholder(node, [key], placeholder, settings))
+				continue
+			}
+			if (isRefBinding(v) || isTemplate(v)) parts.push(value(v, sourceLabel))
+			else if (Array.isArray(v)) parts.push(count(key, v.length, label))
+			else if (schema['x-choices']) {
+				const choice = schema['x-choices'].find(c => JSON.stringify(c.value) === JSON.stringify(v))
+				if (choice) parts.push(catalogue.choiceLabel(node, [key], choice))
+			}
+			else if (schema.enum) parts.push(catalogue.enumLabel(node, [key], String(v)))
+			else if (schema['x-type'] === 'boolean') parts.push(v ? label : t('automations.inspector.summary.off', { label }))
+			else if (schema['x-type'] === 'duration') parts.push(`${label} ${duration(v)}`.trim())
+			else if (schema['x-type'] === 'folder') parts.push(folder(v))
+			else if (schema['x-type'] === 'connection') parts.push(connections.byId.value.get((v as { id?: string }).id ?? '')?.name ?? '')
+			else if (typeof v !== 'object') parts.push(value(v, sourceLabel))
+		}
+		return joined(parts.filter(Boolean))
+	}
 
-  return { summarize, sectionSummary, refText, refLabel, value, duration, tags, folder, joined, field }
+	return { summarize, sectionSummary, refText, refLabel, value, duration, tags, folder, joined, field }
 }

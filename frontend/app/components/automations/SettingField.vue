@@ -1,22 +1,211 @@
+<template>
+	<UFormField
+		:label="label"
+		:required="required"
+		:error="error"
+		:size="size"
+		:name="path"
+		:ui="{ container: hideLabel ? '' : 'mt-1', label: hideLabel ? 'sr-only' : 'inline-flex items-center gap-1' }"
+		:data-testid="`setting-${path}`"
+		:data-issue="error ? 'error' : warning ? 'warning' : undefined"
+		@focusout="leave"
+	>
+		<template #label>
+			<span>{{ label }}</span>
+			<UTooltip v-if="help" :text="help" :content="{ side: 'top', align: 'start' }" :ui="{ content: 'max-w-72 h-auto whitespace-normal py-1.5' }">
+				<UIcon name="i-lucide-circle-help" class="size-3.5 text-dimmed" />
+			</UTooltip>
+		</template>
+		<template v-if="suggested || headerControls" #hint>
+			<span class="inline-flex items-center gap-0.5">
+				<UBadge v-if="suggested" color="neutral" variant="subtle" size="sm" icon="i-lucide-sparkles" class="me-1">
+					{{ t('automations.values.suggested') }}
+				</UBadge>
+				<template v-if="headerControls">
+					<AutomationsValueModeMenu
+						v-if="modes.length > 1 && !ctx.readonly"
+						:modes="modes"
+						:mode="mode"
+						:raw="raw"
+						:name="label"
+						:literal-label="literalLabel"
+						size="xs"
+						@select="setMode"
+						@raw="setRaw"
+					/>
+					<UTooltip :text="rawValue ? t('automations.template.visualToggle') : t('automations.template.sourceToggle')">
+						<UButton
+							icon="i-lucide-code-xml"
+							size="xs"
+							color="neutral"
+							:variant="rawValue ? 'soft' : 'ghost'"
+							:active="rawValue"
+							:aria-pressed="rawValue"
+							:aria-label="t('automations.template.sourceToggle')"
+							class="text-muted"
+							data-testid="template-source-toggle"
+							@click="rawValue = !rawValue"
+						/>
+					</UTooltip>
+					<UTooltip :text="t('automations.template.expand')">
+						<UButton
+							icon="i-lucide-maximize-2"
+							size="xs"
+							color="neutral"
+							variant="ghost"
+							:aria-label="t('automations.template.expand')"
+							class="text-muted"
+							data-testid="template-expand"
+							@click="templateField?.expand()"
+						/>
+					</UTooltip>
+				</template>
+			</span>
+		</template>
+		<span v-if="help" :id="helpId" class="sr-only">{{ help }}</span>
+
+		<div class="flex items-start gap-1.5">
+			<AutomationsValueModeMenu
+				v-if="modes.length > 1 && !ctx.readonly && !headerControls"
+				:modes="modes"
+				:mode="mode"
+				:raw="raw"
+				:name="label"
+				:literal-label="literalLabel"
+				:size="size"
+				@select="setMode"
+				@raw="setRaw"
+			/>
+			<div class="flex-1 min-w-0">
+				<AutomationsFieldsAiImage
+					v-if="editor === 'ai-image'"
+					ref="refPicker"
+					v-model="refPath"
+					:raw="raw"
+					:size="size"
+					:describedby="describedby"
+					:field-id="fieldId"
+				/>
+				<AutomationsValueRef
+					v-else-if="mode === 'ref'"
+					:id="fieldId"
+					ref="refPicker"
+					v-model="refPath"
+					:want="type"
+					:choices="ctx.choices"
+					:source-label="ctx.sourceLabel"
+					:source-icon="ctx.sourceIcon"
+					:raw="raw"
+					:disabled="ctx.readonly"
+					:size="size"
+					:placeholder="placeholder"
+					:describedby="describedby"
+				/>
+
+				<AutomationsTemplateField
+					v-else-if="textEditor"
+					:id="fieldId"
+					ref="templateField"
+					v-model="textValue"
+					v-model:source="rawValue"
+					:choices="ctx.choices"
+					:source-label="ctx.sourceLabel"
+					:source-icon="ctx.sourceIcon"
+					:multiline="!!schema['x-multiline']"
+					:placeholder="placeholder"
+					:disabled="ctx.readonly"
+					:describedby="describedby"
+					:label="label"
+					:invalid="!!error"
+					:format="mode === 'template' || formattedLiteral ? textFormat : 'plain'"
+					:tokens="mode === 'template'"
+					:max-length="schema.maxLength"
+					:notice="formatNotice"
+				/>
+
+				<template v-else>
+					<AutomationsFieldsTags v-if="editor === 'tags'" :id="fieldId" v-model="model" :schema="schema" :path="path" :placeholder="placeholder" />
+					<AutomationsFieldsOcrLanguages v-else-if="editor === 'ocr-languages'" :id="fieldId" v-model="model" :siblings="siblingValues" />
+					<AutomationsFieldsAiModel v-else-if="editor === 'ai-model'" :id="fieldId" v-model="model" :schema="schema" :placeholder="placeholder" :siblings="siblingValues" />
+					<AutomationsFieldsAiCategories v-else-if="editor === 'ai-categories' && type === 'list'" v-model="model" :schema="schema" :path="path" />
+					<AutomationsFieldsAiValues v-else-if="editor === 'ai-values' && type === 'list'" v-model="model" :schema="schema" :path="path" />
+					<AutomationsFieldsStructuredOutput v-else-if="editor === 'structured-output' && type === 'list'" v-model="model" :schema="schema" :names="names" :path="path" :required="required" />
+					<URadioGroup v-else-if="choiceItems.length > 1" :id="fieldId" v-model="choiceValue" :items="choiceItems" :disabled="ctx.readonly" variant="list" :size="size" :aria-describedby="describedby" data-testid="setting-choices" />
+					<p v-else-if="choiceItems.length === 1" class="text-sm text-default py-1">
+						{{ choiceItems[0]!.label }}
+					</p>
+					<USelect v-else-if="schema.enum" :id="fieldId" :model-value="(model as string | undefined) ?? (schema.default as string | undefined)" :items="enumItems" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" @update:model-value="set" />
+					<USwitch v-else-if="type === 'boolean'" :id="fieldId" v-model="boolValue" :disabled="ctx.readonly" :size="size" :aria-describedby="describedby" class="py-1" />
+					<UInputNumber v-else-if="type === 'number'" :id="fieldId" v-model="numberValue" :min="schema.minimum" :max="schema.maximum" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
+					<UInput v-else-if="type === 'date-time'" :id="fieldId" v-model="dateValue" type="datetime-local" :disabled="ctx.readonly" :size="size" class="w-full" />
+					<AutomationsFieldsDuration v-else-if="type === 'duration'" :id="fieldId" v-model="literalText" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" />
+					<USelectMenu v-else-if="tokenPicker" :id="fieldId" v-model="listValue" :items="tokenItems" value-key="value" multiple :placeholder="t('automations.values.chooseTokens')" :disabled="ctx.readonly" class="w-full" />
+					<UInputTags v-else-if="type === 'string-list'" :id="fieldId" v-model="listValue" :max="maxItems" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
+					<AutomationsFieldsFolder v-else-if="type === 'folder'" :id="fieldId" v-model="model" :placeholder="placeholder" :size="size" />
+					<USelectMenu v-else-if="type === 'field'" :id="fieldId" v-model="idValue" :items="fieldItems" value-key="value" :placeholder="placeholder ?? t('automations.values.chooseField')" :disabled="ctx.readonly" :size="size" class="w-full">
+						<template #empty>
+							<NuxtLink to="/settings/fields" class="text-sm text-muted hover:text-highlighted">
+								{{ t('automations.values.noFields') }}
+							</NuxtLink>
+						</template>
+					</USelectMenu>
+					<AutomationsFieldsConnection v-else-if="type === 'connection'" :id="fieldId" v-model="model" :schema="schema" :placeholder="placeholder" :size="size" :siblings="siblingValues" />
+					<USelectMenu v-else-if="type === 'tag'" :id="fieldId" v-model="idValue" :items="tagItems" value-key="value" :placeholder="placeholder ?? t('automations.values.chooseTag')" :disabled="ctx.readonly" :size="size" class="w-full" />
+					<div v-else-if="type === 'file'" class="flex items-center gap-1.5 h-8 text-sm text-default">
+						<UIcon name="i-lucide-file" class="size-4 text-muted" />
+						{{ t('automations.values.runFile') }}
+					</div>
+					<USelectMenu v-else-if="item?.['x-type'] === 'tag'" :id="fieldId" v-model="idsValue" :items="tagItems" value-key="value" multiple :placeholder="placeholder ?? t('automations.values.chooseTags')" :disabled="ctx.readonly" :size="size" class="w-full" />
+					<UInputTags v-else-if="item" :id="fieldId" v-model="listValue" :max="maxItems" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
+					<AutomationsFieldsFieldWrites v-else-if="fieldWrites" v-model="model" :schema="schema" :names="names" :path="path" :required="required" />
+					<AutomationsFieldsCollection v-else-if="type === 'list'" v-model="model" :schema="schema" :names="names" :path="path" :required="required" :label="label" />
+					<div v-else-if="type === 'object'" class="space-y-3 border-s border-default ps-3">
+						<AutomationsSettingField
+							v-for="[key, child] in Object.entries(schema.properties ?? {})"
+							:key="key"
+							:model-value="objectValue[key]"
+							:schema="child"
+							:name="key"
+							:names="[...names, key]"
+							:path="pointer(path, key)"
+							:required="schema.required?.includes(key)"
+							:siblings="objectValue"
+							compact
+							@update:model-value="updateObject(key, $event)"
+						/>
+					</div>
+					<UInput v-else-if="type === 'any'" :id="fieldId" v-model="anyText" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
+					<UTextarea v-else-if="schema['x-multiline']" :id="fieldId" v-model="literalText" :maxlength="schema.maxLength" :placeholder="placeholder" autoresize :disabled="ctx.readonly" :size="size" class="w-full" />
+					<UInput v-else :id="fieldId" v-model="literalText" :maxlength="schema.maxLength" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
+				</template>
+			</div>
+		</div>
+		<p v-if="warning && !error" class="mt-1 text-sm text-warning flex items-start gap-1">
+			<UIcon name="i-lucide-triangle-alert" class="size-4 shrink-0 mt-0.5" />
+			<span>{{ warning }}</span>
+		</p>
+	</UFormField>
+</template>
+
 <script setup lang="ts">
 import type { ValueMode } from './ValueModeMenu.vue'
 
 export interface FieldContext {
-  node: NodeItem | undefined
-  stepId: string
-  choices: ValueChoice[]
-  issues: ValidationIssue[]
-  suggested: Set<string>
-  readonly: boolean
-  bindable: boolean
-  settings: Record<string, unknown>
-  workflowKind: string
-  sourceLabel: (source: string) => string
-  sourceIcon: (source: string) => string | undefined
-  usages?: (output: string, value: string) => string[]
-  unsuggest: (path: string) => void
-  touch: (path: string) => void
-  update: (key: string, value: unknown) => void
+	node: NodeItem | undefined
+	stepId: string
+	choices: ValueChoice[]
+	issues: ValidationIssue[]
+	suggested: Set<string>
+	readonly: boolean
+	bindable: boolean
+	settings: Record<string, unknown>
+	workflowKind: string
+	sourceLabel: (source: string) => string
+	sourceIcon: (source: string) => string | undefined
+	usages?: (output: string, value: string) => string[]
+	unsuggest: (path: string) => void
+	touch: (path: string) => void
+	update: (key: string, value: unknown) => void
 }
 
 const props = defineProps<{ schema: SettingSchema, name: string, names: string[], path: string, required?: boolean, compact?: boolean, label?: string, preferReference?: boolean, autoOpen?: boolean, hideLabel?: boolean, siblings?: Record<string, unknown> }>()
@@ -37,18 +226,18 @@ const refOnly = computed(() => type.value === 'content' || type.value === 'attac
 const chosenMode = ref<ValueMode | null>(null)
 const raw = ref(rawPreference.value)
 const mode = computed<ValueMode>(() => {
-  if (refOnly.value) return 'ref'
-  if (isRefBinding(model.value)) return 'ref'
-  if (isTemplate(model.value)) return 'template'
-  if (model.value !== undefined) return 'literal'
-  return chosenMode.value ?? (props.preferReference && bindable.value ? 'ref' : 'literal')
+	if (refOnly.value) return 'ref'
+	if (isRefBinding(model.value)) return 'ref'
+	if (isTemplate(model.value)) return 'template'
+	if (model.value !== undefined) return 'literal'
+	return chosenMode.value ?? (props.preferReference && bindable.value ? 'ref' : 'literal')
 })
 const label = computed(() => props.label ?? catalogue.settingTitle(ctx.value.node, props.names, props.schema))
 const help = computed(() => catalogue.settingDescription(ctx.value.node, props.names, props.schema))
 const siblingValues = computed(() => props.siblings ?? ctx.value.settings)
 const placeholder = computed(() => {
-  const text = placeholderFor(props.schema, siblingValues.value, props.names.length === 1 ? ctx.value.node?.settings.properties : undefined)
-  return text ? catalogue.settingPlaceholder(ctx.value.node, props.names, text, siblingValues.value) : undefined
+	const text = placeholderFor(props.schema, siblingValues.value, props.names.length === 1 ? ctx.value.node?.settings.properties : undefined)
+	return text ? catalogue.settingPlaceholder(ctx.value.node, props.names, text, siblingValues.value) : undefined
 })
 const modelChecks = new Set(['model_feature_unsupported', 'model_feature_unknown'])
 const issues = computed(() => ctx.value.issues.filter(i => !modelChecks.has(i.code) && (i.path === props.path || (i.path?.startsWith(`${props.path}/`) && !hasChildren.value))))
@@ -60,9 +249,9 @@ const fieldId = useId()
 const helpId = useId()
 
 const modes = computed<ValueMode[]>(() => {
-  if (refOnly.value) return ['ref']
-  if (!bindable.value) return ['literal']
-  return ['literal', 'ref', ...(type.value === 'string' || type.value === 'any' || type.value === 'text' ? ['template' as const] : [])]
+	if (refOnly.value) return ['ref']
+	if (!bindable.value) return ['literal']
+	return ['literal', 'ref', ...(type.value === 'string' || type.value === 'any' || type.value === 'text' ? ['template' as const] : [])]
 })
 
 const literalLabel = computed(() => type.value === 'file' ? t('automations.values.runFile') : undefined)
@@ -73,144 +262,144 @@ if ((type.value === 'tag' || (type.value === 'list' && scalarItem(props.schema)?
 const tokenPicker = computed(() => ctx.value.node?.id === 'avenvail.core.file-received' && props.name === 'tokens')
 const tokenItems = ref<{ label: string, value: string }[]>([])
 if (tokenPicker.value) {
-  api<ApiToken[]>('/api/v1/tokens')
-    .then((list) => { tokenItems.value = list.filter(tk => !tk.revokedAt && tk.scopes.includes('upload:create')).map(tk => ({ label: tk.name, value: tk.id })) })
-    .catch(() => {})
+	api<ApiToken[]>('/api/v1/tokens')
+		.then((list) => { tokenItems.value = list.filter(tk => !tk.revokedAt && tk.scopes.includes('upload:create')).map(tk => ({ label: tk.name, value: tk.id })) })
+		.catch(() => {})
 }
 
 function set(value: unknown) {
-  ctx.value.unsuggest(props.path)
-  ctx.value.touch(props.path)
-  model.value = value === '' || value === undefined || (Array.isArray(value) && value.length === 0 && !props.required) ? undefined : value
+	ctx.value.unsuggest(props.path)
+	ctx.value.touch(props.path)
+	model.value = value === '' || value === undefined || (Array.isArray(value) && value.length === 0 && !props.required) ? undefined : value
 }
 
 function setMode(next: ValueMode) {
-  if (next === mode.value) return
-  const previous = model.value
-  chosenMode.value = next
-  if (next === 'template') model.value = { template: typeof previous === 'string' ? previous : '' }
-  else set(undefined)
-  if (next === 'ref') setTimeout(() => refPicker.value?.open(), 50)
-  ctx.value.unsuggest(props.path)
+	if (next === mode.value) return
+	const previous = model.value
+	chosenMode.value = next
+	if (next === 'template') model.value = { template: typeof previous === 'string' ? previous : '' }
+	else set(undefined)
+	if (next === 'ref') setTimeout(() => refPicker.value?.open(), 50)
+	ctx.value.unsuggest(props.path)
 }
 
 function setRaw(value: boolean) {
-  raw.value = value
-  rawPreference.value = value
+	raw.value = value
+	rawPreference.value = value
 }
 
 const refPicker = ref<{ open: () => void } | null>(null)
 onMounted(() => {
-  if (props.autoOpen && mode.value === 'ref' && model.value === undefined) setTimeout(() => refPicker.value?.open(), 50)
+	if (props.autoOpen && mode.value === 'ref' && model.value === undefined) setTimeout(() => refPicker.value?.open(), 50)
 })
 const refPath = computed({
-  get: () => isRefBinding(model.value) ? model.value.ref : '',
-  set: (v: string) => {
-    ctx.value.unsuggest(props.path)
-    model.value = v ? { ref: v } : undefined
-  },
+	get: () => isRefBinding(model.value) ? model.value.ref : '',
+	set: (v: string) => {
+		ctx.value.unsuggest(props.path)
+		model.value = v ? { ref: v } : undefined
+	},
 })
 
 if (props.schema['x-format-when'] && !connections.loaded.value) connections.refresh().catch(() => {})
 const formatConnection = computed(() => {
-  const when = props.schema['x-format-when']
-  const id = when ? (siblingValues.value[when.connection] as { id?: string } | undefined)?.id : undefined
-  return id ? connections.byId.value.get(id) : undefined
+	const when = props.schema['x-format-when']
+	const id = when ? (siblingValues.value[when.connection] as { id?: string } | undefined)?.id : undefined
+	return id ? connections.byId.value.get(id) : undefined
 })
 const textFormat = computed<TextFormat>(() => {
-  const format = props.schema['x-format'] ?? 'plain'
-  const when = props.schema['x-format-when']
-  if (!when || !formatConnection.value) return format
-  return Object.values(formatConnection.value.features).some(list => list.includes(when.feature)) ? format : 'plain'
+	const format = props.schema['x-format'] ?? 'plain'
+	const when = props.schema['x-format-when']
+	if (!when || !formatConnection.value) return format
+	return Object.values(formatConnection.value.features).some(list => list.includes(when.feature)) ? format : 'plain'
 })
 const formatNotice = computed(() => props.schema['x-format'] && props.schema['x-format'] !== textFormat.value && formatConnection.value
-  ? t('automations.template.plainFallback', { connection: formatConnection.value.name })
-  : undefined)
+	? t('automations.template.plainFallback', { connection: formatConnection.value.name })
+	: undefined)
 const formattedLiteral = computed(() => mode.value === 'literal' && (type.value === 'string' || type.value === 'text') && !!props.schema['x-format'] && props.schema['x-format'] !== 'plain' && !props.schema.enum && !props.schema['x-choices']?.length && !editor.value)
 const textEditor = computed(() => mode.value === 'template' || formattedLiteral.value)
 const headerControls = computed(() => textEditor.value && !!props.schema['x-multiline'] && !props.hideLabel)
 const templateField = ref<{ expand: () => void } | null>(null)
 
 const templateText = computed({
-  get: () => isTemplate(model.value) ? model.value.template : '',
-  set: (v: string) => { model.value = { template: v } },
+	get: () => isTemplate(model.value) ? model.value.template : '',
+	set: (v: string) => { model.value = { template: v } },
 })
 const textValue = computed({
-  get: () => mode.value === 'template' ? templateText.value : literalText.value,
-  set: (v: string) => {
-    if (mode.value === 'template') templateText.value = v
-    else literalText.value = v
-  },
+	get: () => mode.value === 'template' ? templateText.value : literalText.value,
+	set: (v: string) => {
+		if (mode.value === 'template') templateText.value = v
+		else literalText.value = v
+	},
 })
 const literalSource = ref(false)
 const rawValue = computed({
-  get: () => formattedLiteral.value ? literalSource.value : raw.value,
-  set: (v: boolean) => {
-    if (formattedLiteral.value) literalSource.value = v
-    else setRaw(v)
-  },
+	get: () => formattedLiteral.value ? literalSource.value : raw.value,
+	set: (v: boolean) => {
+		if (formattedLiteral.value) literalSource.value = v
+		else setRaw(v)
+	},
 })
 
 const choiceItems = computed(() => (props.schema['x-choices'] ?? [])
-  .filter(c => !c.workflowKind || c.workflowKind === ctx.value.workflowKind || JSON.stringify(c.value) === JSON.stringify(model.value))
-  .map(c => ({ value: JSON.stringify(c.value), label: catalogue.choiceLabel(ctx.value.node, props.names, c), description: catalogue.choiceHelp(ctx.value.node, props.names, c) })))
+	.filter(c => !c.workflowKind || c.workflowKind === ctx.value.workflowKind || JSON.stringify(c.value) === JSON.stringify(model.value))
+	.map(c => ({ value: JSON.stringify(c.value), label: catalogue.choiceLabel(ctx.value.node, props.names, c), description: catalogue.choiceHelp(ctx.value.node, props.names, c) })))
 const choiceValue = computed({
-  get: () => JSON.stringify(model.value ?? props.schema.default ?? null),
-  set: (v: string) => set(JSON.parse(v)),
+	get: () => JSON.stringify(model.value ?? props.schema.default ?? null),
+	set: (v: string) => set(JSON.parse(v)),
 })
 const enumItems = computed(() => (props.schema.enum ?? []).map(v => ({ label: catalogue.enumLabel(ctx.value.node, props.names, v), value: v })))
 const tagItems = computed(() => tags.value.map(tag => ({ label: tag.name, value: tag.id })))
 const fieldItems = computed(() => fields.value.map(f => ({ label: f.label, value: f.id })))
 
 const literalText = computed({
-  get: () => model.value === undefined || model.value === null ? '' : String(model.value),
-  set: (v: string) => set(v),
+	get: () => model.value === undefined || model.value === null ? '' : String(model.value),
+	set: (v: string) => set(v),
 })
 
 const anyText = computed({
-  get: () => model.value === undefined || model.value === null ? '' : typeof model.value === 'object' ? JSON.stringify(model.value) : String(model.value),
-  set: (v: string) => {
-    const trimmed = v.trim()
-    if (trimmed !== '' && /^-?\d+(\.\d+)?$/.test(trimmed)) set(Number(trimmed))
-    else if (trimmed === 'true' || trimmed === 'false') set(trimmed === 'true')
-    else set(v)
-  },
+	get: () => model.value === undefined || model.value === null ? '' : typeof model.value === 'object' ? JSON.stringify(model.value) : String(model.value),
+	set: (v: string) => {
+		const trimmed = v.trim()
+		if (trimmed !== '' && /^-?\d+(\.\d+)?$/.test(trimmed)) set(Number(trimmed))
+		else if (trimmed === 'true' || trimmed === 'false') set(trimmed === 'true')
+		else set(v)
+	},
 })
 
 const numberValue = computed({
-  get: () => typeof model.value === 'number' ? model.value : undefined,
-  set: (v: number | undefined | null) => set(v ?? undefined),
+	get: () => typeof model.value === 'number' ? model.value : undefined,
+	set: (v: number | undefined | null) => set(v ?? undefined),
 })
 
 const boolValue = computed({
-  get: () => typeof model.value === 'boolean' ? model.value : props.schema.default === true,
-  set: (v: boolean) => set(v),
+	get: () => typeof model.value === 'boolean' ? model.value : props.schema.default === true,
+	set: (v: boolean) => set(v),
 })
 
 const dateValue = computed({
-  get: () => {
-    if (typeof model.value !== 'string') return ''
-    const d = new Date(model.value)
-    if (Number.isNaN(d.getTime())) return ''
-    const local = new Date(d.getTime() - d.getTimezoneOffset() * 60_000)
-    return local.toISOString().slice(0, 16)
-  },
-  set: (v: string) => set(v ? new Date(v).toISOString() : undefined),
+	get: () => {
+		if (typeof model.value !== 'string') return ''
+		const d = new Date(model.value)
+		if (Number.isNaN(d.getTime())) return ''
+		const local = new Date(d.getTime() - d.getTimezoneOffset() * 60_000)
+		return local.toISOString().slice(0, 16)
+	},
+	set: (v: string) => set(v ? new Date(v).toISOString() : undefined),
 })
 
 const listValue = computed({
-  get: () => Array.isArray(model.value) ? model.value as string[] : [],
-  set: (v: string[]) => set(v),
+	get: () => Array.isArray(model.value) ? model.value as string[] : [],
+	set: (v: string[]) => set(v),
 })
 
 const idValue = computed({
-  get: () => (model.value as { id?: string } | undefined)?.id,
-  set: (v: string | undefined) => set(v ? { id: v } : undefined),
+	get: () => (model.value as { id?: string } | undefined)?.id,
+	set: (v: string | undefined) => set(v ? { id: v } : undefined),
 })
 
 const idsValue = computed({
-  get: () => Array.isArray(model.value) ? (model.value as { id: string }[]).map(v => v?.id).filter(Boolean) : [],
-  set: (v: string[]) => set(v.map(id => ({ id }))),
+	get: () => Array.isArray(model.value) ? (model.value as { id: string }[]).map(v => v?.id).filter(Boolean) : [],
+	set: (v: string[]) => set(v.map(id => ({ id }))),
 })
 
 const item = computed(() => type.value === 'list' ? scalarItem(props.schema) : null)
@@ -219,207 +408,18 @@ const fieldWrites = computed(() => type.value === 'list' && !!itemSchema.value?.
 const objectValue = computed(() => (model.value && typeof model.value === 'object' && !Array.isArray(model.value) && mode.value === 'literal' ? model.value : {}) as Record<string, unknown>)
 
 function updateObject(key: string, value: unknown) {
-  const next = { ...objectValue.value }
-  if (value === undefined) delete next[key]
-  else next[key] = value
-  model.value = Object.keys(next).length ? next : undefined
+	const next = { ...objectValue.value }
+	if (value === undefined) delete next[key]
+	else next[key] = value
+	model.value = Object.keys(next).length ? next : undefined
 }
 
 function leave(e: FocusEvent) {
-  const field = e.currentTarget as HTMLElement
-  if (!field.contains(e.relatedTarget as Node | null)) ctx.value.touch(props.path)
+	const field = e.currentTarget as HTMLElement
+	if (!field.contains(e.relatedTarget as Node | null)) ctx.value.touch(props.path)
 }
 
 const maxItems = computed(() => props.schema.maxItems ?? 20)
 const size = computed(() => props.compact ? 'sm' as const : 'md' as const)
 const describedby = computed(() => help.value ? helpId : undefined)
 </script>
-
-<template>
-  <UFormField
-    :label="label"
-    :required="required"
-    :error="error"
-    :size="size"
-    :name="path"
-    :ui="{ container: hideLabel ? '' : 'mt-1', label: hideLabel ? 'sr-only' : 'inline-flex items-center gap-1' }"
-    :data-testid="`setting-${path}`"
-    :data-issue="error ? 'error' : warning ? 'warning' : undefined"
-    @focusout="leave"
-  >
-    <template #label>
-      <span>{{ label }}</span>
-      <UTooltip v-if="help" :text="help" :content="{ side: 'top', align: 'start' }" :ui="{ content: 'max-w-72 h-auto whitespace-normal py-1.5' }">
-        <UIcon name="i-lucide-circle-help" class="size-3.5 text-dimmed" />
-      </UTooltip>
-    </template>
-    <template v-if="suggested || headerControls" #hint>
-      <span class="inline-flex items-center gap-0.5">
-        <UBadge v-if="suggested" color="neutral" variant="subtle" size="sm" icon="i-lucide-sparkles" class="me-1">
-          {{ t('automations.values.suggested') }}
-        </UBadge>
-        <template v-if="headerControls">
-          <AutomationsValueModeMenu
-            v-if="modes.length > 1 && !ctx.readonly"
-            :modes="modes"
-            :mode="mode"
-            :raw="raw"
-            :name="label"
-            :literal-label="literalLabel"
-            size="xs"
-            @select="setMode"
-            @raw="setRaw"
-          />
-          <UTooltip :text="rawValue ? t('automations.template.visualToggle') : t('automations.template.sourceToggle')">
-            <UButton
-              icon="i-lucide-code-xml"
-              size="xs"
-              color="neutral"
-              :variant="rawValue ? 'soft' : 'ghost'"
-              :active="rawValue"
-              :aria-pressed="rawValue"
-              :aria-label="t('automations.template.sourceToggle')"
-              class="text-muted"
-              data-testid="template-source-toggle"
-              @click="rawValue = !rawValue"
-            />
-          </UTooltip>
-          <UTooltip :text="t('automations.template.expand')">
-            <UButton
-              icon="i-lucide-maximize-2"
-              size="xs"
-              color="neutral"
-              variant="ghost"
-              :aria-label="t('automations.template.expand')"
-              class="text-muted"
-              data-testid="template-expand"
-              @click="templateField?.expand()"
-            />
-          </UTooltip>
-        </template>
-      </span>
-    </template>
-    <span v-if="help" :id="helpId" class="sr-only">{{ help }}</span>
-
-    <div class="flex items-start gap-1.5">
-      <AutomationsValueModeMenu
-        v-if="modes.length > 1 && !ctx.readonly && !headerControls"
-        :modes="modes"
-        :mode="mode"
-        :raw="raw"
-        :name="label"
-        :literal-label="literalLabel"
-        :size="size"
-        @select="setMode"
-        @raw="setRaw"
-      />
-      <div class="flex-1 min-w-0">
-        <AutomationsFieldsAiImage
-          v-if="editor === 'ai-image'"
-          ref="refPicker"
-          v-model="refPath"
-          :raw="raw"
-          :size="size"
-          :describedby="describedby"
-          :field-id="fieldId"
-        />
-        <AutomationsValueRef
-          v-else-if="mode === 'ref'"
-          :id="fieldId"
-          ref="refPicker"
-          v-model="refPath"
-          :want="type"
-          :choices="ctx.choices"
-          :source-label="ctx.sourceLabel"
-          :source-icon="ctx.sourceIcon"
-          :raw="raw"
-          :disabled="ctx.readonly"
-          :size="size"
-          :placeholder="placeholder"
-          :describedby="describedby"
-        />
-
-        <AutomationsTemplateField
-          v-else-if="textEditor"
-          :id="fieldId"
-          ref="templateField"
-          v-model="textValue"
-          v-model:source="rawValue"
-          :choices="ctx.choices"
-          :source-label="ctx.sourceLabel"
-          :source-icon="ctx.sourceIcon"
-          :multiline="!!schema['x-multiline']"
-          :placeholder="placeholder"
-          :disabled="ctx.readonly"
-          :describedby="describedby"
-          :label="label"
-          :invalid="!!error"
-          :format="mode === 'template' || formattedLiteral ? textFormat : 'plain'"
-          :tokens="mode === 'template'"
-          :max-length="schema.maxLength"
-          :notice="formatNotice"
-        />
-
-        <template v-else>
-          <AutomationsFieldsTags v-if="editor === 'tags'" :id="fieldId" v-model="model" :schema="schema" :path="path" :placeholder="placeholder" />
-          <AutomationsFieldsOcrLanguages v-else-if="editor === 'ocr-languages'" :id="fieldId" v-model="model" :siblings="siblingValues" />
-          <AutomationsFieldsAiModel v-else-if="editor === 'ai-model'" :id="fieldId" v-model="model" :schema="schema" :placeholder="placeholder" :siblings="siblingValues" />
-          <AutomationsFieldsAiCategories v-else-if="editor === 'ai-categories' && type === 'list'" v-model="model" :schema="schema" :path="path" />
-          <AutomationsFieldsAiValues v-else-if="editor === 'ai-values' && type === 'list'" v-model="model" :schema="schema" :path="path" />
-          <AutomationsFieldsStructuredOutput v-else-if="editor === 'structured-output' && type === 'list'" v-model="model" :schema="schema" :names="names" :path="path" :required="required" />
-          <URadioGroup v-else-if="choiceItems.length > 1" :id="fieldId" v-model="choiceValue" :items="choiceItems" :disabled="ctx.readonly" variant="list" :size="size" :aria-describedby="describedby" data-testid="setting-choices" />
-          <p v-else-if="choiceItems.length === 1" class="text-sm text-default py-1">
-            {{ choiceItems[0]!.label }}
-          </p>
-          <USelect v-else-if="schema.enum" :id="fieldId" :model-value="(model as string | undefined) ?? (schema.default as string | undefined)" :items="enumItems" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" @update:model-value="set" />
-          <USwitch v-else-if="type === 'boolean'" :id="fieldId" v-model="boolValue" :disabled="ctx.readonly" :size="size" :aria-describedby="describedby" class="py-1" />
-          <UInputNumber v-else-if="type === 'number'" :id="fieldId" v-model="numberValue" :min="schema.minimum" :max="schema.maximum" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
-          <UInput v-else-if="type === 'date-time'" :id="fieldId" v-model="dateValue" type="datetime-local" :disabled="ctx.readonly" :size="size" class="w-full" />
-          <AutomationsFieldsDuration v-else-if="type === 'duration'" :id="fieldId" v-model="literalText" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" />
-          <USelectMenu v-else-if="tokenPicker" :id="fieldId" v-model="listValue" :items="tokenItems" value-key="value" multiple :placeholder="t('automations.values.chooseTokens')" :disabled="ctx.readonly" class="w-full" />
-          <UInputTags v-else-if="type === 'string-list'" :id="fieldId" v-model="listValue" :max="maxItems" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
-          <AutomationsFieldsFolder v-else-if="type === 'folder'" :id="fieldId" v-model="model" :placeholder="placeholder" :size="size" />
-          <USelectMenu v-else-if="type === 'field'" :id="fieldId" v-model="idValue" :items="fieldItems" value-key="value" :placeholder="placeholder ?? t('automations.values.chooseField')" :disabled="ctx.readonly" :size="size" class="w-full">
-            <template #empty>
-              <NuxtLink to="/settings/fields" class="text-sm text-muted hover:text-highlighted">
-                {{ t('automations.values.noFields') }}
-              </NuxtLink>
-            </template>
-          </USelectMenu>
-          <AutomationsFieldsConnection v-else-if="type === 'connection'" :id="fieldId" v-model="model" :schema="schema" :placeholder="placeholder" :size="size" :siblings="siblingValues" />
-          <USelectMenu v-else-if="type === 'tag'" :id="fieldId" v-model="idValue" :items="tagItems" value-key="value" :placeholder="placeholder ?? t('automations.values.chooseTag')" :disabled="ctx.readonly" :size="size" class="w-full" />
-          <div v-else-if="type === 'file'" class="flex items-center gap-1.5 h-8 text-sm text-default">
-            <UIcon name="i-lucide-file" class="size-4 text-muted" />
-            {{ t('automations.values.runFile') }}
-          </div>
-          <USelectMenu v-else-if="item?.['x-type'] === 'tag'" :id="fieldId" v-model="idsValue" :items="tagItems" value-key="value" multiple :placeholder="placeholder ?? t('automations.values.chooseTags')" :disabled="ctx.readonly" :size="size" class="w-full" />
-          <UInputTags v-else-if="item" :id="fieldId" v-model="listValue" :max="maxItems" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
-          <AutomationsFieldsFieldWrites v-else-if="fieldWrites" v-model="model" :schema="schema" :names="names" :path="path" :required="required" />
-          <AutomationsFieldsCollection v-else-if="type === 'list'" v-model="model" :schema="schema" :names="names" :path="path" :required="required" :label="label" />
-          <div v-else-if="type === 'object'" class="space-y-3 border-s border-default ps-3">
-            <AutomationsSettingField
-              v-for="[key, child] in Object.entries(schema.properties ?? {})"
-              :key="key"
-              :model-value="objectValue[key]"
-              :schema="child"
-              :name="key"
-              :names="[...names, key]"
-              :path="pointer(path, key)"
-              :required="schema.required?.includes(key)"
-              :siblings="objectValue"
-              compact
-              @update:model-value="updateObject(key, $event)"
-            />
-          </div>
-          <UInput v-else-if="type === 'any'" :id="fieldId" v-model="anyText" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
-          <UTextarea v-else-if="schema['x-multiline']" :id="fieldId" v-model="literalText" :maxlength="schema.maxLength" :placeholder="placeholder" autoresize :disabled="ctx.readonly" :size="size" class="w-full" />
-          <UInput v-else :id="fieldId" v-model="literalText" :maxlength="schema.maxLength" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
-        </template>
-      </div>
-    </div>
-    <p v-if="warning && !error" class="mt-1 text-sm text-warning flex items-start gap-1">
-      <UIcon name="i-lucide-triangle-alert" class="size-4 shrink-0 mt-0.5" />
-      <span>{{ warning }}</span>
-    </p>
-  </UFormField>
-</template>

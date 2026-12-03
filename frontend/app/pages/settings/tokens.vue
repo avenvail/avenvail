@@ -1,3 +1,3 @@
 <template>
-  <TokenManager />
+	<TokenManager />
 </template>

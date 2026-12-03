@@ -1,3 +1,15 @@
+<template>
+	<UApp>
+		<AppHeader />
+		<main id="content">
+			<UError :error="error" />
+		</main>
+		<ClientOnly>
+			<LazyUContentSearch :files="files" :navigation="navigation" />
+		</ClientOnly>
+	</UApp>
+</template>
+
 <script setup lang="ts">
 import type { NuxtError } from '#app'
 
@@ -10,15 +22,3 @@ const { data: files } = useLazyAsyncData('search', () => queryCollectionSearchSe
 
 provide('navigation', navigation)
 </script>
-
-<template>
-  <UApp>
-    <AppHeader />
-    <main id="content">
-      <UError :error="error" />
-    </main>
-    <ClientOnly>
-      <LazyUContentSearch :files="files" :navigation="navigation" />
-    </ClientOnly>
-  </UApp>
-</template>

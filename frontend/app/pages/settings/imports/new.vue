@@ -1,3 +1,60 @@
+<template>
+	<section class="space-y-8">
+		<div class="space-y-4">
+			<UButton icon="i-lucide-arrow-left" color="neutral" variant="link" class="px-0" to="/settings/imports">
+				{{ t('imports.back') }}
+			</UButton>
+			<AppSectionHeader :title="t('imports.newImport')" :description="t('imports.intro')" />
+			<ImportsImportSteps :step="step" />
+		</div>
+
+		<UAlert v-if="loadError" color="error" variant="subtle" :title="t('imports.loadError')" :description="problemMessage(loadError)" />
+
+		<template v-else-if="step === 'source'">
+			<URadioGroup v-model="kind" :items="sourceItems" variant="card" data-testid="import-source" />
+			<UAlert v-if="capabilities && capabilities.roots.length === 0 && kind === 'folder'" color="neutral" variant="subtle" icon="i-lucide-info" :description="t('imports.noRoots')" />
+			<div class="flex justify-end">
+				<UButton trailing-icon="i-lucide-arrow-right" :disabled="!kind" @click="step = 'configure'">
+					{{ t('imports.next') }}
+				</UButton>
+			</div>
+		</template>
+
+		<form v-else class="space-y-6" @submit.prevent="scan">
+			<ImportsZiplineForm v-if="kind === 'zipline'" v-model="zipline" :roots="capabilities?.roots ?? []" @user="ziplineUser" />
+			<template v-else>
+				<UFormField :label="t('imports.rootLabel')" name="root">
+					<USelect v-model="root" :items="rootItems" class="w-full" />
+				</UFormField>
+				<UFormField :label="t('imports.pathLabel')" :help="t('imports.pathHelp')" name="path">
+					<UInput v-model="path" :placeholder="t('imports.pathPlaceholder')" class="w-full font-mono" autocomplete="off" spellcheck="false" data-testid="import-path" />
+				</UFormField>
+			</template>
+			<UFormField :label="t('imports.targetUserLabel')" :help="t('imports.targetUserHelp')" name="targetUser">
+				<USelect v-model="targetUserId" :items="userItems" class="w-full" />
+			</UFormField>
+			<UFormField :label="t('imports.destinationLabel')" name="destination">
+				<URadioGroup v-model="destination" :items="destinationItems" />
+			</UFormField>
+			<UFormField v-if="destination === 'folder'" :label="t('imports.folderNameLabel')" :help="t('imports.folderNameHelp')" name="folderName" required>
+				<UInput v-model="folderName" class="w-full" autocomplete="off" data-testid="import-folder" @input="folderTouched = true" />
+			</UFormField>
+
+			<UAlert color="neutral" variant="subtle" icon="i-lucide-workflow" :description="t('imports.workflowsNote')" />
+			<UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="error" data-testid="import-error" />
+
+			<div class="flex justify-between gap-2">
+				<UButton icon="i-lucide-arrow-left" color="neutral" variant="outline" @click="step = 'source'">
+					{{ t('imports.previous') }}
+				</UButton>
+				<UButton type="submit" icon="i-lucide-scan-search" :loading="busy" :disabled="(kind === 'zipline' ? !zipline : !root) || !targetUserId || (destination === 'folder' && !folderName.trim())" data-testid="import-scan">
+					{{ t('imports.scan') }}
+				</UButton>
+			</div>
+		</form>
+	</section>
+</template>
+
 <script setup lang="ts">
 import type { ZiplineRequest } from '~/components/imports/ZiplineForm.vue'
 
@@ -11,15 +68,15 @@ const users = ref<UserAccount[]>([])
 const loadError = ref<unknown>(null)
 
 try {
-  const [c, u] = await Promise.all([
-    api<ImportCapabilities>('/api/v1/imports/capabilities'),
-    api<{ items: UserAccount[] }>('/api/v1/users'),
-  ])
-  capabilities.value = c
-  users.value = u.items.filter(x => x.status === 'active')
+	const [c, u] = await Promise.all([
+		api<ImportCapabilities>('/api/v1/imports/capabilities'),
+		api<{ items: UserAccount[] }>('/api/v1/users'),
+	])
+	capabilities.value = c
+	users.value = u.items.filter(x => x.status === 'active')
 }
 catch (e) {
-  loadError.value = e
+	loadError.value = e
 }
 
 const route = useRoute()
@@ -29,10 +86,10 @@ const kind = ref<string | undefined>(requested ?? capabilities.value?.sources.fi
 const zipline = ref<ZiplineRequest | null>(null)
 
 const sourceItems = computed(() => (capabilities.value?.sources ?? []).map(s => ({
-  value: s.kind,
-  label: t(`imports.kinds.${s.kind}.name`),
-  description: s.available ? t(`imports.kinds.${s.kind}.description`) : t('imports.unavailable'),
-  disabled: !s.available,
+	value: s.kind,
+	label: t(`imports.kinds.${s.kind}.name`),
+	description: s.available ? t(`imports.kinds.${s.kind}.description`) : t('imports.unavailable'),
+	disabled: !s.available,
 })))
 
 const root = ref(capabilities.value?.roots[0] ?? '')
@@ -43,107 +100,50 @@ const folderName = ref('')
 const folderTouched = ref(false)
 
 watch(path, (p) => {
-  if (folderTouched.value || kind.value !== 'folder') return
-  const last = p.split('/').filter(Boolean).pop()
-  folderName.value = last ?? t('imports.defaultFolder')
+	if (folderTouched.value || kind.value !== 'folder') return
+	const last = p.split('/').filter(Boolean).pop()
+	folderName.value = last ?? t('imports.defaultFolder')
 }, { immediate: true })
 
 watch(kind, (k) => {
-  if (!folderTouched.value && k === 'zipline') folderName.value = t('imports.kinds.zipline.name')
+	if (!folderTouched.value && k === 'zipline') folderName.value = t('imports.kinds.zipline.name')
 }, { immediate: true })
 
 function ziplineUser(name: string) {
-  if (!folderTouched.value) folderName.value = t('imports.zipline.defaultFolder', { user: name })
+	if (!folderTouched.value) folderName.value = t('imports.zipline.defaultFolder', { user: name })
 }
 
 const rootItems = computed(() => (capabilities.value?.roots ?? []).map(r => ({ label: r, value: r })))
 const userItems = computed(() => users.value.map(u => ({ label: u.userName, value: u.id })))
 const destinationItems = computed(() => [
-  { value: 'folder', label: t('imports.destinationFolder') },
-  { value: 'root', label: t('imports.destinationRoot') },
+	{ value: 'folder', label: t('imports.destinationFolder') },
+	{ value: 'root', label: t('imports.destinationRoot') },
 ])
 
 const busy = ref(false)
 const error = ref<string | null>(null)
 
 async function scan() {
-  busy.value = true
-  error.value = null
-  try {
-    const run = await api<ImportRunItem>('/api/v1/imports', {
-      method: 'POST',
-      body: {
-        kind: kind.value,
-        folder: kind.value === 'folder' ? { root: root.value, path: path.value.trim() } : null,
-        zipline: kind.value === 'zipline' ? zipline.value : null,
-        targetUserId: targetUserId.value,
-        targetFolderName: destination.value === 'folder' ? (folderName.value.trim() || null) : null,
-      },
-    })
-    await navigateTo(`/settings/imports/${run.id}`)
-  }
-  catch (e) {
-    error.value = problemMessage(e)
-  }
-  finally {
-    busy.value = false
-  }
+	busy.value = true
+	error.value = null
+	try {
+		const run = await api<ImportRunItem>('/api/v1/imports', {
+			method: 'POST',
+			body: {
+				kind: kind.value,
+				folder: kind.value === 'folder' ? { root: root.value, path: path.value.trim() } : null,
+				zipline: kind.value === 'zipline' ? zipline.value : null,
+				targetUserId: targetUserId.value,
+				targetFolderName: destination.value === 'folder' ? (folderName.value.trim() || null) : null,
+			},
+		})
+		await navigateTo(`/settings/imports/${run.id}`)
+	}
+	catch (e) {
+		error.value = problemMessage(e)
+	}
+	finally {
+		busy.value = false
+	}
 }
 </script>
-
-<template>
-  <section class="space-y-8">
-    <div class="space-y-4">
-      <UButton icon="i-lucide-arrow-left" color="neutral" variant="link" class="px-0" to="/settings/imports">
-        {{ t('imports.back') }}
-      </UButton>
-      <AppSectionHeader :title="t('imports.newImport')" :description="t('imports.intro')" />
-      <ImportsImportSteps :step="step" />
-    </div>
-
-    <UAlert v-if="loadError" color="error" variant="subtle" :title="t('imports.loadError')" :description="problemMessage(loadError)" />
-
-    <template v-else-if="step === 'source'">
-      <URadioGroup v-model="kind" :items="sourceItems" variant="card" data-testid="import-source" />
-      <UAlert v-if="capabilities && capabilities.roots.length === 0 && kind === 'folder'" color="neutral" variant="subtle" icon="i-lucide-info" :description="t('imports.noRoots')" />
-      <div class="flex justify-end">
-        <UButton trailing-icon="i-lucide-arrow-right" :disabled="!kind" @click="step = 'configure'">
-          {{ t('imports.next') }}
-        </UButton>
-      </div>
-    </template>
-
-    <form v-else class="space-y-6" @submit.prevent="scan">
-      <ImportsZiplineForm v-if="kind === 'zipline'" v-model="zipline" :roots="capabilities?.roots ?? []" @user="ziplineUser" />
-      <template v-else>
-        <UFormField :label="t('imports.rootLabel')" name="root">
-          <USelect v-model="root" :items="rootItems" class="w-full" />
-        </UFormField>
-        <UFormField :label="t('imports.pathLabel')" :help="t('imports.pathHelp')" name="path">
-          <UInput v-model="path" :placeholder="t('imports.pathPlaceholder')" class="w-full font-mono" autocomplete="off" spellcheck="false" data-testid="import-path" />
-        </UFormField>
-      </template>
-      <UFormField :label="t('imports.targetUserLabel')" :help="t('imports.targetUserHelp')" name="targetUser">
-        <USelect v-model="targetUserId" :items="userItems" class="w-full" />
-      </UFormField>
-      <UFormField :label="t('imports.destinationLabel')" name="destination">
-        <URadioGroup v-model="destination" :items="destinationItems" />
-      </UFormField>
-      <UFormField v-if="destination === 'folder'" :label="t('imports.folderNameLabel')" :help="t('imports.folderNameHelp')" name="folderName" required>
-        <UInput v-model="folderName" class="w-full" autocomplete="off" data-testid="import-folder" @input="folderTouched = true" />
-      </UFormField>
-
-      <UAlert color="neutral" variant="subtle" icon="i-lucide-workflow" :description="t('imports.workflowsNote')" />
-      <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="error" data-testid="import-error" />
-
-      <div class="flex justify-between gap-2">
-        <UButton icon="i-lucide-arrow-left" color="neutral" variant="outline" @click="step = 'source'">
-          {{ t('imports.previous') }}
-        </UButton>
-        <UButton type="submit" icon="i-lucide-scan-search" :loading="busy" :disabled="(kind === 'zipline' ? !zipline : !root) || !targetUserId || (destination === 'folder' && !folderName.trim())" data-testid="import-scan">
-          {{ t('imports.scan') }}
-        </UButton>
-      </div>
-    </form>
-  </section>
-</template>

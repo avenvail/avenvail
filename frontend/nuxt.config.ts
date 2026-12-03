@@ -5,60 +5,61 @@ const designSystem = process.env.NODE_ENV !== 'production' || process.env.AVENVA
 const docsUrl = process.env.AVENVAIL_DOCS_URL ?? 'https://docs.avenvail.dev'
 
 export default defineNuxtConfig({
-  compatibilityDate: '2026-11-01',
-  ssr: false,
-  modules: ['@nuxt/ui', '@nuxtjs/i18n'],
-  css: ['@fontsource-variable/inter/wght.css', '@fontsource-variable/jetbrains-mono/wght.css', '~/assets/css/main.css'],
-  devtools: { enabled: false },
-  // Dev server is unauthenticated and exposes source; keep it off the network.
-  devServer: { host: 'localhost' },
-  typescript: { strict: true },
+	modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxtjs/i18n'],
+	ssr: false,
+	devtools: { enabled: false },
 
-  // Local-first: no font downloads and no runtime icon API calls. Icons are bundled.
-  ui: { fonts: false },
-  // Workflow node icons come from the API, so the built-in nodes' icons are listed here.
-  icon: { provider: 'none', clientBundle: { scan: { globInclude: ['**/*.{vue,ts}'] }, icons: ['lucide:link-2-off', 'lucide:tag', 'lucide:split', 'lucide:link', 'lucide:upload', 'lucide:play', 'lucide:folder-input', 'lucide:pencil', 'lucide:variable', 'lucide:octagon-x', 'lucide:git-fork', 'lucide:trash-2', 'lucide:hourglass', 'lucide:puzzle', 'lucide:inbox', 'lucide:save', 'lucide:file-down', 'lucide:eraser', 'lucide:crop', 'lucide:scaling', 'lucide:file-image', 'lucide:file-archive', 'lucide:bell', 'lucide:box', 'lucide:message-square', 'lucide:paperclip', 'lucide:plug', 'lucide:text-cursor-input', 'lucide:webhook', 'lucide:cloud', 'lucide:house', 'lucide:monitor', 'lucide:route', 'lucide:scan-text', 'lucide:server', 'lucide:shapes', 'lucide:sparkles', 'lucide:triangle', 'lucide:zap', 'lucide:braces', 'lucide:scan-search', 'lucide:tags', 'lucide:image', 'lucide:text-quote', 'lucide:pen-line', 'simple-icons:ollama', 'simple-icons:lmstudio', 'simple-icons:vllm', 'simple-icons:openai', 'simple-icons:anthropic', 'simple-icons:googlegemini', 'simple-icons:microsoftazure', 'simple-icons:openrouter', 'simple-icons:vercel', 'simple-icons:cloudflare', 'simple-icons:discord'] } },
+	app: {
+		head: {
+			title: 'Avenvail',
+			meta: [{ name: 'robots', content: 'noindex' }],
+			link: [
+				{ rel: 'icon', href: '/favicon.ico', sizes: '48x48' },
+				{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+				{ rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+			],
+		},
+	},
+	css: ['@fontsource-variable/inter/wght.css', '@fontsource-variable/jetbrains-mono/wght.css', '~/assets/css/main.css'],
 
-  // Share and API routes live on the backend, so locales never appear in URLs.
-  i18n: {
-    strategy: 'no_prefix',
-    defaultLocale: 'en',
-    locales: [{ code: 'en', language: 'en-US', name: 'English', file: 'en.json' }],
-    detectBrowserLanguage: { useCookie: true, cookieKey: 'avenvail_locale', fallbackLocale: 'en' },
-  },
+	// Local-first: no font downloads and no runtime icon API calls. Icons are bundled.
+	ui: { fonts: false },
 
-  hooks: {
-    'pages:extend'(pages) {
-      if (designSystem) return
-      const i = pages.findIndex(p => p.path === '/design-system')
-      if (i >= 0) pages.splice(i, 1)
-    },
-  },
+	runtimeConfig: { public: { designSystem, docsUrl } },
+	// Dev server is unauthenticated and exposes source; keep it off the network.
+	devServer: { host: 'localhost' },
+	compatibilityDate: '2026-11-01',
 
-  runtimeConfig: { public: { designSystem, docsUrl } },
+	// Dev only: proxy server routes so cookies, CSRF origin checks and share links behave
+	// exactly as in production (one origin: http://localhost:3000).
+	nitro: {
+		// '/' and '/index.html' both prerender to index.html in parallel and can interleave.
+		prerender: { ignore: ['/index.html'] },
+		devProxy: {
+			'/api': { target: `${api}/api`, changeOrigin: false },
+			'/s/': { target: `${api}/s/`, changeOrigin: false },
+			'/d/': { target: `${api}/d/`, changeOrigin: false },
+			'/health': { target: `${api}/health`, changeOrigin: false },
+		},
+	},
+	typescript: { strict: true },
 
-  app: {
-    head: {
-      title: 'Avenvail',
-      meta: [{ name: 'robots', content: 'noindex' }],
-      link: [
-        { rel: 'icon', href: '/favicon.ico', sizes: '48x48' },
-        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
-        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
-      ],
-    },
-  },
+	hooks: {
+		'pages:extend'(pages) {
+			if (designSystem) return
+			const i = pages.findIndex(p => p.path === '/design-system')
+			if (i >= 0) pages.splice(i, 1)
+		},
+	},
+	eslint: { config: { stylistic: { indent: 'tab' }, formatters: { css: true } } },
 
-  // Dev only: proxy server routes so cookies, CSRF origin checks and share links behave
-  // exactly as in production (one origin: http://localhost:3000).
-  nitro: {
-    // '/' and '/index.html' both prerender to index.html in parallel and can interleave.
-    prerender: { ignore: ['/index.html'] },
-    devProxy: {
-      '/api': { target: `${api}/api`, changeOrigin: false },
-      '/s/': { target: `${api}/s/`, changeOrigin: false },
-      '/d/': { target: `${api}/d/`, changeOrigin: false },
-      '/health': { target: `${api}/health`, changeOrigin: false },
-    },
-  },
+	// Share and API routes live on the backend, so locales never appear in URLs.
+	i18n: {
+		strategy: 'no_prefix',
+		defaultLocale: 'en',
+		locales: [{ code: 'en', language: 'en-US', name: 'English', file: 'en.json' }],
+		detectBrowserLanguage: { useCookie: true, cookieKey: 'avenvail_locale', fallbackLocale: 'en' },
+	},
+	// Workflow node icons come from the API, so the built-in nodes' icons are listed here.
+	icon: { provider: 'none', clientBundle: { scan: { globInclude: ['**/*.{vue,ts}'] }, icons: ['lucide:link-2-off', 'lucide:tag', 'lucide:split', 'lucide:link', 'lucide:upload', 'lucide:play', 'lucide:folder-input', 'lucide:pencil', 'lucide:variable', 'lucide:octagon-x', 'lucide:git-fork', 'lucide:trash-2', 'lucide:hourglass', 'lucide:puzzle', 'lucide:inbox', 'lucide:save', 'lucide:file-down', 'lucide:eraser', 'lucide:crop', 'lucide:scaling', 'lucide:file-image', 'lucide:file-archive', 'lucide:bell', 'lucide:box', 'lucide:message-square', 'lucide:paperclip', 'lucide:plug', 'lucide:text-cursor-input', 'lucide:webhook', 'lucide:cloud', 'lucide:house', 'lucide:monitor', 'lucide:route', 'lucide:scan-text', 'lucide:server', 'lucide:shapes', 'lucide:sparkles', 'lucide:triangle', 'lucide:zap', 'lucide:braces', 'lucide:scan-search', 'lucide:tags', 'lucide:image', 'lucide:text-quote', 'lucide:pen-line', 'simple-icons:ollama', 'simple-icons:lmstudio', 'simple-icons:vllm', 'simple-icons:openai', 'simple-icons:anthropic', 'simple-icons:googlegemini', 'simple-icons:microsoftazure', 'simple-icons:openrouter', 'simple-icons:vercel', 'simple-icons:cloudflare', 'simple-icons:discord'] } },
 })
