@@ -39,6 +39,7 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
     public DbSet<Imports.ImportRun> ImportRuns => Set<Imports.ImportRun>();
     public DbSet<Imports.ImportItem> ImportItems => Set<Imports.ImportItem>();
     public DbSet<Imports.ImportedRecord> ImportedRecords => Set<Imports.ImportedRecord>();
+    public DbSet<Imports.LegacyLink> LegacyLinks => Set<Imports.LegacyLink>();
 
     internal bool SignalJobsOnSave { get; set; }
 

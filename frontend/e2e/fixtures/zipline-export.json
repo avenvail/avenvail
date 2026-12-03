@@ -1,0 +1,23 @@
+{
+  "versions": { "zipline": "4.8.4", "node": "v24.11.1", "export": "4" },
+  "request": { "user": "admin:u_admin", "date": "2026-11-30T10:00:00.000Z", "os": { "platform": "linux", "arch": "x64", "cpus": 2, "hostname": "zipline", "release": "6.8.0" }, "env": {} },
+  "data": {
+    "settings": { "filesRoute": "/u", "urlsRoute": "/go", "filesExtensionlessUrls": false, "coreDefaultDomain": "old.example", "domains": [] },
+    "users": [
+      { "id": "u_alice", "createdAt": "2024-01-02T00:00:00.000Z", "username": "alice", "role": "USER", "view": { "enabled": false } }
+    ],
+    "userPasskeys": [],
+    "userQuotas": [],
+    "userOauthProviders": [],
+    "userTags": [{ "id": "t1", "createdAt": "2024-02-01T00:00:00.000Z", "name": "pets", "files": ["f_cat"], "userId": "u_alice" }],
+    "invites": [],
+    "folders": [{ "id": "fo_shots", "createdAt": "2024-03-01T00:00:00.000Z", "name": "Screenshots", "public": false, "allowUploads": false, "files": ["f_cat"], "userId": "u_alice", "parentId": null }],
+    "urls": [{ "id": "url_abc", "createdAt": "2024-04-01T00:00:00.000Z", "code": "abc", "vanity": null, "destination": "https://example.com/page", "views": 0, "maxViews": null, "password": null, "enabled": true, "userId": "u_alice" }],
+    "files": [
+      { "id": "f_cat", "createdAt": "2023-04-05T06:07:08.000Z", "deletesAt": null, "name": "aB3dE.png", "originalName": "cat.png", "size": 7, "type": "image/png", "views": 42, "maxViews": null, "favorite": true, "password": null, "userId": "u_alice", "folderId": "fo_shots" },
+      { "id": "f_pw", "createdAt": "2023-05-02T00:00:00.000Z", "deletesAt": null, "name": "Pw1.png", "originalName": "private.png", "size": 6, "type": "image/png", "views": 0, "maxViews": null, "favorite": false, "password": "$argon2id$hash", "userId": "u_alice", "folderId": null }
+    ],
+    "thumbnails": [],
+    "metrics": []
+  }
+}

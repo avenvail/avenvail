@@ -428,8 +428,8 @@ public sealed class ImportTests : IDisposable
         var id = await ImportAsync();
         var csv = await (await SendAsync(HttpMethod.Get, $"/api/v1/imports/{id}/report.csv")).Content.ReadAsStringAsync();
         var lines = csv.Trim().Split('\n');
-        Assert.Equal("kind,path,size,plan,state,reason,error,tessra_id", lines[0]);
+        Assert.Equal("kind,key,name,size,plan,state,reason,error,tessra_id,share,links,link_conflicts", lines[0]);
         Assert.Equal(3, lines.Length);
-        Assert.Contains(lines, l => l.StartsWith("file,'=cmd.txt,", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("file,'=cmd.txt,'=cmd.txt,", StringComparison.Ordinal));
     }
 }

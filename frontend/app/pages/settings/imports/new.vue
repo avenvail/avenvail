@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ZiplineRequest } from '~/components/imports/ZiplineForm.vue'
+
 definePageMeta({ admin: true })
 
 const { t } = useI18n()
@@ -20,8 +22,11 @@ catch (e) {
   loadError.value = e
 }
 
-const step = ref<'source' | 'configure'>('source')
-const kind = ref<string | undefined>(capabilities.value?.sources.find(s => s.available)?.kind)
+const route = useRoute()
+const requested = capabilities.value?.sources.find(s => s.available && s.kind === route.query.source)?.kind
+const step = ref<'source' | 'configure'>(requested ? 'configure' : 'source')
+const kind = ref<string | undefined>(requested ?? capabilities.value?.sources.find(s => s.available)?.kind)
+const zipline = ref<ZiplineRequest | null>(null)
 
 const sourceItems = computed(() => (capabilities.value?.sources ?? []).map(s => ({
   value: s.kind,
@@ -38,10 +43,18 @@ const folderName = ref('')
 const folderTouched = ref(false)
 
 watch(path, (p) => {
-  if (folderTouched.value) return
+  if (folderTouched.value || kind.value !== 'folder') return
   const last = p.split('/').filter(Boolean).pop()
   folderName.value = last ?? t('imports.defaultFolder')
 }, { immediate: true })
+
+watch(kind, (k) => {
+  if (!folderTouched.value && k === 'zipline') folderName.value = t('imports.kinds.zipline.name')
+}, { immediate: true })
+
+function ziplineUser(name: string) {
+  if (!folderTouched.value) folderName.value = t('imports.zipline.defaultFolder', { user: name })
+}
 
 const rootItems = computed(() => (capabilities.value?.roots ?? []).map(r => ({ label: r, value: r })))
 const userItems = computed(() => users.value.map(u => ({ label: u.userName, value: u.id })))
@@ -61,7 +74,8 @@ async function scan() {
       method: 'POST',
       body: {
         kind: kind.value,
-        folder: { root: root.value, path: path.value.trim() },
+        folder: kind.value === 'folder' ? { root: root.value, path: path.value.trim() } : null,
+        zipline: kind.value === 'zipline' ? zipline.value : null,
         targetUserId: targetUserId.value,
         targetFolderName: destination.value === 'folder' ? (folderName.value.trim() || null) : null,
       },
@@ -91,7 +105,7 @@ async function scan() {
 
     <template v-else-if="step === 'source'">
       <URadioGroup v-model="kind" :items="sourceItems" variant="card" data-testid="import-source" />
-      <UAlert v-if="capabilities && capabilities.roots.length === 0" color="neutral" variant="subtle" icon="i-lucide-info" :description="t('imports.noRoots')" />
+      <UAlert v-if="capabilities && capabilities.roots.length === 0 && kind === 'folder'" color="neutral" variant="subtle" icon="i-lucide-info" :description="t('imports.noRoots')" />
       <div class="flex justify-end">
         <UButton trailing-icon="i-lucide-arrow-right" :disabled="!kind" @click="step = 'configure'">
           {{ t('imports.next') }}
@@ -100,12 +114,15 @@ async function scan() {
     </template>
 
     <form v-else class="space-y-6" @submit.prevent="scan">
-      <UFormField :label="t('imports.rootLabel')" name="root">
-        <USelect v-model="root" :items="rootItems" class="w-full" />
-      </UFormField>
-      <UFormField :label="t('imports.pathLabel')" :help="t('imports.pathHelp')" name="path">
-        <UInput v-model="path" :placeholder="t('imports.pathPlaceholder')" class="w-full font-mono" autocomplete="off" spellcheck="false" data-testid="import-path" />
-      </UFormField>
+      <ImportsZiplineForm v-if="kind === 'zipline'" v-model="zipline" :roots="capabilities?.roots ?? []" @user="ziplineUser" />
+      <template v-else>
+        <UFormField :label="t('imports.rootLabel')" name="root">
+          <USelect v-model="root" :items="rootItems" class="w-full" />
+        </UFormField>
+        <UFormField :label="t('imports.pathLabel')" :help="t('imports.pathHelp')" name="path">
+          <UInput v-model="path" :placeholder="t('imports.pathPlaceholder')" class="w-full font-mono" autocomplete="off" spellcheck="false" data-testid="import-path" />
+        </UFormField>
+      </template>
       <UFormField :label="t('imports.targetUserLabel')" :help="t('imports.targetUserHelp')" name="targetUser">
         <USelect v-model="targetUserId" :items="userItems" class="w-full" />
       </UFormField>
@@ -123,7 +140,7 @@ async function scan() {
         <UButton icon="i-lucide-arrow-left" color="neutral" variant="outline" @click="step = 'source'">
           {{ t('imports.previous') }}
         </UButton>
-        <UButton type="submit" icon="i-lucide-scan-search" :loading="busy" :disabled="!root || !targetUserId || (destination === 'folder' && !folderName.trim())" data-testid="import-scan">
+        <UButton type="submit" icon="i-lucide-scan-search" :loading="busy" :disabled="(kind === 'zipline' ? !zipline : !root) || !targetUserId || (destination === 'folder' && !folderName.trim())" data-testid="import-scan">
           {{ t('imports.scan') }}
         </UButton>
       </div>

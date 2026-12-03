@@ -62,7 +62,7 @@ export interface JobOverview {
 
 export type ImportRunState = 'scanning' | 'ready' | 'running' | 'paused' | 'completed' | 'canceled' | 'failed'
 
-export type ImportAction = 'start' | 'pause' | 'resume' | 'cancel' | 'retry_failed' | 'import_new' | 'report'
+export type ImportAction = 'start' | 'pause' | 'resume' | 'cancel' | 'retry_failed' | 'import_new' | 'report' | 'remove_links' | 'revoke_shares'
 
 export interface ImportCapabilities {
   sources: { kind: string, available: boolean }[]
@@ -90,7 +90,7 @@ export interface ImportRunItem {
 }
 
 export interface ImportGroupCount {
-  kind: 'file' | 'folder'
+  kind: 'file' | 'folder' | 'link'
   plan: 'import' | 'import_privately' | 'reuse' | 'skip'
   state: 'pending' | 'imported' | 'imported_privately' | 'reused' | 'skipped' | 'failed' | 'canceled'
   reason: string | null
@@ -103,11 +103,34 @@ export interface ImportRunDetail {
   groups: ImportGroupCount[]
   bytesPlanned: number
   availableBytes: number | null
+  links: ImportLinkSummary
+}
+
+export interface ImportLinkSummary {
+  sharesPlanned: number
+  linksPlanned: number
+  linkConflicts: number
+  sharesActive: number
+  linksActive: number
+  visibility: ZiplineVisibility | null
+  hostnames: string[]
+}
+
+export type ZiplineVisibility = 'links' | 'shares' | 'private'
+
+export interface ZiplineExportSummary {
+  exportId: string
+  version: string
+  filesRoute: string
+  urlsRoute: string
+  extensionless: boolean
+  domains: string[]
+  users: { id: string, username: string, files: number, bytes: number, folders: number, urls: number }[]
 }
 
 export interface ImportItemRow {
   id: string
-  kind: 'file' | 'folder'
+  kind: 'file' | 'folder' | 'link'
   key: string
   name: string
   size: number
@@ -116,6 +139,9 @@ export interface ImportItemRow {
   reason: string | null
   error: string | null
   targetId: string | null
+  createsShare: boolean
+  linkCount: number
+  linkConflicts: number
 }
 
 export interface SetupLink {
@@ -171,7 +197,7 @@ export interface FieldDefinition {
 }
 
 export interface Provenance {
-  source: 'user' | 'api' | 'workflow'
+  source: 'user' | 'api' | 'workflow' | 'import'
   tokenId: string | null
   workflowId: string | null
   workflowName: string | null

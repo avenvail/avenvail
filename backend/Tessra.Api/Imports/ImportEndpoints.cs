@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Auth;
@@ -9,6 +10,7 @@ using Tessra.Api.Common;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
 using Tessra.Api.Files;
+using Tessra.Api.Imports.Zipline;
 using Tessra.Api.Jobs;
 using Tessra.Api.Security;
 using Tessra.Api.Storage;
@@ -24,7 +26,15 @@ public static class ImportEndpoints
 
     public sealed record FolderSourceRequest(string Root, string? Path);
 
-    public sealed record CreateImportRequest(string Kind, FolderSourceRequest? Folder, Guid TargetUserId, string? TargetFolderName);
+    public sealed record ZiplineStorageRequest(
+        string Type, string? Root, string? Path, string? Endpoint, string? Region, string? Bucket, string? Prefix,
+        bool ForcePathStyle, string? AccessKey, string? SecretKey);
+
+    public sealed record ZiplineRequest(
+        Guid ExportId, string UserId, ZiplineStorageRequest Storage, string Visibility, string[]? Hostnames,
+        string? FilesRoute, string? UrlsRoute, bool Extensionless, bool ImportViews, bool ShortUrls);
+
+    public sealed record CreateImportRequest(string Kind, FolderSourceRequest? Folder, Guid TargetUserId, string? TargetFolderName, ZiplineRequest? Zipline = null);
 
     public sealed record ImportNewRequest(Guid? TargetUserId, string? TargetFolderName);
 
@@ -38,9 +48,16 @@ public static class ImportEndpoints
         DateTime CreatedAt, DateTime? StartedAt, DateTime? CompletedAt, string? Error,
         long BytesDone, Progress? Current, string[] Actions);
 
-    public sealed record RunDetail(RunItem Run, GroupCount[] Groups, long BytesPlanned, long? AvailableBytes);
+    /// <summary>Shares and legacy links: planned by the scan, and how many the import's files have now.</summary>
+    public sealed record LinkSummary(
+        int SharesPlanned, int LinksPlanned, int LinkConflicts, int SharesActive, int LinksActive,
+        string? Visibility, string[] Hostnames);
 
-    public sealed record ItemRow(Guid Id, string Kind, string Key, string Name, long Size, string Plan, string State, string? Reason, string? Error, Guid? TargetId);
+    public sealed record RunDetail(RunItem Run, GroupCount[] Groups, long BytesPlanned, long? AvailableBytes, LinkSummary Links);
+
+    public sealed record ItemRow(
+        Guid Id, string Kind, string Key, string Name, long Size, string Plan, string State, string? Reason, string? Error, Guid? TargetId,
+        bool CreatesShare, int LinkCount, int LinkConflicts);
 
     public sealed record ItemPage(ItemRow[] Items, int? Next);
 
@@ -50,6 +67,7 @@ public static class ImportEndpoints
         imports.MapGet("/capabilities", Capability);
         imports.MapGet("/", ListAsync);
         imports.MapPost("/", CreateAsync).DisableAntiforgery();
+        imports.MapPost("/zipline/exports", ReadZiplineExportAsync).DisableAntiforgery();
         imports.MapGet("/{id:guid}", GetAsync);
         imports.MapGet("/{id:guid}/items", ItemsAsync);
         imports.MapGet("/{id:guid}/report.csv", ReportAsync);
@@ -58,6 +76,8 @@ public static class ImportEndpoints
         imports.MapPost("/{id:guid}/resume", ResumeAsync).DisableAntiforgery();
         imports.MapPost("/{id:guid}/cancel", CancelAsync).DisableAntiforgery();
         imports.MapPost("/{id:guid}/retry-failed", RetryFailedAsync).DisableAntiforgery();
+        imports.MapPost("/{id:guid}/remove-links", RemoveLinksAsync).DisableAntiforgery();
+        imports.MapPost("/{id:guid}/revoke-shares", RevokeSharesAsync).DisableAntiforgery();
         imports.MapPost("/sources/{sourceId:guid}/runs", ImportNewAsync).DisableAntiforgery();
     }
 
@@ -70,8 +90,32 @@ public static class ImportEndpoints
         return [.. await ItemsForAsync(db, runs, ct)];
     }
 
-    private static async Task<IResult> CreateAsync(CreateImportRequest body, ClaimsPrincipal user, TessraDbContext db, IEnumerable<IImportReader> readers, IOptions<TessraOptions> options, JobQueue jobs, CancellationToken ct)
+    private static async Task<IResult> ReadZiplineExportAsync(HttpContext ctx, ZiplineExports exports, IOptions<TessraOptions> options, CancellationToken ct)
     {
+        if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
+        {
+            bodyLimit.MaxRequestBodySize = options.Value.Imports.MaxExportBytes;
+        }
+        try
+        {
+            return Results.Ok(await exports.ReadAsync(ctx.Request.Body, ct));
+        }
+        catch (ImportSourceException e)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, $"import_{e.Code}", e.Message);
+        }
+        catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return ApiProblems.Result(StatusCodes.Status413PayloadTooLarge, "import_export_too_large", "The export is larger than Tessra:Imports:MaxExportBytes allows.");
+        }
+    }
+
+    private static async Task<IResult> CreateAsync(CreateImportRequest body, ClaimsPrincipal user, TessraDbContext db, IEnumerable<IImportReader> readers, IOptions<TessraOptions> options, JobQueue jobs, ZiplineExports exports, CancellationToken ct)
+    {
+        if (body.Kind == ZiplineImportReader.KindName && readers.OfType<ZiplineImportReader>().FirstOrDefault() is { } zipline && body.Zipline is not null)
+        {
+            return await CreateZiplineAsync(body, body.Zipline, user, db, zipline, readers.OfType<FolderImportReader>().First(), options.Value, jobs, exports, ct);
+        }
         if (readers.FirstOrDefault(r => r.Kind == body.Kind && r.Available) is not FolderImportReader folders || body.Folder is null)
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "import_source_unavailable", "That import source isn't available on this server.");
@@ -114,12 +158,148 @@ public static class ImportEndpoints
         return Results.Created($"/api/v1/imports/{run.Id}", (await ItemsForAsync(db, [run], ct))[0]);
     }
 
+    private static async Task<IResult> CreateZiplineAsync(CreateImportRequest body, ZiplineRequest request, ClaimsPrincipal user, TessraDbContext db,
+        ZiplineImportReader reader, FolderImportReader folders, TessraOptions options, JobQueue jobs, ZiplineExports exports, CancellationToken ct)
+    {
+        if (await TargetProblemAsync(db, body.TargetUserId, body.TargetFolderName, ct) is { } problem)
+        {
+            return problem;
+        }
+        var snapshot = await exports.LoadUploadAsync(request.ExportId, ct);
+        if (snapshot is null)
+        {
+            return Invalid("zipline_export_missing", "The uploaded export is gone. Upload it again.");
+        }
+        if (snapshot.Users.All(u => u.Id != request.UserId))
+        {
+            return Invalid("zipline_user", "That Zipline user isn't in the export.");
+        }
+        if (!ZiplineVisibility.All.Contains(request.Visibility))
+        {
+            return Invalid("visibility_invalid", "Choose how to handle shared files.");
+        }
+        var hostnames = new List<string>();
+        foreach (var raw in request.Hostnames ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+            if (LegacyHostnames.Normalize(raw) is not { } host)
+            {
+                return Invalid("hostname_invalid", $"'{raw}' isn't a hostname. Enter names like files.example.com, without https:// or a path.");
+            }
+            if (!hostnames.Contains(host))
+            {
+                hostnames.Add(host);
+            }
+        }
+        if (hostnames.Count > 10)
+        {
+            return Invalid("hostname_invalid", "Enter at most 10 hostnames.");
+        }
+        if (request.Visibility == ZiplineVisibility.Links && hostnames.Count == 0)
+        {
+            return Invalid("hostnames_required", "Enter the hostnames your Zipline links used, so Tessra knows which old links to answer.");
+        }
+        var filesRoute = request.FilesRoute ?? snapshot.FilesRoute;
+        var urlsRoute = request.UrlsRoute ?? snapshot.UrlsRoute;
+        if (!ValidRoute(filesRoute) || !ValidRoute(urlsRoute))
+        {
+            return Invalid("route_invalid", "Routes start with / and contain only letters, digits and - . _ ~, such as /u.");
+        }
+
+        var storage = request.Storage;
+        string identity;
+        ZiplineStorageSettings settings;
+        string? secrets = null;
+        if (storage.Type == "local")
+        {
+            string directory;
+            try
+            {
+                directory = folders.ResolveDirectory(storage.Root ?? "", storage.Path ?? "");
+            }
+            catch (ImportSourceException e)
+            {
+                return Invalid(e.Code, e.Message);
+            }
+            var root = ImportPaths.FindRoot(options.Imports.Roots, storage.Root ?? "")!;
+            var relative = ImportPaths.Relative(root, directory);
+            identity = $"local:{directory}";
+            settings = new ZiplineStorageSettings("local", storage.Root, relative == "." ? "" : relative);
+        }
+        else if (storage.Type == "s3")
+        {
+            if (!Uri.TryCreate(storage.Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("https" or "http") || !string.IsNullOrEmpty(endpoint.UserInfo))
+            {
+                return Invalid("storage_invalid", "The endpoint must be an http or https address, such as https://<account>.r2.cloudflarestorage.com.");
+            }
+            var bucket = storage.Bucket?.Trim() ?? "";
+            if (bucket.Length is 0 or > 63 || bucket.Contains('/'))
+            {
+                return Invalid("storage_invalid", "Enter the bucket name Zipline used.");
+            }
+            var prefix = storage.Prefix?.Trim().Trim('/') ?? "";
+            if (prefix.Split('/').Any(p => p is "." or ".." || (prefix.Length > 0 && p.Length == 0)) || prefix.Any(char.IsControl))
+            {
+                return Invalid("storage_invalid", "The prefix isn't valid.");
+            }
+            if (string.IsNullOrWhiteSpace(storage.AccessKey) || string.IsNullOrWhiteSpace(storage.SecretKey))
+            {
+                return Invalid("credentials_required", "Enter an access key and secret key that can read the bucket.");
+            }
+            identity = $"s3:{endpoint.GetLeftPart(UriPartial.Authority).ToLowerInvariant()}/{bucket}/{prefix}";
+            settings = new ZiplineStorageSettings("s3", Endpoint: endpoint.GetLeftPart(UriPartial.Authority), Region: storage.Region?.Trim(),
+                Bucket: bucket, Prefix: prefix, ForcePathStyle: storage.ForcePathStyle);
+            secrets = reader.Protector.Protect(JsonSerializer.Serialize(new ZiplineSecrets(storage.AccessKey.Trim(), storage.SecretKey!.Trim()), JsonSerializerOptions.Web));
+        }
+        else
+        {
+            return Invalid("storage_invalid", "Choose where Zipline stored its files.");
+        }
+        if (await BusyAsync(db, null, ct))
+        {
+            return Busy();
+        }
+
+        var source = await db.ImportSources.SingleOrDefaultAsync(s => s.Kind == ZiplineImportReader.KindName && s.IdentityKey == identity, ct);
+        if (source is null)
+        {
+            source = new ImportSource
+            {
+                Kind = ZiplineImportReader.KindName,
+                IdentityKey = identity,
+                Name = hostnames.FirstOrDefault() ?? snapshot.Domains.FirstOrDefault() ?? (settings.Type == "s3" ? $"{settings.Bucket}/{settings.Prefix}".TrimEnd('/') : identity["local:".Length..]),
+                CreatedById = Audit.ActorId(user),
+            };
+            db.ImportSources.Add(source);
+        }
+        source.Settings = JsonSerializer.Serialize(settings, JsonSerializerOptions.Web);
+        source.Secrets = secrets;
+        var runOptions = new ZiplineRunOptions(request.UserId, request.Visibility, hostnames, filesRoute, urlsRoute,
+            request.Extensionless, request.ImportViews, request.ShortUrls);
+        var run = await NewRunAsync(db, jobs, source, Audit.ActorId(user), body.TargetUserId, Clean(body.TargetFolderName), ct,
+            JsonSerializer.Serialize(runOptions, JsonSerializerOptions.Web), runId => exports.AssignToRun(request.ExportId, runId));
+        return Results.Created($"/api/v1/imports/{run.Id}", (await ItemsForAsync(db, [run], ct))[0]);
+    }
+
+    private static bool ValidRoute(string route) =>
+        route == "/" || (route.Length <= 100 && route.StartsWith('/') && route.Split('/').Skip(1).All(s => s.Length > 0 && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~') && s is not ("." or "..")));
+
+    private static IResult Invalid(string code, string message) =>
+        ApiProblems.Result(StatusCodes.Status400BadRequest, $"import_{code}", message);
+
     private static async Task<IResult> ImportNewAsync(Guid sourceId, ImportNewRequest body, ClaimsPrincipal user, TessraDbContext db, JobQueue jobs, CancellationToken ct)
     {
         var source = await db.ImportSources.SingleOrDefaultAsync(s => s.Id == sourceId, ct);
         if (source is null)
         {
             return ApiProblems.NotFound();
+        }
+        if (source.Kind == ZiplineImportReader.KindName)
+        {
+            return ApiProblems.Result(StatusCodes.Status409Conflict, "import_needs_export", "Importing new files from Zipline needs a new export. Start a new Zipline import with it.");
         }
         var last = await db.ImportRuns.AsNoTracking().Where(r => r.SourceId == sourceId).OrderByDescending(r => r.CreatedAt).FirstOrDefaultAsync(ct);
         var targetUser = body.TargetUserId ?? last?.TargetUserId ?? Audit.ActorId(user);
@@ -136,7 +316,8 @@ public static class ImportEndpoints
         return Results.Created($"/api/v1/imports/{run.Id}", (await ItemsForAsync(db, [run], ct))[0]);
     }
 
-    private static async Task<ImportRun> NewRunAsync(TessraDbContext db, JobQueue jobs, ImportSource source, Guid actor, Guid targetUser, string? folder, CancellationToken ct)
+    private static async Task<ImportRun> NewRunAsync(TessraDbContext db, JobQueue jobs, ImportSource source, Guid actor, Guid targetUser, string? folder, CancellationToken ct,
+        string options = "{}", Action<Guid>? prepare = null)
     {
         var run = new ImportRun
         {
@@ -145,10 +326,12 @@ public static class ImportEndpoints
             TargetUserId = targetUser,
             TargetFolderName = folder,
             CreatedById = actor,
+            Options = options,
         };
         db.ImportRuns.Add(run);
         jobs.Add(ImportJob.Type, ImportJob.Payload(run.Id), ImportJob.DedupKey(run.Id));
         Audit.Add(db, actor, "import.scan", run.Id, new { source = source.Kind, sourceId = source.Id, targetUserId = targetUser });
+        prepare?.Invoke(run.Id);
         await db.SaveChangesAsync(ct);
         return run;
     }
@@ -167,11 +350,25 @@ public static class ImportEndpoints
         var planned = groups
             .Where(g => g.Key.Kind == ImportItemKind.File && g.Key.Plan is ImportPlan.Import or ImportPlan.ImportPrivately)
             .Sum(g => g.Bytes);
+        var linkPlan = await db.ImportItems.AsNoTracking().Where(i => i.RunId == id)
+            .GroupBy(_ => 1)
+            .Select(g => new { Shares = g.Count(i => i.CreatesShare), Links = g.Sum(i => i.LinkCount), Conflicts = g.Sum(i => i.LinkConflicts) })
+            .SingleOrDefaultAsync(ct);
+        var (sharesActive, linksActive) = await LinkCountsAsync(db, id, ct);
+        string? visibility = null;
+        string[] hostnames = [];
+        if (run.Source.Kind == ZiplineImportReader.KindName)
+        {
+            var zipline = ZiplineImportReader.RunOptions(run);
+            visibility = zipline.Visibility;
+            hostnames = [.. zipline.Hostnames];
+        }
         return Results.Ok(new RunDetail(
             (await ItemsForAsync(db, [run], ct))[0],
             [.. groups.Select(g => new GroupCount(Name(g.Key.Kind), Name(g.Key.Plan), Name(g.Key.State), g.Key.Reason, g.Count, g.Bytes))],
             planned,
-            storage is IStorageCapacity capacity ? capacity.GetAvailableBytes() : null));
+            storage is IStorageCapacity capacity ? capacity.GetAvailableBytes() : null,
+            new LinkSummary(linkPlan?.Shares ?? 0, linkPlan?.Links ?? 0, linkPlan?.Conflicts ?? 0, sharesActive, linksActive, visibility, hostnames)));
     }
 
     private static async Task<IResult> ItemsAsync(Guid id, TessraDbContext db, string? state, string? plan, string? reason, string? kind, int? after, int? limit, CancellationToken ct)
@@ -230,7 +427,7 @@ public static class ImportEndpoints
         http.Response.ContentType = "text/csv; charset=utf-8";
         http.Response.Headers.ContentDisposition = $"attachment; filename=\"import-{id:N}.csv\"";
         await using var writer = new StreamWriter(http.Response.Body, new UTF8Encoding(false));
-        await writer.WriteLineAsync("kind,path,size,plan,state,reason,error,tessra_id");
+        await writer.WriteLineAsync("kind,key,name,size,plan,state,reason,error,tessra_id,share,links,link_conflicts");
         var after = -1;
         while (true)
         {
@@ -243,11 +440,64 @@ public static class ImportEndpoints
             foreach (var i in page)
             {
                 await writer.WriteLineAsync(string.Join(',',
-                    Name(i.Kind), Csv(i.Key), i.Size.ToString(CultureInfo.InvariantCulture), Name(i.Plan), Name(i.State),
-                    Csv(i.Reason), Csv(i.Error), i.TargetId?.ToString() ?? ""));
+                    Name(i.Kind), Csv(i.Key), Csv(i.Name), i.Size.ToString(CultureInfo.InvariantCulture), Name(i.Plan), Name(i.State),
+                    Csv(i.Reason), Csv(i.Error), i.TargetId?.ToString() ?? "", i.CreatesShare ? "yes" : "no",
+                    i.LinkCount.ToString(CultureInfo.InvariantCulture), i.LinkConflicts.ToString(CultureInfo.InvariantCulture)));
             }
             after = page[^1].Sequence;
         }
+    }
+
+    private static async Task<(int Shares, int Links)> LinkCountsAsync(TessraDbContext db, Guid runId, CancellationToken ct)
+    {
+        var shares = await db.ImportedRecords.AsNoTracking()
+            .CountAsync(r => r.RunId == runId && r.ShareId != null && db.Shares.Any(s => s.Id == r.ShareId && s.RevokedAt == null), ct);
+        var links = await db.LegacyLinks.AsNoTracking().CountAsync(l => l.RunId == runId, ct);
+        return (shares, links);
+    }
+
+    /// <summary>Deletes the legacy links an import created. Files and their shares stay.</summary>
+    private static async Task<IResult> RemoveLinksAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, LegacyHosts hosts, CancellationToken ct)
+    {
+        var run = await db.ImportRuns.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, ct);
+        if (run is null)
+        {
+            return ApiProblems.NotFound();
+        }
+        if (run.State is ImportRunState.Running or ImportRunState.Scanning)
+        {
+            return WrongState();
+        }
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var removed = await db.LegacyLinks.Where(l => l.RunId == id).ExecuteDeleteAsync(ct);
+        Audit.Add(db, Audit.ActorId(user), "import.remove_links", id, new { removed });
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        hosts.Invalidate();
+        return Results.NoContent();
+    }
+
+    /// <summary>Revokes the shares an import created. The files stay; their legacy links stop working with the shares.</summary>
+    private static async Task<IResult> RevokeSharesAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, CancellationToken ct)
+    {
+        var run = await db.ImportRuns.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id, ct);
+        if (run is null)
+        {
+            return ApiProblems.NotFound();
+        }
+        if (run.State is ImportRunState.Running or ImportRunState.Scanning)
+        {
+            return WrongState();
+        }
+        var now = DateTime.UtcNow;
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var revoked = await db.Shares
+            .Where(s => s.RevokedAt == null && db.ImportedRecords.Any(r => r.RunId == id && r.ShareId == s.Id))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, now), ct);
+        Audit.Add(db, Audit.ActorId(user), "import.revoke_shares", id, new { revoked });
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> StartAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, JobQueue jobs, CancellationToken ct)
@@ -354,6 +604,7 @@ public static class ImportEndpoints
         run.CompletedAt = DateTime.UtcNow;
         run.CurrentName = null;
         await db.SaveChangesAsync(ct);
+        await ImportEngine.ForgetSecretsAsync(db, run.SourceId, run.Id);
         await tx.CommitAsync(ct);
         return Results.NoContent();
     }
@@ -405,6 +656,10 @@ public static class ImportEndpoints
         var failed = (await db.ImportItems.AsNoTracking()
             .Where(i => ids.Contains(i.RunId) && i.State == ImportItemState.Failed)
             .Select(i => i.RunId).Distinct().ToListAsync(ct)).ToHashSet();
+        var withLinks = (await db.LegacyLinks.AsNoTracking().Where(l => ids.Contains(l.RunId)).Select(l => l.RunId).Distinct().ToListAsync(ct)).ToHashSet();
+        var withShares = (await db.ImportedRecords.AsNoTracking()
+            .Where(r => ids.Contains(r.RunId) && r.ShareId != null && db.Shares.Any(s => s.Id == r.ShareId && s.RevokedAt == null))
+            .Select(r => r.RunId).Distinct().ToListAsync(ct)).ToHashSet();
         return [.. runs.Select(r =>
         {
             var interrupted = r.State is ImportRunState.Running or ImportRunState.Scanning && !active.Contains(ImportJob.DedupKey(r.Id));
@@ -413,11 +668,11 @@ public static class ImportEndpoints
                 r.TargetUserId, users.GetValueOrDefault(r.TargetUserId), r.TargetFolderName,
                 r.CreatedAt, r.StartedAt, r.CompletedAt, r.Error, r.BytesDone,
                 r.State == ImportRunState.Running && r.CurrentName is not null ? new Progress(r.CurrentName, r.CurrentBytes, r.CurrentSize) : null,
-                Actions(r, interrupted, failed.Contains(r.Id)));
+                Actions(r, interrupted, failed.Contains(r.Id), withLinks.Contains(r.Id), withShares.Contains(r.Id)));
         })];
     }
 
-    private static string[] Actions(ImportRun run, bool interrupted, bool hasFailed)
+    private static string[] Actions(ImportRun run, bool interrupted, bool hasFailed, bool hasLinks, bool hasShares)
     {
         var actions = new List<string>();
         switch (run.State)
@@ -449,6 +704,17 @@ public static class ImportEndpoints
         if (run.State is not ImportRunState.Scanning)
         {
             actions.Add("report");
+        }
+        if (run.State is not (ImportRunState.Scanning or ImportRunState.Running))
+        {
+            if (hasLinks)
+            {
+                actions.Add("remove_links");
+            }
+            if (hasShares)
+            {
+                actions.Add("revoke_shares");
+            }
         }
         return [.. actions];
     }
@@ -484,7 +750,7 @@ public static class ImportEndpoints
     private static string? Clean(string? folder) => string.IsNullOrWhiteSpace(folder) ? null : FolderNames.Clean(folder) ?? folder;
 
     private static ItemRow Row(ImportItem i) =>
-        new(i.Id, Name(i.Kind), i.Key, i.Name, i.Size, Name(i.Plan), Name(i.State), i.Reason, i.Error, i.TargetId);
+        new(i.Id, Name(i.Kind), i.Key, i.Name, i.Size, Name(i.Plan), Name(i.State), i.Reason, i.Error, i.TargetId, i.CreatesShare, i.LinkCount, i.LinkConflicts);
 
     public static string Name<T>(T value) where T : struct, Enum =>
         JsonNamingPolicy.SnakeCaseLower.ConvertName(value.ToString());

@@ -72,10 +72,19 @@ onUnmounted(() => clearInterval(timer))
 
 const busy = ref<ImportAction | null>(null)
 const cancelOpen = ref(false)
+const confirm = ref<'remove_links' | 'revoke_shares' | null>(null)
+const links = computed(() => detail.value?.links ?? null)
+const showLinks = computed(() => run.value?.sourceKind === 'zipline' && links.value !== null)
+const itemLabel = (item: ImportItemRow) => run.value?.sourceKind === 'folder' ? item.key : item.name
+const itemIcon = (item: ImportItemRow) => item.kind === 'folder' ? 'i-lucide-folder' : item.kind === 'link' ? 'i-lucide-link' : 'i-lucide-file'
 
 async function act(action: ImportAction) {
   busy.value = action
   try {
+    if (action === 'import_new' && run.value?.sourceKind === 'zipline') {
+      await navigateTo({ path: '/settings/imports/new', query: { source: 'zipline' } })
+      return
+    }
     if (action === 'import_new') {
       const created = await api<ImportRunItem>(`/api/v1/imports/sources/${run.value!.sourceId}/runs`, { method: 'POST', body: {} })
       await navigateTo(`/settings/imports/${created.id}`)
@@ -83,6 +92,7 @@ async function act(action: ImportAction) {
     }
     await api(`/api/v1/imports/${id.value}/${action.replace('_', '-')}`, { method: 'POST' })
     cancelOpen.value = false
+    confirm.value = null
     await load()
     await loadItems()
   }
@@ -185,6 +195,63 @@ const percent = (done: number, total: number) => total > 0 ? Math.round(done / t
         </ul>
       </div>
 
+      <div v-if="showLinks && links && run.state !== 'scanning'" class="space-y-3" data-testid="import-links">
+        <div>
+          <h3 class="font-semibold text-highlighted">
+            {{ t('imports.linksTitle') }}
+          </h3>
+          <p class="text-muted">
+            {{ links.hostnames.length > 0 ? t('imports.linksHelp', { hosts: links.hostnames.join(', ') }) : t('imports.linksHelpNoHosts') }}
+          </p>
+        </div>
+        <dl class="grid sm:grid-cols-3 gap-2">
+          <template v-if="isPreview">
+            <div class="border border-default rounded-md px-3 py-2.5">
+              <dt class="text-meta text-muted">
+                {{ t('imports.linksSharesPlanned') }}
+              </dt>
+              <dd class="font-semibold tabular-nums text-highlighted">
+                {{ links.sharesPlanned }}
+              </dd>
+            </div>
+            <div class="border border-default rounded-md px-3 py-2.5">
+              <dt class="text-meta text-muted">
+                {{ t('imports.linksPlanned') }}
+              </dt>
+              <dd class="font-semibold tabular-nums text-highlighted">
+                {{ links.linksPlanned }}
+              </dd>
+            </div>
+            <div class="border border-default rounded-md px-3 py-2.5">
+              <dt class="text-meta text-muted">
+                {{ t('imports.linksConflicts') }}
+              </dt>
+              <dd class="font-semibold tabular-nums" :class="links.linkConflicts > 0 ? 'text-warning' : 'text-highlighted'">
+                {{ links.linkConflicts }}
+              </dd>
+            </div>
+          </template>
+          <template v-else>
+            <div class="border border-default rounded-md px-3 py-2.5">
+              <dt class="text-meta text-muted">
+                {{ t('imports.linksSharesActive') }}
+              </dt>
+              <dd class="font-semibold tabular-nums text-highlighted">
+                {{ links.sharesActive }}
+              </dd>
+            </div>
+            <div class="border border-default rounded-md px-3 py-2.5">
+              <dt class="text-meta text-muted">
+                {{ t('imports.linksActive') }}
+              </dt>
+              <dd class="font-semibold tabular-nums text-highlighted">
+                {{ links.linksActive }}
+              </dd>
+            </div>
+          </template>
+        </dl>
+      </div>
+
       <div class="flex flex-wrap gap-2" data-testid="import-actions">
         <UButton v-if="can('start')" icon="i-lucide-play" :loading="busy === 'start'" data-testid="import-start" @click="act('start')">
           {{ t('imports.start') }}
@@ -206,6 +273,12 @@ const percent = (done: number, total: number) => total > 0 ? Math.round(done / t
         <UButton v-if="can('report')" icon="i-lucide-download" color="neutral" variant="outline" :href="`/api/v1/imports/${run.id}/report.csv`" external>
           {{ t('imports.downloadReport') }}
         </UButton>
+        <UButton v-if="can('remove_links')" icon="i-lucide-link-2-off" color="neutral" variant="outline" @click="confirm = 'remove_links'">
+          {{ t('imports.removeLinks') }}
+        </UButton>
+        <UButton v-if="can('revoke_shares')" icon="i-lucide-shield-off" color="neutral" variant="outline" @click="confirm = 'revoke_shares'">
+          {{ t('imports.revokeShares') }}
+        </UButton>
         <UButton v-if="can('cancel')" icon="i-lucide-x" color="neutral" variant="ghost" @click="cancelOpen = true">
           {{ t('imports.cancel') }}
         </UButton>
@@ -225,13 +298,24 @@ const percent = (done: number, total: number) => total > 0 ? Math.round(done / t
         </p>
         <ul v-else class="divide-y divide-default border border-default rounded-md" data-testid="import-items">
           <li v-for="item in items" :key="item.id" class="flex items-start gap-3 px-3 py-2">
-            <UIcon :name="item.kind === 'folder' ? 'i-lucide-folder' : 'i-lucide-file'" class="size-4 mt-0.5 shrink-0 text-muted" />
+            <UIcon :name="itemIcon(item)" class="size-4 mt-0.5 shrink-0 text-muted" />
             <div class="min-w-0 flex-1">
               <p class="font-mono text-code text-highlighted break-all">
-                {{ item.key }}
+                {{ itemLabel(item) }}
               </p>
               <p v-if="reason(item.reason)" class="text-meta text-muted">
                 {{ reason(item.reason) }}
+              </p>
+              <p v-if="item.createsShare || item.linkCount > 0" class="text-meta text-muted">
+                <template v-if="item.createsShare">
+                  {{ t('imports.itemShared') }}
+                </template>
+                <template v-if="item.createsShare && item.linkCount > 0">
+                  ·
+                </template>
+                <template v-if="item.linkCount > 0">
+                  {{ t('imports.itemLinks', { count: item.linkCount }, item.linkCount) }}
+                </template>
               </p>
             </div>
             <span v-if="item.kind === 'file'" class="text-meta text-muted tabular-nums shrink-0">{{ formatBytes(item.size) }}</span>
@@ -254,6 +338,23 @@ const percent = (done: number, total: number) => total > 0 ? Math.round(done / t
           </UButton>
           <UButton color="error" :loading="busy === 'cancel'" @click="act('cancel')">
             {{ t('imports.cancelConfirm') }}
+          </UButton>
+        </div>
+      </template>
+    </UModal>
+    <UModal
+      :open="confirm !== null"
+      :title="confirm === 'remove_links' ? t('imports.removeLinksTitle') : t('imports.revokeSharesTitle')"
+      :description="confirm === 'remove_links' ? t('imports.removeLinksHelp') : t('imports.revokeSharesHelp')"
+      @update:open="(open: boolean) => { if (!open) confirm = null }"
+    >
+      <template #footer>
+        <div class="flex justify-end gap-2 w-full">
+          <UButton color="neutral" variant="outline" @click="confirm = null">
+            {{ t('imports.confirmKeep') }}
+          </UButton>
+          <UButton color="error" :loading="busy === confirm" data-testid="import-confirm" @click="confirm && act(confirm)">
+            {{ confirm === 'remove_links' ? t('imports.removeLinks') : t('imports.revokeShares') }}
           </UButton>
         </div>
       </template>

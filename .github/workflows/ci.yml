@@ -146,6 +146,8 @@ jobs:
           -e Tessra__ResumableUploads__ChunkBytes=262144
           -e Tessra__Imports__Roots__0=/import
           -v ${{ github.workspace }}/frontend/e2e/fixtures/import:/import:ro
+          -e Tessra__Imports__Roots__1=/zipline
+          -v ${{ github.workspace }}/frontend/e2e/fixtures/zipline:/zipline:ro
           tessra:e2e
       - uses: pnpm/action-setup@v4
         with:

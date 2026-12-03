@@ -1,0 +1,366 @@
+{
+  "versions": {
+    "zipline": "4.4.0",
+    "node": "v24.11.1",
+    "export": "4"
+  },
+  "request": {
+    "user": "admin:u_admin",
+    "date": "2026-11-30T10:00:00.000Z",
+    "os": {
+      "platform": "linux",
+      "arch": "x64",
+      "cpus": 4,
+      "hostname": "zipline-7f9c",
+      "release": "6.8.0"
+    },
+    "env": {
+      "CORE_SECRET": "ENV-SECRET-do-not-keep",
+      "DATABASE_URL": "postgres://zipline:ENV-DB-PASSWORD@db/zipline",
+      "DATASOURCE_S3_SECRET_ACCESS_KEY": "ENV-S3-SECRET"
+    }
+  },
+  "data": {
+    "settings": {
+      "id": "settings",
+      "createdAt": "2024-01-01T00:00:00.000Z",
+      "updatedAt": "2026-11-01T00:00:00.000Z",
+      "coreReturnHttpsUrls": true,
+      "coreTempDirectory": "/tmp/zipline",
+      "filesRoute": "/u",
+      "filesLength": 6,
+      "filesDefaultFormat": "random",
+      "urlsRoute": "/go",
+      "urlsLength": 6,
+      "oauthDiscordClientSecret": "OAUTH-CLIENT-SECRET",
+      "domains": [
+        "old.example",
+        "i.old.example"
+      ]
+    },
+    "users": [
+      {
+        "id": "u_alice",
+        "createdAt": "2024-01-02T00:00:00.000Z",
+        "username": "alice",
+        "password": "$argon2id$v=19$m=65536,t=3,p=4$PASSWORD-HASH",
+        "avatar": null,
+        "role": "USER",
+        "view": {
+          "enabled": false
+        },
+        "totpSecret": "TOTP-SECRET"
+      },
+      {
+        "id": "u_bob",
+        "createdAt": "2024-01-03T00:00:00.000Z",
+        "username": "bob",
+        "password": "$argon2id$v=19$m=65536,t=3,p=4$BOB-HASH",
+        "role": "ADMIN",
+        "view": {
+          "enabled": true
+        }
+      }
+    ],
+    "userPasskeys": [],
+    "userQuotas": [],
+    "userOauthProviders": [
+      {
+        "id": "o1",
+        "createdAt": "2024-01-02T00:00:00.000Z",
+        "provider": "DISCORD",
+        "username": "alice#0",
+        "accessToken": "OAUTH-ACCESS-TOKEN",
+        "refreshToken": "OAUTH-REFRESH-TOKEN",
+        "oauthId": "123",
+        "userId": "u_alice"
+      }
+    ],
+    "userTags": [
+      {
+        "id": "t1",
+        "createdAt": "2024-02-01T00:00:00.000Z",
+        "name": "pets",
+        "color": "#ff0000",
+        "files": [
+          "f_cat"
+        ],
+        "userId": "u_alice"
+      },
+      {
+        "id": "t2",
+        "createdAt": "2024-02-01T00:00:00.000Z",
+        "name": "work",
+        "color": null,
+        "files": [
+          "f_bob"
+        ],
+        "userId": "u_bob"
+      }
+    ],
+    "invites": [],
+    "folders": [
+      {
+        "id": "fo_shots",
+        "createdAt": "2024-03-01T00:00:00.000Z",
+        "name": "Screenshots",
+        "public": true,
+        "allowUploads": false,
+        "files": [
+          "f_cat"
+        ],
+        "userId": "u_alice"
+      },
+      {
+        "id": "fo_2023",
+        "createdAt": "2024-03-02T00:00:00.000Z",
+        "name": "2023",
+        "public": false,
+        "allowUploads": false,
+        "files": [],
+        "userId": "u_alice"
+      }
+    ],
+    "urls": [
+      {
+        "id": "url_abc",
+        "createdAt": "2024-04-01T00:00:00.000Z",
+        "code": "abc",
+        "vanity": null,
+        "destination": "https://example.com/page",
+        "views": 3,
+        "maxViews": null,
+        "password": null,
+        "enabled": true,
+        "userId": "u_alice"
+      },
+      {
+        "id": "url_docs",
+        "createdAt": "2024-04-02T00:00:00.000Z",
+        "code": "d0c",
+        "vanity": "docs",
+        "destination": "https://docs.example.com/start",
+        "views": 0,
+        "maxViews": null,
+        "password": null,
+        "enabled": true,
+        "userId": "u_alice"
+      },
+      {
+        "id": "url_pw",
+        "createdAt": "2024-04-03T00:00:00.000Z",
+        "code": "pw1",
+        "vanity": null,
+        "destination": "https://example.com/secret",
+        "views": 0,
+        "maxViews": null,
+        "password": "$argon2id$URL-HASH",
+        "enabled": true,
+        "userId": "u_alice"
+      },
+      {
+        "id": "url_js",
+        "createdAt": "2024-04-04T00:00:00.000Z",
+        "code": "js1",
+        "vanity": null,
+        "destination": "javascript:alert(1)",
+        "views": 0,
+        "maxViews": null,
+        "password": null,
+        "enabled": true,
+        "userId": "u_alice"
+      },
+      {
+        "id": "url_max",
+        "createdAt": "2024-04-05T00:00:00.000Z",
+        "code": "mx1",
+        "vanity": null,
+        "destination": "https://example.com/once",
+        "views": 0,
+        "maxViews": 1,
+        "password": null,
+        "enabled": true,
+        "userId": "u_alice"
+      },
+      {
+        "id": "url_loop",
+        "createdAt": "2024-04-06T00:00:00.000Z",
+        "code": "lp1",
+        "vanity": null,
+        "destination": "https://old.example/u/aB3dE.png",
+        "views": 0,
+        "maxViews": null,
+        "password": null,
+        "enabled": true,
+        "userId": "u_alice"
+      },
+      {
+        "id": "url_off",
+        "createdAt": "2024-04-07T00:00:00.000Z",
+        "code": "of1",
+        "vanity": null,
+        "destination": "https://example.com/off",
+        "views": 0,
+        "maxViews": null,
+        "password": null,
+        "enabled": false,
+        "userId": "u_alice"
+      }
+    ],
+    "files": [
+      {
+        "id": "f_cat",
+        "createdAt": "2023-04-05T06:07:08.000Z",
+        "deletesAt": null,
+        "name": "aB3dE.png",
+        "originalName": "cat.png",
+        "size": 9,
+        "type": "image/png",
+        "views": 42,
+        "maxViews": null,
+        "favorite": true,
+        "password": null,
+        "userId": "u_alice",
+        "folderId": "fo_shots"
+      },
+      {
+        "id": "f_note",
+        "createdAt": "2023-05-01T00:00:00.000Z",
+        "deletesAt": null,
+        "name": "Xy9.txt",
+        "originalName": null,
+        "size": 5,
+        "type": "text/plain",
+        "views": 1,
+        "maxViews": null,
+        "favorite": false,
+        "password": null,
+        "userId": "u_alice",
+        "folderId": null
+      },
+      {
+        "id": "f_pw",
+        "createdAt": "2023-05-02T00:00:00.000Z",
+        "deletesAt": null,
+        "name": "Pw1.png",
+        "originalName": "private.png",
+        "size": 3,
+        "type": "image/png",
+        "views": 0,
+        "maxViews": null,
+        "favorite": false,
+        "password": "$argon2id$FILE-HASH",
+        "userId": "u_alice",
+        "folderId": null
+      },
+      {
+        "id": "f_max",
+        "createdAt": "2023-05-03T00:00:00.000Z",
+        "deletesAt": null,
+        "name": "Mv2.png",
+        "originalName": "limited.png",
+        "size": 3,
+        "type": "image/png",
+        "views": 1,
+        "maxViews": 5,
+        "favorite": false,
+        "password": null,
+        "userId": "u_alice",
+        "folderId": null
+      },
+      {
+        "id": "f_exp",
+        "createdAt": "2023-05-04T00:00:00.000Z",
+        "deletesAt": "2024-01-01T00:00:00.000Z",
+        "name": "Ex3.png",
+        "originalName": "expired.png",
+        "size": 3,
+        "type": "image/png",
+        "views": 0,
+        "maxViews": null,
+        "favorite": false,
+        "password": null,
+        "userId": "u_alice",
+        "folderId": null
+      },
+      {
+        "id": "f_fut",
+        "createdAt": "2023-05-05T00:00:00.000Z",
+        "deletesAt": "2099-01-01T00:00:00.000Z",
+        "name": "Fu4.png",
+        "originalName": "later.png",
+        "size": 3,
+        "type": "image/png",
+        "views": 0,
+        "maxViews": null,
+        "favorite": false,
+        "password": null,
+        "userId": "u_alice",
+        "folderId": null
+      },
+      {
+        "id": "f_gone",
+        "createdAt": "2023-05-06T00:00:00.000Z",
+        "deletesAt": null,
+        "name": "Mi5.png",
+        "originalName": "missing.png",
+        "size": 3,
+        "type": "image/png",
+        "views": 0,
+        "maxViews": null,
+        "favorite": false,
+        "password": null,
+        "userId": "u_alice",
+        "folderId": null
+      },
+      {
+        "id": "f_old",
+        "createdAt": "2022-01-01T00:00:00.000Z",
+        "deletesAt": null,
+        "name": "aB3dE.jpg",
+        "originalName": "older.jpg",
+        "size": 3,
+        "type": "image/jpeg",
+        "views": 0,
+        "maxViews": null,
+        "favorite": false,
+        "password": null,
+        "userId": "u_alice",
+        "folderId": null
+      },
+      {
+        "id": "f_bob",
+        "createdAt": "2023-06-01T00:00:00.000Z",
+        "deletesAt": null,
+        "name": "Bo1.png",
+        "originalName": "bob.png",
+        "size": 3,
+        "type": "image/png",
+        "views": 0,
+        "maxViews": null,
+        "favorite": false,
+        "password": null,
+        "userId": "u_bob",
+        "folderId": null
+      }
+    ],
+    "thumbnails": [
+      {
+        "id": "th1",
+        "createdAt": "2023-04-05T06:07:09.000Z",
+        "path": ".thumbnail.f_cat.jpg",
+        "fileId": "f_cat"
+      }
+    ],
+    "metrics": [
+      {
+        "id": "m1",
+        "createdAt": "2024-01-01T00:00:00.000Z",
+        "data": {
+          "files": 8,
+          "urls": 7
+        }
+      }
+    ]
+  }
+}

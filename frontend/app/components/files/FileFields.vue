@@ -76,6 +76,7 @@ function provenance(value: FileFieldValue | undefined) {
   const p = value?.provenance
   if (!p || p.source === 'user') return ''
   if (p.source === 'workflow') return t('fileDetail.fields.byWorkflow', { name: p.workflowName ?? t('fileDetail.fields.deletedWorkflow'), date: formatDate(p.at) })
+  if (p.source === 'import') return t('fileDetail.fields.byImport', { date: formatDate(p.at) })
   return t('fileDetail.fields.byApi', { date: formatDate(p.at) })
 }
 

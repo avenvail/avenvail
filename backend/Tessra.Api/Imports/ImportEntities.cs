@@ -15,6 +15,9 @@ public sealed class ImportSource
 
     /// <summary>Non-secret settings the reader needs, as JSON.</summary>
     public string Settings { get; set; } = "{}";
+
+    /// <summary>Credentials the reader needs, encrypted with Data Protection. Deleted once the import no longer needs them.</summary>
+    public string? Secrets { get; set; }
     public Guid CreatedById { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
 }
@@ -64,6 +67,9 @@ public enum ImportItemKind
 {
     Folder,
     File,
+
+    /// <summary>A short link from the source, imported as a legacy redirect to its destination.</summary>
+    Link,
 }
 
 /// <summary>What the scan decided for an item; the preview groups items by it.</summary>
@@ -112,6 +118,16 @@ public sealed class ImportItem
     public string? Error { get; set; }
     public Guid? TargetId { get; set; }
     public DateTime? CompletedAt { get; set; }
+
+    /// <summary>Whether importing the item creates a public share.</summary>
+    public bool CreatesShare { get; set; }
+
+    /// <summary>Legacy links the item will get, and how many of its old addresses can't get one.</summary>
+    public int LinkCount { get; set; }
+    public int LinkConflicts { get; set; }
+
+    /// <summary>What else the source says about the item (<see cref="ImportDetails"/>), as JSON.</summary>
+    public string? Details { get; set; }
 }
 
 /// <summary>
@@ -130,6 +146,9 @@ public sealed class ImportedRecord
     public long SourceSize { get; set; }
     public DateTime? SourceModifiedAt { get; set; }
     public DateTime ImportedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>The public share the import created for the file, if any.</summary>
+    public Guid? ShareId { get; set; }
 }
 
 public static class ImportModel
@@ -167,5 +186,6 @@ public static class ImportModel
             r.HasIndex(x => x.RunId);
             r.HasIndex(x => x.TargetId);
         });
+        LegacyLinkModel.Configure(model);
     }
 }

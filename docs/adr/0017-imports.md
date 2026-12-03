@@ -1,6 +1,6 @@
 # ADR 0017: Imports and legacy links
 
-- **Status:** Accepted (legacy links: design only until the Zipline importer)
+- **Status:** Accepted
 - **Date:** 2026-12-03
 
 ## Context
@@ -28,14 +28,27 @@ Self-hosters move to Tessra from Zipline, XBackBone or a folder of files, often 
 
 - Only directories under `Tessra:Imports:Roots` can be read, through a relative path. Every segment is checked: no `..`, no absolute paths, no symbolic links. The scan skips links, devices, sockets and pipes (file type from `lstat`, so a pipe is never opened), hidden and system files, and files over `MaxUploadBytes`, each with a reason. Depth and item counts are capped. Sources are opened read-only and never changed. There is no general file browser.
 
-### Legacy links (built with the Zipline importer)
+### Zipline sources
 
-- `LegacyLinks` will map a normalized original **hostname and path** to an imported share, or to an external address for imported short links, unique on (hostname, path), with the run that created it. Hostnames are configured explicitly per import; a link only answers on its own hostname, resolved through the trusted reverse proxy configuration. Existing mappings are never overwritten; collisions and paths reserved by Tessra are reported in the preview.
-- A lookup after every application route and before the dashboard's catch-all answers GET and HEAD with `302` and `Cache-Control: no-store`. It resolves the share's current state on every request, so revoked, expired or deleted shares stop working through old links too. The destination is built from `Tessra:BaseUrl`, never the Host header, and the request's query string is not forwarded. Page, raw and download links keep their meaning (`/s/{token}`, `/s/{token}/raw`, `?download=1`).
+- Exports (format 4, Zipline 4.4 and later) are uploaded once and reduced to a snapshot of the fields an import uses: users (id, name, view page setting), folders, files, tags, short links and routes. Password hashes, tokens, environment and other settings are never written. The snapshot lives under `/data/temp/imports` until a run is created from it (unused ones are removed a day later, on the next upload), then until that run's scan ends.
+- A Zipline source's identity is its storage: a directory under an import root, or an S3 endpoint, bucket and prefix. Item keys are Zipline ids, so a later export of the same storage skips what was imported. "Import new files" needs a new export.
+- Bucket keys are protected with Data Protection in `ImportSources.Secrets`, never in settings, run options, job payloads or reports, and are deleted when no unfinished run of the source needs them (a run completes without failures, is canceled, or its scan fails).
+- Files are read by Zipline's stored name, which must be a single path segment; the size must match the export. Reading storage directly avoids Zipline's view counting and max-view deletes.
+- Visibility: password, view limit or a passed expiry make a file `ImportPrivately` with that reason. Otherwise it gets a share expiring when Zipline's file would have, unless the run imports everything privately.
+- Item ledger columns `CreatesShare`, `LinkCount` and `LinkConflicts` drive the preview; the rest (tags, view count, stored name, legacy paths, short link destination) is in `ImportItems.Details`. Tags, the `imported_views` number field, the share, legacy links and the `ImportedRecord` (with `ShareId`) are added in the upload's commit transaction.
+
+### Legacy links
+
+- `LegacyLinks` maps a normalized **hostname and path** to an imported share (`Page`, `Raw` or `Download` target) or, for imported short links, to an external `http(s)` address, unique on (hostname, path), with the source, source key and run. Hostnames are configured explicitly per run. The scan claims addresses: one already mapped (unless by the same source item), claimed earlier in the run, or reserved on Tessra's own hostname (`/api`, `/s`, `/d`, `/health`, dashboard routes and static files) becomes a conflict, reported and never overwritten.
+- The request hostname is the `Host` header the reverse proxy passes on, lowercased, without port; `X-Forwarded-Host` is not trusted. Hostnames with links are cached in memory and reloaded when links change.
+- On a hostname that only has legacy links, a middleware before static files answers every request: `302` for a live link on GET or HEAD, otherwise `404`. On Tessra's own hostname a second middleware after static files only runs when no endpoint matched or the dashboard's catch-all did, so application routes and assets keep priority.
+- Every hit resolves the share's current state (not revoked or expired, file active, owner enabled), so revoked, expired or deleted shares stop working through old links too. The redirect is `302` with `Cache-Control: no-store` to `Tessra:BaseUrl` (`/s/{token}`, `/s/{token}/raw`, `/s/{token}/raw?download=1`). The query string is not forwarded; only a `download` parameter on raw links is recognized.
+- Zipline addresses: the files route (raw, or the page for text files and users with view pages), `/raw`, the historical `/r` alias, `/view`, extensionless variants of the files route, `/raw` and `/r` for the newest file with that stem when no file has the exact name, and short links by code and vanity. Short links with a password, view limit, disabled state, non-http(s) destination, credentials in the URL, or a destination on one of the run's hostnames are skipped.
+- Runs offer "Remove old links" (deletes the run's links, keeps shares) and "Revoke imported shares" (revokes shares recorded by the run; links stop with them).
 - An import never makes content more public than it was: private, password-protected, view-limited, expired or uncertain items are imported privately with no share and no redirect.
 
 ## Consequences
 
-- One migration (`AddImports`), additive.
+- Migrations `AddImports` and `AddLegacyLinks`, additive.
 - Imports run alongside normal work on one worker at a time; large libraries take longer but uploads stay responsive.
 - Imports are migrations, not synchronization: source deletions and edits are not followed.

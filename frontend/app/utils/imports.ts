@@ -8,7 +8,7 @@ export const importStateColor: Record<ImportRunState, 'neutral' | 'info' | 'succ
   failed: 'error',
 }
 
-export const unsupportedReasons = ['system_file', 'too_large', 'symlink', 'special_file', 'unreadable', 'too_deep']
+export const unsupportedReasons = ['system_file', 'too_large', 'symlink', 'special_file', 'unreadable', 'too_deep', 'unsafe_path']
 
 export interface ImportGroup {
   key: string
@@ -27,6 +27,7 @@ function sum(rows: ImportGroupCount[]) {
 export function previewGroups(groups: ImportGroupCount[]): ImportGroup[] {
   const files = groups.filter(g => g.kind === 'file')
   const folders = groups.filter(g => g.kind === 'folder')
+  const links = groups.filter(g => g.kind === 'link')
   const skipped = (reason: string) => files.filter(g => g.plan === 'skip' && g.reason === reason)
   const result: ImportGroup[] = [
     { key: 'filesToImport', icon: 'i-lucide-file-plus', tone: 'default', filter: { kind: 'file', plan: 'import' }, ...sum(files.filter(g => g.plan === 'import')) },
@@ -37,6 +38,9 @@ export function previewGroups(groups: ImportGroupCount[]): ImportGroup[] {
     { key: 'changed', icon: 'i-lucide-file-diff', tone: 'warning', filter: { reason: 'changed_since_import' }, ...sum(skipped('changed_since_import')) },
     { key: 'deleted', icon: 'i-lucide-trash-2', tone: 'muted', filter: { reason: 'deleted_in_tessra' }, ...sum(skipped('deleted_in_tessra')) },
     { key: 'unsupported', icon: 'i-lucide-ban', tone: 'warning', filter: { reason: unsupportedReasons.join(',') }, ...sum(groups.filter(g => g.plan === 'skip' && g.reason !== null && unsupportedReasons.includes(g.reason))) },
+    { key: 'linkConflicts', icon: 'i-lucide-link-2-off', tone: 'warning', filter: { reason: 'link_conflict' }, ...sum(groups.filter(g => g.reason === 'link_conflict')) },
+    { key: 'linksToImport', icon: 'i-lucide-link', tone: 'default', filter: { kind: 'link', plan: 'import' }, ...sum(links.filter(g => g.plan === 'import')) },
+    { key: 'linksSkipped', icon: 'i-lucide-link-2-off', tone: 'muted', filter: { kind: 'link', plan: 'skip' }, ...sum(links.filter(g => g.plan === 'skip')) },
   ]
   return result.filter(g => g.count > 0 || g.key === 'filesToImport')
 }
@@ -49,6 +53,7 @@ export function reportGroups(groups: ImportGroupCount[]): ImportGroup[] {
     { key: 'importedPrivately', icon: 'i-lucide-lock', tone: 'default', filter: { state: 'imported_privately' }, ...sum(by('imported_privately')) },
     { key: 'foldersCreated', icon: 'i-lucide-folder-plus', tone: 'default', filter: { state: 'imported', kind: 'folder' }, ...sum(by('imported', 'folder')) },
     { key: 'foldersReused', icon: 'i-lucide-folder', tone: 'muted', filter: { state: 'reused' }, ...sum(by('reused')) },
+    { key: 'linksImported', icon: 'i-lucide-link', tone: 'default', filter: { state: 'imported', kind: 'link' }, ...sum(by('imported', 'link')) },
     { key: 'pending', icon: 'i-lucide-clock', tone: 'muted', filter: { state: 'pending' }, ...sum(by('pending').filter(g => g.plan !== 'skip')) },
     { key: 'skipped', icon: 'i-lucide-skip-forward', tone: 'muted', filter: { state: 'skipped' }, ...sum(by('skipped')) },
     { key: 'failed', icon: 'i-lucide-circle-alert', tone: 'error', filter: { state: 'failed' }, ...sum(by('failed')) },

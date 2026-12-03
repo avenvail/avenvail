@@ -1114,6 +1114,12 @@ namespace Tessra.Api.Data.Migrations
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("CreatesShare")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Details")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Error")
                         .HasColumnType("TEXT");
 
@@ -1125,6 +1131,12 @@ namespace Tessra.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("LinkConflicts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("LinkCount")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1270,6 +1282,9 @@ namespace Tessra.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Secrets")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Settings")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1305,6 +1320,9 @@ namespace Tessra.Api.Data.Migrations
                     b.Property<Guid>("RunId")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("ShareId")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("SourceId")
                         .HasColumnType("TEXT");
 
@@ -1330,6 +1348,61 @@ namespace Tessra.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("ImportedRecords");
+                });
+
+            modelBuilder.Entity("Tessra.Api.Imports.LegacyLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Destination")
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Host")
+                        .IsRequired()
+                        .HasMaxLength(253)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("ShareId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId");
+
+                    b.HasIndex("ShareId");
+
+                    b.HasIndex("SourceId");
+
+                    b.HasIndex("Host", "Path")
+                        .IsUnique();
+
+                    b.ToTable("LegacyLinks");
                 });
 
             modelBuilder.Entity("Tessra.Api.Workflows.FileLock", b =>
@@ -2201,6 +2274,26 @@ namespace Tessra.Api.Data.Migrations
 
             modelBuilder.Entity("Tessra.Api.Imports.ImportedRecord", b =>
                 {
+                    b.HasOne("Tessra.Api.Imports.ImportSource", null)
+                        .WithMany()
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Tessra.Api.Imports.LegacyLink", b =>
+                {
+                    b.HasOne("Tessra.Api.Imports.ImportRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Tessra.Api.Data.Share", null)
+                        .WithMany()
+                        .HasForeignKey("ShareId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.HasOne("Tessra.Api.Imports.ImportSource", null)
                         .WithMany()
                         .HasForeignKey("SourceId")

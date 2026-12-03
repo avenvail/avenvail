@@ -63,6 +63,7 @@ public static class ProvenanceSources
     public const string User = "user";
     public const string Api = "api";
     public const string Workflow = "workflow";
+    public const string Import = "import";
 }
 
 public static class FileDataModel

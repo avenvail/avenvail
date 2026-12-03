@@ -4,7 +4,10 @@ using Tessra.Api.Configuration;
 
 namespace Tessra.Api.Imports;
 
-/// <summary>An item as the source describes it. <see cref="SkipReason"/> marks items the source can't provide.</summary>
+/// <summary>
+/// An item as the source describes it. <see cref="SkipReason"/> marks items the source can't provide and
+/// <see cref="PrivateReason"/> items that must not be shared.
+/// </summary>
 public sealed record ScannedItem(
     ImportItemKind Kind,
     string Key,
@@ -13,7 +16,49 @@ public sealed record ScannedItem(
     long Size = 0,
     DateTime? CreatedAt = null,
     DateTime? ModifiedAt = null,
-    string? SkipReason = null);
+    string? SkipReason = null,
+    string? PrivateReason = null,
+    ImportDetails? Details = null);
+
+/// <summary>Where an old address leads: the share page, its raw bytes, a download, or an outside address.</summary>
+public enum LegacyLinkTarget
+{
+    Page,
+    Raw,
+    Download,
+    External,
+}
+
+public sealed record LegacyPath(string Host, string Path, LegacyLinkTarget Target);
+
+/// <summary>Metadata beyond the ledger columns: what to attach to the file, and the old addresses that should lead to it.</summary>
+/// <param name="StorageName">The object's name in the source storage, when it differs from the key.</param>
+/// <param name="Share">Whether the file was public in the source and gets a share.</param>
+/// <param name="Destination">For a link item, the address it redirects to.</param>
+public sealed record ImportDetails(
+    string? StorageName = null,
+    string? MimeType = null,
+    IReadOnlyList<string>? Tags = null,
+    long? Views = null,
+    bool Share = false,
+    DateTime? ShareExpiresAt = null,
+    IReadOnlyList<LegacyPath>? Links = null,
+    string? Destination = null)
+{
+    public static ImportDetails? Parse(string? json) =>
+        json is null ? null : JsonSerializer.Deserialize<ImportDetails>(json, ImportJson.Options);
+
+    public string ToJson() => JsonSerializer.Serialize(this, ImportJson.Options);
+}
+
+public static class ImportJson
+{
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerOptions.Web)
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
+    };
+}
 
 /// <summary>A source file opened for copying, checked against what the scan saw.</summary>
 public sealed record SourceFile(Stream Content, long Size, DateTime? ModifiedAt);
@@ -37,7 +82,10 @@ public interface IImportReader
     /// <summary>Whether the reader can be used on this instance (its configuration is in place).</summary>
     bool Available { get; }
 
-    IAsyncEnumerable<ScannedItem> ScanAsync(ImportSource source, CancellationToken ct);
+    IAsyncEnumerable<ScannedItem> ScanAsync(ImportRun run, CancellationToken ct);
+
+    /// <summary>Called once a run's scan ends, whether it succeeded or not.</summary>
+    Task ScanEndedAsync(ImportRun run) => Task.CompletedTask;
 
     /// <summary>Opens a file item for reading. Throws <see cref="SourceItemException"/> when it is gone or changed.</summary>
     Task<SourceFile> OpenAsync(ImportSource source, ImportItem item, CancellationToken ct);
@@ -57,6 +105,9 @@ public sealed class ImportOptions
     public int BatchItems { get; set; } = 100;
 
     public TimeSpan BatchTime { get; set; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>Largest Zipline export Tessra reads.</summary>
+    public long MaxExportBytes { get; set; } = 1024L * 1024 * 1024;
 }
 
 public sealed record FolderSourceSettings(string Root, string Path);
@@ -100,9 +151,9 @@ public sealed class FolderImportReader(IOptions<TessraOptions> options) : IImpor
         return directory;
     }
 
-    public async IAsyncEnumerable<ScannedItem> ScanAsync(ImportSource source, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    public async IAsyncEnumerable<ScannedItem> ScanAsync(ImportRun run, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        var settings = Settings(source);
+        var settings = Settings(run.Source);
         var top = ResolveDirectory(settings.Root, settings.Path);
         var limits = options.Value;
         var pending = new Queue<(string Path, string? Key, int Depth)>();

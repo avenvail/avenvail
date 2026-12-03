@@ -1,10 +1,13 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Tessra.Api.Configuration;
 using Tessra.Api.Data;
+using Tessra.Api.FileData;
 using Tessra.Api.Files;
 using Tessra.Api.Jobs;
+using Tessra.Api.Sharing;
 using Tessra.Api.Workflows;
 using Tessra.Plugins;
 
@@ -33,9 +36,16 @@ public sealed class ImportEngine(
     IEnumerable<IImportReader> readers,
     JobLease lease,
     JobSignal signal,
+    ShareIssuer issuer,
+    ReservedPaths reserved,
+    LegacyHosts legacyHosts,
     IOptions<TessraOptions> options,
     ILogger<ImportEngine> logger)
 {
+    public const string ViewsFieldKey = "imported_views";
+    private Guid? _viewsField;
+    private bool _viewsFieldChecked;
+
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(2);
     private const int ScanFlushSize = 500;
 
@@ -58,14 +68,15 @@ public sealed class ImportEngine(
 
     private async Task ScanAsync(ImportRun run, CancellationToken ct)
     {
+        IImportReader? reader = null;
         try
         {
-            var reader = Reader(run.Source.Kind);
+            reader = Reader(run.Source.Kind);
             await db.ImportItems.Where(i => i.RunId == run.Id).ExecuteDeleteAsync(ct);
-            var planner = await ImportPlanner.CreateAsync(db, run, ct);
+            var planner = await ImportPlanner.CreateAsync(db, run, reserved, LegacyHostnames.Normalize(options.Value.BaseUri.Host), ct);
             var batch = new List<ImportItem>();
             var sequence = 0;
-            await foreach (var scanned in reader.ScanAsync(run.Source, ct))
+            await foreach (var scanned in reader.ScanAsync(run, ct))
             {
                 if (sequence >= options.Value.Imports.MaxItems)
                 {
@@ -83,9 +94,14 @@ public sealed class ImportEngine(
                 await db.ImportRuns.Where(r => r.Id == run.Id && r.State == ImportRunState.Scanning)
                     .ExecuteUpdateAsync(s => s.SetProperty(r => r.State, ImportRunState.Ready), CancellationToken.None);
             });
+            await reader.ScanEndedAsync(run);
         }
         catch (ImportSourceException e)
         {
+            if (reader is not null)
+            {
+                await reader.ScanEndedAsync(run);
+            }
             logger.LogWarning("Import {RunId} scan failed: {Message}", run.Id, e.Message);
             await FencedAsync(async () =>
             {
@@ -93,6 +109,7 @@ public sealed class ImportEngine(
                     .SetProperty(r => r.State, ImportRunState.Failed)
                     .SetProperty(r => r.Error, e.Code)
                     .SetProperty(r => r.CompletedAt, DateTime.UtcNow), CancellationToken.None);
+                await ForgetSecretsAsync(run.SourceId, run.Id);
             });
         }
     }
@@ -141,7 +158,7 @@ public sealed class ImportEngine(
             }
             if (flags.CancelRequested)
             {
-                await FinishAsync(run.Id, ImportRunState.Canceled);
+                await FinishAsync(run, ImportRunState.Canceled);
                 return;
             }
             if (flags.PauseRequested)
@@ -161,7 +178,7 @@ public sealed class ImportEngine(
                 .FirstOrDefaultAsync(ct);
             if (item is null)
             {
-                await FinishAsync(run.Id, ImportRunState.Completed);
+                await FinishAsync(run, ImportRunState.Completed);
                 return;
             }
 
@@ -174,6 +191,10 @@ public sealed class ImportEngine(
                 else if (item.Kind == ImportItemKind.Folder)
                 {
                     await ImportFolderAsync(run, flags.TargetFolderId, item, ct);
+                }
+                else if (item.Kind == ImportItemKind.Link)
+                {
+                    await ImportLinkAsync(run, item, ct);
                 }
                 else
                 {
@@ -261,7 +282,7 @@ public sealed class ImportEngine(
             await FencedAsync(async () =>
             {
                 db.Folders.Add(folder);
-                Record(record, run, item, folder.Id);
+                Record(record, run, item, folder.Id, null);
                 await db.SaveChangesAsync(CancellationToken.None);
                 await MarkAsync(item.Id, ImportItemState.Imported, item.Reason, null, folder.Id);
             });
@@ -308,6 +329,7 @@ public sealed class ImportEngine(
             return;
         }
 
+        var details = ImportDetails.Parse(item.Details);
         await using var content = source.Content;
         await using var progress = new ProgressReadStream(content, ProgressInterval, bytes => ReportProgressAsync(run.Id, item.Name, bytes, source.Size));
         await ReportProgressAsync(run.Id, item.Name, 0, source.Size);
@@ -325,7 +347,8 @@ public sealed class ImportEngine(
                 BeforeCommit: async result =>
                 {
                     await FenceAsync();
-                    Record(null, run, item, result.File.Id);
+                    var shareId = details is null ? null : await ApplyDetailsAsync(run, item, details, result.File, ct);
+                    Record(null, run, item, result.File.Id, shareId);
                     await MarkAsync(item.Id, state, item.Reason, null, result.File.Id);
                     await db.ImportRuns.Where(r => r.Id == run.Id).ExecuteUpdateAsync(s => s
                         .SetProperty(r => r.BytesDone, r => r.BytesDone + result.File.Size), CancellationToken.None);
@@ -344,6 +367,138 @@ public sealed class ImportEngine(
         finally
         {
             db.ChangeTracker.Clear();
+        }
+        if (details?.Links is { Count: > 0 })
+        {
+            legacyHosts.Invalidate();
+        }
+    }
+
+    /// <summary>Adds what the source says about a file: tags, the imported view count, and a share with its legacy links.</summary>
+    private async Task<Guid?> ApplyDetailsAsync(ImportRun run, ImportItem item, ImportDetails details, StoredFile file, CancellationToken ct)
+    {
+        foreach (var raw in details.Tags ?? [])
+        {
+            if (TagNames.Clean(raw) is not { } name)
+            {
+                continue;
+            }
+            var normalized = TagNames.Normalize(name);
+            var tag = db.Tags.Local.FirstOrDefault(t => t.OwnerId == run.TargetUserId && t.NormalizedName == normalized)
+                ?? await db.Tags.SingleOrDefaultAsync(t => t.OwnerId == run.TargetUserId && t.NormalizedName == normalized, ct);
+            if (tag is null)
+            {
+                tag = new Tag { OwnerId = run.TargetUserId, Name = name, NormalizedName = normalized };
+                db.Tags.Add(tag);
+            }
+            if (!db.FileTags.Local.Any(ft => ft.FileId == file.Id && ft.TagId == tag.Id))
+            {
+                db.FileTags.Add(new FileTag { FileId = file.Id, TagId = tag.Id });
+            }
+        }
+
+        if (details.Views is { } views && await ViewsFieldAsync(run.TargetUserId, ct) is { } fieldId)
+        {
+            var row = new FileField { FileId = file.Id, FieldId = fieldId, Value = "", Source = ProvenanceSources.Import, Provenance = new JsonObject { ["runId"] = run.Id }.ToJsonString() };
+            FieldTypes.Index(row, FieldTypes.Number, JsonValue.Create((double)views));
+            db.Set<FileField>().Add(row);
+        }
+
+        if (!item.CreatesShare)
+        {
+            return null;
+        }
+        var (share, _) = issuer.Add(db, file, details.ShareExpiresAt);
+        foreach (var link in details.Links ?? [])
+        {
+            if (await db.LegacyLinks.AnyAsync(l => l.Host == link.Host && l.Path == link.Path, ct))
+            {
+                continue;
+            }
+            db.LegacyLinks.Add(new LegacyLink
+            {
+                Host = link.Host,
+                Path = link.Path,
+                Target = link.Target,
+                ShareId = share.Id,
+                SourceId = run.SourceId,
+                SourceKey = item.Key,
+                RunId = run.Id,
+            });
+        }
+        return share.Id;
+    }
+
+    /// <summary>The target user's Imported views number field, created on first use. Null when a field with that key has another type.</summary>
+    private async Task<Guid?> ViewsFieldAsync(Guid ownerId, CancellationToken ct)
+    {
+        if (_viewsFieldChecked)
+        {
+            return _viewsField;
+        }
+        var field = await db.Set<FieldDefinition>().SingleOrDefaultAsync(f => f.OwnerId == ownerId && f.Key == ViewsFieldKey, ct);
+        if (field is null)
+        {
+            field = new FieldDefinition { OwnerId = ownerId, Key = ViewsFieldKey, Label = "Imported views", Type = FieldTypes.Number, Searchable = false };
+            db.Set<FieldDefinition>().Add(field);
+            return field.Id;
+        }
+        _viewsFieldChecked = true;
+        _viewsField = field.Type == FieldTypes.Number ? field.Id : null;
+        return _viewsField;
+    }
+
+    /// <summary>Imports a short link as legacy links to its destination.</summary>
+    private async Task ImportLinkAsync(ImportRun run, ImportItem item, CancellationToken ct)
+    {
+        if (await db.ImportedRecords.AsNoTracking().AnyAsync(r =>
+            r.SourceId == run.SourceId && r.Kind == ImportItemKind.Link && r.Key == item.Key && r.TargetUserId == run.TargetUserId, ct))
+        {
+            await SetItemAsync(item.Id, ImportItemState.Skipped, "already_imported", null, null);
+            return;
+        }
+        var details = ImportDetails.Parse(item.Details);
+        var links = new List<LegacyLink>();
+        foreach (var link in details?.Links ?? [])
+        {
+            if (!await db.LegacyLinks.AnyAsync(l => l.Host == link.Host && l.Path == link.Path, ct))
+            {
+                links.Add(new LegacyLink
+                {
+                    Host = link.Host,
+                    Path = link.Path,
+                    Target = LegacyLinkTarget.External,
+                    Destination = details!.Destination,
+                    SourceId = run.SourceId,
+                    SourceKey = item.Key,
+                    RunId = run.Id,
+                });
+            }
+        }
+        if (links.Count == 0 || details?.Destination is null)
+        {
+            await SetItemAsync(item.Id, ImportItemState.Skipped, "link_conflict", null, null);
+            return;
+        }
+        try
+        {
+            await FencedAsync(async () =>
+            {
+                db.LegacyLinks.AddRange(links);
+                Record(null, run, item, links[0].Id, null);
+                await db.SaveChangesAsync(CancellationToken.None);
+                await MarkAsync(item.Id, ImportItemState.Imported, item.Reason, null, links[0].Id);
+            });
+        }
+        catch (DbUpdateException e)
+        {
+            db.ChangeTracker.Clear();
+            await SetItemAsync(item.Id, ImportItemState.Failed, "link_conflict", e.InnerException?.Message ?? e.Message, null);
+        }
+        finally
+        {
+            db.ChangeTracker.Clear();
+            legacyHosts.Invalidate();
         }
     }
 
@@ -368,7 +523,7 @@ public sealed class ImportEngine(
         return parent is { State: ImportItemState.Imported or ImportItemState.Reused, TargetId: { } id } ? (true, id) : (false, null);
     }
 
-    private void Record(ImportedRecord? existing, ImportRun run, ImportItem item, Guid targetId)
+    private void Record(ImportedRecord? existing, ImportRun run, ImportItem item, Guid targetId, Guid? shareId)
     {
         if (existing is not null)
         {
@@ -390,6 +545,7 @@ public sealed class ImportEngine(
             RunId = run.Id,
             SourceSize = item.Size,
             SourceModifiedAt = item.SourceModifiedAt,
+            ShareId = shareId,
         });
     }
 
@@ -443,13 +599,18 @@ public sealed class ImportEngine(
             .SetProperty(r => r.CurrentName, (string?)null), CancellationToken.None);
     });
 
-    private Task FinishAsync(Guid runId, ImportRunState state) => FencedAsync(async () =>
+    private Task FinishAsync(ImportRun run, ImportRunState state) => FencedAsync(async () =>
     {
+        var runId = run.Id;
         var now = DateTime.UtcNow;
         if (state == ImportRunState.Canceled)
         {
             await db.ImportItems.Where(i => i.RunId == runId && i.State == ImportItemState.Pending)
                 .ExecuteUpdateAsync(s => s.SetProperty(i => i.State, ImportItemState.Canceled), CancellationToken.None);
+        }
+        if (state == ImportRunState.Canceled || !await db.ImportItems.AnyAsync(i => i.RunId == runId && i.State == ImportItemState.Failed, CancellationToken.None))
+        {
+            await ForgetSecretsAsync(run.SourceId, run.Id);
         }
         await db.ImportRuns.Where(r => r.Id == runId).ExecuteUpdateAsync(s => s
             .SetProperty(r => r.State, state)
@@ -458,6 +619,14 @@ public sealed class ImportEngine(
             .SetProperty(r => r.CancelRequested, false)
             .SetProperty(r => r.CurrentName, (string?)null), CancellationToken.None);
     });
+
+    /// <summary>Deletes a source's stored credentials unless another of its runs may still need them.</summary>
+    private Task ForgetSecretsAsync(Guid sourceId, Guid runId) => ForgetSecretsAsync(db, sourceId, runId);
+
+    public static Task ForgetSecretsAsync(TessraDbContext db, Guid sourceId, Guid runId) =>
+        db.ImportSources.Where(s => s.Id == sourceId && s.Secrets != null && !db.ImportRuns.Any(r => r.SourceId == sourceId && r.Id != runId
+                && (r.State == ImportRunState.Scanning || r.State == ImportRunState.Ready || r.State == ImportRunState.Running || r.State == ImportRunState.Paused)))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Secrets, (string?)null), CancellationToken.None);
 
     /// <summary>Puts this job back in the queue so other work gets a turn between batches.</summary>
     private async Task RequeueAsync()

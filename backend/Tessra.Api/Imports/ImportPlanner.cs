@@ -19,6 +19,11 @@ public sealed class ImportPlanner
     private readonly bool _destinationExists;
     private readonly Guid? _destination;
 
+    /// <summary>Legacy addresses items of this run claimed, so two items never get the same one.</summary>
+    private readonly HashSet<(string Host, string Path)> _claimed = [];
+    private ReservedPaths? _reserved;
+    private string? _ownHost;
+
     private ImportPlanner(TessraDbContext db, ImportRun run, Dictionary<(ImportItemKind, string), ImportedRecord> records,
         Dictionary<Guid, FileState> files, HashSet<Guid> activeFolders, bool destinationExists, Guid? destination)
     {
@@ -29,6 +34,14 @@ public sealed class ImportPlanner
         _activeFolders = activeFolders;
         _destinationExists = destinationExists;
         _destination = destination;
+    }
+
+    public static async Task<ImportPlanner> CreateAsync(TessraDbContext db, ImportRun run, ReservedPaths reserved, string? ownHost, CancellationToken ct)
+    {
+        var planner = await CreateAsync(db, run, ct);
+        planner._reserved = reserved;
+        planner._ownHost = ownHost;
+        return planner;
     }
 
     public static async Task<ImportPlanner> CreateAsync(TessraDbContext db, ImportRun run, CancellationToken ct)
@@ -65,6 +78,29 @@ public sealed class ImportPlanner
         var (plan, reason) = scanned.SkipReason is { } skip
             ? (ImportPlan.Skip, skip)
             : scanned.Kind == ImportItemKind.Folder ? await PlanFolderAsync(scanned, ct) : PlanFile(scanned);
+        if (plan == ImportPlan.Import && scanned.Kind == ImportItemKind.File && scanned.PrivateReason is { } privately)
+        {
+            (plan, reason) = (ImportPlan.ImportPrivately, privately);
+        }
+        var details = scanned.Details;
+        var conflicts = 0;
+        if (details?.Links is { Count: > 0 } links)
+        {
+            List<LegacyPath> kept = [];
+            if (plan == ImportPlan.Import)
+            {
+                (kept, conflicts) = await ClaimLinksAsync(scanned.Key, links, ct);
+                if (scanned.Kind == ImportItemKind.Link && kept.Count == 0)
+                {
+                    (plan, reason) = (ImportPlan.Skip, "link_conflict");
+                }
+                else if (conflicts > 0)
+                {
+                    reason ??= "link_conflict";
+                }
+            }
+            details = details with { Links = kept };
+        }
         return new ImportItem
         {
             RunId = _run.Id,
@@ -78,14 +114,55 @@ public sealed class ImportPlanner
             SourceModifiedAt = scanned.ModifiedAt,
             Plan = plan,
             Reason = reason,
+            CreatesShare = plan == ImportPlan.Import && details?.Share == true,
+            LinkCount = plan == ImportPlan.Import ? details?.Links?.Count ?? 0 : 0,
+            LinkConflicts = conflicts,
+            Details = details?.ToJson(),
         };
+    }
+
+    /// <summary>
+    /// The legacy addresses an item can have. An address is lost to a conflict when it is one of Tessra's own routes,
+    /// another item of this run took it, or a link from another source item already answers it; links are never replaced.
+    /// </summary>
+    private async Task<(List<LegacyPath> Kept, int Conflicts)> ClaimLinksAsync(string key, IReadOnlyList<LegacyPath> links, CancellationToken ct)
+    {
+        var hosts = links.Select(l => l.Host).Distinct().ToList();
+        var paths = links.Select(l => l.Path).Distinct().ToList();
+        var existing = (await _db.LegacyLinks.AsNoTracking()
+            .Where(l => hosts.Contains(l.Host) && paths.Contains(l.Path))
+            .Select(l => new { l.Host, l.Path, l.SourceId, l.SourceKey })
+            .ToListAsync(ct))
+            .ToDictionary(l => (l.Host, l.Path), l => l.SourceId == _run.SourceId && l.SourceKey == key);
+        var kept = new List<LegacyPath>();
+        var conflicts = 0;
+        foreach (var link in links)
+        {
+            if (existing.TryGetValue((link.Host, link.Path), out var same) && same)
+            {
+                continue;
+            }
+            if (existing.ContainsKey((link.Host, link.Path)) || link.Path.Length > LegacyLinkModel.MaxPathLength
+                || (link.Host == _ownHost && _reserved?.IsReserved(link.Path) != false)
+                || !_claimed.Add((link.Host, link.Path)))
+            {
+                conflicts++;
+                continue;
+            }
+            kept.Add(link);
+        }
+        return (kept, conflicts);
     }
 
     private (ImportPlan, string?) PlanFile(ScannedItem scanned)
     {
-        if (!_records.TryGetValue((ImportItemKind.File, scanned.Key), out var record))
+        if (!_records.TryGetValue((scanned.Kind, scanned.Key), out var record))
         {
             return (ImportPlan.Import, null);
+        }
+        if (scanned.Kind == ImportItemKind.Link)
+        {
+            return (ImportPlan.Skip, "already_imported");
         }
         if (!_files.TryGetValue(record.TargetId, out var state) || state is FileState.Deleted or FileState.Trashed)
         {
