@@ -55,6 +55,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const props = defineProps<{ workflowId: string }>()
 const { t } = useI18n()
 
@@ -73,7 +75,7 @@ async function load() {
 	loading.value = true
 	try {
 		const state = filter.value === 'failed' ? 'failed' : filter.value === 'succeeded' ? 'succeeded' : undefined
-		const result = await api<{ items: RunItem[] }>(`/api/v1/workflows/${props.workflowId}/runs`, { query: { state, limit: 100 } })
+		const { data: result } = await Api.listWorkflowRuns({ path: { id: props.workflowId }, query: { state, limit: 100 } })
 		items.value = filter.value === 'open' ? result.items.filter(r => openRunStates.includes(r.state)) : result.items
 		error.value = null
 	}

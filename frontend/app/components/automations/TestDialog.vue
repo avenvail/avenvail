@@ -60,6 +60,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const props = defineProps<{ needsTag: boolean, busy: boolean, external?: { processing: boolean, mutations: boolean } }>()
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ start: [fileId: string, tagId: string | null, switches: { externalProcessing: boolean, externalMutations: boolean }] }>()
@@ -79,7 +81,7 @@ const invalid = ref<string | null>(null)
 async function find() {
 	loading.value = true
 	try {
-		files.value = (await api<FilePage>('/api/v1/files', { query: { q: search.value || undefined, sort: hasSearchWords(search.value) ? 'best' : undefined, limit: 20 } })).items
+		files.value = (await Api.listFiles({ query: { q: search.value || undefined, sort: hasSearchWords(search.value) ? 'best' : undefined, limit: 20 } })).data.items
 		invalid.value = null
 	}
 	catch (e) {

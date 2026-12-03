@@ -281,6 +281,7 @@
 
 <script setup lang="ts">
 import type { DropdownMenuItem, TabsItem } from '@nuxt/ui'
+import * as Api from '~/api/generated'
 
 const route = useRoute()
 const docs = useDocs()
@@ -317,7 +318,7 @@ function withPositions(d: WorkflowDefinition, saved: WorkflowLayout | null): Wor
 
 async function load() {
 	try {
-		const [detail] = await Promise.all([api<WorkflowDetail>(`/api/v1/workflows/${id.value}`), catalogue.load()])
+		const [detail] = await Promise.all([Api.getWorkflow({ path: { id: id.value } }).then(r => r.data as WorkflowDetail), catalogue.load()])
 		detail.draft.trigger.settings ??= {}
 		workflow.value = detail.workflow
 		definition.value = detail.draft
@@ -455,7 +456,7 @@ async function save() {
 	if (!definition.value) return
 	const seq = ++saveSeq
 	try {
-		const result = await api<ValidationResponse>(`/api/v1/workflows/${id.value}/draft`, { method: 'PUT', body: { definition: definition.value, layout: layout.value } })
+		const { data: result } = await Api.saveWorkflowDraft({ path: { id: id.value }, body: { definition: definition.value, layout: layout.value } })
 		if (seq === saveSeq && !saveTimer) {
 			applyValidation(result)
 			saveState.value = 'saved'
@@ -859,7 +860,7 @@ async function startTest(fileId: string, tagId: string | null, switches: { exter
 	testing.value = true
 	try {
 		await flush()
-		const { runId } = await api<{ runId: string }>(`/api/v1/workflows/${id.value}/test`, { method: 'POST', body: { fileId, tagId, ...switches } })
+		const { runId } = (await Api.testWorkflow({ path: { id: id.value }, body: { fileId, tagId, ...switches } })).data
 		testOpen.value = false
 		await pollTest(runId)
 	}
@@ -881,7 +882,7 @@ let testRunId: string | null = null
 async function pollTest(runId: string) {
 	testRunId = runId
 	try {
-		const fresh = await api<RunDetail>(`/api/v1/workflow-runs/${runId}`)
+		const fresh = (await Api.getWorkflowRun({ path: { id: runId } })).data as RunDetail
 		if (testRunId === runId) testRun.value = fresh
 	}
 	catch (e) {
@@ -911,7 +912,7 @@ async function publish() {
 	try {
 		await flush()
 		if (blocked()) return
-		workflow.value = await api<WorkflowItem>(`/api/v1/workflows/${id.value}/publish`, { method: 'POST' })
+		workflow.value = (await Api.publishWorkflow({ path: { id: id.value } })).data
 		toast.add({ title: t('automations.published'), description: workflow.value.enabled ? undefined : t('automations.publishedHelp'), color: 'success', icon: 'i-lucide-check' })
 	}
 	catch (e) {
@@ -934,7 +935,7 @@ async function discard() {
 		if (saveTimer) clearTimeout(saveTimer)
 		saveTimer = null
 		await pending
-		await api(`/api/v1/workflows/${id.value}/discard`, { method: 'POST' })
+		await Api.discardWorkflowDraft({ path: { id: id.value } })
 		discardOpen.value = false
 		selected.value = null
 		suggested.value.clear()
@@ -950,7 +951,9 @@ const toggling = ref(false)
 async function setEnabled(enabled: boolean) {
 	toggling.value = true
 	try {
-		workflow.value = await api<WorkflowItem>(`/api/v1/workflows/${id.value}/${enabled ? 'enable' : 'disable'}`, { method: 'POST', body: enabled ? undefined : { cancelRuns: false } })
+		workflow.value = (enabled
+			? await Api.enableWorkflow({ path: { id: id.value } })
+			: await Api.disableWorkflow({ path: { id: id.value }, body: { cancelRuns: false } })).data
 	}
 	catch (e) {
 		toast.add({ title: t(enabled ? 'automations.enableError' : 'automations.disableError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -962,7 +965,7 @@ async function setEnabled(enabled: boolean) {
 
 async function renameWorkflow(name: string) {
 	try {
-		workflow.value = await api<WorkflowItem>(`/api/v1/workflows/${id.value}`, { method: 'PATCH', body: { name } })
+		workflow.value = (await Api.renameWorkflow({ path: { id: id.value }, body: { name } })).data
 	}
 	catch (e) {
 		toast.add({ title: t('automations.renameError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -974,7 +977,7 @@ async function deleteWorkflow() {
 	try {
 		if (saveTimer) clearTimeout(saveTimer)
 		saveTimer = null
-		await api(`/api/v1/workflows/${id.value}`, { method: 'DELETE' })
+		await Api.deleteWorkflow({ path: { id: id.value } })
 		deleteOpen.value = false
 		await navigateTo('/automations')
 	}
@@ -986,7 +989,7 @@ async function deleteWorkflow() {
 async function downloadTemplate() {
 	try {
 		await flush()
-		const template = await api<unknown>(`/api/v1/workflows/${id.value}/template`)
+		const { data: template } = await Api.exportWorkflow({ path: { id: id.value } })
 		const slug = (workflow.value?.name ?? 'workflow').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'workflow'
 		downloadJson(template, `${slug}.avenvail-template.json`)
 	}

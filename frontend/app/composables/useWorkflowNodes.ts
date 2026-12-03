@@ -1,3 +1,5 @@
+import * as Api from '~/api/generated'
+
 export function useWorkflowNodes() {
 	const nodes = useState<NodeItem[]>('workflow-nodes', () => [])
 	const loaded = useState('workflow-nodes-loaded', () => false)
@@ -5,7 +7,7 @@ export function useWorkflowNodes() {
 
 	async function load() {
 		if (loaded.value) return
-		nodes.value = (await api<{ items: NodeItem[] }>('/api/v1/workflow-nodes')).items
+		nodes.value = (await Api.listWorkflowNodes()).data.items as unknown as NodeItem[]
 		loaded.value = true
 	}
 

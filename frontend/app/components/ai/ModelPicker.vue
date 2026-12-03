@@ -133,6 +133,7 @@
 
 <script setup lang="ts">
 import type { CommandPaletteItem } from '@nuxt/ui'
+import * as Api from '~/api/generated'
 
 const props = defineProps<{
 	connectionId?: string
@@ -260,7 +261,7 @@ async function refresh() {
 	try {
 		if (props.draft) {
 			draftLoading.value = true
-			draftCatalog.value = await api<AiCatalog>('/api/v1/connections/draft/models', { method: 'POST', body: props.draft })
+			draftCatalog.value = (await Api.listDraftConnectionModels({ body: props.draft })).data as AiCatalog
 		}
 		else {
 			await stored.refresh()

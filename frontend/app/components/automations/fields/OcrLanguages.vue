@@ -31,8 +31,8 @@
 </template>
 
 <script setup lang="ts">
-import type * as Api from '~/api/generated'
 import type { FieldContext } from '../SettingField.vue'
+import * as Api from '~/api/generated'
 
 const props = defineProps<{ id?: string, siblings: Record<string, unknown> }>()
 const model = defineModel<unknown>()
@@ -42,7 +42,7 @@ const { t } = useI18n()
 const connectionId = computed(() => (props.siblings.connection as { id?: string } | undefined)?.id)
 const { data, status, error } = useAsyncData(
 	() => `ocr-languages-${connectionId.value ?? 'none'}`,
-	() => connectionId.value ? api<Api.LanguagesResponse>(`/api/v1/connections/${connectionId.value}/ocr/languages`) : Promise.resolve(null),
+	() => connectionId.value ? Api.listOcrLanguages({ path: { id: connectionId.value } }).then(r => r.data) : Promise.resolve(null),
 	{ watch: [connectionId], server: false },
 )
 

@@ -215,6 +215,7 @@
 
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
+import * as Api from '~/api/generated'
 
 const { t, te } = useI18n()
 const toast = useToast()
@@ -235,7 +236,7 @@ async function load(quiet = false) {
 	if (!quiet) loading.value = true
 	try {
 		const [list] = await Promise.all([
-			api<{ items: WorkflowItem[] }>('/api/v1/workflows'),
+			Api.listWorkflows().then(r => r.data),
 			catalogue.load(),
 		])
 		items.value = list.items
@@ -338,7 +339,7 @@ watch(template, (item) => {
 async function loadTemplates() {
 	if (templates.value.length) return
 	try {
-		templates.value = (await api<{ items: TemplateItem[] }>('/api/v1/workflow-templates')).items
+		templates.value = (await Api.listWorkflowTemplates()).data.items
 	}
 	catch (e) {
 		toast.add({ title: t('automations.templates.loadError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -375,7 +376,7 @@ async function importFile(event: Event) {
 		catch {
 			throw new Error(t('automations.templates.notJson'))
 		}
-		const item = await api<TemplateItem>('/api/v1/workflow-templates/inspect', { method: 'POST', body: { template: document } })
+		const { data: item } = await Api.inspectWorkflowTemplate({ body: { template: document } })
 		openCreate('template')
 		imported.value = { item, document }
 		templateId.value = IMPORTED
@@ -394,13 +395,13 @@ async function create() {
 		if (createStart.value === 'template') {
 			if (!template.value) return
 			const source = templateId.value === IMPORTED ? { template: imported.value!.document } : { templateId: templateId.value }
-			created = await api<WorkflowItem>('/api/v1/workflows/import', { method: 'POST', body: { name, ...source, resources: templateResources(templateChoices.value) } })
+			created = (await Api.importWorkflow({ body: { name, ...source, resources: templateResources(templateChoices.value) } })).data
 		}
 		else {
 			const body = createKind.value === 'intake'
 				? { name, kind: 'intake' }
 				: { name, kind: 'library', definition: { schemaVersion: 1, kind: 'library', trigger: { type: createTrigger.value }, steps: [], edges: [] } satisfies WorkflowDefinition }
-			created = await api<WorkflowItem>('/api/v1/workflows', { method: 'POST', body })
+			created = (await Api.createWorkflow({ body })).data
 		}
 		createOpen.value = false
 		await navigateTo(`/automations/${created.id}`)
@@ -416,7 +417,9 @@ async function create() {
 async function setEnabled(item: WorkflowItem, enabled: boolean) {
 	busy.value = item.id
 	try {
-		const updated = await api<WorkflowItem>(`/api/v1/workflows/${item.id}/${enabled ? 'enable' : 'disable'}`, { method: 'POST', body: enabled ? undefined : { cancelRuns: false } })
+		const { data: updated } = enabled
+			? await Api.enableWorkflow({ path: { id: item.id } })
+			: await Api.disableWorkflow({ path: { id: item.id }, body: { cancelRuns: false } })
 		Object.assign(item, updated)
 	}
 	catch (e) {
@@ -450,7 +453,7 @@ async function confirmDelete() {
 	if (!item) return
 	deleteBusy.value = true
 	try {
-		await api(`/api/v1/workflows/${item.id}`, { method: 'DELETE' })
+		await Api.deleteWorkflow({ path: { id: item.id } })
 		items.value = items.value.filter(i => i.id !== item.id)
 		deleting.value = null
 	}

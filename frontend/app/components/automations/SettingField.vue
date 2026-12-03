@@ -189,6 +189,7 @@
 
 <script setup lang="ts">
 import type { ValueMode } from './ValueModeMenu.vue'
+import * as Api from '~/api/generated'
 
 export interface FieldContext {
 	node: NodeItem | undefined
@@ -262,8 +263,8 @@ if ((type.value === 'tag' || (type.value === 'list' && scalarItem(props.schema)?
 const tokenPicker = computed(() => ctx.value.node?.id === 'avenvail.core.file-received' && props.name === 'tokens')
 const tokenItems = ref<{ label: string, value: string }[]>([])
 if (tokenPicker.value) {
-	api<ApiToken[]>('/api/v1/tokens')
-		.then((list) => { tokenItems.value = list.filter(tk => !tk.revokedAt && tk.scopes.includes('upload:create')).map(tk => ({ label: tk.name, value: tk.id })) })
+	Api.listTokens()
+		.then(({ data: list }) => { tokenItems.value = list.filter(tk => !tk.revokedAt && tk.scopes.includes('upload:create')).map(tk => ({ label: tk.name, value: tk.id })) })
 		.catch(() => {})
 }
 

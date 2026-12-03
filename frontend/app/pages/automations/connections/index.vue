@@ -158,6 +158,7 @@
 
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
+import * as Api from '~/api/generated'
 
 const { t } = useI18n()
 const toast = useToast()
@@ -208,7 +209,7 @@ function openEdit(item: ConnectionItem) {
 async function test(item: ConnectionItem) {
 	busy.value = item.id
 	try {
-		const tested = await api<ConnectionItem>(`/api/v1/connections/${item.id}/test`, { method: 'POST' })
+		const tested = (await Api.testConnection({ path: { id: item.id } })).data as ConnectionItem
 		upsert(tested)
 		const status = tested.lastTest?.status ?? 'unverified'
 		toast.add({
@@ -228,7 +229,7 @@ async function test(item: ConnectionItem) {
 async function sendTest(item: ConnectionItem) {
 	busy.value = item.id
 	try {
-		await api<{ message: string }>(`/api/v1/connections/${item.id}/send-test`, { method: 'POST' })
+		await Api.sendConnectionTest({ path: { id: item.id } })
 		toast.add({ title: t('connections.sendTestDone', { name: item.name }), color: 'success', icon: 'i-lucide-send' })
 		await refresh().catch(() => {})
 	}
@@ -245,7 +246,7 @@ async function confirmDelete() {
 	if (!item) return
 	busy.value = item.id
 	try {
-		await api(`/api/v1/connections/${item.id}`, { method: 'DELETE' })
+		await Api.deleteConnection({ path: { id: item.id } })
 		remove(item.id)
 		deleting.value = null
 	}

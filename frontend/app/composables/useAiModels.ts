@@ -1,4 +1,4 @@
-import type * as Api from '~/api/generated'
+import * as Api from '~/api/generated'
 
 export type AiFeatureState = Api.AiFeatureItem
 export type AiFeatureSource = AiFeatureState['source']
@@ -31,13 +31,13 @@ export function useAiModels(connectionId: MaybeRefOrGetter<string | undefined>) 
 		return value
 	}
 
-	async function run(path: string, init?: Parameters<typeof api>[1]) {
+	async function run(call: (path: { id: string }) => Promise<{ data: unknown }>) {
 		const id = toValue(connectionId)
 		if (!id) return
 		loading.value = true
 		error.value = null
 		try {
-			return store(id, await api<AiCatalog>(`/api/v1/connections/${id}/models${path}`, init))
+			return store(id, (await call({ id })).data as AiCatalog)
 		}
 		catch (e) {
 			error.value = problemMessage(e)
@@ -48,18 +48,18 @@ export function useAiModels(connectionId: MaybeRefOrGetter<string | undefined>) 
 		}
 	}
 
-	const load = () => run('')
-	const refresh = () => run('/refresh', { method: 'POST' })
+	const load = () => run(path => Api.listConnectionModels({ path }))
+	const refresh = () => run(path => Api.refreshConnectionModels({ path }))
 	const setFeatures = (model: string, features: Record<string, boolean | null>) =>
-		run('/features', { method: 'PUT', body: { model, features } })
+		run(path => Api.setModelFeatures({ path, body: { model, features } }))
 
 	async function check(model: string) {
 		const id = toValue(connectionId)
 		if (!id) return []
 		loading.value = true
 		try {
-			const result = await api<{ checks: AiCheck[], catalog: AiCatalog }>(`/api/v1/connections/${id}/models/check`, { method: 'POST', body: { model } })
-			store(id, result.catalog)
+			const { data: result } = await Api.checkModelFeatures({ path: { id }, body: { model } })
+			store(id, result.catalog as AiCatalog)
 			return result.checks
 		}
 		finally {
@@ -75,7 +75,7 @@ export function useAiModels(connectionId: MaybeRefOrGetter<string | undefined>) 
 }
 
 export async function inheritingWorkflows(connectionId: string, capability: 'ai.chat' | 'ai.decide' | 'ai.extract' = 'ai.chat') {
-	return (await api<{ items: AiInheritingWorkflow[] }>(`/api/v1/connections/${connectionId}/inheriting`, { query: { capability } })).items
+	return (await Api.listInheritingWorkflows({ path: { id: connectionId }, query: { capability } })).data.items
 }
 
 /** One entry per workflow, with the steps of both lists. */

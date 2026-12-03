@@ -1,4 +1,4 @@
-import type * as Api from '~/api/generated'
+import * as Api from '~/api/generated'
 
 export type CapabilityFeature = Api.CapabilityFeature
 export type CapabilityItem = Api.CapabilityItem
@@ -68,12 +68,12 @@ export function useConnections() {
 
 	async function refresh() {
 		const [list, catalogue] = await Promise.all([
-			api<{ items: ConnectionItem[] }>('/api/v1/connections'),
-			types.value.length ? null : api<{ items: ConnectionType[], capabilities: CapabilityItem[] }>('/api/v1/connection-types'),
+			Api.listConnections().then(r => r.data),
+			types.value.length ? null : Api.listConnectionTypes().then(r => r.data),
 		])
-		connections.value = list.items
+		connections.value = list.items as ConnectionItem[]
 		if (catalogue) {
-			types.value = catalogue.items
+			types.value = catalogue.items as unknown as ConnectionType[]
 			capabilities.value = catalogue.capabilities
 		}
 		loaded.value = true

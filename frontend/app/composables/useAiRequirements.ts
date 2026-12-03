@@ -1,3 +1,5 @@
+import * as Api from '~/api/generated'
+
 export type AiSupport = 'supported' | 'unsupported' | 'unknown'
 
 export interface AiRequirement {
@@ -86,8 +88,8 @@ export function useAiModelIssues(steps: () => { id: string, node: NodeItem | und
 	function ensure(id: string) {
 		if (catalogs.value[id] || requested.has(id)) return
 		requested.add(id)
-		api<AiCatalog>(`/api/v1/connections/${id}/models`)
-			.then((catalog) => { catalogs.value = { ...catalogs.value, [id]: catalog } })
+		Api.listConnectionModels({ path: { id } })
+			.then(({ data: catalog }) => { catalogs.value = { ...catalogs.value, [id]: catalog } })
 			.catch(() => {})
 	}
 

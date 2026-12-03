@@ -189,6 +189,7 @@
 
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
+import * as Api from '~/api/generated'
 
 const route = useRoute()
 const { t } = useI18n()
@@ -218,7 +219,7 @@ async function load() {
 	try {
 		const [, days] = await Promise.all([
 			store.refresh(),
-			api<{ items: ConnectionUsage[] }>(`/api/v1/connections/${id.value}/usage?days=14`),
+			Api.getConnectionUsage({ path: { id: id.value }, query: { days: 14 } }).then(r => r.data),
 		])
 		usage.value = days.items
 		error.value = null
@@ -283,7 +284,7 @@ async function test() {
 	if (!item.value) return
 	busy.value = true
 	try {
-		const tested = await api<ConnectionItem>(`/api/v1/connections/${item.value.id}/test`, { method: 'POST' })
+		const tested = (await Api.testConnection({ path: { id: item.value.id } })).data as ConnectionItem
 		upsert(tested)
 	}
 	catch (e) {
@@ -298,7 +299,7 @@ async function sendTest() {
 	if (!item.value) return
 	busy.value = true
 	try {
-		await api(`/api/v1/connections/${item.value.id}/send-test`, { method: 'POST' })
+		await Api.sendConnectionTest({ path: { id: item.value.id } })
 		toast.add({ title: t('connections.sendTestDone', { name: item.value.name }), color: 'success', icon: 'i-lucide-send' })
 	}
 	catch (e) {
@@ -313,7 +314,7 @@ async function confirmDelete() {
 	if (!item.value) return
 	busy.value = true
 	try {
-		await api(`/api/v1/connections/${item.value.id}`, { method: 'DELETE' })
+		await Api.deleteConnection({ path: { id: item.value.id } })
 		remove(item.value.id)
 		await navigateTo('/automations/connections')
 	}

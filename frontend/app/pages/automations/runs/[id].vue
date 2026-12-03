@@ -196,6 +196,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const route = useRoute()
 const { t } = useI18n()
 const toast = useToast()
@@ -211,11 +213,11 @@ const selected = ref<string | null>(null)
 
 async function load() {
 	try {
-		const [run] = await Promise.all([api<RunDetail>(`/api/v1/workflow-runs/${id.value}`), catalogue.load()])
+		const [run] = await Promise.all([Api.getWorkflowRun({ path: { id: id.value } }).then(r => r.data as RunDetail), catalogue.load()])
 		detail.value = run
 		error.value = null
 		if (!workflowName.value) {
-			const workflow = await api<WorkflowDetail>(`/api/v1/workflows/${run.run.workflowId}`).catch(() => null)
+			const workflow = await Api.getWorkflow({ path: { id: run.run.workflowId } }).then(r => r.data as WorkflowDetail, () => null)
 			workflowName.value = workflow?.workflow.name ?? ''
 			positions.value = workflow?.layout?.positions
 		}
@@ -269,7 +271,7 @@ const visible = computed(() => selected.value ? entries.value.filter(e => e.step
 async function act(action: 'cancel' | 'retry') {
 	busy.value = true
 	try {
-		await api<RunItem>(`/api/v1/workflow-runs/${id.value}/${action}`, { method: 'POST' })
+		await (action === 'cancel' ? Api.cancelWorkflowRun : Api.retryWorkflowRun)({ path: { id: id.value } })
 		await load()
 	}
 	catch (e) {
@@ -285,7 +287,7 @@ const awaiting = computed(() => (detail.value?.steps ?? []).filter(s => s.state 
 async function confirmStep(stepId: string, action: 'retry' | 'done' | 'fail') {
 	busy.value = true
 	try {
-		await api<RunItem>(`/api/v1/workflow-runs/${id.value}/steps/${encodeURIComponent(stepId)}/confirm`, { method: 'POST', body: { action } })
+		await Api.confirmWorkflowStep({ path: { id: id.value, stepId }, body: { action } })
 		await load()
 	}
 	catch (e) {
@@ -301,7 +303,7 @@ async function resolve(action: 'release' | 'delete') {
 	if (!reservation) return
 	busy.value = true
 	try {
-		await api(`/api/v1/quarantine/${reservation.fileId}${action === 'release' ? '/release' : ''}`, { method: action === 'release' ? 'POST' : 'DELETE' })
+		await (action === 'release' ? Api.releaseQuarantinedFile : Api.deleteQuarantinedFile)({ path: { fileId: reservation.fileId } })
 		await load()
 	}
 	catch (e) {

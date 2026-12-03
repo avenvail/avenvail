@@ -238,6 +238,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 interface FormState {
 	name: string
 	values: Record<string, unknown>
@@ -499,13 +501,12 @@ async function test() {
 	issues.value = []
 	try {
 		if (editing.value && !settingsChanged.value) {
-			const tested = await api<ConnectionItem>(`/api/v1/connections/${props.connection!.id}/test`, { method: 'POST' })
+			const tested = (await Api.testConnection({ path: { id: props.connection!.id } })).data as ConnectionItem
 			upsert(tested)
 			form.value.test = tested.lastTest
 		}
 		else {
-			form.value.test = await api<ConnectionTestItem>('/api/v1/connections/draft/test', {
-				method: 'POST',
+			form.value.test = (await Api.testDraftConnection({
 				body: {
 					typeId: service.value.typeId,
 					presetId: editing.value ? undefined : service.value.presetId,
@@ -514,7 +515,7 @@ async function test() {
 					allowPrivateNetwork: isAdmin.value ? form.value.allowPrivate : undefined,
 					timeoutSeconds: form.value.timeout ?? (editing.value ? 0 : null),
 				},
-			})
+			})).data as ConnectionTestItem
 		}
 	}
 	catch (e) {
@@ -534,9 +535,9 @@ async function save() {
 	saving.value = true
 	issues.value = []
 	try {
-		const item = editing.value
-			? await api<ConnectionItem>(`/api/v1/connections/${props.connection!.id}`, { method: 'PATCH', body: body() })
-			: await api<ConnectionItem>('/api/v1/connections', { method: 'POST', body: { typeId: service.value.typeId, presetId: service.value.presetId, ...body() } })
+		const item = (editing.value
+			? await Api.updateConnection({ path: { id: props.connection!.id }, body: body() })
+			: await Api.createConnection({ body: { typeId: service.value.typeId, presetId: service.value.presetId, ...body() } })).data as ConnectionItem
 		upsert(item)
 		emit('saved', item)
 		toast.add({ title: t(editing.value ? 'connections.saved' : 'connections.added', { name: item.name }), color: 'success', icon: 'i-lucide-circle-check' })

@@ -137,6 +137,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const { t } = useI18n()
 const toast = useToast()
 const sidebarCount = useQuarantineCount()
@@ -154,7 +156,7 @@ const confirmOpen = computed({
 async function load(quiet = false) {
 	if (!quiet) loading.value = true
 	try {
-		items.value = await api<QuarantineItem[]>('/api/v1/quarantine')
+		items.value = (await Api.listQuarantine()).data
 		sidebarCount.count.value = items.value.length
 		error.value = null
 	}
@@ -176,7 +178,7 @@ async function confirm() {
 	busy.value = item.fileId
 	confirming.value = null
 	try {
-		await api(`/api/v1/quarantine/${item.fileId}${action === 'release' ? '/release' : ''}`, { method: action === 'release' ? 'POST' : 'DELETE' })
+		await (action === 'release' ? Api.releaseQuarantinedFile : Api.deleteQuarantinedFile)({ path: { fileId: item.fileId } })
 		toast.add({ title: t(action === 'release' ? 'automations.quarantine.released' : 'automations.quarantine.deleted', { name: item.name }), color: 'success', icon: 'i-lucide-check' })
 	}
 	catch (e) {
@@ -191,7 +193,7 @@ async function confirm() {
 async function retry(item: QuarantineItem) {
 	busy.value = item.fileId
 	try {
-		await api(`/api/v1/workflow-runs/${item.runId}/retry`, { method: 'POST' })
+		await Api.retryWorkflowRun({ path: { id: item.runId } })
 		await navigateTo(`/automations/runs/${item.runId}`)
 	}
 	catch (e) {
@@ -211,7 +213,7 @@ async function retryAll() {
 	let failed = 0
 	for (const item of retryable.value) {
 		try {
-			await api(`/api/v1/workflow-runs/${item.runId}/retry`, { method: 'POST' })
+			await Api.retryWorkflowRun({ path: { id: item.runId } })
 		}
 		catch {
 			failed++
