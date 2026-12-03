@@ -387,7 +387,13 @@
     "matchIn": "Found in {name}",
     "matchFrom": "Found in {name}, made by the {step} step",
     "matchTag": "Tagged {name}",
-    "matchField": "Found in the {name} field"
+    "matchField": "Found in the {name} field",
+    "automation": {
+      "running": "Running an automation | Running {n} automations",
+      "attention": "An automation needs attention",
+      "failed": "An automation failed",
+      "viewRun": "View automation run"
+    }
   },
   "fileDetail": {
     "loadError": "Could not load file",
@@ -475,6 +481,11 @@
         "markdown": "Markdown",
         "json": "JSON"
       }
+    },
+    "runs": {
+      "label": "Automations",
+      "starting": "Starting automations…",
+      "view": "View run"
     }
   },
   "tokens": {

@@ -21,6 +21,7 @@ public static class FileEndpoints
         var files = app.MapGroup("/api/v1/files");
         files.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead);
         files.MapGet("/search-query", ParseSearchAsync).RequireAuthorization(AuthPolicies.FilesRead);
+        files.MapGet("/automation", AutomationAsync).RequireAuthorization(AuthPolicies.FilesRead);
         files.MapGet("/{id:guid}", GetAsync).RequireAuthorization(AuthPolicies.FilesRead);
         files.MapPatch("/{id:guid}", UpdateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
         files.MapPost("/{id:guid}/move", MoveAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
@@ -33,7 +34,7 @@ public static class FileEndpoints
 
     public sealed record FileListItem(
         Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, IReadOnlyList<TagEndpoints.TagRef> Tags,
-        string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt, IReadOnlyList<SearchMatch>? Matches = null);
+        string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt, IReadOnlyList<SearchMatch>? Matches = null, FileAutomationStatus? Automation = null);
 
     public sealed record ProcessingItem(string Processor, string State, string? Error, DateTime UpdatedAt);
 
@@ -55,7 +56,10 @@ public static class FileEndpoints
         IReadOnlyList<ProcessingItem> Processing,
         IReadOnlyList<ShareApiEndpoints.ShareItem> Shares,
         IReadOnlyList<FieldEndpoints.FileFieldItem> Fields,
-        IReadOnlyList<AttachmentEndpoints.AttachmentItem> Attachments);
+        IReadOnlyList<AttachmentEndpoints.AttachmentItem> Attachments,
+        IReadOnlyList<FileRunItem> Runs);
+
+    public sealed record AutomationItem(Guid FileId, FileAutomationStatus Status);
 
     public sealed record UpdateFileRequest(string? Name, int? Revision);
 
@@ -229,6 +233,7 @@ public static class FileEndpoints
                 ? m with { FromName = node.Descriptor.Name, FromIcon = node.Descriptor.Icon }
                 : m)];
         }
+        var runs = await FileAutomation.RunsAsync(db, ownerId, [.. page.Select(r => r.Id)], ct);
         var next = rows.Count <= take ? null
             : ranked is not null ? FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, ranked[take - 1].Score)
             : FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, page[^1].Size);
@@ -241,7 +246,8 @@ public static class FileEndpoints
                 r.Width,
                 r.Height,
                 r.TakenAt,
-                matches.GetValueOrDefault(r.Id)))],
+                matches.GetValueOrDefault(r.Id),
+                FileAutomation.Status(runs.GetValueOrDefault(r.Id))))],
             next,
             total));
     }
@@ -447,7 +453,16 @@ public static class FileEndpoints
             processing,
             [.. file.Shares.OrderBy(s => s.Id).Select(s => ShareApiEndpoints.Item(s, shares, options))],
             await FieldEndpoints.ForFileAsync(db, file.Id, ct),
-            await AttachmentEndpoints.ForFileAsync(db, file.Id, ct));
+            await AttachmentEndpoints.ForFileAsync(db, file.Id, ct),
+            (await FileAutomation.RunsAsync(db, file.OwnerId, [file.Id], ct)).GetValueOrDefault(file.Id) ?? []);
+    }
+
+    /// <summary>What workflows are doing with the given files. Files with nothing to show are left out.</summary>
+    private static async Task<IResult> AutomationAsync(Guid[]? id, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    {
+        var ids = (id ?? []).Distinct().Take(200).ToList();
+        var runs = await FileAutomation.RunsAsync(db, OwnerId(user), ids, ct);
+        return Results.Ok(new { items = runs.Select(r => FileAutomation.Status(r.Value) is { } status ? new AutomationItem(r.Key, status) : null).OfType<AutomationItem>().ToList() });
     }
 
     /// <summary>Null when the file has no thumbnail. The blob id changes when the thumbnail does, so the URL can be cached.</summary>

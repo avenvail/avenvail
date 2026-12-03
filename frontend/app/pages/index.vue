@@ -266,6 +266,7 @@ async function patchQuery(patch: QueryPatch) {
 }
 
 const selection = useFileSelection(() => files.value.map(f => f.id))
+const automation = useFileAutomation(() => files.value, reconcile)
 const extras = ref(new Map<string, FileItem>())
 const checkMode = ref(false)
 const inspectorOpen = ref(true)
@@ -712,6 +713,7 @@ function fileMenu(f: FileItem): ContextMenuItem[][] {
     { label: t('preview.open'), icon: 'i-lucide-eye', onSelect: () => openPreview(f.id) },
     ...(f.folderId !== folderId.value ? [{ label: t('files.openFolder'), icon: 'i-lucide-folder-open', onSelect: () => openContainingFolder(f) }] : []),
     { label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => { moving.value = { kind: 'file', file: f } } },
+    ...(f.automation?.runId ? [{ label: t('files.automation.viewRun'), icon: 'i-lucide-workflow', to: `/automations/runs/${f.automation.runId}` }] : []),
   ]]
 }
 
@@ -966,6 +968,7 @@ watch(() => selection.size.value > 0, async (any) => {
 async function runWorkflow(workflow: WorkflowItem) {
   try {
     const result = await api<{ runs: { fileId: string, runId: string }[], skipped: string[] }>(`/api/v1/workflows/${workflow.id}/runs`, { method: 'POST', body: { fileIds: [...selection.ids.value] } })
+    automation.markRunning(result.runs.map(r => r.fileId))
     toast.add({
       title: t('automations.started', { n: result.runs.length, name: workflow.name }, result.runs.length),
       description: result.skipped.length ? t('automations.skipped', result.skipped.length) : undefined,
@@ -1290,6 +1293,7 @@ function hasMatchReasons(f: FileItem) {
             >
               <div class="relative aspect-[4/3] overflow-hidden">
                 <FilesFileThumb :file="f" />
+                <FilesAutomationBadge v-if="f.automation" :status="f.automation" overlay class="absolute top-2 end-2" />
               </div>
               <div class="h-14 px-3 flex items-center gap-2 border-t border-default">
                 <div class="min-w-0 flex-1">
@@ -1385,6 +1389,7 @@ function hasMatchReasons(f: FileItem) {
                       <FilesSearchSnippet :matches="f.matches!" />
                     </span>
                     <span v-else class="truncate" :title="f.name">{{ f.name }}</span>
+                    <FilesAutomationBadge v-if="f.automation" :status="f.automation" />
                   </button>
                 </td>
                 <td v-if="showLocation" class="px-3 py-2 text-muted hidden sm:table-cell truncate max-w-48" :title="locations.get(f.id)?.full">
@@ -1447,7 +1452,7 @@ function hasMatchReasons(f: FileItem) {
 
       <USlideover v-model:open="detailOpen" :title="t('files.detailsTitle')" :ui="{ content: 'max-w-lg overflow-y-auto' }">
         <template #content>
-          <FileDetail v-if="selectedId" :id="selectedId" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="inspectorOpen = false" @preview="openPreview(selectedId)" />
+          <FileDetail v-if="selectedId" :id="selectedId" :automation="selectedFiles[0]?.automation" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="inspectorOpen = false" @preview="openPreview(selectedId)" />
         </template>
       </USlideover>
 
@@ -1541,7 +1546,7 @@ function hasMatchReasons(f: FileItem) {
   >
     <template #body>
       <FilesSelectionSummary v-if="multi" :files="selectedFiles" :count="selection.size.value" @close="inspectorOpen = false" @remove="selection.toggle($event)" />
-      <FileDetail v-else-if="selectedId" :id="selectedId" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="inspectorOpen = false" @preview="openPreview(selectedId)" />
+      <FileDetail v-else-if="selectedId" :id="selectedId" :automation="selectedFiles[0]?.automation" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="inspectorOpen = false" @preview="openPreview(selectedId)" />
     </template>
   </UDashboardPanel>
 </template>

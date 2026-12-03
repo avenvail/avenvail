@@ -165,6 +165,25 @@ export interface FileItem {
   height: number | null
   takenAt: string | null
   matches?: SearchMatch[] | null
+  automation?: FileAutomationStatus | null
+}
+
+export type FileAutomationState = 'running' | 'attention' | 'failed'
+
+export interface FileAutomationStatus {
+  state: FileAutomationState
+  running: number
+  runId: string | null
+}
+
+export interface FileRunItem {
+  runId: string | null
+  workflowId: string | null
+  workflowName: string | null
+  state: RunState
+  createdAt: string
+  completedAt: string | null
+  errorMessage: string | null
 }
 
 export type SearchSource = 'name' | 'tag' | 'field' | 'attachment'
@@ -281,6 +300,7 @@ export interface FileDetail {
   shares: Share[]
   fields: FileFieldValue[]
   attachments: AttachmentItem[]
+  runs: FileRunItem[]
 }
 
 export interface ProcessingRun {

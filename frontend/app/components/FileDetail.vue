@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const props = defineProps<{ id: string, closable?: boolean }>()
+const props = defineProps<{ id: string, closable?: boolean, automation?: FileAutomationStatus | null }>()
 const emit = defineEmits<{ changed: [file: FileDetail], moved: [file: FileDetail], deleted: [file: FileDetail, trashed: boolean], close: [], preview: [] }>()
 
 const { t } = useI18n()
@@ -56,6 +56,57 @@ watch(previewPending, (pending) => {
   }, 2000)
 }, { immediate: true })
 onBeforeUnmount(() => clearTimeout(pollTimer))
+
+const runs = computed(() => file.value?.runs ?? [])
+const runsKey = computed(() => automationKey(automationOf(runs.value)))
+
+async function refresh(notify: boolean) {
+  const id = props.id
+  const before = file.value
+  try {
+    const fresh = await api<FileDetail>(`/api/v1/files/${id}`)
+    if (file.value?.id !== id) return
+    file.value = fresh
+    if (before?.revision !== fresh.revision) loadText()
+    if (notify) emit('changed', fresh)
+  }
+  catch { /* the next load shows the error */ }
+}
+
+watch(() => automationKey(props.automation), (key) => {
+  if (file.value?.id === props.id && key !== runsKey.value) refresh(false)
+})
+
+let runTimer: ReturnType<typeof setTimeout> | undefined
+let runDelay = 2000
+
+function pollRuns() {
+  clearTimeout(runTimer)
+  if (!runsKey.value.startsWith('running')) return
+  const id = props.id
+  runTimer = setTimeout(async () => {
+    try {
+      const status = (await fetchAutomation([id])).get(id)
+      if (props.id !== id) return
+      if (automationKey(status) !== runsKey.value) await refresh(true)
+    }
+    catch { /* try again on the next poll */ }
+    runDelay = Math.min(runDelay * 1.5, 10_000)
+    pollRuns()
+  }, runDelay)
+}
+
+watch([() => props.id, runsKey], () => {
+  runDelay = 2000
+  pollRuns()
+}, { immediate: true })
+onBeforeUnmount(() => clearTimeout(runTimer))
+
+function runIcon(run: FileRunItem) {
+  if (isRunningState(run.state)) return { name: 'i-lucide-loader-circle', class: 'text-muted animate-spin motion-reduce:animate-none' }
+  if (run.state === 'needs_attention') return { name: 'i-lucide-hand', class: 'text-warning' }
+  return { name: 'i-lucide-circle-alert', class: 'text-error' }
+}
 
 async function reprocess() {
   const f = file.value
@@ -338,6 +389,25 @@ const actions = computed(() => [
         <UIcon name="i-lucide-loader" class="size-4 animate-spin" />
         {{ t('fileDetail.previewPending') }}
       </p>
+
+      <ul v-if="runs.length" class="flex flex-col gap-2" :aria-label="t('fileDetail.runs.label')" data-testid="file-runs">
+        <li v-for="run in runs" :key="run.runId ?? `waiting-${run.createdAt}`" class="flex items-start gap-2 text-meta">
+          <UIcon :name="runIcon(run).name" class="size-4 shrink-0 mt-0.5" :class="runIcon(run).class" />
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-default">
+              {{ run.workflowName ?? t('fileDetail.runs.starting') }}
+            </p>
+            <p v-if="run.runId" class="text-muted line-clamp-3">
+              {{ t(`automations.runStates.${run.state}`) }}<template v-if="run.errorMessage && !isRunningState(run.state)">
+                · <span class="break-words">{{ run.errorMessage }}</span>
+              </template>
+            </p>
+          </div>
+          <UButton v-if="run.runId" :to="`/automations/runs/${run.runId}`" size="xs" color="neutral" variant="link" class="px-0 shrink-0" data-testid="file-run-link">
+            {{ t('fileDetail.runs.view') }}
+          </UButton>
+        </li>
+      </ul>
 
       <div class="flex gap-2">
         <UButton

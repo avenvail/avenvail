@@ -999,6 +999,59 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal("named-run.txt", runs.GetProperty("items")[0].GetProperty("subjectFileName").GetString());
         Assert.Equal("named-run.txt", (await RunAsync(run)).GetProperty("run").GetProperty("subjectFileName").GetString());
     }
+    private async Task<JsonElement?> AutomationAsync(Guid file)
+    {
+        var items = (await ApiJsonAsync(HttpMethod.Get, $"/api/v1/files/automation?id={file}")).GetProperty("items");
+        return items.GetArrayLength() == 0 ? null : items[0].GetProperty("status");
+    }
+
+    [Fact]
+    public async Task Files_show_runs_from_the_upload_until_they_finish()
+    {
+        await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-uploaded@1" }, "steps": [{ "id": "e", "type": "example.test.echo@1", "settings": { "text": "x" } }], "edges": [{ "from": "trigger", "to": "e" }] }""");
+        var file = await UploadAsync("hello"u8.ToArray(), "slow.txt");
+
+        var waiting = (await AutomationAsync(file))!.Value;
+        Assert.Equal("running", waiting.GetProperty("state").GetString());
+        Assert.Equal(JsonValueKind.Null, waiting.GetProperty("runId").ValueKind);
+
+        await Runner.DispatchOutboxAsync(CancellationToken.None);
+        Assert.Equal("running", (await AutomationAsync(file))!.Value.GetProperty("state").GetString());
+        var list = await ApiJsonAsync(HttpMethod.Get, "/api/v1/files");
+        Assert.Equal("running", list.GetProperty("items")[0].GetProperty("automation").GetProperty("state").GetString());
+
+        await DrainAsync();
+        Assert.Null(await AutomationAsync(file));
+        list = await ApiJsonAsync(HttpMethod.Get, "/api/v1/files");
+        Assert.Equal(JsonValueKind.Null, list.GetProperty("items")[0].GetProperty("automation").ValueKind);
+        Assert.Empty((await ApiJsonAsync(HttpMethod.Get, $"/api/v1/files/{file}")).GetProperty("runs").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Files_show_their_failed_runs_until_a_later_run_succeeds()
+    {
+        var file = await UploadAsync("hello"u8.ToArray(), "a.txt");
+        await DrainAsync();
+        Assert.Null(await AutomationAsync(file));
+        var workflow = await PublishAsync(Manual("""{ "id": "s", "type": "example.test.flaky-share@1" }""", """{ "from": "trigger", "to": "s" }"""), name: "Share it");
+        FlakyShareNode.FailuresLeft = 1;
+        var failed = await RunOnAsync(workflow, file);
+        await DrainAsync();
+
+        var status = (await AutomationAsync(file))!.Value;
+        Assert.Equal("failed", status.GetProperty("state").GetString());
+        Assert.Equal(failed, status.GetProperty("runId").GetGuid());
+        var run = Assert.Single((await ApiJsonAsync(HttpMethod.Get, $"/api/v1/files/{file}")).GetProperty("runs").EnumerateArray());
+        Assert.Equal("Share it", run.GetProperty("workflowName").GetString());
+        Assert.Equal("failed", run.GetProperty("state").GetString());
+        Assert.Contains("Failed on purpose.", run.GetProperty("errorMessage").GetString());
+
+        await RunOnAsync(workflow, file);
+        Assert.Equal("running", (await AutomationAsync(file))!.Value.GetProperty("state").GetString());
+        await DrainAsync();
+        Assert.Null(await AutomationAsync(file));
+    }
+
     [Fact]
     public async Task The_editor_layout_is_kept_with_the_draft_but_not_published()
     {
