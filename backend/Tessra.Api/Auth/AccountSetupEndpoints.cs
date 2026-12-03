@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 using Tessra.Api.Common;
+using Tessra.Api.Configuration;
 using Tessra.Api.Data;
 
 namespace Tessra.Api.Auth;
 
-/// <summary>One-time setup links: a new or reset user chooses a password. The token travels in the body, never the URL.</summary>
+/// <summary>One-time setup links: a new or reset user chooses a password or links single sign-on. The token travels in the body, never the URL.</summary>
 public static class AccountSetupEndpoints
 {
     public sealed record CheckRequest(string? Token);
@@ -25,8 +27,12 @@ public static class AccountSetupEndpoints
             ? Results.Ok(new CheckResult(user.UserName!))
             : LinkInvalid();
 
-    private static async Task<IResult> CompleteAsync(CompleteRequest body, UserAccounts accounts, UserManager<User> users, SignInManager<User> signIn, TessraDbContext db, CancellationToken ct)
+    private static async Task<IResult> CompleteAsync(CompleteRequest body, UserAccounts accounts, UserManager<User> users, SignInManager<User> signIn, TessraDbContext db, IOptions<TessraOptions> options, CancellationToken ct)
     {
+        if (options.Value.Oidc.DisablePasswordLogin)
+        {
+            return AuthEndpoints.PasswordLoginDisabled();
+        }
         var user = await accounts.FindBySetupTokenAsync(body.Token ?? "", ct);
         if (user is null)
         {

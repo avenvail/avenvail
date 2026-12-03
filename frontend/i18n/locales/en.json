@@ -151,6 +151,15 @@
     "ai_feature_unknown": "That isn't a model feature Tessra knows.",
     "ai_model_list_unsupported": "The provider doesn't list its models. Enter model names by hand.",
     "ai_model_unavailable": "The provider doesn't serve that model. Choose another one.",
+    "password_login_disabled": "Password sign-in is turned off on this server. Use single sign-on.",
+    "sso_not_configured": "Single sign-on is not set up on this server.",
+    "sso_only_account": "Set a password first, so you can still sign in without single sign-on.",
+    "sso_not_linked": "That account isn't linked to Tessra yet. Sign in with your password and link it in Settings, or ask your administrator for an invite.",
+    "sso_in_use": "That single sign-on account is already linked to another Tessra user.",
+    "sso_group_denied": "Your single sign-on account isn't in a group allowed to use Tessra.",
+    "sso_canceled": "Single sign-on was canceled.",
+    "sso_failed": "Single sign-on didn't complete. Try again, and check the server log if it keeps happening.",
+    "account_disabled": "This account is disabled. Ask your administrator.",
     "search_invalid": "This search can't run. Check its filters.",
     "field_key_reserved": "Search uses {key}: itself, so a field can't have the key {key}."
   },
@@ -182,7 +191,8 @@
     "users": "Users",
     "operations": "Operations",
     "docs": "Documentation",
-    "help": "Help"
+    "help": "Help",
+    "security": "Sign-in and security"
   },
   "docs": {
     "learnMore": "Learn more",
@@ -206,7 +216,9 @@
     "password": "Password",
     "submit": "Sign in",
     "forgot": "Forgot your password? Ask an administrator to reset it, or run {command} on the server.",
-    "resetArgument": "user name"
+    "resetArgument": "user name",
+    "sso": "Sign in with {name}",
+    "or": "or"
   },
   "setup": {
     "progress": "Step {current} of {total}",
@@ -996,7 +1008,7 @@
     "disableTitle": "Disable {name}?",
     "disableHelp": "They're signed out, and their API tokens and share links stop working until you enable the account again. Their files are kept.",
     "resetTitle": "Reset password for {name}?",
-    "resetHelp": "They're signed out and their current password stops working. You get a new one-time link to send them so they can choose a new one.",
+    "resetHelp": "They're signed out, their current password stops working and any single sign-on link is removed. You get a new one-time link to send them so they can set up sign-in again.",
     "newLinkHelp": "The earlier link stops working. You get a new one-time link to send them.",
     "resetConfirm": "Reset password",
     "deleteTitle": "Delete {name}?",
@@ -1011,7 +1023,8 @@
     "linkHelp": "Anyone with this link can set the password for {name}, so send it privately. It expires {date}.",
     "linkOnce": "The link works once. Tessra doesn't show it again, but you can make a new one from the user's menu.",
     "setupLink": "Setup link",
-    "copyLink": "Copy link"
+    "copyLink": "Copy link",
+    "sso": "SSO"
   },
   "join": {
     "title": "Welcome, {name}",
@@ -1021,7 +1034,10 @@
     "checking": "Checking your link",
     "invalidTitle": "This link doesn't work anymore",
     "invalidHelp": "It may have expired or already been used. Ask your administrator for a new one.",
-    "signIn": "Go to sign in"
+    "signIn": "Go to sign in",
+    "sso": "Continue with {name}",
+    "ssoOnlyIntro": "Sign in with your single sign-on account to finish setting up.",
+    "introWithSso": "Sign in with single sign-on, or choose a password to finish setting up your account."
   },
   "operations": {
     "title": "Operations",
@@ -4103,6 +4119,25 @@
         }
       }
     }
+  },
+  "security": {
+    "title": "Sign-in and security",
+    "intro": "How you sign in to Tessra. API tokens, such as the one ShareX uses, are separate and keep working when you change these.",
+    "passwordTitle": "Password",
+    "setPasswordTitle": "Set a password",
+    "setPasswordIntro": "You sign in with single sign-on only. Set a password to also sign in without it.",
+    "setPasswordSubmit": "Set password",
+    "passwordSet": "Password set",
+    "passwordDisabled": "Password sign-in is turned off on this server.",
+    "ssoTitle": "Single sign-on",
+    "ssoLinked": "Linked to {name}. You can sign in with it instead of your password.",
+    "ssoNotLinked": "Link your {name} account to sign in with it.",
+    "ssoLink": "Link {name}",
+    "ssoRelink": "Link a different account",
+    "ssoUnlink": "Unlink",
+    "ssoLinkedToast": "Single sign-on linked",
+    "ssoUnlinkedToast": "Single sign-on unlinked",
+    "ssoUnlinkNeedsPassword": "Set a password before unlinking, so you can still sign in."
   },
   "searchErrors": {
     "search_field_unknown": "No field has the key {key}. To search for text with a colon, put it in quotes, such as \"10:30\".",

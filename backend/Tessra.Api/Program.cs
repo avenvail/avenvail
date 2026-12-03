@@ -136,7 +136,8 @@ builder.Services
         o.Events.OnRedirectToLogin = ctx => ApiProblems.Write(ctx.HttpContext, StatusCodes.Status401Unauthorized, "unauthorized", "Sign in to continue.");
         o.Events.OnRedirectToAccessDenied = ctx => ApiProblems.Write(ctx.HttpContext, StatusCodes.Status403Forbidden, "forbidden", "You do not have access to this resource.");
     })
-    .AddScheme<AuthenticationSchemeOptions, ApiTokenAuthenticationHandler>(ApiTokenAuthenticationHandler.SchemeName, null);
+    .AddScheme<AuthenticationSchemeOptions, ApiTokenAuthenticationHandler>(ApiTokenAuthenticationHandler.SchemeName, null)
+    .AddTessraSingleSignOn(tessra);
 builder.Services.AddAuthorization(o => o.AddTessraPolicies());
 
 builder.Services.AddRateLimiter(o =>
@@ -210,6 +211,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 
 app.MapAuthEndpoints();
+app.MapSingleSignOnEndpoints();
 app.MapTokenEndpoints();
 app.MapUserEndpoints();
 app.MapAccountSetupEndpoints();

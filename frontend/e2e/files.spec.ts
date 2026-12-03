@@ -81,8 +81,10 @@ test('sidebar navigation, settings routes and sign out', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Storage' })).toBeVisible()
 
   await page.goto('/settings?tab=password')
-  await expect(page).toHaveURL(/\/settings\/password$/)
-  await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible()
+  await expect(page).toHaveURL(/\/settings\/security$/)
+  await expect(page.getByRole('heading', { name: 'Sign-in and security' })).toBeVisible()
+  await page.goto('/settings/password')
+  await expect(page).toHaveURL(/\/settings\/security$/)
 
   await nav.getByRole('link', { name: 'Files' }).click()
   await expect(page.getByRole('button', { name: 'Upload' })).toBeVisible()

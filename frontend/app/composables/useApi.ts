@@ -15,6 +15,18 @@ export interface UserAccount {
   setupLinkExpiresAt: string | null
   fileCount: number
   storageBytes: number
+  sso: boolean
+}
+
+export interface SignInOptions {
+  passwordLogin: boolean
+  sso: { name: string } | null
+}
+
+export interface SignInMethods {
+  hasPassword: boolean
+  passwordLogin: boolean
+  sso: { name: string, linked: boolean } | null
 }
 
 export type JobState = 'queued' | 'running' | 'succeeded' | 'failed'

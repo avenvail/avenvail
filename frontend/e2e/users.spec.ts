@@ -24,7 +24,7 @@ test('an admin adds a member who sets a password from the link, then deletes the
   await memberPage.getByRole('button', { name: 'Set password and sign in' }).click()
   await expect(memberPage.getByRole('button', { name: 'Upload' })).toBeVisible()
 
-  await memberPage.goto('/settings/password')
+  await memberPage.goto('/settings/security')
   await expect(memberPage.getByRole('link', { name: 'Users' })).toHaveCount(0)
   await memberPage.goto('/settings/users')
   await expect(memberPage).toHaveURL(/\/$/)

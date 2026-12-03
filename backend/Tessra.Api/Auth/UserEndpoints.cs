@@ -18,7 +18,7 @@ public static class UserEndpoints
 
     public sealed record UserItem(
         Guid Id, string UserName, string Role, string Status, DateTime CreatedAt, DateTime? LastSignInAt, DateTime? SetupLinkExpiresAt,
-        int FileCount, long StorageBytes);
+        int FileCount, long StorageBytes, bool Sso);
 
     public sealed record CreateUserRequest(string? UserName, string? Role);
 
@@ -143,7 +143,7 @@ public static class UserEndpoints
         {
             return ApiProblems.NotFound();
         }
-        var hadPassword = user.PasswordHash is not null;
+        var hadPassword = user.PasswordHash is not null || await db.UserLogins.AnyAsync(l => l.UserId == id, ct);
         var link = await accounts.ResetPasswordAsync(user);
         Audit.Add(db, actorId, hadPassword ? "user.password_reset" : "user.setup_link_issued", user.Id);
         await db.SaveChangesAsync(ct);
@@ -198,12 +198,13 @@ public static class UserEndpoints
             u.Id,
             u.UserName!,
             u.Role == UserRole.Admin ? "admin" : "member",
-            u.DisabledAt != null ? "disabled" : u.PasswordHash == null ? "pending" : "active",
+            u.DisabledAt != null ? "disabled" : u.PasswordHash == null && !db.UserLogins.Any(l => l.UserId == u.Id) ? "pending" : "active",
             u.CreatedAt,
             u.LastSignInAt,
-            u.PasswordHash == null ? u.SetupTokenExpiresAt : null,
+            u.SetupTokenHash != null ? u.SetupTokenExpiresAt : null,
             db.Files.Count(f => f.OwnerId == u.Id && f.State == FileState.Active),
-            db.Files.Where(f => f.OwnerId == u.Id && f.State != FileState.Deleted).Sum(f => (long?)f.Size) ?? 0));
+            db.Files.Where(f => f.OwnerId == u.Id && f.State != FileState.Deleted).Sum(f => (long?)f.Size) ?? 0,
+            db.UserLogins.Any(l => l.UserId == u.Id)));
 
     private static IResult RoleInvalid() =>
         ApiProblems.Result(StatusCodes.Status400BadRequest, "user_role_invalid", "Role must be admin or member.");

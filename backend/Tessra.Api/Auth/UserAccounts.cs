@@ -39,10 +39,11 @@ public sealed class UserAccounts(TessraDbContext db, UserManager<User> users, Fi
         return db.Users.SingleOrDefaultAsync(u => u.SetupTokenHash == hash && u.SetupTokenExpiresAt > now && u.DisabledAt == null && u.DeletedAt == null, ct);
     }
 
-    /// <summary>Signs the user out everywhere and removes their password, so only a new setup link gets them back in.</summary>
+    /// <summary>Signs the user out everywhere and removes their password and single sign-on link, so only a new setup link gets them back in.</summary>
     public async Task<SetupLink> ResetPasswordAsync(User user)
     {
         user.PasswordHash = null;
+        await db.UserLogins.Where(l => l.UserId == user.Id).ExecuteDeleteAsync();
         var link = IssueSetupLink(user);
         await users.UpdateSecurityStampAsync(user);
         return link;
@@ -65,6 +66,7 @@ public sealed class UserAccounts(TessraDbContext db, UserManager<User> users, Fi
         user.Email = null;
         user.NormalizedEmail = null;
         user.SecurityStamp = Guid.NewGuid().ToString();
+        await db.UserLogins.Where(l => l.UserId == user.Id).ExecuteDeleteAsync(ct);
         await db.ApiTokens.Where(t => t.OwnerId == user.Id && t.RevokedAt == null)
             .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAt, now), ct);
         await db.SaveChangesAsync(ct);

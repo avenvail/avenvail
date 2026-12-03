@@ -29,6 +29,8 @@ public sealed class TessraOptions
 
     public OutboundOptions Outbound { get; set; } = new();
 
+    public OidcOptions Oidc { get; set; } = new();
+
     /// <summary>
     /// One-time secret required to create the administrator on first run. When neither this nor
     /// <see cref="BootstrapSecretFile"/> is set, one is generated into the data directory.
@@ -87,6 +89,37 @@ public sealed class TessraOptions
         if (ResumableUploads.SessionLifetime < TimeSpan.FromMinutes(5))
         {
             errors.Add("Tessra:ResumableUploads:SessionLifetime must be at least five minutes.");
+        }
+        if (Oidc.Enabled)
+        {
+            if (!Uri.TryCreate(Oidc.Authority, UriKind.Absolute, out var authority) || (authority.Scheme != "https" && authority.Scheme != "http"))
+            {
+                errors.Add("Tessra:Oidc:Authority must be an absolute URL, the issuer of your identity provider, e.g. https://id.example.com.");
+            }
+            else if (authority.Scheme != "https" && baseUri?.Scheme == "https")
+            {
+                errors.Add("Tessra:Oidc:Authority must use https when Tessra:BaseUrl does.");
+            }
+            if (string.IsNullOrWhiteSpace(Oidc.ClientId))
+            {
+                errors.Add("Tessra:Oidc:ClientId is required when Tessra:Oidc:Authority is set.");
+            }
+            if (Oidc.ClientSecret.Length > 0 && Oidc.ClientSecretFile.Length > 0)
+            {
+                errors.Add("Set only one of Tessra:Oidc:ClientSecret and Tessra:Oidc:ClientSecretFile.");
+            }
+            else if (Oidc.ClientSecretFile.Length > 0 && !File.Exists(Oidc.ClientSecretFile))
+            {
+                errors.Add("Tessra:Oidc:ClientSecretFile points to a file that does not exist.");
+            }
+            if (!Oidc.ScopeList.Contains("openid"))
+            {
+                errors.Add("Tessra:Oidc:Scopes must include openid.");
+            }
+        }
+        else if (Oidc.DisablePasswordLogin)
+        {
+            errors.Add("Tessra:Oidc:DisablePasswordLogin needs single sign-on configured (Tessra:Oidc:Authority), or nobody could sign in.");
         }
         switch (Storage.Provider)
         {
@@ -251,6 +284,46 @@ public sealed class OutboundOptions
 
     /// <summary>Host names that may resolve to private addresses, such as a service on the same machine.</summary>
     public List<string> AllowedHosts { get; set; } = [];
+}
+
+/// <summary>Single sign-on with one OpenID Connect provider. Off until <see cref="Authority"/> is set.</summary>
+public sealed class OidcOptions
+{
+    /// <summary>The provider's issuer URL; its discovery document is read from /.well-known/openid-configuration.</summary>
+    public string Authority { get; set; } = "";
+    public string ClientId { get; set; } = "";
+    /// <summary>Empty for a public client; PKCE is always used.</summary>
+    public string ClientSecret { get; set; } = "";
+    public string ClientSecretFile { get; set; } = "";
+
+    /// <summary>Shown on the sign-in button: "Sign in with {DisplayName}".</summary>
+    public string DisplayName { get; set; } = "SSO";
+
+    /// <summary>Space- or comma-separated. Add your provider's groups scope when using <see cref="AllowedGroups"/>.</summary>
+    public string Scopes { get; set; } = "openid profile email";
+
+    /// <summary>Creates a Member account the first time someone signs in whose identity isn't linked yet.</summary>
+    public bool AutoCreateUsers { get; set; }
+
+    /// <summary>Space- or comma-separated. When set, only members of one of these groups may sign in with single sign-on.</summary>
+    public string AllowedGroups { get; set; } = "";
+
+    public string GroupsClaim { get; set; } = "groups";
+
+    /// <summary>Hides the password form and refuses password sign-in. Remove the setting and restart to get it back.</summary>
+    public bool DisablePasswordLogin { get; set; }
+
+    public bool Enabled => Authority.Length > 0;
+
+    public IReadOnlyList<string> ScopeList => Split(Scopes);
+
+    public IReadOnlyList<string> AllowedGroupList => Split(AllowedGroups);
+
+    public string ResolveClientSecret() =>
+        ClientSecretFile.Length > 0 ? File.ReadAllText(ClientSecretFile).Trim() : ClientSecret;
+
+    private static string[] Split(string value) =>
+        value.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }
 
 public sealed class StorageOptions

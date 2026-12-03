@@ -17,7 +17,7 @@ export function useSettingsNav() {
     {
       id: 'personal',
       label: t('settingsGroups.personal'),
-      items: [{ label: t('nav.password'), icon: 'i-lucide-lock', to: '/settings/password' }],
+      items: [{ label: t('nav.security'), icon: 'i-lucide-lock', to: '/settings/security' }],
     },
     {
       id: 'library',

@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Tessra.Api.Common;
+using Tessra.Api.Configuration;
 using Tessra.Api.Data;
 using Tessra.Api.Security;
 
@@ -13,7 +15,7 @@ public static class AuthEndpoints
 
     public sealed record LoginRequest(string UserName, string Password);
 
-    public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+    public sealed record ChangePasswordRequest(string? CurrentPassword, string NewPassword);
 
     public sealed record SetupRequest(string BootstrapSecret, string UserName, string Password);
 
@@ -44,8 +46,12 @@ public static class AuthEndpoints
         setup.MapPost("", SetupAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery();
     }
 
-    private static async Task<IResult> LoginAsync(LoginRequest request, SignInManager<User> signIn, TessraDbContext db)
+    private static async Task<IResult> LoginAsync(LoginRequest request, SignInManager<User> signIn, TessraDbContext db, IOptions<TessraOptions> options)
     {
+        if (options.Value.Oidc.DisablePasswordLogin)
+        {
+            return PasswordLoginDisabled();
+        }
         var userName = request.UserName ?? "";
         var result = await signIn.PasswordSignInAsync(userName, request.Password ?? "", isPersistent: false, lockoutOnFailure: true);
         if (result.IsLockedOut)
@@ -63,18 +69,25 @@ public static class AuthEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> ChangePasswordAsync(ChangePasswordRequest request, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn)
+    /// <summary>Changes the password, or sets a first one for an account that signs in with single sign-on only.</summary>
+    private static async Task<IResult> ChangePasswordAsync(ChangePasswordRequest request, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn, IOptions<TessraOptions> options)
     {
         var user = await users.GetUserAsync(principal);
         if (user is null)
         {
             return ApiProblems.Result(StatusCodes.Status401Unauthorized, "unauthorized", "Sign in to continue.");
         }
-        if (!await users.CheckPasswordAsync(user, request.CurrentPassword ?? ""))
+        if (options.Value.Oidc.DisablePasswordLogin)
+        {
+            return PasswordLoginDisabled();
+        }
+        if (user.PasswordHash is not null && !await users.CheckPasswordAsync(user, request.CurrentPassword ?? ""))
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "current_password_incorrect", "The current password is incorrect.");
         }
-        var result = await users.ChangePasswordAsync(user, request.CurrentPassword ?? "", request.NewPassword ?? "");
+        var result = user.PasswordHash is null
+            ? await users.AddPasswordAsync(user, request.NewPassword ?? "")
+            : await users.ChangePasswordAsync(user, request.CurrentPassword ?? "", request.NewPassword ?? "");
         if (!result.Succeeded)
         {
             return IdentityRejected(result, users.Options);
@@ -120,6 +133,9 @@ public static class AuthEndpoints
             bootstrap.Gate.Release();
         }
     }
+
+    internal static IResult PasswordLoginDisabled() =>
+        ApiProblems.Result(StatusCodes.Status403Forbidden, "password_login_disabled", "Password sign-in is turned off on this server. Use single sign-on.");
 
     internal static IResult IdentityRejected(IdentityResult result, IdentityOptions options)
     {

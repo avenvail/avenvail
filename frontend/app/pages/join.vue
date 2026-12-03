@@ -11,6 +11,9 @@ const password = ref('')
 const confirm = ref('')
 const error = ref<string | null>(null)
 const loading = ref(false)
+const ssoLoading = ref(false)
+const { data: options } = await useAsyncData('sign-in-options', () => api<SignInOptions>('/api/v1/auth/options'))
+const passwordLogin = computed(() => options.value?.passwordLogin ?? true)
 
 onMounted(async () => {
   token.value = window.location.hash.slice(1)
@@ -25,6 +28,19 @@ onMounted(async () => {
     checking.value = false
   }
 })
+
+async function continueWithSso() {
+  error.value = null
+  ssoLoading.value = true
+  try {
+    await api('/api/v1/account-setup/sso', { method: 'POST', body: { token: token.value } })
+    window.location.href = '/api/v1/auth/sso/start?intent=setup'
+  }
+  catch (e) {
+    error.value = problemMessage(e)
+    ssoLoading.value = false
+  }
+}
 
 async function submit() {
   error.value = null
@@ -65,22 +81,31 @@ async function submit() {
           {{ t('join.signIn') }}
         </UButton>
       </div>
-      <form v-else class="space-y-4" @submit.prevent="submit">
+      <div v-else class="space-y-4">
         <p class="text-muted">
-          {{ t('join.intro') }}
+          {{ options?.sso ? (passwordLogin ? t('join.introWithSso') : t('join.ssoOnlyIntro')) : t('join.intro') }}
         </p>
-        <input type="text" name="username" autocomplete="username" :value="userName" hidden>
-        <UFormField :label="t('password.new')" name="password" :help="t('password.newHelp')">
-          <UInput v-model="password" type="password" autocomplete="new-password" required minlength="12" class="w-full" autofocus />
-        </UFormField>
-        <UFormField :label="t('password.confirm')" name="confirm">
-          <UInput v-model="confirm" type="password" autocomplete="new-password" required class="w-full" />
-        </UFormField>
-        <UAlert v-if="error" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
-        <UButton type="submit" block :loading="loading">
-          {{ t('join.submit') }}
-        </UButton>
-      </form>
+        <template v-if="options?.sso">
+          <UButton block color="neutral" variant="outline" icon="i-lucide-key-round" :loading="ssoLoading" @click="continueWithSso">
+            {{ t('join.sso', { name: options.sso.name }) }}
+          </UButton>
+          <UAlert v-if="error && !passwordLogin" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
+          <USeparator v-if="passwordLogin" :label="t('login.or')" />
+        </template>
+        <form v-if="passwordLogin" class="space-y-4" @submit.prevent="submit">
+          <input type="text" name="username" autocomplete="username" :value="userName" hidden>
+          <UFormField :label="t('password.new')" name="password" :help="t('password.newHelp')">
+            <UInput v-model="password" type="password" autocomplete="new-password" required minlength="12" class="w-full" autofocus />
+          </UFormField>
+          <UFormField :label="t('password.confirm')" name="confirm">
+            <UInput v-model="confirm" type="password" autocomplete="new-password" required class="w-full" />
+          </UFormField>
+          <UAlert v-if="error" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
+          <UButton type="submit" block :loading="loading">
+            {{ t('join.submit') }}
+          </UButton>
+        </form>
+      </div>
     </UCard>
   </main>
 </template>
