@@ -21,12 +21,12 @@ env:
 jobs:
   changes:
     name: Changes
-    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read
     outputs:
+      draft: ${{ steps.draft.outputs.draft }}
       pins: ${{ steps.run.outputs.pins }}
       dotnet: ${{ steps.run.outputs.dotnet }}
       backend: ${{ steps.run.outputs.backend }}
@@ -35,9 +35,15 @@ jobs:
       docs: ${{ steps.run.outputs.docs }}
       e2e: ${{ steps.run.outputs.e2e }}
     steps:
+      - id: draft
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: echo "draft=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .draft)" >> "$GITHUB_OUTPUT"
       - uses: dorny/paths-filter@v3
         id: filter
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.draft.outputs.draft == 'false'
         with:
           filters: |
             all:
@@ -80,11 +86,13 @@ jobs:
               - Directory.Build.props
       - id: run
         env:
+          DRAFT: ${{ steps.draft.outputs.draft == 'true' }}
           ALL: ${{ github.event_name != 'pull_request' || steps.filter.outputs.all == 'true' }}
           FILTERS: ${{ toJSON(steps.filter.outputs) }}
         run: |
           for job in pins dotnet backend ocr frontend docs e2e; do
-            if [ "$ALL" = true ]; then value=true
+            if [ "$DRAFT" = true ]; then value=false
+            elif [ "$ALL" = true ]; then value=true
             else value=$(jq -r --arg job "$job" '.[$job] // "false"' <<< "$FILTERS"); fi
             echo "$job=$value" >> "$GITHUB_OUTPUT"
           done
@@ -303,9 +311,9 @@ jobs:
 
   passed:
     name: CI passed
-    if: always() && github.event.pull_request.draft != true
+    if: always() && needs.changes.outputs.draft != 'true'
     needs: [changes, pins, format, backend, ocr, frontend, docs, e2e]
     runs-on: ubuntu-latest
     steps:
-      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+      - if: needs.changes.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: exit 1
