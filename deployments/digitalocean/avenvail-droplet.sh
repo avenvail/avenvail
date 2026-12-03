@@ -23,7 +23,7 @@ BACKUP_KEEP="7"
 # With a bucket, "false" leaves file contents out of backups; protect the bucket another way.
 BACKUP_FILES="true"
 
-AVENVAIL_IMAGE="ghcr.io/avenvail/avenvail:0.7"
+AVENVAIL_IMAGE="ghcr.io/avenvail/avenvail:0.8"
 # Only for a private image: the registry login is used when both are set.
 REGISTRY_USER=""
 REGISTRY_TOKEN=""
