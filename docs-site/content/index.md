@@ -51,6 +51,10 @@ explore:
       description: Add jobs, file processors, steps and connection types.
       icon: i-lucide-puzzle
       to: /development/plugins
+    - title: Comparisons
+      description: How Tessra's features compare with Zipline, XBackBone and other self-hosted tools.
+      icon: i-lucide-scale
+      to: /comparisons
 guides:
   title: Popular guides
   items:

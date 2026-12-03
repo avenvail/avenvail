@@ -12,7 +12,7 @@ export default defineNuxtConfig({
     provider: 'none',
     clientBundle: {
       scan: { globInclude: ['**/*.{vue,ts,md,yml}'] },
-      icons: ['lucide:rocket', 'lucide:folder', 'lucide:workflow', 'lucide:plug', 'lucide:sparkles', 'lucide:server', 'lucide:book-open', 'lucide:library'],
+      icons: ['lucide:rocket', 'lucide:folder', 'lucide:workflow', 'lucide:plug', 'lucide:sparkles', 'lucide:server', 'lucide:book-open', 'lucide:library', 'lucide:scale'],
     },
   },
 
