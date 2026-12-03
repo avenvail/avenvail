@@ -849,6 +849,68 @@
       }
     ]
   },
+  "avenvail.immich.add-to-album@1": {
+    "name": "Add to Immich album",
+    "kind": "action",
+    "category": "share-and-notify",
+    "workflowKinds": null,
+    "connection": "avenvail.immich.photos",
+    "internalMutation": false,
+    "externalMutation": true,
+    "dataTransmitted": "metadata",
+    "mayCost": false,
+    "retrySafety": "keyed",
+    "timeoutSeconds": 60,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "albumId",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "created",
+        "type": "boolean",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.immich.upload@1": {
+    "name": "Upload to Immich",
+    "kind": "action",
+    "category": "share-and-notify",
+    "workflowKinds": null,
+    "connection": "avenvail.immich.photos",
+    "internalMutation": true,
+    "externalMutation": true,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "keyed",
+    "timeoutSeconds": 600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "assetId",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "duplicate",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "url",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "albumId",
+        "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
   "avenvail.ocr.extract-text@1": {
     "name": "Extract text",
     "kind": "transform",

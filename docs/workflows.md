@@ -485,6 +485,7 @@ Core nodes are in a `avenvail.core` plugin, image nodes extend `avenvail.images`
 | Send notification (`avenvail.core.notify`, `notify` capability; Discord in `avenvail.discord`) | action, unsafe | Connection, message, title, link → `messageId` | 9 |
 | AI classify, AI extract (`avenvail.ai`) | transform | `ai.chat` connection, content or text, categories or fields → `category`, `confidence`, `description`, values; large text as working attachments | 9 |
 | OCR (`avenvail.ocr`, sidecar) | transform | Content, language → `text` (working attachment), `confidence` | 9 |
+| Upload to Immich, Add to Immich album (`avenvail.immich`, own `avenvail.immich.photos` capability) | action, keyed unless it may create an album | Connection, album name (created when missing), favorite, keep or trash, link field, file or content → `assetId`, `duplicate`, `url`, `albumId` | later |
 | Send to Paperless (`avenvail.paperless`, own `avenvail.paperless.documents` capability) | action, unsafe | Connection, title, date, correspondent, document type and tag names (created when missing), wait, link field, file or content → `status`, `documentId`, `url`, `taskId` | later |
 | Copy to WebDAV, Move to WebDAV (`avenvail.webdav`, own `avenvail.webdav.files` capability) | action, keyed when replacing or leaving a taken name | Connection, folder and name templates, conflict, file or content → `path`, `url`, `written` | later |
 

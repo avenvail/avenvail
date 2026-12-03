@@ -181,6 +181,10 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
         {
             await _paperless.DisposeAsync();
         }
+        if (_immich is not null)
+        {
+            await _immich.DisposeAsync();
+        }
         _factory.Dispose();
     }
 

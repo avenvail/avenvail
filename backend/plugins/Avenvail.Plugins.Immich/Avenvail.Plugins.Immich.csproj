@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Description>Immich connections and steps that upload photos and videos and add them to albums.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Avenvail.Plugins/Avenvail.Plugins.csproj" />
+  </ItemGroup>
+
+</Project>

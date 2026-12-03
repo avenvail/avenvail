@@ -259,16 +259,31 @@ public sealed class NodeContext<TSettings>
         if (content is { } c)
         {
             var working = await Content.GetAsync(c, ct);
-            return new SendableFile(new Capabilities.OutboundFile(working.Name, working.MimeType, working.Size, token => Content.OpenReadAsync(c, token)), null, working.Name);
+            return new SendableFile(new Capabilities.OutboundFile(working.Name, working.MimeType, working.Size, token => Content.OpenReadAsync(c, token)), null, working.Name)
+            {
+                TakenAt = working.TakenAt,
+                AddedAt = working.ReceivedAt,
+            };
         }
         var target = file ?? Subject ?? throw new NodeException("target_missing", "This step has no file to send. Choose a file or content.");
         var info = await Files.GetAsync(target, ct);
-        return new SendableFile(new Capabilities.OutboundFile(info.Name, info.MimeType, info.Size, token => Content.OpenFileAsync(target, token)), target, info.Name);
+        return new SendableFile(new Capabilities.OutboundFile(info.Name, info.MimeType, info.Size, token => Content.OpenFileAsync(target, token)), target, info.Name)
+        {
+            TakenAt = info.TakenAt,
+            AddedAt = info.CreatedAt,
+        };
     }
 }
 
 /// <param name="Library">The library file it was read from, or null for working content.</param>
-public sealed record SendableFile(Capabilities.OutboundFile File, FileRef? Library, string Name);
+public sealed record SendableFile(Capabilities.OutboundFile File, FileRef? Library, string Name)
+{
+    /// <summary>When the photo or video was taken, from its metadata.</summary>
+    public DateTime? TakenAt { get; init; }
+
+    /// <summary>When it was uploaded, or received for working content.</summary>
+    public DateTime AddedAt { get; init; }
+}
 
 public sealed class NodeResult
 {

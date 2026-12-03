@@ -3825,6 +3825,116 @@
             }
           }
         }
+      },
+      "immich": {
+        "upload": {
+          "name": "Upload to Immich",
+          "description": "Adds the photo or video to Immich, optionally in an album.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose an Immich connection"
+            },
+            "album": {
+              "title": "Album",
+              "description": "An album name, matched ignoring case.",
+              "placeholder": "No album"
+            },
+            "createAlbum": {
+              "title": "Create the album if it's missing"
+            },
+            "favorite": {
+              "title": "Mark as favorite"
+            },
+            "after": {
+              "title": "Then",
+              "choices": {
+                "keep": {
+                  "label": "Keep it in Avenvail"
+                },
+                "trash": {
+                  "label": "Move it to the trash in Avenvail",
+                  "help": "Once Immich has it. Library workflows only."
+                }
+              }
+            },
+            "linkField": {
+              "title": "Save the link in a field",
+              "description": "A link field on the file, so its details open the photo in Immich."
+            },
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another."
+            },
+            "content": {
+              "title": "Content",
+              "description": "Sends this content instead of a saved file, such as an upload in an intake workflow."
+            }
+          },
+          "keywords": "immich photos videos album gallery backup",
+          "aliases": "Send to Immich, Add to photo library",
+          "groups": {
+            "immich": {
+              "label": "Immich"
+            },
+            "after": {
+              "label": "After uploading",
+              "empty": "Keep it in Avenvail"
+            },
+            "source": {
+              "label": "Which file?",
+              "empty": "The run's file"
+            }
+          },
+          "outputs": {
+            "assetId": {
+              "label": "Asset ID",
+              "description": "Immich's id for the photo or video. Use it in Add to Immich album."
+            },
+            "duplicate": {
+              "label": "Already in Immich",
+              "description": "Immich already had this file, and the step used the existing one."
+            },
+            "url": {
+              "label": "Link",
+              "description": "The photo's page in Immich."
+            },
+            "albumId": {
+              "label": "Album ID"
+            }
+          }
+        },
+        "add-to-album": {
+          "name": "Add to Immich album",
+          "description": "Adds a photo or video that's already in Immich to an album.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose an Immich connection"
+            },
+            "assetId": {
+              "title": "Asset ID",
+              "description": "Usually Upload to Immich › Asset ID."
+            },
+            "album": {
+              "title": "Album",
+              "description": "An album name, matched ignoring case, such as a category from AI classify."
+            },
+            "createAlbum": {
+              "title": "Create the album if it's missing"
+            }
+          },
+          "keywords": "immich album photos collection",
+          "outputs": {
+            "albumId": {
+              "label": "Album ID"
+            },
+            "created": {
+              "label": "Album created",
+              "description": "The album didn't exist and the step created it."
+            }
+          }
+        }
       }
     }
   },
@@ -3903,7 +4013,8 @@
       "ai.decide": "AI decision models",
       "ai.extract": "AI extraction models",
       "avenvail.webdav.files": "WebDAV folders",
-      "avenvail.paperless.documents": "Paperless-ngx documents"
+      "avenvail.paperless.documents": "Paperless-ngx documents",
+      "avenvail.immich.photos": "Immich photos"
     },
     "features": {
       "http": {
@@ -4375,6 +4486,22 @@
             "token": {
               "title": "API token",
               "description": "In Paperless: your profile › API Auth Token. Encrypted, and never shown again."
+            }
+          }
+        }
+      },
+      "immich": {
+        "server": {
+          "name": "Immich",
+          "description": "Photo and video library",
+          "settings": {
+            "url": {
+              "title": "Address",
+              "description": "Where you open Immich in the browser, such as https://photos.example.com."
+            },
+            "apiKey": {
+              "title": "API key",
+              "description": "In Immich: Account Settings › API Keys. Encrypted, and never shown again."
             }
           }
         }
