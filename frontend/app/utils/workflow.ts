@@ -430,9 +430,12 @@ function current(settings: Record<string, unknown>, properties: Record<string, S
 	return JSON.stringify(settings[key] ?? properties?.[key]?.default ?? null)
 }
 
-export function isVisible(schema: SettingSchema, settings: Record<string, unknown>, properties?: Record<string, SettingSchema>) {
+export function isVisible(schema: SettingSchema, settings: Record<string, unknown>, properties?: Record<string, SettingSchema>, depth = 0): boolean {
 	const when = schema['x-visible-when']
-	return !when || current(settings, properties, when.setting) === JSON.stringify(when.equals ?? null)
+	if (!when) return true
+	if (current(settings, properties, when.setting) !== JSON.stringify(when.equals ?? null)) return false
+	const gate = properties?.[when.setting]
+	return !gate || depth > 4 || isVisible(gate, settings, properties, depth + 1)
 }
 
 export interface CapabilityNeed {

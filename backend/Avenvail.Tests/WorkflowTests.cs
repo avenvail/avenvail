@@ -456,6 +456,45 @@ public sealed class WorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task Generate_value_makes_text_numbers_uuids_and_picks_for_later_steps()
+    {
+        var file = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        var workflow = await PublishAsync(Manual(
+            """
+            { "id": "code", "type": "avenvail.core.generate-value@1", "settings": { "length": 8, "characters": "hex" } },
+            { "id": "dice", "type": "avenvail.core.generate-value@1", "settings": { "kind": "number", "min": 6, "max": 6 } },
+            { "id": "price", "type": "avenvail.core.generate-value@1", "settings": { "kind": "number", "min": 1.25, "max": 1.25, "decimals": 2 } },
+            { "id": "id", "type": "avenvail.core.generate-value@1", "settings": { "kind": "uuid", "version": "time-ordered" } },
+            { "id": "pick", "type": "avenvail.core.generate-value@1", "settings": { "kind": "pick", "choices": ["only"] } },
+            { "id": "bad", "type": "avenvail.core.generate-value@1", "settings": { "characters": "custom" }, "onError": "continue" },
+            { "id": "rename", "type": "avenvail.core.rename@1", "settings": { "name": { "template": "{{ steps.pick.value }}-{{ steps.dice.value }}-{{ steps.code.value }}" } } }
+            """,
+            """
+            { "from": "trigger", "to": "code" },
+            { "from": "code", "to": "dice" },
+            { "from": "dice", "to": "price" },
+            { "from": "price", "to": "id" },
+            { "from": "id", "to": "pick" },
+            { "from": "pick", "to": "bad" },
+            { "from": "pick", "to": "rename" }
+            """));
+        var runId = await RunOnAsync(workflow, file);
+        await DrainAsync();
+        var run = await RunAsync(runId);
+        Assert.Equal("random_characters_missing", Steps(run)["bad"].GetProperty("errorCode").GetString());
+        var outputs = run.GetProperty("history").EnumerateArray().Where(h => h.GetProperty("outputs").ValueKind == JsonValueKind.Object)
+            .Where(h => h.GetProperty("outputs").TryGetProperty("value", out _))
+            .ToDictionary(h => h.GetProperty("stepId").GetString()!, h => h.GetProperty("outputs").GetProperty("value"));
+        var code = outputs["code"].GetString()!;
+        Assert.Matches("^[0-9a-f]{8}$", code);
+        Assert.Equal(6, outputs["dice"].GetInt64());
+        Assert.Equal(1.25m, outputs["price"].GetDecimal());
+        Assert.Equal(7, Guid.Parse(outputs["id"].GetString()!).Version);
+        Assert.Equal("only", outputs["pick"].GetString());
+        Assert.Equal($"only-6-{code}.txt", (await FileAsync(file)).DisplayName);
+    }
+
+    [Fact]
     public void Condition_operators_tell_missing_null_empty_false_and_zero_apart()
     {
         static JsonElement J(string json) => JsonDocument.Parse(json).RootElement.Clone();

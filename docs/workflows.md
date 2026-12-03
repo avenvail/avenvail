@@ -469,6 +469,7 @@ Core nodes are in a `avenvail.core` plugin, image nodes extend `avenvail.images`
 | Condition | condition | Rules (`all`/`any`, one level of groups) → `true`, `false` | 3 |
 | Switch | condition | Value, ordered cases → one port per case, `default` | 3 |
 | Set values | transform | Named values → those values | 2 |
+| Generate value | transform | Random text, number, UUID or pick from a list → `value` | — |
 | Rename | action | Target, name, keep extension → `name` | 2 |
 | Add tags, remove tags | action | Target, tag ids (or names with create) → `tags` | 2 |
 | Move to folder | action | Target, folder id, optional `createPath` → `folder` | 2 |

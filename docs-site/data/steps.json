@@ -424,6 +424,27 @@
       }
     ]
   },
+  "avenvail.core.generate-value@1": {
+    "name": "Generate value",
+    "kind": "transform",
+    "category": "data",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "value",
+        "type": "any",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "avenvail.core.load-content@1": {
     "name": "Load content",
     "kind": "content",

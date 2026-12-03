@@ -1592,6 +1592,8 @@
       "noExpiry": "Never expires",
       "for": "For {duration}",
       "until": "Until {value}",
+      "range": "From {min} to {max}",
+      "randomText": "{n} characters · {characters}",
       "days": "{n} day | {n} days",
       "hours": "{n} hour | {n} hours",
       "minutes": "{n} minute | {n} minutes",
@@ -2118,6 +2120,73 @@
           },
           "keywords": "variable name store remember",
           "aliases": "Variables"
+        },
+        "generate-value": {
+          "name": "Generate value",
+          "description": "Makes a random text, number or UUID, or picks one of a list.",
+          "settings": {
+            "kind": {
+              "title": "Generate",
+              "values": {
+                "text": "Random text",
+                "number": "Random number",
+                "uuid": "UUID",
+                "pick": "Pick from a list"
+              }
+            },
+            "length": {
+              "title": "Length"
+            },
+            "characters": {
+              "title": "Characters",
+              "values": {
+                "letters-and-digits": "Letters and digits",
+                "letters": "Letters",
+                "lowercase": "Lowercase letters",
+                "uppercase": "Uppercase letters",
+                "digits": "Digits",
+                "hex": "Hexadecimal (0-9, a-f)",
+                "custom": "Custom"
+              }
+            },
+            "customCharacters": {
+              "title": "Custom characters",
+              "description": "Each character is equally likely, so repeat one to make it likelier."
+            },
+            "min": {
+              "title": "Minimum"
+            },
+            "max": {
+              "title": "Maximum"
+            },
+            "decimals": {
+              "title": "Decimal places"
+            },
+            "version": {
+              "title": "Version",
+              "choices": {
+                "random": {
+                  "label": "Random (v4)"
+                },
+                "time-ordered": {
+                  "label": "Time-ordered (v7)",
+                  "help": "Starts with the time it was made, so later ones sort after earlier ones."
+                }
+              }
+            },
+            "choices": {
+              "title": "Choices",
+              "description": "One is picked at random."
+            }
+          },
+          "outputs": {
+            "value": {
+              "label": "Value",
+              "description": "The generated value."
+            }
+          },
+          "keywords": "random uuid guid id token code number string password nonce pick",
+          "aliases": "Random, UUID, GUID"
         },
         "rename": {
           "name": "Rename",

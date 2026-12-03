@@ -111,6 +111,14 @@ export function useStepSummary() {
 			}
 			case 'avenvail.core.set-values':
 				return Array.isArray(s.values) ? joined((s.values as { name?: string }[]).map(v => v.name ?? '').filter(Boolean)) : ''
+			case 'avenvail.core.generate-value': {
+				const kind = (s.kind as string | undefined) ?? 'text'
+				if (kind === 'number') return t('automations.summary.range', { min: value(s.min ?? 1, sourceLabel), max: value(s.max ?? 100, sourceLabel) })
+				if (kind === 'uuid') return catalogue.choiceLabel(node, ['version'], { value: s.version ?? 'random', label: '' })
+				if (kind === 'pick') return value(s.choices, sourceLabel)
+				const characters = catalogue.enumLabel(node, ['characters'], (s.characters as string | undefined) ?? 'letters-and-digits')
+				return t('automations.summary.randomText', { n: value(s.length ?? 12, sourceLabel), characters })
+			}
 			case 'avenvail.core.rename': {
 				const name = value(s.name, sourceLabel)
 				return name ? t('automations.summary.to', { value: name }) : ''

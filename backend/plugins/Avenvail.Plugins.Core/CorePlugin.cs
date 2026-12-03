@@ -11,6 +11,7 @@ public sealed class CorePlugin : IAvenvailPlugin
         plugin.AddNode<ConditionNode, ConditionExecutor>();
         plugin.AddNode<SwitchNode, SwitchExecutor>();
         plugin.AddNode<SetValuesNode, SetValuesExecutor>();
+        plugin.AddNode<GenerateValueNode, GenerateValueExecutor>();
         plugin.AddNode<RenameNode, RenameExecutor>();
         plugin.AddNode<AddTagsNode, AddTagsExecutor>();
         plugin.AddNode<RemoveTagsNode, RemoveTagsExecutor>();
