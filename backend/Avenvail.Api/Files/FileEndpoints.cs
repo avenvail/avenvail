@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
@@ -19,17 +20,17 @@ public static class FileEndpoints
     public static void MapFileEndpoints(this IEndpointRouteBuilder app)
     {
         var files = app.MapGroup("/api/v1/files");
-        files.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        files.MapGet("/search-query", ParseSearchAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        files.MapGet("/automation", AutomationAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        files.MapGet("/{id:guid}", GetAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        files.MapPatch("/{id:guid}", UpdateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
-        files.MapPost("/{id:guid}/move", MoveAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
-        files.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
-        files.MapGet("/{id:guid}/content", ContentAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        files.MapMethods("/{id:guid}/content", ["HEAD"], ContentAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        files.MapMethods("/{id:guid}/thumbnail", ["GET", "HEAD"], ThumbnailAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        files.MapPost("/{id:guid}/reprocess", ReprocessAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
+        files.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("List files").Produces<FileListPage>();
+        files.MapGet("/search-query", ParseSearchAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("Parse a search query").Produces<SearchQueryResult>();
+        files.MapGet("/automation", AutomationAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("Get files' automation status").Produces<ItemList<AutomationItem>>();
+        files.MapGet("/{id:guid}", GetAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("Get a file").Produces<FileDetail>();
+        files.MapPatch("/{id:guid}", UpdateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Rename a file").Produces<FileDetail>();
+        files.MapPost("/{id:guid}/move", MoveAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Move a file to a folder").Produces<FileDetail>();
+        files.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Move a file to the trash").Produces(StatusCodes.Status204NoContent);
+        files.MapGet("/{id:guid}/content", ContentAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("Download a file").ProducesFile();
+        files.MapMethods("/{id:guid}/content", ["HEAD"], ContentAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("Check a file's content headers").ProducesFile();
+        files.MapMethods("/{id:guid}/thumbnail", ["GET", "HEAD"], ThumbnailAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("Get a file's thumbnail").ProducesFile("image/webp");
+        files.MapPost("/{id:guid}/reprocess", ReprocessAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Process a file again").Produces<FileDetail>();
     }
 
     public sealed record FileListItem(

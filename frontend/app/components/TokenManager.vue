@@ -156,6 +156,10 @@ function status(token: ApiToken): LinkState {
 <template>
   <section class="space-y-4">
     <AppSectionHeader :title="t('tokens.title')" :description="t('tokens.intro')">
+      <template #description>
+        {{ t('tokens.intro') }}
+        <AppDocsLink path="/reference/api" :label="t('docs.api')" class="align-baseline" />
+      </template>
       <UButton icon="i-lucide-plus" @click="startCreate">
         {{ t('tokens.new') }}
       </UButton>

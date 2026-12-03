@@ -20,17 +20,19 @@ public static class AiEndpoints
 
     public sealed record CheckRequest(string? Model);
 
+    public sealed record CheckResponse(IReadOnlyList<AiCheckItem> Checks, AiCatalogItem Catalog);
+
     public sealed record InheritingItem(Guid WorkflowId, string Name, bool Published, IReadOnlyList<string> Steps);
 
     public static void MapAiEndpoints(this IEndpointRouteBuilder app)
     {
         var models = app.MapGroup("/api/v1/connections/{id:guid}").RequireAuthorization(AuthPolicies.Session);
-        models.MapGet("/models", GetAsync);
-        models.MapPost("/models/refresh", RefreshAsync).DisableAntiforgery();
-        models.MapPut("/models/features", SetFeaturesAsync).DisableAntiforgery();
-        models.MapPost("/models/check", CheckAsync).DisableAntiforgery();
-        models.MapGet("/inheriting", InheritingAsync);
-        app.MapPost("/api/v1/connections/draft/models", DraftModelsAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery();
+        models.MapGet("/models", GetAsync).WithSummary("List a connection's models").Produces<AiCatalogItem>();
+        models.MapPost("/models/refresh", RefreshAsync).DisableAntiforgery().WithSummary("Refresh a connection's models").Produces<AiCatalogItem>();
+        models.MapPut("/models/features", SetFeaturesAsync).DisableAntiforgery().WithSummary("Set a model's features").Produces<AiCatalogItem>();
+        models.MapPost("/models/check", CheckAsync).DisableAntiforgery().WithSummary("Check a model's features").Produces<CheckResponse>();
+        models.MapGet("/inheriting", InheritingAsync).WithSummary("List workflows using the default model").Produces<ItemList<InheritingItem>>();
+        app.MapPost("/api/v1/connections/draft/models", DraftModelsAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery().WithSummary("List models for an unsaved connection").Produces<AiCatalogItem>();
     }
 
     /// <summary>Lists the models of settings that aren't saved, so a model can be picked before saving. Stores nothing.</summary>
@@ -102,7 +104,7 @@ public static class AiEndpoints
             return modelProblem;
         }
         var checks = await catalog.CheckAsync(c.Connection!, body.Model!.Trim(), ct);
-        return Results.Json(new { checks, catalog = await catalog.ItemAsync(c.Connection!, ct) }, WorkflowJson.Options);
+        return Results.Json(new CheckResponse(checks, await catalog.ItemAsync(c.Connection!, ct)), WorkflowJson.Options);
     }
 
     /// <summary>Workflows whose steps use the connection's default model of one kind: language (<c>ai.chat</c>), decision (<c>ai.decide</c>) or extraction (<c>ai.extract</c>).</summary>

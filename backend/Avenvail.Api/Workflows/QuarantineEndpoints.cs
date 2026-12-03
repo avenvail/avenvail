@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
 using Avenvail.Api.Security;
@@ -17,12 +18,12 @@ public static class QuarantineEndpoints
     public static void MapQuarantineEndpoints(this IEndpointRouteBuilder app)
     {
         var quarantine = app.MapGroup("/api/v1/quarantine").RequireAuthorization(AuthPolicies.Session);
-        quarantine.MapGet("/", ListAsync);
-        quarantine.MapGet("/{fileId:guid}/content", ContentAsync);
-        quarantine.MapPost("/{fileId:guid}/release", ReleaseAsync).DisableAntiforgery();
-        quarantine.MapDelete("/{fileId:guid}", DeleteAsync).DisableAntiforgery();
+        quarantine.MapGet("/", ListAsync).WithSummary("List quarantined files").Produces<IReadOnlyList<QuarantineItem>>();
+        quarantine.MapGet("/{fileId:guid}/content", ContentAsync).WithSummary("Download a quarantined file").ProducesFile();
+        quarantine.MapPost("/{fileId:guid}/release", ReleaseAsync).DisableAntiforgery().WithSummary("Release a quarantined file").Produces(StatusCodes.Status204NoContent);
+        quarantine.MapDelete("/{fileId:guid}", DeleteAsync).DisableAntiforgery().WithSummary("Delete a quarantined file").Produces(StatusCodes.Status204NoContent);
 
-        app.MapGet("/api/v1/uploads/{fileId:guid}/state", StateAsync).RequireAuthorization(AuthPolicies.Upload);
+        app.MapGet("/api/v1/uploads/{fileId:guid}/state", StateAsync).RequireAuthorization(AuthPolicies.Upload).WithSummary("Get an upload's intake state").Produces<UploadState>();
     }
 
     private static Guid OwnerId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);

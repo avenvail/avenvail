@@ -39,6 +39,10 @@ public static class ConnectionEndpoints
 
     public sealed record UsageItem(string Day, int Requests, long InputTokens, long OutputTokens, long ChargedTokens, int UnknownTokenRequests);
 
+    public sealed record TypesResponse(IReadOnlyList<TypeItem> Items, IReadOnlyList<CapabilityItem> Capabilities);
+
+    public sealed record SendTestResponse(string Message);
+
     public sealed record UsedByItem(Guid WorkflowId, string Name);
 
     public sealed record ConnectionItem(
@@ -57,22 +61,21 @@ public static class ConnectionEndpoints
 
     public static void MapConnectionEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/v1/connection-types", Types).RequireAuthorization(AuthPolicies.Session);
+        app.MapGet("/api/v1/connection-types", Types).RequireAuthorization(AuthPolicies.Session).WithSummary("List connection types").Produces<TypesResponse>();
         var connections = app.MapGroup("/api/v1/connections").RequireAuthorization(AuthPolicies.Session);
-        connections.MapGet("/", ListAsync);
-        connections.MapPost("/", CreateAsync).DisableAntiforgery();
-        connections.MapGet("/{id:guid}", GetAsync);
-        connections.MapPatch("/{id:guid}", UpdateAsync).DisableAntiforgery();
-        connections.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery();
-        connections.MapPost("/{id:guid}/test", TestAsync).DisableAntiforgery();
-        connections.MapPost("/{id:guid}/send-test", SendTestAsync).DisableAntiforgery();
-        connections.MapGet("/{id:guid}/usage", UsageAsync);
-        connections.MapPost("/draft/test", TestDraftAsync).DisableAntiforgery();
+        connections.MapGet("/", ListAsync).WithSummary("List connections").Produces<ItemList<ConnectionItem>>();
+        connections.MapPost("/", CreateAsync).DisableAntiforgery().WithSummary("Create a connection").Produces<ConnectionItem>(StatusCodes.Status201Created);
+        connections.MapGet("/{id:guid}", GetAsync).WithSummary("Get a connection").Produces<ConnectionItem>();
+        connections.MapPatch("/{id:guid}", UpdateAsync).DisableAntiforgery().WithSummary("Update a connection").Produces<ConnectionItem>();
+        connections.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery().WithSummary("Delete a connection").Produces(StatusCodes.Status204NoContent);
+        connections.MapPost("/{id:guid}/test", TestAsync).DisableAntiforgery().WithSummary("Test a connection").Produces<ConnectionItem>();
+        connections.MapPost("/{id:guid}/send-test", SendTestAsync).DisableAntiforgery().WithSummary("Send a test message").Produces<SendTestResponse>();
+        connections.MapGet("/{id:guid}/usage", UsageAsync).WithSummary("Get a connection's usage").Produces<ItemList<UsageItem>>();
+        connections.MapPost("/draft/test", TestDraftAsync).DisableAntiforgery().WithSummary("Test an unsaved connection").Produces<TestItem>();
     }
 
-    private static IResult Types(ConnectionRegistry registry) => Results.Json(new
-    {
-        items = registry.Types.Select(t => new TypeItem(
+    private static IResult Types(ConnectionRegistry registry) => Results.Json(new TypesResponse(
+        [.. registry.Types.Select(t => new TypeItem(
             t.Descriptor.Id, t.Descriptor.Name, t.Descriptor.Description, t.Descriptor.Icon, t.PluginId, t.PluginRelease,
             (int)t.Descriptor.Timeout.TotalSeconds, t.Descriptor.SettingsVersion, CanSendTest(registry, t.Descriptor),
             Provided(registry, t.Descriptor, t.Descriptor.Provides.ToDictionary(p => p.Key, p => p.Features ?? [])),
@@ -80,9 +83,8 @@ public static class ConnectionEndpoints
             [.. t.Descriptor.Presets.Select(p => new PresetItem(
                 p.Id, p.Name, p.Description, p.Icon, (JsonObject)p.Settings.DeepClone(), p.Hosting, p.DocsPath,
                 p.Category ?? t.Descriptor.Category, p.Logo, p.SetupUrl, p.Keywords, p.Advanced, p.Primary, p.Required, p.Setup, PresetCapabilities(registry, t, p)))],
-            t.Descriptor.Category, t.Descriptor.Logo, t.Descriptor.SetupUrl, t.Descriptor.Keywords, t.Descriptor.Listed)).ToList(),
-        capabilities = registry.Capabilities.Select(c => new CapabilityItem(c.Capability.Key, c.Capability.Id, c.Capability.Version, c.Capability.Name, c.Capability.Features, c.Capability.CanSendTest)).ToList(),
-    }, WorkflowJson.Options);
+            t.Descriptor.Category, t.Descriptor.Logo, t.Descriptor.SetupUrl, t.Descriptor.Keywords, t.Descriptor.Listed))],
+        [.. registry.Capabilities.Select(c => new CapabilityItem(c.Capability.Key, c.Capability.Id, c.Capability.Version, c.Capability.Name, c.Capability.Features, c.Capability.CanSendTest))]), WorkflowJson.Options);
 
     private static async Task<IResult> ListAsync(ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, CancellationToken ct)
     {
@@ -368,7 +370,7 @@ public static class ConnectionEndpoints
         }
         try
         {
-            return Results.Json(new { message = await service.SendTestAsync(resolved, ct) }, WorkflowJson.Options);
+            return Results.Json(new SendTestResponse(await service.SendTestAsync(resolved, ct)), WorkflowJson.Options);
         }
         catch (NodeException e)
         {

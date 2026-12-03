@@ -21,11 +21,11 @@ public static class JobEndpoints
     public static void MapJobEndpoints(this IEndpointRouteBuilder app)
     {
         var jobs = app.MapGroup("/api/v1/jobs").RequireAuthorization(AuthPolicies.Admin);
-        jobs.MapGet("/overview", OverviewAsync);
-        jobs.MapGet("/", ListAsync);
-        jobs.MapPost("/{id:guid}/retry", RetryAsync).DisableAntiforgery();
-        jobs.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery();
-        jobs.MapPost("/recurring/{type}/run", RunNowAsync).DisableAntiforgery();
+        jobs.MapGet("/overview", OverviewAsync).WithSummary("Get the job queue overview");
+        jobs.MapGet("/", ListAsync).WithSummary("List jobs").Produces<ItemList<JobItem>>();
+        jobs.MapPost("/{id:guid}/retry", RetryAsync).DisableAntiforgery().WithSummary("Retry a job").Produces(StatusCodes.Status204NoContent);
+        jobs.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery().WithSummary("Delete a job").Produces(StatusCodes.Status204NoContent);
+        jobs.MapPost("/recurring/{type}/run", RunNowAsync).DisableAntiforgery().WithSummary("Run a recurring job now").Produces(StatusCodes.Status204NoContent);
     }
 
     public static string StateName(JobState state) => state.ToString().ToLowerInvariant();

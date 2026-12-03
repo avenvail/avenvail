@@ -18,8 +18,8 @@ public static class AccountSetupEndpoints
     public static void MapAccountSetupEndpoints(this IEndpointRouteBuilder app)
     {
         var join = app.MapGroup("/api/v1/account-setup").RequireRateLimiting(AuthEndpoints.LoginRateLimit).DisableAntiforgery();
-        join.MapPost("/check", CheckAsync);
-        join.MapPost("/", CompleteAsync);
+        join.MapPost("/check", CheckAsync).WithSummary("Check an account setup link").Produces<CheckResult>();
+        join.MapPost("/", CompleteAsync).WithSummary("Finish setting up an account").Produces(StatusCodes.Status204NoContent);
     }
 
     private static async Task<IResult> CheckAsync(CheckRequest body, UserAccounts accounts, CancellationToken ct) =>

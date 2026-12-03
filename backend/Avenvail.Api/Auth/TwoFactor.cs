@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
@@ -28,9 +29,9 @@ public static class TwoFactor
 
     public sealed record SecondStepRequest(string? Code, string? RecoveryCode);
 
-    public sealed record Status(bool Enabled, int RecoveryCodesLeft, bool Available);
+    public sealed record TwoFactorStatus(bool Enabled, int RecoveryCodesLeft, bool Available);
 
-    public sealed record Setup(string SharedKey, string Uri);
+    public sealed record AuthenticatorSetup(string SharedKey, string Uri);
 
     public sealed record RecoveryCodes(IReadOnlyList<string> Codes);
 
@@ -55,21 +56,21 @@ public static class TwoFactor
     public static void MapTwoFactorEndpoints(this IEndpointRouteBuilder app)
     {
         var auth = app.MapGroup("/api/v1/auth").RequireRateLimiting(AuthEndpoints.LoginRateLimit).DisableAntiforgery();
-        auth.MapPost("/login/two-factor", SecondStepAsync);
-        auth.MapPost("/passkey/options", PasskeyRequestOptionsAsync);
-        auth.MapPost("/passkey", PasskeySignInAsync);
+        auth.MapPost("/login/two-factor", SecondStepAsync).WithSummary("Finish signing in with a second factor").Produces(StatusCodes.Status204NoContent);
+        auth.MapPost("/passkey/options", PasskeyRequestOptionsAsync).WithSummary("Get passkey sign-in options").Produces<JsonObject>();
+        auth.MapPost("/passkey", PasskeySignInAsync).WithSummary("Sign in with a passkey").Produces(StatusCodes.Status204NoContent);
 
         var account = app.MapGroup("/api/v1/account").RequireAuthorization(AuthPolicies.Session).DisableAntiforgery();
-        account.MapGet("/two-factor", StatusAsync);
-        account.MapPost("/two-factor/setup", SetupAsync);
-        account.MapPost("/two-factor/enable", EnableAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit);
-        account.MapPost("/two-factor/disable", DisableAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit);
-        account.MapPost("/two-factor/recovery-codes", RegenerateAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit);
-        account.MapGet("/passkeys", ListPasskeysAsync);
-        account.MapPost("/passkeys/options", PasskeyCreationOptionsAsync);
-        account.MapPost("/passkeys", AddPasskeyAsync);
-        account.MapPatch("/passkeys/{id}", RenamePasskeyAsync);
-        account.MapDelete("/passkeys/{id}", RemovePasskeyAsync);
+        account.MapGet("/two-factor", StatusAsync).WithSummary("Get two-factor status").Produces<TwoFactorStatus>();
+        account.MapPost("/two-factor/setup", SetupAsync).WithSummary("Start authenticator app setup").Produces<AuthenticatorSetup>();
+        account.MapPost("/two-factor/enable", EnableAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithSummary("Turn on two-factor authentication").Produces<RecoveryCodes>();
+        account.MapPost("/two-factor/disable", DisableAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithSummary("Turn off two-factor authentication").Produces(StatusCodes.Status204NoContent);
+        account.MapPost("/two-factor/recovery-codes", RegenerateAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithSummary("Replace recovery codes").Produces<RecoveryCodes>();
+        account.MapGet("/passkeys", ListPasskeysAsync).WithSummary("List passkeys").Produces<ItemList<PasskeyItem>>();
+        account.MapPost("/passkeys/options", PasskeyCreationOptionsAsync).WithSummary("Get passkey registration options").Produces<JsonObject>();
+        account.MapPost("/passkeys", AddPasskeyAsync).WithSummary("Add a passkey").Produces<PasskeyItem>();
+        account.MapPatch("/passkeys/{id}", RenamePasskeyAsync).WithSummary("Rename a passkey").Produces<PasskeyItem>();
+        account.MapDelete("/passkeys/{id}", RemovePasskeyAsync).WithSummary("Remove a passkey").Produces(StatusCodes.Status204NoContent);
     }
 
     /// <summary>Second step of a password sign-in: an authenticator code or one recovery code.</summary>
@@ -108,7 +109,7 @@ public static class TwoFactor
         {
             return Unauthorized();
         }
-        return Results.Ok(new Status(user.TwoFactorEnabled, user.TwoFactorEnabled ? await users.CountRecoveryCodesAsync(user) : 0,
+        return Results.Ok(new TwoFactorStatus(user.TwoFactorEnabled, user.TwoFactorEnabled ? await users.CountRecoveryCodesAsync(user) : 0,
             Available(user, options.Value)));
     }
 
@@ -134,7 +135,7 @@ public static class TwoFactor
         await store.UpdateAsync(user, CancellationToken.None);
         var account = Uri.EscapeDataString($"{Issuer}:{user.UserName}");
         var uri = $"otpauth://totp/{account}?secret={key}&issuer={Uri.EscapeDataString(Issuer)}&digits=6&period=30";
-        return Results.Ok(new Setup(FormatKey(key), uri));
+        return Results.Ok(new AuthenticatorSetup(FormatKey(key), uri));
     }
 
     private static async Task<IResult> EnableAsync(CodeRequest body, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn, IOptions<AvenvailOptions> options, AvenvailDbContext db)

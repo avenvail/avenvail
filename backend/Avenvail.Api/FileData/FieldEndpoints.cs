@@ -18,15 +18,15 @@ public static class FieldEndpoints
     public static void MapFieldEndpoints(this IEndpointRouteBuilder app)
     {
         var fields = app.MapGroup("/api/v1/fields");
-        fields.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        fields.MapPost("/", CreateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
-        fields.MapPatch("/{id:guid}", UpdateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
-        fields.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
+        fields.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("List fields").Produces<IReadOnlyList<FieldItem>>();
+        fields.MapPost("/", CreateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Create a field").Produces<FieldItem>(StatusCodes.Status201Created);
+        fields.MapPatch("/{id:guid}", UpdateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Update a field").Produces<FieldItem>();
+        fields.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Delete a field").Produces(StatusCodes.Status204NoContent);
 
         var files = app.MapGroup("/api/v1/files/{fileId:guid}/fields");
-        files.MapGet("/", FileFieldsAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        files.MapPut("/{fieldId:guid}", SetAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
-        files.MapDelete("/{fieldId:guid}", ClearAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
+        files.MapGet("/", FileFieldsAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("List a file's field values").Produces<IReadOnlyList<FileFieldItem>>();
+        files.MapPut("/{fieldId:guid}", SetAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Set a file's field value").Produces<IReadOnlyList<FileFieldItem>>();
+        files.MapDelete("/{fieldId:guid}", ClearAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Clear a file's field value").Produces<IReadOnlyList<FileFieldItem>>();
     }
 
     public sealed record FieldItem(Guid Id, string Key, string Label, string Type, IReadOnlyList<string> Options, bool ShowOnShares, bool Searchable, string? PluginId, int FileCount, DateTime CreatedAt);

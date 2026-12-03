@@ -12,7 +12,7 @@ export default defineNuxtConfig({
     provider: 'none',
     clientBundle: {
       scan: { globInclude: ['**/*.{vue,ts,md,yml}'] },
-      icons: ['lucide:rocket', 'lucide:folder', 'lucide:workflow', 'lucide:plug', 'lucide:sparkles', 'lucide:server', 'lucide:book-open', 'lucide:library', 'lucide:scale'],
+      icons: ['lucide:rocket', 'lucide:folder', 'lucide:workflow', 'lucide:plug', 'lucide:sparkles', 'lucide:server', 'lucide:book-open', 'lucide:library', 'lucide:scale', 'lucide:braces'],
     },
   },
 
@@ -41,6 +41,6 @@ export default defineNuxtConfig({
 
   nitro: {
     preset: 'static',
-    prerender: { routes: ['/', '/_redirects', ...Object.keys(redirects)], crawlLinks: true },
+    prerender: { routes: ['/', '/api', '/_redirects', ...Object.keys(redirects)], crawlLinks: true },
   },
 })

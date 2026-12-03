@@ -26,10 +26,10 @@ public static class ShareApiEndpoints
 
     public static void MapShareApiEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/v1/shares", ListAllAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        app.MapGet("/api/v1/files/{id:guid}/shares", ListAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        app.MapPost("/api/v1/files/{id:guid}/shares", CreateAsync).RequireAuthorization(AuthPolicies.SharesCreate).DisableAntiforgery();
-        app.MapDelete("/api/v1/shares/{id:guid}", RevokeAsync).RequireAuthorization(AuthPolicies.SharesCreate).DisableAntiforgery();
+        app.MapGet("/api/v1/shares", ListAllAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("List shares").Produces<ShareListPage>();
+        app.MapGet("/api/v1/files/{id:guid}/shares", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("List a file's shares").Produces<IReadOnlyList<ShareItem>>();
+        app.MapPost("/api/v1/files/{id:guid}/shares", CreateAsync).RequireAuthorization(AuthPolicies.SharesCreate).DisableAntiforgery().WithSummary("Share a file").Produces<ShareItem>(StatusCodes.Status201Created);
+        app.MapDelete("/api/v1/shares/{id:guid}", RevokeAsync).RequireAuthorization(AuthPolicies.SharesCreate).DisableAntiforgery().WithSummary("Revoke a share").Produces(StatusCodes.Status204NoContent);
     }
 
     public static ShareItem Item(Share share, ShareIssuer shares, AvenvailOptions options)

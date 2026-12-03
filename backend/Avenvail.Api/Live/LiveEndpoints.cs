@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
@@ -40,7 +41,11 @@ public static class LiveEndpoints
     public static void MapLiveEndpoints(this IEndpointRouteBuilder app) =>
         app.MapGet("/api/v1/events", OpenAsync)
             .RequireAuthorization(AuthPolicies.Session)
-            .RequireRateLimiting(ConnectRateLimit);
+            .RequireRateLimiting(ConnectRateLimit)
+            .WithSummary("Stream live update hints")
+            .Experimental()
+            .ProducesFile("text/event-stream")
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
     private static async Task<IResult> OpenAsync(
         HttpContext ctx, LiveEvents live, IOptions<AvenvailOptions> options, IOptions<IdentityOptions> identity, IServiceScopeFactory scopes,

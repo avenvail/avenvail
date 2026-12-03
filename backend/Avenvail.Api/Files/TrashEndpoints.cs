@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -16,10 +17,10 @@ public static class TrashEndpoints
     public static void MapTrashEndpoints(this IEndpointRouteBuilder app)
     {
         var trash = app.MapGroup("/api/v1/trash");
-        trash.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        trash.MapPost("/{id:guid}/restore", RestoreAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
-        trash.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
-        trash.MapDelete("/", EmptyAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
+        trash.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("List the trash").Produces<TrashPage>();
+        trash.MapPost("/{id:guid}/restore", RestoreAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Restore from the trash").Produces<RestoreResult>();
+        trash.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Delete from the trash permanently").Produces(StatusCodes.Status204NoContent);
+        trash.MapDelete("/", EmptyAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Empty the trash").Produces<EmptyResult>();
     }
 
     public sealed record TrashItem(
@@ -28,6 +29,12 @@ public static class TrashEndpoints
     public sealed record TrashPage(IReadOnlyList<TrashItem> Items, string? NextCursor, int Count, long TotalSize, int RetentionDays);
 
     public sealed record EmptyResult(int Deleted);
+
+    /// <param name="Kind"><c>file</c> or <c>folder</c>.</param>
+    public sealed record RestoreResult(
+        string Kind,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FileEndpoints.FileDetail? File = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FolderEndpoints.FolderItem? Folder = null);
 
     /// <summary>Files and folders trashed on their own; contents trashed with a folder are counted on it.</summary>
     private static async Task<IResult> ListAsync(string? cursor, int? limit, ClaimsPrincipal user, AvenvailDbContext db, IOptions<AvenvailOptions> options, CancellationToken ct)
@@ -103,7 +110,7 @@ public static class TrashEndpoints
             {
                 await lifecycle.RestoreFolderAsync(folder, ct);
                 await tx.CommitAsync(ct);
-                return Results.Ok(new { kind = "folder", folder = new FolderEndpoints.FolderItem(folder.Id, folder.ParentId, folder.Name, folder.CreatedAt, folder.Revision) });
+                return Results.Ok(new RestoreResult("folder", Folder: new FolderEndpoints.FolderItem(folder.Id, folder.ParentId, folder.Name, folder.CreatedAt, folder.Revision)));
             }
             var file = await FindAsync(db, id, ownerId, ct);
             if (file is null)
@@ -112,7 +119,7 @@ public static class TrashEndpoints
             }
             await lifecycle.RestoreAsync(file, ct);
             await tx.CommitAsync(ct);
-            return Results.Ok(new { kind = "file", file = await FileEndpoints.DetailAsync(db, file, shares, options.Value, ct) });
+            return Results.Ok(new RestoreResult("file", File: await FileEndpoints.DetailAsync(db, file, shares, options.Value, ct)));
         }
         catch (DbUpdateConcurrencyException)
         {

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
@@ -16,10 +17,10 @@ public static class AttachmentEndpoints
     public static void MapAttachmentEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/v1/files/{fileId:guid}/attachments");
-        group.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        group.MapPost("/", CreateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
-        group.MapGet("/{id:guid}/content", ContentAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        group.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
+        group.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("List a file's attachments").Produces<IReadOnlyList<AttachmentItem>>();
+        group.MapPost("/", CreateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Add a text attachment").Produces<AttachmentItem>().Produces<AttachmentItem>(StatusCodes.Status201Created);
+        group.MapGet("/{id:guid}/content", ContentAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("Download an attachment").ProducesFile();
+        group.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Delete an attachment").Produces(StatusCodes.Status204NoContent);
     }
 
     public sealed record AttachmentItem(Guid Id, string Name, string Kind, long Size, string ContentUrl, DateTime CreatedAt, FieldEndpoints.ProvenanceItem Provenance);

@@ -79,7 +79,7 @@ public sealed class DocsStepCatalogTests : IDisposable
         Assert.True(missing.Count == 0, $"Add these step icons to icon.clientBundle.icons in frontend/nuxt.config.ts: {string.Join(", ", missing)}");
     }
 
-    private static string RepositoryRoot()
+    internal static string RepositoryRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "docs-site")))

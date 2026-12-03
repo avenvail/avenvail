@@ -13,15 +13,15 @@ public static class TagEndpoints
     public static void MapTagEndpoints(this IEndpointRouteBuilder app)
     {
         var tags = app.MapGroup("/api/v1/tags");
-        tags.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead);
-        tags.MapPost("/", CreateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
-        tags.MapPatch("/{id:guid}", RenameAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
-        tags.MapPost("/{id:guid}/merge", MergeAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
-        tags.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
+        tags.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithSummary("List tags").Produces<TagList>();
+        tags.MapPost("/", CreateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Create a tag").Produces<TagItem>(StatusCodes.Status201Created);
+        tags.MapPatch("/{id:guid}", RenameAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Rename a tag").Produces<TagItem>();
+        tags.MapPost("/{id:guid}/merge", MergeAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Merge a tag into another").Produces<TagItem>();
+        tags.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Delete a tag").Produces(StatusCodes.Status204NoContent);
 
         var files = app.MapGroup("/api/v1/files/{fileId:guid}/tags");
-        files.MapPost("/", AddToFileAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
-        files.MapDelete("/{tagId:guid}", RemoveFromFileAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
+        files.MapPost("/", AddToFileAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Tag a file").Produces<FileTags>();
+        files.MapDelete("/{tagId:guid}", RemoveFromFileAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Untag a file").Produces<FileTags>();
     }
 
     public sealed record TagRef(Guid Id, string Name);

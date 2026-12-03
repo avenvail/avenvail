@@ -35,12 +35,12 @@ public static class UserEndpoints
     public static void MapUserEndpoints(this IEndpointRouteBuilder app)
     {
         var users = app.MapGroup("/api/v1/users").RequireAuthorization(AuthPolicies.Admin);
-        users.MapGet("/", ListAsync);
-        users.MapPost("/", CreateAsync).DisableAntiforgery();
-        users.MapPatch("/{id:guid}", UpdateAsync).DisableAntiforgery();
-        users.MapPost("/{id:guid}/setup-link", SetupLinkAsync).DisableAntiforgery();
-        users.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery();
-        users.MapGet("/audit", AuditAsync);
+        users.MapGet("/", ListAsync).WithSummary("List users").Produces<ItemList<UserItem>>();
+        users.MapPost("/", CreateAsync).DisableAntiforgery().WithSummary("Create a user").Produces<CreatedUser>(StatusCodes.Status201Created);
+        users.MapPatch("/{id:guid}", UpdateAsync).DisableAntiforgery().WithSummary("Update a user").Produces<UserItem>();
+        users.MapPost("/{id:guid}/setup-link", SetupLinkAsync).DisableAntiforgery().WithSummary("Create a new setup link").Produces<SetupLinkResult>();
+        users.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery().WithSummary("Delete a user").Produces<DeletedUser>();
+        users.MapGet("/audit", AuditAsync).WithSummary("List the audit log").Produces<ItemList<AuditItem>>();
     }
 
     public static string RoleName(UserRole role) => role == UserRole.Admin ? "admin" : "member";

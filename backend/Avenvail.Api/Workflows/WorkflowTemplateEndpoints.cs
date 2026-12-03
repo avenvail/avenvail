@@ -28,12 +28,12 @@ public static class WorkflowTemplateEndpoints
     public static void MapWorkflowTemplateEndpoints(this IEndpointRouteBuilder app)
     {
         var templates = app.MapGroup("/api/v1/workflow-templates").RequireAuthorization(AuthPolicies.Session);
-        templates.MapGet("/", List);
-        templates.MapPost("/inspect", Inspect).DisableAntiforgery();
+        templates.MapGet("/", List).WithSummary("List workflow templates").Produces<ItemList<TemplateItem>>();
+        templates.MapPost("/inspect", Inspect).DisableAntiforgery().WithSummary("Inspect a workflow template").Produces<TemplateItem>();
 
         var workflows = app.MapGroup("/api/v1/workflows").RequireAuthorization(AuthPolicies.Session);
-        workflows.MapPost("/import", ImportAsync).DisableAntiforgery();
-        workflows.MapGet("/{id:guid}/template", ExportAsync);
+        workflows.MapPost("/import", ImportAsync).DisableAntiforgery().WithSummary("Create a workflow from a template").Produces<WorkflowEndpoints.WorkflowItem>(StatusCodes.Status201Created);
+        workflows.MapGet("/{id:guid}/template", ExportAsync).WithSummary("Export a workflow as a template").Produces<JsonObject>();
     }
 
     private static IResult List(WorkflowTemplateRegistry registry, NodeRegistry nodes) =>

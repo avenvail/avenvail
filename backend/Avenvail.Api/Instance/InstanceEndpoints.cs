@@ -25,8 +25,8 @@ public static class InstanceEndpoints
     public static void MapInstanceEndpoints(this IEndpointRouteBuilder app)
     {
         var instance = app.MapGroup("/api/v1/instance").RequireAuthorization(AuthPolicies.Session);
-        instance.MapGet("", Info);
-        instance.MapPost("/storage-test", StorageTestAsync).RequireAuthorization(AuthPolicies.Admin).DisableAntiforgery();
+        instance.MapGet("", Info).WithSummary("Get instance information");
+        instance.MapPost("/storage-test", StorageTestAsync).RequireAuthorization(AuthPolicies.Admin).DisableAntiforgery().WithSummary("Test the storage backend");
     }
 
     internal static readonly string Version =

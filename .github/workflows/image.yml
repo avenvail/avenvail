@@ -101,4 +101,5 @@ jobs:
           $notes"
           fi
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Avenvail $version" \
-            --generate-notes --notes "$notes" "${prerelease[@]}"
+            --generate-notes --notes "$notes" "${prerelease[@]}" \
+            "docs-site/public/openapi.json#OpenAPI description (openapi.json)"

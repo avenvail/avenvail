@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.OpenApi;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
@@ -65,12 +67,12 @@ public static class ResumableUploadEndpoints
     public static void MapResumableUploadEndpoints(this IEndpointRouteBuilder app)
     {
         var sessions = app.MapGroup("/api/v1/upload-sessions").RequireAuthorization(AuthPolicies.Upload).DisableAntiforgery();
-        sessions.MapPost("", CreateAsync);
-        sessions.MapGet("", ListAsync);
-        sessions.MapGet("/{id:guid}", GetAsync);
-        sessions.MapPatch("/{id:guid}", WriteAsync);
-        sessions.MapPost("/{id:guid}/complete", CompleteAsync);
-        sessions.MapDelete("/{id:guid}", CancelAsync);
+        sessions.MapPost("", CreateAsync).WithSummary("Start a resumable upload").Produces<UploadSessionResponse>(StatusCodes.Status201Created);
+        sessions.MapGet("", ListAsync).WithSummary("List open upload sessions").Produces<UploadSessionList>();
+        sessions.MapGet("/{id:guid}", GetAsync).WithSummary("Get an upload session").Produces<UploadSessionResponse>();
+        sessions.MapPatch("/{id:guid}", WriteAsync).WithSummary("Upload a chunk").WithRequestBody<Stream>("application/offset+octet-stream").WithParameter(ParameterLocation.Header, OffsetHeader, "Byte offset of this chunk; must match the session's current offset.", required: true).Produces<UploadSessionResponse>();
+        sessions.MapPost("/{id:guid}/complete", CompleteAsync).WithSummary("Finish a resumable upload").Produces<UploadResponse>(StatusCodes.Status201Created).Produces<UploadResponse>();
+        sessions.MapDelete("/{id:guid}", CancelAsync).WithSummary("Cancel a resumable upload").Produces(StatusCodes.Status204NoContent);
     }
 
     private static async Task<IResult> CreateAsync(

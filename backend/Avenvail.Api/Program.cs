@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Avenvail.Api.Ai;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Ocr;
 using Avenvail.Api.Auth;
 using Avenvail.Api.Common;
@@ -34,6 +35,15 @@ if (args is ["healthcheck"])
 }
 
 var builder = WebApplication.CreateBuilder(args);
+if (ApiReference.IsBuildTimeGeneration)
+{
+    builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["Avenvail:BaseUrl"] = "http://localhost",
+        ["Avenvail:DataDirectory"] = Path.Combine(Path.GetTempPath(), "avenvail-openapi-" + Guid.NewGuid().ToString("N")),
+    });
+    builder.Logging.ClearProviders();
+}
 
 // Configuration: validated up front; errors name the setting, never its value.
 var avenvail = builder.Configuration.GetSection(AvenvailOptions.Section).Get<AvenvailOptions>() ?? new AvenvailOptions();
@@ -191,6 +201,7 @@ builder.Services.Configure<StaticFileOptions>(o => o.OnPrepareResponse = ctx =>
         headers.CacheControl = "no-cache";
     }
 });
+builder.Services.AddAvenvailApiReference();
 builder.Services.AddHealthChecks().AddCheck<ReadinessCheck>("ready", tags: ["ready"]);
 
 var app = builder.Build();
@@ -231,6 +242,7 @@ app.UseRateLimiter();
 app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/s") || ctx.Request.Path.StartsWithSegments("/d"),
     share => share.UseRequestLocalization(SharePageStrings.Options()));
 
+app.MapAvenvailApiReference();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 

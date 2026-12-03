@@ -17,7 +17,7 @@ public static class OcrEndpoints
     public sealed record LanguagesResponse(IReadOnlyList<OcrLanguage> Languages, IReadOnlyList<string> DefaultLanguages);
 
     public static void MapOcrEndpoints(this IEndpointRouteBuilder app) =>
-        app.MapGet("/api/v1/connections/{id:guid}/ocr/languages", LanguagesAsync).RequireAuthorization(AuthPolicies.Session);
+        app.MapGet("/api/v1/connections/{id:guid}/ocr/languages", LanguagesAsync).RequireAuthorization(AuthPolicies.Session).WithSummary("List OCR languages").Produces<LanguagesResponse>();
 
     /// <summary>The languages an OCR connection's engine has, asked now, for the Extract text step's language picker.</summary>
     private static async Task<IResult> LanguagesAsync(Guid id, ClaimsPrincipal user, ConnectionService connections, ConnectionRegistry registry, CancellationToken ct)

@@ -29,7 +29,7 @@ COPY backend/Avenvail.Plugins/ backend/Avenvail.Plugins/
 COPY backend/plugins/ backend/plugins/
 ARG VERSION=0.0.0-dev
 RUN dotnet publish backend/Avenvail.Api/Avenvail.Api.csproj -c Release -o /app --no-restore \
-    -p:UseAppHost=false -p:InformationalVersion=$VERSION
+    -p:UseAppHost=false -p:InformationalVersion=$VERSION -p:OpenApiGenerateDocuments=false
 
 # --- Runtime: non-root, one port, one data mount -------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0

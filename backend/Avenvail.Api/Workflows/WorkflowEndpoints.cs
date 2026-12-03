@@ -74,31 +74,31 @@ public static class WorkflowEndpoints
     public static void MapWorkflowEndpoints(this IEndpointRouteBuilder app)
     {
         var workflows = app.MapGroup("/api/v1/workflows").RequireAuthorization(AuthPolicies.Session);
-        workflows.MapGet("/", ListAsync);
-        workflows.MapPost("/", CreateAsync).DisableAntiforgery();
-        workflows.MapGet("/{id:guid}", GetAsync);
-        workflows.MapPatch("/{id:guid}", RenameAsync).DisableAntiforgery();
-        workflows.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery();
-        workflows.MapPut("/{id:guid}/draft", SaveDraftAsync).DisableAntiforgery();
-        workflows.MapPost("/{id:guid}/validate", ValidateAsync).DisableAntiforgery();
-        workflows.MapPost("/{id:guid}/publish", PublishAsync).DisableAntiforgery();
-        workflows.MapPost("/{id:guid}/discard", DiscardAsync).DisableAntiforgery();
-        workflows.MapPost("/{id:guid}/enable", EnableAsync).DisableAntiforgery();
-        workflows.MapPost("/{id:guid}/disable", DisableAsync).DisableAntiforgery();
-        workflows.MapPost("/{id:guid}/runs", RunOnFilesAsync).DisableAntiforgery();
-        workflows.MapPost("/{id:guid}/test", TestAsync).DisableAntiforgery();
-        workflows.MapGet("/{id:guid}/runs", RunsAsync);
+        workflows.MapGet("/", ListAsync).WithSummary("List workflows").Produces<ItemList<WorkflowItem>>();
+        workflows.MapPost("/", CreateAsync).DisableAntiforgery().WithSummary("Create a workflow").Produces<WorkflowItem>(StatusCodes.Status201Created);
+        workflows.MapGet("/{id:guid}", GetAsync).WithSummary("Get a workflow").Produces<WorkflowDetail>();
+        workflows.MapPatch("/{id:guid}", RenameAsync).DisableAntiforgery().WithSummary("Rename a workflow").Produces<WorkflowItem>();
+        workflows.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery().WithSummary("Delete a workflow").Produces(StatusCodes.Status204NoContent);
+        workflows.MapPut("/{id:guid}/draft", SaveDraftAsync).DisableAntiforgery().WithSummary("Save a workflow draft").Produces<ValidationResponse>();
+        workflows.MapPost("/{id:guid}/validate", ValidateAsync).DisableAntiforgery().WithSummary("Validate a workflow draft").Produces<ValidationResponse>();
+        workflows.MapPost("/{id:guid}/publish", PublishAsync).DisableAntiforgery().WithSummary("Publish a workflow").Produces<WorkflowItem>();
+        workflows.MapPost("/{id:guid}/discard", DiscardAsync).DisableAntiforgery().WithSummary("Discard a workflow draft").Produces<WorkflowItem>();
+        workflows.MapPost("/{id:guid}/enable", EnableAsync).DisableAntiforgery().WithSummary("Turn on a workflow").Produces<WorkflowItem>();
+        workflows.MapPost("/{id:guid}/disable", DisableAsync).DisableAntiforgery().WithSummary("Turn off a workflow").Produces<WorkflowItem>();
+        workflows.MapPost("/{id:guid}/runs", RunOnFilesAsync).DisableAntiforgery().WithSummary("Run a workflow on files").Produces<RunFilesResponse>();
+        workflows.MapPost("/{id:guid}/test", TestAsync).DisableAntiforgery().WithSummary("Test a workflow").Produces<TestStarted>();
+        workflows.MapGet("/{id:guid}/runs", RunsAsync).WithSummary("List a workflow's runs").Produces<ItemList<RunItem>>();
 
         var runs = app.MapGroup("/api/v1/workflow-runs").RequireAuthorization(AuthPolicies.Session);
-        runs.MapGet("/{id:guid}", RunAsync);
-        runs.MapPost("/{id:guid}/cancel", CancelAsync).DisableAntiforgery();
-        runs.MapPost("/{id:guid}/retry", RetryAsync).DisableAntiforgery();
-        runs.MapPost("/{id:guid}/steps/{stepId}/confirm", ConfirmAsync).DisableAntiforgery();
-        runs.MapDelete("/{id:guid}/history", DeleteHistoryAsync).DisableAntiforgery();
+        runs.MapGet("/{id:guid}", RunAsync).WithSummary("Get a workflow run").Produces<RunDetail>();
+        runs.MapPost("/{id:guid}/cancel", CancelAsync).DisableAntiforgery().WithSummary("Cancel a workflow run").Produces<RunItem>();
+        runs.MapPost("/{id:guid}/retry", RetryAsync).DisableAntiforgery().WithSummary("Retry a workflow run").Produces<RunItem>();
+        runs.MapPost("/{id:guid}/steps/{stepId}/confirm", ConfirmAsync).DisableAntiforgery().WithSummary("Confirm a paused step").Produces<RunItem>();
+        runs.MapDelete("/{id:guid}/history", DeleteHistoryAsync).DisableAntiforgery().WithSummary("Delete a run's history").Produces(StatusCodes.Status204NoContent);
 
-        app.MapGet("/api/v1/workflow-nodes", Nodes).RequireAuthorization(AuthPolicies.Session);
-        app.MapGet("/api/v1/workflow-nodes/recent", RecentNodesAsync).RequireAuthorization(AuthPolicies.Session);
-        app.MapPost("/api/v1/workflow-nodes/recent", UseNodeAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery();
+        app.MapGet("/api/v1/workflow-nodes", Nodes).RequireAuthorization(AuthPolicies.Session).WithSummary("List workflow steps").Produces<ItemList<NodeItem>>();
+        app.MapGet("/api/v1/workflow-nodes/recent", RecentNodesAsync).RequireAuthorization(AuthPolicies.Session).WithSummary("List recently used steps").Produces<ItemList<string>>();
+        app.MapPost("/api/v1/workflow-nodes/recent", UseNodeAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery().WithSummary("Record a used step").Produces<ItemList<string>>();
     }
 
     public static string DefaultDefinition(string kind) => kind == WorkflowKinds.Intake

@@ -17,8 +17,8 @@ public static class BulkEndpoints
 
     public static void MapBulkEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/v1/files/bulk", FilesAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
-        app.MapPost("/api/v1/trash/bulk", TrashAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
+        app.MapPost("/api/v1/files/bulk", FilesAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Act on several files").Produces<BulkResult>();
+        app.MapPost("/api/v1/trash/bulk", TrashAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Act on several trashed items").Produces<BulkResult>();
     }
 
     /// <param name="Action">move, tag, untag or trash.</param>

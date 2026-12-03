@@ -231,7 +231,8 @@
   "docs": {
     "learnMore": "Learn more",
     "automations": "How automations work",
-    "editor": "Editor documentation"
+    "editor": "Editor documentation",
+    "api": "Using the API"
   },
   "userMenu": {
     "account": "Account",

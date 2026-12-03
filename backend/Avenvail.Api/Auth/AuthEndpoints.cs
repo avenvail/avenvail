@@ -29,7 +29,7 @@ public static class AuthEndpoints
     public static void MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var auth = app.MapGroup("/api/v1/auth");
-        auth.MapPost("/login", LoginAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery();
+        auth.MapPost("/login", LoginAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery().WithSummary("Sign in with a password").Produces<LoginResult>().Produces(StatusCodes.Status204NoContent);
         auth.MapPost("/logout", async (SignInManager<User> signIn, ClaimsPrincipal user, LiveEvents live) =>
         {
             await signIn.SignOutAsync();
@@ -39,19 +39,21 @@ public static class AuthEndpoints
                 live.EndSessions(userId, onlySession: true, user.FindFirstValue(LiveEndpoints.SessionClaim));
             }
             return Results.NoContent();
-        }).DisableAntiforgery();
+        }).DisableAntiforgery().WithSummary("Sign out").Produces(StatusCodes.Status204NoContent);
         auth.MapGet("/me", (ClaimsPrincipal user) =>
             new Me(Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!), user.Identity!.Name ?? "",
                 AuthPolicies.IsAdmin(user) ? UserEndpoints.RoleName(UserRole.Admin) : UserEndpoints.RoleName(UserRole.Member)))
-            .RequireAuthorization();
+            .RequireAuthorization().WithSummary("Get the signed-in user");
         auth.MapPost("/password", ChangePasswordAsync)
             .RequireAuthorization(AuthPolicies.Session)
             .RequireRateLimiting(LoginRateLimit)
-            .DisableAntiforgery();
+            .DisableAntiforgery()
+            .WithSummary("Change your password")
+            .Produces(StatusCodes.Status204NoContent);
 
         var setup = app.MapGroup("/api/v1/setup");
-        setup.MapGet("", (Bootstrap bootstrap) => new SetupStatus(bootstrap.Required));
-        setup.MapPost("", SetupAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery();
+        setup.MapGet("", (Bootstrap bootstrap) => new SetupStatus(bootstrap.Required)).WithSummary("Check whether first-run setup is needed");
+        setup.MapPost("", SetupAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery().WithSummary("Complete first-run setup").Produces(StatusCodes.Status204NoContent);
     }
 
     private static async Task<IResult> LoginAsync(LoginRequest request, SignInManager<User> signIn, AvenvailDbContext db, IOptions<AvenvailOptions> options)

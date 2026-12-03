@@ -29,6 +29,7 @@ const { repository } = useAppConfig()
     />
 
     <template #right>
+      <UButton to="/api" label="API" icon="i-lucide-braces" color="neutral" variant="ghost" class="hidden sm:inline-flex" />
       <UContentSearchButton class="lg:hidden" />
       <UColorModeButton />
       <UButton :to="repository" target="_blank" icon="i-simple-icons-github" color="neutral" variant="ghost" aria-label="Avenvail on GitHub" />

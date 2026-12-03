@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Microsoft.Net.Http.Headers;
+using Microsoft.OpenApi;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
@@ -23,7 +25,11 @@ public static class UploadEndpoints
     {
         app.MapPost("/api/v1/uploads", UploadAsync)
             .RequireAuthorization(AuthPolicies.Upload)
-            .DisableAntiforgery();
+            .DisableAntiforgery()
+            .WithSummary("Upload a file")
+            .WithRequestBody<UploadForm>("multipart/form-data")
+            .WithParameter(ParameterLocation.Query, "folderId", "Folder to file the upload into.", format: "uuid")
+            .Produces<UploadResponse>(StatusCodes.Status201Created);
     }
 
     /// <summary>
@@ -135,6 +141,9 @@ public static class UploadEndpoints
         _ => $"{bytes} bytes",
     };
 }
+
+/// <param name="File">The file, in a form field named <c>file</c>.</param>
+public sealed record UploadForm(IFormFile File);
 
 public sealed record UploadResponse(
     Guid Id,
