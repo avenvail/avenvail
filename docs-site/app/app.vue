@@ -5,6 +5,9 @@ const { data: files } = useLazyAsyncData('search', () => queryCollectionSearchSe
 useSeoMeta({ titleTemplate: title => title ? `${title} - Avenvail docs` : 'Avenvail docs' })
 
 provide('navigation', navigation)
+
+const route = useRoute()
+const searchShortcut = computed(() => route.path.replace(/\/$/, '') === '/api' ? '' : 'meta_k')
 </script>
 
 <template>
@@ -18,7 +21,7 @@ provide('navigation', navigation)
       <NuxtPage />
     </NuxtLayout>
     <ClientOnly>
-      <LazyUContentSearch :files="files" :navigation="navigation" placeholder="Search documentation" />
+      <LazyUContentSearch :key="searchShortcut" :files="files" :navigation="navigation" :shortcut="searchShortcut" placeholder="Search documentation" />
     </ClientOnly>
   </UApp>
 </template>

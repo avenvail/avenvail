@@ -1,5 +1,7 @@
 <script setup lang="ts">
 const { repository } = useAppConfig()
+const route = useRoute()
+const searchKbds = computed(() => route.path.replace(/\/$/, '') === '/api' ? [] : ['meta', 'k'])
 </script>
 
 <template>
@@ -24,6 +26,7 @@ const { repository } = useAppConfig()
     <UContentSearchButton
       :collapsed="false"
       label="Search documentation"
+      :kbds="searchKbds"
       variant="outline"
       class="w-full max-w-[25rem] min-w-[20rem]"
     />
