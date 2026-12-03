@@ -15,6 +15,8 @@ public sealed class FieldDefinition
     /// <summary>The choices of a choice field, JSON array.</summary>
     public string? Options { get; set; }
     public bool ShowOnShares { get; set; }
+    /// <summary>Whether search matches words in this field's values. Only text-like types are indexed.</summary>
+    public bool Searchable { get; set; } = true;
     /// <summary>The plugin that declared the field, when one did.</summary>
     public string? PluginId { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;

@@ -19,6 +19,11 @@ public static partial class FieldTypes
 
     public static readonly string[] All = [Text, LongText, Number, Date, Boolean, Choice, List, Link];
 
+    /// <summary>Types whose values search can match by word. Keep in step with the search index's SQL.</summary>
+    public static readonly string[] Indexable = [Text, LongText, Choice, List, Link];
+
+    public static bool SearchableByDefault(string type) => type != Link;
+
     public const int MaxKeyLength = 40;
     public const int MaxLabelLength = 100;
     public const int MaxTextLength = 1000;

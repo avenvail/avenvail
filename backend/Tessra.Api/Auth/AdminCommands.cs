@@ -92,8 +92,8 @@ public static class AdminCommands
         var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
         DatabaseMigrator.Migrate(db);
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Tessra.Search");
-        var count = await FileData.SearchIndex.RebuildAsync(db, scope.ServiceProvider.GetRequiredService<IStorageProvider>(), logger, CancellationToken.None);
-        await output.WriteLineAsync($"Search index rebuilt: {count} attachments indexed.");
+        var repair = await db.Search.RebuildAsync(db, scope.ServiceProvider.GetRequiredService<IStorageProvider>(), logger, CancellationToken.None);
+        await output.WriteLineAsync($"Search index rebuilt: {repair.FilesRefreshed} files and {repair.AttachmentsAdded} attachments indexed.");
         return 0;
     }
 

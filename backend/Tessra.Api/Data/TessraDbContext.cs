@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Tessra.Api.FileData;
 using Tessra.Api.Files;
 using Tessra.Api.Workflows;
 
@@ -36,6 +37,39 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
     public DbSet<WorkingItem> WorkingItems => Set<WorkingItem>();
 
     internal bool SignalJobsOnSave { get; set; }
+
+    public ISearchIndex Search { get; } = SqliteSearchIndex.Instance;
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        var refresh = SearchChanges.Collect(this);
+        if (refresh.IsEmpty)
+        {
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+        using var own = Database.CurrentTransaction is null ? Database.BeginTransaction() : null;
+        var count = base.SaveChanges(acceptAllChangesOnSuccess);
+        Search.Refresh(this, refresh);
+        own?.Commit();
+        return count;
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        var refresh = SearchChanges.Collect(this);
+        if (refresh.IsEmpty)
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+        await using var own = Database.CurrentTransaction is null ? await Database.BeginTransactionAsync(cancellationToken) : null;
+        var count = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        await Search.RefreshAsync(this, refresh, cancellationToken);
+        if (own is not null)
+        {
+            await own.CommitAsync(cancellationToken);
+        }
+        return count;
+    }
 
     protected override void OnModelCreating(ModelBuilder model)
     {

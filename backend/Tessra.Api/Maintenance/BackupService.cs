@@ -213,10 +213,10 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
             using (var db = Open(LiveDb))
             {
                 await new StorageReconciler(db, storage, Options.Create(options), NullLogger<StorageReconciler>.Instance).RunAsync(ct);
-                var indexed = await SearchIndex.RebuildAsync(db, storage, NullLogger.Instance, ct);
-                if (indexed > 0)
+                var indexed = await db.Search.RebuildAsync(db, storage, NullLogger.Instance, ct);
+                if (indexed.FilesRefreshed + indexed.AttachmentsAdded > 0)
                 {
-                    await output.WriteLineAsync($"  Rebuilt the search index from {indexed:N0} attachment(s).");
+                    await output.WriteLineAsync($"  Rebuilt the search index for {indexed.FilesRefreshed:N0} file(s) and {indexed.AttachmentsAdded:N0} attachment(s).");
                 }
             }
             await output.WriteLineAsync("Start Tessra again to use the restored installation.");

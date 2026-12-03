@@ -29,12 +29,13 @@ public static class FieldEndpoints
         files.MapDelete("/{fieldId:guid}", ClearAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery();
     }
 
-    public sealed record FieldItem(Guid Id, string Key, string Label, string Type, IReadOnlyList<string> Options, bool ShowOnShares, string? PluginId, int FileCount, DateTime CreatedAt);
+    public sealed record FieldItem(Guid Id, string Key, string Label, string Type, IReadOnlyList<string> Options, bool ShowOnShares, bool Searchable, string? PluginId, int FileCount, DateTime CreatedAt);
 
-    public sealed record CreateFieldRequest(string? Key, string? Label, string? Type, IReadOnlyList<string>? Options, bool? ShowOnShares);
+    /// <param name="Searchable">Whether search matches words in the field's values; on by default except for links.</param>
+    public sealed record CreateFieldRequest(string? Key, string? Label, string? Type, IReadOnlyList<string>? Options, bool? ShowOnShares, bool? Searchable);
 
     /// <param name="DropIncompatible">Clears values that don't fit a new type or choice list instead of refusing the change.</param>
-    public sealed record UpdateFieldRequest(string? Key, string? Label, string? Type, IReadOnlyList<string>? Options, bool? ShowOnShares, bool? DropIncompatible);
+    public sealed record UpdateFieldRequest(string? Key, string? Label, string? Type, IReadOnlyList<string>? Options, bool? ShowOnShares, bool? Searchable, bool? DropIncompatible);
 
     public sealed record ProvenanceItem(string Source, Guid? TokenId, Guid? WorkflowId, string? WorkflowName, Guid? RunId, string? StepId, DateTime At);
 
@@ -94,6 +95,7 @@ public static class FieldEndpoints
             Type = type,
             Options = options.Count > 0 ? JsonSerializer.Serialize(options) : null,
             ShowOnShares = body.ShowOnShares ?? false,
+            Searchable = body.Searchable ?? FieldTypes.SearchableByDefault(type),
         };
         db.Add(field);
         if (await SaveAsync(db, ct) is { } conflict)
@@ -136,6 +138,10 @@ public static class FieldEndpoints
         if (body.ShowOnShares is { } show)
         {
             field.ShowOnShares = show;
+        }
+        if (body.Searchable is { } searchable)
+        {
+            field.Searchable = searchable;
         }
         var type = body.Type ?? field.Type;
         if (!FieldTypes.All.Contains(type))
@@ -309,7 +315,7 @@ public static class FieldEndpoints
     }
 
     private static FieldItem Item(FieldDefinition f, int count) =>
-        new(f.Id, f.Key, f.Label, f.Type, FieldTypes.Choices(f.Options), f.ShowOnShares, f.PluginId, count, f.CreatedAt);
+        new(f.Id, f.Key, f.Label, f.Type, FieldTypes.Choices(f.Options), f.ShowOnShares, f.Searchable, f.PluginId, count, f.CreatedAt);
 
     private static async Task<IResult?> SaveAsync(TessraDbContext db, CancellationToken ct)
     {

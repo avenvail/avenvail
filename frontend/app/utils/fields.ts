@@ -2,6 +2,8 @@ import type { FieldType, FieldValue } from '../composables/useApi'
 
 export const fieldTypes: FieldType[] = ['text', 'long-text', 'number', 'date', 'boolean', 'choice', 'list', 'link']
 
+export const searchableFieldTypes: FieldType[] = ['text', 'long-text', 'choice', 'list', 'link']
+
 export const fieldTypeIcons: Record<FieldType, string> = {
   'text': 'i-lucide-type',
   'long-text': 'i-lucide-align-left',

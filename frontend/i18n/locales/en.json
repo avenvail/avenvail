@@ -338,7 +338,9 @@
     "matching": "No matching files | {n} matching file | {n} matching files",
     "openFolder": "Open containing folder",
     "matchIn": "Found in {name}",
-    "matchFrom": "Found in {name}, made by the {step} step"
+    "matchFrom": "Found in {name}, made by the {step} step",
+    "matchTag": "Tagged {name}",
+    "matchField": "Found in the {name} field"
   },
   "fileDetail": {
     "loadError": "Could not load file",
@@ -822,6 +824,8 @@
     "label": "Name",
     "key": "Key",
     "keyHelp": "Used in workflows and the API. Leave empty to make one from the name.",
+    "searchable": "Include in search",
+    "searchableHelp": "Search finds files by the words in this field. Filters on the field work either way.",
     "keyPlaceholder": "invoice-number",
     "type": "Type",
     "choices": "Choices",

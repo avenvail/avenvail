@@ -264,8 +264,8 @@ public sealed partial class AiWorkflowTests
         var found = await ApiAsync(HttpMethod.Get, "/api/v1/files?q=48213");
         var item = Assert.Single(found.GetProperty("items").EnumerateArray());
         Assert.Equal(file, item.GetProperty("id").GetGuid());
-        var match = item.GetProperty("match");
-        Assert.Equal("OCR text", match.GetProperty("attachmentName").GetString());
+        var match = item.GetProperty("matches").EnumerateArray().Single(m => m.GetProperty("kind").GetString() == "attachment");
+        Assert.Equal("OCR text", match.GetProperty("sourceName").GetString());
         Assert.Equal("tessra.ocr.extract-text", match.GetProperty("from").GetString());
         Assert.Equal("Extract text", match.GetProperty("fromName").GetString());
         Assert.Equal("i-lucide-scan-text", match.GetProperty("fromIcon").GetString());

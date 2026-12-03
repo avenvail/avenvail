@@ -66,12 +66,15 @@ export interface FileItem {
   width: number | null
   height: number | null
   takenAt: string | null
-  match?: SearchSnippet | null
+  matches?: SearchMatch[] | null
 }
 
-export interface SearchSnippet {
-  attachmentId: string
-  attachmentName: string
+export type SearchSource = 'name' | 'tag' | 'field' | 'attachment'
+
+export interface SearchMatch {
+  kind: SearchSource
+  sourceId: string | null
+  sourceName: string | null
   parts: { text: string, hit: boolean }[]
   from?: string | null
   fromName?: string | null
@@ -89,6 +92,7 @@ export interface FieldDefinition {
   type: FieldType
   options: string[]
   showOnShares: boolean
+  searchable: boolean
   pluginId: string | null
   fileCount: number
   createdAt: string

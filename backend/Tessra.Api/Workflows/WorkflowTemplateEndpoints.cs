@@ -288,6 +288,7 @@ public static class WorkflowTemplateEndpoints
                     Label = resource.Name,
                     Type = resource.FieldType ?? FieldTypes.Text,
                     Options = resource.FieldOptions is { Count: > 0 } options ? JsonSerializer.Serialize(options) : null,
+                    Searchable = FieldTypes.SearchableByDefault(resource.FieldType ?? FieldTypes.Text),
                 };
                 db.Add(field);
                 await db.SaveChangesAsync(ct);

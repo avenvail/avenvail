@@ -942,6 +942,10 @@ const bulkMenu = computed(() => [[
 ], [
   { label: t('bulk.trashFiles', { n: selection.size.value }, selection.size.value), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { bulkTrashOpen.value = true } },
 ]])
+
+function hasMatchReasons(f: FileItem) {
+  return !!f.matches?.some(m => m.kind !== 'name')
+}
 </script>
 
 <template>
@@ -1234,7 +1238,7 @@ const bulkMenu = computed(() => [[
                   <p class="truncate text-default" :class="{ 'text-highlighted font-medium': selection.has(f.id) }" :title="f.name">
                     {{ f.name }}
                   </p>
-                  <FilesSearchSnippet v-if="f.match" :match="f.match" />
+                  <FilesSearchSnippet v-if="hasMatchReasons(f)" :matches="f.matches!" />
                   <p v-else-if="locations.get(f.id)" class="text-meta text-muted tabular-nums truncate" :title="locations.get(f.id)!.full" data-testid="file-location">
                     {{ locations.get(f.id)!.label }} · {{ formatBytes(f.size) }}
                   </p>
@@ -1318,9 +1322,9 @@ const bulkMenu = computed(() => [[
                 <td class="px-3 py-2 max-w-0 min-w-40 w-1/2">
                   <button type="button" class="flex items-center gap-2 min-w-0 w-full text-start focus-visible:outline-2 focus-visible:outline-primary rounded-sm" :data-file-id="f.id" :aria-pressed="selection.has(f.id)" @click.stop="onItemClick($event, f)">
                     <UIcon :name="fileIcon(f.mimeType)" class="size-4 shrink-0 text-muted" />
-                    <span v-if="f.match" class="min-w-0 flex-1">
+                    <span v-if="hasMatchReasons(f)" class="min-w-0 flex-1">
                       <span class="block truncate" :title="f.name">{{ f.name }}</span>
-                      <FilesSearchSnippet :match="f.match" />
+                      <FilesSearchSnippet :matches="f.matches!" />
                     </span>
                     <span v-else class="truncate" :title="f.name">{{ f.name }}</span>
                   </button>

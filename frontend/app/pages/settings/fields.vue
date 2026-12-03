@@ -27,6 +27,8 @@ const label = ref('')
 const key = ref('')
 const type = ref<FieldType>('text')
 const choices = ref<string[]>([])
+const searchable = ref(true)
+const indexable = computed(() => searchableFieldTypes.includes(type.value))
 const formError = ref<string | null>(null)
 const incompatible = ref<number | null>(null)
 const busy = ref(false)
@@ -37,6 +39,7 @@ function startCreate() {
   key.value = ''
   type.value = 'text'
   choices.value = []
+  searchable.value = true
   formError.value = null
   incompatible.value = null
   formOpen.value = true
@@ -48,6 +51,7 @@ function startEdit(field: FieldDefinition) {
   key.value = field.key
   type.value = field.type
   choices.value = [...field.options]
+  searchable.value = field.searchable
   formError.value = null
   incompatible.value = null
   formOpen.value = true
@@ -61,6 +65,7 @@ async function submit(dropIncompatible = false) {
     key: key.value.trim() || undefined,
     type: type.value,
     options: type.value === 'choice' ? choices.value : [],
+    searchable: searchable.value,
   }
   try {
     if (editing.value) {
@@ -116,7 +121,10 @@ function menu(field: FieldDefinition) {
   ]]
 }
 
-watch(type, () => { incompatible.value = null })
+watch(type, (value) => {
+  incompatible.value = null
+  if (!editing.value) searchable.value = value !== 'link'
+})
 </script>
 
 <template>
@@ -167,6 +175,9 @@ watch(type, () => { incompatible.value = null })
           </UFormField>
           <UFormField v-if="type === 'choice'" :label="t('fields.choices')" :help="t('fields.choicesHelp')" required>
             <UInputTags v-model="choices" :max="50" class="w-full" data-testid="field-choices" />
+          </UFormField>
+          <UFormField v-if="indexable">
+            <USwitch v-model="searchable" :label="t('fields.searchable')" :description="t('fields.searchableHelp')" data-testid="field-searchable" />
           </UFormField>
           <UAlert v-if="formError" color="error" variant="subtle" :title="formError" />
           <UAlert

@@ -241,8 +241,9 @@ public sealed class FileDataTests : IDisposable
         var items = page.GetProperty("items").EnumerateArray().ToList();
         Assert.Equal(["invoice-receipt.png", "receipt.png"], items.Select(i => i.GetProperty("name").GetString()).Order());
         Assert.Equal(2, page.GetProperty("total").GetInt32());
-        var match = items.Single(i => i.GetProperty("name").GetString() == "receipt.png").GetProperty("match");
-        Assert.Equal("OCR text", match.GetProperty("attachmentName").GetString());
+        var match = items.Single(i => i.GetProperty("name").GetString() == "receipt.png").GetProperty("matches").EnumerateArray()
+            .Single(m => m.GetProperty("kind").GetString() == "attachment");
+        Assert.Equal("OCR text", match.GetProperty("sourceName").GetString());
         Assert.Contains(match.GetProperty("parts").EnumerateArray(), p => p.GetProperty("hit").GetBoolean() && p.GetProperty("text").GetString() == "invoice");
 
         Assert.Equal(["invoice-receipt.png", "receipt.png"], await NamesAsync("q=ceipt"));
@@ -275,7 +276,7 @@ public sealed class FileDataTests : IDisposable
     }
 
     private Task<int> IndexCountAsync() =>
-        WithDb(db => db.Database.SqlQuery<int>($"""SELECT COUNT(*) AS "Value" FROM "AttachmentSearch" """).SingleAsync());
+        WithDb(db => db.Database.SqlQuery<int>($"""SELECT COUNT(*) AS "Value" FROM "SearchEntries" WHERE "Source" = 'attachment'""").SingleAsync());
 
     [Fact]
     public async Task Reconcile_and_rebuild_repair_a_drifted_index()
@@ -286,20 +287,20 @@ public sealed class FileDataTests : IDisposable
         var fileId = Guid.Parse(file);
         await WithDb(async db =>
         {
-            await db.Database.ExecuteSqlAsync($"""DELETE FROM "AttachmentSearch" WHERE "Body" = 'giraffe'""");
-            await SearchIndex.AddAsync(db, Guid.NewGuid(), fileId, "ghost", CancellationToken.None);
+            await db.Database.ExecuteSqlAsync($"""DELETE FROM "SearchEntries" WHERE "Body" = 'giraffe'""");
+            await db.Search.AddAttachmentAsync(db, Guid.NewGuid(), fileId, "ghost", CancellationToken.None);
             return 0;
         });
         Assert.Empty(await NamesAsync("q=giraffe"));
         Assert.Equal(["scan.png"], await NamesAsync("q=ghost"));
 
-        var (removed, added) = await WithDb(db => SearchIndex.ReconcileAsync(db, _factory.Services.GetRequiredService<IStorageProvider>(), NullLogger.Instance, CancellationToken.None));
-        Assert.Equal((1, 1), (removed, added));
+        var repair = await WithDb(db => db.Search.ReconcileAsync(db, _factory.Services.GetRequiredService<IStorageProvider>(), NullLogger.Instance, CancellationToken.None));
+        Assert.Equal((0, 1, 1), (repair.FilesRefreshed, repair.AttachmentsRemoved, repair.AttachmentsAdded));
         Assert.Equal(["scan.png"], await NamesAsync("q=giraffe"));
         Assert.Empty(await NamesAsync("q=ghost"));
 
-        var rebuilt = await WithDb(db => SearchIndex.RebuildAsync(db, _factory.Services.GetRequiredService<IStorageProvider>(), NullLogger.Instance, CancellationToken.None));
-        Assert.Equal(2, rebuilt);
+        var rebuilt = await WithDb(db => db.Search.RebuildAsync(db, _factory.Services.GetRequiredService<IStorageProvider>(), NullLogger.Instance, CancellationToken.None));
+        Assert.Equal((1, 2), (rebuilt.FilesRefreshed, rebuilt.AttachmentsAdded));
         Assert.Equal(2, await IndexCountAsync());
         Assert.Equal(["scan.png"], await NamesAsync("q=elephant"));
     }

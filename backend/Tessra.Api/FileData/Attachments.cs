@@ -131,7 +131,7 @@ public sealed class Attachments(BlobWriter writer, StorageReconciler reconciler)
                     normalized = Normalize(name);
                     break;
                 default:
-                    await SearchIndex.RemoveAsync(db, same.Id, ct);
+                    await db.Search.RemoveAttachmentAsync(db, same.Id, ct);
                     db.Remove(same);
                     await db.Blobs.Where(b => b.Id == same.BlobId).ExecuteUpdateAsync(u => u.SetProperty(b => b.State, BlobState.PendingDelete), ct);
                     replaced.Add(same.BlobId);
@@ -163,7 +163,7 @@ public sealed class Attachments(BlobWriter writer, StorageReconciler reconciler)
         await db.SaveChangesAsync(ct);
         if (Searchable(kind))
         {
-            await SearchIndex.AddAsync(db, attachment.Id, fileId, text, ct);
+            await db.Search.AddAttachmentAsync(db, attachment.Id, fileId, text, ct);
         }
         return new AttachmentCommit(attachment, true, replaced);
     }
@@ -171,7 +171,7 @@ public sealed class Attachments(BlobWriter writer, StorageReconciler reconciler)
     /// <summary>Removes the attachment and its search entry in the caller's unit of work; returns its blob to purge after commit.</summary>
     public static async Task<Guid> RemoveAsync(TessraDbContext db, Attachment attachment, CancellationToken ct)
     {
-        await SearchIndex.RemoveAsync(db, attachment.Id, ct);
+        await db.Search.RemoveAttachmentAsync(db, attachment.Id, ct);
         db.Remove(attachment);
         await db.Blobs.Where(b => b.Id == attachment.BlobId).ExecuteUpdateAsync(u => u.SetProperty(b => b.State, BlobState.PendingDelete), ct);
         return attachment.BlobId;

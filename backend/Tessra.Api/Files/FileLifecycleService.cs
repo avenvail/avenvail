@@ -75,7 +75,7 @@ public sealed class FileLifecycleService(TessraDbContext db, StorageReconciler r
         var attachments = await db.Set<Attachment>().Include(a => a.Blob).Where(a => ids.Contains(a.FileId)).ToListAsync(ct);
         foreach (var a in attachments)
         {
-            await SearchIndex.RemoveAsync(db, a.Id, ct);
+            await db.Search.RemoveAttachmentAsync(db, a.Id, ct);
             a.Blob.State = BlobState.PendingDelete;
         }
         db.RemoveRange(attachments);

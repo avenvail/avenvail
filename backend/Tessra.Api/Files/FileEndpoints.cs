@@ -32,7 +32,7 @@ public static class FileEndpoints
 
     public sealed record FileListItem(
         Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, IReadOnlyList<TagEndpoints.TagRef> Tags,
-        string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt, SearchSnippet? Match = null);
+        string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt, IReadOnlyList<SearchMatch>? Matches = null);
 
     public sealed record ProcessingItem(string Processor, string State, string? Error, DateTime UpdatedAt);
 
@@ -61,6 +61,8 @@ public static class FileEndpoints
     /// <param name="Total">How many files match the filters; only on the first page.</param>
     public sealed record FileListPage(IReadOnlyList<FileListItem> Items, string? NextCursor, int? Total = null);
 
+    private const int MatchesPerFile = 3;
+
     private static readonly string[] Sorts = ["newest", "oldest", "name-asc", "name-desc", "size-asc", "size-desc"];
 
     /// <summary>
@@ -68,7 +70,9 @@ public static class FileEndpoints
     /// folder ID or <c>root</c>; without it the whole library is listed. <c>recursive</c> widens a folder ID to its
     /// descendants. <c>tag</c> keeps files with every given tag, or any of them when <c>match</c> is <c>any</c>.
     /// <c>id</c> limits the result to the given files, so a client can check whether they still match.
-    /// <c>q</c> matches names containing it and files whose text attachments contain its words. <c>field.{id}</c>
+    /// <c>q</c> matches names containing it, and files where each of its words starts a word somewhere on the file:
+    /// its name, a tag, a searchable field or a text attachment. A quoted phrase must appear within one of those, and
+    /// a word or phrase after <c>-</c> leaves out files that have it anywhere. <c>field.{id}</c>
     /// keeps files whose field has that value; an empty value keeps files where the field has any value.
     /// </summary>
     private static async Task<IResult> ListAsync(
@@ -154,20 +158,10 @@ public static class FileEndpoints
             return problem;
         }
         query = fieldFilter.Query;
-        string? textMatch = null;
-        if (!string.IsNullOrWhiteSpace(q))
+        var search = SearchQuery.Parse(q);
+        if (!search.IsEmpty)
         {
-            var pattern = "%" + EscapeLike(q.Trim()) + "%";
-            textMatch = SearchIndex.Match(q);
-            if (textMatch is null)
-            {
-                query = query.Where(f => EF.Functions.Like(f.DisplayName, pattern, "\\"));
-            }
-            else
-            {
-                var textIds = SearchIndex.FileIds(db, textMatch);
-                query = query.Where(f => EF.Functions.Like(f.DisplayName, pattern, "\\") || textIds.Contains(f.Id));
-            }
+            query = db.Search.Filter(db, query, search, ownerId);
         }
         if (types.Length > 0)
         {
@@ -203,13 +197,12 @@ public static class FileEndpoints
 
         var o = options.Value;
         var page = rows.Take(take).ToList();
-        var snippets = textMatch is null ? [] : await SearchIndex.SnippetsAsync(db, textMatch, [.. page.Select(r => r.Id)], ct);
-        foreach (var (fileId, snippet) in snippets)
+        var matches = await db.Search.MatchesAsync(db, search, ownerId, [.. page.Select(r => r.Id)], MatchesPerFile, ct);
+        foreach (var (fileId, list) in matches)
         {
-            if (snippet.From is { } from && nodes.LatestVersion(from) is { } version && nodes.Find(from, version) is { } node)
-            {
-                snippets[fileId] = snippet with { FromName = node.Descriptor.Name, FromIcon = node.Descriptor.Icon };
-            }
+            matches[fileId] = [.. list.Select(m => m.From is { } from && nodes.LatestVersion(from) is { } version && nodes.Find(from, version) is { } node
+                ? m with { FromName = node.Descriptor.Name, FromIcon = node.Descriptor.Icon }
+                : m)];
         }
         var next = rows.Count > take ? FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, page[^1].Size) : null;
         return Results.Ok(new FileListPage(
@@ -221,13 +214,11 @@ public static class FileEndpoints
                 r.Width,
                 r.Height,
                 r.TakenAt,
-                snippets.GetValueOrDefault(r.Id)))],
+                matches.GetValueOrDefault(r.Id)))],
             next,
             total));
     }
 
-    private static string EscapeLike(string value) =>
-        value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 
     private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, TessraDbContext db, ShareIssuer shares, IOptions<TessraOptions> options, CancellationToken ct)
     {

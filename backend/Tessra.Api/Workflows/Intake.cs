@@ -122,6 +122,7 @@ public static class ReservedFiles
             .SetProperty(f => f.State, FileState.Deleted)
             .SetProperty(f => f.DeletedAt, now)
             .SetProperty(f => f.DeletionTokenHash, (byte[]?)null), ct);
+        await db.Search.RefreshAsync(db, FileData.SearchRefresh.ForFiles(fileId), ct);
         await tx.CommitAsync(ct);
         return true;
     }

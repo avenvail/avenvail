@@ -1024,6 +1024,9 @@ namespace Tessra.Api.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("Searchable")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("ShowOnShares")
                         .HasColumnType("INTEGER");
 

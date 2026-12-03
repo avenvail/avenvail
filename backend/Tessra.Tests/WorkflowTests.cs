@@ -1208,6 +1208,31 @@ public sealed class WorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task Workflow_field_values_become_searchable_but_test_runs_never_touch_the_index()
+    {
+        var file = await UploadAsync("scan"u8.ToArray(), "scan.txt");
+        await DrainAsync();
+        var field = await FieldAsync("Alt text", "long-text");
+        var steps = $$$"""{ "id": "set", "type": "tessra.core.set-field@1", "settings": { "field": { "id": "{{{field}}}" }, "value": "a heron standing in reeds" } }""";
+        const string edges = """{ "from": "trigger", "to": "set" }""";
+        Task<List<string>> EntriesAsync() => WithDb(db => db.Database
+            .SqlQuery<string>($"""SELECT "Source" || ':' || "Body" AS "Value" FROM "SearchEntries" WHERE "FileId" = {file} ORDER BY "Id" """).ToListAsync());
+        var before = await EntriesAsync();
+
+        var test = await StartTestAsync(await DraftAsync(Manual(steps, edges)), file);
+        await DrainAsync();
+        Assert.Equal("succeeded", State(await RunAsync(test)));
+        Assert.Equal(before, await EntriesAsync());
+        Assert.Equal(0, (await ApiJsonAsync(HttpMethod.Get, "/api/v1/files?q=heron")).GetProperty("total").GetInt32());
+
+        await RunOnAsync(await PublishAsync(Manual(steps, edges)), file);
+        await DrainAsync();
+        var found = await ApiJsonAsync(HttpMethod.Get, "/api/v1/files?q=heron%20reeds");
+        var item = Assert.Single(found.GetProperty("items").EnumerateArray());
+        Assert.Equal("Alt text", item.GetProperty("matches")[0].GetProperty("sourceName").GetString());
+    }
+
+    [Fact]
     public async Task A_workflow_keeps_values_a_person_set_unless_told_otherwise()
     {
         var file = await UploadAsync("scan"u8.ToArray(), "scan.txt");
