@@ -22,8 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         image:
-          - { name: tessra, suffix: '', dockerfile: Dockerfile }
-          - { name: tessra-ocr, suffix: -ocr, dockerfile: workers/ocr/Dockerfile }
+          - { name: avenvail, suffix: '', dockerfile: Dockerfile }
+          - { name: avenvail-ocr, suffix: -ocr, dockerfile: workers/ocr/Dockerfile }
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -58,7 +58,7 @@ jobs:
           platforms: arm64
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.repository == 'avenvail/avenvail'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -68,7 +68,7 @@ jobs:
           context: .
           file: ${{ matrix.image.dockerfile }}
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name != 'pull_request' }}
+          push: ${{ github.event_name != 'pull_request' && github.repository == 'avenvail/avenvail' }}
           build-args: VERSION=${{ steps.version.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -77,12 +77,13 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}
 
   release:
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && github.repository == 'avenvail/avenvail'
     needs: publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -93,6 +94,11 @@ jobs:
           notes="Image: \`ghcr.io/${GITHUB_REPOSITORY,,}:$version\` (linux/amd64, linux/arm64)
           Optional OCR worker: \`ghcr.io/${GITHUB_REPOSITORY,,}-ocr:$version\`
 
-          Back up before upgrading. See [Updating Tessra](https://docs.tessra.dev/getting-started/updating)."
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Tessra $version" \
+          Back up before upgrading. See [Updating Avenvail](https://docs.avenvail.dev/getting-started/updating)."
+          if [ -f "docs/release-notes/$version.md" ]; then
+            notes="$(cat "docs/release-notes/$version.md")
+
+          $notes"
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Avenvail $version" \
             --generate-notes --notes "$notes" "${prerelease[@]}"
