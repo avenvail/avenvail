@@ -105,7 +105,7 @@ public sealed class AutoCropExecutor : INodeExecutor<AutoCropNode.Settings>
             if (bounds.Width == bitmap.Width && bounds.Height == bitmap.Height)
             {
                 step.Log("Nothing to trim.");
-                return NodeResult.Next(new { content = new ContentRef(content.Id) });
+                return NodeResult.Next(new { content });
             }
             using var cropped = new SKBitmap(new SKImageInfo(bounds.Width, bounds.Height, bitmap.ColorType, bitmap.AlphaType));
             if (!bitmap.ExtractSubset(cropped, bounds))
@@ -133,7 +133,7 @@ public sealed class ResizeExecutor : INodeExecutor<ResizeNode.Settings>
             var scale = Math.Min((double)(s.MaxWidth ?? int.MaxValue) / bitmap.Width, (double)(s.MaxHeight ?? int.MaxValue) / bitmap.Height);
             if (scale >= 1 && (!s.Enlarge || scale == 1))
             {
-                return NodeResult.Next(new { content = new ContentRef(content.Id) });
+                return NodeResult.Next(new { content });
             }
             var width = Math.Max(1, (int)Math.Round(bitmap.Width * scale));
             var height = Math.Max(1, (int)Math.Round(bitmap.Height * scale));
@@ -171,7 +171,7 @@ public sealed class CompressExecutor : INodeExecutor<CompressNode.Settings>
             if (data.Size >= content.Size)
             {
                 step.Log("Compressing didn't make the image smaller, so it was kept as it was.");
-                return NodeResult.Next(new { content = new ContentRef(content.Id) });
+                return NodeResult.Next(new { content });
             }
             return await ImageContent.WriteAsync(step, content, data, format, ct);
         }
@@ -254,7 +254,7 @@ public static class ImageContent
             using var input = data.AsStream();
             await input.CopyToAsync(target, token);
         }, ct);
-        return NodeResult.Next(new { content = new ContentRef(made.Id) });
+        return NodeResult.Next(new { content = made });
     }
 
     /// <summary>The smallest rectangle holding every pixel that differs from the top-left corner's color by more than the tolerance.</summary>

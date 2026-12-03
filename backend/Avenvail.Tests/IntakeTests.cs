@@ -689,6 +689,47 @@ public sealed class IntakeTests : IDisposable
     }
 
     [Fact]
+    public async Task Image_steps_pass_on_the_new_dimensions_and_size()
+    {
+        var (_, secret) = await TokenAsync();
+        var original = await UploadAsync(Screenshot(400, 200, 0), "big.png", secret);
+        var created = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new
+        {
+            name = "Shrink and check",
+            definition = JsonNode.Parse("""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" },
+              "steps": [
+                { "id": "l", "type": "avenvail.core.load-content@1", "settings": {} },
+                { "id": "r", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "steps.l.content" }, "maxWidth": 100 } },
+                { "id": "c", "type": "avenvail.images.convert@1", "settings": { "content": { "ref": "steps.r.content" }, "format": "jpeg" } },
+                { "id": "k", "type": "avenvail.images.resize@1", "settings": { "content": { "ref": "steps.c.content" }, "maxWidth": 1000 } },
+                { "id": "check", "type": "avenvail.core.condition@1", "settings": { "rules": [
+                  { "value": { "ref": "steps.r.content.width" }, "operator": "equals", "operand": 100 },
+                  { "value": { "ref": "steps.r.content.height" }, "operator": "equals", "operand": 50 },
+                  { "value": { "ref": "steps.c.content.mimeType" }, "operator": "equals", "operand": "image/jpeg" },
+                  { "value": { "ref": "steps.k.content.width" }, "operator": "equals", "operand": 100 }] } },
+                { "id": "s", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.k.content" }, "name": "small" } }],
+              "edges": [{ "from": "trigger", "to": "l" }, { "from": "l", "to": "r" }, { "from": "r", "to": "c" }, { "from": "c", "to": "k" },
+                { "from": "k", "to": "check" }, { "from": "check", "port": "true", "to": "s" }], "options": {} }
+            """),
+        }, HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/publish");
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/enable");
+        var started = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/runs", new { fileIds = new[] { original.GetProperty("id").GetGuid() } });
+        await DrainAsync();
+
+        var run = await RunAsync(started.GetProperty("runs")[0].GetProperty("runId").GetGuid());
+        Assert.Equal("succeeded", State(run));
+        var small = await WithDb(db => db.Files.AsNoTracking().SingleAsync(f => f.DisplayName == "small.jpg"));
+        Assert.Equal((100, 50), (small.Width, small.Height));
+        var converted = run.GetProperty("history").EnumerateArray().Single(h => h.GetProperty("stepId").GetString() == "c")
+            .GetProperty("outputs").GetProperty("content");
+        Assert.Equal(small.Size, converted.GetProperty("size").GetInt64());
+        Assert.Equal(100, converted.GetProperty("width").GetInt32());
+    }
+
+    [Fact]
     public async Task An_intake_test_uses_a_library_file_and_changes_only_the_workspace()
     {
         var (_, secret) = await TokenAsync(IntakeModes.Bypass);
