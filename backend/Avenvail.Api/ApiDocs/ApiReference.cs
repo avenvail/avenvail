@@ -241,12 +241,22 @@ public static partial class ApiReference
         return _requestTypes = types;
     }
 
-    /// <summary>Responses always carry every property, null or not, unless it is marked JsonIgnore.</summary>
+    /// <summary>
+    /// Responses always carry every property, null or not, unless it is marked JsonIgnore. Requests may leave out
+    /// any property that can be null.
+    /// </summary>
     private static void RequireWrittenProperties(OpenApiSchema schema, OpenApiSchemaTransformerContext context)
     {
-        if (context.JsonTypeInfo.Kind != JsonTypeInfoKind.Object || schema.Properties is not { Count: > 0 } properties ||
-            RequestTypes(context.ApplicationServices).Contains(context.JsonTypeInfo.Type))
+        if (context.JsonTypeInfo.Kind != JsonTypeInfoKind.Object || schema.Properties is not { Count: > 0 } properties)
         {
+            return;
+        }
+        if (RequestTypes(context.ApplicationServices).Contains(context.JsonTypeInfo.Type))
+        {
+            var nullable = context.JsonTypeInfo.Properties
+                .Where(p => p.IsSetNullable || Nullable.GetUnderlyingType(p.PropertyType) is not null)
+                .Select(p => p.Name).ToHashSet();
+            schema.Required = schema.Required is null ? null : new HashSet<string>(schema.Required.Where(k => !nullable.Contains(k)));
             return;
         }
         var written = context.JsonTypeInfo.Properties

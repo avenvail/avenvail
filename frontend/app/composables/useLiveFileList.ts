@@ -1,3 +1,5 @@
+import * as Api from '~/api/generated'
+
 interface LiveFileListOptions {
 	files: Ref<FileItem[]>
 	total: Ref<number | null>
@@ -27,7 +29,7 @@ export function useLiveFileList(o: LiveFileListOptions) {
 	async function lookup(ids: string[], signal: AbortSignal) {
 		const found = new Map<string, FileItem>()
 		for (let i = 0; i < ids.length; i += lookupLimit) {
-			const page = await api<FilePage>('/api/v1/files', { query: { ...o.params(), id: ids.slice(i, i + lookupLimit), limit: lookupLimit }, signal })
+			const { data: page } = await Api.listFiles({ query: { ...o.params(), id: ids.slice(i, i + lookupLimit), limit: lookupLimit }, signal })
 			for (const f of page.items) found.set(f.id, f)
 		}
 		return found
@@ -60,7 +62,7 @@ export function useLiveFileList(o: LiveFileListOptions) {
 		}
 		const targets = all ? [...loaded] : ids
 		const found = await lookup(targets, signal)
-		const head = await api<FilePage>('/api/v1/files', { query: { ...o.params(), limit: headSize }, signal })
+		const { data: head } = await Api.listFiles({ query: { ...o.params(), limit: headSize }, signal })
 		if (signal.aborted || generation !== o.generation()) return
 
 		const removed = new Set(targets.filter(id => loaded.has(id) && !found.has(id)))

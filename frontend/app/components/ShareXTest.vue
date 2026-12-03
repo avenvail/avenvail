@@ -49,6 +49,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const props = defineProps<{ token: string }>()
 const { t } = useI18n()
 const toast = useToast()
@@ -79,8 +81,8 @@ async function remove() {
 	if (!result.value) return
 	deleting.value = true
 	try {
-		await api(`/api/v1/files/${result.value.id}`, { method: 'DELETE' })
-		await api(`/api/v1/trash/${result.value.id}`, { method: 'DELETE' }).catch(() => {})
+		await Api.trashFile({ path: { id: result.value.id } })
+		await Api.deleteTrashItem({ path: { id: result.value.id } }).catch(() => {})
 		deleted.value = true
 	}
 	catch (e) {

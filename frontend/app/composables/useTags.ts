@@ -1,9 +1,11 @@
+import * as Api from '~/api/generated'
+
 export function useTags() {
 	const tags = useState<Tag[]>('tags', () => [])
 	const loaded = useState('tags-loaded', () => false)
 
 	async function refresh() {
-		tags.value = (await api<{ items: Tag[] }>('/api/v1/tags')).items
+		tags.value = (await Api.listTags()).data.items
 		loaded.value = true
 	}
 

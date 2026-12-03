@@ -38,6 +38,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const props = defineProps<{ file: FileDetail }>()
 
 const { t } = useI18n()
@@ -83,9 +85,11 @@ async function save(fieldId: string) {
 	if (JSON.stringify(value ?? null) === JSON.stringify(current ?? null)) return
 	busy.value = fieldId
 	try {
-		const updated = isEmptyFieldValue(value)
-			? await api<FileFieldValue[]>(`/api/v1/files/${props.file.id}/fields/${fieldId}`, { method: 'DELETE' })
-			: await api<FileFieldValue[]>(`/api/v1/files/${props.file.id}/fields/${fieldId}`, { method: 'PUT', body: { value } })
+		const path = { fileId: props.file.id, fieldId }
+		const { data } = isEmptyFieldValue(value)
+			? await Api.clearFileField({ path })
+			: await Api.setFileField({ path, body: { value } })
+		const updated = data as FileFieldValue[]
 		props.file.fields = updated
 		const saved = updated.find(f => f.fieldId === fieldId)
 		drafts.value[fieldId] = saved ? saved.value : null

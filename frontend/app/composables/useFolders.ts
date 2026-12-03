@@ -1,14 +1,16 @@
+import * as Api from '~/api/generated'
+
 export function useFolders() {
 	const folders = useState<Folder[]>('folders', () => [])
 	const loaded = useState('folders-loaded', () => false)
 
 	async function refresh() {
-		folders.value = (await api<{ items: Folder[] }>('/api/v1/folders')).items
+		folders.value = (await Api.listFolders()).data.items
 		loaded.value = true
 	}
 
 	async function create(name: string, parentId: string | null) {
-		const folder = await api<Folder>('/api/v1/folders', { method: 'POST', body: { name, parentId } })
+		const { data: folder } = await Api.createFolder({ body: { name, parentId } })
 		await refresh()
 		return folder
 	}

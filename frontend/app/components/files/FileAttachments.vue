@@ -61,6 +61,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const props = defineProps<{ file: FileDetail }>()
 
 const { t } = useI18n()
@@ -79,7 +81,8 @@ async function view(attachment: AttachmentItem) {
 	content.value = null
 	contentError.value = null
 	try {
-		const text = await api<string>(attachment.contentUrl, { responseType: 'text' })
+		const { data } = await Api.getAttachmentContent({ path: { fileId: props.file.id, id: attachment.id }, parseAs: 'text' })
+		const text = data as unknown as string
 		if (viewing.value?.id !== attachment.id) return
 		content.value = attachment.kind === 'json' ? prettyJson(text) : text
 	}
@@ -120,7 +123,7 @@ async function remove() {
 	if (!attachment) return
 	busy.value = true
 	try {
-		await api(`/api/v1/files/${props.file.id}/attachments/${attachment.id}`, { method: 'DELETE' })
+		await Api.deleteAttachment({ path: { fileId: props.file.id, id: attachment.id } })
 		props.file.attachments = props.file.attachments.filter(a => a.id !== attachment.id)
 		removing.value = null
 		if (viewing.value?.id === attachment.id) viewing.value = null

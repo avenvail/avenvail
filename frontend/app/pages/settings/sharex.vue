@@ -51,8 +51,10 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const { t } = useI18n()
-const { data: info } = await useAsyncData('instance', () => api<InstanceInfo>('/api/v1/instance'))
+const { data: info } = await useAsyncData('instance', () => Api.getInstance().then(r => r.data))
 
 const name = ref('ShareX')
 const access = ref<'link' | 'private'>('link')
@@ -86,15 +88,14 @@ async function create() {
 	creating.value = true
 	try {
 		const link = access.value === 'link'
-		created.value = await api<CreatedToken>('/api/v1/tokens', {
-			method: 'POST',
+		created.value = (await Api.createToken({
 			body: {
 				name: name.value,
 				scopes: link ? shareXScopes : ['upload:create'],
 				expiresInDays: tokenExpiry.value === 'never' ? null : tokenExpiry.value,
 				linkExpiresInDays: link && linkExpiry.value !== 'never' ? linkExpiry.value : null,
 			},
-		})
+		})).data
 	}
 	catch (e) {
 		error.value = problemMessage(e)

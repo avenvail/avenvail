@@ -6,8 +6,10 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 definePageMeta({ admin: true })
 
 const { t } = useI18n()
-const { data: info } = await useAsyncData('instance', () => api<InstanceInfo>('/api/v1/instance'))
+const { data: info } = await useAsyncData('instance', () => Api.getInstance().then(r => r.data))
 </script>

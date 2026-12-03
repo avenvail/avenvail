@@ -208,6 +208,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const toast = useToast()
 const { refresh: refreshFolders } = useFolders()
 const { t } = useI18n()
@@ -232,7 +234,7 @@ function apply(page: TrashPage) {
 async function load() {
 	loading.value = true
 	try {
-		const page = await api<TrashPage>('/api/v1/trash')
+		const { data: page } = await Api.listTrash()
 		items.value = page.items
 		apply(page)
 		error.value = null
@@ -249,7 +251,7 @@ async function loadMore() {
 	if (!nextCursor.value) return
 	loadingMore.value = true
 	try {
-		const page = await api<TrashPage>('/api/v1/trash', { query: { cursor: nextCursor.value } })
+		const { data: page } = await Api.listTrash({ query: { cursor: nextCursor.value ?? undefined } })
 		const seen = new Set(items.value.map(i => i.id))
 		items.value.push(...page.items.filter(i => !seen.has(i.id)))
 		apply(page)
@@ -281,7 +283,7 @@ async function bulk(action: 'restore' | 'delete') {
 	const chosen = selectedItems.value
 	bulkBusy.value = true
 	try {
-		const result = await api<BulkResult>('/api/v1/trash/bulk', { method: 'POST', body: { action, ids: chosen.map(i => i.id) } })
+		const { data: result } = await Api.bulkTrash({ body: { action, ids: chosen.map(i => i.id) } })
 		const done = new Set(result.items.filter(i => i.ok).map(i => i.id))
 		for (const item of chosen.filter(i => done.has(i.id))) drop(item)
 		if (action === 'restore' && chosen.some(i => i.kind === 'folder')) await refreshFolders().catch(() => {})
@@ -310,7 +312,7 @@ function drop(item: TrashItem) {
 async function restore(item: TrashItem) {
 	busy.value = item.id
 	try {
-		await api(`/api/v1/trash/${item.id}/restore`, { method: 'POST' })
+		await Api.restoreTrashItem({ path: { id: item.id } })
 		drop(item)
 		const folder = item.kind === 'folder'
 		if (folder) await refreshFolders().catch(() => {})
@@ -341,7 +343,7 @@ async function remove() {
 	if (!item) return
 	busy.value = item.id
 	try {
-		await api(`/api/v1/trash/${item.id}`, { method: 'DELETE' })
+		await Api.deleteTrashItem({ path: { id: item.id } })
 		drop(item)
 		toast.add({ title: t('trash.deleted'), description: item.name, color: 'success', icon: 'i-lucide-check' })
 	}
@@ -360,7 +362,7 @@ const emptying = ref(false)
 async function empty() {
 	emptying.value = true
 	try {
-		await api('/api/v1/trash', { method: 'DELETE' })
+		await Api.emptyTrash()
 		emptyOpen.value = false
 		selection.clear()
 		toast.add({ title: t('trash.emptied'), color: 'success', icon: 'i-lucide-check' })

@@ -5,12 +5,12 @@ export type ClientOptions = {
 };
 
 export type AccountSetupCheckRequest = {
-    token: null | string;
+    token?: null | string;
 };
 
 export type AddPasskeyRequest = {
     credential: JsonElement;
-    name: null | string;
+    name?: null | string;
 };
 
 export type AiCatalogItem = {
@@ -45,7 +45,7 @@ export type AiCheckItem = {
 };
 
 export type AiCheckRequest = {
-    model: null | string;
+    model?: null | string;
 };
 
 export type AiFeatureItem = {
@@ -142,7 +142,7 @@ export type CapabilityItem = {
 };
 
 export type ChangePasswordRequest = {
-    currentPassword: null | string;
+    currentPassword?: null | string;
     newPassword: string;
 };
 
@@ -156,24 +156,24 @@ export type CheckResult = {
 };
 
 export type CodeRequest = {
-    code: null | string;
+    code?: null | string;
 };
 
 export type CompleteRequest = {
-    token: null | string;
-    password: null | string;
+    token?: null | string;
+    password?: null | string;
 };
 
 export type ConfirmRequest = {
-    action: null | string;
+    action?: null | string;
 };
 
 export type ConnectionCreateRequest = {
-    typeId: null | string;
-    name: null | string;
-    settings: null | JsonObject;
-    limits: null | LimitsItem;
-    allowPrivateNetwork: null | boolean;
+    typeId?: null | string;
+    name?: null | string;
+    settings?: null | JsonObject;
+    limits?: null | LimitsItem;
+    allowPrivateNetwork?: null | boolean;
     presetId?: null | string;
     /**
      * Shorter than the type's timeout, or null for the type's.
@@ -185,11 +185,11 @@ export type ConnectionCreateRequest = {
  * Settings not yet saved, to test or list models with. ConnectionId fills in the stored secrets left out.
  */
 export type ConnectionDraftRequest = {
-    typeId: null | string;
-    presetId: null | string;
-    connectionId: null | string;
-    settings: null | JsonObject;
-    allowPrivateNetwork: null | boolean;
+    typeId?: null | string;
+    presetId?: null | string;
+    connectionId?: null | string;
+    settings?: null | JsonObject;
+    allowPrivateNetwork?: null | boolean;
     timeoutSeconds?: null | number;
 };
 
@@ -220,13 +220,13 @@ export type ConnectionItem = {
 };
 
 export type CreateAttachmentRequest = {
-    name: null | string;
-    kind: null | string;
-    text: null | string;
+    name?: null | string;
+    kind?: null | string;
+    text?: null | string;
     /**
      * `replace` (default), `keep-existing`, `rename` or `fail`.
      */
-    onConflict: null | string;
+    onConflict?: null | string;
 };
 
 export type CreatedToken = {
@@ -247,51 +247,51 @@ export type CreatedUser = {
 };
 
 export type CreateFieldRequest = {
-    key: null | string;
-    label: null | string;
-    type: null | string;
-    options: null | Array<string>;
-    showOnShares: null | boolean;
+    key?: null | string;
+    label?: null | string;
+    type?: null | string;
+    options?: null | Array<string>;
+    showOnShares?: null | boolean;
     /**
      * Whether search matches words in the field's values; on by default except for links.
      */
-    searchable: null | boolean;
+    searchable?: null | boolean;
 };
 
 export type CreateFolderRequest = {
-    name: null | string;
-    parentId: null | string;
+    name?: null | string;
+    parentId?: null | string;
 };
 
 export type CreateImportRequest = {
     kind: string;
-    folder: null | FolderSourceRequest;
+    folder?: null | FolderSourceRequest;
     targetUserId: string;
-    targetFolderName: null | string;
+    targetFolderName?: null | string;
     zipline?: null | ZiplineRequest;
     xbackbone?: null | XBackBoneRequest;
 };
 
 export type CreateSessionRequest = {
-    name: null | string;
+    name?: null | string;
     size: number;
-    folderId: null | string;
+    folderId?: null | string;
 };
 
 export type CreateShareRequest = {
-    expiresAt: null | string;
+    expiresAt?: null | string;
 };
 
 export type CreateTokenRequest = {
     name: string;
     scopes: Array<string>;
-    expiresInDays: null | number;
-    linkExpiresInDays: null | number;
+    expiresInDays?: null | number;
+    linkExpiresInDays?: null | number;
 };
 
 export type CreateUserRequest = {
-    userName: null | string;
-    role: null | string;
+    userName?: null | string;
+    role?: null | string;
 };
 
 export type DeletedUser = {
@@ -307,8 +307,8 @@ export type EmptyResult = {
 };
 
 export type FeaturesRequest = {
-    model: null | string;
-    features: null | {
+    model?: null | string;
+    features?: null | {
         [key: string]: null | boolean;
     };
 };
@@ -342,20 +342,20 @@ export type FileBulkRequest = {
     /**
      * move, tag, untag or trash.
      */
-    action: null | string;
-    ids: null | Array<string>;
+    action?: null | string;
+    ids?: null | Array<string>;
     /**
      * Destination for move; null moves to the root.
      */
-    folderId: null | string;
+    folderId?: null | string;
     /**
      * Tag name for tag; created when the owner has none by that name.
      */
-    tag: null | string;
+    tag?: null | string;
     /**
      * Tag to take off for untag.
      */
-    tagId: null | string;
+    tagId?: null | string;
 };
 
 export type FileDetail = {
@@ -449,7 +449,7 @@ export type FolderList = {
 
 export type FolderSourceRequest = {
     root: string;
-    path: null | string;
+    path?: null | string;
 };
 
 export type GroupCount = {
@@ -479,15 +479,15 @@ export type HistoryItem = {
 };
 
 export type ImportNewRequest = {
-    targetUserId: null | string;
-    targetFolderName: null | string;
+    targetUserId?: null | string;
+    targetFolderName?: null | string;
 };
 
 export type ImportRequest = {
-    name: null | string;
-    templateId: null | string;
-    template: null | JsonNode;
-    resources: null | {
+    name?: null | string;
+    templateId?: null | string;
+    template?: null | JsonNode;
+    resources?: null | {
         [key: string]: unknown;
     };
 };
@@ -527,7 +527,7 @@ export type InheritingItem = {
 };
 
 export type InspectRequest = {
-    template: null | JsonNode;
+    template?: null | JsonNode;
 };
 
 export type InstanceInfo = {
@@ -652,9 +652,9 @@ export type LastRun = {
 };
 
 export type LimitsItem = {
-    perMinute: null | number;
-    perDay: null | number;
-    concurrent: null | number;
+    perMinute?: null | number;
+    perDay?: null | number;
+    concurrent?: null | number;
     tokensPerDay?: null | number;
 };
 
@@ -687,12 +687,12 @@ export type Me = {
 };
 
 export type MergeRequest = {
-    into: null | string;
+    into?: null | string;
 };
 
 export type MoveRequest = {
-    folderId: null | string;
-    revision: null | number;
+    folderId?: null | string;
+    revision?: null | number;
 };
 
 export type NodeItem = {
@@ -859,7 +859,7 @@ export type QuarantineItem = {
 };
 
 export type RecentNodeRequest = {
-    id: null | string;
+    id?: null | string;
 };
 
 export type RecoveryCodes = {
@@ -876,16 +876,16 @@ export type RecurringItem = {
 };
 
 export type RenameFolderRequest = {
-    name: null | string;
-    revision: null | number;
+    name?: null | string;
+    revision?: null | number;
 };
 
 export type RenamePasskeyRequest = {
-    name: null | string;
+    name?: null | string;
 };
 
 export type RenameRequest = {
-    name: null | string;
+    name?: null | string;
 };
 
 export type ReservationItem = {
@@ -919,7 +919,7 @@ export type RestoreResult = {
 };
 
 export type RunFilesRequest = {
-    fileIds: null | Array<string>;
+    fileIds?: null | Array<string>;
 };
 
 export type RunFilesResponse = {
@@ -989,8 +989,8 @@ export type SearchQueryResult = {
 };
 
 export type SecondStepRequest = {
-    code: null | string;
-    recoveryCode: null | string;
+    code?: null | string;
+    recoveryCode?: null | string;
 };
 
 export type SendTestResponse = {
@@ -998,7 +998,7 @@ export type SendTestResponse = {
 };
 
 export type SetFieldRequest = {
-    value: null | JsonNode;
+    value?: null | JsonNode;
 };
 
 export type SettingGroup = {
@@ -1072,7 +1072,7 @@ export type SignInOptions = {
 };
 
 export type SingleSignOnSetupRequest = {
-    token: null | string;
+    token?: null | string;
 };
 
 /**
@@ -1126,15 +1126,15 @@ export type StorageInfo = {
 
 export type StorageRequest = {
     type: string;
-    root: null | string;
-    path: null | string;
-    endpoint: null | string;
-    region: null | string;
-    bucket: null | string;
-    prefix: null | string;
+    root?: null | string;
+    path?: null | string;
+    endpoint?: null | string;
+    region?: null | string;
+    bucket?: null | string;
+    prefix?: null | string;
     forcePathStyle: boolean;
-    accessKey: null | string;
-    secretKey: null | string;
+    accessKey?: null | string;
+    secretKey?: null | string;
 };
 
 export type StorageTestResult = {
@@ -1164,7 +1164,7 @@ export type TagList = {
 };
 
 export type TagNameRequest = {
-    name: null | string;
+    name?: null | string;
 };
 
 export type TagRef = {
@@ -1196,8 +1196,8 @@ export type TestItem = {
 };
 
 export type TestRequest = {
-    fileId: null | string;
-    tagId: null | string;
+    fileId?: null | string;
+    tagId?: null | string;
     externalProcessing?: null | boolean;
     externalMutations?: null | boolean;
 };
@@ -1208,7 +1208,7 @@ export type TestStarted = {
 
 export type TokenIntake = {
     mode: 'automatic' | 'workflow' | 'bypass';
-    workflowId: null | string;
+    workflowId?: null | string;
     waitSeconds: number;
 };
 
@@ -1229,8 +1229,8 @@ export type TrashBulkRequest = {
     /**
      * restore or delete.
      */
-    action: null | string;
-    ids: null | Array<string>;
+    action?: null | string;
+    ids?: null | Array<string>;
 };
 
 export type TrashItem = {
@@ -1285,28 +1285,28 @@ export type TypesResponse = {
 };
 
 export type UpdateFieldRequest = {
-    key: null | string;
-    label: null | string;
-    type: null | string;
-    options: null | Array<string>;
-    showOnShares: null | boolean;
-    searchable: null | boolean;
+    key?: null | string;
+    label?: null | string;
+    type?: null | string;
+    options?: null | Array<string>;
+    showOnShares?: null | boolean;
+    searchable?: null | boolean;
     /**
      * Clears values that don't fit a new type or choice list instead of refusing the change.
      */
-    dropIncompatible: null | boolean;
+    dropIncompatible?: null | boolean;
 };
 
 export type UpdateFileRequest = {
-    name: null | string;
-    revision: null | number;
+    name?: null | string;
+    revision?: null | number;
 };
 
 export type UpdateRequest = {
-    name: null | string;
-    settings: null | JsonObject;
-    limits: null | LimitsItem;
-    allowPrivateNetwork: null | boolean;
+    name?: null | string;
+    settings?: null | JsonObject;
+    limits?: null | LimitsItem;
+    allowPrivateNetwork?: null | boolean;
     /**
      * 0 goes back to the type's timeout; null leaves it.
      */
@@ -1314,8 +1314,8 @@ export type UpdateRequest = {
 };
 
 export type UpdateUserRequest = {
-    role: null | string;
-    disabled: null | boolean;
+    role?: null | string;
+    disabled?: null | boolean;
 };
 
 export type UploadResponse = {
@@ -1398,9 +1398,9 @@ export type ValidationResponse = {
 };
 
 export type WorkflowCreateRequest = {
-    name: null | string;
-    kind: null | string;
-    definition: null | JsonNode;
+    name?: null | string;
+    kind?: null | string;
+    definition?: null | JsonNode;
 };
 
 export type WorkflowDetail = {
@@ -1413,8 +1413,8 @@ export type WorkflowDetail = {
 };
 
 export type WorkflowDraftRequest = {
-    definition: null | JsonNode;
-    layout: null | JsonObject;
+    definition?: null | JsonNode;
+    layout?: null | JsonObject;
 };
 
 export type WorkflowItem = {
@@ -1465,13 +1465,13 @@ export type WorkflowType = 'any' | 'string' | 'number' | 'boolean' | 'date-time'
 
 export type XBackBoneDatabaseRequest = {
     type: string;
-    root: null | string;
-    path: null | string;
-    host: null | string;
-    port: null | number;
-    database: null | string;
-    user: null | string;
-    password: null | string;
+    root?: null | string;
+    path?: null | string;
+    host?: null | string;
+    port?: null | number;
+    database?: null | string;
+    user?: null | string;
+    password?: null | string;
 };
 
 export type XBackBoneDatabaseSummary = {
@@ -1483,8 +1483,8 @@ export type XBackBoneRequest = {
     storage: StorageRequest;
     userId: number;
     visibility: 'links' | 'shares' | 'private';
-    hostnames: null | Array<string>;
-    basePath: null | string;
+    hostnames?: null | Array<string>;
+    basePath?: null | string;
 };
 
 export type XBackBoneUserItem = {
@@ -1517,9 +1517,9 @@ export type ZiplineRequest = {
     userId: string;
     storage: StorageRequest;
     visibility: 'links' | 'shares' | 'private';
-    hostnames: null | Array<string>;
-    filesRoute: null | string;
-    urlsRoute: null | string;
+    hostnames?: null | Array<string>;
+    filesRoute?: null | string;
+    urlsRoute?: null | string;
     extensionless: boolean;
     importViews: boolean;
     shortUrls: boolean;

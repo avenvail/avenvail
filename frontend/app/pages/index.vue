@@ -557,6 +557,7 @@
 
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
+import * as Api from '~/api/generated'
 
 const route = useRoute()
 const router = useRouter()
@@ -671,7 +672,7 @@ let parseSeq = 0
 async function parse(text: string) {
 	const seq = ++parseSeq
 	const result = text
-		? await api<SearchQueryResult>('/api/v1/files/search-query', { query: { q: text } }).catch(() => ({ parts: [], problems: [] }))
+		? await Api.parseSearchQuery({ query: { q: text } }).then(r => r.data, () => ({ parts: [], problems: [] }))
 		: { parts: [], problems: [] }
 	if (seq === parseSeq) parsed.value = { q: text, ...result }
 }
@@ -736,7 +737,7 @@ function params(cursor?: string) {
 		q: q.value || undefined,
 		sort: sort.value === 'newest' ? undefined : sort.value,
 		folder: folderId.value ?? undefined,
-		recursive: recursive.value ? 'true' : undefined,
+		recursive: recursive.value || undefined,
 		cursor,
 	}
 }
@@ -748,7 +749,7 @@ async function load() {
 	controller = new AbortController()
 	loading.value = true
 	try {
-		const page = await api<FilePage>('/api/v1/files', { query: params(), signal: controller.signal })
+		const { data: page } = await Api.listFiles({ query: params(), signal: controller.signal })
 		if (seq !== requestSeq) return
 		files.value = page.items
 		nextCursor.value = page.nextCursor
@@ -768,7 +769,7 @@ async function loadMore() {
 	const seq = requestSeq
 	loadingMore.value = true
 	try {
-		const page = await api<FilePage>('/api/v1/files', { query: params(nextCursor.value) })
+		const { data: page } = await Api.listFiles({ query: params(nextCursor.value) })
 		if (seq !== requestSeq) return
 		const seen = new Set(files.value.map(f => f.id))
 		files.value.push(...page.items.filter(f => !seen.has(f.id)))
@@ -783,7 +784,7 @@ async function loadMore() {
 }
 
 async function matching(id: string) {
-	const page = await api<FilePage>('/api/v1/files', { query: { ...params(), id, limit: 1 } })
+	const { data: page } = await Api.listFiles({ query: { ...params(), id: [id], limit: 1 } })
 	return page.items[0] ?? null
 }
 
@@ -873,7 +874,7 @@ async function pruneSelection() {
 	if (missing.length && nextCursor.value) {
 		try {
 			for (let i = 0; i < missing.length; i += 200) {
-				const page = await api<FilePage>('/api/v1/files', { query: { ...params(), id: missing.slice(i, i + 200), limit: 200 } })
+				const { data: page } = await Api.listFiles({ query: { ...params(), id: missing.slice(i, i + 200), limit: 200 } })
 				kept.push(...page.items)
 			}
 		}
@@ -1082,7 +1083,7 @@ function onDeleted(file: FileDetail, trashed: boolean) {
 
 async function restore(id: string) {
 	try {
-		await api(`/api/v1/trash/${id}/restore`, { method: 'POST' })
+		await Api.restoreTrashItem({ path: { id } })
 		toast.add({ title: t('trash.restored'), description: t('trash.restoredHelp'), color: 'success', icon: 'i-lucide-check' })
 		await load()
 	}
@@ -1252,7 +1253,7 @@ async function submitName(name: string) {
 			toast.add({ title: t('folders.created'), description: name.trim(), color: 'success', icon: 'i-lucide-check' })
 		}
 		else {
-			await api(`/api/v1/folders/${dialog.folder.id}`, { method: 'PATCH', body: { name, revision: dialog.folder.revision } })
+			await Api.renameFolder({ path: { id: dialog.folder.id }, body: { name, revision: dialog.folder.revision } })
 			toast.add({ title: t('folders.renamed'), description: name.trim(), color: 'success', icon: 'i-lucide-check' })
 		}
 		nameDialog.value = null
@@ -1295,12 +1296,12 @@ function fileMenu(f: FileItem): ContextMenuItem[][] {
 }
 
 async function moveFile(file: Pick<FileItem, 'id' | 'name' | 'revision'>, destination: string | null) {
-	const detail = await api<FileDetail>(`/api/v1/files/${file.id}/move`, { method: 'POST', body: { folderId: destination, revision: file.revision } })
-	onMoved(detail)
+	const { data: detail } = await Api.moveFile({ path: { id: file.id }, body: { folderId: destination, revision: file.revision } })
+	onMoved(detail as FileDetail)
 }
 
 async function moveFilesTo(ids: string[], destination: string | null) {
-	const result = await api<BulkResult>('/api/v1/files/bulk', { method: 'POST', body: { action: 'move', ids, folderId: destination } })
+	const { data: result } = await Api.bulkFiles({ body: { action: 'move', ids, folderId: destination } })
 	bulkToast(toast, t, result, t('move.moved', { name: folderName(destination) }), t('bulk.files', { n: result.succeeded }, result.succeeded))
 	await afterBulk()
 }
@@ -1331,7 +1332,7 @@ async function moveTo(destination: string | null) {
 			return
 		}
 		if (target.kind === 'folder') {
-			await api(`/api/v1/folders/${target.folder.id}/move`, { method: 'POST', body: { folderId: destination, revision: target.folder.revision } })
+			await Api.moveFolder({ path: { id: target.folder.id }, body: { folderId: destination, revision: target.folder.revision } })
 			await refreshFolders()
 		}
 		else {
@@ -1349,7 +1350,7 @@ async function moveTo(destination: string | null) {
 	}
 }
 
-const { data: info } = useAsyncData('instance', () => api<InstanceInfo>('/api/v1/instance'))
+const { data: info } = useAsyncData('instance', () => Api.getInstance().then(r => r.data))
 const trashingFolder = ref<Folder | null>(null)
 const trashFolderOpen = computed({
 	get: () => !!trashingFolder.value,
@@ -1362,7 +1363,7 @@ async function trashFolder() {
 	const trashed = (info.value?.trashRetentionDays ?? 0) > 0
 	try {
 		const inside = !!folderId.value && subtree(folder.id).has(folderId.value)
-		await api(`/api/v1/folders/${folder.id}`, { method: 'DELETE' })
+		await Api.trashFolder({ path: { id: folder.id } })
 		trashingFolder.value = null
 		await refreshFolders()
 		if (inside) await router.push({ path: '/', query: folder.parentId ? { folder: folder.parentId } : {} })
@@ -1382,7 +1383,7 @@ async function trashFolder() {
 
 async function restoreFolder(id: string) {
 	try {
-		await api(`/api/v1/trash/${id}/restore`, { method: 'POST' })
+		await Api.restoreTrashItem({ path: { id } })
 		await Promise.all([load(), refreshFolders()])
 	}
 	catch (e) {
@@ -1424,7 +1425,7 @@ const bulkBusy = ref(false)
 async function runBulk(body: Record<string, unknown>) {
 	bulkBusy.value = true
 	try {
-		return await api<BulkResult>('/api/v1/files/bulk', { method: 'POST', body: { ids: [...selection.ids.value], ...body } })
+		return (await Api.bulkFiles({ body: { ids: [...selection.ids.value], ...body } })).data
 	}
 	catch (e) {
 		toast.add({ title: t('bulk.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -1526,7 +1527,7 @@ async function bulkTrash() {
 
 async function undoTrash(ids: string[]) {
 	try {
-		const result = await api<BulkResult>('/api/v1/trash/bulk', { method: 'POST', body: { action: 'restore', ids } })
+		const { data: result } = await Api.bulkTrash({ body: { action: 'restore', ids } })
 		bulkToast(toast, t, result, t('bulk.restored', { n: result.succeeded }, result.succeeded), t('trash.restoredHelp'))
 		await afterBulk()
 	}
@@ -1538,13 +1539,13 @@ async function undoTrash(ids: string[]) {
 const manualWorkflows = ref<WorkflowItem[] | null>(null)
 watch(() => selection.size.value > 0, async (any) => {
 	if (!any || manualWorkflows.value) return
-	manualWorkflows.value = (await api<{ items: WorkflowItem[] }>('/api/v1/workflows').catch(() => ({ items: [] }))).items
+	manualWorkflows.value = (await Api.listWorkflows().then(r => r.data, () => ({ items: [] }))).items
 		.filter(w => w.enabled && w.triggerType?.startsWith('avenvail.core.manual@'))
 })
 
 async function runWorkflow(workflow: WorkflowItem) {
 	try {
-		const result = await api<{ runs: { fileId: string, runId: string }[], skipped: string[] }>(`/api/v1/workflows/${workflow.id}/runs`, { method: 'POST', body: { fileIds: [...selection.ids.value] } })
+		const { data: result } = await Api.runWorkflow({ path: { id: workflow.id }, body: { fileIds: [...selection.ids.value] } })
 		automation.markRunning(result.runs.map(r => r.fileId))
 		toast.add({
 			title: t('automations.started', { n: result.runs.length, name: workflow.name }, result.runs.length),

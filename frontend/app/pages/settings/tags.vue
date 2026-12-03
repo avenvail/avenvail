@@ -65,6 +65,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const { t } = useI18n()
 const toast = useToast()
 const { tags, refresh } = useTags()
@@ -126,17 +128,17 @@ async function submit() {
 	takenBy.value = null
 	try {
 		if (current.kind === 'rename') {
-			await api(`/api/v1/tags/${current.tag.id}`, { method: 'PATCH', body: { name: newName.value } })
+			await Api.renameTag({ path: { id: current.tag.id }, body: { name: newName.value } })
 			toast.add({ title: t('tags.renamed'), description: newName.value.trim(), color: 'success', icon: 'i-lucide-check' })
 		}
 		else if (current.kind === 'merge') {
 			const target = tags.value.find(tag => tag.id === mergeInto.value)
 			if (!target) return
-			await api(`/api/v1/tags/${current.tag.id}/merge`, { method: 'POST', body: { into: target.id } })
+			await Api.mergeTag({ path: { id: current.tag.id }, body: { into: target.id } })
 			toast.add({ title: t('tags.merged', { from: current.tag.name, into: target.name }), color: 'success', icon: 'i-lucide-check' })
 		}
 		else {
-			await api(`/api/v1/tags/${current.tag.id}`, { method: 'DELETE' })
+			await Api.deleteTag({ path: { id: current.tag.id } })
 			toast.add({ title: t('tags.deleted'), description: current.tag.name, color: 'success', icon: 'i-lucide-check' })
 		}
 		action.value = null

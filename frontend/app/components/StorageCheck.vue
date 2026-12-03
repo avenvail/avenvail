@@ -57,6 +57,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const props = defineProps<{ info: InstanceInfo | null, autoTest?: boolean }>()
 
 const { t, te } = useI18n()
@@ -72,7 +74,7 @@ async function test() {
 	error.value = null
 	result.value = null
 	try {
-		result.value = await api<StorageTestResult>('/api/v1/instance/storage-test', { method: 'POST' })
+		result.value = (await Api.testStorage()).data
 	}
 	catch (e) {
 		error.value = problemMessage(e)

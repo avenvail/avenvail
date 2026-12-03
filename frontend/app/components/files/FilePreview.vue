@@ -90,6 +90,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 type PreviewFile = Pick<FileItem, 'id' | 'name' | 'mimeType' | 'size' | 'contentUrl' | 'createdAt'>
 
 const props = defineProps<{ id: string, items: PreviewFile[] }>()
@@ -110,7 +112,7 @@ watch(() => props.id, async (id) => {
 	loadError.value = null
 	if (index.value >= 0 || fetched.value?.id === id) return
 	try {
-		fetched.value = await api<FileDetail>(`/api/v1/files/${id}`)
+		fetched.value = (await Api.getFile({ path: { id } })).data as FileDetail
 	}
 	catch (e) {
 		if (props.id === id) loadError.value = problemMessage(e)

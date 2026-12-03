@@ -97,6 +97,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const { t } = useI18n()
 const toast = useToast()
 const { fields, refresh } = useFields()
@@ -167,11 +169,11 @@ async function submit(dropIncompatible = false) {
 	}
 	try {
 		if (editing.value) {
-			await api(`/api/v1/fields/${editing.value.id}`, { method: 'PATCH', body: { ...body, dropIncompatible } })
+			await Api.updateField({ path: { id: editing.value.id }, body: { ...body, dropIncompatible } })
 			toast.add({ title: t('fields.saved'), description: label.value.trim(), color: 'success', icon: 'i-lucide-check' })
 		}
 		else {
-			await api('/api/v1/fields', { method: 'POST', body })
+			await Api.createField({ body })
 			toast.add({ title: t('fields.created'), description: label.value.trim(), color: 'success', icon: 'i-lucide-check' })
 		}
 		formOpen.value = false
@@ -198,7 +200,7 @@ async function remove() {
 	if (!field) return
 	busy.value = true
 	try {
-		await api(`/api/v1/fields/${field.id}`, { method: 'DELETE' })
+		await Api.deleteField({ path: { id: field.id } })
 		toast.add({ title: t('fields.deleted'), description: field.label, color: 'success', icon: 'i-lucide-check' })
 		deleting.value = null
 		await load()

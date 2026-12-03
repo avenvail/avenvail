@@ -16,6 +16,7 @@
 
 <script setup lang="ts">
 import type { CommandPaletteGroup, CommandPaletteItem } from '@nuxt/ui'
+import * as Api from '~/api/generated'
 
 const { t, te } = useI18n()
 const settings = useSettingsNav()
@@ -41,7 +42,7 @@ watch(term, async (q) => {
 	}
 	loading.value = true
 	try {
-		const page = await api<FilePage>('/api/v1/files', { query: { q, sort: 'best', limit: 8 } })
+		const { data: page } = await Api.listFiles({ query: { q, sort: 'best', limit: 8 } })
 		if (mine === seq) {
 			results.value = page.items
 			total.value = page.total ?? page.items.length

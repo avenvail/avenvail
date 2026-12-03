@@ -111,6 +111,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
@@ -136,7 +138,7 @@ async function load() {
 	const mine = ++seq
 	loading.value = true
 	try {
-		const page = await api<SharedLinkPage>('/api/v1/shares', { query: { state: state.value } })
+		const { data: page } = await Api.listShares({ query: { state: state.value } })
 		if (mine !== seq) return
 		links.value = page.items
 		nextCursor.value = page.nextCursor
@@ -155,7 +157,7 @@ async function loadMore() {
 	const mine = seq
 	loadingMore.value = true
 	try {
-		const page = await api<SharedLinkPage>('/api/v1/shares', { query: { state: state.value, cursor: nextCursor.value } })
+		const { data: page } = await Api.listShares({ query: { state: state.value, cursor: nextCursor.value ?? undefined } })
 		if (mine !== seq) return
 		links.value.push(...page.items)
 		nextCursor.value = page.nextCursor
@@ -192,7 +194,7 @@ async function revoke() {
 	const link = revoking.value
 	if (!link) return
 	try {
-		await api(`/api/v1/shares/${link.id}`, { method: 'DELETE' })
+		await Api.revokeShare({ path: { id: link.id } })
 		link.active = false
 		link.revokedAt = new Date().toISOString()
 		if (state.value === 'active') links.value = links.value.filter(l => l.id !== link.id)

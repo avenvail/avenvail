@@ -1,9 +1,11 @@
+import * as Api from '~/api/generated'
+
 export function useFields() {
 	const fields = useState<FieldDefinition[]>('fields', () => [])
 	const loaded = useState('fields-loaded', () => false)
 
 	async function refresh() {
-		fields.value = await api<FieldDefinition[]>('/api/v1/fields')
+		fields.value = (await Api.listFields()).data
 		loaded.value = true
 	}
 

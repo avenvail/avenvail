@@ -1,3 +1,5 @@
+import * as Api from '~/api/generated'
+
 export function automationKey(status?: FileAutomationStatus | null) {
 	return status ? `${status.state}:${status.running}:${status.runId ?? ''}` : ''
 }
@@ -18,7 +20,7 @@ export function automationOf(runs: FileRunItem[]): FileAutomationStatus | null {
 }
 
 export async function fetchAutomation(ids: string[]) {
-	const { items } = await api<{ items: { fileId: string, status: FileAutomationStatus }[] }>('/api/v1/files/automation', { query: { id: ids } })
+	const { items } = (await Api.getFilesAutomation({ query: { id: ids } })).data
 	return new Map(items.map(i => [i.fileId, i.status]))
 }
 

@@ -4259,12 +4259,6 @@
         }
       },
       "CreateAttachmentRequest": {
-        "required": [
-          "name",
-          "kind",
-          "text",
-          "onConflict"
-        ],
         "type": "object",
         "properties": {
           "name": {
@@ -4295,14 +4289,6 @@
         }
       },
       "CreateFieldRequest": {
-        "required": [
-          "key",
-          "label",
-          "type",
-          "options",
-          "showOnShares",
-          "searchable"
-        ],
         "type": "object",
         "properties": {
           "key": {
@@ -4348,10 +4334,6 @@
         }
       },
       "CreateFolderRequest": {
-        "required": [
-          "name",
-          "parentId"
-        ],
         "type": "object",
         "properties": {
           "name": {
@@ -4371,9 +4353,7 @@
       },
       "CreateSessionRequest": {
         "required": [
-          "name",
-          "size",
-          "folderId"
+          "size"
         ],
         "type": "object",
         "properties": {
@@ -4397,9 +4377,6 @@
         }
       },
       "CreateShareRequest": {
-        "required": [
-          "expiresAt"
-        ],
         "type": "object",
         "properties": {
           "expiresAt": {
@@ -4521,13 +4498,6 @@
         }
       },
       "FileBulkRequest": {
-        "required": [
-          "action",
-          "ids",
-          "folderId",
-          "tag",
-          "tagId"
-        ],
         "type": "object",
         "properties": {
           "action": {
@@ -5063,9 +5033,6 @@
         }
       },
       "MergeRequest": {
-        "required": [
-          "into"
-        ],
         "type": "object",
         "properties": {
           "into": {
@@ -5078,10 +5045,6 @@
         }
       },
       "MoveRequest": {
-        "required": [
-          "folderId",
-          "revision"
-        ],
         "type": "object",
         "properties": {
           "folderId": {
@@ -5239,10 +5202,6 @@
         }
       },
       "RenameFolderRequest": {
-        "required": [
-          "name",
-          "revision"
-        ],
         "type": "object",
         "properties": {
           "name": {
@@ -5539,9 +5498,6 @@
         }
       },
       "SetFieldRequest": {
-        "required": [
-          "value"
-        ],
         "type": "object",
         "properties": {
           "value": {
@@ -5757,9 +5713,6 @@
         }
       },
       "TagNameRequest": {
-        "required": [
-          "name"
-        ],
         "type": "object",
         "properties": {
           "name": {
@@ -5787,10 +5740,6 @@
         }
       },
       "TrashBulkRequest": {
-        "required": [
-          "action",
-          "ids"
-        ],
         "type": "object",
         "properties": {
           "action": {
@@ -5905,15 +5854,6 @@
         }
       },
       "UpdateFieldRequest": {
-        "required": [
-          "key",
-          "label",
-          "type",
-          "options",
-          "showOnShares",
-          "searchable",
-          "dropIncompatible"
-        ],
         "type": "object",
         "properties": {
           "key": {
@@ -5965,10 +5905,6 @@
         }
       },
       "UpdateFileRequest": {
-        "required": [
-          "name",
-          "revision"
-        ],
         "type": "object",
         "properties": {
           "name": {

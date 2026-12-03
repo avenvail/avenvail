@@ -1,3 +1,5 @@
+import * as Api from '~/api/generated'
+
 const fileType = 'application/x-avenvail-file'
 const folderType = 'application/x-avenvail-folder'
 
@@ -69,11 +71,11 @@ export function useDragMove() {
 				const [file] = files
 				if (!file) return
 				if (files.length === 1) {
-					movedFile.value = await api<FileDetail>(`/api/v1/files/${file.id}/move`, { method: 'POST', body: { folderId: destination, revision: file.revision } })
+					movedFile.value = (await Api.moveFile({ path: { id: file.id }, body: { folderId: destination, revision: file.revision } })).data as FileDetail
 					toast.add({ title: t('move.moved', { name }), description: file.name, color: 'success', icon: 'i-lucide-check' })
 					return
 				}
-				const result = await api<BulkResult>('/api/v1/files/bulk', { method: 'POST', body: { action: 'move', ids: files.map(f => f.id), folderId: destination } })
+				const { data: result } = await Api.bulkFiles({ body: { action: 'move', ids: files.map(f => f.id), folderId: destination } })
 				movedMany.value++
 				await refresh().catch(() => {})
 				bulkToast(toast, t, result, t('move.moved', { name }), t('bulk.files', { n: result.succeeded }, result.succeeded))
@@ -81,7 +83,7 @@ export function useDragMove() {
 			else if (folderId) {
 				const folder = byId.value.get(folderId)
 				if (!folder || folder.parentId === destination) return
-				await api(`/api/v1/folders/${folder.id}/move`, { method: 'POST', body: { folderId: destination, revision: folder.revision } })
+				await Api.moveFolder({ path: { id: folder.id }, body: { folderId: destination, revision: folder.revision } })
 				await refresh()
 				toast.add({ title: t('move.moved', { name }), description: folder.name, color: 'success', icon: 'i-lucide-check' })
 			}

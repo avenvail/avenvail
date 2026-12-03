@@ -1,3 +1,5 @@
+import * as Api from '~/api/generated'
+
 export type UploadStatus = 'queued' | 'uploading' | 'processing' | 'done' | 'failed' | 'canceled' | 'quarantined' | 'discarded'
 
 export interface UploadJob {
@@ -126,7 +128,7 @@ export function useUploads(onUploaded: () => void) {
 		for (let delay = 2000; find(id)?.status === 'processing'; delay = Math.min(delay * 1.5, 5000)) {
 			await wait(fileId, live.connected.value ? 30_000 : delay)
 			try {
-				const { state } = await api<UploadState>(`/api/v1/uploads/${fileId}/state`)
+				const { state } = (await Api.getUploadState({ path: { fileId } })).data
 				if (state === 'pending') continue
 				setStatus(id, state === 'active' ? 'done' : state === 'quarantined' ? 'quarantined' : 'discarded')
 				if (state === 'active') onUploaded()

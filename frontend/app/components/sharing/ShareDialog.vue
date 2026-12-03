@@ -49,6 +49,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const props = defineProps<{ file: { id: string, name: string } }>()
 const emit = defineEmits<{ created: [share: Share] }>()
 const open = defineModel<boolean>('open', { default: false })
@@ -81,7 +83,7 @@ async function create() {
 	try {
 		const hours = Number(expiryHours.value)
 		const expiresAt = hours ? new Date(Date.now() + hours * 3600_000).toISOString() : null
-		const share = await api<Share>(`/api/v1/files/${props.file.id}/shares`, { method: 'POST', body: { expiresAt } })
+		const { data: share } = await Api.shareFile({ path: { id: props.file.id }, body: { expiresAt } })
 		created.value = share
 		emit('created', share)
 		await copy(share.url)

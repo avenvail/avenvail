@@ -286,6 +286,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const props = defineProps<{ id: string, closable?: boolean, automation?: FileAutomationStatus | null }>()
 const emit = defineEmits<{ changed: [file: FileDetail], moved: [file: FileDetail], deleted: [file: FileDetail, trashed: boolean], close: [], preview: [] }>()
 
@@ -300,7 +302,7 @@ const previewBytes = 64 * 1024
 async function load() {
 	loadError.value = null
 	try {
-		file.value = await api<FileDetail>(`/api/v1/files/${props.id}`)
+		file.value = (await Api.getFile({ path: { id: props.id } })).data as FileDetail
 		loadText()
 	}
 	catch (e) {
@@ -336,7 +338,7 @@ watch([previewPending, live.connected], ([pending, connected]) => {
 	pollTimer = setTimeout(async () => {
 		const id = props.id
 		try {
-			const fresh = await api<FileDetail>(`/api/v1/files/${id}`)
+			const fresh = (await Api.getFile({ path: { id } })).data as FileDetail
 			if (file.value?.id === id) file.value = fresh
 			if (!fresh.processing.some(r => r.state === 'queued')) emit('changed', fresh)
 		}
@@ -352,7 +354,7 @@ async function refresh(notify: boolean) {
 	const id = props.id
 	const before = file.value
 	try {
-		const fresh = await api<FileDetail>(`/api/v1/files/${id}`)
+		const fresh = (await Api.getFile({ path: { id } })).data as FileDetail
 		if (file.value?.id !== id) return
 		file.value = fresh
 		if (before?.revision !== fresh.revision) loadText()
@@ -420,7 +422,7 @@ async function reprocess() {
 	if (!f) return
 	reprocessing.value = true
 	try {
-		file.value = await api<FileDetail>(`/api/v1/files/${f.id}/reprocess`, { method: 'POST' })
+		file.value = (await Api.reprocessFile({ path: { id: f.id } })).data as FileDetail
 	}
 	catch (e) {
 		toast.add({ title: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -451,10 +453,10 @@ async function setTags(names: string[]) {
 	try {
 		let tags = f.tags
 		for (const tag of removed) {
-			tags = (await api<{ tags: TagRef[] }>(`/api/v1/files/${f.id}/tags/${tag.id}`, { method: 'DELETE' })).tags
+			tags = (await Api.untagFile({ path: { fileId: f.id, tagId: tag.id } })).data.tags
 		}
 		for (const name of added) {
-			tags = (await api<{ tags: TagRef[] }>(`/api/v1/files/${f.id}/tags`, { method: 'POST', body: { name } })).tags
+			tags = (await Api.tagFile({ path: { fileId: f.id }, body: { name } })).data.tags
 		}
 		f.tags = tags
 		emit('changed', f)
@@ -509,7 +511,7 @@ async function rename() {
 	renameError.value = null
 	conflict.value = false
 	try {
-		file.value = await api<FileDetail>(`/api/v1/files/${f.id}`, { method: 'PATCH', body: { name: newName.value, revision: f.revision } })
+		file.value = (await Api.renameFile({ path: { id: f.id }, body: { name: newName.value, revision: f.revision } })).data as FileDetail
 		renaming.value = false
 		emit('changed', file.value)
 	}
@@ -552,7 +554,7 @@ async function revoke() {
 	const f = file.value
 	if (!share || !f) return
 	try {
-		await api(`/api/v1/shares/${share.id}`, { method: 'DELETE' })
+		await Api.revokeShare({ path: { id: share.id } })
 		share.active = false
 		share.revokedAt = new Date().toISOString()
 		emit('changed', f)
@@ -576,7 +578,7 @@ async function moveTo(destination: string | null) {
 	if (!f) return
 	moving.value = true
 	try {
-		file.value = await api<FileDetail>(`/api/v1/files/${f.id}/move`, { method: 'POST', body: { folderId: destination, revision: f.revision } })
+		file.value = (await Api.moveFile({ path: { id: f.id }, body: { folderId: destination, revision: f.revision } })).data as FileDetail
 		moveOpen.value = false
 		const name = destination ? path(destination).at(-1)?.name : t('files.title')
 		toast.add({ title: t('move.moved', { name }), description: f.name, color: 'success', icon: 'i-lucide-check' })
@@ -590,7 +592,7 @@ async function moveTo(destination: string | null) {
 	}
 }
 
-const { data: info } = useAsyncData('instance', () => api<InstanceInfo>('/api/v1/instance'))
+const { data: info } = useAsyncData('instance', () => Api.getInstance().then(r => r.data))
 const retentionDays = computed(() => info.value?.trashRetentionDays ?? 0)
 const deleteOpen = ref(false)
 const deleting = ref(false)
@@ -600,7 +602,7 @@ async function remove() {
 	if (!f) return
 	deleting.value = true
 	try {
-		await api(`/api/v1/files/${f.id}`, { method: 'DELETE' })
+		await Api.trashFile({ path: { id: f.id } })
 		deleteOpen.value = false
 		emit('deleted', f, retentionDays.value > 0)
 	}
