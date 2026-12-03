@@ -105,6 +105,11 @@ builder.Services.AddScoped<IImportReader>(sp => sp.GetRequiredService<FolderImpo
 builder.Services.AddScoped<Avenvail.Api.Imports.Zipline.ZiplineImportReader>();
 builder.Services.AddScoped<IImportReader>(sp => sp.GetRequiredService<Avenvail.Api.Imports.Zipline.ZiplineImportReader>());
 builder.Services.AddSingleton<Avenvail.Api.Imports.Zipline.ZiplineExports>();
+builder.Services.AddScoped<Avenvail.Api.Imports.XBackBone.XBackBoneImportReader>();
+builder.Services.AddScoped<IImportReader>(sp => sp.GetRequiredService<Avenvail.Api.Imports.XBackBone.XBackBoneImportReader>());
+builder.Services.AddScoped<Avenvail.Api.Imports.XBackBone.XBackBoneDatabase>();
+builder.Services.AddScoped<SourceStorage>();
+builder.Services.AddSingleton<ImportSecrets>();
 builder.Services.AddSingleton<LegacyHosts>();
 builder.Services.AddSingleton<ReservedPaths>();
 builder.Services.AddScoped<LegacyLinkResolver>();

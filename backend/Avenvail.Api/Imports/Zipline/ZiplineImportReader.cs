@@ -1,34 +1,8 @@
-using System.Net;
 using System.Text.Json;
-using Amazon.S3;
-using Amazon.S3.Model;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
 using Avenvail.Api.Configuration;
-using Avenvail.Api.Storage;
 
 namespace Avenvail.Api.Imports.Zipline;
-
-public static class ZiplineVisibility
-{
-    /// <summary>Public files get a share and their old addresses redirect to it.</summary>
-    public const string Links = "links";
-
-    /// <summary>Public files get a share; old addresses don't redirect.</summary>
-    public const string Shares = "shares";
-
-    /// <summary>Everything is imported privately.</summary>
-    public const string Private = "private";
-
-    public static readonly string[] All = [Links, Shares, Private];
-}
-
-/// <summary>Where Zipline kept its files: a folder under an import root, or an S3-compatible bucket and prefix.</summary>
-public sealed record ZiplineStorageSettings(
-    string Type, string? Root = null, string? Path = null, string? Endpoint = null, string? Region = null,
-    string? Bucket = null, string? Prefix = null, bool ForcePathStyle = false);
-
-public sealed record ZiplineSecrets(string AccessKey, string SecretKey);
 
 public sealed record ZiplineRunOptions(
     string UserId, string Visibility, IReadOnlyList<string> Hostnames, string FilesRoute, string UrlsRoute,
@@ -37,30 +11,23 @@ public sealed record ZiplineRunOptions(
 /// <summary>Imports one Zipline user's files, folders, tags and short links from an export and Zipline's file storage.</summary>
 public sealed class ZiplineImportReader(
     ZiplineExports exports,
-    FolderImportReader folders,
-    IDataProtectionProvider protection,
+    SourceStorage storage,
+    ImportSecrets secrets,
     ReservedPaths reserved,
     IOptions<AvenvailOptions> options) : IImportReader
 {
     public const string KindName = "zipline";
-    public const string ProtectorPurpose = "Avenvail.Imports.Secrets.v1";
     public const string FavoriteTag = "Favorite";
 
     public string Kind => KindName;
 
     public bool Available => true;
 
-    public IDataProtector Protector => protection.CreateProtector(ProtectorPurpose);
-
-    public static ZiplineStorageSettings Storage(ImportSource source) =>
-        JsonSerializer.Deserialize<ZiplineStorageSettings>(source.Settings, JsonSerializerOptions.Web) ?? throw new ImportSourceException("source_invalid", "The source settings are missing.");
+    public static SourceStorageSettings Storage(ImportSource source) =>
+        JsonSerializer.Deserialize<SourceStorageSettings>(source.Settings, JsonSerializerOptions.Web) ?? throw new ImportSourceException("source_invalid", "The source settings are missing.");
 
     public static ZiplineRunOptions RunOptions(ImportRun run) =>
         JsonSerializer.Deserialize<ZiplineRunOptions>(run.Options, JsonSerializerOptions.Web) ?? throw new ImportSourceException("source_invalid", "The import options are missing.");
-
-    /// <summary>A name Zipline could have stored a file under: one path segment, nothing that climbs out of the directory or prefix.</summary>
-    public static bool SafeStorageName(string name) =>
-        name.Length is > 0 and <= 255 && name is not ("." or "..") && !name.Contains('/') && !name.Contains('\\') && !name.Any(char.IsControl);
 
     public static string Join(string route, string name) => route.TrimEnd('/') + "/" + name;
 
@@ -73,7 +40,7 @@ public sealed class ZiplineImportReader(
             ?? throw new ImportSourceException("zipline_user", "That Zipline user isn't in the export.");
         var now = DateTime.UtcNow;
         var files = snapshot.Files.Where(f => f.UserId == user.Id).OrderBy(f => f.CreatedAt).ThenBy(f => f.Id, StringComparer.Ordinal).ToList();
-        if (files.FirstOrDefault(f => SafeStorageName(f.Name)) is { } probe)
+        if (files.FirstOrDefault(f => SourceStorage.SafeName(f.Name)) is { } probe)
         {
             await ProbeAsync(run.Source, probe, ct);
         }
@@ -90,15 +57,15 @@ public sealed class ZiplineImportReader(
             .GroupBy(x => x.File)
             .ToDictionary(g => g.Key, g => g.Select(x => x.Name).Distinct().ToList());
         var extensionless = settings.Extensionless ? ExtensionlessWinners(snapshot.Files) : [];
-        var withLinks = settings.Visibility == ZiplineVisibility.Links;
+        var withLinks = settings.Visibility == ImportVisibility.Links;
         var maxBytes = options.Value.MaxUploadBytes;
         foreach (var file in files)
         {
             ct.ThrowIfCancellationRequested();
             var name = string.IsNullOrWhiteSpace(file.OriginalName) ? file.Name : file.OriginalName;
             var parent = file.FolderId is { } f && userFolders.ContainsKey(f) ? f : null;
-            string? skip = !SafeStorageName(file.Name) ? "unsafe_path" : file.Size > maxBytes ? "too_large" : null;
-            string? privately = settings.Visibility == ZiplineVisibility.Private ? "private_option"
+            string? skip = !SourceStorage.SafeName(file.Name) ? "unsafe_path" : file.Size > maxBytes ? "too_large" : null;
+            string? privately = settings.Visibility == ImportVisibility.Private ? "private_option"
                 : file.HasPassword ? "password_protected"
                 : file.MaxViews is not null ? "view_limited"
                 : file.DeletesAt is { } expires && expires <= now ? "expired"
@@ -242,7 +209,7 @@ public sealed class ZiplineImportReader(
     public async Task<SourceFile> OpenAsync(ImportSource source, ImportItem item, CancellationToken ct)
     {
         var details = ImportDetails.Parse(item.Details);
-        if (details?.StorageName is not { } name || !SafeStorageName(name))
+        if (details?.StorageName is not { } name || !SourceStorage.SafeName(name))
         {
             throw new SourceItemException("unsafe_path", "The file's stored name isn't safe to read.");
         }
@@ -255,79 +222,6 @@ public sealed class ZiplineImportReader(
         return opened;
     }
 
-    private async Task<SourceFile> OpenStorageAsync(ImportSource source, string name, CancellationToken ct)
-    {
-        var storage = Storage(source);
-        if (storage.Type == "local")
-        {
-            var directory = folders.ResolveDirectory(storage.Root ?? "", storage.Path ?? "");
-            string path;
-            try
-            {
-                path = ImportPaths.Resolve(directory, name);
-            }
-            catch (ImportPaths.UnsafePathException e)
-            {
-                throw new SourceItemException("unsafe_path", e.Message);
-            }
-            switch (ImportPaths.Kind(path))
-            {
-                case EntryKind.Missing:
-                    throw new SourceItemException("source_missing", "The file isn't in Zipline's storage.");
-                case EntryKind.File:
-                    break;
-                default:
-                    throw new SourceItemException("special_file", "The stored entry isn't a regular file.");
-            }
-            var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            return new SourceFile(stream, stream.Length, null);
-        }
-
-        var secrets = source.Secrets is { } protectedSecrets
-            ? JsonSerializer.Deserialize<ZiplineSecrets>(Protector.Unprotect(protectedSecrets), JsonSerializerOptions.Web)
-            : null;
-        if (secrets is null)
-        {
-            throw new ImportSourceException("credentials_missing", "The storage keys for this import were removed. Start a new import with the keys.");
-        }
-        var client = S3StorageProvider.CreateClient(new S3Options
-        {
-            ServiceUrl = storage.Endpoint ?? "",
-            Region = string.IsNullOrWhiteSpace(storage.Region) ? "us-east-1" : storage.Region,
-            Bucket = storage.Bucket ?? "",
-            ForcePathStyle = storage.ForcePathStyle,
-            AccessKey = secrets.AccessKey,
-            SecretKey = secrets.SecretKey,
-        });
-        var key = string.IsNullOrEmpty(storage.Prefix) ? name : storage.Prefix.TrimEnd('/') + "/" + name;
-        try
-        {
-            var response = await client.GetObjectAsync(new GetObjectRequest { BucketName = storage.Bucket, Key = key }, ct);
-            return new SourceFile(new BoundedReadStream(response.ResponseStream, response.ContentLength, new Owner(response, client)), response.ContentLength, null);
-        }
-        catch (AmazonS3Exception e) when (e.StatusCode == HttpStatusCode.NotFound)
-        {
-            client.Dispose();
-            throw new SourceItemException("source_missing", "The file isn't in Zipline's storage.");
-        }
-        catch (AmazonS3Exception e) when (e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
-        {
-            client.Dispose();
-            throw new ImportSourceException("storage_unreachable", $"The bucket refused the request: {e.ErrorCode ?? e.StatusCode.ToString()}.");
-        }
-        catch (Exception e) when (e is Amazon.Runtime.AmazonServiceException or Amazon.Runtime.AmazonClientException or HttpRequestException or IOException)
-        {
-            client.Dispose();
-            throw new ImportSourceException("storage_unreachable", $"Avenvail can't read the bucket: {e.Message}");
-        }
-    }
-
-    private sealed class Owner(GetObjectResponse response, AmazonS3Client client) : IDisposable
-    {
-        public void Dispose()
-        {
-            response.Dispose();
-            client.Dispose();
-        }
-    }
+    private Task<SourceFile> OpenStorageAsync(ImportSource source, string name, CancellationToken ct) =>
+        storage.OpenAsync(Storage(source), secrets.Unprotect<StorageKeys>(source), name, ct);
 }

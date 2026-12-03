@@ -21,7 +21,8 @@
 		</template>
 
 		<form v-else class="space-y-6" @submit.prevent="scan">
-			<ImportsZiplineForm v-if="kind === 'zipline'" v-model="zipline" :roots="capabilities?.roots ?? []" @user="ziplineUser" />
+			<ImportsZiplineForm v-if="kind === 'zipline'" v-model="zipline" :roots="capabilities?.roots ?? []" @user="sourceUser" />
+			<ImportsXBackBoneForm v-else-if="kind === 'xbackbone'" v-model="xbackbone" :roots="capabilities?.roots ?? []" @user="sourceUser" />
 			<template v-else>
 				<UFormField :label="t('imports.rootLabel')" name="root">
 					<USelect v-model="root" :items="rootItems" class="w-full" />
@@ -47,7 +48,7 @@
 				<UButton icon="i-lucide-arrow-left" color="neutral" variant="outline" @click="step = 'source'">
 					{{ t('imports.previous') }}
 				</UButton>
-				<UButton type="submit" icon="i-lucide-scan-search" :loading="busy" :disabled="(kind === 'zipline' ? !zipline : !root) || !targetUserId || (destination === 'folder' && !folderName.trim())" data-testid="import-scan">
+				<UButton type="submit" icon="i-lucide-scan-search" :loading="busy" :disabled="!sourceReady || !targetUserId || (destination === 'folder' && !folderName.trim())" data-testid="import-scan">
 					{{ t('imports.scan') }}
 				</UButton>
 			</div>
@@ -56,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+import type { XBackBoneRequest } from '~/components/imports/XBackBoneForm.vue'
 import type { ZiplineRequest } from '~/components/imports/ZiplineForm.vue'
 
 definePageMeta({ admin: true })
@@ -84,6 +86,7 @@ const requested = capabilities.value?.sources.find(s => s.available && s.kind ==
 const step = ref<'source' | 'configure'>(requested ? 'configure' : 'source')
 const kind = ref<string | undefined>(requested ?? capabilities.value?.sources.find(s => s.available)?.kind)
 const zipline = ref<ZiplineRequest | null>(null)
+const xbackbone = ref<XBackBoneRequest | null>(null)
 
 const sourceItems = computed(() => (capabilities.value?.sources ?? []).map(s => ({
 	value: s.kind,
@@ -106,12 +109,14 @@ watch(path, (p) => {
 }, { immediate: true })
 
 watch(kind, (k) => {
-	if (!folderTouched.value && k === 'zipline') folderName.value = t('imports.kinds.zipline.name')
+	if (!folderTouched.value && (k === 'zipline' || k === 'xbackbone')) folderName.value = t(`imports.kinds.${k}.name`)
 }, { immediate: true })
 
-function ziplineUser(name: string) {
-	if (!folderTouched.value) folderName.value = t('imports.zipline.defaultFolder', { user: name })
+function sourceUser(name: string) {
+	if (!folderTouched.value && (kind.value === 'zipline' || kind.value === 'xbackbone')) folderName.value = t(`imports.${kind.value}.defaultFolder`, { user: name })
 }
+
+const sourceReady = computed(() => kind.value === 'zipline' ? !!zipline.value : kind.value === 'xbackbone' ? !!xbackbone.value : !!root.value)
 
 const rootItems = computed(() => (capabilities.value?.roots ?? []).map(r => ({ label: r, value: r })))
 const userItems = computed(() => users.value.map(u => ({ label: u.userName, value: u.id })))
@@ -133,6 +138,7 @@ async function scan() {
 				kind: kind.value,
 				folder: kind.value === 'folder' ? { root: root.value, path: path.value.trim() } : null,
 				zipline: kind.value === 'zipline' ? zipline.value : null,
+				xbackbone: kind.value === 'xbackbone' ? xbackbone.value : null,
 				targetUserId: targetUserId.value,
 				targetFolderName: destination.value === 'folder' ? (folderName.value.trim() || null) : null,
 			},

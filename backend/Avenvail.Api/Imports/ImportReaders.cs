@@ -51,6 +51,21 @@ public sealed record ImportDetails(
     public string ToJson() => JsonSerializer.Serialize(this, ImportJson.Options);
 }
 
+/// <summary>How an import from a file host treats what was public there.</summary>
+public static class ImportVisibility
+{
+    /// <summary>Public files get a share and their old addresses redirect to it.</summary>
+    public const string Links = "links";
+
+    /// <summary>Public files get a share; old addresses don't redirect.</summary>
+    public const string Shares = "shares";
+
+    /// <summary>Everything is imported privately.</summary>
+    public const string Private = "private";
+
+    public static readonly string[] All = [Links, Shares, Private];
+}
+
 public static class ImportJson
 {
     public static readonly JsonSerializerOptions Options = new(JsonSerializerOptions.Web)

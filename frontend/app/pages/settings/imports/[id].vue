@@ -326,7 +326,7 @@ const busy = ref<ImportAction | null>(null)
 const cancelOpen = ref(false)
 const confirm = ref<'remove_links' | 'revoke_shares' | null>(null)
 const links = computed(() => detail.value?.links ?? null)
-const showLinks = computed(() => run.value?.sourceKind === 'zipline' && links.value !== null)
+const showLinks = computed(() => (run.value?.sourceKind === 'zipline' || run.value?.sourceKind === 'xbackbone') && links.value !== null)
 const itemLabel = (item: ImportItemRow) => run.value?.sourceKind === 'folder' ? item.key : item.name
 const itemIcon = (item: ImportItemRow) => item.kind === 'folder' ? 'i-lucide-folder' : item.kind === 'link' ? 'i-lucide-link' : 'i-lucide-file'
 
@@ -349,6 +349,10 @@ async function act(action: ImportAction) {
 		await loadItems()
 	}
 	catch (e) {
+		if (action === 'import_new' && (e as { data?: { code?: string } }).data?.code === 'import_needs_credentials') {
+			await navigateTo({ path: '/settings/imports/new', query: { source: run.value?.sourceKind } })
+			return
+		}
 		toast.add({ title: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
 	}
 	finally {

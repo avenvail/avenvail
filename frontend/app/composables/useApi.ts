@@ -21,8 +21,10 @@ export type ImportGroupCount = Api.GroupCount
 export type ImportRunDetail = Api.ImportRunDetail
 export type ImportLinkSummary = Api.LinkSummary
 export type ImportItemRow = Api.ItemRow
-export type ZiplineVisibility = Api.ZiplineRequest['visibility']
+export type ImportVisibility = Api.ZiplineRequest['visibility']
 export type ZiplineExportSummary = Api.ZiplineExportSummary
+export type XBackBoneDatabaseSummary = Api.XBackBoneDatabaseSummary
+export type XBackBoneDatabaseRequest = Api.XBackBoneDatabaseRequest
 
 export type SetupLink = Api.SetupLinkResult
 

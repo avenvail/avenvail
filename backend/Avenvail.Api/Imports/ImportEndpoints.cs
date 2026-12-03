@@ -12,6 +12,7 @@ using Avenvail.Api.Common;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
+using Avenvail.Api.Imports.XBackBone;
 using Avenvail.Api.Imports.Zipline;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Security;
@@ -28,15 +29,28 @@ public static class ImportEndpoints
 
     public sealed record FolderSourceRequest(string Root, string? Path);
 
-    public sealed record ZiplineStorageRequest(
+    public sealed record StorageRequest(
         string Type, string? Root, string? Path, string? Endpoint, string? Region, string? Bucket, string? Prefix,
         bool ForcePathStyle, string? AccessKey, string? SecretKey);
 
     public sealed record ZiplineRequest(
-        Guid ExportId, string UserId, ZiplineStorageRequest Storage, [property: ApiValues(typeof(ZiplineVisibility))] string Visibility, string[]? Hostnames,
+        Guid ExportId, string UserId, StorageRequest Storage, [property: ApiValues(typeof(ImportVisibility))] string Visibility, string[]? Hostnames,
         string? FilesRoute, string? UrlsRoute, bool Extensionless, bool ImportViews, bool ShortUrls);
 
-    public sealed record CreateImportRequest(string Kind, FolderSourceRequest? Folder, Guid TargetUserId, string? TargetFolderName, ZiplineRequest? Zipline = null);
+    public sealed record XBackBoneDatabaseRequest(
+        string Type, string? Root, string? Path, string? Host, int? Port, string? Database, string? User, string? Password);
+
+    public sealed record XBackBoneRequest(
+        XBackBoneDatabaseRequest Database, StorageRequest Storage, long UserId, [property: ApiValues(typeof(ImportVisibility))] string Visibility,
+        string[]? Hostnames, string? BasePath);
+
+    public sealed record XBackBoneUserItem(long Id, string Username, int Uploads);
+
+    public sealed record XBackBoneDatabaseSummary(XBackBoneUserItem[] Users);
+
+    public sealed record CreateImportRequest(
+        string Kind, FolderSourceRequest? Folder, Guid TargetUserId, string? TargetFolderName, ZiplineRequest? Zipline = null,
+        [property: System.Text.Json.Serialization.JsonPropertyName("xbackbone")] XBackBoneRequest? XBackBone = null);
 
     public sealed record ImportNewRequest(Guid? TargetUserId, string? TargetFolderName);
 
@@ -53,7 +67,7 @@ public static class ImportEndpoints
     /// <summary>Shares and legacy links: planned by the scan, and how many the import's files have now.</summary>
     public sealed record LinkSummary(
         int SharesPlanned, int LinksPlanned, int LinkConflicts, int SharesActive, int LinksActive,
-        [property: ApiValues(typeof(ZiplineVisibility))] string? Visibility, string[] Hostnames);
+        [property: ApiValues(typeof(ImportVisibility))] string? Visibility, string[] Hostnames);
 
     public sealed record RunDetail(RunItem Run, GroupCount[] Groups, long BytesPlanned, long? AvailableBytes, LinkSummary Links);
 
@@ -70,6 +84,7 @@ public static class ImportEndpoints
         imports.MapGet("/", ListAsync).WithName("ListImports").WithSummary("List imports");
         imports.MapPost("/", CreateAsync).DisableAntiforgery().WithName("CreateImport").WithSummary("Plan an import").Produces<RunItem>(StatusCodes.Status201Created);
         imports.MapPost("/zipline/exports", ReadZiplineExportAsync).DisableAntiforgery().WithName("ReadZiplineExport").WithSummary("Read a Zipline export").WithRequestBody<JsonObject>("application/json").Produces<ZiplineExportSummary>();
+        imports.MapPost("/xbackbone/inspect", InspectXBackBoneAsync).DisableAntiforgery().WithName("InspectXBackBoneDatabase").WithSummary("Read an XBackBone database's users").Produces<XBackBoneDatabaseSummary>();
         imports.MapGet("/{id:guid}", GetAsync).WithName("GetImport").WithSummary("Get an import").Produces<RunDetail>();
         imports.MapGet("/{id:guid}/items", ItemsAsync).WithName("ListImportItems").WithSummary("List an import's items").Produces<ItemPage>();
         imports.MapGet("/{id:guid}/report.csv", ReportAsync).WithName("GetImportReport").WithSummary("Download an import report").ProducesFile("text/csv");
@@ -112,11 +127,15 @@ public static class ImportEndpoints
         }
     }
 
-    private static async Task<IResult> CreateAsync(CreateImportRequest body, ClaimsPrincipal user, AvenvailDbContext db, IEnumerable<IImportReader> readers, IOptions<AvenvailOptions> options, JobQueue jobs, ZiplineExports exports, CancellationToken ct)
+    private static async Task<IResult> CreateAsync(CreateImportRequest body, ClaimsPrincipal user, AvenvailDbContext db, IEnumerable<IImportReader> readers, IOptions<AvenvailOptions> options, JobQueue jobs, ZiplineExports exports, ImportSecrets secrets, XBackBoneDatabase xbackbone, CancellationToken ct)
     {
-        if (body.Kind == ZiplineImportReader.KindName && readers.OfType<ZiplineImportReader>().FirstOrDefault() is { } zipline && body.Zipline is not null)
+        if (body.Kind == ZiplineImportReader.KindName && readers.OfType<ZiplineImportReader>().FirstOrDefault() is not null && body.Zipline is not null)
         {
-            return await CreateZiplineAsync(body, body.Zipline, user, db, zipline, readers.OfType<FolderImportReader>().First(), options.Value, jobs, exports, ct);
+            return await CreateZiplineAsync(body, body.Zipline, user, db, secrets, readers.OfType<FolderImportReader>().First(), options.Value, jobs, exports, ct);
+        }
+        if (body.Kind == XBackBoneImportReader.KindName && readers.OfType<XBackBoneImportReader>().FirstOrDefault() is not null && body.XBackBone is not null)
+        {
+            return await CreateXBackBoneAsync(body, body.XBackBone, user, db, secrets, readers.OfType<FolderImportReader>().First(), xbackbone, options.Value, jobs, ct);
         }
         if (readers.FirstOrDefault(r => r.Kind == body.Kind && r.Available) is not FolderImportReader folders || body.Folder is null)
         {
@@ -161,7 +180,7 @@ public static class ImportEndpoints
     }
 
     private static async Task<IResult> CreateZiplineAsync(CreateImportRequest body, ZiplineRequest request, ClaimsPrincipal user, AvenvailDbContext db,
-        ZiplineImportReader reader, FolderImportReader folders, AvenvailOptions options, JobQueue jobs, ZiplineExports exports, CancellationToken ct)
+        ImportSecrets secrets, FolderImportReader folders, AvenvailOptions options, JobQueue jobs, ZiplineExports exports, CancellationToken ct)
     {
         if (await TargetProblemAsync(db, body.TargetUserId, body.TargetFolderName, ct) is { } problem)
         {
@@ -176,12 +195,252 @@ public static class ImportEndpoints
         {
             return Invalid("zipline_user", "That Zipline user isn't in the export.");
         }
-        if (!ZiplineVisibility.All.Contains(request.Visibility))
+        if (!ImportVisibility.All.Contains(request.Visibility))
         {
             return Invalid("visibility_invalid", "Choose how to handle shared files.");
         }
-        var hostnames = new List<string>();
-        foreach (var raw in request.Hostnames ?? [])
+        if (Hostnames(request.Hostnames, out var hostnames) is { } hostProblem)
+        {
+            return hostProblem;
+        }
+        if (request.Visibility == ImportVisibility.Links && hostnames.Count == 0)
+        {
+            return Invalid("hostnames_required", "Enter the hostnames your Zipline links used, so Avenvail knows which old links to answer.");
+        }
+        var filesRoute = request.FilesRoute ?? snapshot.FilesRoute;
+        var urlsRoute = request.UrlsRoute ?? snapshot.UrlsRoute;
+        if (!ValidRoute(filesRoute) || !ValidRoute(urlsRoute))
+        {
+            return Invalid("route_invalid", "Routes start with / and contain only letters, digits and - . _ ~, such as /u.");
+        }
+
+        var storage = Storage(request.Storage, folders, options);
+        if (storage.Problem is { } storageProblem)
+        {
+            return storageProblem;
+        }
+        if (await BusyAsync(db, null, ct))
+        {
+            return Busy();
+        }
+
+        var source = await db.ImportSources.SingleOrDefaultAsync(s => s.Kind == ZiplineImportReader.KindName && s.IdentityKey == storage.Identity, ct);
+        if (source is null)
+        {
+            source = new ImportSource
+            {
+                Kind = ZiplineImportReader.KindName,
+                IdentityKey = storage.Identity,
+                Name = hostnames.FirstOrDefault() ?? snapshot.Domains.FirstOrDefault() ?? storage.Name,
+                CreatedById = Audit.ActorId(user),
+            };
+            db.ImportSources.Add(source);
+        }
+        source.Settings = JsonSerializer.Serialize(storage.Settings, JsonSerializerOptions.Web);
+        source.Secrets = storage.Keys is null ? null : secrets.Protect(storage.Keys);
+        var runOptions = new ZiplineRunOptions(request.UserId, request.Visibility, hostnames, filesRoute, urlsRoute,
+            request.Extensionless, request.ImportViews, request.ShortUrls);
+        var run = await NewRunAsync(db, jobs, source, Audit.ActorId(user), body.TargetUserId, Clean(body.TargetFolderName), ct,
+            JsonSerializer.Serialize(runOptions, JsonSerializerOptions.Web), runId => exports.AssignToRun(request.ExportId, runId));
+        return Results.Created($"/api/v1/imports/{run.Id}", (await ItemsForAsync(db, [run], ct))[0]);
+    }
+
+    private static async Task<IResult> InspectXBackBoneAsync(XBackBoneDatabaseRequest body, FolderImportReader folders, XBackBoneImportReader reader, CancellationToken ct)
+    {
+        var database = Database(body, folders);
+        if (database.Problem is { } problem)
+        {
+            return problem;
+        }
+        try
+        {
+            var users = await reader.InspectAsync(database.Settings!, body.Password, ct);
+            return Results.Ok(new XBackBoneDatabaseSummary([.. users.Select(u => new XBackBoneUserItem(u.Id, u.Username, u.Uploads))]));
+        }
+        catch (ImportSourceException e)
+        {
+            return Invalid(e.Code, e.Message);
+        }
+    }
+
+    private static async Task<IResult> CreateXBackBoneAsync(CreateImportRequest body, XBackBoneRequest request, ClaimsPrincipal user, AvenvailDbContext db,
+        ImportSecrets secrets, FolderImportReader folders, XBackBoneDatabase xbackbone, AvenvailOptions options, JobQueue jobs, CancellationToken ct)
+    {
+        if (await TargetProblemAsync(db, body.TargetUserId, body.TargetFolderName, ct) is { } problem)
+        {
+            return problem;
+        }
+        var database = Database(request.Database, folders);
+        if (database.Problem is { } databaseProblem)
+        {
+            return databaseProblem;
+        }
+        if (!ImportVisibility.All.Contains(request.Visibility))
+        {
+            return Invalid("visibility_invalid", "Choose how to handle shared files.");
+        }
+        if (Hostnames(request.Hostnames, out var hostnames) is { } hostProblem)
+        {
+            return hostProblem;
+        }
+        if (request.Visibility == ImportVisibility.Links && hostnames.Count == 0)
+        {
+            return Invalid("hostnames_required", "Enter the hostnames your XBackBone links used, so Avenvail knows which old links to answer.");
+        }
+        var basePath = string.IsNullOrWhiteSpace(request.BasePath) ? "/" : "/" + request.BasePath.Trim().Trim('/');
+        if (!ValidRoute(basePath))
+        {
+            return Invalid("route_invalid", "The base path starts with / and contains only letters, digits and - . _ ~, such as /xbackbone.");
+        }
+        var storage = Storage(request.Storage, folders, options);
+        if (storage.Problem is { } storageProblem)
+        {
+            return storageProblem;
+        }
+        List<XBackBoneUser> users;
+        try
+        {
+            var (connection, transaction) = await xbackbone.OpenAsync(database.Settings!, request.Database.Password, ct);
+            await using (connection)
+            {
+                users = await XBackBoneDatabase.UsersAsync(connection, transaction, ct);
+            }
+        }
+        catch (ImportSourceException e)
+        {
+            return Invalid(e.Code, e.Message);
+        }
+        catch (System.Data.Common.DbException e)
+        {
+            return Invalid("xbackbone_database_unreachable", $"Avenvail can't read the database: {e.Message}");
+        }
+        if (users.FirstOrDefault(u => u.Id == request.UserId) is not { } xbUser)
+        {
+            return Invalid("xbackbone_user", "That XBackBone user isn't in the database.");
+        }
+        if (await BusyAsync(db, null, ct))
+        {
+            return Busy();
+        }
+
+        var identity = $"{database.Identity}|{storage.Identity}";
+        var source = await db.ImportSources.SingleOrDefaultAsync(s => s.Kind == XBackBoneImportReader.KindName && s.IdentityKey == identity, ct);
+        if (source is null)
+        {
+            source = new ImportSource
+            {
+                Kind = XBackBoneImportReader.KindName,
+                IdentityKey = identity,
+                Name = hostnames.FirstOrDefault() ?? database.Name,
+                CreatedById = Audit.ActorId(user),
+            };
+            db.ImportSources.Add(source);
+        }
+        source.Settings = JsonSerializer.Serialize(new XBackBoneSourceSettings(database.Settings!, storage.Settings!), JsonSerializerOptions.Web);
+        var password = request.Database.Type == "mysql" && !string.IsNullOrEmpty(request.Database.Password) ? request.Database.Password : null;
+        source.Secrets = password is null && storage.Keys is null ? null : secrets.Protect(new XBackBoneSecrets(password, storage.Keys));
+        var runOptions = new XBackBoneRunOptions(xbUser.Id, request.Visibility, hostnames, basePath);
+        var run = await NewRunAsync(db, jobs, source, Audit.ActorId(user), body.TargetUserId, Clean(body.TargetFolderName), ct,
+            JsonSerializer.Serialize(runOptions, JsonSerializerOptions.Web));
+        return Results.Created($"/api/v1/imports/{run.Id}", (await ItemsForAsync(db, [run], ct))[0]);
+    }
+
+    private sealed record LinkOptions(string? Visibility, string[]? Hostnames);
+
+    private sealed record ParsedDatabase(IResult? Problem, XBackBoneDatabaseSettings? Settings = null, string Identity = "", string Name = "");
+
+    private static ParsedDatabase Database(XBackBoneDatabaseRequest request, FolderImportReader folders)
+    {
+        if (request.Type == "sqlite")
+        {
+            var settings = new XBackBoneDatabaseSettings("sqlite", request.Root, request.Path?.Trim());
+            string file;
+            try
+            {
+                file = new XBackBoneDatabase(folders).ResolveFile(settings);
+            }
+            catch (ImportSourceException e)
+            {
+                return new(Invalid(e.Code, e.Message));
+            }
+            return new(null, settings, $"sqlite:{file}", Path.GetFileName(file));
+        }
+        if (request.Type == "mysql")
+        {
+            var host = request.Host?.Trim() ?? "";
+            var name = request.Database?.Trim() ?? "";
+            var dbUser = request.User?.Trim() ?? "";
+            var port = request.Port ?? 3306;
+            if (host.Length is 0 or > 253 || host.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c is '/' or ';' or '='))
+            {
+                return new(Invalid("database_invalid", "Enter the MySQL server's hostname, such as mysql or db.example.com."));
+            }
+            if (port is < 1 or > 65535)
+            {
+                return new(Invalid("database_invalid", "The port must be between 1 and 65535."));
+            }
+            if (name.Length is 0 or > 64 || dbUser.Length is 0 or > 128)
+            {
+                return new(Invalid("database_invalid", "Enter the database name and user XBackBone used."));
+            }
+            return new(null, new XBackBoneDatabaseSettings("mysql", Host: host, Port: port, Database: name, User: dbUser),
+                $"mysql:{host.ToLowerInvariant()}:{port}/{name}", $"{name} on {host}");
+        }
+        return new(Invalid("database_invalid", "Choose where XBackBone's database is."));
+    }
+
+    private sealed record ParsedStorage(IResult? Problem, SourceStorageSettings? Settings = null, StorageKeys? Keys = null, string Identity = "", string Name = "");
+
+    private static ParsedStorage Storage(StorageRequest storage, FolderImportReader folders, AvenvailOptions options)
+    {
+        if (storage.Type == "local")
+        {
+            string directory;
+            try
+            {
+                directory = folders.ResolveDirectory(storage.Root ?? "", storage.Path ?? "");
+            }
+            catch (ImportSourceException e)
+            {
+                return new(Invalid(e.Code, e.Message));
+            }
+            var root = ImportPaths.FindRoot(options.Imports.Roots, storage.Root ?? "")!;
+            var relative = ImportPaths.Relative(root, directory);
+            return new(null, new SourceStorageSettings("local", storage.Root, relative == "." ? "" : relative), null, $"local:{directory}", directory);
+        }
+        if (storage.Type == "s3")
+        {
+            if (!Uri.TryCreate(storage.Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("https" or "http") || !string.IsNullOrEmpty(endpoint.UserInfo))
+            {
+                return new(Invalid("storage_invalid", "The endpoint must be an http or https address, such as https://<account>.r2.cloudflarestorage.com."));
+            }
+            var bucket = storage.Bucket?.Trim() ?? "";
+            if (bucket.Length is 0 or > 63 || bucket.Contains('/'))
+            {
+                return new(Invalid("storage_invalid", "Enter the bucket name the files are in."));
+            }
+            var prefix = storage.Prefix?.Trim().Trim('/') ?? "";
+            if (prefix.Split('/').Any(p => p is "." or ".." || (prefix.Length > 0 && p.Length == 0)) || prefix.Any(char.IsControl))
+            {
+                return new(Invalid("storage_invalid", "The prefix isn't valid."));
+            }
+            if (string.IsNullOrWhiteSpace(storage.AccessKey) || string.IsNullOrWhiteSpace(storage.SecretKey))
+            {
+                return new(Invalid("credentials_required", "Enter an access key and secret key that can read the bucket."));
+            }
+            return new(null,
+                new SourceStorageSettings("s3", Endpoint: endpoint.GetLeftPart(UriPartial.Authority), Region: storage.Region?.Trim(), Bucket: bucket, Prefix: prefix, ForcePathStyle: storage.ForcePathStyle),
+                new StorageKeys(storage.AccessKey.Trim(), storage.SecretKey.Trim()),
+                $"s3:{endpoint.GetLeftPart(UriPartial.Authority).ToLowerInvariant()}/{bucket}/{prefix}",
+                $"{bucket}/{prefix}".TrimEnd('/'));
+        }
+        return new(Invalid("storage_invalid", "Choose where the files are stored."));
+    }
+
+    private static IResult? Hostnames(string[]? values, out List<string> hostnames)
+    {
+        hostnames = [];
+        foreach (var raw in values ?? [])
         {
             if (string.IsNullOrWhiteSpace(raw))
             {
@@ -196,94 +455,7 @@ public static class ImportEndpoints
                 hostnames.Add(host);
             }
         }
-        if (hostnames.Count > 10)
-        {
-            return Invalid("hostname_invalid", "Enter at most 10 hostnames.");
-        }
-        if (request.Visibility == ZiplineVisibility.Links && hostnames.Count == 0)
-        {
-            return Invalid("hostnames_required", "Enter the hostnames your Zipline links used, so Avenvail knows which old links to answer.");
-        }
-        var filesRoute = request.FilesRoute ?? snapshot.FilesRoute;
-        var urlsRoute = request.UrlsRoute ?? snapshot.UrlsRoute;
-        if (!ValidRoute(filesRoute) || !ValidRoute(urlsRoute))
-        {
-            return Invalid("route_invalid", "Routes start with / and contain only letters, digits and - . _ ~, such as /u.");
-        }
-
-        var storage = request.Storage;
-        string identity;
-        ZiplineStorageSettings settings;
-        string? secrets = null;
-        if (storage.Type == "local")
-        {
-            string directory;
-            try
-            {
-                directory = folders.ResolveDirectory(storage.Root ?? "", storage.Path ?? "");
-            }
-            catch (ImportSourceException e)
-            {
-                return Invalid(e.Code, e.Message);
-            }
-            var root = ImportPaths.FindRoot(options.Imports.Roots, storage.Root ?? "")!;
-            var relative = ImportPaths.Relative(root, directory);
-            identity = $"local:{directory}";
-            settings = new ZiplineStorageSettings("local", storage.Root, relative == "." ? "" : relative);
-        }
-        else if (storage.Type == "s3")
-        {
-            if (!Uri.TryCreate(storage.Endpoint, UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("https" or "http") || !string.IsNullOrEmpty(endpoint.UserInfo))
-            {
-                return Invalid("storage_invalid", "The endpoint must be an http or https address, such as https://<account>.r2.cloudflarestorage.com.");
-            }
-            var bucket = storage.Bucket?.Trim() ?? "";
-            if (bucket.Length is 0 or > 63 || bucket.Contains('/'))
-            {
-                return Invalid("storage_invalid", "Enter the bucket name Zipline used.");
-            }
-            var prefix = storage.Prefix?.Trim().Trim('/') ?? "";
-            if (prefix.Split('/').Any(p => p is "." or ".." || (prefix.Length > 0 && p.Length == 0)) || prefix.Any(char.IsControl))
-            {
-                return Invalid("storage_invalid", "The prefix isn't valid.");
-            }
-            if (string.IsNullOrWhiteSpace(storage.AccessKey) || string.IsNullOrWhiteSpace(storage.SecretKey))
-            {
-                return Invalid("credentials_required", "Enter an access key and secret key that can read the bucket.");
-            }
-            identity = $"s3:{endpoint.GetLeftPart(UriPartial.Authority).ToLowerInvariant()}/{bucket}/{prefix}";
-            settings = new ZiplineStorageSettings("s3", Endpoint: endpoint.GetLeftPart(UriPartial.Authority), Region: storage.Region?.Trim(),
-                Bucket: bucket, Prefix: prefix, ForcePathStyle: storage.ForcePathStyle);
-            secrets = reader.Protector.Protect(JsonSerializer.Serialize(new ZiplineSecrets(storage.AccessKey.Trim(), storage.SecretKey!.Trim()), JsonSerializerOptions.Web));
-        }
-        else
-        {
-            return Invalid("storage_invalid", "Choose where Zipline stored its files.");
-        }
-        if (await BusyAsync(db, null, ct))
-        {
-            return Busy();
-        }
-
-        var source = await db.ImportSources.SingleOrDefaultAsync(s => s.Kind == ZiplineImportReader.KindName && s.IdentityKey == identity, ct);
-        if (source is null)
-        {
-            source = new ImportSource
-            {
-                Kind = ZiplineImportReader.KindName,
-                IdentityKey = identity,
-                Name = hostnames.FirstOrDefault() ?? snapshot.Domains.FirstOrDefault() ?? (settings.Type == "s3" ? $"{settings.Bucket}/{settings.Prefix}".TrimEnd('/') : identity["local:".Length..]),
-                CreatedById = Audit.ActorId(user),
-            };
-            db.ImportSources.Add(source);
-        }
-        source.Settings = JsonSerializer.Serialize(settings, JsonSerializerOptions.Web);
-        source.Secrets = secrets;
-        var runOptions = new ZiplineRunOptions(request.UserId, request.Visibility, hostnames, filesRoute, urlsRoute,
-            request.Extensionless, request.ImportViews, request.ShortUrls);
-        var run = await NewRunAsync(db, jobs, source, Audit.ActorId(user), body.TargetUserId, Clean(body.TargetFolderName), ct,
-            JsonSerializer.Serialize(runOptions, JsonSerializerOptions.Web), runId => exports.AssignToRun(request.ExportId, runId));
-        return Results.Created($"/api/v1/imports/{run.Id}", (await ItemsForAsync(db, [run], ct))[0]);
+        return hostnames.Count > 10 ? Invalid("hostname_invalid", "Enter at most 10 hostnames.") : null;
     }
 
     private static bool ValidRoute(string route) =>
@@ -303,6 +475,10 @@ public static class ImportEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status409Conflict, "import_needs_export", "Importing new files from Zipline needs a new export. Start a new Zipline import with it.");
         }
+        if (source.Kind == XBackBoneImportReader.KindName && XBackBoneImportReader.NeedsSecrets(source))
+        {
+            return ApiProblems.Result(StatusCodes.Status409Conflict, "import_needs_credentials", "Avenvail deleted this import's credentials when it finished. Start a new XBackBone import with them.");
+        }
         var last = await db.ImportRuns.AsNoTracking().Where(r => r.SourceId == sourceId).OrderByDescending(r => r.CreatedAt).FirstOrDefaultAsync(ct);
         var targetUser = body.TargetUserId ?? last?.TargetUserId ?? Audit.ActorId(user);
         var folder = body.TargetUserId is null && body.TargetFolderName is null ? last?.TargetFolderName : Clean(body.TargetFolderName);
@@ -314,7 +490,7 @@ public static class ImportEndpoints
         {
             return Busy();
         }
-        var run = await NewRunAsync(db, jobs, source, Audit.ActorId(user), targetUser, folder, ct);
+        var run = await NewRunAsync(db, jobs, source, Audit.ActorId(user), targetUser, folder, ct, last?.Options ?? "{}");
         return Results.Created($"/api/v1/imports/{run.Id}", (await ItemsForAsync(db, [run], ct))[0]);
     }
 
@@ -359,11 +535,11 @@ public static class ImportEndpoints
         var (sharesActive, linksActive) = await LinkCountsAsync(db, id, ct);
         string? visibility = null;
         string[] hostnames = [];
-        if (run.Source.Kind == ZiplineImportReader.KindName)
+        if (run.Source.Kind is ZiplineImportReader.KindName or XBackBoneImportReader.KindName
+            && JsonSerializer.Deserialize<LinkOptions>(run.Options, JsonSerializerOptions.Web) is { } linkOptions)
         {
-            var zipline = ZiplineImportReader.RunOptions(run);
-            visibility = zipline.Visibility;
-            hostnames = [.. zipline.Hostnames];
+            visibility = linkOptions.Visibility;
+            hostnames = linkOptions.Hostnames ?? [];
         }
         return Results.Ok(new RunDetail(
             (await ItemsForAsync(db, [run], ct))[0],

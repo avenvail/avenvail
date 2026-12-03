@@ -269,6 +269,7 @@ export type CreateImportRequest = {
     targetUserId: string;
     targetFolderName: null | string;
     zipline?: null | ZiplineRequest;
+    xbackbone?: null | XBackBoneRequest;
 };
 
 export type CreateSessionRequest = {
@@ -1123,6 +1124,19 @@ export type StorageInfo = {
     availableBytes: null | number;
 };
 
+export type StorageRequest = {
+    type: string;
+    root: null | string;
+    path: null | string;
+    endpoint: null | string;
+    region: null | string;
+    bucket: null | string;
+    prefix: null | string;
+    forcePathStyle: boolean;
+    accessKey: null | string;
+    secretKey: null | string;
+};
+
 export type StorageTestResult = {
     ok: boolean;
     provider: string;
@@ -1449,6 +1463,36 @@ export type WorkflowRunItem = {
 
 export type WorkflowType = 'any' | 'string' | 'number' | 'boolean' | 'date-time' | 'duration' | 'string-list' | 'object' | 'list' | 'file' | 'folder' | 'tag' | 'content' | 'field' | 'text' | 'attachment' | 'working-attachment' | 'connection';
 
+export type XBackBoneDatabaseRequest = {
+    type: string;
+    root: null | string;
+    path: null | string;
+    host: null | string;
+    port: null | number;
+    database: null | string;
+    user: null | string;
+    password: null | string;
+};
+
+export type XBackBoneDatabaseSummary = {
+    users: Array<XBackBoneUserItem>;
+};
+
+export type XBackBoneRequest = {
+    database: XBackBoneDatabaseRequest;
+    storage: StorageRequest;
+    userId: number;
+    visibility: 'links' | 'shares' | 'private';
+    hostnames: null | Array<string>;
+    basePath: null | string;
+};
+
+export type XBackBoneUserItem = {
+    id: number;
+    username: string;
+    uploads: number;
+};
+
 export type ZiplineExportSummary = {
     exportId: string;
     version: string;
@@ -1471,7 +1515,7 @@ export type ZiplineExportUser = {
 export type ZiplineRequest = {
     exportId: string;
     userId: string;
-    storage: ZiplineStorageRequest;
+    storage: StorageRequest;
     visibility: 'links' | 'shares' | 'private';
     hostnames: null | Array<string>;
     filesRoute: null | string;
@@ -1479,19 +1523,6 @@ export type ZiplineRequest = {
     extensionless: boolean;
     importViews: boolean;
     shortUrls: boolean;
-};
-
-export type ZiplineStorageRequest = {
-    type: string;
-    root: null | string;
-    path: null | string;
-    endpoint: null | string;
-    region: null | string;
-    bucket: null | string;
-    prefix: null | string;
-    forcePathStyle: boolean;
-    accessKey: null | string;
-    secretKey: null | string;
 };
 
 export type PrepareAccountSetupSsoData = {
@@ -6537,6 +6568,39 @@ export type ReadZiplineExportResponses = {
 };
 
 export type ReadZiplineExportResponse = ReadZiplineExportResponses[keyof ReadZiplineExportResponses];
+
+export type InspectXBackBoneDatabaseData = {
+    body: XBackBoneDatabaseRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/imports/xbackbone/inspect';
+};
+
+export type InspectXBackBoneDatabaseErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type InspectXBackBoneDatabaseError = InspectXBackBoneDatabaseErrors[keyof InspectXBackBoneDatabaseErrors];
+
+export type InspectXBackBoneDatabaseResponses = {
+    /**
+     * OK
+     */
+    200: XBackBoneDatabaseSummary;
+};
+
+export type InspectXBackBoneDatabaseResponse = InspectXBackBoneDatabaseResponses[keyof InspectXBackBoneDatabaseResponses];
 
 export type GetImportData = {
     body?: never;

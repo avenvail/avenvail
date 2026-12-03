@@ -132,6 +132,8 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
+      - name: Start MySQL for the XBackBone import test
+        run: docker run -d --name mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=avenvail-ci mysql:8.4
       - name: Install Tesseract for the OCR worker tests
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu
       - run: dotnet restore Avenvail.slnx
@@ -154,6 +156,7 @@ jobs:
           AVENVAIL_TEST_S3_SERVICE_URL: http://localhost:8333
           AVENVAIL_TEST_S3_ACCESS_KEY: avenvail-ci
           AVENVAIL_TEST_S3_SECRET_KEY: avenvail-ci-throwaway-secret
+          AVENVAIL_TEST_MYSQL: Server=127.0.0.1;Port=3306;User ID=root;Password=avenvail-ci
       - if: failure()
         run: docker logs s3
       - uses: actions/upload-artifact@v4
@@ -274,6 +277,8 @@ jobs:
           -v ${{ github.workspace }}/frontend/e2e/fixtures/import:/import:ro
           -e Avenvail__Imports__Roots__1=/zipline
           -v ${{ github.workspace }}/frontend/e2e/fixtures/zipline:/zipline:ro
+          -e Avenvail__Imports__Roots__2=/xbackbone
+          -v ${{ github.workspace }}/frontend/e2e/fixtures/xbackbone:/xbackbone:ro
           avenvail:e2e
       - uses: pnpm/action-setup@v4
         with:

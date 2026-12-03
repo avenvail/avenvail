@@ -9955,6 +9955,73 @@
         ]
       }
     },
+    "/api/v1/imports/xbackbone/inspect": {
+      "post": {
+        "tags": [
+          "Imports"
+        ],
+        "summary": "Read an XBackBone database's users",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "InspectXBackBoneDatabase",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/XBackBoneDatabaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/XBackBoneDatabaseSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/imports/{id}": {
       "get": {
         "tags": [
@@ -11816,6 +11883,16 @@
               },
               {
                 "$ref": "#/components/schemas/ZiplineRequest"
+              }
+            ]
+          },
+          "xbackbone": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/XBackBoneRequest"
               }
             ]
           }
@@ -15586,6 +15663,77 @@
           }
         }
       },
+      "StorageRequest": {
+        "required": [
+          "type",
+          "root",
+          "path",
+          "endpoint",
+          "region",
+          "bucket",
+          "prefix",
+          "forcePathStyle",
+          "accessKey",
+          "secretKey"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "root": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "path": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "endpoint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "region": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "bucket": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "prefix": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "forcePathStyle": {
+            "type": "boolean"
+          },
+          "accessKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "secretKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "StorageTestResult": {
         "required": [
           "ok",
@@ -17102,6 +17250,148 @@
         ],
         "type": "string"
       },
+      "XBackBoneDatabaseRequest": {
+        "required": [
+          "type",
+          "root",
+          "path",
+          "host",
+          "port",
+          "database",
+          "user",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "root": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "path": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "host": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "port": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "database": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "user": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "password": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "XBackBoneDatabaseSummary": {
+        "required": [
+          "users"
+        ],
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/XBackBoneUserItem"
+            }
+          }
+        }
+      },
+      "XBackBoneRequest": {
+        "required": [
+          "database",
+          "storage",
+          "userId",
+          "visibility",
+          "hostnames",
+          "basePath"
+        ],
+        "type": "object",
+        "properties": {
+          "database": {
+            "$ref": "#/components/schemas/XBackBoneDatabaseRequest"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/StorageRequest"
+          },
+          "userId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "visibility": {
+            "enum": [
+              "links",
+              "shares",
+              "private"
+            ],
+            "type": "string"
+          },
+          "hostnames": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "basePath": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "XBackBoneUserItem": {
+        "required": [
+          "id",
+          "username",
+          "uploads"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "username": {
+            "type": "string"
+          },
+          "uploads": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ZiplineExportSummary": {
         "required": [
           "exportId",
@@ -17202,7 +17492,7 @@
             "type": "string"
           },
           "storage": {
-            "$ref": "#/components/schemas/ZiplineStorageRequest"
+            "$ref": "#/components/schemas/StorageRequest"
           },
           "visibility": {
             "enum": [
@@ -17241,77 +17531,6 @@
           },
           "shortUrls": {
             "type": "boolean"
-          }
-        }
-      },
-      "ZiplineStorageRequest": {
-        "required": [
-          "type",
-          "root",
-          "path",
-          "endpoint",
-          "region",
-          "bucket",
-          "prefix",
-          "forcePathStyle",
-          "accessKey",
-          "secretKey"
-        ],
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": "string"
-          },
-          "root": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "path": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "endpoint": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "region": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "bucket": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "prefix": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "forcePathStyle": {
-            "type": "boolean"
-          },
-          "accessKey": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "secretKey": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       }

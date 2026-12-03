@@ -46,7 +46,7 @@ test('an admin imports a Zipline user and keeps old links working', async ({ pag
 	await expect(page.getByText('Zipline 4.8.4 · 1 user')).toBeVisible()
 	await page.getByRole('combobox', { name: 'Import root' }).click()
 	await page.getByRole('option', { name: /zipline$/ }).click()
-	await page.getByTestId('zipline-path').fill('uploads')
+	await page.getByTestId('storage-path').fill('uploads')
 	await expect(page.getByTestId('zipline-form').getByText('old.example', { exact: true })).toBeVisible()
 	await page.getByTestId('import-folder').fill(folder)
 	await page.getByTestId('import-scan').click()
@@ -69,4 +69,43 @@ test('an admin imports a Zipline user and keeps old links working', async ({ pag
 	await page.getByTestId('import-confirm').click()
 	await expect(page.getByRole('button', { name: 'Remove old links' })).toBeHidden()
 	await expect(page.getByRole('button', { name: 'Revoke imported shares' })).toBeVisible()
+})
+
+test('an admin imports an XBackBone user and keeps old links working', async ({ page }) => {
+	const folder = `E2E XBackBone ${Date.now()}`
+	await page.goto('/settings/imports/new')
+	await page.getByTestId('import-source').getByText('XBackBone', { exact: true }).click()
+	await page.getByRole('button', { name: 'Next' }).click()
+
+	const form = page.getByTestId('xbackbone-form')
+	await form.getByRole('combobox', { name: 'Import root' }).click()
+	await page.getByRole('option', { name: /xbackbone$/ }).click()
+	await page.getByTestId('xbackbone-database-path').fill('xbackbone.db')
+	await page.getByTestId('xbackbone-read').click()
+	await expect(form.getByText('3 users')).toBeVisible()
+	await expect(page.getByTestId('xbackbone-user')).toContainText('admin · 6 uploads')
+
+	await form.getByRole('combobox', { name: 'Import root' }).last().click()
+	await page.getByRole('option', { name: /xbackbone$/ }).click()
+	await page.getByTestId('storage-path').fill('storage')
+	await form.getByPlaceholder('Add a hostname').fill('old.example')
+	await form.getByPlaceholder('Add a hostname').press('Enter')
+	await page.getByTestId('import-folder').fill(folder)
+	await page.getByTestId('import-scan').click()
+
+	await expect(page.getByTestId('import-state')).toHaveText('Ready to start', { timeout: 15_000 })
+	const groups = page.getByTestId('import-groups')
+	await expect(groups.getByRole('button', { name: /Files imported privately\s*1/ })).toBeVisible()
+	await expect(page.getByTestId('import-links')).toContainText('old.example')
+
+	await page.getByTestId('import-start').click()
+	await expect(page.getByTestId('import-state')).toHaveText('Completed', { timeout: 30_000 })
+
+	const page302 = await page.request.get('/DISa7/holiday-sunset', { headers: { Host: 'old.example' }, maxRedirects: 0 })
+	expect(page302.status()).toBe(302)
+	expect(page302.headers().location).toMatch(/\/s\/[^/]+$/)
+	const raw = await page.request.get('/DISa7/holiday-sunset/raw.png', { headers: { Host: 'old.example' }, maxRedirects: 0 })
+	expect(raw.headers().location).toMatch(/\/s\/[^/]+\/raw$/)
+	const hidden = await page.request.get('/DISa7/BidEgejA89', { headers: { Host: 'old.example' }, maxRedirects: 0 })
+	expect(hidden.status()).toBe(404)
 })

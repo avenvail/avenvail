@@ -1,3 +1,5 @@
+import type * as Api from '~/api/generated'
+
 export const importStateColor: Record<ImportRunState, 'neutral' | 'info' | 'success' | 'warning' | 'error'> = {
 	scanning: 'info',
 	ready: 'neutral',
@@ -67,4 +69,57 @@ export function importProgress(groups: ImportGroupCount[]) {
 	const total = actionable.reduce((n, g) => n + g.count, 0)
 	const done = actionable.filter(g => g.state !== 'pending').reduce((n, g) => n + g.count, 0)
 	return { total, done }
+}
+
+export interface ImportStorage extends Api.StorageRequest {
+	type: 'local' | 's3'
+	root: string
+	path: string
+	endpoint: string
+	region: string
+	bucket: string
+	prefix: string
+	accessKey: string
+	secretKey: string
+}
+
+export function newImportStorage(roots: string[]): ImportStorage {
+	return {
+		type: roots.length > 0 ? 'local' : 's3',
+		root: roots[0] ?? '',
+		path: '',
+		endpoint: '',
+		region: 'auto',
+		bucket: '',
+		prefix: '',
+		forcePathStyle: false,
+		accessKey: '',
+		secretKey: '',
+	}
+}
+
+/** The storage settings to send, or null while required fields are empty. */
+export function importStorageRequest(s: ImportStorage): ImportStorage | null {
+	const trimmed: ImportStorage = {
+		...s,
+		path: s.path.trim(),
+		endpoint: s.endpoint.trim(),
+		region: s.region.trim(),
+		bucket: s.bucket.trim(),
+		prefix: s.prefix.trim(),
+		accessKey: s.accessKey.trim(),
+		secretKey: s.secretKey.trim(),
+	}
+	const ready = trimmed.type === 'local'
+		? !!trimmed.root
+		: !!trimmed.endpoint && !!trimmed.bucket && !!trimmed.accessKey && !!trimmed.secretKey
+	return ready ? trimmed : null
+}
+
+export function importVisibilityItems(t: (key: string) => string) {
+	return [
+		{ value: 'links', label: t('imports.visibility.links'), description: t('imports.visibility.linksHelp') },
+		{ value: 'shares', label: t('imports.visibility.shares'), description: t('imports.visibility.sharesHelp') },
+		{ value: 'private', label: t('imports.visibility.private'), description: t('imports.visibility.privateHelp') },
+	]
 }
