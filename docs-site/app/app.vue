@@ -17,7 +17,6 @@ provide('navigation', navigation)
     <NuxtLayout>
       <NuxtPage />
     </NuxtLayout>
-    <AppFooter />
     <ClientOnly>
       <LazyUContentSearch :files="files" :navigation="navigation" placeholder="Search documentation" />
     </ClientOnly>

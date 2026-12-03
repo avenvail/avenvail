@@ -17,7 +17,6 @@ provide('navigation', navigation)
     <main id="content">
       <UError :error="error" />
     </main>
-    <AppFooter />
     <ClientOnly>
       <LazyUContentSearch :files="files" :navigation="navigation" />
     </ClientOnly>
