@@ -5,7 +5,7 @@
 
 ## Context
 
-PROJECT.md §7 sketches `IStorageProvider` and leaves stream ownership, missing objects, overwrites, cancellation cleanup and checksums to be pinned down in tests. The spike had working local and S3 adapters but no shared tests, so the two could drift.
+The original project specification sketched `IStorageProvider` and left stream ownership, missing objects, overwrites, cancellation cleanup and checksums to be pinned down in tests. The spike had working local and S3 adapters but no shared tests, so the two could drift.
 
 ## Decision
 

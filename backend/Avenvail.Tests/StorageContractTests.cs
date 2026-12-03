@@ -7,7 +7,7 @@ namespace Avenvail.Tests;
 
 /// <summary>
 /// The storage contract from ADR 0006, run against every provider. S3 runs when
-/// AVENVAIL_TEST_S3_SERVICE_URL is set (see README "Running the S3 contract tests").
+/// AVENVAIL_TEST_S3_SERVICE_URL is set (see https://docs.avenvail.dev/development#running-the-s3-contract-tests).
 /// </summary>
 public sealed class StorageContractTests : IAsyncLifetime
 {

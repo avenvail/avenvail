@@ -7,7 +7,7 @@ namespace Avenvail.Api.Files;
 
 /// <summary>
 /// Streams file bytes with single-range support (works for providers without seekable streams)
-/// and the safety headers required on the application origin (spec §7, Serving files).
+/// and the safety headers required on the application origin.
 /// </summary>
 public static class BlobServing
 {

@@ -5,7 +5,7 @@
 
 ## Context
 
-Object storage is not transactional with SQLite (PROJECT.md §6). The spike wrote the object, then committed the blob, file, share and outbox rows. A crash between the two left an object nothing pointed at, and nothing could find it again without listing the whole bucket. Deletes were also inline and best effort, so a failed object delete left bytes behind forever.
+Object storage is not transactional with SQLite. The spike wrote the object, then committed the blob, file, share and outbox rows. A crash between the two left an object nothing pointed at, and nothing could find it again without listing the whole bucket. Deletes were also inline and best effort, so a failed object delete left bytes behind forever.
 
 ## Decision
 
@@ -22,5 +22,5 @@ Object storage is not transactional with SQLite (PROJECT.md §6). The spike wrot
 
 - The grace period must be longer than the slowest upload that should succeed. 24 hours covers a large upload on a very slow link.
 - No bucket listing is needed, so reconciliation cost is proportional to the debris, not to the number of stored objects.
-- Deleted blob rows are kept. They are small and make the history of a key auditable. A later trash/retention feature (A12) can prune them.
+- Deleted blob rows are kept. They are small and make the history of a key auditable. A retention feature can prune them later.
 - Since 0.2 the reconciler runs as the recurring `storage-cleanup` job on the durable queue (ADR 0009) instead of its own timer. Its operations are idempotent, so a retried or repeated run is safe.

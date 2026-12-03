@@ -42,7 +42,7 @@ public sealed record UploadResult(StoredFile File, string? ShareToken, string De
 public sealed class UploadAbandonedException() : Exception("The upload took too long and was discarded. Try again.");
 
 /// <summary>
-/// Upload state machine (spec §7, ADR 0007): capacity check -> reserve a Pending blob -> stream to
+/// Upload state machine (ADR 0007): capacity check -> reserve a Pending blob -> stream to
 /// its immutable key while counting, hashing and sniffing -> activate the blob and commit file,
 /// share and outbox event in one transaction -> respond. A crash at any point leaves a Pending
 /// reservation that <see cref="StorageReconciler"/> cleans up.

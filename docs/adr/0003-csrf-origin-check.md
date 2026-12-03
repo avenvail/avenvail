@@ -1,6 +1,6 @@
 # ADR 0003: CSRF via Origin check and custom header
 
-- **Status:** Accepted for 0.1 (revisit when OIDC arrives)
+- **Status:** Accepted for 0.1. Single sign-on (ADR 0015) keeps it unchanged: the provider callback is a top-level GET.
 - **Date:** 2026-11-27
 
 ## Context

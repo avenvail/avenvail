@@ -174,7 +174,6 @@ public sealed record UploadResponse(
                 ? (result.ShareToken is { } t ? options.Url($"/s/{t}/thumbnail") : options.Url($"/api/v1/files/{file.Id}/thumbnail"))
                 : null,
             options.Url($"/d/{result.DeletionToken}"),
-            // No processors exist before 0.2; the event is recorded in the outbox.
             "none",
             state);
     }

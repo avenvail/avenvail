@@ -1,6 +1,6 @@
 # ADR 0014: Search syntax, filter builder and Best match
 
-- **Status:** Proposed for 0.7
+- **Status:** Accepted for 0.7
 - **Date:** 2026-12-02
 
 ## Context

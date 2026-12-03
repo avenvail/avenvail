@@ -10,7 +10,7 @@ using Avenvail.Api.Security;
 
 namespace Avenvail.Tests;
 
-/// <summary>A08: raw share and content routes (ranges, safe serving, revocation), against local storage and S3.</summary>
+/// <summary>Raw share and content routes (ranges, safe serving, revocation), against local storage and S3.</summary>
 public sealed class ServingTests
 {
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 1, 2, 3, 4];

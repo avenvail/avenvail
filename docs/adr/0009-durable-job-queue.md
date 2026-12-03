@@ -5,7 +5,7 @@
 
 ## Context
 
-Thumbnails, metadata extraction and workflows (PROJECT.md §10) need work that runs after a request returns, survives restarts and retries on failure. Avenvail is one container with SQLite, so a broker such as Redis would be the only extra service in a default install.
+Thumbnails, metadata extraction and workflows need work that runs after a request returns, survives restarts and retries on failure. Avenvail is one container with SQLite, so a broker such as Redis would be the only extra service in a default install.
 
 ## Decision
 

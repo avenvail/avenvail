@@ -5,7 +5,7 @@
 
 ## Context
 
-PROJECT.md §14 asks for a consistent SQLite backup taken with a supported mechanism, the referenced blobs and the key material, a manifest with checksums, and a restore into a clean installation that validates checksums, runs migrations, checks shares and reconciles storage. Copying a live WAL-mode database file can produce a torn copy. Share links are looked up by the hash of their token, so they survive without the key ring, but the dashboard re-displays links by decrypting them with the Data Protection keys in `/data/keys`, and sessions depend on the same keys.
+The original project specification asked for a consistent SQLite backup taken with a supported mechanism, the referenced blobs and the key material, a manifest with checksums, and a restore into a clean installation that validates checksums, runs migrations, checks shares and reconciles storage. Copying a live WAL-mode database file can produce a torn copy. Share links are looked up by the hash of their token, so they survive without the key ring, but the dashboard re-displays links by decrypting them with the Data Protection keys in `/data/keys`, and sessions depend on the same keys.
 
 ## Decision
 

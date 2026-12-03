@@ -2,7 +2,7 @@
 services:
   avenvail:
     build: .
-    image: avenvail:spike
+    image: avenvail:local
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -36,8 +36,8 @@ services:
     # volumes:
     #   - ./tessdata:/tessdata:ro
 
-  # Optional S3-compatible storage for local testing (SeaweedFS; MinIO no longer publishes
-  # Docker Hub images). See README "Testing S3 locally".
+  # Optional S3-compatible storage for local testing (SeaweedFS). See
+  # https://docs.avenvail.dev/development#testing-s3-locally
   s3:
     profiles: [s3]
     image: chrislusf/seaweedfs:4.55

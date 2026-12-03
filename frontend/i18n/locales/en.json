@@ -529,7 +529,7 @@
       },
       "filesWrite": {
         "label": "Change files",
-        "description": "Reserved for file editing. No endpoint uses it yet."
+        "description": "Rename, move, tag and delete files, and change their fields and attachments, through the API."
       }
     },
     "intake": {

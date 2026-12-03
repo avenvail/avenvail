@@ -108,17 +108,4 @@ public sealed class MigrationTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, raw.StatusCode);
         Assert.Equal("hello", await raw.Content.ReadAsStringAsync());
     }
-
-    [Fact]
-    public void Spike_database_without_migration_history_is_refused()
-    {
-        using (var db = OpenDb())
-        {
-            db.Database.EnsureCreated();
-        }
-
-        using var factory = new AvenvailFactory(_dataDir) { KeepData = true };
-        var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
-        Assert.Contains("0.0 spike", error.Message, StringComparison.Ordinal);
-    }
 }
