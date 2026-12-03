@@ -56,7 +56,7 @@ public static class ResumableUploadEndpoints
         long Size,
         long Offset,
         long ChunkSize,
-        string State,
+        [property: ApiValues(typeof(UploadSessionState))] string State,
         Guid? FolderId,
         DateTime CreatedAt,
         DateTime ExpiresAt,

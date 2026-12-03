@@ -73,4 +73,16 @@ public sealed class ApiReferenceTests : IDisposable
         Assert.True(JsonNode.DeepEquals(served["paths"], published["paths"]) && JsonNode.DeepEquals(served["components"], published["components"]),
             "docs-site/public/openapi.json is out of date. Build backend/Avenvail.Api to regenerate it and commit the result.");
     }
+
+    [Fact]
+    public async Task Frontend_spec_is_up_to_date()
+    {
+        var path = Path.Combine(DocsStepCatalogTests.RepositoryRoot(), "frontend", "app", "api", "openapi.json");
+        Assert.True(File.Exists(path), "frontend/app/api/openapi.json is missing. Build backend/Avenvail.Api to generate it.");
+        var provider = _factory.Services.GetRequiredKeyedService<IOpenApiDocumentProvider>(ApiReference.InternalDocument);
+        var generated = JsonNode.Parse(await (await provider.GetOpenApiDocumentAsync()).SerializeAsJsonAsync(OpenApiSpecVersion.OpenApi3_1))!;
+        var committed = JsonNode.Parse(await File.ReadAllTextAsync(path))!;
+        Assert.True(JsonNode.DeepEquals(generated["paths"], committed["paths"]) && JsonNode.DeepEquals(generated["components"], committed["components"]),
+            "frontend/app/api/openapi.json is out of date. Build backend/Avenvail.Api, run `pnpm api:types` in frontend/ and commit both files.");
+    }
 }

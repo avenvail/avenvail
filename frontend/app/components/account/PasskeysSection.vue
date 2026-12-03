@@ -1,5 +1,7 @@
 <script setup lang="ts">
-interface Passkey { id: string, name: string, createdAt: string, backedUp: boolean }
+import type * as Api from '~/api/generated'
+
+type Passkey = Api.PasskeyItem
 
 const { t } = useI18n()
 const toast = useToast()

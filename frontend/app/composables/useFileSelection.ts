@@ -1,16 +1,7 @@
-export interface BulkItem {
-  id: string
-  ok: boolean
-  code: string | null
-}
+import type * as Api from '~/api/generated'
 
-export interface BulkResult {
-  items: BulkItem[]
-  succeeded: number
-  failed: number
-  trashed?: boolean | null
-  tag?: TagRef | null
-}
+export type BulkItem = Api.BulkItem
+export type BulkResult = Api.BulkResult
 
 type Toast = ReturnType<typeof useToast>
 type Translate = ReturnType<typeof useI18n>['t']

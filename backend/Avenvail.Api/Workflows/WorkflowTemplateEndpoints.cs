@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
 using Avenvail.Api.FileData;
@@ -14,7 +15,7 @@ namespace Avenvail.Api.Workflows;
 public static class WorkflowTemplateEndpoints
 {
     public sealed record ResourceItem(
-        string Key, string Type, string Name, string? FieldKey, string? FieldType, IReadOnlyList<string>? FieldOptions,
+        string Key, [property: ApiValues("connection", "folder", "tag", "field")] string Type, string Name, string? FieldKey, string? FieldType, IReadOnlyList<string>? FieldOptions,
         string? Capability, int? CapabilityVersion, IReadOnlyList<string>? Features);
 
     public sealed record TemplateItem(

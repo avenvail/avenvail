@@ -33,32 +33,32 @@ public static class ImportEndpoints
         bool ForcePathStyle, string? AccessKey, string? SecretKey);
 
     public sealed record ZiplineRequest(
-        Guid ExportId, string UserId, ZiplineStorageRequest Storage, string Visibility, string[]? Hostnames,
+        Guid ExportId, string UserId, ZiplineStorageRequest Storage, [property: ApiValues(typeof(ZiplineVisibility))] string Visibility, string[]? Hostnames,
         string? FilesRoute, string? UrlsRoute, bool Extensionless, bool ImportViews, bool ShortUrls);
 
     public sealed record CreateImportRequest(string Kind, FolderSourceRequest? Folder, Guid TargetUserId, string? TargetFolderName, ZiplineRequest? Zipline = null);
 
     public sealed record ImportNewRequest(Guid? TargetUserId, string? TargetFolderName);
 
-    public sealed record GroupCount(string Kind, string Plan, string State, string? Reason, int Count, long Bytes);
+    public sealed record GroupCount([property: ApiValues(typeof(ImportItemKind))] string Kind, [property: ApiValues(typeof(ImportPlan))] string Plan, [property: ApiValues(typeof(ImportItemState))] string State, string? Reason, int Count, long Bytes);
 
     public sealed record Progress(string? Name, long Bytes, long Size);
 
     public sealed record RunItem(
-        Guid Id, Guid SourceId, string SourceKind, string SourceName, string State, bool Interrupted,
+        Guid Id, Guid SourceId, string SourceKind, string SourceName, [property: ApiValues(typeof(ImportRunState))] string State, bool Interrupted,
         Guid TargetUserId, string? TargetUserName, string? TargetFolderName,
         DateTime CreatedAt, DateTime? StartedAt, DateTime? CompletedAt, string? Error,
-        long BytesDone, Progress? Current, string[] Actions);
+        long BytesDone, Progress? Current, [property: ApiValues("start", "pause", "resume", "cancel", "retry_failed", "import_new", "report", "remove_links", "revoke_shares")] string[] Actions);
 
     /// <summary>Shares and legacy links: planned by the scan, and how many the import's files have now.</summary>
     public sealed record LinkSummary(
         int SharesPlanned, int LinksPlanned, int LinkConflicts, int SharesActive, int LinksActive,
-        string? Visibility, string[] Hostnames);
+        [property: ApiValues(typeof(ZiplineVisibility))] string? Visibility, string[] Hostnames);
 
     public sealed record RunDetail(RunItem Run, GroupCount[] Groups, long BytesPlanned, long? AvailableBytes, LinkSummary Links);
 
     public sealed record ItemRow(
-        Guid Id, string Kind, string Key, string Name, long Size, string Plan, string State, string? Reason, string? Error, Guid? TargetId,
+        Guid Id, [property: ApiValues(typeof(ImportItemKind))] string Kind, string Key, string Name, long Size, [property: ApiValues(typeof(ImportPlan))] string Plan, [property: ApiValues(typeof(ImportItemState))] string State, string? Reason, string? Error, Guid? TargetId,
         bool CreatesShare, int LinkCount, int LinkConflicts);
 
     public sealed record ItemPage(ItemRow[] Items, int? Next);

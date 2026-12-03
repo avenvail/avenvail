@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
@@ -24,7 +25,7 @@ public static class TrashEndpoints
     }
 
     public sealed record TrashItem(
-        Guid Id, string Kind, string Name, string? MimeType, long Size, int FileCount, DateTime TrashedAt, DateTime PurgeAt, int RevokedShares);
+        Guid Id, [property: ApiValues("file", "folder")] string Kind, string Name, string? MimeType, long Size, int FileCount, DateTime TrashedAt, DateTime PurgeAt, int RevokedShares);
 
     public sealed record TrashPage(IReadOnlyList<TrashItem> Items, string? NextCursor, int Count, long TotalSize, int RetentionDays);
 
@@ -32,7 +33,7 @@ public static class TrashEndpoints
 
     /// <param name="Kind"><c>file</c> or <c>folder</c>.</param>
     public sealed record RestoreResult(
-        string Kind,
+        [property: ApiValues("file", "folder")] string Kind,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FileEndpoints.FileDetail? File = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FolderEndpoints.FolderItem? Folder = null);
 

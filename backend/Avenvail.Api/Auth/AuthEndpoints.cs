@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
@@ -22,7 +23,7 @@ public static class AuthEndpoints
 
     public sealed record SetupStatus(bool Required);
 
-    public sealed record Me(Guid Id, string Name, string Role);
+    public sealed record Me(Guid Id, string Name, [property: ApiValues(typeof(UserRole))] string Role);
 
     public sealed record LoginResult(bool TwoFactorRequired);
 

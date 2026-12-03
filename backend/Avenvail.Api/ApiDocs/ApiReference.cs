@@ -1,10 +1,14 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 using Avenvail.Api.Security;
@@ -15,17 +19,36 @@ namespace Avenvail.Api.ApiDocs;
 /// <summary>Problem Details as every error response carries them.</summary>
 public sealed class Problem
 {
-    public string? Type { get; init; }
-    public string? Title { get; init; }
-    public int? Status { get; init; }
-    public string? Detail { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Type { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Title { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Status { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Detail { get; init; }
     public required string Code { get; init; }
-    public JsonObject? Args { get; init; }
-    public string? TraceId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public JsonObject? Args { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? TraceId { get; init; }
 }
 
 /// <summary>Marks an endpoint whose shape may change without notice.</summary>
 public sealed class ExperimentalApi;
+
+/// <summary>The values a string property (or each item of a string list) can take, listed as an enum in the API description.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class ApiValuesAttribute : Attribute
+{
+    private readonly string[]? _values;
+    private readonly Type? _type;
+
+    public ApiValuesAttribute(params string[] values) => _values = values;
+
+    /// <summary>An enum's names in snake_case (or kebab-case with <see cref="KebabCase"/>), or a static class's string constants.</summary>
+    public ApiValuesAttribute(Type type) => _type = type;
+
+    public bool KebabCase { get; set; }
+
+    public IReadOnlyList<string> Values => _values ?? (_type!.IsEnum
+        ? [.. Enum.GetNames(_type).Select((KebabCase ? JsonNamingPolicy.KebabCaseLower : JsonNamingPolicy.SnakeCaseLower).ConvertName)]
+        : [.. _type.GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => f.IsLiteral && f.FieldType == typeof(string)).Select(f => (string)f.GetRawConstantValue()!)]);
+}
 
 /// <summary>
 /// The OpenAPI description, generated from the endpoints at build time into docs-site/public/openapi.json
@@ -46,8 +69,10 @@ public static partial class ApiReference
         builder.Produces(StatusCodes.Status200OK, typeof(Stream), contentType);
 
     /// <summary>Documents a body the handler reads itself. Unlike Accepts, it doesn't restrict the request's content type.</summary>
-    public static RouteHandlerBuilder WithRequestBody<TBody>(this RouteHandlerBuilder builder, string contentType) =>
-        builder.AddOpenApiOperationTransformer(async (operation, context, ct) =>
+    public static RouteHandlerBuilder WithRequestBody<TBody>(this RouteHandlerBuilder builder, string contentType)
+    {
+        DeclaredRequestBodies.TryAdd(typeof(TBody), 0);
+        return builder.AddOpenApiOperationTransformer(async (operation, context, ct) =>
         {
             operation.RequestBody = new OpenApiRequestBody
             {
@@ -58,6 +83,7 @@ public static partial class ApiReference
                 },
             };
         });
+    }
 
     public static RouteHandlerBuilder WithParameter(this RouteHandlerBuilder builder, ParameterLocation location, string name, string description, bool required = false, string? format = null) =>
         builder.AddOpenApiOperationTransformer((operation, _, _) =>
@@ -128,10 +154,7 @@ public static partial class ApiReference
     public static IServiceCollection AddAvenvailApiReference(this IServiceCollection services)
     {
         services.AddOpenApi("v1", o => Configure(o, d => IsApi(d) && IsTokenCallable(d)));
-        if (!IsBuildTimeGeneration)
-        {
-            services.AddOpenApi(InternalDocument, o => Configure(o, IsApi));
-        }
+        services.AddOpenApi(InternalDocument, o => Configure(o, IsApi));
         return services;
     }
 
@@ -184,8 +207,67 @@ public static partial class ApiReference
 
     // Numbers are read from strings too, but clients should send and expect plain numbers. Plugin enums are
     // only serialized through WorkflowJson, which writes them as kebab-case strings.
+    private static readonly ConcurrentDictionary<Type, byte> DeclaredRequestBodies = new();
+    private static HashSet<Type>? _requestTypes;
+
+    /// <summary>Types a request body can contain. Their properties with defaults may be left out.</summary>
+    private static HashSet<Type> RequestTypes(IServiceProvider services)
+    {
+        if (_requestTypes is { } known)
+        {
+            return known;
+        }
+        var types = new HashSet<Type>();
+        var pending = new Stack<Type>(services.GetRequiredService<IApiDescriptionGroupCollectionProvider>().ApiDescriptionGroups.Items
+            .SelectMany(g => g.Items).SelectMany(d => d.ParameterDescriptions)
+            .Where(p => p.Source == BindingSource.Body || p.Source == BindingSource.Form).Select(p => p.Type)
+            .Concat(DeclaredRequestBodies.Keys));
+        while (pending.TryPop(out var type))
+        {
+            type = Nullable.GetUnderlyingType(type) ?? type;
+            if (type.IsArray)
+            {
+                pending.Push(type.GetElementType()!);
+            }
+            else if (type.IsGenericType)
+            {
+                type.GetGenericArguments().ToList().ForEach(pending.Push);
+            }
+            else if (type.Assembly.GetName().Name?.StartsWith("Avenvail", StringComparison.Ordinal) == true && types.Add(type))
+            {
+                type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.PropertyType).ToList().ForEach(pending.Push);
+            }
+        }
+        return _requestTypes = types;
+    }
+
+    /// <summary>Responses always carry every property, null or not, unless it is marked JsonIgnore.</summary>
+    private static void RequireWrittenProperties(OpenApiSchema schema, OpenApiSchemaTransformerContext context)
+    {
+        if (context.JsonTypeInfo.Kind != JsonTypeInfoKind.Object || schema.Properties is not { Count: > 0 } properties ||
+            RequestTypes(context.ApplicationServices).Contains(context.JsonTypeInfo.Type))
+        {
+            return;
+        }
+        var written = context.JsonTypeInfo.Properties
+            .Where(p => p.AttributeProvider?.IsDefined(typeof(JsonIgnoreAttribute), false) != true)
+            .Select(p => p.Name).ToHashSet();
+        schema.Required = new HashSet<string>(properties.Keys.Where(k => written.Contains(k) || schema.Required?.Contains(k) == true));
+    }
+
     private static Task DescribeSchema(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken ct)
     {
+        RequireWrittenProperties(schema, context);
+        if (context.JsonPropertyInfo?.AttributeProvider?.GetCustomAttributes(typeof(ApiValuesAttribute), false).FirstOrDefault() is ApiValuesAttribute values)
+        {
+            var target = schema.Type?.HasFlag(JsonSchemaType.Array) == true && schema.Items is OpenApiSchema items ? items : schema;
+            target.Enum = [.. values.Values.Select(v => (JsonNode)v)];
+            if (target.Type?.HasFlag(JsonSchemaType.Null) == true)
+            {
+                target.Enum.Add(null!);
+            }
+            return Task.CompletedTask;
+        }
         var clr = Nullable.GetUnderlyingType(context.JsonTypeInfo.Type) ?? context.JsonTypeInfo.Type;
         if (clr.IsEnum && clr.Assembly == typeof(WorkflowJson).Assembly)
         {

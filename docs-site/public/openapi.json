@@ -4099,6 +4099,11 @@
             "type": "string"
           },
           "kind": {
+            "enum": [
+              "text",
+              "markdown",
+              "json"
+            ],
             "type": "string"
           },
           "size": {
@@ -4160,7 +4165,9 @@
         "required": [
           "items",
           "succeeded",
-          "failed"
+          "failed",
+          "trashed",
+          "tag"
         ],
         "type": "object",
         "properties": {
@@ -4388,6 +4395,16 @@
             "type": "string"
           },
           "type": {
+            "enum": [
+              "text",
+              "long-text",
+              "number",
+              "date",
+              "boolean",
+              "choice",
+              "list",
+              "link"
+            ],
             "type": "string"
           },
           "options": {
@@ -4427,6 +4444,11 @@
         "type": "object",
         "properties": {
           "state": {
+            "enum": [
+              "running",
+              "attention",
+              "failed"
+            ],
             "type": "string",
             "description": "running, attention or failed."
           },
@@ -4642,6 +4664,16 @@
             "type": "string"
           },
           "type": {
+            "enum": [
+              "text",
+              "long-text",
+              "number",
+              "date",
+              "boolean",
+              "choice",
+              "list",
+              "link"
+            ],
             "type": "string"
           },
           "value": {
@@ -4674,7 +4706,9 @@
           "thumbnailUrl",
           "width",
           "height",
-          "takenAt"
+          "takenAt",
+          "matches",
+          "automation"
         ],
         "type": "object",
         "properties": {
@@ -4773,7 +4807,8 @@
       "FileListPage": {
         "required": [
           "items",
-          "nextCursor"
+          "nextCursor",
+          "total"
         ],
         "type": "object",
         "properties": {
@@ -4833,6 +4868,18 @@
             ]
           },
           "state": {
+            "enum": [
+              "queued",
+              "running",
+              "retrying",
+              "waiting",
+              "needs_attention",
+              "canceling",
+              "succeeded",
+              "completed_with_errors",
+              "failed",
+              "canceled"
+            ],
             "type": "string"
           },
           "createdAt": {
@@ -4874,7 +4921,8 @@
           "parentId",
           "name",
           "createdAt",
-          "revision"
+          "revision",
+          "fileCount"
         ],
         "type": "object",
         "properties": {
@@ -4952,6 +5000,10 @@
             "type": "string"
           },
           "role": {
+            "enum": [
+              "member",
+              "admin"
+            ],
             "type": "string"
           }
         }
@@ -5053,6 +5105,11 @@
             "type": "string"
           },
           "state": {
+            "enum": [
+              "queued",
+              "succeeded",
+              "failed"
+            ],
             "type": "string"
           },
           "error": {
@@ -5080,6 +5137,12 @@
         "type": "object",
         "properties": {
           "source": {
+            "enum": [
+              "user",
+              "api",
+              "workflow",
+              "import"
+            ],
             "type": "string"
           },
           "tokenId": {
@@ -5150,6 +5213,10 @@
         "type": "object",
         "properties": {
           "kind": {
+            "enum": [
+              "file",
+              "folder"
+            ],
             "type": "string",
             "description": "`file` or `folder`."
           },
@@ -5180,11 +5247,20 @@
           "kind",
           "sourceId",
           "sourceName",
-          "parts"
+          "parts",
+          "from",
+          "fromName",
+          "fromIcon"
         ],
         "type": "object",
         "properties": {
           "kind": {
+            "enum": [
+              "name",
+              "tag",
+              "field",
+              "attachment"
+            ],
             "type": "string"
           },
           "sourceId": {
@@ -5244,7 +5320,8 @@
           "fieldType",
           "label",
           "ids",
-          "problem"
+          "problem",
+          "indexed"
         ],
         "type": "object",
         "properties": {
@@ -5257,6 +5334,11 @@
             "format": "int32"
           },
           "kind": {
+            "enum": [
+              "word",
+              "phrase",
+              "filter"
+            ],
             "type": "string"
           },
           "negated": {
@@ -5269,6 +5351,14 @@
             ]
           },
           "op": {
+            "enum": [
+              ":",
+              ">",
+              ">=",
+              "<",
+              "<=",
+              null
+            ],
             "type": [
               "null",
               "string"
@@ -5287,6 +5377,13 @@
             }
           },
           "property": {
+            "enum": [
+              "tag",
+              "type",
+              "in",
+              "field",
+              null
+            ],
             "type": [
               "null",
               "string"
@@ -5300,6 +5397,17 @@
             "format": "uuid"
           },
           "fieldType": {
+            "enum": [
+              "text",
+              "long-text",
+              "number",
+              "date",
+              "boolean",
+              "choice",
+              "list",
+              "link",
+              null
+            ],
             "type": [
               "null",
               "string"
@@ -5669,6 +5777,10 @@
             "format": "uuid"
           },
           "kind": {
+            "enum": [
+              "file",
+              "folder"
+            ],
             "type": "string"
           },
           "name": {
@@ -5830,7 +5942,8 @@
           "shareUrl",
           "thumbnailUrl",
           "deletionUrl",
-          "processingStatus"
+          "processingStatus",
+          "state"
         ],
         "type": "object",
         "properties": {
@@ -5870,6 +5983,10 @@
             "type": "string"
           },
           "state": {
+            "enum": [
+              "active",
+              "pending"
+            ],
             "type": "string",
             "default": "active"
           }
@@ -5924,6 +6041,10 @@
             "format": "int64"
           },
           "state": {
+            "enum": [
+              "open",
+              "completed"
+            ],
             "type": "string"
           },
           "folderId": {
@@ -5966,6 +6087,13 @@
             "format": "uuid"
           },
           "state": {
+            "enum": [
+              "pending",
+              "quarantined",
+              "discarded",
+              "active",
+              "deleted"
+            ],
             "type": "string"
           },
           "runId": {

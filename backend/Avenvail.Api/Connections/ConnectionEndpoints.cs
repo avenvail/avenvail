@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
@@ -35,7 +36,7 @@ public static class ConnectionEndpoints
     public sealed record LimitsItem(int? PerMinute, int? PerDay, int? Concurrent, long? TokensPerDay = null);
 
     /// <param name="Status"><c>passed</c>, <c>warning</c>, <c>failed</c> or <c>unverified</c>.</param>
-    public sealed record TestItem(DateTime At, string Status, bool Passed, JsonNode? Checks);
+    public sealed record TestItem(DateTime At, [property: ApiValues(typeof(ConnectionTestStatus))] string Status, bool Passed, JsonNode? Checks);
 
     public sealed record UsageItem(string Day, int Requests, long InputTokens, long OutputTokens, long ChargedTokens, int UnknownTokenRequests);
 

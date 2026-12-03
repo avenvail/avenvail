@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
@@ -29,7 +30,7 @@ public static class FieldEndpoints
         files.MapDelete("/{fieldId:guid}", ClearAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Clear a file's field value").Produces<IReadOnlyList<FileFieldItem>>();
     }
 
-    public sealed record FieldItem(Guid Id, string Key, string Label, string Type, IReadOnlyList<string> Options, bool ShowOnShares, bool Searchable, string? PluginId, int FileCount, DateTime CreatedAt);
+    public sealed record FieldItem(Guid Id, string Key, string Label, [property: ApiValues(typeof(FieldTypes))] string Type, IReadOnlyList<string> Options, bool ShowOnShares, bool Searchable, string? PluginId, int FileCount, DateTime CreatedAt);
 
     /// <param name="Searchable">Whether search matches words in the field's values; on by default except for links.</param>
     public sealed record CreateFieldRequest(string? Key, string? Label, string? Type, IReadOnlyList<string>? Options, bool? ShowOnShares, bool? Searchable);
@@ -37,9 +38,9 @@ public static class FieldEndpoints
     /// <param name="DropIncompatible">Clears values that don't fit a new type or choice list instead of refusing the change.</param>
     public sealed record UpdateFieldRequest(string? Key, string? Label, string? Type, IReadOnlyList<string>? Options, bool? ShowOnShares, bool? Searchable, bool? DropIncompatible);
 
-    public sealed record ProvenanceItem(string Source, Guid? TokenId, Guid? WorkflowId, string? WorkflowName, Guid? RunId, string? StepId, DateTime At);
+    public sealed record ProvenanceItem([property: ApiValues(typeof(ProvenanceSources))] string Source, Guid? TokenId, Guid? WorkflowId, string? WorkflowName, Guid? RunId, string? StepId, DateTime At);
 
-    public sealed record FileFieldItem(Guid FieldId, string Key, string Label, string Type, JsonNode? Value, ProvenanceItem Provenance);
+    public sealed record FileFieldItem(Guid FieldId, string Key, string Label, [property: ApiValues(typeof(FieldTypes))] string Type, JsonNode? Value, ProvenanceItem Provenance);
 
     public sealed record SetFieldRequest(JsonNode? Value);
 

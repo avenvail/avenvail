@@ -1,34 +1,12 @@
+import type * as Api from '~/api/generated'
+
 /** Client side of the search syntax in docs/adr/0014-search-syntax.md. Parsing happens on the server; this only writes queries. */
 
-export type SearchOp = ':' | '>' | '>=' | '<' | '<='
+export type SearchOp = NonNullable<SearchPart['op']>
 
-export interface SearchProblem {
-  code: string
-  message: string
-  args: Record<string, unknown>
-}
-
-export interface SearchPart {
-  start: number
-  length: number
-  kind: 'word' | 'phrase' | 'filter'
-  negated: boolean
-  key: string | null
-  op: SearchOp | null
-  values: string[]
-  quoted: boolean[]
-  property: 'tag' | 'type' | 'in' | 'field' | null
-  fieldId: string | null
-  fieldType: FieldType | null
-  label: string | null
-  ids: string[]
-  problem: SearchProblem | null
-}
-
-export interface SearchQueryResult {
-  parts: SearchPart[]
-  problems: SearchProblem[]
-}
+export type SearchProblem = Api.SearchProblem
+export type SearchPart = Api.SearchPart
+export type SearchQueryResult = Api.SearchQueryResult
 
 /** A filter to write into the query. */
 export interface SearchFilter {

@@ -1,67 +1,16 @@
-export interface CapabilityFeature {
-  id: string
-  name: string
-  description: string
-}
+import type * as Api from '~/api/generated'
 
-export interface CapabilityItem {
-  key: string
-  id: string
-  version: number
-  name: string
-  features: CapabilityFeature[]
-  canSendTest: boolean
-}
-
-export interface ProvidedCapability {
-  key: string
-  id: string
-  version: number
-  name: string
-  features: string[]
-}
-
-export type ConnectionHosting = 'local' | 'self-hosted' | 'hosted' | 'gateway'
-
-export interface ConnectionPreset {
-  id: string
-  name: string
-  description: string
-  icon: string
-  settings: Record<string, unknown>
-  hosting: ConnectionHosting
-  docsPath: string | null
-  category: string
-  logo: string | null
-  setupUrl: string | null
-  keywords: string[]
-  advanced: string[]
-  primary: string[]
-  required: string[]
-  /** What a connection made from it offers, or null when that depends on its settings. */
-  capabilities: string[] | null
-  setup?: string | null
-}
-
-export interface ConnectionType {
-  id: string
-  name: string
-  description: string
-  icon: string
-  pluginId: string
-  pluginRelease: string
-  timeoutSeconds: number
-  settingsVersion: number
-  canSendTest: boolean
-  provides: ProvidedCapability[]
-  settings: ObjectSchema
-  presets: ConnectionPreset[]
-  category: string
-  logo: string | null
-  setupUrl: string | null
-  keywords: string[]
-  listed: boolean
-}
+export type CapabilityFeature = Api.CapabilityFeature
+export type CapabilityItem = Api.CapabilityItem
+export type ProvidedCapability = Api.ProvidedItem
+export type ConnectionHosting = Api.ConnectionHosting
+export type ConnectionPreset = Api.PresetItem
+export type ConnectionType = Refine<Api.TypeItem, { settings: ObjectSchema }>
+export type ConnectionUsage = Api.UsageItem
+export type ConnectionLimits = Api.LimitsItem
+export type TestStatus = Api.TestItem['status']
+export type ConnectionTestItem = Refine<Api.TestItem, { checks: ConnectionCheck[] | null }>
+export type ConnectionItem = Refine<Api.ConnectionItem, { lastTest: ConnectionTestItem | null }>
 
 /** A service people can add, from a connection type or one of its presets. */
 export interface ConnectionService {
@@ -95,53 +44,6 @@ export interface ConnectionCheck {
   status: CheckStatus
   message: string | null
   optional: boolean
-}
-
-export type TestStatus = 'passed' | 'warning' | 'failed' | 'unverified'
-
-export interface ConnectionUsage {
-  day: string
-  requests: number
-  inputTokens: number
-  outputTokens: number
-  chargedTokens: number
-  unknownTokenRequests: number
-}
-
-export interface ConnectionLimits {
-  perMinute: number | null
-  perDay: number | null
-  concurrent: number | null
-  tokensPerDay?: number | null
-}
-
-export interface ConnectionItem {
-  id: string
-  typeId: string
-  presetId: string | null
-  hosting: ConnectionHosting | null
-  installed: boolean
-  name: string
-  settings: Record<string, unknown>
-  features: Record<string, string[]>
-  provides: ProvidedCapability[]
-  endpoint: string | null
-  allowPrivateNetwork: boolean
-  limits: ConnectionLimits
-  lastTest: { at: string, status: TestStatus, passed: boolean, checks: ConnectionCheck[] | null } | null
-  today: ConnectionUsage | null
-  usedBy: { workflowId: string, name: string }[]
-  revision: number
-  createdAt: string
-  updatedAt: string
-  timeoutSeconds: number | null
-}
-
-export interface ConnectionTestItem {
-  at: string
-  status: TestStatus
-  passed: boolean
-  checks: ConnectionCheck[] | null
 }
 
 export interface ConnectionDraft {

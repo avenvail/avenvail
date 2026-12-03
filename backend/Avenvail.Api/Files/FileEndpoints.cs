@@ -38,7 +38,7 @@ public static class FileEndpoints
         Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, IReadOnlyList<TagEndpoints.TagRef> Tags,
         string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt, IReadOnlyList<SearchMatch>? Matches = null, FileAutomationStatus? Automation = null);
 
-    public sealed record ProcessingItem(string Processor, string State, string? Error, DateTime UpdatedAt);
+    public sealed record ProcessingItem(string Processor, [property: ApiValues("queued", "succeeded", "failed")] string State, string? Error, DateTime UpdatedAt);
 
     public sealed record FileDetail(
         Guid Id,

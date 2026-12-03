@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
 using Avenvail.Api.Security;
@@ -14,7 +15,7 @@ public static class TokenEndpoints
 
     public sealed record TokenItem(Guid Id, string Name, string Identifier, string[] Scopes, DateTime CreatedAt, DateTime? ExpiresAt, int? LinkExpiresInDays, DateTime? LastUsedAt, DateTime? RevokedAt, TokenIntake Intake);
 
-    public sealed record TokenIntake(string Mode, Guid? WorkflowId, int WaitSeconds);
+    public sealed record TokenIntake([property: ApiValues(typeof(IntakeModes))] string Mode, Guid? WorkflowId, int WaitSeconds);
 
     public sealed record CreatedToken(Guid Id, string Name, string Identifier, string[] Scopes, DateTime CreatedAt, DateTime? ExpiresAt, int? LinkExpiresInDays, string Token);
 

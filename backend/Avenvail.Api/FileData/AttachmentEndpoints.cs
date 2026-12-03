@@ -23,7 +23,7 @@ public static class AttachmentEndpoints
         group.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithSummary("Delete an attachment").Produces(StatusCodes.Status204NoContent);
     }
 
-    public sealed record AttachmentItem(Guid Id, string Name, string Kind, long Size, string ContentUrl, DateTime CreatedAt, FieldEndpoints.ProvenanceItem Provenance);
+    public sealed record AttachmentItem(Guid Id, string Name, [property: ApiValues(typeof(AttachmentKind))] string Kind, long Size, string ContentUrl, DateTime CreatedAt, FieldEndpoints.ProvenanceItem Provenance);
 
     /// <param name="OnConflict"><c>replace</c> (default), <c>keep-existing</c>, <c>rename</c> or <c>fail</c>.</param>
     public sealed record CreateAttachmentRequest(string? Name, string? Kind, string? Text, string? OnConflict);

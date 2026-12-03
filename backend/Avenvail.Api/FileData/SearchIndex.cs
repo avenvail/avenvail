@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Data;
 using Avenvail.Api.Storage;
 using Avenvail.Plugins;
@@ -25,7 +26,7 @@ public static class SearchSources
 /// attachment name; null for the file name), and a short snippet with the matched words marked.
 /// </summary>
 /// <param name="From">For an attachment a workflow stored, the step type whose output it holds, such as <c>avenvail.ocr.extract-text</c>.</param>
-public sealed record SearchMatch(string Kind, Guid? SourceId, string? SourceName, IReadOnlyList<SnippetPart> Parts, string? From = null)
+public sealed record SearchMatch([property: ApiValues(typeof(SearchSources))] string Kind, Guid? SourceId, string? SourceName, IReadOnlyList<SnippetPart> Parts, string? From = null)
 {
     /// <summary>The step's name, such as Extract text, when <see cref="From"/> is a known step.</summary>
     public string? FromName { get; init; }

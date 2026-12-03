@@ -1,413 +1,70 @@
-// Hand-written types until the generated OpenAPI client replaces them (A01/A09).
-export interface Me {
-  id: string
-  name: string
-  role: 'admin' | 'member'
-}
+import type * as Api from '~/api/generated'
 
-export interface UserAccount {
-  id: string
-  userName: string
-  role: 'admin' | 'member'
-  status: 'active' | 'disabled' | 'pending'
-  createdAt: string
-  lastSignInAt: string | null
-  setupLinkExpiresAt: string | null
-  fileCount: number
-  storageBytes: number
-  sso: boolean
-  twoFactor: boolean
-  passkeys: number
-}
+/** Replaces properties the API describes loosely, such as JSON values, with the shape the app relies on. */
+export type Refine<T, U extends { [K in keyof U]: K extends keyof T ? unknown : never }> = Omit<T, keyof U> & U
 
-export interface SignInOptions {
-  passwordLogin: boolean
-  sso: { name: string } | null
-}
+export type Me = Api.Me
+export type UserAccount = Api.UserItem
+export type SignInOptions = Api.SignInOptions
+export type SignInMethods = Api.SignInMethods
 
-export interface SignInMethods {
-  hasPassword: boolean
-  passwordLogin: boolean
-  sso: { name: string, linked: boolean } | null
-}
+export type JobItem = Api.JobItem
+export type JobState = JobItem['state']
+export type RecurringJobItem = Api.RecurringItem
+export type JobOverview = Api.Overview
 
-export type JobState = 'queued' | 'running' | 'succeeded' | 'failed'
+export type ImportCapabilities = Api.Capabilities
+export type ImportRunItem = Api.ImportRunItem
+export type ImportRunState = ImportRunItem['state']
+export type ImportAction = ImportRunItem['actions'][number]
+export type ImportGroupCount = Api.GroupCount
+export type ImportRunDetail = Api.ImportRunDetail
+export type ImportLinkSummary = Api.LinkSummary
+export type ImportItemRow = Api.ItemRow
+export type ZiplineVisibility = Api.ZiplineRequest['visibility']
+export type ZiplineExportSummary = Api.ZiplineExportSummary
 
-export interface JobItem {
-  id: string
-  type: string
-  state: JobState
-  attempts: number
-  maxAttempts: number
-  lastError: string | null
-  createdAt: string
-  dueAt: string
-  startedAt: string | null
-  completedAt: string | null
-}
+export type SetupLink = Api.SetupLinkResult
 
-export interface RecurringJobItem {
-  type: string
-  intervalSeconds: number
-  lastRunAt: string | null
-  lastState: JobState | null
-  nextRunAt: string | null
-  running: boolean
-}
+export type TagRef = Api.TagRef
+export type Tag = Api.TagItem
 
-export interface JobOverview {
-  counts: { queued: number, running: number, failed: number }
-  recurring: RecurringJobItem[]
-}
+export type FileItem = Api.FileListItem
+export type FilePage = Api.FileListPage
+export type FileAutomationStatus = Api.FileAutomationStatus
+export type FileAutomationState = FileAutomationStatus['state']
+export type FileRunItem = Api.FileRunItem
+export type ProcessingRun = Api.ProcessingItem
+export type SearchMatch = Api.SearchMatch
+export type SearchSource = SearchMatch['kind']
 
-export type ImportRunState = 'scanning' | 'ready' | 'running' | 'paused' | 'completed' | 'canceled' | 'failed'
-
-export type ImportAction = 'start' | 'pause' | 'resume' | 'cancel' | 'retry_failed' | 'import_new' | 'report' | 'remove_links' | 'revoke_shares'
-
-export interface ImportCapabilities {
-  sources: { kind: string, available: boolean }[]
-  roots: string[]
-  maxFileBytes: number
-}
-
-export interface ImportRunItem {
-  id: string
-  sourceId: string
-  sourceKind: string
-  sourceName: string
-  state: ImportRunState
-  interrupted: boolean
-  targetUserId: string
-  targetUserName: string | null
-  targetFolderName: string | null
-  createdAt: string
-  startedAt: string | null
-  completedAt: string | null
-  error: string | null
-  bytesDone: number
-  current: { name: string | null, bytes: number, size: number } | null
-  actions: ImportAction[]
-}
-
-export interface ImportGroupCount {
-  kind: 'file' | 'folder' | 'link'
-  plan: 'import' | 'import_privately' | 'reuse' | 'skip'
-  state: 'pending' | 'imported' | 'imported_privately' | 'reused' | 'skipped' | 'failed' | 'canceled'
-  reason: string | null
-  count: number
-  bytes: number
-}
-
-export interface ImportRunDetail {
-  run: ImportRunItem
-  groups: ImportGroupCount[]
-  bytesPlanned: number
-  availableBytes: number | null
-  links: ImportLinkSummary
-}
-
-export interface ImportLinkSummary {
-  sharesPlanned: number
-  linksPlanned: number
-  linkConflicts: number
-  sharesActive: number
-  linksActive: number
-  visibility: ZiplineVisibility | null
-  hostnames: string[]
-}
-
-export type ZiplineVisibility = 'links' | 'shares' | 'private'
-
-export interface ZiplineExportSummary {
-  exportId: string
-  version: string
-  filesRoute: string
-  urlsRoute: string
-  extensionless: boolean
-  domains: string[]
-  users: { id: string, username: string, files: number, bytes: number, folders: number, urls: number }[]
-}
-
-export interface ImportItemRow {
-  id: string
-  kind: 'file' | 'folder' | 'link'
-  key: string
-  name: string
-  size: number
-  plan: ImportGroupCount['plan']
-  state: ImportGroupCount['state']
-  reason: string | null
-  error: string | null
-  targetId: string | null
-  createsShare: boolean
-  linkCount: number
-  linkConflicts: number
-}
-
-export interface SetupLink {
-  setupUrl: string
-  expiresAt: string
-}
-
-export interface FileItem {
-  id: string
-  name: string
-  mimeType: string
-  size: number
-  createdAt: string
-  revision: number
-  folderId: string | null
-  tags: TagRef[]
-  contentUrl: string
-  shareUrl: string | null
-  thumbnailUrl: string | null
-  width: number | null
-  height: number | null
-  takenAt: string | null
-  matches?: SearchMatch[] | null
-  automation?: FileAutomationStatus | null
-}
-
-export type FileAutomationState = 'running' | 'attention' | 'failed'
-
-export interface FileAutomationStatus {
-  state: FileAutomationState
-  running: number
-  runId: string | null
-}
-
-export interface FileRunItem {
-  runId: string | null
-  workflowId: string | null
-  workflowName: string | null
-  state: RunState
-  createdAt: string
-  completedAt: string | null
-  errorMessage: string | null
-}
-
-export type SearchSource = 'name' | 'tag' | 'field' | 'attachment'
-
-export interface SearchMatch {
-  kind: SearchSource
-  sourceId: string | null
-  sourceName: string | null
-  parts: { text: string, hit: boolean }[]
-  from?: string | null
-  fromName?: string | null
-  fromIcon?: string | null
-}
-
-export type FieldType = 'text' | 'long-text' | 'number' | 'date' | 'boolean' | 'choice' | 'list' | 'link'
-
+export type FieldDefinition = Api.FieldItem
+export type FieldType = FieldDefinition['type']
 export type FieldValue = string | number | boolean | string[] | null
+export type Provenance = Api.ProvenanceItem
+export type FileFieldValue = Refine<Api.FileFieldItem, { value: FieldValue }>
+export type FileDetail = Refine<Api.FileDetail, { fields: FileFieldValue[] }>
+export type AttachmentItem = Api.AttachmentItem
+export type AttachmentKind = AttachmentItem['kind']
 
-export interface FieldDefinition {
-  id: string
-  key: string
-  label: string
-  type: FieldType
-  options: string[]
-  showOnShares: boolean
-  searchable: boolean
-  pluginId: string | null
-  fileCount: number
-  createdAt: string
-}
+export type Share = Api.ShareItem
+export type SharedLink = Api.ShareListItem
+export type SharedLinkPage = Api.ShareListPage
 
-export interface Provenance {
-  source: 'user' | 'api' | 'workflow' | 'import'
-  tokenId: string | null
-  workflowId: string | null
-  workflowName: string | null
-  runId: string | null
-  stepId: string | null
-  at: string
-}
+export type Folder = Api.FolderItem
 
-export interface FileFieldValue {
-  fieldId: string
-  key: string
-  label: string
-  type: FieldType
-  value: FieldValue
-  provenance: Provenance
-}
+export type ApiToken = Api.TokenItem
+export type TokenIntake = Api.TokenIntake
+export type CreatedToken = Api.CreatedToken
 
-export type AttachmentKind = 'text' | 'markdown' | 'json'
+export type UploadResponse = Api.UploadResponse
+export type UploadState = Api.UploadState
 
-export interface AttachmentItem {
-  id: string
-  name: string
-  kind: AttachmentKind
-  size: number
-  contentUrl: string
-  createdAt: string
-  provenance: Provenance
-}
+export type InstanceInfo = Api.InstanceInfo
+export type StorageTestResult = Api.StorageTestResult
 
-export interface TagRef {
-  id: string
-  name: string
-}
-
-export interface Tag extends TagRef {
-  fileCount: number
-  createdAt: string
-}
-
-export interface FilePage {
-  items: FileItem[]
-  nextCursor: string | null
-  total?: number | null
-}
-
-export interface Share {
-  id: string
-  url: string
-  rawUrl: string
-  createdAt: string
-  expiresAt: string | null
-  revokedAt: string | null
-  active: boolean
-}
-
-export interface SharedLink extends Share {
-  file: { id: string, name: string, mimeType: string, size: number }
-}
-
-export interface SharedLinkPage {
-  items: SharedLink[]
-  nextCursor: string | null
-}
-
-export interface FileDetail {
-  id: string
-  name: string
-  originalName: string
-  mimeType: string
-  size: number
-  createdAt: string
-  revision: number
-  folderId: string | null
-  tags: TagRef[]
-  contentUrl: string
-  thumbnailUrl: string | null
-  width: number | null
-  height: number | null
-  takenAt: string | null
-  processing: ProcessingRun[]
-  shares: Share[]
-  fields: FileFieldValue[]
-  attachments: AttachmentItem[]
-  runs: FileRunItem[]
-}
-
-export interface ProcessingRun {
-  processor: string
-  state: 'queued' | 'succeeded' | 'failed'
-  error: string | null
-  updatedAt: string
-}
-
-export interface Folder {
-  id: string
-  parentId: string | null
-  name: string
-  createdAt: string
-  revision: number
-  fileCount: number
-}
-
-export interface ApiToken {
-  id: string
-  name: string
-  identifier: string
-  scopes: string[]
-  createdAt: string
-  expiresAt: string | null
-  linkExpiresInDays: number | null
-  lastUsedAt: string | null
-  revokedAt: string | null
-  intake: TokenIntake
-}
-
-export interface TokenIntake {
-  mode: 'automatic' | 'workflow' | 'bypass'
-  workflowId: string | null
-  waitSeconds: number
-}
-
-export interface CreatedToken {
-  id: string
-  name: string
-  identifier: string
-  scopes: string[]
-  createdAt: string
-  expiresAt: string | null
-  linkExpiresInDays: number | null
-  token: string
-}
-
-export interface UploadResponse {
-  id: string
-  name: string
-  mimeType: string
-  size: number
-  url: string
-  shareUrl: string | null
-  thumbnailUrl: string | null
-  deletionUrl: string
-  state?: 'active' | 'pending'
-}
-
-export interface UploadState {
-  fileId: string
-  state: 'pending' | 'active' | 'quarantined' | 'discarded' | 'deleted'
-  runId: string | null
-}
-
-export interface InstanceInfo {
-  version: string
-  baseUrl: string
-  uploadUrl: string
-  maxUploadBytes: number
-  uploadChunkBytes: number
-  trashRetentionDays: number
-  storage: null | {
-    provider: string
-    endpoint: string | null
-    bucket: string | null
-    prefix: string | null
-    availableBytes: number | null
-  }
-}
-
-export interface TrashItem {
-  id: string
-  kind: 'file' | 'folder'
-  name: string
-  mimeType: string | null
-  size: number
-  fileCount: number
-  trashedAt: string
-  purgeAt: string
-  revokedShares: number
-}
-
-export interface TrashPage {
-  items: TrashItem[]
-  nextCursor: string | null
-  count: number
-  totalSize: number
-  retentionDays: number
-}
-
-export interface StorageTestResult {
-  ok: boolean
-  provider: string
-  steps: { name: string, ok: boolean, elapsedMs: number, error: string | null }[]
-}
+export type TrashItem = Api.TrashItem
+export type TrashPage = Api.TrashPage
 
 export interface Problem {
   status: number
@@ -452,14 +109,7 @@ export function problemMessage(error: unknown): string {
 
 export type UploadPhase = 'sending' | 'reconnecting' | 'finishing'
 
-interface UploadSession {
-  id: string
-  size: number
-  offset: number
-  chunkSize: number
-  state: 'open' | 'completed'
-  file: UploadResponse | null
-}
+type UploadSession = Api.UploadSessionResponse
 
 interface XhrResult {
   status: number

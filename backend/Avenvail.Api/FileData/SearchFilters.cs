@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Linq.Expressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
 
@@ -26,8 +27,9 @@ public static class SearchProperties
 /// tags or folders its values resolved to.
 /// </summary>
 public sealed record SearchPart(
-    int Start, int Length, string Kind, bool Negated, string? Key, string? Op, IReadOnlyList<string> Values,
-    IReadOnlyList<bool> Quoted, string? Property, Guid? FieldId, string? FieldType, string? Label, IReadOnlyList<Guid> Ids, SearchProblem? Problem)
+    int Start, int Length, [property: ApiValues(typeof(SearchPartKinds))] string Kind, bool Negated, string? Key,
+    [property: ApiValues(":", ">", ">=", "<", "<=")] string? Op, IReadOnlyList<string> Values, IReadOnlyList<bool> Quoted,
+    [property: ApiValues(typeof(SearchProperties))] string? Property, Guid? FieldId, [property: ApiValues(typeof(FieldTypes))] string? FieldType, string? Label, IReadOnlyList<Guid> Ids, SearchProblem? Problem)
 {
     /// <summary>Whether the field is included in search, so its text is matched through the index.</summary>
     public bool Indexed { get; init; }

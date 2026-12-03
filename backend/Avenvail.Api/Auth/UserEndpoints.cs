@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
@@ -17,7 +18,7 @@ public static class UserEndpoints
     public const int MaxUserNameLength = 64;
 
     public sealed record UserItem(
-        Guid Id, string UserName, string Role, string Status, DateTime CreatedAt, DateTime? LastSignInAt, DateTime? SetupLinkExpiresAt,
+        Guid Id, string UserName, [property: ApiValues("admin", "member")] string Role, [property: ApiValues("active", "disabled", "pending")] string Status, DateTime CreatedAt, DateTime? LastSignInAt, DateTime? SetupLinkExpiresAt,
         int FileCount, long StorageBytes, bool Sso, bool TwoFactor, int Passkeys);
 
     public sealed record CreateUserRequest(string? UserName, string? Role);

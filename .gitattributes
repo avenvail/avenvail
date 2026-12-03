@@ -1,1 +1,3 @@
 docs-site/public/openapi.json text eol=lf
+frontend/app/api/openapi.json text eol=lf linguist-generated=true
+frontend/app/api/generated/** text eol=lf linguist-generated=true

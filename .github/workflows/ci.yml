@@ -51,10 +51,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu
       - run: dotnet restore Avenvail.slnx
       - run: dotnet build Avenvail.slnx -c Release --no-restore
-      - name: Check the published API spec
+      - name: Check the generated API specs
         run: |
-          if ! git diff --exit-code -- docs-site/public/openapi.json; then
-            echo "::error file=docs-site/public/openapi.json::The API spec is out of date. Build backend/Avenvail.Api and commit docs-site/public/openapi.json."
+          if ! git diff --exit-code -- docs-site/public/openapi.json frontend/app/api/openapi.json; then
+            echo "::error::An API spec is out of date. Build backend/Avenvail.Api, run pnpm api:types in frontend/ and commit the results."
             exit 1
           fi
       - name: Start SeaweedFS for the S3 contract tests
@@ -121,6 +121,14 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: Check the generated API types
+        run: |
+          pnpm api:types
+          if [ -n "$(git status --porcelain -- app/api/generated)" ]; then
+            git status --short -- app/api/generated
+            echo "::error::The API types are out of date. Run pnpm api:types in frontend/ and commit app/api/generated."
+            exit 1
+          fi
       - run: pnpm typecheck
       - run: pnpm generate
 

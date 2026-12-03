@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
 using Avenvail.Plugins.Capabilities;
@@ -42,7 +43,7 @@ public sealed class AiModelCatalog
     });
 }
 
-public sealed record AiFeatureItem(bool? Supported, string Source, DateTime? CheckedAt = null);
+public sealed record AiFeatureItem(bool? Supported, [property: ApiValues("provider", "inferred", "tested", "user", "unknown", "connection")] string Source, DateTime? CheckedAt = null);
 
 public sealed record AiModelItem(string Id, string? Name, bool Listed, int? ContextTokens, int? MaxOutputTokens, AiModelKind? Kind, IReadOnlyDictionary<string, AiFeatureItem> Features);
 

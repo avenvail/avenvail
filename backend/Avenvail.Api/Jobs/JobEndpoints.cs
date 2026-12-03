@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
 using Avenvail.Api.Security;
@@ -9,12 +10,12 @@ namespace Avenvail.Api.Jobs;
 public static class JobEndpoints
 {
     public sealed record JobItem(
-        Guid Id, string Type, string State, int Attempts, int MaxAttempts, string? LastError,
+        Guid Id, string Type, [property: ApiValues(typeof(JobState))] string State, int Attempts, int MaxAttempts, string? LastError,
         DateTime CreatedAt, DateTime DueAt, DateTime? StartedAt, DateTime? CompletedAt);
 
     public sealed record JobCounts(int Queued, int Running, int Failed);
 
-    public sealed record RecurringItem(string Type, long IntervalSeconds, DateTime? LastRunAt, string? LastState, DateTime? NextRunAt, bool Running);
+    public sealed record RecurringItem(string Type, long IntervalSeconds, DateTime? LastRunAt, [property: ApiValues(typeof(JobState))] string? LastState, DateTime? NextRunAt, bool Running);
 
     public sealed record Overview(JobCounts Counts, RecurringItem[] Recurring);
 

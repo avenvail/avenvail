@@ -13,7 +13,7 @@ public static class QuarantineEndpoints
         Guid FileId, Guid RunId, Guid WorkflowId, string WorkflowName, string Name, string MimeType, long Size,
         string? ErrorCode, string? ErrorMessage, DateTime? QuarantinedAt, DateTime? ExpiresAt, bool RunRetryable);
 
-    public sealed record UploadState(Guid FileId, string State, Guid? RunId);
+    public sealed record UploadState(Guid FileId, [property: ApiValues("pending", "quarantined", "discarded", "active", "deleted")] string State, Guid? RunId);
 
     public static void MapQuarantineEndpoints(this IEndpointRouteBuilder app)
     {

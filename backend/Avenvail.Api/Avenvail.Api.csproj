@@ -37,6 +37,10 @@
     <ProjectReference Include="../plugins/Avenvail.Plugins.Ocr/Avenvail.Plugins.Ocr.csproj" />
   </ItemGroup>
 
+  <Target Name="MoveInternalOpenApiDocument" AfterTargets="GenerateOpenApiDocuments" Condition="Exists('$(OpenApiDocumentsDirectory)/openapi_internal.json')">
+    <Move SourceFiles="$(OpenApiDocumentsDirectory)/openapi_internal.json" DestinationFiles="$(MSBuildProjectDirectory)/../../frontend/app/api/openapi.json" />
+  </Target>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Avenvail.Tests" />
   </ItemGroup>

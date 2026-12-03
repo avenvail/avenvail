@@ -155,7 +155,7 @@ public sealed record UploadResponse(
     string? ThumbnailUrl,
     string DeletionUrl,
     string ProcessingStatus,
-    string State = "active")
+    [property: ApiValues(ReservationStates.Active, ReservationStates.Pending)] string State = "active")
 {
     /// <param name="state"><c>active</c>, or <c>pending</c> while an intake workflow is still processing the upload; the links are the same either way.</param>
     public static UploadResponse From(UploadResult result, AvenvailOptions options, string state = "active")

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Data;
 using Avenvail.Api.Workflows;
 
@@ -7,10 +8,10 @@ namespace Avenvail.Api.Files;
 
 /// <param name="State">running, attention or failed.</param>
 /// <param name="RunId">The run to open: the one that needs attention or failed most recently.</param>
-public sealed record FileAutomationStatus(string State, int Running, Guid? RunId);
+public sealed record FileAutomationStatus([property: ApiValues("running", "attention", "failed")] string State, int Running, Guid? RunId);
 
 /// <param name="RunId">Null while an event waits to start the file's runs.</param>
-public sealed record FileRunItem(Guid? RunId, Guid? WorkflowId, string? WorkflowName, string State, DateTime CreatedAt, DateTime? CompletedAt, string? ErrorMessage);
+public sealed record FileRunItem(Guid? RunId, Guid? WorkflowId, string? WorkflowName, [property: ApiValues(typeof(RunState))] string State, DateTime CreatedAt, DateTime? CompletedAt, string? ErrorMessage);
 
 /// <summary>
 /// What workflows are doing with library files: unfinished runs, events still waiting to start runs, and the latest run of

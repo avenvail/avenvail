@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Api.Workflows;
@@ -33,7 +34,7 @@ public static class FieldWriteModes
     };
 }
 
-public sealed record ValidationIssue(string Severity, string Code, string? StepId, string? Path, string Message)
+public sealed record ValidationIssue([property: ApiValues("error", "warning")] string Severity, string Code, string? StepId, string? Path, string Message)
 {
     public static ValidationIssue Error(string code, string message, string? stepId = null, string? path = null) => new("error", code, stepId, path, message);
 

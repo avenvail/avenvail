@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
@@ -32,7 +33,7 @@ public static class WorkflowEndpoints
 
     public sealed record TestStarted(Guid RunId);
 
-    public sealed record LastRun(Guid Id, string State, DateTime CreatedAt);
+    public sealed record LastRun(Guid Id, [property: ApiValues(typeof(RunState))] string State, DateTime CreatedAt);
 
     public sealed record WorkflowItem(
         Guid Id, string Kind, string Name, bool Enabled, int? PublishedRevision, bool DraftChanged, string? TriggerType,
@@ -40,22 +41,22 @@ public static class WorkflowEndpoints
 
     public sealed record WorkflowDetail(WorkflowItem Workflow, JsonNode? Draft, JsonNode? Published, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps, JsonNode? Layout);
 
-    public sealed record OutputItem(string Name, string Type, bool Sensitive);
+    public sealed record OutputItem(string Name, [property: ApiValues(typeof(WorkflowType), KebabCase = true)] string Type, bool Sensitive);
 
     public sealed record ShapeItem(string StepId, IReadOnlyList<string> Ports, IReadOnlyList<OutputItem> Outputs);
 
     public sealed record ValidationResponse(bool Valid, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps);
 
     public sealed record RunItem(
-        Guid Id, Guid WorkflowId, Guid RevisionId, string State, Guid? SubjectFileId, int RetryNumber, bool CancelRequested,
+        Guid Id, Guid WorkflowId, Guid RevisionId, [property: ApiValues(typeof(RunState))] string State, Guid? SubjectFileId, int RetryNumber, bool CancelRequested,
         DateTime CreatedAt, DateTime? StartedAt, DateTime? CompletedAt, string? ErrorCode, string? ErrorMessage, bool HistoryDeleted, bool Retryable,
         bool Test, bool Intake, string? SubjectFileName = null, bool TestExternalProcessing = false, bool TestExternalMutations = false);
 
-    public sealed record ReservationItem(Guid FileId, string State, string OnFailure, string? CommittedByStepId, DateTime? QuarantinedAt, DateTime? ExpiresAt);
+    public sealed record ReservationItem(Guid FileId, [property: ApiValues(typeof(ReservationStates))] string State, string OnFailure, string? CommittedByStepId, DateTime? QuarantinedAt, DateTime? ExpiresAt);
 
-    public sealed record StepItem(string StepId, string NodeType, string State, string? Port, int Attempts, string? ContinuationReason, DateTime? ResumeAt, string? ErrorCode, DateTime? StartedAt, DateTime? CompletedAt, string? ErrorMessage = null);
+    public sealed record StepItem(string StepId, string NodeType, [property: ApiValues(typeof(StepState))] string State, string? Port, int Attempts, string? ContinuationReason, DateTime? ResumeAt, string? ErrorCode, DateTime? StartedAt, DateTime? CompletedAt, string? ErrorMessage = null);
 
-    public sealed record HistoryItem(string StepId, int RetryNumber, string NodeType, string? PluginRelease, string State, string? Port, int Attempts, JsonNode? Settings, JsonNode? Outputs, string? ErrorCode, string? ErrorMessage, string? Log, DateTime? StartedAt, DateTime CompletedAt);
+    public sealed record HistoryItem(string StepId, int RetryNumber, string NodeType, string? PluginRelease, [property: ApiValues(typeof(StepState))] string State, string? Port, int Attempts, JsonNode? Settings, JsonNode? Outputs, string? ErrorCode, string? ErrorMessage, string? Log, DateTime? StartedAt, DateTime CompletedAt);
 
     public sealed record RunDetail(RunItem Run, JsonNode Definition, IReadOnlyList<StepItem> Steps, IReadOnlyList<HistoryItem> History, ReservationItem? Reservation);
 
@@ -64,12 +65,12 @@ public static class WorkflowEndpoints
     public sealed record RunFilesResponse(IReadOnlyList<StartedRun> Runs, IReadOnlyList<Guid> Skipped);
 
     public sealed record NodeItem(
-        string Type, string Id, int Version, string Kind, string Category, string Name, string Description, string Icon,
+        string Type, string Id, int Version, [property: ApiValues(typeof(NodeKind))] string Kind, string Category, string Name, string Description, string Icon,
         string PluginId, string PluginRelease, IReadOnlyList<NodeOutput> Outputs, IReadOnlyList<string> Ports, JsonObject Settings,
-        bool InternalMutation, bool ExternalProcessing, string DataTransmitted, bool ExternalMutation, bool MayCost, string RetrySafety,
-        string ResourceClass, bool AdminOnly, int TimeoutSeconds, int MaxAttempts, string? WorkflowKind, string? EventType, bool Latest,
+        bool InternalMutation, bool ExternalProcessing, [property: ApiValues(typeof(DataTransmitted), KebabCase = true)] string DataTransmitted, bool ExternalMutation, bool MayCost, [property: ApiValues(typeof(RetrySafety))] string RetrySafety,
+        [property: ApiValues(typeof(ResourceClass))] string ResourceClass, bool AdminOnly, int TimeoutSeconds, int MaxAttempts, string? WorkflowKind, string? EventType, bool Latest,
         IReadOnlyList<string>? WorkflowKinds, IReadOnlyList<string> Aliases, IReadOnlyList<string> Keywords, IReadOnlyList<SettingGroup> Groups,
-        string Surface, JsonObject? InitialSettings);
+        [property: ApiValues(typeof(ConfigurationSurface))] string Surface, JsonObject? InitialSettings);
 
     public static void MapWorkflowEndpoints(this IEndpointRouteBuilder app)
     {

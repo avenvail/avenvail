@@ -1,12 +1,12 @@
 import type { StatusStyle } from './status'
-import type { FieldDefinition, FieldType } from '../composables/useApi'
+import type * as Api from '~/api/generated'
+import type { FieldDefinition, FieldType, Refine } from '../composables/useApi'
 
 export type TextFormat = 'plain' | 'markdown' | 'json'
 
-export type ValueType = 'any' | 'string' | 'number' | 'boolean' | 'date-time' | 'duration' | 'string-list' | 'object' | 'list' | 'file' | 'folder' | 'tag' | 'content' | 'field' | 'text' | 'attachment' | 'working-attachment' | 'connection'
-
-export type RunState = 'queued' | 'running' | 'retrying' | 'waiting' | 'needs_attention' | 'canceling' | 'succeeded' | 'completed_with_errors' | 'failed' | 'canceled'
-export type StepState = 'pending' | 'ready' | 'running' | 'retrying' | 'waiting' | 'needs_confirmation' | 'succeeded' | 'failed' | 'skipped' | 'canceled'
+export type ValueType = Api.WorkflowType
+export type RunState = Api.WorkflowRunItem['state']
+export type StepState = Api.StepItem['state']
 
 export interface SettingSchema {
   'type'?: string
@@ -50,57 +50,6 @@ export interface ObjectSchema {
   required?: string[]
 }
 
-export interface NodeOutput {
-  name: string
-  type: ValueType
-  sensitive?: boolean
-  label?: string | null
-  description?: string | null
-  mayBeEmpty?: boolean
-  example?: string | null
-}
-
-export interface SettingGroup {
-  id: string
-  label: string
-  collapsible: boolean
-  help?: string | null
-  emptySummary?: string | null
-  advanced?: boolean
-  columns?: number
-  addOptional?: boolean
-}
-
-export interface NodeItem {
-  type: string
-  id: string
-  version: number
-  kind: 'trigger' | 'action' | 'condition' | 'transform' | 'content' | 'control'
-  category: string
-  name: string
-  description: string
-  icon: string
-  pluginId: string
-  pluginRelease: string
-  outputs: NodeOutput[]
-  ports: string[]
-  settings: ObjectSchema
-  adminOnly: boolean
-  externalProcessing: boolean
-  externalMutation: boolean
-  dataTransmitted: 'none' | 'metadata' | 'text' | 'file-content'
-  retrySafety: 'safe' | 'keyed' | 'unsafe'
-  workflowKind: string | null
-  eventType: string | null
-  latest: boolean
-  workflowKinds: string[] | null
-  aliases?: string[]
-  keywords?: string[]
-  groups?: SettingGroup[]
-  surface?: 'inline' | 'expanded' | 'both'
-  initialSettings?: Record<string, unknown> | null
-}
-
 export type OnError = 'fail' | 'continue' | 'route'
 
 export interface StepDefinition {
@@ -126,166 +75,29 @@ export interface WorkflowDefinition {
   options?: Record<string, unknown>
 }
 
-export interface ValidationIssue {
-  severity: 'error' | 'warning'
-  code: string
-  stepId: string | null
-  path: string | null
-  message: string
-}
-
-export interface StepShape {
-  stepId: string
-  ports: string[]
-  outputs: NodeOutput[]
-}
-
-export interface WorkflowItem {
-  id: string
-  kind: string
-  name: string
-  enabled: boolean
-  publishedRevision: number | null
-  draftChanged: boolean
-  triggerType: string | null
-  createdAt: string
-  updatedAt: string
-  lastRun: { id: string, state: RunState, createdAt: string } | null
-  recentFailures: number
-}
-
-export type TemplateResourceType = 'connection' | 'folder' | 'tag' | 'field'
-
-export interface TemplateResource {
-  key: string
-  type: TemplateResourceType
-  name: string
-  fieldKey: string | null
-  fieldType: string | null
-  fieldOptions: string[] | null
-  capability: string | null
-  capabilityVersion: number | null
-  features: string[] | null
-}
-
-export interface TemplateItem {
-  id: string | null
-  pluginId: string | null
-  name: string
-  description: string | null
-  kind: string
-  triggerType: string | null
-  stepTypes: string[]
-  available: boolean
-  missing: string[]
-  resources: TemplateResource[]
-}
-
-export interface WorkflowDetail {
-  workflow: WorkflowItem
-  draft: WorkflowDefinition
-  published: WorkflowDefinition | null
-  issues: ValidationIssue[]
-  steps: StepShape[]
-  layout: WorkflowLayout | null
-}
-
 export interface WorkflowLayout {
   positions?: Record<string, { x: number, y: number }>
 }
 
-export interface ValidationResponse {
-  valid: boolean
-  issues: ValidationIssue[]
-  steps: StepShape[]
-}
-
-export interface RunItem {
-  id: string
-  workflowId: string
-  revisionId: string
-  state: RunState
-  subjectFileId: string | null
-  retryNumber: number
-  cancelRequested: boolean
-  createdAt: string
-  startedAt: string | null
-  completedAt: string | null
-  errorCode: string | null
-  errorMessage: string | null
-  historyDeleted: boolean
-  test: boolean
-  intake: boolean
-  retryable: boolean
-  subjectFileName?: string | null
-  testExternalProcessing: boolean
-  testExternalMutations: boolean
-}
-
-export type ReservationState = 'pending' | 'active' | 'quarantined' | 'discarded' | 'expired'
-
-export interface ReservationItem {
-  fileId: string
-  state: ReservationState
-  onFailure: string
-  committedByStepId: string | null
-  quarantinedAt: string | null
-  expiresAt: string | null
-}
-
-export interface QuarantineItem {
-  fileId: string
-  runId: string
-  workflowId: string
-  workflowName: string
-  name: string
-  mimeType: string
-  size: number
-  errorCode: string | null
-  errorMessage: string | null
-  quarantinedAt: string | null
-  expiresAt: string | null
-  runRetryable: boolean
-}
-
-export interface StepItem {
-  stepId: string
-  nodeType: string
-  state: StepState
-  port: string | null
-  attempts: number
-  continuationReason: string | null
-  resumeAt: string | null
-  errorCode: string | null
-  startedAt: string | null
-  completedAt: string | null
-  errorMessage: string | null
-}
-
-export interface HistoryItem {
-  stepId: string
-  retryNumber: number
-  nodeType: string
-  pluginRelease: string | null
-  state: StepState
-  port: string | null
-  attempts: number
-  settings: unknown
-  outputs: unknown
-  errorCode: string | null
-  errorMessage: string | null
-  log: string | null
-  startedAt: string | null
-  completedAt: string
-}
-
-export interface RunDetail {
-  run: RunItem
-  definition: WorkflowDefinition
-  steps: StepItem[]
-  history: HistoryItem[]
-  reservation: ReservationItem | null
-}
+/** An output as a validated draft reports it, or as its step declares it with a label and description. */
+export type NodeOutput = Api.OutputItem & Partial<Api.NodeOutput>
+export type SettingGroup = Api.SettingGroup
+export type NodeItem = Refine<Api.NodeItem, { settings: ObjectSchema }>
+export type ValidationIssue = Api.ValidationIssue
+export type StepShape = Api.ShapeItem
+export type ValidationResponse = Api.ValidationResponse
+export type WorkflowItem = Api.WorkflowItem
+export type WorkflowDetail = Refine<Api.WorkflowDetail, { draft: WorkflowDefinition, published: WorkflowDefinition | null, layout: WorkflowLayout | null }>
+export type TemplateResource = Api.ResourceItem
+export type TemplateResourceType = TemplateResource['type']
+export type TemplateItem = Api.TemplateItem
+export type RunItem = Api.WorkflowRunItem
+export type ReservationItem = Api.ReservationItem
+export type ReservationState = ReservationItem['state']
+export type QuarantineItem = Api.QuarantineItem
+export type StepItem = Api.StepItem
+export type HistoryItem = Api.HistoryItem
+export type RunDetail = Refine<Api.WorkflowRunDetail, { definition: WorkflowDefinition }>
 
 export const triggerId = 'trigger'
 export const errorPort = 'error'
