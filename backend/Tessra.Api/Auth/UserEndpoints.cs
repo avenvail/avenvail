@@ -18,7 +18,7 @@ public static class UserEndpoints
 
     public sealed record UserItem(
         Guid Id, string UserName, string Role, string Status, DateTime CreatedAt, DateTime? LastSignInAt, DateTime? SetupLinkExpiresAt,
-        int FileCount, long StorageBytes, bool Sso);
+        int FileCount, long StorageBytes, bool Sso, bool TwoFactor, int Passkeys);
 
     public sealed record CreateUserRequest(string? UserName, string? Role);
 
@@ -204,7 +204,9 @@ public static class UserEndpoints
             u.SetupTokenHash != null ? u.SetupTokenExpiresAt : null,
             db.Files.Count(f => f.OwnerId == u.Id && f.State == FileState.Active),
             db.Files.Where(f => f.OwnerId == u.Id && f.State != FileState.Deleted).Sum(f => (long?)f.Size) ?? 0,
-            db.UserLogins.Any(l => l.UserId == u.Id)));
+            db.UserLogins.Any(l => l.UserId == u.Id),
+            u.TwoFactorEnabled,
+            db.UserPasskeys.Count(p => p.UserId == u.Id)));
 
     private static IResult RoleInvalid() =>
         ApiProblems.Result(StatusCodes.Status400BadRequest, "user_role_invalid", "Role must be admin or member.");

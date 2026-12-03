@@ -23,6 +23,8 @@ public static class AuthEndpoints
 
     public sealed record Me(Guid Id, string Name, string Role);
 
+    public sealed record LoginResult(bool TwoFactorRequired);
+
     public static void MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var auth = app.MapGroup("/api/v1/auth");
@@ -57,6 +59,10 @@ public static class AuthEndpoints
         if (result.IsLockedOut)
         {
             return ApiProblems.Result(StatusCodes.Status401Unauthorized, "locked_out", "Too many failed sign-in attempts. Try again in a few minutes.");
+        }
+        if (result.RequiresTwoFactor)
+        {
+            return Results.Ok(new LoginResult(TwoFactorRequired: true));
         }
         if (!result.Succeeded)
         {

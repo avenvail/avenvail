@@ -111,7 +111,14 @@ builder.Services
     .AddEntityFrameworkStores<TessraDbContext>()
     .AddUserConfirmation<AccountStatusConfirmation>()
     .AddClaimsPrincipalFactory<SessionClaimsFactory>()
+    .AddTokenProvider<AuthenticatorTokenProvider<User>>(TokenOptions.DefaultAuthenticatorProvider)
     .AddSignInManager();
+builder.Services.Configure<IdentityPasskeyOptions>(o =>
+{
+    o.ServerDomain = tessra.BaseUri.Host;
+    o.ResidentKeyRequirement = "required";
+    o.ValidateOrigin = ctx => ValueTask.FromResult(!ctx.CrossOrigin && string.Equals(ctx.Origin, tessra.BaseOrigin, StringComparison.OrdinalIgnoreCase));
+});
 
 // Key ring persists in /data/keys so sessions and protected share tokens survive restarts.
 builder.Services.AddDataProtection().SetApplicationName("Tessra").PersistKeysToFileSystem(new DirectoryInfo(keysDir));
@@ -137,7 +144,8 @@ builder.Services
         o.Events.OnRedirectToAccessDenied = ctx => ApiProblems.Write(ctx.HttpContext, StatusCodes.Status403Forbidden, "forbidden", "You do not have access to this resource.");
     })
     .AddScheme<AuthenticationSchemeOptions, ApiTokenAuthenticationHandler>(ApiTokenAuthenticationHandler.SchemeName, null)
-    .AddTessraSingleSignOn(tessra);
+    .AddTessraSingleSignOn(tessra)
+    .AddTessraTwoFactor(tessra);
 builder.Services.AddAuthorization(o => o.AddTessraPolicies());
 
 builder.Services.AddRateLimiter(o =>
@@ -212,6 +220,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c
 
 app.MapAuthEndpoints();
 app.MapSingleSignOnEndpoints();
+app.MapTwoFactorEndpoints();
 app.MapTokenEndpoints();
 app.MapUserEndpoints();
 app.MapAccountSetupEndpoints();

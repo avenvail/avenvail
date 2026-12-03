@@ -99,6 +99,10 @@ async function unlink() {
       </form>
     </section>
 
+    <AccountPasskeysSection />
+
+    <AccountTwoFactorSection v-if="methods?.hasPassword" />
+
     <section v-if="methods?.sso" class="space-y-4">
       <h2 class="text-subsection text-highlighted">
         {{ t('security.ssoTitle') }}

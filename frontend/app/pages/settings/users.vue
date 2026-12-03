@@ -179,6 +179,12 @@ const confirms = { disable: 'users.disable', reset: 'users.resetConfirm', delete
             <UBadge v-if="user.role === 'admin'" color="neutral" variant="outline" size="sm">
               {{ t('users.role.admin') }}
             </UBadge>
+            <UBadge v-if="user.twoFactor" color="neutral" variant="outline" size="sm">
+              {{ t('users.twoFactor') }}
+            </UBadge>
+            <UBadge v-if="user.passkeys" color="neutral" variant="outline" size="sm">
+              {{ t('users.passkeys', { n: user.passkeys }, user.passkeys) }}
+            </UBadge>
             <UBadge v-if="user.sso" color="neutral" variant="outline" size="sm">
               {{ t('users.sso') }}
             </UBadge>

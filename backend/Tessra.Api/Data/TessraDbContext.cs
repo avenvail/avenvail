@@ -84,6 +84,15 @@ public sealed class TessraDbContext(DbContextOptions<TessraDbContext> options) :
         model.Entity<IdentityUserClaim<Guid>>().ToTable("UserClaims");
         model.Entity<IdentityUserLogin<Guid>>().ToTable("UserLogins");
         model.Entity<IdentityUserToken<Guid>>().ToTable("UserTokens");
+        // Configured here rather than through Identity's schema version 3, so contexts built without the app's services get the same model.
+        model.Entity<IdentityUserPasskey<Guid>>(p =>
+        {
+            p.ToTable("UserPasskeys");
+            p.HasKey(x => x.CredentialId);
+            p.Property(x => x.CredentialId).HasMaxLength(1024);
+            p.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).IsRequired().OnDelete(DeleteBehavior.Cascade);
+            p.OwnsOne(x => x.Data).ToJson();
+        });
 
         model.Entity<ApiToken>(t =>
         {

@@ -119,12 +119,18 @@ public static class AdminCommands
         }
         user.SetupTokenHash = null;
         user.SetupTokenExpiresAt = null;
+        var hadTwoFactor = user.TwoFactorEnabled;
+        await TwoFactor.ClearAsync(users, user);
         await users.SetLockoutEndDateAsync(user, null);
         await users.ResetAccessFailedCountAsync(user);
         var db = scope.ServiceProvider.GetRequiredService<TessraDbContext>();
         Audit.Add(db, null, "user.password_reset", user.Id, new { via = "cli" });
         await db.SaveChangesAsync();
         await output.WriteLineAsync($"Password for '{user.UserName}' reset. Other sessions are signed out. New password: {password}");
+        if (hadTwoFactor)
+        {
+            await output.WriteLineAsync("Two-factor authentication was turned off. Turn it on again in Settings › Sign-in and security.");
+        }
         if (user.DisabledAt is not null)
         {
             await output.WriteLineAsync($"'{user.UserName}' is disabled. Run `admin make-admin {user.UserName}` or re-enable them in Settings > Users to let them sign in.");

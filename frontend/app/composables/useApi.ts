@@ -16,6 +16,8 @@ export interface UserAccount {
   fileCount: number
   storageBytes: number
   sso: boolean
+  twoFactor: boolean
+  passkeys: number
 }
 
 export interface SignInOptions {

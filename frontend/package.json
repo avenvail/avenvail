@@ -23,7 +23,8 @@
     "@vue-flow/core": "1.48.2",
     "nuxt": "4.7.0",
     "tailwindcss": "4.3.5",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "uqr": "0.1.2"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
