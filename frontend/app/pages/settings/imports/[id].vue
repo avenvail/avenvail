@@ -251,6 +251,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 definePageMeta({ admin: true })
 
 const { t, te } = useI18n()
@@ -263,7 +265,7 @@ const loadError = ref<unknown>(null)
 
 async function load() {
 	try {
-		detail.value = await api<ImportRunDetail>(`/api/v1/imports/${id.value}`)
+		detail.value = (await Api.getImport({ path: { id: id.value } })).data
 		loadError.value = null
 	}
 	catch (e) {
@@ -291,9 +293,9 @@ async function loadItems(more = false) {
 	if (!detail.value || run.value?.state === 'scanning') return
 	itemsLoading.value = true
 	try {
-		const query: Record<string, string | number> = { limit: 100, ...filter.value?.filter }
+		const query: NonNullable<Api.ListImportItemsData['query']> = { limit: 100, ...filter.value?.filter }
 		if (more && next.value !== null) query.after = next.value
-		const page = await api<{ items: ImportItemRow[], next: number | null }>(`/api/v1/imports/${id.value}/items`, { query })
+		const { data: page } = await Api.listImportItems({ path: { id: id.value }, query })
 		items.value = more ? [...items.value, ...page.items] : page.items
 		next.value = page.next
 	}
@@ -330,6 +332,16 @@ const showLinks = computed(() => (run.value?.sourceKind === 'zipline' || run.val
 const itemLabel = (item: ImportItemRow) => run.value?.sourceKind === 'folder' ? item.key : item.name
 const itemIcon = (item: ImportItemRow) => item.kind === 'folder' ? 'i-lucide-folder' : item.kind === 'link' ? 'i-lucide-link' : 'i-lucide-file'
 
+const runActions = {
+	start: Api.startImport,
+	pause: Api.pauseImport,
+	resume: Api.resumeImport,
+	cancel: Api.cancelImport,
+	retry_failed: Api.retryImportFailed,
+	remove_links: Api.removeImportLinks,
+	revoke_shares: Api.revokeImportShares,
+}
+
 async function act(action: ImportAction) {
 	busy.value = action
 	try {
@@ -338,11 +350,11 @@ async function act(action: ImportAction) {
 			return
 		}
 		if (action === 'import_new') {
-			const created = await api<ImportRunItem>(`/api/v1/imports/sources/${run.value!.sourceId}/runs`, { method: 'POST', body: {} })
+			const { data: created } = await Api.runImportSource({ path: { sourceId: run.value!.sourceId }, body: {} })
 			await navigateTo(`/settings/imports/${created.id}`)
 			return
 		}
-		await api(`/api/v1/imports/${id.value}/${action.replace('_', '-')}`, { method: 'POST' })
+		await runActions[action as keyof typeof runActions]({ path: { id: id.value } })
 		cancelOpen.value = false
 		confirm.value = null
 		await load()

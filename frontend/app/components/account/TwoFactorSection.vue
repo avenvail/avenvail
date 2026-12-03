@@ -103,12 +103,12 @@
 </template>
 
 <script setup lang="ts">
-import type * as Api from '~/api/generated'
+import * as Api from '~/api/generated'
 
 const { t } = useI18n()
 const toast = useToast()
 
-const { data: status, refresh } = await useAsyncData('two-factor', () => api<Api.TwoFactorStatus>('/api/v1/account/two-factor'))
+const { data: status, refresh } = await useAsyncData('two-factor', () => Api.getTwoFactorStatus().then(r => r.data))
 
 const setup = ref<{ sharedKey: string, uri: string } | null>(null)
 const setupOpen = ref(false)
@@ -123,7 +123,7 @@ async function start() {
 	code.value = ''
 	busy.value = true
 	try {
-		setup.value = await api('/api/v1/account/two-factor/setup', { method: 'POST' })
+		setup.value = (await Api.setupTwoFactor()).data
 		setupOpen.value = true
 	}
 	catch (e) {
@@ -138,7 +138,7 @@ async function enable() {
 	error.value = null
 	busy.value = true
 	try {
-		codes.value = (await api<{ codes: string[] }>('/api/v1/account/two-factor/enable', { method: 'POST', body: { code: code.value } })).codes
+		codes.value = (await Api.enableTwoFactor({ body: { code: code.value } })).data.codes
 		setupOpen.value = false
 		await refresh()
 	}
@@ -161,11 +161,11 @@ async function confirm() {
 	busy.value = true
 	try {
 		if (confirmOpen.value === 'disable') {
-			await api('/api/v1/account/two-factor/disable', { method: 'POST', body: { code: code.value } })
+			await Api.disableTwoFactor({ body: { code: code.value } })
 			toast.add({ title: t('twoFactor.disabled'), color: 'success', icon: 'i-lucide-check' })
 		}
 		else {
-			codes.value = (await api<{ codes: string[] }>('/api/v1/account/two-factor/recovery-codes', { method: 'POST', body: { code: code.value } })).codes
+			codes.value = (await Api.replaceRecoveryCodes({ body: { code: code.value } })).data.codes
 		}
 		confirmOpen.value = null
 		await refresh()

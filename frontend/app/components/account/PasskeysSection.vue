@@ -72,14 +72,14 @@
 </template>
 
 <script setup lang="ts">
-import type * as Api from '~/api/generated'
+import * as Api from '~/api/generated'
 
 type Passkey = Api.PasskeyItem
 
 const { t } = useI18n()
 const toast = useToast()
 
-const { data, refresh } = await useAsyncData('passkeys', () => api<{ items: Passkey[] }>('/api/v1/account/passkeys'))
+const { data, refresh } = await useAsyncData('passkeys', () => Api.listPasskeys().then(r => r.data))
 const passkeys = computed(() => data.value?.items ?? [])
 const supported = ref(false)
 onMounted(() => {
@@ -112,12 +112,12 @@ async function save() {
 	busy.value = true
 	try {
 		if (editing.value) {
-			await api(`/api/v1/account/passkeys/${editing.value.id}`, { method: 'PATCH', body: { name: name.value } })
+			await Api.renamePasskey({ path: { id: editing.value.id }, body: { name: name.value } })
 		}
 		else {
-			const options = await api<Record<string, unknown>>('/api/v1/account/passkeys/options', { method: 'POST' })
+			const { data: options } = await Api.getPasskeyRegistrationOptions()
 			const credential = await createPasskey(options)
-			await api('/api/v1/account/passkeys', { method: 'POST', body: { credential, name: name.value } })
+			await Api.addPasskey({ body: { credential, name: name.value } })
 			toast.add({ title: t('passkeys.added'), color: 'success', icon: 'i-lucide-check' })
 		}
 		nameOpen.value = false
@@ -134,7 +134,7 @@ async function save() {
 async function remove() {
 	busy.value = true
 	try {
-		await api(`/api/v1/account/passkeys/${removing.value!.id}`, { method: 'DELETE' })
+		await Api.removePasskey({ path: { id: removing.value!.id } })
 		removing.value = null
 		await refresh()
 	}

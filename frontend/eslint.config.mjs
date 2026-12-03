@@ -15,4 +15,13 @@ export default withNuxt(
 			'vue/max-attributes-per-line': 'off',
 		},
 	},
+	{
+		files: ['app/**/*.{ts,vue}'],
+		rules: {
+			'no-restricted-syntax': ['error', {
+				selector: 'CallExpression[callee.name=/^(\\$fetch|useFetch|useLazyFetch)$/], CallExpression[callee.object.name="$fetch"]',
+				message: 'Call the API through the generated functions: import * as Api from \'~/api/generated\'.',
+			}],
+		},
+	},
 )

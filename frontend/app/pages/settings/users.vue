@@ -138,6 +138,7 @@
 
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
+import * as Api from '~/api/generated'
 
 definePageMeta({ admin: true })
 
@@ -152,7 +153,7 @@ const loaded = ref(false)
 
 async function load() {
 	try {
-		users.value = (await api<{ items: UserAccount[] }>('/api/v1/users')).items
+		users.value = (await Api.listUsers()).data.items
 		loadError.value = null
 	}
 	catch (e) {
@@ -192,10 +193,7 @@ async function add() {
 	busy.value = true
 	addError.value = null
 	try {
-		const created = await api<{ user: UserAccount, setupUrl: string, expiresAt: string }>('/api/v1/users', {
-			method: 'POST',
-			body: { userName: newName.value, role: newRole.value },
-		})
+		const { data: created } = await Api.createUser({ body: { userName: newName.value, role: newRole.value } })
 		addOpen.value = false
 		link.value = { userName: created.user.userName, url: created.setupUrl, expiresAt: created.expiresAt, reset: false }
 		await load()
@@ -225,7 +223,7 @@ function start(kind: Action['kind'], user: UserAccount) {
 
 async function update(user: UserAccount, body: { role?: string, disabled?: boolean }, title: string) {
 	try {
-		await api(`/api/v1/users/${user.id}`, { method: 'PATCH', body })
+		await Api.updateUser({ path: { id: user.id }, body })
 		toast.add({ title, description: user.userName, color: 'success', icon: 'i-lucide-check' })
 		await load()
 		return true
@@ -243,17 +241,17 @@ async function submit() {
 	actionError.value = null
 	try {
 		if (current.kind === 'disable') {
-			await api(`/api/v1/users/${current.user.id}`, { method: 'PATCH', body: { disabled: true } })
+			await Api.updateUser({ path: { id: current.user.id }, body: { disabled: true } })
 			toast.add({ title: t('users.disabled'), description: current.user.userName, color: 'success', icon: 'i-lucide-check' })
 			action.value = null
 		}
 		else if (current.kind === 'reset') {
-			const issued = await api<SetupLink>(`/api/v1/users/${current.user.id}/setup-link`, { method: 'POST' })
+			const { data: issued } = await Api.createSetupLink({ path: { id: current.user.id } })
 			action.value = null
 			link.value = { userName: current.user.userName, url: issued.setupUrl, expiresAt: issued.expiresAt, reset: current.user.status !== 'pending' }
 		}
 		else {
-			const result = await api<{ deletedFiles: number }>(`/api/v1/users/${current.user.id}`, { method: 'DELETE' })
+			const { data: result } = await Api.deleteUser({ path: { id: current.user.id } })
 			toast.add({
 				title: t('users.deleted', { name: current.user.userName }),
 				description: t('users.deletedFiles', { n: result.deletedFiles }, result.deletedFiles),

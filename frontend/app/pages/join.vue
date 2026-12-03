@@ -46,6 +46,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 definePageMeta({ layout: false })
 
 const { t } = useI18n()
@@ -59,14 +61,14 @@ const confirm = ref('')
 const error = ref<string | null>(null)
 const loading = ref(false)
 const ssoLoading = ref(false)
-const { data: options } = await useAsyncData('sign-in-options', () => api<SignInOptions>('/api/v1/auth/options'))
+const { data: options } = await useAsyncData('sign-in-options', () => Api.getSignInOptions().then(r => r.data))
 const passwordLogin = computed(() => options.value?.passwordLogin ?? true)
 
 onMounted(async () => {
 	token.value = window.location.hash.slice(1)
 	history.replaceState(history.state, '', window.location.pathname)
 	try {
-		userName.value = (await api<{ userName: string }>('/api/v1/account-setup/check', { method: 'POST', body: { token: token.value } })).userName
+		userName.value = (await Api.checkAccountSetup({ body: { token: token.value } })).data.userName
 	}
 	catch {
 		invalid.value = true
@@ -80,7 +82,7 @@ async function continueWithSso() {
 	error.value = null
 	ssoLoading.value = true
 	try {
-		await api('/api/v1/account-setup/sso', { method: 'POST', body: { token: token.value } })
+		await Api.prepareAccountSetupSso({ body: { token: token.value } })
 		window.location.href = '/api/v1/auth/sso/start?intent=setup'
 	}
 	catch (e) {
@@ -97,8 +99,8 @@ async function submit() {
 	}
 	loading.value = true
 	try {
-		await api('/api/v1/account-setup', { method: 'POST', body: { token: token.value, password: password.value } })
-		useState<Me | null>('me').value = await api<Me>('/api/v1/auth/me')
+		await Api.completeAccountSetup({ body: { token: token.value, password: password.value } })
+		useState<Me | null>('me').value = (await Api.getMe()).data
 		await navigateTo('/')
 	}
 	catch (e) {

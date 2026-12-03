@@ -39,6 +39,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 definePageMeta({ admin: true })
 
 const { t, te } = useI18n()
@@ -49,7 +51,7 @@ const loaded = ref(false)
 
 async function load() {
 	try {
-		runs.value = await api<ImportRunItem[]>('/api/v1/imports')
+		runs.value = (await Api.listImports()).data
 		loadError.value = null
 	}
 	catch (e) {

@@ -64,6 +64,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 definePageMeta({ layout: false })
 
 const { t } = useI18n()
@@ -78,7 +80,7 @@ const error = ref<string | null>(typeof route.query.sso_error === 'string' ? tra
 const loading = ref(false)
 const passkeyLoading = ref(false)
 const canUsePasskey = ref(false)
-const { data: options } = await useAsyncData('sign-in-options', () => api<SignInOptions>('/api/v1/auth/options'))
+const { data: options } = await useAsyncData('sign-in-options', () => Api.getSignInOptions().then(r => r.data))
 const passwordLogin = computed(() => options.value?.passwordLogin ?? true)
 
 onMounted(() => {
@@ -86,7 +88,7 @@ onMounted(() => {
 })
 
 async function finish() {
-	useState<Me | null>('me').value = await api<Me>('/api/v1/auth/me')
+	useState<Me | null>('me').value = (await Api.getMe()).data
 	await navigateTo('/')
 }
 
@@ -94,7 +96,7 @@ async function submit() {
 	error.value = null
 	loading.value = true
 	try {
-		const result = await api<{ twoFactorRequired: boolean } | undefined>('/api/v1/auth/login', { method: 'POST', body: { userName: userName.value, password: password.value } })
+		const { data: result } = await Api.login({ body: { userName: userName.value, password: password.value } })
 		if (result?.twoFactorRequired) {
 			step.value = 'twoFactor'
 			return
@@ -113,8 +115,7 @@ async function submitCode() {
 	error.value = null
 	loading.value = true
 	try {
-		await api('/api/v1/auth/login/two-factor', {
-			method: 'POST',
+		await Api.loginTwoFactor({
 			body: useRecovery.value ? { recoveryCode: code.value } : { code: code.value },
 		})
 		await finish()
@@ -139,9 +140,9 @@ async function signInWithPasskey() {
 	error.value = null
 	passkeyLoading.value = true
 	try {
-		const request = await api<Record<string, unknown>>('/api/v1/auth/passkey/options', { method: 'POST' })
+		const { data: request } = await Api.getPasskeySignInOptions()
 		const credential = await getPasskey(request)
-		await api('/api/v1/auth/passkey', { method: 'POST', body: { credential } })
+		await Api.loginPasskey({ body: { credential } })
 		await finish()
 	}
 	catch (e) {

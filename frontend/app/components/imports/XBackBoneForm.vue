@@ -73,6 +73,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 export interface XBackBoneRequest {
 	database: XBackBoneDatabaseRequest
 	storage: ImportStorage
@@ -141,7 +143,7 @@ async function read() {
 	reading.value = true
 	readError.value = null
 	try {
-		const result = await api<XBackBoneDatabaseSummary>('/api/v1/imports/xbackbone/inspect', { method: 'POST', body: databaseRequest.value })
+		const { data: result } = await Api.inspectXBackBoneDatabase({ body: databaseRequest.value })
 		summary.value = result
 		userId.value = [...result.users].sort((a, b) => b.uploads - a.uploads)[0]?.id
 	}

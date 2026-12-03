@@ -147,10 +147,12 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const { t } = useI18n()
 const toast = useToast()
-const { data: tokens, refresh, error } = await useAsyncData('tokens', () => api<ApiToken[]>('/api/v1/tokens'))
-const { data: info } = await useAsyncData('instance', () => api<InstanceInfo>('/api/v1/instance'))
+const { data: tokens, refresh, error } = await useAsyncData('tokens', () => Api.listTokens().then(r => r.data))
+const { data: info } = await useAsyncData('instance', () => Api.getInstance().then(r => r.data))
 
 const open = ref(false)
 const name = ref('ShareX')
@@ -204,15 +206,14 @@ async function create() {
 	createError.value = null
 	creating.value = true
 	try {
-		created.value = await api<CreatedToken>('/api/v1/tokens', {
-			method: 'POST',
+		created.value = (await Api.createToken({
 			body: {
 				name: name.value,
 				scopes: scopes.value,
 				expiresInDays: expiry.value === 'never' ? null : expiry.value,
 				linkExpiresInDays: canShare.value && linkExpiry.value !== 'never' ? linkExpiry.value : null,
 			},
-		})
+		})).data
 		await refresh()
 	}
 	catch (e) {
@@ -227,7 +228,7 @@ async function revoke() {
 	const token = revoking.value
 	if (!token) return
 	try {
-		await api(`/api/v1/tokens/${token.id}`, { method: 'DELETE' })
+		await Api.revokeToken({ path: { id: token.id } })
 		toast.add({ title: t('tokens.revoked'), description: token.name, color: 'success', icon: 'i-lucide-check' })
 		await refresh()
 	}
@@ -261,7 +262,7 @@ async function editIntake(token: ApiToken) {
 	intakeError.value = null
 	intakeToken.value = token
 	try {
-		intakeWorkflows.value = (await api<{ items: WorkflowItem[] }>('/api/v1/workflows')).items.filter(w => w.kind === 'intake')
+		intakeWorkflows.value = (await Api.listWorkflows()).data.items.filter(w => w.kind === 'intake')
 	}
 	catch (e) {
 		intakeError.value = problemMessage(e)
@@ -274,8 +275,8 @@ async function saveIntake() {
 	intakeSaving.value = true
 	intakeError.value = null
 	try {
-		await api(`/api/v1/tokens/${token.id}/intake`, {
-			method: 'PUT',
+		await Api.setTokenIntake({
+			path: { id: token.id },
 			body: { mode: intake.mode, workflowId: intake.mode === 'workflow' ? intake.workflowId : null, waitSeconds: intake.waitSeconds },
 		})
 		toast.add({ title: t('tokens.intake.saved'), description: token.name, color: 'success', icon: 'i-lucide-check' })

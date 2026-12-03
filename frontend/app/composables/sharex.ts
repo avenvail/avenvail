@@ -63,6 +63,7 @@ function testImage(label: string): Promise<Blob> {
 export async function testUpload(token: string, label: string): Promise<UploadResponse> {
 	const body = new FormData()
 	body.append('file', await testImage(label), 'avenvail-test.png')
+	// eslint-disable-next-line no-restricted-syntax -- a ShareX client sends no session or CSRF header
 	return await $fetch<UploadResponse>('/api/v1/uploads', {
 		method: 'POST',
 		body,

@@ -152,6 +152,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 definePageMeta({ layout: false })
 
 const { t } = useI18n()
@@ -200,13 +202,12 @@ async function submit() {
 	}
 	loading.value = true
 	try {
-		await api('/api/v1/setup', {
-			method: 'POST',
+		await Api.completeSetup({
 			body: { bootstrapSecret: bootstrapSecret.value.trim(), userName: userName.value, password: password.value },
 		})
 		useState<boolean | null>('setupRequired').value = false
-		useState<Me | null>('me').value = await api<Me>('/api/v1/auth/me')
-		info.value = await api<InstanceInfo>('/api/v1/instance').catch(() => null)
+		useState<Me | null>('me').value = (await Api.getMe()).data
+		info.value = await Api.getInstance().then(r => r.data, () => null)
 		go('address')
 	}
 	catch (e) {
@@ -222,7 +223,7 @@ async function createShareXToken() {
 	tokenError.value = null
 	creatingToken.value = true
 	try {
-		shareX.value = await api<CreatedToken>('/api/v1/tokens', { method: 'POST', body: { name: 'ShareX', scopes: shareXScopes } })
+		shareX.value = (await Api.createToken({ body: { name: 'ShareX', scopes: shareXScopes } })).data
 	}
 	catch (e) {
 		tokenError.value = problemMessage(e)

@@ -17,6 +17,7 @@
 
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
+import * as Api from '~/api/generated'
 
 defineProps<{ collapsed?: boolean }>()
 
@@ -25,7 +26,7 @@ const me = useState<Me | null>('me')
 const colorMode = useColorMode()
 
 async function logout() {
-	await api('/api/v1/auth/logout', { method: 'POST' })
+	await Api.logout()
 	me.value = null
 	await navigateTo('/login')
 }

@@ -59,6 +59,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 export interface ZiplineRequest {
 	exportId: string
 	userId: string
@@ -98,10 +100,9 @@ watch(file, async (value) => {
 	if (!value) return
 	reading.value = true
 	try {
-		const result = await api<ZiplineExportSummary>('/api/v1/imports/zipline/exports', {
-			method: 'POST',
+		const { data: result } = await Api.readZiplineExport({
 			body: value,
-			headers: { 'Content-Type': 'application/json' },
+			bodySerializer: null,
 		})
 		summary.value = result
 		userId.value = [...result.users].sort((a, b) => b.files - a.files)[0]?.id ?? ''

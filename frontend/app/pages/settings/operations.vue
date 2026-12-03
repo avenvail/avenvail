@@ -120,6 +120,8 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 definePageMeta({ admin: true })
 
 const { t, te } = useI18n()
@@ -136,9 +138,9 @@ async function load() {
 	refreshing.value = true
 	try {
 		const [o, f, r] = await Promise.all([
-			api<JobOverview>('/api/v1/jobs/overview'),
-			api<{ items: JobItem[] }>('/api/v1/jobs?state=failed'),
-			api<{ items: JobItem[] }>('/api/v1/jobs?state=running'),
+			Api.getJobOverview().then(r => r.data),
+			Api.listJobs({ query: { state: 'failed' } }).then(r => r.data),
+			Api.listJobs({ query: { state: 'running' } }).then(r => r.data),
 		])
 		overview.value = o
 		failed.value = f.items
@@ -222,13 +224,13 @@ async function watchRun(type: string, since: string | null) {
 
 async function runNow(job: RecurringJobItem) {
 	const since = job.lastRunAt
-	await act(job.type, () => api(`/api/v1/jobs/recurring/${job.type}/run`, { method: 'POST' }), t('operations.started', { name: jobName(job.type) }))
+	await act(job.type, () => Api.runRecurringJob({ path: { type: job.type } }), t('operations.started', { name: jobName(job.type) }))
 	await watchRun(job.type, since)
 }
 
 const retry = (job: JobItem) =>
-	act(job.id, () => api(`/api/v1/jobs/${job.id}/retry`, { method: 'POST' }), t('operations.retried', { name: jobName(job.type) }))
+	act(job.id, () => Api.retryJob({ path: { id: job.id } }), t('operations.retried', { name: jobName(job.type) }))
 
 const remove = (job: JobItem) =>
-	act(job.id, () => api(`/api/v1/jobs/${job.id}`, { method: 'DELETE' }), t('operations.removed'))
+	act(job.id, () => Api.deleteJob({ path: { id: job.id } }), t('operations.removed'))
 </script>

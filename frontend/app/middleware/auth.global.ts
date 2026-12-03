@@ -1,10 +1,12 @@
+import * as Api from '~/api/generated'
+
 const publicPages = ['/login', '/setup', '/join']
 
 export default defineNuxtRouteMiddleware(async (to) => {
 	const setupRequired = useState<boolean | null>('setupRequired', () => null)
 	if (setupRequired.value === null) {
 		try {
-			setupRequired.value = (await $fetch<{ required: boolean }>('/api/v1/setup')).required
+			setupRequired.value = (await Api.getSetupStatus()).data.required
 		}
 		catch {
 			setupRequired.value = false
@@ -16,7 +18,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
 	const me = useState<Me | null>('me', () => null)
 	if (!me.value) {
 		try {
-			me.value = await $fetch<Me>('/api/v1/auth/me', { credentials: 'same-origin' })
+			me.value = (await Api.getMe({ onResponseError: undefined })).data
 		}
 		catch {
 			me.value = null

@@ -1,4 +1,5 @@
-import type * as Api from '~/api/generated'
+import { csrfHeaders } from '~/api/client'
+import * as Api from '~/api/generated'
 
 /** Replaces properties the API describes loosely, such as JSON values, with the shape the app relies on. */
 export type Refine<T, U extends { [K in keyof U]: K extends keyof T ? unknown : never }> = Omit<T, keyof U> & U
@@ -76,23 +77,6 @@ export interface Problem {
 	traceId?: string
 }
 
-/** Every unsafe request must carry this header (CSRF control, docs/adr/0003). */
-export const csrfHeaders = { 'X-Avenvail-Request': '1' } as const
-
-/** Request options shared by `api` and the generated API functions (app/api/client.ts). */
-export const apiFetchOptions = {
-	credentials: 'same-origin',
-	headers: csrfHeaders,
-	async onResponseError({ response }: { response: Response }) {
-		if (response.status === 401 && !['/login', '/setup', '/join'].includes(useRoute().path)) {
-			useState<Me | null>('me').value = null
-			await navigateTo('/login')
-		}
-	},
-} as const
-
-export const api = $fetch.create(apiFetchOptions)
-
 function i18n() {
 	return useNuxtApp().$i18n
 }
@@ -128,7 +112,7 @@ const maxFailures = 10
 let chunkBytes: Promise<number> | null = null
 
 function resumableChunkBytes(): Promise<number> {
-	chunkBytes ??= api<InstanceInfo>('/api/v1/instance').then(i => i.uploadChunkBytes).catch(() => {
+	chunkBytes ??= Api.getInstance().then(r => r.data.uploadChunkBytes).catch(() => {
 		chunkBytes = null
 		return 0
 	})
@@ -190,7 +174,7 @@ function remember(key: string, id: string | null) {
 export function uploadFile(file: File, onProgress: (fraction: number) => void, folderId: string | null = null, onPhase: (phase: UploadPhase) => void = () => {}) {
 	let current: XMLHttpRequest | null = null
 	let aborted = false
-	let sessionUrl: string | null = null
+	let sessionId: string | null = null
 
 	function send(method: string, url: string, body: XMLHttpRequestBodyInit | null = null, headers: Record<string, string> = {}, progress?: (loaded: number) => void) {
 		return new Promise<XhrResult>((resolve, reject) => {
@@ -249,13 +233,13 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void, f
 		let failures = 0
 		const done = (response: UploadResponse) => {
 			remember(key, null)
-			sessionUrl = null
+			sessionId = null
 			onProgress(1)
 			return response
 		}
 		const gone = (result: XhrResult) => {
 			remember(key, null)
-			sessionUrl = null
+			sessionId = null
 			return result.status === 404 ? new Error(i18n().t('errors.uploadExpired')) : uploadError(result)
 		}
 
@@ -263,7 +247,7 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void, f
 			try {
 				if (!session) {
 					session = await open(key)
-					sessionUrl = `/api/v1/upload-sessions/${session.id}`
+					sessionId = session.id
 				}
 				const url = `/api/v1/upload-sessions/${session.id}`
 				if (sync) {
@@ -329,9 +313,9 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void, f
 	function abort() {
 		aborted = true
 		current?.abort()
-		if (sessionUrl) {
+		if (sessionId) {
 			remember(sessionKey(file, folderId), null)
-			api(sessionUrl, { method: 'DELETE' }).catch(() => {})
+			Api.cancelUploadSession({ path: { id: sessionId } }).catch(() => {})
 		}
 	}
 

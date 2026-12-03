@@ -1,3 +1,5 @@
+import * as Api from '~/api/generated'
+
 let connection: LiveConnection | null = null
 const state = ref<LiveState>('idle')
 
@@ -9,7 +11,7 @@ export function liveConnection() {
 		createSource: url => new EventSource(url, { withCredentials: false }),
 		canReconnect: async () => {
 			try {
-				await api('/api/v1/auth/me')
+				await Api.getMe()
 				return true
 			}
 			catch (e) {

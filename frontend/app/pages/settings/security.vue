@@ -72,13 +72,15 @@
 </template>
 
 <script setup lang="ts">
+import * as Api from '~/api/generated'
+
 const { t } = useI18n()
 const toast = useToast()
 const route = useRoute()
 const router = useRouter()
 const me = useState<Me | null>('me')
 
-const { data: methods, refresh } = await useAsyncData('sign-in-methods', () => api<SignInMethods>('/api/v1/auth/methods'))
+const { data: methods, refresh } = await useAsyncData('sign-in-methods', () => Api.getSignInMethods().then(r => r.data))
 
 const currentPassword = ref('')
 const newPassword = ref('')
@@ -106,8 +108,7 @@ async function savePassword() {
 	const first = !methods.value?.hasPassword
 	loading.value = true
 	try {
-		await api('/api/v1/auth/password', {
-			method: 'POST',
+		await Api.changePassword({
 			body: { currentPassword: first ? null : currentPassword.value, newPassword: newPassword.value },
 		})
 		currentPassword.value = newPassword.value = confirm.value = ''
@@ -128,7 +129,7 @@ async function unlink() {
 	ssoError.value = null
 	unlinking.value = true
 	try {
-		await api('/api/v1/auth/sso', { method: 'DELETE' })
+		await Api.unlinkSso()
 		toast.add({ title: t('security.ssoUnlinkedToast'), color: 'success', icon: 'i-lucide-check' })
 		await refresh()
 	}

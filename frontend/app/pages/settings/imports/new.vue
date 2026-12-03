@@ -59,6 +59,7 @@
 <script setup lang="ts">
 import type { XBackBoneRequest } from '~/components/imports/XBackBoneForm.vue'
 import type { ZiplineRequest } from '~/components/imports/ZiplineForm.vue'
+import * as Api from '~/api/generated'
 
 definePageMeta({ admin: true })
 
@@ -71,8 +72,8 @@ const loadError = ref<unknown>(null)
 
 try {
 	const [c, u] = await Promise.all([
-		api<ImportCapabilities>('/api/v1/imports/capabilities'),
-		api<{ items: UserAccount[] }>('/api/v1/users'),
+		Api.getImportCapabilities().then(r => r.data),
+		Api.listUsers().then(r => r.data),
 	])
 	capabilities.value = c
 	users.value = u.items.filter(x => x.status === 'active')
@@ -129,13 +130,14 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 
 async function scan() {
+	const source = kind.value
+	if (!source) return
 	busy.value = true
 	error.value = null
 	try {
-		const run = await api<ImportRunItem>('/api/v1/imports', {
-			method: 'POST',
+		const { data: run } = await Api.createImport({
 			body: {
-				kind: kind.value,
+				kind: source,
 				folder: kind.value === 'folder' ? { root: root.value, path: path.value.trim() } : null,
 				zipline: kind.value === 'zipline' ? zipline.value : null,
 				xbackbone: kind.value === 'xbackbone' ? xbackbone.value : null,
