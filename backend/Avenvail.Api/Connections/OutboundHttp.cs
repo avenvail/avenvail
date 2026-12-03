@@ -34,7 +34,8 @@ public sealed record OutboundPolicy(
     int MaxRequestBytes = OutboundHttp.MaxRequestBytes,
     DelegatingHandler? Usage = null,
     Func<CancellationToken, Task>? BeforeSend = null,
-    int MaxResponseBytes = OutboundHttp.MaxResponseBytes);
+    int MaxResponseBytes = OutboundHttp.MaxResponseBytes,
+    long MaxUploadBytes = 0);
 
 /// <summary>
 /// The only way Avenvail sends requests to addresses users choose: nodes, connection tests and worker manifests all use
@@ -174,7 +175,7 @@ public sealed class OutboundHttp
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            var deadline = new CancellationTokenSource(policy.Timeout);
+            var deadline = new CancellationTokenSource(policy.Timeout + UploadAllowance(request.Content));
             var dispatch = new Dispatch();
             var outer = Current.Value;
             Current.Value = dispatch;
@@ -202,7 +203,19 @@ public sealed class OutboundHttp
         {
             byte[]? body = null;
             HttpContentHeaders? contentHeaders = null;
-            if (request.Content is not null)
+            var streamed = Streams(request.Content) ? request.Content : null;
+            if (streamed is not null)
+            {
+                if (policy.MaxUploadBytes <= 0)
+                {
+                    throw new OutboundLimitException("This connection doesn't send files.", request: true);
+                }
+                if (streamed.Headers.ContentLength is not { } length || length > policy.MaxUploadBytes + policy.MaxRequestBytes)
+                {
+                    throw new OutboundLimitException($"Files sent through this connection may be at most {Size(policy.MaxUploadBytes)}.", request: true);
+                }
+            }
+            else if (request.Content is not null)
             {
                 if (request.Content.Headers.ContentLength > policy.MaxRequestBytes)
                 {
@@ -222,6 +235,10 @@ public sealed class OutboundHttp
                 if (body is not null)
                 {
                     current.Content = Content(body, contentHeaders!);
+                }
+                else if (streamed is not null)
+                {
+                    current.Content = streamed;
                 }
                 var response = await base.SendAsync(current, ct);
                 dispatch.Sent = true;
@@ -244,6 +261,7 @@ public sealed class OutboundHttp
                 {
                     method = method == HttpMethod.Head ? HttpMethod.Head : HttpMethod.Get;
                     body = null;
+                    streamed = null;
                 }
                 var next = new HttpRequestMessage(method, target) { Version = current.Version };
                 var sameOrigin = Uri.Compare(current.RequestUri, target, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
@@ -257,6 +275,15 @@ public sealed class OutboundHttp
                 current = next;
             }
         }
+
+        /// <summary>Whether the body streams a file: an <see cref="OutboundFileContent"/>, or multipart content with one.</summary>
+        private static bool Streams(HttpContent? content) =>
+            content is OutboundFileContent || (content is MultipartContent parts && parts.Any(p => p is OutboundFileContent));
+
+        private TimeSpan UploadAllowance(HttpContent? content) =>
+            policy.MaxUploadBytes > 0 && Streams(content) && content!.Headers.ContentLength is { } length
+                ? TimeSpan.FromSeconds(Math.Min(length, policy.MaxUploadBytes) / (double)Outbound.MinUploadBytesPerSecond)
+                : TimeSpan.Zero;
 
         public static void Check(Uri? uri, OutboundOrigins origins)
         {
@@ -328,7 +355,12 @@ public sealed class OutboundHttp
 
         private OutboundLimitException TooLarge() => new($"Requests to this connection may be at most {Size(policy.MaxRequestBytes)}.", request: true);
 
-        private static string Size(int bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024 * 1024)} MiB" : $"{bytes / 1024} KiB";
+        private static string Size(long bytes) => bytes switch
+        {
+            >= 1024L * 1024 * 1024 => $"{bytes / (1024.0 * 1024 * 1024):0.#} GiB",
+            >= 1024 * 1024 => $"{bytes / (1024 * 1024)} MiB",
+            _ => $"{bytes / 1024} KiB",
+        };
     }
 
     private sealed class BeforeSendHandler(Func<CancellationToken, Task> before) : DelegatingHandler

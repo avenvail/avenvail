@@ -23,6 +23,7 @@ COPY backend/plugins/Avenvail.Plugins.Discord/Avenvail.Plugins.Discord.csproj ba
 COPY backend/plugins/Avenvail.Plugins.Http/Avenvail.Plugins.Http.csproj backend/plugins/Avenvail.Plugins.Http/
 COPY backend/plugins/Avenvail.Plugins.Images/Avenvail.Plugins.Images.csproj backend/plugins/Avenvail.Plugins.Images/
 COPY backend/plugins/Avenvail.Plugins.Ocr/Avenvail.Plugins.Ocr.csproj backend/plugins/Avenvail.Plugins.Ocr/
+COPY backend/plugins/Avenvail.Plugins.WebDav/Avenvail.Plugins.WebDav.csproj backend/plugins/Avenvail.Plugins.WebDav/
 RUN dotnet restore backend/Avenvail.Api/Avenvail.Api.csproj
 COPY backend/Avenvail.Api/ backend/Avenvail.Api/
 COPY backend/Avenvail.Plugins/ backend/Avenvail.Plugins/

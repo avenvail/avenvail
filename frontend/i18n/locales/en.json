@@ -3594,6 +3594,146 @@
             }
           }
         }
+      },
+      "webdav": {
+        "copy": {
+          "name": "Copy to WebDAV",
+          "description": "Stores a copy of the file on a WebDAV server, such as Nextcloud or a NAS.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a WebDAV connection"
+            },
+            "folder": {
+              "title": "Folder",
+              "description": "Inside the connection's folder. Missing folders are created.",
+              "placeholder": "The connection's folder"
+            },
+            "name": {
+              "title": "File name",
+              "placeholder": "Keep the file's name"
+            },
+            "onConflict": {
+              "title": "If the name is taken",
+              "choices": {
+                "rename": {
+                  "label": "Add a number",
+                  "help": "Stores it as “name (2)”."
+                },
+                "replace": {
+                  "label": "Replace it"
+                },
+                "skip": {
+                  "label": "Leave it",
+                  "help": "Keeps the existing file and goes on."
+                },
+                "fail": {
+                  "label": "Fail the step"
+                }
+              }
+            },
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another."
+            },
+            "content": {
+              "title": "Content",
+              "description": "Sends this content instead of a saved file, such as a converted image or an upload in an intake workflow."
+            }
+          },
+          "keywords": "webdav nextcloud owncloud synology nas backup upload cloud",
+          "aliases": "Upload to Nextcloud, Back up to NAS, Save to WebDAV",
+          "groups": {
+            "destination": {
+              "label": "Where should it go?"
+            },
+            "source": {
+              "label": "Which file?",
+              "empty": "The run's file"
+            }
+          },
+          "outputs": {
+            "path": {
+              "label": "Path",
+              "description": "Where the file was stored, under the connection's folder."
+            },
+            "url": {
+              "label": "Address",
+              "description": "The file's WebDAV address."
+            },
+            "written": {
+              "label": "Written",
+              "description": "False when a file with that name was already there and the step left it."
+            }
+          }
+        },
+        "move": {
+          "name": "Move to WebDAV",
+          "description": "Stores the file on a WebDAV server, then moves it to the trash in Avenvail.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose a WebDAV connection"
+            },
+            "folder": {
+              "title": "Folder",
+              "description": "Inside the connection's folder. Missing folders are created.",
+              "placeholder": "The connection's folder"
+            },
+            "name": {
+              "title": "File name",
+              "placeholder": "Keep the file's name"
+            },
+            "onConflict": {
+              "title": "If the name is taken",
+              "choices": {
+                "rename": {
+                  "label": "Add a number",
+                  "help": "Stores it as “name (2)”."
+                },
+                "replace": {
+                  "label": "Replace it"
+                },
+                "skip": {
+                  "label": "Leave it",
+                  "help": "Keeps the existing file, and still moves this one to the trash."
+                },
+                "fail": {
+                  "label": "Fail the step"
+                }
+              }
+            },
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another."
+            }
+          },
+          "keywords": "webdav nextcloud owncloud synology nas backup upload cloud",
+          "aliases": "Move to Nextcloud, Archive to NAS",
+          "groups": {
+            "destination": {
+              "label": "Where should it go?"
+            },
+            "source": {
+              "label": "Which file?",
+              "empty": "The run's file"
+            }
+          },
+          "outputs": {
+            "path": {
+              "label": "Path",
+              "description": "Where the file was stored, under the connection's folder."
+            },
+            "url": {
+              "label": "Address",
+              "description": "The file's WebDAV address."
+            },
+            "written": {
+              "label": "Written",
+              "description": "False when a file with that name was already there and the step left it."
+            }
+          }
+        }
       }
     }
   },
@@ -3670,7 +3810,8 @@
       "http": "HTTP endpoints",
       "ai.chat": "AI models",
       "ai.decide": "AI decision models",
-      "ai.extract": "AI extraction models"
+      "ai.extract": "AI extraction models",
+      "avenvail.webdav.files": "WebDAV folders"
     },
     "features": {
       "http": {
@@ -3762,7 +3903,9 @@
       "notifications": "Notifications",
       "webhooks": "Webhooks",
       "other": "Other",
-      "ocr": "Text recognition"
+      "ocr": "Text recognition",
+      "storage": "File storage",
+      "libraries": "Photo and document libraries"
     },
     "picker": {
       "all": "All services",
@@ -4084,6 +4227,46 @@
               "name": "Avenvail OCR",
               "description": "Local text recognition",
               "setup": "Runs Tesseract in a container next to Avenvail, so images never leave your server. Start it with docker compose --profile ocr up -d, then use its AVENVAIL_OCR_TOKEN value as the API key."
+            }
+          }
+        }
+      },
+      "webdav": {
+        "server": {
+          "name": "WebDAV",
+          "description": "Any WebDAV server",
+          "settings": {
+            "url": {
+              "title": "Folder address",
+              "description": "The WebDAV address of the folder files go into, such as https://cloud.example.com/remote.php/dav/files/alex/Avenvail/."
+            },
+            "username": {
+              "title": "User name"
+            },
+            "password": {
+              "title": "Password",
+              "description": "Use an app password where the server offers one. Encrypted, and never shown again."
+            }
+          },
+          "presets": {
+            "nextcloud": {
+              "name": "Nextcloud",
+              "description": "Files in your Nextcloud",
+              "setup": "The folder address is https://your-cloud/remote.php/dav/files/USER/ followed by the folder, such as Avenvail/. Create an app password under Personal settings › Security and use it as the password."
+            },
+            "owncloud": {
+              "name": "ownCloud",
+              "description": "Files in your ownCloud",
+              "setup": "The folder address is https://your-server/remote.php/dav/files/USER/ followed by the folder. Use an app password from Settings › Security."
+            },
+            "synology": {
+              "name": "Synology NAS",
+              "description": "Shared folders on a Synology NAS",
+              "setup": "Install WebDAV Server from Package Center and turn on HTTPS. The folder address is https://your-nas:5006/ followed by a shared folder, such as home/Avenvail/."
+            },
+            "webdav": {
+              "name": "WebDAV",
+              "description": "Any WebDAV server"
             }
           }
         }

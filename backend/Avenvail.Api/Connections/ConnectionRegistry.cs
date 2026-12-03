@@ -36,6 +36,10 @@ public static class ConnectionServiceCollectionExtensions
         {
             throw new InvalidOperationException($"Connection type '{descriptor.Id}' may allow responses of at most 16 MiB.");
         }
+        if (descriptor.MaxUploadBytes < 0)
+        {
+            throw new InvalidOperationException($"Connection type '{descriptor.Id}' can't allow uploads of less than 0 bytes.");
+        }
         if (descriptor.SettingsVersion < 1)
         {
             throw new InvalidOperationException($"Connection type '{descriptor.Id}' must declare a settings version of 1 or more.");

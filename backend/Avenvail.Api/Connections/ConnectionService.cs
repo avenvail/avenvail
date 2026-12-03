@@ -245,7 +245,8 @@ public sealed class ConnectionService(
             d.MaxRequestBytes,
             new UsageHandler(limiter, new ConnectionLimits(c.Id, c.Revision, c.MaxRequestsPerMinute, c.MaxRequestsPerDay, c.MaxConcurrent, c.MaxTokensPerDay, connection.Metered)),
             beforeSend,
-            d.MaxResponseBytes);
+            d.MaxResponseBytes,
+            d.MaxUploadBytes);
     }
 
     /// <summary>The connection's own timeout when it's shorter than the type's.</summary>

@@ -103,6 +103,13 @@ public abstract class ConnectionTypeDescriptor
     public virtual int MaxResponseBytes => DefaultMaxResponseBytes;
 
     /// <summary>
+    /// The largest file a client may stream in one request with <see cref="Outbound.FileContent"/>, or 0 when it
+    /// streams none. Streamed files don't count against <see cref="MaxRequestBytes"/>, and each adds time to
+    /// <see cref="Timeout"/> at <see cref="Outbound.MinUploadBytesPerSecond"/>.
+    /// </summary>
+    public virtual long MaxUploadBytes => 0;
+
+    /// <summary>
     /// The version of the settings record, from 1. Raise it when stored settings need changing to bind, and handle
     /// the older versions in <see cref="MigrateSettings"/>. Independent of capability versions.
     /// </summary>
@@ -169,6 +176,8 @@ public static class ConnectionCategories
     public const string Ocr = "ocr";
     public const string Notifications = "notifications";
     public const string Webhooks = "webhooks";
+    public const string Storage = "storage";
+    public const string Libraries = "libraries";
     public const string Other = "other";
 }
 
@@ -473,6 +482,16 @@ public static class Outbound
     public const int MaxErrorDetailBytes = 4 * 1024;
     public const int MaxErrorDetailCharacters = 200;
 
+    /// <summary>The slowest upload a streamed file is given time for, on top of the connection's timeout.</summary>
+    public const int MinUploadBytesPerSecond = 256 * 1024;
+
+    /// <summary>
+    /// A request body, or a multipart part, that streams <paramref name="file"/> instead of buffering it. Only for
+    /// connection types with a <see cref="ConnectionTypeDescriptor.MaxUploadBytes"/>. The file is opened each time
+    /// the body is sent, so a redirect that keeps the body sends it again.
+    /// </summary>
+    public static HttpContent FileContent(Capabilities.OutboundFile file) => new OutboundFileContent(file);
+
     /// <summary>
     /// Throws the classified step error when the response isn't a success. Its outcome is
     /// <see cref="ExternalOutcome.Uncertain"/> unless the status is in <paramref name="rejected"/>: statuses the
@@ -738,6 +757,47 @@ public static class Outbound
     }
 
     private static string Size(int bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024 * 1024)} MiB" : $"{bytes / 1024} KiB";
+}
+
+/// <summary>Streams an <see cref="Capabilities.OutboundFile"/> as it's sent. Made with <see cref="Outbound.FileContent"/>.</summary>
+public sealed class OutboundFileContent : HttpContent
+{
+    public OutboundFileContent(Capabilities.OutboundFile file)
+    {
+        File = file;
+        Headers.ContentType = MediaTypeHeaderValue.TryParse(file.MediaType, out var type) ? type : new MediaTypeHeaderValue("application/octet-stream");
+    }
+
+    public Capabilities.OutboundFile File { get; }
+
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+    protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken)
+    {
+        await using var source = await File.OpenAsync(cancellationToken);
+        var buffer = new byte[81920];
+        long total = 0;
+        int read;
+        while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            total += read;
+            if (total > File.Length)
+            {
+                throw new IOException($"“{File.Name}” is larger than its stated size.");
+            }
+            await stream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
+        if (total != File.Length)
+        {
+            throw new IOException($"“{File.Name}” is smaller than its stated size.");
+        }
+    }
+
+    protected override bool TryComputeLength(out long length)
+    {
+        length = File.Length;
+        return true;
+    }
 }
 
 /// <summary>The outbound rules refused the address, such as a private network address or one outside the connection's origins.</summary>

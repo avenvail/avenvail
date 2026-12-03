@@ -249,7 +249,26 @@ public sealed class NodeContext<TSettings>
     public required Func<bool, CancellationToken, Task> BeginExternal { get; init; }
 
     public Task BeginExternalAsync(CancellationToken ct, bool keyed = false) => BeginExternal(keyed, ct);
+
+    /// <summary>
+    /// A file for a step to send somewhere: <paramref name="content"/> when set, otherwise the library file
+    /// <paramref name="file"/>, or the run's file when that's null too. Library files are read in place, not staged.
+    /// </summary>
+    public async Task<SendableFile> SendableAsync(FileRef? file, ContentRef? content, CancellationToken ct)
+    {
+        if (content is { } c)
+        {
+            var working = await Content.GetAsync(c, ct);
+            return new SendableFile(new Capabilities.OutboundFile(working.Name, working.MimeType, working.Size, token => Content.OpenReadAsync(c, token)), null, working.Name);
+        }
+        var target = file ?? Subject ?? throw new NodeException("target_missing", "This step has no file to send. Choose a file or content.");
+        var info = await Files.GetAsync(target, ct);
+        return new SendableFile(new Capabilities.OutboundFile(info.Name, info.MimeType, info.Size, token => Content.OpenFileAsync(target, token)), target, info.Name);
+    }
 }
+
+/// <param name="Library">The library file it was read from, or null for working content.</param>
+public sealed record SendableFile(Capabilities.OutboundFile File, FileRef? Library, string Name);
 
 public sealed class NodeResult
 {
@@ -549,6 +568,12 @@ public interface IWorkflowContent
 
     /// <summary>Copies a library file's content into a new working file.</summary>
     Task<WorkflowContent> LoadAsync(FileRef file, CancellationToken ct);
+
+    /// <summary>
+    /// Opens a library file's content for reading without staging it, for steps that only send it somewhere. The
+    /// caller disposes the stream, which may not be seekable.
+    /// </summary>
+    Task<Stream> OpenFileAsync(FileRef file, CancellationToken ct);
 
     /// <summary>Stages text with the run, up to 1 MiB. Fails with <c>working_limit</c> like working files.</summary>
     Task<WorkingAttachmentValue> CreateAttachmentAsync(string name, AttachmentKind kind, string text, CancellationToken ct);

@@ -34,7 +34,7 @@ export interface ConnectionService {
 	setup: string | null
 }
 
-export const connectionCategoryOrder = ['ai-local', 'ai-hosted', 'ai-gateway', 'ai-custom', 'ocr', 'notifications', 'webhooks', 'other']
+export const connectionCategoryOrder = ['ai-local', 'ai-hosted', 'ai-gateway', 'ai-custom', 'ocr', 'notifications', 'webhooks', 'storage', 'libraries', 'other']
 
 export type CheckStatus = 'passed' | 'warning' | 'failed' | 'skipped'
 

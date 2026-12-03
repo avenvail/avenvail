@@ -339,6 +339,18 @@ public sealed class WorkflowContentStore(
         }
     }
 
+    public async Task<Stream> OpenFileAsync(FileRef file, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        var key = await db.Files.AsNoTracking()
+            .Where(f => f.Id == file.Id && f.OwnerId == run.OwnerId && f.State == FileState.Active && f.Blob != null)
+            .Select(f => f.Blob!.ObjectKey)
+            .SingleOrDefaultAsync(ct)
+            ?? throw new NodeException("resource_unavailable", "The file isn't available: it was deleted, trashed or belongs to someone else.");
+        return await scope.ServiceProvider.GetRequiredService<IStorageProvider>().OpenReadAsync(key, null, ct);
+    }
+
     private async Task<WorkflowContent> AddAsync(IServiceProvider services, AvenvailDbContext db, Guid id, string path, string name, bool baseline, CancellationToken ct)
     {
         string mime;

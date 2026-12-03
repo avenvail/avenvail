@@ -894,5 +894,69 @@
         "mayBeEmpty": false
       }
     ]
+  },
+  "avenvail.webdav.copy@1": {
+    "name": "Copy to WebDAV",
+    "kind": "action",
+    "category": "share-and-notify",
+    "workflowKinds": null,
+    "connection": "avenvail.webdav.files",
+    "internalMutation": false,
+    "externalMutation": true,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "keyed",
+    "timeoutSeconds": 600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "path",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "url",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "written",
+        "type": "boolean",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.webdav.move@1": {
+    "name": "Move to WebDAV",
+    "kind": "action",
+    "category": "share-and-notify",
+    "workflowKinds": [
+      "library"
+    ],
+    "connection": "avenvail.webdav.files",
+    "internalMutation": true,
+    "externalMutation": true,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "keyed",
+    "timeoutSeconds": 600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "path",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "url",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "written",
+        "type": "boolean",
+        "mayBeEmpty": false
+      }
+    ]
   }
 }

@@ -485,6 +485,7 @@ Core nodes are in a `avenvail.core` plugin, image nodes extend `avenvail.images`
 | Send notification (`avenvail.core.notify`, `notify` capability; Discord in `avenvail.discord`) | action, unsafe | Connection, message, title, link → `messageId` | 9 |
 | AI classify, AI extract (`avenvail.ai`) | transform | `ai.chat` connection, content or text, categories or fields → `category`, `confidence`, `description`, values; large text as working attachments | 9 |
 | OCR (`avenvail.ocr`, sidecar) | transform | Content, language → `text` (working attachment), `confidence` | 9 |
+| Copy to WebDAV, Move to WebDAV (`avenvail.webdav`, own `avenvail.webdav.files` capability) | action, keyed when replacing or leaving a taken name | Connection, folder and name templates, conflict, file or content → `path`, `url`, `written` | later |
 
 Conditions on types: strings (equals, contains, starts and ends with, glob, regex with the non-backtracking engine and a 50 ms limit), numbers and dates (comparisons, between, older or newer than), lists (contains, any, all), booleans, files and content (MIME type, category, folder, tag, field, attachment), and for all types `exists`, `is null`, `is empty`. String comparisons are case-insensitive unless the rule says otherwise.
 
@@ -762,6 +763,7 @@ Plugins are compiled in and run with the server's trust (ADR 0010). Review is th
 - **Credential-bearing values are redacted** everywhere they could be recorded (execution data, history, logs, errors): URL user info, connection secrets wherever they appear (including webhook URLs that are themselves secrets, such as Discord's), query parameters marked secret, and the `Authorization`, `Cookie`, `Set-Cookie`, `Proxy-Authorization` and `X-Api-Key` headers.
 - Private, loopback, link-local and metadata addresses are refused after DNS resolution (and on each connect, against DNS rebinding), unless an administrator allows them globally (`AllowPrivateNetworks`), by host (`AllowedHosts`), or on a shared connection.
 - 10 second timeout (AI connections up to 5 minutes), 1 MiB responses, 256 KiB request bodies unless the node explicitly sends file content, fixed `User-Agent`.
+- Connection types that store files set `MaxUploadBytes` and send `Outbound.FileContent` bodies (or multipart parts), which stream without the 32 MiB buffer and get one extra second per 256 KiB. Library files are read in place through `IWorkflowContent.OpenFileAsync`, never staged.
 - Sending file content out is an explicit, visible node setting.
 
 ### Files
