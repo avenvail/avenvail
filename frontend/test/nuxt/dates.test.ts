@@ -1,0 +1,53 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { formatDay } from '~/composables/useApi'
+import { calendarDate, daysAgo, instantFromLocalInput, localDateTimeInput } from '~/utils/dates'
+
+describe('datetime-local values', () => {
+	it('shows an instant in the given time zone', () => {
+		expect(localDateTimeInput('2026-12-04T16:35:00Z', 'America/New_York')).toBe('2026-12-04T11:35')
+		expect(localDateTimeInput('2026-12-04T23:30:00-05:00', 'Europe/Berlin')).toBe('2026-12-05T05:30')
+	})
+
+	it('shows nothing for text that is not an instant', () => {
+		expect(localDateTimeInput('{{ file.createdAt }}', 'UTC')).toBe('')
+		expect(localDateTimeInput('2026-12-04T16:35:00', 'UTC')).toBe('')
+		expect(localDateTimeInput('2026-02-30T10:00:00Z', 'UTC')).toBe('')
+	})
+
+	it('reads input in the given time zone as a UTC instant', () => {
+		expect(instantFromLocalInput('2026-12-04T11:35', 'America/New_York')).toBe('2026-12-04T16:35:00.000Z')
+		expect(instantFromLocalInput('2026-07-04T11:35', 'America/New_York')).toBe('2026-07-04T15:35:00.000Z')
+		expect(instantFromLocalInput('nope', 'UTC')).toBeUndefined()
+	})
+
+	it('round-trips through a daylight saving change', () => {
+		const iso = instantFromLocalInput('2026-03-08T03:30', 'America/New_York')!
+		expect(localDateTimeInput(iso, 'America/New_York')).toBe('2026-03-08T03:30')
+	})
+})
+
+describe('calendar days', () => {
+	afterEach(() => vi.useRealTimers())
+
+	it('takes date-only values as they are and instants in the time zone', () => {
+		expect(calendarDate('2026-12-04', 'America/Los_Angeles')?.toString()).toBe('2026-12-04')
+		expect(calendarDate('2026-12-04T03:00:00Z', 'America/Los_Angeles')?.toString()).toBe('2026-12-03')
+		expect(calendarDate('2026-02-30')).toBeNull()
+	})
+
+	it('counts days back to today', () => {
+		vi.useFakeTimers({ now: new Date('2026-12-04T12:00:00Z') })
+		expect(daysAgo('2026-12-04')).toBe(0)
+		expect(daysAgo('2026-12-03')).toBe(1)
+		expect(daysAgo('2026-12-04T06:00:00Z', 'UTC')).toBe(0)
+		expect(daysAgo('2026-12-02T23:59:00Z', 'UTC')).toBe(2)
+	})
+
+	it('labels recent days and formats older ones', () => {
+		vi.useFakeTimers({ now: new Date('2026-12-04T12:00:00Z') })
+		expect(formatDay('2026-12-04')).toBe('Today')
+		expect(formatDay('2026-12-03')).toBe('Yesterday')
+		expect(formatDay('2026-11-20')).toMatch(/20/)
+		expect(formatDay('2026-11-20')).not.toMatch(/19/)
+	})
+})

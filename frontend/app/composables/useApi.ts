@@ -349,12 +349,17 @@ export function formatTakenAt(iso: string): string {
 	return new Date(iso).toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
 }
 
-export function formatDay(iso: string): string {
-	const date = new Date(iso)
-	const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86_400_000)
+/** "Today", "Yesterday" or the date, for an instant or a date-only value such as "2026-12-04". */
+export function formatDay(value: string): string {
+	const days = daysAgo(value)
 	if (days === 0) return i18n().t('common.today')
 	if (days === 1) return i18n().t('common.yesterday')
-	return date.toLocaleDateString(formatLocale(), { dateStyle: 'medium' })
+	return formatCalendarDate(value)
+}
+
+function formatCalendarDate(value: string): string {
+	const date = calendarDate(value)
+	return date ? date.toDate('UTC').toLocaleDateString(formatLocale(), { dateStyle: 'medium', timeZone: 'UTC' }) : value
 }
 
 export function formatBytes(bytes: number): string {

@@ -14,6 +14,9 @@ importers:
       '@fontsource-variable/jetbrains-mono':
         specifier: 5.3.0
         version: 5.3.0
+      '@internationalized/date':
+        specifier: 3.12.4
+        version: 3.12.4
       '@nuxt/ui':
         specifier: 4.13.1
         version: 4.13.1(bff34e8feb8cfed2916b283b64ffe9ea)

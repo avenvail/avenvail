@@ -15,11 +15,6 @@ export const fieldTypeIcons: Record<FieldType, string> = {
 	'link': 'i-lucide-link',
 }
 
-export function formatFieldDate(value: string): string {
-	const date = new Date(`${value}T00:00:00Z`)
-	return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(formatLocale(), { dateStyle: 'medium', timeZone: 'UTC' })
-}
-
 export function isEmptyFieldValue(value: FieldValue | undefined): boolean {
 	return value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)
 }

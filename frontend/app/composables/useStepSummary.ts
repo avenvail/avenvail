@@ -67,10 +67,9 @@ export function useStepSummary() {
 
 	function duration(iso: unknown) {
 		if (typeof iso !== 'string') return ''
-		const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(iso)
-		if (!m) return iso
-		const units: [string | undefined, string][] = [[m[1], 'days'], [m[2], 'hours'], [m[3], 'minutes'], [m[4], 'seconds']]
-		return units.filter(([n]) => n && Number(n) > 0).map(([n, unit]) => t(`automations.summary.${unit}`, Number(n))).join(' ')
+		const parts = durationParts(iso)
+		if (!parts) return iso
+		return (Object.entries(parts) as [DurationUnit, number][]).filter(([, n]) => n > 0).map(([unit, n]) => t(`automations.summary.${unit}`, n)).join(' ')
 	}
 
 	function joined(items: string[], max = 3) {

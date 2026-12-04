@@ -378,14 +378,8 @@ const boolValue = computed({
 })
 
 const dateValue = computed({
-	get: () => {
-		if (typeof model.value !== 'string') return ''
-		const d = new Date(model.value)
-		if (Number.isNaN(d.getTime())) return ''
-		const local = new Date(d.getTime() - d.getTimezoneOffset() * 60_000)
-		return local.toISOString().slice(0, 16)
-	},
-	set: (v: string) => set(v ? new Date(v).toISOString() : undefined),
+	get: () => typeof model.value === 'string' ? localDateTimeInput(model.value) : '',
+	set: (v: string) => set(v ? instantFromLocalInput(v) : undefined),
 })
 
 const listValue = computed({
