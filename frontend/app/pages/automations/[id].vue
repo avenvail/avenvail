@@ -151,7 +151,7 @@
 							@remove="removeStep"
 							@duplicate="duplicateStep"
 							@disconnect="disconnect"
-							@change-trigger="picker = { kind: 'trigger', from: null, port: 'next' }"
+							@change-trigger="changeTrigger"
 							@configure="configure"
 						/>
 						<AutomationsWorkflowOutline
@@ -292,7 +292,6 @@ const id = computed(() => String(route.params.id))
 const canvas = ref<{ fit: () => void, reveal: (id: string) => void, center: (id: string) => void } | null>(null)
 const selected = ref<string | null>(null)
 const selectedEdge = ref<number | null>(null)
-const suggested = ref(new Map<string, Set<string>>())
 
 const draft = useWorkflowDraft({
 	id: () => id.value,
@@ -350,224 +349,22 @@ function redo() {
 	if (tab.value === 'editor') draft.redo()
 }
 
-type Point = { x: number, y: number }
-const nodeGap = { x: 340, y: 96 }
-
-function positionOf(stepId: string): Point {
-	return layout.value.positions?.[stepId] ?? layoutGraph(graph.value).get(stepId) ?? { x: 0, y: 0 }
-}
-
-function freeSpot(start: Point, except?: string): Point {
-	const taken = graph.value.ids.filter(id => id !== except).map(positionOf)
-	const spot = { ...start }
-	while (taken.some(p => Math.abs(p.x - spot.x) < 240 && Math.abs(p.y - spot.y) < 72)) spot.y += nodeGap.y
-	return spot
-}
-
-function place(stepId: string, at: Point) {
-	const positions = { ...layout.value.positions }
-	for (const id of graph.value.ids) positions[id] ??= positionOf(id)
-	positions[stepId] = { x: Math.round(at.x), y: Math.round(at.y) }
-	layout.value = { ...layout.value, positions }
-}
-
-function shiftRight(from: string, except: string) {
-	const edges = definition.value?.edges ?? []
-	const moving = new Set([from])
-	const queue = [from]
-	while (queue.length) {
-		const id = queue.shift()!
-		for (const e of edges) {
-			if (e.from === id && e.to !== except && !moving.has(e.to)) {
-				moving.add(e.to)
-				queue.push(e.to)
-			}
-		}
-	}
-	const positions = { ...layout.value.positions }
-	for (const id of moving) {
-		const at = positionOf(id)
-		positions[id] = { x: at.x + nodeGap.x, y: at.y }
-	}
-	layout.value = { ...layout.value, positions }
-}
-
-function moveStep(stepId: string, at: Point) {
-	place(stepId, at)
-	moved()
-}
-
-function arrange() {
-	layout.value = { ...layout.value, positions: Object.fromEntries(layoutGraph(graph.value)) }
-	moved()
-}
-
-const picker = ref<{ kind: 'step' | 'trigger', from: string | null, port: string, insert?: number, at?: Point, anchor?: Point } | null>(null)
-const pickerOpen = computed({
-	get: () => !!picker.value,
-	set: (v) => { if (!v) picker.value = null },
+const editing = useWorkflowEditing({
+	definition,
+	layout,
+	graph,
+	portsOf,
+	outputsOf,
+	findNode: catalogue.find,
+	fields: () => userFields.value,
+	selected,
+	selectedEdge,
+	changed: () => changed(),
+	moved,
+	reveal: stepId => nextTick(() => canvas.value?.reveal(stepId)),
+	focusStep: stepId => editorView.focusStep(stepId),
 })
-
-function openPicker(from: string | null, port = 'next', at?: Point, anchor?: Point) {
-	picker.value = { kind: 'step', from, port, at, anchor }
-}
-
-function openInsert(index: number, anchor?: Point) {
-	const edge = definition.value?.edges[index]
-	if (!edge) return
-	picker.value = { kind: 'step', from: edge.from, port: edge.port ?? 'next', insert: index, anchor }
-}
-
-function openAdd(at?: Point) {
-	const ordered = graph.value.ordered()
-	const from = selected.value ?? ordered.at(-1) ?? triggerId
-	const ports = portsOf(from).filter(p => p !== errorPort)
-	if (ports.length === 1) openPicker(from, ports[0]!, at)
-	else picker.value = { kind: 'step', from: null, port: 'next', at: at ?? freeSpot({ x: positionOf(from).x + nodeGap.x, y: positionOf(from).y }) }
-}
-
-function suggest(stepId: string, node: NodeItem, settings: Record<string, unknown>) {
-	const choices = valuesFor(graph.value, stepId, outputsOf, userFields.value)
-	const paths = new Set<string>()
-	for (const [key, schema] of Object.entries(node.settings.properties ?? {})) {
-		if (!node.settings.required?.includes(key) || settings[key] !== undefined) continue
-		if (schema['x-type'] === 'list' && !scalarItem(schema)) settings[key] = [{}]
-		if (!schema['x-bindable']) continue
-		const path = suggestValue(choices, schema['x-type'])
-		if (path) {
-			settings[key] = { ref: path }
-			paths.add(`/${key}`)
-		}
-	}
-	if (paths.size) suggested.value.set(stepId, paths)
-}
-
-/** An inserted content step takes over its successor's content reads, so the successor sees the changed content. */
-function rewire(step: StepDefinition, node: NodeItem, nextId: string) {
-	const output = outputsOf(step.id).find(o => o.type === 'content')
-	const input = Object.entries(node.settings.properties ?? {}).find(([, s]) => s['x-type'] === 'content')?.[0]
-	const read = input ? step.settings[input] : undefined
-	const next = graph.value.step(nextId)
-	const nextNode = next && catalogue.find(next.type)
-	if (!output || !isRefBinding(read) || !next || !nextNode) return
-	for (const [key, schema] of Object.entries(nextNode.settings.properties ?? {})) {
-		const value = next.settings[key]
-		if (schema['x-type'] === 'content' && isRefBinding(value) && value.ref === read.ref) next.settings[key] = { ref: `steps.${step.id}.${output.name}` }
-	}
-}
-
-function pick(node: NodeItem) {
-	const d = definition.value
-	const context = picker.value
-	if (!d || !context) return
-	picker.value = null
-	if (context.kind === 'trigger') {
-		d.trigger = { type: node.type, settings: {} }
-		selected.value = triggerId
-		changed()
-		focusInspector(triggerId)
-		return
-	}
-	const stepId = newStepId(d, node.id)
-	const step: StepDefinition = { id: stepId, type: node.type, settings: structuredClone(toRaw(node.initialSettings ?? {})) }
-	const replaced = context.insert !== undefined ? d.edges[context.insert] : undefined
-	d.steps.push(step)
-	if (context.from) d.edges.push(context.port === 'next' ? { from: context.from, to: stepId } : { from: context.from, port: context.port, to: stepId })
-	if (replaced) {
-		d.edges.splice(context.insert!, 1)
-		const out = node.ports.filter(p => p !== errorPort)
-		if (out.length === 1 && out[0] === 'next') d.edges.push({ from: stepId, to: replaced.to })
-	}
-	const source = context.from ? positionOf(context.from) : null
-	if (replaced) {
-		const target = positionOf(replaced.to)
-		shiftRight(replaced.to, stepId)
-		place(stepId, target)
-	}
-	else {
-		const index = context.from ? Math.max(0, portsOf(context.from).indexOf(context.port)) : 0
-		const others = graph.value.ids.filter(id => id !== stepId)
-		place(stepId, context.at ?? freeSpot(source ? { x: source.x + nodeGap.x, y: source.y + index * nodeGap.y } : { x: Math.max(0, ...others.map(id => positionOf(id).x)) + nodeGap.x, y: 0 }, stepId))
-	}
-	suggest(stepId, node, d.steps.at(-1)!.settings)
-	if (replaced) rewire(d.steps.at(-1)!, node, replaced.to)
-	nextTick(() => canvas.value?.reveal(stepId))
-	selected.value = stepId
-	selectedEdge.value = null
-	changed()
-	focusInspector(stepId)
-}
-
-function focusInspector(stepId: string) {
-	nextTick(() => requestAnimationFrame(() => {
-		if (selected.value !== stepId) return
-		const panel = document.querySelector<HTMLElement>('[data-testid="inspector"]')
-		const field = panel?.querySelector<HTMLElement>('[data-testid^="setting-"] :is(input, textarea, button[role="combobox"], [role="textbox"], [tabindex="0"], button):not([data-testid="value-mode"])')
-		const target = field ?? panel?.querySelector<HTMLElement>('[data-testid="step-configure"]') ?? panel?.querySelector<HTMLElement>('[data-testid="step-more"], [data-testid="change-trigger"]')
-		target?.focus({ preventScroll: true })
-		target?.scrollIntoView({ block: 'nearest' })
-	}))
-}
-
-function connect(edge: EdgeDefinition) {
-	const d = definition.value
-	if (!d) return
-	const port = edge.port ?? 'next'
-	if (graph.value.wouldCycle(edge.from, edge.to)) {
-		toast.add({ title: t('automations.cycle'), color: 'warning', icon: 'i-lucide-triangle-alert' })
-		return
-	}
-	if (d.edges.some(e => e.from === edge.from && (e.port ?? 'next') === port && e.to === edge.to)) return
-	d.edges.push(port === 'next' ? { from: edge.from, to: edge.to } : { from: edge.from, port, to: edge.to })
-	changed()
-}
-
-function disconnect(index: number) {
-	definition.value?.edges.splice(index, 1)
-	selectedEdge.value = null
-	changed()
-}
-
-function removeStep(stepId: string) {
-	const d = definition.value
-	if (!d || stepId === triggerId) return
-	d.steps = d.steps.filter(s => s.id !== stepId)
-	d.edges = d.edges.filter(e => e.from !== stepId && e.to !== stepId)
-	if (layout.value.positions?.[stepId]) {
-		const { [stepId]: _, ...positions } = layout.value.positions
-		layout.value = { ...layout.value, positions }
-	}
-	suggested.value.delete(stepId)
-	selected.value = null
-	changed()
-}
-
-function duplicateStep(stepId: string) {
-	const d = definition.value
-	const step = d?.steps.find(s => s.id === stepId)
-	if (!d || !step) return
-	const node = catalogue.find(step.type)
-	const copyId = newStepId(d, node?.id ?? step.id)
-	const at = positionOf(stepId)
-	d.steps.push({ ...structuredClone(toRaw(step)), id: copyId })
-	for (const edge of d.edges.filter(e => e.to === stepId)) d.edges.push({ ...edge, to: copyId })
-	place(copyId, freeSpot({ x: at.x, y: at.y + nodeGap.y }, copyId))
-	nextTick(() => canvas.value?.reveal(copyId))
-	selected.value = copyId
-	changed()
-}
-
-function rename(stepId: string, name: string) {
-	const step = definition.value?.steps.find(s => s.id === stepId)
-	if (!step) return
-	if (name.trim()) step.name = name.trim()
-	else delete step.name
-	changed()
-}
-
-function unsuggest(stepId: string, path: string) {
-	suggested.value.get(stepId)?.delete(path)
-}
+const { picker, pickerOpen, openPicker, openInsert, openAdd, changeTrigger, pick, moveStep, arrange, connect, disconnect, removeStep, duplicateStep, rename, unsuggest } = editing
 
 defineShortcuts({
 	delete: () => removeSelection(),
@@ -578,9 +375,7 @@ defineShortcuts({
 })
 
 function removeSelection() {
-	if (tab.value !== 'editor') return
-	if (selectedEdge.value !== null) disconnect(selectedEdge.value)
-	else if (selected.value && selected.value !== triggerId) removeStep(selected.value)
+	if (tab.value === 'editor') editing.removeSelection()
 }
 
 const testOpen = ref(false)
@@ -626,7 +421,7 @@ const stepBindings = computed(() => {
 		trigger: step.id === triggerId,
 		choices: selectedChoices.value,
 		issues: selectedIssues.value,
-		suggested: suggested.value.get(step.id) ?? new Set<string>(),
+		suggested: editing.suggestedFor(step.id),
 		readonly: false,
 		singlePort: (shapes.value.get(step.id)?.ports ?? nodeOf(step.id)?.ports ?? []).filter(p => p !== 'error').join() === 'next',
 		workflowKind: definition.value.kind,
@@ -647,7 +442,7 @@ const stepEvents = computed(() => {
 		unsuggest: (path: string) => unsuggest(id, path),
 		touch: (path: string) => touch(id, path),
 		rename: (name: string) => rename(id, name),
-		changeTrigger: () => { picker.value = { kind: 'trigger', from: null, port: 'next' } },
+		changeTrigger,
 		duplicate: () => duplicateStep(id),
 		remove: () => removeStep(id),
 		configure: (focus?: string) => {
@@ -744,7 +539,7 @@ async function discard() {
 		await Api.discardWorkflowDraft({ path: { id: id.value } })
 		discardOpen.value = false
 		selected.value = null
-		suggested.value.clear()
+		editing.clearSuggestions()
 		await draft.reload()
 	}
 	catch (e) {
@@ -810,85 +605,13 @@ const menu = computed<DropdownMenuItem[][]>(() => [[
 	{ label: t('automations.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { deleteOpen.value = true } },
 ]])
 
-const view = ref<'canvas' | 'outline'>(import.meta.client && window.matchMedia('(min-width: 768px)').matches ? 'canvas' : 'outline')
-const panelLimits = { min: 320, max: 600 }
-const panelWidth = ref(400)
-const panelPinned = ref(false)
-const panelOpen = ref(false)
-const contextKey = computed(() => `avenvail:workflow-context:${id.value}`)
-
-onMounted(() => {
-	try {
-		const width = Number(localStorage.getItem('avenvail:workflow-panel-width'))
-		if (width) panelWidth.value = Math.min(panelLimits.max, Math.max(panelLimits.min, width))
-		panelPinned.value = localStorage.getItem('avenvail:workflow-panel-pinned') === 'true'
-		const context = JSON.parse(sessionStorage.getItem(contextKey.value) ?? 'null') as { selected?: string | null, view?: 'canvas' | 'outline' } | null
-		if (context?.view) view.value = context.view
-		if (context?.selected && (context.selected === triggerId || graph.value.step(context.selected))) selected.value = context.selected
-	}
-	catch {}
-	panelOpen.value = panelPinned.value || !!selected.value
+const editorView = useWorkflowEditorView({
+	id: () => id.value,
+	selected,
+	exists: stepId => stepId === triggerId || !!graph.value.step(stepId),
+	reveal: stepId => canvas.value?.reveal(stepId),
 })
-
-watch([selected, () => view.value], ([value, mode]) => {
-	try {
-		sessionStorage.setItem(contextKey.value, JSON.stringify({ selected: value, view: mode }))
-	}
-	catch {}
-})
-
-function setPanelWidth(width: number) {
-	panelWidth.value = Math.round(Math.min(panelLimits.max, Math.max(panelLimits.min, width)))
-	try {
-		localStorage.setItem('avenvail:workflow-panel-width', String(panelWidth.value))
-	}
-	catch {}
-}
-
-function setPanelOpen(open: boolean) {
-	panelOpen.value = open
-	if (!open && panelPinned.value) setPanelPinned(false)
-	if (open && selected.value) revealSelected()
-}
-
-function setPanelPinned(pinned: boolean) {
-	panelPinned.value = pinned
-	if (pinned) panelOpen.value = true
-	try {
-		localStorage.setItem('avenvail:workflow-panel-pinned', String(pinned))
-	}
-	catch {}
-}
-
-function revealSelected() {
-	const stepId = selected.value
-	if (stepId) nextTick(() => setTimeout(() => canvas.value?.reveal(stepId), 60))
-}
-
-watch(selected, (value) => {
-	if (value) {
-		const opening = !panelOpen.value
-		panelOpen.value = true
-		if (opening) revealSelected()
-	}
-	else if (!panelPinned.value) {
-		panelOpen.value = false
-	}
-})
-
-function startResize(e: PointerEvent) {
-	const startX = e.clientX
-	const startWidth = panelWidth.value
-	const target = e.currentTarget as HTMLElement
-	target.setPointerCapture(e.pointerId)
-	const move = (m: PointerEvent) => setPanelWidth(startWidth + startX - m.clientX)
-	const up = () => {
-		target.removeEventListener('pointermove', move)
-		target.removeEventListener('pointerup', up)
-	}
-	target.addEventListener('pointermove', move)
-	target.addEventListener('pointerup', up)
-}
+const { view, panelLimits, panelWidth, panelPinned, panelOpen, setPanelWidth, setPanelOpen, setPanelPinned, startResize } = editorView
 
 const isManual = computed(() => catalogue.find(definition.value?.trigger.type)?.id === 'avenvail.core.manual')
 
