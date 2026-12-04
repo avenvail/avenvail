@@ -76,6 +76,7 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
         new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.JsonMode, AiChat.Temperature, AiChat.ModelList]),
         new(AiDecide.CapabilityId, AiDecide.CapabilityVersion, [AiDecide.Images]),
         new(AiExtract.CapabilityId, AiExtract.CapabilityVersion, [AiExtract.Images, AiExtract.Booleans]),
+        new(TextRecognition.CapabilityId, TextRecognition.CapabilityVersion, []),
     ];
 
     /// <summary>
@@ -108,7 +109,7 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
 
     protected override IReadOnlyDictionary<string, IReadOnlyList<string>> FeaturesOf(Settings settings)
     {
-        var features = new Dictionary<string, IReadOnlyList<string>> { [AiChat.CapabilityKey] = Provides[0].Features! };
+        var features = new Dictionary<string, IReadOnlyList<string>> { [AiChat.CapabilityKey] = Provides[0].Features!, [TextRecognition.CapabilityKey] = [] };
         switch (settings.Decisions)
         {
             case AiDecisionApi.OpenAi:
@@ -248,7 +249,7 @@ public sealed class AnthropicConnection : AiConnectionDescriptor<AnthropicConnec
     public override string Name => "Anthropic";
     public override string Description => "Claude models through the Anthropic API.";
     public override IReadOnlyList<ProvidedCapability> Provides =>
-        [new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.ModelList])];
+        [new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.ModelList]), new(TextRecognition.CapabilityId, TextRecognition.CapabilityVersion, [])];
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
         [new("anthropic", "Anthropic", "Claude models", "i-lucide-cloud", [], ConnectionHosting.Hosted)
@@ -283,7 +284,7 @@ public sealed class GeminiConnection : AiConnectionDescriptor<GeminiConnection.S
     public override string Name => "Google Gemini";
     public override string Description => "Gemini models through the Gemini API.";
     public override IReadOnlyList<ProvidedCapability> Provides =>
-        [new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.JsonMode, AiChat.Temperature, AiChat.ModelList])];
+        [new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.JsonMode, AiChat.Temperature, AiChat.ModelList]), new(TextRecognition.CapabilityId, TextRecognition.CapabilityVersion, [])];
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
         [new("gemini", "Google Gemini", "Gemini models", "i-lucide-cloud", [], ConnectionHosting.Hosted)

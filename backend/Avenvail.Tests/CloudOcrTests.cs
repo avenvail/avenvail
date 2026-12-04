@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Amazon.Runtime.Internal.Auth;
+using Avenvail.Plugins.Ai;
 using Avenvail.Plugins.Capabilities;
 using Avenvail.Plugins.Connections;
 using Avenvail.Plugins.Ocr;
@@ -304,6 +305,43 @@ public sealed class CloudOcrTests
         Assert.Equal([TextRecognition.Preprocessing, TextRecognition.Languages], node.ConnectionFeaturesFor("connection", new JsonObject { ["language"] = "deu", ["scale"] = 2 }));
         Assert.Contains(TextRecognition.Languages, new AvenvailOcrConnection().Provides.Single().Features!);
         Assert.Empty(new MistralOcrConnection().Provides.Single().Features!);
+    }
+
+    private sealed class FakeChat(AiChatResponse answer, string? model = "vision-model") : IAiChatClient
+    {
+        public AiChatRequest? Sent { get; private set; }
+
+        public AiDefaults Defaults => new(model, MaxOutputTokens: 8_000);
+
+        public Task<IReadOnlyList<AiModel>> ListModelsAsync(CancellationToken ct) => throw new NotSupportedException();
+
+        public IReadOnlyList<AiModelFeature> Infer(string model) => [];
+
+        public Task<AiChatResponse> CompleteAsync(AiChatRequest request, CancellationToken ct)
+        {
+            Sent = request;
+            return Task.FromResult(answer);
+        }
+    }
+
+    [Fact]
+    public async Task Ai_connections_transcribe_with_the_default_model_within_the_server_limits()
+    {
+        var chat = new FakeChat(new AiChatResponse("```text\nTotal 12.50\n```", AiFinish.Complete, new AiUsage(10, 5)));
+        var client = new AiVisionOcrClient(chat, new Dictionary<string, IReadOnlyList<string>>(), new AiLimits());
+
+        var result = await client.RecognizeAsync(Image(), CancellationToken.None);
+
+        Assert.Equal("Total 12.50", result.Text);
+        Assert.Equal("vision-model", chat.Sent!.Model);
+        Assert.Equal(4_096, chat.Sent.Generation.MaxOutputTokens);
+        Assert.Null(chat.Sent.Generation.Temperature);
+        Assert.IsType<AiPart.Image>(Assert.Single(chat.Sent.Input));
+        Assert.Equal("", AiVisionOcrClient.Clean(" [No text] "));
+
+        var cut = new AiVisionOcrClient(new FakeChat(new AiChatResponse("Total", AiFinish.Length, new AiUsage(10, 5))), new Dictionary<string, IReadOnlyList<string>>(), new AiLimits());
+        Assert.Equal("ai_output_truncated", (await Assert.ThrowsAsync<NodeException>(() => cut.RecognizeAsync(Image(), CancellationToken.None))).Code);
+        Assert.DoesNotContain("image/gif", cut.MediaTypes!);
     }
 
     private sealed class NoUsage : IConnectionUsage

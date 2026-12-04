@@ -4,9 +4,10 @@ using Avenvail.Plugins.Connections;
 
 namespace Avenvail.Plugins.Ai;
 
-public sealed class AnthropicConnectionType : IConnectionType<AnthropicConnection.Settings>
+public sealed class AnthropicConnectionType(AiLimits limits) : IConnectionType<AnthropicConnection.Settings>
 {
-    public object CreateClient(ConnectionContext<AnthropicConnection.Settings> connection, Capability capability) => new AnthropicClient(connection);
+    public object CreateClient(ConnectionContext<AnthropicConnection.Settings> connection, Capability capability) =>
+        capability is TextRecognition ? new AiVisionOcrClient(new AnthropicClient(connection), connection.Features, limits) : new AnthropicClient(connection);
 
     public Task<ConnectionTestResult> TestAsync(ConnectionContext<AnthropicConnection.Settings> connection, CancellationToken ct) =>
         AiHttp.TestAsync(new AnthropicClient(connection), ct);

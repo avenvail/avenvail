@@ -5,13 +5,14 @@ using Avenvail.Plugins.Connections;
 
 namespace Avenvail.Plugins.Ai;
 
-public sealed class OpenAiCompatibleConnectionType : IConnectionType<OpenAiCompatibleConnection.Settings>
+public sealed class OpenAiCompatibleConnectionType(AiLimits limits) : IConnectionType<OpenAiCompatibleConnection.Settings>
 {
     public object CreateClient(ConnectionContext<OpenAiCompatibleConnection.Settings> connection, Capability capability) =>
         capability switch
         {
             AiDecide => new OpenAiCompatibleDecisionClient(connection),
             AiExtract => new OpenAiCompatibleExtractionClient(connection),
+            TextRecognition => new AiVisionOcrClient(new OpenAiCompatibleClient(connection), connection.Features, limits),
             _ => new OpenAiCompatibleClient(connection),
         };
 

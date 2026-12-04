@@ -186,7 +186,31 @@ public sealed partial class AiWorkflowTests
 
         var failing = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{await OcrConnectionAsync(token: "not-the-token-at-all")}/ocr/languages", expected: HttpStatusCode.BadGateway);
         Assert.Equal("connection_auth_failed", failing.GetProperty("code").GetString());
-        await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{await ConnectionAsync()}/ocr/languages", expected: HttpStatusCode.BadRequest);
+        var ai = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{await ConnectionAsync()}/ocr/languages");
+        Assert.Empty(ai.GetProperty("languages").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Extract_text_reads_images_with_an_ai_connections_default_model()
+    {
+        var connection = await ConnectionAsync(defaultModel: "llava:latest");
+        _answers.Enqueue("```\nOrder 48213 ships Friday\nTotal 129.50\n```");
+        var run = await OcrRunAsync(connection);
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        var outputs = Outputs(run);
+        Assert.True(outputs.GetProperty("hasText").GetBoolean());
+        Assert.Equal("Order 48213 ships Friday\nTotal 129.50", outputs.GetProperty("preview").GetString());
+        var request = Assert.Single(Chats());
+        Assert.Equal("llava:latest", request["model"]!.GetValue<string>());
+        Assert.Contains("Transcribe all text", request["messages"]![0]!["content"]!.GetValue<string>());
+        Assert.StartsWith("data:image/png;base64,", request["messages"]![1]!["content"]![0]!["image_url"]!["url"]!.GetValue<string>());
+        Assert.Equal(0, request["temperature"]!.GetValue<double>());
+
+        _answers.Enqueue("[no text]");
+        Assert.Equal("no-text", Step(await OcrRunAsync(connection)).GetProperty("port").GetString());
+
+        var noModel = await OcrRunAsync(await ConnectionAsync());
+        Assert.Equal("ai_model_missing", Step(noModel).GetProperty("errorCode").GetString());
     }
 
     [Fact]

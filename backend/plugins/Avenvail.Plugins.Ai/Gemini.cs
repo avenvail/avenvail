@@ -4,9 +4,10 @@ using Avenvail.Plugins.Connections;
 
 namespace Avenvail.Plugins.Ai;
 
-public sealed class GeminiConnectionType : IConnectionType<GeminiConnection.Settings>
+public sealed class GeminiConnectionType(AiLimits limits) : IConnectionType<GeminiConnection.Settings>
 {
-    public object CreateClient(ConnectionContext<GeminiConnection.Settings> connection, Capability capability) => new GeminiClient(connection);
+    public object CreateClient(ConnectionContext<GeminiConnection.Settings> connection, Capability capability) =>
+        capability is TextRecognition ? new AiVisionOcrClient(new GeminiClient(connection), connection.Features, limits) : new GeminiClient(connection);
 
     public Task<ConnectionTestResult> TestAsync(ConnectionContext<GeminiConnection.Settings> connection, CancellationToken ct) =>
         AiHttp.TestAsync(new GeminiClient(connection), ct);

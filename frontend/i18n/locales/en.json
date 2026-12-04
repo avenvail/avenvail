@@ -4225,7 +4225,7 @@
     "off": "Off",
     "setup": {
       "ocr": {
-        "text": "Text recognition runs in the optional Avenvail OCR worker, a second container next to Avenvail. Start it, then create a connection with its API key.",
+        "text": "Text recognition runs in the optional Avenvail OCR worker, a second container next to Avenvail, or a hosted service. To use the worker, start it, then create a connection with its API key. AI connections with a vision model can read text too.",
         "command": "docker compose --profile ocr up -d",
         "docs": "/ocr",
         "link": "How to set up OCR"
