@@ -59,10 +59,10 @@
 					<template v-if="tab === 'editor'">
 						<UFieldGroup size="sm">
 							<UTooltip :text="t('automations.undo')" :kbds="['meta', 'z']">
-								<UButton icon="i-lucide-undo-2" color="neutral" variant="outline" :disabled="!undoStack.length" :aria-label="t('automations.undo')" data-testid="undo" @click="undo" />
+								<UButton icon="i-lucide-undo-2" color="neutral" variant="outline" :disabled="!canUndo" :aria-label="t('automations.undo')" data-testid="undo" @click="undo" />
 							</UTooltip>
 							<UTooltip :text="t('automations.redo')" :kbds="['meta', 'shift', 'z']">
-								<UButton icon="i-lucide-redo-2" color="neutral" variant="outline" :disabled="!redoStack.length" :aria-label="t('automations.redo')" data-testid="redo" @click="redo" />
+								<UButton icon="i-lucide-redo-2" color="neutral" variant="outline" :disabled="!canRedo" :aria-label="t('automations.redo')" data-testid="redo" @click="redo" />
 							</UTooltip>
 						</UFieldGroup>
 						<UFieldGroup size="sm">
@@ -289,48 +289,26 @@ const { t } = useI18n()
 const toast = useToast()
 const catalogue = useWorkflowNodes()
 const id = computed(() => String(route.params.id))
-
-const workflow = ref<WorkflowItem | null>(null)
-const definition = ref<WorkflowDefinition | null>(null)
-const serverIssues = ref<ValidationIssue[]>([])
-const shapes = ref(new Map<string, StepShape>())
-const layout = ref<WorkflowLayout>({ positions: {} })
-const loadError = ref<unknown>(null)
 const canvas = ref<{ fit: () => void, reveal: (id: string) => void, center: (id: string) => void } | null>(null)
+const selected = ref<string | null>(null)
+const selectedEdge = ref<number | null>(null)
+const suggested = ref(new Map<string, Set<string>>())
 
-function applyValidation(result: { issues: ValidationIssue[], steps: StepShape[] }) {
-	serverIssues.value = result.issues
-	shapes.value = new Map(result.steps.map(s => [s.stepId, s]))
-}
-
-const undoStack = ref<string[]>([])
-const redoStack = ref<string[]>([])
-const editKey = ref(0)
-let snapshot = ''
-let lastRecord = 0
-
-function withPositions(d: WorkflowDefinition, saved: WorkflowLayout | null): WorkflowLayout {
-	const positions = { ...saved?.positions }
-	const auto = layoutGraph(new WorkflowGraph(d))
-	for (const [stepId, at] of auto) positions[stepId] ??= at
-	return { ...saved, positions }
-}
-
-async function load() {
-	try {
-		const [detail] = await Promise.all([Api.getWorkflow({ path: { id: id.value } }).then(r => r.data as WorkflowDetail), catalogue.load()])
-		detail.draft.trigger.settings ??= {}
-		workflow.value = detail.workflow
-		definition.value = detail.draft
-		layout.value = withPositions(detail.draft, detail.layout)
-		applyValidation(detail)
-		resetHistory()
-		loadError.value = null
-	}
-	catch (e) {
-		loadError.value = e
-	}
-}
+const draft = useWorkflowDraft({
+	id: () => id.value,
+	loadNodes: catalogue.load,
+	onRestored: () => {
+		if (selected.value && !graph.value.step(selected.value)) selected.value = null
+		selectedEdge.value = null
+	},
+})
+const { workflow, definition, layout, shapes, loadError, editKey, saveState, canUndo, canRedo, load, changed, moved, flush } = draft
+const { graph, nodeOf, portsOf, outputsOf, sourceIcon, sourceLabel } = useWorkflowGraph({ definition, shapes, catalogue })
+const { issues, attempted, problemsOpen, touch, shown, blocked, fromProblem } = useWorkflowIssues({
+	serverIssues: draft.serverIssues,
+	applyIssues: draft.applyIssues,
+	steps: () => (definition.value?.steps ?? []).map(step => ({ id: step.id, node: catalogue.find(step.type), settings: step.settings })),
+})
 
 await load()
 
@@ -353,183 +331,23 @@ const breadcrumb = computed(() => [
 	{ label: workflow.value?.name ?? '', ui: { link: 'text-highlighted' } },
 ])
 
-const graph = computed(() => new WorkflowGraph(definition.value ?? { schemaVersion: 1, kind: 'library', trigger: { type: '' }, steps: [], edges: [] }))
-const selected = ref<string | null>(null)
-const selectedEdge = ref<number | null>(null)
-const suggested = ref(new Map<string, Set<string>>())
-
-function nodeOf(stepId: string) {
-	return catalogue.find(graph.value.step(stepId)?.type)
-}
-
-const modelIssues = useAiModelIssues(() => (definition.value?.steps ?? []).map(step => ({ id: step.id, node: catalogue.find(step.type), settings: step.settings })))
-const issues = computed(() => [...serverIssues.value, ...modelIssues.value])
-
-function portsOf(stepId: string): string[] {
-	const shape = shapes.value.get(stepId)
-	const step = graph.value.step(stepId)
-	const declared = shape ? shape.ports.filter(p => p !== errorPort) : nodeOf(stepId)?.ports ?? ['next']
-	return step?.onError === 'route' ? [...declared, errorPort] : declared
-}
-
-function outputsOf(stepId: string): NodeOutput[] {
-	return shapes.value.get(stepId)?.outputs ?? nodeOf(stepId)?.outputs ?? []
-}
-
-function sourceIcon(source: string) {
-	return nodeOf(source)?.icon
-}
-
-function sourceLabel(source: string) {
-	if (source === 'subject') return t('automations.values.subject')
-	if (source === triggerId) return t('automations.trigger')
-	if (source === 'run') return t('automations.values.run')
-	if (source === 'owner') return t('automations.values.owner')
-	return catalogue.stepLabel(graph.value.step(source))
-}
-
 const selectedStep = computed(() => selected.value ? graph.value.step(selected.value) : undefined)
 const { fields: userFields, refresh: refreshFields } = useFields()
 onMounted(() => { refreshFields().catch(() => {}) })
 const selectedChoices = computed(() => selected.value ? valuesFor(graph.value, selected.value, outputsOf, userFields.value) : [])
-const attempted = ref(false)
-const touched = ref(new Set<string>())
-const problemsOpen = ref(false)
-
-function touch(stepId: string, path: string) {
-	const key = `${stepId}|${path}`
-	if (!touched.value.has(key)) touched.value = new Set(touched.value).add(key)
-}
-
-function shown(issue: ValidationIssue) {
-	if (attempted.value || issue.code !== 'setting_required' || !issue.stepId || !issue.path) return true
-	for (const key of touched.value) {
-		const [stepId, path] = [key.slice(0, key.indexOf('|')), key.slice(key.indexOf('|') + 1)]
-		if (stepId === issue.stepId && (issue.path === path || issue.path.startsWith(`${path}/`))) return true
-	}
-	return false
-}
-
 const selectedIssues = computed(() => issues.value.filter(i => i.stepId === selected.value && shown(i)))
-const errors = computed(() => issues.value.filter(i => i.severity === 'error'))
-
-function blocked() {
-	if (!errors.value.length) return false
-	attempted.value = true
-	problemsOpen.value = true
-	toast.add({ title: t('automations.problems.blocked'), description: t('automations.problems.blockedHelp'), color: 'error', icon: 'i-lucide-circle-alert' })
-	return true
-}
 
 async function openTest() {
 	await flush()
 	if (!blocked()) testOpen.value = true
 }
 
-const saveState = ref<'saved' | 'saving' | 'failed'>('saved')
-let saveTimer: ReturnType<typeof setTimeout> | null = null
-let saveSeq = 0
-let pending: Promise<void> | null = null
-
-function changed(coalesce = false) {
-	if (!workflow.value) return
-	workflow.value.draftChanged = true
-	record(coalesce)
-	schedule()
-}
-
-function moved() {
-	record(false)
-	schedule()
-}
-
-function schedule() {
-	saveState.value = 'saving'
-	if (saveTimer) clearTimeout(saveTimer)
-	saveTimer = setTimeout(() => {
-		saveTimer = null
-		pending = save()
-	}, 500)
-}
-
-async function save() {
-	if (!definition.value) return
-	const seq = ++saveSeq
-	try {
-		const { data: result } = await Api.saveWorkflowDraft({ path: { id: id.value }, body: { definition: definition.value, layout: layout.value } })
-		if (seq === saveSeq && !saveTimer) {
-			applyValidation(result)
-			saveState.value = 'saved'
-		}
-	}
-	catch (e) {
-		if (seq === saveSeq && !saveTimer) {
-			saveState.value = 'failed'
-			toast.add({ title: t('automations.saveError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-		}
-	}
-}
-
-async function flush() {
-	if (saveTimer) {
-		clearTimeout(saveTimer)
-		saveTimer = null
-		pending = save()
-	}
-	await pending
-}
-
-onBeforeRouteLeave(flush)
-
-function currentSnapshot() {
-	return JSON.stringify({ definition: definition.value, layout: layout.value })
-}
-
-function resetHistory() {
-	undoStack.value = []
-	redoStack.value = []
-	snapshot = currentSnapshot()
-}
-
-function record(coalesce: boolean) {
-	const next = currentSnapshot()
-	if (next === snapshot) return
-	const now = Date.now()
-	if (!coalesce || now - lastRecord > 1000 || !undoStack.value.length) {
-		undoStack.value = [...undoStack.value.slice(-99), snapshot]
-	}
-	redoStack.value = []
-	lastRecord = coalesce ? now : 0
-	snapshot = next
-}
-
-function restore(state: string) {
-	const parsed = JSON.parse(state) as { definition: WorkflowDefinition, layout: WorkflowLayout }
-	definition.value = parsed.definition
-	layout.value = parsed.layout
-	snapshot = state
-	lastRecord = 0
-	editKey.value++
-	if (selected.value && !graph.value.step(selected.value)) selected.value = null
-	selectedEdge.value = null
-	if (workflow.value) workflow.value.draftChanged = true
-	schedule()
-}
-
 function undo() {
-	const previous = undoStack.value.at(-1)
-	if (previous === undefined || tab.value !== 'editor') return
-	undoStack.value = undoStack.value.slice(0, -1)
-	redoStack.value = [...redoStack.value, currentSnapshot()]
-	restore(previous)
+	if (tab.value === 'editor') draft.undo()
 }
 
 function redo() {
-	const next = redoStack.value.at(-1)
-	if (next === undefined || tab.value !== 'editor') return
-	redoStack.value = redoStack.value.slice(0, -1)
-	undoStack.value = [...undoStack.value, currentSnapshot()]
-	restore(next)
+	if (tab.value === 'editor') draft.redo()
 }
 
 type Point = { x: number, y: number }
@@ -865,12 +683,7 @@ async function startTest(fileId: string, tagId: string | null, switches: { exter
 		await pollTest(runId)
 	}
 	catch (e) {
-		const data = (e as { data?: Problem }).data
-		if (data?.code === 'workflow_invalid' && Array.isArray(data.args?.issues)) {
-			serverIssues.value = data.args.issues as ValidationIssue[]
-			attempted.value = true
-			problemsOpen.value = true
-		}
+		fromProblem(e)
 		toast.add({ title: t('automations.test.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
 	}
 	finally {
@@ -916,12 +729,7 @@ async function publish() {
 		toast.add({ title: t('automations.published'), description: workflow.value.enabled ? undefined : t('automations.publishedHelp'), color: 'success', icon: 'i-lucide-check' })
 	}
 	catch (e) {
-		const data = (e as { data?: Problem }).data
-		if (data?.code === 'workflow_invalid' && Array.isArray(data.args?.issues)) {
-			serverIssues.value = data.args.issues as ValidationIssue[]
-			attempted.value = true
-			problemsOpen.value = true
-		}
+		fromProblem(e)
 		toast.add({ title: t('automations.publishError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
 	}
 	finally {
@@ -932,15 +740,12 @@ async function publish() {
 const discardOpen = ref(false)
 async function discard() {
 	try {
-		if (saveTimer) clearTimeout(saveTimer)
-		saveTimer = null
-		await pending
+		await draft.settle()
 		await Api.discardWorkflowDraft({ path: { id: id.value } })
 		discardOpen.value = false
 		selected.value = null
 		suggested.value.clear()
-		await load()
-		saveState.value = 'saved'
+		await draft.reload()
 	}
 	catch (e) {
 		toast.add({ title: t('automations.discardError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
@@ -975,8 +780,7 @@ async function renameWorkflow(name: string) {
 const deleteOpen = ref(false)
 async function deleteWorkflow() {
 	try {
-		if (saveTimer) clearTimeout(saveTimer)
-		saveTimer = null
+		draft.cancelSave()
 		await Api.deleteWorkflow({ path: { id: id.value } })
 		deleteOpen.value = false
 		await navigateTo('/automations')
