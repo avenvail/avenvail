@@ -49,12 +49,22 @@ public sealed class LimitTests(SlowWorkerFactory factory) : IClassFixture<SlowWo
         return content;
     }
 
+    private async Task WaitForTesseract()
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (!factory.Pids.Any())
+        {
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(10), "Tesseract never started.");
+            await Task.Delay(20);
+        }
+    }
+
     [TesseractFact]
     public async Task Busy_workers_refuse_and_slow_reads_time_out_and_are_killed()
     {
         var client = factory.Authorized();
         var first = client.PostAsync(new Uri("/v1/ocr", UriKind.Relative), Image());
-        await Task.Delay(300);
+        await WaitForTesseract();
         var second = await client.PostAsync(new Uri("/v1/ocr", UriKind.Relative), Image());
         Assert.Equal(HttpStatusCode.ServiceUnavailable, second.StatusCode);
         Assert.NotNull(second.Headers.RetryAfter);
