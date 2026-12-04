@@ -238,18 +238,6 @@
 </template>
 
 <script setup lang="ts">
-import * as Api from '~/api/generated'
-
-interface FormState {
-	name: string
-	values: Record<string, unknown>
-	cleared: Set<string>
-	limits: ConnectionLimits
-	allowPrivate: boolean
-	timeout: number | null
-	test: ConnectionTestItem | null
-}
-
 const props = defineProps<{
 	connection?: ConnectionItem | null
 	/** Only services providing this capability key, such as ai.chat@1, with these features. */
@@ -261,29 +249,23 @@ const emit = defineEmits<{ saved: [item: ConnectionItem] }>()
 
 const { t } = useI18n()
 const toast = useToast()
-const notifyError = useErrorToast()
 const me = useState<Me | null>('me')
-const store = useConnections()
-const { connections, types, services, serviceOf, settingTitle, settingDescription, settingPlaceholder, upsert } = store
+const { types, services, settingTitle, settingDescription, settingPlaceholder } = useConnections()
 const docs = useDocs()
 
+const isAdmin = computed(() => me.value?.role === 'admin')
+const {
+	service, form, testing, saving, editing, type, required, isAi, localService,
+	reset, pick: pickService, primary, advanced, firstSecret, secretSet, clearSecret, keepSecret, issueFor, advancedIssue,
+	settingsChanged, draft, host, modelChanges, test, save: runSave,
+} = useConnectionForm({ connection: () => props.connection, isAdmin: () => isAdmin.value })
+
 const stage = ref<'pick' | 'configure'>('pick')
-const service = ref<ConnectionService | null>(null)
-const drafts = new Map<string, FormState>()
-const form = ref<FormState>(blank())
-const issues = ref<ValidationIssue[]>([])
-const saving = ref(false)
-const testing = ref(false)
 const confirming = ref(false)
 const inheriting = ref<AiInheritingWorkflow[] | null>(null)
 const advancedOpen = ref(false)
 const limitsOpen = ref(false)
 
-const editing = computed(() => !!props.connection)
-const isAdmin = computed(() => me.value?.role === 'admin')
-const type = computed(() => types.value.find(x => x.id === service.value?.typeId))
-const required = computed(() => new Set([...type.value?.settings.required ?? [], ...editing.value ? [] : service.value?.required ?? []]))
-const isAi = computed(() => !!type.value?.provides.some(p => p.id === 'ai.chat'))
 const offered = computed(() => {
 	if (!props.capability) return services.value
 	return services.value.filter((s) => {
@@ -292,160 +274,38 @@ const offered = computed(() => {
 	})
 })
 
-function blank(): FormState {
-	return { name: '', values: {}, cleared: new Set(), limits: { perMinute: null, perDay: null, concurrent: null, tokensPerDay: null }, allowPrivate: false, timeout: null, test: null }
-}
-
-function uniqueName(base: string) {
-	const taken = new Set(connections.value.map(c => c.name.toLowerCase()))
-	if (!taken.has(base.toLowerCase())) return base
-	let n = 2
-	while (taken.has(`${base} ${n}`.toLowerCase())) n++
-	return `${base} ${n}`
-}
-
 watch(open, (value) => {
 	if (!value) return
-	drafts.clear()
-	issues.value = []
+	reset()
 	confirming.value = false
 	inheriting.value = null
 	advancedOpen.value = false
 	limitsOpen.value = false
-	const c = props.connection
-	if (c) {
-		service.value = serviceOf(c) ?? null
-		form.value = {
-			name: c.name,
-			values: Object.fromEntries(Object.entries(c.settings).filter(([, v]) => !isSecretValue(v))),
-			cleared: new Set(),
-			limits: { tokensPerDay: null, ...c.limits },
-			allowPrivate: c.allowPrivateNetwork,
-			timeout: c.timeoutSeconds,
-			test: c.lastTest,
-		}
-		stage.value = 'configure'
-	}
+	if (props.connection) stage.value = 'configure'
 	else {
-		service.value = null
 		stage.value = offered.value.length === 1 ? 'configure' : 'pick'
 		if (offered.value.length === 1) pick(offered.value[0]!)
 	}
 }, { immediate: true })
 
 function pick(s: ConnectionService) {
-	service.value = s
-	form.value = drafts.get(s.key) ?? { ...blank(), name: uniqueName(s.name), values: structuredClone(toRaw(s.settings)), allowPrivate: isAdmin.value && isLocal(s) }
-	drafts.set(s.key, form.value)
-	issues.value = []
+	pickService(s)
 	confirming.value = false
 	advancedOpen.value = false
 	limitsOpen.value = false
 	stage.value = 'configure'
 }
 
-function isLocal(s: ConnectionService | null | undefined) {
-	return s?.hosting === 'local' || s?.hosting === 'self-hosted'
-}
-
-const localService = computed(() => isLocal(service.value))
-
 function back() {
 	stage.value = 'pick'
-	issues.value = []
 }
 
-function settingsOf(c: ConnectionItem) {
-	return Object.fromEntries(Object.entries(c.settings).filter(([, v]) => !isSecretValue(v)))
-}
+watch(advancedIssue, (any) => { if (any) advancedOpen.value = true })
 
-const settingsChanged = computed(() => !editing.value
-	|| form.value.cleared.size > 0
-	|| JSON.stringify(normalized(form.value.values)) !== JSON.stringify(normalized(settingsOf(props.connection!)))
-	|| Object.entries(type.value?.settings.properties ?? {}).some(([key, schema]) => schema['x-secret'] && !!form.value.values[key])
-	|| (form.value.timeout ?? null) !== (props.connection!.timeoutSeconds ?? null))
-
-function normalized(values: Record<string, unknown>) {
-	return Object.fromEntries(Object.entries(values).filter(([, v]) => v !== '' && v !== null && v !== undefined).sort(([a], [b]) => a.localeCompare(b)))
-}
-
-interface Field { key: string, schema: SettingSchema }
-
-const fields = computed<Field[]>(() => Object.entries(type.value?.settings.properties ?? {}).map(([key, schema]) => ({ key, schema })))
-
-function isAdvanced(f: Field) {
-	if (service.value?.advanced.includes(f.key)) return true
-	if (service.value?.primary.includes(f.key)) return false
-	return !!f.schema['x-advanced']
-}
-
-const primary = computed(() => {
-	const list = fields.value.filter(f => !isAdvanced(f))
-	const hosted = service.value?.hosting === 'hosted' || service.value?.hosting === 'gateway'
-	return hosted ? [...list.filter(f => f.schema['x-secret']), ...list.filter(f => !f.schema['x-secret'])] : list
-})
-const advanced = computed(() => fields.value.filter(isAdvanced))
-const firstSecret = computed(() => primary.value.find(f => f.schema['x-secret'])?.key)
-
-function secretSet(key: string) {
-	const stored = props.connection?.settings[key]
-	return isSecretValue(stored) && stored.set && !form.value.cleared.has(key)
-}
-
-function clearSecret(key: string) {
-	form.value.cleared = new Set([...form.value.cleared, key])
-	delete form.value.values[key]
-}
-
-function keepSecret(key: string) {
-	const next = new Set(form.value.cleared)
-	next.delete(key)
-	form.value.cleared = next
-}
-
-function issueFor(key: string) {
-	return issues.value.find(i => i.path === `/${key}` || i.path?.startsWith(`/${key}/`))?.message
-}
-
-function placeholder(f: Field) {
+function placeholder(f: ConnectionField) {
 	if (f.schema['x-secret'] && secretSet(f.key)) return t('connections.secretKept')
 	return service.value ? settingPlaceholder(service.value.typeId, f.key, f.schema) : undefined
 }
-
-function settingsBody() {
-	const settings: Record<string, unknown> = {}
-	for (const { key, schema } of fields.value) {
-		const value = form.value.values[key]
-		if (schema['x-secret']) settings[key] = form.value.cleared.has(key) && !value ? null : value ?? ''
-		else settings[key] = value === '' || value === undefined ? null : value
-	}
-	return settings
-}
-
-const draft = computed<ConnectionDraft | undefined>(() => service.value && !editing.value
-	? { typeId: service.value.typeId, presetId: service.value.presetId, settings: settingsBody(), allowPrivateNetwork: isAdmin.value ? form.value.allowPrivate : undefined, timeoutSeconds: form.value.timeout }
-	: undefined)
-
-const host = computed(() => {
-	const address = Object.entries(form.value.values).find(([key, v]) => typeof v === 'string' && /^https?:\/\//.test(v) && fields.value.some(f => f.key === key))?.[1] as string | undefined
-	if (address) {
-		try {
-			return new URL(address).host
-		}
-		catch {
-			return undefined
-		}
-	}
-	if (!settingsChanged.value && props.connection?.endpoint) {
-		try {
-			return new URL(props.connection.endpoint).host
-		}
-		catch {
-			return undefined
-		}
-	}
-	return undefined
-})
 
 const disclosure = computed(() => {
 	if (!host.value) return null
@@ -455,22 +315,16 @@ const disclosure = computed(() => {
 	return { text: t(`connections.disclosure.${kind}`, { host: host.value }), icon: hosting === 'local' || hosting === 'self-hosted' ? 'i-lucide-server' : 'i-lucide-globe' }
 })
 
-function defaultChanged(key: string) {
-	return ((form.value.values[key] as string | undefined) || undefined) !== ((props.connection?.settings[key] as string | undefined) || undefined)
-}
-
-const languageModelChanged = computed(() => editing.value && isAi.value && defaultChanged('defaultModel'))
-const decisionModelChanged = computed(() => editing.value && isAi.value && defaultChanged('defaultDecisionModel'))
-const extractionModelChanged = computed(() => editing.value && isAi.value && defaultChanged('defaultExtractionModel'))
-const modelChanged = computed(() => languageModelChanged.value || decisionModelChanged.value || extractionModelChanged.value)
+const modelChanged = computed(() => modelChanges.value.chat || modelChanges.value.decide || modelChanges.value.extract)
 
 watch(modelChanged, async (changed) => {
 	if (!changed || inheriting.value) return
 	const id = props.connection!.id
+	const changes = modelChanges.value
 	const lists = await Promise.all([
-		languageModelChanged.value ? inheritingWorkflows(id, 'ai.chat') : [],
-		decisionModelChanged.value ? inheritingWorkflows(id, 'ai.decide') : [],
-		extractionModelChanged.value ? inheritingWorkflows(id, 'ai.extract') : [],
+		changes.chat ? inheritingWorkflows(id, 'ai.chat') : [],
+		changes.decide ? inheritingWorkflows(id, 'ai.decide') : [],
+		changes.extract ? inheritingWorkflows(id, 'ai.extract') : [],
 	]).catch(() => null)
 	inheriting.value = lists ? mergeInheriting(lists.flat()) : null
 })
@@ -478,79 +332,17 @@ watch(modelChanged, async (changed) => {
 const published = computed(() => props.connection?.usedBy ?? [])
 const needsConfirm = computed(() => editing.value && published.value.length > 0 && settingsChanged.value)
 
-function body() {
-	const limits = form.value.limits
-	return {
-		name: form.value.name.trim(),
-		settings: settingsBody(),
-		limits: { perMinute: limits.perMinute || null, perDay: limits.perDay || null, concurrent: limits.concurrent || null, tokensPerDay: isAi.value ? limits.tokensPerDay || null : null },
-		allowPrivateNetwork: isAdmin.value ? form.value.allowPrivate : undefined,
-		timeoutSeconds: editing.value ? form.value.timeout ?? 0 : form.value.timeout || null,
-	}
-}
-
-function fail(e: unknown, title: string) {
-	const problem = (e as { data?: { args?: { issues?: ValidationIssue[] } } }).data
-	issues.value = problem?.args?.issues ?? []
-	if (issues.value.some(i => advanced.value.some(f => i.path?.startsWith(`/${f.key}`)))) advancedOpen.value = true
-	notifyError(title, e)
-}
-
-async function test() {
-	if (!service.value) return
-	testing.value = true
-	issues.value = []
-	try {
-		if (editing.value && !settingsChanged.value) {
-			const tested = (await Api.testConnection({ path: { id: props.connection!.id } })).data as ConnectionItem
-			upsert(tested)
-			form.value.test = tested.lastTest
-		}
-		else {
-			form.value.test = (await Api.testDraftConnection({
-				body: {
-					typeId: service.value.typeId,
-					presetId: editing.value ? undefined : service.value.presetId,
-					connectionId: props.connection?.id,
-					settings: settingsBody(),
-					allowPrivateNetwork: isAdmin.value ? form.value.allowPrivate : undefined,
-					timeoutSeconds: form.value.timeout ?? (editing.value ? 0 : null),
-				},
-			})).data as ConnectionTestItem
-		}
-	}
-	catch (e) {
-		fail(e, t('connections.testError'))
-	}
-	finally {
-		testing.value = false
-	}
-}
-
 async function save() {
-	if (!service.value) return
 	if (needsConfirm.value && !confirming.value) {
 		confirming.value = true
 		return
 	}
-	saving.value = true
-	issues.value = []
-	try {
-		const item = (editing.value
-			? await Api.updateConnection({ path: { id: props.connection!.id }, body: body() })
-			: await Api.createConnection({ body: { typeId: service.value.typeId, presetId: service.value.presetId, ...body() } })).data as ConnectionItem
-		upsert(item)
-		emit('saved', item)
-		toast.add({ title: t(editing.value ? 'connections.saved' : 'connections.added', { name: item.name }), color: 'success', icon: 'i-lucide-circle-check' })
-		open.value = false
-	}
-	catch (e) {
-		confirming.value = false
-		fail(e, t(editing.value ? 'connections.saveError' : 'connections.createError'))
-	}
-	finally {
-		saving.value = false
-	}
+	const item = await runSave()
+	confirming.value = false
+	if (!item) return
+	emit('saved', item)
+	toast.add({ title: t(editing.value ? 'connections.saved' : 'connections.added', { name: item.name }), color: 'success', icon: 'i-lucide-circle-check' })
+	open.value = false
 }
 
 const testStyle = computed(() => ({
