@@ -1,0 +1,351 @@
+<template>
+	<main id="content">
+		<section class="px-4 pt-12 sm:px-6 sm:pt-16 lg:pt-20">
+			<div class="mx-auto max-w-(--site-wide)">
+				<p class="flex items-center gap-3 text-sm text-muted">
+					<BrandMark class="size-7" />
+					<span class="font-medium text-highlighted">Avenvail</span>
+					<span class="h-4 w-px bg-(--ui-border-accented)" aria-hidden="true" />
+					<span>Self-hosted file library</span>
+				</p>
+				<div class="mt-8 grid gap-8 lg:grid-cols-12 lg:items-end lg:gap-10">
+					<h1 class="text-[2.75rem] leading-[0.98] font-semibold tracking-[-0.045em] text-balance text-highlighted sm:text-6xl lg:col-span-8 lg:text-[4.5rem] xl:text-[5rem]">
+						A place for everything you keep.
+					</h1>
+					<div class="lg:col-span-4 lg:pb-1">
+						<p class="text-xl leading-snug text-highlighted sm:text-[1.375rem]">
+							Capture, organize, share and automate your files with a self-hosted library that belongs to you.
+						</p>
+						<div class="mt-7 flex flex-wrap items-center gap-3">
+							<UButton href="#install" label="Install Avenvail" size="xl" class="px-5 font-semibold" />
+							<UButton :href="links.github" label="View on GitHub" icon="i-simple-icons-github" color="neutral" variant="outline" size="xl" />
+						</div>
+					</div>
+				</div>
+
+				<div class="mt-10 sm:mt-14">
+					<ShotFrame class="shadow-[0_16px_40px_-28px_rgb(0_0_0/0.3)] dark:shadow-none">
+						<ProductShot name="library" alt="All files in the Avenvail library: screenshots, receipts, photos, posters and a PDF, with a hardware receipt selected and its tags, Merchant, Receipt date and Total fields in the inspector." :width="1440" :height="900" sizes="(min-width: 85rem) 85rem, 100vw" :small="{ name: 'library-small', width: 390, height: 640 }" eager />
+					</ShotFrame>
+					<div class="mt-3 hidden grid-cols-[15.6fr_59.4fr_25fr] text-sm text-muted lg:grid" aria-hidden="true">
+						<div v-for="part in anatomy" :key="part.label" class="border-t border-(--ui-border-accented) pt-2 pe-4">
+							<span class="font-medium text-toned">{{ part.label }}</span> {{ part.text }}
+						</div>
+					</div>
+				</div>
+			</div>
+		</section>
+
+		<section aria-labelledby="library" class="px-4 pt-20 pb-20 sm:px-6 lg:pt-28 lg:pb-24">
+			<div class="mx-auto max-w-(--site-width)">
+				<SectionLabel index="01">
+					Library
+				</SectionLabel>
+				<div class="mt-5 grid gap-6 lg:grid-cols-12 lg:gap-10">
+					<h2 id="library" class="text-3xl font-semibold tracking-tight text-balance text-highlighted sm:text-[2.75rem] sm:leading-[1.08] lg:col-span-6">
+						Organized the way you think about it.
+					</h2>
+					<p class="text-lg leading-relaxed text-toned lg:col-span-5 lg:col-start-8 lg:pt-1">
+						Folders for where things belong, tags for what they are, and your own typed fields for the details that matter: a merchant, a due date, a rating.
+					</p>
+				</div>
+
+				<div class="mt-12 grid gap-10 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:gap-8">
+					<figure class="min-w-0">
+						<p class="inline-flex max-w-full items-center gap-2.5 rounded-lg border border-(--ui-border-accented) bg-default px-4 py-2.5 font-mono text-base text-highlighted shadow-xs">
+							<UIcon name="i-lucide-search" class="size-[1.125rem] shrink-0 text-toned" />tag:receipts total&gt;25
+						</p>
+						<ShotFrame class="mt-3">
+							<ProductShot name="search" alt="Search results for tag:receipts total>25: the query becomes two filter chips, Tag: receipts and Total > 25, and two receipts match." :width="searchSize.width" :height="searchSize.height" sizes="(min-width: 75rem) 51rem, 100vw" />
+						</ShotFrame>
+						<figcaption class="mt-3 text-toned">
+							Search understands words, tags, folders, file types and your own fields, and turns them into filters you can adjust.
+						</figcaption>
+					</figure>
+					<figure>
+						<ShotFrame class="mx-auto max-w-[22.5rem]">
+							<ProductShot name="inspector" alt="The inspector for a receipt image: the tags garden and receipts, the fields Merchant, Receipt date and Total, and an OCR text attachment." :width="360" :height="496" sizes="22.5rem" />
+						</ShotFrame>
+						<figcaption class="mx-auto mt-3 max-w-[22.5rem] text-toned">
+							The receipt it found: tags, fields with the merchant, date and total, and the text read from the image.
+						</figcaption>
+					</figure>
+				</div>
+				<dl class="mt-14 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
+					<div v-for="item in library" :key="item.title" class="border-t border-(--ui-border-accented) pt-4">
+						<dt class="text-lg font-medium text-highlighted">
+							{{ item.title }}
+						</dt>
+						<dd class="mt-1.5 leading-relaxed text-toned">
+							{{ item.text }}
+						</dd>
+					</div>
+				</dl>
+			</div>
+		</section>
+
+		<section aria-labelledby="workflows" class="dark bg-muted px-4 py-20 text-default sm:px-6 lg:py-28 border-y border-default">
+			<div class="mx-auto max-w-(--site-wide)">
+				<SectionLabel index="02">
+					Workflows
+				</SectionLabel>
+				<div class="mt-5 grid gap-6 lg:grid-cols-12 lg:gap-10">
+					<h2 id="workflows" class="text-4xl leading-[1.04] font-semibold tracking-[-0.035em] text-balance text-highlighted sm:text-5xl lg:col-span-7 lg:text-[3.5rem]">
+						Files arrive. Workflows take it from there.
+					</h2>
+					<p class="text-lg leading-relaxed text-default lg:col-span-4 lg:col-start-9 lg:self-end">
+						Build workflows from steps on a canvas. They run when a file is uploaded, when a tag or field changes, or when you start them.
+					</p>
+				</div>
+
+				<ShotFrame class="mt-10 lg:mt-12">
+					<ProductShot name="editor" theme="dark" alt="The workflow editor showing Organize screenshots: File uploaded, then a Condition on the file name. True goes to Rename and Move to folder, false goes to Add tags." :width="1440" :height="480" :small="{ name: 'editor-small', width: 685, height: 219 }" sizes="(min-width: 85rem) 85rem, 100vw" />
+				</ShotFrame>
+
+				<div class="mt-16 lg:mt-20">
+					<div class="mb-6 flex flex-col gap-2 lg:mb-8 lg:flex-row lg:items-baseline lg:gap-8">
+						<h3 class="text-2xl font-semibold tracking-tight text-highlighted">
+							See a workflow in action.
+						</h3>
+						<p class="text-toned">
+							Four examples built from Avenvail's own steps, as the guides build them.
+						</p>
+					</div>
+					<WorkflowExplainer />
+				</div>
+
+				<div class="mt-16 grid gap-10 lg:mt-20 lg:grid-cols-12 lg:gap-8">
+					<div class="lg:col-span-4">
+						<h3 class="text-2xl font-semibold tracking-tight text-highlighted">
+							Know what happened.
+						</h3>
+						<dl class="mt-6 space-y-5">
+							<div v-for="fact in runFacts" :key="fact.title">
+								<dt class="font-medium text-highlighted">
+									{{ fact.title }}
+								</dt>
+								<dd class="mt-1 leading-relaxed text-toned">
+									{{ fact.text }}
+								</dd>
+							</div>
+						</dl>
+						<p class="mt-8 border-t border-default pt-6 leading-relaxed text-toned">
+							AI steps are optional. Classify, extract, describe and tag with a provider you choose, including local models, or never connect one.
+							<a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">About AI steps</a>
+						</p>
+					</div>
+					<ShotFrame class="self-start lg:col-span-8">
+						<ProductShot name="run" theme="dark" alt="A finished run of Back up photos: Trigger, Load content, Compress image, Strip metadata and Copy to WebDAV all succeeded, with timings, and the last step's outputs show the path of the copy on the Home NAS." :width="runSize.width" :height="runSize.height" :small="{ name: 'run-small', width: 440, height: 408 }" sizes="(min-width: 85rem) 56rem, 100vw" />
+					</ShotFrame>
+				</div>
+			</div>
+		</section>
+
+		<section aria-labelledby="sharing" class="px-4 pt-20 pb-20 sm:px-6 lg:pt-28 lg:pb-24">
+			<div class="mx-auto grid max-w-(--site-width) gap-12 lg:grid-cols-12 lg:items-center lg:gap-10">
+				<div class="lg:col-span-4">
+					<SectionLabel index="03">
+						Sharing
+					</SectionLabel>
+					<h2 id="sharing" class="mt-5 text-3xl font-semibold tracking-tight text-highlighted sm:text-[2.75rem] sm:leading-[1.08]">
+						Share a link, not an account.
+					</h2>
+					<p class="mt-5 text-lg leading-relaxed text-toned">
+						Any file can have unlisted links that open a clean preview page. Set an expiry date, or revoke a link when you're done.
+					</p>
+					<p class="mt-4 text-lg leading-relaxed text-toned">
+						Upload from ShareX, the browser or the API. Large uploads resume where they left off.
+					</p>
+				</div>
+				<div class="relative sm:pe-24 lg:col-span-8 lg:pe-28">
+					<figure>
+						<figcaption class="mb-2 flex items-center gap-2 text-sm text-muted">
+							<UIcon name="i-lucide-globe" class="size-4" />What the recipient sees
+						</figcaption>
+						<ShotFrame>
+							<ProductShot name="share-page" alt="A public share page showing the Night Market poster with its name, size and a Download button." :width="shareSize.width" :height="shareSize.height" sizes="(min-width: 75rem) 46rem, 100vw" />
+						</ShotFrame>
+					</figure>
+					<figure class="absolute top-16 right-0 hidden w-36 sm:block lg:w-40">
+						<ShotFrame class="ring-[6px] ring-(--ui-bg) shadow-[0_12px_32px_-16px_rgb(0_0_0/0.35)]">
+							<ProductShot name="mobile-library" alt="The owner's Design inspiration folder on a phone." :width="390" :height="844" sizes="10rem" />
+						</ShotFrame>
+						<figcaption class="mt-2 flex items-center gap-2 text-sm text-muted">
+							<UIcon name="i-lucide-lock" class="size-4" />Your library
+						</figcaption>
+					</figure>
+				</div>
+			</div>
+		</section>
+
+		<section aria-labelledby="integrations" class="px-4 pt-16 pb-16 sm:px-6 lg:pt-24 lg:pb-20">
+			<div class="mx-auto max-w-(--site-width)">
+				<div class="grid gap-4 lg:grid-cols-12 lg:items-end lg:gap-10">
+					<div class="lg:col-span-7">
+						<SectionLabel index="04">
+							Integrations
+						</SectionLabel>
+						<h2 id="integrations" class="mt-5 text-3xl font-semibold tracking-tight text-highlighted sm:text-[2.75rem] sm:leading-[1.08]">
+							Works with what you already run.
+						</h2>
+					</div>
+					<p class="text-toned lg:col-span-4 lg:col-start-9">
+						Connections keep each service's address and secrets in one place, encrypted. <a :href="`${links.docs}/connections`" class="font-medium text-primary hover:underline">See every connection</a>
+					</p>
+				</div>
+				<dl class="mt-10 border-b border-default lg:mt-12">
+					<div v-for="group in integrations" :key="group.title" class="grid gap-3 border-t border-default py-6 sm:grid-cols-[10rem_1fr] sm:gap-8 lg:grid-cols-[14rem_1fr]">
+						<dt class="text-sm font-medium text-toned sm:pt-0.5">
+							{{ group.title }}
+						</dt>
+						<dd>
+							<ul class="flex flex-wrap items-center gap-x-7 gap-y-3">
+								<li v-for="item in group.items" :key="item.name" class="inline-flex items-center gap-2.5 text-base font-medium text-highlighted sm:text-[1.0625rem]">
+									<UIcon :name="item.icon" class="size-5 shrink-0 text-toned" />{{ item.name }}
+								</li>
+							</ul>
+						</dd>
+					</div>
+				</dl>
+			</div>
+		</section>
+
+		<section id="install" aria-labelledby="install-heading" class="scroll-mt-16 border-t border-default bg-muted px-4 py-20 sm:px-6 lg:py-24">
+			<div class="mx-auto grid max-w-(--site-width) gap-12 lg:grid-cols-12 lg:gap-10">
+				<div class="lg:col-span-5">
+					<SectionLabel index="05">
+						Self-hosting
+					</SectionLabel>
+					<h2 id="install-heading" class="mt-5 text-4xl font-semibold tracking-[-0.035em] text-highlighted sm:text-5xl">
+						Install Avenvail
+					</h2>
+					<p class="mt-5 text-lg leading-relaxed text-toned">
+						One container and one data volume, on any server with Docker Engine and Docker Compose. The guide takes you from these two files to your first sign-in, then HTTPS behind a reverse proxy.
+					</p>
+					<div class="mt-8 flex flex-wrap items-center gap-3">
+						<UButton :href="links.install" label="Read the installation guide" trailing-icon="i-lucide-arrow-right" size="xl" class="px-5 font-semibold" />
+					</div>
+					<p class="mt-10 max-w-[30rem] border-t border-(--ui-border-accented) pt-6 text-sm leading-relaxed text-muted">
+						Avenvail is in active development, and minor versions can change things.
+						Read the <a :href="links.releases" class="underline underline-offset-4 hover:text-highlighted">release notes</a> and <a :href="links.upgrades" class="underline underline-offset-4 hover:text-highlighted">upgrade guide</a> before you update.
+					</p>
+				</div>
+				<div class="min-w-0 lg:col-span-6 lg:col-start-7">
+					<CodeBlock filename="compose.yaml" :code="compose" />
+					<CodeBlock filename=".env" :code="env" class="mt-3" />
+				</div>
+				<dl class="grid gap-x-10 gap-y-6 sm:grid-cols-2 lg:col-span-12 lg:grid-cols-3">
+					<div v-for="row in spec" :key="row.label" class="border-t border-(--ui-border-accented) pt-4">
+						<dt class="text-sm text-muted">
+							{{ row.label }}
+						</dt>
+						<dd class="mt-1 text-highlighted">
+							{{ row.value }}
+						</dd>
+					</div>
+				</dl>
+			</div>
+		</section>
+	</main>
+</template>
+
+<script setup lang="ts">
+const { links, imageTag } = useAppConfig()
+
+const anatomy = [
+	{ label: 'Navigation', text: 'Files, shared links, automations' },
+	{ label: 'All files', text: 'Screenshots, receipts, photos and documents, newest first' },
+	{ label: 'Inspector', text: 'Details, tags, your own fields and attachments' },
+]
+
+const library = [
+	{ title: 'Folders and tags', text: 'Nest folders, tag files, and select many to move or tag at once.' },
+	{ title: 'Your own fields', text: 'Text, numbers, dates, choices, lists, links and yes or no, all searchable.' },
+	{ title: 'Attachments', text: 'Keep notes and extracted text with a file, such as OCR results.' },
+	{ title: 'Trash', text: 'Deleted files wait 30 days in Trash before they are gone for good.' },
+]
+
+const searchSize = { width: 623, height: 421 }
+const runSize = { width: 960, height: 674 }
+const shareSize = { width: 1104, height: 775 }
+
+const runFacts = [
+	{ title: 'Test before you publish', text: 'Run a draft against a real file and see each step\'s output.' },
+	{ title: 'Every run is recorded', text: 'Status, timings, settings and outputs for each step.' },
+	{ title: 'Check uploads before they land', text: 'Intake workflows run before a file is saved. Files that fail wait in Quarantine.' },
+]
+
+const integrations = [
+	{ title: 'Capture', items: [
+		{ name: 'ShareX', icon: 'i-simple-icons-sharex' },
+		{ name: 'Any browser', icon: 'i-lucide-globe' },
+		{ name: 'HTTP API with scoped tokens', icon: 'i-lucide-braces' },
+	] },
+	{ title: 'Send files on', items: [
+		{ name: 'Immich', icon: 'i-simple-icons-immich' },
+		{ name: 'Paperless-ngx', icon: 'i-simple-icons-paperlessngx' },
+		{ name: 'Nextcloud', icon: 'i-simple-icons-nextcloud' },
+		{ name: 'Synology', icon: 'i-lucide-server' },
+		{ name: 'Any WebDAV server', icon: 'i-lucide-hard-drive-upload' },
+		{ name: 'Discord', icon: 'i-simple-icons-discord' },
+		{ name: 'Webhooks', icon: 'i-lucide-webhook' },
+	] },
+	{ title: 'AI, if you want it', items: [
+		{ name: 'Ollama', icon: 'i-simple-icons-ollama' },
+		{ name: 'LM Studio', icon: 'i-simple-icons-lmstudio' },
+		{ name: 'OpenAI', icon: 'i-simple-icons-openai' },
+		{ name: 'Anthropic', icon: 'i-simple-icons-anthropic' },
+		{ name: 'Google Gemini', icon: 'i-simple-icons-googlegemini' },
+		{ name: 'OpenRouter', icon: 'i-simple-icons-openrouter' },
+		{ name: 'Cloudflare Workers AI', icon: 'i-simple-icons-cloudflareworkers' },
+	] },
+	{ title: 'Text recognition', items: [
+		{ name: 'Avenvail OCR, on your own server', icon: 'i-lucide-scan-text' },
+	] },
+	{ title: 'Storage', items: [
+		{ name: 'Local disk', icon: 'i-lucide-hard-drive' },
+		{ name: 'Cloudflare R2', icon: 'i-simple-icons-cloudflare' },
+		{ name: 'Amazon S3', icon: 'i-simple-icons-amazons3' },
+		{ name: 'DigitalOcean Spaces', icon: 'i-simple-icons-digitalocean' },
+		{ name: 'Any S3-compatible bucket', icon: 'i-lucide-database' },
+	] },
+	{ title: 'Sign-in', items: [
+		{ name: 'OpenID Connect', icon: 'i-simple-icons-openid' },
+		{ name: 'Pocket ID', icon: 'i-lucide-id-card' },
+		{ name: 'Authentik', icon: 'i-simple-icons-authentik' },
+		{ name: 'Keycloak', icon: 'i-simple-icons-keycloak' },
+		{ name: 'Passkeys', icon: 'i-lucide-key-round' },
+		{ name: 'Two-factor codes', icon: 'i-lucide-smartphone' },
+	] },
+	{ title: 'Move in from', items: [
+		{ name: 'Zipline', icon: 'i-lucide-server' },
+		{ name: 'XBackBone', icon: 'i-lucide-server' },
+		{ name: 'A folder of files', icon: 'i-lucide-folder-open' },
+	] },
+]
+
+const spec = [
+	{ label: 'Runs as', value: 'One Docker container, amd64 or arm64' },
+	{ label: 'Database', value: 'SQLite in the data volume. No separate database, cache or queue.' },
+	{ label: 'File storage', value: 'Local disk or an S3-compatible bucket' },
+	{ label: 'Backups', value: 'Built-in backup and restore commands' },
+	{ label: 'Accounts', value: 'Multiple users with admin and member roles' },
+	{ label: 'API', value: 'Documented REST API with an OpenAPI spec' },
+]
+
+const compose = `services:
+  avenvail:
+    image: ghcr.io/avenvail/avenvail:${imageTag}
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - avenvail-data:/data
+      - ./backups:/backups
+    env_file: .env
+
+volumes:
+  avenvail-data:`
+
+const env = 'Avenvail__BaseUrl=https://files.example.com'
+</script>

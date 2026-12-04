@@ -1,0 +1,6 @@
+allowBuilds:
+  '@parcel/watcher': false
+  '@tailwindcss/oxide': false
+  esbuild: true
+  vue-demi: false
+  workerd: true

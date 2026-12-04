@@ -58,7 +58,20 @@ services:
       - ./docs-site:/docs
       - docs-node-modules:/docs/node_modules
 
+  # Project website with live reload: `docker compose up website`, then http://localhost:3002
+  website:
+    profiles: [website]
+    image: node:26-slim
+    working_dir: /website
+    command: sh -c "npm install -g pnpm@11.24.0 && pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0"
+    ports:
+      - "3002:3000"
+    volumes:
+      - ./website:/website
+      - website-node-modules:/website/node_modules
+
 volumes:
   avenvail-data:
   s3-data:
   docs-node-modules:
+  website-node-modules:

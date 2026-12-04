@@ -1,0 +1,38 @@
+<template>
+	<header class="sticky top-0 z-40 border-b border-transparent bg-default/90 backdrop-blur-sm transition-colors" :class="{ 'border-default!': scrolled }">
+		<div class="mx-auto flex h-14 max-w-[calc(var(--site-wide)+3rem)] items-center gap-6 px-4 sm:px-6">
+			<NuxtLink to="/" aria-label="Avenvail home" class="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
+				<AppLogo />
+			</NuxtLink>
+			<nav aria-label="Main" class="ms-auto hidden items-center gap-1 text-sm sm:flex">
+				<a v-for="link in links" :key="link.label" :href="link.href" class="rounded-md px-3 py-1.5 text-muted transition-colors hover:text-highlighted focus-visible:outline-2 focus-visible:outline-primary">{{ link.label }}</a>
+			</nav>
+			<div class="ms-auto flex items-center gap-2 sm:ms-0">
+				<UColorModeButton color="neutral" variant="ghost" />
+				<UButton href="#install" label="Install" color="neutral" variant="solid" size="sm" class="hidden sm:inline-flex" />
+				<UDropdownMenu :items="menu" :content="{ align: 'end' }" class="sm:hidden">
+					<UButton icon="i-lucide-menu" color="neutral" variant="ghost" aria-label="Menu" />
+				</UDropdownMenu>
+			</div>
+		</div>
+	</header>
+</template>
+
+<script setup lang="ts">
+const { links: urls } = useAppConfig()
+
+const links = [
+	{ label: 'Docs', href: urls.docs },
+	{ label: 'Changelog', href: urls.releases },
+	{ label: 'GitHub', href: urls.github },
+]
+const menu = [...links, { label: 'Install', href: '#install' }].map(link => ({ label: link.label, to: link.href }))
+
+const scrolled = ref(false)
+onMounted(() => {
+	const update = () => scrolled.value = window.scrollY > 8
+	update()
+	window.addEventListener('scroll', update, { passive: true })
+	onBeforeUnmount(() => window.removeEventListener('scroll', update))
+})
+</script>

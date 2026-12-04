@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>path{fill:#7560C5}@media (prefers-color-scheme:dark){path{fill:#A394E9}}</style>
+  <path d="M7 51L25 13L43 51H34L25 29L15 51Z"/>
+  <path d="M34 13L45 35L56 13H64L45 54L27 13Z" opacity=".65"/>
+</svg>

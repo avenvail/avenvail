@@ -33,6 +33,7 @@ jobs:
       ocr: ${{ steps.run.outputs.ocr }}
       frontend: ${{ steps.run.outputs.frontend }}
       docs: ${{ steps.run.outputs.docs }}
+      website: ${{ steps.run.outputs.website }}
       e2e: ${{ steps.run.outputs.e2e }}
     steps:
       - id: draft
@@ -75,6 +76,8 @@ jobs:
               - frontend/**
             docs:
               - docs-site/**
+            website:
+              - website/**
             e2e:
               - backend/Avenvail.Api/**
               - backend/Avenvail.Plugins/**
@@ -90,7 +93,7 @@ jobs:
           ALL: ${{ github.event_name != 'pull_request' || steps.filter.outputs.all == 'true' }}
           FILTERS: ${{ toJSON(steps.filter.outputs) }}
         run: |
-          for job in pins dotnet backend ocr frontend docs e2e; do
+          for job in pins dotnet backend ocr frontend docs website e2e; do
             if [ "$DRAFT" = true ]; then value=false
             elif [ "$ALL" = true ]; then value=true
             else value=$(jq -r --arg job "$job" '.[$job] // "false"' <<< "$FILTERS"); fi
@@ -249,6 +252,29 @@ jobs:
       - run: pnpm generate
       - run: pnpm check
 
+  website:
+    name: Website
+    needs: changes
+    if: needs.changes.outputs.website == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: website/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: website/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm generate
+
   e2e:
     name: End-to-end
     needs: changes
@@ -317,7 +343,7 @@ jobs:
   passed:
     name: CI passed
     if: always() && needs.changes.outputs.draft != 'true'
-    needs: [changes, pins, format, backend, ocr, frontend, docs, e2e]
+    needs: [changes, pins, format, backend, ocr, frontend, docs, website, e2e]
     runs-on: ubuntu-latest
     steps:
       - if: needs.changes.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')

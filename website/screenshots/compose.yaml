@@ -1,0 +1,29 @@
+# Throwaway Avenvail instance for website screenshots. Started and removed by `pnpm screenshots`.
+name: avenvail-website-shots
+
+services:
+  avenvail:
+    image: ghcr.io/avenvail/avenvail:8e6dfed2aafd1429ca60d92927b39947b1dc2513
+    ports:
+      - "127.0.0.1:8090:8080"
+    environment:
+      Avenvail__BaseUrl: http://files.home.arpa
+      Avenvail__BootstrapSecret: website-screenshots-bootstrap-secret
+      Avenvail__Outbound__AllowedHosts__0: avenvail-ocr
+      Avenvail__Outbound__AllowedHosts__1: webdav
+    tmpfs:
+      - /data:uid=1654,gid=1654
+
+  avenvail-ocr:
+    image: ghcr.io/avenvail/avenvail-ocr:8e6dfed2aafd1429ca60d92927b39947b1dc2513
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    environment:
+      OCR_TOKEN: website-screenshots-ocr-token
+
+  webdav:
+    image: rclone/rclone:1.69.1
+    command: serve webdav /backup --addr :8080 --user photos --pass website-screenshots
+    tmpfs:
+      - /backup
