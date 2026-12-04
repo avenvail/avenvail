@@ -25,7 +25,7 @@ public sealed class AvenvailOcrConnection : ConnectionTypeDescriptor<AvenvailOcr
     public override string Category => ConnectionCategories.Ocr;
     public override string? SetupUrl => "https://docs.avenvail.dev/ocr";
     public override IReadOnlyList<string> Keywords => ["ocr", "tesseract", "text recognition", "scan", "screenshots"];
-    public override IReadOnlyList<ProvidedCapability> Provides => [new(TextRecognition.CapabilityId, TextRecognition.CapabilityVersion, [TextRecognition.Preprocessing])];
+    public override IReadOnlyList<ProvidedCapability> Provides => [new(TextRecognition.CapabilityId, TextRecognition.CapabilityVersion, [TextRecognition.Preprocessing, TextRecognition.Languages])];
     public override TimeSpan Timeout => TimeSpan.FromMinutes(2);
     public override int MaxRequestBytes => 32 * 1024 * 1024;
     public override int MaxResponseBytes => 16 * 1024 * 1024;

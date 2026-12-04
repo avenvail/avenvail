@@ -1,7 +1,21 @@
 <template>
 	<div class="space-y-1" data-testid="ocr-languages">
+		<template v-if="automatic">
+			<p v-if="!codes.length" class="text-meta text-muted">
+				{{ t('automations.ocr.languagesAutomatic') }}
+			</p>
+			<template v-else>
+				<UInput :id="id" :model-value="codes.join('+')" disabled class="w-full" />
+				<div class="flex items-start justify-between gap-2">
+					<p class="text-meta text-error">
+						{{ t('automations.ocr.languagesIgnored') }}
+					</p>
+					<UButton v-if="!ctx?.readonly" size="xs" variant="link" :label="t('automations.ocr.languagesClear')" @click="model = undefined" />
+				</div>
+			</template>
+		</template>
 		<USelectMenu
-			v-if="data"
+			v-else-if="data"
 			:id="id"
 			v-model="codes"
 			:items="items"
@@ -39,11 +53,18 @@ const model = defineModel<unknown>()
 const ctx = inject<ComputedRef<FieldContext> | null>('workflow-field', null)
 const { t } = useI18n()
 
+const connections = useConnections()
+if (!connections.loaded.value) connections.refresh().catch(() => {})
+
 const connectionId = computed(() => (props.siblings.connection as { id?: string } | undefined)?.id)
+const automatic = computed(() => {
+	const connection = connectionId.value ? connections.byId.value.get(connectionId.value) : undefined
+	return !!connection && !connection.features['ocr@1']?.includes('languages')
+})
 const { data, status, error } = useAsyncData(
 	() => `ocr-languages-${connectionId.value ?? 'none'}`,
-	() => connectionId.value ? Api.listOcrLanguages({ path: { id: connectionId.value } }).then(r => r.data) : Promise.resolve(null),
-	{ watch: [connectionId], server: false },
+	() => connectionId.value && !automatic.value ? Api.listOcrLanguages({ path: { id: connectionId.value } }).then(r => r.data) : Promise.resolve(null),
+	{ watch: [connectionId, automatic], server: false },
 )
 
 const codes = computed({

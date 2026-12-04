@@ -14,6 +14,9 @@ public sealed class TextRecognition : Capability<IOcrClient>
     /// <summary>The engine takes <see cref="OcrRequest.Advanced"/> preprocessing settings.</summary>
     public const string Preprocessing = "preprocessing";
 
+    /// <summary>The engine reads the languages in <see cref="OcrRequest.Languages"/>. Engines without it find the language themselves.</summary>
+    public const string Languages = "languages";
+
     public override string Id => CapabilityId;
 
     public override int Version => CapabilityVersion;
@@ -21,7 +24,10 @@ public sealed class TextRecognition : Capability<IOcrClient>
     public override string Name => "Text recognition (OCR)";
 
     public override IReadOnlyList<CapabilityFeature> Features =>
-        [new(Preprocessing, "Preprocessing settings", "Steps can override how images are prepared, such as their scale or segmentation.")];
+        [
+            new(Preprocessing, "Preprocessing settings", "Steps can override how images are prepared, such as their scale or segmentation."),
+            new(Languages, "Language choice", "Steps can choose which languages to read."),
+        ];
 }
 
 public interface IOcrClient
@@ -31,6 +37,9 @@ public interface IOcrClient
 
     /// <summary>The languages the engine has, as it lists them.</summary>
     Task<IReadOnlyList<OcrLanguage>> ListLanguagesAsync(CancellationToken ct);
+
+    /// <summary>The image media types the engine reads, or null for any image Extract text sends.</summary>
+    IReadOnlyCollection<string>? MediaTypes => null;
 
     /// <summary>
     /// Reads one image. An image with no text succeeds with empty <see cref="OcrResult.Text"/>; only a failure to
@@ -87,6 +96,11 @@ public sealed record OcrRequest(Stream Content, string MediaType, long Length, I
     public Guid? RunId { get; init; }
 
     public string? StepId { get; init; }
+
+    /// <summary>The image's size in pixels, when known.</summary>
+    public int? Width { get; init; }
+
+    public int? Height { get; init; }
 }
 
 /// <param name="Confidence">From 0 to 1, or null when no text was found.</param>

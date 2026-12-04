@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Description>The Avenvail OCR connection and the Extract text workflow step.</Description>
+    <Description>OCR connections, for the Avenvail OCR worker and hosted services, and the Extract text workflow step.</Description>
   </PropertyGroup>
 
   <ItemGroup>

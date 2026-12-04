@@ -21,6 +21,8 @@ public sealed partial class AiWorkflowTests
 
     private int? _ocrStatus;
 
+    private bool _ocrWords = true;
+
     private async Task<Receiver> OcrWorkerAsync()
     {
         if (_ocr is not null)
@@ -59,7 +61,7 @@ public sealed partial class AiWorkflowTests
                     return;
                 case "/v1/ocr":
                     var words = _ocrText.Split('\n').SelectMany((line, i) => line.Split(' ').Select(w => new { text = w, confidence = 0.95, left = 10, top = 10 + i * 20, width = 40, height = 12, block = 0, line = i }));
-                    await ctx.Response.WriteAsJsonAsync(new { text = _ocrText, confidence = _ocrText.Length == 0 ? (double?)null : 0.93, words = _ocrText.Length == 0 ? [] : words.ToArray(), width = 1, height = 1, scale = 2, durationMs = 42 });
+                    await ctx.Response.WriteAsJsonAsync(new { text = _ocrText, confidence = _ocrText.Length == 0 ? (double?)null : 0.93, words = _ocrText.Length == 0 || !_ocrWords ? [] : words.ToArray(), width = 1, height = 1, scale = 2, durationMs = 42 });
                     return;
                 default:
                     ctx.Response.StatusCode = 404;
@@ -130,6 +132,30 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
+    public async Task Hosted_ocr_services_are_listed_beside_the_worker_and_find_the_language_themselves()
+    {
+        var types = (await ApiAsync(HttpMethod.Get, "/api/v1/connection-types")).GetProperty("items").EnumerateArray()
+            .Where(t => t.GetProperty("category").GetString() == "ocr")
+            .ToDictionary(t => t.GetProperty("id").GetString()!);
+        Assert.Equal(
+            ["avenvail.ocr.aws-textract", "avenvail.ocr.azure-document-intelligence", "avenvail.ocr.google-vision", "avenvail.ocr.llamaparse", "avenvail.ocr.mistral", "avenvail.ocr.worker"],
+            types.Keys.Order(StringComparer.Ordinal));
+        Assert.All(types.Values.Where(t => t.GetProperty("id").GetString() != "avenvail.ocr.worker"),
+            t => Assert.Equal("hosted", Assert.Single(t.GetProperty("presets").EnumerateArray()).GetProperty("hosting").GetString()));
+
+        var mistral = (await ApiAsync(HttpMethod.Post, "/api/v1/connections", new
+        {
+            typeId = "avenvail.ocr.mistral",
+            presetId = "mistral-ocr",
+            name = "Mistral",
+            settings = new { apiKey = "mistral-key" },
+        }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        Assert.DoesNotContain("connection_missing_feature", await ValidateAsync(new { connection = new { id = mistral }, image = new { @ref = "trigger.file.content" } }, "avenvail.ocr.extract-text@1"));
+        Assert.Contains("connection_missing_feature", await ValidateAsync(new { connection = new { id = mistral }, image = new { @ref = "trigger.file.content" }, language = "deu" }, "avenvail.ocr.extract-text@1"));
+        Assert.DoesNotContain("connection_missing_feature", await ValidateAsync(new { connection = new { id = await OcrConnectionAsync() }, image = new { @ref = "trigger.file.content" }, language = "deu" }, "avenvail.ocr.extract-text@1"));
+    }
+
+    [Fact]
     public async Task Testing_checks_the_key_compatibility_languages_and_limits()
     {
         var good = await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{await OcrConnectionAsync(defaultLanguage: "eng+deu")}/test");
@@ -187,6 +213,15 @@ public sealed partial class AiWorkflowTests
         Assert.NotEmpty(request.Body);
         Assert.EndsWith(":ai", request.Headers["Idempotency-Key"]);
         Assert.Equal(run.GetProperty("run").GetProperty("id").GetString(), request.Headers["Avenvail-Run"]);
+    }
+
+    [Fact]
+    public async Task Engines_that_return_only_text_count_the_words_in_it()
+    {
+        _ocrWords = false;
+        var run = await OcrRunAsync(await OcrConnectionAsync());
+        Assert.Equal(6, Outputs(run).GetProperty("ocr").GetProperty("wordCount").GetInt32());
+        Assert.Empty(Outputs(run).GetProperty("words").EnumerateArray());
     }
 
     [Fact]

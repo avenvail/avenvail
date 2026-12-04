@@ -83,8 +83,23 @@ public sealed class ExtractTextNode : NodeDescriptor<ExtractTextNode.Settings>
 
     public override IReadOnlyList<string> PortsFor(JsonObject settings) => [NextPort, NoTextPort];
 
-    public override IReadOnlyList<string> ConnectionFeaturesFor(string setting, JsonObject settings) =>
-        setting == "connection" && HasOverrides(settings) ? [TextRecognition.Preprocessing] : [];
+    public override IReadOnlyList<string> ConnectionFeaturesFor(string setting, JsonObject settings)
+    {
+        if (setting != "connection")
+        {
+            return [];
+        }
+        var features = new List<string>();
+        if (HasOverrides(settings))
+        {
+            features.Add(TextRecognition.Preprocessing);
+        }
+        if (settings["language"] is JsonValue value && value.TryGetValue<string>(out var language) && !string.IsNullOrWhiteSpace(language))
+        {
+            features.Add(TextRecognition.Languages);
+        }
+        return features;
+    }
 
     private static bool HasOverrides(JsonObject settings) =>
         settings["scale"] is not null
@@ -121,6 +136,10 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
             Toggle(s.Invert),
             Toggle(s.Threshold));
         var client = await step.Connections.GetAsync<IOcrClient>(s.Connection, ct);
+        if (client.MediaTypes is { } types && !types.Contains(info.MimeType, StringComparer.OrdinalIgnoreCase))
+        {
+            throw new NodeException("ocr_input_unsupported", $"“{info.Name}” is {info.MimeType}, which this OCR service doesn't read. It reads {CloudOcr.Describe(types)}. Convert the image first.");
+        }
         await using var image = await step.Content.OpenReadAsync(s.Image, ct);
         var remaining = step.Deadline - DateTime.UtcNow;
         var result = await client.RecognizeAsync(new OcrRequest(image, info.MimeType, info.Size,
@@ -130,8 +149,11 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
             Timeout = remaining > TimeSpan.FromSeconds(5) ? remaining - TimeSpan.FromSeconds(2) : null,
             RunId = step.RunId,
             StepId = step.StepId,
+            Width = info.Width,
+            Height = info.Height,
         }, ct);
         var text = result.Text.Trim();
+        var wordCount = result.Words.Count > 0 ? result.Words.Count : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         var details = new JsonObject
         {
             ["languages"] = new JsonArray([.. result.Languages.Select(l => JsonValue.Create(l))]),
@@ -139,7 +161,7 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
             ["width"] = result.Width,
             ["height"] = result.Height,
             ["durationMs"] = (long)result.Duration.TotalMilliseconds,
-            ["wordCount"] = result.Words.Count,
+            ["wordCount"] = wordCount,
             ["wordsTruncated"] = result.Words.Count > ExtractTextNode.MaxWords,
         };
         var words = new JsonArray([.. result.Words.Take(ExtractTextNode.MaxWords).Select(w => (JsonNode)new JsonObject
@@ -166,7 +188,7 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
             });
         }
         var attachment = await step.Content.CreateAttachmentAsync(ExtractTextNode.AttachmentName, AttachmentKind.Text, text, ct);
-        step.Log($"Read {result.Words.Count} words in {result.Duration.TotalSeconds:0.#} s.");
+        step.Log($"Read {wordCount} words in {result.Duration.TotalSeconds:0.#} s.");
         return NodeResult.Next(new JsonObject
         {
             ["text"] = System.Text.Json.JsonSerializer.SerializeToNode(attachment, WorkflowJson.Options),

@@ -1995,7 +1995,10 @@
       "languagesDefault": "Connection default ({languages})",
       "languagesConnectionDefault": "Connection default",
       "languagesUnavailable": "Couldn't list the worker's languages. Type codes such as eng or eng+deu.",
-      "languagesMissing": "The worker doesn't have {languages}. Add its language data, or choose another language."
+      "languagesMissing": "The worker doesn't have {languages}. Add its language data, or choose another language.",
+      "languagesAutomatic": "This service finds the language by itself.",
+      "languagesIgnored": "This service finds the language by itself and can't use a chosen one. Clear it to use this connection.",
+      "languagesClear": "Clear language"
     }
   },
   "automationNodes": {
@@ -4105,6 +4108,10 @@
       "ai.extract": {
         "images": "takes images",
         "booleans": "reads yes-or-no values"
+      },
+      "ocr": {
+        "preprocessing": "Preprocessing settings",
+        "languages": "Language choice"
       }
     },
     "testResult": {
@@ -4499,6 +4506,167 @@
               "name": "Avenvail OCR",
               "description": "Local text recognition",
               "setup": "Runs Tesseract in a container next to Avenvail, so images never leave your server. Start it with docker compose --profile ocr up -d, then use its AVENVAIL_OCR_TOKEN value as the API key."
+            }
+          }
+        },
+        "google-vision": {
+          "name": "Google Cloud Vision",
+          "description": "Hosted text detection",
+          "settings": {
+            "apiKey": {
+              "title": "API key",
+              "description": "A Google Cloud API key allowed to use the Cloud Vision API. Encrypted, and never shown again."
+            },
+            "baseUrl": {
+              "title": "Address",
+              "description": "Change only to use a proxy in front of the service."
+            }
+          },
+          "presets": {
+            "google-vision": {
+              "name": "Google Cloud Vision",
+              "description": "Hosted text detection",
+              "setup": "Turn on the Cloud Vision API in a Google Cloud project with billing, then create an API key restricted to it."
+            }
+          }
+        },
+        "azure-document-intelligence": {
+          "name": "Azure Document Intelligence",
+          "description": "Hosted read model",
+          "settings": {
+            "endpoint": {
+              "title": "Endpoint",
+              "description": "Your Document Intelligence resource's endpoint, such as https://NAME.cognitiveservices.azure.com.",
+              "placeholder": "https://NAME.cognitiveservices.azure.com"
+            },
+            "apiKey": {
+              "title": "API key",
+              "description": "Either key from the resource's Keys and Endpoint page. Encrypted, and never shown again."
+            },
+            "model": {
+              "title": "Model",
+              "description": "prebuilt-read reads printed and handwritten text. prebuilt-layout also finds tables.",
+              "placeholder": "prebuilt-read"
+            },
+            "apiVersion": {
+              "title": "API version",
+              "placeholder": "2024-11-30"
+            }
+          },
+          "presets": {
+            "azure-document-intelligence": {
+              "name": "Azure Document Intelligence",
+              "description": "Hosted read model",
+              "setup": "Create a Document Intelligence resource, then copy its endpoint and a key from Keys and Endpoint. Reads PNG, JPEG and BMP images."
+            }
+          }
+        },
+        "aws-textract": {
+          "name": "Amazon Textract",
+          "description": "Hosted text detection",
+          "settings": {
+            "region": {
+              "title": "Region",
+              "description": "The AWS Region to use, such as us-east-1.",
+              "placeholder": "us-east-1"
+            },
+            "accessKeyId": {
+              "title": "Access key ID",
+              "description": "An IAM user's access key with the textract:DetectDocumentText permission."
+            },
+            "secretAccessKey": {
+              "title": "Secret access key",
+              "description": "Encrypted, and never shown again."
+            },
+            "url": {
+              "title": "Address",
+              "description": "Change only for a VPC or FIPS endpoint. Leave empty for the Region's own.",
+              "placeholder": "https://textract.REGION.amazonaws.com"
+            }
+          },
+          "presets": {
+            "aws-textract": {
+              "name": "Amazon Textract",
+              "description": "Hosted text detection",
+              "setup": "Use an IAM user's access key that may call textract:DetectDocumentText. Reads PNG and JPEG images up to 10 MiB."
+            }
+          }
+        },
+        "mistral": {
+          "name": "Mistral OCR",
+          "description": "Hosted document OCR",
+          "settings": {
+            "apiKey": {
+              "title": "API key",
+              "description": "From Mistral AI Studio, under API keys. Encrypted, and never shown again."
+            },
+            "model": {
+              "title": "Model",
+              "description": "The OCR model. mistral-ocr-latest follows Mistral's newest.",
+              "placeholder": "mistral-ocr-latest"
+            },
+            "baseUrl": {
+              "title": "Address",
+              "description": "Change only to use a proxy in front of the service."
+            }
+          },
+          "presets": {
+            "mistral-ocr": {
+              "name": "Mistral OCR",
+              "description": "Hosted document OCR",
+              "setup": "Create an API key in Mistral AI Studio. Text comes back as Markdown, so tables keep their rows and columns."
+            }
+          }
+        },
+        "llamaparse": {
+          "name": "LlamaParse",
+          "description": "Hosted document parsing by LlamaIndex",
+          "settings": {
+            "apiKey": {
+              "title": "API key",
+              "description": "From LlamaCloud, under API keys. Encrypted, and never shown again."
+            },
+            "region": {
+              "title": "Region",
+              "description": "Where your LlamaCloud account lives.",
+              "choices": {
+                "north-america": {
+                  "label": "North America"
+                },
+                "europe": {
+                  "label": "Europe"
+                }
+              }
+            },
+            "tier": {
+              "title": "Tier",
+              "description": "How much model help each page gets. Higher tiers read hard images better and cost more credits.",
+              "choices": {
+                "fast": {
+                  "label": "Fast"
+                },
+                "cost-effective": {
+                  "label": "Cost effective"
+                },
+                "agentic": {
+                  "label": "Agentic"
+                },
+                "agentic-plus": {
+                  "label": "Agentic Plus"
+                }
+              }
+            },
+            "url": {
+              "title": "Address",
+              "description": "Change only to use a proxy in front of the service.",
+              "placeholder": "Region default"
+            }
+          },
+          "presets": {
+            "llamaparse": {
+              "name": "LlamaParse",
+              "description": "Hosted document parsing by LlamaIndex",
+              "setup": "Create an API key in LlamaCloud and choose the Region your account is in. Each image uses credits by tier."
             }
           }
         }
