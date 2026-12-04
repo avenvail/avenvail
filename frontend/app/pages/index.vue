@@ -201,12 +201,12 @@
 					</li>
 				</ul>
 
-				<div v-if="liveList.incoming.value.length && !error" class="sticky top-0 z-10 flex justify-center -my-2 pointer-events-none">
+				<div v-if="incoming.length && !error" class="sticky top-0 z-10 flex justify-center -my-2 pointer-events-none">
 					<UButton
 						size="sm" color="neutral" variant="outline" icon="i-lucide-arrow-up" class="pointer-events-auto shadow-sm bg-default" data-testid="new-files"
 						@click="showNewFiles"
 					>
-						{{ t('files.newFiles', { n: liveList.incoming.value.length }, liveList.incoming.value.length) }}
+						{{ t('files.newFiles', { n: incoming.length }, incoming.length) }}
 					</UButton>
 				</div>
 
@@ -562,141 +562,22 @@ import * as Api from '~/api/generated'
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
-const { t, te } = useI18n()
+const { t } = useI18n()
 
-function stored(key: string) {
-	try {
-		return localStorage.getItem(key)
-	}
-	catch {
-		return null
-	}
-}
-function remember(key: string, value: string) {
-	try {
-		localStorage.setItem(key, value)
-	}
-	catch { /* storage unavailable */ }
-}
-
-const sortValues = ['newest', 'oldest', 'name-asc', 'name-desc', 'size-asc', 'size-desc']
-const typeValues = ['image', 'video', 'audio', 'document', 'text', 'archive', 'other']
-
-const remembered = sortValues.find(v => v === stored('avenvail.files.sort')) ?? 'newest'
-const view = ref<'grid' | 'list'>(stored('avenvail.files.view') === 'list' ? 'list' : 'grid')
-watch(view, v => remember('avenvail.files.view', v))
+const view = ref<'grid' | 'list'>(readStored('avenvail.files.view') === 'list' ? 'list' : 'grid')
+watch(view, v => writeStored('avenvail.files.view', v))
 
 const { refresh: refreshFolders, create: createFolder, children, path, subtree, byId } = useFolders()
 const { tags: allTags, loaded: tagsLoaded, byId: tagsById, refresh: refreshTags } = useTags()
 const { loaded: fieldsLoaded, refresh: refreshFields } = useFields()
 
-const folderId = computed(() => typeof route.query.folder === 'string' ? route.query.folder : null)
+const filters = useFileFilters({ tags: { loaded: tagsLoaded, byId: tagsById } })
+const { folderId, filtered, recursive, includeSubfolders, includeSubfoldersFilter, sort, sortOptions, search, parsed, filterParts, problemText, chipLabel, removePart, clearFilters, setFilters } = filters
 const currentFolder = computed(() => folderId.value ? byId.value.get(folderId.value) ?? null : null)
 const breadcrumb = computed(() => [
 	{ label: t('files.title'), icon: 'i-lucide-files', to: { path: '/' } },
 	...path(folderId.value).map(f => ({ label: f.name, to: { path: '/', query: { folder: f.id } } })),
 ])
-
-const q = computed(() => typeof route.query.q === 'string' ? route.query.q.trim() : '')
-const includeSubfolders = computed(() => route.query.recursive !== 'false')
-const filtered = computed(() => !!q.value)
-const recursive = computed(() => !!folderId.value && filtered.value && includeSubfolders.value)
-const words = computed(() => hasSearchWords(q.value))
-
-const sort = ref(words.value ? 'best' : remembered)
-let sortBeforeSearch = remembered
-watch(sort, (v) => {
-	if (v !== 'best') remember('avenvail.files.sort', v)
-})
-watch(words, (now) => {
-	if (now && sort.value !== 'best') {
-		sortBeforeSearch = sort.value
-		sort.value = 'best'
-	}
-	else if (!now && sort.value === 'best') {
-		sort.value = sortBeforeSearch
-	}
-})
-const sortOptions = computed(() => [...(words.value ? ['best'] : []), ...sortValues].map(value => ({ label: t(`files.sort.${value}`), value })))
-
-type QueryPatch = Record<string, string | string[] | undefined>
-function setFilters(patch: QueryPatch, replace = false) {
-	const query: QueryPatch = { ...route.query as QueryPatch, ...patch }
-	for (const key of Object.keys(query)) {
-		const value = query[key]
-		if (value === undefined || value === '' || (Array.isArray(value) && !value.length)) delete query[key]
-	}
-	return replace ? router.replace({ query }) : router.push({ query })
-}
-
-const search = ref(q.value)
-let searchTimer: ReturnType<typeof setTimeout> | undefined
-watch(search, (v) => {
-	clearTimeout(searchTimer)
-	searchTimer = setTimeout(() => {
-		if (v.trim() !== q.value) setFilters({ q: v.trim() || undefined }, true)
-	}, 250)
-})
-watch(q, (v) => {
-	if (v !== search.value.trim()) {
-		clearTimeout(searchTimer)
-		search.value = v
-	}
-})
-
-/** Old links filtered with type=, tag= and match=; they now become search filters. */
-watch([() => route.query, tagsLoaded], () => {
-	const raw = route.query.tag
-	const tagList = (Array.isArray(raw) ? raw : [raw]).filter((v): v is string => typeof v === 'string' && v.length > 0)
-	const legacyType = typeValues.find(v => v === route.query.type)
-	if (!tagList.length && !route.query.type && !route.query.match) return
-	if (tagList.length && !tagsLoaded.value) return
-	const names = tagList.map(id => tagsById.value.get(id)?.name).filter((n): n is string => !!n)
-	const filters: SearchFilter[] = [
-		...(legacyType ? [{ key: 'type', op: ':' as const, negated: false, values: [legacyType] }] : []),
-		...(route.query.match === 'any' && names.length > 1
-			? [{ key: 'tag', op: ':' as const, negated: false, values: names }]
-			: names.map(name => ({ key: 'tag', op: ':' as const, negated: false, values: [name] }))),
-	]
-	const next = [q.value, ...filters.map(formatSearchFilter)].filter(Boolean).join(' ')
-	setFilters({ q: next || undefined, tag: undefined, type: undefined, match: undefined }, true)
-}, { immediate: true })
-
-const includeSubfoldersFilter = computed({
-	get: () => includeSubfolders.value,
-	set: (v: boolean | 'indeterminate') => setFilters({ recursive: v === false ? 'false' : undefined }),
-})
-
-const parsed = ref<SearchQueryResult & { q: string }>({ q: '', parts: [], problems: [] })
-let parseSeq = 0
-async function parse(text: string) {
-	const seq = ++parseSeq
-	const result = text
-		? await Api.parseSearchQuery({ query: { q: text } }).then(r => r.data, () => ({ parts: [], problems: [] }))
-		: { parts: [], problems: [] }
-	if (seq === parseSeq) parsed.value = { q: text, ...result }
-}
-watch(q, v => parse(v), { immediate: true })
-const filterParts = computed(() => parsed.value.parts.filter(p => p.kind === 'filter'))
-
-function problemText(problem: SearchProblem) {
-	return te(`searchErrors.${problem.code}`) ? t(`searchErrors.${problem.code}`, problem.args) : problem.message
-}
-
-function chipLabel(part: SearchPart) {
-	if (part.problem) return parsed.value.q.slice(part.start, part.start + part.length)
-	const name = part.property === 'field' ? part.label ?? part.key : t(`search.property.${part.property}`)
-	const values = part.property === 'type' ? part.values.map(v => t(`files.type.${v.toLowerCase()}`)) : part.values
-	if (!values.length) return t(part.negated ? 'search.chip.none' : 'search.chip.any', { name })
-	if (part.op !== ':') return `${name} ${part.op} ${values[0]}`
-	return t(part.negated ? 'search.chip.not' : 'search.chip.is', { name, values: values.join(', ') })
-}
-
-function removePart(part: SearchPart) {
-	clearTimeout(searchTimer)
-	search.value = removeSearchParts(parsed.value.q, [part])
-	setFilters({ q: search.value || undefined })
-}
 
 const builder = ref<{ reset: () => void }>()
 const builderOpen = ref(false)
@@ -705,11 +586,18 @@ watch(builderOpen, async (open) => {
 	await Promise.all([
 		fieldsLoaded.value ? null : refreshFields().catch(() => {}),
 		tagsLoaded.value ? null : refreshTags().catch(() => {}),
-		parsed.value.q === search.value.trim() ? null : parse(search.value.trim()),
+		parsed.value.q === search.value.trim() ? null : filters.parse(search.value.trim()),
 	])
 	await nextTick()
 	builder.value?.reset()
 })
+
+const list = useFileList({
+	query: () => filters.query.value,
+	sort: () => sort.value,
+	atTop: () => (workspace.value?.scrollTop ?? 0) < 80,
+})
+const { files, total, nextCursor, loading, loadingMore, error, incoming, load, loadMore } = list
 
 const invalidSearch = computed(() => {
 	const data = (error.value as { data?: Problem } | null)?.data
@@ -717,95 +605,7 @@ const invalidSearch = computed(() => {
 	return ((data.args?.problems ?? []) as SearchProblem[]).map(problemText)
 })
 
-function clearFilters() {
-	clearTimeout(searchTimer)
-	search.value = ''
-	setFilters({ q: undefined, recursive: undefined })
-}
-
-const files = ref<FileItem[]>([])
-const nextCursor = ref<string | null>(null)
-const total = ref<number | null>(null)
-const loading = ref(false)
-const loadingMore = ref(false)
-const error = ref<unknown>(null)
-let requestSeq = 0
-let controller: AbortController | undefined
-
-function params(cursor?: string) {
-	return {
-		q: q.value || undefined,
-		sort: sort.value === 'newest' ? undefined : sort.value,
-		folder: folderId.value ?? undefined,
-		recursive: recursive.value || undefined,
-		cursor,
-	}
-}
-
-async function load() {
-	const seq = ++requestSeq
-	liveList.reset()
-	controller?.abort()
-	controller = new AbortController()
-	loading.value = true
-	try {
-		const { data: page } = await Api.listFiles({ query: params(), signal: controller.signal })
-		if (seq !== requestSeq) return
-		files.value = page.items
-		nextCursor.value = page.nextCursor
-		total.value = page.total ?? null
-		error.value = null
-	}
-	catch (e) {
-		if (seq === requestSeq) error.value = e
-	}
-	finally {
-		if (seq === requestSeq) loading.value = false
-	}
-}
-
-async function loadMore() {
-	if (!nextCursor.value) return
-	const seq = requestSeq
-	loadingMore.value = true
-	try {
-		const { data: page } = await Api.listFiles({ query: params(nextCursor.value) })
-		if (seq !== requestSeq) return
-		const seen = new Set(files.value.map(f => f.id))
-		files.value.push(...page.items.filter(f => !seen.has(f.id)))
-		nextCursor.value = page.nextCursor
-	}
-	catch (e) {
-		toast.add({ title: t('files.loadMoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-	finally {
-		loadingMore.value = false
-	}
-}
-
-async function matching(id: string) {
-	const { data: page } = await Api.listFiles({ query: { ...params(), id: [id], limit: 1 } })
-	return page.items[0] ?? null
-}
-
-async function reconcile(id: string) {
-	const seq = requestSeq
-	try {
-		const fresh = await matching(id)
-		if (seq !== requestSeq) return
-		const index = files.value.findIndex(f => f.id === id)
-		if (index < 0) return
-		if (fresh) {
-			files.value[index] = fresh
-		}
-		else {
-			files.value.splice(index, 1)
-			if (total.value) total.value--
-		}
-	}
-	catch { /* the next full load corrects the list */ }
-}
-
+type QueryPatch = Record<string, string | string[] | undefined>
 let pendingQuery: QueryPatch | null = null
 let writingQuery = false
 async function patchQuery(patch: QueryPatch) {
@@ -825,21 +625,11 @@ async function patchQuery(patch: QueryPatch) {
 }
 
 const selection = useFileSelection(() => files.value.map(f => f.id))
-const automation = useFileAutomation(() => files.value, reconcile)
-const liveList = useLiveFileList({
-	files,
-	total,
-	sort,
-	hasMore: () => !!nextCursor.value,
-	params: () => params(),
-	generation: () => requestSeq,
-	reload: load,
-	atTop: () => (workspace.value?.scrollTop ?? 0) < 80,
-})
+const automation = useFileAutomation(() => files.value, list.reconcile)
 useFallbackPoll(() => refreshFolders().catch(() => {}), 60_000)
 
 async function showNewFiles() {
-	await liveList.showIncoming()
+	await list.showIncoming()
 	workspace.value?.scrollTo({ top: 0, behavior: 'smooth' })
 }
 const extras = ref(new Map<string, FileItem>())
@@ -867,29 +657,25 @@ watch(selection.size, (n) => { if (!n) inspectorOpen.value = true })
 watch(selectedId, (id) => { if (id !== routeFile.value) patchQuery({ file: id ?? undefined }) })
 
 async function pruneSelection() {
-	const seq = requestSeq
+	const seq = list.generation()
 	const loaded = new Set(files.value.map(f => f.id))
 	const missing = [...selection.ids.value].filter(id => !loaded.has(id))
 	const kept: FileItem[] = []
 	if (missing.length && nextCursor.value) {
 		try {
-			for (let i = 0; i < missing.length; i += 200) {
-				const { data: page } = await Api.listFiles({ query: { ...params(), id: missing.slice(i, i + 200), limit: 200 } })
-				kept.push(...page.items)
-			}
+			kept.push(...(await list.lookup(missing)).values())
 		}
 		catch {
 			return
 		}
 	}
-	if (seq !== requestSeq) return
+	if (seq !== list.generation()) return
 	extras.value = new Map(kept.map(f => [f.id, f]))
 	const keep = new Set(kept.map(f => f.id))
 	selection.replace([...selection.ids.value].filter(id => loaded.has(id) || keep.has(id)))
 }
 
-const filterKey = computed(() => JSON.stringify([q.value, recursive.value]))
-watch([folderId, filterKey, sort], async ([folder, filters], [previousFolder, previousFilters]) => {
+watch([folderId, filters.matchKey, sort], async ([folder, filters], [previousFolder, previousFilters]) => {
 	if (folder !== previousFolder) {
 		extras.value = new Map()
 		selection.replace(routeFile.value ? [routeFile.value] : [], routeFile.value)
@@ -1000,7 +786,7 @@ onMounted(() => {
 	}
 	catch { /* storage unavailable */ }
 })
-watch(explorerOpen, v => remember('avenvail.files.explorer', v ? 'open' : 'closed'))
+watch(explorerOpen, v => writeStored('avenvail.files.explorer', v ? 'open' : 'closed'))
 
 function toggleExplorer() {
 	if (treeWide.value) explorerOpen.value = !explorerOpen.value
@@ -1009,7 +795,7 @@ function toggleExplorer() {
 
 function resizeExplorer(width: number) {
 	explorerWidth.value = Math.round(Math.min(explorerMax, Math.max(explorerMin, width)))
-	remember('avenvail.files.explorerWidth', String(explorerWidth.value))
+	writeStored('avenvail.files.explorerWidth', String(explorerWidth.value))
 }
 
 function startResize(e: PointerEvent) {
@@ -1048,18 +834,7 @@ const detailOpen = computed({
 })
 
 function onChanged(detail: FileDetail) {
-	const item = files.value.find(f => f.id === detail.id)
-	if (!item) return
-	item.name = detail.name
-	item.revision = detail.revision
-	item.folderId = detail.folderId
-	item.tags = detail.tags
-	item.shareUrl = detail.shares.find(s => s.active)?.url ?? null
-	item.thumbnailUrl = detail.thumbnailUrl
-	item.width = detail.width
-	item.height = detail.height
-	item.takenAt = detail.takenAt
-	reconcile(detail.id)
+	list.patch(detail)
 }
 
 function onMoved(detail: FileDetail) {
@@ -1068,8 +843,7 @@ function onMoved(detail: FileDetail) {
 }
 
 function onDeleted(file: FileDetail, trashed: boolean) {
-	if (files.value.some(f => f.id === file.id) && total.value) total.value--
-	files.value = files.value.filter(f => f.id !== file.id)
+	list.remove(file.id)
 	selection.clear()
 	refreshFolders().catch(() => {})
 	toast.add({

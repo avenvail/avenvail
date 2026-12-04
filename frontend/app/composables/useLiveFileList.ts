@@ -1,13 +1,16 @@
 import * as Api from '~/api/generated'
 
-interface LiveFileListOptions {
-	files: Ref<FileItem[]>
-	total: Ref<number | null>
-	sort: Ref<string>
-	hasMore: () => boolean
-	params: () => Record<string, unknown>
+/** The list a live refresh updates, owned by useFileList. */
+export interface LiveListTarget {
+	items: () => FileItem[]
+	/** Replaces the loaded files; a null total keeps the current one. */
+	apply: (files: FileItem[], total: number | null) => void
+	lookup: (ids: string[], signal: AbortSignal) => Promise<Map<string, FileItem>>
+	query: () => FileListQuery
+	sort: () => string
 	/** Changes whenever the list is reloaded for a new view. */
 	generation: () => number
+	hasMore: () => boolean
 	reload: () => Promise<void>
 	atTop: () => boolean
 }
@@ -21,19 +24,10 @@ const headSize = 50
  * the current filters, files that stop matching leave, and files new to the view either slot into a newest-first
  * list whose top the user is looking at, or wait behind a "new files" notice.
  */
-export function useLiveFileList(o: LiveFileListOptions) {
+export function useLiveFileList(o: LiveListTarget) {
 	const { on, onResync } = useLiveEvents()
 	const pending = new IdBatch()
 	const incoming = ref<string[]>([])
-
-	async function lookup(ids: string[], signal: AbortSignal) {
-		const found = new Map<string, FileItem>()
-		for (let i = 0; i < ids.length; i += lookupLimit) {
-			const { data: page } = await Api.listFiles({ query: { ...o.params(), id: ids.slice(i, i + lookupLimit), limit: lookupLimit }, signal })
-			for (const f of page.items) found.set(f.id, f)
-		}
-		return found
-	}
 
 	let retry: ReturnType<typeof setTimeout> | undefined
 	let retryDelay = 5000
@@ -55,18 +49,18 @@ export function useLiveFileList(o: LiveFileListOptions) {
 	async function refresh(signal: AbortSignal) {
 		const generation = o.generation()
 		const { all, ids } = pending.take(lookupLimit)
-		const loaded = new Set(o.files.value.map(f => f.id))
+		const loaded = new Set(o.items().map(f => f.id))
 		if (all && loaded.size > resyncLimit) {
 			await o.reload()
 			return
 		}
 		const targets = all ? [...loaded] : ids
-		const found = await lookup(targets, signal)
-		const { data: head } = await Api.listFiles({ query: { ...o.params(), limit: headSize }, signal })
+		const found = await o.lookup(targets, signal)
+		const { data: head } = await Api.listFiles({ query: { ...o.query(), limit: headSize }, signal })
 		if (signal.aborted || generation !== o.generation()) return
 
 		const removed = new Set(targets.filter(id => loaded.has(id) && !found.has(id)))
-		const next = o.files.value.filter(f => !removed.has(f.id)).map(f => found.get(f.id) ?? f)
+		const next = o.items().filter(f => !removed.has(f.id)).map(f => found.get(f.id) ?? f)
 		const present = new Set(next.map(f => f.id))
 		const candidates = new Map<string, FileItem>()
 		for (const f of [...found.values(), ...head.items]) {
@@ -74,7 +68,7 @@ export function useLiveFileList(o: LiveFileListOptions) {
 		}
 		const shown: FileItem[] = []
 		const waiting: string[] = []
-		const newest = o.sort.value === 'newest'
+		const newest = o.sort() === 'newest'
 		const atTop = o.atTop()
 		for (const f of candidates.values()) {
 			const beyond = o.hasMore() && next.length > 0 && f.createdAt < next[next.length - 1]!.createdAt
@@ -82,8 +76,7 @@ export function useLiveFileList(o: LiveFileListOptions) {
 			if (newest && atTop) shown.push(f)
 			else waiting.push(f.id)
 		}
-		o.files.value = shown.length ? [...shown, ...next].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : next
-		o.total.value = head.total ?? o.total.value
+		o.apply(shown.length ? [...shown, ...next].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : next, head.total ?? null)
 		incoming.value = [...new Set([...incoming.value.filter(id => !removed.has(id) && !shown.some(f => f.id === id)), ...waiting])]
 	}
 
