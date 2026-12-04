@@ -57,6 +57,14 @@ const ts = pkg.dependencies?.typescript ?? pkg.devDependencies?.typescript;
 if (!ts?.startsWith('5.')) fail(pkgPath, `typescript ${ts} must stay on 5.x until vue-tsc supports the native compiler`);
 if (!/^pnpm@\d+\.\d+\.\d+$/.test(pkg.packageManager ?? '')) fail(pkgPath, 'packageManager must pin an exact pnpm version');
 
+const workflowsDir = join(root, '.github', 'workflows');
+for (const file of findFiles(workflowsDir, (n) => /\.ya?ml$/.test(n))) {
+  for (const [, action] of readFileSync(file, 'utf8').matchAll(/^\s*-?\s*uses:\s*([^\s#]+)/gm)) {
+    if (action.startsWith('./') || action.startsWith('docker://')) continue;
+    if (!/@[0-9a-f]{40}$/.test(action)) fail(file, `${action} must be pinned to a full commit SHA`);
+  }
+}
+
 if (errors.length) {
   console.error(`Package pin check failed:\n${errors.map((e) => `  ${e}`).join('\n')}`);
   process.exit(1);

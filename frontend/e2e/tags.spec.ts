@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './base'
 import { signIn } from './helpers'
 
 test('tags: add in the inspector, filter the list, rename, merge and delete', async ({ page }) => {

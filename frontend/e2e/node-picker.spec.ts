@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './base'
 import { signIn } from './helpers'
 
 test('node picker: browse, search, keyboard add, recents and quick insert', async ({ page }) => {

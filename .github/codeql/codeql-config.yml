@@ -1,0 +1,9 @@
+name: Avenvail
+paths-ignore:
+  - '**/node_modules'
+  - '**/.nuxt'
+  - '**/.output'
+  - frontend/app/api/generated
+  - docs-site/public/openapi.json
+  - '**/*.Tests'
+  - frontend/e2e/fixtures

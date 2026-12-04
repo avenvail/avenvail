@@ -1,6 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib'
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Page, type TestInfo } from './base'
 import { signIn } from './helpers'
 
 function png(width: number, height: number) {

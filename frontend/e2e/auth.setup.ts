@@ -1,4 +1,4 @@
-import { test as setup } from '@playwright/test'
+import { test as setup } from './base'
 import { signIn } from './helpers'
 
 setup('sign in', async ({ page }) => {

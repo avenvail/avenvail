@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { expect, test } from '@playwright/test'
+import { expect, test } from './base'
 
 test('an admin imports a folder, then imports it again without duplicates', async ({ page }) => {
 	const folder = `E2E import ${Date.now()}`

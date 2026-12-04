@@ -450,6 +450,9 @@ public sealed class ServingTests
             Assert.Contains("frame-ancestors 'none'", Header(response, "Content-Security-Policy"), StringComparison.Ordinal);
             Assert.Equal("nosniff", Header(response, "X-Content-Type-Options"));
             Assert.Equal("strict-origin-when-cross-origin", Header(response, "Referrer-Policy"));
+            Assert.Equal("same-origin", Header(response, "Cross-Origin-Opener-Policy"));
+            Assert.Contains("camera=()", Header(response, "Permissions-Policy"), StringComparison.Ordinal);
+            Assert.DoesNotContain("publickey-credentials", Header(response, "Permissions-Policy"), StringComparison.Ordinal);
         }
 
         var upload = await UploadAsync(server.Factory, Png, "capture.png");

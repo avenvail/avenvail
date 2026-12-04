@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './base'
 import { signIn } from './helpers'
 
 test('trash, restore with links kept off, delete forever and empty trash', async ({ page, request }) => {

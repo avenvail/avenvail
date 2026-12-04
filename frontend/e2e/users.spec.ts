@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './base'
 
 test('an admin adds a member who sets a password from the link, then deletes them', async ({ page, browser }) => {
 	const name = `e2e-${Date.now().toString(36)}-member`

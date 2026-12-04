@@ -5,7 +5,7 @@ const designSystem = process.env.NODE_ENV !== 'production' || process.env.AVENVA
 const docsUrl = process.env.AVENVAIL_DOCS_URL ?? 'https://docs.avenvail.dev'
 
 export default defineNuxtConfig({
-	modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxtjs/i18n'],
+	modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxtjs/i18n', 'nuxt-security'],
 	ssr: false,
 	devtools: { enabled: false },
 
@@ -62,4 +62,51 @@ export default defineNuxtConfig({
 	},
 	// Workflow node icons come from the API, so the built-in nodes' icons are listed here.
 	icon: { provider: 'none', clientBundle: { scan: { globInclude: ['**/*.{vue,ts}'] }, icons: ['lucide:link-2-off', 'lucide:tag', 'lucide:split', 'lucide:link', 'lucide:upload', 'lucide:play', 'lucide:folder-input', 'lucide:pencil', 'lucide:variable', 'lucide:dices', 'lucide:octagon-x', 'lucide:git-fork', 'lucide:trash-2', 'lucide:hourglass', 'lucide:puzzle', 'lucide:inbox', 'lucide:save', 'lucide:file-down', 'lucide:eraser', 'lucide:crop', 'lucide:scaling', 'lucide:file-image', 'lucide:file-archive', 'lucide:bell', 'lucide:box', 'lucide:message-square', 'lucide:paperclip', 'lucide:plug', 'lucide:text-cursor-input', 'lucide:webhook', 'lucide:cloud', 'lucide:house', 'lucide:monitor', 'lucide:route', 'lucide:scan-text', 'lucide:server', 'lucide:shapes', 'lucide:sparkles', 'lucide:triangle', 'lucide:zap', 'lucide:braces', 'lucide:scan-search', 'lucide:tags', 'lucide:image', 'lucide:text-quote', 'lucide:pen-line', 'simple-icons:ollama', 'simple-icons:lmstudio', 'simple-icons:vllm', 'simple-icons:openai', 'simple-icons:anthropic', 'simple-icons:googlegemini', 'simple-icons:microsoftazure', 'simple-icons:openrouter', 'simple-icons:vercel', 'simple-icons:cloudflare', 'simple-icons:discord', 'lucide:hard-drive-upload', 'lucide:folder-output', 'simple-icons:nextcloud', 'simple-icons:owncloud', 'simple-icons:synology', 'lucide:file-text', 'simple-icons:paperlessngx', 'lucide:images', 'lucide:album', 'simple-icons:immich', 'simple-icons:googlecloud', 'simple-icons:amazonwebservices', 'simple-icons:mistralai', 'lucide:file-search', 'simple-icons:ntfy', 'lucide:bell-ring', 'lucide:megaphone', 'lucide:mail', 'lucide:send', 'simple-icons:gmail', 'simple-icons:icloud', 'simple-icons:zoho', 'simple-icons:protonmail', 'simple-icons:resend', 'simple-icons:sendgrid', 'simple-icons:mailgun', 'simple-icons:brevo'] } },
+	// Build-time only: hashes the inline scripts into a CSP meta tag and adds SRI to each page.
+	// The backend sends frame-ancestors, COOP and Permissions-Policy, which a meta tag can't carry.
+	security: {
+		enabled: process.env.NODE_ENV === 'production',
+		strict: false,
+		nonce: false,
+		sri: true,
+		removeLoggers: false,
+		hidePoweredBy: false,
+		rateLimiter: false,
+		requestSizeLimiter: false,
+		xssValidator: false,
+		corsHandler: false,
+		allowedMethodsRestricter: false,
+		ssg: { meta: true, hashScripts: true, hashStyles: false, nitroHeaders: false, exportToPresets: false },
+		headers: {
+			contentSecurityPolicy: {
+				'default-src': ['\'self\''],
+				'script-src': ['\'self\''],
+				'script-src-attr': ['\'none\''],
+				'style-src': ['\'self\'', '\'unsafe-inline\''],
+				'img-src': ['\'self\'', 'data:', 'blob:'],
+				'media-src': ['\'self\'', 'blob:'],
+				'font-src': ['\'self\'', 'data:'],
+				'connect-src': ['\'self\''],
+				'frame-src': ['\'none\''],
+				'worker-src': ['\'none\''],
+				'object-src': ['\'none\''],
+				'base-uri': ['\'self\''],
+				'form-action': ['\'self\''],
+				'upgrade-insecure-requests': false,
+			},
+			crossOriginEmbedderPolicy: false,
+			crossOriginOpenerPolicy: false,
+			crossOriginResourcePolicy: false,
+			originAgentCluster: false,
+			permissionsPolicy: false,
+			referrerPolicy: false,
+			strictTransportSecurity: false,
+			xContentTypeOptions: false,
+			xDNSPrefetchControl: false,
+			xDownloadOptions: false,
+			xFrameOptions: false,
+			xPermittedCrossDomainPolicies: false,
+			xXSSProtection: false,
+		},
+	},
 })

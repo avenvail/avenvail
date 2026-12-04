@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './base'
 import { signIn } from './helpers'
 
 async function call<T>(page: Page, method: string, path: string, data?: unknown): Promise<T> {

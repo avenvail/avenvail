@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './base'
 
 test('an admin sees scheduled jobs and can run storage cleanup now', async ({ page }) => {
 	await page.goto('/settings/operations')

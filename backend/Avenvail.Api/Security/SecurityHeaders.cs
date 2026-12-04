@@ -1,9 +1,14 @@
 namespace Avenvail.Api.Security;
 
-/// <summary>Baseline headers for every response; routes that set their own CSP (raw bytes, share pages) keep it.</summary>
+/// <summary>
+/// Baseline headers for every response; routes that set their own CSP (raw bytes, share pages) keep it.
+/// The dashboard's script, style and connect rules come from a CSP meta tag that the frontend build writes with inline script hashes.
+/// </summary>
 public sealed class SecurityHeaders(RequestDelegate next)
 {
-    public const string DefaultCsp = "frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
+    public const string DefaultCsp = "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'";
+
+    public const string PermissionsPolicy = "accelerometer=(), browsing-topics=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()";
 
     public Task InvokeAsync(HttpContext context)
     {
@@ -17,6 +22,8 @@ public sealed class SecurityHeaders(RequestDelegate next)
             }
             headers.TryAdd("X-Content-Type-Options", "nosniff");
             headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
+            headers.TryAdd("Cross-Origin-Opener-Policy", "same-origin");
+            headers.TryAdd("Permissions-Policy", PermissionsPolicy);
             return Task.CompletedTask;
         });
         return next(context);

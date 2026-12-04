@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './base'
 import { signIn } from './helpers'
 
 async function folderWithFiles(page: Page, folder: string, files: { name: string, body: string }[]) {
