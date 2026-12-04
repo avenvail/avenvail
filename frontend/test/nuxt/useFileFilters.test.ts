@@ -53,7 +53,7 @@ describe('useFileFilters', () => {
 		expect(replace).toHaveBeenCalledTimes(1)
 	})
 
-	it.fails('drops a pending search edit when the page goes away (known defect: the debounce timer outlives the page)', async () => {
+	it('drops a pending search edit when the page goes away', async () => {
 		const { filters } = await setup()
 		filters.search.value = 'apple'
 		await nextTick()

@@ -58,6 +58,7 @@ export function useFileFilters(o: FileFiltersOptions) {
 			if (v.trim() !== q.value) setFilters({ q: v.trim() || undefined }, true)
 		}, 250)
 	})
+	onScopeDispose(() => clearTimeout(searchTimer))
 	watch(q, (v) => {
 		if (v !== search.value.trim()) {
 			clearTimeout(searchTimer)
