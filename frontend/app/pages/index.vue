@@ -171,35 +171,17 @@
 				<h3 v-if="subfolders.length && !error" class="text-sm font-medium text-muted -mb-2">
 					{{ t('nav.folders') }}
 				</h3>
-				<ul v-if="subfolders.length && !error" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,220px)]" data-testid="folder-list" :aria-label="t('folders.listLabel')">
-					<li
-						v-for="folder in subfolders"
-						:key="folder.id"
-						class="group flex items-center min-w-0 rounded-lg border bg-muted transition-colors"
-						:class="dropTarget === folder.id ? 'border-primary ring-1 ring-primary' : 'border-default hover:border-accented hover:bg-elevated/60'"
-						draggable="true"
-						@dragstart="drag.startFolder($event, folder.id)"
-						@dragend="drag.end()"
-						@dragover="onFolderDragOver($event, folder.id)"
-						@dragleave="dropTarget = null"
-						@drop.prevent.stop="onFolderDrop($event, folder.id)"
-					>
-						<NuxtLink :to="{ path: '/', query: { folder: folder.id } }" class="flex items-center gap-2 min-w-0 flex-1 px-3 py-2.5 rounded-s-lg focus-visible:outline-2 focus-visible:outline-primary">
-							<UIcon name="i-lucide-folder" class="size-5 shrink-0 text-muted" />
-							<span class="min-w-0">
-								<span class="block truncate" :title="folder.name">{{ folder.name }}</span>
-								<span class="block text-meta text-muted tabular-nums">{{ t('files.count', { n: folder.fileCount }, folder.fileCount) }}</span>
-							</span>
-						</NuxtLink>
-						<UDropdownMenu :items="folderMenu(folder)" :content="{ align: 'end' }">
-							<UButton
-								icon="i-lucide-ellipsis" color="neutral" variant="ghost" size="sm"
-								class="me-1 shrink-0 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 pointer-fine:data-[state=open]:opacity-100"
-								:aria-label="t('folders.actionsFor', { name: folder.name })"
-							/>
-						</UDropdownMenu>
-					</li>
-				</ul>
+				<FilesSubfolderGrid
+					v-if="subfolders.length && !error"
+					:folders="subfolders"
+					:drop-target="dropTarget"
+					:folder-menu="folderMenu"
+					@drag-start="drag.startFolder"
+					@drag-end="drag.end()"
+					@drag-over="onFolderDragOver"
+					@drag-leave="dropTarget = null"
+					@drop="onFolderDrop"
+				/>
 
 				<div v-if="incoming.length && !error" class="sticky top-0 z-10 flex justify-center -my-2 pointer-events-none">
 					<UButton
@@ -228,209 +210,46 @@
 					</template>
 				</UAlert>
 
-				<template v-else-if="files.length === 0 && !loading && subfolders.length === 0 && processing.length === 0">
-					<UEmpty
-						v-if="filtered"
-						icon="i-lucide-search-x"
-						:title="t('files.noMatches')"
-						:actions="[
-							{ label: t('files.clearFilters'), color: 'neutral', variant: 'outline', onClick: clearFilters },
-							...(folderId && !includeSubfolders ? [{ label: t('files.searchSubfolders'), color: 'neutral' as const, variant: 'ghost' as const, onClick: () => setFilters({ recursive: undefined }) }] : []),
-						]"
-						class="py-16"
-						data-testid="no-matches"
-					/>
-					<UEmpty
-						v-else-if="folderId"
-						icon="i-lucide-folder-open"
-						:title="t('folders.emptyTitle')"
-						:description="t('folders.emptyDescription')"
-						:actions="[
-							{ label: t('files.chooseFiles'), icon: 'i-lucide-upload', onClick: () => picker?.click() },
-							{ label: t('folders.new'), icon: 'i-lucide-folder-plus', color: 'neutral', variant: 'outline', onClick: () => newFolder(folderId) },
-						]"
-						class="py-16"
-						data-testid="folder-empty"
-					/>
-					<UEmpty
-						v-else
-						icon="i-lucide-files"
-						:title="t('files.emptyTitle')"
-						:description="t('files.emptyDescription')"
-						:actions="[
-							{ label: t('files.chooseFiles'), icon: 'i-lucide-upload', onClick: () => picker?.click() },
-							{ label: t('files.emptyLink'), icon: 'i-lucide-camera', color: 'neutral', variant: 'outline', to: '/settings/sharex' },
-						]"
-						class="py-16"
-					/>
-				</template>
+				<FilesEmptyState
+					v-else-if="files.length === 0 && !loading && subfolders.length === 0 && processing.length === 0"
+					:filtered="filtered"
+					:folder-id="folderId"
+					:include-subfolders="includeSubfolders"
+					@clear-filters="clearFilters"
+					@search-subfolders="setFilters({ recursive: undefined })"
+					@upload="picker?.click()"
+					@new-folder="newFolder($event)"
+				/>
 
-				<ul v-else-if="view === 'grid' && (files.length || processing.length)" class="grid gap-3 grid-cols-2 sm:grid-cols-[repeat(auto-fill,220px)]" data-testid="file-list">
-					<li v-for="job in processing" :key="`job-${job.id}`" :aria-label="t('files.uploading', { name: job.name })" aria-busy="true" data-testid="file-processing">
-						<div class="rounded-lg border border-dashed border-accented overflow-hidden bg-default">
-							<div class="relative aspect-[4/3] overflow-hidden bg-elevated/60 grid place-items-center">
-								<UIcon name="i-lucide-loader-circle" class="size-8 text-dimmed animate-spin motion-reduce:animate-none" />
-								<UProgress :model-value="Math.round(job.progress * 100)" size="2xs" class="absolute inset-x-0 bottom-0" :ui="{ base: 'rounded-none' }" />
-							</div>
-							<div class="h-14 px-3 flex flex-col justify-center border-t border-default">
-								<p class="truncate text-muted" :title="job.name">
-									{{ job.name }}
-								</p>
-								<p class="text-meta text-dimmed tabular-nums">
-									{{ formatBytes(job.size) }} · {{ t('uploads.status.uploading') }}
-								</p>
-							</div>
-						</div>
-					</li>
-					<li v-for="f in files" :key="f.id" class="group relative">
-						<UContextMenu :items="fileMenu(f)">
-							<button
-								type="button" class="relative w-full text-start rounded-lg border overflow-hidden bg-default transition-[border-color,box-shadow] focus-visible:outline-3 select-none"
-								:class="selection.has(f.id) ? 'border-primary' : 'border-default hover:border-accented hover:shadow-md'"
-								:aria-current="selectedId === f.id || undefined"
-								:aria-pressed="selection.has(f.id)"
-								:data-file-id="f.id"
-								draggable="true"
-								data-testid="file-card"
-								@dragstart="dragFiles($event, f)"
-								@click="onItemClick($event, f)"
-							>
-								<div class="relative aspect-[4/3] overflow-hidden">
-									<FilesFileThumb :file="f" />
-									<FilesAutomationBadge v-if="f.automation" :status="f.automation" overlay class="absolute top-2 end-2" />
-								</div>
-								<div class="h-14 px-3 flex items-center gap-2 border-t border-default">
-									<div class="min-w-0 flex-1">
-										<p class="truncate text-default" :class="{ 'text-highlighted font-medium': selection.has(f.id) }" :title="f.name">
-											{{ f.name }}
-										</p>
-										<FilesSearchSnippet v-if="hasMatchReasons(f)" :matches="f.matches!" />
-										<p v-else-if="locations.get(f.id)" class="text-meta text-muted tabular-nums truncate" :title="locations.get(f.id)!.full" data-testid="file-location">
-											{{ locations.get(f.id)!.label }} · {{ formatBytes(f.size) }}
-										</p>
-										<p v-else class="text-meta text-muted tabular-nums truncate">
-											{{ formatBytes(f.size) }} · {{ formatDay(f.createdAt) }}
-										</p>
-									</div>
-									<UIcon
-										:name="accessStatus[f.shareUrl ? 'shared' : 'private'].icon" class="size-4 shrink-0 text-muted"
-										:aria-label="t(f.shareUrl ? 'files.shared' : 'files.private')" role="img"
-									/>
-								</div>
-							</button>
-						</UContextMenu>
-						<UCheckbox
-							:model-value="selection.has(f.id)"
-							:aria-label="t('bulk.selectFile', { name: f.name })"
-							class="absolute top-1 start-1 z-10"
-							:class="selection.has(f.id) || multi ? '' : 'pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100'"
-							:ui="{
-								base: 'relative size-6 ring-0 bg-transparent before:absolute before:inset-1 before:rounded-sm before:bg-default before:shadow-xs before:ring before:ring-inset before:ring-accented',
-								indicator: 'relative size-4 m-1 rounded-sm',
-							}"
-							data-testid="file-check"
-							@click.capture="checkShift = $event.shiftKey"
-							@update:model-value="onCheck(f.id)"
-						/>
-					</li>
-				</ul>
+				<FilesFileGrid
+					v-else-if="view === 'grid' && (files.length || processing.length)"
+					:files="files"
+					:processing="processing"
+					:is-selected="selection.has"
+					:selected-id="selectedId"
+					:multi="multi"
+					:locations="locations"
+					:file-menu="fileMenu"
+					@open="onItemClick"
+					@check="onCheckClick"
+					@drag="dragFiles"
+				/>
 
-				<div v-else-if="files.length" class="shrink-0 border border-default rounded-md overflow-x-auto">
-					<table class="w-full" data-testid="file-list">
-						<thead class="text-muted text-meta text-start bg-muted">
-							<tr class="border-b border-default">
-								<th class="w-px ps-3 py-2">
-									<UCheckbox
-										:model-value="selection.size.value > 0 && files.every(f => selection.has(f.id)) ? true : selection.size.value > 0 ? 'indeterminate' : false"
-										:aria-label="t('bulk.selectAll')"
-										data-testid="select-all"
-										@update:model-value="files.every(f => selection.has(f.id)) ? selection.clear() : selection.selectAll()"
-									/>
-								</th>
-								<th class="text-start font-medium px-3 py-2">
-									{{ t('files.column.name') }}
-								</th>
-								<th v-if="showLocation" class="text-start font-medium px-3 py-2 hidden sm:table-cell">
-									{{ t('files.column.location') }}
-								</th>
-								<th v-else class="text-start font-medium px-3 py-2 hidden sm:table-cell">
-									{{ t('files.column.type') }}
-								</th>
-								<th class="text-end font-medium px-3 py-2">
-									{{ t('files.column.size') }}
-								</th>
-								<th class="text-start font-medium px-3 py-2 hidden xl:table-cell">
-									{{ t('files.column.tags') }}
-								</th>
-								<th class="text-start font-medium px-3 py-2 hidden md:table-cell">
-									{{ t('files.column.uploaded') }}
-								</th>
-								<th class="text-start font-medium px-3 py-2">
-									{{ t('files.column.access') }}
-								</th>
-							</tr>
-						</thead>
-						<tbody class="divide-y divide-default">
-							<UContextMenu v-for="f in files" :key="f.id" :items="fileMenu(f)">
-								<tr
-									class="h-12 cursor-pointer select-none" :class="selection.has(f.id) ? 'bg-elevated' : 'hover:bg-elevated/50'" :aria-current="selectedId === f.id || undefined"
-									draggable="true" @dragstart="dragFiles($event, f)" @click="onItemClick($event, f)"
-								>
-									<td class="w-px ps-3 py-2" @click.stop>
-										<UCheckbox
-											:model-value="selection.has(f.id)"
-											:aria-label="t('bulk.selectFile', { name: f.name })"
-											data-testid="file-check"
-											@click.capture="checkShift = $event.shiftKey"
-											@update:model-value="onCheck(f.id)"
-										/>
-									</td>
-									<td class="px-3 py-2 max-w-0 min-w-40 w-1/2">
-										<button type="button" class="flex items-center gap-2 min-w-0 w-full text-start focus-visible:outline-2 focus-visible:outline-primary rounded-sm" :data-file-id="f.id" :aria-pressed="selection.has(f.id)" @click.stop="onItemClick($event, f)">
-											<UIcon :name="fileIcon(f.mimeType)" class="size-4 shrink-0 text-muted" />
-											<span v-if="hasMatchReasons(f)" class="min-w-0 flex-1">
-												<span class="block truncate" :title="f.name">{{ f.name }}</span>
-												<FilesSearchSnippet :matches="f.matches!" />
-											</span>
-											<span v-else class="truncate" :title="f.name">{{ f.name }}</span>
-											<FilesAutomationBadge v-if="f.automation" :status="f.automation" />
-										</button>
-									</td>
-									<td v-if="showLocation" class="px-3 py-2 text-muted hidden sm:table-cell truncate max-w-48" :title="locations.get(f.id)?.full">
-										{{ locations.get(f.id)?.label }}
-									</td>
-									<td v-else class="px-3 py-2 text-muted hidden sm:table-cell truncate max-w-48">
-										{{ f.mimeType }}
-									</td>
-									<td class="px-3 py-2 text-end tabular-nums whitespace-nowrap">
-										{{ formatBytes(f.size) }}
-									</td>
-									<td class="px-3 py-2 hidden xl:table-cell max-w-56">
-										<div class="flex flex-wrap gap-1">
-											<NuxtLink
-												v-for="tag in f.tags.slice(0, 3)" :key="tag.id" :to="{ path: '/', query: { ...(folderId ? { folder: folderId } : {}), q: `tag:${quoteSearchValue(tag.name)}` } }"
-												class="max-w-full rounded-md focus-visible:outline-2 focus-visible:outline-primary" @click.stop
-											>
-												<UBadge size="sm" color="neutral" variant="outline" class="max-w-full hover:bg-elevated">
-													<span class="truncate">{{ tag.name }}</span>
-												</UBadge>
-											</NuxtLink>
-											<span v-if="f.tags.length > 3" class="text-meta text-muted">+{{ f.tags.length - 3 }}</span>
-										</div>
-									</td>
-									<td class="px-3 py-2 text-muted hidden md:table-cell whitespace-nowrap tabular-nums">
-										{{ formatDate(f.createdAt) }}
-									</td>
-									<td class="px-3 py-2">
-										<UBadge size="sm" color="neutral" variant="subtle" :icon="accessStatus[f.shareUrl ? 'shared' : 'private'].icon">
-											{{ f.shareUrl ? t('files.shared') : t('files.private') }}
-										</UBadge>
-									</td>
-								</tr>
-							</UContextMenu>
-						</tbody>
-					</table>
-				</div>
+				<FilesFileTable
+					v-else-if="files.length"
+					:files="files"
+					:is-selected="selection.has"
+					:selected-count="selection.size.value"
+					:selected-id="selectedId"
+					:show-location="showLocation"
+					:locations="locations"
+					:folder-id="folderId"
+					:file-menu="fileMenu"
+					@open="onItemClick"
+					@check="onCheckClick"
+					@drag="dragFiles"
+					@toggle-all="files.every(f => selection.has(f.id)) ? selection.clear() : selection.selectAll()"
+				/>
 
 				<div v-if="nextCursor && !error" class="flex justify-center">
 					<UButton color="neutral" variant="outline" :loading="loadingMore" @click="loadMore">
@@ -617,7 +436,7 @@ await load()
 
 const subfolders = computed(() => filtered.value ? [] : children(folderId.value))
 
-function location(f: FileItem) {
+function location(f: FileItem): FileLocation | null {
 	if (f.folderId === folderId.value) return null
 	const full = path(f.folderId)
 	const relative = full.slice(folderId.value ? path(folderId.value).length : 0)
@@ -755,6 +574,11 @@ const { onItemClick, onDoubleClick, onCheck, checkShift } = useFileGridKeys({
 	confirmTrash: () => { bulkTrashOpen.value = true },
 })
 
+function onCheckClick(id: string, shift: boolean) {
+	checkShift.value = shift
+	onCheck(id)
+}
+
 function dragFiles(e: DragEvent, f: FileItem) {
 	drag.startFile(e, selection.has(f.id) && multi.value ? selectedFiles.value : [f])
 }
@@ -812,8 +636,4 @@ const bulkMenu = computed(() => [[
 ], [
 	{ label: t('bulk.trashFiles', { n: selection.size.value }, selection.size.value), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { bulkTrashOpen.value = true } },
 ]])
-
-function hasMatchReasons(f: FileItem) {
-	return !!f.matches?.some(m => m.kind !== 'name')
-}
 </script>

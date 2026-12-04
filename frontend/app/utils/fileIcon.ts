@@ -34,3 +34,9 @@ export function textSnippet(id: string, url: string, bytes = 2048): Promise<stri
 	}
 	return pending
 }
+
+/** Where a file sits relative to the folder being viewed: a short path and the full one. */
+export interface FileLocation {
+	label: string
+	full: string
+}
