@@ -2288,6 +2288,231 @@
         ]
       }
     },
+    "/api/v1/account/confirm-identity": {
+      "get": {
+        "tags": [
+          "Two-factor and passkeys"
+        ],
+        "summary": "Check whether you confirmed your identity recently",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetIdentityConfirmation",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Two-factor and passkeys"
+        ],
+        "summary": "Confirm your identity with your password",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ConfirmIdentity",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityConfirmationConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/account/confirm-identity/passkey/options": {
+      "post": {
+        "tags": [
+          "Two-factor and passkeys"
+        ],
+        "summary": "Get passkey options to confirm your identity",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetIdentityConfirmationPasskeyOptions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/account/confirm-identity/passkey": {
+      "post": {
+        "tags": [
+          "Two-factor and passkeys"
+        ],
+        "summary": "Confirm your identity with a passkey",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ConfirmIdentityWithPasskey",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasskeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/tokens": {
       "get": {
         "tags": [
@@ -8119,7 +8344,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ConfirmRequest"
+                "$ref": "#/components/schemas/WorkflowConfirmRequest"
               }
             }
           },
@@ -11383,17 +11608,6 @@
           }
         }
       },
-      "ConfirmRequest": {
-        "type": "object",
-        "properties": {
-          "action": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "ConnectionCreateRequest": {
         "type": "object",
         "properties": {
@@ -12776,6 +12990,23 @@
           }
         }
       },
+      "IdentityConfirmationConfirmRequest": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "ImportNewRequest": {
         "type": "object",
         "properties": {
@@ -14028,6 +14259,17 @@
           },
           "backedUp": {
             "type": "boolean"
+          }
+        }
+      },
+      "PasskeyRequest": {
+        "required": [
+          "credential"
+        ],
+        "type": "object",
+        "properties": {
+          "credential": {
+            "$ref": "#/components/schemas/JsonElement"
           }
         }
       },
@@ -16713,6 +16955,17 @@
             "items": {
               "$ref": "#/components/schemas/ShapeItem"
             }
+          }
+        }
+      },
+      "WorkflowConfirmRequest": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

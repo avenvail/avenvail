@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Installs Avenvail with automatic HTTPS on a fresh Ubuntu Droplet.
-# Paste into "Add initialization scripts" when creating the Droplet, or run: sudo bash avenvail-droplet.sh
-# Fill in the values below. Empty values are asked for when run from a terminal.
+# Run over SSH: sudo bash avenvail-droplet.sh
+# Fill in the values below. Empty values are asked for when run from a terminal; keys are asked for without echo.
+# Leave the keys and tokens empty if you paste this into "Add initialization scripts": anything on the Droplet
+# can read initialization scripts back from the metadata service for as long as the Droplet exists.
 
 DOMAIN=""
 ACME_EMAIL=""
@@ -30,12 +32,24 @@ REGISTRY_TOKEN=""
 AVENVAIL_DIR="/opt/avenvail"
 
 set -euo pipefail
+umask 077
+touch /var/log/avenvail-install.log
+chmod 600 /var/log/avenvail-install.log
 exec > >(tee -a /var/log/avenvail-install.log) 2>&1
+umask 022
 
 ask() {
   local var=$1 prompt=$2
   if [ -z "${!var}" ] && [ -t 0 ]; then
     read -r -p "$prompt" "${var?}"
+  fi
+}
+
+ask_secret() {
+  local var=$1 prompt=$2
+  if [ -z "${!var}" ] && [ -t 0 ]; then
+    read -r -s -p "$prompt" "${var?}"
+    echo
   fi
 }
 
@@ -49,6 +63,10 @@ boolean() {
   esac
 }
 
+if [ ! -t 0 ] && { [ -n "$S3_ACCESS_KEY$S3_SECRET_KEY" ] || [ -n "$REGISTRY_TOKEN" ]; }; then
+  echo "Warning: keys in an initialization script stay readable from the Droplet's metadata service. Rotate them, and next time leave them empty and run this script over SSH."
+fi
+
 ask DOMAIN "Domain for Avenvail (e.g. files.example.com): "
 [ -n "$DOMAIN" ] || fail "DOMAIN is required."
 [[ "$BACKUP_KEEP" =~ ^[0-9]+$ ]] || fail "BACKUP_KEEP must be a whole number, not \"$BACKUP_KEEP\"."
@@ -60,8 +78,10 @@ if [ -n "$S3_BUCKET" ]; then
     https://?*) ;;
     *) fail "S3_ENDPOINT must start with https://" ;;
   esac
+  ask S3_ACCESS_KEY "S3 access key ID: "
+  ask_secret S3_SECRET_KEY "S3 secret access key (not shown): "
   if [ -z "$S3_ACCESS_KEY" ] || [ -z "$S3_SECRET_KEY" ]; then
-    fail "S3_ACCESS_KEY and S3_SECRET_KEY are required with S3_BUCKET."
+    fail "S3_ACCESS_KEY and S3_SECRET_KEY are required with S3_BUCKET. Run this script over SSH to enter them."
   fi
   host=${S3_ENDPOINT#https://}
   host=${host%%/*}
@@ -91,6 +111,9 @@ if command -v ufw >/dev/null; then
   ufw --force enable
 fi
 
+if [ -n "$REGISTRY_USER" ]; then
+  ask_secret REGISTRY_TOKEN "Registry token for $REGISTRY_USER (not shown): "
+fi
 if [ -n "$REGISTRY_USER" ] && [ -n "$REGISTRY_TOKEN" ]; then
   registry=${AVENVAIL_IMAGE%%/*}
   case "$registry" in
@@ -178,11 +201,16 @@ for _ in $(seq 1 90); do
   sleep 2
 done
 
+shown=""
 if probe /api/v1/setup | grep -q '"required":true'; then
   secret=$(docker compose exec -T avenvail cat /data/bootstrap-secret)
   step2="Open https://$DOMAIN and create the administrator with this one-time setup secret:
 
    $secret"
+  # The printed summary also lands in cloud-init's log, so the secret stays in the root-only file.
+  shown="Open https://$DOMAIN and create the administrator with the one-time setup secret. To see it, run:
+
+   sudo cat /root/avenvail-setup.txt"
 elif probe /health/ready >/dev/null; then
   step2="Setup is already complete. Sign in at https://$DOMAIN."
 else
@@ -209,17 +237,20 @@ fi
 
 ip=$(curl -fsS --max-time 5 http://169.254.169.254/metadata/v1/interfaces/public/0/ipv4/address 2>/dev/null || hostname -I | awk '{print $1}')
 
-umask 077
-cat > /root/avenvail-setup.txt <<EOF
+summary() {
+  cat <<EOF
 Avenvail is installed in $AVENVAIL_DIR for https://$DOMAIN
 
 1. Point an A record for $DOMAIN at $ip. HTTPS starts working a minute after DNS resolves.
-2. $step2
+2. $1
 
 $backups
 
 Patch updates: cd $AVENVAIL_DIR && docker compose pull && docker compose up -d
 For a new minor version, change the image tag in $AVENVAIL_DIR/compose.yaml first.
 EOF
+}
 
-cat /root/avenvail-setup.txt
+umask 077
+summary "$step2" > /root/avenvail-setup.txt
+summary "${shown:-$step2}"

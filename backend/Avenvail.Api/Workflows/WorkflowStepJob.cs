@@ -118,6 +118,12 @@ public sealed class WorkflowStepJob(
             return;
         }
         var descriptor = node.Descriptor;
+        if (stepRun is { State: StepState.Running, ExternalStartedAt: not null } && Interrupted(stepRun, descriptor) is { } interrupted)
+        {
+            logger.LogWarning("Step {StepId} of run {RunId} stopped after it began an outside change; it needs confirmation", step.Id, run.Id);
+            await NeedsConfirmationAsync(run.Id, revision, step.Id, interrupted, null, null);
+            return;
+        }
         var specs = registry.Settings(node);
         JsonObject resolved;
         object settings;
@@ -390,6 +396,21 @@ public sealed class WorkflowStepJob(
         public bool Started { get; set; }
 
         public bool Keyed { get; set; }
+    }
+
+    /// <summary>
+    /// The previous attempt began an outside change and then stopped without recording an outcome, such as a crash or a
+    /// lost lease. Whether the change happened is unknown, so the same rule as an uncertain failure decides.
+    /// </summary>
+    private NodeException? Interrupted(WorkflowStepRun stepRun, NodeDescriptor descriptor)
+    {
+        var failure = new NodeException("interrupted", "The step stopped after it began sending to an outside service, so it may already have happened.", retryable: true)
+        {
+            Outcome = ExternalOutcome.Uncertain,
+        };
+        var (next, _) = StepRetry.Decide(new StepFailure(failure, stepRun.Attempts, true, stepRun.ExternalKeyed), descriptor,
+            TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, time.GetUtcNow().UtcDateTime);
+        return next == StepNext.Confirm ? failure : null;
     }
 
     /// <summary>Marks the step as having begun an outside change, so an uncertain failure after it asks for confirmation.</summary>

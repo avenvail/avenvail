@@ -22,3 +22,7 @@ After single sign-on ([ADR 0015](0015-single-sign-on.md)), the second half of th
 - One migration (`AddPasskeys`), additive.
 - Backend tests compute real TOTP codes; the WebAuthn path is covered end to end in Playwright with Chromium's virtual authenticator.
 - Passkeys are bound to the domain; moving `Avenvail:BaseUrl` to another domain means adding them again.
+
+## Addendum: confirming identity before adding a sign-in method (December 2026)
+
+A stolen session cookie alone could add a passkey, turn on two-factor with an attacker's authenticator, set a first password on an SSO-only account or link another SSO identity, and keep access after a password change. These now need a recent confirmation: a short-lived `avenvail_confirmed` cookie (10 minutes, HttpOnly, SameSite=Strict, path `/api/v1`), protected with Data Protection and bound to the user id and security stamp. Every session sign-in sets it (cookie `OnSigningIn`), so a fresh sign-in needs no extra step. Otherwise `POST /api/v1/account/confirm-identity` takes the password (plus a code when two-factor is on), `/confirm-identity/passkey` takes a passkey assertion for the same user, and `sso/start?intent=confirm` takes the linked SSO identity. Gated endpoints answer 403 `identity_confirmation_required` with the methods the user has, and the settings page opens a dialog and retries. The confirmation endpoints aren't rate limited per IP; the account lockout limits guessing, and they only accept the signed-in user's own credentials.

@@ -108,6 +108,7 @@ import * as Api from '~/api/generated'
 const { t } = useI18n()
 const toast = useToast()
 const notifyError = useErrorToast()
+const identity = useIdentityConfirmation()
 
 const { data: status, refresh } = await useAsyncData('two-factor', () => Api.getTwoFactorStatus().then(r => r.data))
 
@@ -124,7 +125,9 @@ async function start() {
 	code.value = ''
 	busy.value = true
 	try {
-		setup.value = (await Api.setupTwoFactor()).data
+		const started = await identity.run(() => Api.setupTwoFactor())
+		if (!started) return
+		setup.value = started.data
 		setupOpen.value = true
 	}
 	catch (e) {
@@ -139,7 +142,9 @@ async function enable() {
 	error.value = null
 	busy.value = true
 	try {
-		codes.value = (await Api.enableTwoFactor({ body: { code: code.value } })).data.codes
+		const enabled = await identity.run(() => Api.enableTwoFactor({ body: { code: code.value } }))
+		if (!enabled) return
+		codes.value = enabled.data.codes
 		setupOpen.value = false
 		await refresh()
 	}

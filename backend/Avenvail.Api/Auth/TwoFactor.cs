@@ -114,12 +114,16 @@ public static class TwoFactor
     }
 
     /// <summary>Starts setup with a new secret. Nothing changes for sign-in until a code from it is confirmed.</summary>
-    private static async Task<IResult> SetupAsync(ClaimsPrincipal principal, UserManager<User> users, IUserStore<User> store, IOptions<AvenvailOptions> options)
+    private static async Task<IResult> SetupAsync(HttpContext ctx, ClaimsPrincipal principal, UserManager<User> users, IUserStore<User> store, IOptions<AvenvailOptions> options)
     {
         var user = await users.GetUserAsync(principal);
         if (user is null)
         {
             return Unauthorized();
+        }
+        if (await IdentityConfirmation.RequireAsync(ctx, user) is { } confirm)
+        {
+            return confirm;
         }
         if (user.TwoFactorEnabled)
         {
@@ -138,12 +142,16 @@ public static class TwoFactor
         return Results.Ok(new AuthenticatorSetup(FormatKey(key), uri));
     }
 
-    private static async Task<IResult> EnableAsync(CodeRequest body, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn, IOptions<AvenvailOptions> options, AvenvailDbContext db)
+    private static async Task<IResult> EnableAsync(CodeRequest body, HttpContext ctx, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn, IOptions<AvenvailOptions> options, AvenvailDbContext db)
     {
         var user = await users.GetUserAsync(principal);
         if (user is null)
         {
             return Unauthorized();
+        }
+        if (await IdentityConfirmation.RequireAsync(ctx, user) is { } confirm)
+        {
+            return confirm;
         }
         if (user.TwoFactorEnabled)
         {
@@ -257,12 +265,16 @@ public static class TwoFactor
         return Results.Ok(new { items });
     }
 
-    private static async Task<IResult> PasskeyCreationOptionsAsync(ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn)
+    private static async Task<IResult> PasskeyCreationOptionsAsync(HttpContext ctx, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn)
     {
         var user = await users.GetUserAsync(principal);
         if (user is null)
         {
             return Unauthorized();
+        }
+        if (await IdentityConfirmation.RequireAsync(ctx, user) is { } confirm)
+        {
+            return confirm;
         }
         if ((await users.GetPasskeysAsync(user)).Count >= MaxPasskeys)
         {
@@ -272,12 +284,16 @@ public static class TwoFactor
         return Results.Content(await signIn.MakePasskeyCreationOptionsAsync(entity), "application/json");
     }
 
-    private static async Task<IResult> AddPasskeyAsync(AddPasskeyRequest body, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn, AvenvailDbContext db, ILoggerFactory logs)
+    private static async Task<IResult> AddPasskeyAsync(AddPasskeyRequest body, HttpContext ctx, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn, AvenvailDbContext db, ILoggerFactory logs)
     {
         var user = await users.GetUserAsync(principal);
         if (user is null)
         {
             return Unauthorized();
+        }
+        if (await IdentityConfirmation.RequireAsync(ctx, user) is { } confirm)
+        {
+            return confirm;
         }
         if (ValidName(body.Name) is not { } name)
         {
@@ -365,7 +381,7 @@ public static class TwoFactor
     private static bool Available(User user, AvenvailOptions options) =>
         user.PasswordHash is not null && !options.Oidc.DisablePasswordLogin;
 
-    private static async Task<bool> CheckCodeAsync(UserManager<User> users, User user, string? code)
+    internal static async Task<bool> CheckCodeAsync(UserManager<User> users, User user, string? code)
     {
         var normalized = Normalize(code);
         if (normalized.Length == 0)

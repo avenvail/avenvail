@@ -36,6 +36,7 @@ public static class SingleSignOn
         SignIn,
         Link,
         Setup,
+        Confirm,
     }
 
     public sealed record SignInOptions(bool PasswordLogin, SsoOption? Sso);
@@ -148,7 +149,7 @@ public static class SingleSignOn
         return Results.Ok(new SignInMethods(user.PasswordHash is not null, !oidc.DisablePasswordLogin, oidc.Enabled ? new SsoMethod(oidc.DisplayName, linked) : null));
     }
 
-    private static async Task<IResult> StartAsync(string? intent, HttpContext ctx, IOptions<AvenvailOptions> options, UserAccounts accounts, IDataProtectionProvider protection, CancellationToken ct)
+    private static async Task<IResult> StartAsync(string? intent, HttpContext ctx, IOptions<AvenvailOptions> options, UserAccounts accounts, UserManager<User> users, IDataProtectionProvider protection, CancellationToken ct)
     {
         if (!options.Value.Oidc.Enabled)
         {
@@ -158,19 +159,24 @@ public static class SingleSignOn
         {
             "link" => Intent.Link,
             "setup" => Intent.Setup,
+            "confirm" => Intent.Confirm,
             _ => Intent.SignIn,
         };
         var properties = new AuthenticationProperties { RedirectUri = "/api/v1/auth/sso/complete" };
         properties.Items[IntentItem] = parsed.ToString();
         switch (parsed)
         {
-            case Intent.Link:
+            case Intent.Link or Intent.Confirm:
                 var session = await ctx.AuthenticateAsync(IdentityConstants.ApplicationScheme);
-                if (!session.Succeeded)
+                if (!session.Succeeded || await users.GetUserAsync(session.Principal) is not { } current)
                 {
                     return Results.Redirect(ErrorPage(Intent.SignIn, "unauthorized"));
                 }
-                properties.Items[UserItem] = Audit.ActorId(session.Principal).ToString();
+                if (parsed == Intent.Link && !IdentityConfirmation.IsRecent(ctx, current))
+                {
+                    return Results.Redirect(ErrorPage(Intent.Link, IdentityConfirmation.RequiredCode));
+                }
+                properties.Items[UserItem] = current.Id.ToString();
                 break;
             case Intent.Setup:
                 if (await SetupUserAsync(ctx, accounts, protection, ct) is null)
@@ -260,6 +266,21 @@ public static class SingleSignOn
                         await db.SaveChangesAsync(ct);
                     }
                     return Results.Redirect("/settings/security?sso=linked");
+                }
+            case Intent.Confirm:
+                {
+                    var session = await ctx.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+                    if (!session.Succeeded || external.Properties!.GetString(UserItem) != Audit.ActorId(session.Principal).ToString()
+                        || await users.GetUserAsync(session.Principal) is not { } user)
+                    {
+                        return Results.Redirect(ErrorPage(Intent.SignIn, "unauthorized"));
+                    }
+                    if (linked?.Id != user.Id)
+                    {
+                        return Results.Redirect(ErrorPage(intent, "sso_wrong_account"));
+                    }
+                    await IdentityConfirmation.ConfirmedAsync(ctx, users, db, user, "sso");
+                    return Results.Redirect("/settings/security?confirmed=sso");
                 }
             case Intent.Setup:
                 {
@@ -415,7 +436,7 @@ public static class SingleSignOn
         ErrorPage(properties?.Items.TryGetValue(IntentItem, out var value) == true && Enum.TryParse<Intent>(value, out var intent) ? intent : Intent.SignIn, code);
 
     private static string ErrorPage(Intent intent, string code) =>
-        (intent == Intent.Link ? "/settings/security" : "/login") + "?sso_error=" + Uri.EscapeDataString(code);
+        (intent is Intent.Link or Intent.Confirm ? "/settings/security" : "/login") + "?sso_error=" + Uri.EscapeDataString(code);
 
     private static IResult NotConfigured() =>
         ApiProblems.Result(StatusCodes.Status404NotFound, "sso_not_configured", "Single sign-on is not set up on this server.");

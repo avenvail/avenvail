@@ -44,7 +44,7 @@
 					{{ methods.sso.linked ? t('security.ssoLinked', { name: methods.sso.name }) : t('security.ssoNotLinked', { name: methods.sso.name }) }}
 				</p>
 				<template v-if="methods.sso.linked">
-					<UButton href="/api/v1/auth/sso/start?intent=link" external color="neutral" variant="ghost" size="sm">
+					<UButton color="neutral" variant="ghost" size="sm" @click="link">
 						{{ t('security.ssoRelink') }}
 					</UButton>
 					<UButton
@@ -59,7 +59,7 @@
 						{{ t('security.ssoUnlink') }}
 					</UButton>
 				</template>
-				<UButton v-else href="/api/v1/auth/sso/start?intent=link" external color="neutral" variant="outline" size="sm">
+				<UButton v-else color="neutral" variant="outline" size="sm" @click="link">
 					{{ t('security.ssoLink', { name: methods.sso.name }) }}
 				</UButton>
 			</div>
@@ -68,6 +68,8 @@
 			</p>
 			<UAlert v-if="ssoError" color="error" variant="subtle" :title="ssoError" icon="i-lucide-circle-alert" />
 		</section>
+
+		<AccountConfirmIdentityDialog />
 	</div>
 </template>
 
@@ -79,6 +81,7 @@ const toast = useToast()
 const route = useRoute()
 const router = useRouter()
 const me = useState<Me | null>('me')
+const identity = useIdentityConfirmation()
 
 const { data: methods, refresh } = await useAsyncData('sign-in-methods', () => Api.getSignInMethods().then(r => r.data))
 
@@ -94,7 +97,10 @@ onMounted(() => {
 	if (route.query.sso === 'linked') {
 		toast.add({ title: t('security.ssoLinkedToast'), color: 'success', icon: 'i-lucide-check' })
 	}
-	if (route.query.sso || route.query.sso_error) {
+	if (route.query.confirmed === 'sso') {
+		toast.add({ title: t('confirmIdentity.confirmedToast'), color: 'success', icon: 'i-lucide-check' })
+	}
+	if (route.query.sso || route.query.sso_error || route.query.confirmed) {
 		router.replace({ query: {} })
 	}
 })
@@ -108,9 +114,10 @@ async function savePassword() {
 	const first = !methods.value?.hasPassword
 	loading.value = true
 	try {
-		await Api.changePassword({
+		const changed = await identity.run(() => Api.changePassword({
 			body: { currentPassword: first ? null : currentPassword.value, newPassword: newPassword.value },
-		})
+		}))
+		if (!changed) return
 		currentPassword.value = newPassword.value = confirm.value = ''
 		toast.add(first
 			? { title: t('security.passwordSet'), color: 'success', icon: 'i-lucide-check' }
@@ -123,6 +130,11 @@ async function savePassword() {
 	finally {
 		loading.value = false
 	}
+}
+
+async function link() {
+	ssoError.value = null
+	if (await identity.ensure()) await navigateTo('/api/v1/auth/sso/start?intent=link', { external: true })
 }
 
 async function unlink() {

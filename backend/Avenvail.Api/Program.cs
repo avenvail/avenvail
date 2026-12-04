@@ -167,6 +167,7 @@ builder.Services
         o.ExpireTimeSpan = TimeSpan.FromDays(14);
         o.SlidingExpiration = true;
         o.Events.OnValidatePrincipal = SessionValidation.ValidateAsync;
+        o.Events.OnSigningIn = IdentityConfirmation.OnSigningIn;
         // An API never redirects to a login page.
         o.Events.OnRedirectToLogin = ctx => ApiProblems.Write(ctx.HttpContext, StatusCodes.Status401Unauthorized, "unauthorized", "Sign in to continue.");
         o.Events.OnRedirectToAccessDenied = ctx => ApiProblems.Write(ctx.HttpContext, StatusCodes.Status403Forbidden, "forbidden", "You do not have access to this resource.");
@@ -254,6 +255,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c
 app.MapAuthEndpoints();
 app.MapSingleSignOnEndpoints();
 app.MapTwoFactorEndpoints();
+app.MapIdentityConfirmationEndpoints();
 app.MapTokenEndpoints();
 app.MapUserEndpoints();
 app.MapAccountSetupEndpoints();

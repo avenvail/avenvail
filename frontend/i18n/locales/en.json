@@ -201,7 +201,11 @@
     "import_xbackbone_database_missing": "There is no database file at that path.",
     "import_xbackbone_snapshot_required": "The database has changes that aren't in the file yet. Make a snapshot with sqlite3 xbackbone.db \".backup snapshot.db\" and import that.",
     "import_database_invalid": "Enter the MySQL host, port, database and user XBackBone used.",
-    "import_needs_credentials": "Avenvail deleted this import's credentials when it finished. Start a new XBackBone import with them."
+    "import_needs_credentials": "Avenvail deleted this import's credentials when it finished. Start a new XBackBone import with them.",
+    "identity_confirmation_required": "Confirm it's you to continue.",
+    "password_confirmation_unavailable": "Confirm with a passkey or single sign-on instead.",
+    "sso_wrong_account": "That single sign-on account isn't the one linked to you.",
+    "interrupted": "The step stopped after it began sending to the service, so it may already have happened."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -5340,6 +5344,15 @@
     "removeTitle": "Remove {name}?",
     "removeHelp": "You can't sign in with this passkey anymore. Remove it from the device or password manager too.",
     "actionsFor": "Actions for {name}"
+  },
+  "confirmIdentity": {
+    "title": "Confirm it's you",
+    "intro": "Adding a way to sign in needs a recent sign-in. Confirm it's you to continue.",
+    "confirm": "Confirm",
+    "passkey": "Use a passkey",
+    "sso": "Continue with {name}",
+    "signInAgain": "Sign out and sign in again to continue.",
+    "confirmedToast": "Confirmed. You can continue for the next 10 minutes."
   },
   "imports": {
     "title": "Imports",

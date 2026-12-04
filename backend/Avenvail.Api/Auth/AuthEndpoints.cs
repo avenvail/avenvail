@@ -31,9 +31,10 @@ public static class AuthEndpoints
     {
         var auth = app.MapGroup("/api/v1/auth");
         auth.MapPost("/login", LoginAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery().WithName("Login").WithSummary("Sign in with a password").Produces<LoginResult>().Produces(StatusCodes.Status204NoContent);
-        auth.MapPost("/logout", async (SignInManager<User> signIn, ClaimsPrincipal user, LiveEvents live) =>
+        auth.MapPost("/logout", async (SignInManager<User> signIn, ClaimsPrincipal user, LiveEvents live, HttpContext ctx) =>
         {
             await signIn.SignOutAsync();
+            IdentityConfirmation.Clear(ctx);
             if (Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
                 && user.FindFirstValue(signIn.Options.ClaimsIdentity.SecurityStampClaimType) is not null)
             {
@@ -85,7 +86,7 @@ public static class AuthEndpoints
     }
 
     /// <summary>Changes the password, or sets a first one for an account that signs in with single sign-on only.</summary>
-    private static async Task<IResult> ChangePasswordAsync(ChangePasswordRequest request, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn, IOptions<AvenvailOptions> options)
+    private static async Task<IResult> ChangePasswordAsync(ChangePasswordRequest request, HttpContext ctx, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn, IOptions<AvenvailOptions> options)
     {
         var user = await users.GetUserAsync(principal);
         if (user is null)
@@ -95,6 +96,10 @@ public static class AuthEndpoints
         if (options.Value.Oidc.DisablePasswordLogin)
         {
             return PasswordLoginDisabled();
+        }
+        if (user.PasswordHash is null && await IdentityConfirmation.RequireAsync(ctx, user) is { } confirm)
+        {
+            return confirm;
         }
         if (user.PasswordHash is not null && !await users.CheckPasswordAsync(user, request.CurrentPassword ?? ""))
         {

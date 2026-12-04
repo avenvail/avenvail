@@ -144,7 +144,7 @@ public sealed class SmokeTests : IDisposable
 
         using var client = _factory.AnonymousClient();
         var login = AvenvailFactory.SameOrigin(HttpMethod.Post, "/api/v1/auth/login", JsonContent.Create(new { userName = AvenvailFactory.AdminUserName, password = AvenvailFactory.AdminPassword }));
-        var cookie = (await client.SendAsync(login)).Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        var cookie = AvenvailFactory.SessionCookie(await client.SendAsync(login))!;
         var list = new HttpRequestMessage(HttpMethod.Get, "/api/v1/files");
         list.Headers.Add("Cookie", cookie);
         var files = await (await client.SendAsync(list)).Content.ReadFromJsonAsync<JsonElement>();

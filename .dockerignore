@@ -5,6 +5,9 @@ frontend/dist
 **/bin
 **/obj
 **/TestResults
+**/.pnpm-store
+**/wwwroot
+*.patch
 .git
 .data
 data

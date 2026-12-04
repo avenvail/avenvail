@@ -70,7 +70,7 @@ public sealed class TwoFactorTests : IDisposable
     /// <summary>Turns on two-factor authentication for the administrator and returns the shared key and recovery codes.</summary>
     private async Task<(string Key, string[] Recovery, string Cookie)> EnableAsync()
     {
-        var cookie = await _factory.LoginAsync();
+        var cookie = await _factory.ConfirmedLoginAsync();
         var setup = await (await SendAsync(HttpMethod.Post, "/api/v1/account/two-factor/setup", cookie: cookie)).Content.ReadFromJsonAsync<JsonElement>();
         var key = setup.GetProperty("sharedKey").GetString()!;
         Assert.StartsWith("otpauth://totp/Avenvail%3Aadmin?secret=", setup.GetProperty("uri").GetString());
@@ -82,7 +82,7 @@ public sealed class TwoFactorTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, enabled.StatusCode);
         var codes = (await enabled.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("codes").EnumerateArray().Select(c => c.GetString()!).ToArray();
         Assert.Equal(TwoFactor.RecoveryCodeCount, codes.Length);
-        return (key, codes, AvenvailFactory.SessionCookie(enabled) ?? cookie);
+        return (key, codes, $"{AvenvailFactory.SessionCookie(enabled)}; {Cookie(enabled, IdentityConfirmation.CookieName)}");
     }
 
     private async Task<HttpResponseMessage> PasswordStepAsync()
@@ -193,7 +193,7 @@ public sealed class TwoFactorTests : IDisposable
     public async Task An_admin_reset_turns_off_two_factor_and_removes_passkeys()
     {
         var bobId = _factory.CreateUser("bob");
-        var bobCookie = await _factory.LoginAsync("bob");
+        var bobCookie = await _factory.ConfirmedLoginAsync("bob");
         var setup = await (await SendAsync(HttpMethod.Post, "/api/v1/account/two-factor/setup", cookie: bobCookie)).Content.ReadFromJsonAsync<JsonElement>();
         var enabled = await SendAsync(HttpMethod.Post, "/api/v1/account/two-factor/enable", new { code = Totp(setup.GetProperty("sharedKey").GetString()!) }, bobCookie);
         Assert.Equal(HttpStatusCode.OK, enabled.StatusCode);
@@ -229,7 +229,7 @@ public sealed class TwoFactorTests : IDisposable
     [Fact]
     public async Task Passkey_endpoints_validate_their_input()
     {
-        var cookie = await _factory.LoginAsync();
+        var cookie = await _factory.ConfirmedLoginAsync();
         var creation = await SendAsync(HttpMethod.Post, "/api/v1/account/passkeys/options", cookie: cookie);
         Assert.Equal(HttpStatusCode.OK, creation.StatusCode);
         var options = await creation.Content.ReadFromJsonAsync<JsonElement>();

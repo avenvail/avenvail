@@ -204,6 +204,20 @@ public sealed class AvenvailFactory : WebApplicationFactory<Program>
             ? values.Where(c => c.StartsWith("avenvail_session=", StringComparison.Ordinal)).Select(c => c.Split(';')[0]).LastOrDefault()
             : null;
 
+    public static string? Cookie(HttpResponseMessage response, string name) =>
+        response.Headers.TryGetValues("Set-Cookie", out var values)
+            ? values.Where(c => c.StartsWith(name + "=", StringComparison.Ordinal)).Select(c => c.Split(';')[0]).LastOrDefault()
+            : null;
+
+    /// <summary>Signs in and returns the session and recent-confirmation cookies as one Cookie header value.</summary>
+    public async Task<string> ConfirmedLoginAsync(string userName = AdminUserName, string password = AdminPassword)
+    {
+        using var client = AnonymousClient();
+        var response = await client.SendAsync(SameOrigin(HttpMethod.Post, "/api/v1/auth/login", JsonContent.Create(new { userName, password })));
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, response.StatusCode);
+        return $"{SessionCookie(response)}; {Cookie(response, IdentityConfirmation.CookieName)}";
+    }
+
     /// <summary>Signs in and returns the session cookie ("name=value").</summary>
     public async Task<string> LoginAsync(string userName = AdminUserName, string password = AdminPassword)
     {

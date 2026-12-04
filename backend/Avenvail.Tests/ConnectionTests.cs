@@ -658,6 +658,47 @@ public sealed class ConnectionTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData(false, "needs_attention", 1)]
+    [InlineData(true, "succeeded", 2)]
+    public async Task A_worker_that_stops_after_sending_asks_before_sending_again(bool deduplicates, string state, int requests)
+    {
+        using var crash = new CancellationTokenSource();
+        _receiver.Handle = async ctx =>
+        {
+            if (_receiver.Requests.Count == 1)
+            {
+                await crash.CancelAsync();
+                await Task.Delay(TimeSpan.FromSeconds(5), ctx.RequestAborted);
+            }
+            await ctx.Response.WriteAsJsonAsync(new { ok = true });
+        };
+        var id = (await WebhookAsync($"{_receiver.Url}/hook", deduplicates)).GetProperty("id").GetGuid();
+        var workflow = await PublishAsync(Definition(id, extra: ", \"body\": { \"hello\": \"world\" }"));
+        var file = await UploadAsync();
+        var run = (await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/runs", new { fileIds = new[] { file } })).GetProperty("runs")[0].GetProperty("runId").GetGuid();
+        for (var i = 0; i < 20 && !crash.IsCancellationRequested; i++)
+        {
+            await Runner.DispatchOutboxAsync(CancellationToken.None);
+            if (await Runner.ClaimAsync("test", CancellationToken.None) is { } job)
+            {
+                await Runner.RunAsync(job, crash.Token);
+            }
+        }
+        Assert.True(crash.IsCancellationRequested);
+        Assert.Equal("running", Step(await RunAsync(run)).GetProperty("state").GetString());
+
+        await DrainAsync();
+        var result = await RunAsync(run);
+        Assert.Equal(state, State(result));
+        Assert.Equal(requests, _receiver.Requests.Count);
+        if (!deduplicates)
+        {
+            Assert.Equal("needs_confirmation", Step(result).GetProperty("state").GetString());
+            Assert.Equal("interrupted", Step(result).GetProperty("errorCode").GetString());
+        }
+    }
+
+    [Theory]
     [InlineData("done", "succeeded")]
     [InlineData("fail", "failed")]
     public async Task Confirming_settles_the_step_without_sending_again(string action, string state)

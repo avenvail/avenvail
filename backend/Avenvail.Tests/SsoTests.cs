@@ -55,11 +55,18 @@ public sealed class SsoTests : IDisposable
 
         public string? Session => _cookies.TryGetValue("avenvail_session", out var value) ? $"avenvail_session={value}" : null;
 
-        public void UseSession(string cookie)
+        public void UseSession(string cookies)
         {
-            var parts = cookie.Split('=', 2);
-            _cookies[parts[0]] = parts[1];
+            foreach (var cookie in cookies.Split("; "))
+            {
+                var parts = cookie.Split('=', 2);
+                _cookies[parts[0]] = parts[1];
+            }
         }
+
+        public void Forget(string name) => _cookies.Remove(name);
+
+        public bool Has(string name) => _cookies.ContainsKey(name);
 
         public async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
         {
@@ -179,7 +186,7 @@ public sealed class SsoTests : IDisposable
         var factory = Factory();
         using (var browser = new Browser(factory))
         {
-            browser.UseSession(await factory.LoginAsync());
+            browser.UseSession(await factory.ConfirmedLoginAsync());
             Assert.Equal("/settings/security?sso=linked", await browser.SignInAsync(_idp, "admin-subject", intent: "link"));
             var methods = await (await browser.GetAsync("/api/v1/auth/methods")).Content.ReadFromJsonAsync<JsonElement>();
             Assert.True(methods.GetProperty("hasPassword").GetBoolean());
@@ -200,6 +207,50 @@ public sealed class SsoTests : IDisposable
     }
 
     [Fact]
+    public async Task Linking_needs_a_recent_confirmation_which_sso_itself_can_give()
+    {
+        var factory = Factory();
+        using (var linker = new Browser(factory))
+        {
+            linker.UseSession(await factory.ConfirmedLoginAsync());
+            Assert.Equal("/settings/security?sso=linked", await linker.SignInAsync(_idp, "admin-subject", intent: "link"));
+        }
+
+        using var browser = new Browser(factory);
+        browser.UseSession(await factory.LoginAsync());
+        var start = await browser.GetAsync("/api/v1/auth/sso/start?intent=link");
+        Assert.Equal($"/settings/security?sso_error={IdentityConfirmation.RequiredCode}", start.Headers.Location!.ToString());
+        var check = await browser.GetAsync("/api/v1/account/confirm-identity");
+        Assert.Equal(HttpStatusCode.Forbidden, check.StatusCode);
+        var args = (await check.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("args");
+        Assert.Equal("Test ID", args.GetProperty("sso").GetString());
+
+        Assert.Equal("/settings/security?sso_error=sso_wrong_account", await browser.SignInAsync(_idp, "someone-else", intent: "confirm"));
+        Assert.False(browser.Has(IdentityConfirmation.CookieName));
+
+        Assert.Equal("/settings/security?confirmed=sso", await browser.SignInAsync(_idp, "admin-subject", intent: "confirm"));
+        Assert.True(browser.Has(IdentityConfirmation.CookieName));
+        Assert.Equal(HttpStatusCode.NoContent, (await browser.GetAsync("/api/v1/account/confirm-identity")).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync("/api/v1/auth/sso/start?intent=link")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Setting_a_first_password_needs_a_recent_confirmation()
+    {
+        var factory = Factory(("Avenvail:Oidc:AutoCreateUsers", "true"));
+        using var browser = new Browser(factory);
+        Assert.Equal("/", await browser.SignInAsync(_idp, "s1", new() { ["preferred_username"] = "hana" }));
+        browser.Forget(IdentityConfirmation.CookieName);
+        var refused = await browser.JsonAsync(HttpMethod.Post, "/api/v1/auth/password", new { newPassword = "a brand new passphrase" });
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        var args = (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("args");
+        Assert.False(args.GetProperty("password").GetBoolean());
+
+        Assert.Equal("/settings/security?confirmed=sso", await browser.SignInAsync(_idp, "s1", intent: "confirm"));
+        Assert.Equal(HttpStatusCode.NoContent, (await browser.JsonAsync(HttpMethod.Post, "/api/v1/auth/password", new { newPassword = "a brand new passphrase" })).StatusCode);
+    }
+
+    [Fact]
     public async Task Linking_needs_a_session()
     {
         var factory = Factory();
@@ -215,11 +266,11 @@ public sealed class SsoTests : IDisposable
         factory.CreateUser("bob");
         using (var bob = new Browser(factory))
         {
-            bob.UseSession(await factory.LoginAsync("bob"));
+            bob.UseSession(await factory.ConfirmedLoginAsync("bob"));
             Assert.Equal("/settings/security?sso=linked", await bob.SignInAsync(_idp, "shared", intent: "link"));
         }
         using var admin = new Browser(factory);
-        admin.UseSession(await factory.LoginAsync());
+        admin.UseSession(await factory.ConfirmedLoginAsync());
         Assert.Equal("/settings/security?sso_error=sso_in_use", await admin.SignInAsync(_idp, "shared", intent: "link"));
     }
 
@@ -301,7 +352,7 @@ public sealed class SsoTests : IDisposable
         var bobId = factory.CreateUser("bob");
         using (var bob = new Browser(factory))
         {
-            bob.UseSession(await factory.LoginAsync("bob"));
+            bob.UseSession(await factory.ConfirmedLoginAsync("bob"));
             await bob.SignInAsync(_idp, "bob-subject", intent: "link");
         }
         using var admin = new Browser(factory);

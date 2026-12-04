@@ -14,7 +14,8 @@ node_modules/
 frontend/test-results/
 frontend/.auth/
 frontend/playwright-report/
-backend/Avenvail.Api/wwwroot/
+**/wwwroot/
+**/.pnpm-store/
 .data/
 dist
 
@@ -23,6 +24,9 @@ dist
 /backups/
 .env
 deployments/dev/seaweedfs-s3.json
+
+# Patch files passed around outside git
+*.patch
 
 # IDE
 .idea/

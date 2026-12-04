@@ -74,6 +74,7 @@ type Passkey = Api.PasskeyItem
 const { t } = useI18n()
 const toast = useToast()
 const notifyError = useErrorToast()
+const identity = useIdentityConfirmation()
 
 const { data, refresh } = await useAsyncData('passkeys', () => Api.listPasskeys().then(r => r.data))
 const passkeys = computed(() => data.value?.items ?? [])
@@ -89,7 +90,8 @@ const removing = ref<Passkey | null>(null)
 const error = ref<string | null>(null)
 const busy = ref(false)
 
-function openAdd() {
+async function openAdd() {
+	if (!await identity.ensure()) return
 	editing.value = null
 	name.value = t('passkeys.defaultName')
 	error.value = null
@@ -111,9 +113,12 @@ async function save() {
 			await Api.renamePasskey({ path: { id: editing.value.id }, body: { name: name.value } })
 		}
 		else {
-			const { data: options } = await Api.getPasskeyRegistrationOptions()
-			const credential = await createPasskey(options)
-			await Api.addPasskey({ body: { credential, name: name.value } })
+			const added = await identity.run(async () => {
+				const { data: options } = await Api.getPasskeyRegistrationOptions()
+				const credential = await createPasskey(options)
+				return await Api.addPasskey({ body: { credential, name: name.value } })
+			})
+			if (!added) return
 			toast.add({ title: t('passkeys.added'), color: 'success', icon: 'i-lucide-check' })
 		}
 		nameOpen.value = false

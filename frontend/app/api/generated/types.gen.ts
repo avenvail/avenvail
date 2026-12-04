@@ -164,10 +164,6 @@ export type CompleteRequest = {
     password?: null | string;
 };
 
-export type ConfirmRequest = {
-    action?: null | string;
-};
-
 export type ConnectionCreateRequest = {
     typeId?: null | string;
     name?: null | string;
@@ -478,6 +474,11 @@ export type HistoryItem = {
     completedAt: string;
 };
 
+export type IdentityConfirmationConfirmRequest = {
+    password?: null | string;
+    code?: null | string;
+};
+
 export type ImportNewRequest = {
     targetUserId?: null | string;
     targetFolderName?: null | string;
@@ -761,6 +762,10 @@ export type PasskeyItem = {
     name: string;
     createdAt: string;
     backedUp: boolean;
+};
+
+export type PasskeyRequest = {
+    credential: JsonElement;
 };
 
 export type PasskeySignInRequest = {
@@ -1395,6 +1400,10 @@ export type ValidationResponse = {
     valid: boolean;
     issues: Array<ValidationIssue>;
     steps: Array<ShapeItem>;
+};
+
+export type WorkflowConfirmRequest = {
+    action?: null | string;
 };
 
 export type WorkflowCreateRequest = {
@@ -2791,6 +2800,138 @@ export type RenamePasskeyResponses = {
 };
 
 export type RenamePasskeyResponse = RenamePasskeyResponses[keyof RenamePasskeyResponses];
+
+export type GetIdentityConfirmationData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/account/confirm-identity';
+};
+
+export type GetIdentityConfirmationErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetIdentityConfirmationError = GetIdentityConfirmationErrors[keyof GetIdentityConfirmationErrors];
+
+export type GetIdentityConfirmationResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type GetIdentityConfirmationResponse = GetIdentityConfirmationResponses[keyof GetIdentityConfirmationResponses];
+
+export type ConfirmIdentityData = {
+    body: IdentityConfirmationConfirmRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/account/confirm-identity';
+};
+
+export type ConfirmIdentityErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ConfirmIdentityError = ConfirmIdentityErrors[keyof ConfirmIdentityErrors];
+
+export type ConfirmIdentityResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ConfirmIdentityResponse = ConfirmIdentityResponses[keyof ConfirmIdentityResponses];
+
+export type GetIdentityConfirmationPasskeyOptionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/account/confirm-identity/passkey/options';
+};
+
+export type GetIdentityConfirmationPasskeyOptionsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetIdentityConfirmationPasskeyOptionsError = GetIdentityConfirmationPasskeyOptionsErrors[keyof GetIdentityConfirmationPasskeyOptionsErrors];
+
+export type GetIdentityConfirmationPasskeyOptionsResponses = {
+    /**
+     * OK
+     */
+    200: JsonObject;
+};
+
+export type GetIdentityConfirmationPasskeyOptionsResponse = GetIdentityConfirmationPasskeyOptionsResponses[keyof GetIdentityConfirmationPasskeyOptionsResponses];
+
+export type ConfirmIdentityWithPasskeyData = {
+    body: PasskeyRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/account/confirm-identity/passkey';
+};
+
+export type ConfirmIdentityWithPasskeyErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ConfirmIdentityWithPasskeyError = ConfirmIdentityWithPasskeyErrors[keyof ConfirmIdentityWithPasskeyErrors];
+
+export type ConfirmIdentityWithPasskeyResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ConfirmIdentityWithPasskeyResponse = ConfirmIdentityWithPasskeyResponses[keyof ConfirmIdentityWithPasskeyResponses];
 
 export type ListTokensData = {
     body?: never;
@@ -5607,7 +5748,7 @@ export type RetryWorkflowRunResponses = {
 export type RetryWorkflowRunResponse = RetryWorkflowRunResponses[keyof RetryWorkflowRunResponses];
 
 export type ConfirmWorkflowStepData = {
-    body: ConfirmRequest;
+    body: WorkflowConfirmRequest;
     path: {
         id: string;
         stepId: string;
