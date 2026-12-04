@@ -52,7 +52,7 @@
 					<template v-else>
 						<UButton
 							icon="i-lucide-folder-plus" color="neutral" variant="outline"
-							:aria-label="t('folders.new')" @click="nameDialog = { mode: 'create', parentId: folderId }"
+							:aria-label="t('folders.new')" @click="newFolder(folderId)"
 						>
 							<span class="hidden sm:inline">{{ t('folders.new') }}</span>
 						</UButton>
@@ -72,7 +72,7 @@
 				:style="{ width: `${explorerWidth}px` }"
 				:aria-label="t('nav.folders')"
 			>
-				<FilesFolderTree :menu="folderMenu" hideable @hide="explorerOpen = false" @create="nameDialog = { mode: 'create', parentId: $event }" />
+				<FilesFolderTree :menu="folderMenu" hideable @hide="explorerOpen = false" @create="newFolder($event)" />
 			</aside>
 			<div
 				v-if="treeWide && explorerOpen"
@@ -247,7 +247,7 @@
 						:description="t('folders.emptyDescription')"
 						:actions="[
 							{ label: t('files.chooseFiles'), icon: 'i-lucide-upload', onClick: () => picker?.click() },
-							{ label: t('folders.new'), icon: 'i-lucide-folder-plus', color: 'neutral', variant: 'outline', onClick: () => { nameDialog = { mode: 'create', parentId: folderId } } },
+							{ label: t('folders.new'), icon: 'i-lucide-folder-plus', color: 'neutral', variant: 'outline', onClick: () => newFolder(folderId) },
 						]"
 						class="py-16"
 						data-testid="folder-empty"
@@ -450,7 +450,7 @@
 
 			<USlideover v-if="!treeWide" v-model:open="treeOpen" side="left" :title="t('nav.folders')" :ui="{ content: 'max-w-xs', body: 'p-2 sm:p-2' }">
 				<template #body>
-					<FilesFolderTree :menu="folderMenu" @navigate="treeOpen = false" @create="treeOpen = false; nameDialog = { mode: 'create', parentId: $event }" />
+					<FilesFolderTree :menu="folderMenu" @navigate="treeOpen = false" @create="treeOpen = false; newFolder($event)" />
 				</template>
 			</USlideover>
 
@@ -527,10 +527,10 @@
 				</template>
 				<template #footer>
 					<div class="flex w-full justify-end gap-2">
-						<UButton color="neutral" variant="ghost" @click="trashingFolder = null">
+						<UButton color="neutral" variant="ghost" @click="trashFolderOpen = false">
 							{{ t('common.cancel') }}
 						</UButton>
-						<UButton color="error" @click="trashFolder">
+						<UButton color="error" @click="folderActions.trash">
 							{{ (info?.trashRetentionDays ?? 0) > 0 ? t('fileDetail.moveToTrash') : t('common.delete') }}
 						</UButton>
 					</div>
@@ -566,8 +566,8 @@ const { t } = useI18n()
 const workspace = ref<HTMLElement>()
 const { view, wide, treeWide, treeOpen, explorerOpen, explorerWidth, explorerMin, explorerMax, toggleExplorer, resizeExplorer, startResize, onResizeKey, gutter } = useFilesLayout(workspace)
 
-const { refresh: refreshFolders, create: createFolder, children, path, subtree, byId } = useFolders()
-const { tags: allTags, loaded: tagsLoaded, byId: tagsById, refresh: refreshTags } = useTags()
+const { refresh: refreshFolders, children, path, subtree, byId } = useFolders()
+const { loaded: tagsLoaded, byId: tagsById, refresh: refreshTags } = useTags()
 const { loaded: fieldsLoaded, refresh: refreshFields } = useFields()
 
 const filters = useFileFilters({ tags: { loaded: tagsLoaded, byId: tagsById } })
@@ -731,7 +731,30 @@ async function restore(id: string) {
 	}
 }
 
-const bulkTrashOpen = ref(false)
+const { data: info } = useAsyncData('instance', () => Api.getInstance().then(r => r.data))
+
+async function afterBulk() {
+	await Promise.all([load(), refreshFolders().catch(() => {}), refreshTags().catch(() => {})])
+	await selected.prune()
+}
+
+const folderActions = useFolderActions({
+	folderId,
+	load,
+	fileMoved: onMoved,
+	afterBulk,
+	trashRetained: () => (info.value?.trashRetentionDays ?? 0) > 0,
+})
+const { nameDialog, nameDialogOpen, nameError, nameBusy, newFolder, submitName, moving, moveOpen, moveBusy, moveTo, moveToNew, trashing: trashingFolder, trashOpen: trashFolderOpen, folderMenu } = folderActions
+
+const bulk = useBulkActions({
+	selection,
+	selectedFiles,
+	afterBulk,
+	markRunning: ids => automation.markRunning(ids),
+})
+const { busy: bulkBusy, commonFolder, tagSearch, tagMenuOpen, tagGroups, shares: bulkShares, trashOpen: bulkTrashOpen, trash: bulkTrash } = bulk
+
 const { onItemClick, onDoubleClick, onCheck, checkShift } = useFileGridKeys({
 	workspace,
 	view,
@@ -747,64 +770,14 @@ function dragFiles(e: DragEvent, f: FileItem) {
 	drag.startFile(e, selection.has(f.id) && multi.value ? selectedFiles.value : [f])
 }
 
-function folderName(id: string | null) {
-	return id ? byId.value.get(id)?.name ?? t('files.title') : t('files.title')
+function bulkMove() {
+	folderActions.openMove({ kind: 'files', ids: [...selection.ids.value] })
 }
-
-const nameDialog = ref<{ mode: 'create', parentId: string | null, moveIds?: string[] } | { mode: 'rename', folder: Folder } | null>(null)
-const nameDialogOpen = computed({
-	get: () => !!nameDialog.value,
-	set: (v) => { if (!v) nameDialog.value = null },
-})
-const nameError = ref<string | null>(null)
-const nameBusy = ref(false)
-watch(nameDialog, () => { nameError.value = null })
-
-async function submitName(name: string) {
-	const dialog = nameDialog.value
-	if (!dialog) return
-	nameBusy.value = true
-	nameError.value = null
-	try {
-		if (dialog.mode === 'create' && dialog.moveIds) {
-			const folder = await createFolder(name, dialog.parentId)
-			nameDialog.value = null
-			await moveFilesTo(dialog.moveIds, folder.id).catch(async (e) => {
-				toast.add({ title: t('move.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-				await load()
-			})
-			return
-		}
-		if (dialog.mode === 'create') {
-			await createFolder(name, dialog.parentId)
-			toast.add({ title: t('folders.created'), description: name.trim(), color: 'success', icon: 'i-lucide-check' })
-		}
-		else {
-			await Api.renameFolder({ path: { id: dialog.folder.id }, body: { name, revision: dialog.folder.revision } })
-			toast.add({ title: t('folders.renamed'), description: name.trim(), color: 'success', icon: 'i-lucide-check' })
-		}
-		nameDialog.value = null
-		await refreshFolders()
-	}
-	catch (e) {
-		nameError.value = problemMessage(e)
-	}
-	finally {
-		nameBusy.value = false
-	}
-}
-
-type MoveTarget = { kind: 'folder', folder: Folder } | { kind: 'file', file: FileItem } | { kind: 'files', ids: string[] }
-const moving = ref<MoveTarget | null>(null)
-const moveOpen = computed({
-	get: () => !!moving.value,
-	set: (v) => { if (!v) moving.value = null },
-})
-const moveBusy = ref(false)
 
 function openContainingFolder(f: FileItem) {
 	router.push({ path: '/', query: { ...(f.folderId ? { folder: f.folderId } : {}), file: f.id } })
 }
+
 function fileMenu(f: FileItem): ContextMenuItem[][] {
 	if (multi.value && selection.has(f.id)) {
 		const n = selection.size.value
@@ -817,114 +790,8 @@ function fileMenu(f: FileItem): ContextMenuItem[][] {
 	return [[
 		{ label: t('preview.open'), icon: 'i-lucide-eye', onSelect: () => openPreview(f.id) },
 		...(f.folderId !== folderId.value ? [{ label: t('files.openFolder'), icon: 'i-lucide-folder-open', onSelect: () => openContainingFolder(f) }] : []),
-		{ label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => { moving.value = { kind: 'file', file: f } } },
+		{ label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => folderActions.openMove({ kind: 'file', file: f }) },
 		...(f.automation?.runId ? [{ label: t('files.automation.viewRun'), icon: 'i-lucide-workflow', to: `/automations/runs/${f.automation.runId}` }] : []),
-	]]
-}
-
-async function moveFile(file: Pick<FileItem, 'id' | 'name' | 'revision'>, destination: string | null) {
-	const { data: detail } = await Api.moveFile({ path: { id: file.id }, body: { folderId: destination, revision: file.revision } })
-	onMoved(detail as FileDetail)
-}
-
-async function moveFilesTo(ids: string[], destination: string | null) {
-	const { data: result } = await Api.bulkFiles({ body: { action: 'move', ids, folderId: destination } })
-	bulkToast(toast, t, result, t('move.moved', { name: folderName(destination) }), t('bulk.files', { n: result.succeeded }, result.succeeded))
-	await afterBulk()
-}
-
-async function moveToNew(name: string) {
-	moveBusy.value = true
-	let folder: Folder
-	try {
-		folder = await createFolder(name, folderId.value)
-	}
-	catch (e) {
-		toast.add({ title: t('move.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-		moveBusy.value = false
-		return
-	}
-	moveBusy.value = false
-	await moveTo(folder.id)
-}
-
-async function moveTo(destination: string | null) {
-	const target = moving.value
-	if (!target) return
-	moveBusy.value = true
-	try {
-		if (target.kind === 'files') {
-			moving.value = null
-			await moveFilesTo(target.ids, destination)
-			return
-		}
-		if (target.kind === 'folder') {
-			await Api.moveFolder({ path: { id: target.folder.id }, body: { folderId: destination, revision: target.folder.revision } })
-			await refreshFolders()
-		}
-		else {
-			await moveFile(target.file, destination)
-		}
-		toast.add({ title: t('move.moved', { name: folderName(destination) }), description: target.kind === 'folder' ? target.folder.name : target.file.name, color: 'success', icon: 'i-lucide-check' })
-		moving.value = null
-	}
-	catch (e) {
-		toast.add({ title: t('move.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-		await Promise.all([load(), refreshFolders()])
-	}
-	finally {
-		moveBusy.value = false
-	}
-}
-
-const { data: info } = useAsyncData('instance', () => Api.getInstance().then(r => r.data))
-const trashingFolder = ref<Folder | null>(null)
-const trashFolderOpen = computed({
-	get: () => !!trashingFolder.value,
-	set: (v) => { if (!v) trashingFolder.value = null },
-})
-
-async function trashFolder() {
-	const folder = trashingFolder.value
-	if (!folder) return
-	const trashed = (info.value?.trashRetentionDays ?? 0) > 0
-	try {
-		const inside = !!folderId.value && subtree(folder.id).has(folderId.value)
-		await Api.trashFolder({ path: { id: folder.id } })
-		trashingFolder.value = null
-		await refreshFolders()
-		if (inside) await router.push({ path: '/', query: folder.parentId ? { folder: folder.parentId } : {} })
-		else await load()
-		toast.add({
-			title: t(trashed ? 'folders.trashed' : 'folders.deleted'),
-			description: folder.name,
-			color: 'success',
-			icon: 'i-lucide-check',
-			actions: trashed ? [{ label: t('files.undo'), color: 'neutral', variant: 'outline', onClick: () => { restoreFolder(folder.id) } }] : undefined,
-		})
-	}
-	catch (e) {
-		toast.add({ title: t('folders.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-}
-
-async function restoreFolder(id: string) {
-	try {
-		await Api.restoreTrashItem({ path: { id } })
-		await Promise.all([load(), refreshFolders()])
-	}
-	catch (e) {
-		toast.add({ title: t('files.restoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-}
-
-function folderMenu(folder: Folder) {
-	return [[
-		{ label: t('folders.newSubfolder'), icon: 'i-lucide-folder-plus', onSelect: () => { nameDialog.value = { mode: 'create', parentId: folder.id } } },
-		{ label: t('folders.rename'), icon: 'i-lucide-pencil', onSelect: () => { nameDialog.value = { mode: 'rename', folder } } },
-		{ label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => { moving.value = { kind: 'folder', folder } } },
-	], [
-		{ label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { trashingFolder.value = folder } },
 	]]
 }
 
@@ -943,159 +810,15 @@ function onFolderDrop(e: DragEvent, id: string | null) {
 	drag.drop(e, id)
 }
 
-async function afterBulk() {
-	await Promise.all([load(), refreshFolders().catch(() => {}), refreshTags().catch(() => {})])
-	await selected.prune()
-}
-
-const bulkBusy = ref(false)
-async function runBulk(body: Record<string, unknown>) {
-	bulkBusy.value = true
-	try {
-		return (await Api.bulkFiles({ body: { ids: [...selection.ids.value], ...body } })).data
-	}
-	catch (e) {
-		toast.add({ title: t('bulk.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-		await afterBulk()
-		return null
-	}
-	finally {
-		bulkBusy.value = false
-	}
-}
-
-const commonFolder = computed(() => {
-	const folders = new Set(selectedFiles.value.map(f => f.folderId))
-	return folders.size === 1 && selectedFiles.value.length === selection.size.value ? [...folders][0]! : undefined
-})
-
-function bulkMove() {
-	moving.value = { kind: 'files', ids: [...selection.ids.value] }
-}
-
-const tagSearch = ref('')
-const tagMenuOpen = ref(false)
-watch(tagMenuOpen, (v) => { if (v) tagSearch.value = '' })
-
-function tagState(id: string) {
-	const known = selectedFiles.value
-	const count = known.filter(f => f.tags.some(tag => tag.id === id)).length
-	if (!count) return 'none'
-	return count === known.length && known.length === selection.size.value ? 'all' : 'some'
-}
-
-async function bulkTag(name: string) {
-	const result = await runBulk({ action: 'tag', tag: name })
-	if (!result) return
-	bulkToast(toast, t, result, t('bulk.tagged', { name: result.tag?.name ?? name }), t('bulk.files', { n: result.succeeded }, result.succeeded))
-	await afterBulk()
-}
-
-async function bulkUntag(tag: Tag) {
-	const result = await runBulk({ action: 'untag', tagId: tag.id })
-	if (!result) return
-	bulkToast(toast, t, result, t('bulk.untagged', { name: tag.name }), t('bulk.files', { n: result.succeeded }, result.succeeded))
-	await afterBulk()
-}
-
-const tagGroups = computed(() => {
-	const term = tagSearch.value.trim()
-	const exact = allTags.value.some(tag => tag.name.toLocaleLowerCase() === term.toLocaleLowerCase())
-	const states = allTags.value.map(tag => ({ tag, state: tagState(tag.id) }))
-	const pick = (action: () => void) => () => {
-		tagMenuOpen.value = false
-		action()
-	}
-	return [
-		...(term && !exact
-			? [{ id: 'create', ignoreFilter: true, items: [{ label: t('bulk.createTag', { name: term }), icon: 'i-lucide-plus', onSelect: pick(() => bulkTag(term)) }] }]
-			: []),
-		{
-			id: 'add',
-			label: t('bulk.addTag'),
-			items: states.filter(s => s.state !== 'all').map(({ tag, state }) => ({
-				label: tag.name,
-				icon: 'i-lucide-plus',
-				suffix: state === 'some' ? t('bulk.onSome') : undefined,
-				onSelect: pick(() => bulkTag(tag.name)),
-			})),
-		},
-		{
-			id: 'remove',
-			label: t('bulk.removeTag'),
-			items: states.filter(s => s.state !== 'none').map(({ tag, state }) => ({
-				label: tag.name,
-				icon: 'i-lucide-minus',
-				suffix: state === 'all' ? t('bulk.onAll') : t('bulk.onSome'),
-				onSelect: pick(() => bulkUntag(tag)),
-			})),
-		},
-	]
-})
-
-const bulkShares = computed(() => selectedFiles.value.filter(f => f.shareUrl).length)
-
-async function bulkTrash() {
-	const ids = [...selection.ids.value]
-	const result = await runBulk({ action: 'trash' })
-	bulkTrashOpen.value = false
-	if (!result) return
-	const trashed = result.trashed !== false
-	const restorable = result.items.filter(i => i.ok).map(i => i.id)
-	bulkToast(
-		toast, t, result,
-		t(trashed ? 'bulk.trashed' : 'bulk.deleted', { n: result.succeeded }, result.succeeded),
-		trashed ? t('bulk.trashedHelp') : '',
-		trashed ? [{ label: t('files.undo'), onClick: () => { undoTrash(restorable) } }] : undefined,
-	)
-	selection.replace(ids.filter(id => !restorable.includes(id)))
-	await afterBulk()
-}
-
-async function undoTrash(ids: string[]) {
-	try {
-		const { data: result } = await Api.bulkTrash({ body: { action: 'restore', ids } })
-		bulkToast(toast, t, result, t('bulk.restored', { n: result.succeeded }, result.succeeded), t('trash.restoredHelp'))
-		await afterBulk()
-	}
-	catch (e) {
-		toast.add({ title: t('files.restoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-}
-
-const manualWorkflows = ref<WorkflowItem[] | null>(null)
-watch(() => selection.size.value > 0, async (any) => {
-	if (!any || manualWorkflows.value) return
-	manualWorkflows.value = (await Api.listWorkflows().then(r => r.data, () => ({ items: [] }))).items
-		.filter(w => w.enabled && w.triggerType?.startsWith('avenvail.core.manual@'))
-})
-
-async function runWorkflow(workflow: WorkflowItem) {
-	try {
-		const { data: result } = await Api.runWorkflow({ path: { id: workflow.id }, body: { fileIds: [...selection.ids.value] } })
-		automation.markRunning(result.runs.map(r => r.fileId))
-		toast.add({
-			title: t('automations.started', { n: result.runs.length, name: workflow.name }, result.runs.length),
-			description: result.skipped.length ? t('automations.skipped', result.skipped.length) : undefined,
-			color: 'success',
-			icon: 'i-lucide-check',
-			actions: [{ label: t('automations.viewRuns'), color: 'neutral', variant: 'outline', to: `/automations/${workflow.id}?tab=runs` }],
-		})
-	}
-	catch (e) {
-		toast.add({ title: t('automations.runError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-}
-
 const bulkMenu = computed(() => [[
 	{ label: t('bulk.selectLoaded', { n: files.value.length }, files.value.length), icon: 'i-lucide-check-check', onSelect: () => selection.selectAll() },
 	{ label: t('bulk.clear'), icon: 'i-lucide-x', kbds: ['escape'], onSelect: () => selection.clear() },
 ], [
 	{ label: t('files.upload'), icon: 'i-lucide-upload', onSelect: () => picker.value?.click() },
-	{ label: t('folders.new'), icon: 'i-lucide-folder-plus', onSelect: () => { nameDialog.value = { mode: 'create', parentId: folderId.value } } },
-	{ label: t('move.toNew'), icon: 'i-lucide-folder-input', onSelect: () => { nameDialog.value = { mode: 'create', parentId: folderId.value, moveIds: [...selection.ids.value] } } },
-	...(manualWorkflows.value?.length
-		? [{ label: t('automations.runOnFiles'), icon: 'i-lucide-workflow', children: manualWorkflows.value.map(w => ({ label: w.name, onSelect: () => runWorkflow(w) })) }]
+	{ label: t('folders.new'), icon: 'i-lucide-folder-plus', onSelect: () => newFolder(folderId.value) },
+	{ label: t('move.toNew'), icon: 'i-lucide-folder-input', onSelect: () => folderActions.moveToNewFolder([...selection.ids.value]) },
+	...(bulk.manualWorkflows.value?.length
+		? [{ label: t('automations.runOnFiles'), icon: 'i-lucide-workflow', children: bulk.manualWorkflows.value.map(w => ({ label: w.name, onSelect: () => bulk.runWorkflow(w) })) }]
 		: []),
 ], [
 	{ label: t('bulk.trashFiles', { n: selection.size.value }, selection.size.value), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { bulkTrashOpen.value = true } },
