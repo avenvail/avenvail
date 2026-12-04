@@ -215,8 +215,8 @@ const ctx = inject<ComputedRef<FieldContext>>('workflow-field')!
 
 const { t } = useI18n()
 const catalogue = useWorkflowNodes()
-const { fields, refresh: refreshFields, loaded: fieldsLoaded } = useFields()
-const { tags, refresh: refreshTags, loaded: tagsLoaded } = useTags()
+const { fields, ensure: ensureFields } = useFields()
+const { tags, ensure: ensureTags } = useTags()
 const rawPreference = useRawExpressions()
 const connections = useConnections()
 
@@ -257,8 +257,8 @@ const modes = computed<ValueMode[]>(() => {
 
 const literalLabel = computed(() => type.value === 'file' ? t('automations.values.runFile') : undefined)
 
-if (type.value === 'field' && !fieldsLoaded.value) refreshFields().catch(() => {})
-if ((type.value === 'tag' || (type.value === 'list' && scalarItem(props.schema)?.['x-type'] === 'tag')) && !tagsLoaded.value) refreshTags().catch(() => {})
+if (type.value === 'field') ensureFields().catch(() => {})
+if (type.value === 'tag' || (type.value === 'list' && scalarItem(props.schema)?.['x-type'] === 'tag')) ensureTags().catch(() => {})
 
 const tokenPicker = computed(() => ctx.value.node?.id === 'avenvail.core.file-received' && props.name === 'tokens')
 const tokenItems = ref<{ label: string, value: string }[]>([])
@@ -301,7 +301,7 @@ const refPath = computed({
 	},
 })
 
-if (props.schema['x-format-when'] && !connections.loaded.value) connections.refresh().catch(() => {})
+if (props.schema['x-format-when']) connections.ensure().catch(() => {})
 const formatConnection = computed(() => {
 	const when = props.schema['x-format-when']
 	const id = when ? (siblingValues.value[when.connection] as { id?: string } | undefined)?.id : undefined

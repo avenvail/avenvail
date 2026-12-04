@@ -38,10 +38,10 @@ const tags = useTags()
 const fields = useFields()
 
 await Promise.all([
-	connections.loaded.value ? null : connections.refresh(),
-	folders.loaded.value ? null : folders.refresh(),
-	tags.loaded.value ? null : tags.refresh(),
-	fields.loaded.value ? null : fields.refresh(),
+	connections.ensure(),
+	folders.ensure(),
+	tags.ensure(),
+	fields.ensure(),
 ])
 
 function existing(resource: TemplateResource) {

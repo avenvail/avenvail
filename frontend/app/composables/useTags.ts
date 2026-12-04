@@ -1,15 +1,9 @@
 import * as Api from '~/api/generated'
 
 export function useTags() {
-	const tags = useState<Tag[]>('tags', () => [])
-	const loaded = useState('tags-loaded', () => false)
-
-	async function refresh() {
-		tags.value = (await Api.listTags()).data.items
-		loaded.value = true
-	}
+	const { value: tags, loaded, refresh, ensure } = useSharedCache('tags', async () => (await Api.listTags()).data.items, (): Tag[] => [])
 
 	const byId = computed(() => new Map(tags.value.map(tag => [tag.id, tag])))
 
-	return { tags, loaded, refresh, byId }
+	return { tags, loaded, refresh, ensure, byId }
 }

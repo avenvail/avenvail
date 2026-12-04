@@ -74,7 +74,7 @@ export function useNodePicker(context: MaybeRefOrGetter<PickerContext>) {
 		await Promise.all([
 			catalogue.load(),
 			recent.load(),
-			connectionStore.loaded.value ? null : connectionStore.refresh().catch(() => {}),
+			connectionStore.ensure().catch(() => {}),
 		])
 	}
 

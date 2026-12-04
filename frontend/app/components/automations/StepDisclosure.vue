@@ -15,7 +15,7 @@ const props = defineProps<{ node: NodeItem, settings: Record<string, unknown> }>
 const { t } = useI18n()
 const catalogue = useWorkflowNodes()
 const store = useConnections()
-if (!store.loaded.value) store.refresh().catch(() => {})
+store.ensure().catch(() => {})
 
 const properties = computed(() => Object.entries(props.node.settings.properties ?? {}))
 const destination = computed(() => {

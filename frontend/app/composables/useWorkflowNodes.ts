@@ -1,15 +1,8 @@
 import * as Api from '~/api/generated'
 
 export function useWorkflowNodes() {
-	const nodes = useState<NodeItem[]>('workflow-nodes', () => [])
-	const loaded = useState('workflow-nodes-loaded', () => false)
+	const { value: nodes, loaded, ensure: load } = useSharedCache('workflow-nodes', async () => (await Api.listWorkflowNodes()).data.items as unknown as NodeItem[], (): NodeItem[] => [])
 	const { t, te } = useI18n()
-
-	async function load() {
-		if (loaded.value) return
-		nodes.value = (await Api.listWorkflowNodes()).data.items as unknown as NodeItem[]
-		loaded.value = true
-	}
 
 	const byType = computed(() => new Map(nodes.value.map(n => [n.type, n])))
 

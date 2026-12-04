@@ -44,8 +44,8 @@ const props = defineProps<{ file: FileDetail }>()
 
 const { t } = useI18n()
 const notifyError = useErrorToast()
-const { fields: definitions, refresh, loaded } = useFields()
-onMounted(() => { if (!loaded.value) refresh().catch(() => {}) })
+const { fields: definitions, ensure } = useFields()
+onMounted(() => { ensure().catch(() => {}) })
 
 const drafts = ref<Record<string, FieldValue>>({})
 const added = ref<string[]>([])

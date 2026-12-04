@@ -54,7 +54,7 @@ const ctx = inject<ComputedRef<FieldContext> | null>('workflow-field', null)
 const { t } = useI18n()
 
 const connections = useConnections()
-if (!connections.loaded.value) connections.refresh().catch(() => {})
+connections.ensure().catch(() => {})
 
 const connectionId = computed(() => (props.siblings.connection as { id?: string } | undefined)?.id)
 const automatic = computed(() => {

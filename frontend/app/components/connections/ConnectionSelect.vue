@@ -68,7 +68,7 @@ const model = defineModel<string | undefined>()
 
 const { t, te } = useI18n()
 const store = useConnections()
-if (!store.loaded.value) store.refresh().catch(() => {})
+store.ensure().catch(() => {})
 
 const key = computed(() => `${props.capability}@${props.version ?? 1}`)
 const ADD = '__add__'

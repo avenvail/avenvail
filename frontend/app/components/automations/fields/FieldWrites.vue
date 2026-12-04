@@ -62,8 +62,8 @@ const props = defineProps<{ schema: SettingSchema, names: string[], path: string
 const model = defineModel<unknown>()
 const ctx = inject<ComputedRef<FieldContext>>('workflow-field')!
 const { t } = useI18n()
-const { fields, refresh, loaded } = useFields()
-if (!loaded.value) refresh().catch(() => {})
+const { fields, ensure } = useFields()
+ensure().catch(() => {})
 
 const itemSchema = computed(() => props.schema.items as ObjectSchema)
 const rows = computed(() => Array.isArray(model.value) ? model.value as Record<string, unknown>[] : [])

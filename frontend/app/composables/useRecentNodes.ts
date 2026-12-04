@@ -1,17 +1,9 @@
 import * as Api from '~/api/generated'
 
 export function useRecentNodes() {
-	const ids = useState<string[]>('recent-workflow-nodes', () => [])
-	const loaded = useState('recent-workflow-nodes-loaded', () => false)
+	const { value: ids, ensure } = useSharedCache('recent-workflow-nodes', async () => (await Api.listRecentWorkflowNodes()).data.items, (): string[] => [])
 
-	async function load() {
-		if (loaded.value) return
-		try {
-			ids.value = (await Api.listRecentWorkflowNodes()).data.items
-			loaded.value = true
-		}
-		catch {}
-	}
+	const load = () => ensure().catch(() => {})
 
 	async function use(id: string) {
 		ids.value = [id, ...ids.value.filter(x => x !== id)].slice(0, 8)

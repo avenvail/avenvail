@@ -50,7 +50,7 @@ const { t } = useI18n()
 const catalogue = useWorkflowNodes()
 const summaries = useStepSummary()
 const connections = useConnections()
-if (!connections.loaded.value) connections.refresh().catch(() => {})
+connections.ensure().catch(() => {})
 
 const node = computed(() => form.ctx.value.node)
 const settings = computed(() => props.step.settings)

@@ -60,24 +60,20 @@ export function isSecretValue(value: unknown): value is { set: boolean } {
 }
 
 export function useConnections() {
-	const connections = useState<ConnectionItem[]>('connections', () => [])
 	const types = useState<ConnectionType[]>('connection-types', () => [])
 	const capabilities = useState<CapabilityItem[]>('connection-capabilities', () => [])
-	const loaded = useState('connections-loaded', () => false)
-	const { t, te } = useI18n()
-
-	async function refresh() {
+	const { value: connections, loaded, refresh, ensure } = useSharedCache('connections', async () => {
 		const [list, catalogue] = await Promise.all([
 			Api.listConnections().then(r => r.data),
 			types.value.length ? null : Api.listConnectionTypes().then(r => r.data),
 		])
-		connections.value = list.items as ConnectionItem[]
 		if (catalogue) {
 			types.value = catalogue.items as unknown as ConnectionType[]
 			capabilities.value = catalogue.capabilities
 		}
-		loaded.value = true
-	}
+		return list.items as ConnectionItem[]
+	}, (): ConnectionItem[] => [])
+	const { t, te } = useI18n()
 
 	function upsert(item: ConnectionItem) {
 		const i = connections.value.findIndex(c => c.id === item.id)
@@ -215,5 +211,5 @@ export function useConnections() {
 		return text(typeId, `settings.${key}.placeholder`, schema['x-placeholder'] ?? '') || undefined
 	}
 
-	return { connections, types, capabilities, loaded, refresh, upsert, remove, type, typeName, typeDescription, settingTitle, settingDescription, choiceLabel, presetName, presetDescription, capabilityName, featureName, fitting, canSendTest, byId, services, serviceOf, categoryName, settingPlaceholder }
+	return { connections, types, capabilities, loaded, refresh, ensure, upsert, remove, type, typeName, typeDescription, settingTitle, settingDescription, choiceLabel, presetName, presetDescription, capabilityName, featureName, fitting, canSendTest, byId, services, serviceOf, categoryName, settingPlaceholder }
 }

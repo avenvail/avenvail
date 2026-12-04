@@ -20,8 +20,8 @@ const props = defineProps<{ id?: string, placeholder?: string, size?: 'sm' | 'md
 const model = defineModel<unknown>()
 const ctx = inject<ComputedRef<FieldContext>>('workflow-field')!
 const { t } = useI18n()
-const { folders, refresh, loaded, path } = useFolders()
-if (!loaded.value) refresh().catch(() => {})
+const { folders, ensure, path } = useFolders()
+ensure().catch(() => {})
 
 const empty = '__empty__'
 const emptyLabel = computed(() => props.placeholder ?? t('automations.values.chooseFolder'))

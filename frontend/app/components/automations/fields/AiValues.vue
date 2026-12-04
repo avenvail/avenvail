@@ -124,8 +124,8 @@ const { t, d } = useI18n()
 const root = ref<HTMLElement | null>(null)
 const uid = useId()
 const catalogue = useWorkflowNodes()
-const { fields, loaded, refresh } = useFields()
-if (!loaded.value) refresh().catch(() => {})
+const { fields, ensure } = useFields()
+ensure().catch(() => {})
 
 const { rows, provisional, commit, focusRow, markProvisional, rekey, settle, resetTouched, rowError } = useNamedRows<Value>({
 	model,

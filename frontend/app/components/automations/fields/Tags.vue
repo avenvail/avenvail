@@ -46,8 +46,8 @@ const props = defineProps<{ id?: string, schema: SettingSchema, path: string, pl
 const model = defineModel<unknown>()
 const ctx = inject<ComputedRef<FieldContext>>('workflow-field')!
 const { t } = useI18n()
-const { tags, refresh, loaded } = useTags()
-if (!loaded.value) refresh().catch(() => {})
+const { tags, ensure } = useTags()
+ensure().catch(() => {})
 
 const namesKey = computed(() => props.schema['x-editor-with']?.[0])
 const namesSchema = computed(() => namesKey.value ? ctx.value.node?.settings.properties?.[namesKey.value] : undefined)

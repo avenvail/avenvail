@@ -1,13 +1,7 @@
 import * as Api from '~/api/generated'
 
 export function useFolders() {
-	const folders = useState<Folder[]>('folders', () => [])
-	const loaded = useState('folders-loaded', () => false)
-
-	async function refresh() {
-		folders.value = (await Api.listFolders()).data.items
-		loaded.value = true
-	}
+	const { value: folders, loaded, refresh, ensure } = useSharedCache('folders', async () => (await Api.listFolders()).data.items, (): Folder[] => [])
 
 	async function create(name: string, parentId: string | null) {
 		const { data: folder } = await Api.createFolder({ body: { name, parentId } })
@@ -48,5 +42,5 @@ export function useFolders() {
 		return result
 	}
 
-	return { folders, loaded, refresh, create, byId, children, path, subtree }
+	return { folders, loaded, refresh, ensure, create, byId, children, path, subtree }
 }
