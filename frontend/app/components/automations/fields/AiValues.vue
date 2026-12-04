@@ -1,102 +1,93 @@
 <template>
 	<div ref="root" class="@container space-y-3" data-testid="ai-values">
-		<div v-if="rows.length" role="table" :aria-label="t('automations.ai.values.table')" :aria-rowcount="rows.length + 1">
-			<div role="row" class="@max-xl:sr-only grid @xl:grid-cols-[minmax(0,12rem)_9rem_5rem_minmax(0,1fr)_2rem] gap-3 pb-1.5 border-b border-default text-xs font-medium text-muted">
-				<span role="columnheader">{{ title('label') }}</span>
-				<span role="columnheader">{{ title('type') }}</span>
-				<span role="columnheader">{{ title('required') }}</span>
-				<span role="columnheader">{{ title('description') }}</span>
-				<span role="columnheader" class="sr-only">{{ t('automations.ai.categories.actions') }}</span>
+		<AutomationsRowTable
+			v-slot="{ row, index: i }"
+			:rows="rows"
+			:label="t('automations.ai.values.table')"
+			:headers="[title('label'), title('type'), title('required'), title('description')]"
+			header-class="@max-xl:sr-only @xl:grid-cols-[minmax(0,12rem)_9rem_5rem_minmax(0,1fr)_2rem]"
+			row-class="grid-cols-[minmax(0,1fr)_9rem_2rem] @xl:grid-cols-[minmax(0,12rem)_9rem_5rem_minmax(0,1fr)_2rem] items-start"
+			row-testid="value"
+			:empty="t('automations.ai.values.empty')"
+		>
+			<div role="cell" class="min-w-0">
+				<UInput
+					:id="`${uid}-name-${i}`"
+					:model-value="nameOf(row)"
+					:data-value-index="i"
+					:placeholder="t('automations.ai.values.namePlaceholder')"
+					:aria-label="t('automations.ai.values.nameOf', { n: i + 1 })"
+					:aria-invalid="!!rowError(i)"
+					:color="rowError(i) ? 'error' : undefined"
+					:highlight="!!rowError(i)"
+					:disabled="ctx.readonly"
+					maxlength="100"
+					size="sm"
+					class="w-full"
+					data-testid="value-name"
+					@update:model-value="rename(i, String($event))"
+					@blur="settle(i)"
+				/>
+				<p v-if="rowError(i)" class="mt-1 text-meta text-error" data-testid="value-error">
+					{{ rowError(i) }}
+				</p>
 			</div>
-			<div
-				v-for="(row, i) in rows"
-				:key="i"
-				role="row"
-				class="grid grid-cols-[minmax(0,1fr)_9rem_2rem] @xl:grid-cols-[minmax(0,12rem)_9rem_5rem_minmax(0,1fr)_2rem] items-start gap-x-3 gap-y-1.5 py-2 border-b border-default"
-				:data-testid="`value-${i}`"
-			>
-				<div role="cell" class="min-w-0">
-					<UInput
-						:id="`${uid}-name-${i}`"
-						:model-value="nameOf(row)"
-						:data-value-index="i"
-						:placeholder="t('automations.ai.values.namePlaceholder')"
-						:aria-label="t('automations.ai.values.nameOf', { n: i + 1 })"
-						:aria-invalid="!!rowError(i)"
-						:color="rowError(i) ? 'error' : undefined"
-						:highlight="!!rowError(i)"
-						:disabled="ctx.readonly"
-						maxlength="100"
-						size="sm"
-						class="w-full"
-						data-testid="value-name"
-						@update:model-value="rename(i, String($event))"
-						@blur="settle(i)"
-					/>
-					<p v-if="rowError(i)" class="mt-1 text-meta text-error" data-testid="value-error">
-						{{ rowError(i) }}
-					</p>
-				</div>
-				<div role="cell">
-					<USelect
-						:id="`${uid}-type-${i}`"
-						:model-value="row.type ?? 'text'"
-						:items="types"
-						:aria-label="t('automations.ai.values.typeOf', { name: nameOf(row) || t('automations.ai.values.untitled') })"
-						:disabled="ctx.readonly"
-						size="sm"
-						class="w-full"
-						data-testid="value-type"
-						@update:model-value="patch(i, { type: String($event) })"
-					/>
-				</div>
-				<div role="cell" class="flex items-center h-7 @max-xl:col-start-1 @max-xl:row-start-3">
-					<UCheckbox
-						:id="`${uid}-required-${i}`"
-						:model-value="!!row.required"
-						:label="title('required')"
-						:ui="{ label: '@xl:sr-only' }"
-						:aria-label="t('automations.ai.values.requiredOf', { name: nameOf(row) || t('automations.ai.values.untitled') })"
-						:disabled="ctx.readonly"
-						size="sm"
-						data-testid="value-required"
-						@update:model-value="patch(i, { required: $event === true ? true : undefined })"
-					/>
-				</div>
-				<div role="cell" class="min-w-0 @max-xl:col-span-2 @max-xl:col-start-1 @max-xl:row-start-2">
-					<UTextarea
-						:id="`${uid}-description-${i}`"
-						:model-value="row.description ?? ''"
-						:rows="1"
-						autoresize
-						:maxrows="6"
-						:placeholder="t('automations.ai.values.descriptionPlaceholder')"
-						:aria-label="t('automations.ai.values.descriptionOf', { name: nameOf(row) || t('automations.ai.values.untitled') })"
-						:disabled="ctx.readonly"
-						maxlength="500"
-						size="sm"
-						class="w-full"
-						data-testid="value-description"
-						@update:model-value="patch(i, { description: String($event) || undefined })"
-					/>
-				</div>
-				<div role="cell" class="@max-xl:row-start-1 @max-xl:col-start-3">
-					<UButton
-						v-if="!ctx.readonly"
-						icon="i-lucide-trash-2"
-						size="sm"
-						color="neutral"
-						variant="ghost"
-						:aria-label="t('automations.ai.values.remove', { name: nameOf(row) || t('automations.ai.values.untitled') })"
-						data-testid="value-remove"
-						@click="remove(i)"
-					/>
-				</div>
+			<div role="cell">
+				<USelect
+					:id="`${uid}-type-${i}`"
+					:model-value="row.type ?? 'text'"
+					:items="types"
+					:aria-label="t('automations.ai.values.typeOf', { name: nameOf(row) || t('automations.ai.values.untitled') })"
+					:disabled="ctx.readonly"
+					size="sm"
+					class="w-full"
+					data-testid="value-type"
+					@update:model-value="patch(i, { type: String($event) })"
+				/>
 			</div>
-		</div>
-		<p v-else class="text-sm text-muted">
-			{{ t('automations.ai.values.empty') }}
-		</p>
+			<div role="cell" class="flex items-center h-7 @max-xl:col-start-1 @max-xl:row-start-3">
+				<UCheckbox
+					:id="`${uid}-required-${i}`"
+					:model-value="!!row.required"
+					:label="title('required')"
+					:ui="{ label: '@xl:sr-only' }"
+					:aria-label="t('automations.ai.values.requiredOf', { name: nameOf(row) || t('automations.ai.values.untitled') })"
+					:disabled="ctx.readonly"
+					size="sm"
+					data-testid="value-required"
+					@update:model-value="patch(i, { required: $event === true ? true : undefined })"
+				/>
+			</div>
+			<div role="cell" class="min-w-0 @max-xl:col-span-2 @max-xl:col-start-1 @max-xl:row-start-2">
+				<UTextarea
+					:id="`${uid}-description-${i}`"
+					:model-value="row.description ?? ''"
+					:rows="1"
+					autoresize
+					:maxrows="6"
+					:placeholder="t('automations.ai.values.descriptionPlaceholder')"
+					:aria-label="t('automations.ai.values.descriptionOf', { name: nameOf(row) || t('automations.ai.values.untitled') })"
+					:disabled="ctx.readonly"
+					maxlength="500"
+					size="sm"
+					class="w-full"
+					data-testid="value-description"
+					@update:model-value="patch(i, { description: String($event) || undefined })"
+				/>
+			</div>
+			<div role="cell" class="@max-xl:row-start-1 @max-xl:col-start-3">
+				<UButton
+					v-if="!ctx.readonly"
+					icon="i-lucide-trash-2"
+					size="sm"
+					color="neutral"
+					variant="ghost"
+					:aria-label="t('automations.ai.values.remove', { name: nameOf(row) || t('automations.ai.values.untitled') })"
+					data-testid="value-remove"
+					@click="remove(i)"
+				/>
+			</div>
+		</AutomationsRowTable>
 		<div v-if="!ctx.readonly && rows.length < max" class="flex flex-wrap items-center gap-2">
 			<UButton icon="i-lucide-plus" size="sm" color="neutral" variant="ghost" :label="t('automations.ai.values.add')" data-testid="value-add" @click="add()" />
 			<UDropdownMenu v-if="fieldItems.length" :items="fieldItems" :content="{ align: 'start' }" :ui="{ content: 'max-h-72' }">
@@ -132,19 +123,28 @@ const ctx = inject<ComputedRef<FieldContext>>('workflow-field')!
 const { t, d } = useI18n()
 const root = ref<HTMLElement | null>(null)
 const uid = useId()
-const pendingFocus = ref<number | null>(null)
 const catalogue = useWorkflowNodes()
 const { fields, loaded, refresh } = useFields()
 if (!loaded.value) refresh().catch(() => {})
 
-const rows = computed(() => (Array.isArray(model.value) ? model.value : []) as Value[])
+const { rows, provisional, commit, focusRow, markProvisional, rekey, settle, resetTouched, rowError } = useNamedRows<Value>({
+	model,
+	stateKey: `ai-values:${ctx.value.stepId}`,
+	keyOf: row => row.key,
+	makeKey: keyOf,
+	name: row => nameOf(row),
+	requiredMessage: () => t('automations.ai.values.nameRequired'),
+	duplicateMessage: () => t('automations.ai.values.duplicate'),
+	issues: () => ctx.value.issues,
+	path: () => props.path,
+	root,
+	inputAttribute: 'data-value-index',
+})
 const max = computed(() => props.schema.maxItems ?? 30)
 const item = computed(() => props.schema.items as ObjectSchema | undefined)
 const typeSchema = computed(() => item.value?.properties?.type)
 const types = computed(() => (typeSchema.value?.enum ?? []).map(v => ({ label: typeLabel(v), value: v })))
 const reserved = ['missing', 'ai']
-const provisional = useState<Set<string>>(`ai-values:${ctx.value.stepId}`, () => new Set())
-const touched = ref(new Set<number>())
 
 function typeLabel(value: string) {
 	return catalogue.enumLabel(ctx.value.node, [props.path.slice(1), 'type'], value)
@@ -155,11 +155,7 @@ function title(key: string) {
 	return schema ? catalogue.settingTitle(ctx.value.node, [props.path.slice(1), key], schema) : key
 }
 
-function commit(next: Value[]) {
-	model.value = next.length ? next : undefined
-}
-
-function keyOf(text: string, except?: number) {
+function keyOf(text: string, except?: number): string {
 	const words = text.normalize('NFKD').replace(/[̀-ͯ]/g, '').split(/[^a-zA-Z0-9]+/).filter(Boolean)
 	const joined = words.map((w, i) => i === 0 ? w.charAt(0).toLowerCase() + w.slice(1) : w.charAt(0).toUpperCase() + w.slice(1)).join('').replace(/^[^a-z]+/, '')
 	const base = (joined || 'value').slice(0, 36)
@@ -191,24 +187,11 @@ watch(rows, (list) => {
 	commit(fixed)
 }, { immediate: true })
 
-function nameOf(row: Value) {
+function nameOf(row: Value): string {
 	return row.label?.trim() || (row.key && !provisional.value.has(row.key) ? humanizeKey(row.key) : '')
 }
 
 const fieldTypes: Record<string, string> = { number: 'number', date: 'date', boolean: 'boolean', list: 'text-list' }
-
-function focusRow(index: number) {
-	pendingFocus.value = index
-}
-
-watch([rows, pendingFocus], () => {
-	const index = pendingFocus.value
-	if (index === null) return
-	const input = root.value?.querySelector<HTMLInputElement>(`input[data-value-index="${index}"]`)
-	if (!input) return
-	pendingFocus.value = null
-	input.focus()
-}, { flush: 'post' })
 
 function add(field?: FieldDefinition) {
 	if (field) {
@@ -216,7 +199,7 @@ function add(field?: FieldDefinition) {
 		return
 	}
 	const key = keyOf('')
-	provisional.value = new Set(provisional.value).add(key)
+	markProvisional(key)
 	const index = rows.value.length
 	commit([...rows.value, { key, type: 'text' }])
 	focusRow(index)
@@ -227,39 +210,12 @@ function patch(index: number, change: Partial<Value>) {
 }
 
 function rename(index: number, label: string) {
-	const row = rows.value[index]!
-	let key = row.key
-	if (provisional.value.has(row.key)) {
-		key = keyOf(label, index)
-		const next = new Set(provisional.value)
-		next.delete(row.key)
-		next.add(key)
-		provisional.value = next
-	}
-	patch(index, { key, label: label || undefined })
-}
-
-function settle(index: number) {
-	touched.value = new Set(touched.value).add(index)
-	const row = rows.value[index]
-	if (!row?.label?.trim() || !provisional.value.has(row.key)) return
-	const next = new Set(provisional.value)
-	next.delete(row.key)
-	provisional.value = next
+	patch(index, { key: rekey(index, label), label: label || undefined })
 }
 
 function remove(index: number) {
-	touched.value = new Set()
+	resetTouched()
 	commit(rows.value.filter((_, i) => i !== index))
-}
-
-const names = computed(() => rows.value.map(r => nameOf(r).toLocaleLowerCase()))
-
-function rowError(index: number) {
-	const name = names.value[index]
-	if (!name && touched.value.has(index)) return t('automations.ai.values.nameRequired')
-	if (name && names.value.indexOf(name) !== index) return t('automations.ai.values.duplicate')
-	return ctx.value.issues.find(i => i.severity === 'error' && i.path?.startsWith(`${props.path}/${index}`))?.message
 }
 
 const fieldItems = computed(() => fields.value

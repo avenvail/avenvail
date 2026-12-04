@@ -1,66 +1,59 @@
 <template>
 	<div ref="root" class="@container space-y-3" data-testid="ai-categories">
-		<div v-if="rows.length" role="table" :aria-label="title('label', t('automations.ai.categories.name'))" :aria-rowcount="rows.length + 1">
-			<div role="row" class="@max-lg:sr-only grid @lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_2rem] gap-3 pb-1.5 border-b border-default text-xs font-medium text-muted">
-				<span role="columnheader">{{ title('label', t('automations.ai.categories.name')) }}</span>
-				<span role="columnheader">{{ title('description', t('automations.ai.categories.description')) }}</span>
-				<span role="columnheader" class="sr-only">{{ t('automations.ai.categories.actions') }}</span>
+		<AutomationsRowTable
+			v-slot="{ row, index: i }"
+			:rows="rows"
+			:label="title('label', t('automations.ai.categories.name'))"
+			:headers="[title('label', t('automations.ai.categories.name')), title('description', t('automations.ai.categories.description'))]"
+			header-class="@max-lg:sr-only @lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_2rem]"
+			row-class="grid-cols-[minmax(0,1fr)_2rem] @lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_2rem]"
+			row-testid="category"
+			:empty="t('automations.ai.categories.empty')"
+		>
+			<div role="cell" class="min-w-0">
+				<UInput
+					:id="`${uid}-name-${i}`"
+					:model-value="row.label"
+					:data-category-index="i"
+					:placeholder="t('automations.ai.categories.namePlaceholder')"
+					:aria-label="t('automations.ai.categories.nameOf', { n: i + 1 })"
+					:aria-invalid="!!rowError(i)"
+					:color="rowError(i) ? 'error' : undefined"
+					:highlight="!!rowError(i)"
+					:disabled="ctx.readonly"
+					maxlength="100"
+					size="sm"
+					class="w-full"
+					data-testid="category-name"
+					@update:model-value="rename(i, String($event))"
+					@blur="settle(i)"
+				/>
+				<p v-if="rowError(i)" class="mt-1 text-meta text-error" data-testid="category-error">
+					{{ rowError(i) }}
+				</p>
 			</div>
-			<div
-				v-for="(row, i) in rows"
-				:key="i"
-				role="row"
-				class="grid grid-cols-[minmax(0,1fr)_2rem] @lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_2rem] gap-x-3 gap-y-1.5 py-2 border-b border-default"
-				:data-testid="`category-${i}`"
-			>
-				<div role="cell" class="min-w-0">
-					<UInput
-						:id="`${uid}-name-${i}`"
-						:model-value="row.label"
-						:data-category-index="i"
-						:placeholder="t('automations.ai.categories.namePlaceholder')"
-						:aria-label="t('automations.ai.categories.nameOf', { n: i + 1 })"
-						:aria-invalid="!!rowError(i)"
-						:color="rowError(i) ? 'error' : undefined"
-						:highlight="!!rowError(i)"
-						:disabled="ctx.readonly"
-						maxlength="100"
-						size="sm"
-						class="w-full"
-						data-testid="category-name"
-						@update:model-value="rename(i, String($event))"
-						@blur="settle(i)"
-					/>
-					<p v-if="rowError(i)" class="mt-1 text-meta text-error" data-testid="category-error">
-						{{ rowError(i) }}
-					</p>
-				</div>
-				<div role="cell" class="min-w-0 @max-lg:col-start-1 @max-lg:row-start-2">
-					<UTextarea
-						:id="`${uid}-description-${i}`"
-						:model-value="row.description ?? ''"
-						:rows="1"
-						autoresize
-						:placeholder="t('automations.ai.categories.descriptionPlaceholder')"
-						:aria-label="t('automations.ai.categories.descriptionOf', { name: nameOf(row) })"
-						:disabled="ctx.readonly"
-						maxlength="500"
-						size="sm"
-						class="w-full"
-						data-testid="category-description"
-						@update:model-value="describe(i, String($event))"
-					/>
-				</div>
-				<div role="cell" class="@max-lg:row-start-1 @max-lg:col-start-2">
-					<UDropdownMenu v-if="!ctx.readonly" :items="rowActions(i)" :content="{ align: 'end' }">
-						<UButton icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" :aria-label="t('automations.ai.categories.rowActions', { name: nameOf(row) })" data-testid="category-actions" />
-					</UDropdownMenu>
-				</div>
+			<div role="cell" class="min-w-0 @max-lg:col-start-1 @max-lg:row-start-2">
+				<UTextarea
+					:id="`${uid}-description-${i}`"
+					:model-value="row.description ?? ''"
+					:rows="1"
+					autoresize
+					:placeholder="t('automations.ai.categories.descriptionPlaceholder')"
+					:aria-label="t('automations.ai.categories.descriptionOf', { name: nameOf(row) })"
+					:disabled="ctx.readonly"
+					maxlength="500"
+					size="sm"
+					class="w-full"
+					data-testid="category-description"
+					@update:model-value="describe(i, String($event))"
+				/>
 			</div>
-		</div>
-		<p v-else class="text-sm text-muted">
-			{{ t('automations.ai.categories.empty') }}
-		</p>
+			<div role="cell" class="@max-lg:row-start-1 @max-lg:col-start-2">
+				<UDropdownMenu v-if="!ctx.readonly" :items="rowActions(i)" :content="{ align: 'end' }">
+					<UButton icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" :aria-label="t('automations.ai.categories.rowActions', { name: nameOf(row) })" data-testid="category-actions" />
+				</UDropdownMenu>
+			</div>
+		</AutomationsRowTable>
 		<UButton
 			v-if="!ctx.readonly && rows.length < max"
 			icon="i-lucide-plus"
@@ -128,17 +121,26 @@ const ctx = inject<ComputedRef<FieldContext>>('workflow-field')!
 const { t } = useI18n()
 const root = ref<HTMLElement | null>(null)
 const uid = useId()
-const pendingFocus = ref<number | null>(null)
 const catalogue = useWorkflowNodes()
 
-const rows = computed(() => (Array.isArray(model.value) ? model.value : []) as Category[])
+const { rows, provisional, commit, focusRow, markProvisional, rekey, settle, resetTouched, rowError } = useNamedRows<Category>({
+	model,
+	stateKey: `ai-categories:${ctx.value.stepId}`,
+	keyOf: row => row.id,
+	makeKey: uniqueId,
+	name: row => row.label?.trim() ?? '',
+	requiredMessage: () => t('automations.ai.categories.nameRequired'),
+	duplicateMessage: () => t('automations.ai.categories.duplicate'),
+	issues: () => ctx.value.issues,
+	path: () => props.path,
+	root,
+	inputAttribute: 'data-category-index',
+})
 const max = computed(() => props.schema.maxItems ?? 50)
-const provisional = useState<Set<string>>(`ai-categories:${ctx.value.stepId}`, () => new Set())
 const noMatchKey = computed(() => props.schema['x-editor-with']?.[0])
 const noMatchSchema = computed(() => noMatchKey.value ? ctx.value.node?.settings.properties?.[noMatchKey.value] : undefined)
 const allowNoMatch = computed(() => noMatchKey.value ? ctx.value.settings[noMatchKey.value] !== false : false)
 const item = computed(() => props.schema.items as ObjectSchema | undefined)
-const touched = ref(new Set<number>())
 
 function title(key: string, fallback: string) {
 	const schema = item.value?.properties?.[key]
@@ -150,16 +152,12 @@ function slugOf(name: string) {
 	return base || 'category'
 }
 
-function uniqueId(name: string, except?: number) {
+function uniqueId(name: string, except?: number): string {
 	const taken = new Set(rows.value.filter((_, i) => i !== except).map(r => r.id))
 	const base = slugOf(name)
 	let id = base
 	for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
 	return id
-}
-
-function commit(next: Category[]) {
-	model.value = next.length ? next : undefined
 }
 
 const validId = /^[a-z0-9][a-z0-9_-]*$/
@@ -183,47 +181,17 @@ watch(rows, (list) => {
 	commit(fixed)
 }, { immediate: true })
 
-function focusRow(index: number) {
-	pendingFocus.value = index
-}
-
-watch([rows, pendingFocus], () => {
-	const index = pendingFocus.value
-	if (index === null) return
-	const input = root.value?.querySelector<HTMLInputElement>(`input[data-category-index="${index}"]`)
-	if (!input) return
-	pendingFocus.value = null
-	input.focus()
-}, { flush: 'post' })
-
 function add() {
 	const id = uniqueId('')
-	provisional.value = new Set(provisional.value).add(id)
+	markProvisional(id)
 	const index = rows.value.length
 	commit([...rows.value, { id, label: '' }])
 	focusRow(index)
 }
 
 function rename(index: number, label: string) {
-	const row = rows.value[index]!
-	let id = row.id
-	if (provisional.value.has(row.id)) {
-		id = uniqueId(label, index)
-		const next = new Set(provisional.value)
-		next.delete(row.id)
-		next.add(id)
-		provisional.value = next
-	}
+	const id = rekey(index, label)
 	commit(rows.value.map((r, i) => i === index ? { ...r, id, label } : r))
-}
-
-function settle(index: number) {
-	touched.value = new Set(touched.value).add(index)
-	const row = rows.value[index]
-	if (!row?.label?.trim() || !provisional.value.has(row.id)) return
-	const next = new Set(provisional.value)
-	next.delete(row.id)
-	provisional.value = next
 }
 
 function describe(index: number, description: string) {
@@ -247,7 +215,7 @@ function remove(index: number, confirmed = false) {
 		return
 	}
 	confirming.value = null
-	touched.value = new Set()
+	resetTouched()
 	commit(rows.value.filter((_, i) => i !== index))
 }
 
@@ -255,7 +223,7 @@ function move(index: number, by: number) {
 	const next = [...rows.value]
 	const [row] = next.splice(index, 1)
 	next.splice(index + by, 0, row!)
-	touched.value = new Set()
+	resetTouched()
 	commit(next)
 	focusRow(index + by)
 }
@@ -271,15 +239,6 @@ function rowActions(index: number): DropdownMenuItem[][] {
 	], [
 		{ label: t('automations.ai.categories.removeItem'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => remove(index) },
 	]]
-}
-
-const names = computed(() => rows.value.map(r => r.label?.trim().toLocaleLowerCase() ?? ''))
-
-function rowError(index: number) {
-	const name = names.value[index]
-	if (!name && touched.value.has(index)) return t('automations.ai.categories.nameRequired')
-	if (name && names.value.indexOf(name) !== index) return t('automations.ai.categories.duplicate')
-	return ctx.value.issues.find(i => i.severity === 'error' && i.path?.startsWith(`${props.path}/${index}`))?.message
 }
 
 function setNoMatch(value: boolean | 'indeterminate') {
