@@ -111,7 +111,9 @@ test('shared links page lists links across files and revokes them', async ({ pag
 	expect((await request.get(`${new URL(url).pathname}/raw`)).status()).toBe(200)
 
 	await row.getByRole('button', { name: `Revoke link to ${name}` }).click()
+	const revoked = page.waitForResponse(r => r.request().method() === 'DELETE' && r.url().includes('/api/v1/shares/'))
 	await page.getByRole('dialog', { name: 'Revoke link?' }).getByRole('button', { name: 'Revoke' }).click()
+	expect((await revoked).ok()).toBe(true)
 	await expect(row).toBeHidden()
 	expect((await request.get(`${new URL(url).pathname}/raw`)).status()).toBe(404)
 
