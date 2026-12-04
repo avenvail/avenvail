@@ -559,13 +559,12 @@
 import type { ContextMenuItem } from '@nuxt/ui'
 import * as Api from '~/api/generated'
 
-const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const { t } = useI18n()
 
-const view = ref<'grid' | 'list'>(readStored('avenvail.files.view') === 'list' ? 'list' : 'grid')
-watch(view, v => writeStored('avenvail.files.view', v))
+const workspace = ref<HTMLElement>()
+const { view, wide, treeWide, treeOpen, explorerOpen, explorerWidth, explorerMin, explorerMax, toggleExplorer, resizeExplorer, startResize, onResizeKey, gutter } = useFilesLayout(workspace)
 
 const { refresh: refreshFolders, create: createFolder, children, path, subtree, byId } = useFolders()
 const { tags: allTags, loaded: tagsLoaded, byId: tagsById, refresh: refreshTags } = useTags()
@@ -605,26 +604,13 @@ const invalidSearch = computed(() => {
 	return ((data.args?.problems ?? []) as SearchProblem[]).map(problemText)
 })
 
-type QueryPatch = Record<string, string | string[] | undefined>
-let pendingQuery: QueryPatch | null = null
-let writingQuery = false
-async function patchQuery(patch: QueryPatch) {
-	pendingQuery = { ...pendingQuery, ...patch }
-	if (writingQuery) return
-	writingQuery = true
-	try {
-		while (pendingQuery) {
-			const next = pendingQuery
-			pendingQuery = null
-			await router.replace({ query: { ...route.query, ...next } })
-		}
-	}
-	finally {
-		writingQuery = false
-	}
-}
-
-const selection = useFileSelection(() => files.value.map(f => f.id))
+const selected = useFileSelectionState({
+	files: () => files.value,
+	hasMore: () => !!nextCursor.value,
+	lookup: ids => list.lookup(ids),
+	generation: list.generation,
+})
+const { selection, selectedId, selectedFiles, multi, checkMode, inspectorOpen, previewId, previewItems, openPreview, closePreview, previewDetails } = selected
 const automation = useFileAutomation(() => files.value, list.reconcile)
 useFallbackPoll(() => refreshFolders().catch(() => {}), 60_000)
 
@@ -632,56 +618,10 @@ async function showNewFiles() {
 	await list.showIncoming()
 	workspace.value?.scrollTo({ top: 0, behavior: 'smooth' })
 }
-const extras = ref(new Map<string, FileItem>())
-const checkMode = ref(false)
-const inspectorOpen = ref(true)
-const routeFile = computed(() => typeof route.query.file === 'string' ? route.query.file : null)
-const selectedId = computed({
-	get: () => selection.size.value === 1 ? [...selection.ids.value][0]! : null,
-	set: (v) => { if (v) selection.only(v); else selection.clear() },
-})
-const multi = computed(() => selection.size.value > 1)
-const selectedFiles = computed(() => {
-	const loaded = new Map(files.value.map(f => [f.id, f]))
-	return [...selection.ids.value].map(id => loaded.get(id) ?? extras.value.get(id)).filter((f): f is FileItem => !!f)
-})
-
-watch(routeFile, (id) => {
-	if (writingQuery) return
-	checkMode.value = false
-	inspectorOpen.value = true
-	if (id && !(selection.size.value === 1 && selection.has(id))) selection.only(id)
-	else if (!id && selection.size.value === 1) selection.clear()
-}, { immediate: true })
-watch(selection.size, (n) => { if (!n) inspectorOpen.value = true })
-watch(selectedId, (id) => { if (id !== routeFile.value) patchQuery({ file: id ?? undefined }) })
-
-async function pruneSelection() {
-	const seq = list.generation()
-	const loaded = new Set(files.value.map(f => f.id))
-	const missing = [...selection.ids.value].filter(id => !loaded.has(id))
-	const kept: FileItem[] = []
-	if (missing.length && nextCursor.value) {
-		try {
-			kept.push(...(await list.lookup(missing)).values())
-		}
-		catch {
-			return
-		}
-	}
-	if (seq !== list.generation()) return
-	extras.value = new Map(kept.map(f => [f.id, f]))
-	const keep = new Set(kept.map(f => f.id))
-	selection.replace([...selection.ids.value].filter(id => loaded.has(id) || keep.has(id)))
-}
-
 watch([folderId, filters.matchKey, sort], async ([folder, filters], [previousFolder, previousFilters]) => {
-	if (folder !== previousFolder) {
-		extras.value = new Map()
-		selection.replace(routeFile.value ? [routeFile.value] : [], routeFile.value)
-	}
+	if (folder !== previousFolder) selected.reset()
 	await load()
-	if (folder === previousFolder && filters !== previousFilters) pruneSelection()
+	if (folder === previousFolder && filters !== previousFilters) selected.prune()
 })
 await Promise.all([refreshFolders().catch(() => {}), refreshTags().catch(() => {})])
 await load()
@@ -753,81 +693,6 @@ function onPaste(e: ClipboardEvent) {
 onMounted(() => window.addEventListener('paste', onPaste))
 onBeforeUnmount(() => window.removeEventListener('paste', onPaste))
 
-const wide = ref(false)
-let wideQuery: MediaQueryList | undefined
-const onWide = () => { wide.value = !!wideQuery?.matches }
-onMounted(() => {
-	wideQuery = window.matchMedia('(min-width: 1280px)')
-	onWide()
-	wideQuery.addEventListener('change', onWide)
-})
-onBeforeUnmount(() => wideQuery?.removeEventListener('change', onWide))
-
-const treeWide = ref(false)
-let treeQuery: MediaQueryList | undefined
-const onTreeWide = () => { treeWide.value = !!treeQuery?.matches }
-onMounted(() => {
-	treeQuery = window.matchMedia('(min-width: 1024px)')
-	onTreeWide()
-	treeQuery.addEventListener('change', onTreeWide)
-})
-onBeforeUnmount(() => treeQuery?.removeEventListener('change', onTreeWide))
-const treeOpen = ref(false)
-
-const explorerOpen = ref(true)
-const explorerWidth = ref(240)
-const explorerMin = 180
-const explorerMax = 420
-onMounted(() => {
-	try {
-		explorerOpen.value = localStorage.getItem('avenvail.files.explorer') !== 'closed'
-		const width = Number(localStorage.getItem('avenvail.files.explorerWidth'))
-		if (width) explorerWidth.value = Math.min(explorerMax, Math.max(explorerMin, width))
-	}
-	catch { /* storage unavailable */ }
-})
-watch(explorerOpen, v => writeStored('avenvail.files.explorer', v ? 'open' : 'closed'))
-
-function toggleExplorer() {
-	if (treeWide.value) explorerOpen.value = !explorerOpen.value
-	else treeOpen.value = true
-}
-
-function resizeExplorer(width: number) {
-	explorerWidth.value = Math.round(Math.min(explorerMax, Math.max(explorerMin, width)))
-	writeStored('avenvail.files.explorerWidth', String(explorerWidth.value))
-}
-
-function startResize(e: PointerEvent) {
-	const startX = e.clientX
-	const start = explorerWidth.value
-	const move = (ev: PointerEvent) => resizeExplorer(start + ev.clientX - startX)
-	window.addEventListener('pointermove', move)
-	window.addEventListener('pointerup', () => window.removeEventListener('pointermove', move), { once: true })
-}
-
-function onResizeKey(e: KeyboardEvent) {
-	if (e.key === 'ArrowLeft') resizeExplorer(explorerWidth.value - 16)
-	else if (e.key === 'ArrowRight') resizeExplorer(explorerWidth.value + 16)
-	else return
-	e.preventDefault()
-}
-
-const workspace = ref<HTMLElement>()
-const gutter = ref(0)
-let gutterObserver: ResizeObserver | undefined
-onMounted(() => {
-	gutterObserver = new ResizeObserver(() => {
-		const el = workspace.value
-		gutter.value = el ? el.offsetWidth - el.clientWidth : 0
-	})
-	watch(workspace, (el, old) => {
-		if (old) gutterObserver?.unobserve(old)
-		if (el) gutterObserver?.observe(el)
-	}, { immediate: true })
-})
-onBeforeUnmount(() => gutterObserver?.disconnect())
-
 const detailOpen = computed({
 	get: () => !wide.value && !!selectedId.value && !checkMode.value && inspectorOpen.value,
 	set: (v) => { inspectorOpen.value = v },
@@ -866,128 +731,16 @@ async function restore(id: string) {
 	}
 }
 
-const previewId = computed(() => typeof route.query.preview === 'string' ? route.query.preview : null)
-const previewItems = computed(() => {
-	const id = previewId.value
-	return id && multi.value && selection.has(id) ? files.value.filter(f => selection.has(f.id)) : files.value
-})
-function openPreview(id: string) {
-	patchQuery({ preview: id })
-}
-function closePreview() {
-	const id = previewId.value
-	if (id && !multi.value) selection.only(id)
-	patchQuery({ preview: undefined })
-}
-function previewDetails(id: string) {
-	selection.only(id)
-	inspectorOpen.value = true
-	patchQuery({ preview: undefined })
-}
-
-let spaceDown = false
-let lastClick: { id: string, at: number } | null = null
-function onItemClick(e: MouseEvent, f: FileItem) {
-	if (spaceDown || e.detail > 1) return
-	checkMode.value = false
-	if (!e.shiftKey && !e.ctrlKey && !e.metaKey) inspectorOpen.value = true
-	lastClick = { id: f.id, at: e.timeStamp }
-	selection.click(e, f.id)
-}
-function onDoubleClick(e: MouseEvent) {
-	if (lastClick && e.timeStamp - lastClick.at < 800 && !e.shiftKey && !e.ctrlKey && !e.metaKey) openPreview(lastClick.id)
-	lastClick = null
-}
-
-const checkShift = ref(false)
-function onCheck(id: string) {
-	checkMode.value = true
-	if (checkShift.value) selection.range(id, true)
-	else selection.toggle(id)
-	checkShift.value = false
-}
-
-function neighbour(from: HTMLElement, key: string) {
-	const items = [...(workspace.value?.querySelectorAll<HTMLElement>('[data-file-id]') ?? [])]
-	const i = items.indexOf(from)
-	if (i < 0) return null
-	if (view.value === 'list' || key === 'ArrowLeft' || key === 'ArrowRight') {
-		return items[i + (key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1)] ?? null
-	}
-	const box = from.getBoundingClientRect()
-	const down = key === 'ArrowDown'
-	const rows = items.filter((el) => {
-		const top = el.getBoundingClientRect().top
-		return down ? top > box.top + 4 : top < box.top - 4
-	})
-	if (!rows.length) return null
-	const rowTop = rows.map(el => el.getBoundingClientRect().top).reduce((a, b) => down ? Math.min(a, b) : Math.max(a, b))
-	const centre = box.left + box.width / 2
-	return rows
-		.filter(el => Math.abs(el.getBoundingClientRect().top - rowTop) < 4)
-		.reduce((best, el) => {
-			const d = (r: DOMRect) => Math.abs(r.left + r.width / 2 - centre)
-			return d(el.getBoundingClientRect()) < d(best.getBoundingClientRect()) ? el : best
-		})
-}
-
 const bulkTrashOpen = ref(false)
-
-function onKeydown(e: KeyboardEvent) {
-	const target = e.target as HTMLElement | null
-	if (!target || e.defaultPrevented || previewId.value) return
-	if (target !== document.body && !workspace.value?.contains(target)) return
-	if (target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"]')) return
-	const mod = e.ctrlKey || e.metaKey
-	if (mod && e.key.toLowerCase() === 'a') {
-		selection.selectAll()
-	}
-	else if (e.key === 'Escape' && selection.size.value) {
-		selection.clear()
-	}
-	else if (e.key === 'Delete' && selection.size.value) {
-		bulkTrashOpen.value = true
-	}
-	else {
-		const item = target.closest<HTMLElement>('[data-file-id]')
-		const id = item?.dataset.fileId
-		if (!item || !id) return
-		if (e.key === 'Enter') {
-			openPreview(id)
-		}
-		else if (e.key === ' ') {
-			spaceDown = true
-			if (e.shiftKey) selection.range(id, true)
-			else selection.toggle(id)
-		}
-		else if (e.key.startsWith('Arrow')) {
-			const next = neighbour(item, e.key)
-			const nextId = next?.dataset.fileId
-			if (!next || !nextId) return
-			next.focus()
-			next.scrollIntoView({ block: 'nearest' })
-			if (e.shiftKey) selection.range(nextId, mod)
-			else if (!mod) {
-				selection.only(nextId)
-				inspectorOpen.value = true
-			}
-		}
-		else {
-			return
-		}
-	}
-	e.preventDefault()
-}
-function onKeyup(e: KeyboardEvent) {
-	if (e.key === ' ') setTimeout(() => { spaceDown = false })
-}
-onMounted(() => {
-	window.addEventListener('keydown', onKeydown)
-	window.addEventListener('keyup', onKeyup)
-})
-onBeforeUnmount(() => {
-	window.removeEventListener('keydown', onKeydown)
-	window.removeEventListener('keyup', onKeyup)
+const { onItemClick, onDoubleClick, onCheck, checkShift } = useFileGridKeys({
+	workspace,
+	view,
+	selection,
+	checkMode,
+	inspectorOpen,
+	previewOpen: () => !!previewId.value,
+	openPreview,
+	confirmTrash: () => { bulkTrashOpen.value = true },
 })
 
 function dragFiles(e: DragEvent, f: FileItem) {
@@ -1192,7 +945,7 @@ function onFolderDrop(e: DragEvent, id: string | null) {
 
 async function afterBulk() {
 	await Promise.all([load(), refreshFolders().catch(() => {}), refreshTags().catch(() => {})])
-	await pruneSelection()
+	await selected.prune()
 }
 
 const bulkBusy = ref(false)
