@@ -1423,6 +1423,7 @@
       "mayBeMissingHelp": "This value may be missing when the step runs.",
       "searchFolders": "Search folders",
       "units": {
+        "seconds": "Seconds",
         "minutes": "Minutes",
         "hours": "Hours",
         "days": "Days"
