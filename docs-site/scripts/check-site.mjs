@@ -37,6 +37,9 @@ for (const file of await htmlFiles(root)) {
 	const prose = main.replace(/<(pre|code)\b[\s\S]*?<\/\1>/g, '')
 	for (const m of prose.matchAll(/>(?:<!--[^>]*-->)*\s*(undefined|NaN|\[object \w+\])\s*(?:<!--[^>]*-->)*</g)) problems.push(`${path}: renders "${m[1]}"`)
 	for (const m of prose.matchAll(/>\s*(::[a-z][\w-]*)/g)) problems.push(`${path}: unrendered component "${m[1]}"`)
+	for (const [a, href] of main.matchAll(/<a\b[^>]*\shref="(https?:[^"]+)"[^>]*>/g)) {
+		if (!/\starget="_blank"/.test(a) || !/\srel="[^"]*\bnoopener\b[^"]*"/.test(a)) problems.push(`${path}: external link ${href} does not open in a new tab`)
+	}
 	for (const tag of main.matchAll(/<([a-z]+-[\w-]+)[\s>]/g)) problems.push(`${path}: unresolved component <${tag[1]}>`)
 	pages.set(path, { ids, links })
 }

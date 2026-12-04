@@ -11,11 +11,13 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm generate` writes the static site to `.output/public`, and `pnpm check` then checks every internal link and `#anchor` in it, and fails on pages that render a broken title, description or value such as `[object Object]`. CI runs both.
+`pnpm generate` writes the static site to `.output/public`, and `pnpm check` then checks every internal link and `#anchor` in it, and fails on pages that render a broken title, description or value such as `[object Object]`. It also fails when a link to another site doesn't open in a new tab. CI runs both.
 
 ## Moving a page
 
 Folders and numeric prefixes in `content/` set the sidebar order; URLs drop the prefixes. When a page moves, add its old URL to `redirects.ts`. The build turns each entry into a `_redirects` rule for Cloudflare and a fallback page at the old address, and `pnpm check` fails if a page still links to an old URL. Update links to the page from the app too (`docs(...)` and `AppDocsLink` in `frontend/`, `DocsPath` in connection presets).
+
+Write links to other sites as plain Markdown. The build opens them in a new tab with `rel="noopener noreferrer"`; links within the docs stay in the same tab. Components that link out need `target="_blank"` themselves.
 
 ## Deployment
 

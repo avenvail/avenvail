@@ -48,6 +48,9 @@ importers:
       eslint-plugin-format:
         specifier: 2.0.1
         version: 2.0.1(eslint@10.16.0(jiti@2.7.0)(supports-color@10.2.2))
+      rehype-external-links:
+        specifier: 3.0.0
+        version: 3.0.0
       vue-tsc:
         specifier: 3.3.14
         version: 3.3.14(typescript@5.9.3)

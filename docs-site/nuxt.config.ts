@@ -21,6 +21,9 @@ export default defineNuxtConfig({
 			markdown: {
 				toc: { depth: 3, searchDepth: 2 },
 				highlight: { theme: { default: 'github-light', dark: 'github-dark' }, langs: ['json', 'bash', 'yaml'] },
+				rehypePlugins: {
+					'rehype-external-links': { options: { target: '_blank', rel: ['noopener', 'noreferrer'] } },
+				},
 			},
 		},
 		experimental: { sqliteConnector: 'native' },
