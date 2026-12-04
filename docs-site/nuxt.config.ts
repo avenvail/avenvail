@@ -1,7 +1,9 @@
+import { fileURLToPath } from 'node:url'
 import { redirects } from './redirects'
+import { sitemapUrls } from './sitemap'
 
 export default defineNuxtConfig({
-	modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/content'],
+	modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/content', '@nuxtjs/robots', '@nuxtjs/sitemap'],
 	devtools: { enabled: false },
 
 	app: {
@@ -15,6 +17,12 @@ export default defineNuxtConfig({
 		},
 	},
 	css: ['@fontsource-variable/inter/wght.css', '@fontsource-variable/jetbrains-mono/wght.css', '~/assets/css/main.css'],
+
+	site: {
+		url: 'https://docs.avenvail.dev',
+		name: 'Avenvail docs',
+		trailingSlash: false,
+	},
 
 	content: {
 		build: {
@@ -46,5 +54,10 @@ export default defineNuxtConfig({
 			scan: { globInclude: ['**/*.{vue,ts,md,yml}'] },
 			icons: ['lucide:rocket', 'lucide:folder', 'lucide:workflow', 'lucide:plug', 'lucide:sparkles', 'lucide:server', 'lucide:book-open', 'lucide:library', 'lucide:scale', 'lucide:braces'],
 		},
+	},
+	sitemap: {
+		credits: false,
+		excludeAppSources: true,
+		urls: sitemapUrls(fileURLToPath(new URL('./content', import.meta.url)), ['/api']),
 	},
 })

@@ -35,4 +35,6 @@ One-time setup in the Cloudflare dashboard:
    - Build watch paths: include `docs-site/*`, so app-only changes don't redeploy the docs
 3. In the Worker's **Settings › Domains & Routes**, add the custom domain `docs.avenvail.dev`.
 
+`public/_headers` sends `X-Robots-Tag: noindex` on the Worker's `workers.dev` addresses, so only docs.avenvail.dev is indexed.
+
 Preview builds of other branches are optional; turn them off under **Settings › Build** if you don't want them.

@@ -18,10 +18,14 @@
 const { data: navigation } = await useAsyncData('navigation', () => queryCollectionNavigation('docs'))
 const { data: files } = useLazyAsyncData('search', () => queryCollectionSearchSections('docs'), { server: false })
 
-useSeoMeta({ titleTemplate: title => title ? `${title} - Avenvail docs` : 'Avenvail docs' })
+const route = useRoute()
+const site = useSiteConfig()
+const canonical = computed(() => `${site.url}${route.path === '/' ? '/' : route.path.replace(/\/$/, '')}`)
+
+useSeoMeta({ titleTemplate: title => title ? `${title} - Avenvail docs` : 'Avenvail docs', ogUrl: canonical })
+useHead({ link: [{ rel: 'canonical', href: canonical }] })
 
 provide('navigation', navigation)
 
-const route = useRoute()
 const searchShortcut = computed(() => route.path.replace(/\/$/, '') === '/api' ? '' : 'meta_k')
 </script>

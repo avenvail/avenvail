@@ -44,5 +44,10 @@ avenvail.dev is a Cloudflare Worker that serves `.output/public` as static asset
    - Deploy command: `pnpm run deploy`
    - Build variables: `NODE_VERSION` = `26`, `PNPM_VERSION` = `11.24.0`
    - Build watch paths: include `website/*`
-2. In the Worker's **Settings › Domains & Routes**, add the custom domains `avenvail.dev` and `www.avenvail.dev`. If Cloudflare reports an existing record on the apex or `www`, delete only that A, AAAA or CNAME record. Leave the MX, SPF, DKIM and verification records for mail (Zoho) as they are.
-3. Add a redirect rule (**Rules › Redirect Rules**) sending `www.avenvail.dev/*` to `https://avenvail.dev/${1}` with a 301. For avenvail.com, add it as a zone and create the same kind of rule to `https://avenvail.dev`.
+2. In the Worker's **Settings › Domains & Routes**, add the custom domain `avenvail.dev`. If Cloudflare reports an existing record on the apex, delete only that A, AAAA or CNAME record. Leave the MX, SPF, DKIM and verification records for mail (Zoho) as they are.
+3. Redirect `www.avenvail.dev` to the apex. In DNS, add `AAAA www 100::`, proxied. Then add a redirect rule (**Rules › Redirect Rules**): custom filter `Hostname` equals `www.avenvail.dev`, dynamic target `concat("https://avenvail.dev", http.request.uri.path)`, status 301, **Preserve query string** on.
+4. Redirect avenvail.com. Add it as a zone, add `A @ 192.0.2.1` and `AAAA www 100::` (both proxied), and create the same rule with `Hostname` is in `avenvail.com`, `www.avenvail.com`.
+
+## Search engines
+
+`pnpm check` (after `pnpm generate`) checks the canonical URL, `robots.txt`, `sitemap.xml` and the `noindex` header that `public/_headers` sends on the Worker's `workers.dev` addresses. After a deploy, `node scripts/check-seo-deploy.mjs` from the repository root checks the live sites and the redirects above.

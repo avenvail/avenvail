@@ -32,3 +32,4 @@ deployments/dev/seaweedfs-s3.json
 .idea/
 .vs/
 *.user
+.wrangler/

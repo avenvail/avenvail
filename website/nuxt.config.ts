@@ -5,7 +5,7 @@ const site = {
 }
 
 export default defineNuxtConfig({
-	modules: ['@nuxt/eslint', '@nuxt/ui'],
+	modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxtjs/robots', '@nuxtjs/sitemap'],
 	devtools: { enabled: false },
 
 	app: {
@@ -15,7 +15,7 @@ export default defineNuxtConfig({
 			meta: [
 				{ name: 'description', content: site.description },
 				{ property: 'og:type', content: 'website' },
-				{ property: 'og:url', content: site.url },
+				{ property: 'og:url', content: `${site.url}/` },
 				{ property: 'og:title', content: site.title },
 				{ property: 'og:description', content: site.description },
 				{ property: 'og:image', content: `${site.url}/og.png` },
@@ -52,6 +52,12 @@ export default defineNuxtConfig({
 	},
 	css: ['@fontsource-variable/inter/wght.css', '@fontsource-variable/jetbrains-mono/wght.css', '~/assets/css/main.css'],
 
+	site: {
+		url: site.url,
+		name: 'Avenvail',
+		trailingSlash: false,
+	},
+
 	ui: { fonts: false },
 	compatibilityDate: '2026-11-01',
 
@@ -64,5 +70,10 @@ export default defineNuxtConfig({
 	icon: {
 		provider: 'none',
 		clientBundle: { scan: { globInclude: ['**/*.{vue,ts}'] } },
+	},
+	sitemap: {
+		credits: false,
+		excludeAppSources: true,
+		urls: ['/'],
 	},
 })
