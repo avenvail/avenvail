@@ -119,8 +119,13 @@ function find(list: FolderNode[], id: string): FolderNode | undefined {
 
 const selected = computed(() => currentId.value ? find(tree.value, currentId.value) : undefined)
 const expanded = ref<string[]>([])
+let revealed = ''
 watch([currentId, folders], () => {
-	expanded.value = [...new Set([...expanded.value, ...path(currentId.value).map(f => f.id)])]
+	const chain = path(currentId.value).map(f => f.id)
+	const key = chain.join('/')
+	if (key === revealed) return
+	revealed = key
+	expanded.value = [...new Set([...expanded.value, ...chain])]
 }, { immediate: true })
 
 function go(folder: string | null) {
