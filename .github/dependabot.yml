@@ -1,5 +1,6 @@
-# Weekly, grouped updates. Each update waits a week after release before Dependabot proposes it.
-# Majors that need a coordinated change (the .NET TFM, TypeScript 6) are left to a person.
+# Version updates: weekly on Mondays, minor and patch only, one grouped pull request per ecosystem.
+# Majors are left to a person. Security fixes come separately from Dependabot security updates,
+# which these rules don't hold back.
 version: 2
 
 updates:
@@ -7,52 +8,59 @@ updates:
     directory: /
     schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 7 }
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
     groups:
-      actions: { patterns: ['*'] }
+      actions:
+        patterns: ['*']
 
   - package-ecosystem: nuget
     directory: /
     schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 7 }
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     ignore:
-      - dependency-name: Microsoft.AspNetCore.*
-        update-types: [version-update:semver-major]
-      - dependency-name: Microsoft.EntityFrameworkCore.*
-        update-types: [version-update:semver-major]
-      - dependency-name: Microsoft.Extensions.*
+      - dependency-name: '*'
         update-types: [version-update:semver-major]
     groups:
-      dotnet-minor:
-        update-types: [minor, patch]
+      nuget:
+        patterns: ['*']
 
   - package-ecosystem: npm
     directories: [/frontend, /docs-site, /website]
     schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 7 }
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     versioning-strategy: increase
     ignore:
-      - dependency-name: typescript
+      - dependency-name: '*'
         update-types: [version-update:semver-major]
     groups:
-      nuxt:
-        patterns: ['nuxt', '@nuxt/*', '@nuxtjs/*', 'nuxt-*', 'vue', 'vue-tsc', '@vue/*']
-      tiptap:
-        patterns: ['@tiptap/*']
-      npm-minor:
-        update-types: [minor, patch]
+      npm:
+        patterns: ['*']
 
   - package-ecosystem: docker
     directories: [/, /workers/ocr]
     schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 7 }
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
     groups:
-      images: { patterns: ['*'] }
+      images:
+        patterns: ['*']
 
   - package-ecosystem: docker-compose
     directories: [/, /deployments/dev]
     schedule: { interval: weekly, day: monday }
     cooldown: { default-days: 7 }
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
     groups:
-      compose-images: { patterns: ['*'] }
+      compose-images:
+        patterns: ['*']
