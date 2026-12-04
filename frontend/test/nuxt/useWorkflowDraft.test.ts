@@ -220,4 +220,22 @@ describe('useWorkflowDraft', () => {
 		expect(steps).toBe(100)
 		expect(draft.definition.value!.steps[0]!.settings.name).toBe('n4')
 	})
+
+	it('asks before the tab closes with edits not saved yet, and sends them at once', async () => {
+		const { draft } = await setup()
+		saveDraft.mockResolvedValue(saved())
+		const unload = () => {
+			const event = new Event('beforeunload', { cancelable: true })
+			window.dispatchEvent(event)
+			return event.defaultPrevented
+		}
+		expect(unload()).toBe(false)
+
+		draft.changed()
+		expect(unload()).toBe(true)
+		expect(saveDraft).toHaveBeenCalledTimes(1)
+		await vi.advanceTimersByTimeAsync(0)
+		expect(draft.saveState.value).toBe('saved')
+		expect(unload()).toBe(false)
+	})
 })

@@ -37,6 +37,7 @@ export function useWorkflowTest(o: WorkflowTestOptions) {
 			await o.flush()
 			const { runId } = (await Api.testWorkflow({ path: { id: o.id() }, body: { fileId, tagId, ...switches } })).data
 			o.onStarted()
+			live.cancel()
 			await poll(runId)
 		}
 		catch (e) {
@@ -49,19 +50,20 @@ export function useWorkflowTest(o: WorkflowTestOptions) {
 	}
 
 	let testRunId: string | null = null
-	async function poll(runId: string) {
+	async function poll(runId: string, signal?: AbortSignal) {
 		testRunId = runId
 		try {
-			const fresh = (await Api.getWorkflowRun({ path: { id: runId } })).data as RunDetail
+			const fresh = (await Api.getWorkflowRun({ path: { id: runId }, signal })).data as RunDetail
 			if (testRunId === runId) testRun.value = fresh
 		}
 		catch (e) {
+			if (signal?.aborted || testRunId !== runId) return
 			toast.add({ title: t('automations.run.loadError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
 		}
 	}
 
 	const testOpenRun = computed(() => !!testRun.value && openRunStates.includes(testRun.value.run.state))
-	useLiveRefresh(async () => { if (testRunId) await poll(testRunId) }, {
+	const live = useLiveRefresh(async (signal) => { if (testRunId) await poll(testRunId, signal) }, {
 		events: ['runs.changed'],
 		active: () => !!testRunId,
 		matches: change => !!testRunId && (change.runIds?.includes(testRunId) ?? false),
@@ -70,6 +72,7 @@ export function useWorkflowTest(o: WorkflowTestOptions) {
 	})
 
 	function clear() {
+		live.cancel()
 		testRunId = null
 		testRun.value = null
 	}

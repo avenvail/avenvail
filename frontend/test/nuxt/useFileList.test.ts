@@ -112,6 +112,48 @@ describe('useFileList', () => {
 		expect(list.nextCursor.value).toBeNull()
 	})
 
+	it('cancels a next page when the view changes, and a later next page is not cut short by it', async () => {
+		const stale = deferred<unknown>()
+		const fresh = deferred<unknown>()
+		listFiles
+			.mockResolvedValueOnce(page([file('a')], 'next'))
+			.mockReturnValueOnce(stale.promise)
+			.mockResolvedValueOnce(page([file('x')], 'next'))
+			.mockReturnValueOnce(fresh.promise)
+		const { list } = await setup()
+		await list.load()
+
+		const loadingStale = list.loadMore()
+		await list.load()
+		expect(listFiles.mock.calls[1]![0].signal!.aborted).toBe(true)
+		expect(list.loadingMore.value).toBe(false)
+
+		const loadingFresh = list.loadMore()
+		stale.reject(new DOMException('aborted', 'AbortError'))
+		await loadingStale
+		expect(list.loadingMore.value).toBe(true)
+
+		fresh.resolve(page([file('y')]))
+		await loadingFresh
+		expect(list.files.value.map(f => f.id)).toEqual(['x', 'y'])
+		expect(list.loadingMore.value).toBe(false)
+	})
+
+	it('asks for one next page at a time', async () => {
+		const more = deferred<unknown>()
+		listFiles.mockResolvedValueOnce(page([file('a')], 'next')).mockReturnValueOnce(more.promise)
+		const { list } = await setup()
+		await list.load()
+
+		const first = list.loadMore()
+		await list.loadMore()
+		more.resolve(page([file('b')]))
+		await first
+
+		expect(listFiles).toHaveBeenCalledTimes(2)
+		expect(list.files.value.map(f => f.id)).toEqual(['a', 'b'])
+	})
+
 	it('looks up ids in batches of 200 with the view\'s filters', async () => {
 		listFiles.mockImplementation(async ({ query }) => page((query.id ?? []).slice(0, 1).map(id => file(id))))
 		const { list } = await setup({ q: 'tag:x' })
@@ -232,5 +274,32 @@ describe('useFileList live updates', () => {
 
 		expect(list.files.value.map(f => f.id)).toEqual(['x'])
 		expect(list.incoming.value).toEqual([])
+	})
+
+	it('moves a renamed file to its place in a name sort', async () => {
+		listFiles.mockResolvedValueOnce(page(['a', 'b', 'c'].map(n => file(n, undefined, { name: `${n}.txt` }))))
+		const { list } = await setup({ sort: 'name-asc' })
+		await list.load()
+
+		const renamed = file('a', undefined, { name: 'Z.txt' })
+		serve({ head: [file('b', undefined, { name: 'b.txt' }), file('c', undefined, { name: 'c.txt' }), renamed], lookup: [renamed] })
+		emit('files.changed', ['a'])
+
+		await vi.waitFor(() => expect(list.files.value.map(f => f.name)).toEqual(['b.txt', 'c.txt', 'Z.txt']))
+		expect(list.incoming.value).toEqual([])
+	})
+
+	it('drops a file whose new size sorts past the loaded page', async () => {
+		listFiles.mockResolvedValueOnce(page([file('a', undefined, { size: 1 }), file('b', undefined, { size: 2 })], 'next', 5))
+		const { list } = await setup({ sort: 'size-asc' })
+		await list.load()
+
+		const grown = file('a', undefined, { size: 100 })
+		serve({ head: [file('b', undefined, { size: 2 })], lookup: [grown], total: 5 })
+		emit('files.changed', ['a'])
+
+		await vi.waitFor(() => expect(list.files.value.map(f => f.id)).toEqual(['b']))
+		expect(list.incoming.value).toEqual([])
+		expect(list.total.value).toBe(5)
 	})
 })

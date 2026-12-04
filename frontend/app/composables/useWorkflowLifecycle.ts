@@ -7,8 +7,6 @@ interface WorkflowLifecycleOptions {
 	flush: () => Promise<void>
 	/** Drops a waiting save and waits for one in flight. */
 	settle: () => Promise<void>
-	/** Drops a waiting save without sending it. */
-	cancelSave: () => void
 	/** Loads the server's draft again. */
 	reload: () => Promise<void>
 	/** Whether errors block publishing; shows them if so. */
@@ -84,7 +82,7 @@ export function useWorkflowLifecycle(o: WorkflowLifecycleOptions) {
 	const deleteOpen = ref(false)
 	async function remove() {
 		try {
-			o.cancelSave()
+			await o.settle()
 			await Api.deleteWorkflow({ path: { id: o.id() } })
 			deleteOpen.value = false
 			await navigateTo('/automations')

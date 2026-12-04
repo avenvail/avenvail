@@ -137,7 +137,6 @@ test('size order: load more, then live uploads and trash keep the order and the 
 })
 
 test('name order: a file renamed elsewhere moves to its sorted place', async ({ page }) => {
-	test.fail(true, 'Known defect: a live refresh replaces a changed file where it stands, so a rename under a name sort leaves it out of order.')
 	const run = unique()
 	const folderId = await folder(page.request, `e2e-${run}-names`)
 	const ids = await uploadMany(page.request, folderId, ['a', 'b', 'c', 'd'].map(n => `${n}-${run}.txt`))

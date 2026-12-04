@@ -22,11 +22,14 @@ export function useFileList(o: FileListOptions) {
 	const error = ref<unknown>(null)
 	let generation = 0
 	let controller: AbortController | undefined
+	let moreController: AbortController | undefined
 
 	async function load() {
 		const seq = ++generation
 		live.reset()
 		controller?.abort()
+		moreController?.abort()
+		loadingMore.value = false
 		controller = new AbortController()
 		loading.value = true
 		try {
@@ -46,21 +49,22 @@ export function useFileList(o: FileListOptions) {
 	}
 
 	async function loadMore() {
-		if (!nextCursor.value) return
+		if (!nextCursor.value || loadingMore.value) return
 		const seq = generation
+		const signal = (moreController = new AbortController()).signal
 		loadingMore.value = true
 		try {
-			const { data: page } = await Api.listFiles({ query: { ...o.query(), cursor: nextCursor.value } })
+			const { data: page } = await Api.listFiles({ query: { ...o.query(), cursor: nextCursor.value }, signal })
 			if (seq !== generation) return
 			const seen = new Set(files.value.map(f => f.id))
 			files.value.push(...page.items.filter(f => !seen.has(f.id)))
 			nextCursor.value = page.nextCursor
 		}
 		catch (e) {
-			toast.add({ title: t('files.loadMoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			if (seq === generation) toast.add({ title: t('files.loadMoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
 		}
 		finally {
-			loadingMore.value = false
+			if (seq === generation) loadingMore.value = false
 		}
 	}
 

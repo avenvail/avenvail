@@ -125,6 +125,15 @@ export function useWorkflowDraft(o: WorkflowDraftOptions) {
 
 	onBeforeRouteLeave(flush)
 
+	function beforeUnload(e: BeforeUnloadEvent) {
+		if (saveState.value === 'saved') return
+		flush()
+		e.preventDefault()
+	}
+
+	onMounted(() => window.addEventListener('beforeunload', beforeUnload))
+	onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
+
 	const undoStack = ref<string[]>([])
 	const redoStack = ref<string[]>([])
 	let snapshot = ''

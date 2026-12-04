@@ -92,11 +92,14 @@ interface LiveRefreshOptions {
 	polling?: () => boolean
 }
 
-/** Reloads a page's data when the stream says it changed, after reconnects, and on a fallback timer while it's down. */
-export function useLiveRefresh(load: () => Promise<unknown>, o: LiveRefreshOptions) {
+/**
+ * Reloads a page's data when the stream says it changed, after reconnects, and on a fallback timer while it's down.
+ * `cancel` aborts a reload in flight, so a slow one for data that is no longer shown doesn't hold up the next.
+ */
+export function useLiveRefresh(load: (signal: AbortSignal) => Promise<unknown>, o: LiveRefreshOptions) {
 	const { on, onResync } = useLiveEvents()
 	const active = o.active ?? (() => true)
-	const refresher = new Refresher(async () => { await load() }, 150)
+	const refresher = new Refresher(async (signal) => { await load(signal) }, 150)
 	for (const event of o.events) {
 		on(event, (change) => {
 			if (active() && (o.matches?.(change) ?? true)) refresher.request()
@@ -105,5 +108,5 @@ export function useLiveRefresh(load: () => Promise<unknown>, o: LiveRefreshOptio
 	onResync(() => { if (active()) refresher.request() })
 	useFallbackPoll(() => refresher.request(), o.fallback, () => active() && (o.polling?.() ?? true))
 	onScopeDispose(() => refresher.cancel())
-	return { refresh: () => refresher.request() }
+	return { refresh: () => refresher.request(), cancel: () => refresher.cancel() }
 }

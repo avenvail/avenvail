@@ -26,7 +26,6 @@ async function setup(blocked = false) {
 	const options = {
 		flush: vi.fn(async () => { calls.push('flush') }),
 		settle: vi.fn(async () => { calls.push('settle') }),
-		cancelSave: vi.fn(() => { calls.push('cancelSave') }),
 		reload: vi.fn(async () => { calls.push('reload') }),
 		blocked: vi.fn(() => {
 			calls.push('blocked')
@@ -106,14 +105,14 @@ describe('useWorkflowLifecycle', () => {
 		expect(lifecycle.discardOpen.value).toBe(true)
 	})
 
-	it('drops a waiting save before deleting, then leaves the editor', async () => {
+	it('waits for a save in flight before deleting, then leaves the editor', async () => {
 		const { lifecycle, calls } = await setup()
 		track(calls, 'delete', deleteWorkflow, async () => ({}))
 		lifecycle.deleteOpen.value = true
 
 		await lifecycle.remove()
 
-		expect(calls).toEqual(['cancelSave', 'delete'])
+		expect(calls).toEqual(['settle', 'delete'])
 		expect(lifecycle.deleteOpen.value).toBe(false)
 		expect(mocks.navigateTo).toHaveBeenCalledWith('/automations')
 	})

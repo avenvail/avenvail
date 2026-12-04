@@ -4,15 +4,17 @@ import * as Api from '~/api/generated'
 import { deferred, withSetup } from './helpers'
 
 type LiveOptions = { matches: (change: { runIds?: string[] }) => boolean, active: () => boolean, polling: () => boolean }
-const live = vi.hoisted(() => ({ refreshes: [] as { load: () => Promise<unknown>, options: LiveOptions }[] }))
+type Load = (signal: AbortSignal) => Promise<unknown>
+const live = vi.hoisted(() => ({ refreshes: [] as { load: Load, options: LiveOptions, controller: AbortController }[] }))
 
-mockNuxtImport('useLiveRefresh', () => (load: () => Promise<unknown>, options: LiveOptions) => {
-	live.refreshes.push({ load, options })
-	return { refresh: load }
+mockNuxtImport('useLiveRefresh', () => (load: Load, options: LiveOptions) => {
+	const refresh = { load, options, controller: new AbortController() }
+	live.refreshes.push(refresh)
+	return { refresh: () => load(refresh.controller.signal), cancel: () => refresh.controller.abort() }
 })
 
 const testWorkflow = vi.mocked(Api.testWorkflow) as unknown as ReturnType<typeof vi.fn<() => Promise<unknown>>>
-const getRun = vi.mocked(Api.getWorkflowRun) as unknown as ReturnType<typeof vi.fn<(options: { path: { id: string } }) => Promise<unknown>>>
+const getRun = vi.mocked(Api.getWorkflowRun) as unknown as ReturnType<typeof vi.fn<(options: { path: { id: string }, signal?: AbortSignal }) => Promise<unknown>>>
 
 function run(id: string, state: RunState = 'running', stepId = 'a'): { data: RunDetail } {
 	return {
@@ -64,8 +66,9 @@ async function setup(trigger = 'avenvail.core.manual@1') {
 
 /** Delivers a runs.changed event the way the live refresh would. */
 async function emit(runIds: string[]) {
-	const { load, options } = live.refreshes.at(-1)!
-	if (options.active() && options.matches({ runIds })) await load()
+	const refresh = live.refreshes.at(-1)!
+	refresh.controller = new AbortController()
+	if (refresh.options.active() && refresh.options.matches({ runIds })) await refresh.load(refresh.controller.signal)
 }
 
 const switches = { externalProcessing: false, externalMutations: false }
@@ -172,5 +175,23 @@ describe('useWorkflowTest', () => {
 
 		const tagged = await setup('avenvail.core.tag-added@1')
 		expect(tagged.test.needsTag.value).toBe(true)
+	})
+
+	it('cancels a slow refresh of the old run when a new test starts', async () => {
+		const { test } = await setup()
+		const slow = deferred<unknown>()
+		testWorkflow.mockResolvedValueOnce({ data: { runId: 'old' } }).mockResolvedValueOnce({ data: { runId: 'new' } })
+		getRun.mockResolvedValueOnce(run('old')).mockReturnValueOnce(slow.promise).mockResolvedValueOnce(run('new'))
+		await test.start('f1', null, switches)
+
+		const refreshing = emit(['old'])
+		const signal = getRun.mock.calls[1]![0].signal!
+		await test.start('f2', null, switches)
+
+		expect(signal.aborted).toBe(true)
+		expect(test.testRun.value?.run.id).toBe('new')
+		slow.reject(new DOMException('aborted', 'AbortError'))
+		await refreshing
+		expect(test.testRun.value?.run.id).toBe('new')
 	})
 })

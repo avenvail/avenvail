@@ -470,7 +470,6 @@ const { publishing, publish, toggling, setEnabled, rename: renameWorkflow, disca
 	workflow,
 	flush,
 	settle: draft.settle,
-	cancelSave: draft.cancelSave,
 	reload: draft.reload,
 	blocked,
 	fromProblem,

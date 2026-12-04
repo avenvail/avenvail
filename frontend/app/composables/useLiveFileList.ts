@@ -19,6 +19,39 @@ const lookupLimit = 200
 const resyncLimit = 1000
 const headSize = 50
 
+/** SQLite's NOCASE: folds ASCII letters only, then compares by code point. */
+function noCase(a: string, b: string) {
+	const x = a.replace(/[A-Z]/g, c => c.toLowerCase())
+	const y = b.replace(/[A-Z]/g, c => c.toLowerCase())
+	return x < y ? -1 : x > y ? 1 : 0
+}
+
+function byId(a: FileItem, b: FileItem) {
+	return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+}
+
+/** The server's order for a sort whose key can change after upload, or null when edits never move a file. */
+export function fileOrder(sort: string): ((a: FileItem, b: FileItem) => number) | null {
+	switch (sort) {
+		case 'name-asc': return (a, b) => noCase(a.name, b.name) || byId(a, b)
+		case 'name-desc': return (a, b) => noCase(b.name, a.name) || byId(b, a)
+		case 'size-asc': return (a, b) => a.size - b.size || byId(a, b)
+		case 'size-desc': return (a, b) => b.size - a.size || byId(b, a)
+		default: return null
+	}
+}
+
+/** Moves files whose sort key changed to their sorted place; one that now sorts past the loaded page leaves it. */
+function reposition(files: FileItem[], moved: Set<string>, order: (a: FileItem, b: FileItem) => number, hasMore: boolean) {
+	const list = files.filter(f => !moved.has(f.id))
+	for (const f of files.filter(f => moved.has(f.id))) {
+		const index = list.findIndex(other => order(f, other) < 0)
+		if (index >= 0) list.splice(index, 0, f)
+		else if (!hasMore) list.push(f)
+	}
+	return list
+}
+
 /**
  * Keeps the loaded page of files current from live hints. The API decides membership: changed ids are looked up with
  * the current filters, files that stop matching leave, and files new to the view either slot into a newest-first
@@ -60,11 +93,14 @@ export function useLiveFileList(o: LiveListTarget) {
 		if (signal.aborted || generation !== o.generation()) return
 
 		const removed = new Set(targets.filter(id => loaded.has(id) && !found.has(id)))
-		const next = o.items().filter(f => !removed.has(f.id)).map(f => found.get(f.id) ?? f)
+		const order = fileOrder(o.sort())
+		const moved = new Set(order ? o.items().filter(f => found.has(f.id) && order(f, found.get(f.id)!) !== 0).map(f => f.id) : [])
+		const kept = o.items().filter(f => !removed.has(f.id)).map(f => found.get(f.id) ?? f)
+		const next = moved.size ? reposition(kept, moved, order!, o.hasMore()) : kept
 		const present = new Set(next.map(f => f.id))
 		const candidates = new Map<string, FileItem>()
 		for (const f of [...found.values(), ...head.items]) {
-			if (!present.has(f.id)) candidates.set(f.id, f)
+			if (!present.has(f.id) && !loaded.has(f.id)) candidates.set(f.id, f)
 		}
 		const shown: FileItem[] = []
 		const waiting: string[] = []
