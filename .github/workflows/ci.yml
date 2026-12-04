@@ -343,7 +343,7 @@ jobs:
 
   passed:
     name: CI passed
-    if: always() && needs.changes.outputs.draft != 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.draft != 'true' }}
     needs: [changes, pins, format, backend, ocr, frontend, docs, website, e2e]
     runs-on: ubuntu-latest
     steps:
