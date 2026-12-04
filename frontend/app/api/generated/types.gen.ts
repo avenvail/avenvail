@@ -5013,7 +5013,9 @@ export type RunRecurringJobResponse = RunRecurringJobResponses[keyof RunRecurrin
 export type ListWorkflowsData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        runsOnFiles?: boolean;
+    };
     url: '/api/v1/workflows';
 };
 

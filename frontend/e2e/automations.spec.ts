@@ -174,8 +174,8 @@ test('automations: build, publish and run a workflow from the editor', async ({ 
 	const list = page.getByTestId('file-list')
 	await list.getByRole('button', { name: wide }).click()
 	await list.getByRole('button', { name: small }).click({ modifiers: ['ControlOrMeta'] })
-	await page.getByTestId('bulk-more').click()
-	await page.getByRole('menuitem', { name: 'Run automation' }).click()
+	await list.getByRole('button', { name: wide }).click({ button: 'right' })
+	await page.getByRole('menuitem', { name: 'Send to workflow' }).click()
 	await page.getByRole('menuitem', { name }).click()
 	await expect(page.getByText(`Started ${name} on 2 files`, { exact: true })).toBeVisible()
 	await expect(async () => {

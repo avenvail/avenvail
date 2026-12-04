@@ -1479,7 +1479,12 @@
       "profileId": "Upload profile",
       "shareUrl": "Share link"
     },
-    "runOnFiles": "Run automation",
+    "send": {
+      "action": "Send to workflow",
+      "loading": "Loading workflows",
+      "none": "No active workflows",
+      "create": "New workflow"
+    },
     "started": "Started {name} on {n} file | Started {name} on {n} files",
     "skipped": "{n} file was skipped | {n} files were skipped",
     "viewRuns": "View runs",

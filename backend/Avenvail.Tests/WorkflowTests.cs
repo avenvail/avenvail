@@ -520,6 +520,45 @@ public sealed class WorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task Files_can_be_sent_to_workflows_with_event_triggers()
+    {
+        var png = await UploadAsync(ProcessingTests.Png(10, 10), "a.png");
+        var txt = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        var keep = await TagAsync("keep");
+        await ApiJsonAsync(HttpMethod.Post, "/api/v1/files/bulk", new { ids = new[] { png }, action = "tag", tag = "keep" });
+        await ApiJsonAsync(HttpMethod.Post, "/api/v1/files/bulk", new { ids = new[] { txt }, action = "tag", tag = "other" });
+        var field = await FieldAsync("Topic", "text");
+        await ApiJsonAsync(HttpMethod.Put, $"/api/v1/files/{txt}/fields/{field}", new { value = "Taxes" });
+        await DrainAsync();
+
+        var uploaded = await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": { "mimeTypes": ["image/*"] } }, "steps": [{ "id": "t", "type": "avenvail.core.add-tags@1", "settings": { "names": ["uploaded"] } }], "edges": [{ "from": "trigger", "to": "t" }] }""", name: "Uploaded");
+        var tagged = await PublishAsync($$$"""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.tag-added@1", "settings": { "tags": [{ "id": "{{{keep}}}" }] } }, "steps": [{ "id": "t", "type": "avenvail.core.rename@1", "settings": { "name": { "template": "seen-{{ trigger.tag.name }}" } } }], "edges": [{ "from": "trigger", "to": "t" }] }""", name: "Tagged");
+        var changed = await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.field-changed@1" }, "steps": [{ "id": "t", "type": "avenvail.core.rename@1", "settings": { "name": { "template": "{{ trigger.value }}" } } }], "edges": [{ "from": "trigger", "to": "t" }] }""", name: "Changed");
+        await PublishAsync(Manual("", ""), enable: false, name: "Off");
+        await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Intake", kind = "intake" }, HttpStatusCode.Created);
+
+        var offered = await ApiJsonAsync(HttpMethod.Get, "/api/v1/workflows?runsOnFiles=true");
+        Assert.Equal(["Changed", "Tagged", "Uploaded"], offered.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("name").GetString()).Order());
+
+        var both = new { fileIds = new[] { png, txt } };
+        var byUpload = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{uploaded}/runs", both);
+        Assert.Equal(png, byUpload.GetProperty("runs")[0].GetProperty("fileId").GetGuid());
+        Assert.Equal(txt, byUpload.GetProperty("skipped")[0].GetGuid());
+        var byTag = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{tagged}/runs", both);
+        Assert.Equal(png, byTag.GetProperty("runs")[0].GetProperty("fileId").GetGuid());
+        Assert.Equal(txt, byTag.GetProperty("skipped")[0].GetGuid());
+        var byField = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{changed}/runs", both);
+        Assert.Equal(txt, byField.GetProperty("runs")[0].GetProperty("fileId").GetGuid());
+        Assert.Equal(png, byField.GetProperty("skipped")[0].GetGuid());
+        await DrainAsync();
+
+        var sent = await FileAsync(png);
+        Assert.Equal(["keep", "uploaded"], sent.Tags.Select(t => t.Tag.Name).Order());
+        Assert.Equal("seen-keep.png", sent.DisplayName);
+        Assert.Equal("Taxes.txt", (await FileAsync(txt)).DisplayName);
+    }
+
+    [Fact]
     public async Task Repeated_dispatch_of_one_event_starts_one_run()
     {
         var workflow = await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.file-uploaded@1", "settings": { "mimeTypes": ["image/*"] } }, "steps": [{ "id": "e", "type": "example.test.echo@1", "settings": { "text": "x" } }], "edges": [{ "from": "trigger", "to": "e" }] }""");

@@ -751,8 +751,8 @@ const bulk = useBulkActions({
 	selection,
 	selectedFiles,
 	afterBulk,
-	markRunning: ids => automation.markRunning(ids),
 })
+const sendTo = useSendToWorkflow(ids => automation.markRunning(ids))
 const { busy: bulkBusy, commonFolder, tagSearch, tagMenuOpen, tagGroups, shares: bulkShares, trashOpen: bulkTrashOpen, trash: bulkTrash } = bulk
 
 const { onItemClick, onDoubleClick, onCheck, checkShift } = useFileGridKeys({
@@ -783,6 +783,7 @@ function fileMenu(f: FileItem): ContextMenuItem[][] {
 		const n = selection.size.value
 		return [[
 			{ label: t('bulk.moveFiles', { n }, n), icon: 'i-lucide-folder-input', onSelect: bulkMove },
+			sendTo.menuItem(() => [...selection.ids.value]),
 		], [
 			{ label: t('bulk.trashFiles', { n }, n), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { bulkTrashOpen.value = true } },
 		]]
@@ -791,6 +792,7 @@ function fileMenu(f: FileItem): ContextMenuItem[][] {
 		{ label: t('preview.open'), icon: 'i-lucide-eye', onSelect: () => openPreview(f.id) },
 		...(f.folderId !== folderId.value ? [{ label: t('files.openFolder'), icon: 'i-lucide-folder-open', onSelect: () => openContainingFolder(f) }] : []),
 		{ label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => folderActions.openMove({ kind: 'file', file: f }) },
+		sendTo.menuItem(() => [f.id]),
 		...(f.automation?.runId ? [{ label: t('files.automation.viewRun'), icon: 'i-lucide-workflow', to: `/automations/runs/${f.automation.runId}` }] : []),
 	]]
 }
@@ -817,9 +819,7 @@ const bulkMenu = computed(() => [[
 	{ label: t('files.upload'), icon: 'i-lucide-upload', onSelect: () => picker.value?.click() },
 	{ label: t('folders.new'), icon: 'i-lucide-folder-plus', onSelect: () => newFolder(folderId.value) },
 	{ label: t('move.toNew'), icon: 'i-lucide-folder-input', onSelect: () => folderActions.moveToNewFolder([...selection.ids.value]) },
-	...(bulk.manualWorkflows.value?.length
-		? [{ label: t('automations.runOnFiles'), icon: 'i-lucide-workflow', children: bulk.manualWorkflows.value.map(w => ({ label: w.name, onSelect: () => bulk.runWorkflow(w) })) }]
-		: []),
+	sendTo.menuItem(() => [...selection.ids.value]),
 ], [
 	{ label: t('bulk.trashFiles', { n: selection.size.value }, selection.size.value), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { bulkTrashOpen.value = true } },
 ]])

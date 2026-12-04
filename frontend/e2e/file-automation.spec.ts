@@ -61,3 +61,32 @@ test('files show a running workflow, then its changes; a failed run links to the
 	await expect(page).toHaveURL(new RegExp(`/automations/runs/${runId}`))
 	await page.request.post(`/api/v1/workflows/${broken}/disable`, { headers })
 })
+
+test('a file is sent to a Tag added workflow from its right-click menu', async ({ page }) => {
+	const run = Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+	await signIn(page)
+
+	const folder = await page.request.post('/api/v1/folders', { headers, data: { name: `e2e-${run}-send` } })
+	const folderId = (await folder.json()).id as string
+	const upload = await page.request.post(`/api/v1/uploads?folderId=${folderId}`, { headers, multipart: { file: { name: `e2e-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from('send\n') } } })
+	const fileId = (await upload.json()).id as string
+	const tag = await page.request.post('/api/v1/tags', { headers, data: { name: `e2e-${run}` } })
+	const tagId = (await tag.json()).id as string
+	await page.request.post('/api/v1/files/bulk', { headers, data: { ids: [fileId], action: 'tag', tag: `e2e-${run}` } })
+	const name = `Tagged ${run}`
+	const workflow = await publish(page.request, name, {
+		schemaVersion: 1,
+		kind: 'library',
+		trigger: { type: 'avenvail.core.tag-added@1', settings: { tags: [{ id: tagId }] } },
+		steps: [{ id: 'rename', type: 'avenvail.core.rename@1', settings: { name: { template: 'sent-{{ trigger.tag.name }}' } } }],
+		edges: [{ from: 'trigger', to: 'rename' }],
+	})
+
+	await page.goto(`/?folder=${folderId}`)
+	await page.getByTestId('file-card').filter({ hasText: `e2e-${run}.txt` }).click({ button: 'right' })
+	await page.getByRole('menuitem', { name: 'Send to workflow' }).click()
+	await page.getByRole('menuitem', { name }).click()
+	await expect(page.getByText(`Started ${name} on 1 file`, { exact: true })).toBeVisible()
+	await expect(page.getByTestId('file-card').filter({ hasText: `sent-e2e-${run}.txt` })).toBeVisible({ timeout: 20_000 })
+	await page.request.post(`/api/v1/workflows/${workflow}/disable`, { headers, data: {} })
+})

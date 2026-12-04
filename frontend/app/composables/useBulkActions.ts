@@ -6,10 +6,9 @@ interface BulkActionsOptions {
 	selectedFiles: Readonly<Ref<FileItem[]>>
 	/** Refreshes everything a change to many files can touch. */
 	afterBulk: () => Promise<void>
-	markRunning: (ids: string[]) => void
 }
 
-/** Tagging, trashing and running workflows on the selected files. */
+/** Tagging and trashing the selected files. */
 export function useBulkActions(o: BulkActionsOptions) {
 	const toast = useToast()
 	const { t } = useI18n()
@@ -128,30 +127,6 @@ export function useBulkActions(o: BulkActionsOptions) {
 		}
 	}
 
-	const manualWorkflows = ref<WorkflowItem[] | null>(null)
-	watch(() => o.selection.size.value > 0, async (any) => {
-		if (!any || manualWorkflows.value) return
-		manualWorkflows.value = (await Api.listWorkflows().then(r => r.data, () => ({ items: [] }))).items
-			.filter(w => w.enabled && w.triggerType?.startsWith('avenvail.core.manual@'))
-	})
-
-	async function runWorkflow(workflow: WorkflowItem) {
-		try {
-			const { data: result } = await Api.runWorkflow({ path: { id: workflow.id }, body: { fileIds: [...o.selection.ids.value] } })
-			o.markRunning(result.runs.map(r => r.fileId))
-			toast.add({
-				title: t('automations.started', { n: result.runs.length, name: workflow.name }, result.runs.length),
-				description: result.skipped.length ? t('automations.skipped', result.skipped.length) : undefined,
-				color: 'success',
-				icon: 'i-lucide-check',
-				actions: [{ label: t('automations.viewRuns'), color: 'neutral', variant: 'outline', to: `/automations/${workflow.id}?tab=runs` }],
-			})
-		}
-		catch (e) {
-			toast.add({ title: t('automations.runError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-		}
-	}
-
 	return {
 		busy: computed(() => busy.value),
 		commonFolder,
@@ -161,7 +136,5 @@ export function useBulkActions(o: BulkActionsOptions) {
 		shares,
 		trashOpen,
 		trash,
-		manualWorkflows: computed(() => manualWorkflows.value),
-		runWorkflow,
 	}
 }

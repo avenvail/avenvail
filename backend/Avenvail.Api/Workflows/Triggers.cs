@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
+using Avenvail.Api.FileData;
 using Avenvail.Plugins;
 using Avenvail.Plugins.Workflows;
 
@@ -21,6 +22,15 @@ public interface IWorkflowTrigger
     Guid? SubjectOf(JsonObject payload);
 
     Task<JsonObject?> TriggerDataAsync(AvenvailDbContext db, Guid ownerId, JsonObject payload, JsonObject settings, CancellationToken ct);
+
+    /// <summary>Whether people can send chosen files to workflows with this trigger.</summary>
+    bool RunsOnFiles { get; }
+
+    /// <summary>
+    /// The payload a run sent from Files starts with, standing in for the event, or null when the file has nothing the
+    /// trigger needs, such as a tag it listens for.
+    /// </summary>
+    Task<JsonObject?> PayloadForFileAsync(AvenvailDbContext db, Guid ownerId, Guid fileId, JsonObject settings, CancellationToken ct);
 }
 
 public abstract class TriggerDescriptor<TSettings> : NodeDescriptor<TSettings>, IWorkflowTrigger
@@ -37,6 +47,14 @@ public abstract class TriggerDescriptor<TSettings> : NodeDescriptor<TSettings>, 
     public abstract string? EventType { get; }
 
     public virtual Guid? SubjectOf(JsonObject payload) => JsonIds.Read(payload["fileId"]);
+
+    public virtual bool RunsOnFiles => true;
+
+    public Task<JsonObject?> PayloadForFileAsync(AvenvailDbContext db, Guid ownerId, Guid fileId, JsonObject settings, CancellationToken ct) =>
+        PayloadForFileAsync(db, new JsonObject { ["fileId"] = fileId, ["ownerId"] = ownerId }, settings.Deserialize<TSettings>(WorkflowJson.Options)!, ct);
+
+    protected virtual Task<JsonObject?> PayloadForFileAsync(AvenvailDbContext db, JsonObject payload, TSettings settings, CancellationToken ct) =>
+        Task.FromResult<JsonObject?>(payload);
 
     public async Task<JsonObject?> TriggerDataAsync(AvenvailDbContext db, Guid ownerId, JsonObject payload, JsonObject settings, CancellationToken ct)
     {
@@ -125,6 +143,21 @@ public sealed class TagAddedTrigger : TriggerDescriptor<TagAddedTrigger.Settings
 
     public override IReadOnlyList<NodeOutput> Outputs => [new("file", WorkflowType.File), new("tag", WorkflowType.Tag)];
 
+    protected override async Task<JsonObject?> PayloadForFileAsync(AvenvailDbContext db, JsonObject payload, Settings settings, CancellationToken ct)
+    {
+        var fileId = JsonIds.Read(payload["fileId"])!.Value;
+        var tags = await db.FileTags.AsNoTracking().Where(t => t.FileId == fileId).OrderBy(t => t.Tag.Name).Select(t => t.TagId).ToListAsync(ct);
+        var tagId = settings.Tags is { Count: > 0 } wanted
+            ? wanted.Select(w => (Guid?)w.Id).FirstOrDefault(id => tags.Contains(id!.Value))
+            : tags.Select(id => (Guid?)id).FirstOrDefault();
+        if (tagId is null)
+        {
+            return null;
+        }
+        payload["tagId"] = tagId.Value;
+        return payload;
+    }
+
     protected override async Task<JsonObject?> DataAsync(AvenvailDbContext db, JsonObject file, JsonObject payload, Settings settings, CancellationToken ct)
     {
         if (JsonIds.Read(payload["tagId"]) is not { } tagId || (settings.Tags is { Count: > 0 } tags && !tags.Any(t => t.Id == tagId)))
@@ -154,6 +187,23 @@ public sealed class FieldChangedTrigger : TriggerDescriptor<FieldChangedTrigger.
 
     public override IReadOnlyList<NodeOutput> Outputs =>
         [new("file", WorkflowType.File), new("fieldId", WorkflowType.String), new("value", WorkflowType.Any), new("previous", WorkflowType.Any)];
+
+    protected override async Task<JsonObject?> PayloadForFileAsync(AvenvailDbContext db, JsonObject payload, Settings settings, CancellationToken ct)
+    {
+        var fileId = JsonIds.Read(payload["fileId"])!.Value;
+        var values = await db.Set<FileField>().AsNoTracking().Where(f => f.FileId == fileId).OrderBy(f => f.FieldId).Select(f => new { f.FieldId, f.Value }).ToListAsync(ct);
+        var value = settings.Fields is { Count: > 0 } wanted
+            ? wanted.Select(w => values.FirstOrDefault(v => v.FieldId == w.Id)).FirstOrDefault(v => v is not null)
+            : values.FirstOrDefault();
+        if (value is null)
+        {
+            return null;
+        }
+        payload["fieldId"] = value.FieldId;
+        payload["value"] = JsonNode.Parse(value.Value);
+        payload["previous"] = null;
+        return payload;
+    }
 
     protected override Task<JsonObject?> DataAsync(AvenvailDbContext db, JsonObject file, JsonObject payload, Settings settings, CancellationToken ct)
     {
@@ -210,6 +260,11 @@ public sealed class FileReceivedTrigger : NodeDescriptor<FileReceivedTrigger.Set
     public Guid? SubjectOf(JsonObject payload) => null;
 
     public Task<JsonObject?> TriggerDataAsync(AvenvailDbContext db, Guid ownerId, JsonObject payload, JsonObject settings, CancellationToken ct) =>
+        Task.FromResult<JsonObject?>(null);
+
+    public bool RunsOnFiles => false;
+
+    public Task<JsonObject?> PayloadForFileAsync(AvenvailDbContext db, Guid ownerId, Guid fileId, JsonObject settings, CancellationToken ct) =>
         Task.FromResult<JsonObject?>(null);
 
     /// <param name="explicitly">The workflow was assigned to the upload, so token filters don't apply.</param>

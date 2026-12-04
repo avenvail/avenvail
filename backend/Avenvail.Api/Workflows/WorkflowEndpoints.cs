@@ -125,7 +125,8 @@ public static class WorkflowEndpoints
             ["edges"] = new JsonArray(),
         }.ToJsonString();
 
-    private static async Task<IResult> ListAsync(ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    /// <param name="runsOnFiles">Only active workflows that chosen files can be sent to.</param>
+    private static async Task<IResult> ListAsync(bool? runsOnFiles, ClaimsPrincipal user, AvenvailDbContext db, NodeRegistry registry, CancellationToken ct)
     {
         var ownerId = FileEndpoints.OwnerId(user);
         var workflows = await db.Workflows.Where(w => w.OwnerId == ownerId && w.DeletedAt == null)
@@ -135,6 +136,10 @@ public static class WorkflowEndpoints
         foreach (var w in workflows)
         {
             items.Add(await ItemAsync(db, w, ct));
+        }
+        if (runsOnFiles == true)
+        {
+            items = items.Where(i => i.Enabled && i.TriggerType is { } type && registry.Find(type)?.Descriptor is IWorkflowTrigger { RunsOnFiles: true }).ToList();
         }
         return Results.Ok(new { items });
     }
@@ -384,7 +389,7 @@ public static class WorkflowEndpoints
         return Results.Ok(await ItemAsync(db, workflow, ct));
     }
 
-    private static async Task<IResult> RunOnFilesAsync(Guid id, RunFilesRequest body, ClaimsPrincipal user, AvenvailDbContext db, WorkflowStarter starter, CancellationToken ct)
+    private static async Task<IResult> RunOnFilesAsync(Guid id, RunFilesRequest body, ClaimsPrincipal user, AvenvailDbContext db, NodeRegistry registry, WorkflowStarter starter, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
@@ -395,9 +400,9 @@ public static class WorkflowEndpoints
             return ApiProblems.Result(StatusCodes.Status409Conflict, "workflow_disabled", "Publish and enable the workflow before running it.");
         }
         var revision = await WorkflowEngine.LoadRevisionAsync(db, revisionId, ct);
-        if (revision.Revision.EventType is not null)
+        if (registry.Find(revision.Definition.Trigger.Type)?.Descriptor is not IWorkflowTrigger { RunsOnFiles: true } trigger)
         {
-            return ApiProblems.Result(StatusCodes.Status409Conflict, "workflow_not_manual", "This workflow starts on its own; it can't be run on files.");
+            return ApiProblems.Result(StatusCodes.Status409Conflict, "workflow_not_for_files", "This workflow's trigger can't run on chosen files.");
         }
         var fileIds = body.FileIds?.Distinct().ToList() ?? [];
         if (fileIds.Count is 0 or > MaxManualFiles)
@@ -408,9 +413,9 @@ public static class WorkflowEndpoints
         var skipped = new List<Guid>();
         foreach (var fileId in fileIds)
         {
-            var payload = new JsonObject { ["fileId"] = fileId, ["ownerId"] = workflow.OwnerId };
-            var result = await starter.StartAsync(workflow, payload, null, 0, [], ct);
-            if (result.RunId is { } runId)
+            var payload = await trigger.PayloadForFileAsync(db, workflow.OwnerId, fileId, revision.Definition.Trigger.Settings, ct);
+            var result = payload is null ? null : await starter.StartAsync(workflow, payload, null, 0, [], ct);
+            if (result?.RunId is { } runId)
             {
                 started.Add(new StartedRun(fileId, runId));
             }

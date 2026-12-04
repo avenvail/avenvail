@@ -6887,6 +6887,15 @@
         "summary": "List workflows",
         "description": "Dashboard session only; API tokens are refused.",
         "operationId": "ListWorkflows",
+        "parameters": [
+          {
+            "name": "runsOnFiles",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
