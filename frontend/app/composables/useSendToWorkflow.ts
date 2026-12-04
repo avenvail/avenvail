@@ -43,13 +43,40 @@ export function useSendToWorkflow(markRunning: (ids: string[]) => void) {
 		}
 	}
 
+	/** An intake workflow waiting for the person to confirm that it replaces the files. */
+	const replacing = ref<{ workflow: WorkflowItem, fileIds: string[] } | null>(null)
+	const busy = ref(false)
+
+	async function confirmReplace() {
+		if (!replacing.value) return
+		busy.value = true
+		try {
+			await send(replacing.value.workflow, replacing.value.fileIds)
+		}
+		finally {
+			busy.value = false
+			replacing.value = null
+		}
+	}
+
+	function choose(workflow: WorkflowItem, fileIds: string[]) {
+		if (workflow.kind === 'intake') replacing.value = { workflow, fileIds }
+		else send(workflow, fileIds)
+	}
+
 	/** A "Send to workflow" menu item for the given files, with one child per workflow. */
 	function menuItem(fileIds: () => string[]): ContextMenuItem {
 		const list = workflows.value
+		const item = (w: WorkflowItem): ContextMenuItem => ({ label: w.name, onSelect: () => { choose(w, fileIds()) } })
+		const library = list?.filter(w => w.kind !== 'intake') ?? []
+		const intake = list?.filter(w => w.kind === 'intake') ?? []
 		const children: ContextMenuItem[] = list === null
 			? [{ label: t('automations.send.loading'), icon: 'i-lucide-loader-circle', disabled: true }]
 			: list.length
-				? list.map(w => ({ label: w.name, onSelect: () => { send(w, fileIds()) } }))
+				? [
+						...library.map(item),
+						...(intake.length ? [{ type: 'label' as const, label: t('automations.send.intake') }, ...intake.map(item)] : []),
+					]
 				: [
 						{ type: 'label', label: t('automations.send.none') },
 						{ label: t('automations.send.create'), icon: 'i-lucide-plus', to: '/automations' },
@@ -61,5 +88,12 @@ export function useSendToWorkflow(markRunning: (ids: string[]) => void) {
 		workflows: computed(() => workflows.value),
 		send,
 		menuItem,
+		replacing: computed(() => replacing.value),
+		replaceOpen: computed({
+			get: () => !!replacing.value,
+			set: (open: boolean) => { if (!open) replacing.value = null },
+		}),
+		replaceBusy: computed(() => busy.value),
+		confirmReplace,
 	}
 }

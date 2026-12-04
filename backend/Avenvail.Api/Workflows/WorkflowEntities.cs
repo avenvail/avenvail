@@ -213,6 +213,8 @@ public sealed class IntakeReservation
     public bool QuarantineReserved { get; init; }
     /// <summary>What happens when the run ends without saving the primary file, from the revision's options.</summary>
     public required string OnFailure { get; init; }
+    /// <summary>The library file sent to the workflow, which the saved primary file replaces.</summary>
+    public Guid? ReplacesFileId { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public DateTime? QuarantinedAt { get; set; }
     /// <summary>When quarantined content is deleted.</summary>

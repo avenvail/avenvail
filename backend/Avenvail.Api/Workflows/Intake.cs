@@ -86,6 +86,7 @@ public static class ReservedFiles
                 return false;
             }
             db.Invalidate(new LiveNotice(reservation.OwnerId, LiveEventNames.QuarantineChanged, from == ReservationStates.Quarantined ? "released" : "saved", FileId: reservation.FileId));
+            await ReplaceOriginalAsync(sp, db, reservation, ct);
             var file = await db.Files.SingleAsync(f => f.Id == reservation.FileId, ct);
             Fill(file, blob, item, file.DisplayName);
             await sp.GetRequiredService<FileProcessing>().QueueAsync(file, ct: ct);
@@ -105,6 +106,27 @@ public static class ReservedFiles
             await writer.ReleaseAsync(blob);
             throw;
         }
+    }
+
+    /// <summary>
+    /// Once a file sent from the library is saved, moves the original's live share links to it and trashes the
+    /// original. Does nothing when the original is no longer active.
+    /// </summary>
+    public static async Task ReplaceOriginalAsync(IServiceProvider sp, AvenvailDbContext db, IntakeReservation reservation, CancellationToken ct)
+    {
+        if (reservation.ReplacesFileId is not { } originalId)
+        {
+            return;
+        }
+        if (!await db.Files.AnyAsync(f => f.Id == originalId && f.OwnerId == reservation.OwnerId && f.State == FileState.Active, ct))
+        {
+            return;
+        }
+        var now = DateTime.UtcNow;
+        await db.Shares.Where(s => s.FileId == originalId && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now))
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.FileId, reservation.FileId), ct);
+        var original = await db.Files.Include(f => f.Shares).SingleAsync(f => f.Id == originalId, ct);
+        await sp.GetRequiredService<FileLifecycleService>().MoveToTrashAsync(original, ct);
     }
 
     /// <summary>Moves the reservation from <paramref name="from"/> to discarded or expired and deletes the file for good. False when the state had changed.</summary>
@@ -154,6 +176,7 @@ public sealed class IntakeService(
     ContentInspection inspection,
     StagingAccounting staging,
     ShareIssuer shares,
+    Storage.IStorageProvider storage,
     IOptions<AvenvailOptions> options)
 {
     private sealed record Assignment(string Mode, Guid? WorkflowId, int WaitSeconds);
@@ -217,6 +240,51 @@ public sealed class IntakeService(
         }
     }
 
+    /// <summary>
+    /// Starts a run of the intake workflow on a copy of a library file, as if it were uploaded again. When the run
+    /// saves its primary file, that file replaces the original; otherwise the original stays as it was. Returns the
+    /// run, or null when the file isn't active, doesn't match the trigger or is already being replaced.
+    /// </summary>
+    public async Task<Guid?> SendAsync(Workflow workflow, LoadedRevision revision, Guid fileId, CancellationToken ct)
+    {
+        var original = await db.Files.AsNoTracking().Include(f => f.Blob)
+            .SingleOrDefaultAsync(f => f.Id == fileId && f.OwnerId == workflow.OwnerId && f.State == FileState.Active, ct);
+        if (original?.Blob is not { } blob || !Installed(revision) ||
+            !FileReceivedTrigger.Matches(revision.Definition.Trigger.Settings, original.MimeType, original.Size, null, explicitly: true))
+        {
+            return null;
+        }
+        if (await db.IntakeReservations.AnyAsync(r => r.ReplacesFileId == fileId && r.State == ReservationStates.Pending, ct) ||
+            !await staging.FitsAsync(workflow.OwnerId, original.Size, ct))
+        {
+            return null;
+        }
+        var incoming = $"{WorkingStorage.WorkingDir}/incoming/{Guid.CreateVersion7():N}";
+        try
+        {
+            await using (var input = await storage.OpenReadAsync(blob.ObjectKey, null, ct))
+            await using (var output = working.Create(incoming))
+            {
+                await input.CopyToAsync(output, ct);
+            }
+            string mime;
+            string sha;
+            long size;
+            FileFacts? facts;
+            await using (var read = working.OpenRead(incoming))
+            {
+                (mime, sha, size, facts) = await inspection.InspectAsync(read, original.DisplayName, ct);
+            }
+            var request = new UploadRequest(workflow.OwnerId, original.DisplayName, Stream.Null, UploadVisibility.Private, FolderId: original.FolderId);
+            var result = await ReserveAsync(request, workflow, revision, incoming, mime, sha, size, facts, new ContentSource("web", null, null), OnFailurePolicies.Discard, ct, original);
+            return await db.IntakeReservations.AsNoTracking().Where(r => r.FileId == result.File.Id).Select(r => r.RunId).SingleAsync(ct);
+        }
+        finally
+        {
+            working.Delete(incoming);
+        }
+    }
+
     private async Task<Assignment> AssignmentAsync(Guid? tokenId, CancellationToken ct)
     {
         if (tokenId is not { } id)
@@ -267,14 +335,14 @@ public sealed class IntakeService(
 
     private async Task<UploadResult> ReserveAsync(
         UploadRequest request, Workflow workflow, LoadedRevision revision, string incoming, string mime, string sha, long size,
-        FileFacts? facts, ContentSource source, string onFailure, CancellationToken ct)
+        FileFacts? facts, ContentSource source, string onFailure, CancellationToken ct, StoredFile? replaces = null)
     {
         var deletionToken = SecretTokens.Generate();
         var file = new StoredFile
         {
             OwnerId = request.OwnerId,
             DisplayName = request.FileName,
-            OriginalName = request.FileName,
+            OriginalName = replaces?.OriginalName ?? request.FileName,
             MimeType = mime,
             Size = size,
             State = FileState.Pending,
@@ -343,6 +411,7 @@ public sealed class IntakeService(
             ReservedBytes = size,
             QuarantineReserved = onFailure == OnFailurePolicies.Quarantine,
             OnFailure = onFailure,
+            ReplacesFileId = replaces?.Id,
         });
         await db.SaveChangesAsync(ct);
         working.Move(incoming, path);

@@ -389,7 +389,7 @@ public static class WorkflowEndpoints
         return Results.Ok(await ItemAsync(db, workflow, ct));
     }
 
-    private static async Task<IResult> RunOnFilesAsync(Guid id, RunFilesRequest body, ClaimsPrincipal user, AvenvailDbContext db, NodeRegistry registry, WorkflowStarter starter, CancellationToken ct)
+    private static async Task<IResult> RunOnFilesAsync(Guid id, RunFilesRequest body, ClaimsPrincipal user, AvenvailDbContext db, NodeRegistry registry, WorkflowStarter starter, IntakeService intake, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
@@ -413,11 +413,19 @@ public static class WorkflowEndpoints
         var skipped = new List<Guid>();
         foreach (var fileId in fileIds)
         {
-            var payload = await trigger.PayloadForFileAsync(db, workflow.OwnerId, fileId, revision.Definition.Trigger.Settings, ct);
-            var result = payload is null ? null : await starter.StartAsync(workflow, payload, null, 0, [], ct);
-            if (result?.RunId is { } runId)
+            Guid? runId;
+            if (workflow.Kind == WorkflowKinds.Intake)
             {
-                started.Add(new StartedRun(fileId, runId));
+                runId = await intake.SendAsync(workflow, revision, fileId, ct);
+            }
+            else
+            {
+                var payload = await trigger.PayloadForFileAsync(db, workflow.OwnerId, fileId, revision.Definition.Trigger.Settings, ct);
+                runId = payload is null ? null : (await starter.StartAsync(workflow, payload, null, 0, [], ct)).RunId;
+            }
+            if (runId is { } run)
+            {
+                started.Add(new StartedRun(fileId, run));
             }
             else
             {

@@ -60,4 +60,16 @@ describe('AppConfirmDialog', () => {
 		confirm.click()
 		expect(wrapper.emitted('confirm')).toBeUndefined()
 	})
+
+	it('confirms in red by default', async () => {
+		await mount()
+		expect(document.body.querySelector('[data-testid="confirm"]')!.className).toContain('bg-error')
+	})
+
+	it('confirms in the primary color when asked', async () => {
+		await mount({ color: 'primary' })
+		const confirm = document.body.querySelector('[data-testid="confirm"]')!
+		expect(confirm.className).toContain('bg-primary')
+		expect(confirm.className).not.toContain('bg-error')
+	})
 })

@@ -8,7 +8,7 @@
 				<UButton color="neutral" variant="ghost" @click="open = false">
 					{{ t('common.cancel') }}
 				</UButton>
-				<UButton color="error" :loading="busy" :disabled="disabled" :data-testid="confirmTestid" @click="emit('confirm')">
+				<UButton :color="color ?? 'error'" :loading="busy" :disabled="disabled" :data-testid="confirmTestid" @click="emit('confirm')">
 					{{ confirmLabel }}
 				</UButton>
 			</div>
@@ -21,6 +21,8 @@ defineProps<{
 	title: string
 	description?: string
 	confirmLabel: string
+	/** The confirm button's color: error for destructive actions, the default. */
+	color?: 'error' | 'primary'
 	busy?: boolean
 	disabled?: boolean
 	confirmTestid?: string

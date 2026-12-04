@@ -323,6 +323,27 @@
 				</div>
 			</AppConfirmDialog>
 
+			<AppConfirmDialog
+				v-model:open="sendTo.replaceOpen.value"
+				:title="t('automations.send.replace.title', { n: sendTo.replacing.value?.fileIds.length ?? 0, name: sendTo.replacing.value?.workflow.name }, sendTo.replacing.value?.fileIds.length ?? 0)"
+				:confirm-label="t('automations.send.replace.confirm')"
+				color="primary"
+				:busy="sendTo.replaceBusy.value"
+				confirm-testid="send-replace-confirm"
+				@confirm="sendTo.confirmReplace"
+			>
+				<div class="text-sm space-y-2">
+					<p>{{ t('automations.send.replace.body', { name: sendTo.replacing.value?.workflow.name }) }}</p>
+					<p>
+						{{ (info?.trashRetentionDays ?? 0) > 0
+							? t('automations.send.replace.trash', { days: info?.trashRetentionDays }, info?.trashRetentionDays ?? 0)
+							: t('automations.send.replace.delete') }}
+					</p>
+					<p>{{ t('automations.send.replace.data') }}</p>
+					<p>{{ t('automations.send.replace.kept') }}</p>
+				</div>
+			</AppConfirmDialog>
+
 			<FilesFilePreview v-if="previewId" :id="previewId" :items="previewItems" @navigate="openPreview" @close="closePreview" @details="previewDetails" />
 
 			<AppConfirmDialog

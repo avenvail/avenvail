@@ -313,6 +313,7 @@ public sealed class WorkflowFiles(
                     throw new NodeException("primary_already_saved", "The upload's primary file was already saved by another step.");
                 }
                 db.Invalidate(new LiveNotice(reservation.OwnerId, LiveEventNames.QuarantineChanged, "saved", FileId: reservation.FileId));
+                await ReservedFiles.ReplaceOriginalAsync(sp, db, reservation, ct);
                 file = await db.Files.Include(f => f.Shares).SingleAsync(f => f.Id == reservation.FileId, ct);
             }
             else

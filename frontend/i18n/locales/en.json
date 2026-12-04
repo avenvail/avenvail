@@ -1483,7 +1483,17 @@
       "action": "Send to workflow",
       "loading": "Loading workflows",
       "none": "No active workflows",
-      "create": "New workflow"
+      "create": "New workflow",
+      "intake": "Upload intake",
+      "replace": {
+        "title": "Send {n} file to {name}? | Send {n} files to {name}?",
+        "body": "{name} runs on each file as if it were uploaded again.",
+        "trash": "When the workflow saves a file, the new file replaces the original: its share links move to the new file and the original goes to Trash for {days} day. | When the workflow saves a file, the new file replaces the original: its share links move to the new file and the original goes to Trash for {days} days.",
+        "delete": "When the workflow saves a file, the new file replaces the original: its share links move to the new file and the original is deleted.",
+        "data": "Tags, fields and attachments on the original aren't copied. The new file gets only what the workflow sets.",
+        "kept": "If the workflow doesn't save a file, the original stays as it is.",
+        "confirm": "Send and replace"
+      }
     },
     "started": "Started {name} on {n} file | Started {name} on {n} files",
     "skipped": "{n} file was skipped | {n} files were skipped",

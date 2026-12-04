@@ -262,7 +262,8 @@ public sealed class FileReceivedTrigger : NodeDescriptor<FileReceivedTrigger.Set
     public Task<JsonObject?> TriggerDataAsync(AvenvailDbContext db, Guid ownerId, JsonObject payload, JsonObject settings, CancellationToken ct) =>
         Task.FromResult<JsonObject?>(null);
 
-    public bool RunsOnFiles => false;
+    /// <summary>Sent files go through <see cref="IntakeService.SendAsync"/> and replace the original.</summary>
+    public bool RunsOnFiles => true;
 
     public Task<JsonObject?> PayloadForFileAsync(AvenvailDbContext db, Guid ownerId, Guid fileId, JsonObject settings, CancellationToken ct) =>
         Task.FromResult<JsonObject?>(null);

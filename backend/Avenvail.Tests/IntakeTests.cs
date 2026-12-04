@@ -266,6 +266,53 @@ public sealed class IntakeTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_sent_to_an_intake_workflow_is_replaced_once_saved_and_kept_when_the_run_fails()
+    {
+        var (_, secret) = await TokenAsync();
+        var folder = (await ApiJsonAsync(HttpMethod.Post, "/api/v1/folders", new { name = "Shots" }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var upload = await UploadAsync(Screenshot(400, 200, 20), "shot.png", secret);
+        var original = upload.GetProperty("id").GetGuid();
+        await ApiJsonAsync(HttpMethod.Post, "/api/v1/files/bulk", new { ids = new[] { original }, action = "move", folderId = folder });
+        var notes = (await UploadAsync("notes"u8.ToArray(), "notes.txt", secret)).GetProperty("id").GetGuid();
+        var broken = (await UploadAsync(Screenshot(50, 50, 0), "broken.png", secret)).GetProperty("id").GetGuid();
+        await DrainAsync();
+
+        var trim = await PublishAsync(Intake(
+            """
+            { "id": "trim", "type": "avenvail.images.auto-crop@1", "settings": { "content": { "ref": "trigger.content" } } },
+            { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.trim.content" }, "primary": true } }
+            """,
+            """{ "from": "trigger", "to": "trim" }, { "from": "trim", "to": "save" }"""), name: "Trim");
+        var offered = await ApiJsonAsync(HttpMethod.Get, "/api/v1/workflows?runsOnFiles=true");
+        Assert.Contains(offered.GetProperty("items").EnumerateArray(), i => i.GetProperty("id").GetGuid() == trim);
+
+        var sent = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{trim}/runs", new { fileIds = new[] { original, notes } });
+        Assert.Equal(original, sent.GetProperty("runs")[0].GetProperty("fileId").GetGuid());
+        Assert.Equal(notes, sent.GetProperty("skipped")[0].GetGuid());
+        var again = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{trim}/runs", new { fileIds = new[] { original } });
+        Assert.Equal(original, again.GetProperty("skipped")[0].GetGuid());
+        await DrainAsync();
+
+        var trashed = await FileAsync(original);
+        Assert.Equal(FileState.Trashed, trashed.State);
+        var replacement = await WithDb(db => db.IntakeReservations.AsNoTracking().Where(r => r.ReplacesFileId == original).Select(r => r.FileId).SingleAsync());
+        var file = await FileAsync(replacement);
+        Assert.Equal(FileState.Active, file.State);
+        Assert.Equal(("shot.png", folder), (file.DisplayName, file.FolderId));
+        Assert.Equal((360, 160), (file.Width, file.Height));
+        Assert.Equal(file.Size, (await (await GetAsync(upload.GetProperty("url").GetString()!)).Content.ReadAsByteArrayAsync()).Length);
+        Assert.Equal(HttpStatusCode.OK, (await GetAsync(upload.GetProperty("shareUrl").GetString()!)).StatusCode);
+
+        var failing = await PublishAsync(Intake(BreakThenSave, BreakEdges, options: """{ "onFailure": "quarantine" }"""), name: "Break");
+        BreakNode.FailuresLeft = 1;
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{failing}/runs", new { fileIds = new[] { broken } });
+        await DrainAsync();
+        Assert.Equal(FileState.Active, (await FileAsync(broken)).State);
+        Assert.Equal(0, (await ApiJsonAsync(HttpMethod.Get, "/api/v1/quarantine")).GetArrayLength());
+        Assert.Equal(ReservationStates.Discarded, await WithDb(db => db.IntakeReservations.AsNoTracking().Where(r => r.ReplacesFileId == broken).Select(r => r.State).SingleAsync()));
+    }
+
+    [Fact]
     public async Task The_sharex_example_strips_trims_and_saves_with_stable_links()
     {
         var folder = (await ApiJsonAsync(HttpMethod.Post, "/api/v1/folders", new { name = "Screenshots" }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
