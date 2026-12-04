@@ -94,7 +94,7 @@ describe('useFileDetail', () => {
 		expect(d.loadError.value).toBe(problemMessage({ data: { title: 'Not found' } }))
 	})
 
-	it.fails('keeps the newer file when an older load answers last', async () => {
+	it('keeps the newer file when an older load answers last', async () => {
 		const older = deferred<unknown>()
 		getFile.mockResolvedValueOnce(detail('a'))
 		const { detail: d, state } = await setup()
@@ -183,5 +183,22 @@ describe('useFileDetail', () => {
 		expect(getAutomation).toHaveBeenCalledTimes(1)
 		expect(d.runs.value[0]?.state).toBe('succeeded')
 		expect(onChanged).toHaveBeenCalledTimes(1)
+	})
+
+	it('ignores an error from a load that a newer load replaced', async () => {
+		const older = deferred<unknown>()
+		getFile.mockResolvedValueOnce(detail('a'))
+		const { detail: d, state } = await setup()
+
+		getFile.mockReturnValueOnce(older.promise).mockResolvedValueOnce(detail('c'))
+		state.id = 'b'
+		await nextTick()
+		state.id = 'c'
+		await vi.waitFor(() => expect(d.file.value?.id).toBe('c'))
+		older.reject(new Error('offline'))
+		await new Promise(resolve => setTimeout(resolve, 0))
+
+		expect(d.file.value?.id).toBe('c')
+		expect(d.loadError.value).toBeNull()
 	})
 })

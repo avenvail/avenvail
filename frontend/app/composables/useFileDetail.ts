@@ -20,13 +20,19 @@ export function useFileDetail(o: FileDetailOptions) {
 
 	const previewBytes = 64 * 1024
 
+	let loading = 0
+
 	async function load() {
+		const seq = ++loading
 		loadError.value = null
 		try {
-			file.value = (await Api.getFile({ path: { id: o.id() } })).data as FileDetail
+			const fresh = (await Api.getFile({ path: { id: o.id() } })).data as FileDetail
+			if (seq !== loading) return
+			file.value = fresh
 			loadText()
 		}
 		catch (e) {
+			if (seq !== loading) return
 			file.value = null
 			loadError.value = problemMessage(e)
 		}
