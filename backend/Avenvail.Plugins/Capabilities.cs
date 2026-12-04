@@ -57,8 +57,8 @@ public sealed record Notification(string Text, string? Title = null, string? Lin
 
 public sealed record NotifyResult(string? MessageId);
 
-/// <summary>Checks a notification against a service's limits before anything is sent, so connection types fail the same way.</summary>
-public static class NotifyLimits
+/// <summary>Checks a notification or email against a service's limits before anything is sent, so connection types fail the same way.</summary>
+public static class MessageLimits
 {
     /// <summary>Fails with <c>input_invalid</c> when <paramref name="text"/> is longer than <paramref name="max"/> characters.</summary>
     public static void Characters(string service, string what, string text, int max, string fix = "Shorten it.")
@@ -80,9 +80,9 @@ public static class NotifyLimits
     }
 
     /// <summary>Fails with <c>input_invalid</c> when the attachments add up to more than <paramref name="maxBytes"/>.</summary>
-    public static void Attachments(string service, Notification notification, long maxBytes)
+    public static void Attachments(string service, IReadOnlyList<OutboundFile> attachments, long maxBytes)
     {
-        if (notification.Attachments.Sum(a => a.Length) > maxBytes)
+        if (attachments.Sum(a => a.Length) > maxBytes)
         {
             throw new NodeException("input_invalid", string.Create(CultureInfo.InvariantCulture, $"{service} takes attachments of up to {maxBytes / (1024 * 1024)} MiB in all."));
         }
@@ -92,6 +92,60 @@ public static class NotifyLimits
     public static string TextWithLink(Notification notification) =>
         notification.Link is { } link ? $"{notification.Text}\n{link}" : notification.Text;
 }
+
+/// <summary>Sends email through a provider or a mail server.</summary>
+public sealed class Email : Capability<IEmailClient>
+{
+    public const string CapabilityId = "email";
+    public const int CapabilityVersion = 1;
+    public static readonly string CapabilityKey = KeyOf(CapabilityId, CapabilityVersion);
+
+    public override string Id => CapabilityId;
+
+    public override int Version => CapabilityVersion;
+
+    public override string Name => "Email";
+
+    public override bool CanSendTest => true;
+
+    protected override async Task<string> SendTestAsync(IEmailClient client, CancellationToken ct)
+    {
+        const string text = "This is a test email from Avenvail. The connection works.";
+        await client.SendAsync(new EmailMessage([client.From], "Test email from Avenvail", text, $"<p>{text}</p>"), ct);
+        return $"A test email was sent to {client.From.Address}.";
+    }
+}
+
+public interface IEmailClient
+{
+    /// <summary>The sender the connection is set up with. Test emails go to it.</summary>
+    EmailAddress From { get; }
+
+    /// <summary>
+    /// Sends one email from <see cref="From"/>. The client never shortens or drops any part of it. When the service
+    /// can't take it, such as attachments that are too large, it fails with <c>input_invalid</c> before sending.
+    /// </summary>
+    Task<EmailResult> SendAsync(EmailMessage message, CancellationToken ct);
+}
+
+/// <param name="Name">The display name, such as <c>Avenvail</c>.</param>
+public sealed record EmailAddress(string Address, string? Name = null);
+
+/// <param name="Text">The plain-text body. Always sent.</param>
+/// <param name="Html">The HTML body, when there is one, sent alongside <paramref name="Text"/>.</param>
+public sealed record EmailMessage(IReadOnlyList<EmailAddress> To, string Subject, string Text, string? Html = null)
+{
+    public IReadOnlyList<EmailAddress> Cc { get; init; } = [];
+
+    public IReadOnlyList<EmailAddress> Bcc { get; init; } = [];
+
+    public IReadOnlyList<EmailAddress> ReplyTo { get; init; } = [];
+
+    public IReadOnlyList<OutboundFile> Attachments { get; init; } = [];
+}
+
+/// <param name="MessageId">The service's id for the email, when it returns one.</param>
+public sealed record EmailResult(string? MessageId);
 
 /// <summary>
 /// File content to send. The receiver of this value opens the stream, reads it and disposes it; it may open it more

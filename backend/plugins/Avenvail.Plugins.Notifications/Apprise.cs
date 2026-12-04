@@ -47,7 +47,7 @@ public sealed class AppriseConnectionType : IConnectionType<AppriseConnection.Se
         var settings = connection.Settings;
         using var statusRequest = Client.Request(settings, HttpMethod.Get, "status");
         statusRequest.Headers.Accept.ParseAdd("application/json");
-        var (status, failure) = await Server.ProbeAsync(connection.Http, statusRequest, ct);
+        var (status, failure) = await Outbound.ProbeAsync(connection.Http, statusRequest, ct);
         if (status is null)
         {
             return Server.Unreachable(failure!);
@@ -73,7 +73,7 @@ public sealed class AppriseConnectionType : IConnectionType<AppriseConnection.Se
         }
         var query = string.IsNullOrWhiteSpace(settings.Tags) ? "?privacy=1" : $"?privacy=1&tag={Uri.EscapeDataString(settings.Tags.Trim())}";
         using var urlsRequest = Client.Request(settings, HttpMethod.Get, $"json/urls/{settings.Key}{query}");
-        var (urls, urlsFailure) = await Server.ProbeAsync(connection.Http, urlsRequest, ct);
+        var (urls, urlsFailure) = await Outbound.ProbeAsync(connection.Http, urlsRequest, ct);
         if (urls is null)
         {
             return Server.Unreachable(urlsFailure!);
@@ -115,9 +115,9 @@ public sealed class AppriseConnectionType : IConnectionType<AppriseConnection.Se
 
         public async Task<NotifyResult> SendAsync(Notification notification, CancellationToken ct)
         {
-            NotifyLimits.Attachments("Apprise", notification, MaxUploadBytes);
+            MessageLimits.Attachments("Apprise", notification.Attachments, MaxUploadBytes);
             var settings = connection.Settings;
-            var fields = new Dictionary<string, string> { ["body"] = NotifyLimits.TextWithLink(notification), ["type"] = "info", ["format"] = "markdown" };
+            var fields = new Dictionary<string, string> { ["body"] = MessageLimits.TextWithLink(notification), ["type"] = "info", ["format"] = "markdown" };
             if (notification.Title is { } title)
             {
                 fields["title"] = title;

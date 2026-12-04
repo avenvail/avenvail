@@ -111,7 +111,10 @@ export function useConnectionForm(o: ConnectionFormOptions) {
 	const primary = computed(() => {
 		const list = fields.value.filter(f => !isAdvanced(f))
 		const hosted = service.value?.hosting === 'hosted' || service.value?.hosting === 'gateway'
-		return hosted ? [...list.filter(f => f.schema['x-secret']), ...list.filter(f => !f.schema['x-secret'])] : list
+		if (!hosted) return list
+		const asked = service.value?.required ?? []
+		const rank = (f: ConnectionField) => asked.includes(f.key) ? asked.indexOf(f.key) : f.schema['x-secret'] ? asked.length : asked.length + 1
+		return [...list].sort((a, b) => rank(a) - rank(b))
 	})
 	const advanced = computed(() => fields.value.filter(isAdvanced))
 	const firstSecret = computed(() => primary.value.find(f => f.schema['x-secret'])?.key)

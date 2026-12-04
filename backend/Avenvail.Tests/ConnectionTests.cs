@@ -36,6 +36,7 @@ public sealed class TestConnectionsPlugin : IAvenvailPlugin
         plugin.AddNode<DedupedNode, DedupedExecutor>();
         plugin.AddNode<ForgetfulNode, ForgetfulExecutor>();
         plugin.AddConnectionType<RecordingNotifyConnection, RecordingNotifyConnectionType>();
+        plugin.AddConnectionType<RecordingEmailConnection, RecordingEmailConnectionType>();
         plugin.AddConnectionType<BrokenConnection, BrokenConnectionType>();
         plugin.AddConnectionType<VersionedConnection, VersionedConnectionType>();
     }
@@ -81,6 +82,47 @@ public sealed class ForgetfulExecutor : INodeExecutor<ForgetfulNode.Settings>
         var client = await step.Connections.GetAsync<IHttpEndpointClient>(step.Settings.Connection, ct);
         await client.SendAsync(new EndpointRequest(HttpMethod.Post, null, null, step.IdempotencyKey, step.Attempt), ct);
         return NodeResult.Next();
+    }
+}
+
+/// <summary>An email connection that records what it was asked to send.</summary>
+public sealed class RecordingEmailConnection : ConnectionTypeDescriptor<RecordingEmailConnection.Settings>
+{
+    public sealed record Settings([property: Setting("From")] string From = "files@example.com");
+
+    public override string Id => "example.connections.email";
+    public override string Name => "Recording email";
+    public override IReadOnlyList<ProvidedCapability> Provides => [new(Email.CapabilityId, 1)];
+
+    protected override Uri? EndpointOf(Settings settings) => null;
+}
+
+public sealed class RecordingEmailConnectionType : IConnectionType<RecordingEmailConnection.Settings>
+{
+    public static ConcurrentQueue<(EmailMessage Message, List<(string Name, byte[] Bytes)> Files)> Sent { get; } = new();
+
+    public object CreateClient(ConnectionContext<RecordingEmailConnection.Settings> connection, Capability capability) => new Client(connection.Settings.From);
+
+    public Task<ConnectionTestResult> TestAsync(ConnectionContext<RecordingEmailConnection.Settings> connection, CancellationToken ct) =>
+        Task.FromResult(new ConnectionTestResult([]));
+
+    private sealed class Client(string from) : IEmailClient
+    {
+        public EmailAddress From => new(from);
+
+        public async Task<EmailResult> SendAsync(EmailMessage message, CancellationToken ct)
+        {
+            var files = new List<(string, byte[])>();
+            foreach (var file in message.Attachments)
+            {
+                await using var stream = await file.OpenAsync(ct);
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer, ct);
+                files.Add((file.Name, buffer.ToArray()));
+            }
+            Sent.Enqueue((message, files));
+            return new EmailResult("<recorded@example.com>");
+        }
     }
 }
 
@@ -977,6 +1019,79 @@ public sealed class ConnectionTests : IAsyncLifetime
         var file = Assert.Single(files);
         Assert.Equal("hello", Encoding.UTF8.GetString(file.Bytes));
         Assert.StartsWith("text/plain", file.Type);
+    }
+
+    [Fact]
+    public async Task Send_email_renders_markdown_parses_recipients_and_attaches_content()
+    {
+        var connection = await ConnectionAsync("example.connections.email", new { });
+        var definition = $$$"""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" },
+              "steps": [
+                { "id": "load", "type": "avenvail.core.load-content@1", "settings": {} },
+                { "id": "mail", "type": "avenvail.email.send@1", "settings": { "connection": { "id": "{{{connection}}}" },
+                  "to": "Ana <ana@example.com>, bo@example.com", "subject": "New\nupload", "text": { "template": "**{{ subject.name }}** is here" },
+                  "bcc": "audit@example.com", "attachment": { "ref": "steps.load.content" } } }],
+              "edges": [{ "from": "trigger", "to": "load" }, { "from": "load", "to": "mail" }] }
+            """;
+
+        RecordingEmailConnectionType.Sent.Clear();
+        var result = await RunDefinitionAsync(definition);
+
+        Assert.Equal("succeeded", State(result));
+        var (message, files) = Assert.Single(RecordingEmailConnectionType.Sent);
+        Assert.Equal([new EmailAddress("ana@example.com", "Ana"), new EmailAddress("bo@example.com")], message.To);
+        Assert.Equal([new EmailAddress("audit@example.com")], message.Bcc);
+        Assert.Equal("New upload", message.Subject);
+        Assert.Matches(@"^\*\*.+\*\* is here$", message.Text);
+        Assert.Contains("<strong>", message.Html);
+        Assert.Equal("hello", Encoding.UTF8.GetString(Assert.Single(files).Bytes));
+    }
+
+    [Fact]
+    public async Task Send_email_fails_on_an_address_that_isnt_one_without_sending()
+    {
+        var connection = await ConnectionAsync("example.connections.email", new { });
+        RecordingEmailConnectionType.Sent.Clear();
+
+        var result = await RunDefinitionAsync(Definition(connection, "avenvail.email.send@1", ", \"to\": \"not an address\", \"subject\": \"Hi\", \"text\": \"Hi\""));
+
+        Assert.Equal("failed", State(result));
+        Assert.Equal("input_invalid", Step(result).GetProperty("errorCode").GetString());
+        Assert.Empty(RecordingEmailConnectionType.Sent);
+    }
+
+    [Fact]
+    public async Task Tcp_connections_only_reach_the_connection_s_own_host_and_port_and_public_addresses()
+    {
+        var outbound = _factory.Services.GetRequiredService<OutboundHttp>();
+        var policy = new OutboundPolicy(false, TimeSpan.FromSeconds(5), OutboundOrigins.Of([new Uri("smtp://10.20.30.40:2525")]));
+
+        var elsewhere = await Assert.ThrowsAnyAsync<Exception>(() => outbound.OpenAsync(policy, "10.20.30.40", 25, CancellationToken.None));
+        var local = await Assert.ThrowsAnyAsync<Exception>(() => outbound.OpenAsync(policy, "10.20.30.40", 2525, CancellationToken.None));
+        var none = await Assert.ThrowsAnyAsync<Exception>(() => outbound.OpenAsync(policy with { Origins = OutboundOrigins.Of([]) }, "10.20.30.40", 2525, CancellationToken.None));
+
+        Assert.Contains("only sends to 10.20.30.40:2525", Outbound.Failure(elsewhere, CancellationToken.None)?.Message);
+        Assert.Contains("private, local or reserved", Outbound.Failure(local, CancellationToken.None)?.Message);
+        Assert.All([elsewhere, local, none], e => Assert.Equal(ExternalOutcome.NotSent, Outbound.Failure(e, CancellationToken.None)?.Outcome));
+    }
+
+    [Fact]
+    public async Task An_smtp_connection_is_stored_tested_and_sends_through_the_guarded_socket()
+    {
+        await using var server = new ScriptedSmtpServer();
+        var settings = new { host = "127.0.0.1", port = server.Port, security = "none", fromAddress = "avenvail@example.com", username = "ana", password = "secret" };
+        var created = await ApiJsonAsync(HttpMethod.Post, "/api/v1/connections", new { typeId = "avenvail.email.smtp", name = "Mail", settings }, HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+        Assert.Equal($"smtp://127.0.0.1:{server.Port}/", created.GetProperty("endpoint").GetString());
+
+        var tested = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/connections/{id}/test");
+        Assert.Equal("passed", tested.GetProperty("lastTest").GetProperty("status").GetString());
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/connections/{id}/send-test");
+
+        var message = Assert.Single(server.Data);
+        Assert.Contains("Subject: Test email from Avenvail", message);
+        Assert.Contains("RCPT TO:<avenvail@example.com>", server.Commands);
     }
 
     [Fact]

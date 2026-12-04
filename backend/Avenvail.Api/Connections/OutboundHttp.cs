@@ -116,6 +116,41 @@ public sealed class OutboundHttp
         }
     }
 
+    /// <summary>
+    /// Opens a TCP connection to <paramref name="host"/> and <paramref name="port"/> under the same rules, for
+    /// connections that don't speak HTTP. The origins must include that host and port, whatever their scheme.
+    /// </summary>
+    public async Task<Stream> OpenAsync(OutboundPolicy policy, string host, int port, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(policy.Timeout);
+        try
+        {
+            CheckSocket(host, port, policy.Origins);
+            return await ConnectAsync(host, port, policy.AllowPrivate || _allowPrivate, _allowedHosts, limit.Token);
+        }
+        catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
+        {
+            throw new OutboundSendException(false, new TimeoutException("The service didn't accept the connection in time.", e));
+        }
+        catch (Exception e) when (e is SocketException or IOException or OutboundBlockedException)
+        {
+            throw new OutboundSendException(false, e);
+        }
+    }
+
+    private static void CheckSocket(string host, int port, OutboundOrigins origins)
+    {
+        if (origins.Only is { Count: 0 })
+        {
+            throw new OutboundBlockedException("This connection has no address it may send to.");
+        }
+        if (origins.Only is { } only && !only.Any(o => o.Port == port && string.Equals(o.IdnHost, host.TrimEnd('.'), StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new OutboundBlockedException($"This connection only sends to {string.Join(", ", only.Select(o => $"{o.Host}:{o.Port}").Distinct())}, not {host}:{port}.");
+        }
+    }
+
     /// <summary>A client for addresses that aren't a connection's, with the default timeout. It carries no credentials, so it may go to any origin.</summary>
     public HttpClient Create() => Create(new OutboundPolicy(false, DefaultTimeout, OutboundOrigins.Any));
 
@@ -495,6 +530,49 @@ public sealed class OutboundHttp
             }
             base.Dispose(disposing);
         }
+    }
+}
+
+/// <summary>A stream that releases something it holds, such as a usage slot, when it's disposed.</summary>
+public sealed class HoldingStream(Stream inner, IDisposable held) : Stream
+{
+    public override bool CanRead => inner.CanRead;
+    public override bool CanSeek => false;
+    public override bool CanWrite => inner.CanWrite;
+    public override bool CanTimeout => inner.CanTimeout;
+    public override int ReadTimeout { get => inner.ReadTimeout; set => inner.ReadTimeout = value; }
+    public override int WriteTimeout { get => inner.WriteTimeout; set => inner.WriteTimeout = value; }
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+    public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+    public override int Read(Span<byte> buffer) => inner.Read(buffer);
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) => inner.ReadAsync(buffer, offset, count, ct);
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => inner.ReadAsync(buffer, ct);
+    public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+    public override void Write(ReadOnlySpan<byte> buffer) => inner.Write(buffer);
+    public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken ct) => inner.WriteAsync(buffer, offset, count, ct);
+    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken ct = default) => inner.WriteAsync(buffer, ct);
+    public override void Flush() => inner.Flush();
+    public override Task FlushAsync(CancellationToken ct) => inner.FlushAsync(ct);
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            inner.Dispose();
+            held.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        await inner.DisposeAsync();
+        held.Dispose();
+        GC.SuppressFinalize(this);
     }
 }
 

@@ -8,6 +8,7 @@
     <Project Path="backend/plugins/Avenvail.Plugins.Ai/Avenvail.Plugins.Ai.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.Core/Avenvail.Plugins.Core.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.Discord/Avenvail.Plugins.Discord.csproj" />
+    <Project Path="backend/plugins/Avenvail.Plugins.Email/Avenvail.Plugins.Email.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.Http/Avenvail.Plugins.Http.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.Immich/Avenvail.Plugins.Immich.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.Images/Avenvail.Plugins.Images.csproj" />

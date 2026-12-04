@@ -46,7 +46,7 @@ public sealed class GotifyConnectionType : IConnectionType<GotifyConnection.Sett
     public async Task<ConnectionTestResult> TestAsync(ConnectionContext<GotifyConnection.Settings> connection, CancellationToken ct)
     {
         var root = Server.Base(connection.Settings.Url);
-        var (version, failure) = await Server.ProbeAsync(connection.Http, new HttpRequestMessage(HttpMethod.Get, new Uri(root, "version")), ct);
+        var (version, failure) = await Outbound.ProbeAsync(connection.Http, new HttpRequestMessage(HttpMethod.Get, new Uri(root, "version")), ct);
         if (version is null)
         {
             return Server.Unreachable(failure!);
@@ -63,7 +63,7 @@ public sealed class GotifyConnectionType : IConnectionType<GotifyConnection.Sett
         }
         var reachable = new ConnectionCheck(ConnectionChecks.Reachable, "Reachable", CheckStatus.Passed, number is null ? "Gotify answered." : $"Gotify {number} answered.");
         using var request = Client.Message(connection.Settings, new JsonObject());
-        var (check, checkFailure) = await Server.ProbeAsync(connection.Http, request, ct);
+        var (check, checkFailure) = await Outbound.ProbeAsync(connection.Http, request, ct);
         if (check is null)
         {
             return Server.Unreachable(checkFailure!);

@@ -121,6 +121,25 @@ describe('useConnectionForm', () => {
 		expect(form.firstSecret.value).toBe('token')
 	})
 
+	it('puts a hosted service\'s required fields first, then its secrets', async () => {
+		const { form, store } = await setup()
+		const preset = { id: 'mail', name: 'Mail', description: '', icon: 'i-lucide-mail', settings: {}, hosting: 'hosted', docsPath: null, category: 'email', logo: null, setupUrl: null, keywords: [], advanced: [], primary: [], required: [], setup: null, capabilities: [] }
+		store.types.value = [connectionType('smtp', {
+			settings: {
+				type: 'object',
+				properties: { host: { type: 'string' }, from: { type: 'string' }, user: { type: 'string' }, password: { 'type': 'string', 'x-secret': true } },
+				required: ['host', 'from'],
+			},
+			presets: [{ ...preset, id: 'key' }, { ...preset, id: 'login', required: ['user', 'password'] }],
+		} as unknown as Partial<ConnectionType>)]
+		const pick = (id: string) => form.pick(store.services.value.find(s => s.key === `smtp:${id}`)!)
+
+		pick('key')
+		expect(form.primary.value.map(f => f.key)).toEqual(['password', 'host', 'from', 'user'])
+		pick('login')
+		expect(form.primary.value.map(f => f.key)).toEqual(['user', 'password', 'host', 'from'])
+	})
+
 	it('loads a saved connection without its secrets and sees no change', async () => {
 		const { form } = await setup(saved())
 		form.reset()

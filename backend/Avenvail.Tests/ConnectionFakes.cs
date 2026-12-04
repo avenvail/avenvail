@@ -24,7 +24,7 @@ public static class ConnectionFakes
     public static HttpResponseMessage Json(JsonNode body, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
 
-    public static ConnectionContext<T> Context<T>(T settings, HttpMessageHandler? handler = null, int revision = 1)
+    public static ConnectionContext<T> Context<T>(T settings, HttpMessageHandler? handler = null, int revision = 1, Func<string, int, CancellationToken, Task<Stream>>? connect = null)
         where T : class => new()
         {
             Id = Guid.NewGuid(),
@@ -35,6 +35,8 @@ public static class ConnectionFakes
             Http = handler is null ? new HttpClient() : new HttpClient(handler),
             Usage = new NoUsage(),
             Reach = (_, _) => Task.CompletedTask,
+            Connect = connect ?? ((_, _, _) => throw new NotSupportedException()),
+            Timeout = TimeSpan.FromSeconds(5),
         };
 
     private sealed class NoUsage : IConnectionUsage

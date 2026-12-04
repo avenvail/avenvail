@@ -765,6 +765,27 @@
     "maxAttempts": 3,
     "outputs": []
   },
+  "avenvail.email.send@1": {
+    "name": "Send email",
+    "kind": "action",
+    "category": "share-and-notify",
+    "workflowKinds": null,
+    "connection": "email",
+    "internalMutation": false,
+    "externalMutation": true,
+    "dataTransmitted": "text",
+    "mayCost": false,
+    "retrySafety": "unsafe",
+    "timeoutSeconds": 300,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "messageId",
+        "type": "string",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "avenvail.images.auto-crop@1": {
     "name": "Auto-crop",
     "kind": "content",

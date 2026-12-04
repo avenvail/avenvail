@@ -4023,6 +4023,64 @@
             }
           }
         }
+      },
+      "email": {
+        "send": {
+          "name": "Send email",
+          "description": "Sends an email through an email connection, such as SMTP, Resend or SendGrid.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose how to send it"
+            },
+            "to": {
+              "title": "To",
+              "description": "Separate addresses with commas, such as ana{'@'}example.com, Bo <bo{'@'}example.com>.",
+              "placeholder": "you{'@'}example.com"
+            },
+            "subject": {
+              "title": "Subject",
+              "placeholder": "Uploaded {'{{'} subject.name {'}}'}"
+            },
+            "text": {
+              "title": "Message",
+              "description": "Formatting is sent as HTML, with a plain-text version for mail apps that don't show it.",
+              "placeholder": "{'{{'} subject.name {'}}'} was uploaded."
+            },
+            "cc": {
+              "title": "Cc",
+              "description": "Separate addresses with commas, such as ana{'@'}example.com, Bo <bo{'@'}example.com>."
+            },
+            "bcc": {
+              "title": "Bcc",
+              "description": "Recipients who aren't shown to the others. Separate addresses with commas, such as ana{'@'}example.com, Bo <bo{'@'}example.com>."
+            },
+            "replyTo": {
+              "title": "Reply to",
+              "description": "Where replies go instead of the connection's sender address."
+            },
+            "attachment": {
+              "title": "File"
+            }
+          },
+          "keywords": "mail smtp message notify",
+          "groups": {
+            "recipients": {
+              "label": "Cc, Bcc and Reply to",
+              "empty": "None"
+            },
+            "attachment": {
+              "label": "Attachment",
+              "empty": "None"
+            }
+          },
+          "outputs": {
+            "messageId": {
+              "label": "Message ID",
+              "description": "The service's id for the email, when it returns one."
+            }
+          }
+        }
       }
     }
   },
@@ -4102,7 +4160,8 @@
       "ai.extract": "AI extraction models",
       "avenvail.webdav.files": "WebDAV folders",
       "avenvail.paperless.documents": "Paperless-ngx documents",
-      "avenvail.immich.photos": "Immich photos"
+      "avenvail.immich.photos": "Immich photos",
+      "email": "email"
     },
     "features": {
       "http": {
@@ -4196,6 +4255,7 @@
       "ai-gateway": "AI gateways",
       "ai-custom": "OpenAI-compatible",
       "notifications": "Notifications",
+      "email": "Email",
       "webhooks": "Webhooks",
       "other": "Other",
       "ocr": "Text recognition",
@@ -4844,6 +4904,256 @@
             "apiKey": {
               "title": "API key",
               "description": "In Immich: Account Settings › API Keys. Encrypted, and never shown again."
+            }
+          }
+        }
+      },
+      "email": {
+        "smtp": {
+          "name": "SMTP",
+          "description": "Any mail server or provider",
+          "settings": {
+            "host": {
+              "title": "Server",
+              "description": "The SMTP server, such as smtp.example.com."
+            },
+            "fromAddress": {
+              "title": "From address",
+              "description": "Emails are sent from this address. The service must allow sending from it, usually by verifying its domain."
+            },
+            "username": {
+              "title": "User name",
+              "description": "Usually your email address. A relay on your own network may not need one."
+            },
+            "password": {
+              "title": "Password",
+              "description": "Use an app password where your provider has them. Encrypted, and never shown again."
+            },
+            "fromName": {
+              "title": "From name",
+              "description": "The name recipients see. Leave empty to show only the address.",
+              "placeholder": "Avenvail"
+            },
+            "port": {
+              "title": "Port",
+              "description": "587 for STARTTLS, 465 for TLS."
+            },
+            "security": {
+              "title": "Encryption",
+              "choices": {
+                "auto": {
+                  "label": "Automatic",
+                  "help": "TLS on port 465, STARTTLS on any other port."
+                },
+                "tls": {
+                  "label": "TLS",
+                  "help": "Encrypted from the start, usually on port 465."
+                },
+                "start-tls": {
+                  "label": "STARTTLS",
+                  "help": "Starts plain and switches to encryption, usually on port 587. Fails if the server can't."
+                },
+                "none": {
+                  "label": "None",
+                  "help": "Unencrypted. Only for a relay on your own network."
+                }
+              }
+            }
+          },
+          "presets": {
+            "smtp": {
+              "name": "SMTP server",
+              "description": "Any mail server or provider"
+            },
+            "gmail": {
+              "name": "Gmail",
+              "description": "Send from a Google account",
+              "setup": "Turn on 2-Step Verification, then create an app password and use it as the password. The user name is your Gmail address."
+            },
+            "icloud": {
+              "name": "iCloud Mail",
+              "description": "Send from an iCloud address",
+              "setup": "Create an app-specific password under Sign-In and Security, and use it as the password. The user name is your iCloud email address."
+            },
+            "fastmail": {
+              "name": "Fastmail",
+              "description": "Send from a Fastmail account",
+              "setup": "Create an app password with SMTP access under Settings › Privacy & Security › Manage app passwords."
+            },
+            "zoho": {
+              "name": "Zoho Mail",
+              "description": "Send from a Zoho Mail account",
+              "setup": "Create an app password under Security › App Passwords. Accounts in the EU use smtp.zoho.eu."
+            },
+            "proton": {
+              "name": "Proton Mail",
+              "description": "Send from a Proton Mail address",
+              "setup": "Paid plans can create an SMTP token under Settings › IMAP/SMTP. Use the token's user name and token as the password."
+            },
+            "ses": {
+              "name": "Amazon SES",
+              "description": "Email sending on AWS",
+              "setup": "Create SMTP credentials in the SES console. Change the server to your region's endpoint, such as email-smtp.eu-west-1.amazonaws.com."
+            },
+            "smtp2go": {
+              "name": "SMTP2GO",
+              "description": "Email delivery service",
+              "setup": "Add an SMTP user under Sending › SMTP Users, and verify your sender domain."
+            },
+            "mailjet": {
+              "name": "Mailjet",
+              "description": "Email delivery service",
+              "setup": "Use your API key as the user name and the secret key as the password."
+            }
+          }
+        },
+        "resend": {
+          "name": "Resend",
+          "description": "Email API for developers",
+          "settings": {
+            "apiKey": {
+              "title": "API key",
+              "description": "In Resend: API Keys › Create API key. Sending access is enough. Encrypted, and never shown again."
+            },
+            "fromAddress": {
+              "title": "From address",
+              "description": "Emails are sent from this address. The service must allow sending from it, usually by verifying its domain."
+            },
+            "fromName": {
+              "title": "From name",
+              "description": "The name recipients see. Leave empty to show only the address.",
+              "placeholder": "Avenvail"
+            }
+          }
+        },
+        "sendgrid": {
+          "name": "SendGrid",
+          "description": "Twilio's email API",
+          "settings": {
+            "apiKey": {
+              "title": "API key",
+              "description": "In SendGrid: Settings › API Keys › Create API Key, with Mail Send access. Encrypted, and never shown again."
+            },
+            "fromAddress": {
+              "title": "From address",
+              "description": "A verified sender or an address on an authenticated domain."
+            },
+            "fromName": {
+              "title": "From name",
+              "description": "The name recipients see. Leave empty to show only the address.",
+              "placeholder": "Avenvail"
+            },
+            "region": {
+              "title": "Region",
+              "choices": {
+                "global": {
+                  "label": "Global"
+                },
+                "eu": {
+                  "label": "EU",
+                  "help": "For accounts that keep data in the EU."
+                }
+              }
+            }
+          }
+        },
+        "mailgun": {
+          "name": "Mailgun",
+          "description": "Email API by Sinch",
+          "settings": {
+            "apiKey": {
+              "title": "API key",
+              "description": "In Mailgun: API Security › Add new key, or a sending key for the domain. Encrypted, and never shown again."
+            },
+            "domain": {
+              "title": "Domain",
+              "description": "The sending domain in Mailgun, such as mg.example.com."
+            },
+            "fromAddress": {
+              "title": "From address",
+              "description": "An address on the sending domain."
+            },
+            "fromName": {
+              "title": "From name",
+              "description": "The name recipients see. Leave empty to show only the address.",
+              "placeholder": "Avenvail"
+            },
+            "region": {
+              "title": "Region",
+              "choices": {
+                "us": {
+                  "label": "US"
+                },
+                "eu": {
+                  "label": "EU"
+                }
+              }
+            }
+          }
+        },
+        "postmark": {
+          "name": "Postmark",
+          "description": "Transactional email",
+          "settings": {
+            "token": {
+              "title": "Server API token",
+              "description": "In Postmark: your server › API Tokens. Encrypted, and never shown again."
+            },
+            "fromAddress": {
+              "title": "From address",
+              "description": "A confirmed sender signature or an address on a verified domain."
+            },
+            "fromName": {
+              "title": "From name",
+              "description": "The name recipients see. Leave empty to show only the address.",
+              "placeholder": "Avenvail"
+            },
+            "stream": {
+              "title": "Message stream",
+              "description": "The stream emails go through.",
+              "placeholder": "outbound"
+            }
+          }
+        },
+        "brevo": {
+          "name": "Brevo",
+          "description": "Email marketing and transactional email",
+          "settings": {
+            "apiKey": {
+              "title": "API key",
+              "description": "In Brevo: SMTP & API › API keys › Generate a new API key. Encrypted, and never shown again."
+            },
+            "fromAddress": {
+              "title": "From address",
+              "description": "A sender you added in Brevo, or an address on an authenticated domain."
+            },
+            "fromName": {
+              "title": "From name",
+              "description": "The name recipients see. Leave empty to show only the address.",
+              "placeholder": "Avenvail"
+            }
+          }
+        },
+        "custom-api": {
+          "name": "Custom email API",
+          "description": "Post each email as JSON to your own service",
+          "settings": {
+            "url": {
+              "title": "Address",
+              "description": "Where Avenvail posts each email as JSON, such as an n8n or Home Assistant webhook. Kept secret."
+            },
+            "fromAddress": {
+              "title": "From address",
+              "description": "Sent as the email's sender, for your service to use."
+            },
+            "fromName": {
+              "title": "From name",
+              "description": "The name recipients see. Leave empty to show only the address.",
+              "placeholder": "Avenvail"
+            },
+            "token": {
+              "title": "Bearer token",
+              "description": "Sent as Authorization: Bearer. Leave empty if the address is enough. Encrypted, and never shown again."
             }
           }
         }

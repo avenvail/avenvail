@@ -116,9 +116,9 @@ public sealed class ConnectionService(
         {
             return [ValidationIssue.Error("connection_settings_invalid", "The settings don't fit this kind of connection.")];
         }
-        if (endpoint is not null && (!endpoint.IsAbsoluteUri || endpoint.Scheme is not ("http" or "https")))
+        if (endpoint is not null && (!endpoint.IsAbsoluteUri || !type.Descriptor.EndpointSchemes.Contains(endpoint.Scheme)))
         {
-            return [ValidationIssue.Error("connection_settings_invalid", "The connection's address must start with http:// or https://.")];
+            return [ValidationIssue.Error("connection_settings_invalid", $"The connection's address must start with {string.Join(" or ", type.Descriptor.EndpointSchemes.Select(s => s + "://"))}.")];
         }
         Store(connection, specs, merged);
         connection.Features = JsonSerializer.Serialize(Declared(type, type.Descriptor.Features(settings)));
@@ -243,10 +243,35 @@ public sealed class ConnectionService(
             Timeout(c, d),
             connection.Origins,
             d.MaxRequestBytes,
-            new UsageHandler(limiter, new ConnectionLimits(c.Id, c.Revision, c.MaxRequestsPerMinute, c.MaxRequestsPerDay, c.MaxConcurrent, c.MaxTokensPerDay, connection.Metered)),
+            new UsageHandler(limiter, Limits(connection)),
             beforeSend,
             d.MaxResponseBytes,
             d.MaxUploadBytes);
+    }
+
+    private static ConnectionLimits Limits(ResolvedConnection connection)
+    {
+        var c = connection.Entity;
+        return new ConnectionLimits(c.Id, c.Revision, c.MaxRequestsPerMinute, c.MaxRequestsPerDay, c.MaxConcurrent, c.MaxTokensPerDay, connection.Metered);
+    }
+
+    /// <summary>A guarded TCP connection for <see cref="ConnectionContext{TSettings}.Connect"/>, holding a usage slot until it's disposed.</summary>
+    private async Task<Stream> ConnectAsync(ResolvedConnection connection, Func<CancellationToken, Task>? beforeSend, string host, int port, CancellationToken ct)
+    {
+        var slot = await limiter.EnterAsync(Limits(connection), ct);
+        try
+        {
+            if (beforeSend is not null)
+            {
+                await beforeSend(ct);
+            }
+            return new HoldingStream(await outbound.OpenAsync(Policy(connection), host, port, ct), slot);
+        }
+        catch
+        {
+            slot.Dispose();
+            throw;
+        }
     }
 
     /// <summary>The connection's own timeout when it's shorter than the type's.</summary>
@@ -256,13 +281,13 @@ public sealed class ConnectionService(
     /// <summary>The connection's guarded client. <paramref name="beforeSend"/> runs before each request goes out.</summary>
     public HttpClient Http(ResolvedConnection connection, Func<CancellationToken, Task>? beforeSend = null) => outbound.Create(Policy(connection, beforeSend));
 
-    public object CreateClient(ResolvedConnection connection, Capability capability, HttpClient http)
+    public object CreateClient(ResolvedConnection connection, Capability capability, HttpClient http, Func<CancellationToken, Task>? beforeSend = null)
     {
         if (!ConnectionRegistry.Provides(connection.Type.Descriptor, capability.Key))
         {
             throw new InvalidOperationException($"Connection type '{connection.Type.Descriptor.Id}' doesn't provide '{capability.Key}'.");
         }
-        var client = TypedOf(connection).Create(services.GetRequiredService(connection.Type.ImplementationType), Context(connection, http), capability);
+        var client = TypedOf(connection).Create(services.GetRequiredService(connection.Type.ImplementationType), Context(connection, http, beforeSend), capability);
         if (client is null || !capability.ClientType.IsInstanceOfType(client))
         {
             (client as IDisposable)?.Dispose();
@@ -402,14 +427,15 @@ public sealed class ConnectionService(
         return secrets;
     }
 
-    private object Context(ResolvedConnection c, HttpClient http) => TypedOf(c).Context(
-        c, http, c.Metered ? new ConnectionUsageReporter(limiter, c.Entity.Id, c.Entity.MaxTokensPerDay) : UnmeteredUsage.Instance, (address, ct) => outbound.ReachAsync(Policy(c), address, ct));
+    private object Context(ResolvedConnection c, HttpClient http, Func<CancellationToken, Task>? beforeSend = null) => TypedOf(c).Context(
+        c, http, c.Metered ? new ConnectionUsageReporter(limiter, c.Entity.Id, c.Entity.MaxTokensPerDay) : UnmeteredUsage.Instance, (address, ct) => outbound.ReachAsync(Policy(c), address, ct),
+        (host, port, ct) => ConnectAsync(c, beforeSend, host, port, ct), Timeout(c.Entity, c.Type.Descriptor));
 
     private static ITyped TypedOf(ResolvedConnection c) => (ITyped)Activator.CreateInstance(typeof(Typed<>).MakeGenericType(c.Type.Descriptor.SettingsType))!;
 
     private interface ITyped
     {
-        object Context(ResolvedConnection connection, HttpClient http, IConnectionUsage usage, Func<Uri, CancellationToken, Task> reach);
+        object Context(ResolvedConnection connection, HttpClient http, IConnectionUsage usage, Func<Uri, CancellationToken, Task> reach, Func<string, int, CancellationToken, Task<Stream>> connect, TimeSpan timeout);
 
         object Create(object implementation, object context, Capability capability);
 
@@ -419,7 +445,7 @@ public sealed class ConnectionService(
     private sealed class Typed<TSettings> : ITyped
         where TSettings : class
     {
-        public object Context(ResolvedConnection connection, HttpClient http, IConnectionUsage usage, Func<Uri, CancellationToken, Task> reach) => new ConnectionContext<TSettings>
+        public object Context(ResolvedConnection connection, HttpClient http, IConnectionUsage usage, Func<Uri, CancellationToken, Task> reach, Func<string, int, CancellationToken, Task<Stream>> connect, TimeSpan timeout) => new ConnectionContext<TSettings>
         {
             Id = connection.Entity.Id,
             Revision = connection.Entity.Revision,
@@ -429,6 +455,8 @@ public sealed class ConnectionService(
             Http = http,
             Usage = usage,
             Reach = reach,
+            Connect = connect,
+            Timeout = timeout,
         };
 
         public object Create(object implementation, object context, Capability capability) =>
@@ -551,7 +579,7 @@ public sealed class StepConnections(
         log(resolved.Endpoint is { } endpoint ? $"Using the connection “{name}” ({endpoint.Host})." : $"Using the connection “{name}”.");
         var http = service.Http(resolved, beforeSend);
         _owned.Add(http);
-        var client = service.CreateClient(resolved, capability, http);
+        var client = service.CreateClient(resolved, capability, http, beforeSend);
         _owned.Add(client);
         return (TClient)client;
     }

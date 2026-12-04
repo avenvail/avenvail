@@ -128,6 +128,9 @@ public abstract class ConnectionTypeDescriptor
     /// <summary>The address requests go to, shown to the user and used to tell local from remote. Never include secrets.</summary>
     public abstract Uri? Endpoint(object settings);
 
+    /// <summary>The schemes <see cref="Endpoint"/> may use. Requests only go to http and https; a type that connects with <see cref="ConnectionContext{TSettings}.ConnectAsync"/> adds its own.</summary>
+    public virtual IReadOnlyList<string> EndpointSchemes => ["http", "https"];
+
     /// <summary>
     /// The only origins (scheme, host and port) the connection may send to, on every request, redirect and
     /// <see cref="ConnectionContext{TSettings}.ReachAsync"/>, on top of the outbound rules. By default the endpoint's
@@ -175,6 +178,7 @@ public static class ConnectionCategories
     public const string CustomAi = "ai-custom";
     public const string Ocr = "ocr";
     public const string Notifications = "notifications";
+    public const string Email = "email";
     public const string Webhooks = "webhooks";
     public const string Storage = "storage";
     public const string Libraries = "libraries";
@@ -301,6 +305,18 @@ public sealed class ConnectionContext<TSettings>
     public required Func<Uri, CancellationToken, Task> Reach { get; init; }
 
     public Task ReachAsync(Uri address, CancellationToken ct) => Reach(address, ct);
+
+    /// <summary>
+    /// Opens a TCP connection to the host and port, for a service that doesn't speak HTTP such as SMTP, under the same
+    /// address rules and usage limits as <see cref="Http"/>. The origins must include the host and port, whatever their
+    /// scheme. It counts as one request, and connecting is limited to <see cref="Timeout"/>. The client disposes the stream.
+    /// </summary>
+    public Func<string, int, CancellationToken, Task<Stream>> Connect { get; init; } = (_, _, _) => throw new NotSupportedException("This connection can't open TCP connections.");
+
+    public Task<Stream> ConnectAsync(string host, int port, CancellationToken ct) => Connect(host, port, ct);
+
+    /// <summary>How long one request may take: the type's timeout, or the connection's own when it's shorter.</summary>
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(10);
 
     public bool Has(Capability capability, string feature) => Features.TryGetValue(capability.Key, out var f) && f.Contains(feature);
 }
@@ -602,6 +618,22 @@ public static class Outbound
             throw;
         }
         return response;
+    }
+
+    /// <summary>
+    /// Sends a request for a connection test: the response whatever its status, or the classified failure's message
+    /// when it couldn't be sent. The caller disposes the response.
+    /// </summary>
+    public static async Task<(HttpResponseMessage? Response, string? Failure)> ProbeAsync(HttpClient http, HttpRequestMessage request, CancellationToken ct)
+    {
+        try
+        {
+            return (await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct), null);
+        }
+        catch (Exception e) when (Failure(e, ct) is { } failure)
+        {
+            return (null, failure.Message);
+        }
     }
 
     /// <summary>

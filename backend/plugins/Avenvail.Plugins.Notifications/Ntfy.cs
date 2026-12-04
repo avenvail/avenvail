@@ -55,7 +55,7 @@ public sealed class NtfyConnectionType : IConnectionType<NtfyConnection.Settings
     {
         var settings = connection.Settings;
         var root = Server.Base(settings.Url);
-        var (health, failure) = await Server.ProbeAsync(connection.Http, new HttpRequestMessage(HttpMethod.Get, new Uri(root, "v1/health")), ct);
+        var (health, failure) = await Outbound.ProbeAsync(connection.Http, new HttpRequestMessage(HttpMethod.Get, new Uri(root, "v1/health")), ct);
         if (health is null)
         {
             return Server.Unreachable(failure!);
@@ -70,7 +70,7 @@ public sealed class NtfyConnectionType : IConnectionType<NtfyConnection.Settings
         var reachable = new ConnectionCheck(ConnectionChecks.Reachable, "Reachable", CheckStatus.Passed, "ntfy answered.");
         var request = new HttpRequestMessage(HttpMethod.Get, new Uri(root, $"{settings.Topic}/auth"));
         request.Headers.Authorization = Client.Authorization(settings);
-        var (auth, authFailure) = await Server.ProbeAsync(connection.Http, request, ct);
+        var (auth, authFailure) = await Outbound.ProbeAsync(connection.Http, request, ct);
         if (auth is null)
         {
             return Server.Unreachable(authFailure!);
@@ -100,12 +100,12 @@ public sealed class NtfyConnectionType : IConnectionType<NtfyConnection.Settings
         public async Task<NotifyResult> SendAsync(Notification notification, CancellationToken ct)
         {
             var settings = connection.Settings;
-            NotifyLimits.Bytes("ntfy", "message", notification.Text, MaxMessageBytes);
+            MessageLimits.Bytes("ntfy", "message", notification.Text, MaxMessageBytes);
             if (notification.Attachments.Count > 1)
             {
                 throw new NodeException("input_invalid", "ntfy takes one attachment per message.");
             }
-            NotifyLimits.Attachments("ntfy", notification, MaxUploadBytes);
+            MessageLimits.Attachments("ntfy", notification.Attachments, MaxUploadBytes);
             var root = Server.Base(settings.Url);
             var tags = settings.Tags?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
             HttpRequestMessage request;
