@@ -11,7 +11,7 @@ const lookupLimit = 200
 
 /** The loaded files for the current view: the only owner of the list, its pagination and its request state. */
 export function useFileList(o: FileListOptions) {
-	const toast = useToast()
+	const notifyError = useErrorToast()
 	const { t } = useI18n()
 
 	const files = ref<FileItem[]>([])
@@ -61,7 +61,7 @@ export function useFileList(o: FileListOptions) {
 			nextCursor.value = page.nextCursor
 		}
 		catch (e) {
-			if (seq === generation) toast.add({ title: t('files.loadMoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			if (seq === generation) notifyError(t('files.loadMoreError'), e)
 		}
 		finally {
 			if (seq === generation) loadingMore.value = false

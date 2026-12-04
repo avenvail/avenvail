@@ -4,6 +4,7 @@ import * as Api from '~/api/generated'
 /** Active workflows that chosen files can be sent to, and starting them. */
 export function useSendToWorkflow(markRunning: (ids: string[]) => void) {
 	const toast = useToast()
+	const notifyError = useErrorToast()
 	const { t } = useI18n()
 	const live = useLiveEvents()
 
@@ -37,7 +38,7 @@ export function useSendToWorkflow(markRunning: (ids: string[]) => void) {
 			})
 		}
 		catch (e) {
-			toast.add({ title: t('automations.runError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('automations.runError'), e)
 			load()
 		}
 	}

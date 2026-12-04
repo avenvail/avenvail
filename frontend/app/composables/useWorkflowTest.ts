@@ -17,7 +17,7 @@ interface WorkflowTestOptions {
 
 /** A test run of the draft: starting it, following its result live, and only ever showing the latest one. */
 export function useWorkflowTest(o: WorkflowTestOptions) {
-	const toast = useToast()
+	const notifyError = useErrorToast()
 	const { t } = useI18n()
 
 	const testing = ref(false)
@@ -42,7 +42,7 @@ export function useWorkflowTest(o: WorkflowTestOptions) {
 		}
 		catch (e) {
 			o.fromProblem(e)
-			toast.add({ title: t('automations.test.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('automations.test.error'), e)
 		}
 		finally {
 			testing.value = false
@@ -58,7 +58,7 @@ export function useWorkflowTest(o: WorkflowTestOptions) {
 		}
 		catch (e) {
 			if (signal?.aborted || testRunId !== runId) return
-			toast.add({ title: t('automations.run.loadError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('automations.run.loadError'), e)
 		}
 	}
 

@@ -43,7 +43,7 @@ import * as Api from '~/api/generated'
 const props = defineProps<{ file: FileDetail }>()
 
 const { t } = useI18n()
-const toast = useToast()
+const notifyError = useErrorToast()
 const { fields: definitions, refresh, loaded } = useFields()
 onMounted(() => { if (!loaded.value) refresh().catch(() => {}) })
 
@@ -95,7 +95,7 @@ async function save(fieldId: string) {
 		drafts.value[fieldId] = saved ? saved.value : null
 	}
 	catch (e) {
-		toast.add({ title: t('fileDetail.fields.saveError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('fileDetail.fields.saveError'), e)
 		drafts.value[fieldId] = current ?? null
 	}
 	finally {

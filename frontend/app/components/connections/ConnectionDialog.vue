@@ -261,6 +261,7 @@ const emit = defineEmits<{ saved: [item: ConnectionItem] }>()
 
 const { t } = useI18n()
 const toast = useToast()
+const notifyError = useErrorToast()
 const me = useState<Me | null>('me')
 const store = useConnections()
 const { connections, types, services, serviceOf, settingTitle, settingDescription, settingPlaceholder, upsert } = store
@@ -492,7 +493,7 @@ function fail(e: unknown, title: string) {
 	const problem = (e as { data?: { args?: { issues?: ValidationIssue[] } } }).data
 	issues.value = problem?.args?.issues ?? []
 	if (issues.value.some(i => advanced.value.some(f => i.path?.startsWith(`/${f.key}`)))) advancedOpen.value = true
-	toast.add({ title, description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+	notifyError(title, e)
 }
 
 async function test() {

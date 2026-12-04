@@ -144,6 +144,7 @@ definePageMeta({ admin: true })
 
 const { t } = useI18n()
 const toast = useToast()
+const notifyError = useErrorToast()
 const copy = useCopyLink()
 const me = useState<Me | null>('me')
 
@@ -229,7 +230,7 @@ async function update(user: UserAccount, body: { role?: string, disabled?: boole
 		return true
 	}
 	catch (e) {
-		toast.add({ title: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(problemMessage(e))
 		return false
 	}
 }

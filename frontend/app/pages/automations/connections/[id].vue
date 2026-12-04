@@ -166,23 +166,17 @@
 
 			<ConnectionsConnectionDialog v-model:open="editOpen" :connection="item" @saved="load" />
 
-			<UModal
+			<AppConfirmDialog
 				:open="deleting"
 				:title="t('connections.deleteTitle', { name: item?.name ?? '' })"
 				:description="item?.usedBy.length ? t('connections.deleteInUse', { workflows: item.usedBy.map(u => u.name).join(', ') }) : t('connections.deleteHelp')"
+				:confirm-label="t('common.delete')"
+				:busy="busy"
+				:disabled="!!item?.usedBy.length"
+				confirm-testid="connection-delete"
 				@update:open="v => { if (!v) deleting = false }"
-			>
-				<template #footer>
-					<div class="flex justify-end gap-2 w-full">
-						<UButton color="neutral" variant="ghost" @click="deleting = false">
-							{{ t('common.cancel') }}
-						</UButton>
-						<UButton color="error" :loading="busy" :disabled="!!item?.usedBy.length" data-testid="connection-delete" @click="confirmDelete">
-							{{ t('common.delete') }}
-						</UButton>
-					</div>
-				</template>
-			</UModal>
+				@confirm="confirmDelete"
+			/>
 		</template>
 	</UDashboardPanel>
 </template>
@@ -194,6 +188,7 @@ import * as Api from '~/api/generated'
 const route = useRoute()
 const { t } = useI18n()
 const toast = useToast()
+const notifyError = useErrorToast()
 const store = useConnections()
 const { serviceOf, settingTitle, settingPlaceholder, choiceLabel, upsert, remove, canSendTest } = store
 const id = computed(() => String(route.params.id))
@@ -288,7 +283,7 @@ async function test() {
 		upsert(tested)
 	}
 	catch (e) {
-		toast.add({ title: t('connections.testError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('connections.testError'), e)
 	}
 	finally {
 		busy.value = false
@@ -303,7 +298,7 @@ async function sendTest() {
 		toast.add({ title: t('connections.sendTestDone', { name: item.value.name }), color: 'success', icon: 'i-lucide-send' })
 	}
 	catch (e) {
-		toast.add({ title: t('connections.sendTestError', { name: item.value.name }), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('connections.sendTestError', { name: item.value.name }), e)
 	}
 	finally {
 		busy.value = false
@@ -319,7 +314,7 @@ async function confirmDelete() {
 		await navigateTo('/automations/connections')
 	}
 	catch (e) {
-		toast.add({ title: t('connections.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('connections.deleteError'), e)
 	}
 	finally {
 		busy.value = false

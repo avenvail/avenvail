@@ -20,6 +20,7 @@ interface WorkflowLifecycleOptions {
 /** Publishing, enabling, renaming, discarding, deleting and exporting a workflow. */
 export function useWorkflowLifecycle(o: WorkflowLifecycleOptions) {
 	const toast = useToast()
+	const notifyError = useErrorToast()
 	const { t } = useI18n()
 
 	const publishing = ref(false)
@@ -33,7 +34,7 @@ export function useWorkflowLifecycle(o: WorkflowLifecycleOptions) {
 		}
 		catch (e) {
 			o.fromProblem(e)
-			toast.add({ title: t('automations.publishError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('automations.publishError'), e)
 		}
 		finally {
 			publishing.value = false
@@ -50,7 +51,7 @@ export function useWorkflowLifecycle(o: WorkflowLifecycleOptions) {
 			await o.reload()
 		}
 		catch (e) {
-			toast.add({ title: t('automations.discardError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('automations.discardError'), e)
 		}
 	}
 
@@ -63,7 +64,7 @@ export function useWorkflowLifecycle(o: WorkflowLifecycleOptions) {
 				: await Api.disableWorkflow({ path: { id: o.id() }, body: { cancelRuns: false } })).data
 		}
 		catch (e) {
-			toast.add({ title: t(enabled ? 'automations.enableError' : 'automations.disableError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t(enabled ? 'automations.enableError' : 'automations.disableError'), e)
 		}
 		finally {
 			toggling.value = false
@@ -75,7 +76,7 @@ export function useWorkflowLifecycle(o: WorkflowLifecycleOptions) {
 			o.workflow.value = (await Api.renameWorkflow({ path: { id: o.id() }, body: { name } })).data
 		}
 		catch (e) {
-			toast.add({ title: t('automations.renameError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('automations.renameError'), e)
 		}
 	}
 
@@ -88,7 +89,7 @@ export function useWorkflowLifecycle(o: WorkflowLifecycleOptions) {
 			await navigateTo('/automations')
 		}
 		catch (e) {
-			toast.add({ title: t('automations.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('automations.deleteError'), e)
 		}
 	}
 
@@ -100,7 +101,7 @@ export function useWorkflowLifecycle(o: WorkflowLifecycleOptions) {
 			downloadJson(template, `${slug}.avenvail-template.json`)
 		}
 		catch (e) {
-			toast.add({ title: t('automations.templates.downloadError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('automations.templates.downloadError'), e)
 		}
 	}
 

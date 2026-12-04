@@ -40,23 +40,17 @@
 			</template>
 		</UModal>
 
-		<UModal v-model:open="removeOpen" :title="removing ? t('fileDetail.attachments.deleteTitle', { name: removing.name }) : ''">
-			<template #body>
-				<p class="text-sm text-muted">
-					{{ t('fileDetail.attachments.deleteHelp') }}
-				</p>
-			</template>
-			<template #footer>
-				<div class="flex w-full justify-end gap-2">
-					<UButton color="neutral" variant="ghost" @click="removing = null">
-						{{ t('common.cancel') }}
-					</UButton>
-					<UButton color="error" :loading="busy" @click="remove">
-						{{ t('common.delete') }}
-					</UButton>
-				</div>
-			</template>
-		</UModal>
+		<AppConfirmDialog
+			v-model:open="removeOpen"
+			:title="removing ? t('fileDetail.attachments.deleteTitle', { name: removing.name }) : ''"
+			:confirm-label="t('common.delete')"
+			:busy="busy"
+			@confirm="remove"
+		>
+			<p class="text-sm text-muted">
+				{{ t('fileDetail.attachments.deleteHelp') }}
+			</p>
+		</AppConfirmDialog>
 	</section>
 </template>
 
@@ -67,6 +61,7 @@ const props = defineProps<{ file: FileDetail }>()
 
 const { t } = useI18n()
 const toast = useToast()
+const notifyError = useErrorToast()
 
 const viewing = ref<AttachmentItem | null>(null)
 const viewOpen = computed({
@@ -107,7 +102,7 @@ async function copyText() {
 		toast.add({ title: t('fileDetail.attachments.copied'), color: 'success', icon: 'i-lucide-check' })
 	}
 	catch {
-		toast.add({ title: t('fileDetail.copyError'), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('fileDetail.copyError'))
 	}
 }
 
@@ -129,7 +124,7 @@ async function remove() {
 		if (viewing.value?.id === attachment.id) viewing.value = null
 	}
 	catch (e) {
-		toast.add({ title: t('fileDetail.attachments.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('fileDetail.attachments.deleteError'), e)
 	}
 	finally {
 		busy.value = false

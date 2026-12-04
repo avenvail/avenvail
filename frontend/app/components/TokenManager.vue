@@ -124,25 +124,13 @@
 			</template>
 		</UModal>
 
-		<UModal v-model:open="revokeOpen" :title="t('tokens.revokeTitle')">
-			<template #body>
-				<i18n-t keypath="tokens.revokeBody" tag="p" class="text-sm">
-					<template #name>
-						<strong>{{ revoking?.name }}</strong>
-					</template>
-				</i18n-t>
-			</template>
-			<template #footer>
-				<div class="flex w-full justify-end gap-2">
-					<UButton color="neutral" variant="ghost" @click="revoking = null">
-						{{ t('common.cancel') }}
-					</UButton>
-					<UButton color="error" @click="revoke">
-						{{ t('common.revoke') }}
-					</UButton>
-				</div>
-			</template>
-		</UModal>
+		<AppConfirmDialog v-model:open="revokeOpen" :title="t('tokens.revokeTitle')" :confirm-label="t('common.revoke')" @confirm="revoke">
+			<i18n-t keypath="tokens.revokeBody" tag="p" class="text-sm">
+				<template #name>
+					<strong>{{ revoking?.name }}</strong>
+				</template>
+			</i18n-t>
+		</AppConfirmDialog>
 	</section>
 </template>
 
@@ -151,6 +139,7 @@ import * as Api from '~/api/generated'
 
 const { t } = useI18n()
 const toast = useToast()
+const notifyError = useErrorToast()
 const { data: tokens, refresh, error } = await useAsyncData('tokens', () => Api.listTokens().then(r => r.data))
 const { data: info } = await useAsyncData('instance', () => Api.getInstance().then(r => r.data))
 
@@ -233,7 +222,7 @@ async function revoke() {
 		await refresh()
 	}
 	catch (e) {
-		toast.add({ title: t('tokens.revokeError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('tokens.revokeError'), e)
 	}
 	finally {
 		revoking.value = null

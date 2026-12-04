@@ -145,23 +145,16 @@
 				</table>
 			</div>
 
-			<UModal
+			<AppConfirmDialog
 				:open="!!deleting"
 				:title="t('automations.deleteTitle', { name: deleting?.name ?? '' })"
 				:description="t('automations.deleteHelp')"
+				:confirm-label="t('common.delete')"
+				:busy="deleteBusy"
+				confirm-testid="delete-confirm"
 				@update:open="v => { if (!v) deleting = null }"
-			>
-				<template #footer>
-					<div class="flex justify-end gap-2 w-full">
-						<UButton color="neutral" variant="ghost" @click="deleting = null">
-							{{ t('common.cancel') }}
-						</UButton>
-						<UButton color="error" :loading="deleteBusy" data-testid="delete-confirm" @click="confirmDelete">
-							{{ t('common.delete') }}
-						</UButton>
-					</div>
-				</template>
-			</UModal>
+				@confirm="confirmDelete"
+			/>
 
 			<UModal v-model:open="createOpen" :title="t('automations.new')" :description="createStart === 'template' ? t('automations.templates.help') : t('automations.newHelp')" :ui="{ content: 'sm:max-w-xl' }">
 				<template #body>
@@ -219,6 +212,7 @@ import * as Api from '~/api/generated'
 
 const { t, te } = useI18n()
 const toast = useToast()
+const notifyError = useErrorToast()
 const route = useRoute()
 const router = useRouter()
 const catalogue = useWorkflowNodes()
@@ -342,7 +336,7 @@ async function loadTemplates() {
 		templates.value = (await Api.listWorkflowTemplates()).data.items
 	}
 	catch (e) {
-		toast.add({ title: t('automations.templates.loadError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('automations.templates.loadError'), e)
 	}
 }
 
@@ -407,7 +401,7 @@ async function create() {
 		await navigateTo(`/automations/${created.id}`)
 	}
 	catch (e) {
-		toast.add({ title: t('automations.createError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('automations.createError'), e)
 	}
 	finally {
 		creating.value = false
@@ -423,7 +417,7 @@ async function setEnabled(item: WorkflowItem, enabled: boolean) {
 		Object.assign(item, updated)
 	}
 	catch (e) {
-		toast.add({ title: t(enabled ? 'automations.enableError' : 'automations.disableError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t(enabled ? 'automations.enableError' : 'automations.disableError'), e)
 	}
 	finally {
 		busy.value = null
@@ -458,7 +452,7 @@ async function confirmDelete() {
 		deleting.value = null
 	}
 	catch (e) {
-		toast.add({ title: t('automations.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('automations.deleteError'), e)
 	}
 	finally {
 		deleteBusy.value = false

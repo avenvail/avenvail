@@ -51,23 +51,18 @@
 			</template>
 		</UModal>
 
-		<UModal :open="!!removing" :title="t('passkeys.removeTitle', { name: removing?.name ?? '' })" @update:open="v => { if (!v) removing = null }">
-			<template #body>
-				<p class="text-muted text-pretty">
-					{{ t('passkeys.removeHelp') }}
-				</p>
-			</template>
-			<template #footer>
-				<div class="flex w-full justify-end gap-2">
-					<UButton color="neutral" variant="ghost" @click="removing = null">
-						{{ t('common.cancel') }}
-					</UButton>
-					<UButton color="error" :loading="busy" @click="remove">
-						{{ t('passkeys.remove') }}
-					</UButton>
-				</div>
-			</template>
-		</UModal>
+		<AppConfirmDialog
+			:open="!!removing"
+			:title="t('passkeys.removeTitle', { name: removing?.name ?? '' })"
+			:confirm-label="t('passkeys.remove')"
+			:busy="busy"
+			@update:open="v => { if (!v) removing = null }"
+			@confirm="remove"
+		>
+			<p class="text-muted text-pretty">
+				{{ t('passkeys.removeHelp') }}
+			</p>
+		</AppConfirmDialog>
 	</section>
 </template>
 
@@ -78,6 +73,7 @@ type Passkey = Api.PasskeyItem
 
 const { t } = useI18n()
 const toast = useToast()
+const notifyError = useErrorToast()
 
 const { data, refresh } = await useAsyncData('passkeys', () => Api.listPasskeys().then(r => r.data))
 const passkeys = computed(() => data.value?.items ?? [])
@@ -139,7 +135,7 @@ async function remove() {
 		await refresh()
 	}
 	catch (e) {
-		toast.add({ title: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(problemMessage(e))
 	}
 	finally {
 		busy.value = false

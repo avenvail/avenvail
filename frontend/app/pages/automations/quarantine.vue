@@ -141,6 +141,7 @@ import * as Api from '~/api/generated'
 
 const { t } = useI18n()
 const toast = useToast()
+const notifyError = useErrorToast()
 const sidebarCount = useQuarantineCount()
 
 const items = ref<QuarantineItem[]>([])
@@ -182,7 +183,7 @@ async function confirm() {
 		toast.add({ title: t(action === 'release' ? 'automations.quarantine.released' : 'automations.quarantine.deleted', { name: item.name }), color: 'success', icon: 'i-lucide-check' })
 	}
 	catch (e) {
-		toast.add({ title: t(action === 'release' ? 'automations.quarantine.releaseError' : 'automations.quarantine.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t(action === 'release' ? 'automations.quarantine.releaseError' : 'automations.quarantine.deleteError'), e)
 	}
 	finally {
 		busy.value = null
@@ -197,7 +198,7 @@ async function retry(item: QuarantineItem) {
 		await navigateTo(`/automations/runs/${item.runId}`)
 	}
 	catch (e) {
-		toast.add({ title: t('automations.run.retryError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('automations.run.retryError'), e)
 		await load()
 	}
 	finally {
@@ -220,7 +221,7 @@ async function retryAll() {
 		}
 	}
 	retryingAll.value = false
-	if (failed) toast.add({ title: t('automations.quarantine.retryAllError', failed), color: 'error', icon: 'i-lucide-circle-alert' })
+	if (failed) notifyError(t('automations.quarantine.retryAllError', failed))
 	else toast.add({ title: t('automations.quarantine.retryAllDone', retryable.value.length), color: 'success', icon: 'i-lucide-rotate-cw' })
 	await load()
 }

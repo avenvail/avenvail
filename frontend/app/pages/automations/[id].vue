@@ -250,31 +250,23 @@
 				@pick="pick"
 			/>
 
-			<UModal v-model:open="discardOpen" :title="t('automations.discardTitle')" :description="t('automations.discardHelp')">
-				<template #footer>
-					<div class="flex justify-end gap-2 w-full">
-						<UButton color="neutral" variant="ghost" @click="discardOpen = false">
-							{{ t('common.cancel') }}
-						</UButton>
-						<UButton color="error" data-testid="discard-confirm" @click="discard">
-							{{ t('automations.discard') }}
-						</UButton>
-					</div>
-				</template>
-			</UModal>
+			<AppConfirmDialog
+				v-model:open="discardOpen"
+				:title="t('automations.discardTitle')"
+				:description="t('automations.discardHelp')"
+				:confirm-label="t('automations.discard')"
+				confirm-testid="discard-confirm"
+				@confirm="discard"
+			/>
 
-			<UModal v-model:open="deleteOpen" :title="t('automations.deleteTitle', { name: workflow?.name })" :description="t('automations.deleteHelp')">
-				<template #footer>
-					<div class="flex justify-end gap-2 w-full">
-						<UButton color="neutral" variant="ghost" @click="deleteOpen = false">
-							{{ t('common.cancel') }}
-						</UButton>
-						<UButton color="error" data-testid="delete-confirm" @click="deleteWorkflow">
-							{{ t('common.delete') }}
-						</UButton>
-					</div>
-				</template>
-			</UModal>
+			<AppConfirmDialog
+				v-model:open="deleteOpen"
+				:title="t('automations.deleteTitle', { name: workflow?.name })"
+				:description="t('automations.deleteHelp')"
+				:confirm-label="t('common.delete')"
+				confirm-testid="delete-confirm"
+				@confirm="deleteWorkflow"
+			/>
 		</template>
 	</UDashboardPanel>
 </template>

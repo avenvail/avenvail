@@ -53,7 +53,7 @@ import * as Api from '~/api/generated'
 
 const props = defineProps<{ token: string }>()
 const { t } = useI18n()
-const toast = useToast()
+const notifyError = useErrorToast()
 
 const sending = ref(false)
 const result = ref<UploadResponse | null>(null)
@@ -86,7 +86,7 @@ async function remove() {
 		deleted.value = true
 	}
 	catch (e) {
-		toast.add({ title: t('sharexTest.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('sharexTest.deleteError'), e)
 	}
 	finally {
 		deleting.value = false

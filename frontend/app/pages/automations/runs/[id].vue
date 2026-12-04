@@ -200,7 +200,7 @@ import * as Api from '~/api/generated'
 
 const route = useRoute()
 const { t } = useI18n()
-const toast = useToast()
+const notifyError = useErrorToast()
 const catalogue = useWorkflowNodes()
 const id = computed(() => String(route.params.id))
 
@@ -275,7 +275,7 @@ async function act(action: 'cancel' | 'retry') {
 		await load()
 	}
 	catch (e) {
-		toast.add({ title: t(action === 'cancel' ? 'automations.run.cancelError' : 'automations.run.retryError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t(action === 'cancel' ? 'automations.run.cancelError' : 'automations.run.retryError'), e)
 	}
 	finally {
 		busy.value = false
@@ -291,7 +291,7 @@ async function confirmStep(stepId: string, action: 'retry' | 'done' | 'fail') {
 		await load()
 	}
 	catch (e) {
-		toast.add({ title: t('automations.run.confirm.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('automations.run.confirm.error'), e)
 	}
 	finally {
 		busy.value = false
@@ -307,7 +307,7 @@ async function resolve(action: 'release' | 'delete') {
 		await load()
 	}
 	catch (e) {
-		toast.add({ title: t(action === 'release' ? 'automations.quarantine.releaseError' : 'automations.quarantine.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t(action === 'release' ? 'automations.quarantine.releaseError' : 'automations.quarantine.deleteError'), e)
 	}
 	finally {
 		busy.value = false

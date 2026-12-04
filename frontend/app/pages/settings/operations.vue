@@ -126,6 +126,7 @@ definePageMeta({ admin: true })
 
 const { t, te } = useI18n()
 const toast = useToast()
+const notifyError = useErrorToast()
 
 const overview = ref<JobOverview | null>(null)
 const failed = ref<JobItem[]>([])
@@ -196,7 +197,7 @@ async function act(id: string, request: () => Promise<unknown>, title: string) {
 		await load()
 	}
 	catch (e) {
-		toast.add({ title: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(problemMessage(e))
 	}
 	finally {
 		busy.value = null

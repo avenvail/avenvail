@@ -91,21 +91,16 @@
 				</UButton>
 			</div>
 
-			<UModal v-model:open="revokeOpen" :title="t('fileDetail.revokeTitle')" :description="revoking?.file.name" :ui="{ description: 'truncate' }">
-				<template #body>
-					<p>{{ t('fileDetail.revokeBody') }}</p>
-				</template>
-				<template #footer>
-					<div class="flex w-full justify-end gap-2">
-						<UButton color="neutral" variant="ghost" @click="revoking = null">
-							{{ t('common.cancel') }}
-						</UButton>
-						<UButton color="error" @click="revoke">
-							{{ t('common.revoke') }}
-						</UButton>
-					</div>
-				</template>
-			</UModal>
+			<AppConfirmDialog
+				v-model:open="revokeOpen"
+				:title="t('fileDetail.revokeTitle')"
+				:description="revoking?.file.name"
+				:ui="{ description: 'truncate' }"
+				:confirm-label="t('common.revoke')"
+				@confirm="revoke"
+			>
+				<p>{{ t('fileDetail.revokeBody') }}</p>
+			</AppConfirmDialog>
 		</template>
 	</UDashboardPanel>
 </template>
@@ -116,6 +111,7 @@ import * as Api from '~/api/generated'
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
+const notifyError = useErrorToast()
 const { t } = useI18n()
 const copy = useCopyLink()
 
@@ -127,48 +123,11 @@ const state = computed<StateFilter>({
 	set: v => router.replace({ query: { ...route.query, state: v === 'active' ? undefined : v } }),
 })
 
-const links = ref<SharedLink[]>([])
-const nextCursor = ref<string | null>(null)
-const loading = ref(false)
-const loadingMore = ref(false)
-const error = ref<unknown>(null)
-let seq = 0
-
-async function load() {
-	const mine = ++seq
-	loading.value = true
-	try {
-		const { data: page } = await Api.listShares({ query: { state: state.value } })
-		if (mine !== seq) return
-		links.value = page.items
-		nextCursor.value = page.nextCursor
-		error.value = null
-	}
-	catch (e) {
-		if (mine === seq) error.value = e
-	}
-	finally {
-		if (mine === seq) loading.value = false
-	}
-}
-
-async function loadMore() {
-	if (!nextCursor.value) return
-	const mine = seq
-	loadingMore.value = true
-	try {
-		const { data: page } = await Api.listShares({ query: { state: state.value, cursor: nextCursor.value ?? undefined } })
-		if (mine !== seq) return
-		links.value.push(...page.items)
-		nextCursor.value = page.nextCursor
-	}
-	catch (e) {
-		toast.add({ title: t('shares.loadError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-	finally {
-		loadingMore.value = false
-	}
-}
+const { items: links, nextCursor, loading, loadingMore, error, load, loadMore } = useCursorList<SharedLink, Api.ShareListPage>({
+	fetch: async (cursor, signal) => (await Api.listShares({ query: { state: state.value, cursor }, signal })).data,
+	key: l => l.id,
+	loadMoreError: () => t('shares.loadError'),
+})
 
 watch(state, load)
 await load()
@@ -201,7 +160,7 @@ async function revoke() {
 		toast.add({ title: t('fileDetail.linkRevoked'), color: 'success', icon: 'i-lucide-check' })
 	}
 	catch (e) {
-		toast.add({ title: t('fileDetail.revokeLinkError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('fileDetail.revokeLinkError'), e)
 	}
 	finally {
 		revoking.value = null

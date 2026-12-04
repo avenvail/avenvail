@@ -104,23 +104,15 @@
 			</dl>
 		</div>
 
-		<UModal
+		<AppConfirmDialog
 			:open="!!confirming"
 			:title="t('automations.ai.categories.removeTitle', { name: confirming ? nameOf(rows[confirming.index]!) : '' })"
 			:description="t('automations.ai.categories.removeUsed', { steps: confirming?.steps.join(', ') ?? '' })"
+			:confirm-label="t('automations.ai.categories.removeItem')"
+			confirm-testid="category-remove-confirm"
 			@update:open="!$event && (confirming = null)"
-		>
-			<template #footer>
-				<div class="flex justify-end gap-2 w-full">
-					<UButton color="neutral" variant="ghost" @click="confirming = null">
-						{{ t('common.cancel') }}
-					</UButton>
-					<UButton color="error" data-testid="category-remove-confirm" @click="confirming && remove(confirming.index, true)">
-						{{ t('automations.ai.categories.removeItem') }}
-					</UButton>
-				</div>
-			</template>
-		</UModal>
+			@confirm="confirming && remove(confirming.index, true)"
+		/>
 	</div>
 </template>
 

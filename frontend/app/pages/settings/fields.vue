@@ -76,23 +76,17 @@
 			</template>
 		</UModal>
 
-		<UModal v-model:open="deleteOpen" :title="deleting ? t('fields.deleteTitle', { name: deleting.label }) : ''">
-			<template #body>
-				<p class="text-sm text-muted">
-					{{ t('fields.deleteHelp', { n: deleting?.fileCount ?? 0 }, deleting?.fileCount ?? 0) }}
-				</p>
-			</template>
-			<template #footer>
-				<div class="flex w-full justify-end gap-2">
-					<UButton color="neutral" variant="ghost" @click="deleting = null">
-						{{ t('common.cancel') }}
-					</UButton>
-					<UButton color="error" :loading="busy" @click="remove">
-						{{ t('fields.deleteConfirm') }}
-					</UButton>
-				</div>
-			</template>
-		</UModal>
+		<AppConfirmDialog
+			v-model:open="deleteOpen"
+			:title="deleting ? t('fields.deleteTitle', { name: deleting.label }) : ''"
+			:confirm-label="t('fields.deleteConfirm')"
+			:busy="busy"
+			@confirm="remove"
+		>
+			<p class="text-sm text-muted">
+				{{ t('fields.deleteHelp', { n: deleting?.fileCount ?? 0 }, deleting?.fileCount ?? 0) }}
+			</p>
+		</AppConfirmDialog>
 	</section>
 </template>
 
@@ -101,6 +95,7 @@ import * as Api from '~/api/generated'
 
 const { t } = useI18n()
 const toast = useToast()
+const notifyError = useErrorToast()
 const { fields, refresh } = useFields()
 const loadError = ref<unknown>(null)
 const loaded = ref(false)
@@ -206,7 +201,7 @@ async function remove() {
 		await load()
 	}
 	catch (e) {
-		toast.add({ title: t('fields.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('fields.deleteError'), e)
 	}
 	finally {
 		busy.value = false

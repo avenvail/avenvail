@@ -107,6 +107,7 @@ import * as Api from '~/api/generated'
 
 const { t } = useI18n()
 const toast = useToast()
+const notifyError = useErrorToast()
 
 const { data: status, refresh } = await useAsyncData('two-factor', () => Api.getTwoFactorStatus().then(r => r.data))
 
@@ -127,7 +128,7 @@ async function start() {
 		setupOpen.value = true
 	}
 	catch (e) {
-		toast.add({ title: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(problemMessage(e))
 	}
 	finally {
 		busy.value = false

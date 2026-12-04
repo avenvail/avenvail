@@ -66,6 +66,7 @@ const props = defineProps<{ connectionId: string }>()
 
 const { t } = useI18n()
 const toast = useToast()
+const notifyError = useErrorToast()
 const { catalog, loading, refresh, setFeatures, check } = useAiModels(() => props.connectionId)
 
 const query = ref('')
@@ -82,7 +83,7 @@ async function reload() {
 		await refresh()
 	}
 	catch (e) {
-		toast.add({ title: t('ai.model.refreshError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('ai.model.refreshError'), e)
 	}
 }
 
@@ -117,7 +118,7 @@ async function setOverride(model: string, feature: string, value: 'auto' | 'yes'
 		await setFeatures(model, { [feature]: value === 'auto' ? null : value === 'yes' })
 	}
 	catch (e) {
-		toast.add({ title: t('ai.model.saveError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('ai.model.saveError'), e)
 	}
 }
 
@@ -128,7 +129,7 @@ async function runCheck(model: string) {
 		toast.add({ title: t('ai.model.checkDone', { model }), color: 'success', icon: 'i-lucide-circle-check' })
 	}
 	catch (e) {
-		toast.add({ title: t('ai.model.checkError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('ai.model.checkError'), e)
 	}
 	finally {
 		checking.value = null

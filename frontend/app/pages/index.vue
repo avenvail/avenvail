@@ -484,58 +484,46 @@
 				@create="moveToNew"
 			/>
 
-			<UModal v-model:open="bulkTrashOpen" :title="t((info?.trashRetentionDays ?? 0) > 0 ? 'bulk.trashTitle' : 'bulk.deleteTitle', { n: selection.size.value }, selection.size.value)">
-				<template #body>
-					<div class="text-sm space-y-2">
-						<p>
-							{{ (info?.trashRetentionDays ?? 0) > 0
-								? t('bulk.trashBody', { days: info?.trashRetentionDays }, info?.trashRetentionDays ?? 0)
-								: t('bulk.deleteBody', { n: selection.size.value }, selection.size.value) }}
-						</p>
-						<p v-if="bulkShares">
-							{{ t((info?.trashRetentionDays ?? 0) > 0 ? 'bulk.trashLinks' : 'bulk.deleteLinks', { n: bulkShares }, bulkShares) }}
-						</p>
-					</div>
-				</template>
-				<template #footer>
-					<div class="flex w-full justify-end gap-2">
-						<UButton color="neutral" variant="ghost" @click="bulkTrashOpen = false">
-							{{ t('common.cancel') }}
-						</UButton>
-						<UButton color="error" :loading="bulkBusy" data-testid="bulk-trash-confirm" @click="bulkTrash">
-							{{ (info?.trashRetentionDays ?? 0) > 0 ? t('fileDetail.moveToTrash') : t('bulk.deleteForGood') }}
-						</UButton>
-					</div>
-				</template>
-			</UModal>
+			<AppConfirmDialog
+				v-model:open="bulkTrashOpen"
+				:title="t((info?.trashRetentionDays ?? 0) > 0 ? 'bulk.trashTitle' : 'bulk.deleteTitle', { n: selection.size.value }, selection.size.value)"
+				:confirm-label="(info?.trashRetentionDays ?? 0) > 0 ? t('fileDetail.moveToTrash') : t('bulk.deleteForGood')"
+				:busy="bulkBusy"
+				confirm-testid="bulk-trash-confirm"
+				@confirm="bulkTrash"
+			>
+				<div class="text-sm space-y-2">
+					<p>
+						{{ (info?.trashRetentionDays ?? 0) > 0
+							? t('bulk.trashBody', { days: info?.trashRetentionDays }, info?.trashRetentionDays ?? 0)
+							: t('bulk.deleteBody', { n: selection.size.value }, selection.size.value) }}
+					</p>
+					<p v-if="bulkShares">
+						{{ t((info?.trashRetentionDays ?? 0) > 0 ? 'bulk.trashLinks' : 'bulk.deleteLinks', { n: bulkShares }, bulkShares) }}
+					</p>
+				</div>
+			</AppConfirmDialog>
 
 			<FilesFilePreview v-if="previewId" :id="previewId" :items="previewItems" @navigate="openPreview" @close="closePreview" @details="previewDetails" />
 
-			<UModal v-model:open="trashFolderOpen" :title="t((info?.trashRetentionDays ?? 0) > 0 ? 'folders.trashTitle' : 'folders.deleteTitle')">
-				<template #body>
-					<div class="text-sm space-y-2">
-						<i18n-t :keypath="(info?.trashRetentionDays ?? 0) > 0 ? 'folders.trashBody' : 'folders.deleteBody'" tag="p" :plural="info?.trashRetentionDays ?? 0">
-							<template #name>
-								<strong class="break-all">{{ trashingFolder?.name }}</strong>
-							</template>
-							<template #days>
-								{{ info?.trashRetentionDays }}
-							</template>
-						</i18n-t>
-						<p>{{ t('folders.linksOff') }}</p>
-					</div>
-				</template>
-				<template #footer>
-					<div class="flex w-full justify-end gap-2">
-						<UButton color="neutral" variant="ghost" @click="trashFolderOpen = false">
-							{{ t('common.cancel') }}
-						</UButton>
-						<UButton color="error" @click="folderActions.trash">
-							{{ (info?.trashRetentionDays ?? 0) > 0 ? t('fileDetail.moveToTrash') : t('common.delete') }}
-						</UButton>
-					</div>
-				</template>
-			</UModal>
+			<AppConfirmDialog
+				v-model:open="trashFolderOpen"
+				:title="t((info?.trashRetentionDays ?? 0) > 0 ? 'folders.trashTitle' : 'folders.deleteTitle')"
+				:confirm-label="(info?.trashRetentionDays ?? 0) > 0 ? t('fileDetail.moveToTrash') : t('common.delete')"
+				@confirm="folderActions.trash"
+			>
+				<div class="text-sm space-y-2">
+					<i18n-t :keypath="(info?.trashRetentionDays ?? 0) > 0 ? 'folders.trashBody' : 'folders.deleteBody'" tag="p" :plural="info?.trashRetentionDays ?? 0">
+						<template #name>
+							<strong class="break-all">{{ trashingFolder?.name }}</strong>
+						</template>
+						<template #days>
+							{{ info?.trashRetentionDays }}
+						</template>
+					</i18n-t>
+					<p>{{ t('folders.linksOff') }}</p>
+				</div>
+			</AppConfirmDialog>
 		</template>
 	</UDashboardPanel>
 
@@ -561,6 +549,7 @@ import * as Api from '~/api/generated'
 
 const router = useRouter()
 const toast = useToast()
+const notifyError = useErrorToast()
 const { t } = useI18n()
 
 const workspace = ref<HTMLElement>()
@@ -727,7 +716,7 @@ async function restore(id: string) {
 		await load()
 	}
 	catch (e) {
-		toast.add({ title: t('files.restoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('files.restoreError'), e)
 	}
 }
 

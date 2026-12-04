@@ -135,23 +135,17 @@
 
 			<ConnectionsConnectionDialog v-model:open="dialogOpen" :connection="editing" />
 
-			<UModal
+			<AppConfirmDialog
 				:open="!!deleting"
 				:title="t('connections.deleteTitle', { name: deleting?.name ?? '' })"
 				:description="deleting?.usedBy.length ? t('connections.deleteInUse', { workflows: deleting.usedBy.map(u => u.name).join(', ') }) : t('connections.deleteHelp')"
+				:confirm-label="t('common.delete')"
+				:busy="!!busy"
+				:disabled="!!deleting?.usedBy.length"
+				confirm-testid="connection-delete"
 				@update:open="v => { if (!v) deleting = null }"
-			>
-				<template #footer>
-					<div class="flex justify-end gap-2 w-full">
-						<UButton color="neutral" variant="ghost" @click="deleting = null">
-							{{ t('common.cancel') }}
-						</UButton>
-						<UButton color="error" :loading="!!busy" :disabled="!!deleting?.usedBy.length" data-testid="connection-delete" @click="confirmDelete">
-							{{ t('common.delete') }}
-						</UButton>
-					</div>
-				</template>
-			</UModal>
+				@confirm="confirmDelete"
+			/>
 		</template>
 	</UDashboardPanel>
 </template>
@@ -162,6 +156,7 @@ import * as Api from '~/api/generated'
 
 const { t } = useI18n()
 const toast = useToast()
+const notifyError = useErrorToast()
 const route = useRoute()
 const router = useRouter()
 const { connections, refresh, upsert, remove, typeName, canSendTest, serviceOf, categoryName } = useConnections()
@@ -219,7 +214,7 @@ async function test(item: ConnectionItem) {
 		})
 	}
 	catch (e) {
-		toast.add({ title: t('connections.testError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('connections.testError'), e)
 	}
 	finally {
 		busy.value = null
@@ -234,7 +229,7 @@ async function sendTest(item: ConnectionItem) {
 		await refresh().catch(() => {})
 	}
 	catch (e) {
-		toast.add({ title: t('connections.sendTestError', { name: item.name }), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('connections.sendTestError', { name: item.name }), e)
 	}
 	finally {
 		busy.value = null
@@ -251,7 +246,7 @@ async function confirmDelete() {
 		deleting.value = null
 	}
 	catch (e) {
-		toast.add({ title: t('connections.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('connections.deleteError'), e)
 	}
 	finally {
 		busy.value = null

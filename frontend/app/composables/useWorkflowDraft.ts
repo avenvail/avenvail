@@ -16,7 +16,7 @@ function withPositions(d: WorkflowDefinition, saved: WorkflowLayout | null): Wor
 
 /** The workflow's draft: loading, the debounced and sequenced draft save, and undo history. */
 export function useWorkflowDraft(o: WorkflowDraftOptions) {
-	const toast = useToast()
+	const notifyError = useErrorToast()
 	const { t } = useI18n()
 
 	const workflow = ref<WorkflowItem | null>(null)
@@ -97,7 +97,7 @@ export function useWorkflowDraft(o: WorkflowDraftOptions) {
 		catch (e) {
 			if (seq === saveSeq && !saveTimer) {
 				saveState.value = 'failed'
-				toast.add({ title: t('automations.saveError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+				notifyError(t('automations.saveError'), e)
 			}
 		}
 	}

@@ -148,61 +148,38 @@
 				</UButton>
 			</div>
 
-			<UModal v-model:open="deleteOpen" :title="t('trash.deleteTitle')">
-				<template #body>
-					<i18n-t keypath="trash.deleteBody" tag="p" class="text-sm">
-						<template #name>
-							<strong class="break-all">{{ deleting?.name }}</strong>
-						</template>
-					</i18n-t>
-				</template>
-				<template #footer>
-					<div class="flex w-full justify-end gap-2">
-						<UButton color="neutral" variant="ghost" @click="deleting = null">
-							{{ t('common.cancel') }}
-						</UButton>
-						<UButton color="error" :loading="!!deleting && busy === deleting.id" @click="remove">
-							{{ t('trash.deleteForever') }}
-						</UButton>
-					</div>
-				</template>
-			</UModal>
+			<AppConfirmDialog
+				v-model:open="deleteOpen"
+				:title="t('trash.deleteTitle')"
+				:confirm-label="t('trash.deleteForever')"
+				:busy="!!deleting && busy === deleting.id"
+				@confirm="remove"
+			>
+				<i18n-t keypath="trash.deleteBody" tag="p" class="text-sm">
+					<template #name>
+						<strong class="break-all">{{ deleting?.name }}</strong>
+					</template>
+				</i18n-t>
+			</AppConfirmDialog>
 
-			<UModal v-model:open="bulkDeleteOpen" :title="t('trash.deleteTitle')">
-				<template #body>
-					<p class="text-sm">
-						{{ t('bulk.trashDeleteBody', { n: selection.size.value }, selection.size.value) }}
-					</p>
-				</template>
-				<template #footer>
-					<div class="flex w-full justify-end gap-2">
-						<UButton color="neutral" variant="ghost" @click="bulkDeleteOpen = false">
-							{{ t('common.cancel') }}
-						</UButton>
-						<UButton color="error" :loading="bulkBusy" data-testid="bulk-delete-confirm" @click="bulk('delete')">
-							{{ t('trash.deleteForever') }}
-						</UButton>
-					</div>
-				</template>
-			</UModal>
+			<AppConfirmDialog
+				v-model:open="bulkDeleteOpen"
+				:title="t('trash.deleteTitle')"
+				:confirm-label="t('trash.deleteForever')"
+				:busy="bulkBusy"
+				confirm-testid="bulk-delete-confirm"
+				@confirm="bulk('delete')"
+			>
+				<p class="text-sm">
+					{{ t('bulk.trashDeleteBody', { n: selection.size.value }, selection.size.value) }}
+				</p>
+			</AppConfirmDialog>
 
-			<UModal v-model:open="emptyOpen" :title="t('trash.emptyTitle')">
-				<template #body>
-					<p class="text-sm">
-						{{ t('trash.emptyBody', { n: count }, count) }}
-					</p>
-				</template>
-				<template #footer>
-					<div class="flex w-full justify-end gap-2">
-						<UButton color="neutral" variant="ghost" @click="emptyOpen = false">
-							{{ t('common.cancel') }}
-						</UButton>
-						<UButton color="error" :loading="emptying" @click="empty">
-							{{ t('trash.emptyTrash') }}
-						</UButton>
-					</div>
-				</template>
-			</UModal>
+			<AppConfirmDialog v-model:open="emptyOpen" :title="t('trash.emptyTitle')" :confirm-label="t('trash.emptyTrash')" :busy="emptying" @confirm="empty">
+				<p class="text-sm">
+					{{ t('trash.emptyBody', { n: count }, count) }}
+				</p>
+			</AppConfirmDialog>
 		</template>
 	</UDashboardPanel>
 </template>
@@ -211,58 +188,25 @@
 import * as Api from '~/api/generated'
 
 const toast = useToast()
+const notifyError = useErrorToast()
 const { refresh: refreshFolders } = useFolders()
 const { t } = useI18n()
 
-const items = ref<TrashItem[]>([])
-const nextCursor = ref<string | null>(null)
 const count = ref(0)
 const totalSize = ref(0)
 const retentionDays = ref(0)
-const loading = ref(false)
-const loadingMore = ref(false)
-const error = ref<unknown>(null)
 const busy = ref<string | null>(null)
 
-function apply(page: TrashPage) {
-	count.value = page.count
-	totalSize.value = page.totalSize
-	retentionDays.value = page.retentionDays
-	nextCursor.value = page.nextCursor
-}
-
-async function load() {
-	loading.value = true
-	try {
-		const { data: page } = await Api.listTrash()
-		items.value = page.items
-		apply(page)
-		error.value = null
-	}
-	catch (e) {
-		error.value = e
-	}
-	finally {
-		loading.value = false
-	}
-}
-
-async function loadMore() {
-	if (!nextCursor.value) return
-	loadingMore.value = true
-	try {
-		const { data: page } = await Api.listTrash({ query: { cursor: nextCursor.value ?? undefined } })
-		const seen = new Set(items.value.map(i => i.id))
-		items.value.push(...page.items.filter(i => !seen.has(i.id)))
-		apply(page)
-	}
-	catch (e) {
-		toast.add({ title: t('trash.loadError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-	finally {
-		loadingMore.value = false
-	}
-}
+const { items, nextCursor, loading, loadingMore, error, load, loadMore } = useCursorList<TrashItem, TrashPage>({
+	fetch: async (cursor, signal) => (await Api.listTrash({ query: { cursor }, signal })).data,
+	key: i => i.id,
+	onPage: (page) => {
+		count.value = page.count
+		totalSize.value = page.totalSize
+		retentionDays.value = page.retentionDays
+	},
+	loadMoreError: () => t('trash.loadError'),
+})
 
 await load()
 
@@ -294,7 +238,7 @@ async function bulk(action: 'restore' | 'delete') {
 		)
 	}
 	catch (e) {
-		toast.add({ title: t('bulk.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('bulk.error'), e)
 	}
 	finally {
 		bulkBusy.value = false
@@ -325,7 +269,7 @@ async function restore(item: TrashItem) {
 		})
 	}
 	catch (e) {
-		toast.add({ title: t('trash.restoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('trash.restoreError'), e)
 	}
 	finally {
 		busy.value = null
@@ -348,7 +292,7 @@ async function remove() {
 		toast.add({ title: t('trash.deleted'), description: item.name, color: 'success', icon: 'i-lucide-check' })
 	}
 	catch (e) {
-		toast.add({ title: t('trash.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('trash.deleteError'), e)
 	}
 	finally {
 		busy.value = null
@@ -369,7 +313,7 @@ async function empty() {
 		await load()
 	}
 	catch (e) {
-		toast.add({ title: t('trash.emptyError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('trash.emptyError'), e)
 	}
 	finally {
 		emptying.value = false

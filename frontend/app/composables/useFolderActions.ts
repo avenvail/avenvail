@@ -19,6 +19,7 @@ interface FolderActionsOptions {
 export function useFolderActions(o: FolderActionsOptions) {
 	const router = useRouter()
 	const toast = useToast()
+	const notifyError = useErrorToast()
 	const { t } = useI18n()
 	const { refresh: refreshFolders, create: createFolder, subtree, byId } = useFolders()
 
@@ -53,7 +54,7 @@ export function useFolderActions(o: FolderActionsOptions) {
 				const folder = await createFolder(name, dialog.parentId)
 				nameDialog.value = null
 				await moveFilesTo(dialog.moveIds, folder.id).catch(async (e) => {
-					toast.add({ title: t('move.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+					notifyError(t('move.error'), e)
 					await o.load()
 				})
 				return
@@ -106,7 +107,7 @@ export function useFolderActions(o: FolderActionsOptions) {
 			folder = await createFolder(name, o.folderId.value)
 		}
 		catch (e) {
-			toast.add({ title: t('move.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('move.error'), e)
 			moveBusy.value = false
 			return
 		}
@@ -135,7 +136,7 @@ export function useFolderActions(o: FolderActionsOptions) {
 			moving.value = null
 		}
 		catch (e) {
-			toast.add({ title: t('move.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('move.error'), e)
 			await Promise.all([o.load(), refreshFolders()])
 		}
 		finally {
@@ -169,7 +170,7 @@ export function useFolderActions(o: FolderActionsOptions) {
 			})
 		}
 		catch (e) {
-			toast.add({ title: t('folders.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('folders.deleteError'), e)
 		}
 	}
 
@@ -179,7 +180,7 @@ export function useFolderActions(o: FolderActionsOptions) {
 			await Promise.all([o.load(), refreshFolders()])
 		}
 		catch (e) {
-			toast.add({ title: t('files.restoreError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('files.restoreError'), e)
 		}
 	}
 

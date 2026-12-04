@@ -13,6 +13,7 @@ export interface DraggedFile {
 export function useDragMove() {
 	const { t } = useI18n()
 	const toast = useToast()
+	const notifyError = useErrorToast()
 	const { byId, subtree, refresh } = useFolders()
 	const draggedFolder = useState<string | null>('drag-folder', () => null)
 	const movedFile = useState<FileDetail | null>('drag-moved-file', () => null)
@@ -89,7 +90,7 @@ export function useDragMove() {
 			}
 		}
 		catch (err) {
-			toast.add({ title: t('move.error'), description: problemMessage(err), color: 'error', icon: 'i-lucide-circle-alert' })
+			notifyError(t('move.error'), err)
 			failed.value++
 			await refresh().catch(() => {})
 		}

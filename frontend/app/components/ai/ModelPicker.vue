@@ -149,7 +149,7 @@ const props = defineProps<{
 const model = defineModel<string | undefined>()
 
 const { t } = useI18n()
-const toast = useToast()
+const notifyError = useErrorToast()
 const stored = useAiModels(() => props.draft ? undefined : props.connectionId)
 const draftCatalog = ref<AiCatalog | null>(null)
 const draftLoading = ref(false)
@@ -268,7 +268,7 @@ async function refresh() {
 		}
 	}
 	catch (e) {
-		toast.add({ title: t('ai.model.refreshError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(t('ai.model.refreshError'), e)
 	}
 	finally {
 		draftLoading.value = false

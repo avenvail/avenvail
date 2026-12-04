@@ -256,7 +256,7 @@ import * as Api from '~/api/generated'
 definePageMeta({ admin: true })
 
 const { t, te } = useI18n()
-const toast = useToast()
+const notifyError = useErrorToast()
 const route = useRoute()
 const id = computed(() => route.params.id as string)
 
@@ -300,7 +300,7 @@ async function loadItems(more = false) {
 		next.value = page.next
 	}
 	catch (e) {
-		toast.add({ title: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(problemMessage(e))
 	}
 	finally {
 		itemsLoading.value = false
@@ -365,7 +365,7 @@ async function act(action: ImportAction) {
 			await navigateTo({ path: '/settings/imports/new', query: { source: run.value?.sourceKind } })
 			return
 		}
-		toast.add({ title: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
+		notifyError(problemMessage(e))
 	}
 	finally {
 		busy.value = null
