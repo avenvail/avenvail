@@ -281,12 +281,10 @@
 
 <script setup lang="ts">
 import type { DropdownMenuItem, TabsItem } from '@nuxt/ui'
-import * as Api from '~/api/generated'
 
 const route = useRoute()
 const docs = useDocs()
 const { t } = useI18n()
-const toast = useToast()
 const catalogue = useWorkflowNodes()
 const id = computed(() => String(route.params.id))
 const canvas = ref<{ fit: () => void, reveal: (id: string) => void, center: (id: string) => void } | null>(null)
@@ -457,145 +455,30 @@ const stepEvents = computed(() => {
 		},
 	}
 })
-const testing = ref(false)
-const testRun = ref<RunDetail | null>(null)
-const needsTag = computed(() => catalogue.find(definition.value?.trigger.type)?.id === 'avenvail.core.tag-added')
-const testStates = computed(() => testRun.value ? Object.fromEntries(testRun.value.steps.map(s => [s.stepId, s])) : undefined)
-const testStep = computed(() => testRun.value && selected.value ? testRun.value.steps.find(s => s.stepId === selected.value) : undefined)
-const testHistory = computed(() => testRun.value && selected.value ? testRun.value.history.filter(h => h.stepId === selected.value) : [])
-
-const testExternal = computed(() => {
-	const nodes = (definition.value?.steps ?? []).map(s => catalogue.find(s.type))
-	return { processing: nodes.some(n => n?.externalProcessing), mutations: nodes.some(n => n?.externalMutation) }
+const { testing, testRun, needsTag, testStates, testStep, testHistory, testExternal, start: startTest, clear: clearTest } = useWorkflowTest({
+	id: () => id.value,
+	definition,
+	findNode: catalogue.find,
+	selected,
+	flush,
+	fromProblem,
+	onStarted: () => { testOpen.value = false },
 })
 
-async function startTest(fileId: string, tagId: string | null, switches: { externalProcessing: boolean, externalMutations: boolean }) {
-	testing.value = true
-	try {
-		await flush()
-		const { runId } = (await Api.testWorkflow({ path: { id: id.value }, body: { fileId, tagId, ...switches } })).data
-		testOpen.value = false
-		await pollTest(runId)
-	}
-	catch (e) {
-		fromProblem(e)
-		toast.add({ title: t('automations.test.error'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-	finally {
-		testing.value = false
-	}
-}
-
-let testRunId: string | null = null
-async function pollTest(runId: string) {
-	testRunId = runId
-	try {
-		const fresh = (await Api.getWorkflowRun({ path: { id: runId } })).data as RunDetail
-		if (testRunId === runId) testRun.value = fresh
-	}
-	catch (e) {
-		toast.add({ title: t('automations.run.loadError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-}
-
-const testOpenRun = computed(() => !!testRun.value && openRunStates.includes(testRun.value.run.state))
-useLiveRefresh(async () => { if (testRunId) await pollTest(testRunId) }, {
-	events: ['runs.changed'],
-	active: () => !!testRunId,
-	matches: change => !!testRunId && (change.runIds?.includes(testRunId) ?? false),
-	fallback: 2000,
-	polling: () => testOpenRun.value,
-})
-
-function clearTest() {
-	testRunId = null
-	testRun.value = null
-}
-
-onBeforeUnmount(clearTest)
-
-const publishing = ref(false)
-async function publish() {
-	publishing.value = true
-	try {
-		await flush()
-		if (blocked()) return
-		workflow.value = (await Api.publishWorkflow({ path: { id: id.value } })).data
-		toast.add({ title: t('automations.published'), description: workflow.value.enabled ? undefined : t('automations.publishedHelp'), color: 'success', icon: 'i-lucide-check' })
-	}
-	catch (e) {
-		fromProblem(e)
-		toast.add({ title: t('automations.publishError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-	finally {
-		publishing.value = false
-	}
-}
-
-const discardOpen = ref(false)
-async function discard() {
-	try {
-		await draft.settle()
-		await Api.discardWorkflowDraft({ path: { id: id.value } })
-		discardOpen.value = false
+const { publishing, publish, toggling, setEnabled, rename: renameWorkflow, discardOpen, discard, deleteOpen, remove: deleteWorkflow, downloadTemplate } = useWorkflowLifecycle({
+	id: () => id.value,
+	workflow,
+	flush,
+	settle: draft.settle,
+	cancelSave: draft.cancelSave,
+	reload: draft.reload,
+	blocked,
+	fromProblem,
+	onDiscarded: () => {
 		selected.value = null
 		editing.clearSuggestions()
-		await draft.reload()
-	}
-	catch (e) {
-		toast.add({ title: t('automations.discardError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-}
-
-const toggling = ref(false)
-async function setEnabled(enabled: boolean) {
-	toggling.value = true
-	try {
-		workflow.value = (enabled
-			? await Api.enableWorkflow({ path: { id: id.value } })
-			: await Api.disableWorkflow({ path: { id: id.value }, body: { cancelRuns: false } })).data
-	}
-	catch (e) {
-		toast.add({ title: t(enabled ? 'automations.enableError' : 'automations.disableError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-	finally {
-		toggling.value = false
-	}
-}
-
-async function renameWorkflow(name: string) {
-	try {
-		workflow.value = (await Api.renameWorkflow({ path: { id: id.value }, body: { name } })).data
-	}
-	catch (e) {
-		toast.add({ title: t('automations.renameError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-}
-
-const deleteOpen = ref(false)
-async function deleteWorkflow() {
-	try {
-		draft.cancelSave()
-		await Api.deleteWorkflow({ path: { id: id.value } })
-		deleteOpen.value = false
-		await navigateTo('/automations')
-	}
-	catch (e) {
-		toast.add({ title: t('automations.deleteError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-}
-
-async function downloadTemplate() {
-	try {
-		await flush()
-		const { data: template } = await Api.exportWorkflow({ path: { id: id.value } })
-		const slug = (workflow.value?.name ?? 'workflow').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'workflow'
-		downloadJson(template, `${slug}.avenvail-template.json`)
-	}
-	catch (e) {
-		toast.add({ title: t('automations.templates.downloadError'), description: problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-}
+	},
+})
 
 const menu = computed<DropdownMenuItem[][]>(() => [[
 	{ label: t('automations.settings.title'), icon: 'i-lucide-settings-2', onSelect: () => { tab.value = 'settings' } },
