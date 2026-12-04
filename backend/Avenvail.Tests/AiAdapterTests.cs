@@ -26,17 +26,7 @@ public sealed class AiAdapterTests
     private static JsonObject Fixture(string path) => (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "Ai", path)))!;
 
     private static ConnectionContext<T> Context<T>(T settings)
-        where T : class => new()
-        {
-            Id = Guid.NewGuid(),
-            Revision = 4,
-            Name = "Test",
-            Settings = settings,
-            Features = new Dictionary<string, IReadOnlyList<string>>(),
-            Http = new HttpClient(),
-            Usage = new NoUsage(),
-            Reach = (_, _) => Task.CompletedTask,
-        };
+        where T : class => ConnectionFakes.Context(settings, revision: 4);
 
     private static void Same(JsonObject expected, JsonNode actual) =>
         Assert.True(JsonNode.DeepEquals(expected, actual), $"Expected {expected.ToJsonString()}\nbut got {actual.ToJsonString()}");
@@ -216,11 +206,6 @@ public sealed class AiAdapterTests
     }
 
     private static List<string> AiJsonValidate(string json) => AiJson.Validate(JsonNode.Parse(json), Schema);
-
-    private sealed class NoUsage : IConnectionUsage
-    {
-        public Task<ITokenReservation> ReserveTokensAsync(int estimate, CancellationToken ct) => throw new NotSupportedException();
-    }
 
     private static AiDecisionRequest Ticket(string model, bool image) => new(
         model,

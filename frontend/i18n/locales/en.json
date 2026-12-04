@@ -2623,7 +2623,7 @@
         },
         "notify": {
           "name": "Send notification",
-          "description": "Posts a short message through a connection, such as a Discord webhook.",
+          "description": "Posts a short message through a connection, such as ntfy, Gotify, Apprise or a Discord webhook.",
           "settings": {
             "connection": {
               "title": "Connection",
@@ -4282,6 +4282,95 @@
             "username": {
               "title": "Post as",
               "description": "The name messages show. Leave empty to use the webhook's own."
+            }
+          }
+        }
+      },
+      "notifications": {
+        "ntfy": {
+          "name": "ntfy",
+          "description": "Push notifications to your phone",
+          "settings": {
+            "url": {
+              "title": "Server",
+              "description": "https://ntfy.sh, or the address of your own ntfy server."
+            },
+            "topic": {
+              "title": "Topic",
+              "description": "The topic you subscribed to in the ntfy app. On ntfy.sh anyone who knows it can read it, so pick one that's hard to guess."
+            },
+            "token": {
+              "title": "Access token",
+              "description": "For protected topics. In ntfy: Account › Access tokens. Encrypted, and never shown again."
+            },
+            "markdown": {
+              "title": "Format messages as Markdown",
+              "description": "Only the ntfy web app shows the formatting. Phones show the text as written."
+            },
+            "priority": {
+              "title": "Priority",
+              "description": "1 (min) to 5 (max).",
+              "placeholder": "3 (default)"
+            },
+            "tags": {
+              "title": "Tags",
+              "description": "Comma-separated. Emoji short codes, such as warning, show as icons."
+            },
+            "username": {
+              "title": "User name",
+              "description": "Instead of an access token."
+            },
+            "password": {
+              "title": "Password"
+            }
+          }
+        },
+        "gotify": {
+          "name": "Gotify",
+          "description": "Self-hosted push notifications",
+          "settings": {
+            "url": {
+              "title": "Server",
+              "description": "Where you open Gotify in the browser, such as https://gotify.example.com."
+            },
+            "token": {
+              "title": "App token",
+              "description": "In Gotify: Apps › Create application, then copy its token. Encrypted, and never shown again."
+            },
+            "markdown": {
+              "title": "Format messages as Markdown",
+              "description": "Gotify shows bold, lists and links in the web app and on Android."
+            },
+            "priority": {
+              "title": "Priority",
+              "description": "0 to 10. Android shows 8 and above as a pop-up.",
+              "placeholder": "The app's default"
+            }
+          }
+        },
+        "apprise": {
+          "name": "Apprise",
+          "description": "Over 100 notification services",
+          "settings": {
+            "url": {
+              "title": "Server",
+              "description": "The address of your Apprise API server, such as http://apprise:8000."
+            },
+            "key": {
+              "title": "Configuration key",
+              "description": "The key you saved your services under in Apprise, such as avenvail."
+            },
+            "tags": {
+              "title": "Tags",
+              "description": "Only notify the services with these tags. Comma-separated for any of them, spaces for all of them. Empty notifies the untagged ones.",
+              "placeholder": "Untagged services"
+            },
+            "username": {
+              "title": "User name",
+              "description": "When Apprise asks for a password (APPRISE_AUTH_REQUIRED)."
+            },
+            "password": {
+              "title": "Password"
             }
           }
         }

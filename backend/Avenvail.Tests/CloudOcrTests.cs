@@ -9,6 +9,7 @@ using Avenvail.Plugins.Capabilities;
 using Avenvail.Plugins.Connections;
 using Avenvail.Plugins.Ocr;
 using Avenvail.Plugins.Workflows;
+using static Avenvail.Tests.ConnectionFakes;
 
 namespace Avenvail.Tests;
 
@@ -16,34 +17,6 @@ namespace Avenvail.Tests;
 public sealed class CloudOcrTests
 {
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-
-    private sealed class FakeService(Func<HttpRequestMessage, string?, HttpResponseMessage> answer) : HttpMessageHandler
-    {
-        public List<(HttpRequestMessage Request, string? Body)> Requests { get; } = [];
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(ct);
-            Requests.Add((request, body));
-            return answer(request, body);
-        }
-    }
-
-    private static HttpResponseMessage Json(JsonNode body, HttpStatusCode status = HttpStatusCode.OK) =>
-        new(status) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
-
-    private static ConnectionContext<T> Context<T>(T settings, HttpMessageHandler handler)
-        where T : class => new()
-        {
-            Id = Guid.NewGuid(),
-            Revision = 1,
-            Name = "Test",
-            Settings = settings,
-            Features = new Dictionary<string, IReadOnlyList<string>>(),
-            Http = new HttpClient(handler),
-            Usage = new NoUsage(),
-            Reach = (_, _) => Task.CompletedTask,
-        };
 
     private static OcrRequest Image(OcrPreset preset = OcrPreset.Auto, string type = "image/png") =>
         new(new MemoryStream(Png), type, Png.Length, [], preset, "key-1") { Width = 1000, Height = 500, Timeout = TimeSpan.FromSeconds(30) };
@@ -342,10 +315,5 @@ public sealed class CloudOcrTests
         var cut = new AiVisionOcrClient(new FakeChat(new AiChatResponse("Total", AiFinish.Length, new AiUsage(10, 5))), new Dictionary<string, IReadOnlyList<string>>(), new AiLimits());
         Assert.Equal("ai_output_truncated", (await Assert.ThrowsAsync<NodeException>(() => cut.RecognizeAsync(Image(), CancellationToken.None))).Code);
         Assert.DoesNotContain("image/gif", cut.MediaTypes!);
-    }
-
-    private sealed class NoUsage : IConnectionUsage
-    {
-        public Task<ITokenReservation> ReserveTokensAsync(int estimate, CancellationToken ct) => throw new NotSupportedException();
     }
 }

@@ -1,5 +1,8 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json.Nodes;
 using Avenvail.Plugins.Connections;
+using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Plugins.Capabilities;
 
@@ -53,6 +56,42 @@ public sealed record Notification(string Text, string? Title = null, string? Lin
 }
 
 public sealed record NotifyResult(string? MessageId);
+
+/// <summary>Checks a notification against a service's limits before anything is sent, so connection types fail the same way.</summary>
+public static class NotifyLimits
+{
+    /// <summary>Fails with <c>input_invalid</c> when <paramref name="text"/> is longer than <paramref name="max"/> characters.</summary>
+    public static void Characters(string service, string what, string text, int max, string fix = "Shorten it.")
+    {
+        if (text.Length > max)
+        {
+            throw new NodeException("input_invalid", string.Create(CultureInfo.InvariantCulture, $"The {what} is {text.Length:N0} characters, but {service} takes at most {max:N0}. {fix}"));
+        }
+    }
+
+    /// <summary>Fails with <c>input_invalid</c> when <paramref name="text"/> is more than <paramref name="max"/> bytes as UTF-8.</summary>
+    public static void Bytes(string service, string what, string text, int max, string fix = "Shorten it.")
+    {
+        var bytes = Encoding.UTF8.GetByteCount(text);
+        if (bytes > max)
+        {
+            throw new NodeException("input_invalid", string.Create(CultureInfo.InvariantCulture, $"The {what} is {bytes:N0} bytes, but {service} takes at most {max:N0}. {fix}"));
+        }
+    }
+
+    /// <summary>Fails with <c>input_invalid</c> when the attachments add up to more than <paramref name="maxBytes"/>.</summary>
+    public static void Attachments(string service, Notification notification, long maxBytes)
+    {
+        if (notification.Attachments.Sum(a => a.Length) > maxBytes)
+        {
+            throw new NodeException("input_invalid", string.Create(CultureInfo.InvariantCulture, $"{service} takes attachments of up to {maxBytes / (1024 * 1024)} MiB in all."));
+        }
+    }
+
+    /// <summary>The text with the link on a line of its own, for services that can't link a title.</summary>
+    public static string TextWithLink(Notification notification) =>
+        notification.Link is { } link ? $"{notification.Text}\n{link}" : notification.Text;
+}
 
 /// <summary>
 /// File content to send. The receiver of this value opens the stream, reads it and disposes it; it may open it more

@@ -80,8 +80,8 @@ public sealed class DiscordWebhookConnectionType : IConnectionType<DiscordWebhoo
             }
             if (notification.Title is { } title)
             {
-                Fits("title", title, MaxTitle, "Shorten it.");
-                Fits("message", notification.Text, MaxEmbedDescription, "Shorten it.");
+                NotifyLimits.Characters("Discord", "title", title, MaxTitle);
+                NotifyLimits.Characters("Discord", "message", notification.Text, MaxEmbedDescription);
                 var embed = new JsonObject { ["title"] = title, ["description"] = notification.Text };
                 if (notification.Link is { } titleLink)
                 {
@@ -91,15 +91,11 @@ public sealed class DiscordWebhookConnectionType : IConnectionType<DiscordWebhoo
             }
             else
             {
-                var text = notification.Link is { } link ? $"{notification.Text}\n{link}" : notification.Text;
-                Fits("message", text, MaxContent, string.Create(CultureInfo.InvariantCulture, $"Shorten it, or give it a title, which lets Discord take up to {MaxEmbedDescription:N0}."));
+                var text = NotifyLimits.TextWithLink(notification);
+                NotifyLimits.Characters("Discord", "message", text, MaxContent, string.Create(CultureInfo.InvariantCulture, $"Shorten it, or give it a title, which lets Discord take up to {MaxEmbedDescription:N0}."));
                 payload["content"] = text;
             }
-            var total = notification.Attachments.Sum(a => a.Length);
-            if (total > MaxUploadBytes - 64 * 1024)
-            {
-                throw new NodeException("input_invalid", $"Discord takes attachments of up to {MaxUploadBytes / (1024 * 1024)} MiB in all.");
-            }
+            NotifyLimits.Attachments("Discord", notification, MaxUploadBytes - 64 * 1024);
             var url = connection.Settings.WebhookUrl.TrimEnd('/') + "?wait=true";
             using var request = new HttpRequestMessage(HttpMethod.Post, url);
             var opened = new List<Stream>();
@@ -137,14 +133,6 @@ public sealed class DiscordWebhookConnectionType : IConnectionType<DiscordWebhoo
                 {
                     await stream.DisposeAsync();
                 }
-            }
-        }
-
-        private static void Fits(string what, string text, int max, string fix)
-        {
-            if (text.Length > max)
-            {
-                throw new NodeException("input_invalid", string.Create(CultureInfo.InvariantCulture, $"The {what} is {text.Length:N0} characters, but Discord takes at most {max:N0}. {fix}"));
             }
         }
     }

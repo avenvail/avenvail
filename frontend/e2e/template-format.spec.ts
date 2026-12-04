@@ -151,3 +151,30 @@ test('links: unsafe addresses are refused and a value can be the address', async
 	await dialog.getByTestId('template-apply').click()
 	expect(await saved(page, workflow.id)).toBe('[Docs]({{ subject.name }})')
 })
+
+test('plain fallback: a connection without Markdown edits the message as plain text until Markdown is turned on', async ({ page }) => {
+	const run = Date.now().toString(36)
+	await signIn(page)
+	const connection = await call<{ id: string, name: string }>(page, 'POST', '/api/v1/connections', {
+		typeId: 'avenvail.notifications.ntfy',
+		name: `ntfy ${run}`,
+		settings: { url: 'https://ntfy.invalid', topic: `uploads-${run}`, markdown: false },
+	})
+	const workflow = await call<{ id: string }>(page, 'POST', '/api/v1/workflows', { name: `e2e-${run}-plain`, kind: 'library' })
+	const detail = await call<Detail>(page, 'GET', `/api/v1/workflows/${workflow.id}`)
+	detail.draft.steps = [{ id: 'ping', type: 'avenvail.core.notify@1', settings: { connection: { id: connection.id }, text: { template: '**Uploaded** {{ subject.name }}' } } }]
+	detail.draft.edges = [{ from: 'trigger', port: 'next', to: 'ping' }]
+	await call(page, 'PUT', `/api/v1/workflows/${workflow.id}/draft`, { definition: detail.draft })
+
+	await page.goto(`/automations/${workflow.id}`)
+	await page.getByTestId('node-ping').click()
+	const field = page.getByTestId('inspector').getByTestId('setting-/text')
+	await expect(field.getByTestId('template-notice')).toContainText(`ntfy ${run} doesn't show Markdown`)
+	await expect(field.getByTestId('value-template-visual')).toContainText('**Uploaded**')
+
+	await call(page, 'PATCH', `/api/v1/connections/${connection.id}`, { settings: { url: 'https://ntfy.invalid', topic: `uploads-${run}`, markdown: true } })
+	await page.reload()
+	await page.getByTestId('node-ping').click()
+	await expect(field.getByTestId('template-notice')).toHaveCount(0)
+	await expect(field.getByTestId('value-template-visual').locator('strong')).toHaveText('Uploaded')
+})

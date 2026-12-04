@@ -130,7 +130,7 @@ public sealed class NotifyNode : NodeDescriptor<NotifyNode.Settings>
     public override ResourceClass ResourceClass => ResourceClass.External;
     public override TimeSpan Timeout => TimeSpan.FromMinutes(1);
     public override string Name => "Send notification";
-    public override string Description => "Posts a short message through a connection, such as a Discord webhook.";
+    public override string Description => "Posts a short message through a connection, such as ntfy, Gotify, Apprise or a Discord webhook.";
     public override string Icon => "i-lucide-bell";
     public override IReadOnlyList<NodeOutput> Outputs => [new("messageId", WorkflowType.String, Label: "Message ID", Description: "The service's id for the message, when it returns one.")];
 
