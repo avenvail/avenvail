@@ -201,6 +201,8 @@ public sealed class Share
     public int DownloadCount { get; set; }
     public int ViewCount { get; set; }
     public DateTime? LastAccessedAt { get; set; }
+    /// <summary>The owner's label for telling links apart, such as "Client review". Never shown to visitors.</summary>
+    public string? Name { get; set; }
 }
 
 /// <summary>A link that lets people without an account upload files into the owner's library.</summary>

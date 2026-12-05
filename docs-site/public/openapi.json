@@ -479,11 +479,47 @@
           "Shares"
         ],
         "summary": "List shares",
-        "description": "Every share of the owner's active files, newest first, with keyset paging on the share id.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "description": "Shares of the owner's active files, newest first unless sorted otherwise, with keyset paging.\n\nAPI token with the `files:read` scope, or a dashboard session.",
         "operationId": "ListShares",
         "parameters": [
           {
             "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "access",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expiry",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sort",
             "in": "query",
             "schema": {
               "type": "string"
@@ -675,6 +711,78 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ShareItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "shares:create"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/shares/revoke": {
+      "post": {
+        "tags": [
+          "Shares"
+        ],
+        "summary": "Revoke several shares",
+        "description": "Revokes several of the owner's links at once. Links already revoked, or not found, are skipped.\n\nAPI token with the `shares:create` scope, or a dashboard session.",
+        "operationId": "RevokeShares",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeSharesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeSharesResult"
                 }
               }
             }
@@ -4817,6 +4925,13 @@
             ],
             "description": "The link stops working after this many downloads.",
             "format": "int32"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "An optional label for telling links apart, such as \"Client review\". Visitors never see it."
           }
         }
       },
@@ -5828,6 +5943,33 @@
           }
         }
       },
+      "RevokeSharesRequest": {
+        "required": [
+          "ids"
+        ],
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "RevokeSharesResult": {
+        "required": [
+          "revoked"
+        ],
+        "type": "object",
+        "properties": {
+          "revoked": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SearchMatch": {
         "required": [
           "kind",
@@ -6085,12 +6227,32 @@
           }
         }
       },
+      "ShareCounts": {
+        "required": [
+          "active",
+          "inactive"
+        ],
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inactive": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "How many links match the search and filters in each state, for tab labels."
+      },
       "SharedFile": {
         "required": [
           "id",
           "name",
           "mimeType",
-          "size"
+          "size",
+          "contentUrl",
+          "thumbnailUrl"
         ],
         "type": "object",
         "properties": {
@@ -6107,6 +6269,15 @@
           "size": {
             "type": "integer",
             "format": "int64"
+          },
+          "contentUrl": {
+            "type": "string"
+          },
+          "thumbnailUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -6123,7 +6294,8 @@
           "maxDownloads",
           "downloads",
           "views",
-          "lastAccessedAt"
+          "lastAccessedAt",
+          "name"
         ],
         "type": "object",
         "properties": {
@@ -6184,6 +6356,13 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The owner's label for the link; visitors never see it."
           }
         }
       },
@@ -6201,6 +6380,7 @@
           "downloads",
           "views",
           "lastAccessedAt",
+          "name",
           "file"
         ],
         "type": "object",
@@ -6261,6 +6441,12 @@
             ],
             "format": "date-time"
           },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "file": {
             "$ref": "#/components/schemas/SharedFile"
           }
@@ -6269,7 +6455,8 @@
       "ShareListPage": {
         "required": [
           "items",
-          "nextCursor"
+          "nextCursor",
+          "counts"
         ],
         "type": "object",
         "properties": {
@@ -6284,6 +6471,9 @@
               "null",
               "string"
             ]
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ShareCounts"
           }
         }
       },
@@ -6588,9 +6778,16 @@
               "boolean"
             ],
             "description": "Lifts the download limit."
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A new label; an empty string removes it."
           }
         },
-        "description": "Changes a link's protection; leave a field out to keep it as it is."
+        "description": "Changes a link's name or protection; leave a field out to keep it as it is."
       },
       "UploadLinkItem": {
         "required": [

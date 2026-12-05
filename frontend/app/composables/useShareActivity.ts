@@ -12,12 +12,3 @@ export function useShareCounts() {
 			: t('sharing.downloads', { n: s.downloads }, s.downloads),
 	})
 }
-
-/** "12 views · 3 of 5 downloads", for a share link's row. */
-export function useShareActivity() {
-	const counts = useShareCounts()
-	return (s: ShareCounts) => {
-		const c = counts(s)
-		return `${c.views} · ${c.downloads}`
-	}
-}

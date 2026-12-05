@@ -103,6 +103,22 @@ describe('useCursorList', () => {
 		expect(ids(list.items.value)).toEqual(['a', 'b'])
 	})
 
+	it('ignores a next page while a new load is pending, since the cursor belongs to the old query', async () => {
+		const { list, fetch } = await setup()
+		const reload = deferred<Page>()
+		fetch.mockResolvedValueOnce(page(['a'], 'old-cursor')).mockReturnValueOnce(reload.promise)
+		await list.load()
+
+		const pending = list.load()
+		await list.loadMore()
+		reload.resolve(page(['x']))
+		await pending
+
+		expect(fetch).toHaveBeenCalledTimes(2)
+		expect(fetch.mock.calls.map(c => c[0])).toEqual([undefined, undefined])
+		expect(ids(list.items.value)).toEqual(['x'])
+	})
+
 	it('cancels a next page when the list reloads, without an error or a stuck spinner', async () => {
 		const { list, fetch, onPage } = await setup()
 		const stale = deferred<Page>()
@@ -211,5 +227,57 @@ describe('useCursorList', () => {
 		expect(ids(list.items.value)).toEqual(['a'])
 		expect(list.error.value).toBeNull()
 		expect(toast.notify).not.toHaveBeenCalled()
+	})
+
+	it('reloads every loaded page after a change, even while a next page is loading', async () => {
+		const { list, fetch } = await setup()
+		const more = deferred<Page>()
+		fetch.mockResolvedValueOnce(page(['a'], 'p2')).mockResolvedValueOnce(page(['b'], 'p3')).mockReturnValueOnce(more.promise)
+		await list.load()
+		await list.loadMore()
+		const pending = list.loadMore()
+
+		fetch.mockResolvedValueOnce(page(['b'], 'q2')).mockResolvedValueOnce(page(['c'], 'q3'))
+		await list.reload()
+		more.resolve(page(['stale']))
+		await pending
+
+		expect(fetch.mock.calls.slice(3).map(c => c[0])).toEqual([undefined, 'q2'])
+		expect(ids(list.items.value)).toEqual(['b', 'c'])
+		expect(list.nextCursor.value).toBe('q3')
+		expect(list.loadingMore.value).toBe(false)
+	})
+
+	it('supersedes a pending load and blocks next pages until it is done', async () => {
+		const { list, fetch } = await setup()
+		const first = deferred<Page>()
+		fetch.mockReturnValueOnce(first.promise)
+		const loading = list.load()
+
+		const again = deferred<Page>()
+		fetch.mockReturnValueOnce(again.promise)
+		const reloading = list.reload()
+		first.resolve(page(['old'], 'old-cursor'))
+		await loading
+		await list.loadMore()
+		again.resolve(page(['new']))
+		await reloading
+
+		expect(fetch).toHaveBeenCalledTimes(2)
+		expect(ids(list.items.value)).toEqual(['new'])
+	})
+
+	it('keeps the list and shows an error when a reload fails', async () => {
+		const { list, fetch } = await setup()
+		fetch.mockResolvedValueOnce(page(['a']))
+		await list.load()
+
+		fetch.mockRejectedValueOnce(new Error('offline'))
+		await list.reload()
+
+		expect(ids(list.items.value)).toEqual(['a'])
+		expect(list.error.value).toBeNull()
+		expect(list.loading.value).toBe(false)
+		expect(toast.notify).toHaveBeenCalledWith('Could not load more', expect.any(Error))
 	})
 })

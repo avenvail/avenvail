@@ -56,6 +56,24 @@ public sealed class ShareAccess(IDataProtectionProvider dataProtection, IOptions
         return null;
     }
 
+    public const int MaxNameLength = 100;
+
+    /// <summary>A trimmed name, or null for blank; error is set when it is too long.</summary>
+    public static string? NormalizeName(string? name, out string? error)
+    {
+        error = null;
+        var trimmed = name?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return null;
+        }
+        if (trimmed.Length > MaxNameLength)
+        {
+            error = $"A link name can be at most {MaxNameLength} characters.";
+        }
+        return trimmed;
+    }
+
     public static bool IsExhausted(Share share) => share.MaxDownloads is { } max && share.DownloadCount >= max;
 
     /// <summary>False when this link has had too many password attempts lately, whatever the address.</summary>

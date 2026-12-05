@@ -53,6 +53,12 @@ describe('FilesFileShares', () => {
 		expect(urls()).toEqual(['https://example.test/s/new', 'https://example.test/s/old', 'https://example.test/s/gone'])
 	})
 
+	it('titles a named link by its name and others by their kind', async () => {
+		await mount(fileWith([share('plain'), share('named', { name: 'Client review', hasPassword: true })]))
+		const titles = [...document.body.querySelectorAll('[data-testid="share-card"]')].map(c => c.querySelector('span.flex-1')!.textContent!.trim())
+		expect(titles).toEqual(['Client review', 'Public link'])
+	})
+
 	it('shows the three newest links until asked for all of them', async () => {
 		const ids = ['a', 'b', 'c', 'd', 'e']
 		const wrapper = await mount(fileWith([...ids.map(id => share(id)), share('gone', { active: false, revokedAt: '2026-01-01T00:00:00Z' })]))

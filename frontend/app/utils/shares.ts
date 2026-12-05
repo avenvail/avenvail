@@ -54,3 +54,23 @@ export function protectionChanges(share: Pick<Api.ShareItem, 'hasPassword' | 'ma
 	else if (!form.limitDownloads && share.maxDownloads != null) changes.removeDownloadLimit = true
 	return changes
 }
+
+/** "/s/G7qZwI6z…", enough of a link to tell it apart from the file's other links. */
+export function shortLink(url: string, length = 8): string {
+	const path = url.startsWith('/') ? url : new URL(url).pathname
+	const match = /^(.*\/s\/)([^/]+)/.exec(path)
+	if (!match) return path
+	const [, prefix, token] = match
+	return token!.length > length ? `${prefix}${token!.slice(0, length)}…` : `${prefix}${token}`
+}
+
+/** A link name to send: trimmed, null when blank. */
+export function linkName(name: string): string | null {
+	return name.trim() || null
+}
+
+/** The name change for an update, or nothing when the name is unchanged; an empty string clears it. */
+export function nameChange(share: Pick<Api.ShareItem, 'name'>, name: string): Pick<Api.UpdateShareRequest, 'name'> {
+	const next = linkName(name)
+	return next === (share.name ?? null) ? {} : { name: next ?? '' }
+}

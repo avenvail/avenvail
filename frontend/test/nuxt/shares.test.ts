@@ -40,3 +40,20 @@ describe('share protection form', () => {
 		expect(protectionChanges({ hasPassword: false, maxDownloads: null }, { requirePassword: true, password: 'pw', limitDownloads: true, maxDownloads: 2 })).toEqual({ password: 'pw', maxDownloads: 2 })
 	})
 })
+
+describe('shortLink', () => {
+	it('keeps the start of the token', () => {
+		expect(shortLink('https://example.test/s/G7qZwI6zAbCdEfGhIjKl')).toBe('/s/G7qZwI6z…')
+		expect(shortLink('https://example.test/base/s/abc')).toBe('/base/s/abc')
+		expect(shortLink('https://example.test/u/abc')).toBe('/u/abc')
+	})
+})
+
+describe('nameChange', () => {
+	it('sends only a changed name, and an empty string to clear it', () => {
+		expect(nameChange({ name: 'Discord' }, ' Discord ')).toEqual({})
+		expect(nameChange({ name: null }, '  ')).toEqual({})
+		expect(nameChange({ name: null }, 'Client review')).toEqual({ name: 'Client review' })
+		expect(nameChange({ name: 'Discord' }, '')).toEqual({ name: '' })
+	})
+})
