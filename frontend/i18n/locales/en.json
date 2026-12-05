@@ -15,7 +15,8 @@
       "active": "Active",
       "expired": "Expired",
       "revoked": "Revoked",
-      "used": "Limit reached"
+      "used": "Limit reached",
+      "empty": "No files left"
     },
     "close": "Close",
     "yes": "Yes",

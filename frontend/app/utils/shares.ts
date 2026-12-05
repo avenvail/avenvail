@@ -1,18 +1,20 @@
 import type * as Api from '~/api/generated'
 import { linkStatus, type LinkState, type StatusStyle } from './status'
 
-export type ShareState = LinkState | 'used'
+export type ShareState = LinkState | 'used' | 'empty'
 
 export const shareStatus: Record<ShareState, StatusStyle> = {
 	...linkStatus,
 	used: { color: 'neutral', icon: 'i-lucide-download' },
+	empty: { color: 'neutral', icon: 'i-lucide-file-x' },
 }
 
-type ShareLike = Pick<Api.ShareItem, 'active' | 'revokedAt' | 'maxDownloads' | 'downloads'>
+type ShareLike = Pick<Api.ShareItem, 'active' | 'revokedAt' | 'maxDownloads' | 'downloads'> & Partial<Pick<Api.ShareItem, 'empty'>>
 
 export function shareState(s: ShareLike): ShareState {
 	if (s.revokedAt) return 'revoked'
 	if (s.maxDownloads != null && s.downloads >= s.maxDownloads) return 'used'
+	if (s.empty) return 'empty'
 	return s.active ? 'active' : 'expired'
 }
 

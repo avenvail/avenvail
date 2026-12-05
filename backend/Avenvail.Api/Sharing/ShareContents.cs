@@ -143,11 +143,12 @@ public sealed class ShareContents
     public async Task<List<ArchiveStreaming.Entry>?> ArchiveAsync(Guid? folderId, CancellationToken ct)
     {
         var files = AllFiles();
+        var layout = new ArchiveStreaming.Layout();
         Func<Guid?, string?> pathOf = _ => "";
         if (IsFolder)
         {
             var root = folderId ?? _share.FolderId!.Value;
-            var paths = ArchiveStreaming.FolderPaths(_folders, root);
+            var paths = ArchiveStreaming.FolderPaths(_folders, root, layout: layout);
             paths[root] = "";
             var scope = paths.Keys.ToList();
             files = files.Where(f => f.FolderId != null && scope.Contains(f.FolderId.Value));
@@ -162,7 +163,7 @@ public sealed class ShareContents
         var rows = await files.Take(ArchiveStreaming.MaxFiles + 1)
             .Select(f => new ArchiveStreaming.Source(f.Id, f.FolderId, f.DisplayName, f.Blob!.ObjectKey, f.Size, f.MimeType, f.CreatedAt))
             .ToListAsync(ct);
-        return rows.Count > ArchiveStreaming.MaxFiles ? null : ArchiveStreaming.Plan(rows, pathOf);
+        return rows.Count > ArchiveStreaming.MaxFiles ? null : ArchiveStreaming.Plan(rows, pathOf, layout);
     }
 
     /// <summary>The archive's file name: the folder's name, or "files" for a set of files.</summary>

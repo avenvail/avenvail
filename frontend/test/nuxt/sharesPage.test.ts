@@ -15,7 +15,7 @@ function link(id: string, patch: Partial<SharedLink> = {}): SharedLink {
 	return {
 		id, url: `https://example.test/s/${id}`, rawUrl: `https://example.test/s/${id}/raw`, createdAt: '2026-12-01T00:00:00Z', expiresAt: null,
 		revokedAt: null, active: true, hasPassword: false, maxDownloads: null, downloads: 0, views: 0, lastAccessedAt: null, name: null, kind: 'file',
-		folder: null, fileCount: null, preview: null,
+		folder: null, fileCount: null, preview: null, empty: false,
 		file: { id: `f-${id}`, name: `${id}.png`, mimeType: 'image/png', size: 1, contentUrl: `/api/v1/files/f-${id}/content`, thumbnailUrl: null },
 		...patch,
 	}
@@ -89,6 +89,15 @@ describe('shared links page', () => {
 		expect(rows()[0]!.textContent).toContain('Revoked')
 		expect(rows()[0]!.querySelector('[role="checkbox"]')).toBeNull()
 		expect(rows()[0]!.querySelector('button[aria-label^="Copy"]')).toBeNull()
+	})
+
+	it('marks a files link whose files have all left the library', async () => {
+		await useRouter().replace({ query: { state: 'all' } })
+		listShares.mockResolvedValue(page([link('empty', { active: false, empty: true, kind: 'files', file: null, fileCount: 0 })]))
+		await mount()
+
+		expect(rows()[0]!.getAttribute('data-state')).toBe('empty')
+		expect(rows()[0]!.textContent).toContain('No files left')
 	})
 
 	it('sends the search and filters to the server', async () => {

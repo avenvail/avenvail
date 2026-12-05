@@ -52,13 +52,14 @@ public static class ArchiveEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "archive_too_large", $"A ZIP can hold up to {ArchiveStreaming.MaxFiles:N0} files. Choose fewer.");
         }
-        if (plan.Entries.Count == 0)
+        var files = plan.Entries.Where(e => !e.IsFolder).ToList();
+        if (files.Count == 0)
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "archive_empty", "There are no files to download in what you chose.");
         }
         var (ticket, expires) = requests.Add(ownerId, fileIds, folderIds);
         return Results.Json(
-            new ArchiveTicket(options.Value.Url($"/api/v1/files/archive/{ticket}"), plan.Entries.Count, plan.Entries.Sum(e => e.Size), expires),
+            new ArchiveTicket(options.Value.Url($"/api/v1/files/archive/{ticket}"), files.Count, files.Sum(e => e.Size), expires),
             statusCode: StatusCodes.Status201Created);
     }
 
@@ -70,7 +71,7 @@ public static class ArchiveEndpoints
             return ApiProblems.Result(StatusCodes.Status404NotFound, "archive_expired", "This download has expired. Choose the files again.");
         }
         var plan = await PlanAsync(db, ownerId, request.FileIds, request.FolderIds, ct);
-        if (plan?.Entries is not { Count: > 0 } entries)
+        if (plan?.Entries is not { } entries || entries.All(e => e.IsFolder))
         {
             return ApiProblems.Result(StatusCodes.Status404NotFound, "archive_expired", "The files are no longer in the library.");
         }
@@ -95,7 +96,7 @@ public static class ArchiveEndpoints
         }
 
         var paths = new Dictionary<Guid, string>();
-        var tops = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var layout = new ArchiveStreaming.Layout();
         var chosenFolders = folderIds.ToHashSet();
         bool InsideChosen(Guid id)
         {
@@ -110,13 +111,9 @@ public static class ArchiveEndpoints
         }
         foreach (var id in folderIds.Where(id => !InsideChosen(id)).OrderBy(id => byId[id].Name, StringComparer.OrdinalIgnoreCase))
         {
-            var top = ArchiveStreaming.SafeName(byId[id].Name, "folder");
-            for (var n = 2; !tops.Add(top); n++)
-            {
-                top = $"{ArchiveStreaming.SafeName(byId[id].Name, "folder")} ({n})";
-            }
+            var top = layout.AddFolder("", byId[id].Name);
             paths[id] = top;
-            foreach (var (sub, path) in ArchiveStreaming.FolderPaths(folders, id, top))
+            foreach (var (sub, path) in ArchiveStreaming.FolderPaths(folders, id, top, layout))
             {
                 paths.TryAdd(sub, path);
             }
@@ -144,11 +141,11 @@ public static class ArchiveEndpoints
         // A chosen file inside a chosen folder goes in once, under its folder.
         var sources = files.Where(f => f.FolderId is { } folder && paths.ContainsKey(folder))
             .Concat(files.Where(f => chosenSet.Contains(f.FileId) && !(f.FolderId is { } folder && paths.ContainsKey(folder))).Select(f => f with { FolderId = null }));
-        var entries = ArchiveStreaming.Plan(sources, folder => folder is { } id ? paths.GetValueOrDefault(id) : "");
+        var entries = ArchiveStreaming.Plan(sources, folder => folder is { } id ? paths.GetValueOrDefault(id) : "", layout);
         if (folderIds.Count == 1 && fileIds.Count == 0)
         {
             var prefix = paths[folderIds[0]] + "/";
-            entries = [.. entries.Select(e => e with { Path = e.Path[prefix.Length..] })];
+            entries = [.. entries.Where(e => e.Path.Length > prefix.Length).Select(e => e with { Path = e.Path[prefix.Length..] })];
         }
         return new Plan(name, entries);
     }
@@ -161,24 +158,42 @@ public sealed class ArchiveRequests
 
     public sealed record Request(Guid OwnerId, IReadOnlyList<Guid> FileIds, IReadOnlyList<Guid> FolderIds, DateTime ExpiresAt);
 
-    private readonly ConcurrentDictionary<string, Request> _requests = new(StringComparer.Ordinal);
+    /// <summary>Prepared downloads one account can hold at once; preparing another drops its oldest.</summary>
+    public const int MaxPerOwner = 20;
+
+    private readonly ConcurrentDictionary<string, (Request Request, long Order)> _requests = new(StringComparer.Ordinal);
+    private long _order;
 
     public (string Ticket, DateTime ExpiresAt) Add(Guid ownerId, IReadOnlyList<Guid> fileIds, IReadOnlyList<Guid> folderIds)
     {
         var now = DateTime.UtcNow;
-        foreach (var (key, stale) in _requests)
+        Prune(now);
+        foreach (var (key, _) in _requests.Where(r => r.Value.Request.OwnerId == ownerId).OrderByDescending(r => r.Value.Order).Skip(MaxPerOwner - 1))
         {
-            if (stale.ExpiresAt <= now)
+            _requests.TryRemove(key, out _);
+        }
+        var ticket = SecretTokens.Generate();
+        var expires = now + Lifetime;
+        _requests[ticket] = (new Request(ownerId, fileIds, folderIds, expires), Interlocked.Increment(ref _order));
+        return (ticket, expires);
+    }
+
+    public Request? Find(string ticket, Guid ownerId)
+    {
+        Prune(DateTime.UtcNow);
+        return _requests.TryGetValue(ticket, out var found) && found.Request.OwnerId == ownerId && found.Request.ExpiresAt > DateTime.UtcNow ? found.Request : null;
+    }
+
+    public int Count => _requests.Count;
+
+    private void Prune(DateTime now)
+    {
+        foreach (var (key, (request, _)) in _requests)
+        {
+            if (request.ExpiresAt <= now)
             {
                 _requests.TryRemove(key, out _);
             }
         }
-        var ticket = SecretTokens.Generate();
-        var expires = now + Lifetime;
-        _requests[ticket] = new Request(ownerId, fileIds, folderIds, expires);
-        return (ticket, expires);
     }
-
-    public Request? Find(string ticket, Guid ownerId) =>
-        _requests.TryGetValue(ticket, out var request) && request.OwnerId == ownerId && request.ExpiresAt > DateTime.UtcNow ? request : null;
 }

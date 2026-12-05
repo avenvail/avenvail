@@ -1231,6 +1231,10 @@ export type ShareItem = {
      * file, files (a set of files) or folder (a folder with everything in it).
      */
     kind: string;
+    /**
+     * A files link whose files have all left the library; it no longer works.
+     */
+    empty: boolean;
 };
 
 export type ShareListItem = {
@@ -1255,6 +1259,10 @@ export type ShareListItem = {
      */
     fileCount: null | number;
     preview: null | SharedFile;
+    /**
+     * A files link whose files have all left the library; it no longer works.
+     */
+    empty: boolean;
 };
 
 export type ShareListPage = {

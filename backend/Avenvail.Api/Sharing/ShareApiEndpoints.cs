@@ -18,9 +18,10 @@ public static class ShareApiEndpoints
     /// <param name="Name">The owner's label for the link; visitors never see it.</param>
     /// <param name="Kind">file, files (a set of files) or folder (a folder with everything in it).</param>
     /// <param name="RawUrl">The file itself, or for files and folder links everything as one ZIP.</param>
+    /// <param name="Empty">A files link whose files have all left the library; it no longer works.</param>
     public sealed record ShareItem(
         Guid Id, string Url, string RawUrl, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? RevokedAt, bool Active,
-        bool HasPassword, int? MaxDownloads, int Downloads, int Views, DateTime? LastAccessedAt, string? Name, string Kind);
+        bool HasPassword, int? MaxDownloads, int Downloads, int Views, DateTime? LastAccessedAt, string? Name, string Kind, bool Empty = false);
 
     /// <param name="Password">Visitors must enter it before they see the file.</param>
     /// <param name="MaxDownloads">The link stops working after this many downloads.</param>
@@ -52,10 +53,11 @@ public static class ShareApiEndpoints
     /// <param name="Folder">The folder of a folder link.</param>
     /// <param name="FileCount">How many of a files link's files are still in the library.</param>
     /// <param name="Preview">The first of a files link's files still in the library.</param>
+    /// <param name="Empty">A files link whose files have all left the library; it no longer works.</param>
     public sealed record ShareListItem(
         Guid Id, string Url, string RawUrl, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? RevokedAt, bool Active,
         bool HasPassword, int? MaxDownloads, int Downloads, int Views, DateTime? LastAccessedAt, string? Name, string Kind,
-        SharedFile? File, SharedFolder? Folder, int? FileCount, SharedFile? Preview);
+        SharedFile? File, SharedFolder? Folder, int? FileCount, SharedFile? Preview, bool Empty);
 
     /// <summary>How many links match the search and filters in each state, for tab labels.</summary>
     public sealed record ShareCounts(int Active, int Inactive);
@@ -82,7 +84,8 @@ public static class ShareApiEndpoints
         app.MapDelete("/api/v1/shares/{id:guid}", RevokeAsync).RequireAuthorization(AuthPolicies.SharesCreate).DisableAntiforgery().WithName("RevokeShare").WithSummary("Revoke a share").Produces(StatusCodes.Status204NoContent);
     }
 
-    public static ShareItem Item(Share share, ShareIssuer shares, AvenvailOptions options)
+    /// <param name="empty">The share is a files link with no file left in the library.</param>
+    public static ShareItem Item(Share share, ShareIssuer shares, AvenvailOptions options, bool empty = false)
     {
         var token = shares.Unprotect(share);
         var kind = ShareKinds.Of(share);
@@ -93,14 +96,15 @@ public static class ShareApiEndpoints
             share.CreatedAt,
             share.ExpiresAt,
             share.RevokedAt,
-            share.RevokedAt is null && (share.ExpiresAt is null || share.ExpiresAt > DateTime.UtcNow) && !ShareAccess.IsExhausted(share),
+            share.RevokedAt is null && (share.ExpiresAt is null || share.ExpiresAt > DateTime.UtcNow) && !ShareAccess.IsExhausted(share) && !empty,
             share.PasswordHash is not null,
             share.MaxDownloads,
             share.DownloadCount,
             share.ViewCount,
             share.LastAccessedAt,
             share.Name,
-            kind);
+            kind,
+            empty);
     }
 
     /// <summary>The owner's links whose file or folder is still in the library; a files link stays listed while it has any file left or not.</summary>
@@ -110,7 +114,7 @@ public static class ShareApiEndpoints
             && (s.FolderId == null || s.Folder!.State == FolderState.Active));
 
     /// <summary>Shares of the owner's active files, newest first unless sorted otherwise, with keyset paging.</summary>
-    /// <param name="state">all, active or inactive (expired, used up or revoked).</param>
+    /// <param name="state">all, active or inactive (expired, used up, revoked, or a files link with no file left).</param>
     /// <param name="q">Part of a file or link name, or a share link (or its token) to find that one link.</param>
     /// <param name="access">public or password.</param>
     /// <param name="expiry">never, or soon for active links that expire within 7 days.</param>
@@ -175,14 +179,15 @@ public static class ShareApiEndpoints
         return Results.Ok(new ShareListPage(
             [.. page.Select(r =>
             {
-                var item = Item(r.Share, shares, o);
-                var collection = item.Kind == ShareKinds.Files;
+                var collection = r.Share.FileId is null && r.Share.FolderId is null;
+                var item = Item(r.Share, shares, o, collection && r.FileCount == 0);
                 return new ShareListItem(item.Id, item.Url, item.RawUrl, item.CreatedAt, item.ExpiresAt, item.RevokedAt, item.Active,
                     item.HasPassword, item.MaxDownloads, item.Downloads, item.Views, item.LastAccessedAt, item.Name, item.Kind,
                     r.File?.ToShared(),
                     r.Share.FolderId is { } folderId ? new SharedFolder(folderId, r.FolderName!) : null,
                     collection ? r.FileCount : null,
-                    collection && previews.TryGetValue(r.Share.Id, out var preview) ? preview.ToShared() : null);
+                    collection && previews.TryGetValue(r.Share.Id, out var preview) ? preview.ToShared() : null,
+                    item.Empty);
             })],
             rows.Count > take ? list.CursorAfter(page[^1].Share) : null,
             counts));
@@ -349,7 +354,8 @@ public static class ShareApiEndpoints
             share.Name = name;
         }
         await db.SaveChangesAsync(ct);
-        return Results.Ok(Item(share, shares, options.Value));
+        var empty = ShareKinds.Of(share) == ShareKinds.Files && !await db.ShareFiles.AnyAsync(sf => sf.ShareId == id && sf.File.State == FileState.Active, ct);
+        return Results.Ok(Item(share, shares, options.Value, empty));
     }
 
     /// <summary>Idempotent. Copies already fetched or held in public caches cannot be recalled.</summary>

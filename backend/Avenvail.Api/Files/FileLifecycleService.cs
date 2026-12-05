@@ -9,7 +9,8 @@ namespace Avenvail.Api.Files;
 
 /// <summary>
 /// Moves files and folders between Active, Trashed and Deleted. Trashing revokes shares and the
-/// deletion link for good, so restoring never brings a link back. A trashed folder takes its
+/// deletion link for good, and takes the file out of multi-file links, so restoring never brings a link back.
+/// A folder link shows the folder as it is, so a file restored into a shared folder is shared through it again. A trashed folder takes its
 /// contents along and restoring it brings them back together. Deleting marks blobs, derivatives included, PendingDelete in
 /// the same transaction and then tries the object deletes; the reconciler retries failed ones.
 /// </summary>
@@ -36,6 +37,7 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
         {
             Trash(file, now, null);
         }
+        await LeaveFileSetsAsync(files, ct);
         await db.SaveChangesAsync(ct);
         return true;
     }
@@ -45,6 +47,7 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
     public async Task MoveToTrashAsync(StoredFile file, CancellationToken ct)
     {
         Trash(file, DateTime.UtcNow, null);
+        await LeaveFileSetsAsync([file], ct);
         await db.SaveChangesAsync(ct);
     }
 
@@ -87,6 +90,7 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
             a.Blob.State = BlobState.PendingDelete;
         }
         db.RemoveRange(attachments);
+        await LeaveFileSetsAsync(files, ct);
         await db.SaveChangesAsync(ct);
 
         foreach (var blobId in files.Where(f => f.BlobId is not null).Select(f => f.BlobId!.Value).Concat(derivatives.Select(d => d.BlobId)).Concat(attachments.Select(a => a.BlobId)))
@@ -131,6 +135,7 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
         {
             Trash(file, now, folder.Id);
         }
+        await LeaveFileSetsAsync(files, ct);
         FolderEvent(folder, "folder.trashed");
         await db.SaveChangesAsync(ct);
         return true;
@@ -266,6 +271,13 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
         file.Revision++;
         RevokeShares(file, now);
         Event(file, "file.trashed");
+    }
+
+    /// <summary>Takes the files out of multi-file links for good, so restoring them never shares them again.</summary>
+    private async Task LeaveFileSetsAsync(IReadOnlyCollection<StoredFile> files, CancellationToken ct)
+    {
+        var ids = files.Select(f => f.Id).ToList();
+        db.ShareFiles.RemoveRange(await db.ShareFiles.Where(sf => ids.Contains(sf.FileId)).ToListAsync(ct));
     }
 
     private void Restore(StoredFile file)

@@ -6,6 +6,8 @@ using System.Text;
 using System.Text.Json;
 using Avenvail.Api.Files;
 using Avenvail.Api.Security;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Avenvail.Tests;
 
@@ -70,6 +72,11 @@ public sealed class CollectionShareTests : IDisposable
         var entries = new Dictionary<string, string>();
         foreach (var entry in zip.Entries)
         {
+            if (entry.FullName.EndsWith('/'))
+            {
+                entries[entry.FullName] = "";
+                continue;
+            }
             using var reader = new StreamReader(entry.Open());
             entries[entry.FullName] = (await reader.ReadToEndAsync())[8..];
         }
@@ -258,7 +265,12 @@ public sealed class CollectionShareTests : IDisposable
     [InlineData("..", "file")]
     [InlineData("a\\b\u0001.txt", "a_b_.txt")]
     [InlineData("   ", "file")]
-    public void Archive_names_cannot_leave_their_folder(string name, string expected) =>
+    [InlineData("a<b>c:d\"e|f?g*.txt", "a_b_c_d_e_f_g_.txt")]
+    [InlineData("notes. . ", "notes")]
+    [InlineData("CON", "_CON")]
+    [InlineData("com1.txt", "_com1.txt")]
+    [InlineData("console.txt", "console.txt")]
+    public void Archive_names_extract_safely_everywhere(string name, string expected) =>
         Assert.Equal(expected, ArchiveStreaming.SafeName(name, "file"));
 
     [Fact]
@@ -275,5 +287,136 @@ public sealed class CollectionShareTests : IDisposable
             ],
             _ => "");
         Assert.Equal(["photo.png", "Photo (2).png", "photo (3).png", "notes", "notes (2)"], entries.Select(e => e.Path));
+    }
+
+    [Fact]
+    public void Archive_files_and_folders_never_share_a_path()
+    {
+        var now = DateTime.UtcNow;
+        var folder = Guid.NewGuid();
+        var layout = new ArchiveStreaming.Layout();
+        var paths = ArchiveStreaming.FolderPaths([(folder, null, "Report"), (Guid.NewGuid(), null, "report")], null, layout: layout);
+        var entries = ArchiveStreaming.Plan(
+            [
+                new(Guid.NewGuid(), null, "report", "a", 1, "text/plain", now),
+                new(Guid.NewGuid(), folder, "inside.txt", "b", 1, "text/plain", now),
+            ],
+            id => id is { } f ? paths[f] : "",
+            layout);
+        Assert.Equal(["report (3)", "Report/inside.txt", "report (2)/"], entries.Select(e => e.Path));
+    }
+
+    [Fact]
+    public void Archive_dates_stay_in_the_zip_range()
+    {
+        Assert.Equal(new DateTime(1980, 1, 2, 0, 0, 0, DateTimeKind.Utc), ArchiveStreaming.ZipTime(new DateTime(1970, 1, 1)).UtcDateTime);
+        Assert.Equal(new DateTime(2107, 12, 30, 0, 0, 0, DateTimeKind.Utc), ArchiveStreaming.ZipTime(DateTime.MaxValue).UtcDateTime);
+        var now = new DateTime(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(now, ArchiveStreaming.ZipTime(now).UtcDateTime);
+    }
+
+    [Fact]
+    public void Prepared_downloads_are_capped_per_account()
+    {
+        var requests = new ArchiveRequests();
+        var owner = Guid.NewGuid();
+        var first = requests.Add(owner, [Guid.NewGuid()], []).Ticket;
+        for (var i = 1; i < ArchiveRequests.MaxPerOwner; i++)
+        {
+            requests.Add(owner, [Guid.NewGuid()], []);
+        }
+        Assert.NotNull(requests.Find(first, owner));
+        var other = requests.Add(Guid.NewGuid(), [Guid.NewGuid()], []).Ticket;
+        requests.Add(owner, [Guid.NewGuid()], []);
+        Assert.Null(requests.Find(first, owner));
+        Assert.Equal(ArchiveRequests.MaxPerOwner + 1, requests.Count);
+        Assert.Null(requests.Find(other, owner));
+    }
+
+    [Fact]
+    public async Task Restoring_a_trashed_file_does_not_put_it_back_in_a_files_link()
+    {
+        var a = await UploadAsync("kept.png");
+        var b = await UploadAsync("private.png");
+        var page = PathOf(await ShareAsync(new { fileIds = new[] { a, b } }), "url");
+
+        Assert.Equal(HttpStatusCode.NoContent, (await _owner.DeleteAsync($"/api/v1/files/{b}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _owner.PostAsync($"/api/v1/trash/{b}/restore", null)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _anon.GetAsync($"{page}/files/{b}")).StatusCode);
+        Assert.DoesNotContain("private.png", await _anon.GetStringAsync(page), StringComparison.Ordinal);
+        Assert.Equal(["kept.png"], (await ZipEntriesAsync(await _anon.GetAsync($"{page}/zip"))).Keys);
+    }
+
+    [Fact]
+    public async Task Restored_file_returns_to_a_folder_link()
+    {
+        var folder = await FolderAsync("Live");
+        var a = await UploadAsync("back.png", folder);
+        var page = PathOf(await ShareAsync(new { folderId = folder }), "url");
+
+        Assert.Equal(HttpStatusCode.NoContent, (await _owner.DeleteAsync($"/api/v1/files/{a}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _anon.GetAsync($"{page}/files/{a}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _owner.PostAsync($"/api/v1/trash/{a}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _anon.GetAsync($"{page}/files/{a}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Files_link_with_every_file_trashed_is_inactive()
+    {
+        var a = await UploadAsync("one.png");
+        var b = await UploadAsync("two.png");
+        var share = await ShareAsync(new { fileIds = new[] { a, b } });
+        var page = PathOf(share, "url");
+        foreach (var id in new[] { a, b })
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await _owner.DeleteAsync($"/api/v1/files/{id}")).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _anon.GetAsync(page)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _anon.GetAsync($"{page}/zip")).StatusCode);
+
+        var active = await Json(await _owner.GetAsync("/api/v1/shares?state=active"));
+        Assert.DoesNotContain(active.GetProperty("items").EnumerateArray(), i => Id(i) == Id(share));
+        var inactive = await Json(await _owner.GetAsync("/api/v1/shares?state=inactive"));
+        var item = inactive.GetProperty("items").EnumerateArray().Single(i => Id(i) == Id(share));
+        Assert.False(item.GetProperty("active").GetBoolean());
+        Assert.True(item.GetProperty("empty").GetBoolean());
+        Assert.Equal(0, item.GetProperty("fileCount").GetInt32());
+        Assert.Equal(0, active.GetProperty("counts").GetProperty("active").GetInt32() - active.GetProperty("items").GetArrayLength());
+        Assert.Equal(inactive.GetProperty("items").GetArrayLength(), inactive.GetProperty("counts").GetProperty("inactive").GetInt32());
+
+        var updated = await _owner.PatchAsJsonAsync($"/api/v1/shares/{Id(share)}", new { name = "Gone" });
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.True((await Json(updated)).GetProperty("empty").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Zips_keep_old_files_same_named_folders_and_empty_folders()
+    {
+        var root = await FolderAsync("Archive");
+        var report = await FolderAsync("report", root);
+        await FolderAsync("Empty", root);
+        await UploadAsync("inside.png", report);
+        var old = await UploadAsync("report", root);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Avenvail.Api.Data.AvenvailDbContext>();
+            var id = Guid.Parse(old);
+            await db.Files.Where(f => f.Id == id).ExecuteUpdateAsync(u => u.SetProperty(f => f.CreatedAt, new DateTime(1975, 6, 1, 0, 0, 0, DateTimeKind.Utc)));
+        }
+
+        var page = PathOf(await ShareAsync(new { folderId = root }), "url");
+        var response = await _anon.GetAsync($"{page}/zip");
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await using var zip = new ZipArchive(new MemoryStream(bytes));
+        Assert.Equal(["Empty/", "report (2)", "report/inside.png"], zip.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
+        Assert.Equal(1980, zip.GetEntry("report (2)")!.LastWriteTime.Year);
+
+        var ticket = await Json(await _owner.PostAsJsonAsync("/api/v1/files/archive", new { folderIds = new[] { root } }));
+        Assert.Equal(2, ticket.GetProperty("fileCount").GetInt32());
+        var own = await ZipEntriesAsync(await _owner.GetAsync(PathOf(ticket, "url")));
+        Assert.Equal(["Empty/", "report (2)", "report/inside.png"], own.Keys.Order(StringComparer.Ordinal));
     }
 }

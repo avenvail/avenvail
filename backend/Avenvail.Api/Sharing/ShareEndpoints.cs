@@ -63,6 +63,7 @@ public static class ShareEndpoints
             .Where(s => s.TokenHash == hash && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now)
                 && (s.FileId == null || s.File!.State == FileState.Active || (s.File.State == FileState.Pending && db.IntakeReservations.Any(r => r.FileId == s.FileId && r.State == ReservationStates.Pending)))
                 && (s.FolderId == null || s.Folder!.State == FolderState.Active)
+                && (s.FileId != null || s.FolderId != null || s.Files.Any(f => f.File.State == FileState.Active))
                 && db.Users.Any(u => u.Id == s.OwnerId && u.DisabledAt == null))
             .SingleOrDefaultAsync(ct);
     }
@@ -189,7 +190,7 @@ public static class ShareEndpoints
         {
             return MessagePage(l["TooManyTitle"], l["TooManyHeading"], l["TooManyText", ArchiveStreaming.MaxFiles.ToString("N0", CultureInfo.CurrentCulture)], StatusCodes.Status413PayloadTooLarge);
         }
-        if (entries.Count == 0)
+        if (entries.All(e => e.IsFolder))
         {
             return NotFoundPage(l);
         }

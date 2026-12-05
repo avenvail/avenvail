@@ -6642,7 +6642,8 @@
           "views",
           "lastAccessedAt",
           "name",
-          "kind"
+          "kind",
+          "empty"
         ],
         "type": "object",
         "properties": {
@@ -6715,6 +6716,11 @@
           "kind": {
             "type": "string",
             "description": "file, files (a set of files) or folder (a folder with everything in it)."
+          },
+          "empty": {
+            "type": "boolean",
+            "description": "A files link whose files have all left the library; it no longer works.",
+            "default": false
           }
         }
       },
@@ -6737,7 +6743,8 @@
           "file",
           "folder",
           "fileCount",
-          "preview"
+          "preview",
+          "empty"
         ],
         "type": "object",
         "properties": {
@@ -6846,6 +6853,10 @@
                 "$ref": "#/components/schemas/SharedFile"
               }
             ]
+          },
+          "empty": {
+            "type": "boolean",
+            "description": "A files link whose files have all left the library; it no longer works."
           }
         }
       },

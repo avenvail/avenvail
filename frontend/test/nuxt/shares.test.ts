@@ -9,6 +9,8 @@ describe('shareState', () => {
 		expect(shareState({ ...base, active: false, revokedAt: '2026-01-01T00:00:00Z' })).toBe('revoked')
 		expect(shareState({ ...base, active: false, maxDownloads: 2, downloads: 2 })).toBe('used')
 		expect(shareState({ ...base, maxDownloads: 2, downloads: 1 })).toBe('active')
+		expect(shareState({ ...base, active: false, empty: true })).toBe('empty')
+		expect(shareState({ ...base, active: false, empty: true, revokedAt: '2026-01-01T00:00:00Z' })).toBe('revoked')
 	})
 })
 
