@@ -305,6 +305,7 @@ jobs:
           -e Avenvail__BootstrapSecret=$AVENVAIL_E2E_SECRET
           -e Avenvail__MaxUploadBytes=1048576
           -e Avenvail__ResumableUploads__ChunkBytes=262144
+          -e Avenvail__Live__ConnectsPerMinute=1000
           -e Avenvail__Imports__Roots__0=/import
           -v ${{ github.workspace }}/frontend/e2e/fixtures/import:/import:ro
           -e Avenvail__Imports__Roots__1=/zipline

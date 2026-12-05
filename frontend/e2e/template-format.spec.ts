@@ -153,7 +153,7 @@ test('links: unsafe addresses are refused and a value can be the address', async
 })
 
 test('plain fallback: a connection without Markdown edits the message as plain text until Markdown is turned on', async ({ page }) => {
-	const run = Date.now().toString(36)
+	const run = Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
 	await signIn(page)
 	const connection = await call<{ id: string, name: string }>(page, 'POST', '/api/v1/connections', {
 		typeId: 'avenvail.notifications.ntfy',
@@ -174,7 +174,7 @@ test('plain fallback: a connection without Markdown edits the message as plain t
 
 	await call(page, 'PATCH', `/api/v1/connections/${connection.id}`, { settings: { url: 'https://ntfy.invalid', topic: `uploads-${run}`, markdown: true } })
 	await page.reload()
-	await page.getByTestId('node-ping').click()
+	await expect(field.getByTestId('value-template-visual')).toBeVisible()
 	await expect(field.getByTestId('template-notice')).toHaveCount(0)
 	await expect(field.getByTestId('value-template-visual').locator('strong')).toHaveText('Uploaded')
 })

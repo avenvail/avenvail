@@ -116,6 +116,14 @@ test('the app works when the live stream is unavailable', async ({ page }) => {
 	await expect(card(page, `polled-${run}.txt`).or(page.getByTestId('new-files'))).toBeVisible({ timeout: 45_000 })
 })
 
+test('the guard reports a page that was refused a live stream', async ({ page, liveRefusals }) => {
+	await page.route('**/api/v1/events', route => route.fulfill({ status: 429, body: '' }))
+	await page.goto('/')
+	await expect.poll(() => liveRefusals.length).toBeGreaterThan(0)
+	liveRefusals.length = 0
+	await page.unroute('**/api/v1/events')
+})
+
 test('a run page follows its steps without reloading', async ({ page }) => {
 	const run = unique()
 	const folderId = await folder(page.request, `e2e-${run}-run`)

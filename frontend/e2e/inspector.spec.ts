@@ -65,7 +65,6 @@ test('inspector: Save file shows a summary and its editor keeps the saved form',
 	await expect(dialog).toHaveCount(0)
 
 	await page.reload()
-	await page.getByTestId('node-save').click()
 	await expect(inspector.getByTestId('summary-tags')).toContainText(`new-${run}`)
 	await expect(inspector.getByTestId('summary-sharing')).toContainText('Create a share link')
 
