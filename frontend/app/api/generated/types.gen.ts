@@ -299,6 +299,14 @@ export type CreateSessionRequest = {
 
 export type CreateShareRequest = {
     expiresAt?: null | string;
+    /**
+     * Visitors must enter it before they see the file.
+     */
+    password?: null | string;
+    /**
+     * The link stops working after this many downloads.
+     */
+    maxDownloads?: null | number;
 };
 
 export type CreateTokenRequest = {
@@ -1098,6 +1106,17 @@ export type ShareItem = {
     expiresAt: null | string;
     revokedAt: null | string;
     active: boolean;
+    hasPassword: boolean;
+    maxDownloads: null | number;
+    /**
+     * Fetches of the file through the link that reached this server (a CDN may serve repeats from its cache).
+     */
+    downloads: number;
+    /**
+     * Share page visits, not counting link-preview crawlers.
+     */
+    views: number;
+    lastAccessedAt: null | string;
 };
 
 export type ShareListItem = {
@@ -1108,6 +1127,11 @@ export type ShareListItem = {
     expiresAt: null | string;
     revokedAt: null | string;
     active: boolean;
+    hasPassword: boolean;
+    maxDownloads: null | number;
+    downloads: number;
+    views: number;
+    lastAccessedAt: null | string;
     file: SharedFile;
 };
 
@@ -1371,6 +1395,28 @@ export type UpdateRequest = {
      * 0 goes back to the type's timeout; null leaves it.
      */
     timeoutSeconds?: null | number;
+};
+
+/**
+ * Changes a link's protection; leave a field out to keep it as it is.
+ */
+export type UpdateShareRequest = {
+    /**
+     * A new password, replacing any old one; visitors who unlocked the link must enter it again.
+     */
+    password?: null | string;
+    /**
+     * Lets anyone with the link see the file again.
+     */
+    removePassword?: null | boolean;
+    /**
+     * A new download limit; downloads already counted still count.
+     */
+    maxDownloads?: null | number;
+    /**
+     * Lifts the download limit.
+     */
+    removeDownloadLimit?: null | boolean;
 };
 
 export type UpdateUserRequest = {
@@ -1863,6 +1909,41 @@ export type RevokeShareResponses = {
 };
 
 export type RevokeShareResponse = RevokeShareResponses[keyof RevokeShareResponses];
+
+export type UpdateShareData = {
+    body: UpdateShareRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/shares/{id}';
+};
+
+export type UpdateShareErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type UpdateShareError = UpdateShareErrors[keyof UpdateShareErrors];
+
+export type UpdateShareResponses = {
+    /**
+     * OK
+     */
+    200: ShareItem;
+};
+
+export type UpdateShareResponse = UpdateShareResponses[keyof UpdateShareResponses];
 
 export type ListWorkflowNodesData = {
     body?: never;

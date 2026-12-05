@@ -117,7 +117,7 @@ test('shared links page lists links across files and revokes them', async ({ pag
 	await expect(row).toBeHidden()
 	expect((await request.get(`${new URL(url).pathname}/raw`)).status()).toBe(404)
 
-	await page.getByRole('tab', { name: 'Expired or revoked' }).click()
+	await page.getByRole('tab', { name: 'Expired, used up or revoked' }).click()
 	await expect(table.getByRole('row').filter({ hasText: name }).getByText('Revoked', { exact: true })).toBeVisible()
 })
 

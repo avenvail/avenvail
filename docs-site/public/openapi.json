@@ -508,6 +508,87 @@
       }
     },
     "/api/v1/shares/{id}": {
+      "patch": {
+        "tags": [
+          "Shares"
+        ],
+        "summary": "Change a share's password or download limit",
+        "description": "API token with the `shares:create` scope, or a dashboard session.",
+        "operationId": "UpdateShare",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateShareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "shares:create"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      },
       "delete": {
         "tags": [
           "Shares"
@@ -4506,6 +4587,21 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "password": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Visitors must enter it before they see the file."
+          },
+          "maxDownloads": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The link stops working after this many downloads.",
+            "format": "int32"
           }
         }
       },
@@ -5747,7 +5843,12 @@
           "createdAt",
           "expiresAt",
           "revokedAt",
-          "active"
+          "active",
+          "hasPassword",
+          "maxDownloads",
+          "downloads",
+          "views",
+          "lastAccessedAt"
         ],
         "type": "object",
         "properties": {
@@ -5781,6 +5882,33 @@
           },
           "active": {
             "type": "boolean"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "maxDownloads": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "downloads": {
+            "type": "integer",
+            "description": "Fetches of the file through the link that reached this server (a CDN may serve repeats from its cache).",
+            "format": "int32"
+          },
+          "views": {
+            "type": "integer",
+            "description": "Share page visits, not counting link-preview crawlers.",
+            "format": "int32"
+          },
+          "lastAccessedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -5793,6 +5921,11 @@
           "expiresAt",
           "revokedAt",
           "active",
+          "hasPassword",
+          "maxDownloads",
+          "downloads",
+          "views",
+          "lastAccessedAt",
           "file"
         ],
         "type": "object",
@@ -5827,6 +5960,31 @@
           },
           "active": {
             "type": "boolean"
+          },
+          "hasPassword": {
+            "type": "boolean"
+          },
+          "maxDownloads": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "downloads": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "views": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastAccessedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           },
           "file": {
             "$ref": "#/components/schemas/SharedFile"
@@ -6123,6 +6281,41 @@
             "format": "int32"
           }
         }
+      },
+      "UpdateShareRequest": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A new password, replacing any old one; visitors who unlocked the link must enter it again."
+          },
+          "removePassword": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Lets anyone with the link see the file again."
+          },
+          "maxDownloads": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "A new download limit; downloads already counted still count.",
+            "format": "int32"
+          },
+          "removeDownloadLimit": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Lifts the download limit."
+          }
+        },
+        "description": "Changes a link's protection; leave a field out to keep it as it is."
       },
       "UploadResponse": {
         "required": [

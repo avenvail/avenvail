@@ -195,6 +195,12 @@ public sealed class Share
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public DateTime? ExpiresAt { get; set; }
     public DateTime? RevokedAt { get; set; }
+    /// <summary>ASP.NET Core Identity password hash (PBKDF2); null when the link needs no password.</summary>
+    public string? PasswordHash { get; set; }
+    public int? MaxDownloads { get; set; }
+    public int DownloadCount { get; set; }
+    public int ViewCount { get; set; }
+    public DateTime? LastAccessedAt { get; set; }
 }
 
 public sealed class OutboxEvent

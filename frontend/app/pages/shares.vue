@@ -49,6 +49,9 @@
 							<th class="text-start font-medium px-3 py-2 hidden lg:table-cell">
 								{{ t('shares.column.expiry') }}
 							</th>
+							<th class="text-start font-medium px-3 py-2 hidden xl:table-cell">
+								{{ t('shares.column.activity') }}
+							</th>
 							<th class="px-3 py-2">
 								<span class="sr-only">{{ t('shares.column.actions') }}</span>
 							</th>
@@ -61,11 +64,14 @@
 									<UIcon :name="fileIcon(s.file.mimeType)" class="size-4 shrink-0 text-muted" />
 									<span class="truncate" :title="s.file.name">{{ s.file.name }}</span>
 								</NuxtLink>
-								<code class="block text-code text-muted truncate ps-6" :class="{ 'line-through': !s.active }">{{ s.url }}</code>
+								<div class="flex items-center gap-1.5 min-w-0 ps-6">
+									<UIcon v-if="s.hasPassword" name="i-lucide-lock" class="size-3.5 shrink-0 text-muted" :aria-label="t('sharing.passwordProtected')" />
+									<code class="block text-code text-muted truncate" :class="{ 'line-through': !s.active }">{{ s.url }}</code>
+								</div>
 							</td>
 							<td class="px-3 py-2">
-								<UBadge size="sm" variant="subtle" :color="linkStatus[linkState(s)].color" :icon="linkStatus[linkState(s)].icon">
-									{{ t(`common.status.${linkState(s)}`) }}
+								<UBadge size="sm" variant="subtle" :color="shareStatus[shareState(s)].color" :icon="shareStatus[shareState(s)].icon">
+									{{ t(`common.status.${shareState(s)}`) }}
 								</UBadge>
 							</td>
 							<td class="px-3 py-2 text-muted whitespace-nowrap tabular-nums hidden md:table-cell">
@@ -74,10 +80,14 @@
 							<td class="px-3 py-2 text-muted whitespace-nowrap tabular-nums hidden lg:table-cell">
 								{{ expiryText(s) }}
 							</td>
+							<td class="px-3 py-2 text-muted whitespace-nowrap tabular-nums hidden xl:table-cell">
+								{{ shareActivity(s) }}
+							</td>
 							<td class="px-3 py-2">
-								<div v-if="s.active" class="flex justify-end gap-1">
-									<UButton icon="i-lucide-copy" size="sm" color="neutral" variant="ghost" :aria-label="t('shares.copyFor', { name: s.file.name })" @click="copy(s.url)" />
-									<UButton icon="i-lucide-ban" size="sm" color="error" variant="ghost" :aria-label="t('shares.revokeFor', { name: s.file.name })" @click="revoking = s" />
+								<div class="flex justify-end gap-1">
+									<UButton v-if="!s.revokedAt" icon="i-lucide-settings-2" size="sm" color="neutral" variant="ghost" :aria-label="t('shares.settingsFor', { name: s.file.name })" @click="editing = s" />
+									<UButton v-if="s.active" icon="i-lucide-copy" size="sm" color="neutral" variant="ghost" :aria-label="t('shares.copyFor', { name: s.file.name })" @click="copy(s.url)" />
+									<UButton v-if="!s.revokedAt" icon="i-lucide-ban" size="sm" color="error" variant="ghost" :aria-label="t('shares.revokeFor', { name: s.file.name })" @click="revoking = s" />
 								</div>
 							</td>
 						</tr>
@@ -90,6 +100,8 @@
 					{{ t('files.loadMore') }}
 				</UButton>
 			</div>
+
+			<SharingShareDialog v-if="editing" v-model:open="editOpen" :file="editing.file" :share="editing" @saved="saved" />
 
 			<AppConfirmDialog
 				v-model:open="revokeOpen"
@@ -132,9 +144,17 @@ const { items: links, nextCursor, loading, loadingMore, error, load, loadMore } 
 watch(state, load)
 await load()
 
-function linkState(s: SharedLink): LinkState {
-	if (s.revokedAt) return 'revoked'
-	return s.active ? 'active' : 'expired'
+const shareActivity = useShareActivity()
+
+const editing = ref<SharedLink | null>(null)
+const editOpen = computed({
+	get: () => !!editing.value,
+	set: (v) => { if (!v) editing.value = null },
+})
+
+function saved(updated: Share) {
+	const link = links.value.find(l => l.id === updated.id)
+	if (link) Object.assign(link, updated)
 }
 
 function expiryText(s: SharedLink) {

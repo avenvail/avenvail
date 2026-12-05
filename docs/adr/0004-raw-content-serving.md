@@ -26,7 +26,7 @@ Range requests are implemented in Avenvail (single range, `If-Range`, 416) rathe
 ## Consequences
 
 - A separate media origin remains optional defense in depth, not the primary control.
-- Public raw responses use `Cache-Control: public, max-age=300`, capped at the time left before the share expires, so a revoked link can stay in intermediary caches for up to 5 minutes and an expiring one never outlives its expiry. Private content is `private, no-store`. Revoked, expired and deleted links return 404 with `no-store` for GET, HEAD, range and conditional requests alike.
+- Public raw responses use `Cache-Control: public, max-age=300, s-maxage=0, proxy-revalidate`, capped at the time left before the share expires. Browsers may reuse a copy for up to 5 minutes, but shared caches such as a CDN must revalidate every time, so revoking a link or adding a password to it takes effect at once, and an expiring one never outlives its expiry. Private content is `private, no-store`. Revoked, expired and deleted links return 404 with `no-store` for GET, HEAD, range and conditional requests alike.
 - `?download=1` (or `true`) forces `attachment` on any type.
 - A stored object that is missing returns 404 and logs an error, before any body or serving headers are sent.
 - Every other response gets `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff` and a referrer policy unless the route sets its own CSP (`SecurityHeaders`).

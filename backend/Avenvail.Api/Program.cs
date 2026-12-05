@@ -85,6 +85,7 @@ builder.Services.AddScoped<FileLifecycleService>();
 builder.Services.AddScoped<Attachments>();
 builder.Services.AddScoped<StorageReconciler>();
 builder.Services.AddSingleton<ShareIssuer>();
+builder.Services.AddSingleton<ShareAccess>();
 builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<JobRegistry>(sp).Validate());
 builder.Services.AddSingleton<JobRunner>();
 builder.Services.AddScoped<JobQueue>();
@@ -187,6 +188,7 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
     o.AddLiveRateLimit(avenvail.Live);
     o.AddWebhookRateLimit(avenvail.Workflows);
+    o.AddShareUnlockRateLimit();
 });
 
 builder.Services.AddProblemDetails();

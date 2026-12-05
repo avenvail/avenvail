@@ -398,8 +398,9 @@ public sealed class ServingTests
         var upload = await UploadAsync(server.Factory, Png, "capture.png");
 
         var standard = (await anon.GetAsync(PathOf(upload, "url"))).Headers.CacheControl!;
-        Assert.True(standard is { Public: true, NoTransform: true });
+        Assert.True(standard is { Public: true, NoTransform: true, ProxyRevalidate: true });
         Assert.Equal(TimeSpan.FromMinutes(5), standard.MaxAge);
+        Assert.Equal(TimeSpan.Zero, standard.SharedMaxAge);
 
         var soon = await (await owner.PostAsJsonAsync($"/api/v1/files/{upload.GetProperty("id")}/shares", new { expiresAt = DateTime.UtcNow.AddSeconds(60) })).Content.ReadFromJsonAsync<JsonElement>();
         var maxAge = (await anon.GetAsync(PathOf(soon, "rawUrl"))).Headers.CacheControl!.MaxAge!.Value;

@@ -14,7 +14,8 @@
     "status": {
       "active": "Active",
       "expired": "Expired",
-      "revoked": "Revoked"
+      "revoked": "Revoked",
+      "used": "Limit reached"
     },
     "close": "Close",
     "yes": "Yes",
@@ -730,14 +731,30 @@
     "anyoneBody": "Anyone who has the link can view and download this file without signing in. You can revoke it at any time.",
     "create": "Create link",
     "linkLabel": "Share link",
-    "noExpiry": "Never expires"
+    "noExpiry": "Never expires",
+    "settingsTitle": "Link settings",
+    "saveError": "Could not save link settings",
+    "requirePassword": "Require a password",
+    "requirePasswordHelp": "Visitors see nothing about the file, not even its name, until they enter it.",
+    "passwordLabel": "Link password",
+    "keepPassword": "Leave blank to keep the current password",
+    "passwordRequired": "Enter a password.",
+    "passwordProtected": "Password protected",
+    "limitDownloads": "Limit downloads",
+    "limitDownloadsHelp": "The link stops working after this many downloads. Its page shows a thumbnail instead of the full file.",
+    "maxDownloadsLabel": "Maximum downloads",
+    "limitInvalid": "Enter a whole number of 1 or more.",
+    "downloadLimit": "{n} download | {n} downloads",
+    "views": "{n} views | {n} view | {n} views",
+    "downloads": "{n} downloads | {n} download | {n} downloads",
+    "downloadsOf": "{n} of {max} downloads | {n} of {max} download | {n} of {max} downloads"
   },
   "shares": {
     "intro": "Every link you have shared. Revoking a link stops it working through Avenvail right away, but copies people already downloaded or caches elsewhere can't be recalled.",
     "filterLabel": "Show links",
     "filter": {
       "active": "Active",
-      "inactive": "Expired or revoked",
+      "inactive": "Expired, used up or revoked",
       "all": "All"
     },
     "loadError": "Could not load shared links",
@@ -749,8 +766,10 @@
       "status": "Status",
       "created": "Created",
       "expiry": "Expiry",
+      "activity": "Activity",
       "actions": "Actions"
     },
+    "settingsFor": "Settings for the link to {name}",
     "copyFor": "Copy link to {name}",
     "revokeFor": "Revoke link to {name}"
   },

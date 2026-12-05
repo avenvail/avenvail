@@ -15,13 +15,15 @@ public static class BlobServing
 
     public static readonly TimeSpan PublicMaxAge = TimeSpan.FromMinutes(5);
 
-    /// <param name="publicUntil">For a public share: serve with a shared-cache policy that never outlives this time (null means no expiry). Ignored when <paramref name="isPublic"/> is false.</param>
-    public static Task ServeAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct) =>
-        ServeAsync(ctx, storage, file.Blob!, file.MimeType, file.DisplayName, file.Id, isPublic, publicUntil, logger, ct);
+    /// <param name="publicUntil">For a public share: serve with a cache policy that never outlives this time (null means no expiry). Ignored when <paramref name="isPublic"/> is false.</param>
+    /// <param name="admit">Runs once the response is known to carry the content (not 304, 416 or a missing object), before anything is written. Returning false sends nothing, leaving the response for the caller.</param>
+    /// <returns>False when <paramref name="admit"/> refused.</returns>
+    public static Task<bool> ServeAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct, Func<ReadRange?, CancellationToken, Task<bool>>? admit = null) =>
+        ServeAsync(ctx, storage, file.Blob!, file.MimeType, file.DisplayName, file.Id, isPublic, publicUntil, logger, ct, admit);
 
-    /// <summary>Serves a file's thumbnail, or the original when it has none and is an image. Returns false when there is nothing to show.</summary>
+    /// <summary>Serves a file's thumbnail, or the original when it has none, is an image and <paramref name="allowOriginal"/> is set. Returns false when there is nothing to show.</summary>
     /// <param name="file">Loaded with its blob and derivatives (with their blobs).</param>
-    public static async Task<bool> ServeThumbnailAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct)
+    public static async Task<bool> ServeThumbnailAsync(HttpContext ctx, IStorageProvider storage, StoredFile file, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct, bool allowOriginal = true)
     {
         if (file.Derivatives.FirstOrDefault(d => d.Kind == DerivativeKinds.Thumbnail) is { } thumbnail)
         {
@@ -29,7 +31,7 @@ public static class BlobServing
             await ServeAsync(ctx, storage, thumbnail.Blob, thumbnail.ContentType, name, file.Id, isPublic, publicUntil, logger, ct);
             return true;
         }
-        if (ContentTypes.IsImage(file.MimeType))
+        if (allowOriginal && ContentTypes.IsImage(file.MimeType))
         {
             await ServeAsync(ctx, storage, file, isPublic, publicUntil, logger, ct);
             return true;
@@ -37,8 +39,9 @@ public static class BlobServing
         return false;
     }
 
-    private static async Task ServeAsync(
-        HttpContext ctx, IStorageProvider storage, Blob blob, string mimeType, string fileName, Guid fileId, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct)
+    private static async Task<bool> ServeAsync(
+        HttpContext ctx, IStorageProvider storage, Blob blob, string mimeType, string fileName, Guid fileId, bool isPublic, DateTime? publicUntil, ILogger logger, CancellationToken ct,
+        Func<ReadRange?, CancellationToken, Task<bool>>? admit = null)
     {
         var response = ctx.Response;
         var (contentType, inline) = ContentTypes.ServingPolicy(mimeType);
@@ -68,7 +71,7 @@ public static class BlobServing
         if (ifNoneMatch.Any(t => t.Compare(etag, useStrongComparison: false) || t.Equals(EntityTagHeaderValue.Any)))
         {
             response.StatusCode = StatusCodes.Status304NotModified;
-            return;
+            return true;
         }
 
         ReadRange? range = null;
@@ -81,7 +84,7 @@ public static class BlobServing
         {
             response.StatusCode = StatusCodes.Status416RangeNotSatisfiable;
             headers.ContentRange = $"bytes */{size}";
-            return;
+            return true;
         }
 
         Stream? stream = null;
@@ -98,12 +101,17 @@ public static class BlobServing
                 response.StatusCode = StatusCodes.Status404NotFound;
                 headers.CacheControl = "no-store";
                 headers.XContentTypeOptions = "nosniff";
-                return;
+                return true;
             }
         }
 
         await using (stream)
         {
+            if (admit is not null && !await admit(range, ct))
+            {
+                headers.Clear();
+                return false;
+            }
             if (range is { } r)
             {
                 response.StatusCode = StatusCodes.Status206PartialContent;
@@ -121,6 +129,7 @@ public static class BlobServing
                 await stream.CopyToAsync(response.Body, ct);
             }
         }
+        return true;
     }
 
     public static bool WantsDownload(HttpRequest request) =>
@@ -138,7 +147,7 @@ public static class BlobServing
             maxAge = until - DateTime.UtcNow;
         }
         var seconds = (long)Math.Floor(maxAge.TotalSeconds);
-        return seconds < 1 ? "no-store, no-transform" : $"public, max-age={seconds}, no-transform";
+        return seconds < 1 ? "no-store, no-transform" : $"public, max-age={seconds}, s-maxage=0, proxy-revalidate, no-transform";
     }
 
     /// <summary>Single byte range only; multi-range requests are answered with the full body, as RFC 9110 allows.</summary>

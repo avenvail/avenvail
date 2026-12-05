@@ -29,6 +29,18 @@
   <data name="OpenOriginal" xml:space="preserve"><value>Open original</value></data>
   <data name="LinkExpires" xml:space="preserve"><value>Link expires {0}</value></data>
   <data name="ExpiryFormat" xml:space="preserve"><value>d MMM yyyy, HH:mm 'UTC'</value></data>
+  <data name="PasswordTitle" xml:space="preserve"><value>Password required</value></data>
+  <data name="PasswordHeading" xml:space="preserve"><value>This link needs a password</value></data>
+  <data name="PasswordText" xml:space="preserve"><value>Enter the password you were given to see the file.</value></data>
+  <data name="PasswordLabel" xml:space="preserve"><value>Password</value></data>
+  <data name="PasswordButton" xml:space="preserve"><value>Continue</value></data>
+  <data name="PasswordWrong" xml:space="preserve"><value>That password isn't right.</value></data>
+  <data name="PasswordTooMany" xml:space="preserve"><value>Too many attempts. Wait a few minutes and try again.</value></data>
+  <data name="LimitTitle" xml:space="preserve"><value>Download limit reached</value></data>
+  <data name="LimitHeading" xml:space="preserve"><value>Download limit reached</value></data>
+  <data name="LimitText" xml:space="preserve"><value>This link has been downloaded as many times as its owner allowed.</value></data>
+  <data name="DownloadsLeft" xml:space="preserve"><value>{0} downloads left</value></data>
+  <data name="DownloadsLeftOne" xml:space="preserve"><value>1 download left</value></data>
   <data name="SizeBytes" xml:space="preserve"><value>{0} bytes</value></data>
   <data name="SizeKiB" xml:space="preserve"><value>{0} KiB</value></data>
   <data name="SizeMiB" xml:space="preserve"><value>{0} MiB</value></data>
