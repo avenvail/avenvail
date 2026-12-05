@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { formatDay } from '~/composables/useApi'
+import { formatCompactDate, formatDay } from '~/composables/useApi'
 import { calendarDate, daysAgo, instantFromLocalInput, localDateTimeInput } from '~/utils/dates'
 
 describe('datetime-local values', () => {
@@ -49,5 +49,19 @@ describe('calendar days', () => {
 		expect(formatDay('2026-12-03')).toBe('Yesterday')
 		expect(formatDay('2026-11-20')).toMatch(/20/)
 		expect(formatDay('2026-11-20')).not.toMatch(/19/)
+	})
+})
+
+describe('formatCompactDate', () => {
+	const now = Date.parse('2026-12-05T12:00:00Z')
+
+	it('shows only the time within a day of now', () => {
+		const at = '2026-12-05T18:30:00Z'
+		expect(formatCompactDate(at, now)).toBe(new Date(at).toLocaleTimeString(navigator.language, { timeStyle: 'short' }))
+	})
+
+	it('shows only the date further away', () => {
+		const at = '2026-12-12T18:30:00Z'
+		expect(formatCompactDate(at, now)).toBe(new Date(at).toLocaleDateString(navigator.language, { dateStyle: 'medium' }))
 	})
 })

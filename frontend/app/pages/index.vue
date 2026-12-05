@@ -369,10 +369,10 @@
 
 	<UDashboardPanel
 		v-if="wide && inspectorOpen && (selectedId || multi)"
-		id="file-inspector"
+		id="inspector"
 		:default-size="22.5"
 		:min-size="20"
-		:max-size="36"
+		:max-size="30"
 		resizable
 		:ui="{ body: 'p-0 sm:p-0 gap-0 sm:gap-0' }"
 	>

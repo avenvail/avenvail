@@ -433,7 +433,16 @@
       "month": "30 days"
     },
     "newLink": "New link",
-    "noLinks": "This file is private. No links have been created.",
+    "noLinks": "This file is private.",
+    "createLink": "Create share link",
+    "publicLink": "Public link",
+    "protectedLink": "Password-protected link",
+    "linkActions": "Link actions",
+    "showAllLinks": "Show all {n} links",
+    "showFewerLinks": "Show less",
+    "manageLinks": "Manage all links",
+    "linkDetails": "Link details",
+    "openLink": "Open link",
     "created": "Created {date}",
     "revokedOn": "Revoked {date}",
     "expiresOn": "Expires {date}",
@@ -750,7 +759,7 @@
     "downloadLimit": "{n} download | {n} downloads",
     "views": "{n} views | {n} view | {n} views",
     "downloads": "{n} downloads | {n} download | {n} downloads",
-    "downloadsOf": "{n} of {max} downloads | {n} of {max} download | {n} of {max} downloads"
+    "downloadsOf": "{used} of {max} downloads | {used} of {max} download | {used} of {max} downloads"
   },
   "shares": {
     "intro": "Every link you have shared. Revoking a link stops it working through Avenvail right away, but copies people already downloaded or caches elsewhere can't be recalled.",

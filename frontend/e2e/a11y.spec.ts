@@ -34,7 +34,7 @@ async function seed(page: Page) {
 	await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'image/png', buffer: png })
 	await page.getByTestId('file-list').getByRole('button', { name: name }).click()
 	const detail = page.getByTestId('file-detail')
-	await detail.getByRole('button', { name: 'New link' }).click()
+	await detail.getByRole('button', { name: 'Create share link' }).click()
 	await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
 	await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()
 	const shareUrl = new URL((await detail.getByTestId('share-list').locator('code').first().textContent())!.trim())

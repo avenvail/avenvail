@@ -334,6 +334,13 @@ export function formatDate(iso: string | null): string {
 	return iso ? new Date(iso).toLocaleString(formatLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : i18n().t('common.never')
 }
 
+/** The time for an instant within a day of now, else the date, for tight rows. */
+export function formatCompactDate(iso: string, now = Date.now()): string {
+	const date = new Date(iso)
+	const soon = Math.abs(date.getTime() - now) < 86_400_000
+	return date.toLocaleString(formatLocale(), soon ? { timeStyle: 'short' } : { dateStyle: 'medium' })
+}
+
 /** Such as "3 hours ago", for times that matter mostly by how recent they are. */
 export function formatRelative(iso: string): string {
 	const seconds = (new Date(iso).getTime() - Date.now()) / 1000

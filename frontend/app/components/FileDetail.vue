@@ -139,7 +139,16 @@
 				</template>
 			</dl>
 
-			<UFormField :label="t('fileDetail.tags')" :ui="{ label: 'text-muted font-normal' }">
+			<USeparator />
+
+			<FilesFileShares :file="file" @created="onShareCreated" @changed="emit('changed', file)" />
+
+			<USeparator />
+
+			<section class="flex flex-col gap-2">
+				<h3 class="font-semibold text-highlighted">
+					{{ t('fileDetail.tags') }}
+				</h3>
 				<UInputMenu
 					:key="file.id"
 					v-model="tagModel"
@@ -153,7 +162,7 @@
 					data-testid="file-tags"
 					@create="onCreateTag"
 				/>
-			</UFormField>
+			</section>
 
 			<USeparator />
 
@@ -162,10 +171,6 @@
 			<USeparator />
 
 			<FilesFileAttachments :file="file" />
-
-			<USeparator />
-
-			<FilesFileShares :file="file" @created="onShareCreated" @changed="emit('changed', file)" />
 		</div>
 		<div v-else class="py-10 grid place-items-center">
 			<UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-muted" />
