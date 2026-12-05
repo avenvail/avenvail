@@ -66,6 +66,26 @@ public sealed class LiveTests : IDisposable
     }
 
     [Fact]
+    public async Task Upload_requests_announce_received_and_released_files()
+    {
+        var factory = Factory();
+        var owner = factory.AdminId();
+        using var stream = Open(factory, owner);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        var link = new UploadLink { OwnerId = owner, Title = "Photos", TokenHash = [1], ProtectedToken = "x" };
+        db.UploadLinks.Add(link);
+        await db.SaveChangesAsync();
+        Assert.Equal([LiveEventNames.UploadLinksChanged], stream.Drain().Select(e => e.Event));
+
+        var receipt = await Avenvail.Api.Sharing.UploadLinkReceipts.ReserveAsync(db, link, default);
+        Assert.Equal([LiveEventNames.UploadLinksChanged], stream.Drain().Select(e => e.Event));
+
+        Assert.True(await Avenvail.Api.Sharing.UploadLinkReceipts.ReleaseAsync(db, receipt!.Id, default));
+        Assert.Equal([LiveEventNames.UploadLinksChanged], stream.Drain().Select(e => e.Event));
+    }
+
+    [Fact]
     public async Task An_explicit_transaction_sends_nothing_until_commit_and_merges_its_saves()
     {
         var factory = Factory();

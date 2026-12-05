@@ -86,8 +86,8 @@ public sealed class ReservedPaths(IWebHostEnvironment environment)
 {
     private static readonly string[] Application =
     [
-        "api", "s", "d", "health", "_nuxt", "_fonts", "automations", "design-system", "join", "login", "settings", "setup",
-        "shares", "trash", "index.html", "200.html", "404.html",
+        "api", "s", "d", "u", "health", "_nuxt", "_fonts", "automations", "design-system", "duplicates", "join", "login", "settings", "setup",
+        "shares", "trash", "upload-requests", "index.html", "200.html", "404.html",
     ];
 
     private readonly Lazy<HashSet<string>> _segments = new(() =>
@@ -155,7 +155,7 @@ public sealed class LegacyHosts(IServiceScopeFactory scopes)
 /// </summary>
 public sealed class LegacyLinkMiddleware(RequestDelegate next, bool ownHostname)
 {
-    public async Task InvokeAsync(HttpContext ctx, LegacyHosts hosts, IOptions<AvenvailOptions> options)
+    public async Task InvokeAsync(HttpContext ctx, LegacyHosts hosts, ReservedPaths reserved, IOptions<AvenvailOptions> options)
     {
         var host = LegacyHostnames.OfRequest(ctx.Request);
         if (host is null || !await hosts.ContainsAsync(host, ctx.RequestAborted))
@@ -169,7 +169,8 @@ public sealed class LegacyLinkMiddleware(RequestDelegate next, bool ownHostname)
             await next(ctx);
             return;
         }
-        if (own && ctx.GetEndpoint() is { } endpoint && endpoint.Metadata.GetMetadata<SpaFallback>() is null)
+        // Paths reserved after a link was imported still belong to the application.
+        if (own && (reserved.IsReserved(ctx.Request.Path.Value ?? "/") || (ctx.GetEndpoint() is { } endpoint && endpoint.Metadata.GetMetadata<SpaFallback>() is null)))
         {
             await next(ctx);
             return;

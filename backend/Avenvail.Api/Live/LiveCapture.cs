@@ -308,6 +308,12 @@ public static class LiveChanges
             case Workflow w when entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted:
                 notices.Add(new LiveNotice(w.OwnerId, LiveEventNames.WorkflowsChanged, WorkflowId: w.Id));
                 break;
+            case UploadLink l when entry.State is EntityState.Added or EntityState.Modified:
+                notices.Add(new LiveNotice(l.OwnerId, LiveEventNames.UploadLinksChanged));
+                break;
+            case UploadLinkReceipt r when entry.State is EntityState.Added or EntityState.Modified:
+                notices.Add(new LiveNotice(r.OwnerId, LiveEventNames.UploadLinksChanged));
+                break;
             case User u when entry.State == EntityState.Modified
                 && (Changed(entry, nameof(User.SecurityStamp)) || Changed(entry, nameof(User.DisabledAt)) || Changed(entry, nameof(User.DeletedAt))):
                 notices.Add(new LiveNotice(u.Id, LiveEventNames.EndSessions));

@@ -136,6 +136,7 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
 		items: [
 			{ label: t('nav.files'), icon: 'i-lucide-files', to: '/' },
 			{ label: t('nav.shares'), icon: 'i-lucide-link', to: '/shares' },
+			{ label: t('nav.uploadRequests'), icon: 'i-lucide-inbox', to: '/upload-requests' },
 			{ label: t('nav.duplicates'), icon: 'i-lucide-copy', to: '/duplicates' },
 			{ label: t('nav.trash'), icon: 'i-lucide-trash-2', to: '/trash' },
 			...settings.value.flatMap(g => g.items.map(i => ({ ...i, suffix: `${t('nav.settings')} · ${g.label}` }))),

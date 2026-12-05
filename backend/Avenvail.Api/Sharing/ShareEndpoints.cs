@@ -356,7 +356,7 @@ public static class ShareEndpoints
     private static IResult NothingToDeletePage(IStringLocalizer l) =>
         MessagePage(l["NotFoundTitle"], l["NothingToDeleteHeading"], l["NothingToDeleteText"], StatusCodes.Status404NotFound);
 
-    private static IResult MessagePage(string title, string heading, string text, int status = StatusCodes.Status200OK) =>
+    internal static IResult MessagePage(string title, string heading, string text, int status = StatusCodes.Status200OK) =>
         Page(title, "", $"<main class=\"card\"><h1>{Enc(heading)}</h1><p>{Enc(text)}</p></main>", status);
 
     internal static string FormatBytes(IStringLocalizer l, long bytes) => bytes switch
@@ -368,11 +368,11 @@ public static class ShareEndpoints
     };
 
     /// <summary>Encodes a translated template and fills it with already-encoded HTML.</summary>
-    private static string Format(string template, string html) => Enc(template).Replace("{0}", html, StringComparison.Ordinal);
+    internal static string Format(string template, string html) => Enc(template).Replace("{0}", html, StringComparison.Ordinal);
 
-    private static string Enc(string value) => HtmlEncoder.Default.Encode(value);
+    internal static string Enc(string value) => HtmlEncoder.Default.Encode(value);
 
-    private static IResult Page(string title, string head, string body, int status = StatusCodes.Status200OK) =>
+    internal static IResult Page(string title, string head, string body, int status = StatusCodes.Status200OK) =>
         new HtmlPageResult(status,
             $"<!doctype html><html lang=\"{Enc(CultureInfo.CurrentUICulture.Name)}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
             "<meta name=\"robots\" content=\"noindex\">" +
@@ -423,6 +423,8 @@ public static class ShareEndpoints
         "input{min-height:36px;padding:0 10px;border:1px solid var(--outline);border-radius:6px;background:var(--bg);color:var(--text);font:inherit}" +
         "input:focus-visible{outline:3px solid var(--primary);outline-offset:1px}input[aria-invalid=true]{border-color:var(--danger)}" +
         ".card p.error{margin:0;color:var(--danger);font-size:13px}" +
+        "input[type=file]{padding:6px 10px}.card p.hint{margin:0;font-size:13px;line-height:18px}.card p.message{color:var(--text);white-space:pre-line}" +
+        ".files{margin:12px 0 0;padding-left:20px;overflow-wrap:anywhere}.card p .btn{margin-top:8px}" +
         "@media (max-width:640px){.bar{padding:16px}.actions,.actions .btn{flex:1 1 auto;justify-content:center}}";
 
     private sealed class NoStoreRedirect(string location) : IResult

@@ -41,6 +41,29 @@
   <data name="LimitText" xml:space="preserve"><value>This link has been downloaded as many times as its owner allowed.</value></data>
   <data name="DownloadsLeft" xml:space="preserve"><value>{0} downloads left</value></data>
   <data name="DownloadsLeftOne" xml:space="preserve"><value>1 download left</value></data>
+  <data name="UploadIntro" xml:space="preserve"><value>Choose the files to send. Only the person who shared this link can see them.</value></data>
+  <data name="UploadFilesLabel" xml:space="preserve"><value>Files</value></data>
+  <data name="UploadButton" xml:space="preserve"><value>Upload</value></data>
+  <data name="UploadSizeLimit" xml:space="preserve"><value>Up to {0} each</value></data>
+  <data name="UploadFilesLeft" xml:space="preserve"><value>{0} more files accepted</value></data>
+  <data name="UploadFilesLeftOne" xml:space="preserve"><value>1 more file accepted</value></data>
+  <data name="UploadPerRequest" xml:space="preserve"><value>Up to {0} files at a time</value></data>
+  <data name="UploadSkipped" xml:space="preserve"><value>{0} files weren't sent because you can send up to {1} at a time. Choose them again to send them.</value></data>
+  <data name="UploadSkippedOne" xml:space="preserve"><value>1 file wasn't sent because you can send up to {0} at a time. Choose it again to send it.</value></data>
+  <data name="UploadOpenUntil" xml:space="preserve"><value>Open until {0}</value></data>
+  <data name="UploadNoFiles" xml:space="preserve"><value>Choose at least one file.</value></data>
+  <data name="UploadTooLarge" xml:space="preserve"><value>A file is larger than {0}, so it wasn't uploaded.</value></data>
+  <data name="UploadBatchTooLarge" xml:space="preserve"><value>These files add up to more than {0}, which is the most one upload can take. Send them in smaller batches.</value></data>
+  <data name="UploadFailed" xml:space="preserve"><value>The server couldn't store a file right now. Try again later.</value></data>
+  <data name="UploadDoneTitle" xml:space="preserve"><value>Files sent</value></data>
+  <data name="UploadDone" xml:space="preserve"><value>{0} files sent</value></data>
+  <data name="UploadDoneOne" xml:space="preserve"><value>1 file sent</value></data>
+  <data name="UploadDoneText" xml:space="preserve"><value>Your files were added to “{0}”.</value></data>
+  <data name="UploadMore" xml:space="preserve"><value>Send more files</value></data>
+  <data name="UploadFullTitle" xml:space="preserve"><value>This upload link is full</value></data>
+  <data name="UploadFullText" xml:space="preserve"><value>It has received as many files as its owner allowed.</value></data>
+  <data name="UploadUnavailableHeading" xml:space="preserve"><value>Upload link not available</value></data>
+  <data name="UploadUnavailableText" xml:space="preserve"><value>This upload link is invalid, expired or was turned off.</value></data>
   <data name="SizeBytes" xml:space="preserve"><value>{0} bytes</value></data>
   <data name="SizeKiB" xml:space="preserve"><value>{0} KiB</value></data>
   <data name="SizeMiB" xml:space="preserve"><value>{0} MiB</value></data>

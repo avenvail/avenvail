@@ -293,6 +293,221 @@
         ]
       }
     },
+    "/api/v1/upload-links": {
+      "get": {
+        "tags": [
+          "Shares"
+        ],
+        "summary": "List upload requests",
+        "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListUploadLinks",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadLinkPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:read"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shares"
+        ],
+        "summary": "Create an upload request",
+        "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "CreateUploadLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUploadLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadLinkItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:write"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/upload-links/{id}": {
+      "delete": {
+        "tags": [
+          "Shares"
+        ],
+        "summary": "Revoke an upload request",
+        "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "RevokeUploadLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:write"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/shares": {
       "get": {
         "tags": [
@@ -12646,6 +12861,56 @@
           }
         }
       },
+      "CreateUploadLinkRequest": {
+        "required": [
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Shown to uploaders as the page heading."
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Shown under the heading."
+          },
+          "folderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Folder the uploads are filed into; the top of the library when left out.",
+            "format": "uuid"
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "maxFiles": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The link stops accepting files after this many.",
+            "format": "int32"
+          },
+          "maxFileBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Largest file the link accepts, at most the server's upload limit.",
+            "format": "int64"
+          }
+        }
+      },
       "CreateUserRequest": {
         "type": "object",
         "properties": {
@@ -17336,6 +17601,128 @@
             "type": [
               "null",
               "boolean"
+            ]
+          }
+        }
+      },
+      "UploadLinkItem": {
+        "required": [
+          "id",
+          "url",
+          "title",
+          "message",
+          "folderId",
+          "createdAt",
+          "expiresAt",
+          "revokedAt",
+          "maxFiles",
+          "maxFileBytes",
+          "files",
+          "arriving",
+          "bytes",
+          "lastUsedAt",
+          "active"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "folderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "maxFiles": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxFileBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "files": {
+            "type": "integer",
+            "description": "Files received.",
+            "format": "int32"
+          },
+          "arriving": {
+            "type": "integer",
+            "description": "Files still being uploaded. They count against MaxFiles.",
+            "format": "int32"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastUsedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UploadLinkPage": {
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UploadLinkItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }

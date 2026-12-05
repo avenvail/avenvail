@@ -316,6 +316,30 @@ export type CreateTokenRequest = {
     linkExpiresInDays?: null | number;
 };
 
+export type CreateUploadLinkRequest = {
+    /**
+     * Shown to uploaders as the page heading.
+     */
+    title: string;
+    /**
+     * Shown under the heading.
+     */
+    message?: null | string;
+    /**
+     * Folder the uploads are filed into; the top of the library when left out.
+     */
+    folderId?: null | string;
+    expiresAt?: null | string;
+    /**
+     * The link stops accepting files after this many.
+     */
+    maxFiles?: null | number;
+    /**
+     * Largest file the link accepts, at most the server's upload limit.
+     */
+    maxFileBytes?: null | number;
+};
+
 export type CreateUserRequest = {
     userName?: null | string;
     role?: null | string;
@@ -1424,6 +1448,35 @@ export type UpdateUserRequest = {
     disabled?: null | boolean;
 };
 
+export type UploadLinkItem = {
+    id: string;
+    url: string;
+    title: string;
+    message: null | string;
+    folderId: null | string;
+    createdAt: string;
+    expiresAt: null | string;
+    revokedAt: null | string;
+    maxFiles: null | number;
+    maxFileBytes: null | number;
+    /**
+     * Files received.
+     */
+    files: number;
+    /**
+     * Files still being uploaded. They count against MaxFiles.
+     */
+    arriving: number;
+    bytes: number;
+    lastUsedAt: null | string;
+    active: boolean;
+};
+
+export type UploadLinkPage = {
+    items: Array<UploadLinkItem>;
+    nextCursor: null | string;
+};
+
 export type UploadResponse = {
     id: string;
     name: string;
@@ -1767,6 +1820,110 @@ export type BulkTrashResponses = {
 };
 
 export type BulkTrashResponse = BulkTrashResponses[keyof BulkTrashResponses];
+
+export type ListUploadLinksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        cursor?: string;
+        limit?: number;
+    };
+    url: '/api/v1/upload-links';
+};
+
+export type ListUploadLinksErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ListUploadLinksError = ListUploadLinksErrors[keyof ListUploadLinksErrors];
+
+export type ListUploadLinksResponses = {
+    /**
+     * OK
+     */
+    200: UploadLinkPage;
+};
+
+export type ListUploadLinksResponse = ListUploadLinksResponses[keyof ListUploadLinksResponses];
+
+export type CreateUploadLinkData = {
+    body: CreateUploadLinkRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/upload-links';
+};
+
+export type CreateUploadLinkErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CreateUploadLinkError = CreateUploadLinkErrors[keyof CreateUploadLinkErrors];
+
+export type CreateUploadLinkResponses = {
+    /**
+     * Created
+     */
+    201: UploadLinkItem;
+};
+
+export type CreateUploadLinkResponse = CreateUploadLinkResponses[keyof CreateUploadLinkResponses];
+
+export type RevokeUploadLinkData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/upload-links/{id}';
+};
+
+export type RevokeUploadLinkErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type RevokeUploadLinkError = RevokeUploadLinkErrors[keyof RevokeUploadLinkErrors];
+
+export type RevokeUploadLinkResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type RevokeUploadLinkResponse = RevokeUploadLinkResponses[keyof RevokeUploadLinkResponses];
 
 export type ListSharesData = {
     body?: never;

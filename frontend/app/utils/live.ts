@@ -9,7 +9,7 @@ export interface LiveChange {
 }
 
 export type LiveEvent = 'files.changed' | 'files.removed' | 'folders.changed' | 'runs.changed' | 'quarantine.changed'
-	| 'imports.changed' | 'tags.changed' | 'fields.changed' | 'workflows.changed'
+	| 'imports.changed' | 'tags.changed' | 'fields.changed' | 'workflows.changed' | 'upload-links.changed'
 
 export type LiveState = 'idle' | 'connecting' | 'open' | 'retrying' | 'stopped'
 
@@ -32,7 +32,7 @@ export interface LiveOptions {
 }
 
 const events: LiveEvent[] = ['files.changed', 'files.removed', 'folders.changed', 'runs.changed', 'quarantine.changed',
-	'imports.changed', 'tags.changed', 'fields.changed', 'workflows.changed']
+	'imports.changed', 'tags.changed', 'fields.changed', 'workflows.changed', 'upload-links.changed']
 const closed = 2
 const firstRetry = 5_000
 const maxRetry = 5 * 60_000

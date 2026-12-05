@@ -79,6 +79,7 @@ function items(collapsed: boolean): NavigationMenuItem[] {
 	return [
 		{ label: t('nav.files'), icon: 'i-lucide-files', to: '/', active: route.path === '/', onSelect: close },
 		{ label: t('nav.shares'), icon: 'i-lucide-link', to: '/shares', onSelect: close },
+		{ label: t('nav.uploadRequests'), icon: 'i-lucide-inbox', to: '/upload-requests', onSelect: close },
 		{
 			label: t('nav.automations'),
 			icon: 'i-lucide-workflow',

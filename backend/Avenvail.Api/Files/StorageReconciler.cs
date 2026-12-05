@@ -8,7 +8,7 @@ using Avenvail.Plugins;
 
 namespace Avenvail.Api.Files;
 
-public sealed record ReconcileResult(int AbandonedUploads, int DeletedObjects, int PartialWrites);
+public sealed record ReconcileResult(int AbandonedUploads, int DeletedObjects, int PartialWrites, int AbandonedUploadRequestFiles = 0);
 
 /// <summary>
 /// Repairs what a crash or a failed delete leaves behind (ADR 0007): upload reservations that never
@@ -69,7 +69,9 @@ public sealed class StorageReconciler(
             }
         }
 
-        return new ReconcileResult(claimed, deleted, partial);
+        var receipts = await Sharing.UploadLinkReceipts.ReleaseAbandonedAsync(db, cutoff, BatchSize, ct);
+
+        return new ReconcileResult(claimed, deleted, partial, receipts);
     }
 
     /// <summary>
@@ -121,11 +123,11 @@ public sealed class StorageCleanupJob(
             logger.LogInformation("Trash: {Purged} files past retention deleted", purged);
         }
         var result = await reconciler.RunAsync(ct);
-        if (result is not { AbandonedUploads: 0, DeletedObjects: 0, PartialWrites: 0 })
+        if (result is not { AbandonedUploads: 0, DeletedObjects: 0, PartialWrites: 0, AbandonedUploadRequestFiles: 0 })
         {
             logger.LogInformation(
-                "Storage reconciliation: {Abandoned} abandoned uploads, {Deleted} objects deleted, {Partial} partial writes removed",
-                result.AbandonedUploads, result.DeletedObjects, result.PartialWrites);
+                "Storage reconciliation: {Abandoned} abandoned uploads, {Deleted} objects deleted, {Partial} partial writes removed, {Receipts} upload request slots released",
+                result.AbandonedUploads, result.DeletedObjects, result.PartialWrites, result.AbandonedUploadRequestFiles);
         }
     }
 }

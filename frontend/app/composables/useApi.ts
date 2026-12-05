@@ -53,6 +53,7 @@ export type AttachmentKind = AttachmentItem['kind']
 export type Share = Api.ShareItem
 export type SharedLink = Api.ShareListItem
 export type SharedLinkPage = Api.ShareListPage
+export type UploadLink = Api.UploadLinkItem
 
 export type Folder = Api.FolderItem
 

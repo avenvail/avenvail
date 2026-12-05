@@ -203,6 +203,42 @@ public sealed class Share
     public DateTime? LastAccessedAt { get; set; }
 }
 
+/// <summary>A link that lets people without an account upload files into the owner's library.</summary>
+public sealed class UploadLink
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid OwnerId { get; init; }
+    public required byte[] TokenHash { get; init; }
+    public required string ProtectedToken { get; init; }
+    /// <summary>Shown to uploaders as the page heading.</summary>
+    public required string Title { get; set; }
+    public string? Message { get; set; }
+    public Guid? FolderId { get; set; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public DateTime? ExpiresAt { get; set; }
+    public DateTime? RevokedAt { get; set; }
+    public int? MaxFiles { get; set; }
+    public long? MaxFileBytes { get; set; }
+    /// <summary>Files received or still arriving; the gate for <see cref="MaxFiles"/>. Totals come from the receipts.</summary>
+    public int FileCount { get; set; }
+}
+
+/// <summary>
+/// One file sent through an upload request. Reserved, and counted in <see cref="UploadLink.FileCount"/>, before the
+/// file is stored; completed in the upload's own commit. A receipt left incomplete past the upload grace period is
+/// released by the reconciler.
+/// </summary>
+public sealed class UploadLinkReceipt
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid UploadLinkId { get; init; }
+    public Guid OwnerId { get; init; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public Guid? FileId { get; set; }
+    public long Bytes { get; set; }
+    public DateTime? CompletedAt { get; set; }
+}
+
 public sealed class OutboxEvent
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();

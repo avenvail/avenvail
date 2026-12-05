@@ -116,6 +116,7 @@ public static partial class ApiReference
         ("/api/v1/fields", "Fields"),
         ("/api/v1/trash", "Trash"),
         ("/api/v1/shares", "Shares"),
+        ("/api/v1/upload-links", "Shares"),
         ("/api/v1/workflow-runs", "Workflow runs"),
         ("/api/v1/workflow", "Workflows"),
         ("/api/v1/hooks", "Workflows"),

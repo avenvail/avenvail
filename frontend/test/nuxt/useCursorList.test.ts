@@ -151,4 +151,65 @@ describe('useCursorList', () => {
 		unmount()
 		expect(fetch.mock.calls[0]![1].aborted).toBe(true)
 	})
+
+	it('refreshes every loaded page', async () => {
+		const { list, fetch } = await setup()
+		fetch.mockResolvedValueOnce(page(['b', 'c'], 'p2'))
+		await list.load()
+		fetch.mockResolvedValueOnce(page(['d'], 'p3'))
+		await list.loadMore()
+		fetch.mockResolvedValueOnce({ items: [{ id: 'a' }, { id: 'b' }], nextCursor: 'q2' })
+		fetch.mockResolvedValueOnce({ items: [{ id: 'c' }, { id: 'd', fresh: true } as Item], nextCursor: 'q3' })
+
+		await list.refresh()
+
+		expect(fetch.mock.calls.slice(2).map(c => c[0])).toEqual([undefined, 'q2'])
+		expect(ids(list.items.value)).toEqual(['a', 'b', 'c', 'd'])
+		expect(list.items.value[3]).toMatchObject({ fresh: true })
+		expect(list.nextCursor.value).toBe('q3')
+	})
+
+	it('lets the newest refresh win', async () => {
+		const { list, fetch } = await setup()
+		fetch.mockResolvedValueOnce(page(['a']))
+		await list.load()
+		const older = deferred<Page>()
+		fetch.mockReturnValueOnce(older.promise)
+		const first = list.refresh()
+		fetch.mockResolvedValueOnce(page(['new']))
+		await list.refresh()
+		older.resolve(page(['old']))
+		await first
+
+		expect(ids(list.items.value)).toEqual(['new'])
+		expect(fetch.mock.calls[1]![1].aborted).toBe(true)
+	})
+
+	it('drops a refresh that a next page overtook', async () => {
+		const { list, fetch } = await setup()
+		fetch.mockResolvedValueOnce(page(['a'], 'p2'))
+		await list.load()
+		const stale = deferred<Page>()
+		fetch.mockReturnValueOnce(stale.promise)
+		const refreshing = list.refresh()
+		fetch.mockResolvedValueOnce(page(['b']))
+		await list.loadMore()
+		stale.resolve(page(['x']))
+		await refreshing
+
+		expect(ids(list.items.value)).toEqual(['a', 'b'])
+	})
+
+	it('keeps the list when a refresh fails', async () => {
+		const { list, fetch } = await setup()
+		fetch.mockResolvedValueOnce(page(['a']))
+		await list.load()
+		fetch.mockRejectedValueOnce(new Error('offline'))
+
+		await list.refresh()
+
+		expect(ids(list.items.value)).toEqual(['a'])
+		expect(list.error.value).toBeNull()
+		expect(toast.notify).not.toHaveBeenCalled()
+	})
 })

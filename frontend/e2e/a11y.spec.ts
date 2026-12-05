@@ -61,7 +61,7 @@ async function seed(page: Page) {
 	await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
 	await expect(detail).toBeHidden()
 
-	const routes = [fileUrl, folderUrl, '/shares', '/trash', '/settings/sharex', '/settings/tokens', '/settings/storage', '/settings/users', '/settings/operations', '/settings/imports', '/settings/imports/new', '/settings/security', '/settings/tags', '/settings/fields', '/automations', '/automations/connections', '/automations/quarantine', shareUrl.pathname, '/s/does-not-exist']
+	const routes = [fileUrl, folderUrl, '/shares', '/upload-requests', '/trash', '/settings/sharex', '/settings/tokens', '/settings/storage', '/settings/users', '/settings/operations', '/settings/imports', '/settings/imports/new', '/settings/security', '/settings/tags', '/settings/fields', '/automations', '/automations/connections', '/automations/quarantine', shareUrl.pathname, '/s/does-not-exist']
 	return { run, name, fileUrl, routes }
 }
 
