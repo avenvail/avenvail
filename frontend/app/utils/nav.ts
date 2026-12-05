@@ -19,3 +19,38 @@ export function navDestination(path: string): NavDestination | null {
 	}
 	return null
 }
+
+export interface NavPage {
+	destination: NavDestination
+	/** An i18n key. */
+	label: string
+	icon: string
+	to: string
+}
+
+/** The sidebar's sections, also offered as pages in search. */
+export const navSections: { label: string, pages: NavPage[] }[] = [
+	{
+		label: 'nav.library',
+		pages: [
+			{ destination: 'files', label: 'nav.files', icon: 'i-lucide-files', to: '/' },
+			{ destination: 'duplicates', label: 'nav.duplicates', icon: 'i-lucide-copy', to: '/duplicates' },
+			{ destination: 'trash', label: 'nav.trash', icon: 'i-lucide-trash-2', to: '/trash' },
+		],
+	},
+	{
+		label: 'nav.sharing',
+		pages: [
+			{ destination: 'shares', label: 'nav.shares', icon: 'i-lucide-link', to: '/shares' },
+			{ destination: 'uploadRequests', label: 'nav.uploadRequests', icon: 'i-lucide-inbox', to: '/upload-requests' },
+		],
+	},
+	{
+		label: 'nav.automation',
+		pages: [
+			{ destination: 'workflows', label: 'nav.workflows', icon: 'i-lucide-workflow', to: '/automations' },
+			{ destination: 'connections', label: 'nav.connections', icon: 'i-lucide-plug', to: '/automations/connections' },
+			{ destination: 'quarantine', label: 'nav.quarantine', icon: 'i-lucide-shield-alert', to: '/automations/quarantine' },
+		],
+	},
+]
