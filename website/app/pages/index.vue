@@ -64,7 +64,7 @@
 					</figure>
 					<figure>
 						<ShotFrame class="mx-auto max-w-[22.5rem]">
-							<ProductShot name="inspector" alt="The inspector for a receipt image: the tags garden and receipts, the fields Merchant, Receipt date and Total, and an OCR text attachment." :width="360" :height="496" sizes="22.5rem" />
+							<ProductShot name="inspector" alt="The inspector for a receipt image: the tags garden and receipts, the fields Merchant, Receipt date and Total, and an OCR text attachment." :width="360" :height="503" sizes="22.5rem" />
 						</ShotFrame>
 						<figcaption class="mx-auto mt-3 max-w-[22.5rem] text-toned">
 							The receipt it found: tags, fields with the merchant, date and total, and the text read from the image.
@@ -151,7 +151,7 @@
 						Share a link, not an account.
 					</h2>
 					<p class="mt-5 text-lg leading-relaxed text-toned">
-						Any file can have unlisted links that open a clean preview page. Set an expiry date, or revoke a link when you're done.
+						Any file can have unlisted links that open a clean preview page. Set an expiry date, a password or a download limit, and revoke a link when you're done. Upload requests let people without an account send files to you.
 					</p>
 					<p class="mt-4 text-lg leading-relaxed text-toned">
 						Upload from <a :href="links.sharex" class="font-medium text-primary hover:underline">ShareX</a>, the browser or the API. Large uploads resume where they left off.
@@ -261,9 +261,9 @@
 const { links, imageTag } = useAppConfig()
 
 const anatomy = [
-	{ label: 'Navigation', text: 'Files, shared links, automations' },
+	{ label: 'Navigation', text: 'Library, sharing and automation' },
 	{ label: 'All files', text: 'Screenshots, receipts, photos and documents, newest first' },
-	{ label: 'Inspector', text: 'Details, tags, your own fields and attachments' },
+	{ label: 'Inspector', text: 'Details, share links, tags, your own fields and attachments' },
 ]
 
 const library = [
