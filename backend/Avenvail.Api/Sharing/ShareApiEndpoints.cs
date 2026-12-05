@@ -6,6 +6,7 @@ using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
 using Avenvail.Api.Security;
+using Avenvail.Plugins;
 
 namespace Avenvail.Api.Sharing;
 
@@ -29,21 +30,29 @@ public static class ShareApiEndpoints
     /// <param name="RemoveDownloadLimit">Lifts the download limit.</param>
     public sealed record UpdateShareRequest(string? Password = null, bool? RemovePassword = null, int? MaxDownloads = null, bool? RemoveDownloadLimit = null);
 
-    public sealed record SharedFile(Guid Id, string Name, string MimeType, long Size);
+    public sealed record SharedFile(Guid Id, string Name, string MimeType, long Size, string ContentUrl, string? ThumbnailUrl);
 
     public sealed record ShareListItem(
         Guid Id, string Url, string RawUrl, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? RevokedAt, bool Active,
         bool HasPassword, int? MaxDownloads, int Downloads, int Views, DateTime? LastAccessedAt, SharedFile File);
 
-    public sealed record ShareListPage(IReadOnlyList<ShareListItem> Items, string? NextCursor);
+    /// <summary>How many links match the search and filters in each state, for tab labels.</summary>
+    public sealed record ShareCounts(int Active, int Inactive);
 
-    private static readonly string[] States = ["all", "active", "inactive"];
+    public sealed record ShareListPage(IReadOnlyList<ShareListItem> Items, string? NextCursor, ShareCounts Counts);
+
+    public sealed record RevokeSharesRequest(IReadOnlyList<Guid> Ids);
+
+    public sealed record RevokeSharesResult(int Revoked);
+
+    private const int MaxRevokeIds = 500;
 
     public static void MapShareApiEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/v1/shares", ListAllAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("ListShares").WithSummary("List shares").Produces<ShareListPage>();
         app.MapGet("/api/v1/files/{id:guid}/shares", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("ListFileShares").WithSummary("List a file's shares").Produces<IReadOnlyList<ShareItem>>();
         app.MapPost("/api/v1/files/{id:guid}/shares", CreateAsync).RequireAuthorization(AuthPolicies.SharesCreate).DisableAntiforgery().WithName("ShareFile").WithSummary("Share a file").Produces<ShareItem>(StatusCodes.Status201Created);
+        app.MapPost("/api/v1/shares/revoke", RevokeManyAsync).RequireAuthorization(AuthPolicies.SharesCreate).DisableAntiforgery().WithName("RevokeShares").WithSummary("Revoke several shares").Produces<RevokeSharesResult>();
         app.MapPatch("/api/v1/shares/{id:guid}", UpdateAsync).RequireAuthorization(AuthPolicies.SharesCreate).DisableAntiforgery().WithName("UpdateShare").WithSummary("Change a share's password or download limit").Produces<ShareItem>();
         app.MapDelete("/api/v1/shares/{id:guid}", RevokeAsync).RequireAuthorization(AuthPolicies.SharesCreate).DisableAntiforgery().WithName("RevokeShare").WithSummary("Revoke a share").Produces(StatusCodes.Status204NoContent);
     }
@@ -66,44 +75,47 @@ public static class ShareApiEndpoints
             share.LastAccessedAt);
     }
 
-    /// <summary>Every share of the owner's active files, newest first, with keyset paging on the share id.</summary>
+    /// <summary>Shares of the owner's active files, newest first unless sorted otherwise, with keyset paging.</summary>
+    /// <param name="state">all, active or inactive (expired, used up or revoked).</param>
+    /// <param name="q">Part of a file name, or a share link (or its token) to find that one link.</param>
+    /// <param name="access">public or password.</param>
+    /// <param name="expiry">never, or soon for active links that expire within 7 days.</param>
+    /// <param name="file">Only the links to this file.</param>
+    /// <param name="sort">created (newest first), expires (soonest first, links that never expire last) or activity (most recently opened first).</param>
     private static async Task<IResult> ListAllAsync(
-        string? state, string? cursor, int? limit,
+        string? state, string? q, string? access, string? expiry, Guid? file, string? sort, string? cursor, int? limit,
         ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, CancellationToken ct)
     {
-        state ??= "all";
-        if (!States.Contains(state))
+        var parsed = ShareListQuery.Parse(state, access, expiry, sort, cursor);
+        if (parsed.Error is { } error)
         {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_state", "State must be all, active or inactive.");
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, error.Code, error.Message);
         }
-        Guid? after = null;
-        if (cursor is not null)
-        {
-            if (!Guid.TryParse(cursor, out var parsed))
-            {
-                return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_cursor", "The page cursor is not valid. Reload the list.");
-            }
-            after = parsed;
-        }
+        var list = parsed.Query!;
         var take = Math.Clamp(limit ?? 50, 1, 200);
         var ownerId = FileEndpoints.OwnerId(user);
         var now = DateTime.UtcNow;
 
-        var query = db.Shares.Where(s => s.File.OwnerId == ownerId && s.File.State == FileState.Active);
-        query = state switch
+        var owned = db.Shares.Where(s => s.File.OwnerId == ownerId && s.File.State == FileState.Active);
+        if (file is { } fileId)
         {
-            "active" => query.Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now) && (s.MaxDownloads == null || s.DownloadCount < s.MaxDownloads)),
-            "inactive" => query.Where(s => s.RevokedAt != null || (s.ExpiresAt != null && s.ExpiresAt <= now) || (s.MaxDownloads != null && s.DownloadCount >= s.MaxDownloads)),
-            _ => query,
-        };
-        if (after is { } a)
-        {
-            query = query.Where(s => s.Id.CompareTo(a) < 0);
+            owned = owned.Where(s => s.FileId == fileId);
         }
-        var rows = await query
-            .OrderByDescending(s => s.Id)
+        var filtered = list.Filter(owned, q, now);
+        var counts = new ShareCounts(
+            await ShareListQuery.InState(filtered, "active", now).CountAsync(ct),
+            await ShareListQuery.InState(filtered, "inactive", now).CountAsync(ct));
+
+        var rows = await list.Page(ShareListQuery.InState(filtered, list.State, now))
             .Take(take + 1)
-            .Select(s => new { Share = s, s.File.DisplayName, s.File.MimeType, s.File.Size })
+            .Select(s => new
+            {
+                Share = s,
+                s.File.DisplayName,
+                s.File.MimeType,
+                s.File.Size,
+                Thumbnail = s.File.Derivatives.Where(d => d.Kind == DerivativeKinds.Thumbnail).Select(d => (Guid?)d.BlobId).FirstOrDefault(),
+            })
             .ToListAsync(ct);
 
         var page = rows.Take(take).ToList();
@@ -114,9 +126,31 @@ public static class ShareApiEndpoints
                 var item = Item(r.Share, shares, o);
                 return new ShareListItem(item.Id, item.Url, item.RawUrl, item.CreatedAt, item.ExpiresAt, item.RevokedAt, item.Active,
                     item.HasPassword, item.MaxDownloads, item.Downloads, item.Views, item.LastAccessedAt,
-                    new SharedFile(r.Share.FileId, r.DisplayName, r.MimeType, r.Size));
+                    new SharedFile(r.Share.FileId, r.DisplayName, r.MimeType, r.Size, FileEndpoints.ContentPath(r.Share.FileId), FileEndpoints.ThumbnailPath(r.Share.FileId, r.Thumbnail)));
             })],
-            rows.Count > take ? page[^1].Share.Id.ToString() : null));
+            rows.Count > take ? list.CursorAfter(page[^1].Share) : null,
+            counts));
+    }
+
+    /// <summary>Revokes several of the owner's links at once. Links already revoked, or not found, are skipped.</summary>
+    private static async Task<IResult> RevokeManyAsync(RevokeSharesRequest body, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    {
+        if (body.Ids is not { Count: > 0 and <= MaxRevokeIds })
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "share_invalid", $"Send between 1 and {MaxRevokeIds} link ids.");
+        }
+        var ownerId = FileEndpoints.OwnerId(user);
+        var ids = body.Ids.Distinct().ToList();
+        var targets = await db.Shares
+            .Where(s => ids.Contains(s.Id) && s.RevokedAt == null && s.File.OwnerId == ownerId && s.File.State == FileState.Active)
+            .ToListAsync(ct);
+        var now = DateTime.UtcNow;
+        foreach (var share in targets)
+        {
+            share.RevokedAt = now;
+        }
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new RevokeSharesResult(targets.Count));
     }
 
     private static async Task<IResult> ListAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, CancellationToken ct)

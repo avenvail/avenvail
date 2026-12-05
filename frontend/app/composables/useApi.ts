@@ -341,9 +341,17 @@ export function formatCompactDate(iso: string, now = Date.now()): string {
 	return date.toLocaleString(formatLocale(), soon ? { timeStyle: 'short' } : { dateStyle: 'medium' })
 }
 
+/** "in 2 hours" within a day of now, else a short date, with the year only when it isn't this year. */
+export function formatNearDate(iso: string, now = Date.now()): string {
+	const date = new Date(iso)
+	if (Math.abs(date.getTime() - now) < 86_400_000) return formatRelative(iso, now)
+	const sameYear = date.getFullYear() === new Date(now).getFullYear()
+	return date.toLocaleDateString(formatLocale(), sameYear ? { month: 'short', day: 'numeric' } : { dateStyle: 'medium' })
+}
+
 /** Such as "3 hours ago", for times that matter mostly by how recent they are. */
-export function formatRelative(iso: string): string {
-	const seconds = (new Date(iso).getTime() - Date.now()) / 1000
+export function formatRelative(iso: string, now = Date.now()): string {
+	const seconds = (new Date(iso).getTime() - now) / 1000
 	const units: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31_536_000], ['month', 2_592_000], ['day', 86_400], ['hour', 3600], ['minute', 60]]
 	const format = new Intl.RelativeTimeFormat(formatLocale(), { numeric: 'auto' })
 	for (const [unit, size] of units) {

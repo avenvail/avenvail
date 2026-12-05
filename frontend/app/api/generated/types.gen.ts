@@ -1010,6 +1010,14 @@ export type RestoreResult = {
     folder?: null | FolderItem;
 };
 
+export type RevokeSharesRequest = {
+    ids: Array<string>;
+};
+
+export type RevokeSharesResult = {
+    revoked: number;
+};
+
 export type RunFilesRequest = {
     fileIds?: null | Array<string>;
 };
@@ -1119,11 +1127,21 @@ export type ShapeItem = {
     outputs: Array<OutputItem>;
 };
 
+/**
+ * How many links match the search and filters in each state, for tab labels.
+ */
+export type ShareCounts = {
+    active: number;
+    inactive: number;
+};
+
 export type SharedFile = {
     id: string;
     name: string;
     mimeType: string;
     size: number;
+    contentUrl: string;
+    thumbnailUrl: null | string;
 };
 
 export type ShareItem = {
@@ -1166,6 +1184,7 @@ export type ShareListItem = {
 export type ShareListPage = {
     items: Array<ShareListItem>;
     nextCursor: null | string;
+    counts: ShareCounts;
 };
 
 export type SignInMethods = {
@@ -1935,6 +1954,11 @@ export type ListSharesData = {
     path?: never;
     query?: {
         state?: string;
+        q?: string;
+        access?: string;
+        expiry?: string;
+        file?: string;
+        sort?: string;
         cursor?: string;
         limit?: number;
     };
@@ -2036,6 +2060,39 @@ export type ShareFileResponses = {
 };
 
 export type ShareFileResponse = ShareFileResponses[keyof ShareFileResponses];
+
+export type RevokeSharesData = {
+    body: RevokeSharesRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/shares/revoke';
+};
+
+export type RevokeSharesErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type RevokeSharesError = RevokeSharesErrors[keyof RevokeSharesErrors];
+
+export type RevokeSharesResponses = {
+    /**
+     * OK
+     */
+    200: RevokeSharesResult;
+};
+
+export type RevokeSharesResponse = RevokeSharesResponses[keyof RevokeSharesResponses];
 
 export type RevokeShareData = {
     body?: never;

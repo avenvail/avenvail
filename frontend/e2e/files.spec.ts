@@ -95,7 +95,7 @@ test('sidebar navigation, settings routes and sign out', async ({ page }) => {
 	await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
 })
 
-test('shared links page lists links across files and revokes them', async ({ page, request }) => {
+test('shared links page finds a link and revokes it', async ({ page, request }) => {
 	await signIn(page)
 	const name = `e2e-${Date.now().toString(36)}-shared.txt`
 	await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from('shared\n') })
@@ -103,23 +103,28 @@ test('shared links page lists links across files and revokes them', async ({ pag
 	await page.getByTestId('file-detail').getByRole('button', { name: 'Create share link' }).click()
 	await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
 	await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()
+	const url = (await page.getByTestId('share-list').locator('code').first().textContent())!.trim()
 
 	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Shared links' }).click()
+	await page.getByRole('textbox', { name: 'Search shared links' }).fill(name)
 	const table = page.getByTestId('shared-links')
 	const row = table.getByRole('row').filter({ hasText: name })
-	await expect(row.getByText('Active', { exact: true })).toBeVisible()
-	const url = (await row.locator('code').textContent())!.trim()
+	await expect(table.getByRole('row')).toHaveCount(2)
+	await expect(row.getByText('Anyone with link', { exact: true })).toBeVisible()
 	expect((await request.get(`${new URL(url).pathname}/raw`)).status()).toBe(200)
 
-	await row.getByRole('button', { name: `Revoke link to ${name}` }).click()
-	const revoked = page.waitForResponse(r => r.request().method() === 'DELETE' && r.url().includes('/api/v1/shares/'))
-	await page.getByRole('dialog', { name: 'Revoke link?' }).getByRole('button', { name: 'Revoke' }).click()
+	await row.getByRole('checkbox', { name: `Select the link to ${name}` }).click()
+	await page.getByTestId('shares-selection').getByRole('button', { name: 'Revoke' }).click()
+	const revoked = page.waitForResponse(r => r.request().method() === 'POST' && r.url().includes('/api/v1/shares/revoke'))
+	await page.getByRole('dialog', { name: 'Revoke 1 link?' }).getByRole('button', { name: 'Revoke' }).click()
 	expect((await revoked).ok()).toBe(true)
 	await expect(row).toBeHidden()
 	expect((await request.get(`${new URL(url).pathname}/raw`)).status()).toBe(404)
 
-	await page.getByRole('tab', { name: 'Expired, used up or revoked' }).click()
+	await page.getByRole('tab', { name: /^Inactive/ }).click()
 	await expect(table.getByRole('row').filter({ hasText: name }).getByText('Revoked', { exact: true })).toBeVisible()
+	await table.getByRole('row').filter({ hasText: name }).getByRole('link', { name }).click()
+	await expect(page).toHaveURL(/[?&]file=/)
 })
 
 test('Ctrl+K finds files and settings pages', async ({ page }) => {

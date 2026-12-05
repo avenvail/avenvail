@@ -762,28 +762,70 @@
     "downloadsOf": "{used} of {max} downloads | {used} of {max} download | {used} of {max} downloads"
   },
   "shares": {
-    "intro": "Every link you have shared. Revoking a link stops it working through Avenvail right away, but copies people already downloaded or caches elsewhere can't be recalled.",
     "filterLabel": "Show links",
     "filter": {
       "active": "Active",
-      "inactive": "Expired, used up or revoked",
+      "inactive": "Inactive",
       "all": "All"
     },
+    "tab": "{label} ({n})",
+    "search": "Search by file name or link",
+    "searchLabel": "Search shared links",
+    "access": {
+      "label": "Access",
+      "any": "Any access",
+      "public": "Public link",
+      "password": "Password protected"
+    },
+    "expiry": {
+      "label": "Expiration",
+      "any": "Any expiration",
+      "never": "Never expires",
+      "soon": "Expiring soon"
+    },
+    "sort": {
+      "label": "Sort by",
+      "created": "Newest",
+      "expires": "Expiring soonest",
+      "activity": "Recently opened"
+    },
+    "clearFilters": "Clear filters",
     "loadError": "Could not load shared links",
     "emptyActive": "No active links",
     "empty": "No links here",
-    "emptyHelp": "Open a file and choose New link to share it.",
+    "emptyHelp": "Open a file and choose Create share link to share it.",
+    "noMatches": "No links match",
+    "noMatchesHelp": "Try another search, or clear the filters.",
     "column": {
       "file": "File",
+      "access": "Access",
+      "expires": "Expires",
+      "views": "Views",
+      "downloads": "Downloads",
       "status": "Status",
-      "created": "Created",
       "expiry": "Expiry",
-      "activity": "Activity",
       "actions": "Actions"
     },
-    "settingsFor": "Settings for the link to {name}",
+    "anyone": "Anyone with link",
+    "passwordProtected": "Password protected",
+    "never": "Never",
+    "createdOn": "Created {date}",
+    "lastOpened": "Last opened {date}",
+    "openFile": "Show in library",
+    "selectAll": "Select all links on this page",
+    "selectLink": "Select the link to {name}",
+    "selected": "{n} selected | {n} selected | {n} selected",
+    "clearSelection": "Clear selection",
+    "revokeSelected": "Revoke",
+    "bulkRevokeTitle": "Revoke {n} links? | Revoke {n} link? | Revoke {n} links?",
+    "bulkRevoked": "{n} links revoked | {n} link revoked | {n} links revoked",
+    "bulkRevokeError": "Could not revoke links",
+    "showing": "{shown} of {total}",
+    "actionsFor": "Actions for the link to {name}",
     "copyFor": "Copy link to {name}",
-    "revokeFor": "Revoke link to {name}"
+    "clearSearch": "Clear search",
+    "clearFile": "Show links to every file, not just {name}",
+    "oneFile": "One file"
   },
   "expiry": {
     "custom": "Custom date and time",
