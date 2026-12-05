@@ -53,8 +53,49 @@ export function useCursorList<T, P extends CursorPage<T>>(o: CursorListOptions<T
 		}
 	}
 
+	/**
+	 * Reloads as many pages as were loaded, after a change the user made. Unlike refresh it always runs: it cancels
+	 * pending loads and next pages, and a failure keeps the list and shows an error.
+	 */
+	async function reload() {
+		const seq = ++generation
+		controller?.abort()
+		refreshController?.abort()
+		moreController?.abort()
+		loadingMore.value = false
+		const signal = (controller = new AbortController()).signal
+		const wanted = Math.max(pages, 1)
+		loading.value = true
+		try {
+			const fresh: P[] = []
+			let cursor: string | undefined
+			do {
+				const page = await o.fetch(cursor, signal)
+				if (seq !== generation) return
+				fresh.push(page)
+				cursor = page.nextCursor ?? undefined
+			} while (cursor && fresh.length < wanted)
+			const byKey = new Map<string, T>()
+			for (const item of fresh.flatMap(p => p.items)) {
+				if (!byKey.has(o.key(item))) byKey.set(o.key(item), item)
+			}
+			items.value = [...byKey.values()]
+			pages = fresh.length
+			nextCursor.value = fresh.at(-1)!.nextCursor ?? null
+			error.value = null
+			fresh.forEach(p => o.onPage?.(p))
+		}
+		catch (e) {
+			if (seq === generation) notifyError(o.loadMoreError(), e)
+		}
+		finally {
+			if (seq === generation) loading.value = false
+		}
+	}
+
+	/** Does nothing while a load is pending, since the cursor still belongs to the previous query. */
 	async function loadMore() {
-		if (!nextCursor.value || loadingMore.value) return
+		if (!nextCursor.value || loadingMore.value || loading.value) return
 		const seq = generation
 		refreshes++
 		refreshController?.abort()
@@ -122,5 +163,6 @@ export function useCursorList<T, P extends CursorPage<T>>(o: CursorListOptions<T
 		load,
 		loadMore,
 		refresh,
+		reload,
 	}
 }

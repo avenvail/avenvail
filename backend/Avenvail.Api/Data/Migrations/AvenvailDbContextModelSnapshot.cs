@@ -583,6 +583,9 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<int?>("MaxDownloads")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Name")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("PasswordHash")
                         .HasColumnType("TEXT");
 

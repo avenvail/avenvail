@@ -36,6 +36,9 @@
 						</p>
 					</div>
 				</div>
+				<UFormField name="name" :label="t('sharing.nameLabel')" :hint="t('sharing.optional')" :help="t('sharing.nameHelp')">
+					<UInput v-model="name" :maxlength="100" :placeholder="t('sharing.namePlaceholder')" class="w-full" data-testid="share-name" />
+				</UFormField>
 				<AppExpiryField
 					v-if="!share" v-model:hours="expiryHours" v-model:at="expiresAt" :label="t('fileDetail.expiryLabel')" :presets="[0, 1, 24, 24 * 7, 24 * 30]"
 					:error="submitted && expiryInvalid(expiryHours, expiresAt) ? t('expiry.invalid') : undefined"
@@ -106,6 +109,7 @@ const creating = ref(false)
 const error = ref<string | null>(null)
 const created = ref<Share | null>(null)
 const form = ref(protectionForm())
+const name = ref('')
 const submitted = ref(false)
 const protectionOpen = ref(false)
 const protectionSummary = computed(() => {
@@ -134,6 +138,7 @@ watch(open, (v) => {
 	created.value = null
 	submitted.value = false
 	form.value = protectionForm(props.share)
+	name.value = props.share?.name ?? ''
 	protectionOpen.value = !!props.share
 }, { immediate: true })
 
@@ -144,12 +149,12 @@ async function submit() {
 	error.value = null
 	try {
 		if (props.share) {
-			const { data: saved } = await Api.updateShare({ path: { id: props.share.id }, body: protectionChanges(props.share, form.value) })
+			const { data: saved } = await Api.updateShare({ path: { id: props.share.id }, body: { ...protectionChanges(props.share, form.value), ...nameChange(props.share, name.value) } })
 			emit('saved', saved)
 			open.value = false
 			return
 		}
-		const body = { expiresAt: expiryInstant(expiryHours.value, expiresAt.value), ...createProtection(form.value) }
+		const body = { expiresAt: expiryInstant(expiryHours.value, expiresAt.value), ...createProtection(form.value), name: linkName(name.value) }
 		const { data: share } = await Api.shareFile({ path: { id: props.file.id }, body })
 		created.value = share
 		emit('created', share)

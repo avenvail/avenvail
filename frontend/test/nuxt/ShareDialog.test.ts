@@ -5,10 +5,12 @@ import * as Api from '~/api/generated'
 
 type Fn = ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
 const shareFile = vi.mocked(Api.shareFile) as unknown as Fn
+const updateShare = vi.mocked(Api.updateShare) as unknown as Fn
 
 afterEach(() => {
 	document.body.innerHTML = ''
 	vi.mocked(Api.shareFile).mockReset()
+	vi.mocked(Api.updateShare).mockReset()
 })
 
 function setInput(input: HTMLInputElement, value: string) {
@@ -42,5 +44,26 @@ describe('SharingShareDialog', () => {
 		const body = (shareFile.mock.calls[0]![0] as { body: { expiresAt: string } }).body
 		expect(body.expiresAt).toBe(instantFromLocalInput('2099-01-05T09:30'))
 		wrapper.unmount()
+	})
+
+	it('sends an optional name with a new link and changes it in settings', async () => {
+		shareFile.mockResolvedValue({ data: { id: 's1', url: 'https://example.test/s/x', expiresAt: null, hasPassword: false, maxDownloads: null, name: 'Client review' } })
+		const wrapper = await mountSuspended(SharingShareDialog, { props: { open: true, file: { id: 'f1', name: 'cat.png' } }, attachTo: document.body })
+		setInput(document.body.querySelector<HTMLInputElement>('input[data-testid="share-name"]')!, '  Client review ')
+		document.body.querySelector<HTMLFormElement>('form#share-form')!.requestSubmit()
+		await vi.waitFor(() => expect(shareFile).toHaveBeenCalled())
+		expect((shareFile.mock.calls[0]![0] as { body: { name: string } }).body.name).toBe('Client review')
+		wrapper.unmount()
+		document.body.innerHTML = ''
+
+		updateShare.mockResolvedValue({ data: {} })
+		const share = { id: 's2', url: 'https://example.test/s/y', expiresAt: null, hasPassword: false, maxDownloads: null, name: 'Discord' } as Share
+		const settings = await mountSuspended(SharingShareDialog, { props: { open: true, file: { id: 'f1', name: 'cat.png' }, share }, attachTo: document.body })
+		const input = document.body.querySelector<HTMLInputElement>('input[data-testid="share-name"]')!
+		expect(input.value).toBe('Discord')
+		setInput(input, '')
+		document.body.querySelector<HTMLFormElement>('form#share-form')!.requestSubmit()
+		await vi.waitFor(() => expect(updateShare).toHaveBeenCalledWith({ path: { id: 's2' }, body: { name: '' } }))
+		settings.unmount()
 	})
 })

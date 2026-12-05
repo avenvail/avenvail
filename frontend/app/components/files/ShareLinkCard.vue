@@ -3,7 +3,7 @@
 		<div class="flex items-center gap-2 min-w-0">
 			<UIcon :name="share.hasPassword ? 'i-lucide-lock' : 'i-lucide-link'" class="size-4 shrink-0" :class="state === 'active' ? 'text-default' : 'text-dimmed'" />
 			<span class="min-w-0 flex-1 truncate text-sm font-medium" :class="state === 'active' ? 'text-highlighted' : 'text-muted'">
-				{{ t(share.hasPassword ? 'fileDetail.protectedLink' : 'fileDetail.publicLink') }}
+				{{ share.name ?? t(share.hasPassword ? 'fileDetail.protectedLink' : 'fileDetail.publicLink') }}
 			</span>
 			<UBadge v-if="state !== 'active'" size="sm" variant="subtle" :color="shareStatus[state].color" :icon="shareStatus[state].icon">
 				{{ t(`common.status.${state}`) }}

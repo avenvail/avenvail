@@ -286,4 +286,150 @@ public sealed class FileApiTests : IDisposable
         using var uploadOnly = _factory.TokenClient(_factory.UploadToken);
         Assert.Equal(HttpStatusCode.Forbidden, (await uploadOnly.GetAsync("/api/v1/shares")).StatusCode);
     }
+
+    private async Task<JsonElement> ShareAsync(HttpClient client, string? fileId, object body)
+    {
+        var response = await client.PostAsJsonAsync($"/api/v1/files/{fileId}/shares", body);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return await Json(response);
+    }
+
+    private static List<string?> Ids(JsonElement page) => [.. page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString())];
+
+    private async Task<List<string?>> AllPagesAsync(HttpClient client, string query)
+    {
+        var ids = new List<string?>();
+        string? cursor = null;
+        do
+        {
+            var page = await Json(await client.GetAsync($"/api/v1/shares?{query}&limit=2{(cursor is null ? "" : $"&cursor={Uri.EscapeDataString(cursor)}")}"));
+            ids.AddRange(Ids(page));
+            cursor = page.GetProperty("nextCursor").GetString();
+        }
+        while (cursor is not null);
+        return ids;
+    }
+
+    [Fact]
+    public async Task Share_list_searches_filters_sorts_and_counts()
+    {
+        using var client = Owner();
+        var report = (await UploadAsync("Quarterly report.png")).GetProperty("id").GetString();
+        var photo = (await UploadAsync("holiday_photo.png")).GetProperty("id").GetString();
+        var uploadShares = Ids(await Json(await client.GetAsync("/api/v1/shares")));
+
+        var locked = await ShareAsync(client, report, new { password = "hunter22", expiresAt = DateTime.UtcNow.AddDays(3) });
+        var later = await ShareAsync(client, photo, new { expiresAt = DateTime.UtcNow.AddDays(20) });
+        var soon = await ShareAsync(client, photo, new { expiresAt = DateTime.UtcNow.AddHours(2) });
+        var revoked = await ShareAsync(client, report, new { });
+        await client.DeleteAsync($"/api/v1/shares/{revoked.GetProperty("id")}");
+        var id = (JsonElement s) => s.GetProperty("id").GetString();
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            var laterId = Guid.Parse(id(later)!);
+            var lockedId = Guid.Parse(id(locked)!);
+            await db.Shares.Where(s => s.Id == laterId).ExecuteUpdateAsync(u => u.SetProperty(s => s.LastAccessedAt, DateTime.UtcNow.AddMinutes(-5)));
+            await db.Shares.Where(s => s.Id == lockedId).ExecuteUpdateAsync(u => u.SetProperty(s => s.LastAccessedAt, DateTime.UtcNow.AddHours(-1)));
+        }
+
+        var all = await Json(await client.GetAsync("/api/v1/shares"));
+        Assert.Equal(5, all.GetProperty("counts").GetProperty("active").GetInt32());
+        Assert.Equal(1, all.GetProperty("counts").GetProperty("inactive").GetInt32());
+        var first = all.GetProperty("items")[0].GetProperty("file");
+        Assert.EndsWith("/content", first.GetProperty("contentUrl").GetString());
+
+        var byName = await Json(await client.GetAsync("/api/v1/shares?state=active&q=REPORT"));
+        Assert.Equal([id(locked), uploadShares[1]], Ids(byName));
+        Assert.Equal(2, byName.GetProperty("counts").GetProperty("active").GetInt32());
+        Assert.Equal(1, byName.GetProperty("counts").GetProperty("inactive").GetInt32());
+
+        Assert.Empty(Ids(await Json(await client.GetAsync("/api/v1/shares?q=holiday%25"))));
+        Assert.Equal([id(soon), id(later), uploadShares[0]], Ids(await Json(await client.GetAsync("/api/v1/shares?q=holiday_"))));
+
+        var url = later.GetProperty("url").GetString()!;
+        Assert.Equal([id(later)], Ids(await Json(await client.GetAsync($"/api/v1/shares?q={Uri.EscapeDataString(url + "/raw")}"))));
+
+        Assert.Equal([id(locked)], Ids(await Json(await client.GetAsync("/api/v1/shares?access=password"))));
+        var ofReport = await Json(await client.GetAsync($"/api/v1/shares?state=all&file={report}"));
+        Assert.Equal([id(revoked), id(locked), uploadShares[1]], Ids(ofReport));
+        Assert.Equal(2, ofReport.GetProperty("counts").GetProperty("active").GetInt32());
+        Assert.Equal([id(soon), id(locked)], Ids(await Json(await client.GetAsync("/api/v1/shares?expiry=soon"))));
+        Assert.Equal([id(revoked), uploadShares[0], uploadShares[1]], Ids(await Json(await client.GetAsync("/api/v1/shares?expiry=never"))));
+
+        Assert.Equal([id(soon), id(locked), id(later), id(revoked), uploadShares[0], uploadShares[1]], await AllPagesAsync(client, "sort=expires"));
+        Assert.Equal([id(later), id(locked), id(revoked), id(soon), uploadShares[0], uploadShares[1]], await AllPagesAsync(client, "sort=activity"));
+
+
+        var revokedSoon = await ShareAsync(client, photo, new { expiresAt = DateTime.UtcNow.AddHours(5) });
+        await client.DeleteAsync($"/api/v1/shares/{revokedSoon.GetProperty("id")}");
+        var usedSoon = await ShareAsync(client, photo, new { expiresAt = DateTime.UtcNow.AddHours(5), maxDownloads = 1 });
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var usedId = Guid.Parse(id(usedSoon)!);
+            await scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().Shares.Where(s => s.Id == usedId).ExecuteUpdateAsync(u => u.SetProperty(s => s.DownloadCount, 1));
+        }
+        Assert.Equal([id(soon), id(locked)], Ids(await Json(await client.GetAsync("/api/v1/shares?state=all&expiry=soon"))));
+
+        Assert.Equal("invalid_sort", await Code(await client.GetAsync("/api/v1/shares?sort=name")));
+        Assert.Equal("invalid_filter", await Code(await client.GetAsync("/api/v1/shares?access=open")));
+        Assert.Equal("invalid_filter", await Code(await client.GetAsync("/api/v1/shares?expiry=later")));
+        Assert.Equal("invalid_cursor", await Code(await client.GetAsync("/api/v1/shares?sort=expires&cursor=abc")));
+    }
+
+    [Fact]
+    public async Task Bulk_revoke_revokes_only_the_owners_live_links()
+    {
+        using var client = Owner();
+        var file = (await UploadAsync("bulk.png")).GetProperty("id").GetString();
+        var a = (await ShareAsync(client, file, new { })).GetProperty("id").GetGuid();
+        var b = (await ShareAsync(client, file, new { })).GetProperty("id").GetGuid();
+        var keep = (await ShareAsync(client, file, new { })).GetProperty("id").GetGuid();
+        await client.DeleteAsync($"/api/v1/shares/{b}");
+
+        var bob = _factory.CreateUser("bob");
+        using var bobClient = _factory.TokenClient(_factory.IssueToken(bob, [.. AvenvailClaims.AllScopes]));
+        var bobFile = (await UploadAsync("bobs.png", _factory.IssueToken(bob, [.. AvenvailClaims.AllScopes]))).GetProperty("id").GetString();
+        var bobShare = (await ShareAsync(bobClient, bobFile, new { })).GetProperty("id").GetGuid();
+
+        var response = await client.PostAsJsonAsync("/api/v1/shares/revoke", new { ids = new[] { a, b, bobShare, Guid.NewGuid() } });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, (await Json(response)).GetProperty("revoked").GetInt32());
+
+        var inactive = Ids(await Json(await client.GetAsync("/api/v1/shares?state=inactive")));
+        Assert.Equal([b.ToString(), a.ToString()], inactive);
+        Assert.Contains(keep.ToString(), Ids(await Json(await client.GetAsync("/api/v1/shares?state=active"))));
+        Assert.Contains(bobShare.ToString(), Ids(await Json(await bobClient.GetAsync("/api/v1/shares?state=active"))));
+
+        Assert.Equal("share_invalid", await Code(await client.PostAsJsonAsync("/api/v1/shares/revoke", new { ids = Array.Empty<Guid>() })));
+        using var readOnly = _factory.TokenClient(_factory.IssueToken(AvenvailClaims.FilesRead));
+        Assert.Equal(HttpStatusCode.Forbidden, (await readOnly.PostAsJsonAsync("/api/v1/shares/revoke", new { ids = new[] { keep } })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Share_names_are_optional_editable_and_searchable()
+    {
+        using var client = Owner();
+        var file = (await UploadAsync("deck.png")).GetProperty("id").GetString();
+        var named = await ShareAsync(client, file, new { name = "  Client review  " });
+        var plain = await ShareAsync(client, file, new { name = " " });
+        Assert.Equal("Client review", named.GetProperty("name").GetString());
+        Assert.Equal(JsonValueKind.Null, plain.GetProperty("name").ValueKind);
+
+        Assert.Equal([named.GetProperty("id").GetString()], Ids(await Json(await client.GetAsync("/api/v1/shares?q=client"))));
+
+        var renamed = await Json(await client.PatchAsJsonAsync($"/api/v1/shares/{plain.GetProperty("id")}", new { name = "Discord" }));
+        Assert.Equal("Discord", renamed.GetProperty("name").GetString());
+        var kept = await Json(await client.PatchAsJsonAsync($"/api/v1/shares/{plain.GetProperty("id")}", new { maxDownloads = 3 }));
+        Assert.Equal("Discord", kept.GetProperty("name").GetString());
+        var cleared = await Json(await client.PatchAsJsonAsync($"/api/v1/shares/{plain.GetProperty("id")}", new { name = "" }));
+        Assert.Equal(JsonValueKind.Null, cleared.GetProperty("name").ValueKind);
+
+        Assert.Equal("share_invalid", await Code(await client.PostAsJsonAsync($"/api/v1/files/{file}/shares", new { name = new string('x', 101) })));
+
+        using var anonymous = _factory.AnonymousClient();
+        var page = await anonymous.GetStringAsync(PathOf(named.GetProperty("url").GetString()!));
+        Assert.DoesNotContain("Client review", page);
+    }
 }

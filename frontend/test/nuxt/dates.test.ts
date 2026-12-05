@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { formatCompactDate, formatDay } from '~/composables/useApi'
+import { formatCompactDate, formatDay, formatNearDate } from '~/composables/useApi'
 import { calendarDate, daysAgo, instantFromLocalInput, localDateTimeInput } from '~/utils/dates'
 
 describe('datetime-local values', () => {
@@ -63,5 +63,18 @@ describe('formatCompactDate', () => {
 	it('shows only the date further away', () => {
 		const at = '2026-12-12T18:30:00Z'
 		expect(formatCompactDate(at, now)).toBe(new Date(at).toLocaleDateString(navigator.language, { dateStyle: 'medium' }))
+	})
+})
+
+describe('formatNearDate', () => {
+	const now = Date.parse('2026-12-05T12:00:00Z')
+
+	it('says how long until an instant within a day', () => {
+		expect(formatNearDate('2026-12-05T14:00:00Z', now)).toBe(new Intl.RelativeTimeFormat(navigator.language, { numeric: 'auto' }).format(2, 'hour'))
+	})
+
+	it('shows the month and day this year, and the year otherwise', () => {
+		expect(formatNearDate('2026-12-12T12:00:00Z', now)).toBe(new Date('2026-12-12T12:00:00Z').toLocaleDateString(navigator.language, { month: 'short', day: 'numeric' }))
+		expect(formatNearDate('2027-01-20T12:00:00Z', now)).toBe(new Date('2027-01-20T12:00:00Z').toLocaleDateString(navigator.language, { dateStyle: 'medium' }))
 	})
 })
