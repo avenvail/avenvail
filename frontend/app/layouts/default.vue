@@ -20,18 +20,15 @@
 			<template #default="{ collapsed }">
 				<UDashboardSearchButton :collapsed="collapsed" :label="t('search.button')" class="bg-transparent ring-default" />
 				<UNavigationMenu
-					v-model="expanded"
 					:collapsed="collapsed"
-					:items="items(collapsed)"
+					:items="mainItems"
 					orientation="vertical"
-					type="multiple"
 					tooltip
-					popover
-					:ui="{ childList: 'ms-[1.625rem] border-s-0', childItem: 'ps-0 ms-0' }"
+					:ui="{ label: 'text-xs/5 font-medium text-muted px-2.5 pt-1 pb-1', separator: collapsed ? 'mx-2 h-px bg-border' : 'h-0 bg-transparent' }"
 					:aria-label="t('nav.main')"
 					data-testid="nav-main"
 				/>
-				<UNavigationMenu :collapsed="collapsed" :items="helpItems" orientation="vertical" tooltip :aria-label="t('nav.help')" class="mt-auto" data-testid="nav-docs" />
+				<UNavigationMenu :collapsed="collapsed" :items="bottomItems" orientation="vertical" tooltip :aria-label="t('nav.secondary')" class="mt-auto" data-testid="nav-bottom" />
 			</template>
 
 			<template #footer="{ collapsed }">
@@ -55,55 +52,44 @@ const route = useRoute()
 const docs = useDocs()
 const quarantine = useQuarantineCount()
 useLiveSharedState()
-const inAutomations = computed(() => route.path === '/automations' || route.path.startsWith('/automations/'))
-const expanded = ref<string[]>(inAutomations.value ? ['automations'] : [])
-watch(inAutomations, (value) => {
-	expanded.value = value ? [...new Set([...expanded.value, 'automations'])] : expanded.value.filter(v => v !== 'automations')
-})
-watch(expanded, (now, before) => {
-	if (now.includes('automations') && !before.includes('automations') && !inAutomations.value) navigateTo('/automations')
-})
+const current = computed(() => navDestination(route.path))
 onMounted(() => { quarantine.refresh() })
-watch(() => route.path, () => { if (inAutomations.value) quarantine.refresh() })
+watch(() => route.path, () => { if (route.path.startsWith('/automations')) quarantine.refresh() })
 
-const automationSection = computed(() => {
-	const path = route.path
-	if (path.startsWith('/automations/connections')) return 'connections'
-	if (path === '/automations/quarantine') return 'quarantine'
-	return inAutomations.value ? 'workflows' : null
-})
-
-function items(collapsed: boolean): NavigationMenuItem[] {
-	const close = () => { open.value = false }
-	const section = automationSection.value
-	return [
-		{ label: t('nav.files'), icon: 'i-lucide-files', to: '/', active: route.path === '/', onSelect: close },
-		{ label: t('nav.shares'), icon: 'i-lucide-link', to: '/shares', onSelect: close },
-		{ label: t('nav.uploadRequests'), icon: 'i-lucide-inbox', to: '/upload-requests', onSelect: close },
-		{
-			label: t('nav.automations'),
-			icon: 'i-lucide-workflow',
-			value: 'automations',
-			active: collapsed && !!section,
-			children: [
-				{ label: t('nav.workflows'), to: '/automations', active: section === 'workflows', onSelect: close },
-				{ label: t('nav.connections'), to: '/automations/connections', active: section === 'connections', onSelect: close },
-				{
-					label: t('nav.quarantine'),
-					to: '/automations/quarantine',
-					active: section === 'quarantine',
-					badge: quarantine.count.value ? { label: String(quarantine.count.value), color: 'warning' as const, variant: 'subtle' as const } : undefined,
-					onSelect: close,
-				},
-			],
-		},
-		{ label: t('nav.duplicates'), icon: 'i-lucide-copy', to: '/duplicates', onSelect: close },
-		{ label: t('nav.trash'), icon: 'i-lucide-trash-2', to: '/trash', onSelect: close },
-		{ label: t('nav.settings'), icon: 'i-lucide-settings', to: '/settings', active: route.path.startsWith('/settings'), onSelect: close },
-		...(designSystem ? [{ label: t('nav.designSystem'), icon: 'i-lucide-palette', to: '/design-system', onSelect: close }] : []),
-	]
+function close() {
+	open.value = false
 }
-const helpItems = computed<NavigationMenuItem[]>(() => [
+
+function link(destination: NavDestination, label: string, icon: string, to: string): NavigationMenuItem {
+	return { label, icon, to, active: current.value === destination, onSelect: close }
+}
+
+const mainItems = computed<NavigationMenuItem[][]>(() => [
+	[
+		{ label: t('nav.library'), type: 'label' },
+		link('files', t('nav.files'), 'i-lucide-files', '/'),
+		link('duplicates', t('nav.duplicates'), 'i-lucide-copy', '/duplicates'),
+		link('trash', t('nav.trash'), 'i-lucide-trash-2', '/trash'),
+	],
+	[
+		{ label: t('nav.sharing'), type: 'label' },
+		link('shares', t('nav.shares'), 'i-lucide-link', '/shares'),
+		link('uploadRequests', t('nav.uploadRequests'), 'i-lucide-inbox', '/upload-requests'),
+	],
+	[
+		{ label: t('nav.automation'), type: 'label' },
+		link('workflows', t('nav.workflows'), 'i-lucide-workflow', '/automations'),
+		link('connections', t('nav.connections'), 'i-lucide-plug', '/automations/connections'),
+		{
+			...link('quarantine', t('nav.quarantine'), 'i-lucide-shield-alert', '/automations/quarantine'),
+			badge: quarantine.count.value ? { label: String(quarantine.count.value), color: 'warning' as const, variant: 'subtle' as const } : undefined,
+		},
+	],
+])
+
+const bottomItems = computed<NavigationMenuItem[]>(() => [
+	link('settings', t('nav.settings'), 'i-lucide-settings', '/settings'),
+	...(designSystem ? [link('designSystem', t('nav.designSystem'), 'i-lucide-palette', '/design-system')] : []),
 	{ label: t('nav.docs'), icon: 'i-lucide-book-open', to: docs(), target: '_blank' },
 ])
 </script>

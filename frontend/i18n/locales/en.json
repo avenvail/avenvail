@@ -221,7 +221,6 @@
     "shares": "Shared links",
     "uploadRequests": "Upload requests",
     "duplicates": "Duplicates",
-    "automations": "Automations",
     "workflows": "Workflows",
     "connections": "Connections",
     "quarantine": "Quarantine",
@@ -238,9 +237,12 @@
     "users": "Users",
     "operations": "Operations",
     "docs": "Documentation",
-    "help": "Help",
     "security": "Sign-in and security",
-    "imports": "Imports"
+    "imports": "Imports",
+    "library": "Library",
+    "sharing": "Sharing",
+    "automation": "Automation",
+    "secondary": "Secondary"
   },
   "docs": {
     "learnMore": "Learn more",

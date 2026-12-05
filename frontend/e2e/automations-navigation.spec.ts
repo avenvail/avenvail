@@ -9,14 +9,13 @@ async function expectCurrent(page: Page, label: string) {
 	await expect(nav(page).locator('[aria-current="page"]')).toHaveText(new RegExp(`^${label}`))
 }
 
-test('automations navigation: sidebar group, page identities, editor breadcrumb and inspector', async ({ page }) => {
+test('automations navigation: sidebar section, page identities, editor breadcrumb and inspector', async ({ page }) => {
 	test.setTimeout(90_000)
 	const run = Date.now().toString(36)
 	await signIn(page)
 
 	await page.goto('/')
-	await expect(nav(page).getByRole('link', { name: 'Workflows' })).toBeHidden()
-	await nav(page).getByRole('button', { name: 'Automations' }).click()
+	await nav(page).getByRole('link', { name: 'Workflows' }).click()
 	await expect(page).toHaveURL(/\/automations$/)
 	await expectCurrent(page, 'Workflows')
 	await expect(page.getByTestId('automations-tabs')).toHaveCount(0)
@@ -32,9 +31,8 @@ test('automations navigation: sidebar group, page identities, editor breadcrumb 
 
 	await page.goto('/automations?tab=connections')
 	await expect(page).toHaveURL(/\/automations\/connections$/)
-	await page.goto('/')
 	await page.goto('/automations/quarantine')
-	await expect(nav(page).getByRole('link', { name: 'Workflows' })).toBeVisible()
+	await expectCurrent(page, 'Quarantine')
 
 	const name = `e2e-${run}-nav`
 	await page.goto('/automations')
