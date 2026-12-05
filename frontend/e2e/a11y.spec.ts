@@ -97,7 +97,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
 		await page.keyboard.press('ControlOrMeta+k')
 		await page.getByRole('dialog', { name: 'Search' }).getByRole('textbox').fill(run)
-		await expect(page.getByRole('option').filter({ hasText: name })).toBeVisible()
+		await expect(page.getByRole('dialog', { name: 'Search' }).getByRole('group', { name: 'Files', exact: true }).getByRole('option').filter({ hasText: name })).toBeVisible()
 		await audit(page, `search palette (${scheme})`, info)
 		await page.keyboard.press('Escape')
 

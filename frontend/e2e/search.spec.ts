@@ -84,3 +84,30 @@ test('syntax, filter builder, problems, Best match and View all results describe
 	await expect(page).not.toHaveURL(/folder=/)
 	await expect(list.getByText(`${run}-high.txt`)).toBeVisible()
 })
+
+test('Ctrl K finds workflows and connections by name and opens them', async ({ page }) => {
+	const run = Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+	const r = page.request
+	await signIn(page)
+
+	const workflow = await r.post('/api/v1/workflows', { headers, data: { name: `Palette ${run} cleanup`, definition: { schemaVersion: 1, kind: 'library', trigger: { type: 'avenvail.core.manual@1' }, steps: [], edges: [] } } })
+	expect(workflow.status(), await workflow.text()).toBe(201)
+	const workflowId = (await workflow.json()).id as string
+	const connection = await r.post('/api/v1/connections', { headers, data: { typeId: 'avenvail.ai.openai-compatible', presetId: 'openai', name: `Palette ${run} AI`, settings: { baseUrl: 'https://ai.invalid/v1', apiKey: 'not-a-key' } } })
+	expect(connection.status(), await connection.text()).toBe(201)
+	const connectionId = (await connection.json()).id as string
+
+	await page.goto('/')
+	await expect(page.getByRole('button', { name: 'Upload' })).toBeVisible()
+	await page.keyboard.press('ControlOrMeta+k')
+	const palette = page.getByRole('dialog', { name: 'Search' })
+	await palette.getByRole('textbox').fill(`palette ${run}`)
+	await expect(palette.getByRole('group', { name: 'Connections' }).getByRole('option', { name: `Palette ${run} AI` })).toBeVisible()
+	await palette.getByRole('group', { name: 'Workflows' }).getByRole('option', { name: `Palette ${run} cleanup` }).click()
+	await expect(page).toHaveURL(new RegExp(`/automations/${workflowId}`))
+
+	await page.keyboard.press('ControlOrMeta+k')
+	await palette.getByRole('textbox').fill(`${run} AI`)
+	await palette.getByRole('option', { name: `Palette ${run} AI` }).click()
+	await expect(page).toHaveURL(new RegExp(`/automations/connections/${connectionId}`))
+})

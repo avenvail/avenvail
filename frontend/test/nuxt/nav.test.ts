@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { navDestination } from '~/utils/nav'
+import { navDestination, navSections } from '~/utils/nav'
 
 describe('navDestination', () => {
 	it('marks Files only on the library root', () => {
@@ -26,5 +26,13 @@ describe('navDestination', () => {
 		expect(navDestination('/upload-requests')).toBe('uploadRequests')
 		expect(navDestination('/trash')).toBe('trash')
 		expect(navDestination('/duplicates')).toBe('duplicates')
+	})
+})
+
+describe('navSections', () => {
+	it('lists every sidebar destination once, each resolving to itself', () => {
+		const pages = navSections.flatMap(s => s.pages)
+		expect(new Set(pages.map(p => p.destination)).size).toBe(pages.length)
+		for (const page of pages) expect(navDestination(page.to)).toBe(page.destination)
 	})
 })
