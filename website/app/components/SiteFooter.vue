@@ -15,6 +15,7 @@
 <script setup lang="ts">
 const { links } = useAppConfig()
 const items = [
+	{ label: 'Why Avenvail', href: '/why' },
 	{ label: 'Documentation', href: links.docs },
 	{ label: 'Comparisons', href: links.comparisons },
 	{ label: 'Releases', href: links.releases },

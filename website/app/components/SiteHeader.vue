@@ -9,7 +9,7 @@
 			</nav>
 			<div class="ms-auto flex items-center gap-2 sm:ms-0">
 				<UColorModeButton color="neutral" variant="ghost" />
-				<UButton href="#install" label="Install" color="neutral" variant="solid" size="sm" class="hidden sm:inline-flex" />
+				<UButton to="/#install" label="Install" color="neutral" variant="solid" size="sm" class="hidden sm:inline-flex" />
 				<UDropdownMenu :items="menu" :content="{ align: 'end' }" class="sm:hidden">
 					<UButton icon="i-lucide-menu" color="neutral" variant="ghost" aria-label="Menu" />
 				</UDropdownMenu>
@@ -22,11 +22,12 @@
 const { links: urls } = useAppConfig()
 
 const links = [
+	{ label: 'Why Avenvail', href: '/why' },
 	{ label: 'Docs', href: urls.docs },
 	{ label: 'Changelog', href: urls.releases },
 	{ label: 'GitHub', href: urls.github },
 ]
-const menu = [...links, { label: 'Install', href: '#install' }].map(link => ({ label: link.label, to: link.href }))
+const menu = [...links, { label: 'Install', href: '/#install' }].map(link => ({ label: link.label, to: link.href }))
 
 const scrolled = ref(false)
 onMounted(() => {

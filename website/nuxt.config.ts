@@ -63,7 +63,7 @@ export default defineNuxtConfig({
 
 	nitro: {
 		preset: 'static',
-		prerender: { routes: ['/'], crawlLinks: true },
+		prerender: { routes: ['/', '/why'], crawlLinks: true },
 	},
 	typescript: { strict: true },
 	eslint: { config: { stylistic: { indent: 'tab' }, formatters: { css: true } } },
@@ -74,6 +74,6 @@ export default defineNuxtConfig({
 	sitemap: {
 		credits: false,
 		excludeAppSources: true,
-		urls: ['/'],
+		urls: ['/', '/why'],
 	},
 })
