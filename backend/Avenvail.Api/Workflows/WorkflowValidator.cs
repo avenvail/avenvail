@@ -126,6 +126,11 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
         }
         await CheckResourcesAsync(resources, ownerId, issues, ct);
         await CheckConnectionsAsync(connectionUses, ownerId, issues, ct);
+        if (nodes.TryGetValue(WorkflowDefinition.TriggerId, out var triggerNode) && triggerNode.Descriptor is IWorkflowTrigger trigger &&
+            !issues.Any(i => i.StepId == WorkflowDefinition.TriggerId && i.Severity == "error"))
+        {
+            issues.AddRange(await trigger.CheckAsync(db, ownerId, definition.Trigger.Settings, ct));
+        }
         return new ValidationResult(definition, issues, shapes) { Connections = [.. connectionUses.Select(c => c.Id).Distinct()] };
     }
 

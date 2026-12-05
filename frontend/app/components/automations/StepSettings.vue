@@ -142,6 +142,8 @@
 						{{ t('automations.noSettings') }}
 					</p>
 
+					<slot v-if="trigger" name="trigger" />
+
 					<AutomationsInspectorSection
 						v-if="!trigger"
 						:pref-key="`${node.id}:outputs`"

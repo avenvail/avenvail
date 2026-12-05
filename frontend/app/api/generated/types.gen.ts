@@ -225,6 +225,11 @@ export type CreateAttachmentRequest = {
     onConflict?: null | string;
 };
 
+export type CreatedHook = {
+    url: string;
+    createdAt: string;
+};
+
 export type CreatedToken = {
     id: string;
     name: string;
@@ -472,6 +477,18 @@ export type HistoryItem = {
     log: null | string;
     startedAt: null | string;
     completedAt: string;
+};
+
+export type HookAccepted = {
+    status: 'started' | 'held' | 'queued' | 'duplicate';
+    eventId: string;
+    runId: null | string;
+};
+
+export type HookStatus = {
+    exists: boolean;
+    createdAt: null | string;
+    lastUsedAt: null | string;
 };
 
 export type IdentityConfirmationConfirmRequest = {
@@ -1205,6 +1222,10 @@ export type TestRequest = {
     tagId?: null | string;
     externalProcessing?: null | boolean;
     externalMutations?: null | boolean;
+    /**
+     * For a webhook trigger: the request body the test pretends to receive.
+     */
+    body?: unknown;
 };
 
 export type TestStarted = {
@@ -1438,6 +1459,7 @@ export type WorkflowItem = {
     updatedAt: string;
     lastRun: null | LastRun;
     recentFailures: number;
+    nextRunAt: null | string;
 };
 
 export type WorkflowRunDetail = {
@@ -1905,6 +1927,49 @@ export type RecordRecentWorkflowNodeResponses = {
 };
 
 export type RecordRecentWorkflowNodeResponse = RecordRecentWorkflowNodeResponses[keyof RecordRecentWorkflowNodeResponses];
+
+export type CallWorkflowWebhookData = {
+    body?: never;
+    path: {
+        token: string;
+    };
+    query?: never;
+    url: '/api/v1/hooks/{token}';
+};
+
+export type CallWorkflowWebhookErrors = {
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CallWorkflowWebhookError = CallWorkflowWebhookErrors[keyof CallWorkflowWebhookErrors];
+
+export type CallWorkflowWebhookResponses = {
+    /**
+     * Accepted
+     */
+    202: HookAccepted;
+};
+
+export type CallWorkflowWebhookResponse = CallWorkflowWebhookResponses[keyof CallWorkflowWebhookResponses];
 
 export type ListConnectionTypesData = {
     body?: never;
@@ -5817,6 +5882,111 @@ export type DeleteWorkflowRunHistoryResponses = {
 };
 
 export type DeleteWorkflowRunHistoryResponse = DeleteWorkflowRunHistoryResponses[keyof DeleteWorkflowRunHistoryResponses];
+
+export type DeleteWorkflowWebhookData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{id}/webhook';
+};
+
+export type DeleteWorkflowWebhookErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type DeleteWorkflowWebhookError = DeleteWorkflowWebhookErrors[keyof DeleteWorkflowWebhookErrors];
+
+export type DeleteWorkflowWebhookResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteWorkflowWebhookResponse = DeleteWorkflowWebhookResponses[keyof DeleteWorkflowWebhookResponses];
+
+export type GetWorkflowWebhookData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{id}/webhook';
+};
+
+export type GetWorkflowWebhookErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetWorkflowWebhookError = GetWorkflowWebhookErrors[keyof GetWorkflowWebhookErrors];
+
+export type GetWorkflowWebhookResponses = {
+    /**
+     * OK
+     */
+    200: HookStatus;
+};
+
+export type GetWorkflowWebhookResponse = GetWorkflowWebhookResponses[keyof GetWorkflowWebhookResponses];
+
+export type CreateWorkflowWebhookData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{id}/webhook';
+};
+
+export type CreateWorkflowWebhookErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CreateWorkflowWebhookError = CreateWorkflowWebhookErrors[keyof CreateWorkflowWebhookErrors];
+
+export type CreateWorkflowWebhookResponses = {
+    /**
+     * OK
+     */
+    200: CreatedHook;
+};
+
+export type CreateWorkflowWebhookResponse = CreateWorkflowWebhookResponses[keyof CreateWorkflowWebhookResponses];
 
 export type ListWorkflowTemplatesData = {
     body?: never;

@@ -101,6 +101,7 @@
 									<span class="md:hidden">{{ triggerName(item) }}</span>
 									<span v-if="item.publishedRevision === null" data-testid="workflow-status">{{ t('automations.status.notPublished') }}</span>
 									<span v-else-if="item.draftChanged" data-testid="workflow-status">{{ t('automations.status.unpublishedChanges') }}</span>
+									<span v-if="item.enabled && item.nextRunAt" data-testid="workflow-next-run">{{ t('automations.nextRun', { time: formatDate(item.nextRunAt) }) }}</span>
 									<NuxtLink
 										v-if="item.recentFailures"
 										:to="`/automations/${item.id}?tab=runs&runs=failed`"

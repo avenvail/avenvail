@@ -347,6 +347,9 @@ public static class WorkflowServiceCollectionExtensions
         services.AddJob<WorkflowDispatchJob>(WorkflowEngine.DispatchJobType, maxAttempts: 5);
         services.AddJob<PruneWorkflowsJob>(WorkflowEngine.PruneJobType, maxAttempts: 3);
         services.AddJob<WorkflowFinalizeJob>(WorkflowEngine.FinalizeJobType, maxAttempts: 10);
+        services.AddJob<WorkflowTriggerJob>(WorkflowTriggerJob.Type, maxAttempts: 5);
+        services.AddScoped<WorkflowScheduler>();
+        services.AddHostedService<WorkflowSchedulerService>();
         services.AddScoped<StagingAccounting>();
         services.AddScoped<ContentInspection>();
         services.AddScoped<IntakeService>();

@@ -186,6 +186,7 @@ builder.Services.AddRateLimiter(o =>
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
     o.AddLiveRateLimit(avenvail.Live);
+    o.AddWebhookRateLimit(avenvail.Workflows);
 });
 
 builder.Services.AddProblemDetails();
@@ -273,6 +274,7 @@ app.MapShareApiEndpoints();
 app.MapInstanceEndpoints();
 app.MapJobEndpoints();
 app.MapWorkflowEndpoints();
+app.MapWebhookEndpoints();
 app.MapWorkflowTemplateEndpoints();
 app.MapConnectionEndpoints();
 app.MapAiEndpoints();

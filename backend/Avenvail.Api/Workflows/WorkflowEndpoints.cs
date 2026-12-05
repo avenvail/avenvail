@@ -25,7 +25,8 @@ public static class WorkflowEndpoints
 
     public sealed record RunFilesRequest(IReadOnlyList<Guid>? FileIds);
 
-    public sealed record TestRequest(Guid? FileId, Guid? TagId, bool? ExternalProcessing = null, bool? ExternalMutations = null);
+    /// <param name="Body">For a webhook trigger: the request body the test pretends to receive.</param>
+    public sealed record TestRequest(Guid? FileId, Guid? TagId, bool? ExternalProcessing = null, bool? ExternalMutations = null, JsonNode? Body = null);
 
     public sealed record ConfirmRequest(string? Action);
 
@@ -37,7 +38,7 @@ public static class WorkflowEndpoints
 
     public sealed record WorkflowItem(
         Guid Id, string Kind, string Name, bool Enabled, int? PublishedRevision, bool DraftChanged, string? TriggerType,
-        DateTime CreatedAt, DateTime UpdatedAt, LastRun? LastRun, int RecentFailures);
+        DateTime CreatedAt, DateTime UpdatedAt, LastRun? LastRun, int RecentFailures, DateTime? NextRunAt = null);
 
     public sealed record WorkflowDetail(WorkflowItem Workflow, JsonNode? Draft, JsonNode? Published, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps, JsonNode? Layout);
 
@@ -207,6 +208,7 @@ public static class WorkflowEndpoints
         workflow.DeletedAt = DateTime.UtcNow;
         workflow.Enabled = false;
         await db.SaveChangesAsync(ct);
+        await db.Set<WorkflowHook>().Where(h => h.WorkflowId == id).ExecuteDeleteAsync(ct);
         await CancelOpenRunsAsync(db, engine, id, ct);
         return Results.NoContent();
     }
@@ -294,15 +296,11 @@ public static class WorkflowEndpoints
 
     /// <summary>Validates the draft, snapshots it and runs the snapshot on a file in the run's test workspace.</summary>
     private static async Task<IResult> TestAsync(
-        Guid id, TestRequest body, ClaimsPrincipal user, AvenvailDbContext db, WorkflowValidator validator, WorkflowStarter starter, CancellationToken ct)
+        Guid id, TestRequest body, ClaimsPrincipal user, AvenvailDbContext db, WorkflowValidator validator, WorkflowStarter starter, NodeRegistry registry, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } workflow)
         {
             return NotFound();
-        }
-        if (body.FileId is not { } fileId)
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "test_file_required", "Choose a file to test with.");
         }
         var draft = await db.WorkflowDrafts.AsNoTracking().SingleAsync(d => d.WorkflowId == id, ct);
         var result = await validator.ValidateAsync(draft.Definition, workflow.Kind, workflow.OwnerId, AuthPolicies.IsAdmin(user), ct);
@@ -311,16 +309,24 @@ public static class WorkflowEndpoints
             return ApiProblems.Result(StatusCodes.Status422UnprocessableEntity, "workflow_invalid", "Fix the problems in the workflow before testing it.",
                 new { issues = result.Issues });
         }
+        var payloadTrigger = registry.Find(result.Definition!.Trigger.Type)?.Descriptor as IPayloadTrigger;
+        var needsFile = payloadTrigger?.UsesFile(result.Definition.Trigger.Settings) ?? true;
+        if (needsFile && body.FileId is null)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "test_file_required", "Choose a file to test with.");
+        }
+        var fileId = needsFile ? body.FileId : null;
         var snapshot = new WorkflowRevision
         {
             WorkflowId = id,
             Definition = draft.Definition,
-            TriggerType = result.Definition!.Trigger.Type,
+            TriggerType = result.Definition.Trigger.Type,
             Test = true,
         };
         db.WorkflowRevisions.Add(snapshot);
         await db.SaveChangesAsync(ct);
-        var payload = new JsonObject { ["fileId"] = fileId, ["ownerId"] = workflow.OwnerId };
+        var payload = payloadTrigger?.TestPayload(workflow.OwnerId, fileId, body.Body, DateTime.UtcNow)
+            ?? new JsonObject { ["fileId"] = fileId, ["ownerId"] = workflow.OwnerId };
         if (body.TagId is { } tagId)
         {
             payload["tagId"] = tagId;
@@ -328,7 +334,7 @@ public static class WorkflowEndpoints
         var loaded = await WorkflowEngine.LoadRevisionAsync(db, snapshot.Id, ct);
         var switches = new TestSwitches(body.ExternalProcessing ?? false, body.ExternalMutations ?? false);
         var started = workflow.Kind == WorkflowKinds.Intake
-            ? await starter.StartIntakeTestAsync(workflow, loaded, fileId, switches, ct)
+            ? await starter.StartIntakeTestAsync(workflow, loaded, fileId!.Value, switches, ct)
             : await starter.StartTestAsync(workflow, loaded, payload, switches, ct);
         if (started.RunId is { } runId)
         {
@@ -645,7 +651,24 @@ public static class WorkflowEndpoints
         var failures = await db.WorkflowRuns.CountAsync(r => r.WorkflowId == w.Id && !r.Test && r.State == RunState.Failed && r.CreatedAt > since, ct);
         return new WorkflowItem(
             w.Id, w.Kind, w.Name, w.Enabled, published?.Number, published?.Definition != draft, published?.TriggerType,
-            w.CreatedAt, w.UpdatedAt, last is null ? null : new LastRun(last.Id, StateName(last.State), last.CreatedAt), failures);
+            w.CreatedAt, w.UpdatedAt, last is null ? null : new LastRun(last.Id, StateName(last.State), last.CreatedAt), failures,
+            await NextRunAsync(db, w, published, ct));
+    }
+
+    /// <summary>When an enabled schedule runs next. Until the scheduler picks up a new revision, the time it will choose.</summary>
+    private static async Task<DateTime?> NextRunAsync(AvenvailDbContext db, Workflow w, WorkflowRevision? published, CancellationToken ct)
+    {
+        if (!w.Enabled || published is null || !published.TriggerType.StartsWith(ScheduleTrigger.TypeId + "@", StringComparison.Ordinal))
+        {
+            return null;
+        }
+        var schedule = await db.Set<WorkflowSchedule>().AsNoTracking().SingleOrDefaultAsync(s => s.WorkflowId == w.Id && s.RevisionId == published.Id, ct);
+        if (schedule is not null)
+        {
+            return schedule.NextRunAt;
+        }
+        var now = DateTime.UtcNow;
+        return ScheduleTrigger.Next((await WorkflowEngine.LoadRevisionAsync(db, published.Id, ct)).Definition.Trigger.Settings, now, now);
     }
 
     private static async Task<Dictionary<Guid, string>> FileNamesAsync(AvenvailDbContext db, IReadOnlyList<WorkflowRun> runs, CancellationToken ct)

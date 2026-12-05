@@ -1594,7 +1594,10 @@
       "externalMutationsHelp": "Steps such as Send notification and Send webhook really send.",
       "externalProcessing": "Allow sending content to outside services",
       "externalProcessingHelp": "Steps that send file content or text to a service for processing really send it.",
-      "externalBadge": "Reaches outside"
+      "externalBadge": "Reaches outside",
+      "helpNoFile": "Runs the current draft. Changes stay in the test and don't touch your library.",
+      "body": "Request body",
+      "bodyHelp": "What the webhook receives in this test. JSON is read as JSON, anything else as text."
     },
     "summary": {
       "notConfigured": "Not configured",
@@ -2019,6 +2022,38 @@
       "languagesAutomatic": "This service finds the language by itself.",
       "languagesIgnored": "This service finds the language by itself and can't use a chosen one. Clear it to use this connection.",
       "languagesClear": "Clear language"
+    },
+    "nextRun": "Next run {time}",
+    "schedule": {
+      "title": "Schedule",
+      "nextRun": "Next run",
+      "notActive": "The schedule starts once the workflow is published and turned on.",
+      "unpublished": "The published version's schedule is what runs. Publish to use these settings.",
+      "none": "These settings don't describe a time."
+    },
+    "webhook": {
+      "title": "Webhook URL",
+      "help": "Other apps start this workflow by sending a POST request to this URL. Anyone with the URL can start it, so keep it secret.",
+      "none": "This workflow has no webhook URL yet.",
+      "create": "Create URL",
+      "createError": "Couldn't create the webhook URL",
+      "created": "Created {time}",
+      "lastUsed": "Last called {time}",
+      "neverUsed": "Not called yet",
+      "copy": "Copy URL",
+      "copied": "Webhook URL copied",
+      "shownOnce": "Copy the URL now. It isn't shown again; replace it if you lose it.",
+      "curl": "Example",
+      "copyCurl": "Copy example",
+      "replace": "Replace URL",
+      "replaceTitle": "Replace the webhook URL?",
+      "replaceHelp": "The current URL stops working at once. Apps that call it need the new one.",
+      "delete": "Delete URL",
+      "deleteTitle": "Delete the webhook URL?",
+      "deleteHelp": "The URL stops working at once. You can create a new one later.",
+      "deleteError": "Couldn't delete the webhook URL",
+      "loadError": "Couldn't load the webhook URL",
+      "inactive": "Calls are refused until the workflow is published and turned on."
     }
   },
   "automationNodes": {
@@ -2580,6 +2615,137 @@
             }
           },
           "keywords": "field value metadata changed set"
+        },
+        "schedule": {
+          "name": "Schedule",
+          "description": "Runs at set times, on its own or on each file a search finds.",
+          "settings": {
+            "repeat": {
+              "title": "Repeat",
+              "choices": {
+                "daily": {
+                  "label": "Every day"
+                },
+                "interval": {
+                  "label": "At a fixed interval"
+                },
+                "cron": {
+                  "label": "Cron expression",
+                  "help": "Five fields: minute, hour, day of month, month and day of week."
+                }
+              }
+            },
+            "at": {
+              "title": "Time",
+              "description": "24-hour time, such as 03:00."
+            },
+            "every": {
+              "title": "Every",
+              "description": "At least 5 minutes. Counted from when the workflow is published."
+            },
+            "cron": {
+              "title": "Cron expression",
+              "description": "0 9 * * 1 runs on Mondays at 09:00.",
+              "placeholder": "0 9 * * 1"
+            },
+            "timeZone": {
+              "title": "Time zone",
+              "description": "An IANA time zone, such as Europe/Berlin or America/New_York.",
+              "placeholder": "UTC"
+            },
+            "files": {
+              "title": "Run on",
+              "choices": {
+                "none": {
+                  "label": "Nothing",
+                  "help": "One run each time, without a file."
+                },
+                "search": {
+                  "label": "Each file a search finds",
+                  "help": "One run per matching file, each with that file."
+                }
+              }
+            },
+            "search": {
+              "title": "Search",
+              "description": "The same syntax as the Files search, such as tag:inbox type:image.",
+              "placeholder": "Every file"
+            },
+            "olderThan": {
+              "title": "Uploaded more than",
+              "description": "Only files uploaded at least this long ago.",
+              "placeholder": "Any time"
+            },
+            "limit": {
+              "title": "At most",
+              "description": "Files per scheduled time, up to 500. The oldest go first."
+            }
+          },
+          "outputs": {
+            "scheduledAt": {
+              "label": "Scheduled at",
+              "description": "The time this run was scheduled for."
+            }
+          },
+          "keywords": "cron timer every daily hourly nightly interval time periodic"
+        },
+        "webhook": {
+          "name": "Webhook",
+          "description": "Runs when another app calls the workflow's secret URL.",
+          "settings": {
+            "files": {
+              "title": "Run on",
+              "choices": {
+                "none": {
+                  "label": "Nothing",
+                  "help": "One run each time, without a file."
+                },
+                "request": {
+                  "label": "The file the request names",
+                  "help": "The request sends a file id as fileId, in the query or a JSON body."
+                },
+                "search": {
+                  "label": "Each file a search finds",
+                  "help": "One run per matching file, each with that file."
+                }
+              }
+            },
+            "search": {
+              "title": "Search",
+              "description": "The same syntax as the Files search, such as tag:inbox type:image.",
+              "placeholder": "Every file"
+            },
+            "olderThan": {
+              "title": "Uploaded more than",
+              "description": "Only files uploaded at least this long ago.",
+              "placeholder": "Any time"
+            },
+            "limit": {
+              "title": "At most",
+              "description": "Files per request, up to 500. The oldest go first."
+            }
+          },
+          "outputs": {
+            "body": {
+              "label": "Body",
+              "description": "The request body: parsed JSON, form fields, or text."
+            },
+            "query": {
+              "label": "Query",
+              "description": "The URL's query parameters."
+            },
+            "headers": {
+              "label": "Headers",
+              "description": "The request headers, names in lower case. Credentials and cookies are left out."
+            },
+            "method": {
+              "label": "Method"
+            },
+            "receivedAt": {
+              "label": "Received at"
+            }
+          },
+          "keywords": "http url request incoming api callback hook post"
         },
         "send-webhook": {
           "name": "Send webhook",

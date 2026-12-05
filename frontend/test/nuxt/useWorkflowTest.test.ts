@@ -33,17 +33,19 @@ function node(id: string, patch: Partial<NodeItem> = {}): NodeItem {
 const nodes = new Map([
 	node('avenvail.core.manual'),
 	node('avenvail.core.tag-added'),
+	node('avenvail.core.schedule'),
+	node('avenvail.core.webhook'),
 	node('avenvail.core.rename'),
 	node('avenvail.ai.classify', { externalProcessing: true }),
 ].map(n => [n.type, n]))
 
 const cleanups: (() => void)[] = []
 
-async function setup(trigger = 'avenvail.core.manual@1') {
+async function setup(trigger = 'avenvail.core.manual@1', settings: Record<string, unknown> = {}) {
 	const definition = ref<WorkflowDefinition | null>({
 		schemaVersion: 1,
 		kind: 'library',
-		trigger: { type: trigger },
+		trigger: { type: trigger, settings },
 		steps: [{ id: 'a', type: 'avenvail.core.rename@1', settings: {} }],
 		edges: [],
 	} as WorkflowDefinition)
@@ -193,5 +195,29 @@ describe('useWorkflowTest', () => {
 		slow.reject(new DOMException('aborted', 'AbortError'))
 		await refreshing
 		expect(test.testRun.value?.run.id).toBe('new')
+	})
+
+	it('asks for a file only when the trigger runs on one, and a body only for webhooks', async () => {
+		expect((await setup()).test.needsFile.value).toBe(true)
+		const schedule = await setup('avenvail.core.schedule@1')
+		expect(schedule.test.needsFile.value).toBe(false)
+		expect(schedule.test.sampleBody.value).toBe(false)
+		schedule.definition.value!.trigger.settings = { files: 'search' }
+		expect(schedule.test.needsFile.value).toBe(true)
+
+		const hook = await setup('avenvail.core.webhook@1')
+		expect(hook.test.needsFile.value).toBe(false)
+		expect(hook.test.sampleBody.value).toBe(true)
+		expect((await setup('avenvail.core.webhook@1', { files: 'request' })).test.needsFile.value).toBe(true)
+	})
+
+	it('sends the sample body and no file for a webhook test', async () => {
+		const { test } = await setup('avenvail.core.webhook@1')
+		testWorkflow.mockResolvedValue({ data: { runId: 'r1' } })
+		getRun.mockResolvedValue(run('r1'))
+
+		await test.start(null, null, switches, { name: 'Ada' })
+
+		expect(testWorkflow).toHaveBeenCalledWith({ path: { id: 'w1' }, body: { fileId: null, tagId: null, ...switches, body: { name: 'Ada' } } })
 	})
 })

@@ -255,6 +255,15 @@ public sealed class WorkflowEngineOptions
 
     public int MaxChainDepth { get; set; } = 3;
 
+    /// <summary>How often schedule triggers are checked for times that have come.</summary>
+    public TimeSpan ScheduleCheckInterval { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Requests per minute one workflow's webhook accepts.</summary>
+    public int WebhookRequestsPerMinute { get; set; } = 60;
+
+    /// <summary>The largest webhook request body. Bodies are kept as trigger data, so this stays small.</summary>
+    public int WebhookMaxBodyBytes { get; set; } = 32 * 1024;
+
     public TimeSpan LibraryExecutionLifetime { get; set; } = TimeSpan.FromDays(30);
 
     /// <summary>How long a failed run keeps its execution data, so it can be retried.</summary>

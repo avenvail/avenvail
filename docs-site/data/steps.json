@@ -599,6 +599,29 @@
       }
     ]
   },
+  "avenvail.core.schedule@1": {
+    "name": "Schedule",
+    "kind": "trigger",
+    "category": "triggers",
+    "workflowKinds": [
+      "library"
+    ],
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "scheduledAt",
+        "type": "date-time",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "avenvail.core.send-webhook@1": {
     "name": "Send webhook",
     "kind": "action",
@@ -764,6 +787,49 @@
     "timeoutSeconds": 120,
     "maxAttempts": 3,
     "outputs": []
+  },
+  "avenvail.core.webhook@1": {
+    "name": "Webhook",
+    "kind": "trigger",
+    "category": "triggers",
+    "workflowKinds": [
+      "library"
+    ],
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "body",
+        "type": "any",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "query",
+        "type": "object",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "headers",
+        "type": "object",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "method",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "receivedAt",
+        "type": "date-time",
+        "mayBeEmpty": false
+      }
+    ]
   },
   "avenvail.email.send@1": {
     "name": "Send email",

@@ -1,8 +1,8 @@
 <template>
-	<UModal v-model:open="open" :title="t('automations.test.title')" :description="t('automations.test.help')">
+	<UModal v-model:open="open" :title="t('automations.test.title')" :description="t(needsFile ? 'automations.test.help' : 'automations.test.helpNoFile')">
 		<template #body>
-			<form id="workflow-test" class="space-y-4" @submit.prevent="ready && emit('start', fileId!, tagId ?? null, { externalProcessing: allowProcessing, externalMutations: allowMutations })">
-				<UFormField :label="t('automations.test.file')" required>
+			<form id="workflow-test" class="space-y-4" @submit.prevent="submit">
+				<UFormField v-if="needsFile" :label="t('automations.test.file')" required>
 					<template #hint>
 						<AppDocsLink path="/automations/testing" />
 					</template>
@@ -21,6 +21,9 @@
 							<span class="text-error">{{ invalid }}</span>
 						</template>
 					</USelectMenu>
+				</UFormField>
+				<UFormField v-if="sampleBody" :label="t('automations.test.body')" :help="t('automations.test.bodyHelp')">
+					<UTextarea v-model="body" :rows="5" autoresize :maxrows="14" class="w-full" :ui="{ base: 'font-mono text-code' }" placeholder="{ &quot;name&quot;: &quot;value&quot; }" data-testid="test-body" />
 				</UFormField>
 				<UFormField v-if="needsTag" :label="t('automations.test.tag')" :help="t('automations.test.tagHelp')" required>
 					<USelectMenu v-model="tagId" :items="tagItems" value-key="value" :placeholder="t('automations.values.chooseTag')" class="w-full" data-testid="test-tag" />
@@ -62,9 +65,15 @@
 <script setup lang="ts">
 import * as Api from '~/api/generated'
 
-const props = defineProps<{ needsTag: boolean, busy: boolean, external?: { processing: boolean, mutations: boolean } }>()
+const props = withDefaults(defineProps<{
+	needsTag: boolean
+	needsFile?: boolean
+	sampleBody?: boolean
+	busy: boolean
+	external?: { processing: boolean, mutations: boolean }
+}>(), { needsFile: true, sampleBody: false })
 const open = defineModel<boolean>('open', { default: false })
-const emit = defineEmits<{ start: [fileId: string, tagId: string | null, switches: { externalProcessing: boolean, externalMutations: boolean }] }>()
+const emit = defineEmits<{ start: [fileId: string | null, tagId: string | null, switches: { externalProcessing: boolean, externalMutations: boolean }, body?: unknown] }>()
 
 const { t, te } = useI18n()
 const { tags, refresh: refreshTags, loaded: tagsLoaded } = useTags()
@@ -77,6 +86,7 @@ const search = ref('')
 const files = ref<FileItem[]>([])
 const loading = ref(false)
 const invalid = ref<string | null>(null)
+const body = ref('')
 
 async function find() {
 	loading.value = true
@@ -104,11 +114,17 @@ watch(open, (value) => {
 	if (!value) return
 	allowProcessing.value = false
 	allowMutations.value = false
-	find()
+	if (props.needsFile) find()
 	if (props.needsTag && !tagsLoaded.value) refreshTags().catch(() => {})
 }, { immediate: true })
 
 const fileItems = computed(() => files.value.map(f => ({ label: f.name, value: f.id, icon: fileIcon(f.mimeType) })))
 const tagItems = computed(() => tags.value.map(tag => ({ label: tag.name, value: tag.id })))
-const ready = computed(() => !!fileId.value && (!props.needsTag || !!tagId.value))
+const ready = computed(() => (!props.needsFile || !!fileId.value) && (!props.needsTag || !!tagId.value))
+
+function submit() {
+	if (!ready.value) return
+	const switches = { externalProcessing: allowProcessing.value, externalMutations: allowMutations.value }
+	emit('start', props.needsFile ? fileId.value! : null, tagId.value ?? null, switches, props.sampleBody ? sampleValue(body.value) : undefined)
+}
 </script>

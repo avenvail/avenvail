@@ -118,6 +118,7 @@ public static partial class ApiReference
         ("/api/v1/shares", "Shares"),
         ("/api/v1/workflow-runs", "Workflow runs"),
         ("/api/v1/workflow", "Workflows"),
+        ("/api/v1/hooks", "Workflows"),
         ("/api/v1/quarantine", "Quarantine"),
         ("/api/v1/connection", "Connections"),
         ("/api/v1/imports", "Imports"),

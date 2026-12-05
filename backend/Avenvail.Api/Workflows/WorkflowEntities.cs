@@ -345,6 +345,19 @@ public static class WorkflowModel
             w.HasIndex(x => x.RunId);
             w.HasIndex(x => x.OwnerId);
         });
+        model.Entity<WorkflowSchedule>(s =>
+        {
+            s.ToTable("WorkflowSchedules");
+            s.HasKey(x => x.WorkflowId);
+            s.HasOne<Workflow>().WithOne().HasForeignKey<WorkflowSchedule>(x => x.WorkflowId).OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<WorkflowHook>(h =>
+        {
+            h.ToTable("WorkflowHooks");
+            h.HasKey(x => x.WorkflowId);
+            h.HasOne<Workflow>().WithOne().HasForeignKey<WorkflowHook>(x => x.WorkflowId).OnDelete(DeleteBehavior.Cascade);
+            h.HasIndex(x => x.TokenHash).IsUnique();
+        });
         model.Entity<FileLock>(l =>
         {
             l.HasKey(x => x.FileId);

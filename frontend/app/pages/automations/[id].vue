@@ -203,7 +203,11 @@
 						v-bind="stepBindings"
 						v-on="stepEvents"
 						@close="selected = null"
-					/>
+					>
+						<template v-if="workflow" #trigger>
+							<AutomationsTriggerPanel :node-id="stepBindings.node?.id" :workflow="workflow" />
+						</template>
+					</AutomationsStepSettings>
 					<div v-else class="p-4 space-y-4 overflow-y-auto" data-testid="inspector-empty">
 						<p class="text-sm text-muted">
 							{{ t('automations.selectHelp') }}
@@ -238,7 +242,7 @@
 				@test="stepEvents.test"
 			/>
 
-			<AutomationsTestDialog v-model:open="testOpen" :needs-tag="needsTag" :busy="testing" :external="testExternal" @start="startTest" />
+			<AutomationsTestDialog v-model:open="testOpen" :needs-tag="needsTag" :needs-file="needsFile" :sample-body="sampleBody" :busy="testing" :external="testExternal" @start="startTest" />
 
 			<AutomationsNodePicker
 				v-if="definition"
@@ -447,7 +451,7 @@ const stepEvents = computed(() => {
 		},
 	}
 })
-const { testing, testRun, needsTag, testStates, testStep, testHistory, testExternal, start: startTest, clear: clearTest } = useWorkflowTest({
+const { testing, testRun, needsTag, needsFile, sampleBody, testStates, testStep, testHistory, testExternal, start: startTest, clear: clearTest } = useWorkflowTest({
 	id: () => id.value,
 	definition,
 	findNode: catalogue.find,

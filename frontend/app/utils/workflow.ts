@@ -520,3 +520,19 @@ export function downloadJson(value: unknown, name: string) {
 	a.click()
 	setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+/** A test's webhook body as typed: JSON when it parses, otherwise the text, or nothing when empty. */
+export function sampleValue(text: string): unknown {
+	const trimmed = text.trim()
+	if (!trimmed) return undefined
+	try {
+		return JSON.parse(trimmed)
+	}
+	catch {
+		return text
+	}
+}
+
+export function webhookCurl(url: string) {
+	return `curl -X POST -H 'Content-Type: application/json' -d '{"name":"value"}' '${url}'`
+}

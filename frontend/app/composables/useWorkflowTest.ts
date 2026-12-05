@@ -22,7 +22,14 @@ export function useWorkflowTest(o: WorkflowTestOptions) {
 
 	const testing = ref(false)
 	const testRun = ref<RunDetail | null>(null)
-	const needsTag = computed(() => o.findNode(o.definition.value?.trigger.type)?.id === 'avenvail.core.tag-added')
+	const triggerId = computed(() => o.findNode(o.definition.value?.trigger.type)?.id)
+	const needsTag = computed(() => triggerId.value === 'avenvail.core.tag-added')
+	const sampleBody = computed(() => triggerId.value === 'avenvail.core.webhook')
+	const needsFile = computed(() => {
+		const files = o.definition.value?.trigger.settings?.files ?? 'none'
+		if (triggerId.value === 'avenvail.core.schedule' || sampleBody.value) return files !== 'none'
+		return true
+	})
 	const testStates = computed(() => testRun.value ? Object.fromEntries(testRun.value.steps.map(s => [s.stepId, s])) : undefined)
 	const testStep = computed(() => testRun.value && o.selected.value ? testRun.value.steps.find(s => s.stepId === o.selected.value) : undefined)
 	const testHistory = computed(() => testRun.value && o.selected.value ? testRun.value.history.filter(h => h.stepId === o.selected.value) : [])
@@ -31,11 +38,11 @@ export function useWorkflowTest(o: WorkflowTestOptions) {
 		return { processing: nodes.some(n => n?.externalProcessing), mutations: nodes.some(n => n?.externalMutation) }
 	})
 
-	async function start(fileId: string, tagId: string | null, switches: TestSwitches) {
+	async function start(fileId: string | null, tagId: string | null, switches: TestSwitches, body?: unknown) {
 		testing.value = true
 		try {
 			await o.flush()
-			const { runId } = (await Api.testWorkflow({ path: { id: o.id() }, body: { fileId, tagId, ...switches } })).data
+			const { runId } = (await Api.testWorkflow({ path: { id: o.id() }, body: { fileId, tagId, ...switches, body } })).data
 			o.onStarted()
 			live.cancel()
 			await poll(runId)
@@ -83,6 +90,8 @@ export function useWorkflowTest(o: WorkflowTestOptions) {
 		testing: computed(() => testing.value),
 		testRun: computed(() => testRun.value),
 		needsTag,
+		needsFile,
+		sampleBody,
 		testStates,
 		testStep,
 		testHistory,

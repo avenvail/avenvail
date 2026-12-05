@@ -299,12 +299,15 @@ A library workflow's subject is the file in its trigger event (or the file the u
 | Tag added | library | A tag is added to a file | `file`, `tag` |
 | Field changed | library | A field value is set or changed | `file`, `field`, `previous` |
 | Moved into folder | library | A file is moved into a folder | `file`, `folder`, `previousFolder` |
-| Schedule | library | Later (see [Delivery](#delivery)) | |
-| Webhook | library | Later | |
+| Schedule | library | A scheduled time comes (daily time, interval of at least 5 minutes, or cron, in a time zone) | `scheduledAt`, and `file` when it runs on files |
+| Webhook | library | A `POST` to the workflow's secret URL | `body`, `query`, `headers`, `method`, `receivedAt`, and `file` when it runs on files |
 
 - **File ready reports how processing went.** `trigger.processing.status` is `succeeded` (every processor succeeded), `partial` (some failed), `failed` (all failed), `timed_out` (still running after 2 minutes) or `none` (no processor accepted the file), with `processors[]` giving each processor's id, version and status. Workflows that need dimensions should check it. It needs a new `file.processed` event.
 - **One File ready per processing generation.** A file's processing generation starts at upload and again whenever processing is re-queued (retry from the inspector, a processor version backfill). Each generation produces exactly one `file.processed` event, deduplicated by `{fileId}:{generation}`: either when every processor reaches a final state or at the 2 minute timeout, whichever comes first. A processor that finishes after the timeout updates the file's facts but produces no second event for that generation. Retrying processing starts a new generation, which can trigger File ready again.
 - Trigger filters reference resources by id (folders, tags, fields, tokens).
+- **Schedules and webhooks run on nothing, a named file or a search.** With *Each file a search finds*, one time or request starts one run per matching active file (at most 500, oldest first, skipping files with an unfinished run of the workflow), all under the same event id, so a retry of the `workflow.trigger` job starts nothing twice. A webhook can instead name a file with `fileId`.
+- **Schedules** live in `WorkflowSchedules` (next and last time, the revision and the interval anchor), kept in step with enabled schedule workflows by `WorkflowScheduler`, which a hosted service ticks every 30 seconds. A due time queues a `workflow.trigger` job keyed by an event id derived from the workflow and the time. A new revision or re-enabling counts from then; a time missed while the server was down runs once.
+- **Webhooks** live in `WorkflowHooks`: one SHA-256 hashed 256-bit secret per workflow, shown once, in the URL `/api/v1/hooks/{secret}`. The endpoint is anonymous and exempt from the CSRF origin check (it carries no ambient credentials), rate limited per URL, caps the body (32 KiB), drops credential headers, and treats a repeated `Idempotency-Key` as the same event.
 - Events gain `source`, `tokenId` and `profileId` on uploads, and `origin` on every event a workflow causes (see [Loops](#loops)).
 
 ## Data on files
@@ -833,7 +836,7 @@ Work proceeds in this order. Each step builds on the previous ones and on the sa
 
 Library nodes available from step 2 on: manual and file triggers, set values, rename, tags, move, share, trash, wait, stop. **Proof after step 5:** a manual library workflow that renames and tags images wider than 1920 px and moves other files to a folder passes every engine test below. **Proof after step 8:** the ShareX example at the top of this document, including crash and quarantine recovery. **Proof after step 9:** OCR and AI classification sort screenshots into folders by topic, with their text searchable, against a local model.
 
-**Later, on the same contracts:** external worker execution (tier 2, serving the same descriptors), schedules and webhooks, human review steps, file versions with Replace content, and the community plugin index. No distributed workers, extra infrastructure or scripting runtime.
+**Later, on the same contracts:** external worker execution (tier 2, serving the same descriptors), human review steps, file versions with Replace content, and the community plugin index. No distributed workers, extra infrastructure or scripting runtime.
 
 **Docs:** the Automations guide in the docs site (`docs-site/content/3.automations`), this document kept in step with what's built, and the plugin development page (`docs-site/content/9.development/2.plugins.md`) extended with "Writing a node" and "Writing a connection type".
 

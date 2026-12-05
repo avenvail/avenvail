@@ -31,6 +31,10 @@ public interface IWorkflowTrigger
     /// trigger needs, such as a tag it listens for.
     /// </summary>
     Task<JsonObject?> PayloadForFileAsync(AvenvailDbContext db, Guid ownerId, Guid fileId, JsonObject settings, CancellationToken ct);
+
+    /// <summary>Problems with the settings that their schema can't express.</summary>
+    Task<IReadOnlyList<ValidationIssue>> CheckAsync(AvenvailDbContext db, Guid ownerId, JsonObject settings, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<ValidationIssue>>([]);
 }
 
 public abstract class TriggerDescriptor<TSettings> : NodeDescriptor<TSettings>, IWorkflowTrigger
@@ -293,7 +297,11 @@ public static class CoreTriggers
     public static IServiceCollection AddWorkflowTriggers(this IServiceCollection services)
     {
         var release = typeof(CoreTriggers).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0";
-        foreach (var trigger in new NodeDescriptor[] { new ManualTrigger(), new FileUploadedTrigger(), new TagAddedTrigger(), new FieldChangedTrigger(), new FileReceivedTrigger() })
+        foreach (var trigger in new NodeDescriptor[]
+        {
+            new ManualTrigger(), new FileUploadedTrigger(), new TagAddedTrigger(), new FieldChangedTrigger(), new FileReceivedTrigger(),
+            new ScheduleTrigger(), new WebhookTrigger(),
+        })
         {
             services.AddWorkflowNode(new NodeRegistration(PluginId, release, trigger, null));
         }

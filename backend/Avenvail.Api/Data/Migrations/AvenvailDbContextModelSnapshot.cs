@@ -1473,6 +1473,29 @@ namespace Avenvail.Api.Data.Migrations
                     b.ToTable("WorkflowDrafts");
                 });
 
+            modelBuilder.Entity("Avenvail.Api.Workflows.WorkflowHook", b =>
+                {
+                    b.Property<Guid>("WorkflowId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastUsedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.HasKey("WorkflowId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("WorkflowHooks", (string)null);
+                });
+
             modelBuilder.Entity("Avenvail.Api.Workflows.WorkflowOperation", b =>
                 {
                     b.Property<string>("Key")
@@ -1647,6 +1670,28 @@ namespace Avenvail.Api.Data.Migrations
                     b.HasIndex("WorkflowId", "State", "CreatedAt");
 
                     b.ToTable("WorkflowRuns");
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Workflows.WorkflowSchedule", b =>
+                {
+                    b.Property<Guid>("WorkflowId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("AnchorAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastRunAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("NextRunAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("RevisionId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("WorkflowId");
+
+                    b.ToTable("WorkflowSchedules", (string)null);
                 });
 
             modelBuilder.Entity("Avenvail.Api.Workflows.WorkflowStepHistory", b =>
@@ -2268,6 +2313,15 @@ namespace Avenvail.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Avenvail.Api.Workflows.WorkflowHook", b =>
+                {
+                    b.HasOne("Avenvail.Api.Workflows.Workflow", null)
+                        .WithOne()
+                        .HasForeignKey("Avenvail.Api.Workflows.WorkflowHook", "WorkflowId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Avenvail.Api.Workflows.WorkflowOperation", b =>
                 {
                     b.HasOne("Avenvail.Api.Workflows.WorkflowRun", null)
@@ -2297,6 +2351,15 @@ namespace Avenvail.Api.Data.Migrations
                     b.HasOne("Avenvail.Api.Workflows.Workflow", null)
                         .WithMany()
                         .HasForeignKey("WorkflowId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Workflows.WorkflowSchedule", b =>
+                {
+                    b.HasOne("Avenvail.Api.Workflows.Workflow", null)
+                        .WithOne()
+                        .HasForeignKey("Avenvail.Api.Workflows.WorkflowSchedule", "WorkflowId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
