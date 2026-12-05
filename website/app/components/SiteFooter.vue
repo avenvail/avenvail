@@ -16,6 +16,7 @@
 const { links } = useAppConfig()
 const items = [
 	{ label: 'Documentation', href: links.docs },
+	{ label: 'Comparisons', href: links.comparisons },
 	{ label: 'Releases', href: links.releases },
 	{ label: 'API reference', href: links.api },
 	{ label: 'Security', href: links.security },

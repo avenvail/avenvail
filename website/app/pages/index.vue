@@ -154,7 +154,7 @@
 						Any file can have unlisted links that open a clean preview page. Set an expiry date, or revoke a link when you're done.
 					</p>
 					<p class="mt-4 text-lg leading-relaxed text-toned">
-						Upload from ShareX, the browser or the API. Large uploads resume where they left off.
+						Upload from <a :href="links.sharex" class="font-medium text-primary hover:underline">ShareX</a>, the browser or the API. Large uploads resume where they left off.
 					</p>
 				</div>
 				<div class="relative sm:pe-24 lg:col-span-8 lg:pe-28">
@@ -225,6 +225,14 @@
 					<div class="mt-8 flex flex-wrap items-center gap-3">
 						<UButton :href="links.install" label="Read the installation guide" trailing-icon="i-lucide-arrow-right" size="xl" class="px-5 font-semibold" />
 					</div>
+					<ul class="mt-8 space-y-3 text-toned">
+						<li>
+							Coming from Zipline or XBackBone? <a :href="links.importing" class="font-medium text-primary hover:underline">Import your files and keep old links working</a>
+						</li>
+						<li>
+							Choosing a ShareX server? <a :href="links.comparisons" class="font-medium text-primary hover:underline">Compare Avenvail with Zipline, XBackBone and others</a>
+						</li>
+					</ul>
 					<p class="mt-10 max-w-[30rem] border-t border-(--ui-border-accented) pt-6 text-sm leading-relaxed text-muted">
 						Avenvail is in active development, and minor versions can change things.
 						Read the <a :href="links.releases" class="underline underline-offset-4 hover:text-highlighted">release notes</a> and <a :href="links.upgrades" class="underline underline-offset-4 hover:text-highlighted">upgrade guide</a> before you update.
