@@ -12908,6 +12908,16 @@
             ],
             "description": "Largest file the link accepts, at most the server's upload limit.",
             "format": "int64"
+          },
+          "fileTypes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Kinds of files (image, video, audio, document, text, archive) or MIME types such as image/png or image/*. Empty accepts every type."
           }
         }
       },
@@ -17617,6 +17627,7 @@
           "revokedAt",
           "maxFiles",
           "maxFileBytes",
+          "fileTypes",
           "files",
           "arriving",
           "bytes",
@@ -17679,6 +17690,12 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "fileTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "files": {
             "type": "integer",

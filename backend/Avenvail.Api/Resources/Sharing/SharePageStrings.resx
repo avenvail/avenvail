@@ -50,6 +50,14 @@
   <data name="UploadPerRequest" xml:space="preserve"><value>Up to {0} files at a time</value></data>
   <data name="UploadSkipped" xml:space="preserve"><value>{0} files weren't sent because you can send up to {1} at a time. Choose them again to send them.</value></data>
   <data name="UploadSkippedOne" xml:space="preserve"><value>1 file wasn't sent because you can send up to {0} at a time. Choose it again to send it.</value></data>
+  <data name="UploadTypes" xml:space="preserve"><value>Only {0}</value></data>
+  <data name="UploadWrongType" xml:space="preserve"><value>Not sent: {0}. This link only takes {1}.</value></data>
+  <data name="Type_image" xml:space="preserve"><value>images</value></data>
+  <data name="Type_video" xml:space="preserve"><value>videos</value></data>
+  <data name="Type_audio" xml:space="preserve"><value>audio</value></data>
+  <data name="Type_document" xml:space="preserve"><value>documents</value></data>
+  <data name="Type_text" xml:space="preserve"><value>text files</value></data>
+  <data name="Type_archive" xml:space="preserve"><value>archives</value></data>
   <data name="UploadOpenUntil" xml:space="preserve"><value>Open until {0}</value></data>
   <data name="UploadNoFiles" xml:space="preserve"><value>Choose at least one file.</value></data>
   <data name="UploadTooLarge" xml:space="preserve"><value>A file is larger than {0}, so it wasn't uploaded.</value></data>

@@ -8,7 +8,7 @@ const listUploadLinks = vi.mocked(Api.listUploadLinks) as unknown as ReturnType<
 function link(id: string, patch: Partial<UploadLink> = {}): UploadLink {
 	return {
 		id, url: `https://example.test/u/${id}`, title: id, message: null, folderId: null, createdAt: '2026-12-01T00:00:00Z', expiresAt: null,
-		revokedAt: null, maxFiles: null, maxFileBytes: null, files: 0, arriving: 0, bytes: 0, lastUsedAt: null, active: true, ...patch,
+		revokedAt: null, maxFiles: null, maxFileBytes: null, fileTypes: [], files: 0, arriving: 0, bytes: 0, lastUsedAt: null, active: true, ...patch,
 	}
 }
 

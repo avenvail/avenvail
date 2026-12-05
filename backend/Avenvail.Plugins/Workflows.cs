@@ -734,6 +734,12 @@ public sealed class EditorAttribute(string editor) : Attribute
     /// <summary>On a list of values with key, type, description and required: a value editor that can start from custom fields.</summary>
     public const string AiValues = "ai-values";
 
+    /// <summary>
+    /// On a string list: kinds of files (image, video, audio, document, text, archive) and MIME types such as
+    /// <c>image/png</c> or <c>image/*</c>, picked from presets or typed.
+    /// </summary>
+    public const string FileTypes = "file-types";
+
     public string Editor { get; } = editor;
 
     /// <summary>Other settings this editor also edits. They aren't shown on their own.</summary>

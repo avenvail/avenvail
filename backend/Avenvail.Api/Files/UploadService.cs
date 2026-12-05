@@ -24,6 +24,7 @@ public enum UploadVisibility
 /// <param name="CreatedAt">Keeps an original upload date, for imports.</param>
 /// <param name="RaiseUploadedEvent">False for imports, so upload workflows don't run.</param>
 /// <param name="BeforeCommit">Runs inside the commit transaction before saving; throwing rolls the upload back.</param>
+/// <param name="AllowedTypes">File types (see <see cref="FileTypes"/>) the upload may be; others throw <see cref="FileTypeNotAllowedException"/>.</param>
 public sealed record UploadRequest(
     Guid OwnerId,
     string FileName,
@@ -34,7 +35,8 @@ public sealed record UploadRequest(
     Action<UploadResult>? OnCommit = null,
     DateTime? CreatedAt = null,
     bool RaiseUploadedEvent = true,
-    Func<UploadResult, Task>? BeforeCommit = null);
+    Func<UploadResult, Task>? BeforeCommit = null,
+    IReadOnlyList<string>? AllowedTypes = null);
 
 public sealed record UploadResult(StoredFile File, string? ShareToken, string DeletionToken, byte[]? Sha256 = null);
 
@@ -91,9 +93,15 @@ public sealed class UploadService(
             throw;
         }
 
+        var mime = ContentTypes.Detect(metered.Prefix, request.FileName);
+        if (!FileTypes.Matches(request.AllowedTypes, mime))
+        {
+            await ReleaseAsync(blobId, key, objectWritten: true);
+            throw new FileTypeNotAllowedException(mime);
+        }
+
         try
         {
-            var mime = ContentTypes.Detect(metered.Prefix, request.FileName);
             var sha256 = metered.GetSha256();
             var deletionToken = SecretTokens.Generate();
             var file = new StoredFile

@@ -169,6 +169,7 @@ public sealed class UploadLinkTests
     [InlineData("{\"title\":\"x\",\"maxFileBytes\":999999999999}")]
     [InlineData("{\"title\":\"x\",\"expiresAt\":\"2020-01-01T00:00:00Z\"}")]
     [InlineData("{\"title\":\"x\",\"folderId\":\"0195f0a0-0000-7000-8000-000000000000\"}")]
+    [InlineData("{\"title\":\"x\",\"fileTypes\":[\"png\"]}")]
     public async Task Invalid_requests_are_refused(string body)
     {
         await using var factory = new AvenvailFactory();
@@ -193,6 +194,37 @@ public sealed class UploadLinkTests
     {
         using var scope = factory.Services.CreateScope();
         return await action(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>());
+    }
+
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52];
+
+    [Fact]
+    public async Task Only_the_chosen_file_types_are_kept()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var link = await CreateAsync(owner, new { title = "Photos", maxFiles = 5, fileTypes = new[] { " Image ", "application/pdf" } });
+        Assert.Equal(["image", "application/pdf"], link.GetProperty("fileTypes").EnumerateArray().Select(t => t.GetString()));
+        var path = PathOf(link);
+
+        var page = await anon.GetStringAsync(path);
+        Assert.Contains("accept=\"image/*,application/pdf\"", page, StringComparison.Ordinal);
+        Assert.Contains("Only images, application/pdf", page, StringComparison.Ordinal);
+
+        var form = Files(("notes.txt", "hello"));
+        form.Add(new ByteArrayContent(Png), "file", "photo.png");
+        var sent = await anon.PostAsync(path, form);
+        var html = await sent.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, sent.StatusCode);
+        Assert.Contains("1 file sent", html, StringComparison.Ordinal);
+        Assert.Contains("Not sent: notes.txt. This link only takes images, application/pdf.", html, StringComparison.Ordinal);
+
+        Assert.Equal(["photo.png"], (await FilesAsync(factory)).Select(f => f.DisplayName));
+        var listed = await ListedAsync(owner, link.GetProperty("id").GetString()!);
+        Assert.Equal(1, listed.GetProperty("files").GetInt32());
+        Assert.Equal(1, await WithDbAsync(factory, db => db.UploadLinks.Select(u => u.FileCount).SingleAsync()));
+        Assert.Single(factory.StoredObjects(), f => !f.Contains(".staging", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -292,6 +324,9 @@ public sealed class UploadLinkTests
         var link = await CreateAsync(owner, new { title = "Through intake", maxFiles = 5 });
 
         Assert.Equal(HttpStatusCode.OK, (await anon.PostAsync(PathOf(link), Files(("note.txt", "hello")))).StatusCode);
+        var typed = await CreateAsync(owner, new { title = "Text only", fileTypes = new[] { "image" } });
+        var refused = await anon.PostAsync(PathOf(typed), Files(("other.txt", "nope")));
+        Assert.Contains("Not sent: other.txt", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
         var file = Assert.Single(await FilesAsync(factory));
         Assert.NotNull(await WithDbAsync(factory, db => db.IntakeReservations.AsNoTracking().SingleOrDefaultAsync(r => r.FileId == file.Id)));

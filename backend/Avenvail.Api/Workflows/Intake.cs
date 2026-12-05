@@ -205,6 +205,10 @@ public sealed class IntakeService(
             {
                 (mime, sha, size, facts) = await inspection.InspectAsync(read, request.FileName, ct);
             }
+            if (!FileTypes.Matches(request.AllowedTypes, mime))
+            {
+                throw new FileTypeNotAllowedException(mime);
+            }
 
             var chosen = await ChooseAsync(request.OwnerId, assignment, mime, size, tokenId, ct);
             if (chosen is null)

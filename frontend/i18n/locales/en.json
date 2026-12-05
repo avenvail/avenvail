@@ -774,6 +774,12 @@
     "copyFor": "Copy link to {name}",
     "revokeFor": "Revoke link to {name}"
   },
+  "expiry": {
+    "custom": "Until a date and time",
+    "atLabel": "Expires at",
+    "timeZone": "Time zone: {zone}",
+    "invalid": "Pick a date and time in the future."
+  },
   "uploadRequests": {
     "intro": "Links that let people without an account send you files. What they upload goes into your library, privately, and runs through your intake workflows like any other upload.",
     "new": "New request",
@@ -789,12 +795,17 @@
     "optional": "Optional",
     "folderLabel": "Save uploads to",
     "libraryTop": "Top of the library",
+    "folderSearch": "Search or create a folder…",
+    "createFolder": "Create folder “{name}”",
+    "createFolderError": "Could not create folder",
     "expiryLabel": "Accept uploads for",
     "limitFiles": "Limit the number of files",
     "maxFilesLabel": "Maximum files",
     "limitSize": "Limit file size",
     "maxSizeLabel": "Maximum size per file",
     "sizeInvalid": "Enter a size above 0.",
+    "limitTypes": "Limit file types",
+    "typesRequired": "Choose at least one file type, or turn off the limit.",
     "create": "Create link",
     "createError": "Could not create upload request",
     "loadError": "Could not load upload requests",
@@ -5918,5 +5929,9 @@
     "revokeSharesTitle": "Revoke the shares this import created?",
     "revokeSharesHelp": "Their links, and old addresses leading to them, stop working. The files stay in the library.",
     "confirmKeep": "Keep them"
+  },
+  "fileTypes": {
+    "placeholder": "Images, documents or a MIME type such as image/png",
+    "invalid": "“{value}” isn’t a file type. Pick a kind from the list or type a MIME type such as image/png or image/*."
   }
 }

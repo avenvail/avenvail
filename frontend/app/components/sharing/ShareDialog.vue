@@ -30,9 +30,10 @@
 						</p>
 					</div>
 				</div>
-				<UFormField v-if="!share" :label="t('fileDetail.expiryLabel')" name="expiry">
-					<URadioGroup v-model="expiryHours" :items="expiryItems" />
-				</UFormField>
+				<AppExpiryField
+					v-if="!share" v-model:hours="expiryHours" v-model:at="expiresAt" :label="t('fileDetail.expiryLabel')" :presets="[0, 1, 24, 24 * 7, 24 * 30]"
+					:error="submitted && expiryInvalid(expiryHours, expiresAt) ? t('expiry.invalid') : undefined"
+				/>
 				<UFormField name="password" :error="formError === 'passwordRequired' ? t('sharing.passwordRequired') : undefined">
 					<UCheckbox v-model="form.requirePassword" :label="t('sharing.requirePassword')" :description="t('sharing.requirePasswordHelp')" />
 					<UInput
@@ -78,14 +79,8 @@ const open = defineModel<boolean>('open', { default: false })
 const { t } = useI18n()
 const copy = useCopyLink()
 
-const expiryItems = computed(() => [
-	{ label: t('fileDetail.expiry.never'), value: '0' },
-	{ label: t('fileDetail.expiry.hour'), value: '1' },
-	{ label: t('fileDetail.expiry.day'), value: '24' },
-	{ label: t('fileDetail.expiry.week'), value: String(24 * 7) },
-	{ label: t('fileDetail.expiry.month'), value: String(24 * 30) },
-])
-const expiryHours = ref('0')
+const expiryHours = ref(0)
+const expiresAt = ref('')
 const creating = ref(false)
 const error = ref<string | null>(null)
 const created = ref<Share | null>(null)
@@ -100,7 +95,8 @@ const title = computed(() => {
 
 watch(open, (v) => {
 	if (!v) return
-	expiryHours.value = '0'
+	expiryHours.value = 0
+	expiresAt.value = ''
 	error.value = null
 	created.value = null
 	submitted.value = false
@@ -109,7 +105,7 @@ watch(open, (v) => {
 
 async function submit() {
 	submitted.value = true
-	if (formError.value) return
+	if (formError.value || (!props.share && expiryInvalid(expiryHours.value, expiresAt.value))) return
 	creating.value = true
 	error.value = null
 	try {
@@ -119,9 +115,8 @@ async function submit() {
 			open.value = false
 			return
 		}
-		const hours = Number(expiryHours.value)
-		const expiresAt = hours ? new Date(Date.now() + hours * 3600_000).toISOString() : null
-		const { data: share } = await Api.shareFile({ path: { id: props.file.id }, body: { expiresAt, ...createProtection(form.value) } })
+		const body = { expiresAt: expiryInstant(expiryHours.value, expiresAt.value), ...createProtection(form.value) }
+		const { data: share } = await Api.shareFile({ path: { id: props.file.id }, body })
 		created.value = share
 		emit('created', share)
 		await copy(share.url)

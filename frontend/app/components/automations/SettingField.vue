@@ -125,6 +125,7 @@
 
 				<template v-else>
 					<AutomationsFieldsTags v-if="editor === 'tags'" :id="fieldId" v-model="model" :schema="schema" :path="path" :placeholder="placeholder" />
+					<AppFileTypesInput v-else-if="editor === 'file-types'" :id="fieldId" v-model="listValue" :max="maxItems" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" />
 					<AutomationsFieldsOcrLanguages v-else-if="editor === 'ocr-languages'" :id="fieldId" v-model="model" :siblings="siblingValues" />
 					<AutomationsFieldsAiModel v-else-if="editor === 'ai-model'" :id="fieldId" v-model="model" :schema="schema" :placeholder="placeholder" :siblings="siblingValues" />
 					<AutomationsFieldsAiCategories v-else-if="editor === 'ai-categories' && type === 'list'" v-model="model" :schema="schema" :path="path" />

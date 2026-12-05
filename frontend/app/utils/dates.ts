@@ -37,3 +37,9 @@ export function daysAgo(value: string, timeZone = getLocalTimeZone()): number | 
 	if (!date) return null
 	return today(value.includes('T') ? timeZone : 'UTC').compare(date)
 }
+
+/** A time zone's long name at the given instant with its IANA id, like "Central Standard Time (America/Chicago)". */
+export function timeZoneName(timeZone = getLocalTimeZone(), locale?: string, at = new Date()): string {
+	const name = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'long' }).formatToParts(at).find(p => p.type === 'timeZoneName')?.value
+	return !name || name === timeZone ? timeZone : `${name} (${timeZone})`
+}

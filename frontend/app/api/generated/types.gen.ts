@@ -338,6 +338,10 @@ export type CreateUploadLinkRequest = {
      * Largest file the link accepts, at most the server's upload limit.
      */
     maxFileBytes?: null | number;
+    /**
+     * Kinds of files (image, video, audio, document, text, archive) or MIME types such as image/png or image*. Empty accepts every type.
+     */
+    fileTypes?: null | Array<string>;
 };
 
 export type CreateUserRequest = {
@@ -1459,6 +1463,7 @@ export type UploadLinkItem = {
     revokedAt: null | string;
     maxFiles: null | number;
     maxFileBytes: null | number;
+    fileTypes: Array<string>;
     /**
      * Files received.
      */

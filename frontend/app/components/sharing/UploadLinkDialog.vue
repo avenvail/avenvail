@@ -20,11 +20,19 @@
 					<UTextarea v-model="form.message" class="w-full" :rows="3" :maxlength="2000" />
 				</UFormField>
 				<UFormField :label="t('uploadRequests.folderLabel')" name="folder">
-					<USelectMenu v-model="form.folderId" :items="folderItems" value-key="value" class="w-full" :search-input="{ placeholder: t('move.search') }" />
+					<USelectMenu
+						v-model="form.folderId" :items="folderItems" value-key="value" class="w-full" :search-input="{ placeholder: t('uploadRequests.folderSearch') }"
+						:create-item="{ position: 'bottom', when: 'always' }" :loading="creatingFolder" data-testid="upload-link-folder" @create="createFolder"
+					>
+						<template #create-item-label="{ item }">
+							{{ t('uploadRequests.createFolder', { name: item }) }}
+						</template>
+					</USelectMenu>
 				</UFormField>
-				<UFormField :label="t('uploadRequests.expiryLabel')" name="expiry">
-					<URadioGroup v-model="expiry" :items="expiryItems" />
-				</UFormField>
+				<AppExpiryField
+					v-model:hours="form.expiryHours" v-model:at="form.expiresAt" :label="t('uploadRequests.expiryLabel')" :presets="[24, 24 * 7, 24 * 30, 0]"
+					:error="formError === 'expiryInvalid' ? t('expiry.invalid') : undefined"
+				/>
 				<UFormField name="maxFiles" :error="formError === 'filesInvalid' ? t('sharing.limitInvalid') : undefined">
 					<UCheckbox v-model="form.limitFiles" :label="t('uploadRequests.limitFiles')" />
 					<UInputNumber v-if="form.limitFiles" v-model="form.maxFiles" :min="1" :max="10000" class="mt-2 w-40" :aria-label="t('uploadRequests.maxFilesLabel')" />
@@ -35,6 +43,10 @@
 						v-if="form.limitSize" v-model="form.maxSizeMiB" :min="0.1" :step="1" class="mt-2 w-40" :aria-label="t('uploadRequests.maxSizeLabel')"
 						:format-options="{ style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 }"
 					/>
+				</UFormField>
+				<UFormField name="fileTypes" :error="formError === 'typesRequired' ? t('uploadRequests.typesRequired') : undefined">
+					<UCheckbox v-model="form.limitTypes" :label="t('uploadRequests.limitTypes')" />
+					<AppFileTypesInput v-if="form.limitTypes" v-model="form.fileTypes" class="mt-2" />
 				</UFormField>
 				<UAlert v-if="error" color="error" variant="subtle" :title="t('uploadRequests.createError')" :description="error" icon="i-lucide-circle-alert" />
 			</form>
@@ -65,7 +77,9 @@ const open = defineModel<boolean>('open', { default: false })
 
 const { t } = useI18n()
 const copy = useCopyLink()
-const { folders, ensure, path } = useFolders()
+const notifyError = useErrorToast()
+const { folders, ensure, path, create } = useFolders()
+const creatingFolder = ref(false)
 
 const form = ref(uploadLinkForm())
 const submitted = ref(false)
@@ -74,16 +88,21 @@ const creating = ref(false)
 const error = ref<string | null>(null)
 const created = ref<UploadLink | null>(null)
 
-const expiry = computed({
-	get: () => String(form.value.expiryHours),
-	set: (v: string) => { form.value.expiryHours = Number(v) },
-})
-const expiryItems = computed(() => [
-	{ label: t('fileDetail.expiry.day'), value: '24' },
-	{ label: t('fileDetail.expiry.week'), value: String(24 * 7) },
-	{ label: t('fileDetail.expiry.month'), value: String(24 * 30) },
-	{ label: t('fileDetail.expiry.never'), value: '0' },
-])
+async function createFolder(text: string) {
+	const name = text.trim()
+	if (!name || creatingFolder.value) return
+	creatingFolder.value = true
+	try {
+		const folder = await create(name, null)
+		form.value.folderId = folder.id
+	}
+	catch (e) {
+		notifyError(t('uploadRequests.createFolderError'), e)
+	}
+	finally {
+		creatingFolder.value = false
+	}
+}
 
 const folderItems = computed(() => [
 	{ label: t('uploadRequests.libraryTop'), value: null as string | null },

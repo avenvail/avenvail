@@ -42,7 +42,7 @@ public static class UploadLinkEndpoints
     /// <param name="Arriving">Files still being uploaded. They count against <paramref name="MaxFiles"/>.</param>
     public sealed record UploadLinkItem(
         Guid Id, string Url, string Title, string? Message, Guid? FolderId, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? RevokedAt,
-        int? MaxFiles, long? MaxFileBytes, int Files, int Arriving, long Bytes, DateTime? LastUsedAt, bool Active);
+        int? MaxFiles, long? MaxFileBytes, IReadOnlyList<string> FileTypes, int Files, int Arriving, long Bytes, DateTime? LastUsedAt, bool Active);
 
     private sealed record Received(int Files, long Bytes, DateTime? LastUsedAt);
 
@@ -53,7 +53,8 @@ public static class UploadLinkEndpoints
     /// <param name="FolderId">Folder the uploads are filed into; the top of the library when left out.</param>
     /// <param name="MaxFiles">The link stops accepting files after this many.</param>
     /// <param name="MaxFileBytes">Largest file the link accepts, at most the server's upload limit.</param>
-    public sealed record CreateUploadLinkRequest(string Title, string? Message = null, Guid? FolderId = null, DateTime? ExpiresAt = null, int? MaxFiles = null, long? MaxFileBytes = null);
+    /// <param name="FileTypes">Kinds of files (image, video, audio, document, text, archive) or MIME types such as image/png or image/*. Empty accepts every type.</param>
+    public sealed record CreateUploadLinkRequest(string Title, string? Message = null, Guid? FolderId = null, DateTime? ExpiresAt = null, int? MaxFiles = null, long? MaxFileBytes = null, IReadOnlyList<string>? FileTypes = null);
 
     public static void AddUploadLinkRateLimit(this RateLimiterOptions o) =>
         o.AddPolicy(RateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
@@ -77,7 +78,7 @@ public static class UploadLinkEndpoints
         received ??= new Received(0, 0, null);
         return new(
             link.Id, options.Url($"/u/{protector.Unprotect(link.ProtectedToken)}"), link.Title, link.Message, link.FolderId, link.CreatedAt, link.ExpiresAt, link.RevokedAt,
-            link.MaxFiles, link.MaxFileBytes, received.Files, Math.Max(0, link.FileCount - received.Files), received.Bytes, received.LastUsedAt, IsOpen(link, DateTime.UtcNow));
+            link.MaxFiles, link.MaxFileBytes, link.AllowedTypes ?? [], received.Files, Math.Max(0, link.FileCount - received.Files), received.Bytes, received.LastUsedAt, IsOpen(link, DateTime.UtcNow));
     }
 
     private static bool IsOpen(UploadLink link, DateTime now) =>
@@ -123,6 +124,7 @@ public static class UploadLinkEndpoints
         DateTime? expiresAt = body.ExpiresAt is { } requested
             ? (requested.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(requested, DateTimeKind.Utc) : requested.ToUniversalTime())
             : null;
+        var fileTypes = FileTypes.Normalize(body.FileTypes);
         string? invalid = null;
         if (title.Length is 0 or > MaxTitleLength)
         {
@@ -144,6 +146,7 @@ public static class UploadLinkEndpoints
         {
             invalid = $"The size limit must be between 1 byte and this server's {UploadEndpoints.FormatBytes(o.MaxUploadBytes)} upload limit.";
         }
+        invalid ??= FileTypes.Problem(fileTypes);
         if (invalid is not null)
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "upload_link_invalid", invalid);
@@ -167,6 +170,7 @@ public static class UploadLinkEndpoints
             ExpiresAt = expiresAt,
             MaxFiles = body.MaxFiles,
             MaxFileBytes = body.MaxFileBytes,
+            AllowedTypes = fileTypes is null ? null : [.. fileTypes],
         };
         db.UploadLinks.Add(link);
         await db.SaveChangesAsync(ct);
@@ -248,6 +252,7 @@ public static class UploadLinkEndpoints
         }
 
         var received = new List<string>();
+        var wrongType = new List<string>();
         var skipped = 0;
         var full = false;
         string? error = null;
@@ -279,8 +284,14 @@ public static class UploadLinkEndpoints
                 {
                     await using var limited = new MeteredReadStream(section.Body, fileLimit, 0);
                     await intake.UploadAsync(new UploadRequest(link.OwnerId, name, limited, UploadVisibility.Private, FolderId: link.FolderId,
-                        OnCommit: UploadLinkReceipts.Complete(db, receipt)), null, ct);
+                        OnCommit: UploadLinkReceipts.Complete(db, receipt), AllowedTypes: link.AllowedTypes), null, ct);
                     received.Add(name);
+                }
+                catch (FileTypeNotAllowedException)
+                {
+                    db.ChangeTracker.Clear();
+                    await UploadLinkReceipts.ReleaseAsync(db, receipt.Id, CancellationToken.None);
+                    wrongType.Add(name);
                 }
                 catch (Exception e)
                 {
@@ -320,6 +331,11 @@ public static class UploadLinkEndpoints
                 ? l["UploadSkippedOne", MaxFilesPerRequest]
                 : l["UploadSkipped", skipped, MaxFilesPerRequest];
         }
+        if (wrongType.Count > 0)
+        {
+            var note = l["UploadWrongType", string.Join(", ", wrongType), TypeList(l, link.AllowedTypes!)].Value;
+            error = error is null ? note : $"{error} {note}";
+        }
 
         if (received.Count == 0)
         {
@@ -339,6 +355,9 @@ public static class UploadLinkEndpoints
             $"<p><a class=\"btn\" href=\"/u/{Enc(token)}\">{Enc(l["UploadMore"])}</a></p></main>");
     }
 
+    private static string TypeList(IStringLocalizer l, IReadOnlyList<string> types) =>
+        string.Join(", ", types.Select(t => FileTypes.Presets.Contains(t) ? l["Type_" + t].Value : t));
+
     private static string Refused(ILogger logger, UploadLink link, Exception e, IStringLocalizer l)
     {
         logger.LogWarning("Upload request {LinkId} refused a file: {Reason}", link.Id, e.Message);
@@ -348,6 +367,10 @@ public static class UploadLinkEndpoints
     private static IResult FormPage(IStringLocalizer l, UploadLink link, AvenvailOptions options, string? error, int status)
     {
         var limits = new List<string> { l["UploadSizeLimit", FormatBytes(l, FileLimit(link, options))], l["UploadPerRequest", MaxFilesPerRequest] };
+        if (link.AllowedTypes is { Count: > 0 } types)
+        {
+            limits.Insert(0, l["UploadTypes", TypeList(l, types)]);
+        }
         if (link.MaxFiles is { } max)
         {
             var left = Math.Max(0, max - link.FileCount);
@@ -365,7 +388,8 @@ public static class UploadLinkEndpoints
             $"<p>{Enc(l["UploadIntro"])}</p>" +
             "<form method=\"post\" enctype=\"multipart/form-data\" class=\"stack\">" +
             $"<label for=\"file\">{Enc(l["UploadFilesLabel"])}</label>" +
-            "<input id=\"file\" name=\"file\" type=\"file\" multiple required aria-describedby=\"upload-hint\"" + (error is null ? ">" : " aria-invalid=\"true\">") +
+            "<input id=\"file\" name=\"file\" type=\"file\" multiple required aria-describedby=\"upload-hint\"" +
+            (FileTypes.Accept(link.AllowedTypes) is { } accept ? $" accept=\"{Enc(accept)}\"" : "") + (error is null ? ">" : " aria-invalid=\"true\">") +
             $"<p id=\"upload-hint\" class=\"hint\">{hint}</p>" +
             (error is null ? "" : $"<p class=\"error\" role=\"alert\">{Enc(error)}</p>") +
             $"<button type=\"submit\" class=\"btn primary\">{Enc(l["UploadButton"])}</button></form></main>", status);

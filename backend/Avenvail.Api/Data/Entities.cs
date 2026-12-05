@@ -219,6 +219,8 @@ public sealed class UploadLink
     public DateTime? RevokedAt { get; set; }
     public int? MaxFiles { get; set; }
     public long? MaxFileBytes { get; set; }
+    /// <summary>File types the link accepts (see <see cref="Files.FileTypes"/>); null accepts every type.</summary>
+    public List<string>? AllowedTypes { get; set; }
     /// <summary>Files received or still arriving; the gate for <see cref="MaxFiles"/>. Totals come from the receipts.</summary>
     public int FileCount { get; set; }
 }

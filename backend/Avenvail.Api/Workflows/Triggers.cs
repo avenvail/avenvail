@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
+using Avenvail.Api.Files;
 using Avenvail.Api.FileData;
 using Avenvail.Plugins;
 using Avenvail.Plugins.Workflows;
@@ -72,10 +73,7 @@ public abstract class TriggerDescriptor<TSettings> : NodeDescriptor<TSettings>, 
 
     protected abstract Task<JsonObject?> DataAsync(AvenvailDbContext db, JsonObject file, JsonObject payload, TSettings settings, CancellationToken ct);
 
-    protected static bool MimeMatches(IReadOnlyList<string>? patterns, string mime) =>
-        patterns is not { Count: > 0 } || patterns.Any(p => p.EndsWith("/*", StringComparison.Ordinal)
-            ? mime.StartsWith(p[..^1], StringComparison.OrdinalIgnoreCase)
-            : string.Equals(p, mime, StringComparison.OrdinalIgnoreCase));
+    protected static bool MimeMatches(IReadOnlyList<string>? patterns, string mime) => FileTypes.Matches(patterns, mime);
 }
 
 public sealed class ManualTrigger : TriggerDescriptor<ManualTrigger.Settings>
@@ -101,7 +99,7 @@ public sealed class ManualTrigger : TriggerDescriptor<ManualTrigger.Settings>
 public sealed class FileUploadedTrigger : TriggerDescriptor<FileUploadedTrigger.Settings>
 {
     public sealed record Settings(
-        [property: Setting("File types", Help = "MIME types such as image/png or image/*. Empty means every file."), MaxLength(20)] IReadOnlyList<string>? MimeTypes = null,
+        [property: Setting("File types", Help = "Kinds of files such as images or documents, or MIME types such as image/png or image/*. Empty means every file."), Editor(EditorAttribute.FileTypes), MaxLength(FileTypes.MaxCount)] IReadOnlyList<string>? MimeTypes = null,
         [property: Setting("Folder", Help = "Only files uploaded into this folder.")] FolderRef? Folder = null);
 
     public override string Id => "avenvail.core.file-uploaded";
@@ -233,7 +231,7 @@ public sealed class FieldChangedTrigger : TriggerDescriptor<FieldChangedTrigger.
 public sealed class FileReceivedTrigger : NodeDescriptor<FileReceivedTrigger.Settings>, IWorkflowTrigger
 {
     public sealed record Settings(
-        [property: Setting("File types", Help = "MIME types such as image/png or image/*. Empty means every file."), MaxLength(20)] IReadOnlyList<string>? MimeTypes = null,
+        [property: Setting("File types", Help = "Kinds of files such as images or documents, or MIME types such as image/png or image/*. Empty means every file."), Editor(EditorAttribute.FileTypes), MaxLength(FileTypes.MaxCount)] IReadOnlyList<string>? MimeTypes = null,
         [property: Setting("Largest size (MB)", Help = "Larger uploads don't match. Empty means any size."), Range(0.001, 1_000_000)] double? MaxSizeMb = null,
         [property: Setting("Tokens", Help = "Only uploads made with these API tokens, when the workflow is picked automatically. Empty means any upload."), MaxLength(20)] IReadOnlyList<string>? Tokens = null);
 
@@ -276,9 +274,7 @@ public sealed class FileReceivedTrigger : NodeDescriptor<FileReceivedTrigger.Set
     public static bool Matches(JsonObject settings, string mimeType, long size, Guid? tokenId, bool explicitly)
     {
         var s = settings.Deserialize<Settings>(WorkflowJson.Options) ?? new Settings();
-        if (s.MimeTypes is { Count: > 0 } types && !types.Any(p => p.EndsWith("/*", StringComparison.Ordinal)
-                ? mimeType.StartsWith(p[..^1], StringComparison.OrdinalIgnoreCase)
-                : string.Equals(p, mimeType, StringComparison.OrdinalIgnoreCase)))
+        if (!FileTypes.Matches(s.MimeTypes, mimeType))
         {
             return false;
         }
