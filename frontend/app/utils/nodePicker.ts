@@ -67,20 +67,12 @@ export function consumes(node: NodeItem, outputs: NodeOutput[]) {
 	return Object.values(node.settings.properties ?? {}).some(s => s['x-bindable'] && !genericTypes.includes(s['x-type']) && specific.some(o => valueFits(s['x-type'], o.type)))
 }
 
-function normalize(text: string) {
-	return text.toLocaleLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim()
-}
-
-function words(text: string) {
-	return normalize(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-}
-
 function phraseScore(text: string, query: string, exact: number) {
-	const value = normalize(text)
+	const value = normalizeText(text)
 	if (!value) return 0
 	if (value === query) return exact
 	if (value.startsWith(query)) return exact - 100
-	if (words(value).some(w => w.startsWith(query))) return exact - 200
+	if (textWords(value).some(w => w.startsWith(query))) return exact - 200
 	if (value.includes(query)) return exact - 300
 	return 0
 }
@@ -90,9 +82,9 @@ function phraseScore(text: string, query: string, exact: number) {
  * and keywords. Every word of the query has to match somewhere. Unavailable entries sort after available ones.
  */
 export function searchEntries(entries: PickerEntry[], rawQuery: string, boost?: (entry: PickerEntry) => boolean) {
-	const query = normalize(rawQuery)
+	const query = normalizeText(rawQuery)
 	if (!query) return entries
-	const tokens = words(query)
+	const tokens = textWords(query)
 	const scored: { entry: PickerEntry, score: number }[] = []
 	for (const entry of entries) {
 		const fields = [
@@ -104,7 +96,7 @@ export function searchEntries(entries: PickerEntry[], rawQuery: string, boost?: 
 		]
 		let score = Math.max(0, ...fields.map(f => phraseScore(f.text, query, f.weight)))
 		if (!score && tokens.length > 1) {
-			const all = fields.flatMap(f => words(f.text).map(w => ({ w, weight: f.weight })))
+			const all = fields.flatMap(f => textWords(f.text).map(w => ({ w, weight: f.weight })))
 			const hits = tokens.map(token => Math.max(0, ...all.filter(x => x.w.startsWith(token)).map(x => x.weight)))
 			if (hits.every(h => h > 0)) score = Math.min(...hits) - 350
 		}

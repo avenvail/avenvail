@@ -16,9 +16,8 @@
 
 <script setup lang="ts">
 import type { CommandPaletteGroup, CommandPaletteItem } from '@nuxt/ui'
-import * as Api from '~/api/generated'
 
-const { t, te } = useI18n()
+const { t } = useI18n()
 const settings = useSettingsNav()
 const searchTerm = ref('')
 const term = ref('')
@@ -27,118 +26,81 @@ watch(searchTerm, (v) => {
 	clearTimeout(timer)
 	timer = setTimeout(() => { term.value = v.trim() }, 200)
 })
-const results = ref<FileItem[]>([])
-const total = ref(0)
-const invalid = ref<string | null>(null)
-const loading = ref(false)
-let seq = 0
 
-watch(term, async (q) => {
-	const mine = ++seq
-	if (!q) {
-		results.value = []
-		invalid.value = null
-		return
-	}
-	loading.value = true
-	try {
-		const { data: page } = await Api.listFiles({ query: { q, sort: 'best', limit: 8 } })
-		if (mine === seq) {
-			results.value = page.items
-			total.value = page.total ?? page.items.length
-			invalid.value = null
-		}
-	}
-	catch (e) {
-		if (mine === seq) {
-			results.value = []
-			const problems = (e as { data?: Problem })?.data?.args?.problems as SearchProblem[] | undefined
-			invalid.value = problems?.length ? problems.map(p => te(`searchErrors.${p.code}`) ? t(`searchErrors.${p.code}`, p.args) : p.message).join(' ') : null
-		}
-	}
-	finally {
-		if (mine === seq) loading.value = false
-	}
-})
+const found = usePaletteSearch(term)
+const { loading, invalid } = found
+const { path } = useFolders()
 
-const { folders, path } = useFolders()
-const folderResults = computed(() => {
-	const q = term.value.toLocaleLowerCase()
-	return q ? folders.value.filter(f => f.name.toLocaleLowerCase().includes(q)).slice(0, 6) : []
-})
-
-const { tags, refresh: refreshTags } = useTags()
-let tagsLoaded = false
-watch(term, (q) => {
-	if (q && !tagsLoaded) {
-		tagsLoaded = true
-		refreshTags().catch(() => { tagsLoaded = false })
-	}
-})
-const tagResults = computed(() => {
-	const q = term.value.toLocaleLowerCase()
-	return q ? tags.value.filter(tag => tag.name.toLocaleLowerCase().includes(q)).slice(0, 6) : []
-})
+function group(id: string, label: string, items: CommandPaletteItem[]): CommandPaletteGroup<CommandPaletteItem>[] {
+	return items.length ? [{ id, label, ignoreFilter: true, items }] : []
+}
 
 const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
-	...(folderResults.value.length
-		? [{
-				id: 'folders',
-				label: t('search.folders'),
-				ignoreFilter: true,
-				items: folderResults.value.map(f => ({
+	...group('folders', t('search.folders'), found.folders.value.map(f => ({
+		label: f.name,
+		suffix: path(f.parentId).map(p => p.name).join(' / ') || undefined,
+		icon: 'i-lucide-folder',
+		to: { path: '/', query: { folder: f.id } },
+	}))),
+	...group('tags', t('search.tags'), found.tags.value.map(tag => ({
+		label: tag.name,
+		suffix: t('tags.fileCount', { n: tag.fileCount }, tag.fileCount),
+		icon: 'i-lucide-tag',
+		to: { path: '/', query: { q: `tag:${quoteSearchValue(tag.name)}` } },
+	}))),
+	...group('files', t('search.files'), term.value
+		? [
+				...found.files.value.map(f => ({
 					label: f.name,
-					suffix: path(f.parentId).map(p => p.name).join(' / ') || undefined,
-					icon: 'i-lucide-folder',
-					to: { path: '/', query: { folder: f.id } },
+					suffix: formatBytes(f.size),
+					icon: fileIcon(f.mimeType),
+					to: { path: '/', query: { file: f.id, preview: f.id } },
 				})),
-			}]
+				...(found.files.value.length
+					? [{
+							label: t('search.viewAll', { q: term.value }),
+							suffix: t('files.matching', { n: found.total.value }, found.total.value),
+							icon: 'i-lucide-search',
+							to: { path: '/', query: { q: term.value } },
+						}]
+					: []),
+			]
 		: []),
-	...(tagResults.value.length
-		? [{
-				id: 'tags',
-				label: t('search.tags'),
-				ignoreFilter: true,
-				items: tagResults.value.map(tag => ({
-					label: tag.name,
-					suffix: t('tags.fileCount', { n: tag.fileCount }, tag.fileCount),
-					icon: 'i-lucide-tag',
-					to: { path: '/', query: { q: `tag:${quoteSearchValue(tag.name)}` } },
-				})),
-			}]
-		: []),
-	...(term.value
-		? [{
-				id: 'files',
-				label: t('search.files'),
-				ignoreFilter: true,
-				items: [
-					...results.value.map(f => ({
-						label: f.name,
-						suffix: formatBytes(f.size),
-						icon: fileIcon(f.mimeType),
-						to: { path: '/', query: { file: f.id, preview: f.id } },
-					})),
-					...(results.value.length
-						? [{
-								label: t('search.viewAll', { q: term.value }),
-								suffix: t('files.matching', { n: total.value }, total.value),
-								icon: 'i-lucide-search',
-								to: { path: '/', query: { q: term.value } },
-							}]
-						: []),
-				],
-			}]
-		: []),
+	...group('workflows', t('search.workflows'), found.workflows.value.map(w => ({
+		label: w.name,
+		suffix: [t(`automations.kind.${w.kind}`), w.enabled ? null : t('search.off')].filter(Boolean).join(' · '),
+		icon: 'i-lucide-workflow',
+		to: `/automations/${w.id}`,
+	}))),
+	...group('connections', t('search.connections'), found.connections.value.map(c => ({
+		label: c.name,
+		suffix: found.typeName(c.typeId),
+		icon: 'i-lucide-plug',
+		to: `/automations/connections/${c.id}`,
+	}))),
+	...group('shares', t('search.shares'), found.shares.value.map(s => ({
+		label: s.name || s.file.name,
+		suffix: [s.name ? s.file.name : null, s.active ? null : t('search.inactive')].filter(Boolean).join(' · ') || undefined,
+		icon: 'i-lucide-link',
+		to: { path: '/shares', query: { q: s.url, state: 'all' } },
+	}))),
+	...group('uploadRequests', t('search.uploadRequests'), found.uploadRequests.value.map(l => ({
+		label: l.title,
+		suffix: [l.folderId ? path(l.folderId).map(p => p.name).join(' / ') : t('folders.allFiles'), l.active ? null : t('search.inactive')].filter(Boolean).join(' · '),
+		icon: 'i-lucide-inbox',
+		to: { path: '/', query: l.folderId ? { folder: l.folderId } : {} },
+	}))),
+	...group('fields', t('search.fields'), found.fields.value.map(f => ({
+		label: f.label,
+		suffix: t(`fields.types.${f.type}`),
+		icon: 'i-lucide-text-cursor-input',
+		to: '/settings/fields',
+	}))),
 	{
 		id: 'pages',
 		label: t('search.pages'),
 		items: [
-			{ label: t('nav.files'), icon: 'i-lucide-files', to: '/' },
-			{ label: t('nav.shares'), icon: 'i-lucide-link', to: '/shares' },
-			{ label: t('nav.uploadRequests'), icon: 'i-lucide-inbox', to: '/upload-requests' },
-			{ label: t('nav.duplicates'), icon: 'i-lucide-copy', to: '/duplicates' },
-			{ label: t('nav.trash'), icon: 'i-lucide-trash-2', to: '/trash' },
+			...navSections.flatMap(section => section.pages.map(p => ({ label: t(p.label), suffix: t(section.label), icon: p.icon, to: p.to }))),
 			...settings.value.flatMap(g => g.items.map(i => ({ ...i, suffix: `${t('nav.settings')} · ${g.label}` }))),
 		],
 	},
