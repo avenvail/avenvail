@@ -15,29 +15,26 @@ export interface UploadLinkForm {
 	/** Hours from now; 0 never expires; {@link customExpiry} reads {@link expiresAt} instead. */
 	expiryHours: number
 	expiresAt: string
-	limitFiles: boolean
+	/** Empty means no limit, for all three restrictions. */
 	maxFiles: number | null
-	limitSize: boolean
 	maxSizeMiB: number | null
-	limitTypes: boolean
 	fileTypes: string[]
 }
 
 export function uploadLinkForm(): UploadLinkForm {
 	return {
 		title: '', message: '', folderId: null, expiryHours: 24 * 7, expiresAt: '',
-		limitFiles: false, maxFiles: 10, limitSize: false, maxSizeMiB: 100, limitTypes: false, fileTypes: [],
+		maxFiles: null, maxSizeMiB: null, fileTypes: [],
 	}
 }
 
-export type UploadLinkFormError = 'titleRequired' | 'expiryInvalid' | 'filesInvalid' | 'sizeInvalid' | 'typesRequired'
+export type UploadLinkFormError = 'titleRequired' | 'expiryInvalid' | 'filesInvalid' | 'sizeInvalid'
 
 export function uploadLinkFormError(form: UploadLinkForm, now = Date.now(), timeZone = getLocalTimeZone()): UploadLinkFormError | null {
 	if (!form.title.trim()) return 'titleRequired'
 	if (expiryInvalid(form.expiryHours, form.expiresAt, now, timeZone)) return 'expiryInvalid'
-	if (form.limitFiles && (!form.maxFiles || form.maxFiles < 1 || !Number.isInteger(form.maxFiles))) return 'filesInvalid'
-	if (form.limitSize && (!form.maxSizeMiB || form.maxSizeMiB <= 0)) return 'sizeInvalid'
-	if (form.limitTypes && !form.fileTypes.length) return 'typesRequired'
+	if (form.maxFiles != null && (form.maxFiles < 1 || !Number.isInteger(form.maxFiles))) return 'filesInvalid'
+	if (form.maxSizeMiB != null && form.maxSizeMiB <= 0) return 'sizeInvalid'
 	return null
 }
 
@@ -47,8 +44,8 @@ export function uploadLinkBody(form: UploadLinkForm, now = Date.now(), timeZone 
 		message: form.message.trim() || null,
 		folderId: form.folderId,
 		expiresAt: expiryInstant(form.expiryHours, form.expiresAt, now, timeZone),
-		maxFiles: form.limitFiles ? form.maxFiles : null,
-		maxFileBytes: form.limitSize && form.maxSizeMiB ? Math.round(form.maxSizeMiB * 1024 * 1024) : null,
-		fileTypes: form.limitTypes ? form.fileTypes : null,
+		maxFiles: form.maxFiles,
+		maxFileBytes: form.maxSizeMiB ? Math.round(form.maxSizeMiB * 1024 * 1024) : null,
+		fileTypes: form.fileTypes.length ? form.fileTypes : null,
 	}
 }

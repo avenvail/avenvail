@@ -36,6 +36,8 @@ export default defineAppConfig({
 		textarea: { variants: { variant: { outline: 'ring-control' } } },
 		select: { variants: { variant: { outline: 'ring-control' } } },
 		selectMenu: { variants: { variant: { outline: 'ring-control' } } },
+		inputNumber: { variants: { variant: { outline: 'ring-control' } } },
+		inputMenu: { variants: { variant: { outline: 'ring-control' } } },
 		checkbox: { slots: { base: 'ring-control' } },
 		radioGroup: { slots: { base: 'ring-control' } },
 	},

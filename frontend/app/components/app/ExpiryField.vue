@@ -1,8 +1,8 @@
 <template>
 	<UFormField :label="label" :name="name" :error="error">
-		<URadioGroup v-model="choice" :items="items" />
+		<USelect v-model="choice" :items="items" class="w-full" data-testid="expiry-select" />
 		<div v-if="hours === customExpiry" class="mt-2 space-y-1">
-			<UInput v-model="at" type="datetime-local" :min="min" class="w-64" :aria-label="t('expiry.atLabel')" data-testid="expiry-at" />
+			<UInput v-model="at" type="datetime-local" :min="min" class="w-full" :aria-label="t('expiry.atLabel')" data-testid="expiry-at" />
 			<p class="text-meta text-muted" data-testid="expiry-zone">
 				{{ t('expiry.timeZone', { zone }) }}
 			</p>
@@ -27,8 +27,9 @@ const items = computed(() => [
 const choice = computed({
 	get: () => String(hours.value),
 	set: (v: string) => {
-		hours.value = Number(v)
-		if (hours.value === customExpiry && !at.value) at.value = localDateTimeInput(new Date(Date.now() + 7 * 24 * 3600_000).toISOString())
+		const value = Number(v)
+		hours.value = value
+		if (value === customExpiry && !at.value) at.value = localDateTimeInput(new Date(Date.now() + 7 * 24 * 3600_000).toISOString())
 	},
 })
 

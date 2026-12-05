@@ -16,16 +16,17 @@ describe('upload link form', () => {
 		expect(uploadLinkFormError(uploadLinkForm())).toBe('titleRequired')
 		const form = { ...uploadLinkForm(), title: 'Photos' }
 		expect(uploadLinkFormError(form)).toBeNull()
-		expect(uploadLinkFormError({ ...form, limitFiles: true, maxFiles: 0 })).toBe('filesInvalid')
-		expect(uploadLinkFormError({ ...form, limitSize: true, maxSizeMiB: null })).toBe('sizeInvalid')
+		expect(uploadLinkFormError({ ...form, maxFiles: 0 })).toBe('filesInvalid')
+		expect(uploadLinkFormError({ ...form, maxFiles: 2.5 })).toBe('filesInvalid')
+		expect(uploadLinkFormError({ ...form, maxSizeMiB: 0 })).toBe('sizeInvalid')
 	})
 
-	it('builds the request with only the limits that were turned on', () => {
+	it('builds the request with only the limits that were filled in', () => {
 		const now = Date.UTC(2026, 0, 1)
 		expect(uploadLinkBody({ ...uploadLinkForm(), title: ' Photos ', message: '  ' }, now)).toEqual({
 			title: 'Photos', message: null, folderId: null, expiresAt: '2026-01-08T00:00:00.000Z', maxFiles: null, maxFileBytes: null, fileTypes: null,
 		})
-		expect(uploadLinkBody({ ...uploadLinkForm(), title: 'Docs', expiryHours: 0, folderId: 'f1', limitFiles: true, maxFiles: 5, limitSize: true, maxSizeMiB: 2.5 }, now)).toEqual({
+		expect(uploadLinkBody({ ...uploadLinkForm(), title: 'Docs', expiryHours: 0, folderId: 'f1', maxFiles: 5, maxSizeMiB: 2.5 }, now)).toEqual({
 			title: 'Docs', message: null, folderId: 'f1', expiresAt: null, maxFiles: 5, maxFileBytes: 2621440, fileTypes: null,
 		})
 	})
@@ -42,10 +43,9 @@ describe('upload link options', () => {
 		expect(uploadLinkFormError({ ...form, expiresAt: '2026-01-01T11:00' }, now, 'UTC')).toBe('expiryInvalid')
 	})
 
-	it('sends file types only when the limit is on, and needs one when it is', () => {
-		const form = { ...uploadLinkForm(), title: 'Photos', fileTypes: ['image'] }
+	it('sends file types only when some are chosen', () => {
+		const form = { ...uploadLinkForm(), title: 'Photos' }
 		expect(uploadLinkBody(form, now).fileTypes).toBeNull()
-		expect(uploadLinkBody({ ...form, limitTypes: true }, now).fileTypes).toEqual(['image'])
-		expect(uploadLinkFormError({ ...form, limitTypes: true, fileTypes: [] }, now)).toBe('typesRequired')
+		expect(uploadLinkBody({ ...form, fileTypes: ['image'] }, now).fileTypes).toEqual(['image'])
 	})
 })

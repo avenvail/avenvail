@@ -21,12 +21,16 @@ describe('SharingShareDialog', () => {
 		shareFile.mockResolvedValue({ data: { id: 's1', url: 'https://example.test/s/x', expiresAt: null, hasPassword: false, maxDownloads: null } })
 		const wrapper = await mountSuspended(SharingShareDialog, { props: { open: true, file: { id: 'f1', name: 'cat.png' } }, attachTo: document.body })
 
-		const label = [...document.body.querySelectorAll('label')].find(l => l.textContent?.trim() === 'Until a date and time')!
-		document.getElementById(label.htmlFor)!.click()
+		document.body.querySelector('[data-testid="expiry-select"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+		await vi.waitFor(() => expect([...document.body.querySelectorAll('[role="option"]')].some(o => o.textContent?.includes('Custom date and time'))).toBe(true))
+		const option = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].find(o => o.textContent?.includes('Custom date and time'))!
+		option.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+		option.click()
 		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="expiry-at"]')).not.toBeNull())
 		expect(document.body.querySelector('[data-testid="expiry-zone"]')!.textContent).toContain('Time zone:')
 
 		const at = document.body.querySelector<HTMLInputElement>('input[data-testid="expiry-at"]')!
+		expect(at.value).toBe(localDateTimeInput(new Date(Date.now() + 7 * 24 * 3600_000).toISOString()))
 		setInput(at, '2000-01-01T09:00')
 		document.body.querySelector<HTMLFormElement>('form#share-form')!.requestSubmit()
 		await vi.waitFor(() => expect(document.body.textContent).toContain('Pick a date and time in the future.'))
