@@ -8,8 +8,8 @@
 				{{ t('fileDetail.newLink') }}
 			</UButton>
 		</div>
-		<SharingShareDialog v-model:open="shareOpen" :file="file" @created="emit('created', $event)" />
-		<SharingShareDialog v-model:open="editOpen" :file="file" :share="editing" @saved="saved" />
+		<SharingShareDialog v-model:open="shareOpen" :target="target" @created="emit('created', $event)" />
+		<SharingShareDialog v-model:open="editOpen" :target="target" :share="editing" @saved="saved" />
 		<div v-if="!liveCount" class="flex items-center gap-3 p-3 rounded-lg border border-dashed border-default" data-testid="share-empty">
 			<UIcon name="i-lucide-link-2-off" class="size-5 shrink-0 text-dimmed" />
 			<p class="min-w-0 flex-1 text-sm text-muted">
@@ -60,6 +60,7 @@
 import * as Api from '~/api/generated'
 
 const props = defineProps<{ file: FileDetail }>()
+const target = computed<ShareTarget>(() => ({ kind: 'file', id: props.file.id, name: props.file.name }))
 const emit = defineEmits<{ created: [share: Share], changed: [] }>()
 
 const { t } = useI18n()

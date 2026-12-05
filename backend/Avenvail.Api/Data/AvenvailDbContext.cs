@@ -16,6 +16,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
     public DbSet<Blob> Blobs => Set<Blob>();
     public DbSet<StoredFile> Files => Set<StoredFile>();
     public DbSet<Share> Shares => Set<Share>();
+    public DbSet<ShareFile> ShareFiles => Set<ShareFile>();
     public DbSet<UploadLink> UploadLinks => Set<UploadLink>();
     public DbSet<UploadLinkReceipt> UploadLinkReceipts => Set<UploadLinkReceipt>();
     public DbSet<Folder> Folders => Set<Folder>();
@@ -144,8 +145,19 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
 
         model.Entity<Share>(s =>
         {
-            s.HasOne(x => x.File).WithMany(x => x.Shares).HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Restrict);
+            s.HasOne(x => x.File).WithMany(x => x.Shares).HasForeignKey(x => x.FileId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            s.HasOne(x => x.Folder).WithMany().HasForeignKey(x => x.FolderId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            s.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
             s.HasIndex(x => x.TokenHash).IsUnique();
+            s.HasIndex(x => x.OwnerId);
+            s.HasMany(x => x.Files).WithOne().HasForeignKey(x => x.ShareId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ShareFile>(f =>
+        {
+            f.HasKey(x => new { x.ShareId, x.FileId });
+            f.HasIndex(x => x.FileId);
+            f.HasOne(x => x.File).WithMany().HasForeignKey(x => x.FileId).OnDelete(DeleteBehavior.Cascade);
         });
 
         model.Entity<UploadLink>(u =>

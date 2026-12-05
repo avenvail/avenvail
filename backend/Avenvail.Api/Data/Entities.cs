@@ -183,11 +183,19 @@ public sealed class Folder
     public int Revision { get; set; }
 }
 
+/// <summary>
+/// A link to one file (<see cref="FileId"/>), a folder with everything in it as it is when opened (<see cref="FolderId"/>),
+/// or a fixed set of files (<see cref="Files"/>).
+/// </summary>
 public sealed class Share
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
-    public Guid FileId { get; init; }
-    public StoredFile File { get; init; } = null!;
+    public Guid OwnerId { get; init; }
+    public Guid? FileId { get; init; }
+    public StoredFile? File { get; init; }
+    public Guid? FolderId { get; init; }
+    public Folder? Folder { get; init; }
+    public List<ShareFile> Files { get; init; } = [];
     /// <summary>SHA-256 of the bearer token, used for lookup.</summary>
     public required byte[] TokenHash { get; init; }
     /// <summary>Data Protection–encrypted token so the owner can copy the link again later.</summary>
@@ -203,6 +211,24 @@ public sealed class Share
     public DateTime? LastAccessedAt { get; set; }
     /// <summary>The owner's label for telling links apart, such as "Client review". Never shown to visitors.</summary>
     public string? Name { get; set; }
+}
+
+public static class ShareKinds
+{
+    public const string File = "file";
+    public const string Files = "files";
+    public const string Folder = "folder";
+
+    public static string Of(Share share) => share.FileId is not null ? File : share.FolderId is not null ? Folder : Files;
+}
+
+/// <summary>One file of a multi-file share; files trashed later drop out of the link but keep their row.</summary>
+public sealed class ShareFile
+{
+    public Guid ShareId { get; init; }
+    public Guid FileId { get; init; }
+    public StoredFile File { get; init; } = null!;
+    public int Position { get; init; }
 }
 
 /// <summary>A link that lets people without an account upload files into the owner's library.</summary>

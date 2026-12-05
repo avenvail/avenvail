@@ -40,6 +40,9 @@ public static class ShareEndpoints
         app.MapPost("/s/{token}", UnlockAsync).RequireRateLimiting(UnlockRateLimit).DisableAntiforgery();
         app.MapMethods("/s/{token}/raw", ["GET", "HEAD"], RawAsync);
         app.MapMethods("/s/{token}/thumbnail", ["GET", "HEAD"], ThumbnailAsync);
+        app.MapMethods("/s/{token}/files/{fileId:guid}", ["GET", "HEAD"], CollectionFileAsync);
+        app.MapMethods("/s/{token}/files/{fileId:guid}/thumbnail", ["GET", "HEAD"], CollectionThumbnailAsync);
+        app.MapGet("/s/{token}/zip", ZipAsync);
         app.MapGet("/d/{token}", DeletePageAsync);
         app.MapPost("/d/{token}", DeleteAsync).DisableAntiforgery();
     }
@@ -53,12 +56,14 @@ public static class ShareEndpoints
         var hash = SecretTokens.Hash(token);
         var now = DateTime.UtcNow;
         return await db.Shares
-            .Include(s => s.File).ThenInclude(f => f.Blob)
-            .Include(s => s.File).ThenInclude(f => f.Derivatives).ThenInclude(d => d.Blob)
+            .Include(s => s.File).ThenInclude(f => f!.Blob)
+            .Include(s => s.File).ThenInclude(f => f!.Derivatives).ThenInclude(d => d.Blob)
+            .Include(s => s.Folder)
             .AsSplitQuery()
             .Where(s => s.TokenHash == hash && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now)
-                && (s.File.State == FileState.Active || (s.File.State == FileState.Pending && db.IntakeReservations.Any(r => r.FileId == s.FileId && r.State == ReservationStates.Pending)))
-                && db.Users.Any(u => u.Id == s.File.OwnerId && u.DisabledAt == null))
+                && (s.FileId == null || s.File!.State == FileState.Active || (s.File.State == FileState.Pending && db.IntakeReservations.Any(r => r.FileId == s.FileId && r.State == ReservationStates.Pending)))
+                && (s.FolderId == null || s.Folder!.State == FolderState.Active)
+                && db.Users.Any(u => u.Id == s.OwnerId && u.DisabledAt == null))
             .SingleOrDefaultAsync(ct);
     }
 
@@ -82,13 +87,13 @@ public static class ShareEndpoints
         {
             return (null, NotFoundPage(l));
         }
-        if (share.File.State != FileState.Pending)
+        if (share.File is not { State: FileState.Pending } || share.FileId is not { } fileId)
         {
             return (share, null);
         }
-        if (!await PendingUploads.WaitForActiveAsync(db, share.FileId, options, ct))
+        if (!await PendingUploads.WaitForActiveAsync(db, fileId, options, ct))
         {
-            return (null, await PendingUploads.ProcessingAsync(db, share.FileId, ct) ? PendingUploads.Unavailable(ctx) : NotFoundPage(l));
+            return (null, await PendingUploads.ProcessingAsync(db, fileId, ct) ? PendingUploads.Unavailable(ctx) : NotFoundPage(l));
         }
         db.ChangeTracker.Clear();
         share = await ResolveShareAsync(db, token, ct);
@@ -105,6 +110,100 @@ public static class ShareEndpoints
         {
             return refused!;
         }
+        if (share.File is not { } file)
+        {
+            return NotFoundPage(l);
+        }
+        return await ServeFileAsync(token, share, file, null, ctx, db, storage, access, l, logger, ct);
+    }
+
+    private static async Task<IResult> ThumbnailAsync(string token, HttpContext ctx, AvenvailDbContext db, IStorageProvider storage, ShareAccess access, IOptions<AvenvailOptions> options, IStringLocalizer<SharePageStrings> l, ILogger<Share> logger, CancellationToken ct)
+    {
+        var (share, refused) = await ResolveServableAsync(token, ctx, db, options, l, ct);
+        if (share is null)
+        {
+            return refused!;
+        }
+        if (share.File is not { } file)
+        {
+            return NotFoundPage(l);
+        }
+        return await ServeThumbnailAsync(token, share, file, ctx, storage, access, l, logger, ct);
+    }
+
+    /// <summary>A share of a folder or several files, unlocked; null result means go ahead.</summary>
+    private static async Task<(Share? Share, ShareContents? Contents, IResult? Result)> ResolveCollectionAsync(string token, HttpContext ctx, AvenvailDbContext db, ShareAccess access, IStringLocalizer l, CancellationToken ct)
+    {
+        var share = await ResolveShareAsync(db, token, ct);
+        if (share is null || share.FileId is not null)
+        {
+            return (null, null, NotFoundPage(l));
+        }
+        if (!access.IsUnlocked(ctx, share))
+        {
+            return (null, null, ToSharePage(token));
+        }
+        return (share, await ShareContents.LoadAsync(db, share, ct), null);
+    }
+
+    private static async Task<IResult> CollectionFileAsync(string token, Guid fileId, HttpContext ctx, AvenvailDbContext db, IStorageProvider storage, ShareAccess access, IStringLocalizer<SharePageStrings> l, ILogger<Share> logger, CancellationToken ct)
+    {
+        var (share, contents, refused) = await ResolveCollectionAsync(token, ctx, db, access, l, ct);
+        if (share is null)
+        {
+            return refused!;
+        }
+        var file = await contents!.FindAsync(fileId, ct);
+        return file is null ? NotFoundPage(l) : await ServeFileAsync(token, share, file, fileId, ctx, db, storage, access, l, logger, ct);
+    }
+
+    private static async Task<IResult> CollectionThumbnailAsync(string token, Guid fileId, HttpContext ctx, AvenvailDbContext db, IStorageProvider storage, ShareAccess access, IStringLocalizer<SharePageStrings> l, ILogger<Share> logger, CancellationToken ct)
+    {
+        var (share, contents, refused) = await ResolveCollectionAsync(token, ctx, db, access, l, ct);
+        if (share is null)
+        {
+            return refused!;
+        }
+        var file = await contents!.FindAsync(fileId, ct);
+        return file is null ? NotFoundPage(l) : await ServeThumbnailAsync(token, share, file, ctx, storage, access, l, logger, ct);
+    }
+
+    /// <summary>Everything in the share, or in one of its subfolders, as one ZIP. Counts as one download.</summary>
+    private static async Task<IResult> ZipAsync(string token, Guid? folder, HttpContext ctx, AvenvailDbContext db, IStorageProvider storage, ShareAccess access, IStringLocalizer<SharePageStrings> l, ILogger<Share> logger, CancellationToken ct)
+    {
+        var (share, contents, refused) = await ResolveCollectionAsync(token, ctx, db, access, l, ct);
+        if (share is null)
+        {
+            return refused!;
+        }
+        if (ShareAccess.IsExhausted(share))
+        {
+            return LimitReachedPage(l);
+        }
+        if (folder is { } folderId && (!contents!.IsFolder || !contents.Contains(folderId)))
+        {
+            return NotFoundPage(l);
+        }
+        var entries = await contents!.ArchiveAsync(folder, ct);
+        if (entries is null)
+        {
+            return MessagePage(l["TooManyTitle"], l["TooManyHeading"], l["TooManyText", ArchiveStreaming.MaxFiles.ToString("N0", CultureInfo.CurrentCulture)], StatusCodes.Status413PayloadTooLarge);
+        }
+        if (entries.Count == 0)
+        {
+            return NotFoundPage(l);
+        }
+        if (!await ShareAccess.TryCountDownloadAsync(db, share, ct))
+        {
+            return LimitReachedPage(l);
+        }
+        await ArchiveStreaming.WriteAsync(ctx, storage, contents.ArchiveName(folder), entries, logger, ct);
+        return Results.Empty;
+    }
+
+    /// <param name="fileId">Set for a file of a folder or multi-file share, whose download grant is per file.</param>
+    private static async Task<IResult> ServeFileAsync(string token, Share share, StoredFile file, Guid? fileId, HttpContext ctx, AvenvailDbContext db, IStorageProvider storage, ShareAccess access, IStringLocalizer l, ILogger logger, CancellationToken ct)
+    {
         if (!access.IsUnlocked(ctx, share))
         {
             return ToSharePage(token);
@@ -113,7 +212,7 @@ public static class ShareEndpoints
         Func<ReadRange?, CancellationToken, Task<bool>>? admit = null;
         if (share.MaxDownloads is not null)
         {
-            var hasGrant = access.HasDownloadGrant(ctx, share);
+            var hasGrant = access.HasDownloadGrant(ctx, share, fileId);
             if (ShareAccess.IsExhausted(share) && !hasGrant)
             {
                 return LimitReachedPage(l);
@@ -130,7 +229,7 @@ public static class ShareEndpoints
                     {
                         return false;
                     }
-                    access.GrantDownload(ctx, share, token);
+                    access.GrantDownload(ctx, share, token, fileId);
                     return true;
                 };
             }
@@ -150,20 +249,15 @@ public static class ShareEndpoints
                 return true;
             };
         }
-        if (!await BlobServing.ServeAsync(ctx, storage, share.File, isPublic: !IsProtected(share), share.ExpiresAt, logger, ct, admit))
+        if (!await BlobServing.ServeAsync(ctx, storage, file, isPublic: !IsProtected(share), share.ExpiresAt, logger, ct, admit))
         {
             return LimitReachedPage(l);
         }
         return Results.Empty;
     }
 
-    private static async Task<IResult> ThumbnailAsync(string token, HttpContext ctx, AvenvailDbContext db, IStorageProvider storage, ShareAccess access, IOptions<AvenvailOptions> options, IStringLocalizer<SharePageStrings> l, ILogger<Share> logger, CancellationToken ct)
+    private static async Task<IResult> ServeThumbnailAsync(string token, Share share, StoredFile file, HttpContext ctx, IStorageProvider storage, ShareAccess access, IStringLocalizer l, ILogger logger, CancellationToken ct)
     {
-        var (share, refused) = await ResolveServableAsync(token, ctx, db, options, l, ct);
-        if (share is null)
-        {
-            return refused!;
-        }
         if (!access.IsUnlocked(ctx, share))
         {
             return ToSharePage(token);
@@ -172,7 +266,7 @@ public static class ShareEndpoints
         {
             return LimitReachedPage(l);
         }
-        if (!await BlobServing.ServeThumbnailAsync(ctx, storage, share.File, isPublic: !IsProtected(share), share.ExpiresAt, logger, ct, allowOriginal: share.MaxDownloads is null))
+        if (!await BlobServing.ServeThumbnailAsync(ctx, storage, file, isPublic: !IsProtected(share), share.ExpiresAt, logger, ct, allowOriginal: share.MaxDownloads is null))
         {
             return NotFoundPage(l);
         }
@@ -222,6 +316,10 @@ public static class ShareEndpoints
         if (ShareAccess.IsExhausted(share))
         {
             return LimitReachedPage(l);
+        }
+        if (share.File is null)
+        {
+            return await CollectionPageAsync(token, share, ctx, db, options.Value, l, ct);
         }
         if (share.File.State == FileState.Pending)
         {
@@ -288,7 +386,18 @@ public static class ShareEndpoints
             preview = $"<div class=\"placeholder\">{FileIcon}<span>{Enc(l["NoPreview"])}</span></div>";
         }
 
-        var details = Enc(FormatBytes(l, file.Size));
+        var details = Enc(FormatBytes(l, file.Size)) + LinkDetails(l, share);
+        var actions = $"<a class=\"btn primary\" href=\"{Enc(rawPath)}?download=1\">{DownloadIcon}{Enc(l["Download"])}</a>" +
+            (inline && !limited ? $"<a class=\"btn\" href=\"{Enc(rawPath)}\">{Enc(l["OpenOriginal"])}</a>" : "");
+        return Page(file.DisplayName, meta.ToString(),
+            $"<main class=\"share\"><figure class=\"preview\">{preview}</figure>" +
+            $"<div class=\"bar\"><div class=\"info\"><h1>{name}</h1><p>{details}</p></div><div class=\"actions\">{actions}</div></div></main>");
+    }
+
+    /// <summary>Expiry and downloads left, each after a separator.</summary>
+    private static string LinkDetails(IStringLocalizer l, Share share)
+    {
+        var details = "";
         if (share.ExpiresAt is { } expires)
         {
             var iso = expires.ToString("yyyy-MM-dd'T'HH:mm'Z'", CultureInfo.InvariantCulture);
@@ -300,11 +409,123 @@ public static class ShareEndpoints
             var left = Math.Max(0, max - share.DownloadCount);
             details += " · " + Enc(left == 1 ? l["DownloadsLeftOne"] : l["DownloadsLeft", left.ToString(CultureInfo.CurrentCulture)]);
         }
-        var actions = $"<a class=\"btn primary\" href=\"{Enc(rawPath)}?download=1\">{DownloadIcon}{Enc(l["Download"])}</a>" +
-            (inline && !limited ? $"<a class=\"btn\" href=\"{Enc(rawPath)}\">{Enc(l["OpenOriginal"])}</a>" : "");
-        return Page(file.DisplayName, meta.ToString(),
-            $"<main class=\"share\"><figure class=\"preview\">{preview}</figure>" +
-            $"<div class=\"bar\"><div class=\"info\"><h1>{name}</h1><p>{details}</p></div><div class=\"actions\">{actions}</div></div></main>");
+        return details;
+    }
+
+    public const int CollectionPageSize = 100;
+
+    /// <summary>The list page of a folder or multi-file share: subfolders, files with thumbnails and a download each, and Download all.</summary>
+    private static async Task<IResult> CollectionPageAsync(string token, Share share, HttpContext ctx, AvenvailDbContext db, AvenvailOptions o, IStringLocalizer l, CancellationToken ct)
+    {
+        var contents = await ShareContents.LoadAsync(db, share, ct);
+        Guid? folderId = null;
+        if (Guid.TryParse(ctx.Request.Query["folder"], out var requested) && requested != share.FolderId)
+        {
+            if (!contents.IsFolder || !contents.Contains(requested))
+            {
+                return NotFoundPage(l);
+            }
+            folderId = requested;
+        }
+        var page = int.TryParse(ctx.Request.Query["page"], NumberStyles.None, CultureInfo.InvariantCulture, out var p) && p > 1 ? p : 1;
+        var (count, size) = await contents.TotalsAsync(folderId, ct);
+        if (count == 0 && !contents.IsFolder)
+        {
+            return NotFoundPage(l);
+        }
+        var listing = await contents.ListAsync(folderId, (page - 1) * CollectionPageSize, CollectionPageSize, ct);
+        var pages = Math.Max(1, (listing.TotalEntries + CollectionPageSize - 1) / CollectionPageSize);
+        if (page > pages)
+        {
+            return NotFoundPage(l);
+        }
+        if (folderId is null && page == 1 && !ShareAccess.IsPreviewBot(ctx.Request))
+        {
+            await ShareAccess.CountViewAsync(db, share, ct);
+        }
+
+        var basePath = $"/s/{token}";
+        var title = share.Folder?.Name ?? (count == 1 ? l["FileCountOne"] : l["FileCount", count.ToString("N0", CultureInfo.CurrentCulture)]);
+        var limited = share.MaxDownloads is not null;
+        var meta = new StringBuilder()
+            .Append($"<meta property=\"og:title\" content=\"{Enc(title)}\">")
+            .Append($"<meta property=\"og:url\" content=\"{Enc(o.Url(basePath))}\">")
+            .Append("<meta property=\"og:site_name\" content=\"Avenvail\"><meta property=\"og:type\" content=\"website\">");
+        if (await contents.PreviewFileAsync(ct) is { } previewId)
+        {
+            meta.Append($"<meta property=\"og:image\" content=\"{Enc(o.Url($"{basePath}/files/{previewId}/thumbnail"))}\"><meta name=\"twitter:card\" content=\"summary_large_image\">");
+        }
+
+        var summary = share.Folder is null
+            ? FormatBytes(l, size)
+            : (count == 1 ? l["FileCountOne"].Value : l["FileCount", count.ToString("N0", CultureInfo.CurrentCulture)].Value) + " · " + FormatBytes(l, size);
+        var details = Enc(summary) + LinkDetails(l, share);
+        var zipPath = folderId is { } f ? $"{basePath}/zip?folder={f}" : $"{basePath}/zip";
+        var actions = count == 0 ? "" :
+            $"<a class=\"btn primary\" href=\"{Enc(zipPath)}\" download>{DownloadIcon}{Enc(folderId is null ? l["DownloadAll"] : l["DownloadFolder"])}</a>";
+
+        var body = new StringBuilder();
+        body.Append("<main class=\"share list\">")
+            .Append($"<div class=\"bar head\"><div class=\"info\"><h1>{Enc(title)}</h1><p>{details}</p>");
+        if (limited && count > 1)
+        {
+            body.Append($"<p class=\"hint\">{Enc(l["LimitCountsEach"])}</p>");
+        }
+        body.Append($"</div><div class=\"actions\">{actions}</div></div>");
+
+        if (folderId is { } current)
+        {
+            body.Append($"<nav class=\"crumbs\" aria-label=\"{Enc(l["FolderPath"])}\"><ol><li><a href=\"{Enc(basePath)}\">{Enc(share.Folder!.Name)}</a></li>");
+            var path = contents.PathTo(current);
+            foreach (var crumb in path.Skip(1))
+            {
+                body.Append(crumb.Id == current
+                    ? $"<li aria-current=\"page\">{Enc(crumb.Name)}</li>"
+                    : $"<li><a href=\"{Enc($"{basePath}?folder={crumb.Id}")}\">{Enc(crumb.Name)}</a></li>");
+            }
+            body.Append("</ol></nav>");
+        }
+
+        if (listing.TotalEntries == 0)
+        {
+            body.Append($"<p class=\"empty\">{Enc(l["FolderEmpty"])}</p>");
+        }
+        else
+        {
+            body.Append("<ul class=\"items\">");
+            foreach (var sub in listing.Folders)
+            {
+                var href = Enc($"{basePath}?folder={sub.Id}");
+                body.Append($"<li class=\"item\"><a class=\"thumb\" href=\"{href}\" tabindex=\"-1\" aria-hidden=\"true\">{FolderIcon}</a>")
+                    .Append($"<div class=\"meta\"><a class=\"name\" href=\"{href}\">{Enc(sub.Name)}</a><span>{Enc(l["Folder"])}</span></div></li>");
+            }
+            foreach (var item in listing.Files)
+            {
+                var filePath = $"{basePath}/files/{item.Id}";
+                var name = Enc(item.Name);
+                var thumb = item.HasThumbnail || (!limited && ContentTypes.IsImage(item.MimeType))
+                    ? $"<img src=\"{Enc(filePath)}/thumbnail\" alt=\"\" loading=\"lazy\">"
+                    : FileIcon;
+                var (_, inline) = ContentTypes.ServingPolicy(item.MimeType);
+                var open = inline && !limited ? Enc(filePath) : Enc(filePath + "?download=1");
+                body.Append($"<li class=\"item\"><a class=\"thumb\" href=\"{open}\" tabindex=\"-1\" aria-hidden=\"true\">{thumb}</a>")
+                    .Append($"<div class=\"meta\"><a class=\"name\" href=\"{open}\">{name}</a><span>{Enc(FormatBytes(l, item.Size))}</span></div>")
+                    .Append($"<a class=\"btn icon\" href=\"{Enc(filePath)}?download=1\" aria-label=\"{Enc(l["DownloadFile", item.Name])}\" title=\"{Enc(l["Download"])}\">{DownloadIcon}</a></li>");
+            }
+            body.Append("</ul>");
+        }
+
+        if (pages > 1)
+        {
+            var pageBase = folderId is { } pf ? $"{basePath}?folder={pf}&page=" : $"{basePath}?page=";
+            body.Append($"<nav class=\"pages\" aria-label=\"{Enc(l["Pages"])}\">");
+            body.Append(page > 1 ? $"<a class=\"btn\" href=\"{Enc(pageBase + (page - 1).ToString(CultureInfo.InvariantCulture))}\" rel=\"prev\">{Enc(l["PreviousPage"])}</a>" : "<span></span>");
+            body.Append($"<span>{Enc(l["PageOf", page.ToString(CultureInfo.CurrentCulture), pages.ToString(CultureInfo.CurrentCulture)])}</span>");
+            body.Append(page < pages ? $"<a class=\"btn\" href=\"{Enc(pageBase + (page + 1).ToString(CultureInfo.InvariantCulture))}\" rel=\"next\">{Enc(l["NextPage"])}</a>" : "<span></span>");
+            body.Append("</nav>");
+        }
+        body.Append("</main>");
+        return Page(title, meta.ToString(), body.ToString());
     }
 
     private static async Task<IResult> DeletePageAsync(string token, AvenvailDbContext db, FileLifecycleService lifecycle, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
@@ -385,6 +606,9 @@ public static class ShareEndpoints
     private const string FileIcon =
         "<svg class=\"icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/></svg>";
 
+    private const string FolderIcon =
+        "<svg class=\"icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/></svg>";
+
     private const string DownloadIcon =
         "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 15V3\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"m7 10 5 5 5-5\"/></svg>";
 
@@ -425,7 +649,18 @@ public static class ShareEndpoints
         ".card p.error{margin:0;color:var(--danger);font-size:13px}" +
         "input[type=file]{padding:6px 10px}.card p.hint{margin:0;font-size:13px;line-height:18px}.card p.message{color:var(--text);white-space:pre-line}" +
         ".files{margin:12px 0 0;padding-left:20px;overflow-wrap:anywhere}.card p .btn{margin-top:8px}" +
-        "@media (max-width:640px){.bar{padding:16px}.actions,.actions .btn{flex:1 1 auto;justify-content:center}}";
+        ".list .head{border-top:0;border-bottom:1px solid var(--border)}.list .head p.hint{margin-top:2px}" +
+        ".crumbs{padding:10px 20px;border-bottom:1px solid var(--border);font-size:13px}.crumbs ol{display:flex;flex-wrap:wrap;gap:4px;margin:0;padding:0;list-style:none}" +
+        ".crumbs li{display:flex;gap:4px;color:var(--hi);font-weight:500;overflow-wrap:anywhere}.crumbs li+li::before{content:\"/\";color:var(--dim);font-weight:400}.crumbs a{color:var(--dim);font-weight:400;text-decoration:none}.crumbs a:hover{color:var(--hi);text-decoration:underline}" +
+        ".items{margin:0;padding:0;list-style:none}.item{display:flex;align-items:center;gap:12px;padding:8px 20px;border-bottom:1px solid var(--border)}.item:last-child{border-bottom:0}.item:hover{background:var(--muted)}" +
+        ".thumb{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:6px;border:1px solid var(--border);background:var(--elevated);color:var(--dim);overflow:hidden}" +
+        ".thumb img{width:100%;height:100%;object-fit:cover}.thumb .icon{width:20px;height:20px}" +
+        ".meta{flex:1;min-width:0;display:flex;flex-direction:column}.meta .name{color:var(--hi);font-weight:500;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.meta .name:hover{text-decoration:underline}" +
+        ".meta span{color:var(--dim);font-size:13px;line-height:18px;font-variant-numeric:tabular-nums}" +
+        ".btn.icon{min-height:32px;width:32px;padding:0;justify-content:center;border-color:transparent;background:transparent;color:var(--dim)}.btn.icon:hover{background:var(--elevated);color:var(--hi)}" +
+        ".empty{padding:32px 20px;text-align:center}" +
+        ".pages{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-top:1px solid var(--border);color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}" +
+        "@media (max-width:640px){.bar{padding:16px}.actions,.actions .btn{flex:1 1 auto;justify-content:center}.item,.crumbs,.pages{padding-inline:16px}}";
 
     private sealed class NoStoreRedirect(string location) : IResult
     {

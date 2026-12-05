@@ -302,7 +302,7 @@ public sealed class ZiplineImportTests : IDisposable
             Assert.Equal("cat", await partial.Content.ReadAsStringAsync());
         }
 
-        await WithDb(db => db.Shares.Where(s => s.File.DisplayName == "cat.png").ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, DateTime.UtcNow)));
+        await WithDb(db => db.Shares.Where(s => s.File!.DisplayName == "cat.png").ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, DateTime.UtcNow)));
         Assert.Null(await RedirectAsync(OldHost, "/u/aB3dE.png"));
         await WithDb(db => db.Files.Where(f => f.DisplayName == "Xy9.txt").ExecuteUpdateAsync(s => s.SetProperty(x => x.State, FileState.Trashed)));
         Assert.Null(await RedirectAsync(OldHost, "/u/Xy9.txt"));

@@ -40,6 +40,22 @@
   <data name="LimitHeading" xml:space="preserve"><value>Download limit reached</value></data>
   <data name="LimitText" xml:space="preserve"><value>This link has been downloaded as many times as its owner allowed.</value></data>
   <data name="DownloadsLeft" xml:space="preserve"><value>{0} downloads left</value></data>
+  <data name="FileCount" xml:space="preserve"><value>{0} files</value></data>
+  <data name="FileCountOne" xml:space="preserve"><value>1 file</value></data>
+  <data name="Folder" xml:space="preserve"><value>Folder</value></data>
+  <data name="FolderEmpty" xml:space="preserve"><value>This folder is empty.</value></data>
+  <data name="FolderPath" xml:space="preserve"><value>Folder path</value></data>
+  <data name="DownloadAll" xml:space="preserve"><value>Download all</value></data>
+  <data name="DownloadFolder" xml:space="preserve"><value>Download folder</value></data>
+  <data name="DownloadFile" xml:space="preserve"><value>Download {0}</value></data>
+  <data name="LimitCountsEach" xml:space="preserve"><value>Each file you download counts as one download, and so does Download all.</value></data>
+  <data name="Pages" xml:space="preserve"><value>Pages</value></data>
+  <data name="PageOf" xml:space="preserve"><value>Page {0} of {1}</value></data>
+  <data name="PreviousPage" xml:space="preserve"><value>Previous</value></data>
+  <data name="NextPage" xml:space="preserve"><value>Next</value></data>
+  <data name="TooManyTitle" xml:space="preserve"><value>Too many files</value></data>
+  <data name="TooManyHeading" xml:space="preserve"><value>Too many files to download at once</value></data>
+  <data name="TooManyText" xml:space="preserve"><value>Download all works for up to {0} files. Open a subfolder and download it on its own, or download files one by one.</value></data>
   <data name="DownloadsLeftOne" xml:space="preserve"><value>1 download left</value></data>
   <data name="UploadIntro" xml:space="preserve"><value>Choose the files to send. Only the person who shared this link can see them.</value></data>
   <data name="UploadFilesLabel" xml:space="preserve"><value>Files</value></data>

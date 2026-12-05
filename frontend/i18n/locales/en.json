@@ -741,7 +741,11 @@
     "title": "Create share link",
     "createdTitle": "Link created",
     "anyoneTitle": "Anyone with the link",
-    "anyoneBody": "Anyone who has the link can view and download this file without signing in. You can revoke it at any time.",
+    "anyoneBody": {
+      "file": "Anyone who has the link can view and download this file without signing in. You can revoke it at any time.",
+      "files": "Anyone who has the link can view these files and download them one by one or all at once as a ZIP, without signing in. Files you move to the trash later drop out of the link.",
+      "folder": "Anyone who has the link can browse this folder and its subfolders and download files one by one or all at once as a ZIP, without signing in. Files you add to the folder later are shared too."
+    },
     "create": "Create link",
     "linkLabel": "Share link",
     "noExpiry": "Never expires",
@@ -766,7 +770,14 @@
     "nameLabel": "Name",
     "optional": "Optional",
     "namePlaceholder": "For example, Client review",
-    "nameHelp": "Helps you tell this file's links apart. Only you see it."
+    "nameHelp": "Helps you tell this file's links apart. Only you see it.",
+    "requirePasswordHelpMany": "Visitors see nothing, not even the file names, until they enter it.",
+    "limitDownloadsHelpMany": "The link stops working after this many downloads. Each file downloaded counts as one, and so does a ZIP of everything. Its page shows thumbnails instead of full files.",
+    "nameHelpMany": "Helps you tell your links apart. Only you see it.",
+    "fileCount": "{n} file | {n} files",
+    "shareFolder": "Share folder",
+    "shareFiles": "Share {n} file | Share {n} files",
+    "share": "Share"
   },
   "shares": {
     "filterLabel": "Show links",
@@ -804,7 +815,7 @@
     "noMatches": "No links match",
     "noMatchesHelp": "Try another search, or clear the filters.",
     "column": {
-      "file": "File",
+      "file": "Name",
       "access": "Access",
       "expires": "Expires",
       "views": "Views",
@@ -835,7 +846,8 @@
     "oneFile": "One file",
     "createdToday": "Created today at {time}",
     "createdYesterday": "Created yesterday at {time}",
-    "bulkRevokePartial": "Revoked {n} of {total} links. The rest weren't revoked."
+    "bulkRevokePartial": "Revoked {n} of {total} links. The rest weren't revoked.",
+    "openFolder": "Open folder"
   },
   "expiry": {
     "custom": "Custom date and time",
@@ -1205,7 +1217,9 @@
     "totalSize": "Total size",
     "sharing": "Sharing",
     "sharedOf": "{n} of {total} file shared | {n} of {total} files shared",
-    "deselect": "Remove {name} from the selection"
+    "deselect": "Remove {name} from the selection",
+    "download": "Download",
+    "downloadFiles": "Download {n} file | Download {n} files as ZIP"
   },
   "preview": {
     "title": "Preview",
@@ -6010,5 +6024,9 @@
   "fileTypes": {
     "placeholder": "Images, documents or a MIME type such as image/png",
     "invalid": "“{value}” isn’t a file type. Pick a kind from the list or type a MIME type such as image/png or image/*."
+  },
+  "archive": {
+    "downloadFolder": "Download as ZIP",
+    "error": "Could not start the download"
   }
 }

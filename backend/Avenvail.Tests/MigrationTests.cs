@@ -86,6 +86,7 @@ public sealed class MigrationTests : IDisposable
         Assert.Equal(UserRole.Admin, admin.Role);
         Assert.Null(admin.DisabledAt);
         Assert.Equal(admin.Id, migrated.Files.Single().OwnerId);
+        Assert.Equal(admin.Id, migrated.Shares.Single().OwnerId);
     }
 
     [Fact]

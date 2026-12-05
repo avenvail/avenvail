@@ -574,7 +574,10 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<DateTime?>("ExpiresAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid>("FileId")
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("FolderId")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("LastAccessedAt")
@@ -584,6 +587,9 @@ namespace Avenvail.Api.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("OwnerId")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("PasswordHash")
@@ -607,10 +613,32 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.HasIndex("FileId");
 
+                    b.HasIndex("FolderId");
+
+                    b.HasIndex("OwnerId");
+
                     b.HasIndex("TokenHash")
                         .IsUnique();
 
                     b.ToTable("Shares");
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Data.ShareFile", b =>
+                {
+                    b.Property<Guid>("ShareId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ShareId", "FileId");
+
+                    b.HasIndex("FileId");
+
+                    b.ToTable("ShareFiles");
                 });
 
             modelBuilder.Entity("Avenvail.Api.Data.StoredFile", b =>
@@ -2224,7 +2252,36 @@ namespace Avenvail.Api.Data.Migrations
                     b.HasOne("Avenvail.Api.Data.StoredFile", "File")
                         .WithMany("Shares")
                         .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Avenvail.Api.Data.Folder", "Folder")
+                        .WithMany()
+                        .HasForeignKey("FolderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Avenvail.Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("File");
+
+                    b.Navigation("Folder");
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Data.ShareFile", b =>
+                {
+                    b.HasOne("Avenvail.Api.Data.StoredFile", "File")
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Avenvail.Api.Data.Share", null)
+                        .WithMany("Files")
+                        .HasForeignKey("ShareId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("File");
@@ -2612,6 +2669,11 @@ namespace Avenvail.Api.Data.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Data.Share", b =>
+                {
+                    b.Navigation("Files");
                 });
 
             modelBuilder.Entity("Avenvail.Api.Data.StoredFile", b =>

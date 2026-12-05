@@ -101,6 +101,11 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
         var folderIds = await SubtreeAsync(folder, ct);
         var subfolders = await db.Folders.Where(f => folderIds.Contains(f.Id) && f.Id != folder.Id && f.OwnerId == folder.OwnerId && f.State == FolderState.Active).ToListAsync(ct);
         var files = await Files().Where(f => f.FolderId != null && folderIds.Contains(f.FolderId.Value) && f.OwnerId == folder.OwnerId && f.State == FileState.Active).ToListAsync(ct);
+        var revokedAt = DateTime.UtcNow;
+        foreach (var share in await db.Shares.Where(s => s.FolderId != null && folderIds.Contains(s.FolderId.Value) && s.RevokedAt == null).ToListAsync(ct))
+        {
+            share.RevokedAt = revokedAt;
+        }
         if (RetentionDays == 0)
         {
             foreach (var f in subfolders.Append(folder))

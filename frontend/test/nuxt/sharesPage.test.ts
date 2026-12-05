@@ -14,7 +14,8 @@ const getFile = vi.mocked(Api.getFile) as unknown as Mock
 function link(id: string, patch: Partial<SharedLink> = {}): SharedLink {
 	return {
 		id, url: `https://example.test/s/${id}`, rawUrl: `https://example.test/s/${id}/raw`, createdAt: '2026-12-01T00:00:00Z', expiresAt: null,
-		revokedAt: null, active: true, hasPassword: false, maxDownloads: null, downloads: 0, views: 0, lastAccessedAt: null, name: null,
+		revokedAt: null, active: true, hasPassword: false, maxDownloads: null, downloads: 0, views: 0, lastAccessedAt: null, name: null, kind: 'file',
+		folder: null, fileCount: null, preview: null,
 		file: { id: `f-${id}`, name: `${id}.png`, mimeType: 'image/png', size: 1, contentUrl: `/api/v1/files/f-${id}/content`, thumbnailUrl: null },
 		...patch,
 	}
@@ -62,6 +63,22 @@ describe('shared links page', () => {
 		expect(report!.textContent).toMatch(/Created (Dec 1, 2026|today|yesterday)/)
 		expect(rows()[1]!.querySelector('[data-testid="share-identity"]')!.textContent).toContain('Client review')
 		expect(document.body.querySelector('[data-testid="shares-showing"]')!.textContent).toContain('2 of 16')
+	})
+
+	it('names folder and multi-file links and links folders to the library', async () => {
+		listShares.mockResolvedValue(page([
+			link('docs', { kind: 'folder', file: null, folder: { id: 'd1', name: 'Docs' } }),
+			link('set', { kind: 'files', file: null, fileCount: 3, preview: { id: 'p1', name: 'first.png', mimeType: 'image/png', size: 1, contentUrl: '/api/v1/files/p1/content', thumbnailUrl: null } }),
+		]))
+		await mount()
+
+		const [docs, set] = rows()
+		expect(docs!.querySelector('[data-testid="share-title"]')!.textContent).toBe('Docs')
+		expect(docs!.querySelector('a[href="/?folder=d1"]')).not.toBeNull()
+		expect(set!.querySelector('[data-testid="share-title"]')!.textContent).toBe('3 files')
+		expect(set!.querySelector('[data-testid="share-kind"]')).not.toBeNull()
+		expect(set!.querySelector('td a')).toBeNull()
+		expect(set!.querySelector('button[aria-label="Copy link to 3 files"]')).not.toBeNull()
 	})
 
 	it('shows why an inactive link stopped working', async () => {
