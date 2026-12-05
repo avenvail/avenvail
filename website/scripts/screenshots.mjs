@@ -217,10 +217,16 @@ async function seed(browser, request) {
 	if (!organizing) await a.post(`/api/v1/workflows/${workflows['Organize screenshots']}/enable`)
 
 	const shares = []
-	for (const name of ['Chateau Frontenac at dusk.jpg', 'poster-night-market.png', 'Garden plan 2027.pdf']) {
+	const inDays = days => new Date(Date.now() + days * 86_400_000).toISOString()
+	for (const [name, options] of [
+		['Chateau Frontenac at dusk.jpg', { expiresAt: null }],
+		['poster-night-market.png', { expiresAt: null, name: 'Market flyer' }],
+		['poster-night-market.png', { expiresAt: inDays(7), name: 'Print shop', password: 'website screenshots share', maxDownloads: 3 }],
+		['Garden plan 2027.pdf', { expiresAt: inDays(14), password: 'website screenshots share' }],
+		['Dog on the pier.jpg', { expiresAt: inDays(30), name: 'Family' }],
+	]) {
 		if (!files[name]) continue
-		const expiresAt = name.endsWith('.pdf') ? new Date(Date.now() + 14 * 86_400_000).toISOString() : null
-		shares.push({ name, ...(await a.post(`/api/v1/files/${files[name].id}/shares`, { expiresAt })) })
+		shares.push({ ...(await a.post(`/api/v1/files/${files[name].id}/shares`, options)), fileName: name })
 	}
 	const backupRun = (await a.get(`/api/v1/workflows/${workflows['Back up photos']}/runs`)).items[0].id
 	return { folders, files, workflows, shares, backupRun }
@@ -283,7 +289,7 @@ async function shoot(browser, data, theme) {
 		if (scroller) scroller.scrollTop += label.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16
 	})
 	await page.evaluate(() => {
-		const label = [...document.querySelectorAll('[id*="file-inspector"] *')].find(el => el.childElementCount === 0 && el.textContent.trim() === 'Tags')
+		const label = [...document.querySelectorAll('[id*="inspector"] *')].find(el => el.childElementCount === 0 && el.textContent.trim() === 'Tags')
 		let scroller = label?.parentElement
 		while (scroller && !(scroller.scrollHeight > scroller.clientHeight && getComputedStyle(scroller).overflowY !== 'visible')) scroller = scroller.parentElement
 		if (scroller) scroller.scrollTop += label.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 260
@@ -298,11 +304,11 @@ async function shoot(browser, data, theme) {
 	await settle()
 	await page.setViewportSize({ width: 1440, height: 1400 })
 	await settle()
-	const inspector = page.locator('[id*="file-inspector"]').first()
+	const inspector = page.locator('[id*="inspector"]').first()
 	const panel = await inspector.boundingBox()
 	const top = await inspector.getByText('Tags', { exact: true }).first().boundingBox()
-	const bottom = await inspector.getByText('Share links', { exact: true }).first().boundingBox()
-	await save('inspector', theme, await page.screenshot({ clip: { x: panel.x, y: top.y - 20, width: panel.width, height: bottom.y - top.y } }))
+	const bottom = await inspector.getByText('OCR text', { exact: true }).first().locator('xpath=ancestor::*[contains(@class,"rounded")][1]').boundingBox()
+	await save('inspector', theme, await page.screenshot({ clip: { x: panel.x, y: top.y - 20, width: panel.width, height: bottom.y + bottom.height + 24 - (top.y - 20) } }))
 	await page.setViewportSize({ width: 1440, height: 900 })
 
 	const searchClip = async () => {
@@ -365,7 +371,7 @@ async function shoot(browser, data, theme) {
 	await settle()
 	await save('shares', theme, await page.screenshot())
 
-	const share = data.shares.find(s => s.name.endsWith('.png')) ?? data.shares[0]
+	const share = data.shares.find(s => s.fileName.endsWith('.png') && !s.hasPassword) ?? data.shares[0]
 	await page.goto(share.url)
 	await settle()
 	const card = await page.locator('img').filter({ visible: true }).last().evaluate((img) => {
@@ -406,7 +412,7 @@ async function recover(request) {
 	const folders = byName((await a.get('/api/v1/folders')).items.filter(folder => !folder.parentId))
 	const files = Object.fromEntries((await a.get('/api/v1/files?pageSize=200')).items.map(file => [file.name, file]))
 	const workflows = byName((await a.get('/api/v1/workflows')).items)
-	const shares = (await a.get('/api/v1/shares')).items.map(share => ({ ...share, name: share.file.name }))
+	const shares = (await a.get('/api/v1/shares')).items.map(share => ({ ...share, fileName: share.file.name }))
 	const backupRun = (await a.get(`/api/v1/workflows/${workflows['Back up photos']}/runs`)).items[0].id
 	return { folders, files, workflows, shares, backupRun }
 }
