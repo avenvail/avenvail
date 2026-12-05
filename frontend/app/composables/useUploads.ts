@@ -12,6 +12,8 @@ export interface UploadJob {
 	error: string | null
 	fileId: string | null
 	shareUrl: string | null
+	/** Other files in the library with the same bytes. */
+	copies: Api.Copies | null
 }
 
 const concurrency = 2
@@ -42,7 +44,7 @@ export function useUploads(onUploaded: () => void) {
 			const id = nextId++
 			files.set(id, file)
 			folders.set(id, folderId)
-			jobs.value.push({ id, name: file.name || t('files.pastedFile'), size: file.size, progress: 0, phase: 'sending', status: 'queued', error: null, fileId: null, shareUrl: null })
+			jobs.value.push({ id, name: file.name || t('files.pastedFile'), size: file.size, progress: 0, phase: 'sending', status: 'queued', error: null, fileId: null, shareUrl: null, copies: null })
 		}
 		pump()
 	}
@@ -81,6 +83,7 @@ export function useUploads(onUploaded: () => void) {
 			if (j) {
 				j.fileId = uploaded.id
 				j.shareUrl = uploaded.shareUrl
+				j.copies = uploaded.copies ?? null
 			}
 			files.delete(id)
 			if (uploaded.state === 'pending') {

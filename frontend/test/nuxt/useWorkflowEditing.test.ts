@@ -13,10 +13,10 @@ afterEach(() => {
 	for (const cleanup of cleanups.splice(0)) cleanup()
 })
 
-async function setup() {
+async function setup(patch: Partial<Parameters<typeof useWorkflowEditing>[0]> = {}, kind = 'library') {
 	const definition = ref<WorkflowDefinition | null>({
 		schemaVersion: 1,
-		kind: 'library',
+		kind,
 		trigger: { type: 'avenvail.core.manual@1' },
 		steps: [
 			{ id: 'a', type: 'avenvail.core.rename@1', settings: {} },
@@ -46,6 +46,7 @@ async function setup() {
 		moved,
 		reveal,
 		focusStep,
+		...patch,
 	}))
 	cleanups.push(unmount)
 	return { editing: result, definition, layout, selected, selectedEdge, changed, moved, reveal, focusStep }
@@ -104,6 +105,22 @@ describe('useWorkflowEditing', () => {
 		expect(reveal).toHaveBeenCalledWith(added)
 		expect(focusStep).toHaveBeenCalledWith(added)
 		expect(editing.pickerOpen.value).toBe(false)
+	})
+
+	it('gives a step that checks a file or content the upload in an intake workflow', async () => {
+		const check = node('avenvail.core.already-in-library', {
+			settings: { type: 'object', properties: { target: { 'x-type': 'file', 'x-bindable': true }, content: { 'x-type': 'content', 'x-bindable': true } } },
+		} as Partial<NodeItem>)
+		const outputsOf = (id: string) => id === 'trigger' ? [{ name: 'content', type: 'content' }] as NodeOutput[] : []
+		const intake = await setup({ outputsOf }, 'intake')
+		intake.editing.openPicker('a')
+		intake.editing.pick(check)
+		expect(intake.definition.value!.steps.at(-1)!.settings).toEqual({ content: { ref: 'trigger.content' } })
+
+		const library = await setup({ outputsOf })
+		library.editing.openPicker('a')
+		library.editing.pick(check)
+		expect(library.definition.value!.steps.at(-1)!.settings).toEqual({})
 	})
 
 	it('duplicates a step with its incoming connections below the original', async () => {

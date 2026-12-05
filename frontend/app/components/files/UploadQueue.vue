@@ -42,6 +42,17 @@
 					<p class="text-meta tabular-nums" :class="job.status === 'failed' ? 'text-error line-clamp-2' : 'text-muted truncate'" :title="job.status === 'failed' ? job.error ?? '' : undefined">
 						{{ formatBytes(job.size) }} · {{ statusLine(job) }}
 					</p>
+					<p v-if="job.copies && job.status !== 'failed'" class="flex items-center gap-1 min-w-0 text-meta text-muted" data-testid="upload-copies">
+						<UIcon name="i-lucide-copy" class="size-3.5 shrink-0" />
+						<i18n-t keypath="uploads.alreadyInLibrary" tag="span" class="truncate" :plural="job.copies.count">
+							<template #name>
+								<NuxtLink :to="fileLocation(job.copies.files[0]!)" class="text-default hover:text-highlighted underline-offset-2 hover:underline">{{ job.copies.files[0]!.name }}</NuxtLink>
+							</template>
+							<template #n>
+								{{ job.copies.count - 1 }}
+							</template>
+						</i18n-t>
+					</p>
 				</div>
 				<div class="flex items-center gap-1 shrink-0">
 					<template v-if="job.status === 'queued' || job.status === 'uploading'">

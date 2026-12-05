@@ -75,6 +75,8 @@
 
 			<FilesFileRuns v-if="runs.length" :runs="runs" />
 
+			<FilesFileCopies v-if="file.copies" :copies="file.copies" />
+
 			<div class="flex gap-2">
 				<UButton
 					v-if="activeShares[0]" icon="i-lucide-link" color="neutral" variant="soft" class="flex-1 justify-center"

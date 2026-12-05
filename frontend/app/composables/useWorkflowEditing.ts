@@ -107,11 +107,18 @@ export function useWorkflowEditing(o: WorkflowEditingOptions) {
 
 	const suggested = ref(new Map<string, Set<string>>())
 
+	/**
+	 * Fills required settings with the closest matching value. In an intake workflow, a step that reads the run's file
+	 * unless given content also gets content, since the upload isn't a saved file yet.
+	 */
 	function suggest(stepId: string, node: NodeItem, settings: Record<string, unknown>) {
 		const choices = valuesFor(o.graph.value, stepId, o.outputsOf, o.fields())
 		const paths = new Set<string>()
-		for (const [key, schema] of Object.entries(node.settings.properties ?? {})) {
-			if (!node.settings.required?.includes(key) || settings[key] !== undefined) continue
+		const properties = Object.entries(node.settings.properties ?? {})
+		const readsUpload = o.definition.value?.kind === 'intake' && properties.some(([, s]) => s['x-type'] === 'file')
+		for (const [key, schema] of properties) {
+			const wanted = node.settings.required?.includes(key) || (readsUpload && schema['x-type'] === 'content')
+			if (!wanted || settings[key] !== undefined) continue
 			if (schema['x-type'] === 'list' && !scalarItem(schema)) settings[key] = [{}]
 			if (!schema['x-bindable']) continue
 			const path = suggestValue(choices, schema['x-type'])

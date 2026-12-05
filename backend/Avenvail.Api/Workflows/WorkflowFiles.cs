@@ -550,5 +550,41 @@ public sealed class WorkflowFiles(
             .Select(ft => new TagValue(ft.TagId, ft.Tag.Name))
             .ToListAsync(ct);
 
+    public async Task<FileCopies> FindCopiesAsync(FileRef file, IReadOnlyList<FileRef> except, int limit, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        var sha = await ShaAsync(db, run.OwnerId, file.Id, ct) ?? throw Unavailable("file");
+        return await CopiesAsync(db, run.OwnerId, sha, [file, .. except], limit, ct);
+    }
+
+    public async Task<FileCopies> FindCopiesAsync(string sha256, IReadOnlyList<FileRef> except, int limit, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await CopiesAsync(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>(), run.OwnerId, Sha(sha256), except, limit, ct);
+    }
+
+    internal static Task<byte[]?> ShaAsync(AvenvailDbContext db, Guid ownerId, Guid fileId, CancellationToken ct) =>
+        db.Files.Where(f => f.Id == fileId && f.OwnerId == ownerId && f.State == FileState.Active).Select(f => f.Blob!.Sha256).FirstOrDefaultAsync(ct);
+
+    internal static byte[] Sha(string sha256) =>
+        sha256.Length == 64 && sha256.All(char.IsAsciiHexDigit) ? Convert.FromHexString(sha256) : throw new NodeException("input_invalid", "The checksum isn't a SHA-256 in hex.");
+
+    internal static async Task<FileCopies> CopiesAsync(AvenvailDbContext db, Guid ownerId, byte[] sha, IReadOnlyList<FileRef> except, int limit, CancellationToken ct)
+    {
+        var query = Duplicates.Of(db, ownerId, sha, except.Select(f => f.Id).ToList());
+        var ids = await query.OrderBy(f => f.CreatedAt).ThenBy(f => f.Id).Select(f => f.Id).Take(Math.Clamp(limit, 0, 100)).ToListAsync(ct);
+        var files = new List<WorkflowFile>(ids.Count);
+        foreach (var id in ids)
+        {
+            if (await FileValues.LoadAsync(db, id, ownerId, ct) is { } value)
+            {
+                files.Add(value.Deserialize<WorkflowFile>(WorkflowJson.Options)!);
+            }
+        }
+        var count = ids.Count < limit ? ids.Count : await query.CountAsync(ct);
+        return new FileCopies(count, files);
+    }
+
     private static NodeException Unavailable(string what) => new("resource_unavailable", $"The {what} isn't available: it was deleted, trashed or belongs to someone else.");
 }

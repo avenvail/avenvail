@@ -288,6 +288,37 @@
       }
     ]
   },
+  "avenvail.core.already-in-library@1": {
+    "name": "Already in library",
+    "kind": "condition",
+    "category": "logic",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "duplicate",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "count",
+        "type": "number",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "original",
+        "type": "file",
+        "mayBeEmpty": true
+      }
+    ]
+  },
   "avenvail.core.condition@1": {
     "name": "Condition",
     "kind": "condition",

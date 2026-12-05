@@ -86,7 +86,7 @@ public static class UploadEndpoints
                 var name = UploadService.SanitizeFileName(HeaderUtilities.RemoveQuotes(
                     disposition!.FileNameStar.HasValue ? disposition.FileNameStar : disposition.FileName).Value);
                 var result = await intake.UploadAsync(new UploadRequest(ownerId, name, section.Body, visibility, linkLifetime, folderId), TokenId(ctx.User), ct);
-                return Results.Created($"/api/v1/files/{result.Upload.File.Id}", UploadResponse.From(result.Upload, limits, result.State));
+                return Results.Created($"/api/v1/files/{result.Upload.File.Id}", await UploadResponse.From(result.Upload, limits, result.State).WithCopiesAsync(db, result.Upload, ct));
             }
         }
         catch (UploadTooLargeException)
@@ -155,8 +155,13 @@ public sealed record UploadResponse(
     string? ThumbnailUrl,
     string DeletionUrl,
     string ProcessingStatus,
-    [property: ApiValues(ReservationStates.Active, ReservationStates.Pending)] string State = "active")
+    [property: ApiValues(ReservationStates.Active, ReservationStates.Pending)] string State = "active",
+    Copies? Copies = null)
 {
+    /// <summary>Adds the other files in the library with the same bytes, so a client can say it was already there.</summary>
+    public async Task<UploadResponse> WithCopiesAsync(AvenvailDbContext db, UploadResult result, CancellationToken ct) =>
+        this with { Copies = await Duplicates.NoteAsync(db, result.File.OwnerId, result.Sha256, result.File.Id, ct) };
+
     /// <param name="state"><c>active</c>, or <c>pending</c> while an intake workflow is still processing the upload; the links are the same either way.</param>
     public static UploadResponse From(UploadResult result, AvenvailOptions options, string state = "active")
     {

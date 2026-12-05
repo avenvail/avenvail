@@ -36,7 +36,7 @@ public sealed record UploadRequest(
     bool RaiseUploadedEvent = true,
     Func<UploadResult, Task>? BeforeCommit = null);
 
-public sealed record UploadResult(StoredFile File, string? ShareToken, string DeletionToken);
+public sealed record UploadResult(StoredFile File, string? ShareToken, string DeletionToken, byte[]? Sha256 = null);
 
 /// <summary>The reconciler reclaimed this upload's reservation before it committed (it ran past the grace period).</summary>
 public sealed class UploadAbandonedException() : Exception("The upload took too long and was discarded. Try again.");
@@ -141,7 +141,7 @@ public sealed class UploadService(
                     Payload = JsonSerializer.Serialize(new { fileId = file.Id, ownerId = file.OwnerId }),
                 });
             }
-            var result = new UploadResult(file, shareToken, deletionToken);
+            var result = new UploadResult(file, shareToken, deletionToken, sha256);
             request.OnCommit?.Invoke(result);
             if (request.BeforeCommit is { } before)
             {

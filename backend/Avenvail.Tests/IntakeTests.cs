@@ -516,6 +516,34 @@ public sealed class IntakeTests : IDisposable
     }
 
     [Fact]
+    public async Task Already_in_library_checks_an_intake_upload_before_it_is_saved()
+    {
+        var bytes = Screenshot(30, 30, 0);
+        var original = await UploadAsync(bytes, "original.png");
+        var steps = """
+            { "id": "check", "type": "avenvail.core.already-in-library@1", "settings": { "content": { "ref": "trigger.content" } } },
+            """ + SaveOnly;
+        const string edges = """{ "from": "trigger", "to": "check" }, { "from": "check", "port": "no", "to": "save" }""";
+        Assert.Contains("target_pending", await IssueCodesAsync(Intake(steps.Replace("""{ "content": { "ref": "trigger.content" } }""", "{}"), edges)));
+        var workflow = await PublishAsync(Intake(steps, edges), name: "Skip copies");
+        var (_, token) = await TokenAsync(IntakeModes.Workflow, workflow);
+
+        var copy = await UploadAsync(bytes, "copy.png", token);
+        Assert.Equal(original.GetProperty("id").GetGuid(), copy.GetProperty("copies").GetProperty("files")[0].GetProperty("id").GetGuid());
+        await DrainAsync();
+        var copyRun = await RunAsync((await ReservationAsync(copy.GetProperty("id").GetGuid()))!.RunId);
+        var check = copyRun.GetProperty("history").EnumerateArray().Single(h => h.GetProperty("stepId").GetString() == "check");
+        Assert.Equal("yes", check.GetProperty("port").GetString());
+        Assert.Equal(original.GetProperty("id").GetGuid(), check.GetProperty("outputs").GetProperty("original").GetProperty("id").GetGuid());
+        Assert.NotEqual(FileState.Active, (await FileAsync(copy.GetProperty("id").GetGuid())).State);
+
+        var fresh = await UploadAsync(Screenshot(30, 30, 2), "fresh.png", token);
+        Assert.Equal(JsonValueKind.Null, fresh.GetProperty("copies").ValueKind);
+        await DrainAsync();
+        Assert.Equal(FileState.Active, (await FileAsync(fresh.GetProperty("id").GetGuid())).State);
+    }
+
+    [Fact]
     public async Task Discard_and_save_received_apply_but_cancel_never_saves()
     {
         var discard = await PublishAsync(Intake(BreakThenSave, BreakEdges, options: """{ "onFailure": "discard" }"""), name: "Discard");

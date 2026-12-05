@@ -296,6 +296,8 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Sha256");
+
                     b.HasIndex("ProviderId", "ObjectKey")
                         .IsUnique();
 

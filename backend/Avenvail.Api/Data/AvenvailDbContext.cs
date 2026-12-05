@@ -122,6 +122,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
         model.Entity<Blob>(b =>
         {
             b.HasIndex(x => new { x.ProviderId, x.ObjectKey }).IsUnique();
+            b.HasIndex(x => x.Sha256);
             b.Property(x => x.State).HasConversion<string>();
         });
 

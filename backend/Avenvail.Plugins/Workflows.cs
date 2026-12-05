@@ -636,7 +636,16 @@ public interface IWorkflowFiles
 
     /// <summary>Stores text with the file under a name that is unique per file. Text and Markdown become searchable.</summary>
     Task<AttachmentValue> AttachAsync(FileRef file, AttachRequest request, CancellationToken ct);
+
+    /// <summary>The owner's other library files with exactly the same bytes as <paramref name="file"/>, oldest first.</summary>
+    Task<FileCopies> FindCopiesAsync(FileRef file, IReadOnlyList<FileRef> except, int limit, CancellationToken ct);
+
+    /// <summary>The owner's library files whose bytes have this SHA-256 (hex), oldest first.</summary>
+    Task<FileCopies> FindCopiesAsync(string sha256, IReadOnlyList<FileRef> except, int limit, CancellationToken ct);
 }
+
+/// <param name="Count">How many files match; <paramref name="Files"/> holds at most the limit asked for.</param>
+public sealed record FileCopies(int Count, IReadOnlyList<WorkflowFile> Files);
 
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter)]
 public sealed class SettingAttribute(string label) : Attribute

@@ -341,7 +341,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
             {
                 continue;
             }
-            var target = HasTarget(node);
+            var target = HasTarget(node) && !ReadsContent(node, step);
             if (target && (!step.Settings.TryGetPropertyValue("target", out var value) || (SettingsCheck.IsBinding(value, out var reference, out _) && reference == "subject")))
             {
                 issues.Add(ValidationIssue.Error("target_pending", "The upload isn't saved yet at this step. Put it after the Save file step that saves the upload, or choose another file.", step.Id, "/target"));
@@ -385,6 +385,11 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
 
     private static bool HasTarget(NodeRegistration node) =>
         node.Descriptor.SettingsType.GetProperty("Target") is { } p && p.PropertyType == typeof(FileRef);
+
+    /// <summary>Steps that send a file or content read the content instead of the target when it is set.</summary>
+    private static bool ReadsContent(NodeRegistration node, StepDefinition step) =>
+        node.Descriptor.SettingsType.GetProperty("Content") is { } p && p.PropertyType == typeof(ContentRef) &&
+        step.Settings.TryGetPropertyValue("content", out var value) && value is not null;
 
     /// <summary>True when no run can execute both steps: a step that runs before both sends them down different ports.</summary>
     private static bool Exclusive(WorkflowGraph graph, string a, string b)

@@ -218,6 +218,7 @@
     "files": "Files",
     "folders": "Folders",
     "shares": "Shared links",
+    "duplicates": "Duplicates",
     "automations": "Automations",
     "workflows": "Workflows",
     "connections": "Connections",
@@ -719,7 +720,8 @@
       "processing": "Processing",
       "quarantined": "Failed processing, in quarantine",
       "discarded": "Failed processing, discarded"
-    }
+    },
+    "alreadyInLibrary": "Already in your library as {name} | Already in your library as {name} | Already in your library as {name} and {n} more"
   },
   "sharing": {
     "title": "Create share link",
@@ -861,6 +863,33 @@
     "folderContents": "{n} file · {size} | {n} files · {size}",
     "folderRestored": "Folder restored",
     "folderRestoredHelp": "Its files are private now. Create new links to share them again."
+  },
+  "copies": {
+    "label": "Copies",
+    "summary": "No other file has the same content | 1 other file has the same content | {n} other files have the same content",
+    "more": "and {n} more | and {n} more"
+  },
+  "duplicates": {
+    "intro": "Files with exactly the same content, matched by checksum. The oldest copy in each group is listed first. Files in the trash don't count.",
+    "summary": "{n} group of identical files, {size} in extra copies | {n} groups of identical files, {size} in extra copies",
+    "empty": "No duplicates",
+    "emptyHelp": "Every file in your library has different content.",
+    "loadError": "Couldn't load duplicates",
+    "copies": "{n} copy | {n} copies",
+    "each": "{size} each",
+    "wasted": "{size} in extra copies",
+    "oldest": "Oldest",
+    "moreFiles": "and {n} more not shown | and {n} more not shown",
+    "keepOldest": "Keep oldest, trash the rest",
+    "keepOldestTitle": "Move {n} copy to the trash? | Move {n} copies to the trash?",
+    "keepOldestBody": "{name} stays in your library. The other copies listed here move to the trash.",
+    "trashFile": "Move {name} to the trash",
+    "trashFileTitle": "Move this copy to the trash?",
+    "trashFileBody": "{name} moves to the trash. Its other copies stay in your library.",
+    "trashed": "Moved {n} copy to the trash | Moved {n} copies to the trash",
+    "trashedHelp": "You can restore them from the trash.",
+    "deleted": "Deleted {n} copy | Deleted {n} copies",
+    "trashError": "Couldn't move the copies to the trash"
   },
   "folders": {
     "allFiles": "All files",
@@ -2833,6 +2862,41 @@
             "messageId": {
               "label": "Message ID",
               "description": "The service's id for the message, when it returns one."
+            }
+          }
+        },
+        "already-in-library": {
+          "name": "Already in library",
+          "description": "Continues on Yes when an exact copy of the file is already in your library.",
+          "settings": {
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another. Other files with the same bytes count, the file itself doesn't."
+            },
+            "content": {
+              "title": "Content",
+              "description": "Checks this content instead of a saved file, such as an upload in an intake workflow."
+            }
+          },
+          "keywords": "duplicate copy same identical checksum sha256 dedupe",
+          "aliases": "Is duplicate, Find duplicates, Skip duplicates",
+          "groups": {
+            "source": {
+              "label": "Which file?",
+              "empty": "The run's file"
+            }
+          },
+          "outputs": {
+            "duplicate": {
+              "label": "Already in library"
+            },
+            "count": {
+              "label": "Copies",
+              "description": "How many other files have the same bytes."
+            },
+            "original": {
+              "label": "Original",
+              "description": "The oldest copy, such as the one to link to instead."
             }
           }
         }

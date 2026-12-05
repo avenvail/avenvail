@@ -24,6 +24,7 @@ public static class FileEndpoints
         files.MapGet("/", ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("ListFiles").WithSummary("List files").Produces<FileListPage>();
         files.MapGet("/search-query", ParseSearchAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("ParseSearchQuery").WithSummary("Parse a search query").Produces<SearchQueryResult>();
         files.MapGet("/automation", AutomationAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("GetFilesAutomation").WithSummary("Get files' automation status").Produces<ItemList<AutomationItem>>();
+        files.MapGet("/duplicates", Duplicates.ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("ListDuplicates").WithSummary("List groups of identical files").Produces<DuplicatePage>();
         files.MapGet("/{id:guid}", GetAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("GetFile").WithSummary("Get a file").Produces<FileDetail>();
         files.MapPatch("/{id:guid}", UpdateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("RenameFile").WithSummary("Rename a file").Produces<FileDetail>();
         files.MapPost("/{id:guid}/move", MoveAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("MoveFile").WithSummary("Move a file to a folder").Produces<FileDetail>();
@@ -60,7 +61,8 @@ public static class FileEndpoints
         IReadOnlyList<ShareApiEndpoints.ShareItem> Shares,
         IReadOnlyList<FieldEndpoints.FileFieldItem> Fields,
         IReadOnlyList<AttachmentEndpoints.AttachmentItem> Attachments,
-        IReadOnlyList<FileRunItem> Runs);
+        IReadOnlyList<FileRunItem> Runs,
+        Copies? Copies);
 
     public sealed record AutomationItem(Guid FileId, FileAutomationStatus Status);
 
@@ -457,7 +459,8 @@ public static class FileEndpoints
             [.. file.Shares.OrderBy(s => s.Id).Select(s => ShareApiEndpoints.Item(s, shares, options))],
             await FieldEndpoints.ForFileAsync(db, file.Id, ct),
             await AttachmentEndpoints.ForFileAsync(db, file.Id, ct),
-            (await FileAutomation.RunsAsync(db, file.OwnerId, [file.Id], ct)).GetValueOrDefault(file.Id) ?? []);
+            (await FileAutomation.RunsAsync(db, file.OwnerId, [file.Id], ct)).GetValueOrDefault(file.Id) ?? [],
+            await Duplicates.NoteAsync(db, file.OwnerId, file.Blob?.Sha256 ?? await db.Blobs.Where(b => b.Id == file.BlobId).Select(b => b.Sha256).FirstOrDefaultAsync(ct), file.Id, ct));
     }
 
     /// <summary>What workflows are doing with the given files. Files with nothing to show are left out.</summary>

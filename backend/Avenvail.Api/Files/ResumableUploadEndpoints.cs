@@ -277,7 +277,7 @@ public static class ResumableUploadEndpoints
                     session.UpdatedAt = now;
                     session.ExpiresAt = now + o.ResumableUploads.SessionLifetime;
                 }), session.TokenId, ct);
-            response = UploadResponse.From(result.Upload, o, result.State);
+            response = await UploadResponse.From(result.Upload, o, result.State).WithCopiesAsync(db, result.Upload, ct);
         }
         catch (StagedUploadMissingException)
         {

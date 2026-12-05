@@ -423,7 +423,7 @@ public sealed class IntakeService(
                 engine.Advance(db, run, revision, steps);
                 await db.SaveChangesAsync(ct);
             }
-            request.OnCommit?.Invoke(new UploadResult(file, shareToken, deletionToken));
+            request.OnCommit?.Invoke(new UploadResult(file, shareToken, deletionToken, Convert.FromHexString(sha)));
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }
@@ -432,7 +432,7 @@ public sealed class IntakeService(
             working.Delete(path);
             throw;
         }
-        return new UploadResult(file, shareToken, deletionToken);
+        return new UploadResult(file, shareToken, deletionToken, Convert.FromHexString(sha));
     }
 
     private async Task<string> WaitAsync(Guid fileId, int seconds, CancellationToken ct)

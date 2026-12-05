@@ -96,6 +96,7 @@ function items(collapsed: boolean): NavigationMenuItem[] {
 				},
 			],
 		},
+		{ label: t('nav.duplicates'), icon: 'i-lucide-copy', to: '/duplicates', onSelect: close },
 		{ label: t('nav.trash'), icon: 'i-lucide-trash-2', to: '/trash', onSelect: close },
 		{ label: t('nav.settings'), icon: 'i-lucide-settings', to: '/settings', active: route.path.startsWith('/settings'), onSelect: close },
 		...(designSystem ? [{ label: t('nav.designSystem'), icon: 'i-lucide-palette', to: '/design-system', onSelect: close }] : []),

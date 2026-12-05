@@ -9,6 +9,7 @@ public sealed class CorePlugin : IAvenvailPlugin
     public void Configure(IAvenvailPluginBuilder plugin)
     {
         plugin.AddNode<ConditionNode, ConditionExecutor>();
+        plugin.AddNode<AlreadyInLibraryNode, AlreadyInLibraryExecutor>();
         plugin.AddNode<SwitchNode, SwitchExecutor>();
         plugin.AddNode<SetValuesNode, SetValuesExecutor>();
         plugin.AddNode<GenerateValueNode, GenerateValueExecutor>();

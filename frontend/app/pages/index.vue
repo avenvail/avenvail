@@ -609,7 +609,7 @@ function bulkMove() {
 }
 
 function openContainingFolder(f: FileItem) {
-	router.push({ path: '/', query: { ...(f.folderId ? { folder: f.folderId } : {}), file: f.id } })
+	router.push(fileLocation(f))
 }
 
 function fileMenu(f: FileItem): ContextMenuItem[][] {

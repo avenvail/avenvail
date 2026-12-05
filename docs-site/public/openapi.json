@@ -1441,6 +1441,77 @@
         ]
       }
     },
+    "/api/v1/files/duplicates": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Groups of files with the same bytes, the most space taken by extra copies first. Each group lists its files\noldest first, so the first is the one to keep. `cursor` is the `nextCursor` of the previous page.",
+        "description": "Groups of files with the same bytes, the most space taken by extra copies first. Each group lists its files oldest first, so the first is the one to keep. `cursor` is the `nextCursor` of the previous page.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListDuplicates",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicatePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:read"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/files/{id}": {
       "get": {
         "tags": [
@@ -4258,6 +4329,56 @@
           }
         }
       },
+      "Copies": {
+        "required": [
+          "count",
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "How many other files have the same bytes.",
+            "format": "int32"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CopyItem"
+            },
+            "description": "The oldest of them, at most five."
+          }
+        }
+      },
+      "CopyItem": {
+        "required": [
+          "id",
+          "name",
+          "folderId",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "folderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CreateAttachmentRequest": {
         "type": "object",
         "properties": {
@@ -4385,6 +4506,76 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "DuplicateGroup": {
+        "required": [
+          "sha256",
+          "size",
+          "count",
+          "wasted",
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "sha256": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "wasted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CopyItem"
+            }
+          }
+        }
+      },
+      "DuplicatePage": {
+        "required": [
+          "items",
+          "nextCursor",
+          "total",
+          "totalWasted"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateGroup"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "total": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "totalWasted": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -4562,7 +4753,8 @@
           "shares",
           "fields",
           "attachments",
-          "runs"
+          "runs",
+          "copies"
         ],
         "type": "object",
         "properties": {
@@ -4663,6 +4855,16 @@
             "items": {
               "$ref": "#/components/schemas/FileRunItem"
             }
+          },
+          "copies": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Copies"
+              }
+            ]
           }
         }
       },
@@ -5933,7 +6135,8 @@
           "thumbnailUrl",
           "deletionUrl",
           "processingStatus",
-          "state"
+          "state",
+          "copies"
         ],
         "type": "object",
         "properties": {
@@ -5979,6 +6182,16 @@
             ],
             "type": "string",
             "default": "active"
+          },
+          "copies": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Copies"
+              }
+            ]
           }
         }
       },

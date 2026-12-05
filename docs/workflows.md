@@ -471,6 +471,7 @@ Core nodes are in a `avenvail.core` plugin, image nodes extend `avenvail.images`
 | Manual, file ready, file uploaded, tag added, field changed, moved into folder | trigger | Filters → `file` | 2 |
 | Condition | condition | Rules (`all`/`any`, one level of groups) → `true`, `false` | 3 |
 | Switch | condition | Value, ordered cases → one port per case, `default` | 3 |
+| Already in library | condition | Target or content → `yes`/`no`, `duplicate`, `count`, `original`; compares Blob SHA-256 with the owner's active files, never the run's own file | — |
 | Set values | transform | Named values → those values | 2 |
 | Generate value | transform | Random text, number, UUID or pick from a list → `value` | — |
 | Rename | action | Target, name, keep extension → `name` | 2 |
