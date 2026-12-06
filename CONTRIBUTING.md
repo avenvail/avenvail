@@ -23,16 +23,16 @@ These aren't on the roadmap right now. That's a matter of priorities, not a perm
 
 ## Development setup
 
-You need the .NET SDK 10.0.4xx, Node 26, pnpm 11 and Docker.
+You need the .NET SDK 10.0.4xx, Node 26, pnpm 11 and Docker. Every command in this guide starts from the repository root. The development servers keep running, so start each in its own terminal:
 
 ```bash
-# API on :5080
+# Terminal 1: API on :5080
 cd backend/Avenvail.Api && dotnet run
 
-# Dashboard on :3000, proxying the API
+# Terminal 2: dashboard on :3000, proxying the API
 cd frontend && pnpm install && pnpm dev
 
-# Documentation site on :3001
+# Terminal 3, if you're changing docs: documentation site on :3001
 docker compose up docs
 ```
 
@@ -57,24 +57,24 @@ On first run, complete setup with the secret in `.data/bootstrap-secret` at the 
 
 ### Tests
 
-Every change comes with tests. Prefer unit tests, and add an end-to-end test only for what a unit test can't reach.
+Changes to behavior come with tests: a bug fix gets a test that fails without it, and a feature gets tests for what it does. Typo fixes, dependency updates and other changes that don't alter behavior don't need new tests. Prefer unit tests, and add an end-to-end test only for what a unit test can't reach.
 
 ```bash
 dotnet test Avenvail.slnx                     # backend
-cd frontend && pnpm test                      # dashboard unit tests (Vitest)
-cd frontend && pnpm e2e                       # end-to-end (Playwright)
+(cd frontend && pnpm test)                    # dashboard unit tests (Vitest)
+(cd frontend && pnpm e2e)                     # end-to-end (Playwright)
 ```
 
 The end-to-end tests run against a running server at `AVENVAIL_E2E_URL` (default `http://localhost:8080`), set up with the bootstrap secret in `AVENVAIL_E2E_SECRET`. Start the server with `Avenvail__Live__ConnectsPerMinute=1000` and `Avenvail__SignInsPerMinute=1000`, as CI does; see the `e2e` job in `.github/workflows/ci.yml` for the full set of options.
 
 ### Checks
 
-Run these before you push. CI runs the same ones.
+Run the ones for the parts you changed before you push. CI runs the same ones.
 
 ```bash
-dotnet format Avenvail.slnx --verify-no-changes
-cd frontend && pnpm lint && pnpm typecheck && pnpm generate
-cd docs-site && pnpm lint && pnpm generate && pnpm check
+dotnet format Avenvail.slnx --verify-no-changes                  # backend
+(cd frontend && pnpm lint && pnpm typecheck && pnpm generate)    # dashboard
+(cd docs-site && pnpm lint && pnpm generate && pnpm check)       # docs site
 ```
 
 `pnpm lint:fix` fixes formatting in the dashboard and docs site: tabs, single quotes, no semicolons.
@@ -95,7 +95,7 @@ New workflow steps, jobs, file processors and connection types go in a plugin un
 
 ### Documentation
 
-A change isn't done until its docs are. Add or update the pages in `docs-site/content/` for anything a user or self-hoster would notice, following [Writing documentation](https://docs.avenvail.dev/development/documentation). When a change adds a workflow step, update `docs-site/data/steps.json` as that page describes.
+A change that users or self-hosters would notice isn't done until its docs are. Add or update the pages in `docs-site/content/` for anything a user or self-hoster would notice, following [Writing documentation](https://docs.avenvail.dev/development/documentation). When a change adds a workflow step, update `docs-site/data/steps.json` as that page describes.
 
 If your change closes a gap with another tool, update the [comparisons](https://docs.avenvail.dev/comparisons) in `docs-site/content/99.comparisons/` in the same pull request: the matrix, the gap lists and that tool's page.
 
