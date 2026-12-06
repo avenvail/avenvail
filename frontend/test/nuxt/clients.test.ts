@@ -143,7 +143,7 @@ describe.skipIf(process.platform === 'win32' || !which('curl'))('generated scrip
 		['python3', 'JSON without a link', '{"id":"x"}'],
 		['python3', 'an empty link', '{"url":""}'],
 	] as const)('%s: a successful response with %s is a failure', async (parser, _, body) => {
-		if (parser !== 'none' && !which(parser)) return
+		if (!which(parser)) return
 		reply = () => ({ status: 200, body })
 		const result = await run(uploadScript(info, token, 'script'), { args: ['/etc/hostname'], parser })
 		expect(result.status).toBe(1)
