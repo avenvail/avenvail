@@ -47,4 +47,4 @@ To report a security issue, see [`SECURITY.md`](SECURITY.md).
 
 ## License
 
-Copyright © 2026 Brendan Ostrom. Avenvail is free software, released under the [GNU Affero General Public License v3.0 or later](LICENSE). If you run a modified version for other people over a network, you must offer them its source code.
+Copyright © 2026 Brendan Ostrom. Avenvail is free software, released under the [GNU Affero General Public License v3.0 or later](LICENSE). If you run a modified version for other people over a network, you must offer them its source code. Releases up to and including 0.10.0 were published under the MIT License, and those copies stay under it.

@@ -1464,6 +1464,38 @@
         ]
       }
     },
+    "/api/v1/instance/source": {
+      "get": {
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Get the license and source code link",
+        "description": "The license and where to get this instance's source code. Anyone may read it, signed in or not.",
+        "operationId": "GetSourceCode",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workflow-nodes": {
       "get": {
         "tags": [
@@ -17561,6 +17593,21 @@
           }
         },
         "description": "A span of a search snippet; Hit marks text that matched."
+      },
+      "SourceInfo": {
+        "required": [
+          "license",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "license": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
       },
       "SourceKindItem": {
         "required": [
