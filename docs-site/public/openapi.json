@@ -4,8 +4,8 @@
     "title": "Avenvail API",
     "description": "The HTTP API of a self-hosted Avenvail instance. Requests go to your own instance, for example `https://files.example.com/api/v1/files`. Every endpoint here accepts an API token as `Authorization: Bearer avn_...` with the listed scope. The web app also uses internal endpoints that aren't listed: they need a signed-in browser session and may change in any release.",
     "license": {
-      "name": "MIT",
-      "identifier": "MIT"
+      "name": "AGPL-3.0-or-later",
+      "identifier": "AGPL-3.0-or-later"
     },
     "version": "v1"
   },

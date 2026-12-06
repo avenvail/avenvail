@@ -47,5 +47,10 @@ export function useSettingsNav() {
 					],
 				}]
 			: []),
+		{
+			id: 'about',
+			label: t('settingsGroups.about'),
+			items: [{ label: t('nav.about'), icon: 'i-lucide-info', to: '/settings/about' }],
+		},
 	])
 }

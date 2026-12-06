@@ -1,7 +1,7 @@
 {
   "name": "avenvail-frontend",
   "private": true,
-  "license": "MIT",
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "dev": "nuxt dev",

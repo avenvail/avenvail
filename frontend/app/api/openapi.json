@@ -4,8 +4,8 @@
     "title": "Avenvail API",
     "description": "The HTTP API of a self-hosted Avenvail instance. Requests go to your own instance, for example `https://files.example.com/api/v1/files`. Every endpoint here accepts an API token as `Authorization: Bearer avn_...` with the listed scope. The web app also uses internal endpoints that aren't listed: they need a signed-in browser session and may change in any release.",
     "license": {
-      "name": "MIT",
-      "identifier": "MIT"
+      "name": "AGPL-3.0-or-later",
+      "identifier": "AGPL-3.0-or-later"
     },
     "version": "v1"
   },
@@ -1462,6 +1462,38 @@
             "session": [ ]
           }
         ]
+      }
+    },
+    "/api/v1/instance/source": {
+      "get": {
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Get the license and source code link",
+        "description": "The license and where to get this instance's source code. Anyone may read it, signed in or not.",
+        "operationId": "GetSourceCode",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/workflow-nodes": {
@@ -17561,6 +17593,21 @@
           }
         },
         "description": "A span of a search snippet; Hit marks text that matched."
+      },
+      "SourceInfo": {
+        "required": [
+          "license",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "license": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
       },
       "SourceKindItem": {
         "required": [
