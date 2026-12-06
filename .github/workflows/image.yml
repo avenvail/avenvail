@@ -30,6 +30,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+    outputs:
+      latest: ${{ steps.version.outputs.latest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,18 +41,23 @@ jobs:
         if: github.ref_type == 'tag'
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - id: version
+        name: Version, and whether it is the highest release
         run: |
+          latest=false
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            highest=$(git tag --list 'v*.*.*' | grep -vF -e '-' | sort -V | tail -n 1)
+            if [ "$GITHUB_REF_NAME" = "$highest" ]; then latest=true; fi
           else
             echo "version=0.0.0-main+${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ github.repository }}${{ matrix.image.suffix }}
           flavor: |
-            latest=${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
+            latest=${{ steps.version.outputs.latest }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -65,7 +73,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ${{ matrix.image.dockerfile }}
@@ -75,8 +84,18 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
+          provenance: mode=max
+          sbom: true
           cache-from: type=gha,scope=${{ matrix.image.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: github.event_name != 'pull_request' && github.repository == 'avenvail/avenvail'
+      - name: Sign the image
+        if: github.event_name != 'pull_request' && github.repository == 'avenvail/avenvail'
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}${{ matrix.image.suffix }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE,,}@$DIGEST"
 
   release:
     if: github.ref_type == 'tag' && github.repository == 'avenvail/avenvail'
@@ -89,9 +108,10 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          LATEST: ${{ needs.publish.outputs.latest }}
         run: |
           version=${TAG#v}
-          prerelease=()
+          prerelease=(--latest="$LATEST")
           [[ "$version" == *-* ]] && prerelease=(--prerelease --latest=false)
           notes="Image: \`ghcr.io/${GITHUB_REPOSITORY,,}:$version\` (linux/amd64, linux/arm64)
           Optional OCR worker: \`ghcr.io/${GITHUB_REPOSITORY,,}-ocr:$version\`
