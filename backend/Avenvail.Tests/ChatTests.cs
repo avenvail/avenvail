@@ -4,6 +4,9 @@ using System.Text.Json.Nodes;
 using Avenvail.Plugins.Capabilities;
 using Avenvail.Plugins.Chat;
 using Avenvail.Plugins.Connections;
+using Avenvail.Plugins.Core;
+using Avenvail.Plugins.Discord;
+using Avenvail.Plugins.Notifications;
 using Avenvail.Plugins.Workflows;
 using static Avenvail.Tests.ConnectionFakes;
 
@@ -246,5 +249,74 @@ public sealed partial class ChatTests
         Assert.Equal(ConnectionTestStatus.Failed, missing.Status);
         Assert.Contains("files:write", missing.Checks.Single(c => c.Id == ConnectionChecks.Auth).Message);
         Assert.Equal(CheckStatus.Skipped, missing.Checks.Single(c => c.Id == "channel").Status);
+    }
+
+    [Fact]
+    public void Telegram_formatting_never_nests_where_telegram_refuses_it()
+    {
+        Assert.Equal("<b>Run npm install first</b>", ChatMarkdown.Telegram.Render("**Run `npm install` first**"));
+        Assert.Equal("<a href=\"https://x.example\">the a&lt;b flag</a>", ChatMarkdown.Telegram.Render("[the `a<b` flag](https://x.example)"));
+        Assert.Equal("<i>see <a href=\"https://x.example\">docs</a></i> and <code>ok</code>", ChatMarkdown.Telegram.Render("*see [docs](https://x.example)* and `ok`"));
+        Assert.Equal("<blockquote>outer\n\ninner <b>bold</b> code\n\nlink (https://x.example)</blockquote>",
+            ChatMarkdown.Telegram.Render("> outer\n>\n> > inner **bold** `code`\n>\n> [link](https://x.example)"));
+        Assert.Equal("<blockquote>if (a &lt; b)</blockquote>", ChatMarkdown.Telegram.Render("> ```\n> if (a < b)\n> ```"));
+    }
+
+    [Fact]
+    public async Task Notifications_and_captions_longer_than_the_limit_fail_instead_of_being_shortened()
+    {
+        var e = await Assert.ThrowsAsync<NodeException>(() => NotifyExecutor.ReadWholeAsync(new LongText(), TextInput.Of("x"), "caption", CancellationToken.None));
+        var fits = await NotifyExecutor.ReadWholeAsync(new LongText(truncated: false), TextInput.Of("x"), "caption", CancellationToken.None);
+
+        Assert.Equal("input_invalid", e.Code);
+        Assert.Equal("The caption is longer than 4,000 characters. Shorten it.", e.Message);
+        Assert.Equal("text", fits);
+    }
+
+    [Fact]
+    public async Task Slack_failures_that_may_have_posted_are_uncertain()
+    {
+        var service = new FakeService((_, _) => SlackError("internal_error"));
+
+        var e = await Assert.ThrowsAsync<NodeException>(() => new SlackConnectionType.Client(Context(Slack(), service)).SendAsync(new Notification("Hi"), CancellationToken.None));
+
+        Assert.Equal("provider_error", e.Code);
+        Assert.Equal(ExternalOutcome.Uncertain, e.Outcome);
+        Assert.Equal(ExternalOutcome.Uncertain, SlackConnectionType.Api.Error(JsonNode.Parse("""{ "ok": false, "error": "fatal_error" }""")).Outcome);
+        Assert.Equal(ExternalOutcome.Uncertain, SlackConnectionType.Api.Error(JsonNode.Parse("""{ "ok": false, "error": "something_new" }""")).Outcome);
+        Assert.Equal(ExternalOutcome.Rejected, SlackConnectionType.Api.Error(JsonNode.Parse("""{ "ok": false, "error": "channel_not_found" }""")).Outcome);
+    }
+
+    [Fact]
+    public async Task Discord_and_apprise_post_a_file_without_a_caption()
+    {
+        var discord = new FakeService((_, _) => Json(new JsonObject { ["id"] = "1" }));
+        var apprise = new FakeService((_, _) => Json(new JsonObject()));
+        var webhook = new DiscordWebhookConnection.Settings("https://discord.com/api/webhooks/1/abc");
+        var discordClient = (INotifyClient)new DiscordWebhookConnectionType().CreateClient(Context(webhook, discord), new Notify());
+
+        await discordClient.SendAsync(new Notification("") { Attachments = [File()] }, CancellationToken.None);
+        await new AppriseConnectionType.Client(Context(new AppriseConnection.Settings("http://apprise:8000", "avenvail"), apprise)).SendAsync(new Notification("") { Attachments = [File()] }, CancellationToken.None);
+
+        var payload = JsonNode.Parse(Parts(discord.Requests.Single().Body!)["payload_json"])!;
+        Assert.Null(payload["content"]);
+        Assert.Equal("shot.png", Parts(apprise.Requests.Single().Body!)["body"]);
+    }
+
+    private sealed class LongText(bool truncated = true) : IWorkflowContent
+    {
+        public Task<TextRead> ReadTextAsync(TextInput input, int maxCharacters, CancellationToken ct) => Task.FromResult(new TextRead("text", truncated));
+
+        public Task<WorkflowContent> GetAsync(ContentRef content, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<Stream> OpenReadAsync(ContentRef content, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<WorkflowContent> LoadAsync(FileRef file, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<Stream> OpenFileAsync(FileRef file, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<WorkingAttachmentValue> CreateAttachmentAsync(string name, AttachmentKind kind, string text, CancellationToken ct) => throw new NotSupportedException();
     }
 }

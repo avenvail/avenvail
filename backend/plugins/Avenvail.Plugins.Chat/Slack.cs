@@ -37,7 +37,8 @@ public sealed class SlackConnection : ConnectionTypeDescriptor<SlackConnection.S
 public sealed class SlackConnectionType : IConnectionType<SlackConnection.Settings>
 {
     public const int MaxText = 40_000;
-    public const long MaxUploadBytes = 1024L * 1024 * 1024;
+    /// <summary>Slack takes up to 1 GiB, but a step has at most 10 minutes; at the slowest upload Avenvail allows, about 100 MiB fits.</summary>
+    public const long MaxUploadBytes = 100L * 1024 * 1024;
 
     private static readonly string[] Scopes = ["chat:write", "files:write"];
 
@@ -177,15 +178,35 @@ public sealed class SlackConnectionType : IConnectionType<SlackConnection.Settin
             throw Error(body);
         }
 
+        /// <summary>Errors Slack documents as refusing the request before acting on it.</summary>
+        private static readonly HashSet<string> NotActed = new(StringComparer.Ordinal)
+        {
+            "invalid_auth", "not_authed", "account_inactive", "token_revoked", "token_expired", "missing_scope", "not_allowed_token_type",
+            "no_permission", "ekm_access_denied", "team_access_not_granted", "access_denied", "restricted_action", "restricted_action_read_only_channel",
+            "not_in_channel", "channel_not_found", "is_archived", "ratelimited", "msg_too_long", "no_text", "too_many_attachments",
+            "invalid_blocks", "invalid_arguments", "invalid_arg_name", "invalid_array_arg", "invalid_charset", "invalid_form_data",
+            "invalid_post_type", "missing_post_type", "request_timeout", "file_not_found", "file_uploads_disabled", "file_upload_size_restricted",
+            "invalid_channel", "posting_to_general_channel_denied", "upgrade_required", "method_deprecated", "deprecated_endpoint",
+        };
+
+        /// <summary>
+        /// A refusal Slack documents is <see cref="ExternalOutcome.Rejected"/>. Anything else, such as <c>internal_error</c> or
+        /// <c>fatal_error</c>, which Slack says can follow a partly completed request, is <see cref="ExternalOutcome.Uncertain"/>.
+        /// </summary>
         internal static NodeException Error(JsonNode? body)
         {
             var error = body?["error"] is JsonValue e && e.TryGetValue<string>(out var text) ? text : "unknown_error";
             var needed = body?["needed"] is JsonValue n && n.TryGetValue<string>(out var scopes) ? scopes : null;
+            if (!NotActed.Contains(error))
+            {
+                return Outbound.Classified("provider_error", $"Slack failed ({error}). It may have posted anyway.", ExternalOutcome.Uncertain, detail: error);
+            }
             var code = error switch
             {
-                "invalid_auth" or "not_authed" or "account_inactive" or "token_revoked" or "token_expired" or "missing_scope" or "not_in_channel" or "channel_not_found" => "connection_auth_failed",
+                "invalid_auth" or "not_authed" or "account_inactive" or "token_revoked" or "token_expired" or "missing_scope" or "not_allowed_token_type"
+                    or "not_in_channel" or "channel_not_found" or "no_permission" or "access_denied" => "connection_auth_failed",
                 "ratelimited" => "provider_throttled",
-                "msg_too_long" or "invalid_blocks" => "input_invalid",
+                "msg_too_long" or "no_text" or "invalid_blocks" or "too_many_attachments" or "file_upload_size_restricted" => "input_invalid",
                 _ => "provider_rejected",
             };
             var message = error == "missing_scope" && needed is not null ? $"The Slack app needs the {needed} scope. Add it under OAuth & Permissions, then reinstall the app." : Explain(error);

@@ -151,7 +151,7 @@ public sealed class NotifyExecutor : INodeExecutor<NotifyNode.Settings>
     public async Task<NodeResult> ExecuteAsync(NodeContext<NotifyNode.Settings> step, CancellationToken ct)
     {
         var s = step.Settings;
-        var text = (await step.Content.ReadTextAsync(s.Text, MaxText, ct)).Text;
+        var text = await ReadWholeAsync(step.Content, s.Text, "message", ct);
         if (string.IsNullOrWhiteSpace(text))
         {
             throw new NodeException("input_null", "The message is empty.");
@@ -171,6 +171,15 @@ public sealed class NotifyExecutor : INodeExecutor<NotifyNode.Settings>
         await step.BeginExternalAsync(ct);
         var result = await client.SendAsync(new Notification(text, string.IsNullOrWhiteSpace(s.Title) ? null : s.Title.Trim(), link) { Attachments = attachments }, ct);
         return NodeResult.Next(new { messageId = result.MessageId });
+    }
+
+    /// <summary>The text, or <c>input_invalid</c> when it's longer than <see cref="MaxText"/>: notifications are never shortened.</summary>
+    public static async Task<string> ReadWholeAsync(IWorkflowContent content, TextInput input, string what, CancellationToken ct)
+    {
+        var read = await content.ReadTextAsync(input, MaxText, ct);
+        return read.Truncated
+            ? throw new NodeException("input_invalid", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The {what} is longer than {MaxText:N0} characters. Shorten it."))
+            : read.Text;
     }
 }
 
@@ -207,7 +216,7 @@ public sealed class PostFileExecutor : INodeExecutor<PostFileNode.Settings>
     {
         var s = step.Settings;
         var file = await step.SendableAsync(s.Target, s.Content, ct);
-        var caption = s.Caption is { } input ? (await step.Content.ReadTextAsync(input, NotifyExecutor.MaxText, ct)).Text : "";
+        var caption = s.Caption is { } input ? await NotifyExecutor.ReadWholeAsync(step.Content, input, "caption", ct) : "";
         var client = await step.Connections.GetAsync<INotifyClient>(s.Connection, ct);
         await step.BeginExternalAsync(ct);
         var result = await client.SendAsync(new Notification(string.IsNullOrWhiteSpace(caption) ? "" : caption) { Attachments = [file.File] }, ct);

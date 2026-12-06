@@ -129,7 +129,7 @@ public sealed class RecordingEmailConnectionType : IConnectionType<RecordingEmai
 /// <summary>A notification connection that records what it was asked to send.</summary>
 public sealed class RecordingNotifyConnection : ConnectionTypeDescriptor<RecordingNotifyConnection.Settings>
 {
-    public sealed record Settings([property: Setting("Attachments")] bool Attachments = false);
+    public sealed record Settings([property: Setting("Attachments")] bool Attachments = false, [property: Setting("Fail uncertainly")] bool Uncertain = false);
 
     public override string Id => "example.connections.notify";
     public override string Name => "Recording notify";
@@ -145,15 +145,19 @@ public sealed class RecordingNotifyConnectionType : IConnectionType<RecordingNot
 {
     public static ConcurrentQueue<(string Text, List<(string Name, string Type, byte[] Bytes)> Files)> Sent { get; } = new();
 
-    public object CreateClient(ConnectionContext<RecordingNotifyConnection.Settings> connection, Capability capability) => new Client();
+    public object CreateClient(ConnectionContext<RecordingNotifyConnection.Settings> connection, Capability capability) => new Client(connection.Settings.Uncertain);
 
     public Task<ConnectionTestResult> TestAsync(ConnectionContext<RecordingNotifyConnection.Settings> connection, CancellationToken ct) =>
         Task.FromResult(new ConnectionTestResult([]));
 
-    private sealed class Client : INotifyClient
+    private sealed class Client(bool uncertain) : INotifyClient
     {
         public async Task<NotifyResult> SendAsync(Notification notification, CancellationToken ct)
         {
+            if (uncertain)
+            {
+                throw Avenvail.Plugins.Chat.SlackConnectionType.Api.Error(JsonNode.Parse("""{ "ok": false, "error": "internal_error" }"""));
+            }
             var files = new List<(string, string, byte[])>();
             foreach (var file in notification.Attachments)
             {
@@ -1084,6 +1088,30 @@ public sealed class ConnectionTests : IAsyncLifetime
         Assert.Equal("", RecordingNotifyConnectionType.Sent.First().Text);
         Assert.Equal("New *shot*", RecordingNotifyConnectionType.Sent.Last().Text);
         Assert.All(RecordingNotifyConnectionType.Sent, sent => Assert.Equal("hello", Encoding.UTF8.GetString(Assert.Single(sent.Files).Bytes)));
+    }
+
+    [Fact]
+    public async Task Post_file_sends_working_content_and_asks_after_an_uncertain_failure()
+    {
+        var capable = await ConnectionAsync("example.connections.notify", new { attachments = true });
+        var uncertain = await ConnectionAsync("example.connections.notify", new { attachments = true, uncertain = true });
+        string Post(Guid connection) => $$"""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" },
+              "steps": [
+                { "id": "load", "type": "avenvail.core.load-content@1", "settings": {} },
+                { "id": "post", "type": "avenvail.core.post-file@1", "settings": { "connection": { "id": "{{connection}}" }, "content": { "ref": "steps.load.content" } } }],
+              "edges": [{ "from": "trigger", "to": "load" }, { "from": "load", "to": "post" }] }
+            """;
+
+        RecordingNotifyConnectionType.Sent.Clear();
+        Assert.Equal("succeeded", State(await RunDefinitionAsync(Post(capable))));
+        var failed = await RunDefinitionAsync(Post(uncertain));
+
+        var file = Assert.Single(Assert.Single(RecordingNotifyConnectionType.Sent).Files);
+        Assert.Equal(("hello.txt", "hello"), (file.Name, Encoding.UTF8.GetString(file.Bytes)));
+        var post = failed.GetProperty("steps").EnumerateArray().Single(s => s.GetProperty("stepId").GetString() == "post");
+        Assert.Equal("needs_confirmation", post.GetProperty("state").GetString());
+        Assert.Equal("provider_error", post.GetProperty("errorCode").GetString());
     }
 
     [Fact]
