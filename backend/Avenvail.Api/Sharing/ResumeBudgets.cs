@@ -10,6 +10,9 @@ public sealed class ResumeBudgets : IDisposable
 {
     private readonly MemoryCache _budgets = new(new MemoryCacheOptions());
 
+    /// <summary>Only taken for a grant with no budget yet (after a restart), so concurrent first resumes share one.</summary>
+    private readonly Lock _creating = new();
+
     private sealed class Budget(long remaining)
     {
         public long Remaining = remaining;
@@ -30,11 +33,7 @@ public sealed class ResumeBudgets : IDisposable
         {
             return false;
         }
-        var budget = _budgets.GetOrCreate(grant, entry =>
-        {
-            entry.AbsoluteExpiration = expiresAt;
-            return new Budget(allowance);
-        })!;
+        var budget = Find(grant, allowance, expiresAt);
         while (true)
         {
             var remaining = Volatile.Read(ref budget.Remaining);
@@ -46,6 +45,22 @@ public sealed class ResumeBudgets : IDisposable
             {
                 return true;
             }
+        }
+    }
+
+    private Budget Find(string grant, long allowance, DateTimeOffset expiresAt)
+    {
+        if (_budgets.TryGetValue(grant, out Budget? budget))
+        {
+            return budget!;
+        }
+        lock (_creating)
+        {
+            if (!_budgets.TryGetValue(grant, out budget))
+            {
+                budget = _budgets.Set(grant, new Budget(allowance), expiresAt);
+            }
+            return budget!;
         }
     }
 

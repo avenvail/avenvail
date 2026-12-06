@@ -41,15 +41,27 @@ public class ResumeBudgetsTests
         Assert.Equal(0, budgets.Count);
     }
 
-    [Fact]
-    public async Task Concurrent_ranges_never_take_more_than_the_allowance()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Concurrent_ranges_never_take_more_than_the_allowance(bool started)
     {
         using var budgets = new ResumeBudgets();
         const long allowance = 10_000;
-        budgets.Start("g", allowance, Later);
+        if (started)
+        {
+            budgets.Start("g", allowance, Later);
+        }
         var sizes = Enumerable.Range(0, 2_000).Select(i => (long)(i % 7 * 13 + 1)).ToArray();
 
-        var taken = await Task.WhenAll(sizes.Select(size => Task.Run(() => budgets.TryTake("g", allowance, Later, size) ? size : 0)));
+        using var go = new ManualResetEventSlim();
+        var requests = sizes.Select(size => Task.Run(() =>
+        {
+            go.Wait();
+            return budgets.TryTake("g", allowance, Later, size) ? size : 0;
+        })).ToList();
+        go.Set();
+        var taken = await Task.WhenAll(requests);
 
         var total = taken.Sum();
         Assert.True(total <= allowance, $"took {total}");
