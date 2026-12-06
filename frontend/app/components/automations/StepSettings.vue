@@ -138,6 +138,10 @@
 						</AutomationsInspectorSection>
 					</template>
 
+					<div v-if="demo && trigger && !triggerLiveInDemo(node.id)" class="px-4 pt-4">
+						<UAlert color="info" variant="subtle" icon="i-lucide-flask-conical" :title="t('demo.trigger.title')" :description="t('demo.trigger.body')" data-testid="demo-trigger-notice" />
+					</div>
+
 					<p v-if="!hasSettings && trigger" class="px-4 pt-4 text-sm text-muted">
 						{{ t('automations.noSettings') }}
 					</p>
@@ -225,6 +229,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { demo } = useRuntimeConfig().public
 const catalogue = useWorkflowNodes()
 const docs = useDocs()
 

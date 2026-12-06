@@ -17,10 +17,15 @@ export default withNuxt(
 		},
 	},
 	{
-		files: ['app/**/*.vue'],
+		files: ['app/**/*.vue', 'demo/**/*.vue'],
 		ignores: ['app/components/app/IconButton.vue'],
 		plugins: { avenvail: iconButtons },
 		rules: { 'avenvail/icon-buttons': 'error' },
+	},
+	{
+		// Pages of the demo layer: Nuxt only knows them as pages in a demo build.
+		files: ['demo/app/pages/**/*.vue'],
+		rules: { 'vue/multi-word-component-names': 'off' },
 	},
 	{
 		files: ['app/**/*.{ts,vue}'],

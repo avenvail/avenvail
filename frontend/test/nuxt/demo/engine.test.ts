@@ -1,0 +1,115 @@
+import type { Definition } from '../../../demo/mock/engine'
+import { describe, expect, it } from 'vitest'
+import { evaluateRule, render, startRunAsync, triggerAccepts } from '../../../demo/mock/engine'
+import { stateFromSnapshot, withOrigin } from '../../../demo/mock/store'
+import { backfill, parseDefinition, validate } from '../../../demo/mock/workflows'
+import { demoStore, fileNamed, snapshot } from './helpers'
+
+const values = { trigger: { file: { name: 'Tea with lemon.jpg', size: 2048, createdAt: '2026-03-04T05:06:07Z', tags: ['food', 'drinks'] } } }
+
+describe('demo templates', () => {
+	it('renders values and filters like the engine', () => {
+		expect(render('{{ trigger.file.name | lower | slug }}', values)).toBe('tea-with-lemon-jpg')
+		expect(render('{{ trigger.file.createdAt | date: \'yyyy-MM\' }}', values)).toBe('2026-03')
+		expect(render('{{ trigger.file.tags | join: \' + \' }}', values)).toBe('food + drinks')
+		expect(render('{{ trigger.file.missing | default: \'none\' }}', values)).toBe('none')
+		expect(() => render('{{ trigger.file.missing }}', values)).toThrow(/default/)
+	})
+
+	it('evaluates condition rules', () => {
+		expect(evaluateRule({ value: 'Screenshot 1.png', operator: 'starts-with', operand: 'screenshot' })).toBe(true)
+		expect(evaluateRule({ value: 'Screenshot 1.png', operator: 'starts-with', operand: 'screenshot', caseSensitive: true })).toBe(false)
+		expect(evaluateRule({ value: ['a', 'b'], operator: 'contains', operand: 'b' })).toBe(true)
+		expect(evaluateRule({ value: 12, operator: 'gt', operand: 9 })).toBe(true)
+	})
+})
+
+describe('demo runs', () => {
+	const definition: Definition = {
+		schemaVersion: 1,
+		kind: 'library',
+		trigger: { type: 'avenvail.core.file-uploaded@1', settings: { mimeTypes: ['image/jpeg'] } },
+		steps: [
+			{ id: 'describe', type: 'avenvail.ai.describe-image@1', settings: {} },
+			{ id: 'tag', type: 'avenvail.core.add-tags@1', settings: { names: ['described'] } },
+		],
+		edges: [{ from: 'trigger', to: 'describe' }, { from: 'describe', to: 'tag' }],
+	}
+
+	it('really runs library steps and simulates AI ones', async () => {
+		const store = demoStore()
+		const workflow = store.state.workflows[0]!
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const { run, done } = startRunAsync(store, workflow, definition, file, { test: false, delayMs: 0 })
+		await done
+		expect(run.run.state).toBe('succeeded')
+		expect(file.detail.tags.map(t => t.name)).toContain('described')
+		const describe = run.history.find(h => h.stepId === 'describe')!
+		expect(describe.log).toMatch(/Simulated/)
+		expect((describe.outputs as { description: string }).description).toMatch(/tea/i)
+	})
+
+	it('leaves the library alone in a test run', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		await startRunAsync(store, store.state.workflows[0]!, definition, file, { test: true, delayMs: 0 }).done
+		expect(file.detail.tags.map(t => t.name)).not.toContain('described')
+	})
+
+	it('only starts for files the trigger accepts', () => {
+		const store = demoStore()
+		expect(triggerAccepts(store, definition, fileNamed(store, 'Tea with lemon.jpg'), 'file-uploaded')).toBe(true)
+		expect(triggerAccepts(store, definition, fileNamed(store, 'debounce.ts'), 'file-uploaded')).toBe(false)
+		expect(triggerAccepts(store, definition, fileNamed(store, 'Tea with lemon.jpg'), 'tag-added')).toBe(false)
+	})
+
+	it('gives enabled workflows without history a backdated run per file', async () => {
+		const store = demoStore()
+		await backfill(store)
+		const backup = store.state.workflows.find(w => w.workflow.name === 'Back up photos')!
+		const runs = store.state.runs.filter(r => r.run.workflowId === backup.workflow.id)
+		expect(runs.length).toBeGreaterThan(5)
+		expect(runs.every(r => r.run.state === 'succeeded')).toBe(true)
+		const file = store.state.files.find(f => f.detail.id === runs[0]!.run.subjectFileId)!
+		expect(Date.parse(runs[0]!.run.startedAt!)).toBeGreaterThanOrEqual(Date.parse(file.detail.createdAt))
+		expect(Date.parse(runs[0]!.run.startedAt!) - Date.parse(file.detail.createdAt)).toBeLessThan(60_000)
+	})
+
+	it('validates drafts with the catalog', () => {
+		const store = demoStore()
+		const broken = parseDefinition({ ...definition, steps: [...definition.steps, { id: 'odd', type: 'avenvail.core.nope@1' }] })
+		expect(validate(store, broken, 'library').map(i => i.code)).toContain('node_unknown')
+		const tagOnly = { ...definition, steps: [definition.steps[1]!], edges: [{ from: 'trigger', to: 'tag' }] }
+		expect(validate(store, parseDefinition(tagOnly), 'library').filter(i => i.severity === 'error')).toEqual([])
+	})
+})
+
+describe('demo dates', () => {
+	it('spreads uploads over weeks with the newest a few minutes ago', () => {
+		const now = Date.parse('2027-03-10T12:00:00Z')
+		const state = stateFromSnapshot(structuredClone(snapshot), now)
+		const times = state.files.map(f => Date.parse(f.detail.createdAt)).sort((a, b) => a - b)
+		expect(now - times.at(-1)!).toBeLessThan(10 * 60_000)
+		expect(now - times[0]!).toBeGreaterThan(7 * 86_400_000)
+	})
+
+	it('renames dated screenshots and their folder to match', () => {
+		const state = stateFromSnapshot(structuredClone(snapshot), Date.parse('2027-03-10T12:00:00Z'))
+		const shots = state.files.filter(f => f.detail.name.startsWith('screenshot '))
+		expect(shots.length).toBeGreaterThan(0)
+		for (const shot of shots) {
+			const d = shot.detail.createdAt
+			expect(shot.detail.name.slice(11, 21)).toBe(d.slice(0, 10))
+			expect(state.folders.find(f => f.id === shot.detail.folderId)?.name).toMatch(/^\d{4}-\d{2}$/)
+		}
+	})
+})
+
+describe('demo links', () => {
+	it('point at the address the demo is served from', () => {
+		const moved = withOrigin(structuredClone(snapshot), 'http://127.0.0.1:4180')
+		expect(moved.instance.baseUrl).toBe('http://127.0.0.1:4180')
+		expect(moved.shares.every(s => s.url.startsWith('http://127.0.0.1:4180/s/'))).toBe(true)
+		expect(JSON.stringify(moved)).not.toContain(snapshot.instance.baseUrl)
+	})
+})

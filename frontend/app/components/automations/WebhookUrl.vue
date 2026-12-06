@@ -28,7 +28,10 @@
 			{{ t('automations.webhook.inactive') }}
 		</p>
 
-		<div v-if="hook.status.value && !readonly" class="flex flex-wrap gap-2">
+		<p v-if="demo" class="text-sm text-muted" data-testid="demo-webhook-notice">
+			{{ t('demo.webhookUnavailable') }}
+		</p>
+		<div v-else-if="hook.status.value && !readonly" class="flex flex-wrap gap-2">
 			<UButton v-if="!hook.status.value.exists" icon="i-lucide-link" :loading="hook.busy.value" data-testid="webhook-create" @click="hook.create()">
 				{{ t('automations.webhook.create') }}
 			</UButton>
@@ -66,6 +69,7 @@
 <script setup lang="ts">
 const props = defineProps<{ workflowId: string, active: boolean, readonly?: boolean }>()
 const { t } = useI18n()
+const { demo } = useRuntimeConfig().public
 const toast = useToast()
 const hook = useWorkflowWebhook(() => props.workflowId)
 const replaceOpen = ref(false)

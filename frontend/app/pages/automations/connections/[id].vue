@@ -15,7 +15,7 @@
 					<UButton icon="i-lucide-pencil" data-testid="connection-detail-edit" @click="editOpen = true">
 						{{ t('connections.edit') }}
 					</UButton>
-					<UDropdownMenu :items="more" :content="{ align: 'end' }">
+					<UDropdownMenu v-if="more.length" :items="more" :content="{ align: 'end' }">
 						<AppIconButton icon="i-lucide-ellipsis" :label="t('connections.more', { name: item.name })" />
 					</UDropdownMenu>
 				</template>
@@ -321,10 +321,13 @@ async function confirmDelete() {
 	}
 }
 
-const more = computed<DropdownMenuItem[][]>(() => [
-	...(item.value && canSendTest(item.value) ? [[{ label: t('connections.sendTest'), icon: 'i-lucide-send', onSelect: sendTest }]] : []),
-	[{ label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { deleting.value = true } }],
-])
+const { demo } = useRuntimeConfig().public
+const more = computed<DropdownMenuItem[][]>(() => demo
+	? []
+	: [
+			...(item.value && canSendTest(item.value) ? [[{ label: t('connections.sendTest'), icon: 'i-lucide-send', onSelect: sendTest }]] : []),
+			[{ label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { deleting.value = true } }],
+		])
 
 const sections = computed(() => [
 	{ id: 'configuration', label: t('connections.detail.configuration') },
