@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Data;
@@ -104,22 +103,14 @@ public static class FileAutomation
             return [];
         }
         var events = await db.OutboxEvents
-            .Where(e => e.DispatchedAt == null && listened.Contains(e.Type))
-            .Select(e => new { e.Payload, e.CreatedAt })
+            .Where(e => e.DispatchedAt == null && e.FileId != null && ids.Contains(e.FileId.Value) && e.OwnerId == ownerId && listened.Contains(e.Type))
+            .Select(e => new { FileId = e.FileId!.Value, e.CreatedAt })
             .ToListAsync(ct);
         var jobs = await db.Jobs
-            .Where(j => j.Type == WorkflowEngine.DispatchJobType && (j.State == JobState.Queued || j.State == JobState.Running))
-            .Select(j => new { j.Payload, j.CreatedAt })
+            .Where(j => j.FileId != null && ids.Contains(j.FileId.Value) && (j.State == JobState.Queued || j.State == JobState.Running)
+                && j.OwnerId == ownerId && j.Type == WorkflowEngine.DispatchJobType)
+            .Select(j => new { FileId = j.FileId!.Value, j.CreatedAt })
             .ToListAsync(ct);
-        var waiting = new List<(Guid, DateTime)>();
-        foreach (var (payload, createdAt) in events.Select(e => (JsonNode.Parse(e.Payload), e.CreatedAt))
-            .Concat(jobs.Select(j => (JsonNode.Parse(j.Payload)?["payload"], j.CreatedAt))))
-        {
-            if (payload is JsonObject p && JsonIds.Read(p["ownerId"]) == ownerId && JsonIds.Read(p["fileId"]) is { } fileId && ids.Contains(fileId))
-            {
-                waiting.Add((fileId, createdAt));
-            }
-        }
-        return waiting;
+        return [.. events.Select(e => (e.FileId, e.CreatedAt)), .. jobs.Select(j => (j.FileId, j.CreatedAt))];
     }
 }
