@@ -113,7 +113,7 @@ You may use AI tools; the maintainer does too. You're responsible for everything
 
 ## Licensing
 
-Avenvail is released under the [GNU Affero General Public License v3.0 or later](LICENSE). By contributing, you agree that your contribution is released under the same license. There's no contributor license agreement or sign-off to add.
+Avenvail is released under the [GNU Affero General Public License v3.0 or later](LICENSE) (`AGPL-3.0-or-later`). Contributions come in under the same license they go out under: by opening a pull request, you agree that your contribution is licensed under `AGPL-3.0-or-later`. There's no contributor license agreement or sign-off to add. Only add code or dependencies whose licenses are compatible with the AGPL.
 
 ## Code of conduct
 
