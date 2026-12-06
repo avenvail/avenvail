@@ -245,7 +245,8 @@
     "sharing": "Sharing",
     "automation": "Automation",
     "secondary": "Secondary",
-    "shortLinks": "Short links"
+    "shortLinks": "Short links",
+    "about": "About"
   },
   "docs": {
     "learnMore": "Learn more",
@@ -282,7 +283,8 @@
     "verify": "Verify",
     "useRecovery": "Use a recovery code",
     "useCode": "Use an authenticator code",
-    "back": "Back"
+    "back": "Back",
+    "sourceCode": "Source code"
   },
   "setup": {
     "progress": "Step {current} of {total}",
@@ -968,7 +970,8 @@
     "personal": "Personal",
     "library": "Library",
     "access": "Access",
-    "instance": "Instance"
+    "instance": "Instance",
+    "about": "About"
   },
   "search": {
     "button": "Search",
@@ -6470,5 +6473,14 @@
         "1": "Run the command in a terminal with your own file name. In Windows PowerShell, type curl.exe instead of curl."
       }
     }
+  },
+  "about": {
+    "title": "About Avenvail",
+    "intro": "Avenvail is free software. Anyone who uses this server can get its source code.",
+    "version": "Version",
+    "license": "License",
+    "licenseName": "GNU AGPL v3.0 or later",
+    "source": "Source code",
+    "sourceLink": "View source code"
   }
 }

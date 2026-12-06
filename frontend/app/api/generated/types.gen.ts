@@ -1347,6 +1347,11 @@ export type SnippetPart = {
     hit: boolean;
 };
 
+export type SourceInfo = {
+    license: string;
+    url: string;
+};
+
 export type SourceKindItem = {
     kind: string;
     available: boolean;
@@ -2516,6 +2521,31 @@ export type UpdateShareResponses = {
 };
 
 export type UpdateShareResponse = UpdateShareResponses[keyof UpdateShareResponses];
+
+export type GetSourceCodeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/instance/source';
+};
+
+export type GetSourceCodeErrors = {
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetSourceCodeError = GetSourceCodeErrors[keyof GetSourceCodeErrors];
+
+export type GetSourceCodeResponses = {
+    /**
+     * OK
+     */
+    200: SourceInfo;
+};
+
+export type GetSourceCodeResponse = GetSourceCodeResponses[keyof GetSourceCodeResponses];
 
 export type ListWorkflowNodesData = {
     body?: never;

@@ -307,7 +307,7 @@ public static partial class ApiReference
                 + "`https://files.example.com/api/v1/files`. Every endpoint here accepts an API token as "
                 + "`Authorization: Bearer avn_...` with the listed scope. The web app also uses internal endpoints that "
                 + "aren't listed: they need a signed-in browser session and may change in any release.",
-            License = new OpenApiLicense { Name = "MIT", Identifier = "MIT" },
+            License = new OpenApiLicense { Name = "AGPL-3.0-or-later", Identifier = "AGPL-3.0-or-later" },
         };
         document.ExternalDocs = new OpenApiExternalDocs { Description = "Using the API", Url = new Uri("https://docs.avenvail.dev/reference/api") };
         document.Servers =

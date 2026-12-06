@@ -26,12 +26,19 @@ public static class InstanceEndpoints
     {
         var instance = app.MapGroup("/api/v1/instance").RequireAuthorization(AuthPolicies.Session);
         instance.MapGet("", Info).WithName("GetInstance").WithSummary("Get instance information");
+        app.MapGet("/api/v1/instance/source", Source).WithName("GetSourceCode").WithSummary("Get the license and source code link");
         instance.MapPost("/storage-test", StorageTestAsync).RequireAuthorization(AuthPolicies.Admin).DisableAntiforgery().WithName("TestStorage").WithSummary("Test the storage backend");
     }
 
     internal static readonly string Version =
         typeof(InstanceEndpoints).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
         ?? "unknown";
+
+    /// <summary>The license and where to get this instance's source code. Anyone may read it, signed in or not.</summary>
+    private static SourceCode.SourceInfo Source(IOptions<AvenvailOptions> options) => SourceInfo(options.Value);
+
+    internal static SourceCode.SourceInfo SourceInfo(AvenvailOptions o) =>
+        new(SourceCode.License, SourceCode.Url(o.SourceUrl, Version, o.SourceRevision));
 
     private static InstanceInfo Info(ClaimsPrincipal user, IOptions<AvenvailOptions> options, IStorageProvider storage)
     {

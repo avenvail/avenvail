@@ -40,12 +40,18 @@ RUN dotnet publish backend/Avenvail.Api/Avenvail.Api.csproj -c Release -o /app -
 
 # --- Runtime: non-root, one port, one data mount -------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5
+ARG REVISION=""
+LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      org.opencontainers.image.source="https://github.com/avenvail/avenvail" \
+      org.opencontainers.image.revision="$REVISION"
 WORKDIR /app
+COPY LICENSE ./
 COPY --from=backend /app ./
 COPY --from=frontend /src/frontend/.output/public ./wwwroot
 RUN mkdir -p /data /backups && chown "$APP_UID" /data /backups
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     Avenvail__DataDirectory=/data \
+    Avenvail__SourceRevision=$REVISION \
     DOTNET_CLI_TELEMETRY_OPTOUT=1
 VOLUME /data
 EXPOSE 8080
