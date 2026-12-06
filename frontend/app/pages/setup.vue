@@ -115,7 +115,7 @@
 						<UIcon :name="shareX ? 'i-lucide-circle-check' : 'i-lucide-circle-minus'" class="size-4 mt-1 shrink-0" :class="shareX ? 'text-success' : 'text-muted'" />
 						<i18n-t :keypath="shareX ? 'setup.finish.sharexDone' : 'setup.finish.sharexSkipped'" tag="span">
 							<template #link>
-								<NuxtLink to="/settings/sharex" class="text-primary underline">
+								<NuxtLink to="/settings/clients" class="text-primary underline">
 									{{ t('setup.manageLaterLink') }}
 								</NuxtLink>
 							</template>

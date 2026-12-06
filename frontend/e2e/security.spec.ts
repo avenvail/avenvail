@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { expect, test } from './base'
+import { confirmIdentity } from './helpers'
 
 const origin = new URL(process.env.AVENVAIL_E2E_URL ?? 'http://localhost:8080').origin
 const headers = { 'X-Avenvail-Request': '1', 'Origin': origin }
@@ -19,6 +20,7 @@ function totp(key: string): string {
 test('a member adds a passkey, turns on two-factor and signs in both ways', async ({ page, browser }) => {
 	const name = `e2e-${Date.now().toString(36)}-secure`
 	const password = 'e2e member passphrase'
+	await confirmIdentity(page)
 	const created = await page.request.post('/api/v1/users', { headers, data: { userName: name } })
 	const { setupUrl, user } = await created.json()
 

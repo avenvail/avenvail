@@ -28,6 +28,7 @@ const colorMode = useColorMode()
 async function logout() {
 	await Api.logout()
 	me.value = null
+	if ('caches' in window) await clearAllSharedItems().catch(() => {})
 	await navigateTo('/login')
 }
 

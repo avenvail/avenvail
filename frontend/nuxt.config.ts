@@ -12,8 +12,13 @@ export default defineNuxtConfig({
 	app: {
 		head: {
 			title: 'Avenvail',
-			meta: [{ name: 'robots', content: 'noindex' }],
+			meta: [
+				{ name: 'robots', content: 'noindex' },
+				{ name: 'theme-color', content: '#ffffff', media: '(prefers-color-scheme: light)' },
+				{ name: 'theme-color', content: '#101014', media: '(prefers-color-scheme: dark)' },
+			],
 			link: [
+				{ rel: 'manifest', href: '/manifest.webmanifest' },
 				{ rel: 'icon', href: '/favicon.ico', sizes: '48x48' },
 				{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
 				{ rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
@@ -88,7 +93,7 @@ export default defineNuxtConfig({
 				'font-src': ['\'self\'', 'data:'],
 				'connect-src': ['\'self\''],
 				'frame-src': ['\'none\''],
-				'worker-src': ['\'none\''],
+				'worker-src': ['\'self\''],
 				'object-src': ['\'none\''],
 				'base-uri': ['\'self\''],
 				'form-action': ['\'self\''],

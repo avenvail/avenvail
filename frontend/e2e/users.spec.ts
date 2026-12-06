@@ -1,5 +1,5 @@
 import { expect, test } from './base'
-import { adminPassword } from './helpers'
+import { password as adminPassword } from './helpers'
 
 test('an admin adds a member who sets a password from the link, then deletes them', async ({ page, browser }) => {
 	const name = `e2e-${Date.now().toString(36)}-member`

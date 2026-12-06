@@ -1,4 +1,4 @@
-import type { CreatedToken, InstanceInfo, UploadResponse } from './useApi'
+import type { InstanceInfo, UploadResponse } from './useApi'
 
 export const tokenScopes: { value: string, key: string }[] = [
 	{ value: 'upload:create', key: 'uploadCreate' },
@@ -24,16 +24,6 @@ export function sxcu(info: InstanceInfo, token: string) {
 		DeletionURL: '{json:deletionUrl}',
 		ErrorMessage: '{json:detail}',
 	}
-}
-
-export function downloadSxcu(info: InstanceInfo, created: CreatedToken) {
-	const blob = new Blob([JSON.stringify(sxcu(info, created.token), null, 2)], { type: 'application/json' })
-	const url = URL.createObjectURL(blob)
-	const a = document.createElement('a')
-	a.href = url
-	a.download = `avenvail-${new URL(info.baseUrl).hostname}.sxcu`
-	a.click()
-	setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export function curlExample(info: InstanceInfo, token: string) {

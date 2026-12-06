@@ -31,6 +31,21 @@ public sealed class AuthTests : IDisposable
         return factory;
     }
 
+    [Fact]
+    public async Task Sign_ins_past_the_configured_limit_are_refused()
+    {
+        var factory = new AvenvailFactory { Settings = new Dictionary<string, string> { ["Avenvail:SignInsPerMinute"] = "2" } };
+        _factories.Add(factory);
+        using var client = factory.AnonymousClient();
+        var body = new { userName = AvenvailFactory.AdminUserName, password = AvenvailFactory.AdminPassword };
+
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Json(HttpMethod.Post, "/api/v1/auth/login", body))).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await client.SendAsync(Json(HttpMethod.Post, "/api/v1/auth/login", body))).StatusCode);
+    }
+
     private static HttpRequestMessage Json(HttpMethod method, string path, object body, string? cookie = null) =>
         AvenvailFactory.SameOrigin(method, path, JsonContent.Create(body), cookie);
 
