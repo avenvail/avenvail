@@ -261,7 +261,15 @@ function snippet(source: Source, terms: Api.SearchPart[]): Api.SnippetPart[] {
 
 export interface SearchResult { file: DemoFile, score: number, matches: Api.SearchMatch[] | null }
 
-const filterWord = /^-?[\w-]+(?::|[<>]=?)/
+const filterName = /^[\w-]+/
+const filterOperators = new Set([':', '<', '>'])
+
+/** A `name:value` or `name>value` filter word, as opposed to a search word. */
+function isFilterWord(word: string) {
+	const rest = word.startsWith('-') ? word.slice(1) : word
+	const name = filterName.exec(rest)?.[0]
+	return !!name && filterOperators.has(rest.charAt(name.length))
+}
 
 /** Applies `q` to the files in scope. Throws `search_invalid` like the server when a filter has a problem. */
 export function search(store: DemoStore, files: DemoFile[], q: string): SearchResult[] {
@@ -271,7 +279,7 @@ export function search(store: DemoStore, files: DemoFile[], q: string): SearchRe
 	const terms = parts.filter(p => p.kind !== 'filter').slice(0, 8)
 	const positive = terms.filter(t => !t.negated && t.values[0])
 	const results: SearchResult[] = []
-	const whole = fold(q.split(/\s+/).filter(word => !filterWord.test(word)).join(' ').replace(/"/g, '').trim())
+	const whole = fold(q.split(/\s+/).filter(word => !isFilterWord(word)).join(' ').replace(/"/g, '').trim())
 	for (const file of files) {
 		if (!parts.filter(p => p.kind === 'filter').every(p => filterMatches(store, file, p) !== p.negated)) continue
 		const list = sources(store, file)
