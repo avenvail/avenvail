@@ -635,7 +635,7 @@ public static class ShareEndpoints
             $"<!doctype html><html lang=\"{Enc(CultureInfo.CurrentUICulture.Name)}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
             "<meta name=\"robots\" content=\"noindex\">" +
             "<link rel=\"icon\" href=\"/favicon.ico\" sizes=\"48x48\"><link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\"><link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\">" +
-            $"<title>{Enc(title)}</title>{head}<style>{Styles}</style></head><body><header>{Logo}</header>{body}</body></html>");
+            $"<title>{Enc(title)}</title>{head}<style>{Styles}</style></head><body><header>{Logo}</header>{body}");
 
     private const string Logo =
         "<span class=\"logo\"><svg viewBox=\"0 0 64 64\" aria-hidden=\"true\"><path d=\"M7 51L25 13L43 51H34L25 29L15 51Z\"/><path d=\"M34 13L45 35L56 13H64L45 54L27 13Z\" opacity=\".65\"/></svg>avenvail</span>";
@@ -664,6 +664,7 @@ public static class ShareEndpoints
         "body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:24px;padding:16px 16px 48px;background:var(--muted);color:var(--text);" +
         "font:14px/1.57 \"Inter Variable\",Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;-webkit-font-smoothing:antialiased}" +
         "header{width:100%;max-width:1040px}" +
+        "footer{margin-top:auto;font-size:12px;color:var(--dim)}footer a{color:inherit}" +
         ".logo{display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:16px;letter-spacing:-.01em;color:var(--hi)}" +
         ".logo svg{width:24px;height:24px;fill:var(--logo)}" +
         "main{width:100%;max-width:1040px;background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden}" +
@@ -736,7 +737,9 @@ public static class ShareEndpoints
             ctx.Response.Headers.XContentTypeOptions = "nosniff";
             ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
             ctx.Response.Headers.CacheControl = "no-store";
-            return ctx.Response.WriteAsync(html, ctx.RequestAborted);
+            var source = Instance.InstanceEndpoints.SourceInfo(ctx.RequestServices.GetRequiredService<IOptions<AvenvailOptions>>().Value);
+            var l = ctx.RequestServices.GetRequiredService<IStringLocalizer<SharePageStrings>>();
+            return ctx.Response.WriteAsync($"{html}<footer><a href=\"{Enc(source.Url)}\">{Enc(l["SourceCode"])}</a></footer></body></html>", ctx.RequestAborted);
         }
     }
 }

@@ -148,6 +148,12 @@ public abstract class ConnectionTypeDescriptor
     public abstract IReadOnlyDictionary<string, IReadOnlyList<string>> Features(object settings);
 
     /// <summary>
+    /// A message for the user when settings that pass their attributes still can't be used together, such as an address
+    /// that doesn't parse. Checked when a connection is saved. Null when they're fine.
+    /// </summary>
+    public virtual string? Problem(object settings) => null;
+
+    /// <summary>
     /// Ready-made starting points for this type, such as one provider's address, shown when adding a connection. A
     /// preset only fills in settings; the connection works the same as one set up by hand.
     /// </summary>
@@ -247,6 +253,10 @@ public abstract class ConnectionTypeDescriptor<TSettings> : ConnectionTypeDescri
     public sealed override IReadOnlyList<Uri> Origins(object settings) => OriginsOf((TSettings)settings);
 
     public sealed override IReadOnlyDictionary<string, IReadOnlyList<string>> Features(object settings) => FeaturesOf((TSettings)settings);
+
+    public sealed override string? Problem(object settings) => ProblemOf((TSettings)settings);
+
+    protected virtual string? ProblemOf(TSettings settings) => null;
 
     protected abstract Uri? EndpointOf(TSettings settings);
 

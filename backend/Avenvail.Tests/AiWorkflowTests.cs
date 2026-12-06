@@ -185,6 +185,10 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
         {
             await _immich.DisposeAsync();
         }
+        if (_s3 is not null)
+        {
+            await _s3.DisposeAsync();
+        }
         _factory.Dispose();
     }
 

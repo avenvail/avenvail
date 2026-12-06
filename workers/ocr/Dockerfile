@@ -20,7 +20,12 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends tesseract-ocr \
        $(for code in $OCR_LANGUAGES; do echo "tesseract-ocr-$(echo "$code" | tr _ -)"; done) \
     && rm -rf /var/lib/apt/lists/*
+ARG REVISION=""
+LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      org.opencontainers.image.source="https://github.com/avenvail/avenvail" \
+      org.opencontainers.image.revision="$REVISION"
 WORKDIR /app
+COPY LICENSE ./
 COPY --from=build /app ./
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     OCR_TEMP_DIRECTORY=/tmp/avenvail-ocr \

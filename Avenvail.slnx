@@ -15,6 +15,7 @@
     <Project Path="backend/plugins/Avenvail.Plugins.Notifications/Avenvail.Plugins.Notifications.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.Ocr/Avenvail.Plugins.Ocr.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.Paperless/Avenvail.Plugins.Paperless.csproj" />
+    <Project Path="backend/plugins/Avenvail.Plugins.S3/Avenvail.Plugins.S3.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.WebDav/Avenvail.Plugins.WebDav.csproj" />
   </Folder>
   <Folder Name="/workers/ocr/">

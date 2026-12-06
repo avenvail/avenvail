@@ -107,14 +107,20 @@ public sealed class ConnectionService(
         }
         object settings;
         Uri? endpoint;
+        string? problem;
         try
         {
             settings = SettingsBinder.Bind(type.Descriptor.SettingsType, specs, merged);
             endpoint = type.Descriptor.Endpoint(settings);
+            problem = type.Descriptor.Problem(settings);
         }
         catch (Exception e) when (e is NodeException or ArgumentException or FormatException or UriFormatException)
         {
             return [ValidationIssue.Error("connection_settings_invalid", "The settings don't fit this kind of connection.")];
+        }
+        if (problem is not null)
+        {
+            return [ValidationIssue.Error("connection_settings_invalid", problem)];
         }
         if (endpoint is not null && (!endpoint.IsAbsoluteUri || !type.Descriptor.EndpointSchemes.Contains(endpoint.Scheme)))
         {

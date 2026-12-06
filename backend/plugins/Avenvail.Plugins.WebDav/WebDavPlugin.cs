@@ -1,4 +1,5 @@
 using Avenvail.Plugins.Connections;
+using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Plugins.WebDav;
 
@@ -29,25 +30,17 @@ public sealed class WebDavFiles : Capability<IWebDavClient>
     public override string Name => "WebDAV folders";
 }
 
-public enum WebDavConflict
-{
-    Rename,
-    Replace,
-    Skip,
-    Fail,
-}
-
 public interface IWebDavClient
 {
     /// <summary>
     /// Stores the file at <paramref name="folder"/>/<paramref name="name"/> under the connection's folder, creating
     /// missing folders. Fails with <c>webdav_file_exists</c> when the name is taken and <paramref name="conflict"/> is
-    /// <see cref="WebDavConflict.Fail"/>.
+    /// <see cref="RemoteConflict.Fail"/>.
     /// </summary>
-    Task<WebDavResult> PutAsync(IReadOnlyList<string> folder, string name, Capabilities.OutboundFile file, WebDavConflict conflict, CancellationToken ct);
+    Task<WebDavResult> PutAsync(IReadOnlyList<string> folder, string name, Capabilities.OutboundFile file, RemoteConflict conflict, CancellationToken ct);
 }
 
 /// <param name="Path">The file's path under the connection's folder, starting with a slash.</param>
 /// <param name="Address">The file's WebDAV address.</param>
-/// <param name="Written">False when <see cref="WebDavConflict.Skip"/> left an existing file.</param>
+/// <param name="Written">False when <see cref="RemoteConflict.Skip"/> left an existing file.</param>
 public sealed record WebDavResult(string Path, Uri Address, bool Written);
