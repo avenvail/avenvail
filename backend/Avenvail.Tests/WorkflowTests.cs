@@ -559,9 +559,11 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal("Taxes.txt", (await FileAsync(txt)).DisplayName);
     }
 
-    private async Task<Guid> PasteAsync(string text, string name, Guid? folderId = null)
+    private Task<Guid> PasteAsync(string text, string name, Guid? folderId = null) => PasteAsync(Encoding.UTF8.GetBytes(text), name, folderId);
+
+    private async Task<Guid> PasteAsync(byte[] bytes, string name, Guid? folderId = null)
     {
-        var content = new MultipartFormDataContent { { new ByteArrayContent(Encoding.UTF8.GetBytes(text)), "file", name } };
+        var content = new MultipartFormDataContent { { new ByteArrayContent(bytes), "file", name } };
         using var client = _factory.TokenClient();
         var query = folderId is { } f ? $"&folderId={f}" : "";
         var response = await client.PostAsync($"/api/v1/uploads?origin=paste{query}", content);
@@ -573,19 +575,29 @@ public sealed class WorkflowTests : IDisposable
     public async Task Paste_saved_runs_only_on_pastes_and_filters_code()
     {
         var any = await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.paste-saved@1" }, "steps": [{ "id": "t", "type": "avenvail.core.add-tags@1", "settings": { "names": ["pasted"] } }], "edges": [{ "from": "trigger", "to": "t" }] }""", name: "Any paste");
-        await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.paste-saved@1", "settings": { "kind": "code" } }, "steps": [{ "id": "t", "type": "avenvail.core.rename@1", "settings": { "name": { "template": "code-{{ trigger.language }}" } } }], "edges": [{ "from": "trigger", "to": "t" }] }""", name: "Code");
+        await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.paste-saved@1", "settings": { "kind": "code" } }, "steps": [{ "id": "t", "type": "avenvail.core.rename@1", "settings": { "name": { "template": "code-{{ trigger.language | slug }}" } } }], "edges": [{ "from": "trigger", "to": "t" }] }""", name: "Code");
 
         var code = await PasteAsync("def f():\n    pass\n", "snippet.py");
         var notes = await PasteAsync("just words", "notes.txt");
+        var markup = await Task.WhenAll(
+            PasteAsync("<svg xmlns=\"http://www.w3.org/2000/svg\"/>", "logo.svg"),
+            PasteAsync("<p>Hi</p>", "page.html"),
+            PasteAsync("<feed/>", "feed.xml"));
+        var notText = await PasteAsync(ProcessingTests.Png(4, 4), "image.py");
         var upload = await UploadAsync("def f():\n    pass\n"u8.ToArray(), "upload.py");
         await DrainAsync();
 
         var pastedCode = await FileAsync(code);
         Assert.Equal(["pasted"], pastedCode.Tags.Select(t => t.Tag.Name));
-        Assert.Equal("code-Python.py", pastedCode.DisplayName);
+        Assert.Equal("code-python.py", pastedCode.DisplayName);
         var pastedNotes = await FileAsync(notes);
         Assert.Equal(["pasted"], pastedNotes.Tags.Select(t => t.Tag.Name));
         Assert.Equal("notes.txt", pastedNotes.DisplayName);
+        foreach (var (id, name) in markup.Zip(["code-html-xml.svg", "code-html-xml.html", "code-html-xml.xml"]))
+        {
+            Assert.Equal(name, (await FileAsync(id)).DisplayName);
+        }
+        Assert.Empty((await FileAsync(notText)).Tags);
         var uploaded = await FileAsync(upload);
         Assert.Empty(uploaded.Tags);
         Assert.Equal("upload.py", uploaded.DisplayName);
@@ -602,19 +614,43 @@ public sealed class WorkflowTests : IDisposable
             """{ "id": "a", "type": "avenvail.core.add-attachment@1", "settings": { "name": "Copy", "content": { "ref": "trigger.file" } } }""",
             """{ "from": "trigger", "to": "a" }"""), name: "Copy text");
         var text = await PasteAsync("def f():\n    return 1\n", "snippet.py");
+        var svg = await PasteAsync("<svg xmlns=\"http://www.w3.org/2000/svg\"/>", "logo.svg");
         var image = await UploadAsync(ProcessingTests.Png(4, 4), "a.png");
         await DrainAsync();
 
         var copied = await RunOnAsync(workflow, text);
+        var source = await RunOnAsync(workflow, svg);
         var refused = await RunOnAsync(workflow, image);
         await DrainAsync();
 
         Assert.Equal("succeeded", State(await RunAsync(copied)));
+        Assert.Equal("succeeded", State(await RunAsync(source)));
         var attachment = Assert.Single(await AttachmentRowsAsync(text));
         Assert.Equal("Copy", attachment.Name);
         var content = await ApiAsync(HttpMethod.Get, $"/api/v1/files/{text}/attachments/{attachment.Id}/content");
         Assert.Equal("def f():\n    return 1\n", await content.Content.ReadAsStringAsync());
         Assert.Equal("failed", State(await RunAsync(refused)));
+    }
+
+    [Fact]
+    public async Task A_test_run_reads_the_text_of_a_file_it_saved()
+    {
+        var file = await UploadAsync("first line\nsecond line\n"u8.ToArray(), "notes.txt");
+        await DrainAsync();
+        var workflow = await DraftAsync(Manual(
+            """
+            { "id": "load", "type": "avenvail.core.load-content@1" },
+            { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.load.content" }, "name": "copy" } },
+            { "id": "note", "type": "avenvail.core.add-attachment@1", "settings": { "name": "Copy", "content": { "ref": "steps.save.file" } } }
+            """,
+            """{ "from": "trigger", "to": "load" }, { "from": "load", "to": "save" }, { "from": "save", "to": "note" }"""));
+
+        var runId = await StartTestAsync(workflow, file);
+        await DrainAsync();
+
+        var run = await RunAsync(runId);
+        Assert.True(State(run) == "succeeded", run.GetRawText());
+        Assert.Equal(23, Outputs(run, "note").GetProperty("attachment").GetProperty("size").GetInt32());
     }
 
     [Fact]

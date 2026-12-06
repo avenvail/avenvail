@@ -140,14 +140,14 @@ public sealed class IntakeTests : IDisposable
         return (id, secret);
     }
 
-    private async Task<HttpResponseMessage> PostUploadAsync(byte[] bytes, string name, string? token = null)
+    private async Task<HttpResponseMessage> PostUploadAsync(byte[] bytes, string name, string? token = null, string query = "")
     {
         var content = new MultipartFormDataContent();
         var file = new ByteArrayContent(bytes);
         file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         content.Add(file, "file", name);
         using var client = _factory.TokenClient(token);
-        return await client.PostAsync("/api/v1/uploads", content);
+        return await client.PostAsync("/api/v1/uploads" + query, content);
     }
 
     private async Task<JsonElement> UploadAsync(byte[] bytes, string name, string? token = null)
@@ -431,6 +431,21 @@ public sealed class IntakeTests : IDisposable
         var direct = await UploadAsync(Screenshot(20, 20, 0), "b.png", bypass);
         Assert.Equal("active", direct.GetProperty("state").GetString());
         Assert.Null(await ReservationAsync(direct.GetProperty("id").GetGuid()));
+    }
+
+    [Fact]
+    public async Task A_paste_saved_by_an_intake_workflow_stays_a_paste()
+    {
+        await PublishAsync(Intake(SaveOnly, """{ "from": "trigger", "to": "save" }""", trigger: """{ "mimeTypes": ["text/*"] }"""));
+        var (_, secret) = await TokenAsync();
+        var response = await PostUploadAsync("def f():\n    pass\n"u8.ToArray(), "snippet.py", secret, "?origin=paste");
+        var pasted = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("pending", pasted.GetProperty("state").GetString());
+        await DrainAsync();
+
+        var file = await FileAsync(pasted.GetProperty("id").GetGuid());
+        Assert.Equal(FileState.Active, file.State);
+        Assert.Equal(FileOrigins.Paste, file.Origin);
     }
 
     [Fact]

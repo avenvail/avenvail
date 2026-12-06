@@ -2053,6 +2053,9 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<Guid>("FileId")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("ContentId")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("Trashed")
                         .HasColumnType("INTEGER");
 

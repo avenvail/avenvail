@@ -143,8 +143,9 @@ function waitOnline() {
 	return new Promise<void>(resolve => window.addEventListener('online', () => resolve(), { once: true }))
 }
 
-function sessionKey(file: File, folderId: string | null) {
-	return `avenvail.upload:${folderId ?? ''}:${file.name}:${file.size}:${file.lastModified}`
+/** Where a resumable upload's session id is remembered. Pastes and ordinary uploads never share one. */
+export function uploadSessionKey(file: File, folderId: string | null, origin: UploadOrigin | null) {
+	return `avenvail.upload:${origin ? `${origin}:` : ''}${folderId ?? ''}:${file.name}:${file.size}:${file.lastModified}`
 }
 
 const sessionIds = new Map<string, string>()
@@ -235,7 +236,7 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void, f
 	}
 
 	async function resumable(): Promise<UploadResponse> {
-		const key = sessionKey(file, folderId)
+		const key = uploadSessionKey(file, folderId, origin)
 		let session: UploadSession | null = null
 		let sync = false
 		let failures = 0
@@ -322,7 +323,7 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void, f
 		aborted = true
 		current?.abort()
 		if (sessionId) {
-			remember(sessionKey(file, folderId), null)
+			remember(uploadSessionKey(file, folderId, origin), null)
 			Api.cancelUploadSession({ path: { id: sessionId } }).catch(() => {})
 		}
 	}

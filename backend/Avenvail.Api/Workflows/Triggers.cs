@@ -160,8 +160,8 @@ public sealed class PasteSavedTrigger : TriggerDescriptor<PasteSavedTrigger.Sett
     {
         var id = JsonIds.Read(file["id"]);
         var paste = await db.Files.AsNoTracking().Where(f => f.Id == id && f.Origin == FileOrigins.Paste)
-            .Select(f => new { f.DisplayName }).SingleOrDefaultAsync(ct);
-        if (paste is null)
+            .Select(f => new { f.DisplayName, f.MimeType }).SingleOrDefaultAsync(ct);
+        if (paste is null || !TextSources.IsText(paste.MimeType))
         {
             return null;
         }
