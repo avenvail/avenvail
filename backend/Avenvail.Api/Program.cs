@@ -186,7 +186,7 @@ builder.Services.AddRateLimiter(o =>
         "Too many requests. Wait a minute and try again."));
     o.AddPolicy(AuthEndpoints.LoginRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = avenvail.SignInsPerMinute, Window = TimeSpan.FromMinutes(1) }));
     o.AddLiveRateLimit(avenvail.Live);
     o.AddWebhookRateLimit(avenvail.Workflows);
     o.AddShareUnlockRateLimit();
@@ -207,7 +207,7 @@ builder.Services.Configure<StaticFileOptions>(o => o.OnPrepareResponse = ctx =>
         // Nuxt emits content-hashed assets under /_nuxt/.
         headers.CacheControl = "public, max-age=31536000, immutable";
     }
-    else if (ctx.File.Name.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+    else if (ctx.File.Name.EndsWith(".html", StringComparison.OrdinalIgnoreCase) || ctx.File.Name is "sw.js" or "manifest.webmanifest")
     {
         headers.CacheControl = "no-cache";
     }
@@ -288,6 +288,9 @@ app.MapOcrEndpoints();
 app.MapQuarantineEndpoints();
 app.MapImportEndpoints();
 app.MapLiveEndpoints();
+
+// Shares normally stop at the service worker; this only runs when it isn't installed yet.
+app.MapPost("/share-target", () => Results.Redirect("/share-target?error=1")).ExcludeFromDescription();
 
 // The SPA fallback must never shadow API, share, deletion or health routes.
 app.MapFallback("/api/{**rest}", ctx => ApiProblems.NotFound().ExecuteAsync(ctx));

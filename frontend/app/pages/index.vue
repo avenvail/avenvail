@@ -527,7 +527,11 @@ function onPaste(e: ClipboardEvent) {
 	if (target?.closest('input, textarea, [contenteditable="true"]')) return
 	if (e.clipboardData?.files.length) uploads.add(Array.from(e.clipboardData.files), folderId.value)
 }
-onMounted(() => window.addEventListener('paste', onPaste))
+onMounted(() => {
+	window.addEventListener('paste', onPaste)
+	const shared = takeSharedUploads()
+	if (shared.length) uploads.add(shared, folderId.value)
+})
 onBeforeUnmount(() => window.removeEventListener('paste', onPaste))
 
 const detailOpen = computed({

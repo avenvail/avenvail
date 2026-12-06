@@ -282,6 +282,31 @@ public sealed class SmokeTests : IDisposable
     }
 
     [Theory]
+    [InlineData("sw.js", "text/javascript")]
+    [InlineData("manifest.webmanifest", "application/manifest+json")]
+    public async Task Service_worker_and_manifest_are_revalidated_on_every_load(string file, string contentType)
+    {
+        File.WriteAllText(Path.Combine(_factory.WebRoot, file), "{}");
+        using var anon = _factory.AnonymousClient();
+        var response = await anon.GetAsync($"/{file}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(contentType, response.Content.Headers.ContentType!.MediaType);
+        Assert.True(response.Headers.CacheControl!.NoCache);
+    }
+
+    [Fact]
+    public async Task Share_target_post_without_a_service_worker_opens_the_share_page()
+    {
+        using var anon = _factory.AnonymousClient();
+        using var form = new MultipartFormDataContent { { new StringContent("hello"), "text" } };
+        var response = await anon.PostAsync("/share-target", form);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/share-target?error=1", response.Headers.Location!.OriginalString);
+    }
+
+    [Theory]
     [InlineData("/api/v1/does-not-exist")]
     [InlineData("/s/token/unknown/path")]
     [InlineData("/health/nope")]

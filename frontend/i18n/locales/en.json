@@ -6029,5 +6029,19 @@
   "archive": {
     "downloadFolder": "Download as ZIP",
     "error": "Could not start the download"
+  },
+  "shareTarget": {
+    "title": "Shared with Avenvail",
+    "loading": "Reading what you shared…",
+    "intro": "Upload this item to Files? | Upload these {n} items to Files?",
+    "textFile": "Shared text",
+    "textName": "Shared text",
+    "remove": "Remove {name}",
+    "upload": "Upload | Upload {n} items",
+    "emptyTitle": "Nothing to upload",
+    "emptyBody": "Share files, text or links to Avenvail from another app and they'll appear here. On iPhone and iPad, use the Avenvail shortcut instead.",
+    "failedTitle": "The share couldn't be read",
+    "failedBody": "Try sharing again. If it keeps failing, upload the files from the Files page.",
+    "openFiles": "Open Files"
   }
 }
