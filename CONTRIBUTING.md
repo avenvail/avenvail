@@ -7,12 +7,19 @@ Thanks for helping. Avenvail is a self-hosted file hosting, sharing and automati
 - **Bugs:** search the [issues](https://github.com/avenvail/avenvail/issues), then open a bug report with the version, steps to reproduce and what you expected.
 - **Questions and ideas:** use [Discussions](https://github.com/avenvail/avenvail/discussions), not issues.
 - **Security issues:** don't open an issue. Follow [`SECURITY.md`](SECURITY.md).
-- **Bug fixes, docs fixes and small improvements** can go straight to a pull request.
-- **New features**, and any change to the API, the database schema, the plugin contracts or how the dashboard looks, start as an issue. Wait for a maintainer to agree before you build it, so your work isn't turned down at review.
+- **Bug fixes, docs fixes and small improvements**, including small UI improvements, can go straight to a pull request.
+- **Significant changes** start as an issue or discussion: new features, and changes to the API, the database schema or the plugin contracts. Wait for a maintainer to agree on the approach before you build it, so your work isn't turned down at review.
 
-### Not planned
+### Currently out of scope
 
-These have been considered and won't be merged: storage quotas, open registration, themes, PostgreSQL or MySQL as the database, and SFTP or SMB access. New dashboard languages wait until a translation platform is set up.
+These aren't on the roadmap right now. That's a matter of priorities, not a permanent no, and it may change as the project grows. If you want to work on one, start a discussion first.
+
+- Storage quotas
+- Open registration
+- Themes
+- PostgreSQL or MySQL as the database
+- SFTP or SMB access
+- New dashboard languages, until a translation platform is set up
 
 ## Development setup
 
@@ -106,7 +113,7 @@ You may use AI tools; the maintainer does too. You're responsible for everything
 
 ## Licensing
 
-Avenvail is released under the [MIT License](LICENSE). By contributing, you agree that your contribution is released under the same license.
+Avenvail is released under the [GNU Affero General Public License v3.0 or later](LICENSE). By contributing, you agree that your contribution is released under the same license. There's no contributor license agreement or sign-off to add.
 
 ## Code of conduct
 

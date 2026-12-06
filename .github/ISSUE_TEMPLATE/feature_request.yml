@@ -4,7 +4,7 @@ labels: [enhancement]
 body:
   - type: markdown
     attributes:
-      value: For open-ended ideas or questions, start a discussion instead. Check the "Not planned" list in CONTRIBUTING.md first.
+      value: For open-ended ideas or questions, start a discussion instead. Check "Currently out of scope" in CONTRIBUTING.md first.
   - type: textarea
     id: problem
     attributes:
