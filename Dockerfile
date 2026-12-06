@@ -3,7 +3,7 @@
 # The build stages run on the builder's own architecture; their output is architecture-neutral.
 
 # --- Frontend: static Nuxt SPA ------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:26-slim AS frontend
+FROM --platform=$BUILDPLATFORM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS frontend
 RUN npm install -g pnpm@11.24.0
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
@@ -12,7 +12,7 @@ COPY frontend/ ./
 RUN pnpm generate
 
 # --- Backend: ASP.NET Core ----------------------------------------------------
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS backend
 WORKDIR /src
 COPY global.json Directory.Build.props ./
 COPY backend/Avenvail.Api/Avenvail.Api.csproj backend/Avenvail.Api/
@@ -37,7 +37,7 @@ RUN dotnet publish backend/Avenvail.Api/Avenvail.Api.csproj -c Release -o /app -
     -p:UseAppHost=false -p:InformationalVersion=$VERSION -p:OpenApiGenerateDocuments=false
 
 # --- Runtime: non-root, one port, one data mount -------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5
 WORKDIR /app
 COPY --from=backend /app ./
 COPY --from=frontend /src/frontend/.output/public ./wwwroot
