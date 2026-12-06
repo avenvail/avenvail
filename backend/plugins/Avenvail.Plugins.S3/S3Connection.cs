@@ -77,6 +77,28 @@ public sealed partial class S3Connection : ConnectionTypeDescriptor<S3Connection
 
     protected override Uri? EndpointOf(Settings settings) => new(settings.Endpoint);
 
+    protected override string? ProblemOf(Settings settings)
+    {
+        if (!Uri.TryCreate(settings.Endpoint, UriKind.Absolute, out _))
+        {
+            return "The endpoint isn't a valid address.";
+        }
+        if (settings.PublicUrl is { Length: > 0 } publicUrl && TryPublicUri(publicUrl, []) is null)
+        {
+            return "The public address isn't a valid http or https address.";
+        }
+        try
+        {
+            FolderOf(settings);
+            BucketUri(settings);
+        }
+        catch (Exception e) when (e is NodeException or UriFormatException)
+        {
+            return e is NodeException ? $"Folder: {e.Message}" : "The endpoint and bucket don't make a valid address.";
+        }
+        return null;
+    }
+
     protected override IReadOnlyList<Uri> OriginsOf(Settings settings) => [new(BucketUri(settings).GetLeftPart(UriPartial.Authority))];
 
     /// <summary>The region requests are signed for: the setting, the one in an AWS, Backblaze or Wasabi endpoint, auto for R2, or us-east-1.</summary>
@@ -119,10 +141,14 @@ public sealed partial class S3Connection : ConnectionTypeDescriptor<S3Connection
         return new UriBuilder(endpoint) { Path = $"{path}/{S3Signer.Escape(settings.Bucket)}/", Query = "", Fragment = "" }.Uri;
     }
 
-    /// <summary>The object's link under the public address, keeping any path the address has.</summary>
-    public static Uri PublicUri(string publicUrl, IReadOnlyList<string> parts)
+    /// <summary>The object's link under the public address, keeping any path the address has. Null when the address isn't a valid http or https one.</summary>
+    public static Uri? TryPublicUri(string publicUrl, IReadOnlyList<string> parts)
     {
-        var builder = new UriBuilder(publicUrl) { Query = "", Fragment = "" };
+        if (!Uri.TryCreate(publicUrl, UriKind.Absolute, out var root) || root.Scheme is not ("http" or "https") || root.Query.Length > 0 || root.Fragment.Length > 0)
+        {
+            return null;
+        }
+        var builder = new UriBuilder(root) { Query = "", Fragment = "" };
         builder.Path = builder.Path.TrimEnd('/') + "/" + string.Join('/', parts.Select(S3Signer.Escape));
         return builder.Uri;
     }

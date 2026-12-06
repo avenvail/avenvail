@@ -185,8 +185,8 @@ public sealed class S3ConnectionType(TimeProvider clock) : IConnectionType<S3Con
         private S3Result Result(IReadOnlyList<string> parts, bool written)
         {
             var key = string.Join('/', parts);
-            var url = connection.Settings.PublicUrl is { Length: > 0 } publicUrl
-                ? S3Connection.PublicUri(publicUrl, parts)
+            var url = connection.Settings.PublicUrl is { Length: > 0 } publicUrl && S3Connection.TryPublicUri(publicUrl, parts) is { } link
+                ? link
                 : ObjectUri(parts);
             return new S3Result(connection.Settings.Bucket, key, url, written);
         }

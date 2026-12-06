@@ -217,6 +217,9 @@ public sealed partial class AiWorkflowTests
     {
         await S3ConnectionAsync(publicUrl: "https://cdn.example.com/files?sig=1", expected: HttpStatusCode.UnprocessableEntity);
         await S3ConnectionAsync(publicUrl: "https://cdn.example.com/files#top", expected: HttpStatusCode.UnprocessableEntity);
+        await S3ConnectionAsync(publicUrl: "https://cdn.exa mple.com/files", expected: HttpStatusCode.UnprocessableEntity);
+        await S3ConnectionAsync(publicUrl: "https://[bad/files", expected: HttpStatusCode.UnprocessableEntity);
+        await S3ConnectionAsync(folder: "../up", expected: HttpStatusCode.UnprocessableEntity);
         var connection = await S3ConnectionAsync(folder: null, publicUrl: "https://cdn.example.com/files");
         var (run, _) = await S3RunAsync("avenvail.s3.copy@1", new { connection = new { id = connection }, name = "a b#c?.txt" });
         Assert.Equal("https://cdn.example.com/files/a%20b%23c%3F.txt", Outputs(run).GetProperty("url").GetString());
