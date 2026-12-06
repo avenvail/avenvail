@@ -23,6 +23,7 @@ const { links: urls } = useAppConfig()
 
 const links = [
 	{ label: 'Why Avenvail', href: '/why' },
+	{ label: 'Demo', href: urls.demo },
 	{ label: 'Docs', href: urls.docs },
 	{ label: 'Changelog', href: urls.releases },
 	{ label: 'GitHub', href: urls.github },

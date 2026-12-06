@@ -12,6 +12,7 @@ export default defineAppConfig({
 	},
 	links: {
 		docs: 'https://docs.avenvail.dev',
+		demo: 'https://demo.avenvail.dev',
 		install: 'https://docs.avenvail.dev/getting-started/installation',
 		upgrades: 'https://docs.avenvail.dev/getting-started/updating',
 		sharex: 'https://docs.avenvail.dev/getting-started/sharex',
