@@ -110,6 +110,8 @@ public static class AdminCommands
         }
 
         var password = SecretTokens.Generate()[..24];
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync();
         await users.RemovePasswordAsync(user);
         var result = await users.AddPasswordAsync(user, password);
         if (!result.Succeeded)
@@ -123,10 +125,10 @@ public static class AdminCommands
         await TwoFactor.ClearAsync(users, user);
         await users.SetLockoutEndDateAsync(user, null);
         await users.ResetAccessFailedCountAsync(user);
-        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
         var revoked = revokeTokens ? await UserAccounts.RevokeTokensAsync(db, user.Id, CancellationToken.None) : 0;
         Audit.Add(db, null, "user.password_reset", user.Id, revokeTokens ? new { via = "cli", revokedTokens = revoked } : (object)new { via = "cli" });
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         await output.WriteLineAsync($"Password for '{user.UserName}' reset. Other sessions are signed out. New password: {password}");
         await output.WriteLineAsync(revokeTokens
             ? $"Revoked {revoked} API token(s)."

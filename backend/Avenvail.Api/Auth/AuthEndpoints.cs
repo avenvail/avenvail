@@ -106,6 +106,7 @@ public static class AuthEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "current_password_incorrect", "The current password is incorrect.");
         }
+        await using var tx = request.RevokeTokens ? await db.Database.BeginTransactionAsync(ct) : null;
         var result = user.PasswordHash is null
             ? await users.AddPasswordAsync(user, request.NewPassword ?? "")
             : await users.ChangePasswordAsync(user, request.CurrentPassword ?? "", request.NewPassword ?? "");
@@ -113,11 +114,12 @@ public static class AuthEndpoints
         {
             return IdentityRejected(result, users.Options);
         }
-        if (request.RevokeTokens)
+        if (tx is not null)
         {
             var revoked = await UserAccounts.RevokeTokensAsync(db, user.Id, ct);
             Audit.Add(db, user.Id, "user.tokens_revoked", user.Id, new { count = revoked, via = "password_change" });
             await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
         }
         await signIn.RefreshSignInAsync(user);
         return Results.NoContent();

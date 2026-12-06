@@ -9,6 +9,7 @@ DOMAIN=""
 ACME_EMAIL=""
 # "true" when DOMAIN is proxied by Cloudflare (orange cloud), so Avenvail sees visitors' addresses instead of
 # Cloudflare's. Caddy then takes the client address only from requests that come from Cloudflare's IP ranges.
+# The ranges are copied into the Caddyfile at install time; run the script again to refresh them.
 CLOUDFLARE_PROXY="false"
 
 # Optional S3-compatible bucket for uploaded files. Leave S3_BUCKET empty to keep them on the Droplet.

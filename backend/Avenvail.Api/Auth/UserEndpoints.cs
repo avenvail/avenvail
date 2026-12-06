@@ -148,10 +148,12 @@ public static class UserEndpoints
             return ApiProblems.NotFound();
         }
         var hadPassword = user.PasswordHash is not null || await db.UserLogins.AnyAsync(l => l.UserId == id, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         var link = await accounts.ResetPasswordAsync(user);
         var revoked = revokeTokens == true ? await accounts.RevokeTokensAsync(user.Id, ct) : 0;
         Audit.Add(db, actorId, hadPassword ? "user.password_reset" : "user.setup_link_issued", user.Id, revokeTokens == true ? new { revokedTokens = revoked } : null);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Results.Ok(new SetupLinkResult(link.Url, link.ExpiresAt, revoked));
     }
 

@@ -112,7 +112,7 @@
 						</template>
 					</p>
 					<UCheckbox
-						v-if="action.kind === 'reset' && action.user.status !== 'pending'"
+						v-if="action.kind === 'reset'"
 						v-model="revokeTokens"
 						:label="t('users.revokeTokens')"
 						:description="t('users.revokeTokensHelp')"
@@ -259,7 +259,7 @@ async function submit() {
 			action.value = null
 		}
 		else if (current.kind === 'reset') {
-			const revoke = revokeTokens.value && current.user.status !== 'pending'
+			const revoke = revokeTokens.value
 			const response = await identity.run(() => Api.createSetupLink({ path: { id: current.user.id }, query: revoke ? { revokeTokens: true } : undefined }))
 			if (!response) return
 			const issued = response.data
