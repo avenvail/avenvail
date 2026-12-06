@@ -62,6 +62,12 @@
 						>
 							<span class="hidden sm:inline">{{ t('folders.new') }}</span>
 						</UButton>
+						<UButton
+							icon="i-lucide-file-code" color="neutral" variant="outline"
+							:aria-label="t('files.newPaste')" data-testid="new-paste" @click="openPaste()"
+						>
+							<span class="hidden sm:inline">{{ t('files.newPaste') }}</span>
+						</UButton>
 						<UButton icon="i-lucide-upload" @click="picker?.click()">
 							{{ t('files.upload') }}
 						</UButton>
@@ -286,6 +292,8 @@
 			</USlideover>
 
 			<FilesUploadQueue :uploads="uploads" @open="selectedId = $event" />
+
+			<FilesPasteDialog v-model:open="pasteOpen" :initial-text="pasteText" @create="uploads.add([$event], folderId)" />
 
 			<SharingShareDialog v-if="shareTarget" v-model:open="shareOpen" :target="shareTarget" />
 
@@ -525,7 +533,22 @@ function onDrop(e: DragEvent) {
 function onPaste(e: ClipboardEvent) {
 	const target = e.target as HTMLElement | null
 	if (target?.closest('input, textarea, [contenteditable="true"]')) return
-	if (e.clipboardData?.files.length) uploads.add(Array.from(e.clipboardData.files), folderId.value)
+	if (e.clipboardData?.files.length) {
+		uploads.add(Array.from(e.clipboardData.files), folderId.value)
+		return
+	}
+	const text = e.clipboardData?.getData('text/plain')
+	if (text?.trim() && !target?.closest('[role="dialog"]')) {
+		e.preventDefault()
+		openPaste(text)
+	}
+}
+
+const pasteOpen = ref(false)
+const pasteText = ref('')
+function openPaste(text = '') {
+	pasteText.value = text
+	pasteOpen.value = true
 }
 onMounted(() => {
 	window.addEventListener('paste', onPaste)
@@ -687,6 +710,7 @@ const bulkMenu = computed(() => [[
 ], [
 	{ label: t('files.upload'), icon: 'i-lucide-upload', onSelect: () => picker.value?.click() },
 	{ label: t('folders.new'), icon: 'i-lucide-folder-plus', onSelect: () => newFolder(folderId.value) },
+	{ label: t('files.newPaste'), icon: 'i-lucide-file-code', onSelect: () => openPaste() },
 	{ label: t('move.toNew'), icon: 'i-lucide-folder-input', onSelect: () => folderActions.moveToNewFolder([...selection.ids.value]) },
 	sendTo.menuItem(() => [...selection.ids.value]),
 ], [
