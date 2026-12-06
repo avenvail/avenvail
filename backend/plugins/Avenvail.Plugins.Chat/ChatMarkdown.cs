@@ -203,9 +203,10 @@ public abstract partial class ChatMarkdown
         /// <remarks>Telegram's quotes can't be nested, so an inner quote keeps only its text.</remarks>
         protected override string Quote(string inner, Scope scope) => scope.HasFlag(Scope.Quote) ? inner : $"<blockquote>{inner}</blockquote>";
 
-        /// <remarks>Telegram's links can't be inside a quote, so there the address follows the text.</remarks>
-        protected override string Link(string url, string inner, string plain, Scope scope) => scope.HasFlag(Scope.Quote)
-            ? plain == url ? Escape(url) : $"{inner} ({Escape(url)})"
+        /// <remarks>Telegram's links can't be inside a quote or another link: in a quote the address follows the text, in a link only the text is kept.</remarks>
+        protected override string Link(string url, string inner, string plain, Scope scope) =>
+            scope.HasFlag(Scope.Link) ? inner
+            : scope.HasFlag(Scope.Quote) ? plain == url ? Escape(url) : $"{inner} ({Escape(url)})"
             : $"<a href=\"{Escape(url).Replace("\"", "&quot;")}\">{inner}</a>";
 
         protected override string AutoLink(string url) => Escape(url);

@@ -259,6 +259,8 @@ public sealed partial class ChatTests
         Assert.Equal("<i>see <a href=\"https://x.example\">docs</a></i> and <code>ok</code>", ChatMarkdown.Telegram.Render("*see [docs](https://x.example)* and `ok`"));
         Assert.Equal("<blockquote>outer\n\ninner <b>bold</b> code\n\nlink (https://x.example)</blockquote>",
             ChatMarkdown.Telegram.Render("> outer\n>\n> > inner **bold** `code`\n>\n> [link](https://x.example)"));
+        Assert.Equal("<a href=\"https://example.com\">Screenshot</a>", ChatMarkdown.Telegram.Render("[![Screenshot](https://example.com/image.png)](https://example.com)"));
+        Assert.Equal("<https://example.com|Screenshot>", ChatMarkdown.Slack.Render("[![Screenshot](https://example.com/image.png)](https://example.com)"));
         Assert.Equal("<blockquote>if (a &lt; b)</blockquote>", ChatMarkdown.Telegram.Render("> ```\n> if (a < b)\n> ```"));
     }
 

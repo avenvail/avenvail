@@ -552,7 +552,7 @@
     "dataTransmitted": "text",
     "mayCost": false,
     "retrySafety": "unsafe",
-    "timeoutSeconds": 60,
+    "timeoutSeconds": 600,
     "maxAttempts": 3,
     "outputs": [
       {

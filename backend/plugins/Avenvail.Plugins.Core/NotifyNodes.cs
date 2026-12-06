@@ -128,7 +128,7 @@ public sealed class NotifyNode : NodeDescriptor<NotifyNode.Settings>
     public override DataTransmitted DataTransmitted => DataTransmitted.Text;
     public override RetrySafety RetrySafety => RetrySafety.Unsafe;
     public override ResourceClass ResourceClass => ResourceClass.External;
-    public override TimeSpan Timeout => TimeSpan.FromMinutes(1);
+    public override TimeSpan Timeout => TimeSpan.FromMinutes(10);
     public override string Name => "Send notification";
     public override string Description => "Posts a short message through a connection, such as ntfy, Gotify, Apprise, Discord, Telegram or Slack.";
     public override string Icon => "i-lucide-bell";
