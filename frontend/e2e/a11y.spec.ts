@@ -40,6 +40,15 @@ async function seed(page: Page) {
 	const shareUrl = new URL((await detail.getByTestId('share-list').locator('code').first().textContent())!.trim())
 	const fileUrl = page.url()
 
+	const code = `e2e-${run}-a11y.py`
+	await page.getByTestId('file-input').setInputFiles({ name: code, mimeType: 'text/plain', buffer: Buffer.from('# Highlighted\ndef f(x=None):\n    return "s" + str(42)\n') })
+	await page.getByTestId('file-list').getByRole('button', { name: code }).click()
+	await detail.getByRole('button', { name: 'Create share link' }).click()
+	await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
+	await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()
+	const textShareUrl = new URL((await detail.getByTestId('share-list').locator('code').first().textContent())!.trim())
+	await page.goto(fileUrl)
+
 	const folder = `e2e-${run}-a11y-folder`
 	await page.getByTestId('bulk-clear').click()
 	await page.getByRole('button', { name: 'New folder' }).first().click()
@@ -61,7 +70,7 @@ async function seed(page: Page) {
 	await page.getByRole('dialog', { name: 'Move to trash?' }).getByRole('button', { name: 'Move to trash' }).click()
 	await expect(detail).toBeHidden()
 
-	const routes = [fileUrl, folderUrl, '/shares', '/upload-requests', '/trash', '/share-target', '/settings/clients', '/settings/tokens', '/settings/storage', '/settings/users', '/settings/operations', '/settings/imports', '/settings/imports/new', '/settings/security', '/settings/tags', '/settings/fields', '/automations', '/automations/connections', '/automations/quarantine', shareUrl.pathname, '/s/does-not-exist']
+	const routes = [fileUrl, folderUrl, '/shares', '/upload-requests', '/trash', '/share-target', '/settings/clients', '/settings/tokens', '/settings/storage', '/settings/users', '/settings/operations', '/settings/imports', '/settings/imports/new', '/settings/security', '/settings/tags', '/settings/fields', '/automations', '/automations/connections', '/automations/quarantine', '/short-links', shareUrl.pathname, textShareUrl.pathname, '/s/does-not-exist']
 	return { run, name, fileUrl, routes }
 }
 
