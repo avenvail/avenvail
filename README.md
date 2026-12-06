@@ -29,7 +29,7 @@ You need a Linux server (`amd64` or `arm64`) with Docker Compose. Make a folder 
 ```yaml
 services:
   avenvail:
-    image: ghcr.io/avenvail/avenvail:0.10
+    image: ghcr.io/avenvail/avenvail:latest
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -54,7 +54,7 @@ docker compose up -d
 docker compose exec avenvail cat /data/bootstrap-secret
 ```
 
-Open your base URL, enter the secret and create the administrator. Before exposing it, put Avenvail behind a reverse proxy that terminates HTTPS, such as Caddy or nginx: see [Reverse proxies and HTTPS](https://docs.avenvail.dev/self-hosting/reverse-proxy). [Installation](https://docs.avenvail.dev/getting-started/installation) covers image tags and updates, backups and what lives in `/data`, and [ShareX](https://docs.avenvail.dev/getting-started/sharex) connects your first client. A DigitalOcean installer script is also available: see [DigitalOcean](https://docs.avenvail.dev/self-hosting/digitalocean).
+Open your base URL, enter the secret and create the administrator. Before exposing it, put Avenvail behind a reverse proxy that terminates HTTPS, such as Caddy or nginx: see [Reverse proxies and HTTPS](https://docs.avenvail.dev/self-hosting/reverse-proxy). [Installation](https://docs.avenvail.dev/getting-started/installation) covers pinning a minor version tag for safer updates, backups and what lives in `/data`, and [ShareX](https://docs.avenvail.dev/getting-started/sharex) connects your first client. A DigitalOcean installer script is also available: see [DigitalOcean](https://docs.avenvail.dev/self-hosting/digitalocean).
 
 ## Layout
 
