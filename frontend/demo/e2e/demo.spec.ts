@@ -65,6 +65,15 @@ test('shows connections as read-only', async ({ page }) => {
 	await expect(page.getByTestId('connection-save')).toBeDisabled()
 })
 
+test('explains settings that need a server', async ({ page }) => {
+	for (const path of ['/settings/imports/new', '/settings/tokens', '/settings/users']) {
+		await page.goto(path)
+		await expect(page.getByTestId('demo-unavailable')).toBeVisible()
+	}
+	await page.goto('/settings')
+	await expect(page).toHaveURL(/\/settings\/tags$/)
+})
+
 test('explains share pages instead of showing a broken link', async ({ page }) => {
 	await page.goto('/s/some-share')
 	await expect(page.getByTestId('demo-public-page')).toBeVisible()

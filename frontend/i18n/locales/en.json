@@ -6499,6 +6499,9 @@
       "install": "Install Avenvail"
     },
     "connectionsTitle": "Connections are read-only in the demo",
-    "connectionsBody": "Use the sample connections in your workflows. The demo never asks for a real address or key, and never contacts a service."
+    "connectionsBody": "Use the sample connections in your workflows. The demo never asks for a real address or key, and never contacts a service.",
+    "settingsTitle": "This page needs your own server",
+    "settingsBody": "Accounts, sign-in, API tokens, upload clients, storage, imports and operations manage a real Avenvail install, so the demo leaves them out. Tags, fields and About work here.",
+    "settingsTags": "Go to tags"
   }
 }
