@@ -62,6 +62,25 @@ public sealed class ResumableUploadTests : IDisposable
         client.PostAsync($"/api/v1/upload-sessions/{id}/complete", null);
 
     [Fact]
+    public async Task Sessions_mark_pastes_and_refuse_unknown_origins()
+    {
+        var data = "print('hi')\n"u8.ToArray();
+        using var client = _factory.TokenClient();
+        var bad = await client.PostAsJsonAsync("/api/v1/upload-sessions", new { name = "a.py", size = data.Length, origin = "clipboard" });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+
+        var response = await client.PostAsJsonAsync("/api/v1/upload-sessions", new { name = "a.py", size = data.Length, origin = "paste" });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var id = (await Json(response)).GetProperty("id").GetGuid();
+        await SendAllAsync(client, id, data);
+        var fileId = (await Json(await CompleteAsync(client, id))).GetProperty("id").GetGuid();
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        Assert.Equal(FileOrigins.Paste, (await db.Files.SingleAsync(f => f.Id == fileId)).Origin);
+    }
+
+    [Fact]
     public async Task Chunks_assemble_into_one_file_with_a_share_link()
     {
         var data = Payload(Chunk * 2 + 1000);

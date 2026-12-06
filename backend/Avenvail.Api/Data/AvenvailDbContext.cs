@@ -121,6 +121,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
             u.HasIndex(x => new { x.OwnerId, x.State });
             u.HasIndex(x => x.ExpiresAt);
             u.Property(x => x.FileName).HasMaxLength(255);
+            u.Property(x => x.Origin).HasMaxLength(FileOrigins.MaxLength);
             u.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
         });
 
@@ -138,6 +139,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
             f.HasOne(x => x.Blob).WithMany().HasForeignKey(x => x.BlobId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
             f.HasIndex(x => new { x.OwnerId, x.State, x.CreatedAt });
             f.HasIndex(x => x.DeletionTokenHash).IsUnique();
+            f.Property(x => x.Origin).HasMaxLength(FileOrigins.MaxLength);
             f.HasIndex(x => new { x.State, x.TrashedAt });
             f.HasIndex(x => new { x.OwnerId, x.FolderId, x.State });
             f.HasIndex(x => x.TrashedWithId);

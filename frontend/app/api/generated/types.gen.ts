@@ -347,6 +347,7 @@ export type CreateSessionRequest = {
     name?: null | string;
     size: number;
     folderId?: null | string;
+    origin?: null | string;
 };
 
 export type CreateShareRequest = {
@@ -1850,6 +1851,10 @@ export type UploadFileData = {
          * Folder to file the upload into.
          */
         folderId?: string;
+        /**
+         * How the file was made: `paste` for text pasted into Avenvail, which starts Paste saved workflows.
+         */
+        origin?: string;
     };
     url: '/api/v1/uploads';
 };

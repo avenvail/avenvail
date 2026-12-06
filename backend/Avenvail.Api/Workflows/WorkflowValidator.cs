@@ -302,7 +302,7 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
     /// <summary>Whether a value of type <paramref name="value"/> can be given to a setting of type <paramref name="setting"/>.</summary>
     public static bool Compatible(WorkflowType setting, WorkflowType value) =>
         setting == WorkflowType.Any || value == WorkflowType.Any || setting == value
-        || (setting == WorkflowType.Text && value is WorkflowType.String or WorkflowType.Attachment or WorkflowType.WorkingAttachment);
+        || (setting == WorkflowType.Text && value is WorkflowType.String or WorkflowType.Attachment or WorkflowType.WorkingAttachment or WorkflowType.File);
 
     public const string SaveFileType = "avenvail.core.save-file";
 

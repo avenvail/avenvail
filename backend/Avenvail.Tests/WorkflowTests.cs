@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
@@ -556,6 +557,73 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal(["keep", "uploaded"], sent.Tags.Select(t => t.Tag.Name).Order());
         Assert.Equal("seen-keep.png", sent.DisplayName);
         Assert.Equal("Taxes.txt", (await FileAsync(txt)).DisplayName);
+    }
+
+    private async Task<Guid> PasteAsync(string text, string name, Guid? folderId = null)
+    {
+        var content = new MultipartFormDataContent { { new ByteArrayContent(Encoding.UTF8.GetBytes(text)), "file", name } };
+        using var client = _factory.TokenClient();
+        var query = folderId is { } f ? $"&folderId={f}" : "";
+        var response = await client.PostAsync($"/api/v1/uploads?origin=paste{query}", content);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    }
+
+    [Fact]
+    public async Task Paste_saved_runs_only_on_pastes_and_filters_code()
+    {
+        var any = await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.paste-saved@1" }, "steps": [{ "id": "t", "type": "avenvail.core.add-tags@1", "settings": { "names": ["pasted"] } }], "edges": [{ "from": "trigger", "to": "t" }] }""", name: "Any paste");
+        await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.paste-saved@1", "settings": { "kind": "code" } }, "steps": [{ "id": "t", "type": "avenvail.core.rename@1", "settings": { "name": { "template": "code-{{ trigger.language }}" } } }], "edges": [{ "from": "trigger", "to": "t" }] }""", name: "Code");
+
+        var code = await PasteAsync("def f():\n    pass\n", "snippet.py");
+        var notes = await PasteAsync("just words", "notes.txt");
+        var upload = await UploadAsync("def f():\n    pass\n"u8.ToArray(), "upload.py");
+        await DrainAsync();
+
+        var pastedCode = await FileAsync(code);
+        Assert.Equal(["pasted"], pastedCode.Tags.Select(t => t.Tag.Name));
+        Assert.Equal("code-Python.py", pastedCode.DisplayName);
+        var pastedNotes = await FileAsync(notes);
+        Assert.Equal(["pasted"], pastedNotes.Tags.Select(t => t.Tag.Name));
+        Assert.Equal("notes.txt", pastedNotes.DisplayName);
+        var uploaded = await FileAsync(upload);
+        Assert.Empty(uploaded.Tags);
+        Assert.Equal("upload.py", uploaded.DisplayName);
+
+        var sent = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{any}/runs", new { fileIds = new[] { upload, notes } });
+        Assert.Equal(notes, sent.GetProperty("runs")[0].GetProperty("fileId").GetGuid());
+        Assert.Equal(upload, sent.GetProperty("skipped")[0].GetGuid());
+    }
+
+    [Fact]
+    public async Task Text_settings_read_a_bound_text_file_and_refuse_other_files()
+    {
+        var workflow = await PublishAsync(Manual(
+            """{ "id": "a", "type": "avenvail.core.add-attachment@1", "settings": { "name": "Copy", "content": { "ref": "trigger.file" } } }""",
+            """{ "from": "trigger", "to": "a" }"""), name: "Copy text");
+        var text = await PasteAsync("def f():\n    return 1\n", "snippet.py");
+        var image = await UploadAsync(ProcessingTests.Png(4, 4), "a.png");
+        await DrainAsync();
+
+        var copied = await RunOnAsync(workflow, text);
+        var refused = await RunOnAsync(workflow, image);
+        await DrainAsync();
+
+        Assert.Equal("succeeded", State(await RunAsync(copied)));
+        var attachment = Assert.Single(await AttachmentRowsAsync(text));
+        Assert.Equal("Copy", attachment.Name);
+        var content = await ApiAsync(HttpMethod.Get, $"/api/v1/files/{text}/attachments/{attachment.Id}/content");
+        Assert.Equal("def f():\n    return 1\n", await content.Content.ReadAsStringAsync());
+        Assert.Equal("failed", State(await RunAsync(refused)));
+    }
+
+    [Fact]
+    public async Task Uploads_refuse_unknown_origins()
+    {
+        var content = new MultipartFormDataContent { { new ByteArrayContent("x"u8.ToArray()), "file", "a.txt" } };
+        using var client = _factory.TokenClient();
+        var response = await client.PostAsync("/api/v1/uploads?origin=clipboard", content);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]

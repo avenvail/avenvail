@@ -36,7 +36,8 @@ public sealed record UploadRequest(
     DateTime? CreatedAt = null,
     bool RaiseUploadedEvent = true,
     Func<UploadResult, Task>? BeforeCommit = null,
-    IReadOnlyList<string>? AllowedTypes = null);
+    IReadOnlyList<string>? AllowedTypes = null,
+    string? Origin = null);
 
 public sealed record UploadResult(StoredFile File, string? ShareToken, string DeletionToken, byte[]? Sha256 = null);
 
@@ -113,6 +114,7 @@ public sealed class UploadService(
                 MimeType = mime,
                 Size = stored.Size,
                 DeletionTokenHash = SecretTokens.Hash(deletionToken),
+                Origin = request.Origin,
                 CreatedAt = request.CreatedAt ?? DateTime.UtcNow,
             };
 

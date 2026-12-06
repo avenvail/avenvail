@@ -437,7 +437,7 @@ public static class SettingsCheck
                 value is JsonObject o && o["id"] is JsonValue id && id.TryGetValue<string>(out var g) && Guid.TryParse(g, out _),
             WorkflowType.Text => value is JsonValue tv && tv.TryGetValue<string>(out _)
                 || (onBinding is null && value is JsonObject to && to["type"] is JsonValue tt && tt.TryGetValue<string>(out var kind)
-                    && kind is "attachment" or "working-attachment" && to["id"] is JsonValue tid && tid.TryGetValue<string>(out var tg) && Guid.TryParse(tg, out _)),
+                    && kind is "attachment" or "working-attachment" or "file" && to["id"] is JsonValue tid && tid.TryGetValue<string>(out var tg) && Guid.TryParse(tg, out _)),
             _ => false,
         };
         if (!ok)
@@ -552,7 +552,7 @@ public static class SettingsCheck
         WorkflowType.Tag => "a tag",
         WorkflowType.Content => "content",
         WorkflowType.Field => "a field",
-        WorkflowType.Text => "text or a text attachment",
+        WorkflowType.Text => "text, a text attachment or a text file",
         WorkflowType.Attachment => "an attachment",
         WorkflowType.WorkingAttachment => "a working attachment",
         WorkflowType.Connection => "a connection",

@@ -112,6 +112,21 @@ public enum FileState
     Pending,
 }
 
+public static class FileOrigins
+{
+    /// <summary>Text saved with New paste or by pasting on the Files page.</summary>
+    public const string Paste = "paste";
+
+    public const int MaxLength = 20;
+
+    /// <summary>The origin an upload may ask for, or false when it names an unknown one.</summary>
+    public static bool TryParse(string? value, out string? origin)
+    {
+        origin = string.IsNullOrEmpty(value) ? null : value;
+        return origin is null or Paste;
+    }
+}
+
 public sealed class StoredFile
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
@@ -138,6 +153,8 @@ public sealed class StoredFile
     public int? Width { get; set; }
     public int? Height { get; set; }
     public DateTime? TakenAt { get; set; }
+    /// <summary>How the file was made when that matters to workflows, such as <see cref="FileOrigins.Paste"/>; null for ordinary uploads.</summary>
+    public string? Origin { get; init; }
     public List<Share> Shares { get; init; } = [];
     public List<Derivative> Derivatives { get; init; } = [];
     public List<FileTag> Tags { get; init; } = [];
@@ -374,6 +391,7 @@ public sealed class UploadSession
     public Guid? FolderId { get; init; }
     /// <summary>The API token that created the session, for its intake settings.</summary>
     public Guid? TokenId { get; init; }
+    public string? Origin { get; init; }
     public bool Unlisted { get; init; }
     public int? LinkExpiryDays { get; init; }
     public UploadSessionState State { get; set; } = UploadSessionState.Open;
