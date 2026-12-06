@@ -60,6 +60,9 @@
 				</form>
 			</div>
 		</UCard>
+		<ULink v-if="source" :to="source.url" external class="mt-6 text-meta text-muted" data-testid="source-code">
+			{{ t('login.sourceCode') }}
+		</ULink>
 	</main>
 </template>
 
@@ -80,6 +83,7 @@ const error = ref<string | null>(typeof route.query.sso_error === 'string' ? tra
 const loading = ref(false)
 const passkeyLoading = ref(false)
 const canUsePasskey = ref(false)
+const { data: source } = useSourceCode()
 const { data: options } = await useAsyncData('sign-in-options', () => Api.getSignInOptions().then(r => r.data))
 const passwordLogin = computed(() => options.value?.passwordLogin ?? true)
 

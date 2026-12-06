@@ -7,7 +7,7 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <Authors>Brendan Ostrom</Authors>
     <Copyright>Copyright (c) 2026 Brendan Ostrom</Copyright>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/avenvail/avenvail</RepositoryUrl>
   </PropertyGroup>
 </Project>

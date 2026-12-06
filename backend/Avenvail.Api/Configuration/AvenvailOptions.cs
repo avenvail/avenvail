@@ -20,6 +20,15 @@ public sealed class AvenvailOptions
     /// <summary>Sign-in attempts allowed from one IP address per minute.</summary>
     public int SignInsPerMinute { get; set; } = 10;
 
+    /// <summary>
+    /// Where this instance's source code is, linked from the dashboard, the sign-in page and share pages.
+    /// <c>{revision}</c> is replaced with <see cref="SourceRevision"/>. Change it if you run a modified version.
+    /// </summary>
+    public string SourceUrl { get; set; } = Instance.SourceCode.DefaultUrl;
+
+    /// <summary>The commit this build came from. Set by the published images.</summary>
+    public string SourceRevision { get; set; } = "";
+
     public StorageOptions Storage { get; set; } = new();
 
     public CleanupOptions Cleanup { get; set; } = new();
@@ -60,6 +69,10 @@ public sealed class AvenvailOptions
         if (!Uri.TryCreate(BaseUrl, UriKind.Absolute, out var baseUri) || (baseUri.Scheme != "https" && baseUri.Scheme != "http"))
         {
             errors.Add("Avenvail:BaseUrl must be an absolute http(s) URL, e.g. https://files.example.com.");
+        }
+        if (!Uri.TryCreate(SourceUrl.Replace("{revision}", "main", StringComparison.Ordinal), UriKind.Absolute, out var source) || (source.Scheme != "https" && source.Scheme != "http"))
+        {
+            errors.Add("Avenvail:SourceUrl must be an absolute http(s) URL, e.g. https://github.com/you/avenvail/tree/{revision}.");
         }
         if (MaxUploadBytes <= 0)
         {
