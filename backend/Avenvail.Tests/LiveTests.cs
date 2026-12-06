@@ -79,7 +79,7 @@ public sealed class LiveTests : IDisposable
         await db.SaveChangesAsync();
         Assert.Equal([LiveEventNames.UploadLinksChanged], stream.Drain().Select(e => e.Event));
 
-        var receipt = await Avenvail.Api.Sharing.UploadLinkReceipts.ReserveAsync(db, link, default);
+        var receipt = (await Avenvail.Api.Sharing.UploadLinkReceipts.ReserveAsync(db, link, long.MaxValue, default)).Receipt;
         Assert.Equal([LiveEventNames.UploadLinksChanged], stream.Drain().Select(e => e.Event));
 
         Assert.True(await Avenvail.Api.Sharing.UploadLinkReceipts.ReleaseAsync(db, receipt!.Id, default));

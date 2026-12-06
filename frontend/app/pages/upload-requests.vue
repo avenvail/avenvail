@@ -137,7 +137,10 @@ function receivedText(l: UploadLink) {
 	const files = l.maxFiles != null
 		? t('uploadRequests.filesOf', { n: l.files, max: l.maxFiles }, l.maxFiles)
 		: t('uploadRequests.files', { n: l.files }, l.files)
-	return [files, l.files ? formatBytes(l.bytes) : null, l.arriving ? t('uploadRequests.arriving', { n: l.arriving }) : null].filter(Boolean).join(' · ')
+	const bytes = l.maxTotalBytes != null
+		? t('uploadRequests.bytesOf', { size: formatBytes(l.bytes), max: formatBytes(l.maxTotalBytes) })
+		: l.files ? formatBytes(l.bytes) : null
+	return [files, bytes, l.arriving ? t('uploadRequests.arriving', { n: l.arriving }) : null].filter(Boolean).join(' · ')
 }
 
 function expiryText(l: UploadLink) {
