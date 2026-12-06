@@ -15,7 +15,7 @@ public sealed class TextPreviewTests
 
     [Theory]
     [InlineData("paste.py", "python")]
-    [InlineData("App.TSX", "javascript")]
+    [InlineData("App.TSX", "typescript")]
     [InlineData("deploy.yml", "yaml")]
     [InlineData("Dockerfile", "dockerfile")]
     [InlineData("Dockerfile.dev", "dockerfile")]
@@ -27,13 +27,44 @@ public sealed class TextPreviewTests
     public void Languages_follow_the_file_name(string fileName, string? language) =>
         Assert.Equal(language, CodeLanguages.ForFileName(fileName)?.Id);
 
+    private static string FrontendFile(params string[] path) =>
+        File.ReadAllText(Path.Combine([DocsStepCatalogTests.RepositoryRoot(), "frontend", .. path]));
+
     [Fact]
-    public void Every_paste_language_in_the_dashboard_is_highlighted()
+    public void Paste_dialog_languages_match_share_page_highlighting()
     {
-        var source = File.ReadAllText(Path.Combine(DocsStepCatalogTests.RepositoryRoot(), "frontend", "app", "utils", "pastes.ts"));
-        var extensions = System.Text.RegularExpressions.Regex.Matches(source, "extension: '([^']+)'").Select(m => m.Groups[1].Value).ToList();
-        Assert.True(extensions.Count > 10);
-        Assert.All(extensions.Where(e => e != ".txt"), e => Assert.NotNull(CodeLanguages.ForFileName("paste" + e)));
+        var source = FrontendFile("app", "utils", "pastes.ts");
+        var entries = System.Text.RegularExpressions.Regex.Matches(source, @"\{ value: '(\w+)', label: [^,]+, extension: '([^']+)'(?:, aliases: \[([^\]]*)\])? \}");
+        Assert.True(entries.Count > 20);
+        var frontend = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (System.Text.RegularExpressions.Match entry in entries)
+        {
+            var value = entry.Groups[1].Value;
+            var extensions = new[] { entry.Groups[2].Value }.Concat(System.Text.RegularExpressions.Regex.Matches(entry.Groups[3].Value, "'([^']+)'").Select(m => m.Groups[1].Value));
+            foreach (var extension in extensions)
+            {
+                Assert.Equal(value, CodeLanguages.ForFileName("paste" + extension)?.Id ?? "text");
+                if (value != "text")
+                {
+                    frontend.Add(extension);
+                }
+            }
+        }
+        var names = source[source.IndexOf("pasteFileNames", StringComparison.Ordinal)..];
+        names = names[..names.IndexOf('}', StringComparison.Ordinal)];
+        foreach (System.Text.RegularExpressions.Match entry in System.Text.RegularExpressions.Regex.Matches(names, "'([^']+)': '(\\w+)'"))
+        {
+            Assert.Equal(entry.Groups[2].Value, CodeLanguages.ForFileName(entry.Groups[1].Value)?.Id);
+            frontend.Add(entry.Groups[1].Value);
+        }
+        Assert.Equal(CodeLanguages.Known.Select(k => k.Key.ToLowerInvariant()).Order(), frontend.Select(k => k.ToLowerInvariant()).Order());
+    }
+
+    [Fact]
+    public void Paste_names_pick_the_same_language_as_the_paste_dialog()
+    {
+        var cases = JsonSerializer.Deserialize<JsonElement>(FrontendFile("test", "fixtures", "paste-names.json"));
+        Assert.All(cases.EnumerateArray(), c => Assert.Equal(c.GetProperty("language").GetString(), CodeLanguages.ForFileName(c.GetProperty("name").GetString()!)?.Id ?? "text"));
     }
 
     [Theory]

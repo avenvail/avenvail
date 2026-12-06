@@ -69,9 +69,11 @@ public static class CodeLanguages
         Keywords: "abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for if implements import instanceof int interface long native new package private protected public return short static super switch synchronized this throw throws transient try var void volatile while fun val when object companion data sealed override open suspend is in out",
         Constants: CLike);
 
-    public static readonly CodeLanguage JavaScript = new("javascript", "JavaScript / TypeScript", LineComments: Slashes, BlockComments: CBlock, Quotes: "\"'`", MultilineQuotes: true,
+    public static readonly CodeLanguage JavaScript = new("javascript", "JavaScript", LineComments: Slashes, BlockComments: CBlock, Quotes: "\"'`", MultilineQuotes: true,
         Keywords: "async await break case catch class const continue debugger default delete do else export extends finally for from function if import in instanceof let new of return static super switch this throw try typeof var void while with yield type interface enum implements private protected public readonly declare namespace abstract as satisfies keyof",
         Constants: "true false null undefined NaN Infinity");
+
+    public static readonly CodeLanguage TypeScript = JavaScript with { Id = "typescript", Label = "TypeScript" };
 
     public static readonly CodeLanguage Json = new("json", "JSON", Quotes: "\"", Keys: true, Constants: CLike);
 
@@ -128,7 +130,8 @@ public static class CodeLanguages
         (Css, ".css .scss .less"),
         (Go, ".go"),
         (Java, ".java .kt .kts .scala .groovy .gradle .dart"),
-        (JavaScript, ".js .mjs .cjs .jsx .ts .tsx .mts .cts"),
+        (JavaScript, ".js .mjs .cjs .jsx"),
+        (TypeScript, ".ts .tsx .mts .cts"),
         (Json, ".json .jsonc .json5 .geojson .webmanifest .ipynb"),
         (Lua, ".lua"),
         (Php, ".php"),
@@ -153,6 +156,9 @@ public static class CodeLanguages
         (Toml, ".gitconfig .editorconfig"),
     ]);
 
+    /// <summary>Extensions and file names with a language; the paste dialog's list (frontend utils/pastes.ts) must match.</summary>
+    internal static IEnumerable<KeyValuePair<string, CodeLanguage>> Known => ByExtension.Concat(ByName);
+
     private static FrozenDictionary<string, CodeLanguage> Index((CodeLanguage Language, string Keys)[] map) =>
         map.SelectMany(m => m.Keys.Split(' ').Select(k => KeyValuePair.Create(k, m.Language))).ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
@@ -164,10 +170,12 @@ public static class CodeLanguages
         {
             return named;
         }
-        if (name.StartsWith("Dockerfile.", StringComparison.OrdinalIgnoreCase))
+        var extension = Path.GetExtension(name);
+        if (ByExtension.TryGetValue(extension, out var language))
         {
-            return Dockerfile;
+            return language;
         }
-        return ByExtension.TryGetValue(Path.GetExtension(name), out var language) ? language : null;
+        // .txt always means plain text, so a paste saved as plain text never turns into a Dockerfile.
+        return name.StartsWith("Dockerfile.", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".txt", StringComparison.OrdinalIgnoreCase) ? Dockerfile : null;
     }
 }

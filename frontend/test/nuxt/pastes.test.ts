@@ -1,6 +1,7 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FilesPasteDialog } from '#components'
+import names from '../fixtures/paste-names.json'
 
 const now = new Date(2026, 11, 6, 9, 5, 7)
 const language = (value: string) => pasteLanguages.find(l => l.value === value)!
@@ -28,7 +29,7 @@ describe('paste names', () => {
 
 	it('saves under a name whose extension the share page highlights as the chosen language', () => {
 		for (const l of pasteLanguages) {
-			for (const typed of ['', 'notes', 'example.txt', 'compose.yml', 'notes.v2']) {
+			for (const typed of ['', 'notes', 'example.txt', 'compose.yml', 'notes.v2', 'example.pyw', 'Dockerfile', 'Dockerfile.dev', 'Dockerfile.py', 'Makefile', '.bashrc', 'app.tsx']) {
 				const saved = pasteFileName(typed, l, now)
 				expect(pasteLanguageOf(saved)?.value ?? 'text').toBe(l.value)
 			}
@@ -40,6 +41,10 @@ describe('paste names', () => {
 		expect(pasteLanguageOf('compose.yml')?.value).toBe('yaml')
 		expect(pasteLanguageOf('script.unknown')).toBeNull()
 		expect(pasteLanguageOf('README')).toBeNull()
+	})
+
+	it('picks the same language for a name as share pages do', () => {
+		for (const { name, language } of names) expect([name, pasteLanguageOf(name)?.value ?? 'text']).toEqual([name, language])
 	})
 
 	it('makes a text file', async () => {
