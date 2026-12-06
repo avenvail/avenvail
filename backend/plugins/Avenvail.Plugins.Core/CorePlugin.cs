@@ -25,6 +25,7 @@ public sealed class CorePlugin : IAvenvailPlugin
         plugin.AddNode<AddAttachmentNode, AddAttachmentExecutor>();
         plugin.AddNode<SendWebhookNode, SendWebhookExecutor>();
         plugin.AddNode<NotifyNode, NotifyExecutor>();
+        plugin.AddNode<PostFileNode, PostFileExecutor>();
         plugin.AddNode<WaitNode, WaitExecutor>();
         plugin.AddNode<StopNode, StopExecutor>();
     }

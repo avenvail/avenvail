@@ -36,7 +36,7 @@ explore:
       icon: i-lucide-sparkles
       to: /ai
     - title: Connections
-      description: Webhooks, Discord and AI services, with secrets kept safe.
+      description: Webhooks, Discord, Telegram, Slack and AI services, with secrets kept safe.
       icon: i-lucide-plug
       to: /connections
     - title: Self-hosting
