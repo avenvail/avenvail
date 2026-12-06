@@ -151,7 +151,7 @@
 						Share a link, not an account.
 					</h2>
 					<p class="mt-5 text-lg leading-relaxed text-toned">
-						Any file can have unlisted links that open a clean preview page. Set an expiry date, a password or a download limit, and revoke a link when you're done. Upload requests let people without an account send files to you.
+						Any file can have unlisted links that open a clean preview page. Set an expiry date, a password or a download limit, and revoke a link when you're done. Pasted code gets a highlighted page, long addresses get short links, and upload requests let people without an account send files to you.
 					</p>
 					<p class="mt-4 text-lg leading-relaxed text-toned">
 						Upload from <a :href="links.sharex" class="font-medium text-primary hover:underline">ShareX</a>, the browser or the API. Large uploads resume where they left off.
