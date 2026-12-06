@@ -242,6 +242,39 @@ public sealed class ShareProtectionTests
     }
 
     [Fact]
+    public async Task Resumes_of_one_download_serve_at_most_twice_the_file()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var share = await ShareAsync(owner, await UploadAsync(factory), new { maxDownloads = 2 });
+        var shareId = share.GetProperty("id").GetString()!;
+        var raw = PathOf(share, "rawUrl");
+
+        var grant = CookieFrom(await anon.GetAsync(raw), ShareAccess.DownloadCookie, out _);
+        for (var i = 0; i < ShareAccess.ResumeAllowance; i++)
+        {
+            Assert.Equal(HttpStatusCode.PartialContent, (await anon.SendAsync(Get(raw, grant, "bytes=1-"))).StatusCode);
+        }
+        Assert.Equal(1, (await ListedAsync(owner, shareId)).GetProperty("downloads").GetInt32());
+
+        var counted = await anon.SendAsync(Get(raw, grant, "bytes=1-"));
+        Assert.Equal(HttpStatusCode.PartialContent, counted.StatusCode);
+        Assert.Equal(2, (await ListedAsync(owner, shareId)).GetProperty("downloads").GetInt32());
+        var renewed = CookieFrom(counted, ShareAccess.DownloadCookie, out _);
+        Assert.NotNull(renewed);
+        Assert.NotEqual(grant, renewed);
+
+        for (var i = 0; i < ShareAccess.ResumeAllowance; i++)
+        {
+            Assert.Equal(HttpStatusCode.PartialContent, (await anon.SendAsync(Get(raw, renewed, "bytes=1-"))).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.Gone, (await anon.SendAsync(Get(raw, renewed, "bytes=1-"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await anon.SendAsync(Get(raw, grant, "bytes=1-"))).StatusCode);
+        Assert.Equal(2, (await ListedAsync(owner, shareId)).GetProperty("downloads").GetInt32());
+    }
+
+    [Fact]
     public async Task Refused_requests_do_not_use_up_downloads()
     {
         await using var factory = new AvenvailFactory();

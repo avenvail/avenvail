@@ -213,8 +213,8 @@ public static class ShareEndpoints
         Func<ReadRange?, CancellationToken, Task<bool>>? admit = null;
         if (share.MaxDownloads is not null)
         {
-            var hasGrant = access.HasDownloadGrant(ctx, share, fileId);
-            if (ShareAccess.IsExhausted(share) && !hasGrant)
+            var grant = access.DownloadGrant(ctx, share, fileId);
+            if (ShareAccess.IsExhausted(share) && grant is null)
             {
                 return LimitReachedPage(l);
             }
@@ -222,7 +222,7 @@ public static class ShareEndpoints
             {
                 admit = async (served, c) =>
                 {
-                    if (hasGrant && ShareAccess.IsContinuation(served))
+                    if (grant is not null && ShareAccess.IsContinuation(served) && access.TryResume(grant, file.Size, served!.Value.Length))
                     {
                         return true;
                     }
@@ -230,7 +230,7 @@ public static class ShareEndpoints
                     {
                         return false;
                     }
-                    access.GrantDownload(ctx, share, token, fileId);
+                    access.GrantDownload(ctx, share, token, file.Size, fileId);
                     return true;
                 };
             }

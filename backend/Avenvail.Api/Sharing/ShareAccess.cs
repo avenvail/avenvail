@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -27,6 +28,12 @@ public sealed class ShareAccess(IDataProtectionProvider dataProtection, IOptions
     /// <summary>How long a counted download may resume (range requests) without counting again.</summary>
     public static readonly TimeSpan DownloadGrantLifetime = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// Resumes of one counted download may serve this many times the file's size in total; past that, a resume counts
+    /// as a new download. Kept in memory, so a restart gives grants a fresh allowance.
+    /// </summary>
+    public const int ResumeAllowance = 2;
+
     /// <summary>Attempts per link across all addresses, on top of the per-address limit on the endpoint.</summary>
     public const int AttemptsPerLink = 30;
 
@@ -39,6 +46,14 @@ public sealed class ShareAccess(IDataProtectionProvider dataProtection, IOptions
 
     private readonly PartitionedRateLimiter<Guid> _attempts = PartitionedRateLimiter.Create<Guid, Guid>(id =>
         RateLimitPartition.GetFixedWindowLimiter(id, _ => new FixedWindowRateLimiterOptions { PermitLimit = AttemptsPerLink, Window = TimeSpan.FromMinutes(10) }));
+
+    private readonly ConcurrentDictionary<string, ResumeBudget> _resumes = new(StringComparer.Ordinal);
+
+    private sealed class ResumeBudget(long remaining, DateTime expiresAt)
+    {
+        public long Remaining = remaining;
+        public DateTime ExpiresAt { get; } = expiresAt;
+    }
 
     public static string HashPassword(string password) => Hasher.HashPassword(null!, password);
 
@@ -94,11 +109,37 @@ public sealed class ShareAccess(IDataProtectionProvider dataProtection, IOptions
     public void Unlock(HttpContext ctx, Share share, string token) =>
         Write(ctx, UnlockCookie, $"unlock:{share.Id}:{Stamp(share.PasswordHash!)}", $"/s/{token}", UnlockLifetime);
 
+    /// <summary>The id of this browser's download grant for the link (or the file of a collection link), or null.</summary>
     /// <param name="fileId">The file of a folder or multi-file share; null for a single-file share.</param>
-    public bool HasDownloadGrant(HttpContext ctx, Share share, Guid? fileId = null) => Read(ctx, DownloadCookie) == GrantValue(share, fileId);
+    public string? DownloadGrant(HttpContext ctx, Share share, Guid? fileId = null)
+    {
+        var prefix = GrantValue(share, fileId) + "|";
+        return Read(ctx, DownloadCookie) is { } value && value.StartsWith(prefix, StringComparison.Ordinal) && value.Length > prefix.Length ? value[prefix.Length..] : null;
+    }
 
-    public void GrantDownload(HttpContext ctx, Share share, string token, Guid? fileId = null) =>
-        Write(ctx, DownloadCookie, GrantValue(share, fileId), fileId is null ? $"/s/{token}/raw" : $"/s/{token}/files/{fileId}", DownloadGrantLifetime);
+    public void GrantDownload(HttpContext ctx, Share share, string token, long fileSize, Guid? fileId = null)
+    {
+        var now = DateTime.UtcNow;
+        foreach (var (key, budget) in _resumes)
+        {
+            if (budget.ExpiresAt <= now)
+            {
+                _resumes.TryRemove(key, out _);
+            }
+        }
+        var grant = Guid.NewGuid().ToString("N");
+        _resumes[grant] = new ResumeBudget(Allowance(fileSize), now + DownloadGrantLifetime);
+        Write(ctx, DownloadCookie, $"{GrantValue(share, fileId)}|{grant}", fileId is null ? $"/s/{token}/raw" : $"/s/{token}/files/{fileId}", DownloadGrantLifetime);
+    }
+
+    /// <summary>Takes <paramref name="bytes"/> from the grant's resume allowance; false once it is used up.</summary>
+    public bool TryResume(string grant, long fileSize, long bytes)
+    {
+        var budget = _resumes.GetOrAdd(grant, _ => new ResumeBudget(Allowance(fileSize), DateTime.UtcNow + DownloadGrantLifetime));
+        return Interlocked.Add(ref budget.Remaining, -bytes) >= 0;
+    }
+
+    private static long Allowance(long fileSize) => Math.Max(fileSize, 1) * ResumeAllowance;
 
     private static string GrantValue(Share share, Guid? fileId) => fileId is null ? $"download:{share.Id}" : $"download:{share.Id}:{fileId}";
 
