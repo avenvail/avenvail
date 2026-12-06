@@ -1160,6 +1160,80 @@
       }
     ]
   },
+  "avenvail.s3.copy@1": {
+    "name": "Copy to S3",
+    "kind": "action",
+    "category": "share-and-notify",
+    "workflowKinds": null,
+    "connection": "avenvail.s3.objects",
+    "internalMutation": false,
+    "externalMutation": true,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "keyed",
+    "timeoutSeconds": 600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "key",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "bucket",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "url",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "written",
+        "type": "boolean",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.s3.move@1": {
+    "name": "Move to S3",
+    "kind": "action",
+    "category": "share-and-notify",
+    "workflowKinds": [
+      "library"
+    ],
+    "connection": "avenvail.s3.objects",
+    "internalMutation": true,
+    "externalMutation": true,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "keyed",
+    "timeoutSeconds": 600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "key",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "bucket",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "url",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "written",
+        "type": "boolean",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "avenvail.webdav.copy@1": {
     "name": "Copy to WebDAV",
     "kind": "action",
