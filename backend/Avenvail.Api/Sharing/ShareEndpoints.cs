@@ -426,8 +426,8 @@ public static class ShareEndpoints
             (copyable ? $"<button type=\"button\" class=\"btn\" id=\"copy\" data-done=\"{Enc(l["Copied"])}\" hidden>{CopyIcon}<span aria-live=\"polite\">{Enc(l["CopyText"])}</span></button>" : "") +
             (inline && !limited ? $"<a class=\"btn\" href=\"{Enc(rawPath)}\">{Enc(openLabel)}</a>" : "");
         return Page(file.DisplayName, meta.ToString(),
-            $"<main class=\"share\"><figure class=\"preview{(text is null ? "" : " text")}\">{preview}</figure>" +
-            $"<div class=\"bar\"><div class=\"info\"><h1>{name}</h1><p>{details}</p></div><div class=\"actions\">{actions}</div></div></main>" +
+            $"<main class=\"share\"><div class=\"bar head\"><div class=\"info\"><h1>{name}</h1><p>{details}</p></div><div class=\"actions\">{actions}</div></div>" +
+            $"<figure class=\"preview{(text is null ? "" : " text")}\">{preview}</figure></main>" +
             (copyable ? $"<script>{CopyScript}</script>" : ""));
     }
 
@@ -691,7 +691,7 @@ public static class ShareEndpoints
         ".card p.error{margin:0;color:var(--danger);font-size:13px}" +
         "input[type=file]{padding:6px 10px}.card p.hint{margin:0;font-size:13px;line-height:18px}.card p.message{color:var(--text);white-space:pre-line}" +
         ".files{margin:12px 0 0;padding-left:20px;overflow-wrap:anywhere}.card p .btn{margin-top:8px}" +
-        ".list .head{border-top:0;border-bottom:1px solid var(--border)}.list .head p.hint{margin-top:2px}" +
+        ".bar.head{border-top:0;border-bottom:1px solid var(--border)}.list .head p.hint{margin-top:2px}" +
         ".crumbs{padding:10px 20px;border-bottom:1px solid var(--border);font-size:13px}.crumbs ol{display:flex;flex-wrap:wrap;gap:4px;margin:0;padding:0;list-style:none}" +
         ".crumbs li{display:flex;gap:4px;color:var(--hi);font-weight:500;overflow-wrap:anywhere}.crumbs li+li::before{content:\"/\";color:var(--dim);font-weight:400}.crumbs a{color:var(--dim);font-weight:400;text-decoration:none}.crumbs a:hover{color:var(--hi);text-decoration:underline}" +
         ".items{margin:0;padding:0;list-style:none}.item{display:flex;align-items:center;gap:12px;padding:8px 20px;border-bottom:1px solid var(--border)}.item:last-child{border-bottom:0}.item:hover{background:var(--muted)}" +
