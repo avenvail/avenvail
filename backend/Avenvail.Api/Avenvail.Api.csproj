@@ -35,6 +35,7 @@
     <ProjectReference Include="../plugins/Avenvail.Plugins.Core/Avenvail.Plugins.Core.csproj" />
     <ProjectReference Include="../plugins/Avenvail.Plugins.Chat/Avenvail.Plugins.Chat.csproj" />
     <ProjectReference Include="../plugins/Avenvail.Plugins.Discord/Avenvail.Plugins.Discord.csproj" />
+    <ProjectReference Include="../plugins/Avenvail.Plugins.Documents/Avenvail.Plugins.Documents.csproj" />
     <ProjectReference Include="../plugins/Avenvail.Plugins.Email/Avenvail.Plugins.Email.csproj" />
     <ProjectReference Include="../plugins/Avenvail.Plugins.Http/Avenvail.Plugins.Http.csproj" />
     <ProjectReference Include="../plugins/Avenvail.Plugins.Immich/Avenvail.Plugins.Immich.csproj" />

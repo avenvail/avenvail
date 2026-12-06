@@ -911,6 +911,42 @@
       }
     ]
   },
+  "avenvail.documents.read-text@1": {
+    "name": "Read document text",
+    "kind": "transform",
+    "category": "ai-and-text",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 300,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "text",
+        "type": "working-attachment",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "preview",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "hasText",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "document",
+        "type": "object",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "avenvail.email.send@1": {
     "name": "Send email",
     "kind": "action",

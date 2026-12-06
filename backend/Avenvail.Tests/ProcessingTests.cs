@@ -200,7 +200,7 @@ public sealed class ProcessingTests : IDisposable
     [Fact]
     public async Task Files_without_a_processor_are_skipped_and_have_no_thumbnail()
     {
-        var upload = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        var upload = await UploadAsync([0, 1, 2], "data.bin");
 
         await RunJobsAsync();
 
@@ -211,7 +211,7 @@ public sealed class ProcessingTests : IDisposable
         using var client = _factory.AnonymousClient();
         var thumb = await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Get, $"/api/v1/files/{Id(upload)}/thumbnail", cookie: cookie));
         Assert.Equal(HttpStatusCode.NotFound, thumb.StatusCode);
-        Assert.Equal(ProcessorRunState.Skipped, await WithDb(db => db.ProcessorRuns.Select(r => r.State).SingleAsync()));
+        Assert.All(await WithDb(db => db.ProcessorRuns.Select(r => r.State).ToListAsync()), state => Assert.Equal(ProcessorRunState.Skipped, state));
     }
 
     [Fact]
@@ -322,7 +322,7 @@ public sealed class ProcessingTests : IDisposable
         await RunJobsAsync();
 
         Assert.Equal(1, await WithDb(db => db.Derivatives.CountAsync(d => d.FileId == Id(upload))));
-        Assert.Equal(ProcessorRunState.Succeeded, await WithDb(db => db.ProcessorRuns.Select(r => r.State).SingleAsync()));
+        Assert.Equal(ProcessorRunState.Succeeded, await WithDb(db => db.ProcessorRuns.Where(r => r.Processor == "avenvail.images.thumbnails").Select(r => r.State).SingleAsync()));
     }
 
     [Fact]

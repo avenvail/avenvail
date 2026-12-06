@@ -497,8 +497,10 @@
     "taken": "Taken",
     "previewFailed": "Couldn't make a preview",
     "previewPending": "Making a preview…",
+    "textFailed": "Couldn't read the document's text",
+    "textPending": "Reading the document's text…",
     "retryPreview": "Try again",
-    "regeneratePreview": "Regenerate preview",
+    "regeneratePreview": "Process again",
     "fields": {
       "title": "Fields",
       "add": "Add field",
@@ -523,6 +525,7 @@
       "deleteHelp": "The attachment is removed for good. The file itself is not changed.",
       "deleteError": "Could not delete the attachment",
       "api": "API",
+      "processor": "Read from the document",
       "kinds": {
         "text": "Text",
         "markdown": "Markdown",
@@ -4059,6 +4062,37 @@
             "ai": {
               "label": "AI details",
               "description": "The model that answered, its settings and token usage."
+            }
+          }
+        }
+      },
+      "documents": {
+        "read-text": {
+          "name": "Read document text",
+          "description": "Reads the text a PDF, Office file, e-book, email or web page already contains, without OCR.",
+          "settings": {
+            "content": {
+              "title": "Document"
+            }
+          },
+          "keywords": "pdf docx word excel xlsx powerpoint pptx odt rtf epub html email eml text",
+          "aliases": "Extract document text, PDF text, Document to text",
+          "outputs": {
+            "text": {
+              "label": "Text",
+              "description": "The document's text, for Add attachment or an AI step. Empty when the document has no text, such as a scanned PDF."
+            },
+            "preview": {
+              "label": "Preview",
+              "description": "The first 500 characters of the text, for conditions and templates."
+            },
+            "hasText": {
+              "label": "Has text",
+              "description": "Whether the document has any text."
+            },
+            "document": {
+              "label": "Document details",
+              "description": "The format, the number of pages, slides or sheets where known, and whether the text was cut short."
             }
           }
         }

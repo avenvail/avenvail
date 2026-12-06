@@ -50,6 +50,8 @@ export function useFileDetail(o: FileDetailOptions) {
 
 	const previewFailed = computed(() => file.value?.processing.find(r => r.state === 'failed') ?? null)
 	const previewPending = computed(() => file.value?.processing.some(r => r.state === 'queued') ?? false)
+	const failedKind = computed(() => processingKind(previewFailed.value ? [previewFailed.value] : []))
+	const pendingKind = computed(() => processingKind(file.value?.processing.filter(r => r.state === 'queued') ?? []))
 
 	const live = useLiveEvents()
 	let pollTimer: ReturnType<typeof setTimeout> | undefined
@@ -149,6 +151,8 @@ export function useFileDetail(o: FileDetailOptions) {
 		previewBytes,
 		previewFailed,
 		previewPending,
+		failedKind,
+		pendingKind,
 		runs,
 		load,
 		loadText,

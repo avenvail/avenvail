@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
+using Avenvail.Api.FileData;
 using Avenvail.Api.Files;
 using Avenvail.Api.Live;
 using Avenvail.Api.Storage;
@@ -16,6 +18,7 @@ public sealed partial class FileProcessorJob(
     IStorageProvider storage,
     FileProcessing processing,
     StorageReconciler reconciler,
+    Attachments attachments,
     ILogger<FileProcessorJob> logger) : IJobHandler
 {
     public const string Prefix = "process:";
@@ -115,7 +118,30 @@ public sealed partial class FileProcessorJob(
         {
             throw new PermanentJobException("The processor reported an invalid size.");
         }
+        if (result.Text is { } text && (Attachments.CleanName(text.Name) != text.Name || text.Content is null))
+        {
+            throw new PermanentJobException("The processor's text has no valid name.");
+        }
     }
+
+    /// <summary>Cuts <paramref name="text"/> to at most <paramref name="maxBytes"/> UTF-8 bytes without splitting a character.</summary>
+    public static string Cut(string text, int maxBytes)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        if (bytes.Length <= maxBytes)
+        {
+            return text;
+        }
+        var end = maxBytes;
+        while (end > 0 && (bytes[end] & 0xC0) == 0x80)
+        {
+            end--;
+        }
+        return Encoding.UTF8.GetString(bytes, 0, end);
+    }
+
+    private static string ProvenanceOf(IFileProcessor processor) =>
+        new System.Text.Json.Nodes.JsonObject { ["processor"] = processor.Id }.ToJsonString();
 
     private static LiveNotice Processed(StoredFile file) => new(file.OwnerId, LiveEventNames.FilesChanged, "processed", FileId: file.Id);
 
@@ -155,6 +181,22 @@ public sealed partial class FileProcessorJob(
             }
         }
 
+        var text = result.Text is { } read ? read with { Content = Cut(read.Content.Trim(), Attachments.MaxBytes) } : null;
+        WrittenBlob? textBlob = null;
+        if (text is { Content.Length: > 0 })
+        {
+            try
+            {
+                textBlob = await attachments.WriteBlobAsync(Encoding.UTF8.GetBytes(text.Content), ct);
+            }
+            catch
+            {
+                await ReleaseAsync(blobs.Select(b => b.Blob.Id));
+                throw;
+            }
+        }
+        var textUsed = false;
+
         var replaced = new List<Guid>();
         await using (var tx = await db.Database.BeginTransactionAsync(CancellationToken.None))
         {
@@ -162,6 +204,10 @@ public sealed partial class FileProcessorJob(
             {
                 await tx.RollbackAsync(CancellationToken.None);
                 await ReleaseAsync(blobs.Select(b => b.Blob.Id));
+                if (textBlob is not null)
+                {
+                    await attachments.ReleaseAsync(textBlob);
+                }
                 return;
             }
             var kinds = blobs.Select(b => b.Output.Kind).ToList();
@@ -208,15 +254,56 @@ public sealed partial class FileProcessorJob(
                     await files.ExecuteUpdateAsync(s => s.SetProperty(f => f.TakenAt, utc), CancellationToken.None);
                 }
             }
+            if (text is not null)
+            {
+                textUsed = await CommitTextAsync(file, processor, text, textBlob, replaced);
+            }
             await processing.SetRunAsync(fileId, processor, ProcessorRunState.Succeeded, null, CancellationToken.None);
             db.Invalidate(Processed(file));
             await db.SaveChangesAsync(CancellationToken.None);
             await tx.CommitAsync(CancellationToken.None);
         }
 
+        if (textBlob is not null && !textUsed)
+        {
+            await attachments.ReleaseAsync(textBlob);
+        }
         foreach (var blobId in replaced)
         {
             await reconciler.TryPurgeAsync(blobId, CancellationToken.None);
+        }
+    }
+
+    private async Task<bool> CommitTextAsync(StoredFile file, IFileProcessor processor, TextOutput text, WrittenBlob? blob, List<Guid> replaced)
+    {
+        var provenance = ProvenanceOf(processor);
+        var normalized = Attachments.Normalize(text.Name);
+        var existing = await db.Set<Attachment>().SingleOrDefaultAsync(a => a.FileId == file.Id && a.NormalizedName == normalized, CancellationToken.None);
+        var ours = existing is not null && existing.Source == ProvenanceSources.Processor && existing.Provenance == provenance;
+        if (existing is not null && !ours)
+        {
+            return false;
+        }
+        if (blob is null)
+        {
+            if (existing is not null)
+            {
+                replaced.Add(await Attachments.RemoveAsync(db, existing, CancellationToken.None));
+                await db.SaveChangesAsync(CancellationToken.None);
+            }
+            return false;
+        }
+        try
+        {
+            var commit = await Attachments.CommitAsync(db, file.Id, file.OwnerId, text.Name, "text", text.Content, blob, Avenvail.Plugins.Workflows.AttachmentConflict.Replace,
+                ProvenanceSources.Processor, provenance, CancellationToken.None);
+            replaced.AddRange(commit.Replaced);
+            return true;
+        }
+        catch (AttachmentException e) when (e.Code == "attachment_limit")
+        {
+            logger.LogInformation("{Processor} skipped the text of file {FileId}: it has the most attachments a file can have", processor.Id, file.Id);
+            return false;
         }
     }
 
