@@ -2,28 +2,59 @@
 
 > Your files. Your infrastructure. Your workflows.
 
-Avenvail is an open-source, self-hosted file hosting, sharing and automation platform. ShareX is its first-class client. It runs as one container with one data volume, keeps files on local disk or in an S3-compatible bucket, and needs no external database, cache or queue.
+Avenvail is an open-source, self-hosted file hosting, sharing and automation platform, with ShareX as a first-class client. It runs as one container with one data volume, keeps files on local disk or in an S3-compatible bucket, and needs no external database, cache or queue.
 
-Documentation: **[docs.avenvail.dev](https://docs.avenvail.dev)**.
+**[Website](https://avenvail.dev)** · **[Documentation](https://docs.avenvail.dev)** · **[Install](https://docs.avenvail.dev/getting-started/installation)** · **[Compare](https://docs.avenvail.dev/comparisons)**
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/avenvail/avenvail/main/website/public/screenshots/library-light@2x.webp" alt="The Avenvail library: screenshots, receipts, photos and documents in folders, with a receipt selected and its tags, fields and OCR text in the inspector." width="900">
+</p>
 
 ## Features
 
-- Upload from ShareX, the web app or the API with scoped tokens. Large browser uploads resume after a dropped connection.
+- Upload from ShareX, the web app, your phone's share sheet or the API with scoped tokens. Large browser uploads resume after a dropped connection.
 - Organize files with folders, tags and typed fields, find them with full-text search and filters, and spot exact duplicates.
 - Share files with unlisted links that can expire, need a password or stop after a number of downloads, and see their views and downloads on one page. Share folders and selections as ZIP downloads, paste text and code onto highlighted share pages, and shorten links at `/l/`. Collect files from people without an account through upload requests.
-- Automate with workflows that process uploads before they're saved, or act on files already in the library and on pastes: image steps, AI classification and extraction, OCR, notifications and webhooks, files posted to Telegram, Slack or Discord, and copies to WebDAV, S3, Immich and Paperless-ngx.
+- Automate with workflows that process uploads before they're saved, or act on files already in the library and on pastes: image steps, AI classification and extraction, OCR, notifications and webhooks, files posted to Telegram, Slack or Discord, and copies to WebDAV, S3, Immich and Paperless-ngx. Run them on upload, on a schedule or from an inbound webhook.
 - Multiple users, single sign-on, two-factor codes and passkeys, backups and restore, and importers for Zipline, XBackBone and plain folders.
 
-## Run it
+<p align="center">
+  <img src="https://raw.githubusercontent.com/avenvail/avenvail/main/website/public/screenshots/editor-light@2x.webp" alt="The workflow editor: File uploaded, then a Condition on the file name. True goes to Rename and Move to folder, false goes to Add tags." width="900">
+</p>
 
-```bash
-cp .env.example .env      # set Avenvail__BaseUrl
-docker compose up --build
+## Quick start
+
+You need a Linux server (`amd64` or `arm64`) with Docker Compose. Make a folder with this `compose.yaml`:
+
+```yaml
+services:
+  avenvail:
+    image: ghcr.io/avenvail/avenvail:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - avenvail-data:/data
+    env_file: .env
+
+volumes:
+  avenvail-data:
 ```
 
-On first start Avenvail writes a one-time setup secret to `/data/bootstrap-secret`. Read it with `docker compose exec avenvail cat /data/bootstrap-secret`, open http://localhost:8080 and create the administrator.
+and a `.env` next to it with the address people will use to reach it:
 
-For a real installation with the published image (`ghcr.io/avenvail/avenvail`, amd64 and arm64), HTTPS, configuration, backups and updates, see [Installation](https://docs.avenvail.dev/getting-started/installation). [`deployments/digitalocean/avenvail-droplet.sh`](deployments/digitalocean/avenvail-droplet.sh) sets up a DigitalOcean Droplet with Caddy and daily backups; see [DigitalOcean](https://docs.avenvail.dev/self-hosting/digitalocean). To connect ShareX, see [ShareX](https://docs.avenvail.dev/getting-started/sharex).
+```dotenv
+Avenvail__BaseUrl=https://files.example.com
+```
+
+Then start it and read the one-time setup secret:
+
+```bash
+docker compose up -d
+docker compose exec avenvail cat /data/bootstrap-secret
+```
+
+Open your base URL, enter the secret and create the administrator. Before exposing it, put Avenvail behind a reverse proxy that terminates HTTPS, such as Caddy or nginx: see [Reverse proxies and HTTPS](https://docs.avenvail.dev/self-hosting/reverse-proxy). [Installation](https://docs.avenvail.dev/getting-started/installation) covers image tags for pinned updates, backups and what lives in `/data`, and [ShareX](https://docs.avenvail.dev/getting-started/sharex) connects your first client. A DigitalOcean installer script is also available: see [DigitalOcean](https://docs.avenvail.dev/self-hosting/digitalocean).
 
 ## Layout
 
@@ -39,9 +70,16 @@ docs-site/                User documentation site (Nuxt Content)
 docs/                     Architecture decision records, workflow engine design, release process
 ```
 
-## Develop
+## Development
 
-To contribute, start with [`CONTRIBUTING.md`](CONTRIBUTING.md). Running from source, checks, migrations, translations and S3 testing are in [Local development](https://docs.avenvail.dev/development). To add background jobs, file processors or workflow steps, see [Plugin development](https://docs.avenvail.dev/development/plugins). The documentation site runs with `docker compose up docs` on http://localhost:3001; see [`docs-site/README.md`](docs-site/README.md). Releases are described in [`docs/releasing.md`](docs/releasing.md).
+To contribute, start with [`CONTRIBUTING.md`](CONTRIBUTING.md). To run from source:
+
+```bash
+cp .env.example .env      # set Avenvail__BaseUrl
+docker compose up --build
+```
+
+Then open http://localhost:8080 and read the setup secret with `docker compose exec avenvail cat /data/bootstrap-secret`. Checks, migrations, translations and S3 testing are in [Local development](https://docs.avenvail.dev/development). To add background jobs, file processors or workflow steps, see [Plugin development](https://docs.avenvail.dev/development/plugins). The documentation site runs with `docker compose up docs` on http://localhost:3001; see [`docs-site/README.md`](docs-site/README.md). Releases are described in [`docs/releasing.md`](docs/releasing.md).
 
 To report a security issue, see [`SECURITY.md`](SECURITY.md).
 
