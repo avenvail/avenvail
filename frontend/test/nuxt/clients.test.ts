@@ -42,7 +42,7 @@ function run(script: string, { args = [], parser = 'jq', macNotify = false }: Ru
 	for (const tool of ['bash', 'curl', 'sed', 'mktemp', 'rm', 'date', 'basename', 'cat', ...(parser === 'none' ? [] : [parser])]) {
 		symlinkSync(which(tool)!, join(bin, tool))
 	}
-	fakeBin(bin, 'flameshot', `touch "${dir}/captured"; printf png`)
+	fakeBin(bin, 'flameshot', `: > "${dir}/captured"; printf png`)
 	fakeBin(bin, 'spectacle', 'out=""; while [ $# -gt 0 ]; do [ "$1" = --output ] && out="$2"; shift; done; printf png > "$out"')
 	fakeBin(bin, 'xclip', `cat > "${dir}/clipboard"`)
 	fakeBin(bin, macNotify ? 'osascript' : 'notify-send', `printf '%s\\n' "$@" >> "${dir}/notify.log"`)
@@ -103,6 +103,7 @@ describe.skipIf(process.platform === 'win32' || !which('curl'))('generated scrip
 	it.each(['flameshot', 'spectacle'] as const)('%s script captures, uploads with the token and copies the link', async (tool) => {
 		const result = await run(uploadScript(info, token, tool))
 		expect(result.status).toBe(0)
+		expect(result.captured).toBe(tool === 'flameshot')
 		expect(received).toHaveLength(1)
 		expect(received[0]!.authorization).toBe(`Bearer ${token}`)
 		expect(received[0]!.body).toMatch(/filename="screenshot-\d{8}-\d{6}\.png"[\s\S]*\r\n\r\npng\r\n/)
