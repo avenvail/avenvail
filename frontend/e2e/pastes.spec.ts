@@ -57,7 +57,7 @@ test('a paste starts Paste saved workflows; an ordinary upload does not', async 
 	expect((await page.request.post(`/api/v1/workflows/${workflowId}/publish`, { headers })).ok()).toBe(true)
 	expect((await page.request.post(`/api/v1/workflows/${workflowId}/enable`, { headers })).ok()).toBe(true)
 
-	const upload = await page.request.post(`/api/v1/uploads?folderId=${folderId}`, { headers, multipart: { file: { name: `upload-${run}.py`, mimeType: 'text/plain', buffer: Buffer.from('print(1)\n') } } })
+	const upload = await page.request.post(`/api/v1/uploads?folderId=${folderId}`, { headers, multipart: { file: { name: `plain-${run}.py`, mimeType: 'text/plain', buffer: Buffer.from('print(1)\n') } } })
 	expect(upload.status()).toBe(201)
 
 	await page.goto(`/?folder=${folderId}`)
@@ -68,6 +68,6 @@ test('a paste starts Paste saved workflows; an ordinary upload does not', async 
 	await dialog.getByRole('button', { name: 'Save paste' }).click()
 
 	await expect(page.getByTestId('file-card').filter({ hasText: `${run}-Python.py` })).toBeVisible({ timeout: 20_000 })
-	await expect(page.getByTestId('file-card').filter({ hasText: `upload-${run}.py` })).toBeVisible()
+	await expect(page.getByTestId('file-card').filter({ hasText: `plain-${run}.py` })).toBeVisible()
 	await page.request.post(`/api/v1/workflows/${workflowId}/disable`, { headers })
 })
