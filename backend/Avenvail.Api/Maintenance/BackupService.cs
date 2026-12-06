@@ -98,7 +98,7 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
                     counts = new BackupCounts(
                         await db.Users.CountAsync(ct),
                         await db.Files.CountAsync(f => f.State == FileState.Active, ct),
-                        await db.Shares.CountAsync(s => s.RevokedAt == null && s.File.State == FileState.Active, ct),
+                        await db.Shares.CountAsync(s => s.RevokedAt == null && (s.FileId == null || s.File!.State == FileState.Active), ct),
                         objects);
                 }
 
@@ -600,8 +600,8 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
         }
 
         var now = DateTime.UtcNow;
-        var shares = await db.Shares.AsNoTracking().Include(s => s.File).ThenInclude(f => f.Blob)
-            .Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now) && s.File.State == FileState.Active)
+        var shares = await db.Shares.AsNoTracking().Include(s => s.File).ThenInclude(f => f!.Blob)
+            .Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now) && s.File!.State == FileState.Active)
             .OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
             .Take(5)
             .ToListAsync(ct);
@@ -611,7 +611,7 @@ public sealed partial class BackupService(string dataDir, IStorageProvider stora
         {
             try
             {
-                links.Add($"  {options.Url($"/s/{protector.Unprotect(share.ProtectedToken)}/raw")}  sha256 {Convert.ToHexStringLower(share.File.Blob!.Sha256)}");
+                links.Add($"  {options.Url($"/s/{protector.Unprotect(share.ProtectedToken)}/raw")}  sha256 {Convert.ToHexStringLower(share.File!.Blob!.Sha256)}");
             }
             catch (CryptographicException)
             {

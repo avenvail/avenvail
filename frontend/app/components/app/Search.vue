@@ -79,8 +79,8 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
 		to: `/automations/connections/${c.id}`,
 	}))),
 	...group('shares', t('search.shares'), found.shares.value.map(s => ({
-		label: s.name || s.file.name,
-		suffix: [s.name ? s.file.name : null, s.active ? null : t('search.inactive')].filter(Boolean).join(' · ') || undefined,
+		label: s.name || shareTargetLabel(listedShareTarget(s), t),
+		suffix: [s.name ? shareTargetLabel(listedShareTarget(s), t) : null, s.active ? null : t('search.inactive')].filter(Boolean).join(' · ') || undefined,
 		icon: 'i-lucide-link',
 		to: { path: '/shares', query: { q: s.url, state: 'all' } },
 	}))),

@@ -129,24 +129,30 @@
 									<UCheckbox
 										v-if="!s.revokedAt"
 										:model-value="selection.has(s.id)"
-										:aria-label="t('shares.selectLink', { name: s.file.name })"
+										:aria-label="t('shares.selectLink', { name: linkTitle(s) })"
 										@update:model-value="selection.toggle(s.id)"
 									/>
 								</td>
 								<td class="px-3 py-2 max-w-0 w-full">
-									<NuxtLink :to="{ path: '/', query: { file: s.file.id } }" class="flex items-center gap-3 min-w-0 rounded-sm group">
+									<component :is="libraryLink(s) ? NuxtLink : 'div'" :to="libraryLink(s)" class="flex items-center gap-3 min-w-0 rounded-sm group">
 										<span class="relative size-9 shrink-0 rounded-md border border-default overflow-hidden">
-											<FilesFileThumb :file="s.file" compact />
+											<FilesFileThumb v-if="s.file ?? s.preview" :file="(s.file ?? s.preview)!" compact />
+											<span v-else class="size-full grid place-items-center bg-elevated text-muted">
+												<UIcon :name="s.kind === 'folder' ? 'i-lucide-folder' : 'i-lucide-files'" class="size-5" />
+											</span>
+											<span v-if="s.kind !== 'file' && (s.file ?? s.preview)" class="absolute bottom-0 end-0 grid place-items-center size-4 rounded-tl-sm bg-default text-muted" data-testid="share-kind">
+												<UIcon :name="s.kind === 'folder' ? 'i-lucide-folder' : 'i-lucide-files'" class="size-3" />
+											</span>
 										</span>
 										<span class="min-w-0 flex flex-col">
-											<span class="truncate group-hover:underline" :class="s.active ? 'text-highlighted font-medium' : 'text-muted'" :title="s.file.name">{{ s.file.name }}</span>
+											<span class="truncate" :class="[s.active ? 'text-highlighted font-medium' : 'text-muted', { 'group-hover:underline': libraryLink(s) }]" :title="linkTitle(s)" data-testid="share-title">{{ linkTitle(s) }}</span>
 											<span class="truncate text-meta text-muted" data-testid="share-identity">
 												<span v-if="s.name" class="text-default font-medium">{{ s.name }} · </span>
 												<code class="text-code">{{ shortLink(s.url) }}</code> · {{ createdLabel(s.createdAt) }}
 											</span>
 											<span class="sm:hidden truncate text-meta text-muted">{{ accessLabel(s) }} · {{ expiresLabel(s) }}</span>
 										</span>
-									</NuxtLink>
+									</component>
 								</td>
 								<td class="px-4 py-2 whitespace-nowrap text-muted hidden sm:table-cell">
 									<span class="flex items-center gap-1.5">
@@ -168,9 +174,9 @@
 								</td>
 								<td class="px-3 py-2">
 									<div class="flex justify-end gap-1">
-										<UButton v-if="s.active" icon="i-lucide-copy" size="sm" color="neutral" variant="ghost" :aria-label="t('shares.copyFor', { name: s.file.name })" @click="copy(s.url)" />
+										<UButton v-if="s.active" icon="i-lucide-copy" size="sm" color="neutral" variant="ghost" :aria-label="t('shares.copyFor', { name: linkTitle(s) })" @click="copy(s.url)" />
 										<UDropdownMenu :items="rowActions(s)" :content="{ align: 'end' }">
-											<UButton icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" :aria-label="t('shares.actionsFor', { name: s.file.name })" />
+											<UButton icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" :aria-label="t('shares.actionsFor', { name: linkTitle(s) })" />
 										</UDropdownMenu>
 									</div>
 								</td>
@@ -187,12 +193,12 @@
 				</div>
 			</div>
 
-			<SharingShareDialog v-if="editing" v-model:open="editOpen" :file="editing.file" :share="editing" @saved="saved" />
+			<SharingShareDialog v-if="editing" v-model:open="editOpen" :target="listedShareTarget(editing)" :share="editing" @saved="saved" />
 
 			<AppConfirmDialog
 				v-model:open="revokeOpen"
 				:title="t('fileDetail.revokeTitle')"
-				:description="revoking?.file.name"
+				:description="revoking ? linkTitle(revoking) : undefined"
 				:ui="{ description: 'truncate' }"
 				:confirm-label="t('common.revoke')"
 				@confirm="revoke"
@@ -218,6 +224,7 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 import * as Api from '~/api/generated'
 
+const NuxtLink = resolveComponent('NuxtLink')
 const toast = useToast()
 const notifyError = useErrorToast()
 const { t } = useI18n()
@@ -266,7 +273,7 @@ const fetchedName = ref<{ id: string, name: string } | null>(null)
 const fileName = computed(() => {
 	const id = file.value
 	if (!id) return null
-	return links.value.find(l => l.file.id === id)?.file.name ?? (fetchedName.value?.id === id ? fetchedName.value.name : null)
+	return links.value.find(l => l.file?.id === id)?.file?.name ?? (fetchedName.value?.id === id ? fetchedName.value.name : null)
 })
 watch([file, loading], async ([id, busy]) => {
 	if (!id || busy || fileName.value) return
@@ -298,6 +305,17 @@ function toggleAll() {
 	else selection.selectAll()
 }
 
+function linkTitle(s: SharedLink) {
+	return shareTargetLabel(listedShareTarget(s), t)
+}
+
+/** Where the shared file or folder is in the library; a files link has no single place. */
+function libraryLink(s: SharedLink) {
+	if (s.kind === 'file' && s.file) return { path: '/', query: { file: s.file.id } }
+	if (s.kind === 'folder' && s.folder) return { path: '/', query: { folder: s.folder.id } }
+	return undefined
+}
+
 function createdLabel(iso: string) {
 	const days = daysAgo(iso)
 	const time = new Date(iso).toLocaleTimeString(formatLocale(), { timeStyle: 'short' })
@@ -326,7 +344,8 @@ function rowActions(s: SharedLink): DropdownMenuItem[][] {
 	const groups: DropdownMenuItem[][] = [
 		[
 			...(s.active ? [{ label: t('fileDetail.openLink'), icon: 'i-lucide-external-link', to: s.url, target: '_blank', external: true }] : []),
-			{ label: t('shares.openFile'), icon: 'i-lucide-folder-open', to: { path: '/', query: { file: s.file.id } } },
+			...(s.kind === 'file' ? [{ label: t('shares.openFile'), icon: 'i-lucide-folder-open', to: libraryLink(s) }] : []),
+			...(s.kind === 'folder' ? [{ label: t('shares.openFolder'), icon: 'i-lucide-folder-open', to: libraryLink(s) }] : []),
 			...(s.revokedAt ? [] : [{ label: t('sharing.settingsTitle'), icon: 'i-lucide-settings-2', onSelect: () => { editing.value = s } }]),
 		],
 	]

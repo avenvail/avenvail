@@ -68,6 +68,27 @@ export type AiModelItem = {
 
 export type AiModelKind = 'language' | 'decision' | 'extraction' | 'other';
 
+export type ArchiveRequest = {
+    /**
+     * Files to put at the top of the archive.
+     */
+    fileIds?: null | Array<string>;
+    /**
+     * Folders to include with everything in them, each as a folder in the archive.
+     */
+    folderIds?: null | Array<string>;
+};
+
+export type ArchiveTicket = {
+    /**
+     * Open it within TimeSpan ArchiveRequests.Lifetime to download the ZIP; it works only for the same account.
+     */
+    url: string;
+    fileCount: number;
+    size: number;
+    expiresAt: string;
+};
+
 export type AttachmentItem = {
     id: string;
     name: string;
@@ -241,6 +262,33 @@ export type CreateAttachmentRequest = {
      * `replace` (default), `keep-existing`, `rename` or `fail`.
      */
     onConflict?: null | string;
+};
+
+/**
+ * Shares several files, or a folder with everything in it, under one link. Give either fileIds or folderId.
+ */
+export type CreateCollectionShareRequest = {
+    /**
+     * The files, in the order the share page lists them. A single file makes an ordinary file link.
+     */
+    fileIds?: null | Array<string>;
+    /**
+     * The folder; visitors see what is in it when they open the link, subfolders included.
+     */
+    folderId?: null | string;
+    expiresAt?: null | string;
+    /**
+     * Visitors must enter it before they see the files.
+     */
+    password?: null | string;
+    /**
+     * The link stops working after this many downloads; each file and each Download all counts as one.
+     */
+    maxDownloads?: null | number;
+    /**
+     * An optional label for telling links apart. Visitors never see it.
+     */
+    name?: null | string;
 };
 
 export type CreatedHook = {
@@ -1148,9 +1196,17 @@ export type SharedFile = {
     thumbnailUrl: null | string;
 };
 
+export type SharedFolder = {
+    id: string;
+    name: string;
+};
+
 export type ShareItem = {
     id: string;
     url: string;
+    /**
+     * The file itself, or for files and folder links everything as one ZIP.
+     */
     rawUrl: string;
     createdAt: string;
     expiresAt: null | string;
@@ -1171,6 +1227,14 @@ export type ShareItem = {
      * The owner's label for the link; visitors never see it.
      */
     name: null | string;
+    /**
+     * file, files (a set of files) or folder (a folder with everything in it).
+     */
+    kind: string;
+    /**
+     * A files link whose files have all left the library; it no longer works.
+     */
+    empty: boolean;
 };
 
 export type ShareListItem = {
@@ -1187,7 +1251,18 @@ export type ShareListItem = {
     views: number;
     lastAccessedAt: null | string;
     name: null | string;
-    file: SharedFile;
+    kind: string;
+    file: null | SharedFile;
+    folder: null | SharedFolder;
+    /**
+     * How many of a files link's files are still in the library.
+     */
+    fileCount: null | number;
+    preview: null | SharedFile;
+    /**
+     * A files link whose files have all left the library; it no longer works.
+     */
+    empty: boolean;
 };
 
 export type ShareListPage = {
@@ -1858,6 +1933,74 @@ export type BulkTrashResponses = {
 
 export type BulkTrashResponse = BulkTrashResponses[keyof BulkTrashResponses];
 
+export type CreateArchiveData = {
+    body: ArchiveRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/files/archive';
+};
+
+export type CreateArchiveErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CreateArchiveError = CreateArchiveErrors[keyof CreateArchiveErrors];
+
+export type CreateArchiveResponses = {
+    /**
+     * Created
+     */
+    201: ArchiveTicket;
+};
+
+export type CreateArchiveResponse = CreateArchiveResponses[keyof CreateArchiveResponses];
+
+export type DownloadArchiveData = {
+    body?: never;
+    path: {
+        ticket: string;
+    };
+    query?: never;
+    url: '/api/v1/files/archive/{ticket}';
+};
+
+export type DownloadArchiveErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type DownloadArchiveError = DownloadArchiveErrors[keyof DownloadArchiveErrors];
+
+export type DownloadArchiveResponses = {
+    /**
+     * OK
+     */
+    200: Stream;
+};
+
+export type DownloadArchiveResponse = DownloadArchiveResponses[keyof DownloadArchiveResponses];
+
 export type ListUploadLinksData = {
     body?: never;
     path?: never;
@@ -1971,6 +2114,7 @@ export type ListSharesData = {
         access?: string;
         expiry?: string;
         file?: string;
+        folder?: string;
         sort?: string;
         cursor?: string;
         limit?: number;
@@ -2003,6 +2147,39 @@ export type ListSharesResponses = {
 };
 
 export type ListSharesResponse = ListSharesResponses[keyof ListSharesResponses];
+
+export type CreateShareData = {
+    body: CreateCollectionShareRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/shares';
+};
+
+export type CreateShareErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CreateShareError = CreateShareErrors[keyof CreateShareErrors];
+
+export type CreateShareResponses = {
+    /**
+     * Created
+     */
+    201: ShareItem;
+};
+
+export type CreateShareResponse = CreateShareResponses[keyof CreateShareResponses];
 
 export type ListFileSharesData = {
     body?: never;

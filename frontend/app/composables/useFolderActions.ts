@@ -13,6 +13,10 @@ interface FolderActionsOptions {
 	afterBulk: () => Promise<void>
 	/** Whether deleted items go to the trash. */
 	trashRetained: () => boolean
+	/** Opens the share dialog for a folder link. */
+	share: (folder: Folder) => void
+	/** Downloads the folder with everything in it as a ZIP. */
+	download: (folder: Folder) => void
 }
 
 /** Creating, renaming, moving and trashing folders, and the move dialog for files and folders. */
@@ -189,6 +193,9 @@ export function useFolderActions(o: FolderActionsOptions) {
 			{ label: t('folders.newSubfolder'), icon: 'i-lucide-folder-plus', onSelect: () => newFolder(folder.id) },
 			{ label: t('folders.rename'), icon: 'i-lucide-pencil', onSelect: () => { nameDialog.value = { mode: 'rename', folder } } },
 			{ label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => openMove({ kind: 'folder', folder }) },
+		], [
+			{ label: t('sharing.shareFolder'), icon: 'i-lucide-link', onSelect: () => o.share(folder) },
+			{ label: t('archive.downloadFolder'), icon: 'i-lucide-download', onSelect: () => o.download(folder) },
 		], [
 			{ label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { trashing.value = folder } },
 		]]
