@@ -148,6 +148,7 @@
 				</template>
 			</UCard>
 		</div>
+		<AccountConfirmIdentityDialog v-if="confirming" />
 	</main>
 </template>
 
@@ -157,6 +158,8 @@ import * as Api from '~/api/generated'
 definePageMeta({ layout: false })
 
 const { t } = useI18n()
+const identity = useIdentityConfirmation()
+const confirming = computed(() => !!identity.pending.value)
 
 const steps = ['account', 'address', 'storage', 'sharex', 'finish'] as const
 type Step = typeof steps[number]
@@ -223,7 +226,8 @@ async function createShareXToken() {
 	tokenError.value = null
 	creatingToken.value = true
 	try {
-		shareX.value = (await Api.createToken({ body: { name: 'ShareX', scopes: shareXScopes } })).data
+		const response = await identity.run(() => Api.createToken({ body: { name: 'ShareX', scopes: shareXScopes } }))
+		if (response) shareX.value = response.data
 	}
 	catch (e) {
 		tokenError.value = problemMessage(e)

@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Avenvail.Api.Auth;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.Live;
@@ -656,7 +657,7 @@ public sealed class LiveTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
         Assert.Null(await other.NextAsync());
 
-        var refreshed = AvenvailFactory.SessionCookie(changed)!;
+        var refreshed = $"{AvenvailFactory.SessionCookie(changed)}; {AvenvailFactory.Cookie(changed, IdentityConfirmation.CookieName)}";
         var disabled = await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Patch, $"/api/v1/users/{bobId}", JsonContent.Create(new { disabled = true }), refreshed));
         Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
         Assert.Null(await bobs.NextAsync());

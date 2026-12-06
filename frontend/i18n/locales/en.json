@@ -628,7 +628,9 @@
     "submit": "Change password",
     "changed": "Password changed",
     "changedDescription": "Other sessions have been signed out.",
-    "intro": "Changing your password signs out every other session. API tokens keep working."
+    "intro": "Changing your password signs out every other session. API tokens keep working unless you revoke them.",
+    "revokeTokens": "Also revoke all my API tokens",
+    "revokeTokensHelp": "Do this if someone else may have used your account. Apps like ShareX stop uploading until you give them a new token."
   },
   "sharex": {
     "accessLabel": "What the client copies after an upload",
@@ -1266,6 +1268,8 @@
     "resetTitle": "Reset password for {name}?",
     "resetHelp": "They're signed out, their current password stops working, and their single sign-on link, two-factor authentication and passkeys are removed. You get a new one-time link to send them so they can set up sign-in again.",
     "newLinkHelp": "The earlier link stops working. You get a new one-time link to send them.",
+    "revokeTokens": "Also revoke their API tokens",
+    "revokeTokensHelp": "Do this if the account may be compromised. Their apps, such as ShareX, stop uploading until they create a new token.",
     "resetConfirm": "Reset password",
     "deleteTitle": "Delete {name}?",
     "deleteFiles": "They have no files. | Their 1 file ({size}) is deleted for good. | Their {n} files ({size}) are deleted for good.",
@@ -5734,7 +5738,7 @@
   },
   "confirmIdentity": {
     "title": "Confirm it's you",
-    "intro": "Adding a way to sign in needs a recent sign-in. Confirm it's you to continue.",
+    "intro": "This needs a recent sign-in. Confirm it's you to continue.",
     "confirm": "Confirm",
     "passkey": "Use a passkey",
     "sso": "Continue with {name}",

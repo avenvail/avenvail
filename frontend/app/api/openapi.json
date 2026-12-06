@@ -3768,6 +3768,13 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "revokeTokens",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -12574,6 +12581,11 @@
           },
           "newPassword": {
             "type": "string"
+          },
+          "revokeTokens": {
+            "type": "boolean",
+            "description": "Also revoke all of your API tokens.",
+            "default": false
           }
         }
       },
@@ -16731,7 +16743,8 @@
       "SetupLinkResult": {
         "required": [
           "setupUrl",
-          "expiresAt"
+          "expiresAt",
+          "revokedTokens"
         ],
         "type": "object",
         "properties": {
@@ -16741,6 +16754,12 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "revokedTokens": {
+            "type": "integer",
+            "description": "How many API tokens were revoked.",
+            "format": "int32",
+            "default": 0
           }
         }
       },

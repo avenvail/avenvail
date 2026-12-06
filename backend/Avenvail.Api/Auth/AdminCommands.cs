@@ -13,7 +13,7 @@ public static class AdminCommands
 {
     private const string Usage = """
         Usage:
-          admin reset-password <user name>
+          admin reset-password <user name> [--revoke-tokens]
           admin make-admin <user name>
           admin backup <file or folder> [--no-blobs] [--keep <count>]
           admin verify-backup <file>
@@ -29,8 +29,8 @@ public static class AdminCommands
         {
             switch (args)
             {
-                case ["admin", "reset-password", var userName]:
-                    return await ResetPasswordAsync(services, userName, output);
+                case ["admin", "reset-password", var userName, .. var flags] when flags is [] or ["--revoke-tokens"]:
+                    return await ResetPasswordAsync(services, userName, flags is ["--revoke-tokens"], output);
                 case ["admin", "make-admin", var userName]:
                     return await MakeAdminAsync(services, userName, output);
                 case ["admin", "backup", var target, .. var flags] when ParseBackupFlags(flags) is { } parsed:
@@ -97,7 +97,7 @@ public static class AdminCommands
         return 0;
     }
 
-    private static async Task<int> ResetPasswordAsync(IServiceProvider services, string userName, TextWriter output)
+    private static async Task<int> ResetPasswordAsync(IServiceProvider services, string userName, bool revokeTokens, TextWriter output)
     {
         using var scope = services.CreateScope();
         DatabaseMigrator.Migrate(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>());
@@ -110,6 +110,8 @@ public static class AdminCommands
         }
 
         var password = SecretTokens.Generate()[..24];
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync();
         await users.RemovePasswordAsync(user);
         var result = await users.AddPasswordAsync(user, password);
         if (!result.Succeeded)
@@ -123,10 +125,14 @@ public static class AdminCommands
         await TwoFactor.ClearAsync(users, user);
         await users.SetLockoutEndDateAsync(user, null);
         await users.ResetAccessFailedCountAsync(user);
-        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
-        Audit.Add(db, null, "user.password_reset", user.Id, new { via = "cli" });
+        var revoked = revokeTokens ? await UserAccounts.RevokeTokensAsync(db, user.Id, CancellationToken.None) : 0;
+        Audit.Add(db, null, "user.password_reset", user.Id, revokeTokens ? new { via = "cli", revokedTokens = revoked } : (object)new { via = "cli" });
         await db.SaveChangesAsync();
+        await tx.CommitAsync();
         await output.WriteLineAsync($"Password for '{user.UserName}' reset. Other sessions are signed out. New password: {password}");
+        await output.WriteLineAsync(revokeTokens
+            ? $"Revoked {revoked} API token(s)."
+            : "API tokens keep working. Add --revoke-tokens to revoke them too.");
         if (hadTwoFactor)
         {
             await output.WriteLineAsync("Two-factor authentication was turned off. Turn it on again in Settings › Sign-in and security.");

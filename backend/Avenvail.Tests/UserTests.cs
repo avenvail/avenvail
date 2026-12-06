@@ -76,7 +76,7 @@ public sealed class UserTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await adminToken.GetAsync("/api/v1/users")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/v1/users")).StatusCode);
 
-        var admin = await _factory.LoginAsync();
+        var admin = await _factory.ConfirmedLoginAsync();
         var list = await Json(await Get("/api/v1/users", admin));
         Assert.Equal(["admin", "bob"], list.GetProperty("items").EnumerateArray().Select(u => u.GetProperty("userName").GetString()));
         Assert.Equal("admin", (await Json(await Get("/api/v1/auth/me", admin))).GetProperty("role").GetString());
@@ -86,7 +86,7 @@ public sealed class UserTests : IDisposable
     [Fact]
     public async Task Setup_link_lets_a_new_user_choose_a_password_once()
     {
-        var admin = await _factory.LoginAsync();
+        var admin = await _factory.ConfirmedLoginAsync();
         var (id, url) = await CreateAsync(admin, "carol");
         Assert.StartsWith($"{AvenvailFactory.BaseUrl}/join#", url, StringComparison.Ordinal);
         var token = Token(url);
@@ -115,7 +115,7 @@ public sealed class UserTests : IDisposable
     [Fact]
     public async Task Expired_setup_link_is_refused()
     {
-        var admin = await _factory.LoginAsync();
+        var admin = await _factory.ConfirmedLoginAsync();
         var (id, url) = await CreateAsync(admin, "dave");
         using (var scope = _factory.Services.CreateScope())
         {
@@ -128,7 +128,7 @@ public sealed class UserTests : IDisposable
     [Fact]
     public async Task New_user_names_are_validated()
     {
-        var admin = await _factory.LoginAsync();
+        var admin = await _factory.ConfirmedLoginAsync();
         Assert.Equal("user_name_taken", await Code(await Send(HttpMethod.Post, "/api/v1/users", admin, new { userName = "ADMIN" })));
         Assert.Equal("user_name_invalid", await Code(await Send(HttpMethod.Post, "/api/v1/users", admin, new { userName = "  " })));
         Assert.Equal("user_name_invalid", await Code(await Send(HttpMethod.Post, "/api/v1/users", admin, new { userName = "no spaces" })));
@@ -142,7 +142,7 @@ public sealed class UserTests : IDisposable
         var bob = await _factory.LoginAsync("bob");
         var token = _factory.IssueToken(bobId, AvenvailClaims.UploadCreate, AvenvailClaims.SharesCreate, AvenvailClaims.FilesRead);
         var share = await UploadAndShareAsync(token);
-        var admin = await _factory.LoginAsync();
+        var admin = await _factory.ConfirmedLoginAsync();
 
         var disabled = await Send(HttpMethod.Patch, $"/api/v1/users/{bobId}", admin, new { disabled = true });
         Assert.Equal("disabled", (await Json(disabled)).GetProperty("status").GetString());
@@ -168,7 +168,7 @@ public sealed class UserTests : IDisposable
     {
         var bobId = _factory.CreateUser("bob");
         var bob = await _factory.LoginAsync("bob");
-        var admin = await _factory.LoginAsync();
+        var admin = await _factory.ConfirmedLoginAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await Get("/api/v1/users", bob)).StatusCode);
 
         Assert.Equal("admin", (await Json(await Send(HttpMethod.Patch, $"/api/v1/users/{bobId}", admin, new { role = "admin" }))).GetProperty("role").GetString());
@@ -183,14 +183,14 @@ public sealed class UserTests : IDisposable
     public async Task Admins_cannot_change_themselves_and_one_admin_always_remains()
     {
         var adminId = _factory.AdminId();
-        var admin = await _factory.LoginAsync();
+        var admin = await _factory.ConfirmedLoginAsync();
         Assert.Equal("user_self_change", await Code(await Send(HttpMethod.Patch, $"/api/v1/users/{adminId}", admin, new { role = "member" })));
         Assert.Equal("user_self_change", await Code(await Send(HttpMethod.Patch, $"/api/v1/users/{adminId}", admin, new { disabled = true })));
         Assert.Equal("user_self_change", await Code(await Send(HttpMethod.Delete, $"/api/v1/users/{adminId}", admin)));
         Assert.Equal("user_self_change", await Code(await Send(HttpMethod.Post, $"/api/v1/users/{adminId}/setup-link", admin)));
 
         var otherId = _factory.CreateUser("root", UserRole.Admin);
-        var other = await _factory.LoginAsync("root");
+        var other = await _factory.ConfirmedLoginAsync("root");
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Patch, $"/api/v1/users/{adminId}", other, new { role = "member" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Patch, $"/api/v1/users/{otherId}", admin, new { role = "member" })).StatusCode);
     }
@@ -200,7 +200,7 @@ public sealed class UserTests : IDisposable
     {
         var bobId = _factory.CreateUser("bob");
         var bob = await _factory.LoginAsync("bob");
-        var admin = await _factory.LoginAsync();
+        var admin = await _factory.ConfirmedLoginAsync();
 
         var reset = await Json(await Send(HttpMethod.Post, $"/api/v1/users/{bobId}/setup-link", admin));
         Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/v1/auth/me", bob)).StatusCode);
@@ -210,6 +210,26 @@ public sealed class UserTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Post, "/api/v1/account-setup", null, new { token, password = "a brand new passphrase" })).StatusCode);
         await _factory.LoginAsync("bob", "a brand new passphrase");
         Assert.Contains("user.password_reset", AuditActions(bobId).Select(a => a.GetProperty("Action").GetString()));
+    }
+
+    [Fact]
+    public async Task Password_reset_keeps_tokens_unless_asked_to_revoke_them()
+    {
+        var bobId = _factory.CreateUser("bob");
+        var kept = _factory.IssueToken(bobId, [AvenvailClaims.FilesRead]);
+        var admin = await _factory.ConfirmedLoginAsync();
+        using var keptClient = _factory.TokenClient(kept);
+
+        var reset = await Json(await Send(HttpMethod.Post, $"/api/v1/users/{bobId}/setup-link", admin));
+        Assert.Equal(0, reset.GetProperty("revokedTokens").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, (await keptClient.GetAsync("/api/v1/files")).StatusCode);
+
+        var revoked = await Json(await Send(HttpMethod.Post, $"/api/v1/users/{bobId}/setup-link?revokeTokens=true", admin));
+        Assert.Equal(1, revoked.GetProperty("revokedTokens").GetInt32());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await keptClient.GetAsync("/api/v1/files")).StatusCode);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        Assert.Contains(await db.AuditEvents.Where(a => a.TargetId == bobId).Select(a => a.Details).ToListAsync(), d => d == "{\"revokedTokens\":1}");
     }
 
     [Fact]
@@ -224,7 +244,7 @@ public sealed class UserTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await bobClient.PostAsJsonAsync($"/api/v1/files/{(await Json(await bobClient.GetAsync("/api/v1/files"))).GetProperty("items")[0].GetProperty("id").GetString()}/tags", new { name = "mine" })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await bobClient.DeleteAsync($"/api/v1/folders/{folder.GetProperty("id").GetString()}")).StatusCode);
         var objectsBefore = _factory.StoredObjects().Count();
-        var admin = await _factory.LoginAsync();
+        var admin = await _factory.ConfirmedLoginAsync();
         var adminShare = await UploadAndShareAsync(_factory.UploadToken);
 
         var deleted = await Send(HttpMethod.Delete, $"/api/v1/users/{bobId}", admin);
@@ -260,7 +280,7 @@ public sealed class UserTests : IDisposable
         var member = await Json(await Get("/api/v1/instance", await _factory.LoginAsync("bob")));
         Assert.Equal(JsonValueKind.Null, member.GetProperty("storage").ValueKind);
         Assert.True(member.GetProperty("maxUploadBytes").GetInt64() > 0);
-        var admin = await Json(await Get("/api/v1/instance", await _factory.LoginAsync()));
+        var admin = await Json(await Get("/api/v1/instance", await _factory.ConfirmedLoginAsync()));
         Assert.Equal("local", admin.GetProperty("storage").GetProperty("provider").GetString());
     }
 
@@ -268,7 +288,7 @@ public sealed class UserTests : IDisposable
     public async Task Make_admin_command_restores_an_administrator()
     {
         var bobId = _factory.CreateUser("bob");
-        var admin = await _factory.LoginAsync();
+        var admin = await _factory.ConfirmedLoginAsync();
         await Send(HttpMethod.Patch, $"/api/v1/users/{bobId}", admin, new { disabled = true });
 
         using var output = new StringWriter();

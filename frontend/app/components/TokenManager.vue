@@ -140,6 +140,7 @@ import * as Api from '~/api/generated'
 const { t } = useI18n()
 const toast = useToast()
 const notifyError = useErrorToast()
+const identity = useIdentityConfirmation()
 const { data: tokens, refresh, error } = await useAsyncData('tokens', () => Api.listTokens().then(r => r.data))
 const { data: info } = await useAsyncData('instance', () => Api.getInstance().then(r => r.data))
 
@@ -195,14 +196,16 @@ async function create() {
 	createError.value = null
 	creating.value = true
 	try {
-		created.value = (await Api.createToken({
+		const response = await identity.run(() => Api.createToken({
 			body: {
 				name: name.value,
 				scopes: scopes.value,
 				expiresInDays: expiry.value === 'never' ? null : expiry.value,
 				linkExpiresInDays: canShare.value && linkExpiry.value !== 'never' ? linkExpiry.value : null,
 			},
-		})).data
+		}))
+		if (!response) return
+		created.value = response.data
 		await refresh()
 	}
 	catch (e) {

@@ -111,6 +111,13 @@
 							{{ t('users.deleteHelp') }}
 						</template>
 					</p>
+					<UCheckbox
+						v-if="action.kind === 'reset'"
+						v-model="revokeTokens"
+						:label="t('users.revokeTokens')"
+						:description="t('users.revokeTokensHelp')"
+						name="revokeTokens"
+					/>
 					<UFormField v-if="action.kind === 'delete'" :label="t('users.deleteTypeName', { name: action.user.userName })" name="confirmName">
 						<UInput v-model="confirmName" autocomplete="off" class="w-full" />
 					</UFormField>
@@ -144,6 +151,7 @@ definePageMeta({ admin: true })
 
 const { t } = useI18n()
 const toast = useToast()
+const identity = useIdentityConfirmation()
 const notifyError = useErrorToast()
 const copy = useCopyLink()
 const me = useState<Me | null>('me')
@@ -194,7 +202,9 @@ async function add() {
 	busy.value = true
 	addError.value = null
 	try {
-		const { data: created } = await Api.createUser({ body: { userName: newName.value, role: newRole.value } })
+		const response = await identity.run(() => Api.createUser({ body: { userName: newName.value, role: newRole.value } }))
+		if (!response) return
+		const created = response.data
 		addOpen.value = false
 		link.value = { userName: created.user.userName, url: created.setupUrl, expiresAt: created.expiresAt, reset: false }
 		await load()
@@ -215,16 +225,18 @@ const actionOpen = computed({
 })
 const actionError = ref<string | null>(null)
 const confirmName = ref('')
+const revokeTokens = ref(false)
 
 function start(kind: Action['kind'], user: UserAccount) {
 	action.value = { kind, user }
 	actionError.value = null
 	confirmName.value = ''
+	revokeTokens.value = false
 }
 
 async function update(user: UserAccount, body: { role?: string, disabled?: boolean }, title: string) {
 	try {
-		await Api.updateUser({ path: { id: user.id }, body })
+		if (!await identity.run(() => Api.updateUser({ path: { id: user.id }, body }))) return false
 		toast.add({ title, description: user.userName, color: 'success', icon: 'i-lucide-check' })
 		await load()
 		return true
@@ -242,17 +254,22 @@ async function submit() {
 	actionError.value = null
 	try {
 		if (current.kind === 'disable') {
-			await Api.updateUser({ path: { id: current.user.id }, body: { disabled: true } })
+			if (!await identity.run(() => Api.updateUser({ path: { id: current.user.id }, body: { disabled: true } }))) return
 			toast.add({ title: t('users.disabled'), description: current.user.userName, color: 'success', icon: 'i-lucide-check' })
 			action.value = null
 		}
 		else if (current.kind === 'reset') {
-			const { data: issued } = await Api.createSetupLink({ path: { id: current.user.id } })
+			const revoke = revokeTokens.value
+			const response = await identity.run(() => Api.createSetupLink({ path: { id: current.user.id }, query: revoke ? { revokeTokens: true } : undefined }))
+			if (!response) return
+			const issued = response.data
 			action.value = null
 			link.value = { userName: current.user.userName, url: issued.setupUrl, expiresAt: issued.expiresAt, reset: current.user.status !== 'pending' }
 		}
 		else {
-			const { data: result } = await Api.deleteUser({ path: { id: current.user.id } })
+			const response = await identity.run(() => Api.deleteUser({ path: { id: current.user.id } }))
+			if (!response) return
+			const result = response.data
 			toast.add({
 				title: t('users.deleted', { name: current.user.userName }),
 				description: t('users.deletedFiles', { n: result.deletedFiles }, result.deletedFiles),
