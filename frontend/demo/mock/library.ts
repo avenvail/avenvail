@@ -1,8 +1,9 @@
 import type { HttpHandler } from 'msw'
 import type * as Api from '~/api/generated'
-import type { DemoFile, DemoStore } from './store'
+import type { DemoFile, DemoStore, EventOrigin } from './store'
 import * as H from '~/api/generated/msw.gen'
-import { getBlob, putBlob } from './blobs'
+import { deleteBlob, getBlob, putBlob } from './blobs'
+import { detectType, isInlineImage, plainText, servingHeaders, sniffBytes } from './contentTypes'
 import { notFound, on, Problem, query } from './http'
 import { parse, search, sortResults } from './search'
 import { automation, fieldItem, fileDetail, fileListItem, folderItem, requireFile, requireFolder, tagItem, touch } from './views'
@@ -21,10 +22,8 @@ async function content(store: DemoStore, file: DemoFile, thumbnail: boolean, dow
 			if (res.ok) blob = await res.blob()
 		}
 	}
-	if (!blob) return new Response(null, { status: 404 })
-	const headers: Record<string, string> = { 'Content-Type': type, 'Cache-Control': 'no-store' }
-	if (download) headers['Content-Disposition'] = `attachment; filename*=UTF-8''${encodeURIComponent(file.detail.name)}`
-	return new Response(blob, { headers })
+	if (!blob || (thumbnail && !isInlineImage(type))) return new Response(null, { status: 404 })
+	return new Response(blob, { headers: servingHeaders(type, file.detail.name, download) })
 }
 
 function scopeFiles(store: DemoStore, folder: string | null, recursive: boolean, ids: string[]) {
@@ -51,12 +50,12 @@ function ensureTag(store: DemoStore, name: string) {
 	return tag
 }
 
-export function addTag(store: DemoStore, file: DemoFile, name: string) {
+export function addTag(store: DemoStore, file: DemoFile, name: string, origin?: EventOrigin) {
 	const tag = ensureTag(store, name)
 	if (!file.detail.tags.some(t => t.id === tag.id)) {
 		file.detail.tags.push({ id: tag.id, name: tag.name })
 		touch(store, file)
-		store.emit('tag-added', file, tag.id)
+		store.emit('tag-added', file, tag.id, origin)
 	}
 	return tag
 }
@@ -79,8 +78,8 @@ function nameTaken(store: DemoStore, parentId: string | null, name: string, exce
 	return store.liveFolders().some(f => f.parentId === parentId && f.name.toLowerCase() === name.toLowerCase() && f.id !== except)
 }
 
-async function imageSize(blob: Blob): Promise<[number, number] | [null, null]> {
-	if (!blob.type.startsWith('image/') || typeof createImageBitmap === 'undefined') return [null, null]
+async function imageSize(blob: Blob, type: string): Promise<[number, number] | [null, null]> {
+	if (!isInlineImage(type) || typeof createImageBitmap === 'undefined') return [null, null]
 	try {
 		const bitmap = await createImageBitmap(blob)
 		const size: [number, number] = [bitmap.width, bitmap.height]
@@ -92,20 +91,26 @@ async function imageSize(blob: Blob): Promise<[number, number] | [null, null]> {
 	}
 }
 
-const textTypes: Record<string, string> = { md: 'text/markdown', csv: 'text/csv', json: 'application/json', html: 'text/html', xml: 'application/xml' }
+export const demoUploadAllowance = 100 * 1024 * 1024
+
+export function uploadedBytes(store: DemoStore) {
+	return store.state.files.reduce((sum, f) => sum + ('blob' in f.content ? f.detail.size : 0), 0)
+}
 
 /** Stores an upload in the tab and hands it to the workflow simulator. */
 export async function storeUpload(store: DemoStore, blob: File, folderId: string | null, origin: string | null): Promise<DemoFile> {
 	const limit = store.state.instance.maxUploadBytes
 	if (blob.size > limit) throw new Problem(413, 'upload_too_large', 'The file is too large.', { maxBytes: limit })
+	if (uploadedBytes(store) + blob.size > demoUploadAllowance) {
+		throw new Problem(413, 'demo_upload_allowance', `The demo keeps up to ${demoUploadAllowance / 1024 / 1024} MB of uploads per tab. Delete files for good, or reset the demo, to make room.`)
+	}
 	if (folderId) requireFolder(store, folderId)
 	const id = store.id()
-	const extension = blob.name.split('.').pop()?.toLowerCase() ?? ''
-	const mimeType = blob.type || textTypes[extension] || 'application/octet-stream'
+	const mimeType = detectType(new Uint8Array(await blob.slice(0, sniffBytes).arrayBuffer()), blob.name)
 	await putBlob(id, blob)
-	const [width, height] = await imageSize(blob)
+	const [width, height] = await imageSize(blob, mimeType)
 	const now = store.now()
-	const isText = mimeType.startsWith('text/') || mimeType === 'application/json'
+	const isText = mimeType === plainText
 	const file: DemoFile = {
 		detail: {
 			id,
@@ -118,7 +123,7 @@ export async function storeUpload(store: DemoStore, blob: File, folderId: string
 			folderId,
 			tags: [],
 			contentUrl: `/api/v1/files/${id}/content`,
-			thumbnailUrl: mimeType.startsWith('image/') ? `/api/v1/files/${id}/thumbnail` : null,
+			thumbnailUrl: isInlineImage(mimeType) ? `/api/v1/files/${id}/thumbnail` : null,
 			width,
 			height,
 			takenAt: null,
@@ -208,29 +213,37 @@ function restore(store: DemoStore, id: string): Api.RestoreResult {
 function purge(store: DemoStore, id: string) {
 	const folder = store.state.folders.find(f => f.id === id && f.trashedAt)
 	const tree = folder ? store.folderTree(folder.id) : new Set<string>()
-	store.state.files = store.state.files.filter(f => !(f.detail.id === id && f.trashedAt) && !(f.detail.folderId && tree.has(f.detail.folderId)))
+	const gone = (f: DemoFile) => (f.detail.id === id && !!f.trashedAt) || (!!f.detail.folderId && tree.has(f.detail.folderId))
+	for (const file of store.state.files.filter(gone)) {
+		if ('blob' in file.content) void deleteBlob(file.content.blob)
+	}
+	store.state.files = store.state.files.filter(f => !gone(f))
 	store.state.folders = store.state.folders.filter(f => !tree.has(f.id))
 	store.changed('files.removed', { fileIds: [id] })
 }
 
-function setField(store: DemoStore, file: DemoFile, fieldId: string, value: unknown, provenance: Partial<Api.ProvenanceItem> = {}) {
+function setField(store: DemoStore, file: DemoFile, fieldId: string, value: unknown, provenance: Partial<Api.ProvenanceItem> = {}, origin?: EventOrigin) {
 	const field = store.state.fields.find(f => f.id === fieldId)
 	if (!field) throw notFound('field')
 	if (field.type === 'number' && value !== null && Number.isNaN(Number(value))) throw new Problem(400, 'field_value_invalid', `${field.label} needs a number.`)
 	if (field.type === 'choice' && value !== null && !field.options.includes(String(value))) throw new Problem(400, 'field_value_invalid', `${field.label} must be one of its choices.`)
+	const empty = value === null || value === undefined || value === ''
+	const typed = field.type === 'number' && !empty ? Number(value) : value
+	const current = file.detail.fields.find(f => f.fieldId === fieldId)
+	if (empty ? !current : current && JSON.stringify(current.value) === JSON.stringify(typed)) return file.detail.fields
 	file.detail.fields = file.detail.fields.filter(f => f.fieldId !== fieldId)
-	if (value !== null && value !== undefined && value !== '') {
+	if (!empty) {
 		file.detail.fields.push({
 			fieldId,
 			key: field.key,
 			label: field.label,
 			type: field.type,
-			value: (field.type === 'number' ? Number(value) : value) as Api.JsonNode,
+			value: typed as Api.JsonNode,
 			provenance: { source: 'user', tokenId: null, workflowId: null, workflowName: null, runId: null, stepId: null, at: store.now(), ...provenance },
 		})
 	}
 	touch(store, file)
-	store.emit('field-changed', file, fieldId)
+	store.emit('field-changed', file, fieldId, origin)
 	return file.detail.fields
 }
 

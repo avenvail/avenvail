@@ -233,6 +233,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm generate
+      - name: Check the production build leaves the demo out
+        run: node demo/scripts/check-production.mjs
 
   demo:
     name: Public demo

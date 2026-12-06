@@ -24,6 +24,7 @@ defineProps<{ collapsed?: boolean }>()
 const { t, locale, locales, setLocale } = useI18n()
 const me = useState<Me | null>('me')
 const colorMode = useColorMode()
+const { demo } = useRuntimeConfig().public
 
 async function logout() {
 	await Api.logout()
@@ -68,6 +69,6 @@ const items = computed<DropdownMenuItem[][]>(() => [
 				})),
 			}]
 		: [])],
-	[{ label: t('userMenu.signOut'), icon: 'i-lucide-log-out', onSelect: logout }],
+	...(demo ? [] : [[{ label: t('userMenu.signOut'), icon: 'i-lucide-log-out', onSelect: logout }]]),
 ])
 </script>

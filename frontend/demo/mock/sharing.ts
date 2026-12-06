@@ -89,8 +89,9 @@ export function sharingHandlers(store: DemoStore): HttpHandler[] {
 		on(H.handleListFileShares, ({ params }) => store.state.shares.filter(s => s.kind === 'file' && s.file?.id === requireFile(store, params.id).detail.id).map(shareItem)),
 		on(H.handleShareFile, async ({ params, request }) => {
 			const file = requireFile(store, params.id)
-			const body = (await request.text()) ? await request.clone().json() as Api.CreateShareRequest : {}
-			return shareItem(newShare(store, body ?? {}, { kind: 'file', file: sharedFile(file), folder: null, fileCount: null, preview: sharedFile(file) }))
+			const raw = await request.text()
+			const body = raw ? JSON.parse(raw) as Api.CreateShareRequest : {}
+			return shareItem(newShare(store, body, { kind: 'file', file: sharedFile(file), folder: null, fileCount: null, preview: sharedFile(file) }))
 		}, 201),
 		on(H.handleCreateShare, async ({ request }) => {
 			const body = await request.json()

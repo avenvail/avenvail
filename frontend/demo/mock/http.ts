@@ -22,6 +22,15 @@ export function problemResponse(problem: Problem) {
 	return HttpResponse.json(body, { status: problem.status, headers: { 'Content-Type': 'application/problem+json' } })
 }
 
+let handlerOrigin = '*'
+
+/** Handlers built after this answer only requests to this origin: the demo's own. */
+export function scopeHandlersTo(origin: string) {
+	handlerOrigin = origin
+}
+
+export const origin = () => handlerOrigin
+
 /**
  * Binds a generated handler factory to a resolver whose return value must match the operation's response body,
  * so a contract change breaks the demo's typecheck. Return a Response for anything that isn't JSON.
@@ -43,7 +52,7 @@ export function on<F extends Factory>(
 			throw error
 		}
 	}) as unknown as HttpResponseResolver
-	return factory(resolver as never)
+	return (factory as unknown as (resolver: never, options: { baseUrl: string }) => HttpHandler)(resolver as never, { baseUrl: handlerOrigin })
 }
 
 export function query(info: { request: Request }) {

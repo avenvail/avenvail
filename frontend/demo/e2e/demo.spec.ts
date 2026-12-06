@@ -65,13 +65,15 @@ test('shows connections as read-only', async ({ page }) => {
 	await expect(page.getByTestId('connection-save')).toBeDisabled()
 })
 
-test('explains settings that need a server', async ({ page }) => {
-	for (const path of ['/settings/imports/new', '/settings/tokens', '/settings/users']) {
-		await page.goto(path)
-		await expect(page.getByTestId('demo-unavailable')).toBeVisible()
-	}
-	await page.goto('/settings')
-	await expect(page).toHaveURL(/\/settings\/tags$/)
+test('shows server settings without letting the visitor use them', async ({ page }) => {
+	await page.goto('/settings/imports/new')
+	await expect(page.getByTestId('demo-settings-notice')).toBeVisible()
+	await expect(page.getByTestId('import-source').getByRole('radio').first()).toBeDisabled()
+	await page.goto('/settings/security')
+	await expect(page.getByTestId('demo-settings-notice')).toBeVisible()
+	for (const input of await page.locator('input[type=password]').all()) await expect(input).toBeDisabled()
+	await page.goto('/settings/tags')
+	await expect(page.getByTestId('demo-settings-notice')).toHaveCount(0)
 })
 
 test('explains share pages instead of showing a broken link', async ({ page }) => {

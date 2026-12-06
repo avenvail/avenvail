@@ -1,4 +1,5 @@
 import type * as Api from '~/api/generated'
+import { demoStorageEvent } from '~/utils/demo'
 
 /** What `demo/scripts/snapshot.mjs` saved from a real instance. `public/demo-seed.json` is checked against the API contract. */
 export interface Snapshot {
@@ -146,7 +147,9 @@ export function stateFromSnapshot(snapshot: Snapshot, now = Date.now()): DemoSta
 type Listener = (event: string, change: Record<string, unknown>) => void
 /** Library events that can start workflows. */
 export type LibraryEvent = 'file-uploaded' | 'tag-added' | 'field-changed'
-type Hook = (event: LibraryEvent, file: DemoFile, detail?: string) => void
+/** The run whose step caused an event, so workflows can't start each other in a loop. */
+export interface EventOrigin { workflowId: string, runId: string, depth: number, ancestry: string[] }
+type Hook = (event: LibraryEvent, file: DemoFile, detail?: string, origin?: EventOrigin) => void
 
 /** The demo's in-tab database. Saved to sessionStorage, so it survives reloads and is gone with the tab. */
 export class DemoStore {
@@ -154,6 +157,8 @@ export class DemoStore {
 	private listeners = new Set<Listener>()
 	private hooks = new Set<Hook>()
 	private saveTimer: ReturnType<typeof setTimeout> | null = null
+	/** True while the last save didn't fit in sessionStorage. */
+	storageFull = false
 
 	/** True when the state came from the snapshot rather than an earlier visit in this tab. */
 	readonly fresh: boolean
@@ -191,8 +196,8 @@ export class DemoStore {
 		return () => { this.listeners.delete(listener) }
 	}
 
-	emit(event: LibraryEvent, file: DemoFile, detail?: string) {
-		for (const hook of this.hooks) hook(event, file, detail)
+	emit(event: LibraryEvent, file: DemoFile, detail?: string, origin?: EventOrigin) {
+		for (const hook of this.hooks) hook(event, file, detail, origin)
 	}
 
 	onLibraryEvent(hook: Hook) {
@@ -209,11 +214,16 @@ export class DemoStore {
 	save() {
 		if (this.saveTimer) clearTimeout(this.saveTimer)
 		this.saveTimer = null
+		let full = false
 		try {
 			this.storage?.setItem(storageKey, JSON.stringify(this.state))
 		}
 		catch {
-			// Over the storage quota: changes still work until the tab reloads.
+			full = true
+		}
+		if (full !== this.storageFull) {
+			this.storageFull = full
+			globalThis.dispatchEvent?.(new CustomEvent(demoStorageEvent, { detail: { full } }))
 		}
 	}
 

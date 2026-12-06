@@ -7,6 +7,7 @@
 		<p class="mt-0.5">
 			{{ t('demo.notice') }}
 		</p>
+		<UAlert v-if="storageFull" color="warning" variant="subtle" icon="i-lucide-hard-drive" class="mt-2" :title="t('demo.storageFull.title')" :description="t('demo.storageFull.body')" :ui="{ title: 'text-xs', description: 'text-xs' }" data-testid="demo-storage-full" />
 		<UButton :label="t('demo.reset')" icon="i-lucide-rotate-ccw" color="neutral" variant="link" size="xs" class="-ms-1.5 mt-0.5" @click="confirming = true" />
 	</div>
 	<UTooltip v-else :text="t('demo.notice')">
@@ -21,6 +22,13 @@ defineProps<{ collapsed?: boolean }>()
 const { t } = useI18n()
 const confirming = ref(false)
 const busy = ref(false)
+const storageFull = ref(false)
+
+function onStorage(event: Event) {
+	storageFull.value = !!(event as CustomEvent<{ full: boolean }>).detail?.full
+}
+onMounted(() => window.addEventListener(demoStorageEvent, onStorage))
+onBeforeUnmount(() => window.removeEventListener(demoStorageEvent, onStorage))
 
 async function reset() {
 	busy.value = true

@@ -7,7 +7,7 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ node: { id: string, kind: string, externalProcessing: boolean, externalMutation: boolean, resourceClass: string } | null | undefined }>()
+const props = defineProps<{ node: DemoNodeTraits | null | undefined }>()
 const { t } = useI18n()
 const { demo } = useRuntimeConfig().public
 const shown = computed(() => demo && simulatedInDemo(props.node))

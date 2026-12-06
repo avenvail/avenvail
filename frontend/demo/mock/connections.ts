@@ -2,7 +2,7 @@ import type { HttpHandler } from 'msw'
 import type * as Api from '~/api/generated'
 import type { DemoStore } from './store'
 import * as H from '~/api/generated/msw.gen'
-import { notFound, on, Problem, unavailable } from './http'
+import { notFound, on, unavailable } from './http'
 
 // Only the sample connections exist, with placeholder hosts and no secrets. Visitors can use, test (answered "not
 // verified") and delete them, but never add or edit one, so nobody is asked for a real address or key.
@@ -56,12 +56,8 @@ export function connectionHandlers(store: DemoStore): HttpHandler[] {
 		on(H.handleUpdateConnection, () => {
 			throw unavailable()
 		}),
-		on(H.handleDeleteConnection, ({ params }) => {
-			const connection = findConnection(store, params.id)
-			if (usedBy(store, connection.id).length) throw new Problem(409, 'connection_in_use', 'Workflows still use this connection.')
-			store.state.connections = store.state.connections.filter(c => c.id !== connection.id)
-			store.changed('connections.changed')
-			return undefined
+		on(H.handleDeleteConnection, () => {
+			throw unavailable()
 		}),
 		on(H.handleTestConnection, ({ params }) => {
 			const connection = findConnection(store, params.id)

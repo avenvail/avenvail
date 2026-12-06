@@ -2,6 +2,8 @@
   Content-Security-Policy: frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: same-origin
+  Cross-Origin-Opener-Policy: same-origin
+  Permissions-Policy: accelerometer=(), browsing-topics=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), bluetooth=(), clipboard-read=(), publickey-credentials-create=(), publickey-credentials-get=(), screen-wake-lock=(), xr-spatial-tracking=()
 
 /mockServiceWorker.js
   Cache-Control: no-cache

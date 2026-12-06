@@ -1,5 +1,5 @@
 import type * as Api from '~/api/generated'
-import type { DemoFile, DemoStore } from './store'
+import type { DemoFile, DemoStore, EventOrigin } from './store'
 import { addTag, setField } from './library'
 import { fold, typeOf, words } from './search'
 import { simulatedInDemo } from '~/utils/demo'
@@ -13,7 +13,7 @@ import { randomCode, touch } from './views'
 export interface StepDef { id: string, type: string, settings?: Record<string, unknown>, onError?: string, name?: string }
 export interface Definition { schemaVersion: number, kind: string, trigger: Omit<StepDef, 'id'>, steps: StepDef[], edges: { from: string, port?: string, to: string }[], options?: Record<string, unknown> }
 
-export const simulatedLog = 'Simulated in the demo: nothing was sent to an outside service. These outputs are samples of what the step returns.'
+export const simulatedLog = 'Simulated in the demo: this step didn\'t really run, and nothing was sent to an outside service. The outputs are samples of what the step returns.'
 const placeholderLog = 'The outputs are placeholders.'
 
 type Values = Record<string, unknown>
@@ -312,6 +312,8 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 				? { port: 'next', outputs: { text: found, preview: found.slice(0, 200), hasText: true, confidence: 0.94, words: words(found).length, ocr } }
 				: { port: 'no-text', outputs: { text: '', preview: '', hasText: false, confidence: 0, words: 0, ocr } }
 		}
+		case 'avenvail.core.already-in-library':
+			return { port: 'no', outputs: { duplicate: false, count: 0, original: null } }
 		default: {
 			const outputs: Record<string, unknown> = {}
 			for (const output of node.outputs) outputs[output.name] = placeholder(output.type, file)
@@ -344,6 +346,43 @@ export interface RunOptions {
 	delayMs?: number
 	/** Backdates a run: its clock starts here and ticks a little per step. */
 	at?: string
+	/** The run whose change started this one. */
+	cause?: EventOrigin
+}
+
+export const maxConcurrentRuns = 3
+export const maxChainDepth = 3
+export const maxRetainedRuns = 300
+
+let activeRuns = 0
+const waitingRuns: (() => void)[] = []
+
+function acquireSlot(): Promise<void> {
+	if (activeRuns < maxConcurrentRuns) {
+		activeRuns++
+		return Promise.resolve()
+	}
+	return new Promise(resolve => waitingRuns.push(resolve))
+}
+
+function releaseSlot() {
+	const next = waitingRuns.shift()
+	if (next) next()
+	else activeRuns--
+}
+
+/** Mirrors the server's loop rules: a run's changes never start a workflow already in its chain, nor go past the depth limit. */
+export function mayStart(workflowId: string, cause?: EventOrigin) {
+	if (!cause) return true
+	const chain = [...cause.ancestry, cause.workflowId]
+	return !chain.includes(workflowId) && cause.depth < maxChainDepth
+}
+
+function pruneRuns(store: DemoStore) {
+	const runs = store.state.runs
+	for (let i = runs.length - 1; i >= 0 && runs.length > maxRetainedRuns; i--) {
+		if (isTerminal(runs[i]!.run.state)) runs.splice(i, 1)
+	}
 }
 
 function clock(store: DemoStore, options: RunOptions) {
@@ -395,12 +434,13 @@ export function startRun(store: DemoStore, workflow: Api.WorkflowDetail, definit
 export function startRunAsync(store: DemoStore, workflow: Api.WorkflowDetail, definition: Definition, subject: DemoFile | null, options: RunOptions) {
 	const tick = clock(store, options)
 	const now = tick()
+	const queued = activeRuns >= maxConcurrentRuns
 	const run: Api.WorkflowRunDetail = {
 		run: {
 			id: store.id(),
 			workflowId: workflow.workflow.id,
 			revisionId: store.id(),
-			state: 'running',
+			state: queued ? 'queued' : 'running',
 			subjectFileId: subject?.detail.id ?? null,
 			retryNumber: 0,
 			cancelRequested: false,
@@ -435,12 +475,33 @@ export function startRunAsync(store: DemoStore, workflow: Api.WorkflowDetail, de
 		reservation: null,
 	}
 	store.state.runs.unshift(run)
+	pruneRuns(store)
 	store.changed('runs.changed', { runIds: [run.run.id], workflowIds: [workflow.workflow.id], fileIds: subject ? [subject.detail.id] : [] })
 	const done = execute(store, run, definition, subject, options, tick)
 	return { run, done }
 }
 
 async function execute(store: DemoStore, run: Api.WorkflowRunDetail, definition: Definition, subject: DemoFile | null, options: RunOptions, tick: () => string) {
+	await acquireSlot()
+	try {
+		if (run.run.state === 'queued') {
+			run.run.state = 'running'
+			store.changed('runs.changed', { runIds: [run.run.id] })
+		}
+		await runSteps(store, run, definition, subject, options, tick)
+	}
+	finally {
+		releaseSlot()
+	}
+}
+
+async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition: Definition, subject: DemoFile | null, options: RunOptions, tick: () => string) {
+	const origin: EventOrigin = {
+		workflowId: run.run.workflowId,
+		runId: run.run.id,
+		depth: options.cause ? options.cause.depth + 1 : 0,
+		ancestry: options.cause ? [...options.cause.ancestry, options.cause.workflowId] : [],
+	}
 	const delay = options.delayMs ?? 450
 	// A test works on a private copy of the file, so the library never changes.
 	const file = subject && options.test ? structuredClone(subject) : subject
@@ -477,7 +538,7 @@ async function execute(store: DemoStore, run: Api.WorkflowRunDetail, definition:
 			settings = resolve(def.settings ?? {}, values) as Record<string, unknown>
 			const result = isSimulated(node)
 				? { ...sampleOutputs(store, node, settings, file), log: options.test ? placeholderLog : simulatedLog }
-				: runLibraryStep(store, node, settings, file, options.test)
+				: runLibraryStep(store, node, settings, file, options.test, origin)
 			port = result.port
 			outputs = result.outputs
 			log = result.log ?? null
@@ -554,7 +615,7 @@ function requireSubject(file: DemoFile | null) {
 }
 
 /** Library steps run for real, on the demo library (or on the test's copy of the file). */
-function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, unknown>, file: DemoFile | null, test: boolean): { port: string, outputs: Record<string, unknown>, log?: string } {
+function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, unknown>, file: DemoFile | null, test: boolean, origin: EventOrigin): { port: string, outputs: Record<string, unknown>, log?: string } {
 	const write = (change: () => void) => {
 		change()
 		if (!test && file) touch(store, file)
@@ -622,7 +683,7 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 					if (!f.detail.tags.some(t => t.id === tag.id)) f.detail.tags.push({ id: tag.id, name: tag.name })
 					return { id: tag.id, name: tag.name }
 				}
-				const tag = addTag(store, f, name)
+				const tag = addTag(store, f, name, origin)
 				return { id: tag.id, name: tag.name }
 			})
 			return { port: 'next', outputs: { tags } }
@@ -645,7 +706,7 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 				if (value !== null && value !== '') f.detail.fields.push({ fieldId, key: field.key, label: field.label, type: field.type, value: value as Api.JsonNode, provenance: { source: 'workflow', tokenId: null, workflowId: null, workflowName: null, runId: null, stepId: null, at: store.now() } })
 			}
 			else {
-				setField(store, f, fieldId, value, { source: 'workflow' })
+				setField(store, f, fieldId, value, { source: 'workflow', workflowId: origin.workflowId, runId: origin.runId }, origin)
 			}
 			return { port: 'next', outputs: { value, written: value !== null && value !== '' } }
 		}
@@ -678,12 +739,8 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 			}
 			return { port: 'next', outputs: {} }
 		}
-		case 'avenvail.core.wait':
-			return { port: 'next', outputs: {}, log: 'The demo doesn\'t wait: it went straight on.' }
 		case 'avenvail.core.stop':
 			return { port: 'next', outputs: {} }
-		case 'avenvail.core.already-in-library':
-			return { port: 'no', outputs: { duplicate: null } }
 		case 'avenvail.core.load-content': {
 			const f = requireSubject(file)
 			return { port: 'next', outputs: { content: { type: 'content', name: f.detail.name, mimeType: f.detail.mimeType, size: f.detail.size } } }

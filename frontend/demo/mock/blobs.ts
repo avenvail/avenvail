@@ -1,42 +1,138 @@
-// Files the visitor uploads stay in this tab: in memory, and in IndexedDB so a reload keeps them.
+// Uploaded bytes live in IndexedDB under the tab's demo session, so a reload keeps them and other tabs never see them.
+// Each open tab holds a Web Lock on its session; sessions no tab holds are deleted once they go quiet.
 
 const memory = new Map<string, Blob>()
 const dbName = 'avenvail-demo'
+const sessionKey = 'avenvail-demo-session'
+const lockPrefix = 'avenvail-demo-session:'
+const heartbeatMs = 60_000
+export const abandonedAfterMs = 10 * 60_000
+
+let session = 'default'
 
 function open(): Promise<IDBDatabase | null> {
 	if (typeof indexedDB === 'undefined') return Promise.resolve(null)
 	return new Promise((resolve) => {
-		const request = indexedDB.open(dbName, 1)
-		request.onupgradeneeded = () => request.result.createObjectStore('blobs')
+		const request = indexedDB.open(dbName, 2)
+		request.onupgradeneeded = () => {
+			const db = request.result
+			if (db.objectStoreNames.contains('blobs')) db.deleteObjectStore('blobs')
+			db.createObjectStore('blobs')
+			db.createObjectStore('sessions')
+		}
 		request.onsuccess = () => resolve(request.result)
 		request.onerror = () => resolve(null)
 	})
 }
 
-async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T | null> {
+async function run<T>(name: 'blobs' | 'sessions', mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T | null> {
 	const db = await open()
 	if (!db) return null
 	return new Promise((resolve) => {
-		const request = action(db.transaction('blobs', mode).objectStore('blobs'))
+		const request = action(db.transaction(name, mode).objectStore(name))
 		request.onsuccess = () => resolve(request.result)
 		request.onerror = () => resolve(null)
 	})
 }
 
-export async function putBlob(key: string, blob: Blob) {
-	memory.set(key, blob)
-	await run('readwrite', store => store.put(blob, key))
+const key = (id: string, owner = session) => `${owner}/${id}`
+const range = (owner: string) => IDBKeyRange.bound(`${owner}/`, `${owner}/￿`)
+
+async function touchSession() {
+	await run('sessions', 'readwrite', store => store.put(Date.now(), session))
 }
 
-export async function getBlob(key: string): Promise<Blob | null> {
-	const cached = memory.get(key)
+async function holdLock(id: string): Promise<boolean> {
+	const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
+	if (!locks) return true
+	return new Promise((resolve) => {
+		locks.request(lockPrefix + id, { ifAvailable: true }, (lock) => {
+			resolve(!!lock)
+			return lock ? new Promise<void>(() => {}) : undefined
+		}).catch(() => resolve(true))
+	})
+}
+
+async function heldSessions(): Promise<Set<string> | null> {
+	const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
+	if (!locks) return null
+	const { held = [] } = await locks.query()
+	return new Set(held.map(l => l.name ?? '').filter(n => n.startsWith(lockPrefix)).map(n => n.slice(lockPrefix.length)))
+}
+
+/** Deletes the bytes of sessions that no open tab holds and that haven't been seen for a while. */
+export async function pruneAbandoned(now = Date.now()) {
+	const held = await heldSessions()
+	const sessions = await run<IDBValidKey[]>('sessions', 'readonly', store => store.getAllKeys()) ?? []
+	for (const id of sessions.map(String)) {
+		if (id === session || held?.has(id)) continue
+		const seen = await run<number>('sessions', 'readonly', store => store.get(id))
+		if (seen !== null && now - seen < abandonedAfterMs) continue
+		await run('blobs', 'readwrite', store => store.delete(range(id)))
+		await run('sessions', 'readwrite', store => store.delete(id))
+	}
+}
+
+/**
+ * Picks this tab's session: the one sessionStorage remembers, unless another open tab already holds it
+ * (a duplicated tab copies sessionStorage), in which case the tab starts its own and copies the bytes it refers to.
+ */
+export async function startBlobSession(storage: Storage | null, refersTo: () => string[]) {
+	const remembered = storage?.getItem(sessionKey)
+	if (remembered && await holdLock(remembered)) {
+		session = remembered
+	}
+	else {
+		session = crypto.randomUUID()
+		await holdLock(session)
+		storage?.setItem(sessionKey, session)
+		if (remembered) {
+			for (const id of refersTo()) {
+				const blob = await run<Blob>('blobs', 'readonly', store => store.get(key(id, remembered)))
+				if (blob) await run('blobs', 'readwrite', store => store.put(blob, key(id)))
+			}
+		}
+	}
+	memory.clear()
+	await touchSession()
+	await pruneAbandoned()
+	if (typeof setInterval !== 'undefined') setInterval(() => void touchSession(), heartbeatMs)
+}
+
+export function currentSession() {
+	return session
+}
+
+export async function putBlob(id: string, blob: Blob) {
+	memory.set(id, blob)
+	await run('blobs', 'readwrite', store => store.put(blob, key(id)))
+}
+
+export async function getBlob(id: string): Promise<Blob | null> {
+	const cached = memory.get(id)
 	if (cached) return cached
-	const stored = await run<Blob>('readonly', store => store.get(key))
-	if (stored) memory.set(key, stored)
+	const stored = await run<Blob>('blobs', 'readonly', store => store.get(key(id)))
+	if (stored) memory.set(id, stored)
 	return stored ?? null
 }
 
+export async function deleteBlob(id: string) {
+	memory.delete(id)
+	await run('blobs', 'readwrite', store => store.delete(key(id)))
+}
+
+/** Removes this session's bytes that the library no longer refers to. */
+export async function keepOnly(ids: Iterable<string>) {
+	const keep = new Set(ids)
+	for (const id of [...memory.keys()]) {
+		if (!keep.has(id)) memory.delete(id)
+	}
+	const keys = await run<IDBValidKey[]>('blobs', 'readonly', store => store.getAllKeys(range(session))) ?? []
+	for (const stored of keys.map(String)) {
+		if (!keep.has(stored.slice(session.length + 1))) await run('blobs', 'readwrite', store => store.delete(stored))
+	}
+}
+
 export async function clearBlobs() {
-	memory.clear()
-	await run('readwrite', store => store.clear())
+	await keepOnly([])
 }

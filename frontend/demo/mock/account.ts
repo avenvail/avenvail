@@ -2,11 +2,11 @@ import type { HttpHandler } from 'msw'
 import type { DemoStore } from './store'
 import { http } from 'msw'
 import * as H from '~/api/generated/msw.gen'
-import { on, problemResponse, unavailable } from './http'
+import { on, origin, problemResponse, unavailable } from './http'
 
 /**
- * Account, admin and import pages open with plausible empty data. Anything that would sign in, create credentials or
- * reach another server answers "not available in the demo".
+ * Account, admin and import pages open with plausible data, and the settings layout shows them turned off
+ * (demoSettingsAccess). Anything that would sign in, create credentials or reach another server answers "not available".
  */
 export function accountHandlers(store: DemoStore): HttpHandler[] {
 	const me = () => store.state.me
@@ -33,11 +33,11 @@ export function accountHandlers(store: DemoStore): HttpHandler[] {
 		}] })),
 		on(H.handleListAuditLog, () => ({ items: [] })),
 		on(H.handleListImports, () => []),
-		on(H.handleGetImportCapabilities, () => ({ sources: [], roots: [], maxFileBytes: store.state.instance.maxUploadBytes })),
+		on(H.handleGetImportCapabilities, () => ({ sources: ['folder', 'zipline', 'xbackbone'].map(kind => ({ kind, available: true })), roots: ['/imports'], maxFileBytes: store.state.instance.maxUploadBytes })),
 		on(H.handleGetJobOverview, () => ({ counts: { queued: 0, running: 0, failed: 0 }, recurring: [] })),
 		on(H.handleListJobs, () => ({ items: [] })),
 		on(H.handleGetSourceCode, () => ({ license: 'AGPL-3.0-or-later', url: 'https://github.com/avenvail/avenvail' })),
 		// Everything else under /api/ (sign-in, tokens, users, imports, storage tests...) is off in the demo.
-		http.all('*/api/*', () => problemResponse(unavailable())),
+		http.all(`${origin()}/api/*`, () => problemResponse(unavailable())),
 	]
 }

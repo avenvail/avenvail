@@ -2,8 +2,9 @@ import type { HttpHandler } from 'msw'
 import type { Snapshot } from './store'
 import { http, HttpResponse, sse } from 'msw'
 import { accountHandlers } from './account'
-import { clearBlobs } from './blobs'
+import { clearBlobs, keepOnly, startBlobSession } from './blobs'
 import { connectionHandlers } from './connections'
+import { origin, scopeHandlersTo } from './http'
 import { libraryHandlers } from './library'
 import { sharingHandlers } from './sharing'
 import { DemoStore, withOrigin } from './store'
@@ -13,7 +14,7 @@ export const resetPath = '/__demo/reset'
 
 /** Live updates: the stream the dashboard listens to, fed by the store instead of a server. */
 function liveHandler(store: DemoStore): HttpHandler {
-	return sse('*/api/v1/events', ({ client }) => {
+	return sse(`${origin()}/api/v1/events`, ({ client }) => {
 		client.send({ event: 'ready', data: '{}' } as never)
 		const stop = store.subscribe((event, change) => {
 			try {
@@ -26,9 +27,10 @@ function liveHandler(store: DemoStore): HttpHandler {
 	})
 }
 
-export function demoHandlers(store: DemoStore): HttpHandler[] {
+export function demoHandlers(store: DemoStore, at = location.origin): HttpHandler[] {
+	scopeHandlersTo(at)
 	return [
-		http.post(`*${resetPath}`, async () => {
+		http.post(`${at}${resetPath}`, async () => {
 			store.reset()
 			await clearBlobs()
 			await backfill(store)
@@ -57,6 +59,9 @@ export async function createStore(storage: Storage | null) {
 	// Every upload is one request: the demo has no resumable sessions.
 	store.state.instance.uploadChunkBytes = 0
 	store.state.instance.maxUploadBytes = 25 * 1024 * 1024
+	const uploads = () => store.state.files.flatMap(f => 'blob' in f.content ? [f.content.blob] : [])
+	await startBlobSession(storage, uploads)
+	await keepOnly(uploads())
 	if (store.fresh) await backfill(store)
 	return store
 }

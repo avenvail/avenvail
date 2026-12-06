@@ -3,7 +3,7 @@ import type * as Api from '~/api/generated'
 import type { Definition } from './engine'
 import type { DemoStore } from './store'
 import * as H from '~/api/generated/msw.gen'
-import { isTerminal, nodeOf, startRun, startRunAsync, triggerAccepts } from './engine'
+import { isTerminal, mayStart, nodeOf, startRun, startRunAsync, triggerAccepts } from './engine'
 import { notFound, on, Problem, query, unavailable } from './http'
 import { requireFile } from './views'
 
@@ -160,11 +160,11 @@ function templateDefinition(store: DemoStore, template: Api.TemplateItem): Defin
 
 /** Library events start the matching enabled workflows, like the server's event queue. */
 export function listen(store: DemoStore) {
-	return store.onLibraryEvent((event, file, detail) => {
+	return store.onLibraryEvent((event, file, detail, cause) => {
 		for (const workflow of store.state.workflows) {
-			if (!workflow.workflow.enabled || !workflow.published) continue
+			if (!workflow.workflow.enabled || !workflow.published || !mayStart(workflow.workflow.id, cause)) continue
 			const definition = parseDefinition(workflow.published)
-			if (triggerAccepts(store, definition, file, event, detail)) startRun(store, workflow, definition, file, { test: false })
+			if (triggerAccepts(store, definition, file, event, detail)) startRun(store, workflow, definition, file, { test: false, cause })
 		}
 	})
 }
@@ -328,6 +328,7 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 		on(H.handleRetryWorkflowRun, ({ params }) => {
 			const run = store.state.runs.find(r => r.run.id === params.id)
 			if (!run) throw notFound('run')
+			if (run.run.test || !run.run.retryable) throw new Problem(409, 'run_not_retryable', 'Only a failed run of a live workflow can be retried.')
 			const workflow = findWorkflow(store, run.run.workflowId)
 			const file = run.run.subjectFileId ? store.file(run.run.subjectFileId) : null
 			return startRun(store, workflow, parseDefinition(run.definition), file, { test: false }).run
