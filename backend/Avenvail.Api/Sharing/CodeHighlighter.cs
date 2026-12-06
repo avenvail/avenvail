@@ -98,7 +98,7 @@ public static class CodeHighlighter
                     _html.Append("<span class=\"line\">");
                     _lines++;
                 }
-                _html.Append("\n</span>");
+                _html.Append("</span>");
             }
             lines = _lines;
             return _html.ToString();

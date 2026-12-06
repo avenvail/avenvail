@@ -15,10 +15,24 @@ describe('paste names', () => {
 		expect(pasteFileName('  ', language('python'), now)).toBe('paste-20261206-090507.py')
 	})
 
-	it('adds the extension unless the name has one', () => {
+	it('gives the name the extension of the chosen language', () => {
 		expect(pasteFileName(' notes ', language('markdown'), now)).toBe('notes.md')
-		expect(pasteFileName('compose.yml', language('text'), now)).toBe('compose.yml')
+		expect(pasteFileName('compose.yml', language('yaml'), now)).toBe('compose.yml')
+		expect(pasteFileName('compose.yaml', language('yaml'), now)).toBe('compose.yaml')
 		expect(pasteFileName('v1.2 release notes', language('text'), now)).toBe('v1.2 release notes.txt')
+		expect(pasteFileName('example.txt', language('python'), now)).toBe('example.py')
+		expect(pasteFileName('script.sh', language('text'), now)).toBe('script.txt')
+		expect(pasteFileName('notes.v2', language('python'), now)).toBe('notes.v2.py')
+		expect(pasteFileName('server.log', language('text'), now)).toBe('server.log')
+	})
+
+	it('saves under a name whose extension the share page highlights as the chosen language', () => {
+		for (const l of pasteLanguages) {
+			for (const typed of ['', 'notes', 'example.txt', 'compose.yml', 'notes.v2']) {
+				const saved = pasteFileName(typed, l, now)
+				expect(pasteLanguageOf(saved)?.value ?? 'text').toBe(l.value)
+			}
+		}
 	})
 
 	it('finds the language a typed name picks', () => {
@@ -78,6 +92,27 @@ describe('FilesPasteDialog', () => {
 		input('paste-name', 'notes.md')
 		await vi.waitFor(() => expect(languageLabel()).toContain('Markdown'))
 		expect(fieldHints()).not.toContain('Detected')
+		wrapper.unmount()
+	})
+
+	it('renames the extension when a different language is chosen', async () => {
+		const wrapper = await mount('print("hi")')
+		input('paste-name', 'example.txt')
+		await vi.waitFor(() => expect(languageLabel()).toContain('Plain text'))
+		const select = wrapper.findAllComponents({ name: 'USelectMenu' })[0]!
+		select.vm.$emit('update:modelValue', 'python')
+		await vi.waitFor(() => expect(document.body.querySelector<HTMLInputElement>('[data-testid="paste-name"]')!.value).toBe('example.py'))
+		wrapper.unmount()
+	})
+
+	it('detects the language when saved before the detection delay', async () => {
+		const wrapper = await mount('Plain words first.')
+		const editor = wrapper.findComponent({ name: 'CodeEditor' })
+		await vi.waitFor(() => expect(editor.exists()).toBe(true))
+		editor.vm.$emit('update:modelValue', 'def greet(name):\n    return name\n')
+		document.body.querySelector<HTMLFormElement>('[data-testid="paste-form"]')!.requestSubmit()
+		await vi.waitFor(() => expect(wrapper.emitted('create')).toBeTruthy())
+		expect((wrapper.emitted('create')![0]![0] as File).name).toMatch(/\.py$/)
 		wrapper.unmount()
 	})
 

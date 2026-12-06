@@ -36,6 +36,25 @@ public sealed class TextPreviewTests
         Assert.All(extensions.Where(e => e != ".txt"), e => Assert.NotNull(CodeLanguages.ForFileName("paste" + e)));
     }
 
+    [Theory]
+    [InlineData("", "notes.txt")]
+    [InlineData("no newline at the end", "notes.txt")]
+    [InlineData("one newline\n", "notes.txt")]
+    [InlineData("two newlines\n\n", "notes.txt")]
+    [InlineData("\n\nstarts blank", "notes.txt")]
+    [InlineData("def f(x):\n\treturn x  # tab & <b>\"q\"</b>", "a.py")]
+    [InlineData("<a href=\"x\">&amp; ' \"</a>", "page.html")]
+    [InlineData("# Title\n\n```js\nlet a = '<x>'\n```", "readme.md")]
+    [InlineData("--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new", "change.diff")]
+    [InlineData("s = \"\"\"open string", "a.py")]
+    [InlineData("/* open comment", "a.c")]
+    public void Rendered_text_reads_back_exactly_as_the_source(string text, string fileName)
+    {
+        var html = Html(text, fileName);
+        var textContent = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(html, "<[^>]+>", ""));
+        Assert.Equal(text, textContent);
+    }
+
     [Fact]
     public void Plain_text_is_encoded_one_line_per_span()
     {
@@ -43,9 +62,9 @@ public sealed class TextPreviewTests
         Assert.Equal(3, lines);
         Assert.Equal("<span class=\"line\">a &lt; b &amp; c\n</span><span class=\"line\">\n</span><span class=\"line\">last\n</span>", html);
 
-        Assert.Equal("<span class=\"line\">\n</span>", CodeHighlighter.Render("", null, out lines));
+        Assert.Equal("<span class=\"line\"></span>", CodeHighlighter.Render("", null, out lines));
         Assert.Equal(1, lines);
-        Assert.Equal("<span class=\"line\">é ✓ 日本\n</span>", CodeHighlighter.Render("é ✓ 日本", null, out _));
+        Assert.Equal("<span class=\"line\">é ✓ 日本</span>", CodeHighlighter.Render("é ✓ 日本", null, out _));
     }
 
     [Fact]
@@ -193,6 +212,11 @@ public sealed class TextPreviewTests
         Assert.Contains("&lt;<span class=\"tg\">script</span>&gt;", page, StringComparison.Ordinal);
         Assert.Single(page.Split("<script").Skip(1));
         Assert.DoesNotContain(">Raw</a>", page, StringComparison.Ordinal);
+
+        var svg = await anon.GetStringAsync(PathOf(await UploadAsync(factory, "icon.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"), "shareUrl"));
+        Assert.Contains("<p>HTML / XML · ", svg, StringComparison.Ordinal);
+        Assert.Contains("&lt;<span class=\"tg\">script</span>&gt;", svg, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Raw</a>", svg, StringComparison.Ordinal);
     }
 
     [Fact]

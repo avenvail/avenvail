@@ -48,11 +48,19 @@ function stamp(now: Date) {
 	return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
 }
 
-/** The name to save a paste under: the typed name, given the language's extension unless it has one. */
+/**
+ * The name to save a paste under. The language decides the extension, so the share page highlights what the editor showed:
+ * an extension of another language is replaced, an unknown one gets the language's extension added (plain text keeps it).
+ */
 export function pasteFileName(name: string, language: PasteLanguage, now = new Date()) {
 	const trimmed = name.trim()
 	if (!trimmed) return `paste-${stamp(now)}${language.extension}`
-	return extensionPattern.test(trimmed) ? trimmed : `${trimmed}${language.extension}`
+	const extension = trimmed.match(extensionPattern)?.[0]
+	if (!extension) return `${trimmed}${language.extension}`
+	const named = pasteLanguageOf(trimmed)
+	if (named?.value === language.value) return trimmed
+	if (named) return `${trimmed.slice(0, -extension.length)}${language.extension}`
+	return language.value === 'text' ? trimmed : `${trimmed}${language.extension}`
 }
 
 export function pasteFile(text: string, name: string, language: PasteLanguage, now = new Date()) {
