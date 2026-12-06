@@ -351,6 +351,7 @@ public sealed class IntakeService(
             Size = size,
             State = FileState.Pending,
             DeletionTokenHash = SecretTokens.Hash(deletionToken),
+            Origin = replaces?.Origin ?? request.Origin,
         };
         var itemId = Guid.CreateVersion7();
         var item = new WorkingItem

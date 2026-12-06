@@ -143,8 +143,9 @@ function waitOnline() {
 	return new Promise<void>(resolve => window.addEventListener('online', () => resolve(), { once: true }))
 }
 
-function sessionKey(file: File, folderId: string | null) {
-	return `avenvail.upload:${folderId ?? ''}:${file.name}:${file.size}:${file.lastModified}`
+/** Where a resumable upload's session id is remembered. Pastes and ordinary uploads never share one. */
+export function uploadSessionKey(file: File, folderId: string | null, origin: UploadOrigin | null) {
+	return `avenvail.upload:${origin ? `${origin}:` : ''}${folderId ?? ''}:${file.name}:${file.size}:${file.lastModified}`
 }
 
 const sessionIds = new Map<string, string>()
@@ -168,12 +169,15 @@ function remember(key: string, id: string | null) {
 	catch { /* storage unavailable; resuming after a reload is a convenience */ }
 }
 
+/** How a file was made, when workflows care: pastes start Paste saved workflows. */
+export type UploadOrigin = 'paste'
+
 /**
  * Uploads with progress, returning an abort function alongside the result promise. Files larger than
  * one chunk use a resumable upload session (docs/uploads.md) that survives dropped connections and,
  * when the same file is added again, page reloads. XHR is used because fetch() cannot report upload progress.
  */
-export function uploadFile(file: File, onProgress: (fraction: number) => void, folderId: string | null = null, onPhase: (phase: UploadPhase) => void = () => {}) {
+export function uploadFile(file: File, onProgress: (fraction: number) => void, folderId: string | null = null, onPhase: (phase: UploadPhase) => void = () => {}, origin: UploadOrigin | null = null) {
 	let current: XMLHttpRequest | null = null
 	let aborted = false
 	let sessionId: string | null = null
@@ -203,7 +207,10 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void, f
 	async function simple(): Promise<UploadResponse> {
 		const body = new FormData()
 		body.append('file', file)
-		const url = folderId ? `/api/v1/uploads?folderId=${encodeURIComponent(folderId)}` : '/api/v1/uploads'
+		const query = new URLSearchParams()
+		if (folderId) query.set('folderId', folderId)
+		if (origin) query.set('origin', origin)
+		const url = query.size ? `/api/v1/uploads?${query}` : '/api/v1/uploads'
 		const result = await send('POST', url, body, {}, loaded => onProgress(file.size ? Math.min(loaded / file.size, 1) : 1))
 		if (result.status >= 200 && result.status < 300) return result.body as UploadResponse
 		if (result.status === 0) throw new Error(i18n().t('errors.uploadNetwork'))
@@ -218,7 +225,7 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void, f
 			if (isRetryable(existing.status)) throw new RetryableUploadError()
 			remember(key, null)
 		}
-		const created = await send('POST', '/api/v1/upload-sessions', JSON.stringify({ name: file.name, size: file.size, folderId }), { 'Content-Type': 'application/json' })
+		const created = await send('POST', '/api/v1/upload-sessions', JSON.stringify({ name: file.name, size: file.size, folderId, origin }), { 'Content-Type': 'application/json' })
 		if (created.status === 201) {
 			const session = created.body as UploadSession
 			remember(key, session.id)
@@ -229,7 +236,7 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void, f
 	}
 
 	async function resumable(): Promise<UploadResponse> {
-		const key = sessionKey(file, folderId)
+		const key = uploadSessionKey(file, folderId, origin)
 		let session: UploadSession | null = null
 		let sync = false
 		let failures = 0
@@ -316,7 +323,7 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void, f
 		aborted = true
 		current?.abort()
 		if (sessionId) {
-			remember(sessionKey(file, folderId), null)
+			remember(uploadSessionKey(file, folderId, origin), null)
 			Api.cancelUploadSession({ path: { id: sessionId } }).catch(() => {})
 		}
 	}

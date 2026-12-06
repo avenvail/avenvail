@@ -397,7 +397,10 @@ public sealed record WorkflowFile(
     IReadOnlyList<TagValue> Tags,
     int Revision,
     IReadOnlyDictionary<string, JsonElement>? Fields = null,
-    IReadOnlyList<AttachmentValue>? Attachments = null);
+    IReadOnlyList<AttachmentValue>? Attachments = null)
+{
+    public string Type => "file";
+}
 
 public sealed record FieldRef(Guid Id);
 
@@ -425,7 +428,8 @@ public sealed record WorkingAttachmentValue(Guid Id, string Name, AttachmentKind
 }
 
 /// <summary>
-/// A text setting that takes a literal, a template, a text value, or a stored or working text attachment. Read it with
+/// A text setting that takes a literal, a template, a text value, a stored or working text attachment, or a library text
+/// file. Read it with
 /// <see cref="IWorkflowContent.ReadTextAsync"/>, which loads attachments and applies a length limit.
 /// </summary>
 [JsonConverter(typeof(TextInputConverter))]
@@ -436,6 +440,8 @@ public sealed record TextInput
     public AttachmentRef? Attachment { get; init; }
 
     public WorkingAttachmentRef? WorkingAttachment { get; init; }
+
+    public FileRef? File { get; init; }
 
     public static TextInput Of(string text) => new() { Text = text };
 }
@@ -461,9 +467,11 @@ public sealed class TextInputConverter : JsonConverter<TextInput>
                     return new TextInput { Attachment = new AttachmentRef(id) };
                 case "working-attachment":
                     return new TextInput { WorkingAttachment = new WorkingAttachmentRef(id) };
+                case "file":
+                    return new TextInput { File = new FileRef(id) };
             }
         }
-        throw new JsonException("Text must be a string or a text attachment.");
+        throw new JsonException("Text must be a string, a text attachment or a text file.");
     }
 
     public override void Write(Utf8JsonWriter writer, TextInput value, JsonSerializerOptions options)
@@ -480,6 +488,13 @@ public sealed class TextInputConverter : JsonConverter<TextInput>
             writer.WriteStartObject();
             writer.WriteString("type", "working-attachment");
             writer.WriteString("id", w.Id);
+            writer.WriteEndObject();
+        }
+        else if (value.File is { } f)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("type", "file");
+            writer.WriteString("id", f.Id);
             writer.WriteEndObject();
         }
         else
@@ -594,8 +609,8 @@ public interface IWorkflowContent
     Task<WorkingAttachmentValue> CreateAttachmentAsync(string name, AttachmentKind kind, string text, CancellationToken ct);
 
     /// <summary>
-    /// The text of a literal, a working attachment of this run or a stored attachment of the owner, cut to
-    /// <paramref name="maxCharacters"/>.
+    /// The text of a literal, a working attachment of this run, or a stored attachment or text file of the owner, cut
+    /// to <paramref name="maxCharacters"/>.
     /// </summary>
     Task<TextRead> ReadTextAsync(TextInput input, int maxCharacters, CancellationToken ct);
 }

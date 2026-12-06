@@ -124,11 +124,15 @@ public static class TextSources
 {
     public static async Task<TextRead> ReadAsync(IServiceProvider services, RunIdentity run, TextInput input, int maxCharacters, CancellationToken ct)
     {
-        if (input.WorkingAttachment is null && input.Attachment is null)
+        if (input.WorkingAttachment is null && input.Attachment is null && input.File is null)
         {
             return Cut(input.Text ?? "", maxCharacters);
         }
         var db = services.GetRequiredService<AvenvailDbContext>();
+        if (input.File is { } f)
+        {
+            return await ReadFileAsync(services, db, run, f.Id, maxCharacters, ct);
+        }
         var itemId = input.WorkingAttachment?.Id;
         if (input.Attachment is { } a)
         {
@@ -136,20 +140,7 @@ public static class TextSources
                 .SingleOrDefaultAsync(x => x.Id == a.Id && x.OwnerId == run.OwnerId && db.Files.Any(f => f.Id == x.FileId && f.State == FileState.Active), ct);
             if (stored is not null)
             {
-                var provider = services.GetRequiredService<IStorageProvider>();
-                Stream blob;
-                try
-                {
-                    blob = await provider.OpenReadAsync(stored.Blob.ObjectKey, null, ct);
-                }
-                catch (StorageObjectNotFoundException e)
-                {
-                    throw new NodeException("resource_unavailable", "The attachment's content is missing from storage.", inner: e);
-                }
-                await using (blob)
-                {
-                    return await ReadAsync(blob, maxCharacters, ct);
-                }
+                return await OpenAsync(services, stored.Blob.ObjectKey, "The attachment's content is missing from storage.", maxCharacters, ct);
             }
             if (!run.Test)
             {
@@ -162,6 +153,55 @@ public static class TextSources
             ?? throw new NodeException("resource_unavailable", "That working attachment belongs to another run or is gone.");
         await using var stream = services.GetRequiredService<WorkingStorage>().OpenRead(item.Path);
         return await ReadAsync(stream, maxCharacters, ct);
+    }
+
+    /// <summary>Types whose content text settings can read: the same ones share pages show as text.</summary>
+    public static bool IsText(string mimeType) => Sharing.TextPreview.Supports(mimeType);
+
+    private static async Task<TextRead> ReadFileAsync(IServiceProvider services, AvenvailDbContext db, RunIdentity run, Guid fileId, int maxCharacters, CancellationToken ct)
+    {
+        var unavailable = new NodeException("resource_unavailable", "The file isn't available: it was trashed or belongs to someone else.");
+        if (run.Test && await db.WorkflowTestFiles.AsNoTracking().SingleOrDefaultAsync(x => x.RunId == run.RunId && x.FileId == fileId, ct) is { } simulated)
+        {
+            if (simulated.Trashed)
+            {
+                throw unavailable;
+            }
+            if (simulated.ContentId is { } contentId)
+            {
+                var saved = await db.WorkingItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == contentId && i.RunId == run.RunId && i.OwnerId == run.OwnerId, ct) ?? throw unavailable;
+                if (!IsText(saved.MimeType))
+                {
+                    throw new NodeException("input_invalid", $"{saved.Name} isn't a text file.");
+                }
+                await using var stream = services.GetRequiredService<WorkingStorage>().OpenRead(saved.Path);
+                return await ReadAsync(stream, maxCharacters, ct);
+            }
+        }
+        var file = await db.Files.AsNoTracking().Include(x => x.Blob)
+            .SingleOrDefaultAsync(x => x.Id == fileId && x.OwnerId == run.OwnerId && x.State == FileState.Active, ct) ?? throw unavailable;
+        if (!IsText(file.MimeType) || file.Blob is not { } blob)
+        {
+            throw new NodeException("input_invalid", $"{file.DisplayName} isn't a text file.");
+        }
+        return await OpenAsync(services, blob.ObjectKey, "The file's content is missing from storage.", maxCharacters, ct);
+    }
+
+    private static async Task<TextRead> OpenAsync(IServiceProvider services, string objectKey, string missing, int maxCharacters, CancellationToken ct)
+    {
+        Stream blob;
+        try
+        {
+            blob = await services.GetRequiredService<IStorageProvider>().OpenReadAsync(objectKey, null, ct);
+        }
+        catch (StorageObjectNotFoundException e)
+        {
+            throw new NodeException("resource_unavailable", missing, inner: e);
+        }
+        await using (blob)
+        {
+            return await ReadAsync(blob, maxCharacters, ct);
+        }
     }
 
     private static async Task<TextRead> ReadAsync(Stream stream, int maxCharacters, CancellationToken ct)

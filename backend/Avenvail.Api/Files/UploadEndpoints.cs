@@ -29,8 +29,12 @@ public static class UploadEndpoints
             .WithName("UploadFile").WithSummary("Upload a file")
             .WithRequestBody<UploadForm>("multipart/form-data")
             .WithParameter(ParameterLocation.Query, "folderId", "Folder to file the upload into.", format: "uuid")
+            .WithParameter(ParameterLocation.Query, "origin", "How the file was made: `paste` for text pasted into Avenvail, which starts Paste saved workflows.")
             .Produces<UploadResponse>(StatusCodes.Status201Created);
     }
+
+    internal static IResult InvalidOrigin() =>
+        ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed", "Origin must be 'paste' or left out.");
 
     /// <summary>
     /// Streams the first multipart section named <c>file</c> straight to storage without
@@ -67,6 +71,10 @@ public static class UploadEndpoints
             }
             folderId = id;
         }
+        if (!FileOrigins.TryParse(ctx.Request.Query["origin"], out var origin))
+        {
+            return InvalidOrigin();
+        }
         var visibility = VisibilityFor(ctx.User);
         TimeSpan? linkLifetime = LinkExpiryDays(ctx.User) is { } days ? TimeSpan.FromDays(days) : null;
 
@@ -85,7 +93,7 @@ public static class UploadEndpoints
 
                 var name = UploadService.SanitizeFileName(HeaderUtilities.RemoveQuotes(
                     disposition!.FileNameStar.HasValue ? disposition.FileNameStar : disposition.FileName).Value);
-                var result = await intake.UploadAsync(new UploadRequest(ownerId, name, section.Body, visibility, linkLifetime, folderId), TokenId(ctx.User), ct);
+                var result = await intake.UploadAsync(new UploadRequest(ownerId, name, section.Body, visibility, linkLifetime, folderId, Origin: origin), TokenId(ctx.User), ct);
                 return Results.Created($"/api/v1/files/{result.Upload.File.Id}", await UploadResponse.From(result.Upload, limits, result.State).WithCopiesAsync(db, result.Upload, ct));
             }
         }

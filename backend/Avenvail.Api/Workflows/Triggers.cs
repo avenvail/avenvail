@@ -128,6 +128,57 @@ public sealed class FileUploadedTrigger : TriggerDescriptor<FileUploadedTrigger.
     }
 }
 
+public enum PasteKinds
+{
+    Any,
+    Code,
+    Text,
+}
+
+/// <summary>Runs on text saved with New paste or by pasting on the Files page; <see cref="FileOrigins.Paste"/> marks those files.</summary>
+public sealed class PasteSavedTrigger : TriggerDescriptor<PasteSavedTrigger.Settings>
+{
+    public sealed record Settings(
+        [property: Setting("Pastes"), Choice(PasteKinds.Any, "Any paste"),
+            Choice(PasteKinds.Code, "Code", Help = "Pastes saved in a highlighted language other than Markdown."),
+            Choice(PasteKinds.Text, "Plain text and Markdown")] PasteKinds Kind = PasteKinds.Any,
+        [property: Setting("Folder", Help = "Only pastes saved into this folder.")] FolderRef? Folder = null);
+
+    public override string Id => "avenvail.core.paste-saved";
+
+    public override string Name => "Paste saved";
+
+    public override string Description => "Runs when text pasted into Avenvail is saved as a file.";
+
+    public override string Icon => "i-lucide-clipboard-paste";
+
+    public override string? EventType => AvenvailEvents.FileUploaded;
+
+    public override IReadOnlyList<NodeOutput> Outputs => [new("file", WorkflowType.File), new("language", WorkflowType.String)];
+
+    protected override async Task<JsonObject?> DataAsync(AvenvailDbContext db, JsonObject file, JsonObject payload, Settings settings, CancellationToken ct)
+    {
+        var id = JsonIds.Read(file["id"]);
+        var paste = await db.Files.AsNoTracking().Where(f => f.Id == id && f.Origin == FileOrigins.Paste)
+            .Select(f => new { f.DisplayName, f.MimeType }).SingleOrDefaultAsync(ct);
+        if (paste is null || !TextSources.IsText(paste.MimeType))
+        {
+            return null;
+        }
+        if (settings.Folder is { } folder && JsonIds.Read(file["folder"]?["id"]) != folder.Id)
+        {
+            return null;
+        }
+        var language = Sharing.CodeLanguages.ForFileName(paste.DisplayName);
+        var code = language is not null && language.Syntax != Sharing.CodeSyntax.Markdown;
+        if ((settings.Kind == PasteKinds.Code && !code) || (settings.Kind == PasteKinds.Text && code))
+        {
+            return null;
+        }
+        return new JsonObject { ["file"] = file, ["language"] = language?.Label ?? "Plain text" };
+    }
+}
+
 public sealed class TagAddedTrigger : TriggerDescriptor<TagAddedTrigger.Settings>
 {
     public sealed record Settings(
@@ -295,7 +346,7 @@ public static class CoreTriggers
         var release = typeof(CoreTriggers).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0";
         foreach (var trigger in new NodeDescriptor[]
         {
-            new ManualTrigger(), new FileUploadedTrigger(), new TagAddedTrigger(), new FieldChangedTrigger(), new FileReceivedTrigger(),
+            new ManualTrigger(), new FileUploadedTrigger(), new PasteSavedTrigger(), new TagAddedTrigger(), new FieldChangedTrigger(), new FileReceivedTrigger(),
             new ScheduleTrigger(), new WebhookTrigger(),
         })
         {

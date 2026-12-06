@@ -96,6 +96,11 @@ export function useStepSummary() {
 				const where = folder(s.folder)
 				return where ? t('automations.summary.inFolder', { what: types, folder: where }) : types
 			}
+			case 'avenvail.core.paste-saved': {
+				const kinds = s.kind === 'code' ? t('automations.summary.codePastes') : s.kind === 'text' ? t('automations.summary.textPastes') : t('automations.summary.anyPaste')
+				const where = folder(s.folder)
+				return where ? t('automations.summary.inFolder', { what: kinds, folder: where }) : kinds
+			}
 			case 'avenvail.core.tag-added':
 				return joined(tags(s.tags)) || t('automations.summary.anyTag')
 			case 'avenvail.core.condition': {
