@@ -1,7 +1,7 @@
 import type { Definition } from '../../../demo/mock/engine'
 import { describe, expect, it } from 'vitest'
 import { evaluateRule, render, startRunAsync, triggerAccepts } from '../../../demo/mock/engine'
-import { stateFromSnapshot } from '../../../demo/mock/store'
+import { stateFromSnapshot, withOrigin } from '../../../demo/mock/store'
 import { backfill, parseDefinition, validate } from '../../../demo/mock/workflows'
 import { demoStore, fileNamed, snapshot } from './helpers'
 
@@ -102,5 +102,14 @@ describe('demo dates', () => {
 			expect(shot.detail.name.slice(11, 21)).toBe(d.slice(0, 10))
 			expect(state.folders.find(f => f.id === shot.detail.folderId)?.name).toMatch(/^\d{4}-\d{2}$/)
 		}
+	})
+})
+
+describe('demo links', () => {
+	it('point at the address the demo is served from', () => {
+		const moved = withOrigin(structuredClone(snapshot), 'http://127.0.0.1:4180')
+		expect(moved.instance.baseUrl).toBe('http://127.0.0.1:4180')
+		expect(moved.shares.every(s => s.url.startsWith('http://127.0.0.1:4180/s/'))).toBe(true)
+		expect(JSON.stringify(moved)).not.toContain(snapshot.instance.baseUrl)
 	})
 })

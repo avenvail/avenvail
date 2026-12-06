@@ -109,6 +109,13 @@ function renameDated(snapshot: Snapshot): Snapshot {
 	return JSON.parse(json) as Snapshot
 }
 
+/** Links in the snapshot name the address it was captured for; they should open wherever the demo is served. */
+export function withOrigin(snapshot: Snapshot, origin: string): Snapshot {
+	const captured = snapshot.instance.baseUrl.replace(/\/+$/, '')
+	if (!captured || captured === origin) return snapshot
+	return JSON.parse(JSON.stringify(snapshot).replaceAll(captured, origin)) as Snapshot
+}
+
 export function stateFromSnapshot(snapshot: Snapshot, now = Date.now()): DemoState {
 	const s = spreadDates(snapshot, now)
 	return {

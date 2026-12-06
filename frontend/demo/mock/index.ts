@@ -6,7 +6,7 @@ import { clearBlobs } from './blobs'
 import { connectionHandlers } from './connections'
 import { libraryHandlers } from './library'
 import { sharingHandlers } from './sharing'
-import { DemoStore } from './store'
+import { DemoStore, withOrigin } from './store'
 import { backfill, workflowHandlers } from './workflows'
 
 export const resetPath = '/__demo/reset'
@@ -46,7 +46,7 @@ export function demoHandlers(store: DemoStore): HttpHandler[] {
 
 export async function createStore(storage: Storage | null) {
 	const res = await fetch('/demo-seed.json')
-	const snapshot = await res.json() as Snapshot
+	const snapshot = withOrigin(await res.json() as Snapshot, location.origin)
 	const store = new DemoStore(snapshot, storage)
 	// Runs step through in the tab, so a reload stops any that were still going.
 	for (const run of store.state.runs) {
