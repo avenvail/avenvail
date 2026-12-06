@@ -54,6 +54,7 @@ export type Share = Api.ShareItem
 export type SharedLink = Api.ShareListItem
 export type SharedLinkPage = Api.ShareListPage
 export type UploadLink = Api.UploadLinkItem
+export type ShortLink = Api.ShortLinkItem
 
 export type Folder = Api.FolderItem
 

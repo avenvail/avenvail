@@ -311,6 +311,9 @@ public static class LiveChanges
             case UploadLink l when entry.State is EntityState.Added or EntityState.Modified:
                 notices.Add(new LiveNotice(l.OwnerId, LiveEventNames.UploadLinksChanged));
                 break;
+            case ShortLink l when entry.State is EntityState.Added or EntityState.Modified:
+                notices.Add(new LiveNotice(l.OwnerId, LiveEventNames.ShortLinksChanged));
+                break;
             case UploadLinkReceipt r when entry.State is EntityState.Added or EntityState.Modified:
                 notices.Add(new LiveNotice(r.OwnerId, LiveEventNames.UploadLinksChanged));
                 break;

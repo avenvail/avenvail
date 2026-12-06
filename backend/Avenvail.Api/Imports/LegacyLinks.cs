@@ -86,8 +86,8 @@ public sealed class ReservedPaths(IWebHostEnvironment environment)
 {
     private static readonly string[] Application =
     [
-        "api", "s", "d", "u", "health", "_nuxt", "_fonts", "automations", "design-system", "duplicates", "join", "login", "settings", "setup",
-        "shares", "share-target", "trash", "upload-requests", "index.html", "200.html", "404.html",
+        "api", "s", "d", "u", "l", "health", "_nuxt", "_fonts", "automations", "design-system", "duplicates", "join", "login", "settings", "setup",
+        "shares", "share-target", "short-links", "trash", "upload-requests", "index.html", "200.html", "404.html",
     ];
 
     private readonly Lazy<HashSet<string>> _segments = new(() =>

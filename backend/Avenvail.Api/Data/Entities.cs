@@ -255,6 +255,21 @@ public sealed class UploadLink
     public int FileCount { get; set; }
 }
 
+/// <summary>A short link: <c>/l/{code}</c> redirects to <see cref="Url"/>. Codes are unique ignoring case and never reused.</summary>
+public sealed class ShortLink
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public Guid OwnerId { get; init; }
+    public required string Code { get; init; }
+    public required string Url { get; set; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+    public DateTime? ExpiresAt { get; set; }
+    public DateTime? RevokedAt { get; set; }
+    /// <summary>Redirects served, not counting link-preview crawlers.</summary>
+    public int Clicks { get; set; }
+    public DateTime? LastClickedAt { get; set; }
+}
+
 /// <summary>
 /// One file sent through an upload request. Reserved, and counted in <see cref="UploadLink.FileCount"/>, before the
 /// file is stored; completed in the upload's own commit. A receipt left incomplete past the upload grace period is

@@ -26,6 +26,22 @@ export function sxcu(info: InstanceInfo, token: string) {
 	}
 }
 
+/** A second ShareX config for Destinations › URL shortener; the upload config can't shorten. */
+export function sxcuShortener(info: InstanceInfo, token: string) {
+	return {
+		Version: '18.0.1',
+		Name: `Avenvail short links (${new URL(info.baseUrl).host})`,
+		DestinationType: 'URLShortener',
+		RequestMethod: 'POST',
+		RequestURL: info.shortLinkUrl,
+		Headers: { Authorization: `Bearer ${token}` },
+		Body: 'JSON',
+		Data: '{"url":"{input}"}',
+		URL: '{json:url}',
+		ErrorMessage: '{json:detail}',
+	}
+}
+
 export function curlExample(info: InstanceInfo, token: string) {
 	return `curl -H "Authorization: Bearer ${token}" -F "file=@screenshot.png" ${info.uploadUrl}`
 }

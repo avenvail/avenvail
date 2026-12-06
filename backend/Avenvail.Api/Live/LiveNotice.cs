@@ -13,6 +13,7 @@ public static class LiveEventNames
     public const string FieldsChanged = "fields.changed";
     public const string WorkflowsChanged = "workflows.changed";
     public const string UploadLinksChanged = "upload-links.changed";
+    public const string ShortLinksChanged = "short-links.changed";
     public const string Resync = "resync";
     public const string Ready = "ready";
     public const string Heartbeat = "heartbeat";
