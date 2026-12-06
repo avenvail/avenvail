@@ -40,7 +40,22 @@ export function iscu(info: InstanceInfo, token: string) {
 const shellQuote = (value: string) => `'${value.replaceAll('\'', '\'\\\'\'')}'`
 
 const scriptHelpers = `upload() {
-	curl -fsS -H "Authorization: Bearer $AVENVAIL_TOKEN" -F "file=@$1" "$AVENVAIL_URL" | sed -n 's/.*"url":"\\([^"]*\\)".*/\\1/p'
+	local f body link
+	f=$(printf '%s' "$1" | sed 's/[\\\\"]/\\\\&/g')
+	body=$(curl -fsS -H "Authorization: Bearer $AVENVAIL_TOKEN" -F "file=@\\"$f\\"" "$AVENVAIL_URL") || return 1
+	if ! link=$(printf '%s' "$body" | json_url) || [ -z "$link" ]; then
+		echo "Unexpected response from Avenvail: $body" >&2
+		return 1
+	fi
+	printf '%s' "$link"
+}
+
+json_url() {
+	if command -v jq >/dev/null; then jq -er '.url | select(type == "string" and . != "")'
+	elif command -v python3 >/dev/null; then python3 -c 'import json, sys; u = json.load(sys.stdin)["url"]; assert isinstance(u, str) and u; print(u)' 2>/dev/null
+	elif command -v osascript >/dev/null; then osascript -l JavaScript -e 'function run(argv) { const u = JSON.parse(argv[0]).url; if (typeof u !== "string" || !u) throw new Error("no url"); return u }' "$(cat)" 2>/dev/null
+	else echo "Install jq or python3 to read Avenvail's response." >&2; return 1
+	fi
 }
 
 copy() {
@@ -53,7 +68,7 @@ copy() {
 
 notify() {
 	if command -v notify-send >/dev/null; then notify-send -a Avenvail "$1" "$2"
-	elif command -v osascript >/dev/null; then osascript -e "display notification \\"$2\\" with title \\"$1\\""
+	elif command -v osascript >/dev/null; then osascript -e 'on run argv' -e 'display notification (item 2 of argv) with title (item 1 of argv)' -e 'end run' "$1" "$2"
 	fi
 }`
 

@@ -6060,7 +6060,7 @@
       "name": "Flameshot (Linux)",
       "download": "Download Flameshot script",
       "steps": {
-        "1": "Save the script, for example as ~/.local/bin/avenvail-flameshot, and make it executable with chmod +x.",
+        "1": "Save the script, for example as ~/.local/bin/avenvail-flameshot, and make it private and executable with chmod 700.",
         "2": "Bind it to a key in your desktop's keyboard shortcut settings, such as Print Screen.",
         "3": "Press the key, select a region and confirm. The link is copied with wl-copy or xclip, and a notification shows it."
       }
@@ -6069,7 +6069,7 @@
       "name": "Spectacle (KDE)",
       "download": "Download Spectacle script",
       "steps": {
-        "1": "Save the script, for example as ~/.local/bin/avenvail-spectacle, and make it executable with chmod +x.",
+        "1": "Save the script, for example as ~/.local/bin/avenvail-spectacle, and make it private and executable with chmod 700.",
         "2": "In System Settings, Keyboard, Shortcuts, add a command shortcut that runs the script.",
         "3": "Press the shortcut and select a region. The link is copied with wl-copy or xclip, and a notification shows it."
       }
@@ -6078,7 +6078,7 @@
       "name": "Upload script (macOS, Linux)",
       "download": "Download upload script",
       "steps": {
-        "1": "Save the script, for example as ~/bin/avenvail-upload, and make it executable with chmod +x.",
+        "1": "Save the script, for example as ~/bin/avenvail-upload, and make it private and executable with chmod 700.",
         "2": "Run it with one or more files. It prints each link and copies them to the clipboard.",
         "3": "On macOS, run it from an Automator Quick Action or a Shortcuts Run Shell Script action to upload from Finder's right-click menu."
       }
