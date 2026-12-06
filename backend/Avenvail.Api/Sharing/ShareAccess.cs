@@ -27,6 +27,12 @@ public sealed class ShareAccess(IDataProtectionProvider dataProtection, IOptions
     /// <summary>How long a counted download may resume (range requests) without counting again.</summary>
     public static readonly TimeSpan DownloadGrantLifetime = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// Resumes of one counted download may serve this many times the file's size in total; past that, a resume counts
+    /// as a new download. Kept in memory, so a restart gives grants a fresh allowance.
+    /// </summary>
+    public const int ResumeAllowance = 2;
+
     /// <summary>Attempts per link across all addresses, on top of the per-address limit on the endpoint.</summary>
     public const int AttemptsPerLink = 30;
 
@@ -39,6 +45,11 @@ public sealed class ShareAccess(IDataProtectionProvider dataProtection, IOptions
 
     private readonly PartitionedRateLimiter<Guid> _attempts = PartitionedRateLimiter.Create<Guid, Guid>(id =>
         RateLimitPartition.GetFixedWindowLimiter(id, _ => new FixedWindowRateLimiterOptions { PermitLimit = AttemptsPerLink, Window = TimeSpan.FromMinutes(10) }));
+
+    private readonly ResumeBudgets _resumes = new();
+
+    /// <summary>A browser's download grant; its resume allowance expires with the cookie.</summary>
+    public sealed record Grant(string Id, DateTimeOffset ExpiresAt);
 
     public static string HashPassword(string password) => Hasher.HashPassword(null!, password);
 
@@ -89,16 +100,32 @@ public sealed class ShareAccess(IDataProtectionProvider dataProtection, IOptions
         Hasher.VerifyHashedPassword(share, hash, password) != PasswordVerificationResult.Failed;
 
     public bool IsUnlocked(HttpContext ctx, Share share) =>
-        share.PasswordHash is null || Read(ctx, UnlockCookie) == $"unlock:{share.Id}:{Stamp(share.PasswordHash)}";
+        share.PasswordHash is null || Read(ctx, UnlockCookie, out _) == $"unlock:{share.Id}:{Stamp(share.PasswordHash)}";
 
     public void Unlock(HttpContext ctx, Share share, string token) =>
-        Write(ctx, UnlockCookie, $"unlock:{share.Id}:{Stamp(share.PasswordHash!)}", $"/s/{token}", UnlockLifetime);
+        Write(ctx, UnlockCookie, $"unlock:{share.Id}:{Stamp(share.PasswordHash!)}", $"/s/{token}", DateTimeOffset.UtcNow + UnlockLifetime);
 
+    /// <summary>The id of this browser's download grant for the link (or the file of a collection link), or null.</summary>
     /// <param name="fileId">The file of a folder or multi-file share; null for a single-file share.</param>
-    public bool HasDownloadGrant(HttpContext ctx, Share share, Guid? fileId = null) => Read(ctx, DownloadCookie) == GrantValue(share, fileId);
+    public Grant? DownloadGrant(HttpContext ctx, Share share, Guid? fileId = null)
+    {
+        var prefix = GrantValue(share, fileId) + "|";
+        return Read(ctx, DownloadCookie, out var expiresAt) is { } value && value.StartsWith(prefix, StringComparison.Ordinal) && value.Length > prefix.Length
+            ? new Grant(value[prefix.Length..], expiresAt)
+            : null;
+    }
 
-    public void GrantDownload(HttpContext ctx, Share share, string token, Guid? fileId = null) =>
-        Write(ctx, DownloadCookie, GrantValue(share, fileId), fileId is null ? $"/s/{token}/raw" : $"/s/{token}/files/{fileId}", DownloadGrantLifetime);
+    public void GrantDownload(HttpContext ctx, Share share, string token, long fileSize, Guid? fileId = null)
+    {
+        var grant = new Grant(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow + DownloadGrantLifetime);
+        _resumes.Start(grant.Id, Allowance(fileSize), grant.ExpiresAt);
+        Write(ctx, DownloadCookie, $"{GrantValue(share, fileId)}|{grant.Id}", fileId is null ? $"/s/{token}/raw" : $"/s/{token}/files/{fileId}", grant.ExpiresAt);
+    }
+
+    /// <summary>Takes <paramref name="bytes"/> from the grant's resume allowance; false, taking nothing, when less is left.</summary>
+    public bool TryResume(Grant grant, long fileSize, long bytes) => _resumes.TryTake(grant.Id, Allowance(fileSize), grant.ExpiresAt, bytes);
+
+    private static long Allowance(long fileSize) => Math.Max(fileSize, 1) * ResumeAllowance;
 
     private static string GrantValue(Share share, Guid? fileId) => fileId is null ? $"download:{share.Id}" : $"download:{share.Id}:{fileId}";
 
@@ -140,15 +167,16 @@ public sealed class ShareAccess(IDataProtectionProvider dataProtection, IOptions
 
     private static string Stamp(string passwordHash) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(passwordHash)).AsSpan(0, 8));
 
-    private string? Read(HttpContext ctx, string cookie)
+    private string? Read(HttpContext ctx, string cookie, out DateTimeOffset expiresAt)
     {
+        expiresAt = default;
         if (!ctx.Request.Cookies.TryGetValue(cookie, out var value) || value.Length is 0 or > 1000)
         {
             return null;
         }
         try
         {
-            return _protector.Unprotect(value);
+            return _protector.Unprotect(value, out expiresAt);
         }
         catch (CryptographicException)
         {
@@ -156,16 +184,20 @@ public sealed class ShareAccess(IDataProtectionProvider dataProtection, IOptions
         }
     }
 
-    private void Write(HttpContext ctx, string cookie, string value, string path, TimeSpan lifetime) =>
-        ctx.Response.Cookies.Append(cookie, _protector.Protect(value, lifetime), new CookieOptions
+    private void Write(HttpContext ctx, string cookie, string value, string path, DateTimeOffset expiresAt) =>
+        ctx.Response.Cookies.Append(cookie, _protector.Protect(value, expiresAt), new CookieOptions
         {
             Path = path,
             HttpOnly = true,
             Secure = ctx.Request.IsHttps || options.Value.BaseUri.Scheme == "https",
             SameSite = SameSiteMode.Lax,
-            MaxAge = lifetime,
+            Expires = expiresAt,
             IsEssential = true,
         });
 
-    public void Dispose() => _attempts.Dispose();
+    public void Dispose()
+    {
+        _attempts.Dispose();
+        _resumes.Dispose();
+    }
 }
