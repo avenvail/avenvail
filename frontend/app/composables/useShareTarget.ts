@@ -1,6 +1,8 @@
-export const shareCacheName = 'avenvail-share'
+export const sharePrefix = 'avenvail-share-'
+export const shareLifetimeMs = 24 * 60 * 60 * 1000
 const sharePath = '/share-target'
 const pendingKey = 'avenvail-share-pending'
+const shareId = /^[0-9a-f-]{36}$/
 
 export interface SharedItems {
 	title: string
@@ -14,24 +16,44 @@ interface SharedMeta {
 	text: string
 	url: string
 	files: { name: string, type: string }[]
+	at: number
 }
 
-/** Reads what the service worker stored from the last share, or null when nothing is waiting. */
-export async function readSharedItems(storage: CacheStorage = caches): Promise<SharedItems | null> {
-	const cache = await storage.open(shareCacheName)
+const isShareId = (id: unknown): id is string => typeof id === 'string' && shareId.test(id)
+const expired = (meta: SharedMeta, now: number) => !(now - meta.at < shareLifetimeMs)
+
+/** Reads one share the service worker stored, or null when it is gone or expired. Files stay backed by Cache Storage, not memory. */
+export async function readSharedItems(id: unknown, storage: CacheStorage = caches, now = Date.now()): Promise<SharedItems | null> {
+	if (!isShareId(id) || !(await storage.has(sharePrefix + id))) return null
+	const cache = await storage.open(sharePrefix + id)
 	const metaResponse = await cache.match(`${sharePath}/meta`)
-	if (!metaResponse) return null
-	const meta = await metaResponse.json() as SharedMeta
+	const meta = metaResponse ? await metaResponse.json() as SharedMeta : null
+	if (!meta || expired(meta, now)) {
+		await storage.delete(sharePrefix + id)
+		return null
+	}
 	const files: File[] = []
 	for (const [i, f] of meta.files.entries()) {
 		const response = await cache.match(`${sharePath}/file/${i}`)
-		if (response) files.push(new File([await response.arrayBuffer()], f.name, { type: f.type }))
+		if (response) files.push(new File([await response.blob()], f.name, { type: f.type }))
 	}
 	return { title: meta.title, text: meta.text, url: meta.url, files }
 }
 
-export async function clearSharedItems(storage: CacheStorage = caches) {
-	await storage.delete(shareCacheName)
+export async function clearSharedItems(id: unknown, storage: CacheStorage = caches) {
+	if (isShareId(id)) await storage.delete(sharePrefix + id)
+}
+
+/** Drops every stored share, or only expired ones. */
+export async function clearAllSharedItems(storage: CacheStorage = caches, { expiredOnly = false, now = Date.now() } = {}) {
+	for (const name of await storage.keys()) {
+		if (!name.startsWith(sharePrefix)) continue
+		if (expiredOnly) {
+			const meta = await (await storage.open(name)).match(`${sharePath}/meta`)
+			if (meta && !expired(await meta.json() as SharedMeta, now)) continue
+		}
+		await storage.delete(name)
+	}
 }
 
 export function sharedText(items: Pick<SharedItems, 'text' | 'url'>) {
@@ -66,13 +88,18 @@ export function takeSharedUploads(): File[] {
 	return files
 }
 
-/** Remembers a share that arrived while signed out, so signing in returns to it. */
-export function markSharePending() {
-	sessionStorage.setItem(pendingKey, '1')
+/** Remembers which share page to return to after signing in: the share's id, or its error state. */
+export function markSharePending(query: Record<string, unknown>) {
+	const params = new URLSearchParams()
+	if (isShareId(query.id)) params.set('id', query.id)
+	else if (query.error !== undefined) params.set('error', '1')
+	sessionStorage.setItem(pendingKey, params.toString())
 }
 
-export function consumeSharePending() {
-	const pending = sessionStorage.getItem(pendingKey) === '1'
+/** The share page to return to, or null when no share was waiting. */
+export function consumeSharePending(): string | null {
+	const pending = sessionStorage.getItem(pendingKey)
 	sessionStorage.removeItem(pendingKey)
-	return pending
+	if (pending === null) return null
+	return pending ? `${sharePath}?${pending}` : sharePath
 }
