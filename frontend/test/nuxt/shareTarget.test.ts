@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
-class MemoryCache {
-	entries = new Map<string, Response>()
-	async match(key: string) {
-		return this.entries.get(key)?.clone()
-	}
+interface Entry { body: string, type?: string }
 
-	async put(key: string, response: Response) {
-		this.entries.set(key, response)
+class MemoryCache {
+	entries = new Map<string, Entry>()
+	async match(key: string) {
+		const entry = this.entries.get(key)
+		if (!entry) return undefined
+		return { json: async () => JSON.parse(entry.body), blob: async () => new Blob([entry.body], { type: entry.type }) }
 	}
 }
 
@@ -15,6 +15,8 @@ function storage() {
 	const caches = new Map<string, MemoryCache>()
 	return {
 		caches,
+		has: async (name: string) => caches.has(name),
+		keys: async () => [...caches.keys()],
 		open: async (name: string) => {
 			if (!caches.has(name)) caches.set(name, new MemoryCache())
 			return caches.get(name)!
@@ -23,28 +25,67 @@ function storage() {
 	} as unknown as CacheStorage & { caches: Map<string, MemoryCache> }
 }
 
+const now = Date.UTC(2026, 11, 6)
+const idA = '11111111-1111-4111-8111-111111111111'
+const idB = '22222222-2222-4222-8222-222222222222'
+
+async function store(cache: CacheStorage, id: string, at: number, files: Record<string, string> = { 'a.png': 'png-bytes' }, extra = {}) {
+	const c = await cache.open(sharePrefix + id) as unknown as MemoryCache
+	const names = Object.keys(files)
+	c.entries.set('/share-target/meta', { body: JSON.stringify({ title: '', text: '', url: '', files: names.map(name => ({ name, type: 'image/png' })), at, ...extra }) })
+	names.forEach((name, i) => c.entries.set(`/share-target/file/${i}`, { body: files[name]!, type: 'image/png' }))
+}
+
 afterEach(() => sessionStorage.clear())
 
 describe('readSharedItems', () => {
-	it('returns null when nothing was shared', async () => {
-		expect(await readSharedItems(storage())).toBeNull()
+	it('returns null for a missing, unknown or malformed share id', async () => {
+		const store = storage()
+		expect(await readSharedItems(undefined, store, now)).toBeNull()
+		expect(await readSharedItems(idA, store, now)).toBeNull()
+		expect(await readSharedItems('../x', store, now)).toBeNull()
+		expect(store.caches.size).toBe(0)
 	})
 
 	it('rebuilds the shared files with their names and types', async () => {
-		const store = storage()
-		const cache = await store.open(shareCacheName)
-		await cache.put('/share-target/meta', Response.json({ title: 'Trip', text: '', url: 'https://example.test/', files: [{ name: 'a.png', type: 'image/png' }, { name: 'b.pdf', type: 'application/pdf' }] }))
-		await cache.put('/share-target/file/0', new Response('png-bytes'))
-		await cache.put('/share-target/file/1', new Response('pdf-bytes'))
+		const cache = storage()
+		await store(cache, idA, now - 1000, { 'a.png': 'png-bytes', 'b.png': 'more' }, { title: 'Trip', url: 'https://example.test/' })
 
-		const shared = (await readSharedItems(store))!
+		const shared = (await readSharedItems(idA, cache, now))!
 		expect(shared.title).toBe('Trip')
 		expect(shared.url).toBe('https://example.test/')
-		expect(shared.files.map(f => [f.name, f.type, f.size])).toEqual([['a.png', 'image/png', 9], ['b.pdf', 'application/pdf', 9]])
+		expect(shared.files.map(f => [f.name, f.type, f.size])).toEqual([['a.png', 'image/png', 9], ['b.png', 'image/png', 4]])
 		expect(await shared.files[0]!.text()).toBe('png-bytes')
+	})
 
-		await clearSharedItems(store)
-		expect(store.caches.has(shareCacheName)).toBe(false)
+	it('drops an expired share instead of showing it', async () => {
+		const cache = storage()
+		await store(cache, idA, now - shareLifetimeMs - 1)
+		expect(await readSharedItems(idA, cache, now)).toBeNull()
+		expect(cache.caches.has(sharePrefix + idA)).toBe(false)
+	})
+
+	it('keeps two shares apart, and clearing one leaves the other', async () => {
+		const cache = storage()
+		await store(cache, idA, now, { 'first.png': 'one' })
+		await store(cache, idB, now, { 'second.png': 'two' })
+		expect((await readSharedItems(idA, cache, now))!.files.map(f => f.name)).toEqual(['first.png'])
+		await clearSharedItems(idA, cache)
+		expect(await readSharedItems(idA, cache, now)).toBeNull()
+		expect((await readSharedItems(idB, cache, now))!.files.map(f => f.name)).toEqual(['second.png'])
+	})
+})
+
+describe('clearAllSharedItems', () => {
+	it('removes every share on sign-out, and only expired ones otherwise', async () => {
+		const cache = storage()
+		await store(cache, idA, now - shareLifetimeMs - 1)
+		await store(cache, idB, now)
+		await cache.open('other-cache')
+		await clearAllSharedItems(cache, { expiredOnly: true, now })
+		expect([...cache.caches.keys()].sort()).toEqual([sharePrefix + idB, 'other-cache'])
+		await clearAllSharedItems(cache)
+		expect([...cache.caches.keys()]).toEqual(['other-cache'])
 	})
 })
 
@@ -78,10 +119,17 @@ describe('shared uploads hand-over', () => {
 		expect(takeSharedUploads()).toEqual([])
 	})
 
-	it('remembers a share that arrived while signed out until it is consumed', () => {
-		expect(consumeSharePending()).toBe(false)
-		markSharePending()
-		expect(consumeSharePending()).toBe(true)
-		expect(consumeSharePending()).toBe(false)
+	it('remembers which share arrived while signed out until it is consumed', () => {
+		expect(consumeSharePending()).toBeNull()
+		markSharePending({ id: idA })
+		expect(consumeSharePending()).toBe(`/share-target?id=${idA}`)
+		expect(consumeSharePending()).toBeNull()
+	})
+
+	it('keeps a failed share\'s error through sign-in, and ignores a malformed id', () => {
+		markSharePending({ error: '1' })
+		expect(consumeSharePending()).toBe('/share-target?error=1')
+		markSharePending({ id: 'javascript:alert(1)' })
+		expect(consumeSharePending()).toBe('/share-target')
 	})
 })

@@ -68,9 +68,13 @@ const failed = ref(route.query.error !== undefined)
 const items = shallowRef<File[]>([])
 const textFile = shallowRef<File | null>(null)
 
+const id = route.query.id
+
 onMounted(async () => {
 	try {
-		const shared = 'caches' in window ? await readSharedItems() : null
+		if (!('caches' in window)) return
+		await clearAllSharedItems(caches, { expiredOnly: true })
+		const shared = await readSharedItems(id)
 		if (shared) {
 			textFile.value = sharedTextFile(shared, t('shareTarget.textName'))
 			items.value = [...shared.files, ...(textFile.value ? [textFile.value] : [])]
@@ -84,18 +88,19 @@ onMounted(async () => {
 	}
 })
 
-function remove(file: File) {
+async function remove(file: File) {
 	items.value = items.value.filter(f => f !== file)
+	if (!items.value.length) await clearSharedItems(id).catch(() => {})
 }
 
 async function upload() {
 	handOverSharedUploads(items.value)
-	await clearSharedItems().catch(() => {})
+	await clearSharedItems(id).catch(() => {})
 	await navigateTo('/')
 }
 
 async function discard() {
-	await clearSharedItems().catch(() => {})
+	await clearSharedItems(id).catch(() => {})
 	await navigateTo('/')
 }
 </script>

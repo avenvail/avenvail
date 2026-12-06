@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 
-const userName = 'admin'
-const password = process.env.AVENVAIL_E2E_PASSWORD ?? 'e2e correct horse battery'
+export const userName = 'admin'
+export const password = process.env.AVENVAIL_E2E_PASSWORD ?? 'e2e correct horse battery'
 const secret = process.env.AVENVAIL_E2E_SECRET ?? ''
 
 export async function signIn(page: Page) {
