@@ -176,7 +176,8 @@ public sealed class TextPreviewTests
         Assert.Contains("<p>Python · 27 bytes · 2 lines</p>", page, StringComparison.Ordinal);
         Assert.Contains("<meta property=\"og:description\" content=\"# greet print(&quot;&lt;b&gt;hi&lt;/b&gt;&quot;)\">", page, StringComparison.Ordinal);
         Assert.Contains(">Raw</a>", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("<script", page, StringComparison.Ordinal);
+        Assert.Contains("<button type=\"button\" class=\"btn\" id=\"copy\" data-done=\"Copied\" hidden>", page, StringComparison.Ordinal);
+        AssertOnlyCopyScript(page, response.Headers.GetValues("Content-Security-Policy").Single());
 
         var notes = await anon.GetStringAsync(PathOf(await UploadAsync(factory, "notes.txt", "just words"), "shareUrl"));
         Assert.Contains("<pre class=\"code wrap\"", notes, StringComparison.Ordinal);
@@ -190,7 +191,7 @@ public sealed class TextPreviewTests
         using var anon = factory.AnonymousClient();
         var page = await anon.GetStringAsync(PathOf(await UploadAsync(factory, "page.html", "<script>alert(1)</script>"), "shareUrl"));
         Assert.Contains("&lt;<span class=\"tg\">script</span>&gt;", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("<script", page, StringComparison.Ordinal);
+        Assert.Single(page.Split("<script").Skip(1));
         Assert.DoesNotContain(">Raw</a>", page, StringComparison.Ordinal);
     }
 
@@ -203,6 +204,8 @@ public sealed class TextPreviewTests
         var page = await anon.GetStringAsync(PathOf(await UploadAsync(factory, "big.log", text), "shareUrl"));
         Assert.Contains("<p class=\"truncated\">Showing the first 512 KiB. Download the file to see the rest.</p>", page, StringComparison.Ordinal);
         Assert.DoesNotContain(" lines", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("id=\"copy\"", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("<script", page, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -218,6 +221,16 @@ public sealed class TextPreviewTests
             var page = await anon.GetStringAsync(PathOf(share, "url"));
             Assert.DoesNotContain("launch codes", page, StringComparison.Ordinal);
             Assert.DoesNotContain("class=\"code", page, StringComparison.Ordinal);
+            Assert.DoesNotContain("<script", page, StringComparison.Ordinal);
         }
+    }
+
+    private static void AssertOnlyCopyScript(string page, string csp)
+    {
+        var scripts = page.Split("<script>").Skip(1).Select(part => part[..part.IndexOf("</script>", StringComparison.Ordinal)]).ToList();
+        var script = Assert.Single(scripts);
+        var hash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(script)));
+        Assert.Contains($"script-src 'sha256-{hash}';", csp, StringComparison.Ordinal);
+        Assert.DoesNotContain("script-src 'unsafe-inline'", csp, StringComparison.Ordinal);
     }
 }
