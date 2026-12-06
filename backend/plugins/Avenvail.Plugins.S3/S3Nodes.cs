@@ -63,7 +63,7 @@ public sealed class MoveToS3Node : S3NodeBase<MoveToS3Node.Settings>
         [property: Setting("If the name is taken"), Group("destination"),
             Choice(RemoteConflict.Rename, "Add a number", Help = "Stores it as “name (2)”."),
             Choice(RemoteConflict.Replace, "Replace it"),
-            Choice(RemoteConflict.Skip, "Leave it", Help = "Keeps the existing object, and still moves this file to the trash."),
+            Choice(RemoteConflict.Skip, "Leave it", Help = "Keeps the existing object, and this file stays in Avenvail."),
             Choice(RemoteConflict.Fail, "Fail the step")] RemoteConflict OnConflict = RemoteConflict.Rename,
         [property: Setting("File", Help = "The run's file unless you choose another."), Bindable, Group("source")] FileRef? Target = null);
 
@@ -94,7 +94,10 @@ public sealed class MoveToS3Executor : INodeExecutor<MoveToS3Node.Settings>
         var s = step.Settings;
         var file = await step.SendableAsync(s.Target, null, ct);
         var result = await S3Steps.PutAsync(step, s.Connection, s.Folder, s.Name, s.OnConflict, file, ct);
-        await step.Files.TrashAsync(file.Library!, ct);
+        if (result.Written)
+        {
+            await step.Files.TrashAsync(file.Library!, ct);
+        }
         return NodeResult.Next(S3Steps.Outputs(result));
     }
 }

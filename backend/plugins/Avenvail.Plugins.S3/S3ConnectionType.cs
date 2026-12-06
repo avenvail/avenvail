@@ -13,6 +13,9 @@ public sealed class S3ConnectionType(TimeProvider clock) : IConnectionType<S3Con
 {
     public const string TestKey = ".avenvail-connection-test";
 
+    /// <summary>Attempts at one key when S3 answers 409: a concurrent write or delete interrupted the put, which AWS says to retry.</summary>
+    public const int MaxConflictAttempts = 3;
+
     private const int MaxErrorBytes = 16 * 1024;
 
     private static readonly string[] CredentialCodes = ["InvalidAccessKeyId", "SignatureDoesNotMatch", "InvalidToken", "ExpiredToken", "InvalidSecurity", "Unauthorized"];
@@ -183,34 +186,42 @@ public sealed class S3ConnectionType(TimeProvider clock) : IConnectionType<S3Con
         {
             var key = string.Join('/', parts);
             var url = connection.Settings.PublicUrl is { Length: > 0 } publicUrl
-                ? new Uri(publicUrl.TrimEnd('/') + "/" + string.Join('/', parts.Select(S3Signer.Escape)))
+                ? S3Connection.PublicUri(publicUrl, parts)
                 : ObjectUri(parts);
             return new S3Result(connection.Settings.Bucket, key, url, written);
         }
 
         /// <summary>
         /// Puts the object; with <paramref name="ifNoneMatch"/>, only when the key is free, so an object created since the
-        /// check is never overwritten. False when the key was taken.
+        /// check is never overwritten. False when the key was taken (412). A 409 stored nothing, so it puts the same key again.
         /// </summary>
         private async Task<bool> PutObjectAsync(IReadOnlyList<string> parts, OutboundFile file, bool ifNoneMatch, CancellationToken ct)
         {
-            using var request = Request(HttpMethod.Put, ObjectUri(parts));
-            request.Content = Outbound.FileContent(file);
-            if (ifNoneMatch)
+            for (var attempt = 1; ; attempt++)
             {
-                request.Headers.IfNoneMatch.Add(EntityTagHeaderValue.Any);
+                using var request = Request(HttpMethod.Put, ObjectUri(parts));
+                request.Content = Outbound.FileContent(file);
+                if (ifNoneMatch)
+                {
+                    request.Headers.IfNoneMatch.Add(EntityTagHeaderValue.Any);
+                }
+                Sign(request, S3Signer.UnsignedPayload);
+                using var response = await SendAsync(request, ct);
+                if (ifNoneMatch && response.StatusCode == HttpStatusCode.PreconditionFailed)
+                {
+                    return false;
+                }
+                if (response.StatusCode == HttpStatusCode.Conflict && attempt < MaxConflictAttempts)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt), clock, ct);
+                    continue;
+                }
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw await FailureAsync(response, ct);
+                }
+                return true;
             }
-            Sign(request, S3Signer.UnsignedPayload);
-            using var response = await SendAsync(request, ct);
-            if (ifNoneMatch && response.StatusCode is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
-            {
-                return false;
-            }
-            if (!response.IsSuccessStatusCode)
-            {
-                throw await FailureAsync(response, ct);
-            }
-            return true;
         }
 
         /// <summary>A 403 counts as free: without permission to list, S3 answers 403 for a missing key, and the conditional put still guards it.</summary>

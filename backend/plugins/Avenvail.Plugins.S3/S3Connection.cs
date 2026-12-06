@@ -23,7 +23,7 @@ public sealed partial class S3Connection : ConnectionTypeDescriptor<S3Connection
         [property: Setting("Access key ID"), Required, MaxLength(256)] string AccessKeyId,
         [property: Setting("Secret access key", Help = "Encrypted, and never shown again."), Required, Secret, MaxLength(512)] string SecretAccessKey,
         [property: Setting("Folder", Help = "Keys start with this folder, such as avenvail/. Leave it empty to store at the top of the bucket.", Placeholder = "The top of the bucket"), MaxLength(1000)] string? Folder = null,
-        [property: Setting("Public address", Help = "Where the bucket's files can be opened, such as a custom domain or r2.dev address. Steps give links under it.", Placeholder = "No public address"), MaxLength(2000), RegularExpression(@"^https?://\S+$")] string? PublicUrl = null,
+        [property: Setting("Public address", Help = "Where the bucket's files can be opened, such as a custom domain or r2.dev address. Steps give links under it.", Placeholder = "No public address"), MaxLength(2000), RegularExpression(@"^https?://[^\s?#]+$")] string? PublicUrl = null,
         [property: Setting("Region", Help = "Worked out from the endpoint when empty, or us-east-1.", Placeholder = "Automatic"), Advanced, MaxLength(64), RegularExpression(@"^[a-z0-9-]+$")] string? Region = null,
         [property: Setting("Addresses"), Advanced,
             Choice(S3AddressStyle.Auto, "Automatic", Help = "Bucket in the host name for Amazon S3, in the path for everything else."),
@@ -117,6 +117,14 @@ public sealed partial class S3Connection : ConnectionTypeDescriptor<S3Connection
             return builder.Uri;
         }
         return new UriBuilder(endpoint) { Path = $"{path}/{S3Signer.Escape(settings.Bucket)}/", Query = "", Fragment = "" }.Uri;
+    }
+
+    /// <summary>The object's link under the public address, keeping any path the address has.</summary>
+    public static Uri PublicUri(string publicUrl, IReadOnlyList<string> parts)
+    {
+        var builder = new UriBuilder(publicUrl) { Query = "", Fragment = "" };
+        builder.Path = builder.Path.TrimEnd('/') + "/" + string.Join('/', parts.Select(S3Signer.Escape));
+        return builder.Uri;
     }
 
     /// <summary>The connection's folder as key parts.</summary>

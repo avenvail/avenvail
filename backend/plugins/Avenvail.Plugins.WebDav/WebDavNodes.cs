@@ -62,7 +62,7 @@ public sealed class MoveToWebDavNode : WebDavNodeBase<MoveToWebDavNode.Settings>
         [property: Setting("If the name is taken"), Group("destination"),
             Choice(RemoteConflict.Rename, "Add a number", Help = "Stores it as “name (2)”."),
             Choice(RemoteConflict.Replace, "Replace it"),
-            Choice(RemoteConflict.Skip, "Leave it", Help = "Keeps the existing file, and still moves this one to the trash."),
+            Choice(RemoteConflict.Skip, "Leave it", Help = "Keeps the existing file, and this one stays in Avenvail."),
             Choice(RemoteConflict.Fail, "Fail the step")] RemoteConflict OnConflict = RemoteConflict.Rename,
         [property: Setting("File", Help = "The run's file unless you choose another."), Bindable, Group("source")] FileRef? Target = null);
 
@@ -93,7 +93,10 @@ public sealed class MoveToWebDavExecutor : INodeExecutor<MoveToWebDavNode.Settin
         var s = step.Settings;
         var file = await step.SendableAsync(s.Target, null, ct);
         var result = await WebDavSteps.PutAsync(step, s.Connection, s.Folder, s.Name, s.OnConflict, file, ct);
-        await step.Files.TrashAsync(file.Library!, ct);
+        if (result.Written)
+        {
+            await step.Files.TrashAsync(file.Library!, ct);
+        }
         return NodeResult.Next(WebDavSteps.Outputs(result));
     }
 }

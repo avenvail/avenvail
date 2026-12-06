@@ -4242,7 +4242,7 @@
                 },
                 "skip": {
                   "label": "Leave it",
-                  "help": "Keeps the existing file, and still moves this one to the trash."
+                  "help": "Keeps the existing file, and this one stays in Avenvail."
                 },
                 "fail": {
                   "label": "Fail the step"
@@ -4385,7 +4385,7 @@
                 },
                 "skip": {
                   "label": "Leave it",
-                  "help": "Keeps the existing object, and still moves this file to the trash."
+                  "help": "Keeps the existing object, and this file stays in Avenvail."
                 },
                 "fail": {
                   "label": "Fail the step"

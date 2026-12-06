@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using Amazon.S3.Model;
+using Avenvail.Plugins.S3;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,6 +15,9 @@ public sealed partial class AiWorkflowTests
 
     /// <summary>Objects on the fake service, by bucket and decoded key, with their bodies.</summary>
     private readonly ConcurrentDictionary<string, string> _s3Objects = new(StringComparer.Ordinal);
+
+    /// <summary>How many puts the fake answers with 409, as when a concurrent delete interrupts them.</summary>
+    private int _s3Conflicts;
 
     private async Task<Receiver> S3ServerAsync()
     {
@@ -48,6 +52,9 @@ public sealed partial class AiWorkflowTests
                 case "PUT" when exists && ctx.Request.Headers.IfNoneMatch == "*":
                     await ErrorAsync(412, "PreconditionFailed", "At least one of the pre-conditions you specified did not hold");
                     break;
+                case "PUT" when Interlocked.Decrement(ref _s3Conflicts) >= 0:
+                    await ErrorAsync(409, "ConditionalRequestConflict", "A conflicting operation occurred.");
+                    break;
                 case "PUT":
                     _s3Objects[path] = _s3.Requests.Last().Body;
                     ctx.Response.Headers.ETag = "\"etag\"";
@@ -67,7 +74,7 @@ public sealed partial class AiWorkflowTests
         return _s3;
     }
 
-    private async Task<Guid> S3ConnectionAsync(string accessKey = "AKID", string bucket = "photos", string? folder = "avenvail", string? publicUrl = null)
+    private async Task<Guid> S3ConnectionAsync(string accessKey = "AKID", string bucket = "photos", string? folder = "avenvail", string? publicUrl = null, HttpStatusCode expected = HttpStatusCode.Created)
     {
         var server = await S3ServerAsync();
         var created = await ApiAsync(HttpMethod.Post, "/api/v1/connections", new
@@ -76,8 +83,8 @@ public sealed partial class AiWorkflowTests
             presetId = "minio",
             name = $"Bucket {Guid.NewGuid():N}"[..14],
             settings = new { endpoint = server.Url, bucket, accessKeyId = accessKey, secretAccessKey = "secret", folder, publicUrl },
-        }, HttpStatusCode.Created);
-        return created.GetProperty("id").GetGuid();
+        }, expected);
+        return expected == HttpStatusCode.Created ? created.GetProperty("id").GetGuid() : Guid.Empty;
     }
 
     private async Task<(JsonElement Run, Guid File)> S3RunAsync(string type, object settings)
@@ -175,6 +182,44 @@ public sealed partial class AiWorkflowTests
         var (failed, kept) = await S3RunAsync("avenvail.s3.move@1", new { connection = new { id = broken } });
         Assert.Equal("s3_bucket_missing", Step(failed).GetProperty("errorCode").GetString());
         Assert.Equal("Active", await WithDbAsync(db => db.Files.Where(f => f.Id == kept).Select(f => f.State.ToString()).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task Copy_to_S3_puts_the_same_key_again_after_a_409()
+    {
+        var connection = await S3ConnectionAsync(folder: null);
+        _s3Conflicts = 1;
+        var (run, _) = await S3RunAsync("avenvail.s3.copy@1", new { connection = new { id = connection } });
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal("hello.txt", Outputs(run).GetProperty("key").GetString());
+        Assert.Equal(["/photos/hello.txt", "/photos/hello.txt"], _s3!.Requests.Where(r => r.Method == "PUT").Select(r => r.Path));
+
+        _s3Conflicts = S3ConnectionType.MaxConflictAttempts;
+        var (failed, _) = await S3RunAsync("avenvail.s3.copy@1", new { connection = new { id = connection }, name = "other.txt" });
+        Assert.Equal("provider_rejected", Step(failed).GetProperty("errorCode").GetString());
+        Assert.False(_s3Objects.ContainsKey("photos/other.txt"));
+    }
+
+    [Fact]
+    public async Task Move_to_S3_keeps_the_file_when_it_leaves_an_existing_object()
+    {
+        var connection = await S3ConnectionAsync(folder: null);
+        _s3Objects["photos/hello.txt"] = "someone else's";
+        var (left, file) = await S3RunAsync("avenvail.s3.move@1", new { connection = new { id = connection }, onConflict = "skip" });
+        Assert.Equal("succeeded", left.GetProperty("run").GetProperty("state").GetString());
+        Assert.False(Outputs(left).GetProperty("written").GetBoolean());
+        Assert.Equal("someone else's", _s3Objects["photos/hello.txt"]);
+        Assert.Equal("Active", await WithDbAsync(db => db.Files.Where(f => f.Id == file).Select(f => f.State.ToString()).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task S3_public_addresses_keep_their_path_and_refuse_queries()
+    {
+        await S3ConnectionAsync(publicUrl: "https://cdn.example.com/files?sig=1", expected: HttpStatusCode.UnprocessableEntity);
+        await S3ConnectionAsync(publicUrl: "https://cdn.example.com/files#top", expected: HttpStatusCode.UnprocessableEntity);
+        var connection = await S3ConnectionAsync(folder: null, publicUrl: "https://cdn.example.com/files");
+        var (run, _) = await S3RunAsync("avenvail.s3.copy@1", new { connection = new { id = connection }, name = "a b#c?.txt" });
+        Assert.Equal("https://cdn.example.com/files/a%20b%23c%3F.txt", Outputs(run).GetProperty("url").GetString());
     }
 
     [Fact]
