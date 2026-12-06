@@ -14,12 +14,11 @@ Thanks for helping. Avenvail is a self-hosted file hosting, sharing and automati
 
 These aren't on the roadmap right now. That's a matter of priorities, not a permanent no, and it may change as the project grows. If you want to work on one, start a discussion first.
 
-- Storage quotas
 - Open registration
 - Themes
 - PostgreSQL or MySQL as the database
 - SFTP or SMB access
-- New dashboard languages, until a translation platform is set up
+- New dashboard languages, until a translation platform is set up. The groundwork is already there: every dashboard string goes through i18n in `frontend/i18n/locales/en.json`, API errors carry stable codes, and share pages use `.resx` resources, so adding a language will mostly mean adding translation files.
 
 ## Development setup
 
