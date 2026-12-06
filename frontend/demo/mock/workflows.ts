@@ -1,0 +1,346 @@
+import type { HttpHandler } from 'msw'
+import type * as Api from '~/api/generated'
+import type { Definition } from './engine'
+import type { DemoStore } from './store'
+import * as H from '~/api/generated/msw.gen'
+import { isTerminal, mayStart, nodeOf, startRun, startRunAsync, triggerAccepts } from './engine'
+import { notFound, on, Problem, query, unavailable } from './http'
+import { requireFile } from './views'
+
+function emptyDefinition(kind: string): Definition {
+	return { schemaVersion: 1, kind, trigger: { type: 'avenvail.core.manual@1', settings: {} }, steps: [], edges: [] }
+}
+
+export function parseDefinition(json: unknown): Definition {
+	const d = (json ?? {}) as Partial<Definition>
+	return {
+		schemaVersion: d.schemaVersion ?? 1,
+		kind: d.kind ?? 'library',
+		trigger: { settings: {}, ...(d.trigger ?? { type: 'avenvail.core.manual@1' }) },
+		steps: (d.steps ?? []).map(s => ({ settings: {}, ...s })),
+		edges: d.edges ?? [],
+		...(d.options ? { options: d.options } : {}),
+	}
+}
+
+/** Ports and outputs of each step, including the ones that depend on settings (see the backend's PortsFor/OutputsFor). */
+export function shapes(store: DemoStore, definition: Definition): Api.ShapeItem[] {
+	return [{ ...definition.trigger, id: 'trigger' }, ...definition.steps].flatMap((step) => {
+		const node = nodeOf(store, step.type)
+		if (!node) return []
+		const s = step.settings ?? {}
+		let ports = [...node.ports]
+		let outputs: Api.OutputItem[] = node.outputs.map(o => ({ name: o.name, type: o.type, sensitive: o.sensitive }))
+		if (node.id === 'avenvail.core.switch') {
+			const cases = ((s.cases as { port?: string }[] | undefined) ?? []).map(c => c.port).filter((p): p is string => !!p && p !== 'default' && p !== 'error')
+			ports = [...new Set(cases), 'default']
+		}
+		if (node.id === 'avenvail.core.set-values') {
+			outputs = [...new Set(((s.values as { name?: string }[] | undefined) ?? []).map(v => v.name).filter((n): n is string => !!n))].map(name => ({ name, type: 'any', sensitive: false }))
+		}
+		if (node.id === 'avenvail.core.generate-value') outputs = [{ name: 'value', type: s.kind === 'number' ? 'number' : 'string', sensitive: false }]
+		if (node.id === 'avenvail.ai.extract') {
+			const types: Record<string, Api.WorkflowType> = { 'number': 'number', 'integer': 'number', 'boolean': 'boolean', 'text-list': 'string-list' }
+			const fields = ((s.fields as { key?: string, type?: string }[] | undefined) ?? []).filter(f => f.key).map(f => ({ name: f.key!, type: types[f.type ?? ''] ?? 'string', sensitive: false }))
+			outputs = [...fields, ...outputs]
+		}
+		if (step.onError === 'route') ports = [...ports, 'error']
+		return [{ stepId: step.id, ports, outputs: outputs as Api.OutputItem[] }]
+	})
+}
+
+/** The common problems the server's validator reports; enough for the editor's Problems list in the demo. */
+export function validate(store: DemoStore, definition: Definition, kind: string): Api.ValidationIssue[] {
+	const issues: Api.ValidationIssue[] = []
+	const issue = (code: string, message: string, stepId: string | null = null, path: string | null = null) => issues.push({ severity: 'error', code, stepId, path, message })
+	if (definition.kind !== kind) issue('kind_mismatch', `This is a ${kind} workflow.`, null, '/kind')
+	const all = [{ ...definition.trigger, id: 'trigger' }, ...definition.steps]
+	const ports = new Map(shapes(store, definition).map(s => [s.stepId, s.ports]))
+	for (const step of all) {
+		const node = nodeOf(store, step.type)
+		if (!node) {
+			issue('node_unknown', `There is no step type ${step.type}.`, step.id)
+			continue
+		}
+		if ((node.kind === 'trigger') !== (step.id === 'trigger')) issue(step.id === 'trigger' ? 'trigger_required' : 'trigger_not_allowed', step.id === 'trigger' ? 'Choose a trigger.' : 'Only the first step can be a trigger.', step.id)
+		const schema = node.settings as { required?: string[], properties?: Record<string, { title?: string }> }
+		for (const key of schema.required ?? []) {
+			const value = step.settings?.[key]
+			if (value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length)) issue('setting_required', `${schema.properties?.[key]?.title ?? key} is required.`, step.id, `/${key}`)
+		}
+		for (const [key, value] of Object.entries(step.settings ?? {})) {
+			const id = (value as { id?: unknown } | null)?.id
+			if (typeof id !== 'string') continue
+			const missing = !store.state.connections.some(c => c.id === id) && !store.folder(id) && !store.state.tags.some(t => t.id === id) && !store.state.fields.some(f => f.id === id)
+			if (missing) issue('resource_missing', 'This no longer exists. Choose another.', step.id, `/${key}`)
+		}
+	}
+	definition.edges.forEach((e, i) => {
+		if (!all.some(s => s.id === e.from) || !all.some(s => s.id === e.to)) issue('edge_unknown_step', `The edge from '${e.from}' to '${e.to}' names a step that doesn't exist.`, null, `/edges/${i}`)
+		else if (!(ports.get(e.from) ?? []).includes(e.port ?? 'next')) issue('edge_port_unknown', `'${e.from}' has no '${e.port ?? 'next'}' output.`, e.from, `/edges/${i}`)
+	})
+	const reachable = new Set(['trigger'])
+	let grew = true
+	while (grew) {
+		grew = false
+		for (const e of definition.edges) {
+			if (reachable.has(e.from) && !reachable.has(e.to)) {
+				reachable.add(e.to)
+				grew = true
+			}
+		}
+	}
+	for (const step of definition.steps) if (!reachable.has(step.id)) issue('step_unreachable', 'Nothing leads to this step.', step.id)
+	return issues
+}
+
+function findWorkflow(store: DemoStore, id: string) {
+	const workflow = store.state.workflows.find(w => w.workflow.id === id)
+	if (!workflow) throw notFound('workflow')
+	return workflow
+}
+
+function item(store: DemoStore, detail: Api.WorkflowDetail): Api.WorkflowItem {
+	const runs = store.state.runs.filter(r => r.run.workflowId === detail.workflow.id && !r.run.test)
+	const last = runs[0]
+	const definition = parseDefinition(detail.draft ?? detail.published)
+	return {
+		...detail.workflow,
+		triggerType: definition.trigger.type,
+		lastRun: last ? { id: last.run.id, state: last.run.state, createdAt: last.run.createdAt } : null,
+		recentFailures: runs.slice(0, 20).filter(r => r.run.state === 'failed').length,
+	}
+}
+
+function detail(store: DemoStore, workflow: Api.WorkflowDetail): Api.WorkflowDetail {
+	const definition = parseDefinition(workflow.draft ?? workflow.published)
+	return { ...workflow, workflow: item(store, workflow), issues: validate(store, definition, workflow.workflow.kind), steps: shapes(store, definition) }
+}
+
+function runItem(run: Api.WorkflowRunDetail): Api.WorkflowRunItem {
+	return run.run
+}
+
+function changed(store: DemoStore, workflow: Api.WorkflowDetail) {
+	workflow.workflow.updatedAt = store.now()
+	store.changed('workflows.changed', { workflowIds: [workflow.workflow.id] })
+}
+
+function createWorkflow(store: DemoStore, name: string, kind: string, definition: Definition, layout: Api.JsonNode | null = null) {
+	const now = store.now()
+	const workflow: Api.WorkflowDetail = {
+		workflow: { id: store.id(), kind, name, enabled: false, publishedRevision: null, draftChanged: true, triggerType: definition.trigger.type, createdAt: now, updatedAt: now, lastRun: null, recentFailures: 0, nextRunAt: null },
+		draft: definition as unknown as Api.JsonNode,
+		published: null,
+		issues: [],
+		steps: [],
+		layout,
+	}
+	store.state.workflows.push(workflow)
+	store.changed('workflows.changed', { workflowIds: [workflow.workflow.id] })
+	return workflow
+}
+
+/** Fills a template's `{ resource }` placeholders with the chosen connections, folders, tags and fields. */
+function bindResources(value: unknown, resources: Record<string, unknown>): unknown {
+	if (Array.isArray(value)) return value.map(v => bindResources(v, resources))
+	if (value && typeof value === 'object') {
+		const o = value as Record<string, unknown>
+		if (Object.keys(o).length === 1 && typeof o.resource === 'string') return resources[o.resource] ?? null
+		return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, bindResources(v, resources)]))
+	}
+	return value
+}
+
+/** Template definitions aren't in the snapshot: the seeded workflows that came from templates stand in for them. */
+function templateDefinition(store: DemoStore, template: Api.TemplateItem): Definition | null {
+	const match = store.state.workflows.find(w => w.workflow.name === template.name) ?? store.snapshot.workflows.find(w => w.detail.workflow.name === template.name)?.detail
+	return match ? parseDefinition(match.published ?? match.draft) : null
+}
+
+/** Library events start the matching enabled workflows, like the server's event queue. */
+export function listen(store: DemoStore) {
+	return store.onLibraryEvent((event, file, detail, cause) => {
+		for (const workflow of store.state.workflows) {
+			if (!workflow.workflow.enabled || !workflow.published || !mayStart(workflow.workflow.id, cause)) continue
+			const definition = parseDefinition(workflow.published)
+			if (triggerAccepts(store, definition, file, event, detail)) startRun(store, workflow, definition, file, { test: false, cause })
+		}
+	})
+}
+
+/**
+ * Gives enabled workflows that reach outside services a run history: the snapshot server couldn't reach them, so
+ * their runs are simulated here, once, as if they ran when each file arrived.
+ */
+export async function backfill(store: DemoStore) {
+	const files = [...store.liveFiles()].sort((a, b) => a.detail.createdAt.localeCompare(b.detail.createdAt))
+	for (const workflow of store.state.workflows) {
+		if (!workflow.workflow.enabled || !workflow.published) continue
+		if (store.state.runs.some(r => r.run.workflowId === workflow.workflow.id)) continue
+		const definition = parseDefinition(workflow.published)
+		for (const file of files) {
+			if (!triggerAccepts(store, definition, file, 'file-uploaded')) continue
+			await startRunAsync(store, workflow, definition, file, { test: false, delayMs: 0, at: file.detail.createdAt }).done
+		}
+	}
+	store.state.runs.sort((a, b) => b.run.createdAt.localeCompare(a.run.createdAt))
+}
+
+export function workflowHandlers(store: DemoStore): HttpHandler[] {
+	return [
+		on(H.handleListWorkflowNodes, () => ({ items: store.catalog.nodes })),
+		on(H.handleListRecentWorkflowNodes, () => ({ items: store.state.recentNodes })),
+		on(H.handleRecordRecentWorkflowNode, async ({ request }) => {
+			const id = (await request.json()).id
+			if (id) store.state.recentNodes = [id, ...store.state.recentNodes.filter(n => n !== id)].slice(0, 8)
+			store.changed('workflow-nodes.changed')
+			return { items: store.state.recentNodes }
+		}),
+		on(H.handleListWorkflowTemplates, () => ({ items: store.catalog.templates })),
+		on(H.handleInspectWorkflowTemplate, () => {
+			throw unavailable()
+		}),
+
+		on(H.handleListWorkflows, (info) => {
+			const runsOnFiles = query(info).get('runsOnFiles') === 'true'
+			return { items: store.state.workflows
+				.filter(w => !runsOnFiles || (w.workflow.enabled && w.workflow.kind === 'library'))
+				.map(w => item(store, w))
+				.sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)) }
+		}),
+		on(H.handleCreateWorkflow, async ({ request }) => {
+			const body = await request.json()
+			const kind = body.kind ?? 'library'
+			const definition = body.definition ? parseDefinition(body.definition) : emptyDefinition(kind)
+			return item(store, createWorkflow(store, body.name?.trim() || 'New workflow', kind, definition))
+		}, 201),
+		on(H.handleImportWorkflow, async ({ request }) => {
+			const body = await request.json()
+			const template = store.catalog.templates.find(t => t.id === body.templateId)
+			const definition = template ? templateDefinition(store, template) : body.template ? parseDefinition((body.template as { definition?: unknown }).definition) : null
+			if (!definition) throw unavailable()
+			const bound = parseDefinition(bindResources(definition, body.resources ?? {}))
+			return item(store, createWorkflow(store, body.name?.trim() || template?.name || 'Imported workflow', bound.kind, bound))
+		}, 201),
+		on(H.handleGetWorkflow, ({ params }) => detail(store, findWorkflow(store, params.id))),
+		on(H.handleExportWorkflow, ({ params }) => {
+			const workflow = findWorkflow(store, params.id)
+			return { format: 'avenvail.workflow-template', version: 1, name: workflow.workflow.name, resources: [], definition: workflow.draft ?? workflow.published } as Api.JsonObject
+		}),
+		on(H.handleRenameWorkflow, async ({ params, request }) => {
+			const workflow = findWorkflow(store, params.id)
+			const name = (await request.json()).name?.trim()
+			if (!name) throw new Problem(400, 'name_required', 'A workflow needs a name.')
+			workflow.workflow.name = name
+			changed(store, workflow)
+			return item(store, workflow)
+		}),
+		on(H.handleDeleteWorkflow, ({ params }) => {
+			findWorkflow(store, params.id)
+			store.state.workflows = store.state.workflows.filter(w => w.workflow.id !== params.id)
+			store.state.runs = store.state.runs.filter(r => r.run.workflowId !== params.id)
+			store.changed('workflows.changed', { workflowIds: [params.id] })
+			return undefined
+		}),
+		on(H.handleSaveWorkflowDraft, async ({ params, request }) => {
+			const workflow = findWorkflow(store, params.id)
+			const body = await request.json()
+			if (body.definition) workflow.draft = parseDefinition(body.definition) as unknown as Api.JsonNode
+			if (body.layout) workflow.layout = body.layout as Api.JsonNode
+			workflow.workflow.draftChanged = JSON.stringify(workflow.draft) !== JSON.stringify(workflow.published)
+			changed(store, workflow)
+			const definition = parseDefinition(workflow.draft ?? workflow.published)
+			const issues = validate(store, definition, workflow.workflow.kind)
+			return { valid: !issues.some(i => i.severity === 'error'), issues, steps: shapes(store, definition) }
+		}),
+		on(H.handleValidateWorkflow, ({ params }) => {
+			const workflow = findWorkflow(store, params.id)
+			const definition = parseDefinition(workflow.draft ?? workflow.published)
+			const issues = validate(store, definition, workflow.workflow.kind)
+			return { valid: !issues.some(i => i.severity === 'error'), issues, steps: shapes(store, definition) }
+		}),
+		on(H.handlePublishWorkflow, ({ params }) => {
+			const workflow = findWorkflow(store, params.id)
+			const definition = parseDefinition(workflow.draft ?? workflow.published)
+			const issues = validate(store, definition, workflow.workflow.kind)
+			if (issues.some(i => i.severity === 'error')) throw new Problem(400, 'workflow_invalid', 'Fix the problems first.', { issues })
+			workflow.published = definition as unknown as Api.JsonNode
+			workflow.draft = null
+			workflow.workflow.publishedRevision = (workflow.workflow.publishedRevision ?? 0) + 1
+			workflow.workflow.draftChanged = false
+			changed(store, workflow)
+			return item(store, workflow)
+		}),
+		on(H.handleDiscardWorkflowDraft, ({ params }) => {
+			const workflow = findWorkflow(store, params.id)
+			if (!workflow.published) throw new Problem(409, 'nothing_published', 'This workflow has never been published.')
+			workflow.draft = null
+			workflow.workflow.draftChanged = false
+			changed(store, workflow)
+			return item(store, workflow)
+		}),
+		on(H.handleEnableWorkflow, ({ params }) => {
+			const workflow = findWorkflow(store, params.id)
+			if (!workflow.published) throw new Problem(409, 'workflow_not_published', 'Publish the workflow before turning it on.')
+			workflow.workflow.enabled = true
+			changed(store, workflow)
+			return item(store, workflow)
+		}),
+		on(H.handleDisableWorkflow, ({ params }) => {
+			const workflow = findWorkflow(store, params.id)
+			workflow.workflow.enabled = false
+			changed(store, workflow)
+			return item(store, workflow)
+		}),
+		on(H.handleGetWorkflowWebhook, () => ({ exists: false, createdAt: null, lastUsedAt: null })),
+
+		on(H.handleRunWorkflow, async ({ params, request }) => {
+			const workflow = findWorkflow(store, params.id)
+			if (!workflow.published) throw new Problem(409, 'workflow_not_published', 'Publish the workflow first.')
+			const definition = parseDefinition(workflow.published)
+			const ids = (await request.json()).fileIds ?? []
+			const runs = ids.map(id => ({ fileId: id, runId: startRun(store, workflow, definition, requireFile(store, id), { test: false }).run.id }))
+			return { runs, skipped: [] }
+		}),
+		on(H.handleTestWorkflow, async ({ params, request }) => {
+			const workflow = findWorkflow(store, params.id)
+			const definition = parseDefinition(workflow.draft ?? workflow.published)
+			const issues = validate(store, definition, workflow.workflow.kind)
+			if (issues.some(i => i.severity === 'error')) throw new Problem(400, 'workflow_invalid', 'Fix the problems first.', { issues })
+			const body = await request.json()
+			const file = body.fileId ? requireFile(store, body.fileId) : null
+			const run = startRun(store, workflow, definition, file, { test: true, externalProcessing: !!body.externalProcessing, externalMutations: !!body.externalMutations, tagId: body.tagId })
+			return { runId: run.run.id }
+		}),
+		on(H.handleListWorkflowRuns, ({ params }) => ({ items: store.state.runs.filter(r => r.run.workflowId === params.id).map(runItem) })),
+		on(H.handleGetWorkflowRun, ({ params }) => {
+			const run = store.state.runs.find(r => r.run.id === params.id)
+			if (!run) throw notFound('run')
+			return run
+		}),
+		on(H.handleCancelWorkflowRun, ({ params }) => {
+			const run = store.state.runs.find(r => r.run.id === params.id)
+			if (!run) throw notFound('run')
+			if (!isTerminal(run.run.state)) run.run.cancelRequested = true
+			return run.run
+		}),
+		on(H.handleRetryWorkflowRun, ({ params }) => {
+			const run = store.state.runs.find(r => r.run.id === params.id)
+			if (!run) throw notFound('run')
+			if (run.run.test || !run.run.retryable) throw new Problem(409, 'run_not_retryable', 'Only a failed run of a live workflow can be retried.')
+			const workflow = findWorkflow(store, run.run.workflowId)
+			const file = run.run.subjectFileId ? store.file(run.run.subjectFileId) : null
+			return startRun(store, workflow, parseDefinition(run.definition), file, { test: false }).run
+		}),
+		on(H.handleDeleteWorkflowRunHistory, ({ params }) => {
+			const run = store.state.runs.find(r => r.run.id === params.id)
+			if (!run) throw notFound('run')
+			run.history = []
+			run.run.historyDeleted = true
+			store.changed('runs.changed', { runIds: [run.run.id] })
+			return undefined
+		}),
+		on(H.handleListQuarantine, () => []),
+	]
+}

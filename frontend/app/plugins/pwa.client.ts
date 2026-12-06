@@ -1,4 +1,5 @@
 export default defineNuxtPlugin(() => {
-	if (import.meta.dev || !('serviceWorker' in navigator)) return
+	// The demo's own service worker answers the API instead.
+	if (import.meta.dev || useRuntimeConfig().public.demo || !('serviceWorker' in navigator)) return
 	navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
 })

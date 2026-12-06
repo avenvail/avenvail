@@ -1,0 +1,86 @@
+import { expect, test } from '@playwright/test'
+
+// The demo must never reach a server: every request stays on the demo's own origin.
+test.beforeEach(async ({ page }) => {
+	await page.route(url => !url.href.startsWith('http://127.0.0.1:4180/'), route => route.abort())
+	page.on('request', (request) => {
+		expect(request.url().startsWith('http://127.0.0.1:4180/'), request.url()).toBe(true)
+	})
+})
+
+test('opens the sample library with the demo notice', async ({ page }) => {
+	await page.goto('/')
+	await expect(page.getByText('Avenvail demo')).toBeVisible()
+	await expect(page.getByText('Chateau Frontenac at dusk.jpg')).toBeVisible()
+	await page.getByPlaceholder('Search files...').fill('tag:receipts')
+	await expect(page.getByText('3 matching files')).toBeVisible()
+})
+
+test('shows simulated steps in workflow runs', async ({ page }) => {
+	await page.goto('/automations')
+	await page.getByText('Make images searchable').click()
+	await page.getByRole('tab', { name: 'Runs' }).click()
+	await page.getByRole('row').nth(1).getByText('Succeeded').click()
+	await expect(page.getByTestId('simulated-badge').first()).toBeVisible()
+})
+
+test('runs a new workflow on an upload and resets', async ({ page }) => {
+	await page.goto('/automations')
+	await page.getByRole('button', { name: 'New workflow' }).click()
+	await page.getByRole('dialog').getByRole('textbox').first().fill('Tag new uploads')
+	await page.getByText('Run manually').click()
+	await page.getByRole('option', { name: /File uploaded/ }).click()
+	await page.getByRole('button', { name: 'Create' }).click()
+	await page.getByRole('button', { name: 'Add step' }).click()
+	await page.keyboard.type('add tags')
+	await page.keyboard.press('Enter')
+	await page.getByRole('textbox', { name: 'Tag names' }).fill('fresh')
+	await page.keyboard.press('Enter')
+	const id = new URL(page.url()).pathname.split('/').at(-1)
+	await expect.poll(() => page.evaluate(async path => JSON.stringify(await (await fetch(path)).json()), `/api/v1/workflows/${id}`)).toContain('fresh')
+	await expect(page.getByTestId('save-state')).toHaveText('Draft saved')
+	await page.getByTestId('workflow-publish').click()
+	const active = page.getByTestId('workflow-enabled')
+	await expect(active).toBeEnabled()
+	await active.click()
+	await expect(active).toBeChecked()
+
+	await page.goto('/')
+	await page.locator('input[type=file]').first().setInputFiles({ name: 'hello.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
+	await page.getByRole('button', { name: 'Open', exact: true }).click()
+	await expect(page.getByText('fresh', { exact: true }).filter({ visible: true }).first()).toBeVisible({ timeout: 10_000 })
+
+	await page.getByRole('button', { name: 'Reset demo' }).click()
+	await page.getByRole('dialog').getByRole('button', { name: 'Reset demo' }).click()
+	await expect(page.getByText('Chateau Frontenac at dusk.jpg')).toBeVisible()
+	await expect(page.getByText('hello.txt')).toHaveCount(0)
+})
+
+test('shows connections as read-only', async ({ page }) => {
+	await page.goto('/automations/connections')
+	await page.getByTestId('connection-more').first().click()
+	await expect(page.getByRole('menuitem', { name: 'Details', exact: true })).toBeVisible()
+	await expect(page.getByRole('menuitem', { name: 'Delete', exact: true })).toHaveCount(0)
+	await page.keyboard.press('Escape')
+	await page.getByRole('button', { name: /New connection|Add connection/ }).first().click()
+	await page.getByRole('dialog').getByRole('option').first().click()
+	await expect(page.getByTestId('demo-connections-notice')).toBeVisible()
+	await expect(page.getByTestId('connection-name')).toBeDisabled()
+	await expect(page.getByTestId('connection-save')).toBeDisabled()
+})
+
+test('shows server settings without letting the visitor use them', async ({ page }) => {
+	await page.goto('/settings/imports/new')
+	await expect(page.getByTestId('demo-settings-notice')).toBeVisible()
+	await expect(page.getByTestId('import-source').getByRole('radio').first()).toBeDisabled()
+	await page.goto('/settings/security')
+	await expect(page.getByTestId('demo-settings-notice')).toBeVisible()
+	for (const input of await page.locator('input[type=password]').all()) await expect(input).toBeDisabled()
+	await page.goto('/settings/tags')
+	await expect(page.getByTestId('demo-settings-notice')).toHaveCount(0)
+})
+
+test('explains share pages instead of showing a broken link', async ({ page }) => {
+	await page.goto('/s/some-share')
+	await expect(page.getByTestId('demo-public-page')).toBeVisible()
+})

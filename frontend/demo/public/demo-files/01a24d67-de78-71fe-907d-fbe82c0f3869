@@ -1,0 +1,13 @@
+services:
+  avenvail:
+    image: ghcr.io/avenvail/avenvail:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      Avenvail__BaseUrl: https://files.example.com
+    volumes:
+      - avenvail-data:/data
+
+volumes:
+  avenvail-data:

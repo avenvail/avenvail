@@ -108,7 +108,7 @@
 							See a workflow in action.
 						</h3>
 						<p class="text-toned">
-							Four examples built from Avenvail's own steps, as the guides build them.
+							Four examples built from Avenvail's own steps, as the guides build them. Or <a :href="links.demo" class="font-medium text-primary hover:underline">build one in the demo</a>, right in your browser.
 						</p>
 					</div>
 					<WorkflowExplainer />

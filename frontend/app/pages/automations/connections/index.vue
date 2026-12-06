@@ -253,15 +253,19 @@ async function confirmDelete() {
 	}
 }
 
+const { demo } = useRuntimeConfig().public
+
 function actions(item: ConnectionItem): DropdownMenuItem[][] {
 	return [[
 		{ label: t('connections.test'), icon: 'i-lucide-plug-zap', disabled: !item.installed, onSelect: () => test(item) },
-		...(canSendTest(item) ? [{ label: t('connections.sendTest'), icon: 'i-lucide-send', disabled: !item.installed, onSelect: () => sendTest(item) }] : []),
+		...(canSendTest(item) && !demo ? [{ label: t('connections.sendTest'), icon: 'i-lucide-send', disabled: !item.installed, onSelect: () => sendTest(item) }] : []),
 		{ label: t('connections.edit'), icon: 'i-lucide-pencil', disabled: !item.installed, onSelect: () => openEdit(item) },
 		{ label: t('connections.details'), icon: 'i-lucide-panel-right', to: `/automations/connections/${item.id}` },
-	], [
-		{ label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { deleting.value = item } },
-	]]
+	], ...(demo
+		? []
+		: [[
+				{ label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { deleting.value = item } },
+			]])]
 }
 
 function kindOf(item: ConnectionItem) {

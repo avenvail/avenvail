@@ -4,6 +4,7 @@
 			<p class="flex items-center gap-1.5 text-muted">
 				<UIcon name="i-lucide-flask-conical" class="size-4 shrink-0" />
 				<span>{{ t('automations.test.stepResult', { state: t(`automations.stepStates.${testStep.state}`) }) }}</span>
+				<AppSimulatedBadge :node="node" />
 			</p>
 			<template v-for="(entry, i) in testHistory" :key="i">
 				<p v-if="entry.errorMessage" class="text-error">

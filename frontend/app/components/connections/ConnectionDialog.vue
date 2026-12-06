@@ -40,156 +40,159 @@
 		<template #body>
 			<ConnectionsServicePicker v-if="stage === 'pick'" :services="offered" @pick="pick" />
 
-			<form v-else-if="service && type" id="connection-form" class="space-y-4" data-testid="connection-form" @submit.prevent="save">
-				<p v-if="service.setup && !editing" class="text-sm text-muted" data-testid="connection-setup">
-					{{ service.setup }}
-				</p>
-				<UFormField :label="t('connections.name')" required>
-					<UInput v-model="form.name" maxlength="100" class="w-full" data-testid="connection-name" />
-				</UFormField>
-
-				<ConnectionsSettingInput
-					v-for="f in primary"
-					:key="f.key"
-					v-model="form.values[f.key]"
-					:field-key="f.key"
-					:schema="f.schema"
-					:type-id="service.typeId"
-					:label="settingTitle(service.typeId, f.key, f.schema)"
-					:help="settingDescription(service.typeId, f.key, f.schema)"
-					:placeholder="placeholder(f)"
-					:required="required.has(f.key) && !secretSet(f.key)"
-					:error="issueFor(f.key)"
-					:secret-set="secretSet(f.key)"
-					:cleared="form.cleared.has(f.key)"
-					:setup-url="f.key === firstSecret ? service.setupUrl : null"
-					:connection-id="connection?.id"
-					:draft="draft"
-					@clear="clearSecret(f.key)"
-					@keep="keepSecret(f.key)"
-				/>
-				<p v-if="!firstSecret && (service.setupUrl || service.docsPath)" class="text-meta text-muted flex gap-3">
-					<ULink v-if="service.setupUrl" :to="service.setupUrl" target="_blank" class="inline-flex items-center gap-1 text-highlighted hover:underline">
-						{{ t('connections.setupGuide') }}<UIcon name="i-lucide-arrow-up-right" class="size-3" />
-					</ULink>
-					<ULink v-if="service.docsPath" :to="docs(service.docsPath)" target="_blank" class="hover:underline">
-						{{ t('connections.avenvailGuide') }}
-					</ULink>
-				</p>
-
-				<UFormField v-if="isAdmin && localService" :label="t('connections.privateNetwork')" :help="t('connections.privateNetworkHelp')">
-					<USwitch v-model="form.allowPrivate" data-testid="connection-private" />
-				</UFormField>
-
-				<div v-if="modelChanged && inheriting?.length" class="text-sm text-warning" data-testid="connection-inheriting">
-					<p>{{ t('connections.defaultModelChanged') }}</p>
-					<ul class="list-disc ps-5">
-						<li v-for="w in inheriting" :key="w.workflowId">
-							{{ w.name }}<span v-if="w.published" class="text-muted"> · {{ t('connections.published') }}</span>
-						</li>
-					</ul>
-				</div>
-
-				<UCollapsible v-model:open="advancedOpen" class="border-t border-default pt-2">
-					<UButton
-						color="neutral"
-						variant="ghost"
-						:label="t('connections.advancedSettings')"
-						trailing-icon="i-lucide-chevron-down"
-						class="px-0 w-full justify-between"
-						:ui="{ trailingIcon: 'transition-transform group-data-[state=open]:rotate-180' }"
-						data-testid="connection-advanced"
-					/>
-					<template #content>
-						<div class="space-y-4 pt-2">
-							<ConnectionsSettingInput
-								v-for="f in advanced"
-								:key="f.key"
-								v-model="form.values[f.key]"
-								:field-key="f.key"
-								:schema="f.schema"
-								:type-id="service.typeId"
-								:label="settingTitle(service.typeId, f.key, f.schema)"
-								:help="settingDescription(service.typeId, f.key, f.schema)"
-								:placeholder="placeholder(f)"
-								:required="required.has(f.key) && !secretSet(f.key)"
-								:error="issueFor(f.key)"
-								:secret-set="secretSet(f.key)"
-								:cleared="form.cleared.has(f.key)"
-								:connection-id="connection?.id"
-								:draft="draft"
-								@clear="clearSecret(f.key)"
-								@keep="keepSecret(f.key)"
-							/>
-							<UFormField :label="t('connections.timeout')" :help="t('connections.timeoutHelp')">
-								<UInputNumber
-									v-model="form.timeout as number | undefined"
-									:min="1"
-									:max="type.timeoutSeconds"
-									:placeholder="t('connections.timeoutDefault', { n: type.timeoutSeconds })"
-									class="w-full"
-									data-testid="connection-timeout"
-								/>
-							</UFormField>
-							<UFormField v-if="isAdmin && !localService" :label="t('connections.privateNetwork')" :help="t('connections.privateNetworkHelp')">
-								<USwitch v-model="form.allowPrivate" data-testid="connection-private" />
-							</UFormField>
-						</div>
-					</template>
-				</UCollapsible>
-
-				<UCollapsible v-model:open="limitsOpen" class="border-t border-default pt-2">
-					<UButton
-						color="neutral"
-						variant="ghost"
-						:label="t('connections.limits')"
-						trailing-icon="i-lucide-chevron-down"
-						class="px-0 w-full justify-between"
-						:ui="{ trailingIcon: 'transition-transform group-data-[state=open]:rotate-180' }"
-						data-testid="connection-limits"
-					/>
-					<template #content>
-						<div class="grid sm:grid-cols-2 gap-3 pt-2">
-							<UFormField :label="t('connections.perDay')">
-								<UInputNumber v-model="form.limits.perDay as number | undefined" :min="1" :max="1000000" :placeholder="t('connections.noLimit')" class="w-full" data-testid="connection-per-day" />
-							</UFormField>
-							<UFormField v-if="isAi" :label="t('connections.tokensPerDay')">
-								<UInputNumber v-model="form.limits.tokensPerDay as number | undefined" :min="1" :max="1000000000" :placeholder="t('connections.noLimit')" class="w-full" data-testid="connection-tokens-per-day" />
-							</UFormField>
-							<UFormField :label="t('connections.perMinute')">
-								<UInputNumber v-model="form.limits.perMinute as number | undefined" :min="1" :max="10000" :placeholder="t('connections.noLimit')" class="w-full" />
-							</UFormField>
-							<UFormField :label="t('connections.concurrent')">
-								<UInputNumber v-model="form.limits.concurrent as number | undefined" :min="1" :max="16" :placeholder="t('connections.noLimit')" class="w-full" />
-							</UFormField>
-							<p class="sm:col-span-2 text-meta text-muted">
-								{{ t('connections.limitsHelp') }}
-							</p>
-						</div>
-					</template>
-				</UCollapsible>
-
-				<p v-if="disclosure" class="flex items-start gap-2 text-meta text-muted" data-testid="connection-disclosure">
-					<UIcon :name="disclosure.icon" class="size-3.5 shrink-0 mt-0.5" />
-					{{ disclosure.text }}
-				</p>
-
-				<div v-if="form.test" class="rounded-md bg-elevated/50 p-3 space-y-2" data-testid="connection-test-result">
-					<p class="text-sm font-medium text-highlighted">
-						{{ t(`connections.testResult.${form.test.status}`) }}
+			<UAlert v-if="demo && stage === 'configure'" color="info" variant="subtle" icon="i-lucide-flask-conical" :title="t('demo.connectionsTitle')" :description="t('demo.connectionsBody')" class="mb-4" data-testid="demo-connections-notice" />
+			<form v-if="stage !== 'pick' && service && type" id="connection-form" data-testid="connection-form" @submit.prevent="save">
+				<fieldset :disabled="demo" class="space-y-4 min-w-0">
+					<p v-if="service.setup && !editing" class="text-sm text-muted" data-testid="connection-setup">
+						{{ service.setup }}
 					</p>
-					<ConnectionsConnectionChecks v-if="form.test.checks" :checks="form.test.checks" />
-				</div>
+					<UFormField :label="t('connections.name')" required>
+						<UInput v-model="form.name" maxlength="100" class="w-full" data-testid="connection-name" />
+					</UFormField>
 
-				<UAlert
-					v-if="confirming"
-					color="warning"
-					variant="subtle"
-					icon="i-lucide-triangle-alert"
-					:title="t('connections.confirmTitle', published.length)"
-					:description="t('connections.confirmHelp', { workflows: published.map(w => w.name).join(', ') })"
-					data-testid="connection-confirm"
-				/>
+					<ConnectionsSettingInput
+						v-for="f in primary"
+						:key="f.key"
+						v-model="form.values[f.key]"
+						:field-key="f.key"
+						:schema="f.schema"
+						:type-id="service.typeId"
+						:label="settingTitle(service.typeId, f.key, f.schema)"
+						:help="settingDescription(service.typeId, f.key, f.schema)"
+						:placeholder="placeholder(f)"
+						:required="required.has(f.key) && !secretSet(f.key)"
+						:error="issueFor(f.key)"
+						:secret-set="secretSet(f.key)"
+						:cleared="form.cleared.has(f.key)"
+						:setup-url="f.key === firstSecret ? service.setupUrl : null"
+						:connection-id="connection?.id"
+						:draft="draft"
+						@clear="clearSecret(f.key)"
+						@keep="keepSecret(f.key)"
+					/>
+					<p v-if="!firstSecret && (service.setupUrl || service.docsPath)" class="text-meta text-muted flex gap-3">
+						<ULink v-if="service.setupUrl" :to="service.setupUrl" target="_blank" class="inline-flex items-center gap-1 text-highlighted hover:underline">
+							{{ t('connections.setupGuide') }}<UIcon name="i-lucide-arrow-up-right" class="size-3" />
+						</ULink>
+						<ULink v-if="service.docsPath" :to="docs(service.docsPath)" target="_blank" class="hover:underline">
+							{{ t('connections.avenvailGuide') }}
+						</ULink>
+					</p>
+
+					<UFormField v-if="isAdmin && localService" :label="t('connections.privateNetwork')" :help="t('connections.privateNetworkHelp')">
+						<USwitch v-model="form.allowPrivate" data-testid="connection-private" />
+					</UFormField>
+
+					<div v-if="modelChanged && inheriting?.length" class="text-sm text-warning" data-testid="connection-inheriting">
+						<p>{{ t('connections.defaultModelChanged') }}</p>
+						<ul class="list-disc ps-5">
+							<li v-for="w in inheriting" :key="w.workflowId">
+								{{ w.name }}<span v-if="w.published" class="text-muted"> · {{ t('connections.published') }}</span>
+							</li>
+						</ul>
+					</div>
+
+					<UCollapsible v-model:open="advancedOpen" class="border-t border-default pt-2">
+						<UButton
+							color="neutral"
+							variant="ghost"
+							:label="t('connections.advancedSettings')"
+							trailing-icon="i-lucide-chevron-down"
+							class="px-0 w-full justify-between"
+							:ui="{ trailingIcon: 'transition-transform group-data-[state=open]:rotate-180' }"
+							data-testid="connection-advanced"
+						/>
+						<template #content>
+							<div class="space-y-4 pt-2">
+								<ConnectionsSettingInput
+									v-for="f in advanced"
+									:key="f.key"
+									v-model="form.values[f.key]"
+									:field-key="f.key"
+									:schema="f.schema"
+									:type-id="service.typeId"
+									:label="settingTitle(service.typeId, f.key, f.schema)"
+									:help="settingDescription(service.typeId, f.key, f.schema)"
+									:placeholder="placeholder(f)"
+									:required="required.has(f.key) && !secretSet(f.key)"
+									:error="issueFor(f.key)"
+									:secret-set="secretSet(f.key)"
+									:cleared="form.cleared.has(f.key)"
+									:connection-id="connection?.id"
+									:draft="draft"
+									@clear="clearSecret(f.key)"
+									@keep="keepSecret(f.key)"
+								/>
+								<UFormField :label="t('connections.timeout')" :help="t('connections.timeoutHelp')">
+									<UInputNumber
+										v-model="form.timeout as number | undefined"
+										:min="1"
+										:max="type.timeoutSeconds"
+										:placeholder="t('connections.timeoutDefault', { n: type.timeoutSeconds })"
+										class="w-full"
+										data-testid="connection-timeout"
+									/>
+								</UFormField>
+								<UFormField v-if="isAdmin && !localService" :label="t('connections.privateNetwork')" :help="t('connections.privateNetworkHelp')">
+									<USwitch v-model="form.allowPrivate" data-testid="connection-private" />
+								</UFormField>
+							</div>
+						</template>
+					</UCollapsible>
+
+					<UCollapsible v-model:open="limitsOpen" class="border-t border-default pt-2">
+						<UButton
+							color="neutral"
+							variant="ghost"
+							:label="t('connections.limits')"
+							trailing-icon="i-lucide-chevron-down"
+							class="px-0 w-full justify-between"
+							:ui="{ trailingIcon: 'transition-transform group-data-[state=open]:rotate-180' }"
+							data-testid="connection-limits"
+						/>
+						<template #content>
+							<div class="grid sm:grid-cols-2 gap-3 pt-2">
+								<UFormField :label="t('connections.perDay')">
+									<UInputNumber v-model="form.limits.perDay as number | undefined" :min="1" :max="1000000" :placeholder="t('connections.noLimit')" class="w-full" data-testid="connection-per-day" />
+								</UFormField>
+								<UFormField v-if="isAi" :label="t('connections.tokensPerDay')">
+									<UInputNumber v-model="form.limits.tokensPerDay as number | undefined" :min="1" :max="1000000000" :placeholder="t('connections.noLimit')" class="w-full" data-testid="connection-tokens-per-day" />
+								</UFormField>
+								<UFormField :label="t('connections.perMinute')">
+									<UInputNumber v-model="form.limits.perMinute as number | undefined" :min="1" :max="10000" :placeholder="t('connections.noLimit')" class="w-full" />
+								</UFormField>
+								<UFormField :label="t('connections.concurrent')">
+									<UInputNumber v-model="form.limits.concurrent as number | undefined" :min="1" :max="16" :placeholder="t('connections.noLimit')" class="w-full" />
+								</UFormField>
+								<p class="sm:col-span-2 text-meta text-muted">
+									{{ t('connections.limitsHelp') }}
+								</p>
+							</div>
+						</template>
+					</UCollapsible>
+
+					<p v-if="disclosure" class="flex items-start gap-2 text-meta text-muted" data-testid="connection-disclosure">
+						<UIcon :name="disclosure.icon" class="size-3.5 shrink-0 mt-0.5" />
+						{{ disclosure.text }}
+					</p>
+
+					<div v-if="form.test" class="rounded-md bg-elevated/50 p-3 space-y-2" data-testid="connection-test-result">
+						<p class="text-sm font-medium text-highlighted">
+							{{ t(`connections.testResult.${form.test.status}`) }}
+						</p>
+						<ConnectionsConnectionChecks v-if="form.test.checks" :checks="form.test.checks" />
+					</div>
+
+					<UAlert
+						v-if="confirming"
+						color="warning"
+						variant="subtle"
+						icon="i-lucide-triangle-alert"
+						:title="t('connections.confirmTitle', published.length)"
+						:description="t('connections.confirmHelp', { workflows: published.map(w => w.name).join(', ') })"
+						data-testid="connection-confirm"
+					/>
+				</fieldset>
 			</form>
 		</template>
 
@@ -208,7 +211,7 @@
 					variant="outline"
 					icon="i-lucide-plug-zap"
 					:loading="testing"
-					:disabled="saving"
+					:disabled="saving || demo"
 					data-testid="connection-test"
 					@click="test"
 				>
@@ -227,7 +230,7 @@
 					form="connection-form"
 					:color="confirming ? 'warning' : 'primary'"
 					:loading="saving"
-					:disabled="!form.name.trim() || testing"
+					:disabled="!form.name.trim() || testing || demo"
 					data-testid="connection-save"
 				>
 					{{ confirming ? t('connections.saveAnyway') : editing ? t('common.save') : t('connections.add') }}
@@ -250,6 +253,7 @@ const emit = defineEmits<{ saved: [item: ConnectionItem] }>()
 const { t } = useI18n()
 const toast = useToast()
 const me = useState<Me | null>('me')
+const { demo } = useRuntimeConfig().public
 const { types, services, settingTitle, settingDescription, settingPlaceholder } = useConnections()
 const docs = useDocs()
 
