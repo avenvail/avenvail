@@ -17,6 +17,9 @@ public sealed class AvenvailOptions
     /// <summary>Days a deleted file stays in Trash before it is removed for good. Zero skips Trash.</summary>
     public int TrashRetentionDays { get; set; } = 30;
 
+    /// <summary>Sign-in attempts allowed from one IP address per minute.</summary>
+    public int SignInsPerMinute { get; set; } = 10;
+
     public StorageOptions Storage { get; set; } = new();
 
     public CleanupOptions Cleanup { get; set; } = new();
@@ -61,6 +64,10 @@ public sealed class AvenvailOptions
         if (MaxUploadBytes <= 0)
         {
             errors.Add("Avenvail:MaxUploadBytes must be positive.");
+        }
+        if (SignInsPerMinute < 1)
+        {
+            errors.Add("Avenvail:SignInsPerMinute must be at least 1.");
         }
         if (TrashRetentionDays < 0)
         {

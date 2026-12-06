@@ -186,7 +186,7 @@ builder.Services.AddRateLimiter(o =>
         "Too many requests. Wait a minute and try again."));
     o.AddPolicy(AuthEndpoints.LoginRateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = avenvail.SignInsPerMinute, Window = TimeSpan.FromMinutes(1) }));
     o.AddLiveRateLimit(avenvail.Live);
     o.AddWebhookRateLimit(avenvail.Workflows);
     o.AddShareUnlockRateLimit();
