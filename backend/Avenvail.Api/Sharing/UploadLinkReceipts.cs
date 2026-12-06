@@ -11,24 +11,44 @@ namespace Avenvail.Api.Sharing;
 /// </summary>
 public static class UploadLinkReceipts
 {
-    /// <summary>Takes one of the link's file slots, or returns null when the link is closed or full.</summary>
-    public static async Task<UploadLinkReceipt?> ReserveAsync(AvenvailDbContext db, UploadLink link, CancellationToken ct)
+    /// <summary>The outcome of <see cref="ReserveAsync"/>. <see cref="Busy"/> means the link is full only because files are still arriving.</summary>
+    public sealed record Reservation(UploadLinkReceipt? Receipt, long Budget, bool Busy = false);
+
+    /// <summary>
+    /// Takes one of the link's file slots and, when the link has a total size limit, up to <paramref name="fileLimit"/>
+    /// bytes of what is left. The receipt has no slot when the link is closed or full.
+    /// </summary>
+    public static async Task<Reservation> ReserveAsync(AvenvailDbContext db, UploadLink link, long fileLimit, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var budget = fileLimit;
+        if (link.MaxTotalBytes is { } cap)
+        {
+            var used = await db.UploadLinkReceipts.Where(r => r.UploadLinkId == link.Id).SumAsync(r => r.Bytes, ct);
+            if (used >= cap)
+            {
+                return new(null, 0, await db.UploadLinkReceipts.AnyAsync(r => r.UploadLinkId == link.Id && r.CompletedAt == null, ct));
+            }
+            budget = Math.Min(fileLimit, cap - used);
+        }
         var taken = await db.UploadLinks
             .Where(u => u.Id == link.Id && u.RevokedAt == null && (u.ExpiresAt == null || u.ExpiresAt > now) && (u.MaxFiles == null || u.FileCount < u.MaxFiles))
             .ExecuteUpdateAsync(s => s.SetProperty(u => u.FileCount, u => u.FileCount + 1), ct);
         if (taken != 1)
         {
-            return null;
+            return new(null, 0);
         }
-        var receipt = new UploadLinkReceipt { UploadLinkId = link.Id, OwnerId = link.OwnerId };
+        var receipt = new UploadLinkReceipt { UploadLinkId = link.Id, OwnerId = link.OwnerId, Bytes = link.MaxTotalBytes is null ? 0 : budget };
         db.UploadLinkReceipts.Add(receipt);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return receipt;
+        return new(receipt, budget);
     }
+
+    /// <summary>Bytes of the files the link has received.</summary>
+    public static Task<long> ReceivedBytesAsync(AvenvailDbContext db, Guid linkId, CancellationToken ct) =>
+        db.UploadLinkReceipts.Where(r => r.UploadLinkId == linkId && r.CompletedAt != null).SumAsync(r => r.Bytes, ct);
 
     /// <summary>
     /// For <see cref="UploadRequest.OnCommit"/>: records the file in the upload's own commit. When the reconciler

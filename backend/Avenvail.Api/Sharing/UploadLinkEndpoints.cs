@@ -42,7 +42,7 @@ public static class UploadLinkEndpoints
     /// <param name="Arriving">Files still being uploaded. They count against <paramref name="MaxFiles"/>.</param>
     public sealed record UploadLinkItem(
         Guid Id, string Url, string Title, string? Message, Guid? FolderId, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? RevokedAt,
-        int? MaxFiles, long? MaxFileBytes, IReadOnlyList<string> FileTypes, int Files, int Arriving, long Bytes, DateTime? LastUsedAt, bool Active);
+        int? MaxFiles, long? MaxFileBytes, long? MaxTotalBytes, IReadOnlyList<string> FileTypes, int Files, int Arriving, long Bytes, DateTime? LastUsedAt, bool Active);
 
     private sealed record Received(int Files, long Bytes, DateTime? LastUsedAt);
 
@@ -53,8 +53,9 @@ public static class UploadLinkEndpoints
     /// <param name="FolderId">Folder the uploads are filed into; the top of the library when left out.</param>
     /// <param name="MaxFiles">The link stops accepting files after this many.</param>
     /// <param name="MaxFileBytes">Largest file the link accepts, at most the server's upload limit.</param>
+    /// <param name="MaxTotalBytes">The link stops accepting files once they add up to this many bytes.</param>
     /// <param name="FileTypes">Kinds of files (image, video, audio, document, text, archive) or MIME types such as image/png or image/*. Empty accepts every type.</param>
-    public sealed record CreateUploadLinkRequest(string Title, string? Message = null, Guid? FolderId = null, DateTime? ExpiresAt = null, int? MaxFiles = null, long? MaxFileBytes = null, IReadOnlyList<string>? FileTypes = null);
+    public sealed record CreateUploadLinkRequest(string Title, string? Message = null, Guid? FolderId = null, DateTime? ExpiresAt = null, int? MaxFiles = null, long? MaxFileBytes = null, IReadOnlyList<string>? FileTypes = null, long? MaxTotalBytes = null);
 
     public static void AddUploadLinkRateLimit(this RateLimiterOptions o) =>
         o.AddPolicy(RateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
@@ -78,11 +79,12 @@ public static class UploadLinkEndpoints
         received ??= new Received(0, 0, null);
         return new(
             link.Id, options.Url($"/u/{protector.Unprotect(link.ProtectedToken)}"), link.Title, link.Message, link.FolderId, link.CreatedAt, link.ExpiresAt, link.RevokedAt,
-            link.MaxFiles, link.MaxFileBytes, link.AllowedTypes ?? [], received.Files, Math.Max(0, link.FileCount - received.Files), received.Bytes, received.LastUsedAt, IsOpen(link, DateTime.UtcNow));
+            link.MaxFiles, link.MaxFileBytes, link.MaxTotalBytes, link.AllowedTypes ?? [], received.Files, Math.Max(0, link.FileCount - received.Files), received.Bytes, received.LastUsedAt, IsOpen(link, received.Bytes, DateTime.UtcNow));
     }
 
-    private static bool IsOpen(UploadLink link, DateTime now) =>
-        link.RevokedAt is null && (link.ExpiresAt is null || link.ExpiresAt > now) && (link.MaxFiles is null || link.FileCount < link.MaxFiles);
+    private static bool IsOpen(UploadLink link, long receivedBytes, DateTime now) =>
+        link.RevokedAt is null && (link.ExpiresAt is null || link.ExpiresAt > now) && (link.MaxFiles is null || link.FileCount < link.MaxFiles)
+        && (link.MaxTotalBytes is null || receivedBytes < link.MaxTotalBytes);
 
     private static async Task<IResult> ListAsync(string? cursor, int? limit, ClaimsPrincipal user, AvenvailDbContext db, IDataProtectionProvider dataProtection, IOptions<AvenvailOptions> options, CancellationToken ct)
     {
@@ -146,6 +148,10 @@ public static class UploadLinkEndpoints
         {
             invalid = $"The size limit must be between 1 byte and this server's {UploadEndpoints.FormatBytes(o.MaxUploadBytes)} upload limit.";
         }
+        else if (body.MaxTotalBytes is < 1)
+        {
+            invalid = "The total size limit must be at least 1 byte.";
+        }
         invalid ??= FileTypes.Problem(fileTypes);
         if (invalid is not null)
         {
@@ -170,6 +176,7 @@ public static class UploadLinkEndpoints
             ExpiresAt = expiresAt,
             MaxFiles = body.MaxFiles,
             MaxFileBytes = body.MaxFileBytes,
+            MaxTotalBytes = body.MaxTotalBytes,
             AllowedTypes = fileTypes is null ? null : [.. fileTypes],
         };
         db.UploadLinks.Add(link);
@@ -214,11 +221,12 @@ public static class UploadLinkEndpoints
         {
             return Unavailable(l);
         }
-        if (!IsOpen(link, DateTime.UtcNow))
+        var receivedBytes = await UploadLinkReceipts.ReceivedBytesAsync(db, link.Id, ct);
+        if (!IsOpen(link, receivedBytes, DateTime.UtcNow))
         {
             return Full(l);
         }
-        return FormPage(l, link, options.Value, null, StatusCodes.Status200OK);
+        return FormPage(l, link, receivedBytes, options.Value, null, StatusCodes.Status200OK);
     }
 
     private static async Task<IResult> ReceiveAsync(
@@ -230,7 +238,8 @@ public static class UploadLinkEndpoints
         {
             return Unavailable(l);
         }
-        if (!IsOpen(link, DateTime.UtcNow))
+        var receivedBytes = await UploadLinkReceipts.ReceivedBytesAsync(db, link.Id, ct);
+        if (!IsOpen(link, receivedBytes, DateTime.UtcNow))
         {
             return Full(l);
         }
@@ -242,19 +251,20 @@ public static class UploadLinkEndpoints
         }
         if (ctx.Request.ContentLength > maxBody)
         {
-            return FormPage(l, link, o, l["UploadBatchTooLarge", ShareEndpoints.FormatBytes(l, maxBody)], StatusCodes.Status413PayloadTooLarge);
+            return FormPage(l, link, receivedBytes, o, l["UploadBatchTooLarge", ShareEndpoints.FormatBytes(l, maxBody)], StatusCodes.Status413PayloadTooLarge);
         }
         if (!MediaTypeHeaderValue.TryParse(ctx.Request.ContentType, out var contentType) ||
             !contentType.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase) ||
             HeaderUtilities.RemoveQuotes(contentType.Boundary).Value is not { Length: > 0 and <= 200 } boundary)
         {
-            return FormPage(l, link, o, l["UploadNoFiles"], StatusCodes.Status400BadRequest);
+            return FormPage(l, link, receivedBytes, o, l["UploadNoFiles"], StatusCodes.Status400BadRequest);
         }
 
         var received = new List<string>();
         var wrongType = new List<string>();
         var skipped = 0;
         var full = false;
+        var busy = false;
         string? error = null;
         var reader = new MultipartReader(boundary, ctx.Request.Body) { BodyLengthLimit = null };
         try
@@ -274,15 +284,17 @@ public static class UploadLinkEndpoints
                 }
                 var name = UploadService.SanitizeFileName(HeaderUtilities.RemoveQuotes(
                     disposition.FileNameStar.HasValue ? disposition.FileNameStar : disposition.FileName).Value);
-                if (await UploadLinkReceipts.ReserveAsync(db, link, ct) is not { } receipt)
+                var reservation = await UploadLinkReceipts.ReserveAsync(db, link, fileLimit, ct);
+                if (reservation.Receipt is not { } receipt)
                 {
                     full = true;
+                    busy = reservation.Busy;
                     skipped++;
                     continue;
                 }
                 try
                 {
-                    await using var limited = new MeteredReadStream(section.Body, fileLimit, 0);
+                    await using var limited = new MeteredReadStream(section.Body, reservation.Budget, 0);
                     await intake.UploadAsync(new UploadRequest(link.OwnerId, name, limited, UploadVisibility.Private, FolderId: link.FolderId,
                         OnCommit: UploadLinkReceipts.Complete(db, receipt), AllowedTypes: link.AllowedTypes), null, ct);
                     received.Add(name);
@@ -299,6 +311,7 @@ public static class UploadLinkEndpoints
                     await UploadLinkReceipts.ReleaseAsync(db, receipt.Id, CancellationToken.None);
                     error = e switch
                     {
+                        UploadTooLargeException when reservation.Budget < fileLimit => l["UploadOverTotal", ShareEndpoints.FormatBytes(l, reservation.Budget)],
                         UploadTooLargeException => l["UploadTooLarge", ShareEndpoints.FormatBytes(l, fileLimit)],
                         BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } => l["UploadBatchTooLarge", ShareEndpoints.FormatBytes(l, maxBody)],
                         InsufficientStorageException or IntakeException or UploadAbandonedException => Refused(logger, link, e, l),
@@ -323,7 +336,7 @@ public static class UploadLinkEndpoints
 
         if (full)
         {
-            error ??= l["UploadFullText"];
+            error ??= busy ? l["UploadBusy"] : l["UploadFullText"];
         }
         else if (skipped > 0 && error is null)
         {
@@ -340,7 +353,7 @@ public static class UploadLinkEndpoints
         if (received.Count == 0)
         {
             var fresh = await ResolveAsync(db, token, ct) ?? link;
-            return FormPage(l, fresh, o, error ?? l["UploadNoFiles"], error is null ? StatusCodes.Status400BadRequest : StatusCodes.Status422UnprocessableEntity);
+            return FormPage(l, fresh, await UploadLinkReceipts.ReceivedBytesAsync(db, link.Id, ct), o, error ?? l["UploadNoFiles"], error is null ? StatusCodes.Status400BadRequest : StatusCodes.Status422UnprocessableEntity);
         }
         var list = new StringBuilder("<ul class=\"files\">");
         foreach (var name in received)
@@ -364,7 +377,7 @@ public static class UploadLinkEndpoints
         return l["UploadFailed"];
     }
 
-    private static IResult FormPage(IStringLocalizer l, UploadLink link, AvenvailOptions options, string? error, int status)
+    private static IResult FormPage(IStringLocalizer l, UploadLink link, long receivedBytes, AvenvailOptions options, string? error, int status)
     {
         var limits = new List<string> { l["UploadSizeLimit", FormatBytes(l, FileLimit(link, options))], l["UploadPerRequest", MaxFilesPerRequest] };
         if (link.AllowedTypes is { Count: > 0 } types)
@@ -375,6 +388,10 @@ public static class UploadLinkEndpoints
         {
             var left = Math.Max(0, max - link.FileCount);
             limits.Add(left == 1 ? l["UploadFilesLeftOne"] : l["UploadFilesLeft", left.ToString(CultureInfo.CurrentCulture)]);
+        }
+        if (link.MaxTotalBytes is { } total)
+        {
+            limits.Add(l["UploadSpaceLeft", FormatBytes(l, Math.Max(0, total - receivedBytes))]);
         }
         if (link.ExpiresAt is { } expires)
         {
