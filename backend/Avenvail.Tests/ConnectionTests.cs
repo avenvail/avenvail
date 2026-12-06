@@ -1063,6 +1063,30 @@ public sealed class ConnectionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Post_file_sends_the_runs_file_with_or_without_a_caption()
+    {
+        var plain = await ConnectionAsync("example.connections.notify", new { attachments = false });
+        var capable = await ConnectionAsync("example.connections.notify", new { attachments = true });
+        string Post(Guid connection, string caption) => $$"""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" },
+              "steps": [{ "id": "post", "type": "avenvail.core.post-file@1", "settings": { "connection": { "id": "{{connection}}" }{{caption}} } }],
+              "edges": [{ "from": "trigger", "to": "post" }] }
+            """;
+        var draft = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Draft", definition = JsonNode.Parse(Post(plain, "")) }, HttpStatusCode.Created);
+        var issues = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{draft.GetProperty("id").GetGuid()}/validate");
+        Assert.Contains(issues.GetProperty("issues").EnumerateArray(), i => i.GetProperty("code").GetString() == "connection_missing_feature");
+
+        RecordingNotifyConnectionType.Sent.Clear();
+        Assert.Equal("succeeded", State(await RunDefinitionAsync(Post(capable, ""))));
+        Assert.Equal("succeeded", State(await RunDefinitionAsync(Post(capable, ", \"caption\": \"New *shot*\""))));
+
+        Assert.Equal(2, RecordingNotifyConnectionType.Sent.Count);
+        Assert.Equal("", RecordingNotifyConnectionType.Sent.First().Text);
+        Assert.Equal("New *shot*", RecordingNotifyConnectionType.Sent.Last().Text);
+        Assert.All(RecordingNotifyConnectionType.Sent, sent => Assert.Equal("hello", Encoding.UTF8.GetString(Assert.Single(sent.Files).Bytes)));
+    }
+
+    [Fact]
     public async Task Send_email_renders_markdown_parses_recipients_and_attaches_content()
     {
         var connection = await ConnectionAsync("example.connections.email", new { });

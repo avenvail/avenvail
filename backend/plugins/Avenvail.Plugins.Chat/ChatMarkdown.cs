@@ -1,0 +1,221 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using Markdig;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
+
+namespace Avenvail.Plugins.Chat;
+
+/// <summary>
+/// Renders a message written in Markdown in a chat service's own formatting: Telegram's HTML subset or Slack's mrkdwn.
+/// Raw HTML is shown as text, and only http, https and mailto links are kept.
+/// </summary>
+public abstract partial class ChatMarkdown
+{
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().UseAutoLinks().UseEmphasisExtras().UseSoftlineBreakAsHardlineBreak().Build();
+
+    public static readonly ChatMarkdown Telegram = new TelegramHtml();
+    public static readonly ChatMarkdown Slack = new SlackMrkdwn();
+
+    public string Render(string markdown)
+    {
+        var output = new StringBuilder();
+        Blocks(Markdown.Parse(markdown, Pipeline), output, 0);
+        return output.ToString().Trim('\n');
+    }
+
+    /// <summary>A bold heading, linked when there's a link, then the message. Without a heading the link goes on a line of its own.</summary>
+    public string Compose(string markdown, string? title, string? link)
+    {
+        var body = string.IsNullOrWhiteSpace(markdown) ? "" : Render(markdown);
+        if (title is not null)
+        {
+            var heading = Bold(link is not null && Safe(link) ? Link(link, Escape(title), title) : Escape(title));
+            return body.Length == 0 ? heading : $"{heading}\n{body}";
+        }
+        if (link is null)
+        {
+            return body;
+        }
+        return body.Length == 0 ? AutoLink(link) : $"{body}\n{AutoLink(link)}";
+    }
+
+    public abstract string Escape(string text);
+
+    protected abstract string Bold(string inner);
+
+    protected abstract string Italic(string inner);
+
+    protected abstract string Strike(string inner);
+
+    protected abstract string Code(string text);
+
+    protected abstract string Pre(string text);
+
+    protected abstract string Quote(string inner);
+
+    /// <param name="plain">The link's text without formatting, for services whose links can't hold any.</param>
+    protected abstract string Link(string url, string inner, string plain);
+
+    protected abstract string AutoLink(string url);
+
+    private void Blocks(ContainerBlock container, StringBuilder output, int depth)
+    {
+        var first = true;
+        foreach (var block in container)
+        {
+            if (!first)
+            {
+                output.Append(container is ListItemBlock ? "\n" : "\n\n");
+            }
+            first = false;
+            Block(block, output, depth);
+        }
+    }
+
+    private void Block(Block block, StringBuilder output, int depth)
+    {
+        switch (block)
+        {
+            case HeadingBlock heading:
+                output.Append(Bold(Inlines(heading.Inline)));
+                break;
+            case ParagraphBlock paragraph:
+                output.Append(Inlines(paragraph.Inline));
+                break;
+            case CodeBlock code:
+                output.Append(Pre(string.Join('\n', code.Lines.Lines.Take(code.Lines.Count).Select(l => l.ToString()))));
+                break;
+            case ThematicBreakBlock:
+                output.Append("———");
+                break;
+            case QuoteBlock quote:
+                var inner = new StringBuilder();
+                Blocks(quote, inner, depth);
+                output.Append(Quote(inner.ToString()));
+                break;
+            case ListBlock list:
+                var number = list.IsOrdered && int.TryParse(list.OrderedStart, NumberStyles.Integer, CultureInfo.InvariantCulture, out var start) ? start : 1;
+                var item = true;
+                foreach (var child in list.OfType<ListItemBlock>())
+                {
+                    if (!item)
+                    {
+                        output.Append('\n');
+                    }
+                    item = false;
+                    output.Append(new string(' ', depth * 3));
+                    output.Append(list.IsOrdered ? string.Create(CultureInfo.InvariantCulture, $"{number++}. ") : "• ");
+                    var content = new StringBuilder();
+                    Blocks(child, content, depth + 1);
+                    output.Append(content.ToString().TrimStart(' '));
+                }
+                break;
+            case ContainerBlock container:
+                Blocks(container, output, depth);
+                break;
+            case LeafBlock leaf when leaf.Inline is not null:
+                output.Append(Inlines(leaf.Inline));
+                break;
+        }
+    }
+
+    private string Inlines(ContainerInline? container)
+    {
+        var output = new StringBuilder();
+        for (var inline = container?.FirstChild; inline is not null; inline = inline.NextSibling)
+        {
+            output.Append(Inline(inline));
+        }
+        return output.ToString();
+    }
+
+    private string Inline(Inline inline) => inline switch
+    {
+        LiteralInline literal => Escape(literal.Content.ToString()),
+        HtmlEntityInline entity => Escape(entity.Transcoded.ToString()),
+        CodeInline code => Code(code.Content),
+        LineBreakInline => "\n",
+        AutolinkInline auto => Safe(auto.IsEmail ? "mailto:" + auto.Url : auto.Url) && !auto.IsEmail ? AutoLink(auto.Url) : Escape(auto.Url),
+        LinkInline { IsImage: true } image => Safe(image.Url) ? Link(image.Url!, Escape(PlainOf(image) is { Length: > 0 } alt ? alt : image.Url!), PlainOf(image)) : Escape(PlainOf(image)),
+        LinkInline link => Safe(link.Url) ? Link(link.Url!, Inlines(link), PlainOf(link)) : Inlines(link),
+        EmphasisInline { DelimiterChar: '~' } strike => Strike(Inlines(strike)),
+        EmphasisInline { DelimiterCount: >= 2 } bold => Bold(Inlines(bold)),
+        EmphasisInline italic => Italic(Inlines(italic)),
+        ContainerInline container => Inlines(container),
+        _ => "",
+    };
+
+    private static string PlainOf(ContainerInline container)
+    {
+        var output = new StringBuilder();
+        foreach (var inline in container.Descendants<Inline>())
+        {
+            output.Append(inline switch
+            {
+                LiteralInline literal => literal.Content.ToString(),
+                CodeInline code => code.Content,
+                HtmlEntityInline entity => entity.Transcoded.ToString(),
+                AutolinkInline auto => auto.Url,
+                LineBreakInline => " ",
+                _ => "",
+            });
+        }
+        return output.ToString();
+    }
+
+    private static bool Safe(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto";
+
+    /// <summary>The text Telegram counts against its limits: the message without its tags, entities decoded.</summary>
+    public static int VisibleLength(string html) => WebUtility.HtmlDecode(Tag().Replace(html, "")).Length;
+
+    [GeneratedRegex("<[^>]*>")]
+    private static partial Regex Tag();
+
+    private sealed class TelegramHtml : ChatMarkdown
+    {
+        public override string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+        protected override string Bold(string inner) => $"<b>{inner}</b>";
+
+        protected override string Italic(string inner) => $"<i>{inner}</i>";
+
+        protected override string Strike(string inner) => $"<s>{inner}</s>";
+
+        protected override string Code(string text) => $"<code>{Escape(text)}</code>";
+
+        protected override string Pre(string text) => $"<pre>{Escape(text)}</pre>";
+
+        protected override string Quote(string inner) => $"<blockquote>{inner}</blockquote>";
+
+        protected override string Link(string url, string inner, string plain) => $"<a href=\"{Escape(url).Replace("\"", "&quot;")}\">{inner}</a>";
+
+        protected override string AutoLink(string url) => Escape(url);
+    }
+
+    private sealed class SlackMrkdwn : ChatMarkdown
+    {
+        public override string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+        protected override string Bold(string inner) => $"*{inner}*";
+
+        protected override string Italic(string inner) => $"_{inner}_";
+
+        protected override string Strike(string inner) => $"~{inner}~";
+
+        protected override string Code(string text) => $"`{Escape(text)}`";
+
+        protected override string Pre(string text) => $"```\n{Escape(text)}\n```";
+
+        protected override string Quote(string inner) => string.Join('\n', inner.Split('\n').Select(line => "> " + line));
+
+        protected override string Link(string url, string inner, string plain) => $"<{Target(url)}|{Escape(plain).Replace("|", "¦")}>";
+
+        protected override string AutoLink(string url) => $"<{Target(url)}>";
+
+        private static string Target(string url) => url.Replace("|", "%7C").Replace("<", "%3C").Replace(">", "%3E").Replace("&", "&amp;");
+    }
+}

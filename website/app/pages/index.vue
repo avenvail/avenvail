@@ -299,10 +299,13 @@ const integrations = [
 		{ name: 'Backblaze B2', icon: 'i-simple-icons-backblaze' },
 		{ name: 'MinIO', icon: 'i-simple-icons-minio' },
 		{ name: 'Any S3-compatible bucket', icon: 'i-lucide-database' },
+		{ name: 'Telegram and Slack chats', icon: 'i-lucide-message-square' },
 		{ name: 'Webhooks', icon: 'i-lucide-webhook' },
 	] },
 	{ title: 'Notifications and email', items: [
 		{ name: 'Discord', icon: 'i-simple-icons-discord' },
+		{ name: 'Telegram', icon: 'i-simple-icons-telegram' },
+		{ name: 'Slack', icon: 'i-simple-icons-slack' },
 		{ name: 'ntfy', icon: 'i-simple-icons-ntfy' },
 		{ name: 'Gotify', icon: 'i-lucide-bell-ring' },
 		{ name: 'Apprise', icon: 'i-lucide-megaphone' },

@@ -487,7 +487,8 @@ Core nodes are in a `avenvail.core` plugin, image nodes extend `avenvail.images`
 | Strip metadata, auto-crop, resize, convert, compress (`avenvail.images`) | content | Content and options → `content` | 8 |
 | Set field, add attachment | action | Target, field id or attachment name, value → value | 9 |
 | Send webhook (`avenvail.core.send-webhook`, `http` capability) | action, unsafe (keyed when the connection has the `deduplicates` feature) | Connection, body, method, path → `status`, `response`, `deliveryId` | 9 |
-| Send notification (`avenvail.core.notify`, `notify` capability; Discord in `avenvail.discord`) | action, unsafe | Connection, message, title, link → `messageId` | 9 |
+| Send notification (`avenvail.core.notify`, `notify` capability; Discord in `avenvail.discord`, Telegram and Slack in `avenvail.chat`) | action, unsafe | Connection, message, title, link → `messageId` | 9 |
+| Post file (`avenvail.core.post-file`, `notify` capability with the `attachments` feature) | action, unsafe | Connection, caption, file or content → `messageId` | 9 |
 | AI classify, AI extract (`avenvail.ai`) | transform | `ai.chat` connection, content or text, categories or fields → `category`, `confidence`, `description`, values; large text as working attachments | 9 |
 | OCR (`avenvail.ocr`, sidecar or hosted service) | transform | Content, language → `text` (working attachment), `confidence` | 9 |
 | Upload to Immich, Add to Immich album (`avenvail.immich`, own `avenvail.immich.photos` capability) | action, keyed unless it may create an album | Connection, album name (created when missing), favorite, keep or trash, link field, file or content → `assetId`, `duplicate`, `url`, `albumId` | later |

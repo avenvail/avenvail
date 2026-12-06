@@ -82,7 +82,11 @@ public sealed class DiscordWebhookConnectionType : IConnectionType<DiscordWebhoo
             {
                 MessageLimits.Characters("Discord", "title", title, MaxTitle);
                 MessageLimits.Characters("Discord", "message", notification.Text, MaxEmbedDescription);
-                var embed = new JsonObject { ["title"] = title, ["description"] = notification.Text };
+                var embed = new JsonObject { ["title"] = title };
+                if (notification.Text.Length > 0)
+                {
+                    embed["description"] = notification.Text;
+                }
                 if (notification.Link is { } titleLink)
                 {
                     embed["url"] = titleLink;
@@ -93,7 +97,10 @@ public sealed class DiscordWebhookConnectionType : IConnectionType<DiscordWebhoo
             {
                 var text = MessageLimits.TextWithLink(notification);
                 MessageLimits.Characters("Discord", "message", text, MaxContent, string.Create(CultureInfo.InvariantCulture, $"Shorten it, or give it a title, which lets Discord take up to {MaxEmbedDescription:N0}."));
-                payload["content"] = text;
+                if (text.Length > 0)
+                {
+                    payload["content"] = text;
+                }
             }
             MessageLimits.Attachments("Discord", notification.Attachments, MaxUploadBytes - 64 * 1024);
             var url = connection.Settings.WebhookUrl.TrimEnd('/') + "?wait=true";

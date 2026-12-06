@@ -117,7 +117,7 @@ public sealed class AppriseConnectionType : IConnectionType<AppriseConnection.Se
         {
             MessageLimits.Attachments("Apprise", notification.Attachments, MaxUploadBytes);
             var settings = connection.Settings;
-            var fields = new Dictionary<string, string> { ["body"] = MessageLimits.TextWithLink(notification), ["type"] = "info", ["format"] = "markdown" };
+            var fields = new Dictionary<string, string> { ["body"] = notification.Text.Length == 0 && notification.Link is null ? string.Join(", ", notification.Attachments.Select(a => a.Name)) : MessageLimits.TextWithLink(notification), ["type"] = "info", ["format"] = "markdown" };
             if (notification.Title is { } title)
             {
                 fields["title"] = title;

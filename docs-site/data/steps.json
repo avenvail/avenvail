@@ -590,6 +590,27 @@
       }
     ]
   },
+  "avenvail.core.post-file@1": {
+    "name": "Post file",
+    "kind": "action",
+    "category": "share-and-notify",
+    "workflowKinds": null,
+    "connection": "notify",
+    "internalMutation": false,
+    "externalMutation": true,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "unsafe",
+    "timeoutSeconds": 600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "messageId",
+        "type": "string",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "avenvail.core.remove-tags@1": {
     "name": "Remove tags",
     "kind": "action",

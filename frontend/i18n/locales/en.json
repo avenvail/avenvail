@@ -3046,7 +3046,7 @@
         },
         "notify": {
           "name": "Send notification",
-          "description": "Posts a short message through a connection, such as ntfy, Gotify, Apprise or a Discord webhook.",
+          "description": "Posts a short message through a connection, such as ntfy, Gotify, Apprise, Discord, Telegram or Slack.",
           "settings": {
             "connection": {
               "title": "Connection",
@@ -3086,6 +3086,43 @@
             "messageId": {
               "label": "Message ID",
               "description": "The service's id for the message, when it returns one."
+            }
+          }
+        },
+        "post-file": {
+          "name": "Post file",
+          "description": "Posts the file itself to a chat, such as Telegram, Slack or Discord, with an optional caption.",
+          "settings": {
+            "connection": {
+              "title": "Connection",
+              "placeholder": "Choose where to post it"
+            },
+            "caption": {
+              "title": "Caption",
+              "description": "Optional. Sent with the file.",
+              "placeholder": "{'{{'} subject.name {'}}'}"
+            },
+            "target": {
+              "title": "File",
+              "description": "The run's file unless you choose another."
+            },
+            "content": {
+              "title": "Content",
+              "description": "Sends this content instead of a saved file, such as a converted image or an upload in an intake workflow."
+            }
+          },
+          "keywords": "telegram slack discord chat channel share send photo screenshot",
+          "aliases": "Send to Telegram, Post to Slack, Post to Discord",
+          "groups": {
+            "source": {
+              "label": "Which file?",
+              "empty": "The run's file"
+            }
+          },
+          "outputs": {
+            "messageId": {
+              "label": "Message ID",
+              "description": "The service's id for the message or file, when it returns one."
             }
           }
         },
@@ -4947,6 +4984,48 @@
             "username": {
               "title": "Post as",
               "description": "The name messages show. Leave empty to use the webhook's own."
+            }
+          }
+        }
+      },
+      "chat": {
+        "telegram": {
+          "name": "Telegram",
+          "description": "Post messages and files with a Telegram bot",
+          "settings": {
+            "token": {
+              "title": "Bot token",
+              "description": "From {'@'}BotFather in Telegram, such as 123456789:AAE…. Encrypted, and never shown again."
+            },
+            "chatId": {
+              "title": "Chat",
+              "description": "A channel's {'@'}username, or the id of a group, channel or person, such as -1001234567890. Add the bot to the chat first; in a channel, make it an admin."
+            },
+            "photos": {
+              "title": "Show images as photos",
+              "description": "Shows images in the chat. Telegram makes photos smaller; turn this off to send the original file."
+            },
+            "topicId": {
+              "title": "Topic",
+              "description": "In a group with topics, the id of the topic to post in."
+            },
+            "silent": {
+              "title": "Send silently",
+              "description": "Members get a notification without sound."
+            }
+          }
+        },
+        "slack": {
+          "name": "Slack",
+          "description": "Post messages and files to a Slack channel",
+          "settings": {
+            "token": {
+              "title": "Bot token",
+              "description": "In your Slack app: OAuth & Permissions › Bot User OAuth Token, starting xoxb-. It needs the chat:write and files:write scopes. Encrypted, and never shown again."
+            },
+            "channel": {
+              "title": "Channel ID",
+              "description": "Such as C0123456789: open the channel's details in Slack and copy it from the bottom. Invite the app to the channel with /invite."
             }
           }
         }
