@@ -1,6 +1,7 @@
 allowBuilds:
   esbuild: true
   vue-demi: false
+  msw: false
 # Patched versions of indirect build and dev dependencies that their parents don't allow yet.
 overrides:
   'cross-spawn@<7.1.1': ^7.1.1

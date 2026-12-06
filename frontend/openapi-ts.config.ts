@@ -7,5 +7,6 @@ export default defineConfig({
 		'@hey-api/typescript',
 		{ name: '@hey-api/client-ofetch', runtimeConfigPath: './app/api/client', throwOnError: true },
 		'@hey-api/sdk',
+		'msw',
 	],
 })
