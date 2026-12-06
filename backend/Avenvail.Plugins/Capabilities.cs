@@ -6,7 +6,7 @@ using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Plugins.Capabilities;
 
-/// <summary>Posts a short message to a person or channel, such as a Discord webhook.</summary>
+/// <summary>Posts a short message, or a file, to a person or channel, such as a Discord webhook or a Telegram chat.</summary>
 public sealed class Notify : Capability<INotifyClient>
 {
     public const string CapabilityId = "notify";
@@ -43,7 +43,8 @@ public interface INotifyClient
     /// Sends the notification as one message: one call is one delivery. The client never shortens, splits or drops
     /// any part of it. When the service can't take it whole, it fails with <c>input_invalid</c> before sending, saying
     /// what to change. Without the <see cref="Notify.Attachments"/> feature, attachments fail with
-    /// <c>connection_missing_feature</c>.
+    /// <c>connection_missing_feature</c>. The text is empty only when there are attachments, such as a file posted
+    /// without a caption.
     /// </summary>
     Task<NotifyResult> SendAsync(Notification notification, CancellationToken ct);
 }

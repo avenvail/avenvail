@@ -128,9 +128,9 @@ public sealed class NotifyNode : NodeDescriptor<NotifyNode.Settings>
     public override DataTransmitted DataTransmitted => DataTransmitted.Text;
     public override RetrySafety RetrySafety => RetrySafety.Unsafe;
     public override ResourceClass ResourceClass => ResourceClass.External;
-    public override TimeSpan Timeout => TimeSpan.FromMinutes(1);
+    public override TimeSpan Timeout => TimeSpan.FromMinutes(10);
     public override string Name => "Send notification";
-    public override string Description => "Posts a short message through a connection, such as ntfy, Gotify, Apprise or a Discord webhook.";
+    public override string Description => "Posts a short message through a connection, such as ntfy, Gotify, Apprise, Discord, Telegram or Slack.";
     public override string Icon => "i-lucide-bell";
     public override IReadOnlyList<NodeOutput> Outputs => [new("messageId", WorkflowType.String, Label: "Message ID", Description: "The service's id for the message, when it returns one.")];
 
@@ -151,7 +151,7 @@ public sealed class NotifyExecutor : INodeExecutor<NotifyNode.Settings>
     public async Task<NodeResult> ExecuteAsync(NodeContext<NotifyNode.Settings> step, CancellationToken ct)
     {
         var s = step.Settings;
-        var text = (await step.Content.ReadTextAsync(s.Text, MaxText, ct)).Text;
+        var text = await ReadWholeAsync(step.Content, s.Text, "message", ct);
         if (string.IsNullOrWhiteSpace(text))
         {
             throw new NodeException("input_null", "The message is empty.");
@@ -170,6 +170,56 @@ public sealed class NotifyExecutor : INodeExecutor<NotifyNode.Settings>
         var client = await step.Connections.GetAsync<INotifyClient>(s.Connection, ct);
         await step.BeginExternalAsync(ct);
         var result = await client.SendAsync(new Notification(text, string.IsNullOrWhiteSpace(s.Title) ? null : s.Title.Trim(), link) { Attachments = attachments }, ct);
+        return NodeResult.Next(new { messageId = result.MessageId });
+    }
+
+    /// <summary>The text, or <c>input_invalid</c> when it's longer than <see cref="MaxText"/>: notifications are never shortened.</summary>
+    public static async Task<string> ReadWholeAsync(IWorkflowContent content, TextInput input, string what, CancellationToken ct)
+    {
+        var read = await content.ReadTextAsync(input, MaxText, ct);
+        return read.Truncated
+            ? throw new NodeException("input_invalid", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The {what} is longer than {MaxText:N0} characters. Shorten it."))
+            : read.Text;
+    }
+}
+
+public sealed class PostFileNode : NodeDescriptor<PostFileNode.Settings>
+{
+    public sealed record Settings(
+        [property: Setting("Connection", Placeholder = "Choose where to post it"), Required, Connection(Notify.CapabilityId, Notify.CapabilityVersion, Features = [Notify.Attachments])] ConnectionRef Connection,
+        [property: Setting("Caption", Help = "Optional. Sent with the file.", Placeholder = "{{ subject.name }}"), Bindable, Multiline, TextFormat(TextFormatAttribute.Markdown, Connection = "connection", Feature = Notify.Markdown), MaxLength(NotifyExecutor.MaxText)] TextInput? Caption = null,
+        [property: Setting("File", Help = "The run's file unless you choose another."), Bindable, Group("source")] FileRef? Target = null,
+        [property: Setting("Content", Help = "Sends this content instead of a saved file, such as a converted image or an upload in an intake workflow."), Bindable, Group("source")] ContentRef? Content = null);
+
+    public override string Id => "avenvail.core.post-file";
+    public override int Version => 1;
+    public override NodeKind Kind => NodeKind.Action;
+    public override NodeCategory Category => NodeCategory.ShareAndNotify;
+    public override bool ExternalMutation => true;
+    public override DataTransmitted DataTransmitted => DataTransmitted.FileContent;
+    public override RetrySafety RetrySafety => RetrySafety.Unsafe;
+    public override ResourceClass ResourceClass => ResourceClass.External;
+    public override TimeSpan Timeout => TimeSpan.FromMinutes(10);
+    public override string Name => "Post file";
+    public override string Description => "Posts the file itself to a chat, such as Telegram, Slack or Discord, with an optional caption.";
+    public override string Icon => "i-lucide-file-up";
+    public override IReadOnlyList<string> Keywords => ["telegram", "slack", "discord", "chat", "channel", "share", "send", "photo", "screenshot"];
+    public override IReadOnlyList<string> Aliases => ["Send to Telegram", "Post to Slack", "Post to Discord"];
+    public override IReadOnlyList<NodeOutput> Outputs => [new("messageId", WorkflowType.String, Label: "Message ID", Description: "The service's id for the message or file, when it returns one.")];
+
+    public override IReadOnlyList<SettingGroup> Groups => [new("source", "Which file?", EmptySummary: "The run's file", Advanced: true)];
+}
+
+public sealed class PostFileExecutor : INodeExecutor<PostFileNode.Settings>
+{
+    public async Task<NodeResult> ExecuteAsync(NodeContext<PostFileNode.Settings> step, CancellationToken ct)
+    {
+        var s = step.Settings;
+        var file = await step.SendableAsync(s.Target, s.Content, ct);
+        var caption = s.Caption is { } input ? await NotifyExecutor.ReadWholeAsync(step.Content, input, "caption", ct) : "";
+        var client = await step.Connections.GetAsync<INotifyClient>(s.Connection, ct);
+        await step.BeginExternalAsync(ct);
+        var result = await client.SendAsync(new Notification(string.IsNullOrWhiteSpace(caption) ? "" : caption) { Attachments = [file.File] }, ct);
         return NodeResult.Next(new { messageId = result.MessageId });
     }
 }

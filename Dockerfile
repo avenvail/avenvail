@@ -19,6 +19,7 @@ COPY backend/Avenvail.Api/Avenvail.Api.csproj backend/Avenvail.Api/
 COPY backend/Avenvail.Plugins/Avenvail.Plugins.csproj backend/Avenvail.Plugins/
 COPY backend/plugins/Avenvail.Plugins.Ai/Avenvail.Plugins.Ai.csproj backend/plugins/Avenvail.Plugins.Ai/
 COPY backend/plugins/Avenvail.Plugins.Core/Avenvail.Plugins.Core.csproj backend/plugins/Avenvail.Plugins.Core/
+COPY backend/plugins/Avenvail.Plugins.Chat/Avenvail.Plugins.Chat.csproj backend/plugins/Avenvail.Plugins.Chat/
 COPY backend/plugins/Avenvail.Plugins.Discord/Avenvail.Plugins.Discord.csproj backend/plugins/Avenvail.Plugins.Discord/
 COPY backend/plugins/Avenvail.Plugins.Email/Avenvail.Plugins.Email.csproj backend/plugins/Avenvail.Plugins.Email/
 COPY backend/plugins/Avenvail.Plugins.Http/Avenvail.Plugins.Http.csproj backend/plugins/Avenvail.Plugins.Http/

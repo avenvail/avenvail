@@ -11,7 +11,7 @@ Documentation: **[docs.avenvail.dev](https://docs.avenvail.dev)**.
 - Upload from ShareX, the web app or the API with scoped tokens. Large browser uploads resume after a dropped connection.
 - Organize files with folders, tags and typed fields, find them with full-text search and filters, and spot exact duplicates.
 - Share files with unlisted links that can expire, need a password or stop after a number of downloads, and see their views and downloads on one page. Share folders and selections as ZIP downloads, paste text and code onto highlighted share pages, and shorten links at `/l/`. Collect files from people without an account through upload requests.
-- Automate with workflows that process uploads before they're saved, or act on files already in the library and on pastes: image steps, AI classification and extraction, OCR, notifications and webhooks.
+- Automate with workflows that process uploads before they're saved, or act on files already in the library and on pastes: image steps, AI classification and extraction, OCR, notifications and webhooks, files posted to Telegram, Slack or Discord, and copies to WebDAV, S3, Immich and Paperless-ngx.
 - Multiple users, single sign-on, two-factor codes and passkeys, backups and restore, and importers for Zipline, XBackBone and plain folders.
 
 ## Run it
@@ -30,7 +30,7 @@ For a real installation with the published image (`ghcr.io/avenvail/avenvail`, a
 ```text
 backend/Avenvail.Api      ASP.NET Core (.NET 10) API, storage, auth, share pages
 backend/Avenvail.Plugins  Contracts for plugins: jobs, events, file processors, workflow nodes
-backend/plugins/          Plugins compiled into the server (core steps, images, AI, OCR, Discord, HTTP)
+backend/plugins/          Plugins compiled into the server (core steps, images, AI, OCR, Discord, Telegram and Slack, HTTP)
 backend/Avenvail.Tests    xUnit integration tests (real SQLite + local storage)
 frontend/                 Nuxt 4 SPA dashboard (Nuxt UI)
 workers/ocr/              Optional OCR worker (Tesseract)
