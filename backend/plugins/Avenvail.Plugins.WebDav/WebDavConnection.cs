@@ -67,8 +67,6 @@ public sealed class WebDavConnection : ConnectionTypeDescriptor<WebDavConnection
 
 public sealed class WebDavConnectionType : IConnectionType<WebDavConnection.Settings>
 {
-    public const int MaxRenames = 99;
-
     private static readonly HttpMethod PropFind = new("PROPFIND");
     private static readonly HttpMethod MkCol = new("MKCOL");
 
@@ -112,7 +110,7 @@ public sealed class WebDavConnectionType : IConnectionType<WebDavConnection.Sett
     {
         private readonly Uri _folder = WebDavConnection.Folder(connection.Settings);
 
-        public async Task<WebDavResult> PutAsync(IReadOnlyList<string> folder, string name, OutboundFile file, WebDavConflict conflict, CancellationToken ct)
+        public async Task<WebDavResult> PutAsync(IReadOnlyList<string> folder, string name, OutboundFile file, RemoteConflict conflict, CancellationToken ct)
         {
             var directory = _folder;
             foreach (var segment in folder)
@@ -128,7 +126,7 @@ public sealed class WebDavConnectionType : IConnectionType<WebDavConnection.Sett
             {
                 var address = new Uri(directory, Uri.EscapeDataString(candidate));
                 var path = "/" + string.Join('/', [.. folder, candidate]);
-                if (conflict == WebDavConflict.Replace)
+                if (conflict == RemoteConflict.Replace)
                 {
                     await SendAsync(HttpMethod.Put, address, ct, Outbound.FileContent(file));
                     return new WebDavResult(path, address, true);
@@ -139,25 +137,17 @@ public sealed class WebDavConnectionType : IConnectionType<WebDavConnection.Sett
                 }
                 switch (conflict)
                 {
-                    case WebDavConflict.Skip:
+                    case RemoteConflict.Skip:
                         return new WebDavResult(path, address, false);
-                    case WebDavConflict.Fail:
+                    case RemoteConflict.Fail:
                         throw new NodeException("webdav_file_exists", $"“{path}” already exists.");
                 }
-                if (attempt > MaxRenames)
+                if (attempt > RemotePath.MaxRenames)
                 {
-                    throw new NodeException("webdav_file_exists", string.Create(CultureInfo.InvariantCulture, $"“{name}” and {MaxRenames} numbered copies already exist."));
+                    throw new NodeException("webdav_file_exists", string.Create(CultureInfo.InvariantCulture, $"“{name}” and {RemotePath.MaxRenames} numbered copies already exist."));
                 }
-                candidate = Numbered(name, attempt + 1);
+                candidate = RemotePath.Numbered(name, attempt + 1);
             }
-        }
-
-        internal static string Numbered(string name, int n)
-        {
-            var dot = name.LastIndexOf('.');
-            return dot > 0
-                ? string.Create(CultureInfo.InvariantCulture, $"{name[..dot]} ({n}){name[dot..]}")
-                : string.Create(CultureInfo.InvariantCulture, $"{name} ({n})");
         }
 
         /// <summary>Puts with If-None-Match, so a file created since the check is never overwritten. False when the name was taken.</summary>

@@ -39,10 +39,10 @@ public sealed class CopyToWebDavNode : WebDavNodeBase<CopyToWebDavNode.Settings>
         [property: Setting("Folder", Help = "Inside the connection's folder. Missing folders are created.", Placeholder = "The connection's folder"), Bindable, Summary, MaxLength(1000), Group("destination")] string? Folder = null,
         [property: Setting("File name", Placeholder = "Keep the file's name"), Bindable, MaxLength(255), Group("destination")] string? Name = null,
         [property: Setting("If the name is taken"), Group("destination"),
-            Choice(WebDavConflict.Rename, "Add a number", Help = "Stores it as “name (2)”."),
-            Choice(WebDavConflict.Replace, "Replace it"),
-            Choice(WebDavConflict.Skip, "Leave it", Help = "Keeps the existing file and goes on."),
-            Choice(WebDavConflict.Fail, "Fail the step")] WebDavConflict OnConflict = WebDavConflict.Rename,
+            Choice(RemoteConflict.Rename, "Add a number", Help = "Stores it as “name (2)”."),
+            Choice(RemoteConflict.Replace, "Replace it"),
+            Choice(RemoteConflict.Skip, "Leave it", Help = "Keeps the existing file and goes on."),
+            Choice(RemoteConflict.Fail, "Fail the step")] RemoteConflict OnConflict = RemoteConflict.Rename,
         [property: Setting("File", Help = "The run's file unless you choose another."), Bindable, Group("source")] FileRef? Target = null,
         [property: Setting("Content", Help = "Sends this content instead of a saved file, such as a converted image or an upload in an intake workflow."), Bindable, Group("source")] ContentRef? Content = null);
 
@@ -60,10 +60,10 @@ public sealed class MoveToWebDavNode : WebDavNodeBase<MoveToWebDavNode.Settings>
         [property: Setting("Folder", Help = "Inside the connection's folder. Missing folders are created.", Placeholder = "The connection's folder"), Bindable, Summary, MaxLength(1000), Group("destination")] string? Folder = null,
         [property: Setting("File name", Placeholder = "Keep the file's name"), Bindable, MaxLength(255), Group("destination")] string? Name = null,
         [property: Setting("If the name is taken"), Group("destination"),
-            Choice(WebDavConflict.Rename, "Add a number", Help = "Stores it as “name (2)”."),
-            Choice(WebDavConflict.Replace, "Replace it"),
-            Choice(WebDavConflict.Skip, "Leave it", Help = "Keeps the existing file, and still moves this one to the trash."),
-            Choice(WebDavConflict.Fail, "Fail the step")] WebDavConflict OnConflict = WebDavConflict.Rename,
+            Choice(RemoteConflict.Rename, "Add a number", Help = "Stores it as “name (2)”."),
+            Choice(RemoteConflict.Replace, "Replace it"),
+            Choice(RemoteConflict.Skip, "Leave it", Help = "Keeps the existing file, and still moves this one to the trash."),
+            Choice(RemoteConflict.Fail, "Fail the step")] RemoteConflict OnConflict = RemoteConflict.Rename,
         [property: Setting("File", Help = "The run's file unless you choose another."), Bindable, Group("source")] FileRef? Target = null);
 
     public override string Id => "avenvail.webdav.move";
@@ -100,53 +100,15 @@ public sealed class MoveToWebDavExecutor : INodeExecutor<MoveToWebDavNode.Settin
 
 internal static class WebDavSteps
 {
-    public const int MaxDepth = 32;
-
-    public static async Task<WebDavResult> PutAsync<T>(NodeContext<T> step, ConnectionRef connection, string? folder, string? name, WebDavConflict conflict, SendableFile file, CancellationToken ct)
+    public static async Task<WebDavResult> PutAsync<T>(NodeContext<T> step, ConnectionRef connection, string? folder, string? name, RemoteConflict conflict, SendableFile file, CancellationToken ct)
         where T : class
     {
-        var segments = Segments(folder);
-        var fileName = FileName(string.IsNullOrWhiteSpace(name) ? file.Name : name);
+        var segments = RemotePath.Segments(folder);
+        var fileName = RemotePath.FileName(string.IsNullOrWhiteSpace(name) ? file.Name : name);
         var client = await step.Connections.GetAsync<IWebDavClient>(connection, ct);
-        await step.BeginExternalAsync(ct, keyed: conflict is WebDavConflict.Replace or WebDavConflict.Skip);
+        await step.BeginExternalAsync(ct, keyed: conflict is RemoteConflict.Replace or RemoteConflict.Skip);
         return await client.PutAsync(segments, fileName, file.File, conflict, ct);
     }
 
     public static object Outputs(WebDavResult result) => new { path = result.Path, url = result.Address.ToString(), written = result.Written };
-
-    /// <summary>The folder's parts. Backslashes count as slashes; empty parts are dropped.</summary>
-    public static IReadOnlyList<string> Segments(string? folder)
-    {
-        var parts = (folder ?? "").Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(p => p.Length > 0)
-            .ToList();
-        if (parts.Count > MaxDepth)
-        {
-            throw new NodeException("input_invalid", $"The folder is more than {MaxDepth} levels deep.");
-        }
-        foreach (var part in parts)
-        {
-            Check(part, "folder");
-        }
-        return parts;
-    }
-
-    public static string FileName(string name)
-    {
-        var trimmed = name.Trim();
-        if (trimmed.IndexOfAny(['/', '\\']) >= 0)
-        {
-            throw new NodeException("input_invalid", "The file name can't contain / or \\. Put folders in Folder.");
-        }
-        Check(trimmed, "file name");
-        return trimmed;
-    }
-
-    private static void Check(string part, string what)
-    {
-        if (part.Length == 0 || part is "." or ".." || part.Length > 255 || part.Any(char.IsControl))
-        {
-            throw new NodeException("input_invalid", $"“{part}” isn't a valid {what}.");
-        }
-    }
 }
