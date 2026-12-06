@@ -54,6 +54,16 @@ public sealed class UserAccounts(AvenvailDbContext db, UserManager<User> users, 
         return link;
     }
 
+    /// <summary>Revokes every API token the user still has; returns how many.</summary>
+    public Task<int> RevokeTokensAsync(Guid userId, CancellationToken ct) => RevokeTokensAsync(db, userId, ct);
+
+    public static Task<int> RevokeTokensAsync(AvenvailDbContext db, Guid userId, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        return db.ApiTokens.Where(t => t.OwnerId == userId && t.RevokedAt == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAt, now), ct);
+    }
+
     /// <summary>
     /// Signs the user out, revokes their tokens and frees the name, then deletes every file they own for good
     /// (shares stop working) along with their folders and tags. The row stays as a tombstone for the deleted files.
@@ -75,8 +85,7 @@ public sealed class UserAccounts(AvenvailDbContext db, UserManager<User> users, 
         await db.UserPasskeys.Where(p => p.UserId == user.Id).ExecuteDeleteAsync(ct);
         await db.UserTokens.Where(t => t.UserId == user.Id).ExecuteDeleteAsync(ct);
         user.TwoFactorEnabled = false;
-        await db.ApiTokens.Where(t => t.OwnerId == user.Id && t.RevokedAt == null)
-            .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAt, now), ct);
+        await RevokeTokensAsync(user.Id, ct);
         await db.SaveChangesAsync(ct);
 
         var deleted = 0;

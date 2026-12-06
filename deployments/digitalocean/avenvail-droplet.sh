@@ -7,6 +7,10 @@
 
 DOMAIN=""
 ACME_EMAIL=""
+# "true" when DOMAIN is proxied by Cloudflare (orange cloud), so Avenvail sees visitors' addresses instead of
+# Cloudflare's. Caddy then takes the client address only from requests that come from Cloudflare's IP ranges.
+# The ranges are copied into the Caddyfile at install time; run the script again to refresh them.
+CLOUDFLARE_PROXY="false"
 
 # Optional S3-compatible bucket for uploaded files. Leave S3_BUCKET empty to keep them on the Droplet.
 # Cloudflare R2:       S3_ENDPOINT="https://<account_id>.r2.cloudflarestorage.com"
@@ -71,6 +75,7 @@ ask DOMAIN "Domain for Avenvail (e.g. files.example.com): "
 [ -n "$DOMAIN" ] || fail "DOMAIN is required."
 [[ "$BACKUP_KEEP" =~ ^[0-9]+$ ]] || fail "BACKUP_KEEP must be a whole number, not \"$BACKUP_KEEP\"."
 boolean BACKUP_FILES
+boolean CLOUDFLARE_PROXY
 
 if [ -n "$S3_BUCKET" ]; then
   S3_ENDPOINT=${S3_ENDPOINT%/}
@@ -147,17 +152,30 @@ if [ ! -f .env ]; then
   umask 022
 fi
 
+cloudflare_ranges=""
+if [ "$CLOUDFLARE_PROXY" = true ]; then
+  cloudflare_ranges=$(curl -fsS --max-time 15 https://www.cloudflare.com/ips-v4 && echo && curl -fsS --max-time 15 https://www.cloudflare.com/ips-v6) ||
+    fail "Could not download Cloudflare's IP ranges from https://www.cloudflare.com/ips-v4 and ips-v6."
+  cloudflare_ranges=$(echo $cloudflare_ranges)
+fi
+
 {
-  if [ -n "$ACME_EMAIL" ]; then
-    printf '{\n\temail %s\n}\n\n' "$ACME_EMAIL"
+  if [ -n "$ACME_EMAIL" ] || [ -n "$cloudflare_ranges" ]; then
+    printf '{\n'
+    [ -z "$ACME_EMAIL" ] || printf '\temail %s\n' "$ACME_EMAIL"
+    if [ -n "$cloudflare_ranges" ]; then
+      printf '\tservers {\n\t\ttrusted_proxies static %s\n\t\tclient_ip_headers CF-Connecting-IP\n\t}\n' "$cloudflare_ranges"
+    fi
+    printf '}\n\n'
   fi
-  cat <<EOF
-$DOMAIN {
-	encode zstd gzip
-	header Strict-Transport-Security "max-age=31536000"
-	reverse_proxy avenvail:8080
-}
-EOF
+  printf '%s {\n\tencode zstd gzip\n\theader Strict-Transport-Security "max-age=31536000"\n' "$DOMAIN"
+  if [ -n "$cloudflare_ranges" ]; then
+    # Caddy appends Cloudflare's address to X-Forwarded-For; Avenvail reads the last entry, so send only the visitor's.
+    printf '\treverse_proxy avenvail:8080 {\n\t\theader_up X-Forwarded-For {client_ip}\n\t}\n'
+  else
+    printf '\treverse_proxy avenvail:8080\n'
+  fi
+  printf '}\n'
 } > Caddyfile
 
 cat > compose.yaml <<EOF

@@ -1,7 +1,7 @@
 import { crc32, deflateSync } from 'node:zlib'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from './base'
-import { signIn } from './helpers'
+import { confirmIdentity, signIn } from './helpers'
 
 function png(width: number, height: number) {
 	const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, 0x80)])
@@ -35,6 +35,7 @@ test('automations: an intake workflow is created from the list and failed upload
 	test.setTimeout(120_000)
 	const run = Date.now().toString(36)
 	await signIn(page)
+	await confirmIdentity(page)
 
 	await page.goto('/automations')
 	await page.getByTestId('workflow-new').first().click()

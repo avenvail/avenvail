@@ -165,6 +165,10 @@ export type CapabilityItem = {
 export type ChangePasswordRequest = {
     currentPassword?: null | string;
     newPassword: string;
+    /**
+     * Also revoke all of your API tokens.
+     */
+    revokeTokens?: boolean;
 };
 
 export type CheckResponse = {
@@ -1167,6 +1171,10 @@ export type SettingGroup = {
 export type SetupLinkResult = {
     setupUrl: string;
     expiresAt: string;
+    /**
+     * How many API tokens were revoked.
+     */
+    revokedTokens: number;
 };
 
 export type SetupStatus = {
@@ -3800,7 +3808,9 @@ export type CreateSetupLinkData = {
     path: {
         id: string;
     };
-    query?: never;
+    query?: {
+        revokeTokens?: boolean;
+    };
     url: '/api/v1/users/{id}/setup-link';
 };
 

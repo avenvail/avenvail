@@ -23,6 +23,12 @@
 				<UFormField :label="t('password.confirm')" name="confirm">
 					<UInput v-model="confirm" type="password" autocomplete="new-password" required class="w-full" />
 				</UFormField>
+				<UCheckbox
+					v-model="revokeTokens"
+					:label="t('password.revokeTokens')"
+					:description="t('password.revokeTokensHelp')"
+					name="revokeTokens"
+				/>
 				<UAlert v-if="error" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
 				<UButton type="submit" :loading="loading">
 					{{ methods && !methods.hasPassword ? t('security.setPasswordSubmit') : t('password.submit') }}
@@ -68,8 +74,6 @@
 			</p>
 			<UAlert v-if="ssoError" color="error" variant="subtle" :title="ssoError" icon="i-lucide-circle-alert" />
 		</section>
-
-		<AccountConfirmIdentityDialog />
 	</div>
 </template>
 
@@ -88,6 +92,7 @@ const { data: methods, refresh } = await useAsyncData('sign-in-methods', () => A
 const currentPassword = ref('')
 const newPassword = ref('')
 const confirm = ref('')
+const revokeTokens = ref(false)
 const error = ref<string | null>(null)
 const loading = ref(false)
 const ssoError = ref<string | null>(typeof route.query.sso_error === 'string' ? translateProblem({ code: route.query.sso_error }) : null)
@@ -115,10 +120,11 @@ async function savePassword() {
 	loading.value = true
 	try {
 		const changed = await identity.run(() => Api.changePassword({
-			body: { currentPassword: first ? null : currentPassword.value, newPassword: newPassword.value },
+			body: { currentPassword: first ? null : currentPassword.value, newPassword: newPassword.value, revokeTokens: revokeTokens.value },
 		}))
 		if (!changed) return
 		currentPassword.value = newPassword.value = confirm.value = ''
+		revokeTokens.value = false
 		toast.add(first
 			? { title: t('security.passwordSet'), color: 'success', icon: 'i-lucide-check' }
 			: { title: t('password.changed'), description: t('password.changedDescription'), color: 'success', icon: 'i-lucide-check' })

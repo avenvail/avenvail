@@ -317,7 +317,7 @@ public sealed class SsoTests : IDisposable
     {
         var factory = Factory();
         using var admin = new Browser(factory);
-        admin.UseSession(await factory.LoginAsync());
+        admin.UseSession(await factory.ConfirmedLoginAsync());
         var created = await (await admin.JsonAsync(HttpMethod.Post, "/api/v1/users", new { userName = "gail" })).Content.ReadFromJsonAsync<JsonElement>();
         var token = created.GetProperty("setupUrl").GetString()!.Split('#')[1];
 
@@ -356,7 +356,7 @@ public sealed class SsoTests : IDisposable
             await bob.SignInAsync(_idp, "bob-subject", intent: "link");
         }
         using var admin = new Browser(factory);
-        admin.UseSession(await factory.LoginAsync());
+        admin.UseSession(await factory.ConfirmedLoginAsync());
         Assert.Equal(HttpStatusCode.OK, (await admin.JsonAsync(HttpMethod.Patch, $"/api/v1/users/{bobId}", new { disabled = true })).StatusCode);
 
         using var again = new Browser(factory);

@@ -14,8 +14,9 @@ using Avenvail.Api.Security;
 namespace Avenvail.Api.Auth;
 
 /// <summary>
-/// Adding a way to sign in needs a recent sign-in or a fresh proof of identity, so a stolen session cookie alone can't
-/// add a passkey, turn on two-factor, set a first password or link single sign-on. Signing in, or confirming with a
+/// Adding a way to sign in, creating an API token or managing users needs a recent sign-in or a fresh proof of identity,
+/// so a stolen session cookie alone can't add a passkey, turn on two-factor, set a first password, link single sign-on,
+/// mint a lasting token or create an administrator. Signing in, or confirming with a
 /// password (plus a code when two-factor is on), a passkey or single sign-on, sets a short-lived cookie tied to the
 /// user's security stamp.
 /// </summary>
@@ -90,6 +91,19 @@ public static class IdentityConfirmation
             return false;
         }
     }
+
+    /// <summary>Runs the endpoint only when the signed-in user confirmed recently.</summary>
+    public static TBuilder RequireIdentityConfirmation<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
+        builder.AddEndpointFilter(async (context, next) =>
+        {
+            var ctx = context.HttpContext;
+            var users = ctx.RequestServices.GetRequiredService<UserManager<User>>();
+            if (await users.GetUserAsync(ctx.User) is not { } user)
+            {
+                return Unauthorized();
+            }
+            return await RequireAsync(ctx, user) ?? await next(context);
+        });
 
     /// <summary>Null when the user confirmed recently; otherwise the problem that asks the app to confirm.</summary>
     public static async Task<IResult?> RequireAsync(HttpContext ctx, User user) =>

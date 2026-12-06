@@ -217,7 +217,7 @@ public sealed class CrossUserTests : IDisposable
     [Fact]
     public async Task Another_users_tokens_cannot_be_listed_or_revoked()
     {
-        var alice = await _factory.LoginAsync();
+        var alice = await _factory.ConfirmedLoginAsync();
         var created = await _anon.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Post, "/api/v1/tokens",
             JsonContent.Create(new { name = "alice", scopes = new[] { AvenvailClaims.UploadCreate } }), alice));
         var json = await Json(created);

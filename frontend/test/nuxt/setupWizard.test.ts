@@ -1,0 +1,56 @@
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import SetupPage from '~/pages/setup.vue'
+import * as Api from '~/api/generated'
+
+type Fn = ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
+const mocked = (fn: unknown) => fn as Fn
+
+afterEach(() => {
+	document.body.innerHTML = ''
+	for (const fn of [Api.completeSetup, Api.getMe, Api.getInstance, Api.createToken, Api.confirmIdentity]) mocked(fn).mockReset()
+})
+
+function button(text: string) {
+	return [...document.body.querySelectorAll('button')].find(b => b.textContent?.trim() === text)
+}
+
+function fill(input: HTMLInputElement, value: string) {
+	input.value = value
+	input.dispatchEvent(new Event('input'))
+}
+
+describe('setup wizard', () => {
+	it('asks to confirm identity when creating the ShareX token after the confirmation expired', async () => {
+		mocked(Api.completeSetup).mockResolvedValue({ data: null })
+		mocked(Api.getMe).mockResolvedValue({ data: { id: 'u1', name: 'admin', role: 'admin' } })
+		mocked(Api.getInstance).mockRejectedValue(new Error('offline'))
+		mocked(Api.confirmIdentity).mockResolvedValue({ data: null })
+		mocked(Api.createToken)
+			.mockRejectedValueOnce({ data: { code: 'identity_confirmation_required', args: { password: true, code: false, passkey: false, sso: null } } })
+			.mockResolvedValueOnce({ data: { id: 't1', name: 'ShareX', identifier: 'abc', scopes: ['upload:create'], createdAt: '2026-12-06T00:00:00Z', expiresAt: null, linkExpiresInDays: null, token: 'avn_secret' } })
+		const wrapper = await mountSuspended(SetupPage, { attachTo: document.body })
+
+		const inputs = [...document.body.querySelectorAll<HTMLInputElement>('form input')]
+		fill(inputs[0]!, 'bootstrap-secret')
+		fill(inputs[1]!, 'admin')
+		fill(inputs[2]!, 'a long enough passphrase')
+		fill(inputs[3]!, 'a long enough passphrase')
+		document.body.querySelector('form')!.requestSubmit()
+		await vi.waitFor(() => expect(button('Continue')).toBeTruthy())
+		button('Continue')!.click()
+		await vi.waitFor(() => expect(button('Continue')).toBeTruthy())
+		button('Continue')!.click()
+		await vi.waitFor(() => expect(button('Create ShareX token')).toBeTruthy())
+
+		button('Create ShareX token')!.click()
+		await vi.waitFor(() => expect(document.body.querySelector('form#confirm-identity')).not.toBeNull())
+		fill(document.body.querySelector<HTMLInputElement>('form#confirm-identity input[type="password"]')!, 'a long enough passphrase')
+		document.body.querySelector<HTMLFormElement>('form#confirm-identity')!.requestSubmit()
+
+		await vi.waitFor(() => expect(mocked(Api.createToken)).toHaveBeenCalledTimes(2))
+		expect(mocked(Api.confirmIdentity)).toHaveBeenCalledWith({ body: { password: 'a long enough passphrase', code: null } })
+		await vi.waitFor(() => expect([...document.body.querySelectorAll('input')].some(i => i.value === 'avn_secret')).toBe(true))
+		wrapper.unmount()
+	})
+})
