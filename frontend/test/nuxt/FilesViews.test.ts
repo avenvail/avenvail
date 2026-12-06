@@ -94,9 +94,9 @@ describe('FilesEmptyState', () => {
 		expect(wrapper.emitted('newFolder')).toEqual([['f1']])
 	})
 
-	it('points to ShareX setup when the library is empty', async () => {
+	it('points to upload client setup when the library is empty', async () => {
 		const wrapper = await mount(FilesEmptyState, { filtered: false, folderId: null, includeSubfolders: false })
-		expect(wrapper.find('a[href="/settings/sharex"]').exists()).toBe(true)
+		expect(wrapper.find('a[href="/settings/clients"]').exists()).toBe(true)
 	})
 })
 

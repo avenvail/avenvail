@@ -29,7 +29,7 @@
 		:description="t('files.emptyDescription')"
 		:actions="[
 			{ label: t('files.chooseFiles'), icon: 'i-lucide-upload', onClick: () => emit('upload') },
-			{ label: t('files.emptyLink'), icon: 'i-lucide-camera', color: 'neutral', variant: 'outline', to: '/settings/sharex' },
+			{ label: t('files.emptyLink'), icon: 'i-lucide-camera', color: 'neutral', variant: 'outline', to: '/settings/clients' },
 		]"
 		class="py-16"
 	/>
