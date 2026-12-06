@@ -299,8 +299,14 @@ const integrations = [
 		{ name: 'Backblaze B2', icon: 'i-simple-icons-backblaze' },
 		{ name: 'MinIO', icon: 'i-simple-icons-minio' },
 		{ name: 'Any S3-compatible bucket', icon: 'i-lucide-database' },
-		{ name: 'Discord', icon: 'i-simple-icons-discord' },
 		{ name: 'Webhooks', icon: 'i-lucide-webhook' },
+	] },
+	{ title: 'Notifications and email', items: [
+		{ name: 'Discord', icon: 'i-simple-icons-discord' },
+		{ name: 'ntfy', icon: 'i-simple-icons-ntfy' },
+		{ name: 'Gotify', icon: 'i-lucide-bell-ring' },
+		{ name: 'Apprise', icon: 'i-lucide-megaphone' },
+		{ name: 'Email over SMTP, Resend, SendGrid, Mailgun and more', icon: 'i-lucide-mail' },
 	] },
 	{ title: 'AI, if you want it', items: [
 		{ name: 'Ollama', icon: 'i-simple-icons-ollama' },
