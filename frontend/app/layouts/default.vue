@@ -32,7 +32,10 @@
 			</template>
 
 			<template #footer="{ collapsed }">
-				<UserMenu :collapsed="collapsed" />
+				<div class="flex w-full flex-col gap-2">
+					<AppDemoNotice v-if="demo" :collapsed="collapsed" />
+					<UserMenu :collapsed="collapsed" />
+				</div>
 			</template>
 		</UDashboardSidebar>
 
@@ -48,7 +51,7 @@ import type { NavigationMenuItem } from '@nuxt/ui'
 
 const { t } = useI18n()
 const open = ref(false)
-const { designSystem } = useRuntimeConfig().public
+const { designSystem, demo } = useRuntimeConfig().public
 const route = useRoute()
 const docs = useDocs()
 const quarantine = useQuarantineCount()

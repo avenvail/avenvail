@@ -207,7 +207,8 @@
     "identity_confirmation_required": "Confirm it's you to continue.",
     "password_confirmation_unavailable": "Confirm with a passkey or single sign-on instead.",
     "sso_wrong_account": "That single sign-on account isn't the one linked to you.",
-    "interrupted": "The step stopped after it began sending to the service, so it may already have happened."
+    "interrupted": "The step stopped after it began sending to the service, so it may already have happened.",
+    "demo_unavailable": "This isn't available in the demo."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -6482,5 +6483,20 @@
     "licenseName": "GNU AGPL v3.0 or later",
     "source": "Source code",
     "sourceLink": "View source code"
+  },
+  "demo": {
+    "title": "Avenvail demo",
+    "notice": "Explore freely. Changes stay in this browser tab and are gone when you close it.",
+    "reset": "Reset demo",
+    "resetTitle": "Reset the demo?",
+    "resetBody": "Everything goes back to the sample library, and files you uploaded are removed.",
+    "simulated": "Simulated",
+    "simulatedHelp": "The demo doesn't contact AI models or other services. This step's outputs are samples of what it returns.",
+    "publicPage": {
+      "title": "This page opens on a real install",
+      "body": "Share links, upload requests and short links are pages your own Avenvail server serves to the people you send them to. The demo has no server, so the link only works once you install Avenvail.",
+      "back": "Back to the demo",
+      "install": "Install Avenvail"
+    }
   }
 }

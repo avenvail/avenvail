@@ -1,0 +1,694 @@
+import type * as Api from '~/api/generated'
+import type { DemoFile, DemoStore } from './store'
+import { addTag, setField } from './library'
+import { fold, typeOf, words } from './search'
+import { simulatedInDemo } from '~/utils/demo'
+import { imageDescriptions } from './samples'
+import { randomCode, touch } from './views'
+
+// A small in-browser workflow runner for the demo. Library steps (conditions, rename, move, tags, fields...) really
+// run against the demo library. Steps that would reach an AI model, OCR engine or another service never do: they
+// return sample outputs, and their history says so.
+
+export interface StepDef { id: string, type: string, settings?: Record<string, unknown>, onError?: string, name?: string }
+export interface Definition { schemaVersion: number, kind: string, trigger: Omit<StepDef, 'id'>, steps: StepDef[], edges: { from: string, port?: string, to: string }[], options?: Record<string, unknown> }
+
+export const simulatedLog = 'Simulated in the demo: nothing was sent to an outside service. These outputs are samples of what the step returns.'
+const placeholderLog = 'The outputs are placeholders.'
+
+type Values = Record<string, unknown>
+
+class StepError extends Error {
+	constructor(readonly code: string, message: string) {
+		super(message)
+	}
+}
+
+export function nodeOf(store: DemoStore, type: string) {
+	return store.catalog.nodes.find(n => n.type === type) ?? null
+}
+
+export const isSimulated = simulatedInDemo
+
+// Values and templates ----------------------------------------------------------------------------------------------
+
+function lookup(values: Values, path: string): { found: boolean, value: unknown } {
+	let current: unknown = values
+	for (const segment of path.split('.')) {
+		if (current && typeof current === 'object' && segment in (current as Record<string, unknown>)) current = (current as Record<string, unknown>)[segment]
+		else return { found: false, value: undefined }
+	}
+	return { found: true, value: current }
+}
+
+export function text(value: unknown): string {
+	if (value === null || value === undefined) return ''
+	if (typeof value === 'string') return value
+	if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+	if (Array.isArray(value)) return value.map(text).join(', ')
+	if (typeof value === 'object' && typeof (value as { name?: unknown }).name === 'string') return (value as { name: string }).name
+	return JSON.stringify(value)
+}
+
+/** Formats a date with the .NET custom format letters the server uses (yyyy, MM, dd, HH, mm, ss). */
+export function formatDate(iso: string, format: string) {
+	const d = new Date(iso)
+	if (Number.isNaN(d.getTime())) throw new StepError('template_value_invalid', `'${iso}' isn't a date.`)
+	const pad = (n: number, w = 2) => String(n).padStart(w, '0')
+	const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+	const tokens: Record<string, string> = {
+		yyyy: String(d.getUTCFullYear()),
+		yy: pad(d.getUTCFullYear() % 100),
+		MMMM: months[d.getUTCMonth()]!,
+		MMM: months[d.getUTCMonth()]!.slice(0, 3),
+		MM: pad(d.getUTCMonth() + 1),
+		M: String(d.getUTCMonth() + 1),
+		dd: pad(d.getUTCDate()),
+		d: String(d.getUTCDate()),
+		HH: pad(d.getUTCHours()),
+		H: String(d.getUTCHours()),
+		mm: pad(d.getUTCMinutes()),
+		ss: pad(d.getUTCSeconds()),
+	}
+	return format.replace(/'([^']*)'|yyyy|yy|MMMM|MMM|MM|M|dd|d|HH|H|mm|ss/g, (match, quoted: string | undefined) => quoted ?? tokens[match] ?? match)
+}
+
+function slug(s: string) {
+	return fold(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+}
+
+function size(bytes: number) {
+	const units = ['B', 'KB', 'MB', 'GB', 'TB']
+	let i = 0
+	while (bytes >= 1024 && i < units.length - 1) {
+		bytes /= 1024
+		i++
+	}
+	return i === 0 ? `${Math.round(bytes)} B` : `${Math.round(bytes * 10) / 10} ${units[i]}`
+}
+
+export function render(template: string, values: Values) {
+	return template.replace(/\{\{([^}]*)\}\}/g, (_, expression: string) => {
+		const [path, ...filters] = expression.split('|').map(p => p.trim())
+		let { found, value } = lookup(values, path!)
+		let lenient = false
+		for (const filter of filters) {
+			const colon = filter.indexOf(':')
+			const name = (colon < 0 ? filter : filter.slice(0, colon)).trim()
+			const args = colon < 0 ? [] : [...filter.slice(colon + 1).matchAll(/'([^']*)'|"([^"]*)"|(-?\d+)/g)].map(m => m[1] ?? m[2] ?? m[3]!)
+			if (name === 'default' || name === 'optional') {
+				if (!found || value === null || value === undefined) {
+					value = name === 'default' ? (args[0] ?? '') : ''
+					found = true
+				}
+				lenient = true
+				continue
+			}
+			if (!found || value === null || value === undefined) break
+			const s = text(value)
+			switch (name) {
+				case 'lower': value = s.toLowerCase(); break
+				case 'upper': value = s.toUpperCase(); break
+				case 'slug': value = slug(s); break
+				case 'truncate': value = s.slice(0, Number(args[0] ?? s.length)); break
+				case 'replace': value = args[0] ? s.split(args[0]).join(args[1] ?? '') : s; break
+				case 'date': value = formatDate(s, args[0] ?? 'yyyy-MM-dd'); break
+				case 'size': value = typeof value === 'number' ? size(value) : s; break
+				case 'join': value = Array.isArray(value) ? value.map(text).join(args[0] ?? ', ') : s; break
+				default: value = s
+			}
+		}
+		if (!found || value === null || value === undefined) {
+			if (lenient) return ''
+			throw new StepError('input_missing', `The template needs '${path}', which has no value in this run. Add '| default' or '| optional' to allow that.`)
+		}
+		return text(value)
+	})
+}
+
+/** Resolves a step's settings: `{ ref }` reads a value, `{ template }` renders text, anything else is literal. */
+export function resolve(setting: unknown, values: Values): unknown {
+	if (Array.isArray(setting)) return setting.map(item => resolve(item, values))
+	if (setting && typeof setting === 'object') {
+		const o = setting as Record<string, unknown>
+		const keys = Object.keys(o)
+		if (keys.length === 1 && typeof o.ref === 'string') {
+			const { found, value } = lookup(values, o.ref)
+			if (!found) throw new StepError('input_missing', `'${o.ref}' has no value in this run.`)
+			return value
+		}
+		if (keys.length === 1 && typeof o.template === 'string') return render(o.template, values)
+		return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, resolve(v, values)]))
+	}
+	return setting
+}
+
+// The library as workflows see it -----------------------------------------------------------------------------------
+
+function folderPath(store: DemoStore, id: string): string {
+	const folder = store.state.folders.find(f => f.id === id)
+	if (!folder) return ''
+	return folder.parentId ? `${folderPath(store, folder.parentId)}/${folder.name}` : folder.name
+}
+
+export function fileValue(store: DemoStore, file: DemoFile) {
+	const d = file.detail
+	const folder = d.folderId ? store.state.folders.find(f => f.id === d.folderId) : null
+	return {
+		type: 'file',
+		id: d.id,
+		name: d.name,
+		originalName: d.originalName,
+		extension: d.name.includes('.') ? d.name.slice(d.name.lastIndexOf('.')) : '',
+		mimeType: d.mimeType,
+		category: typeOf(d.mimeType),
+		size: d.size,
+		createdAt: d.createdAt,
+		takenAt: d.takenAt,
+		width: d.width,
+		height: d.height,
+		folder: folder ? { id: folder.id, name: folder.name, path: folderPath(store, folder.id) } : null,
+		tags: d.tags.map(t => ({ id: t.id, name: t.name })),
+		revision: d.revision,
+		fields: Object.fromEntries(d.fields.map(f => [f.key, f.value])),
+		attachments: d.attachments.map(a => ({ id: a.id, name: a.name, kind: a.kind, size: a.size, createdAt: a.createdAt })),
+	}
+}
+
+// Rules -------------------------------------------------------------------------------------------------------------
+
+export function evaluateRule(rule: { value?: unknown, operator?: string, operand?: unknown, caseSensitive?: boolean }): boolean {
+	const fix = (v: unknown) => rule.caseSensitive ? text(v) : text(v).toLowerCase()
+	const a = rule.value
+	const b = rule.operand
+	const empty = (v: unknown) => v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)
+	const number = (v: unknown) => typeof v === 'number' ? v : Number(text(v))
+	const compare = (x: unknown, y: unknown) => {
+		const nx = number(x)
+		const ny = number(y)
+		if (!Number.isNaN(nx) && !Number.isNaN(ny)) return nx - ny
+		return text(x).localeCompare(text(y))
+	}
+	switch (rule.operator) {
+		case 'equals': return Array.isArray(a) ? a.some(i => fix(i) === fix(b)) : fix(a) === fix(b)
+		case 'not-equals': return Array.isArray(a) ? !a.some(i => fix(i) === fix(b)) : fix(a) !== fix(b)
+		case 'contains': return Array.isArray(a) ? a.some(i => fix(i) === fix(b)) : fix(a).includes(fix(b))
+		case 'not-contains': return Array.isArray(a) ? !a.some(i => fix(i) === fix(b)) : !fix(a).includes(fix(b))
+		case 'starts-with': return fix(a).startsWith(fix(b))
+		case 'ends-with': return fix(a).endsWith(fix(b))
+		case 'matches': try {
+			return new RegExp(text(b), rule.caseSensitive ? '' : 'i').test(text(a))
+		}
+		catch {
+			return false
+		}
+		case 'gt': return compare(a, b) > 0
+		case 'gte': return compare(a, b) >= 0
+		case 'lt': return compare(a, b) < 0
+		case 'lte': return compare(a, b) <= 0
+		case 'exists': return a !== undefined
+		case 'not-exists': return a === undefined
+		case 'is-null': return a === null || a === undefined
+		case 'is-not-null': return a !== null && a !== undefined
+		case 'is-empty': return empty(a)
+		case 'is-not-empty': return !empty(a)
+		default: return false
+	}
+}
+
+// Sample outputs for simulated steps --------------------------------------------------------------------------------
+
+function sourceText(file: DemoFile | null, settings: Record<string, unknown>) {
+	const given = typeof settings.text === 'string' ? settings.text : ''
+	return [given, file?.text ?? '', file?.detail.name ?? '', ...(file?.detail.tags.map(t => t.name) ?? [])].join('\n')
+}
+
+function aiDetails(store: DemoStore, settings: Record<string, unknown>) {
+	const connection = store.state.connections.find(c => c.id === (settings.connection as { id?: string } | undefined)?.id)
+	const model = (settings.model as string | undefined) ?? (connection?.settings as { defaultModel?: string } | undefined)?.defaultModel ?? 'sample-model'
+	return { simulated: true, connection: connection?.name ?? null, model, inputTokens: 0, outputTokens: 0 }
+}
+
+const stop = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'from', 'your', 'into', 'have', 'will', 'there', 'their', 'what', 'about', 'png', 'jpg', 'pdf', 'screenshot'])
+
+function keywords(source: string, count: number) {
+	const tally = new Map<string, number>()
+	for (const w of words(source)) {
+		if (w.length < 4 || stop.has(w) || /^\d+$/.test(w)) continue
+		tally.set(w, (tally.get(w) ?? 0) + 1)
+	}
+	return [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, count).map(([w]) => w)
+}
+
+function extractValue(source: string, type: string, key: string) {
+	const lines = source.split('\n').map(l => l.trim()).filter(Boolean)
+	if (type === 'date') {
+		const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(source)
+		if (iso) return iso[0]
+		const us = /\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/.exec(source)
+		return us ? `${us[3]}-${us[1]!.padStart(2, '0')}-${us[2]!.padStart(2, '0')}` : null
+	}
+	if (type === 'number' || type === 'integer') {
+		const total = /total[^\d$]*\$?\s*(\d+(?:\.\d+)?)/i.exec(source)
+		const any = /\$?\s*(\d+(?:\.\d+)?)/.exec(source)
+		const value = Number((total ?? any)?.[1])
+		return Number.isNaN(value) ? null : value
+	}
+	if (type === 'boolean') return null
+	if (/merchant|store|vendor|company|title|name/i.test(key)) {
+		const first = lines[0]
+		return first ? first.replace(/\b([A-Z])([A-Z]+)\b/g, (_, a: string, b: string) => a + b.toLowerCase()) : null
+	}
+	return lines.find(l => fold(l).includes(fold(key))) ?? lines[0] ?? null
+}
+
+function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<string, unknown>, file: DemoFile | null): { port: string, outputs: Record<string, unknown> } {
+	const source = sourceText(file, settings)
+	const ai = aiDetails(store, settings)
+	switch (node.id) {
+		case 'avenvail.ai.detect': {
+			const question = typeof settings.question === 'string' ? settings.question : ''
+			const asked = keywords(question, 6)
+			const yes = asked.some(w => words(source).some(s => s.startsWith(w.slice(0, 5))))
+			return { port: yes ? 'yes' : 'no', outputs: { answer: yes ? 'yes' : 'no', confidence: 0.9, probability: yes ? 0.92 : 0.08, reason: yes ? 'The file looks like what the question describes.' : 'Nothing in the file matches the question.', ai } }
+		}
+		case 'avenvail.ai.extract': {
+			const fields = (settings.fields as { key: string, type?: string }[] | undefined) ?? []
+			const outputs: Record<string, unknown> = { missing: [], confidence: {}, ai }
+			for (const field of fields) {
+				const value = extractValue(file?.text ?? source, field.type ?? 'text', field.key)
+				outputs[field.key] = value
+				if (value === null) (outputs.missing as string[]).push(field.key)
+			}
+			return { port: 'next', outputs }
+		}
+		case 'avenvail.ai.classify': {
+			const categories = (settings.categories as { key?: string, label?: string, name?: string }[] | undefined) ?? []
+			const have = words(source)
+			const pick = categories.find(c => words(`${c.key ?? ''} ${c.label ?? c.name ?? ''}`).some(w => have.some(h => h.startsWith(w.slice(0, 5))))) ?? categories[0]
+			const key = pick?.key ?? pick?.label ?? 'other'
+			return { port: 'next', outputs: { category: key, label: pick?.label ?? key, matched: !!pick, confidence: 0.8, probabilities: Object.fromEntries(categories.map(c => [c.key ?? c.label, c === pick ? 0.8 : 0.2 / Math.max(1, categories.length - 1)])), reason: 'Sample classification from the file name and text.', ai } }
+		}
+		case 'avenvail.ai.suggest-tags': {
+			const names = keywords(source, Number(settings.maxTags ?? 3) || 3)
+			return { port: 'next', outputs: { tags: names.map(name => ({ name })), tagNames: names, newTags: names, matched: names.length > 0, probabilities: Object.fromEntries(names.map(n => [n, 0.8])), ai } }
+		}
+		case 'avenvail.ai.describe-image': {
+			const canned = file ? imageDescriptions[file.detail.name] : undefined
+			const firstLine = file?.text?.split('\n').map(l => l.trim()).find(Boolean)
+			const subject = file ? file.detail.name.replace(/\.[^.]+$/, '') : 'the image'
+			return { port: 'next', outputs: { description: canned ?? (firstLine ? `An image with the text "${firstLine}".` : `An image titled ${subject}.`), ai } }
+		}
+		case 'avenvail.ai.summarize': {
+			const body = (file?.text ?? source).replace(/\s+/g, ' ').trim()
+			return { port: 'next', outputs: { summary: body.length > 220 ? `${body.slice(0, 217)}...` : body, ai } }
+		}
+		case 'avenvail.ai.generate-text':
+			return { port: 'next', outputs: { text: `Sample text for "${file?.detail.name ?? 'this run'}". In a real run your AI model writes this.`, ai } }
+		case 'avenvail.ocr.extract-text': {
+			const found = file?.text?.trim() ?? ''
+			const ocr = { simulated: true, engine: 'sample' }
+			return found
+				? { port: 'next', outputs: { text: found, preview: found.slice(0, 200), hasText: true, confidence: 0.94, words: words(found).length, ocr } }
+				: { port: 'no-text', outputs: { text: '', preview: '', hasText: false, confidence: 0, words: 0, ocr } }
+		}
+		default: {
+			const outputs: Record<string, unknown> = {}
+			for (const output of node.outputs) outputs[output.name] = placeholder(output.type, file)
+			return { port: node.ports[0] ?? 'next', outputs }
+		}
+	}
+}
+
+function placeholder(type: string, file: DemoFile | null): unknown {
+	switch (type) {
+		case 'string': return 'sample'
+		case 'number': return 0
+		case 'boolean': return true
+		case 'date-time': return new Date().toISOString()
+		case 'string-list': return []
+		case 'list': return []
+		case 'content': return file ? { type: 'content', name: file.detail.name, mimeType: file.detail.mimeType, size: file.detail.size } : null
+		case 'object': return { simulated: true }
+		default: return null
+	}
+}
+
+// Running -----------------------------------------------------------------------------------------------------------
+
+export interface RunOptions {
+	test: boolean
+	externalProcessing?: boolean
+	externalMutations?: boolean
+	tagId?: string | null
+	delayMs?: number
+	/** Backdates a run: its clock starts here and ticks a little per step. */
+	at?: string
+}
+
+function clock(store: DemoStore, options: RunOptions) {
+	if (!options.at) return () => store.now()
+	let ms = Date.parse(options.at)
+	return () => new Date(ms += 700 + Math.floor(Math.random() * 900)).toISOString()
+}
+
+const terminal: Api.WorkflowRunItem['state'][] = ['succeeded', 'completed_with_errors', 'failed', 'canceled']
+
+function successors(definition: Definition, from: string, port: string) {
+	return definition.edges.filter(e => e.from === from && (e.port ?? 'next') === port).map(e => e.to)
+}
+
+export function triggerAccepts(store: DemoStore, definition: Definition, file: DemoFile | null, event: string, detail?: string) {
+	const type = definition.trigger.type
+	const settings = definition.trigger.settings ?? {}
+	if (!file) return false
+	const types = (settings.mimeTypes as string[] | undefined) ?? []
+	const kindOk = !types.length || types.some((t) => {
+		if (!t.includes('/')) return typeOf(file.detail.mimeType) === t
+		return t.endsWith('/*') ? file.detail.mimeType.startsWith(t.slice(0, -1)) : file.detail.mimeType.split(';')[0] === t
+	})
+	const folder = (settings.folder as { id?: string } | undefined)?.id
+	const folderOk = !folder || (file.detail.folderId !== null && store.folderTree(folder).has(file.detail.folderId))
+	if (type.startsWith('avenvail.core.file-uploaded@')) return event === 'file-uploaded' && file.origin !== 'paste' && kindOk && folderOk
+	if (type.startsWith('avenvail.core.paste-saved@')) {
+		const kind = settings.kind as string | undefined
+		const code = !/\.(?:txt|md)$/i.test(file.detail.name)
+		return event === 'file-uploaded' && file.origin === 'paste' && (!kind || kind === 'any' || (kind === 'code') === code) && folderOk
+	}
+	if (type.startsWith('avenvail.core.tag-added@')) {
+		const tags = ((settings.tags as { id: string }[] | undefined) ?? []).map(t => t.id)
+		return event === 'tag-added' && (!tags.length || tags.includes(detail ?? ''))
+	}
+	if (type.startsWith('avenvail.core.field-changed@')) {
+		const field = (settings.field as { id?: string } | undefined)?.id
+		return event === 'field-changed' && (!field || field === detail)
+	}
+	return false
+}
+
+/** Starts a run and steps through it in the background, a beat per step, so pages can watch it progress. */
+export function startRun(store: DemoStore, workflow: Api.WorkflowDetail, definition: Definition, subject: DemoFile | null, options: RunOptions) {
+	return startRunAsync(store, workflow, definition, subject, options).run
+}
+
+/** Like startRun, and also returns a promise that settles when the run ends. */
+export function startRunAsync(store: DemoStore, workflow: Api.WorkflowDetail, definition: Definition, subject: DemoFile | null, options: RunOptions) {
+	const tick = clock(store, options)
+	const now = tick()
+	const run: Api.WorkflowRunDetail = {
+		run: {
+			id: store.id(),
+			workflowId: workflow.workflow.id,
+			revisionId: store.id(),
+			state: 'running',
+			subjectFileId: subject?.detail.id ?? null,
+			retryNumber: 0,
+			cancelRequested: false,
+			createdAt: now,
+			startedAt: now,
+			completedAt: null,
+			errorCode: null,
+			errorMessage: null,
+			historyDeleted: false,
+			retryable: false,
+			test: options.test,
+			intake: false,
+			subjectFileName: subject?.detail.name ?? null,
+			testExternalProcessing: !!options.externalProcessing,
+			testExternalMutations: !!options.externalMutations,
+		},
+		definition: definition as unknown as Api.JsonNode,
+		steps: [definition.trigger, ...definition.steps].map(step => ({
+			stepId: step === definition.trigger ? 'trigger' : (step as StepDef).id,
+			nodeType: step.type,
+			state: step === definition.trigger ? 'succeeded' : 'pending',
+			port: step === definition.trigger ? 'next' : null,
+			attempts: 0,
+			continuationReason: null,
+			resumeAt: null,
+			errorCode: null,
+			startedAt: step === definition.trigger ? now : null,
+			completedAt: step === definition.trigger ? now : null,
+			errorMessage: null,
+		})),
+		history: [],
+		reservation: null,
+	}
+	store.state.runs.unshift(run)
+	store.changed('runs.changed', { runIds: [run.run.id], workflowIds: [workflow.workflow.id], fileIds: subject ? [subject.detail.id] : [] })
+	const done = execute(store, run, definition, subject, options, tick)
+	return { run, done }
+}
+
+async function execute(store: DemoStore, run: Api.WorkflowRunDetail, definition: Definition, subject: DemoFile | null, options: RunOptions, tick: () => string) {
+	const delay = options.delayMs ?? 450
+	// A test works on a private copy of the file, so the library never changes.
+	const file = subject && options.test ? structuredClone(subject) : subject
+	const tagIds = options.tagId ? [options.tagId] : []
+	const values: Values = {
+		trigger: { file: file ? fileValue(store, file) : null, ...(tagIds.length ? { tag: store.state.tags.find(t => t.id === tagIds[0]) ?? null } : {}) },
+		steps: {},
+		run: { id: run.run.id, startedAt: run.run.startedAt, workflowId: run.run.workflowId, test: run.run.test },
+		owner: { id: store.state.me.id, username: store.state.me.name },
+	}
+	const queue = successors(definition, 'trigger', 'next')
+	const done = new Set<string>(['trigger'])
+	let failed = false
+	while (queue.length) {
+		const id = queue.shift()!
+		if (done.has(id)) continue
+		done.add(id)
+		const def = definition.steps.find(s => s.id === id)
+		const step = run.steps.find(s => s.stepId === id)
+		if (!def || !step) continue
+		step.state = 'running'
+		step.startedAt = tick()
+		step.attempts = 1
+		store.changed('runs.changed', { runIds: [run.run.id] })
+		if (delay) await new Promise(r => setTimeout(r, delay))
+		if (run.run.cancelRequested) break
+		const node = nodeOf(store, def.type)
+		let settings: Record<string, unknown> = {}
+		let port = 'next'
+		let outputs: Record<string, unknown> = {}
+		let log: string | null = null
+		try {
+			if (!node) throw new StepError('node_unknown', `There is no step type ${def.type}.`)
+			settings = resolve(def.settings ?? {}, values) as Record<string, unknown>
+			const result = isSimulated(node)
+				? { ...sampleOutputs(store, node, settings, file), log: options.test ? placeholderLog : simulatedLog }
+				: runLibraryStep(store, node, settings, file, options.test)
+			port = result.port
+			outputs = result.outputs
+			log = result.log ?? null
+			if (node.id === 'avenvail.core.stop') {
+				step.state = 'succeeded'
+				step.port = null
+				step.completedAt = tick()
+				record(run, def, step, settings, outputs, log)
+				break
+			}
+			step.state = 'succeeded'
+			step.port = port
+		}
+		catch (error) {
+			const e = error instanceof StepError ? error : new StepError('step_failed', String(error))
+			step.state = 'failed'
+			step.errorCode = e.code
+			step.errorMessage = e.message
+			if (def.onError === 'route') port = 'error'
+			else if (def.onError === 'continue') port = 'next'
+			else failed = true
+		}
+		step.completedAt = tick()
+		;(values.steps as Values)[id] = outputs
+		if (file) (values.trigger as Values).file = fileValue(store, file)
+		record(run, def, step, settings, outputs, log)
+		store.changed('runs.changed', { runIds: [run.run.id] })
+		if (failed) break
+		if (step.state === 'succeeded' || def.onError) queue.push(...successors(definition, id, port))
+	}
+	for (const step of run.steps) {
+		if (step.state === 'pending') {
+			step.state = 'skipped'
+			step.completedAt = tick()
+		}
+	}
+	const errors = run.steps.some(s => s.state === 'failed')
+	run.run.state = run.run.cancelRequested ? 'canceled' : failed ? 'failed' : errors ? 'completed_with_errors' : 'succeeded'
+	const failedStep = run.steps.find(s => s.state === 'failed')
+	run.run.errorCode = failed ? failedStep?.errorCode ?? null : null
+	run.run.errorMessage = failed ? failedStep?.errorMessage ?? null : null
+	run.run.retryable = failed && !run.run.test
+	run.run.completedAt = tick()
+	store.changed('runs.changed', { runIds: [run.run.id], workflowIds: [run.run.workflowId], fileIds: subject ? [subject.detail.id] : [] })
+	store.changed('workflows.changed', { workflowIds: [run.run.workflowId] })
+}
+
+function record(run: Api.WorkflowRunDetail, def: StepDef, step: Api.StepItem, settings: Record<string, unknown>, outputs: Record<string, unknown>, log: string | null) {
+	run.history.push({
+		stepId: def.id,
+		retryNumber: 0,
+		nodeType: def.type,
+		pluginRelease: '1.0.0',
+		state: step.state,
+		port: step.port,
+		attempts: step.attempts,
+		settings: settings as Api.JsonNode,
+		outputs: step.state === 'failed' ? null : outputs as Api.JsonNode,
+		errorCode: step.errorCode,
+		errorMessage: step.errorMessage,
+		log,
+		startedAt: step.startedAt,
+		completedAt: step.completedAt ?? new Date().toISOString(),
+	})
+}
+
+export function isTerminal(state: Api.WorkflowRunItem['state']) {
+	return terminal.includes(state)
+}
+
+function requireSubject(file: DemoFile | null) {
+	if (!file) throw new StepError('no_file', 'This step needs a file, and this run has none.')
+	return file
+}
+
+/** Library steps run for real, on the demo library (or on the test's copy of the file). */
+function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, unknown>, file: DemoFile | null, test: boolean): { port: string, outputs: Record<string, unknown>, log?: string } {
+	const write = (change: () => void) => {
+		change()
+		if (!test && file) touch(store, file)
+	}
+	switch (node.id) {
+		case 'avenvail.core.condition': {
+			const rules = (s.rules as Parameters<typeof evaluateRule>[0][] | undefined) ?? []
+			const results = rules.map(evaluateRule)
+			const result = s.match === 'any' ? results.some(Boolean) : results.every(Boolean)
+			return { port: result ? 'true' : 'false', outputs: { result }, log: results.map((r, i) => `Rule ${i + 1}: ${rules[i]?.operator} → ${r ? 'True' : 'False'}`).join('\n') }
+		}
+		case 'avenvail.core.switch': {
+			const cases = (s.cases as { value?: unknown, port: string }[] | undefined) ?? []
+			const hit = cases.find(c => evaluateRule({ value: s.value, operator: 'equals', operand: c.value, caseSensitive: !!s.caseSensitive }))
+			const port = hit?.port ?? 'default'
+			return { port, outputs: { case: port } }
+		}
+		case 'avenvail.core.set-values': {
+			const values = (s.values as { name: string, value: unknown }[] | undefined) ?? []
+			return { port: 'next', outputs: Object.fromEntries(values.map(v => [v.name, v.value])) }
+		}
+		case 'avenvail.core.generate-value': {
+			const kind = s.kind as string | undefined
+			const value = kind === 'number'
+				? Math.round((Number(s.min ?? 0) + Math.random() * (Number(s.max ?? 100) - Number(s.min ?? 0))) * 10 ** Number(s.decimals ?? 0)) / 10 ** Number(s.decimals ?? 0)
+				: kind === 'uuid' ? crypto.randomUUID() : kind === 'pick' ? ((s.choices as unknown[] | undefined) ?? [])[Math.floor(Math.random() * ((s.choices as unknown[] | undefined)?.length ?? 1))] ?? null : randomCode(Number(s.length ?? 12))
+			return { port: 'next', outputs: { value } }
+		}
+		case 'avenvail.core.rename': {
+			const f = requireSubject(file)
+			let name = text(s.name).trim()
+			if (!name) throw new StepError('input_missing', 'The new name is empty.')
+			const extension = f.detail.name.includes('.') ? f.detail.name.slice(f.detail.name.lastIndexOf('.')) : ''
+			if (s.keepExtension !== false && extension && !name.toLowerCase().endsWith(extension.toLowerCase())) name += extension
+			write(() => { f.detail.name = name })
+			return { port: 'next', outputs: { name } }
+		}
+		case 'avenvail.core.move-to-folder': {
+			const f = requireSubject(file)
+			let folderId = (s.folder as { id?: string } | undefined)?.id ?? null
+			const base = folderId ? store.folder(folderId) : null
+			if (folderId && !base) throw new StepError('resource_missing', 'The folder no longer exists.')
+			for (const part of text(s.createPath).split('/').map(p => p.trim()).filter(Boolean)) {
+				let next = store.liveFolders().find(d => d.parentId === folderId && d.name.toLowerCase() === part.toLowerCase())
+				if (!next) {
+					next = { id: store.id(), parentId: folderId, name: part, createdAt: store.now(), revision: 1, trashedAt: null }
+					if (!test) {
+						store.state.folders.push(next)
+						store.changed('folders.changed', { folderIds: [next.id] })
+					}
+				}
+				folderId = next.id
+			}
+			write(() => { f.detail.folderId = folderId })
+			const folder = folderId ? store.state.folders.find(d => d.id === folderId) : null
+			return { port: 'next', outputs: { folder: folder ? { id: folder.id, name: folder.name, path: folderPath(store, folder.id) } : null } }
+		}
+		case 'avenvail.core.add-tags': {
+			const f = requireSubject(file)
+			const names = ((s.names as unknown[] | undefined) ?? []).map(text).filter(Boolean)
+			const tags = names.map((name) => {
+				if (test) {
+					const existing = store.state.tags.find(t => t.name.toLowerCase() === name.toLowerCase())
+					const tag = existing ?? { id: store.id(), name }
+					if (!f.detail.tags.some(t => t.id === tag.id)) f.detail.tags.push({ id: tag.id, name: tag.name })
+					return { id: tag.id, name: tag.name }
+				}
+				const tag = addTag(store, f, name)
+				return { id: tag.id, name: tag.name }
+			})
+			return { port: 'next', outputs: { tags } }
+		}
+		case 'avenvail.core.remove-tags': {
+			const f = requireSubject(file)
+			const wanted = ((s.tags as { id?: string, name?: string }[] | undefined) ?? [])
+			const removed = f.detail.tags.filter(t => wanted.some(w => w.id === t.id || (w.name && w.name.toLowerCase() === t.name.toLowerCase())))
+			write(() => { f.detail.tags = f.detail.tags.filter(t => !removed.includes(t)) })
+			return { port: 'next', outputs: { tags: removed } }
+		}
+		case 'avenvail.core.set-field': {
+			const f = requireSubject(file)
+			const fieldId = (s.field as { id?: string } | undefined)?.id ?? ''
+			const field = store.state.fields.find(x => x.id === fieldId)
+			if (!field) throw new StepError('resource_missing', 'The field no longer exists.')
+			const value = s.value ?? null
+			if (test) {
+				f.detail.fields = f.detail.fields.filter(v => v.fieldId !== fieldId)
+				if (value !== null && value !== '') f.detail.fields.push({ fieldId, key: field.key, label: field.label, type: field.type, value: value as Api.JsonNode, provenance: { source: 'workflow', tokenId: null, workflowId: null, workflowName: null, runId: null, stepId: null, at: store.now() } })
+			}
+			else {
+				setField(store, f, fieldId, value, { source: 'workflow' })
+			}
+			return { port: 'next', outputs: { value, written: value !== null && value !== '' } }
+		}
+		case 'avenvail.core.add-attachment': {
+			const f = requireSubject(file)
+			const id = store.id()
+			const content = text(s.content)
+			const kind = (s.kind as Api.AttachmentItem['kind'] | undefined) ?? 'text'
+			const attachment: Api.AttachmentItem = { id, name: text(s.name) || 'notes.txt', kind, size: new Blob([content]).size, contentUrl: `/api/v1/files/${f.detail.id}/attachments/${id}/content`, createdAt: store.now(), provenance: { source: 'workflow', tokenId: null, workflowId: null, workflowName: null, runId: null, stepId: null, at: store.now() } }
+			write(() => {
+				f.detail.attachments = [...f.detail.attachments.filter(a => a.name !== attachment.name), attachment]
+				f.attachmentTexts[id] = { text: content, from: null }
+			})
+			return { port: 'next', outputs: { attachment: { id, name: attachment.name, kind, size: attachment.size, createdAt: attachment.createdAt } } }
+		}
+		case 'avenvail.core.create-share': {
+			const f = requireSubject(file)
+			const url = `${store.state.instance.baseUrl}/s/${randomCode(43)}`
+			if (!test) {
+				store.state.shares.unshift({ id: store.id(), url, rawUrl: `${url}/raw`, createdAt: store.now(), expiresAt: null, revokedAt: null, active: true, hasPassword: false, maxDownloads: null, downloads: 0, views: 0, lastAccessedAt: null, name: null, kind: 'file', empty: false, file: { id: f.detail.id, name: f.detail.name, mimeType: f.detail.mimeType, size: f.detail.size, contentUrl: f.detail.contentUrl, thumbnailUrl: f.detail.thumbnailUrl }, folder: null, fileCount: null, preview: null })
+				store.changed('files.changed', { fileIds: [f.detail.id] })
+			}
+			return { port: 'next', outputs: { url, expiresAt: null }, log: test ? placeholderLog : undefined }
+		}
+		case 'avenvail.core.trash': {
+			const f = requireSubject(file)
+			if (!test) {
+				f.trashedAt = store.now()
+				store.changed('files.removed', { fileIds: [f.detail.id] })
+			}
+			return { port: 'next', outputs: {} }
+		}
+		case 'avenvail.core.wait':
+			return { port: 'next', outputs: {}, log: 'The demo doesn\'t wait: it went straight on.' }
+		case 'avenvail.core.stop':
+			return { port: 'next', outputs: {} }
+		case 'avenvail.core.already-in-library':
+			return { port: 'no', outputs: { duplicate: null } }
+		case 'avenvail.core.load-content': {
+			const f = requireSubject(file)
+			return { port: 'next', outputs: { content: { type: 'content', name: f.detail.name, mimeType: f.detail.mimeType, size: f.detail.size } } }
+		}
+		default:
+			return { ...sampleOutputs(store, node, s, file), log: simulatedLog }
+	}
+}
