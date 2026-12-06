@@ -31,7 +31,7 @@ export function useSettingsNav() {
 			id: 'access',
 			label: t('settingsGroups.access'),
 			items: [
-				{ label: t('nav.sharex'), icon: 'i-lucide-camera', to: '/settings/sharex' },
+				{ label: t('nav.sharex'), icon: 'i-lucide-camera', to: '/settings/clients' },
 				{ label: t('nav.tokens'), icon: 'i-lucide-key-round', to: '/settings/tokens' },
 			],
 		},
