@@ -9,13 +9,13 @@
 				{{ t(`common.status.${state}`) }}
 			</UBadge>
 			<UDropdownMenu v-if="actions.length" :items="actions" :content="{ align: 'end' }">
-				<UButton icon="i-lucide-ellipsis" size="xs" color="neutral" variant="ghost" class="-my-1 -me-1" :aria-label="t('fileDetail.linkActions')" />
+				<AppIconButton icon="i-lucide-ellipsis" size="xs" class="-my-1 -me-1" :label="t('fileDetail.linkActions')" />
 			</UDropdownMenu>
 		</div>
 
 		<div class="flex items-center gap-1 min-w-0 rounded-md bg-elevated ps-2.5 pe-0.5 h-8">
 			<code class="min-w-0 flex-1 truncate text-code" :class="state === 'active' ? 'text-default' : 'text-dimmed line-through'" :title="share.url">{{ share.url }}</code>
-			<UButton v-if="share.active" icon="i-lucide-copy" size="xs" color="neutral" variant="ghost" :aria-label="t('fileDetail.copyLink')" @click="emit('copy')" />
+			<AppIconButton v-if="share.active" icon="i-lucide-copy" size="xs" :label="t('fileDetail.copyLink')" @click="emit('copy')" />
 		</div>
 
 		<ul class="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted tabular-nums" :aria-label="t('fileDetail.linkDetails')">

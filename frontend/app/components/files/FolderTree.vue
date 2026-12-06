@@ -4,12 +4,8 @@
 			<h2 class="flex-1 text-xs font-medium text-muted">
 				{{ t('nav.folders') }}
 			</h2>
-			<UTooltip :text="t('folders.createTopLevel')">
-				<UButton icon="i-lucide-folder-plus" size="xs" color="neutral" variant="ghost" :aria-label="t('folders.createTopLevel')" @click="emit('create', null)" />
-			</UTooltip>
-			<UTooltip v-if="hideable" :text="t('folders.hideTree')">
-				<UButton icon="i-lucide-panel-left-close" size="xs" color="neutral" variant="ghost" :aria-label="t('folders.hideTree')" @click="emit('hide')" />
-			</UTooltip>
+			<AppIconButton icon="i-lucide-folder-plus" size="xs" :label="t('folders.createTopLevel')" @click="emit('create', null)" />
+			<AppIconButton v-if="hideable" icon="i-lucide-panel-left-close" size="xs" :label="t('folders.hideTree')" @click="emit('hide')" />
 		</div>
 
 		<UContextMenu :items="contextItems" class="flex-1 min-h-0" @update:open="onContextOpen">
@@ -62,10 +58,10 @@
 							<UIcon :name="isExpanded && item.children?.length ? 'i-lucide-folder-open' : 'i-lucide-folder'" class="size-4 shrink-0" :class="isSelected ? 'text-default' : 'text-muted'" />
 							<span class="flex-1 truncate">{{ item.label }}</span>
 							<UDropdownMenu v-if="byId.get(item.value)" :items="menu(byId.get(item.value)!)" :content="{ align: 'start' }">
-								<UButton
-									icon="i-lucide-ellipsis" size="xs" color="neutral" variant="ghost" tabindex="-1"
+								<AppIconButton
+									icon="i-lucide-ellipsis" size="xs" tabindex="-1"
 									class="size-5 p-0 justify-center shrink-0 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-visible:opacity-100 pointer-fine:data-[state=open]:opacity-100 pointer-fine:group-data-[menu=open]:opacity-100"
-									:aria-label="t('folders.actionsFor', { name: item.label })"
+									:label="t('folders.actionsFor', { name: item.label })"
 									@click.stop @keydown.stop
 								/>
 							</UDropdownMenu>

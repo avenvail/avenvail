@@ -12,7 +12,7 @@
 			/>
 		</UFormField>
 		<p v-if="reading" class="flex items-center gap-2 text-muted">
-			<UIcon name="i-lucide-loader" class="size-4 animate-spin" />
+			<UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
 			{{ t('imports.zipline.reading') }}
 		</p>
 		<UAlert v-if="readError" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="readError" data-testid="zipline-export-error" />

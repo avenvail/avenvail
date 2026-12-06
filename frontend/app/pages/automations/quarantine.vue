@@ -17,7 +17,7 @@
 					>
 						{{ t('automations.quarantine.retryAll', retryable.length) }}
 					</UButton>
-					<UButton icon="i-lucide-refresh-cw" color="neutral" variant="ghost" :loading="loading" :aria-label="t('common.reload')" @click="load()" />
+					<AppIconButton icon="i-lucide-refresh-cw" :loading="loading" :label="t('common.reload')" @click="load()" />
 				</template>
 			</UDashboardNavbar>
 		</template>
@@ -105,7 +105,7 @@
 												{{ t('automations.quarantine.release') }}
 											</UButton>
 											<UDropdownMenu :items="actions(item)" :content="{ align: 'end' }">
-												<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-ellipsis" :aria-label="t('automations.more')" />
+												<AppIconButton size="xs" icon="i-lucide-ellipsis" :label="t('automations.more')" />
 											</UDropdownMenu>
 										</div>
 									</td>
@@ -230,7 +230,7 @@ function actions(item: QuarantineItem) {
 	return [
 		[
 			{ label: t('automations.quarantine.download'), icon: 'i-lucide-download', to: `/api/v1/quarantine/${item.fileId}/content`, external: true, download: item.name },
-			{ label: t('automations.quarantine.viewRun'), icon: 'i-lucide-list-tree', to: `/automations/runs/${item.runId}` },
+			{ label: t('automations.quarantine.viewRun'), icon: 'i-lucide-workflow', to: `/automations/runs/${item.runId}` },
 		],
 		[
 			{ label: t('automations.quarantine.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { confirming.value = { item, action: 'delete' } } },

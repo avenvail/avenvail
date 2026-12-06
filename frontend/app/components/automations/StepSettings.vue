@@ -25,7 +25,7 @@
 				</p>
 			</div>
 			<UPopover v-if="!summaryOnly && (description || docsLink)" :content="{ align: 'end' }">
-				<UButton icon="i-lucide-circle-help" size="sm" color="neutral" variant="ghost" :aria-label="t('automations.inspector.help')" data-testid="step-help" />
+				<AppIconButton icon="i-lucide-circle-help" size="sm" :label="t('automations.inspector.help')" data-testid="step-help" />
 				<template #content>
 					<div class="p-3 max-w-72 space-y-2 text-sm">
 						<p class="text-default">
@@ -41,11 +41,11 @@
 					</div>
 				</template>
 			</UPopover>
-			<UButton v-if="trigger && !readonly" icon="i-lucide-replace" size="sm" color="neutral" variant="ghost" :aria-label="t('automations.changeTrigger')" data-testid="change-trigger" @click="emit('changeTrigger')" />
+			<AppIconButton v-if="trigger && !readonly" icon="i-lucide-replace" size="sm" :label="t('automations.changeTrigger')" data-testid="change-trigger" @click="emit('changeTrigger')" />
 			<UDropdownMenu v-else-if="!readonly" :items="actions" :content="{ align: 'end' }">
-				<UButton icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" :aria-label="t('automations.inspector.more')" data-testid="step-more" />
+				<AppIconButton icon="i-lucide-ellipsis" size="sm" :label="t('automations.inspector.more')" data-testid="step-more" />
 			</UDropdownMenu>
-			<UButton icon="i-lucide-x" size="sm" color="neutral" variant="ghost" :aria-label="t('automations.inspector.close')" data-testid="inspector-close" @click="emit('close')" />
+			<AppIconButton icon="i-lucide-x" size="sm" :label="t('automations.inspector.close')" data-testid="inspector-close" @click="emit('close')" />
 		</header>
 
 		<div class="flex-1 min-w-0 overflow-y-auto" data-testid="inspector-body">
@@ -253,7 +253,7 @@ function finishRename() {
 
 const actions = computed<DropdownMenuItem[][]>(() => [[
 	{ label: t('automations.inspector.rename'), icon: 'i-lucide-pencil', onSelect: startRename },
-	{ label: t('automations.duplicate'), icon: 'i-lucide-copy', onSelect: () => emit('duplicate') },
+	{ label: t('automations.duplicate'), icon: 'i-lucide-copy-plus', onSelect: () => emit('duplicate') },
 ], [
 	{ label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => emit('remove') },
 ]])

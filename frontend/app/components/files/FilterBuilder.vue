@@ -15,7 +15,7 @@
 							{{ t('search.editInSearch') }}
 						</p>
 					</div>
-					<UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" :aria-label="t('search.removeFilter')" @click="remove(i)" />
+					<AppIconButton icon="i-lucide-x" size="xs" :label="t('search.removeFilter')" @click="remove(i)" />
 				</div>
 			</template>
 			<template v-else>
@@ -29,7 +29,7 @@
 							<span class="truncate" :class="{ 'text-dimmed': !row.property }">{{ propertyLabel(row) ?? t('search.chooseProperty') }}</span>
 						</template>
 					</USelectMenu>
-					<UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" :aria-label="t('search.removeFilter')" @click="remove(i)" />
+					<AppIconButton icon="i-lucide-x" size="xs" :label="t('search.removeFilter')" @click="remove(i)" />
 				</div>
 				<div v-if="row.property" class="flex flex-wrap gap-2">
 					<USelect

@@ -28,7 +28,7 @@
 				data-testid="short-links-search"
 			>
 				<template v-if="search" #trailing>
-					<UButton icon="i-lucide-x" size="xs" color="neutral" variant="link" :aria-label="t('shares.clearSearch')" @click="search = ''" />
+					<AppIconButton icon="i-lucide-x" size="xs" variant="link" :label="t('shares.clearSearch')" @click="search = ''" />
 				</template>
 			</UInput>
 
@@ -96,9 +96,9 @@
 							</td>
 							<td class="px-3 py-2">
 								<div class="flex justify-end gap-1">
-									<UButton v-if="l.active" icon="i-lucide-copy" size="sm" color="neutral" variant="ghost" :aria-label="t('shortLinks.copyFor', { name: l.code })" @click="copy(l.url)" />
-									<UButton icon="i-lucide-external-link" size="sm" color="neutral" variant="ghost" :to="l.target" target="_blank" rel="noopener noreferrer" :aria-label="t('shortLinks.openTargetFor', { name: l.code })" />
-									<UButton v-if="!l.revokedAt" icon="i-lucide-ban" size="sm" color="error" variant="ghost" :aria-label="t('shortLinks.revokeFor', { name: l.code })" @click="revoking = l" />
+									<AppIconButton v-if="l.active" icon="i-lucide-copy" size="sm" :label="t('shortLinks.copyFor', { name: l.code })" @click="copy(l.url)" />
+									<AppIconButton icon="i-lucide-external-link" size="sm" :to="l.target" target="_blank" rel="noopener noreferrer" :label="t('shortLinks.openTargetFor', { name: l.code })" />
+									<AppIconButton v-if="!l.revokedAt" icon="i-lucide-ban" size="sm" color="error" :label="t('shortLinks.revokeFor', { name: l.code })" @click="revoking = l" />
 								</div>
 							</td>
 						</tr>

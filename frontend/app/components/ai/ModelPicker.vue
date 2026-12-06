@@ -83,7 +83,7 @@
 		<div v-if="compact && (effectiveNote || (effective && offered.length))" class="flex items-center gap-1 min-w-0 text-meta text-muted" data-testid="ai-model-resolved">
 			<span v-if="effectiveNote" class="font-mono truncate" :title="effectiveNote">{{ effectiveNote }}</span>
 			<UPopover v-if="effective && offered.length" :content="{ align: 'start' }">
-				<UButton icon="i-lucide-info" size="xs" color="neutral" variant="ghost" class="-my-1" :aria-label="t('ai.model.details', { model: effective })" data-testid="ai-model-details" />
+				<AppIconButton icon="i-lucide-info" size="xs" class="-my-1" :label="t('ai.model.details', { model: effective })" data-testid="ai-model-details" />
 				<template #content>
 					<div class="p-3 w-64 space-y-2 text-sm">
 						<p class="font-medium text-highlighted truncate">

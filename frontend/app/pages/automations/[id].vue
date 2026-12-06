@@ -43,11 +43,9 @@
 					>
 						{{ t('automations.publish') }}
 					</UButton>
-					<UTooltip :text="t('docs.editor')">
-						<UButton :to="docs('/automations/editor')" target="_blank" icon="i-lucide-book-open" color="neutral" variant="ghost" :aria-label="t('docs.editor')" data-testid="workflow-docs" />
-					</UTooltip>
+					<AppIconButton :to="docs('/automations/editor')" target="_blank" icon="i-lucide-book-open" :label="t('docs.editor')" data-testid="workflow-docs" />
 					<UDropdownMenu :items="menu" :content="{ align: 'end' }">
-						<UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" :aria-label="t('automations.more')" data-testid="workflow-more" />
+						<AppIconButton icon="i-lucide-ellipsis" :label="t('automations.more')" data-testid="workflow-more" />
 					</UDropdownMenu>
 				</template>
 			</UDashboardNavbar>
@@ -58,18 +56,14 @@
 				<template #right>
 					<template v-if="tab === 'editor'">
 						<UFieldGroup size="sm">
-							<UTooltip :text="t('automations.undo')" :kbds="['meta', 'z']">
-								<UButton icon="i-lucide-undo-2" color="neutral" variant="outline" :disabled="!canUndo" :aria-label="t('automations.undo')" data-testid="undo" @click="undo" />
-							</UTooltip>
-							<UTooltip :text="t('automations.redo')" :kbds="['meta', 'shift', 'z']">
-								<UButton icon="i-lucide-redo-2" color="neutral" variant="outline" :disabled="!canRedo" :aria-label="t('automations.redo')" data-testid="redo" @click="redo" />
-							</UTooltip>
+							<AppIconButton :kbds="['meta', 'z']" icon="i-lucide-undo-2" variant="outline" :disabled="!canUndo" :label="t('automations.undo')" data-testid="undo" @click="undo" />
+							<AppIconButton :kbds="['meta', 'shift', 'z']" icon="i-lucide-redo-2" variant="outline" :disabled="!canRedo" :label="t('automations.redo')" data-testid="redo" @click="redo" />
 						</UFieldGroup>
 						<UFieldGroup size="sm">
-							<UButton :color="view === 'canvas' ? 'primary' : 'neutral'" variant="outline" icon="i-lucide-workflow" :aria-pressed="view === 'canvas'" data-testid="view-canvas" @click="view = 'canvas'">
+							<UButton :color="view === 'canvas' ? 'primary' : 'neutral'" variant="outline" icon="i-lucide-workflow" :aria-pressed="view === 'canvas'" :aria-label="t('automations.view.canvas')" data-testid="view-canvas" @click="view = 'canvas'">
 								<span class="hidden sm:inline">{{ t('automations.view.canvas') }}</span>
 							</UButton>
-							<UButton :color="view === 'outline' ? 'primary' : 'neutral'" variant="outline" icon="i-lucide-list-tree" :aria-pressed="view === 'outline'" data-testid="view-outline" @click="view = 'outline'">
+							<UButton :color="view === 'outline' ? 'primary' : 'neutral'" variant="outline" icon="i-lucide-list-tree" :aria-pressed="view === 'outline'" :aria-label="t('automations.view.outline')" data-testid="view-outline" @click="view = 'outline'">
 								<span class="hidden sm:inline">{{ t('automations.view.outline') }}</span>
 							</UButton>
 						</UFieldGroup>
@@ -77,28 +71,21 @@
 							{{ t('automations.addStep') }}
 						</UButton>
 						<UFieldGroup size="sm" class="max-md:hidden">
-							<UTooltip :text="panelOpen ? t('automations.inspector.collapse') : t('automations.inspector.expand')">
-								<UButton
-									:icon="panelOpen ? 'i-lucide-panel-right-close' : 'i-lucide-panel-right-open'"
-									color="neutral"
-									variant="ghost"
-									:aria-label="panelOpen ? t('automations.inspector.collapse') : t('automations.inspector.expand')"
-									:aria-pressed="panelOpen"
-									data-testid="inspector-toggle"
-									@click="setPanelOpen(!panelOpen)"
-								/>
-							</UTooltip>
-							<UTooltip :text="panelPinned ? t('automations.inspector.unpin') : t('automations.inspector.pin')">
-								<UButton
-									:icon="panelPinned ? 'i-lucide-pin-off' : 'i-lucide-pin'"
-									:color="panelPinned ? 'primary' : 'neutral'"
-									variant="ghost"
-									:aria-label="panelPinned ? t('automations.inspector.unpin') : t('automations.inspector.pin')"
-									:aria-pressed="panelPinned"
-									data-testid="inspector-pin"
-									@click="setPanelPinned(!panelPinned)"
-								/>
-							</UTooltip>
+							<AppIconButton
+								:icon="panelOpen ? 'i-lucide-panel-right-close' : 'i-lucide-panel-right-open'"
+								:label="panelOpen ? t('automations.inspector.collapse') : t('automations.inspector.expand')"
+								:aria-pressed="panelOpen"
+								data-testid="inspector-toggle"
+								@click="setPanelOpen(!panelOpen)"
+							/>
+							<AppIconButton
+								:icon="panelPinned ? 'i-lucide-pin-off' : 'i-lucide-pin'"
+								:color="panelPinned ? 'primary' : 'neutral'"
+								:label="panelPinned ? t('automations.inspector.unpin') : t('automations.inspector.pin')"
+								:aria-pressed="panelPinned"
+								data-testid="inspector-pin"
+								@click="setPanelPinned(!panelPinned)"
+							/>
 						</UFieldGroup>
 					</template>
 				</template>
@@ -129,7 +116,7 @@
 							<UButton :to="`/automations/runs/${testRun.run.id}`" size="xs" color="neutral" variant="link" class="px-0">
 								{{ t('automations.test.details') }}
 							</UButton>
-							<UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.test.clear')" @click="clearTest" />
+							<AppIconButton icon="i-lucide-x" size="xs" :label="t('automations.test.clear')" @click="clearTest" />
 						</div>
 						<AutomationsWorkflowCanvas
 							v-if="view === 'canvas'"

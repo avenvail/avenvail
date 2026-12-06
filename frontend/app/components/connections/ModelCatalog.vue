@@ -45,7 +45,7 @@
 						</td>
 						<td class="px-2 py-1.5 text-end">
 							<UDropdownMenu :items="menu(m)" :content="{ align: 'end' }">
-								<UButton icon="i-lucide-ellipsis" size="xs" color="neutral" variant="ghost" :loading="checking === m.id" :aria-label="t('ai.model.actions', { model: m.id })" />
+								<AppIconButton icon="i-lucide-ellipsis" size="xs" :loading="checking === m.id" :label="t('ai.model.actions', { model: m.id })" />
 							</UDropdownMenu>
 						</td>
 					</tr>

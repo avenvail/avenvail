@@ -18,14 +18,12 @@
 				:auto-open="added === key"
 				@update:model-value="form.update(key, $event)"
 			/>
-			<UButton
+			<AppIconButton
 				v-if="optional(key) && !form.ctx.value.readonly"
 				icon="i-lucide-x"
 				size="xs"
-				color="neutral"
-				variant="ghost"
 				class="absolute top-0 end-0"
-				:aria-label="t('automations.inspector.removeSetting', { name: title(key, schema) })"
+				:label="t('automations.inspector.removeSetting', { name: title(key, schema) })"
 				:data-testid="`remove-${key}`"
 				@click="dismiss(key)"
 			/>

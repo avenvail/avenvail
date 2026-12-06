@@ -50,7 +50,7 @@
 			</div>
 			<div role="cell" class="@max-lg:row-start-1 @max-lg:col-start-2">
 				<UDropdownMenu v-if="!ctx.readonly" :items="rowActions(i)" :content="{ align: 'end' }">
-					<UButton icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" :aria-label="t('automations.ai.categories.rowActions', { name: nameOf(row) })" data-testid="category-actions" />
+					<AppIconButton icon="i-lucide-ellipsis" size="sm" :label="t('automations.ai.categories.rowActions', { name: nameOf(row) })" data-testid="category-actions" />
 				</UDropdownMenu>
 			</div>
 		</AutomationsRowTable>
@@ -237,7 +237,7 @@ function rowActions(index: number): DropdownMenuItem[][] {
 		{ label: t('automations.ai.categories.up'), icon: 'i-lucide-arrow-up', disabled: index === 0, onSelect: () => move(index, -1) },
 		{ label: t('automations.ai.categories.down'), icon: 'i-lucide-arrow-down', disabled: index === rows.value.length - 1, onSelect: () => move(index, 1) },
 	], [
-		{ label: t('automations.ai.categories.removeItem'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => remove(index) },
+		{ label: t('automations.ai.categories.removeItem'), icon: 'i-lucide-x', color: 'error', onSelect: () => remove(index) },
 	]]
 }
 

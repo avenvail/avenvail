@@ -16,7 +16,7 @@
 						<UButton icon="i-lucide-trash-2" color="error" variant="ghost" :disabled="bulkBusy" :aria-label="t('trash.deleteForever')" data-testid="bulk-delete" @click="bulkDeleteOpen = true">
 							<span class="hidden sm:inline">{{ t('trash.deleteForever') }}</span>
 						</UButton>
-						<UButton icon="i-lucide-x" color="neutral" variant="ghost" :aria-label="t('bulk.clear')" @click="selection.clear()" />
+						<AppIconButton icon="i-lucide-x" :label="t('bulk.clear')" @click="selection.clear()" />
 					</div>
 					<UButton v-else-if="count > 0" icon="i-lucide-trash-2" color="error" variant="outline" @click="emptyOpen = true">
 						{{ t('trash.emptyTrash') }}
@@ -126,13 +126,12 @@
 									>
 										<span class="hidden sm:inline">{{ t('trash.restore') }}</span>
 									</UButton>
-									<UButton
+									<AppIconButton
 										icon="i-lucide-trash-2"
 										size="sm"
 										color="error"
-										variant="ghost"
 										:disabled="busy === item.id"
-										:aria-label="t('trash.deleteFor', { name: item.name })"
+										:label="t('trash.deleteFor', { name: item.name })"
 										@click="deleting = item"
 									/>
 								</div>

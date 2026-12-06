@@ -39,12 +39,11 @@
 					:ui="{ trailing: 'pe-1' }"
 				>
 					<template v-if="text" #trailing>
-						<UButton
-							color="neutral"
+						<AppIconButton
 							variant="link"
 							size="sm"
 							:icon="reveal ? 'i-lucide-eye-off' : 'i-lucide-eye'"
-							:aria-label="reveal ? t('connections.hideSecret') : t('connections.showSecret')"
+							:label="reveal ? t('connections.hideSecret') : t('connections.showSecret')"
 							:aria-pressed="reveal"
 							@click="reveal = !reveal"
 						/>

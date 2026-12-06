@@ -76,13 +76,11 @@
 				/>
 			</div>
 			<div role="cell" class="@max-xl:row-start-1 @max-xl:col-start-3">
-				<UButton
+				<AppIconButton
 					v-if="!ctx.readonly"
-					icon="i-lucide-trash-2"
+					icon="i-lucide-x"
 					size="sm"
-					color="neutral"
-					variant="ghost"
-					:aria-label="t('automations.ai.values.remove', { name: nameOf(row) || t('automations.ai.values.untitled') })"
+					:label="t('automations.ai.values.remove', { name: nameOf(row) || t('automations.ai.values.untitled') })"
 					data-testid="value-remove"
 					@click="remove(i)"
 				/>

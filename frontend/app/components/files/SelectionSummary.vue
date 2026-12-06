@@ -4,7 +4,7 @@
 			<h2 class="flex-1 min-w-0 truncate font-semibold text-highlighted">
 				{{ t('bulk.summaryTitle') }}
 			</h2>
-			<UButton icon="i-lucide-x" color="neutral" variant="ghost" size="sm" :aria-label="t('files.closeDetails')" @click="emit('close')" />
+			<AppIconButton icon="i-lucide-x" size="sm" :label="t('files.closeDetails')" @click="emit('close')" />
 		</header>
 		<div class="p-4 flex flex-col gap-4">
 			<ul class="grid grid-cols-5 gap-2" :aria-label="t('bulk.summaryTitle')">
@@ -38,10 +38,10 @@
 					<UTooltip :text="f.name" :content="{ align: 'start' }" class="flex-1 min-w-0">
 						<span class="flex-1 min-w-0 truncate text-sm">{{ f.name }}</span>
 					</UTooltip>
-					<UButton
-						icon="i-lucide-x" size="xs" color="neutral" variant="ghost"
+					<AppIconButton
+						icon="i-lucide-x" size="xs"
 						class="shrink-0 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-visible:opacity-100"
-						:aria-label="t('bulk.deselect', { name: f.name })"
+						:label="t('bulk.deselect', { name: f.name })"
 						@click="emit('remove', f.id)"
 					/>
 				</li>

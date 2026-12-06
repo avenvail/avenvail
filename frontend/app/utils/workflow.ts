@@ -108,7 +108,7 @@ export const openRunStates: RunState[] = ['queued', 'running', 'retrying', 'wait
 
 export const runStatus: Record<RunState, StatusStyle> = {
 	queued: { color: 'neutral', icon: 'i-lucide-clock' },
-	running: { color: 'info', icon: 'i-lucide-loader' },
+	running: { color: 'info', icon: 'i-lucide-loader-circle' },
 	retrying: { color: 'warning', icon: 'i-lucide-rotate-cw' },
 	waiting: { color: 'neutral', icon: 'i-lucide-hourglass' },
 	needs_attention: { color: 'warning', icon: 'i-lucide-hand' },
@@ -122,7 +122,7 @@ export const runStatus: Record<RunState, StatusStyle> = {
 export const stepStatus: Record<StepState, StatusStyle> = {
 	pending: { color: 'neutral', icon: 'i-lucide-circle-dashed' },
 	ready: { color: 'neutral', icon: 'i-lucide-clock' },
-	running: { color: 'info', icon: 'i-lucide-loader' },
+	running: { color: 'info', icon: 'i-lucide-loader-circle' },
 	retrying: { color: 'warning', icon: 'i-lucide-rotate-cw' },
 	waiting: { color: 'neutral', icon: 'i-lucide-hourglass' },
 	needs_confirmation: { color: 'warning', icon: 'i-lucide-hand' },

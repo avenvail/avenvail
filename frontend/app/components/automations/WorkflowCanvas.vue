@@ -76,15 +76,14 @@
 								:style="{ top: handleTop(i, data.ports.length) }"
 								:title="readonly ? undefined : port === 'next' ? t('automations.addAfter') : t('automations.addAfterPort', { port: portLabel(port) })"
 							/>
-							<UButton
+							<AppIconButton
 								v-if="!readonly && (selected === id || hoveredNode === id) && !data.used.has(port)"
 								icon="i-lucide-plus"
 								size="xs"
-								color="neutral"
 								variant="outline"
 								class="nodrag nopan absolute start-full ms-3 -translate-y-1/2 rounded-full bg-default"
 								:style="{ top: handleTop(i, data.ports.length) }"
-								:aria-label="port === 'next' ? t('automations.addAfter') : t('automations.addAfterPort', { port: portLabel(port) })"
+								:label="port === 'next' ? t('automations.addAfter') : t('automations.addAfterPort', { port: portLabel(port) })"
 								:data-testid="`add-after-${id}-${port}`"
 								@click.stop="(e: MouseEvent) => emit('add', id, port, undefined, anchorOf(e))"
 							/>
@@ -94,24 +93,16 @@
 			</VueFlow>
 
 			<div class="absolute bottom-3 start-3 flex items-center gap-0.5 bg-default border border-default rounded-md p-0.5 shadow-xs">
-				<UTooltip :text="t('automations.canvas.zoomOut')">
-					<UButton icon="i-lucide-minus" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.canvas.zoomOut')" @click="zoomOut()" />
-				</UTooltip>
+				<AppIconButton icon="i-lucide-zoom-out" size="xs" :label="t('automations.canvas.zoomOut')" @click="zoomOut()" />
 				<UTooltip :text="t('automations.canvas.zoomReset')">
 					<UButton size="xs" color="neutral" variant="ghost" class="tabular-nums w-12 justify-center" :aria-label="t('automations.canvas.zoomLevel', { n: zoomPercent })" data-testid="zoom-level" @click="zoomTo(1)">
 						{{ zoomPercent }}%
 					</UButton>
 				</UTooltip>
-				<UTooltip :text="t('automations.canvas.zoomIn')">
-					<UButton icon="i-lucide-plus" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.canvas.zoomIn')" @click="zoomIn()" />
-				</UTooltip>
+				<AppIconButton icon="i-lucide-zoom-in" size="xs" :label="t('automations.canvas.zoomIn')" @click="zoomIn()" />
 				<USeparator orientation="vertical" class="h-4 mx-0.5" />
-				<UTooltip :text="t('automations.canvas.fit')">
-					<UButton icon="i-lucide-maximize" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.canvas.fit')" data-testid="canvas-fit" @click="fit()" />
-				</UTooltip>
-				<UTooltip v-if="!readonly" :text="t('automations.canvas.tidy')">
-					<UButton icon="i-lucide-layout-grid" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.canvas.tidy')" data-testid="canvas-tidy" @click="arrange" />
-				</UTooltip>
+				<AppIconButton icon="i-lucide-scan" size="xs" :label="t('automations.canvas.fit')" data-testid="canvas-fit" @click="fit()" />
+				<AppIconButton v-if="!readonly" icon="i-lucide-align-horizontal-distribute-center" size="xs" :label="t('automations.canvas.tidy')" data-testid="canvas-tidy" @click="arrange" />
 			</div>
 		</div>
 	</UContextMenu>
@@ -293,7 +284,7 @@ function onPaneMenu(e: MouseEvent) {
 }
 
 const viewItems = computed<ContextMenuItem[]>(() => [
-	{ label: t('automations.canvas.fit'), icon: 'i-lucide-maximize', onSelect: fit },
+	{ label: t('automations.canvas.fit'), icon: 'i-lucide-scan', onSelect: fit },
 	{ label: t('automations.canvas.zoomIn'), icon: 'i-lucide-zoom-in', onSelect: () => zoomIn() },
 	{ label: t('automations.canvas.zoomOut'), icon: 'i-lucide-zoom-out', onSelect: () => zoomOut() },
 ])
@@ -318,14 +309,14 @@ const menuItems = computed<ContextMenuItem[][]>(() => {
 		const id = target.node
 		if (id === triggerId) return [[addItem(id), { label: t('automations.canvas.menu.changeTrigger'), icon: 'i-lucide-replace', onSelect: () => emit('changeTrigger') }]]
 		return [
-			[addItem(id), { label: t('automations.canvas.menu.duplicate'), icon: 'i-lucide-copy', onSelect: () => emit('duplicate', id) }],
+			[addItem(id), { label: t('automations.canvas.menu.duplicate'), icon: 'i-lucide-copy-plus', onSelect: () => emit('duplicate', id) }],
 			[{ label: t('automations.canvas.menu.delete'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => emit('remove', id) }],
 		]
 	}
 	const at = target && 'pane' in target ? target.pane : undefined
 	return [
 		[{ label: t('automations.canvas.menu.addStep'), icon: 'i-lucide-plus', onSelect: () => emit('add', null, 'next', at) }],
-		[{ label: t('automations.canvas.menu.tidy'), icon: 'i-lucide-layout-grid', onSelect: arrange }, ...viewItems.value],
+		[{ label: t('automations.canvas.menu.tidy'), icon: 'i-lucide-align-horizontal-distribute-center', onSelect: arrange }, ...viewItems.value],
 	]
 })
 

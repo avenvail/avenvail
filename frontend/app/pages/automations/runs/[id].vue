@@ -19,7 +19,7 @@
 						{{ t('automations.run.cancel') }}
 					</UButton>
 					<template v-if="detail.reservation?.state === 'quarantined'">
-						<UButton icon="i-lucide-download" color="neutral" variant="ghost" :to="`/api/v1/quarantine/${detail.reservation.fileId}/content`" external :aria-label="t('automations.quarantine.download')" />
+						<AppIconButton icon="i-lucide-download" :to="`/api/v1/quarantine/${detail.reservation.fileId}/content`" external :label="t('automations.quarantine.download')" />
 						<UButton icon="i-lucide-trash-2" color="error" variant="ghost" :loading="busy" data-testid="run-quarantine-delete" @click="resolve('delete')">
 							{{ t('automations.quarantine.delete') }}
 						</UButton>
@@ -315,7 +315,7 @@ async function resolve(action: 'release' | 'delete') {
 }
 
 const reservationIcon: Record<ReservationState, StatusStyle> = {
-	pending: { color: 'info', icon: 'i-lucide-loader' },
+	pending: { color: 'info', icon: 'i-lucide-loader-circle' },
 	active: { color: 'success', icon: 'i-lucide-check' },
 	quarantined: { color: 'warning', icon: 'i-lucide-shield-alert' },
 	discarded: { color: 'neutral', icon: 'i-lucide-circle-x' },

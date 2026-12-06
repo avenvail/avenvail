@@ -22,13 +22,9 @@
 						· {{ t('preview.position', { n: index + 1, total: items.length }) }}
 					</span>
 					<div class="ms-auto flex items-center gap-1 shrink-0">
-						<UTooltip v-if="file" :text="t('fileDetail.download')">
-							<UButton :to="`${file.contentUrl}?download=1`" external icon="i-lucide-download" color="neutral" variant="ghost" :aria-label="t('fileDetail.download')" />
-						</UTooltip>
-						<UTooltip :text="t('preview.details')">
-							<UButton icon="i-lucide-info" color="neutral" variant="ghost" :aria-label="t('preview.details')" @click="emit('details', id)" />
-						</UTooltip>
-						<UButton icon="i-lucide-x" color="neutral" variant="ghost" :aria-label="t('preview.close')" @click="emit('close')" />
+						<AppIconButton v-if="file" :to="`${file.contentUrl}?download=1`" external icon="i-lucide-download" :label="t('fileDetail.download')" />
+						<AppIconButton icon="i-lucide-info" :label="t('preview.details')" @click="emit('details', id)" />
+						<AppIconButton icon="i-lucide-x" :label="t('preview.close')" @click="emit('close')" />
 					</div>
 				</header>
 
@@ -73,15 +69,15 @@
 						<UIcon name="i-lucide-loader-circle" class="size-6 animate-spin motion-reduce:animate-none text-muted" />
 					</div>
 
-					<UButton
-						v-if="previous" icon="i-lucide-chevron-left" color="neutral" variant="outline" size="lg"
+					<AppIconButton
+						v-if="previous" icon="i-lucide-chevron-left" variant="outline" size="lg"
 						class="absolute start-2 sm:start-4 top-1/2 -translate-y-1/2 rounded-full bg-default/90 shadow-sm"
-						:aria-label="t('preview.previous')" data-testid="preview-previous" @click="emit('navigate', previous.id)"
+						:label="t('preview.previous')" data-testid="preview-previous" @click="emit('navigate', previous.id)"
 					/>
-					<UButton
-						v-if="next" icon="i-lucide-chevron-right" color="neutral" variant="outline" size="lg"
+					<AppIconButton
+						v-if="next" icon="i-lucide-chevron-right" variant="outline" size="lg"
 						class="absolute end-2 sm:end-4 top-1/2 -translate-y-1/2 rounded-full bg-default/90 shadow-sm"
-						:aria-label="t('preview.next')" data-testid="preview-next" @click="emit('navigate', next.id)"
+						:label="t('preview.next')" data-testid="preview-next" @click="emit('navigate', next.id)"
 					/>
 				</div>
 			</div>

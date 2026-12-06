@@ -26,7 +26,7 @@
 					</p>
 				</div>
 				<UDropdownMenu :items="menu(p)" :content="{ align: 'end' }">
-					<UButton icon="i-lucide-ellipsis-vertical" color="neutral" variant="ghost" size="sm" :aria-label="t('passkeys.actionsFor', { name: p.name })" />
+					<AppIconButton icon="i-lucide-ellipsis" size="sm" :label="t('passkeys.actionsFor', { name: p.name })" />
 				</UDropdownMenu>
 			</li>
 		</ul>

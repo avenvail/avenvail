@@ -15,8 +15,8 @@
 						{{ [formatBytes(a.size), source(a), formatDate(a.createdAt)].filter(Boolean).join(' · ') }}
 					</span>
 				</button>
-				<UButton icon="i-lucide-download" size="xs" color="neutral" variant="ghost" :to="`${a.contentUrl}?download=1`" external :aria-label="t('fileDetail.attachments.download', { name: a.name })" />
-				<UButton icon="i-lucide-trash-2" size="xs" color="error" variant="ghost" :aria-label="t('fileDetail.attachments.delete', { name: a.name })" @click="removing = a" />
+				<AppIconButton icon="i-lucide-download" size="xs" :to="`${a.contentUrl}?download=1`" external :label="t('fileDetail.attachments.download', { name: a.name })" />
+				<AppIconButton icon="i-lucide-trash-2" size="xs" color="error" :label="t('fileDetail.attachments.delete', { name: a.name })" @click="removing = a" />
 			</li>
 		</ul>
 

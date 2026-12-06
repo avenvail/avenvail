@@ -2,7 +2,7 @@
 	<div class="space-y-4">
 		<div class="flex items-center justify-between gap-2">
 			<UTabs v-model="filter" :items="filters" :content="false" variant="pill" size="xs" :aria-label="t('automations.runs.filterLabel')" />
-			<UButton icon="i-lucide-refresh-cw" size="sm" color="neutral" variant="ghost" :loading="loading" :aria-label="t('common.reload')" @click="load" />
+			<AppIconButton icon="i-lucide-refresh-cw" size="sm" :loading="loading" :label="t('common.reload')" @click="load" />
 		</div>
 
 		<UAlert v-if="error" color="error" variant="subtle" :title="t('automations.runs.loadError')" :description="problemMessage(error)" />

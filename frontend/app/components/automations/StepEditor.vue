@@ -34,7 +34,7 @@
 						class="max-sm:hidden"
 						data-testid="step-docs"
 					/>
-					<UButton icon="i-lucide-x" size="sm" color="neutral" variant="ghost" :aria-label="t('automations.configure.close')" data-testid="inspector-close" @click="open = false" />
+					<AppIconButton icon="i-lucide-x" size="sm" :label="t('automations.configure.close')" data-testid="inspector-close" @click="open = false" />
 				</header>
 
 				<UTabs

@@ -7,7 +7,7 @@
 				</template>
 				<template #right>
 					<input ref="fileInput" type="file" accept=".json,application/json" class="hidden" data-testid="template-file" @change="importFile">
-					<UButton icon="i-lucide-file-up" color="neutral" variant="outline" data-testid="workflow-import" @click="fileInput?.click()">
+					<UButton icon="i-lucide-file-up" color="neutral" variant="outline" :aria-label="t('automations.templates.import')" data-testid="workflow-import" @click="fileInput?.click()">
 						<span class="hidden sm:inline">{{ t('automations.templates.import') }}</span>
 					</UButton>
 					<UButton icon="i-lucide-plus" data-testid="workflow-new" @click="openCreate()">
@@ -138,7 +138,7 @@
 							</td>
 							<td class="px-2 py-2 text-end">
 								<UDropdownMenu :items="actions(item)" :content="{ align: 'end' }">
-									<UButton icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" :aria-label="t('automations.moreFor', { name: item.name })" data-testid="workflow-more" />
+									<AppIconButton icon="i-lucide-ellipsis" size="sm" :label="t('automations.moreFor', { name: item.name })" data-testid="workflow-more" />
 								</UDropdownMenu>
 							</td>
 						</tr>
