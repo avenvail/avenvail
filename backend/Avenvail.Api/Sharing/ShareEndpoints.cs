@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Threading.RateLimiting;
@@ -25,7 +26,13 @@ namespace Avenvail.Api.Sharing;
 /// </summary>
 public static class ShareEndpoints
 {
-    private const string PageCsp = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+    private const string CopyScript =
+        "(()=>{const b=document.getElementById('copy'),c=document.querySelector('.code code');if(!b||!c)return;const s=b.querySelector('span'),t=s.textContent;let h;b.hidden=false;" +
+        "b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(c.textContent);s.textContent=b.dataset.done}" +
+        "catch{const r=document.createRange(),g=getSelection();r.selectNodeContents(c);g.removeAllRanges();g.addRange(r)}clearTimeout(h);h=setTimeout(()=>s.textContent=t,2000)})})()";
+
+    private static readonly string PageCsp =
+        $"default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; script-src 'sha256-{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(CopyScript)))}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
     public const string UnlockRateLimit = "share-unlock";
 
@@ -303,7 +310,7 @@ public static class ShareEndpoints
         return ToSharePage(token);
     }
 
-    private static async Task<IResult> SharePageAsync(string token, HttpContext ctx, AvenvailDbContext db, ShareAccess access, IOptions<AvenvailOptions> options, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
+    private static async Task<IResult> SharePageAsync(string token, HttpContext ctx, AvenvailDbContext db, IStorageProvider storage, ShareAccess access, IOptions<AvenvailOptions> options, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
     {
         var share = await ResolveShareAsync(db, token, ct);
         if (share is null)
@@ -345,6 +352,9 @@ public static class ShareEndpoints
             .Append($"<meta property=\"og:url\" content=\"{Enc(o.Url($"/s/{token}"))}\">")
             .Append("<meta property=\"og:site_name\" content=\"Avenvail\">");
         string preview;
+        var details = Enc(FormatBytes(l, file.Size));
+        var openLabel = l["OpenOriginal"];
+        TextPreview? text = null;
         if (limited)
         {
             // Every fetch of the file counts toward the limit, so the page shows at most the thumbnail.
@@ -358,6 +368,29 @@ public static class ShareEndpoints
             {
                 preview = $"<div class=\"placeholder\">{FileIcon}<span>{Enc(l["NoPreview"])}</span></div>";
             }
+        }
+        else if (TextPreview.Supports(file.MimeType) && file.Blob is { } blob && (text = await TextPreview.ReadAsync(storage, blob, ct)) is not null)
+        {
+            meta.Append("<meta property=\"og:type\" content=\"website\"><meta name=\"twitter:card\" content=\"summary\">");
+            if (text.Summary() is { Length: > 0 } summary)
+            {
+                meta.Append($"<meta property=\"og:description\" content=\"{Enc(summary)}\"><meta name=\"description\" content=\"{Enc(summary)}\">");
+            }
+            var language = CodeLanguages.ForFileName(file.DisplayName);
+            var html = CodeHighlighter.Render(text.Text, language, out var lines);
+            var wrap = language is null or { Syntax: CodeSyntax.Markdown };
+            var digits = Math.Max(2, lines.ToString(CultureInfo.InvariantCulture).Length);
+            preview = $"<pre class=\"code{(wrap ? " wrap" : "")}\" style=\"--digits:{digits.ToString(CultureInfo.InvariantCulture)}\"><code>{html}</code></pre>";
+            if (text.Truncated)
+            {
+                preview += $"<p class=\"truncated\">{Enc(l["TextTruncated", FormatBytes(l, TextPreview.MaxBytes)])}</p>";
+            }
+            details = Enc(language?.Label ?? l["PlainText"]) + " · " + details;
+            if (!text.Truncated)
+            {
+                details += " · " + Enc(lines == 1 ? l["LineCountOne"] : l["LineCount", lines.ToString("N0", CultureInfo.CurrentCulture)]);
+            }
+            openLabel = l["Raw"];
         }
         else if (ContentTypes.IsImage(file.MimeType))
         {
@@ -387,12 +420,15 @@ public static class ShareEndpoints
             preview = $"<div class=\"placeholder\">{FileIcon}<span>{Enc(l["NoPreview"])}</span></div>";
         }
 
-        var details = Enc(FormatBytes(l, file.Size)) + LinkDetails(l, share);
+        details += LinkDetails(l, share);
+        var copyable = text is { Truncated: false };
         var actions = $"<a class=\"btn primary\" href=\"{Enc(rawPath)}?download=1\">{DownloadIcon}{Enc(l["Download"])}</a>" +
-            (inline && !limited ? $"<a class=\"btn\" href=\"{Enc(rawPath)}\">{Enc(l["OpenOriginal"])}</a>" : "");
+            (copyable ? $"<button type=\"button\" class=\"btn\" id=\"copy\" data-done=\"{Enc(l["Copied"])}\" hidden>{CopyIcon}<span aria-live=\"polite\">{Enc(l["CopyText"])}</span></button>" : "") +
+            (inline && !limited ? $"<a class=\"btn\" href=\"{Enc(rawPath)}\">{Enc(openLabel)}</a>" : "");
         return Page(file.DisplayName, meta.ToString(),
-            $"<main class=\"share\"><figure class=\"preview\">{preview}</figure>" +
-            $"<div class=\"bar\"><div class=\"info\"><h1>{name}</h1><p>{details}</p></div><div class=\"actions\">{actions}</div></div></main>");
+            $"<main class=\"share\"><figure class=\"preview{(text is null ? "" : " text")}\">{preview}</figure>" +
+            $"<div class=\"bar\"><div class=\"info\"><h1>{name}</h1><p>{details}</p></div><div class=\"actions\">{actions}</div></div></main>" +
+            (copyable ? $"<script>{CopyScript}</script>" : ""));
     }
 
     /// <summary>Expiry and downloads left, each after a separator.</summary>
@@ -610,15 +646,20 @@ public static class ShareEndpoints
     private const string FolderIcon =
         "<svg class=\"icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/></svg>";
 
+    private const string CopyIcon =
+        "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/></svg>";
+
     private const string DownloadIcon =
         "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 15V3\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"m7 10 5 5 5-5\"/></svg>";
 
     // Mirrors the dashboard tokens in frontend/app/assets/css/main.css.
     private const string Styles =
         ":root{color-scheme:light dark;--bg:#fff;--muted:#f7f7f9;--elevated:#f0f0f3;--border:#e4e4e7;--text:#27272a;--hi:#18181b;--dim:#62626e;" +
-        "--logo:#7560c5;--primary:#6c56bb;--primary-hover:#59439f;--on-primary:#fff;--danger:#b91c1c;--danger-hover:#991b1b;--outline:#85858f}" +
+        "--logo:#7560c5;--primary:#6c56bb;--primary-hover:#59439f;--on-primary:#fff;--danger:#b91c1c;--danger-hover:#991b1b;--outline:#85858f;" +
+        "--c-cm:#6e7781;--c-kw:#cf222e;--c-st:#0a3069;--c-nu:#0550ae;--c-fn:#8250df;--c-ke:#0550ae;--c-va:#953800;--c-tg:#116329;--c-in:#116329;--c-in-bg:#dafbe1;--c-de:#82071e;--c-de-bg:#ffebe9}" +
         "@media (prefers-color-scheme:dark){:root{--bg:#101014;--muted:#15151a;--elevated:#1c1c23;--border:#2c2c34;--text:#e4e4e7;--hi:#fafafa;--dim:#a1a1aa;" +
-        "--logo:#a394e9;--primary:#a394e9;--primary-hover:#beb1f5;--on-primary:#18181b;--danger:#fca5a5;--danger-hover:#fecaca;--outline:#777782}}" +
+        "--logo:#a394e9;--primary:#a394e9;--primary-hover:#beb1f5;--on-primary:#18181b;--danger:#fca5a5;--danger-hover:#fecaca;--outline:#777782;" +
+        "--c-cm:#8b949e;--c-kw:#ff7b72;--c-st:#a5d6ff;--c-nu:#79c0ff;--c-fn:#d2a8ff;--c-ke:#79c0ff;--c-va:#ffa657;--c-tg:#7ee787;--c-in:#aff5b4;--c-in-bg:#12261e;--c-de:#ffdcd7;--c-de-bg:#3c1618}}" +
         "*{box-sizing:border-box}" +
         "body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:24px;padding:16px 16px 48px;background:var(--muted);color:var(--text);" +
         "font:14px/1.57 \"Inter Variable\",Inter,ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif;-webkit-font-smoothing:antialiased}" +
@@ -638,7 +679,7 @@ public static class ShareEndpoints
         ".actions{display:flex;flex-wrap:wrap;gap:8px}" +
         ".btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:6px;font:inherit;font-weight:500;text-decoration:none;cursor:pointer;" +
         "border:1px solid var(--outline);background:var(--bg);color:var(--text)}" +
-        ".btn:hover{background:var(--elevated)}" +
+        ".btn:hover{background:var(--elevated)}.btn[hidden]{display:none}" +
         ".btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}" +
         ".btn.primary{border-color:transparent;background:var(--primary);color:var(--on-primary)}.btn.primary:hover{background:var(--primary-hover)}" +
         ".btn.danger{border-color:transparent;background:var(--danger);color:var(--on-primary)}.btn.danger:hover{background:var(--danger-hover)}" +
@@ -661,7 +702,17 @@ public static class ShareEndpoints
         ".btn.icon{min-height:32px;width:32px;padding:0;justify-content:center;border-color:transparent;background:transparent;color:var(--dim)}.btn.icon:hover{background:var(--elevated);color:var(--hi)}" +
         ".empty{padding:32px 20px;text-align:center}" +
         ".pages{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-top:1px solid var(--border);color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}" +
-        "@media (max-width:640px){.bar{padding:16px}.actions,.actions .btn{flex:1 1 auto;justify-content:center}.item,.crumbs,.pages{padding-inline:16px}}";
+        ".preview.text{display:block;place-items:normal;min-height:0;background:var(--bg)}" +
+        ".code{margin:0;padding:12px 0;overflow-x:auto;color:var(--text);font:13px/20px \"JetBrains Mono Variable\",\"JetBrains Mono\",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-ligatures:none;tab-size:4;counter-reset:line}" +
+        ".code code{display:block;min-width:max-content;font:inherit}.code.wrap code{min-width:0}" +
+        ".code .line{display:block;white-space:pre;padding-right:20px}" +
+        ".code .line::before{counter-increment:line;content:counter(line);position:sticky;left:0;display:inline-block;box-sizing:content-box;width:calc(var(--digits)*1ch);padding:0 16px;margin-right:4px;text-align:right;color:var(--dim);background:var(--bg);user-select:none;-webkit-user-select:none}" +
+        ".code.wrap .line{position:relative;white-space:pre-wrap;overflow-wrap:anywhere;padding-left:calc(var(--digits)*1ch + 36px)}.code.wrap .line::before{position:absolute;top:0;left:0}" +
+        ".code .cm{color:var(--c-cm)}.code .kw{color:var(--c-kw)}.code .st{color:var(--c-st)}.code .nu,.code .co,.code .at{color:var(--c-nu)}.code .fn{color:var(--c-fn)}" +
+        ".code .ke{color:var(--c-ke)}.code .va{color:var(--c-va)}.code .tg{color:var(--c-tg)}.code .hd{color:var(--hi);font-weight:600}" +
+        ".code .in{color:var(--c-in);background:var(--c-in-bg)}.code .de{color:var(--c-de);background:var(--c-de-bg)}" +
+        ".truncated{margin:0;padding:10px 20px;border-top:1px solid var(--border)}" +
+        "@media (max-width:640px){.code .line::before{padding:0 10px}.code.wrap .line{padding-left:calc(var(--digits)*1ch + 24px)}.bar{padding:16px}.actions,.actions .btn{flex:1 1 auto;justify-content:center}.item,.crumbs,.pages{padding-inline:16px}}";
 
     private sealed class NoStoreRedirect(string location) : IResult
     {
