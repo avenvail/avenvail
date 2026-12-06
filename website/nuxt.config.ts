@@ -42,7 +42,7 @@ export default defineNuxtConfig({
 						'description': site.description,
 						'applicationCategory': 'UtilitiesApplication',
 						'operatingSystem': 'Linux (Docker)',
-						'license': 'https://opensource.org/licenses/MIT',
+						'license': 'https://www.gnu.org/licenses/agpl-3.0.html',
 						'codeRepository': 'https://github.com/avenvail/avenvail',
 						'offers': { '@type': 'Offer', 'price': '0', 'priceCurrency': 'USD' },
 					}),
