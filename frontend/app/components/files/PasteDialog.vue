@@ -7,7 +7,7 @@
 						<UInput v-model="name" :placeholder="placeholder" maxlength="255" class="w-full" data-testid="paste-name" />
 					</UFormField>
 					<UFormField :label="t('pastes.language')" :hint="detected ? t('pastes.detected') : undefined">
-						<USelectMenu v-model="language" :items="languageItems" value-key="value" class="w-full" data-testid="paste-language" @update:model-value="chosen = true" />
+						<USelectMenu v-model="language" :items="languageItems" value-key="value" class="w-full" data-testid="paste-language" @update:model-value="choose" />
 					</UFormField>
 				</div>
 				<UFormField :label="t('pastes.content')">
@@ -69,8 +69,17 @@ watch(text, (value) => {
 })
 onBeforeUnmount(() => clearTimeout(detecting))
 
+function choose(value: string) {
+	chosen.value = true
+	const named = pasteLanguageOf(name.value)
+	const picked = pasteLanguages.find(l => l.value === value)
+	if (named && picked && named.value !== picked.value) name.value = pasteFileName(name.value, picked)
+}
+
 function submit() {
 	if (!text.value) return
+	clearTimeout(detecting)
+	if (!chosen.value) language.value = detectPasteLanguage(text.value) ?? 'text'
 	emit('create', pasteFile(text.value, name.value, selected.value))
 	open.value = false
 }

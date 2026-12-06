@@ -12,7 +12,7 @@ public sealed record TextPreview(string Text, bool Truncated)
 
     /// <summary>Markup is shown as source, encoded; it is still never served inline.</summary>
     public static bool Supports(string mimeType) =>
-        mimeType is ContentTypes.PlainText or "text/html" or "application/xml";
+        mimeType is ContentTypes.PlainText or "text/html" or "application/xml" or "image/svg+xml";
 
     public static async Task<TextPreview?> ReadAsync(IStorageProvider storage, Blob blob, CancellationToken ct)
     {
