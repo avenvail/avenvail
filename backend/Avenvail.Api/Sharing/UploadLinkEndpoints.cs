@@ -311,6 +311,7 @@ public static class UploadLinkEndpoints
                     await UploadLinkReceipts.ReleaseAsync(db, receipt.Id, CancellationToken.None);
                     error = e switch
                     {
+                        UploadTooLargeException when reservation.Budget < fileLimit && reservation.Busy => l["UploadOverTotalBusy"],
                         UploadTooLargeException when reservation.Budget < fileLimit => l["UploadOverTotal", ShareEndpoints.FormatBytes(l, reservation.Budget)],
                         UploadTooLargeException => l["UploadTooLarge", ShareEndpoints.FormatBytes(l, fileLimit)],
                         BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge } => l["UploadBatchTooLarge", ShareEndpoints.FormatBytes(l, maxBody)],
@@ -379,7 +380,12 @@ public static class UploadLinkEndpoints
 
     private static IResult FormPage(IStringLocalizer l, UploadLink link, long receivedBytes, AvenvailOptions options, string? error, int status)
     {
-        var limits = new List<string> { l["UploadSizeLimit", FormatBytes(l, FileLimit(link, options))], l["UploadPerRequest", MaxFilesPerRequest] };
+        var fileLimit = FileLimit(link, options);
+        if (link.MaxTotalBytes is { } cap)
+        {
+            fileLimit = Math.Min(fileLimit, Math.Max(0, cap - receivedBytes));
+        }
+        var limits = new List<string> { l["UploadSizeLimit", FormatBytes(l, fileLimit)], l["UploadPerRequest", MaxFilesPerRequest] };
         if (link.AllowedTypes is { Count: > 0 } types)
         {
             limits.Insert(0, l["UploadTypes", TypeList(l, types)]);

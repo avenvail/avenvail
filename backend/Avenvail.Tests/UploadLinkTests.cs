@@ -132,7 +132,9 @@ public sealed class UploadLinkTests
         var link = await CreateAsync(owner, new { title = "Budget", maxTotalBytes = 10 });
         Assert.Equal(10, link.GetProperty("maxTotalBytes").GetInt64());
         var path = PathOf(link);
-        Assert.Contains("10 bytes left in total", await anon.GetStringAsync(path), StringComparison.Ordinal);
+        var opened = await anon.GetStringAsync(path);
+        Assert.Contains("10 bytes left in total", opened, StringComparison.Ordinal);
+        Assert.Contains("Up to 10 bytes each", opened, StringComparison.Ordinal);
 
         var first = await anon.PostAsync(path, Files(("a.txt", "123456"), ("b.txt", "12345")));
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
@@ -170,6 +172,27 @@ public sealed class UploadLinkTests
 
         Assert.True(await WithDbAsync(factory, db => UploadLinkReceipts.ReleaseAsync(db, held.Receipt!.Id, default)));
         Assert.Equal(HttpStatusCode.OK, (await anon.PostAsync(PathOf(link), Files(("late.txt", "x")))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_file_squeezed_out_by_files_still_arriving_can_be_sent_again_later()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var link = await CreateAsync(owner, new { title = "Partly held", maxTotalBytes = 10, maxFileBytes = 6 });
+        var id = link.GetProperty("id").GetGuid();
+        var held = await WithDbAsync(factory, async db => await UploadLinkReceipts.ReserveAsync(db, await db.UploadLinks.SingleAsync(u => u.Id == id), 6, default));
+
+        var squeezed = await anon.PostAsync(PathOf(link), Files(("five.txt", "12345")));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, squeezed.StatusCode);
+        var html = await squeezed.Content.ReadAsStringAsync();
+        Assert.Contains("other files are still arriving", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("has room for", html, StringComparison.Ordinal);
+
+        Assert.True(await WithDbAsync(factory, db => UploadLinkReceipts.ReleaseAsync(db, held.Receipt!.Id, default)));
+        Assert.Equal(HttpStatusCode.OK, (await anon.PostAsync(PathOf(link), Files(("five.txt", "12345")))).StatusCode);
+        Assert.Contains("Up to 5 bytes each", await anon.GetStringAsync(PathOf(link)), StringComparison.Ordinal);
     }
 
     [Fact]

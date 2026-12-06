@@ -11,7 +11,10 @@ namespace Avenvail.Api.Sharing;
 /// </summary>
 public static class UploadLinkReceipts
 {
-    /// <summary>The outcome of <see cref="ReserveAsync"/>. <see cref="Busy"/> means the link is full only because files are still arriving.</summary>
+    /// <summary>
+    /// The outcome of <see cref="ReserveAsync"/>. <see cref="Busy"/> means files still arriving hold some of the room, so the link
+    /// (when there is no receipt) or the budget is smaller than it will be once they finish.
+    /// </summary>
     public sealed record Reservation(UploadLinkReceipt? Receipt, long Budget, bool Busy = false);
 
     /// <summary>
@@ -23,14 +26,20 @@ public static class UploadLinkReceipts
         var now = DateTime.UtcNow;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var budget = fileLimit;
+        var busy = false;
         if (link.MaxTotalBytes is { } cap)
         {
-            var used = await db.UploadLinkReceipts.Where(r => r.UploadLinkId == link.Id).SumAsync(r => r.Bytes, ct);
-            if (used >= cap)
+            var used = await db.UploadLinkReceipts.Where(r => r.UploadLinkId == link.Id)
+                .GroupBy(r => 1)
+                .Select(g => new { Total = g.Sum(r => r.Bytes), Held = g.Sum(r => r.CompletedAt == null ? r.Bytes : 0) })
+                .SingleOrDefaultAsync(ct);
+            var total = used?.Total ?? 0;
+            busy = used?.Held > 0;
+            if (total >= cap)
             {
-                return new(null, 0, await db.UploadLinkReceipts.AnyAsync(r => r.UploadLinkId == link.Id && r.CompletedAt == null, ct));
+                return new(null, 0, busy);
             }
-            budget = Math.Min(fileLimit, cap - used);
+            budget = Math.Min(fileLimit, cap - total);
         }
         var taken = await db.UploadLinks
             .Where(u => u.Id == link.Id && u.RevokedAt == null && (u.ExpiresAt == null || u.ExpiresAt > now) && (u.MaxFiles == null || u.FileCount < u.MaxFiles))
@@ -43,7 +52,7 @@ public static class UploadLinkReceipts
         db.UploadLinkReceipts.Add(receipt);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return new(receipt, budget);
+        return new(receipt, budget, busy);
     }
 
     /// <summary>Bytes of the files the link has received.</summary>
