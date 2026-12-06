@@ -55,7 +55,7 @@ export function connectionNeeds(node: NodeItem): ConnectionNeed[] {
 /** Mirrors WorkflowValidator.Compatible on the server. */
 export function valueFits(setting: ValueType, value: ValueType) {
 	return setting === 'any' || value === 'any' || setting === value
-		|| (setting === 'text' && ['string', 'attachment', 'working-attachment'].includes(value))
+		|| (setting === 'text' && ['string', 'attachment', 'working-attachment', 'file'].includes(value))
 }
 
 const genericTypes: ValueType[] = ['any', 'string', 'number', 'boolean', 'object', 'list', 'file']

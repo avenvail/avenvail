@@ -174,7 +174,7 @@ export function isTemplate(value: unknown): value is { template: string } {
 }
 
 export function compatible(want: ValueType, have: ValueType) {
-	if (want === 'text') return have === 'string' || have === 'attachment' || have === 'working-attachment' || have === 'text' || have === 'any'
+	if (want === 'text') return have === 'string' || have === 'attachment' || have === 'working-attachment' || have === 'file' || have === 'text' || have === 'any'
 	return want === 'any' || have === 'any' || want === have
 }
 

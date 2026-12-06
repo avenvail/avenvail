@@ -22,7 +22,7 @@ export function useUploads(onUploaded: () => void) {
 	const { t } = useI18n()
 	const jobs = ref<UploadJob[]>([])
 	const files = new Map<number, File>()
-	const folders = new Map<number, string | null>()
+	const targets = new Map<number, { folderId: string | null, origin: UploadOrigin | null }>()
 	const aborts = new Map<number, () => void>()
 	let nextId = 0
 
@@ -39,11 +39,11 @@ export function useUploads(onUploaded: () => void) {
 		return live.reduce((sum, j) => sum + j.size * (j.status === 'done' ? 1 : j.progress), 0) / total
 	})
 
-	function add(list: Iterable<File>, folderId: string | null = null) {
+	function add(list: Iterable<File>, folderId: string | null = null, origin: UploadOrigin | null = null) {
 		for (const file of list) {
 			const id = nextId++
 			files.set(id, file)
-			folders.set(id, folderId)
+			targets.set(id, { folderId, origin })
 			jobs.value.push({ id, name: file.name || t('files.pastedFile'), size: file.size, progress: 0, phase: 'sending', status: 'queued', error: null, fileId: null, shareUrl: null, copies: null })
 		}
 		pump()
@@ -72,10 +72,10 @@ export function useUploads(onUploaded: () => void) {
 		const { result, abort } = uploadFile(file, (p) => {
 			const j = find(id)
 			if (j) j.progress = p
-		}, folders.get(id) ?? null, (phase) => {
+		}, targets.get(id)?.folderId ?? null, (phase) => {
 			const j = find(id)
 			if (j) j.phase = phase
-		})
+		}, targets.get(id)?.origin ?? null)
 		aborts.set(id, abort)
 		try {
 			const uploaded = await result
@@ -185,7 +185,7 @@ export function useUploads(onUploaded: () => void) {
 		jobs.value = jobs.value.filter(j => j.status === 'queued' || j.status === 'uploading')
 	}
 
-	const folderOf = (id: number) => folders.get(id) ?? null
+	const folderOf = (id: number) => targets.get(id)?.folderId ?? null
 
 	return { jobs, active, counts, progress, add, cancel, retry, retryFailed, dismiss, clearFinished, folderOf }
 }

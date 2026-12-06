@@ -562,6 +562,34 @@
       }
     ]
   },
+  "avenvail.core.paste-saved@1": {
+    "name": "Paste saved",
+    "kind": "trigger",
+    "category": "triggers",
+    "workflowKinds": [
+      "library"
+    ],
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "file",
+        "type": "file",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "language",
+        "type": "string",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "avenvail.core.remove-tags@1": {
     "name": "Remove tags",
     "kind": "action",

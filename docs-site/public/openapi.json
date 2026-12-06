@@ -39,6 +39,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "description": "How the file was made: `paste` for text pasted into Avenvail, which starts Paste saved workflows.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -5450,6 +5458,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "origin": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

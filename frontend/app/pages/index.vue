@@ -293,7 +293,7 @@
 
 			<FilesUploadQueue :uploads="uploads" @open="selectedId = $event" />
 
-			<FilesPasteDialog v-model:open="pasteOpen" :initial-text="pasteText" @create="uploads.add([$event], folderId)" />
+			<FilesPasteDialog v-model:open="pasteOpen" :initial-text="pasteText" @create="uploads.add([$event], folderId, 'paste')" />
 
 			<SharingShareDialog v-if="shareTarget" v-model:open="shareOpen" :target="shareTarget" />
 

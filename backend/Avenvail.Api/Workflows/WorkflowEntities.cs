@@ -154,6 +154,9 @@ public sealed class WorkflowTestFile
     public Guid FileId { get; init; }
     public required string Value { get; set; }
     public bool Trashed { get; set; }
+
+    /// <summary>The working file a simulated Save file stored, whose content stands in for the saved file's.</summary>
+    public Guid? ContentId { get; init; }
 }
 
 /// <summary>What people see of a step: written when it finishes, with the history mode and redaction applied.</summary>

@@ -48,7 +48,7 @@ public static class ResumableUploadEndpoints
     public const string OffsetHeader = "Upload-Offset";
     private const string ResultPurpose = "Avenvail.UploadSessions.Result";
 
-    public sealed record CreateSessionRequest(string? Name, long Size, Guid? FolderId);
+    public sealed record CreateSessionRequest(string? Name, long Size, Guid? FolderId, string? Origin = null);
 
     public sealed record UploadSessionResponse(
         Guid Id,
@@ -91,6 +91,10 @@ public static class ResumableUploadEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status507InsufficientStorage, "storage_full", new InsufficientStorageException().Message);
         }
+        if (!FileOrigins.TryParse(body.Origin, out var origin))
+        {
+            return UploadEndpoints.InvalidOrigin();
+        }
         var ownerId = OwnerId(user);
         if (body.FolderId is { } folderId && await FolderEndpoints.ActiveAsync(db, folderId, ownerId, ct) is null)
         {
@@ -104,6 +108,7 @@ public static class ResumableUploadEndpoints
             FileName = UploadService.SanitizeFileName(body.Name),
             Size = body.Size,
             FolderId = body.FolderId,
+            Origin = origin,
             Unlisted = UploadEndpoints.VisibilityFor(user) == UploadVisibility.Unlisted,
             LinkExpiryDays = UploadEndpoints.LinkExpiryDays(user),
             TokenId = UploadEndpoints.TokenId(user),
@@ -267,6 +272,7 @@ public static class ResumableUploadEndpoints
                 session.Unlisted ? UploadVisibility.Unlisted : UploadVisibility.Private,
                 session.LinkExpiryDays is { } days ? TimeSpan.FromDays(days) : null,
                 session.FolderId,
+                Origin: session.Origin,
                 OnCommit: committed =>
                 {
                     var now = DateTime.UtcNow;

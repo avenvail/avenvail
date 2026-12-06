@@ -777,6 +777,39 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Pasted_code_gets_a_one_sentence_summary_as_in_the_guide()
+    {
+        var id = await ConnectionAsync(defaultModel: "llama3.2:latest");
+        var field = (await ApiAsync(HttpMethod.Post, "/api/v1/fields", new { label = "Description", type = "long-text" }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var definition = new JsonObject
+        {
+            ["schemaVersion"] = 1,
+            ["kind"] = "library",
+            ["trigger"] = new JsonObject { ["type"] = "avenvail.core.paste-saved@1", ["settings"] = new JsonObject { ["kind"] = "code" } },
+            ["steps"] = new JsonArray(
+                new JsonObject { ["id"] = "summarize", ["type"] = "avenvail.ai.summarize@1", ["settings"] = JsonSerializer.SerializeToNode(new { connection = new { id }, text = new { @ref = "trigger.file" }, length = "sentence", instructions = "Say what the code does, for someone skimming a list of files." }) },
+                new JsonObject { ["id"] = "describe", ["type"] = "avenvail.core.set-field@1", ["settings"] = JsonSerializer.SerializeToNode(new { field = new { id = field }, value = new { @ref = "steps.summarize.summary" } }) }),
+            ["edges"] = new JsonArray(new JsonObject { ["from"] = "trigger", ["to"] = "summarize" }, new JsonObject { ["from"] = "summarize", ["to"] = "describe" }),
+        };
+        var workflow = (await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Describe pasted code", definition }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        Assert.Empty((await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/validate")).GetProperty("issues").EnumerateArray());
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/publish");
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/enable");
+        _answers.Enqueue("Retries a request up to three times.");
+
+        var upload = new MultipartFormDataContent { { new ByteArrayContent("def retry(f):\n    for _ in range(3):\n        f()\n"u8.ToArray()), "file", "retry.py" } };
+        using var tokenClient = _factory.TokenClient();
+        var pasted = await (await tokenClient.PostAsync("/api/v1/uploads?origin=paste", upload)).Content.ReadFromJsonAsync<JsonElement>();
+        await DrainAsync();
+
+        var chat = Assert.Single(Chats());
+        Assert.Contains("def retry(f):", chat["messages"]!.AsArray().Last()!.ToJsonString());
+        Assert.Contains("skimming a list of files", chat["messages"]![0]!["content"]!.GetValue<string>());
+        var stored = await WithDbAsync(db => db.Set<Avenvail.Api.FileData.FileField>().AsNoTracking().SingleAsync(f => f.FileId == pasted.GetProperty("id").GetGuid() && f.FieldId == field));
+        Assert.Equal("\"Retries a request up to three times.\"", stored.Value);
+    }
+
+    [Fact]
     public async Task Describe_image_sends_the_image_and_fails_for_models_without_images()
     {
         var id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b");

@@ -175,7 +175,7 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
         var file = new WorkflowFile(fileId, name, item.Name, Path.GetExtension(name).TrimStart('.').ToLowerInvariant(), item.MimeType, FileCategories.Of(item.MimeType),
             item.Size, DateTime.UtcNow, item.TakenAt, item.Width, item.Height, folder, tags, 1);
         var saved = new SavedFile(file, request.Share || request.Primary ? options.Value.Url($"/s/test-{run.RunId:N}") : null);
-        db.WorkflowTestFiles.Add(new WorkflowTestFile { RunId = run.RunId, FileId = fileId, Value = JsonSerializer.Serialize(file, WorkflowJson.Options) });
+        db.WorkflowTestFiles.Add(new WorkflowTestFile { RunId = run.RunId, FileId = fileId, Value = JsonSerializer.Serialize(file, WorkflowJson.Options), ContentId = item.Id });
         db.WorkflowOperations.Add(new WorkflowOperation { Key = key, RunId = run.RunId, Result = JsonSerializer.Serialize(saved, WorkflowJson.Options) });
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
