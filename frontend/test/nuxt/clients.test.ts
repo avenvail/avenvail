@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-const info = { baseUrl: 'https://files.example.test', uploadUrl: 'https://files.example.test/api/v1/uploads' } as InstanceInfo
+const info = { baseUrl: 'https://files.example.test', uploadUrl: 'https://files.example.test/api/v1/uploads', shortLinkUrl: 'https://files.example.test/api/v1/short-links' } as InstanceInfo
 const token = 'avn_test\'token'
 
 interface Received { authorization?: string, body: string }
@@ -67,6 +67,22 @@ describe('client configs', () => {
 			requestBodyType: 'multipartFormData',
 			responseURL: '{{url}}',
 		})
+	})
+
+	it('builds a ShareX URL shortener that posts the link as JSON', () => {
+		const config = shortenerConfig(info, token)
+		expect(config.fileName).toBe('avenvail-files.example.test-short-links.sxcu')
+		const parsed = JSON.parse(config.content)
+		expect(parsed).toMatchObject({
+			DestinationType: 'URLShortener',
+			RequestMethod: 'POST',
+			RequestURL: 'https://files.example.test/api/v1/short-links',
+			Headers: { Authorization: `Bearer ${token}` },
+			Body: 'JSON',
+			URL: '{json:url}',
+			ErrorMessage: '{json:detail}',
+		})
+		expect(JSON.parse(parsed.Data.replace('{input}', 'https://example.com/?a="b"'.replaceAll('"', '\\"')))).toEqual({ url: 'https://example.com/?a="b"' })
 	})
 
 	it('keeps the ShareX config as before', () => {

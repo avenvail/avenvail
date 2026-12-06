@@ -1,4 +1,4 @@
-export type NavDestination = 'files' | 'duplicates' | 'trash' | 'shares' | 'uploadRequests' | 'workflows' | 'connections' | 'quarantine' | 'settings' | 'designSystem'
+export type NavDestination = 'files' | 'duplicates' | 'trash' | 'shares' | 'uploadRequests' | 'shortLinks' | 'workflows' | 'connections' | 'quarantine' | 'settings' | 'designSystem'
 
 const prefixes: [string, NavDestination][] = [
 	['/automations/connections', 'connections'],
@@ -8,6 +8,7 @@ const prefixes: [string, NavDestination][] = [
 	['/trash', 'trash'],
 	['/shares', 'shares'],
 	['/upload-requests', 'uploadRequests'],
+	['/short-links', 'shortLinks'],
 	['/settings', 'settings'],
 	['/design-system', 'designSystem'],
 ]
@@ -43,6 +44,7 @@ export const navSections: { label: string, pages: NavPage[] }[] = [
 		pages: [
 			{ destination: 'shares', label: 'nav.shares', icon: 'i-lucide-link', to: '/shares' },
 			{ destination: 'uploadRequests', label: 'nav.uploadRequests', icon: 'i-lucide-inbox', to: '/upload-requests' },
+			{ destination: 'shortLinks', label: 'nav.shortLinks', icon: 'i-lucide-link-2', to: '/short-links' },
 		],
 	},
 	{

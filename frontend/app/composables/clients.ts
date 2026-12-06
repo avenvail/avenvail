@@ -144,6 +144,11 @@ export function clientConfig(client: UploadClient, info: InstanceInfo, token: st
 	}
 }
 
+/** The ShareX URL shortener config; only tokens that can create links can shorten. */
+export function shortenerConfig(info: InstanceInfo, token: string): ClientConfig {
+	return { fileName: `avenvail-${host(info)}-short-links.sxcu`, content: JSON.stringify(sxcuShortener(info, token), null, 2), type: 'application/json' }
+}
+
 export function downloadText({ fileName, content, type }: ClientConfig) {
 	const url = URL.createObjectURL(new Blob([content], { type }))
 	const a = document.createElement('a')
