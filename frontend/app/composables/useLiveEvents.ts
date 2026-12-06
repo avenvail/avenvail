@@ -51,19 +51,15 @@ export function useLiveEvents() {
 	}
 }
 
-/**
- * Calls `refresh` every `interval` while `active()` and the live stream is down, never while the tab is hidden, and
- * once whenever the tab becomes visible again.
- */
-export function useFallbackPoll(refresh: () => unknown, interval: number, active: () => boolean = () => true) {
-	const { connected } = useLiveEvents()
+/** Calls `refresh` every `interval` while `active()` holds and the tab is visible, and once whenever it becomes visible again. */
+export function useVisiblePoll(refresh: () => unknown, interval: number, active: () => boolean = () => true) {
 	let timer: ReturnType<typeof setInterval> | undefined
 	const visible = ref(import.meta.client ? document.visibilityState === 'visible' : false)
-	const polling = computed(() => !connected.value && visible.value && active())
+	const polling = computed(() => visible.value && active())
 
 	function onVisibility() {
 		visible.value = document.visibilityState === 'visible'
-		if (visible.value && !connected.value && active()) refresh()
+		if (visible.value && active()) refresh()
 	}
 
 	watch(polling, (on) => {
@@ -79,6 +75,12 @@ export function useFallbackPoll(refresh: () => unknown, interval: number, active
 		})
 	}
 	return { polling }
+}
+
+/** Polls while the live connection is down, for data its events already cover. */
+export function useFallbackPoll(refresh: () => unknown, interval: number, active: () => boolean = () => true) {
+	const { connected } = useLiveEvents()
+	return useVisiblePoll(refresh, interval, () => !connected.value && active())
 }
 
 interface LiveRefreshOptions {

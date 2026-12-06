@@ -169,8 +169,10 @@ public sealed class LegacyLinkMiddleware(RequestDelegate next, bool ownHostname)
             await next(ctx);
             return;
         }
-        // Paths reserved after a link was imported still belong to the application.
-        if (own && (reserved.IsReserved(ctx.Request.Path.Value ?? "/") || (ctx.GetEndpoint() is { } endpoint && endpoint.Metadata.GetMetadata<SpaFallback>() is null)))
+        // Paths reserved after a link was imported still belong to the application, except short link addresses,
+        // which imported links keep: /l/{code} checks them first, and longer /l/ paths reach this point.
+        var path = ctx.Request.Path.Value ?? "/";
+        if (own && ((reserved.IsReserved(path) && !path.StartsWith(Sharing.ShortLinkEndpoints.PathPrefix, StringComparison.OrdinalIgnoreCase)) || (ctx.GetEndpoint() is { } endpoint && endpoint.Metadata.GetMetadata<SpaFallback>() is null)))
         {
             await next(ctx);
             return;
@@ -180,7 +182,7 @@ public sealed class LegacyLinkMiddleware(RequestDelegate next, bool ownHostname)
         if (HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method))
         {
             var resolver = ctx.RequestServices.GetRequiredService<LegacyLinkResolver>();
-            location = await resolver.ResolveAsync(host, ctx.Request.Path.Value ?? "/", ctx.Request.Query.ContainsKey("download"), ctx.RequestAborted);
+            location = await resolver.ResolveAsync(host, path, ctx.Request.Query.ContainsKey("download"), ctx.RequestAborted);
         }
         if (location is null)
         {

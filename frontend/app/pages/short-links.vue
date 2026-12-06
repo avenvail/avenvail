@@ -112,7 +112,7 @@
 				</UButton>
 			</div>
 
-			<SharingShortLinkDialog v-model:open="createOpen" @created="links.unshift($event)" />
+			<SharingShortLinkDialog v-model:open="createOpen" @created="reload()" />
 
 			<AppConfirmDialog
 				v-model:open="revokeOpen"
@@ -155,7 +155,8 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 const live = useLiveEvents()
 live.on('short-links.changed', () => refresh())
 live.onResync(() => refresh())
-useFallbackPoll(refresh, 30_000)
+// Clicks and expiry change without live events, so poll even while connected.
+useVisiblePoll(refresh, 30_000)
 
 const createOpen = ref(false)
 

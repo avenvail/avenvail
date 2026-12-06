@@ -1,6 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Avenvail.Api.Data;
+using Avenvail.Api.Imports;
 using Avenvail.Api.Security;
 using Avenvail.Api.Sharing;
 
@@ -29,6 +33,39 @@ public sealed class ShortLinkTests
             request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
         }
         return request;
+    }
+
+    [Fact]
+    public async Task Imported_links_under_l_keep_working_and_short_links_cannot_take_their_addresses()
+    {
+        await using var factory = new AvenvailFactory();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            await db.Database.OpenConnectionAsync();
+            await db.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF");
+            foreach (var (path, destination) in new[] { ("/l/Old1", "https://old.example/one"), ("/l/old2/raw", "https://old.example/two") })
+            {
+                db.LegacyLinks.Add(new LegacyLink { Host = "avenvail.test", Path = path, Target = LegacyLinkTarget.External, Destination = destination, SourceKey = path, SourceId = Guid.NewGuid(), RunId = Guid.NewGuid() });
+            }
+            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON");
+        }
+        factory.Services.GetRequiredService<LegacyHosts>().Invalidate();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+
+        var one = await anon.SendAsync(Get("/l/Old1"));
+        Assert.Equal(HttpStatusCode.Found, one.StatusCode);
+        Assert.Equal("https://old.example/one", one.Headers.Location!.ToString());
+        var two = await anon.SendAsync(Get("/l/old2/raw"));
+        Assert.Equal(HttpStatusCode.Found, two.StatusCode);
+        Assert.Equal("https://old.example/two", two.Headers.Location!.ToString());
+
+        var taken = await CreateAsync(owner, new { url = "https://new.example/", code = "old1" }, HttpStatusCode.Conflict);
+        Assert.Equal("short_link_code_taken", taken.GetProperty("code").GetString());
+        var free = await CreateAsync(owner, new { url = "https://new.example/", code = "old2" });
+        Assert.Equal("https://new.example/", (await anon.SendAsync(Get(PathOf(free)))).Headers.Location!.ToString());
     }
 
     [Fact]

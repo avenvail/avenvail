@@ -10,6 +10,7 @@ using Avenvail.Api.Common;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
+using Avenvail.Api.Imports;
 using Avenvail.Api.Security;
 
 namespace Avenvail.Api.Sharing;
@@ -26,6 +27,7 @@ public static partial class ShortLinkEndpoints
     public const int MaxUrlLength = 4096;
     public const int GeneratedCodeLength = 7;
     public const int RedirectsPerMinute = 120;
+    public const string PathPrefix = "/l/";
 
     private const string Alphabet = "abcdefghijkmnpqrstuvwxyz23456789";
 
@@ -140,7 +142,7 @@ public static partial class ShortLinkEndpoints
         for (var attempt = 0; attempt < 5; attempt++)
         {
             var link = new ShortLink { OwnerId = ownerId, Code = code ?? Generate(), Url = target!.AbsoluteUri, ExpiresAt = expiresAt };
-            if (!await db.ShortLinks.AnyAsync(l => l.Code == link.Code, ct))
+            if (!await db.ShortLinks.AnyAsync(l => l.Code == link.Code, ct) && !await ImportedAsync(db, o, link.Code, ct))
             {
                 db.ShortLinks.Add(link);
                 try
@@ -161,6 +163,14 @@ public static partial class ShortLinkEndpoints
         return code is not null
             ? ApiProblems.Result(StatusCodes.Status409Conflict, "short_link_code_taken", $"The ending '{code}' is already in use. Choose another.")
             : ApiProblems.Result(StatusCodes.Status503ServiceUnavailable, "short_link_unavailable", "Could not find a free short link. Try again.");
+    }
+
+    /// <summary>Whether an imported link already answers this short link's address on Avenvail's own hostname.</summary>
+    private static Task<bool> ImportedAsync(AvenvailDbContext db, AvenvailOptions o, string code, CancellationToken ct)
+    {
+        var host = LegacyHostnames.Normalize(o.BaseUri.Host);
+        var path = (PathPrefix + code).ToLowerInvariant();
+        return db.LegacyLinks.AnyAsync(l => l.Host == host && l.Path.ToLower() == path, ct);
     }
 
     private static string Generate() =>
@@ -185,8 +195,15 @@ public static partial class ShortLinkEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> RedirectAsync(string code, HttpContext ctx, AvenvailDbContext db, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
+    private static async Task<IResult> RedirectAsync(string code, HttpContext ctx, AvenvailDbContext db, LegacyHosts legacyHosts, LegacyLinkResolver legacy, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
     {
+        var headers = ctx.Response.Headers;
+        headers.CacheControl = "no-store";
+        if (LegacyHostnames.OfRequest(ctx.Request) is { } host && await legacyHosts.ContainsAsync(host, ct)
+            && await legacy.ResolveAsync(host, ctx.Request.Path.Value ?? "", ctx.Request.Query.ContainsKey("download"), ct) is { } imported)
+        {
+            return Results.Redirect(imported);
+        }
         var now = DateTime.UtcNow;
         var link = code.Length is < MinCodeLength or > MaxCodeLength ? null : await db.ShortLinks.AsNoTracking()
             .Where(x => x.Code == code && x.RevokedAt == null && (x.ExpiresAt == null || x.ExpiresAt > now)
@@ -201,8 +218,6 @@ public static partial class ShortLinkEndpoints
             await db.ShortLinks.Where(x => x.Id == link.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.Clicks, x => x.Clicks + 1).SetProperty(x => x.LastClickedAt, now), ct);
         }
-        var headers = ctx.Response.Headers;
-        headers.CacheControl = "no-store";
         headers["Referrer-Policy"] = "no-referrer";
         headers["X-Robots-Tag"] = "noindex, nofollow";
         return Results.Redirect(link.Url);
