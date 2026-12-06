@@ -798,6 +798,9 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<int?>("MaxFiles")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("MaxTotalBytes")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Message")
                         .HasColumnType("TEXT");
 
