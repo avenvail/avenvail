@@ -309,7 +309,7 @@ public sealed class JobRunner(
                         ["payload"] = System.Text.Json.Nodes.JsonNode.Parse(e.Payload),
                     }.ToJsonString()
                     : e.Payload;
-                queue.AddJson(sub.JobType, payload, dedupKey: $"event:{e.Id}:{sub.JobType}");
+                queue.AddJson(sub.JobType, payload, dedupKey: $"event:{e.Id}:{sub.JobType}", ownerId: e.OwnerId, fileId: e.FileId);
             }
             e.DispatchedAt = now;
         }

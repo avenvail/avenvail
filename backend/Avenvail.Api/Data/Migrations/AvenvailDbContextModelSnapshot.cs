@@ -452,6 +452,9 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<DateTime>("DueAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("LastError")
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
@@ -467,6 +470,9 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.Property<int>("MaxAttempts")
                         .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Payload")
                         .IsRequired()
@@ -498,6 +504,9 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.HasIndex("Type", "State");
 
+                    b.HasIndex("FileId", "OwnerId", "Type")
+                        .HasFilter("\"FileId\" IS NOT NULL AND \"State\" IN ('Queued', 'Running')");
+
                     b.ToTable("Jobs");
                 });
 
@@ -513,6 +522,12 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<DateTime?>("DispatchedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Payload")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -523,7 +538,12 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DispatchedAt");
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasDatabaseName("IX_OutboxEvents_Undispatched")
+                        .HasFilter("\"DispatchedAt\" IS NULL");
+
+                    b.HasIndex("FileId", "OwnerId", "Type")
+                        .HasFilter("\"FileId\" IS NOT NULL AND \"DispatchedAt\" IS NULL");
 
                     b.ToTable("OutboxEvents");
                 });
