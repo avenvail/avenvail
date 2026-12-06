@@ -81,6 +81,20 @@
 	--t-info-hover: var(--ui-color-info-800);
 	--t-warning-hover: var(--ui-color-warning-900);
 	--t-error-hover: var(--ui-color-error-800);
+
+	/* Syntax colors, the same as share pages (backend Sharing/ShareEndpoints.cs). */
+	--t-code-comment: #6e7781;
+	--t-code-keyword: #cf222e;
+	--t-code-string: #0a3069;
+	--t-code-number: #0550ae;
+	--t-code-function: #8250df;
+	--t-code-key: #0550ae;
+	--t-code-variable: #953800;
+	--t-code-tag: #116329;
+	--t-code-inserted: #116329;
+	--t-code-inserted-bg: #dafbe1;
+	--t-code-deleted: #82071e;
+	--t-code-deleted-bg: #ffebe9;
 }
 
 .dark {
@@ -118,6 +132,19 @@
 	--t-info-hover: var(--ui-color-info-200);
 	--t-warning-hover: var(--ui-color-warning-200);
 	--t-error-hover: var(--ui-color-error-200);
+
+	--t-code-comment: #8b949e;
+	--t-code-keyword: #ff7b72;
+	--t-code-string: #a5d6ff;
+	--t-code-number: #79c0ff;
+	--t-code-function: #d2a8ff;
+	--t-code-key: #79c0ff;
+	--t-code-variable: #ffa657;
+	--t-code-tag: #7ee787;
+	--t-code-inserted: #aff5b4;
+	--t-code-inserted-bg: #12261e;
+	--t-code-deleted: #ffdcd7;
+	--t-code-deleted-bg: #3c1618;
 }
 
 @layer base {

@@ -54,19 +54,37 @@ describe('FilesPasteDialog', () => {
 		el.dispatchEvent(new Event('input'))
 	}
 
-	it('starts with the pasted text and saves it as a file named by the language', async () => {
-		const wrapper = await mount('print("hi")')
-		expect(document.body.querySelector<HTMLTextAreaElement>('[data-testid="paste-content"]')!.value).toBe('print("hi")')
-		input('paste-name', 'hello.py')
-		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="paste-language"]')!.textContent).toContain('Python'))
+	const languageLabel = () => document.body.querySelector('[data-testid="paste-language"]')!.textContent
+	const fieldHints = () => document.body.querySelector('[data-testid="paste-form"]')!.textContent
+
+	it('starts with the pasted text, detects its language and saves it as a file named by the language', async () => {
+		const wrapper = await mount('def greet(name):\n    return name\n')
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="paste-content"]')!.textContent).toContain('def greet(name):'))
+		expect(languageLabel()).toContain('Python')
+		expect(fieldHints()).toContain('Detected')
 		input('paste-name', 'hello')
 		document.body.querySelector<HTMLFormElement>('[data-testid="paste-form"]')!.requestSubmit()
 
 		await vi.waitFor(() => expect(wrapper.emitted('create')).toBeTruthy())
 		const file = wrapper.emitted('create')![0]![0] as File
 		expect(file.name).toBe('hello.py')
-		expect(await file.text()).toBe('print("hi")')
+		expect(await file.text()).toBe('def greet(name):\n    return name\n')
 		expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
+		wrapper.unmount()
+	})
+
+	it('lets a typed file name pick the language instead', async () => {
+		const wrapper = await mount('print("hi")')
+		input('paste-name', 'notes.md')
+		await vi.waitFor(() => expect(languageLabel()).toContain('Markdown'))
+		expect(fieldHints()).not.toContain('Detected')
+		wrapper.unmount()
+	})
+
+	it('leaves prose as plain text', async () => {
+		const wrapper = await mount('Remember to water the plants.')
+		expect(languageLabel()).toContain('Plain text')
+		expect(fieldHints()).not.toContain('Detected')
 		wrapper.unmount()
 	})
 

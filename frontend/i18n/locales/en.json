@@ -425,7 +425,9 @@
     "language": "Language",
     "plainText": "Plain text",
     "content": "Text",
-    "save": "Save paste"
+    "save": "Save paste",
+    "detected": "Detected",
+    "placeholder": "Paste or type text"
   },
   "fileDetail": {
     "loadError": "Could not load file",
