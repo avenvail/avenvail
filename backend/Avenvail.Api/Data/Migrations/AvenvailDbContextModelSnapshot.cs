@@ -452,6 +452,9 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<DateTime>("DueAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("LastError")
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
@@ -467,6 +470,9 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.Property<int>("MaxAttempts")
                         .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Payload")
                         .IsRequired()
@@ -494,6 +500,9 @@ namespace Avenvail.Api.Data.Migrations
                         .IsUnique()
                         .HasFilter("\"DedupKey\" IS NOT NULL AND \"State\" IN ('Queued', 'Running')");
 
+                    b.HasIndex("FileId")
+                        .HasFilter("\"FileId\" IS NOT NULL AND \"State\" IN ('Queued', 'Running')");
+
                     b.HasIndex("State", "DueAt");
 
                     b.HasIndex("Type", "State");
@@ -513,6 +522,12 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<DateTime?>("DispatchedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("OwnerId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Payload")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -524,6 +539,9 @@ namespace Avenvail.Api.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("DispatchedAt");
+
+                    b.HasIndex("FileId")
+                        .HasFilter("\"FileId\" IS NOT NULL AND \"DispatchedAt\" IS NULL");
 
                     b.ToTable("OutboxEvents");
                 });

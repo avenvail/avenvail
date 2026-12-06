@@ -90,12 +90,14 @@ public sealed class JobQueue(AvenvailDbContext db, JobRegistry registry)
     public Job Add(string type, object? payload = null, string? dedupKey = null, DateTime? dueAt = null) =>
         AddJson(type, payload is null ? "{}" : JsonSerializer.Serialize(payload), dedupKey, dueAt);
 
-    public Job AddJson(string type, string payload, string? dedupKey = null, DateTime? dueAt = null)
+    public Job AddJson(string type, string payload, string? dedupKey = null, DateTime? dueAt = null, Guid? ownerId = null, Guid? fileId = null)
     {
         var job = new Job
         {
             Type = type,
             Payload = payload,
+            OwnerId = ownerId,
+            FileId = fileId,
             DedupKey = dedupKey,
             MaxAttempts = registry.Get(type).MaxAttempts,
             DueAt = dueAt ?? DateTime.UtcNow,

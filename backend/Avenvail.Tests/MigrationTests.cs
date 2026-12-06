@@ -40,6 +40,31 @@ public sealed class MigrationTests : IDisposable
     }
 
     [Fact]
+    public void Waiting_outbox_events_and_dispatch_jobs_get_their_owner_and_file()
+    {
+        using var db = OpenDb();
+        var migrator = db.GetService<IMigrator>();
+        migrator.Migrate("AddCollectionShares");
+        var owner = Guid.CreateVersion7();
+        var file = Guid.CreateVersion7();
+        var payload = $$"""{"ownerId":"{{owner}}","fileId":"{{file}}"}""";
+        var envelope = $$"""{"eventId":"{{Guid.CreateVersion7()}}","eventType":"file.uploaded","payload":{{payload}}}""";
+        var now = DateTime.UtcNow;
+        db.Database.ExecuteSql($"INSERT INTO OutboxEvents (Id, Type, Payload, CreatedAt) VALUES ({Guid.CreateVersion7()}, 'file.uploaded', {payload}, {now})");
+        db.Database.ExecuteSql($"INSERT INTO OutboxEvents (Id, Type, Payload, CreatedAt) VALUES ({Guid.CreateVersion7()}, 'field.deleted', 'not json', {now})");
+        db.Database.ExecuteSql($"INSERT INTO Jobs (Id, Type, Payload, State, Attempts, MaxAttempts, DueAt, CreatedAt, LeaseToken, Priority) VALUES ({Guid.CreateVersion7()}, 'workflow.dispatch', {envelope}, 'Queued', 0, 5, {now}, {now}, 0, 0)");
+
+        migrator.Migrate();
+
+        var events = db.OutboxEvents.AsNoTracking().OrderBy(e => e.Type).ToList();
+        Assert.Equal((null, null), (events[0].OwnerId, events[0].FileId));
+        Assert.Equal((owner, file), (events[1].OwnerId, events[1].FileId));
+        var job = db.Jobs.AsNoTracking().Single();
+        Assert.Equal((owner, file), (job.OwnerId, job.FileId));
+        Assert.Single(db.OutboxEvents.AsNoTracking().Where(e => e.FileId == file).ToList());
+    }
+
+    [Fact]
     public async Task Empty_database_is_migrated_to_latest()
     {
         using (var factory = new AvenvailFactory(_dataDir) { KeepData = true })

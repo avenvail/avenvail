@@ -52,6 +52,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        OutboxSubjects.Fill(this);
         var refresh = SearchChanges.Collect(this);
         if (refresh.IsEmpty)
         {
@@ -66,6 +67,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        OutboxSubjects.Fill(this);
         var refresh = SearchChanges.Collect(this);
         if (refresh.IsEmpty)
         {
@@ -203,7 +205,11 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
             t.HasIndex(x => x.TagId);
         });
 
-        model.Entity<OutboxEvent>(o => o.HasIndex(x => x.DispatchedAt));
+        model.Entity<OutboxEvent>(o =>
+        {
+            o.HasIndex(x => x.DispatchedAt);
+            o.HasIndex(x => x.FileId).HasFilter("\"FileId\" IS NOT NULL AND \"DispatchedAt\" IS NULL");
+        });
 
         model.Entity<Job>(j =>
         {
@@ -213,6 +219,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
             j.Property(x => x.LastError).HasMaxLength(2000);
             j.HasIndex(x => new { x.State, x.DueAt });
             j.HasIndex(x => new { x.Type, x.State });
+            j.HasIndex(x => x.FileId).HasFilter("\"FileId\" IS NOT NULL AND \"State\" IN ('Queued', 'Running')");
             j.HasIndex(x => x.DedupKey).IsUnique().HasFilter("\"DedupKey\" IS NOT NULL AND \"State\" IN ('Queued', 'Running')");
         });
 
