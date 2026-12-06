@@ -2,7 +2,7 @@ export const sharePrefix = 'avenvail-share-'
 export const shareLifetimeMs = 24 * 60 * 60 * 1000
 const sharePath = '/share-target'
 const pendingKey = 'avenvail-share-pending'
-const shareId = /^[0-9a-f-]{36}$/
+const shareId = /^\d{13}-[0-9a-f-]{36}$/
 
 export interface SharedItems {
 	title: string
@@ -16,22 +16,23 @@ interface SharedMeta {
 	text: string
 	url: string
 	files: { name: string, type: string }[]
-	at: number
 }
 
 const isShareId = (id: unknown): id is string => typeof id === 'string' && shareId.test(id)
-const expired = (meta: SharedMeta, now: number) => !(now - meta.at < shareLifetimeMs)
+/** Ids start with the time the share arrived, so age is known before its files and metadata are written. */
+const expired = (id: string, now: number) => !(now - Number(id.split('-')[0]) < shareLifetimeMs)
 
 /** Reads one share the service worker stored, or null when it is gone or expired. Files stay backed by Cache Storage, not memory. */
 export async function readSharedItems(id: unknown, storage: CacheStorage = caches, now = Date.now()): Promise<SharedItems | null> {
 	if (!isShareId(id) || !(await storage.has(sharePrefix + id))) return null
-	const cache = await storage.open(sharePrefix + id)
-	const metaResponse = await cache.match(`${sharePath}/meta`)
-	const meta = metaResponse ? await metaResponse.json() as SharedMeta : null
-	if (!meta || expired(meta, now)) {
+	if (expired(id, now)) {
 		await storage.delete(sharePrefix + id)
 		return null
 	}
+	const cache = await storage.open(sharePrefix + id)
+	const metaResponse = await cache.match(`${sharePath}/meta`)
+	if (!metaResponse) return null
+	const meta = await metaResponse.json() as SharedMeta
 	const files: File[] = []
 	for (const [i, f] of meta.files.entries()) {
 		const response = await cache.match(`${sharePath}/file/${i}`)
@@ -48,10 +49,7 @@ export async function clearSharedItems(id: unknown, storage: CacheStorage = cach
 export async function clearAllSharedItems(storage: CacheStorage = caches, { expiredOnly = false, now = Date.now() } = {}) {
 	for (const name of await storage.keys()) {
 		if (!name.startsWith(sharePrefix)) continue
-		if (expiredOnly) {
-			const meta = await (await storage.open(name)).match(`${sharePath}/meta`)
-			if (meta && !expired(await meta.json() as SharedMeta, now)) continue
-		}
+		if (expiredOnly && !expired(name.slice(sharePrefix.length), now)) continue
 		await storage.delete(name)
 	}
 }

@@ -45,7 +45,7 @@ test('files and links shared to the app upload to Files', async ({ page }) => {
 	await share(page, { title: `Article ${run}`, text: 'Worth reading', url: 'https://example.test/article' }, [
 		{ name: `shared-${run}.txt`, type: 'text/plain', body: 'shared bytes' },
 	])
-	await expect(page).toHaveURL(/\/share-target\?id=[0-9a-f-]{36}$/)
+	await expect(page).toHaveURL(/\/share-target\?id=\d{13}-[0-9a-f-]{36}$/)
 	const items = page.getByTestId('share-items')
 	await expect(items.getByText(`shared-${run}.txt`)).toBeVisible()
 	await expect(items.getByText(`Article ${run}.txt`)).toBeVisible()
@@ -73,7 +73,7 @@ test('a share that arrives while signed out waits for sign-in', async ({ browser
 	await share(page, { title: '', text: `note ${run}`, url: '' }, [])
 	await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
 	await signIn(page)
-	await expect(page).toHaveURL(/\/share-target\?id=[0-9a-f-]{36}$/)
+	await expect(page).toHaveURL(/\/share-target\?id=\d{13}-[0-9a-f-]{36}$/)
 	await expect(page.getByTestId('share-items').getByText('Shared text.txt')).toBeVisible()
 	await context.close()
 })
@@ -128,4 +128,22 @@ test('a share that failed while signed out still says so after sign-in', async (
 	await expect(page).toHaveURL(/\/share-target\?error=1$/)
 	await expect(page.getByText('The share couldn\'t be read')).toBeVisible()
 	await context.close()
+})
+
+test('a share still being written survives another share arriving', async ({ page }) => {
+	await signIn(page)
+	await page.evaluate(() => navigator.serviceWorker.ready)
+	const inProgress = await page.evaluate(async () => {
+		const name = `avenvail-share-${Date.now()}-${crypto.randomUUID()}`
+		await caches.open(name)
+		return name
+	})
+
+	await share(page, {}, [{ name: 'meanwhile.txt', type: 'text/plain', body: 'x' }])
+	await expect(page.getByTestId('share-items').getByText('meanwhile.txt')).toBeVisible()
+	expect(await page.evaluate(() => caches.keys())).toContain(inProgress)
+
+	await page.goto(`/share-target?id=${inProgress.slice('avenvail-share-'.length)}`)
+	await expect(page.getByTestId('share-empty')).toBeVisible()
+	expect(await page.evaluate(() => caches.keys())).toContain(inProgress)
 })
