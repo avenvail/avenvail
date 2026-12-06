@@ -25,6 +25,11 @@
   <data name="DeletedHeading" xml:space="preserve"><value>File deleted</value></data>
   <data name="DeletedText" xml:space="preserve"><value>Its links no longer work.</value></data>
   <data name="NoPreview" xml:space="preserve"><value>No preview for this file type</value></data>
+  <data name="Raw" xml:space="preserve"><value>Raw</value></data>
+  <data name="PlainText" xml:space="preserve"><value>Plain text</value></data>
+  <data name="LineCount" xml:space="preserve"><value>{0} lines</value></data>
+  <data name="LineCountOne" xml:space="preserve"><value>1 line</value></data>
+  <data name="TextTruncated" xml:space="preserve"><value>Showing the first {0}. Download the file to see the rest.</value></data>
   <data name="Download" xml:space="preserve"><value>Download</value></data>
   <data name="OpenOriginal" xml:space="preserve"><value>Open original</value></data>
   <data name="LinkExpires" xml:space="preserve"><value>Link expires {0}</value></data>

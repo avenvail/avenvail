@@ -374,7 +374,7 @@
     "noMatches": "No matching files",
     "clearFilters": "Clear filters",
     "emptyTitle": "No files yet",
-    "emptyDescription": "Drop files here, paste a screenshot, or connect ShareX to upload from your desktop.",
+    "emptyDescription": "Drop files here, paste a screenshot or some text, or connect ShareX to upload from your desktop.",
     "emptyLink": "Set up ShareX or another client",
     "shared": "Shared",
     "private": "Private",
@@ -413,7 +413,18 @@
       "attention": "An automation needs attention",
       "failed": "An automation failed",
       "viewRun": "View automation run"
-    }
+    },
+    "newPaste": "New paste"
+  },
+  "pastes": {
+    "title": "New paste",
+    "description": "Save text or code as a file. Its share page shows it with syntax highlighting.",
+    "name": "Name",
+    "optional": "Optional",
+    "language": "Language",
+    "plainText": "Plain text",
+    "content": "Text",
+    "save": "Save paste"
   },
   "fileDetail": {
     "loadError": "Could not load file",
