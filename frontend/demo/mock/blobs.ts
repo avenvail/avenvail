@@ -1,5 +1,6 @@
 // Uploaded bytes live in IndexedDB under the tab's demo session, so a reload keeps them and other tabs never see them.
-// Each open tab holds a Web Lock on its session; sessions no tab holds are deleted once they go quiet.
+// Each open tab holds a Web Lock on its session. Every open demo tab deletes, each minute, the sessions no tab holds
+// that have been quiet for 10 minutes, so cleanup needs some demo tab to be open.
 
 const memory = new Map<string, Blob>()
 const dbName = 'avenvail-demo'
@@ -96,7 +97,13 @@ export async function startBlobSession(storage: Storage | null, refersTo: () => 
 	memory.clear()
 	await touchSession()
 	await pruneAbandoned()
-	if (typeof setInterval !== 'undefined') setInterval(() => void touchSession(), heartbeatMs)
+	if (typeof setInterval !== 'undefined') setInterval(() => void heartbeat(), heartbeatMs)
+}
+
+/** Runs every minute while the tab is open: marks this session as alive and deletes abandoned ones. */
+export async function heartbeat() {
+	await touchSession()
+	await pruneAbandoned()
 }
 
 export function currentSession() {

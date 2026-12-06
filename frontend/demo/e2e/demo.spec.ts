@@ -58,6 +58,10 @@ test('runs a new workflow on an upload and resets', async ({ page }) => {
 
 test('shows connections as read-only', async ({ page }) => {
 	await page.goto('/automations/connections')
+	await page.getByTestId('connection-more').first().click()
+	await expect(page.getByRole('menuitem', { name: 'Details', exact: true })).toBeVisible()
+	await expect(page.getByRole('menuitem', { name: 'Delete', exact: true })).toHaveCount(0)
+	await page.keyboard.press('Escape')
 	await page.getByRole('button', { name: /New connection|Add connection/ }).first().click()
 	await page.getByRole('dialog').getByRole('option').first().click()
 	await expect(page.getByTestId('demo-connections-notice')).toBeVisible()

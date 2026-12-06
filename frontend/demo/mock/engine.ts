@@ -477,25 +477,29 @@ export function startRunAsync(store: DemoStore, workflow: Api.WorkflowDetail, de
 	store.state.runs.unshift(run)
 	pruneRuns(store)
 	store.changed('runs.changed', { runIds: [run.run.id], workflowIds: [workflow.workflow.id], fileIds: subject ? [subject.detail.id] : [] })
-	const done = execute(store, run, definition, subject, options, tick)
+	const done = execute(store, run, definition, subject, options, tick, store.generation)
 	return { run, done }
 }
 
-async function execute(store: DemoStore, run: Api.WorkflowRunDetail, definition: Definition, subject: DemoFile | null, options: RunOptions, tick: () => string) {
+async function execute(store: DemoStore, run: Api.WorkflowRunDetail, definition: Definition, subject: DemoFile | null, options: RunOptions, tick: () => string, generation: number) {
 	await acquireSlot()
 	try {
+		if (store.generation !== generation) {
+			run.run.state = 'canceled'
+			return
+		}
 		if (run.run.state === 'queued') {
 			run.run.state = 'running'
 			store.changed('runs.changed', { runIds: [run.run.id] })
 		}
-		await runSteps(store, run, definition, subject, options, tick)
+		await runSteps(store, run, definition, subject, options, tick, generation)
 	}
 	finally {
 		releaseSlot()
 	}
 }
 
-async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition: Definition, subject: DemoFile | null, options: RunOptions, tick: () => string) {
+async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition: Definition, subject: DemoFile | null, options: RunOptions, tick: () => string, generation: number) {
 	const origin: EventOrigin = {
 		workflowId: run.run.workflowId,
 		runId: run.run.id,
@@ -527,6 +531,10 @@ async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition
 		step.attempts = 1
 		store.changed('runs.changed', { runIds: [run.run.id] })
 		if (delay) await new Promise(r => setTimeout(r, delay))
+		if (store.generation !== generation) {
+			run.run.state = 'canceled'
+			return
+		}
 		if (run.run.cancelRequested) break
 		const node = nodeOf(store, def.type)
 		let settings: Record<string, unknown> = {}

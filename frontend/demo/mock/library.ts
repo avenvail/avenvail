@@ -101,16 +101,31 @@ export function uploadedBytes(store: DemoStore) {
 export async function storeUpload(store: DemoStore, blob: File, folderId: string | null, origin: string | null): Promise<DemoFile> {
 	const limit = store.state.instance.maxUploadBytes
 	if (blob.size > limit) throw new Problem(413, 'upload_too_large', 'The file is too large.', { maxBytes: limit })
-	if (uploadedBytes(store) + blob.size > demoUploadAllowance) {
+	if (uploadedBytes(store) + store.reservedBytes + blob.size > demoUploadAllowance) {
 		throw new Problem(413, 'demo_upload_allowance', `The demo keeps up to ${demoUploadAllowance / 1024 / 1024} MB of uploads per tab. Delete files for good, or reset the demo, to make room.`)
 	}
 	if (folderId) requireFolder(store, folderId)
+	const release = store.reserve(blob.size)
+	const generation = store.generation
 	const id = store.id()
-	const mimeType = detectType(new Uint8Array(await blob.slice(0, sniffBytes).arrayBuffer()), blob.name)
-	await putBlob(id, blob)
-	const [width, height] = await imageSize(blob, mimeType)
+	try {
+		const mimeType = detectType(new Uint8Array(await blob.slice(0, sniffBytes).arrayBuffer()), blob.name)
+		await putBlob(id, blob)
+		const [width, height] = await imageSize(blob, mimeType)
+		const text = mimeType === plainText && blob.size < 512 * 1024 ? await blob.text() : null
+		if (store.generation !== generation) {
+			await deleteBlob(id)
+			throw new Problem(409, 'demo_reset', 'The demo was reset while this file was uploading.')
+		}
+		return addUpload(store, blob, id, folderId, origin, mimeType, width, height, text)
+	}
+	finally {
+		release()
+	}
+}
+
+function addUpload(store: DemoStore, blob: File, id: string, folderId: string | null, origin: string | null, mimeType: string, width: number | null, height: number | null, text: string | null) {
 	const now = store.now()
-	const isText = mimeType === plainText
 	const file: DemoFile = {
 		detail: {
 			id,
@@ -132,7 +147,7 @@ export async function storeUpload(store: DemoStore, blob: File, folderId: string
 			attachments: [],
 		},
 		content: { blob: id },
-		text: isText && blob.size < 512 * 1024 ? await blob.text() : null,
+		text,
 		attachmentTexts: {},
 		origin,
 		trashedAt: null,

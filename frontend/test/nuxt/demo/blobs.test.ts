@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { abandonedAfterMs, clearBlobs, currentSession, getBlob, pruneAbandoned, putBlob, startBlobSession } from '../../../demo/mock/blobs'
+import { abandonedAfterMs, clearBlobs, currentSession, getBlob, heartbeat, pruneAbandoned, putBlob, startBlobSession } from '../../../demo/mock/blobs'
 
 /** sessionStorage of one tab. */
 function tabStorage(): Storage {
@@ -84,5 +84,28 @@ describe('demo upload storage', () => {
 		await startBlobSession(closed, () => ['left'])
 		expect(currentSession()).toBe(gone)
 		expect(await getBlob('left')).toBeNull()
+	})
+})
+
+describe('demo upload cleanup while a tab stays open', () => {
+	it('deletes abandoned uploads on the open tab\'s heartbeat', async () => {
+		vi.stubGlobal('navigator', { ...navigator, locks })
+		const closed = tabStorage()
+		await startBlobSession(closed, () => [])
+		await putBlob('left', new Blob(['behind']))
+		const gone = currentSession()
+		held.delete(`avenvail-demo-session:${gone}`)
+
+		const open = tabStorage()
+		await startBlobSession(open, () => [])
+		const stay = currentSession()
+		const now = Date.now()
+		vi.spyOn(Date, 'now').mockReturnValue(now + abandonedAfterMs + 1000)
+		await heartbeat()
+		vi.restoreAllMocks()
+		held.delete(`avenvail-demo-session:${stay}`)
+		await startBlobSession(closed, () => ['left'])
+		expect(await getBlob('left')).toBeNull()
+		vi.unstubAllGlobals()
 	})
 })

@@ -180,7 +180,31 @@ export class DemoStore {
 		}
 	}
 
+	/** Bumped by every reset: runs and uploads that started before it stop instead of touching the new library. */
+	generation = 0
+	private reservations = new Map<number, number>()
+
+	/** Bytes held for uploads still being stored. */
+	get reservedBytes() {
+		return this.reservations.get(this.generation) ?? 0
+	}
+
+	/** Holds room for an upload against the tab's allowance; call the returned function when it's stored or failed. */
+	reserve(bytes: number) {
+		const generation = this.generation
+		this.reservations.set(generation, (this.reservations.get(generation) ?? 0) + bytes)
+		let released = false
+		return () => {
+			if (released) return
+			released = true
+			const left = (this.reservations.get(generation) ?? 0) - bytes
+			if (left > 0) this.reservations.set(generation, left)
+			else this.reservations.delete(generation)
+		}
+	}
+
 	reset() {
+		this.generation++
 		this.state = stateFromSnapshot(this.snapshot)
 		this.storage?.removeItem(storageKey)
 	}
