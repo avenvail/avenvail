@@ -6,16 +6,12 @@
 					<UFormField :label="t('pastes.name')" :hint="t('pastes.optional')">
 						<UInput v-model="name" :placeholder="placeholder" maxlength="255" class="w-full" data-testid="paste-name" />
 					</UFormField>
-					<UFormField :label="t('pastes.language')">
-						<USelectMenu v-model="language" :items="languageItems" value-key="value" class="w-full" data-testid="paste-language" />
+					<UFormField :label="t('pastes.language')" :hint="detected ? t('pastes.detected') : undefined">
+						<USelectMenu v-model="language" :items="languageItems" value-key="value" class="w-full" data-testid="paste-language" @update:model-value="chosen = true" />
 					</UFormField>
 				</div>
 				<UFormField :label="t('pastes.content')">
-					<UTextarea
-						v-model="text" autofocus :rows="16" :maxrows="24" autoresize
-						class="w-full" :ui="{ base: 'font-mono text-code [font-variant-ligatures:none] [tab-size:4]' }"
-						spellcheck="false" autocapitalize="off" autocomplete="off" data-testid="paste-content"
-					/>
+					<LazyCodeEditor v-model="text" :language="language" :label="t('pastes.content')" :placeholder="t('pastes.placeholder')" autofocus />
 				</UFormField>
 			</form>
 		</template>
@@ -41,6 +37,8 @@ const { t } = useI18n()
 const name = ref('')
 const text = ref('')
 const language = ref('text')
+const chosen = ref(false)
+const detected = computed(() => !chosen.value && language.value !== 'text')
 
 const languageItems = computed(() => pasteLanguages.map(l => ({ value: l.value, label: l.label ?? t('pastes.plainText') })))
 const selected = computed(() => pasteLanguages.find(l => l.value === language.value) ?? pasteLanguages[0]!)
@@ -50,13 +48,26 @@ watch(open, (v) => {
 	if (!v) return
 	name.value = ''
 	text.value = props.initialText ?? ''
-	language.value = 'text'
+	chosen.value = false
+	language.value = detectPasteLanguage(text.value) ?? 'text'
 }, { immediate: true })
 
 watch(name, (value) => {
 	const typed = pasteLanguageOf(value)
-	if (typed) language.value = typed.value
+	if (!typed) return
+	language.value = typed.value
+	chosen.value = true
 })
+
+let detecting: ReturnType<typeof setTimeout> | undefined
+watch(text, (value) => {
+	clearTimeout(detecting)
+	if (chosen.value) return
+	detecting = setTimeout(() => {
+		if (!chosen.value) language.value = detectPasteLanguage(value) ?? 'text'
+	}, 300)
+})
+onBeforeUnmount(() => clearTimeout(detecting))
 
 function submit() {
 	if (!text.value) return
