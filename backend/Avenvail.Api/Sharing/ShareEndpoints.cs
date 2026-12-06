@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Threading.RateLimiting;
@@ -25,7 +26,13 @@ namespace Avenvail.Api.Sharing;
 /// </summary>
 public static class ShareEndpoints
 {
-    private const string PageCsp = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+    private const string CopyScript =
+        "(()=>{const b=document.getElementById('copy'),c=document.querySelector('.code code');if(!b||!c)return;const s=b.querySelector('span'),t=s.textContent;let h;b.hidden=false;" +
+        "b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(c.textContent);s.textContent=b.dataset.done}" +
+        "catch{const r=document.createRange(),g=getSelection();r.selectNodeContents(c);g.removeAllRanges();g.addRange(r)}clearTimeout(h);h=setTimeout(()=>s.textContent=t,2000)})})()";
+
+    private static readonly string PageCsp =
+        $"default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; script-src 'sha256-{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(CopyScript)))}'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
     public const string UnlockRateLimit = "share-unlock";
 
@@ -414,11 +421,14 @@ public static class ShareEndpoints
         }
 
         details += LinkDetails(l, share);
+        var copyable = text is { Truncated: false };
         var actions = $"<a class=\"btn primary\" href=\"{Enc(rawPath)}?download=1\">{DownloadIcon}{Enc(l["Download"])}</a>" +
+            (copyable ? $"<button type=\"button\" class=\"btn\" id=\"copy\" data-done=\"{Enc(l["Copied"])}\" hidden>{CopyIcon}<span aria-live=\"polite\">{Enc(l["CopyText"])}</span></button>" : "") +
             (inline && !limited ? $"<a class=\"btn\" href=\"{Enc(rawPath)}\">{Enc(openLabel)}</a>" : "");
         return Page(file.DisplayName, meta.ToString(),
             $"<main class=\"share\"><figure class=\"preview{(text is null ? "" : " text")}\">{preview}</figure>" +
-            $"<div class=\"bar\"><div class=\"info\"><h1>{name}</h1><p>{details}</p></div><div class=\"actions\">{actions}</div></div></main>");
+            $"<div class=\"bar\"><div class=\"info\"><h1>{name}</h1><p>{details}</p></div><div class=\"actions\">{actions}</div></div></main>" +
+            (copyable ? $"<script>{CopyScript}</script>" : ""));
     }
 
     /// <summary>Expiry and downloads left, each after a separator.</summary>
@@ -636,6 +646,9 @@ public static class ShareEndpoints
     private const string FolderIcon =
         "<svg class=\"icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/></svg>";
 
+    private const string CopyIcon =
+        "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/></svg>";
+
     private const string DownloadIcon =
         "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 15V3\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"m7 10 5 5 5-5\"/></svg>";
 
@@ -666,7 +679,7 @@ public static class ShareEndpoints
         ".actions{display:flex;flex-wrap:wrap;gap:8px}" +
         ".btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:6px;font:inherit;font-weight:500;text-decoration:none;cursor:pointer;" +
         "border:1px solid var(--outline);background:var(--bg);color:var(--text)}" +
-        ".btn:hover{background:var(--elevated)}" +
+        ".btn:hover{background:var(--elevated)}.btn[hidden]{display:none}" +
         ".btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}" +
         ".btn.primary{border-color:transparent;background:var(--primary);color:var(--on-primary)}.btn.primary:hover{background:var(--primary-hover)}" +
         ".btn.danger{border-color:transparent;background:var(--danger);color:var(--on-primary)}.btn.danger:hover{background:var(--danger-hover)}" +
