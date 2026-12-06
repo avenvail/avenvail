@@ -27,6 +27,7 @@ COPY backend/plugins/Avenvail.Plugins.Images/Avenvail.Plugins.Images.csproj back
 COPY backend/plugins/Avenvail.Plugins.Notifications/Avenvail.Plugins.Notifications.csproj backend/plugins/Avenvail.Plugins.Notifications/
 COPY backend/plugins/Avenvail.Plugins.Ocr/Avenvail.Plugins.Ocr.csproj backend/plugins/Avenvail.Plugins.Ocr/
 COPY backend/plugins/Avenvail.Plugins.Paperless/Avenvail.Plugins.Paperless.csproj backend/plugins/Avenvail.Plugins.Paperless/
+COPY backend/plugins/Avenvail.Plugins.S3/Avenvail.Plugins.S3.csproj backend/plugins/Avenvail.Plugins.S3/
 COPY backend/plugins/Avenvail.Plugins.WebDav/Avenvail.Plugins.WebDav.csproj backend/plugins/Avenvail.Plugins.WebDav/
 RUN dotnet restore backend/Avenvail.Api/Avenvail.Api.csproj
 COPY backend/Avenvail.Api/ backend/Avenvail.Api/

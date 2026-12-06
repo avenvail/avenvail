@@ -165,6 +165,16 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
+    public async Task Move_to_WebDAV_keeps_the_file_when_it_leaves_an_existing_one()
+    {
+        var connection = await WebDavConnectionAsync();
+        _davItems["/dav/hello.txt"] = false;
+        var (left, file) = await WebDavRunAsync("avenvail.webdav.move@1", new { connection = new { id = connection }, onConflict = "skip" });
+        Assert.False(Outputs(left).GetProperty("written").GetBoolean());
+        Assert.Equal("Active", await WithDbAsync(db => db.Files.Where(f => f.Id == file).Select(f => f.State.ToString()).SingleAsync()));
+    }
+
+    [Fact]
     public async Task WebDAV_folders_and_names_cannot_climb_out_of_the_connection_folder()
     {
         var connection = await WebDavConnectionAsync();

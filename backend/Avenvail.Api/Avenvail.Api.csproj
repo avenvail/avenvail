@@ -41,6 +41,7 @@
     <ProjectReference Include="../plugins/Avenvail.Plugins.Notifications/Avenvail.Plugins.Notifications.csproj" />
     <ProjectReference Include="../plugins/Avenvail.Plugins.Ocr/Avenvail.Plugins.Ocr.csproj" />
     <ProjectReference Include="../plugins/Avenvail.Plugins.Paperless/Avenvail.Plugins.Paperless.csproj" />
+    <ProjectReference Include="../plugins/Avenvail.Plugins.S3/Avenvail.Plugins.S3.csproj" />
     <ProjectReference Include="../plugins/Avenvail.Plugins.WebDav/Avenvail.Plugins.WebDav.csproj" />
   </ItemGroup>
 
