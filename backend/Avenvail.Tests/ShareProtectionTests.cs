@@ -275,6 +275,26 @@ public sealed class ShareProtectionTests
     }
 
     [Fact]
+    public async Task A_refused_resume_keeps_the_rest_of_the_allowance_for_smaller_ranges()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var share = await ShareAsync(owner, await UploadAsync(factory), new { maxDownloads = 1 });
+        var raw = PathOf(share, "rawUrl");
+
+        var grant = CookieFrom(await anon.GetAsync(raw), ShareAccess.DownloadCookie, out _);
+        for (var i = 0; i < ShareAccess.ResumeAllowance; i++)
+        {
+            Assert.Equal(HttpStatusCode.PartialContent, (await anon.SendAsync(Get(raw, grant, "bytes=1-"))).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.Gone, (await anon.SendAsync(Get(raw, grant, "bytes=1-"))).StatusCode);
+        Assert.Equal(HttpStatusCode.PartialContent, (await anon.SendAsync(Get(raw, grant, "bytes=4-5"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await anon.SendAsync(Get(raw, grant, "bytes=4-4"))).StatusCode);
+        Assert.Equal(1, (await ListedAsync(owner, share.GetProperty("id").GetString()!)).GetProperty("downloads").GetInt32());
+    }
+
+    [Fact]
     public async Task Refused_requests_do_not_use_up_downloads()
     {
         await using var factory = new AvenvailFactory();
