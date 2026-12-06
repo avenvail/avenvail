@@ -37,6 +37,7 @@
 		</UDashboardSidebar>
 
 		<AppSearch />
+		<AccountConfirmIdentityDialog v-if="confirming" />
 
 		<slot />
 	</UDashboardGroup>
@@ -51,6 +52,9 @@ const { designSystem } = useRuntimeConfig().public
 const route = useRoute()
 const docs = useDocs()
 const quarantine = useQuarantineCount()
+// Mounted on demand so it opens above any dialog that is already open.
+const identity = useIdentityConfirmation()
+const confirming = computed(() => !!identity.pending.value)
 useLiveSharedState()
 const current = computed(() => navDestination(route.path))
 onMounted(() => { quarantine.refresh() })

@@ -1,13 +1,19 @@
 import { expect, test } from './base'
+import { adminPassword } from './helpers'
 
 test('an admin adds a member who sets a password from the link, then deletes them', async ({ page, browser }) => {
 	const name = `e2e-${Date.now().toString(36)}-member`
 	const password = 'e2e member passphrase'
 	await page.goto('/settings/users')
+	await page.context().clearCookies({ name: 'avenvail_confirmed' })
 	await page.getByRole('button', { name: 'Add user' }).click()
 	const add = page.getByRole('dialog', { name: 'Add user' })
 	await add.getByLabel('User name').fill(name)
 	await add.getByRole('button', { name: 'Create user' }).click()
+	const confirmIdentity = page.getByRole('dialog', { name: 'Confirm it\'s you' })
+	await confirmIdentity.getByLabel('Current password').fill(adminPassword)
+	await confirmIdentity.getByRole('button', { name: 'Confirm' }).click()
+	await expect(confirmIdentity).toBeHidden()
 	const linkDialog = page.getByRole('dialog', { name: `Send ${name} their setup link` })
 	const link = await linkDialog.getByTestId('setup-link').inputValue()
 	await linkDialog.getByRole('button', { name: 'Done' }).click()

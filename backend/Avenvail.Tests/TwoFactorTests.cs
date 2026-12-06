@@ -209,7 +209,7 @@ public sealed class TwoFactorTests : IDisposable
             await db.SaveChangesAsync();
         }
 
-        var admin = await _factory.LoginAsync();
+        var admin = await _factory.ConfirmedLoginAsync();
         var users = await (await SendAsync(HttpMethod.Get, "/api/v1/users", cookie: admin)).Content.ReadFromJsonAsync<JsonElement>();
         var item = users.GetProperty("items").EnumerateArray().Single(u => u.GetProperty("userName").GetString() == "bob");
         Assert.True(item.GetProperty("twoFactor").GetBoolean());

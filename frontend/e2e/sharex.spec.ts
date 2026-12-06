@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from './base'
-import { signIn } from './helpers'
+import { confirmIdentity, signIn } from './helpers'
 
 test('ShareX setup issues a token, config and working test upload', async ({ page, request }) => {
 	await signIn(page)
+	await confirmIdentity(page)
 	await page.getByRole('navigation', { name: 'Secondary' }).getByRole('link', { name: 'Settings' }).click()
 	await page.getByRole('navigation', { name: 'Settings' }).first().getByRole('link', { name: 'ShareX' }).click()
 	await expect(page).toHaveURL(/\/settings\/sharex$/)

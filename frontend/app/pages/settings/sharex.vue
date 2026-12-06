@@ -54,6 +54,7 @@
 import * as Api from '~/api/generated'
 
 const { t } = useI18n()
+const identity = useIdentityConfirmation()
 const { data: info } = await useAsyncData('instance', () => Api.getInstance().then(r => r.data))
 
 const name = ref('ShareX')
@@ -88,14 +89,15 @@ async function create() {
 	creating.value = true
 	try {
 		const link = access.value === 'link'
-		created.value = (await Api.createToken({
+		const response = await identity.run(() => Api.createToken({
 			body: {
 				name: name.value,
 				scopes: link ? shareXScopes : ['upload:create'],
 				expiresInDays: tokenExpiry.value === 'never' ? null : tokenExpiry.value,
 				linkExpiresInDays: link && linkExpiry.value !== 'never' ? linkExpiry.value : null,
 			},
-		})).data
+		}))
+		if (response) created.value = response.data
 	}
 	catch (e) {
 		error.value = problemMessage(e)

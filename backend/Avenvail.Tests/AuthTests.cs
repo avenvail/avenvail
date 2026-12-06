@@ -176,7 +176,7 @@ public sealed class AuthTests : IDisposable
     {
         var factory = Factory();
         using var client = factory.AnonymousClient();
-        var cookie = await factory.LoginAsync();
+        var cookie = await factory.ConfirmedLoginAsync();
 
         var created = await client.SendAsync(Json(HttpMethod.Post, "/api/v1/tokens",
             new { name = "ShareX", scopes = new[] { AvenvailClaims.UploadCreate, AvenvailClaims.SharesCreate } }, cookie));
@@ -212,7 +212,7 @@ public sealed class AuthTests : IDisposable
     {
         var factory = Factory();
         using var client = factory.AnonymousClient();
-        var cookie = await factory.LoginAsync();
+        var cookie = await factory.ConfirmedLoginAsync();
         var created = await (await client.SendAsync(Json(HttpMethod.Post, "/api/v1/tokens",
             new { name = "ShareX", scopes = new[] { AvenvailClaims.UploadCreate } }, cookie))).Content.ReadFromJsonAsync<JsonElement>();
         using var tokenClient = factory.TokenClient(created.GetProperty("token").GetString());
@@ -235,7 +235,7 @@ public sealed class AuthTests : IDisposable
     {
         var factory = Factory();
         using var client = factory.AnonymousClient();
-        var cookie = await factory.LoginAsync();
+        var cookie = await factory.ConfirmedLoginAsync();
         var created = await (await client.SendAsync(Json(HttpMethod.Post, "/api/v1/tokens",
             new { name = "ShareX", scopes = new[] { AvenvailClaims.UploadCreate, AvenvailClaims.SharesCreate }, linkExpiresInDays = 7 }, cookie)))
             .Content.ReadFromJsonAsync<JsonElement>();
@@ -314,7 +314,7 @@ public sealed class AuthTests : IDisposable
     {
         var factory = Factory();
         using var client = factory.AnonymousClient();
-        var cookie = await factory.LoginAsync();
+        var cookie = await factory.ConfirmedLoginAsync();
 
         foreach (var body in new object[]
         {
@@ -338,6 +338,44 @@ public sealed class AuthTests : IDisposable
     }
 
     [Fact]
+    public async Task Changing_the_password_can_revoke_every_token()
+    {
+        var factory = Factory();
+        using var client = factory.AnonymousClient();
+        using var kept = factory.TokenClient(factory.IssueToken([AvenvailClaims.FilesRead]));
+        var session = await factory.LoginAsync();
+        var changed = await client.SendAsync(Json(HttpMethod.Post, "/api/v1/auth/password",
+            new { currentPassword = AvenvailFactory.AdminPassword, newPassword = "a brand new passphrase" }, session));
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await kept.GetAsync("/api/v1/files")).StatusCode);
+
+        var revoked = await client.SendAsync(Json(HttpMethod.Post, "/api/v1/auth/password",
+            new { currentPassword = "a brand new passphrase", newPassword = "another new passphrase", revokeTokens = true }, AvenvailFactory.SessionCookie(changed)));
+        Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await kept.GetAsync("/api/v1/files")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Reset_password_command_revokes_tokens_when_asked()
+    {
+        var factory = Factory();
+        using var kept = factory.TokenClient(factory.IssueToken([AvenvailClaims.FilesRead]));
+
+        using var plain = new StringWriter();
+        Assert.Equal(0, await AdminCommands.RunAsync(factory.Services, factory.DataDir, ["admin", "reset-password", AvenvailFactory.AdminUserName], plain));
+        Assert.Contains("--revoke-tokens", plain.ToString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await kept.GetAsync("/api/v1/files")).StatusCode);
+
+        using var output = new StringWriter();
+        Assert.Equal(0, await AdminCommands.RunAsync(factory.Services, factory.DataDir, ["admin", "reset-password", AvenvailFactory.AdminUserName, "--revoke-tokens"], output));
+        Assert.Contains("Revoked 1 API token", output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await kept.GetAsync("/api/v1/files")).StatusCode);
+
+        using var unknown = new StringWriter();
+        Assert.Equal(2, await AdminCommands.RunAsync(factory.Services, factory.DataDir, ["admin", "reset-password", AvenvailFactory.AdminUserName, "--nope"], unknown));
+    }
+
+    [Fact]
     public async Task Reset_password_command_sets_a_new_password_and_clears_lockout()
     {
         var factory = Factory();
@@ -350,7 +388,7 @@ public sealed class AuthTests : IDisposable
 
         using var output = new StringWriter();
         Assert.Equal(0, await AdminCommands.RunAsync(factory.Services, factory.DataDir, ["admin", "reset-password", AvenvailFactory.AdminUserName], output));
-        var password = output.ToString().Trim().Split(' ')[^1];
+        var password = output.ToString().Split('\n')[0].Trim().Split(' ')[^1];
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(Get("/api/v1/auth/me", session))).StatusCode);
         await factory.LoginAsync(password: password);

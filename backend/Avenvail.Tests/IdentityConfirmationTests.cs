@@ -43,6 +43,36 @@ public sealed class IdentityConfirmationTests : IDisposable
     }
 
     [Fact]
+    public async Task A_session_cookie_alone_cannot_create_tokens_or_manage_users()
+    {
+        var bobId = _factory.CreateUser("bob");
+        var session = await _factory.LoginAsync();
+        (HttpMethod Method, string Path, object? Body)[] gated =
+        [
+            (HttpMethod.Post, "/api/v1/tokens", new { name = "lasting", scopes = new[] { "files:read" } }),
+            (HttpMethod.Post, "/api/v1/users", new { userName = "eve", role = "admin" }),
+            (HttpMethod.Patch, $"/api/v1/users/{bobId}", new { role = "admin" }),
+            (HttpMethod.Post, $"/api/v1/users/{bobId}/setup-link", null),
+            (HttpMethod.Delete, $"/api/v1/users/{bobId}", null),
+        ];
+        foreach (var (method, path, body) in gated)
+        {
+            var refused = await SendAsync(method, path, body, session);
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Equal(IdentityConfirmation.RequiredCode, await Code(refused));
+        }
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        Assert.False(await db.ApiTokens.AnyAsync(t => t.Name == "lasting"));
+        Assert.False(await db.Users.AnyAsync(u => u.UserName == "eve"));
+        Assert.Equal(UserRole.Member, (await db.Users.SingleAsync(u => u.Id == bobId)).Role);
+
+        var cookies = await _factory.ConfirmedLoginAsync();
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(HttpMethod.Post, "/api/v1/tokens", gated[0].Body, cookies)).StatusCode);
+    }
+
+    [Fact]
     public async Task Signing_in_counts_as_a_recent_confirmation()
     {
         var cookies = await _factory.ConfirmedLoginAsync();

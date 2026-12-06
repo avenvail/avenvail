@@ -17,7 +17,8 @@ public static class AuthEndpoints
 
     public sealed record LoginRequest(string UserName, string Password);
 
-    public sealed record ChangePasswordRequest(string? CurrentPassword, string NewPassword);
+    /// <param name="RevokeTokens">Also revoke all of your API tokens.</param>
+    public sealed record ChangePasswordRequest(string? CurrentPassword, string NewPassword, bool RevokeTokens = false);
 
     public sealed record SetupRequest(string BootstrapSecret, string UserName, string Password);
 
@@ -86,7 +87,7 @@ public static class AuthEndpoints
     }
 
     /// <summary>Changes the password, or sets a first one for an account that signs in with single sign-on only.</summary>
-    private static async Task<IResult> ChangePasswordAsync(ChangePasswordRequest request, HttpContext ctx, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn, IOptions<AvenvailOptions> options)
+    private static async Task<IResult> ChangePasswordAsync(ChangePasswordRequest request, HttpContext ctx, ClaimsPrincipal principal, UserManager<User> users, SignInManager<User> signIn, AvenvailDbContext db, IOptions<AvenvailOptions> options, CancellationToken ct)
     {
         var user = await users.GetUserAsync(principal);
         if (user is null)
@@ -111,6 +112,12 @@ public static class AuthEndpoints
         if (!result.Succeeded)
         {
             return IdentityRejected(result, users.Options);
+        }
+        if (request.RevokeTokens)
+        {
+            var revoked = await UserAccounts.RevokeTokensAsync(db, user.Id, ct);
+            Audit.Add(db, user.Id, "user.tokens_revoked", user.Id, new { count = revoked, via = "password_change" });
+            await db.SaveChangesAsync(ct);
         }
         await signIn.RefreshSignInAsync(user);
         return Results.NoContent();

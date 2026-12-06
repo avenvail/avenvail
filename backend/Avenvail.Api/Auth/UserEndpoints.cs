@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
@@ -27,7 +28,8 @@ public static class UserEndpoints
 
     public sealed record UpdateUserRequest(string? Role, bool? Disabled);
 
-    public sealed record SetupLinkResult(string SetupUrl, DateTime ExpiresAt);
+    /// <param name="RevokedTokens">How many API tokens were revoked.</param>
+    public sealed record SetupLinkResult(string SetupUrl, DateTime ExpiresAt, int RevokedTokens = 0);
 
     public sealed record DeletedUser(int DeletedFiles);
 
@@ -37,10 +39,10 @@ public static class UserEndpoints
     {
         var users = app.MapGroup("/api/v1/users").RequireAuthorization(AuthPolicies.Admin);
         users.MapGet("/", ListAsync).WithName("ListUsers").WithSummary("List users").Produces<ItemList<UserItem>>();
-        users.MapPost("/", CreateAsync).DisableAntiforgery().WithName("CreateUser").WithSummary("Create a user").Produces<CreatedUser>(StatusCodes.Status201Created);
-        users.MapPatch("/{id:guid}", UpdateAsync).DisableAntiforgery().WithName("UpdateUser").WithSummary("Update a user").Produces<UserItem>();
-        users.MapPost("/{id:guid}/setup-link", SetupLinkAsync).DisableAntiforgery().WithName("CreateSetupLink").WithSummary("Create a new setup link").Produces<SetupLinkResult>();
-        users.MapDelete("/{id:guid}", DeleteAsync).DisableAntiforgery().WithName("DeleteUser").WithSummary("Delete a user").Produces<DeletedUser>();
+        users.MapPost("/", CreateAsync).RequireIdentityConfirmation().DisableAntiforgery().WithName("CreateUser").WithSummary("Create a user").Produces<CreatedUser>(StatusCodes.Status201Created);
+        users.MapPatch("/{id:guid}", UpdateAsync).RequireIdentityConfirmation().DisableAntiforgery().WithName("UpdateUser").WithSummary("Update a user").Produces<UserItem>();
+        users.MapPost("/{id:guid}/setup-link", SetupLinkAsync).RequireIdentityConfirmation().DisableAntiforgery().WithName("CreateSetupLink").WithSummary("Create a new setup link").Produces<SetupLinkResult>();
+        users.MapDelete("/{id:guid}", DeleteAsync).RequireIdentityConfirmation().DisableAntiforgery().WithName("DeleteUser").WithSummary("Delete a user").Produces<DeletedUser>();
         users.MapGet("/audit", AuditAsync).WithName("ListAuditLog").WithSummary("List the audit log").Produces<ItemList<AuditItem>>();
     }
 
@@ -132,7 +134,8 @@ public static class UserEndpoints
     }
 
     /// <summary>Resets the password: the user is signed out, the old password stops working and the new link lets them choose one.</summary>
-    private static async Task<IResult> SetupLinkAsync(Guid id, ClaimsPrincipal principal, AvenvailDbContext db, UserAccounts accounts, CancellationToken ct)
+    /// <param name="revokeTokens">Also revoke the user's API tokens, for an account that may be compromised.</param>
+    private static async Task<IResult> SetupLinkAsync(Guid id, [FromQuery] bool? revokeTokens, ClaimsPrincipal principal, AvenvailDbContext db, UserAccounts accounts, CancellationToken ct)
     {
         var actorId = Audit.ActorId(principal);
         if (id == actorId)
@@ -146,9 +149,10 @@ public static class UserEndpoints
         }
         var hadPassword = user.PasswordHash is not null || await db.UserLogins.AnyAsync(l => l.UserId == id, ct);
         var link = await accounts.ResetPasswordAsync(user);
-        Audit.Add(db, actorId, hadPassword ? "user.password_reset" : "user.setup_link_issued", user.Id);
+        var revoked = revokeTokens == true ? await accounts.RevokeTokensAsync(user.Id, ct) : 0;
+        Audit.Add(db, actorId, hadPassword ? "user.password_reset" : "user.setup_link_issued", user.Id, revokeTokens == true ? new { revokedTokens = revoked } : null);
         await db.SaveChangesAsync(ct);
-        return Results.Ok(new SetupLinkResult(link.Url, link.ExpiresAt));
+        return Results.Ok(new SetupLinkResult(link.Url, link.ExpiresAt, revoked));
     }
 
     private static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal principal, AvenvailDbContext db, UserAccounts accounts, CancellationToken ct)
