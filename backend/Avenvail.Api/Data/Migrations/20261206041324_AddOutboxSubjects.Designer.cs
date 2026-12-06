@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Avenvail.Api.Data.Migrations
 {
     [DbContext(typeof(AvenvailDbContext))]
-    [Migration("20261206034457_AddOutboxSubjects")]
+    [Migration("20261206041324_AddOutboxSubjects")]
     partial class AddOutboxSubjects
     {
         /// <inheritdoc />
@@ -503,12 +503,12 @@ namespace Avenvail.Api.Data.Migrations
                         .IsUnique()
                         .HasFilter("\"DedupKey\" IS NOT NULL AND \"State\" IN ('Queued', 'Running')");
 
-                    b.HasIndex("FileId")
-                        .HasFilter("\"FileId\" IS NOT NULL AND \"State\" IN ('Queued', 'Running')");
-
                     b.HasIndex("State", "DueAt");
 
                     b.HasIndex("Type", "State");
+
+                    b.HasIndex("FileId", "OwnerId", "Type")
+                        .HasFilter("\"FileId\" IS NOT NULL AND \"State\" IN ('Queued', 'Running')");
 
                     b.ToTable("Jobs");
                 });
@@ -541,9 +541,11 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DispatchedAt");
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasDatabaseName("IX_OutboxEvents_Undispatched")
+                        .HasFilter("\"DispatchedAt\" IS NULL");
 
-                    b.HasIndex("FileId")
+                    b.HasIndex("FileId", "OwnerId", "Type")
                         .HasFilter("\"FileId\" IS NOT NULL AND \"DispatchedAt\" IS NULL");
 
                     b.ToTable("OutboxEvents");

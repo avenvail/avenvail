@@ -11,6 +11,10 @@ namespace Avenvail.Api.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.DropIndex(
+                name: "IX_OutboxEvents_DispatchedAt",
+                table: "OutboxEvents");
+
             migrationBuilder.AddColumn<Guid>(
                 name: "FileId",
                 table: "OutboxEvents",
@@ -41,19 +45,25 @@ namespace Avenvail.Api.Data.Migrations
                 WHERE "DispatchedAt" IS NULL AND json_valid("Payload");
                 UPDATE "Jobs"
                 SET "OwnerId" = upper(json_extract("Payload", '$.payload.ownerId')), "FileId" = upper(json_extract("Payload", '$.payload.fileId'))
-                WHERE "Type" = 'workflow.dispatch' AND "State" IN ('Queued', 'Running') AND json_valid("Payload");
+                WHERE "Type" = 'workflow.dispatch' AND "State" IN ('Queued', 'Running', 'Failed') AND json_valid("Payload");
                 """);
 
             migrationBuilder.CreateIndex(
-                name: "IX_OutboxEvents_FileId",
+                name: "IX_OutboxEvents_FileId_OwnerId_Type",
                 table: "OutboxEvents",
-                column: "FileId",
+                columns: new[] { "FileId", "OwnerId", "Type" },
                 filter: "\"FileId\" IS NOT NULL AND \"DispatchedAt\" IS NULL");
 
             migrationBuilder.CreateIndex(
-                name: "IX_Jobs_FileId",
+                name: "IX_OutboxEvents_Undispatched",
+                table: "OutboxEvents",
+                columns: new[] { "CreatedAt", "Id" },
+                filter: "\"DispatchedAt\" IS NULL");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Jobs_FileId_OwnerId_Type",
                 table: "Jobs",
-                column: "FileId",
+                columns: new[] { "FileId", "OwnerId", "Type" },
                 filter: "\"FileId\" IS NOT NULL AND \"State\" IN ('Queued', 'Running')");
         }
 
@@ -61,11 +71,15 @@ namespace Avenvail.Api.Data.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropIndex(
-                name: "IX_OutboxEvents_FileId",
+                name: "IX_OutboxEvents_FileId_OwnerId_Type",
                 table: "OutboxEvents");
 
             migrationBuilder.DropIndex(
-                name: "IX_Jobs_FileId",
+                name: "IX_OutboxEvents_Undispatched",
+                table: "OutboxEvents");
+
+            migrationBuilder.DropIndex(
+                name: "IX_Jobs_FileId_OwnerId_Type",
                 table: "Jobs");
 
             migrationBuilder.DropColumn(
@@ -83,6 +97,11 @@ namespace Avenvail.Api.Data.Migrations
             migrationBuilder.DropColumn(
                 name: "OwnerId",
                 table: "Jobs");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_OutboxEvents_DispatchedAt",
+                table: "OutboxEvents",
+                column: "DispatchedAt");
         }
     }
 }

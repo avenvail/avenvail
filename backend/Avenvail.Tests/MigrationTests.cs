@@ -52,15 +52,20 @@ public sealed class MigrationTests : IDisposable
         var now = DateTime.UtcNow;
         db.Database.ExecuteSql($"INSERT INTO OutboxEvents (Id, Type, Payload, CreatedAt) VALUES ({Guid.CreateVersion7()}, 'file.uploaded', {payload}, {now})");
         db.Database.ExecuteSql($"INSERT INTO OutboxEvents (Id, Type, Payload, CreatedAt) VALUES ({Guid.CreateVersion7()}, 'field.deleted', 'not json', {now})");
-        db.Database.ExecuteSql($"INSERT INTO Jobs (Id, Type, Payload, State, Attempts, MaxAttempts, DueAt, CreatedAt, LeaseToken, Priority) VALUES ({Guid.CreateVersion7()}, 'workflow.dispatch', {envelope}, 'Queued', 0, 5, {now}, {now}, 0, 0)");
+        foreach (var state in new[] { "Queued", "Failed", "Succeeded" })
+        {
+            db.Database.ExecuteSql($"INSERT INTO Jobs (Id, Type, Payload, State, Attempts, MaxAttempts, DueAt, CreatedAt, LeaseToken, Priority) VALUES ({Guid.CreateVersion7()}, 'workflow.dispatch', {envelope}, {state}, 0, 5, {now}, {now}, 0, 0)");
+        }
 
         migrator.Migrate();
 
         var events = db.OutboxEvents.AsNoTracking().OrderBy(e => e.Type).ToList();
         Assert.Equal((null, null), (events[0].OwnerId, events[0].FileId));
         Assert.Equal((owner, file), (events[1].OwnerId, events[1].FileId));
-        var job = db.Jobs.AsNoTracking().Single();
-        Assert.Equal((owner, file), (job.OwnerId, job.FileId));
+        var jobs = db.Jobs.AsNoTracking().ToList().ToDictionary(j => j.State);
+        Assert.Equal((owner, file), (jobs[JobState.Queued].OwnerId, jobs[JobState.Queued].FileId));
+        Assert.Equal((owner, file), (jobs[JobState.Failed].OwnerId, jobs[JobState.Failed].FileId));
+        Assert.Null(jobs[JobState.Succeeded].FileId);
         Assert.Single(db.OutboxEvents.AsNoTracking().Where(e => e.FileId == file).ToList());
     }
 
