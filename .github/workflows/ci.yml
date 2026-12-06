@@ -51,6 +51,7 @@ jobs:
               - .github/workflows/ci.yml
             pins:
               - scripts/check-pins.mjs
+              - scripts/release-tags*
               - .github/workflows/**
               - global.json
               - dotnet-tools.json
@@ -114,6 +115,7 @@ jobs:
         with:
           node-version: 26
       - run: node scripts/check-pins.mjs
+      - run: bash scripts/release-tags.test.sh
 
   format:
     name: Backend format

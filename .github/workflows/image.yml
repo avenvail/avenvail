@@ -17,6 +17,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 jobs:
+  # Builds, pushes and signs each image under tags that never move: X.Y.Z for a release, the commit SHA for main.
+  # Mutable tags (X.Y, latest, main) are only moved by the promote job, once both images are signed.
   publish:
     name: Publish ${{ matrix.image.name }}
     if: github.event.pull_request.draft != true
@@ -30,6 +32,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,11 +52,9 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}${{ matrix.image.suffix }}
           flavor: |
-            latest=${{ github.ref_type == 'tag' && !contains(github.ref_name, '-') }}
+            latest=false
           tags: |
             type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=ref,event=branch
             type=sha,format=long,prefix=,enable=${{ github.ref_type == 'branch' }}
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
@@ -65,7 +66,8 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: ${{ matrix.image.dockerfile }}
@@ -75,12 +77,100 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
+          provenance: mode=max
+          sbom: true
           cache-from: type=gha,scope=${{ matrix.image.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: github.event_name != 'pull_request' && github.repository == 'avenvail/avenvail'
+      - name: Sign the image
+        if: github.event_name != 'pull_request' && github.repository == 'avenvail/avenvail'
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}${{ matrix.image.suffix }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE,,}@$DIGEST"
+
+  # One promotion at a time across all refs, deciding from the tags as they are when it runs.
+  promote:
+    name: Move image tags
+    if: >-
+      github.event_name != 'pull_request' && github.repository == 'avenvail/avenvail'
+      && (github.ref == 'refs/heads/main' || (github.ref_type == 'tag' && !contains(github.ref_name, '-')))
+    needs: publish
+    runs-on: ubuntu-latest
+    concurrency:
+      group: image-promote
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      latest: ${{ steps.move.outputs.latest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - id: move
+        name: Verify signatures and move tags
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            source_tag=${GITHUB_REF_NAME#v}
+            git fetch --force --tags --quiet origin
+            eval "$(bash scripts/release-tags.sh "$GITHUB_REF_NAME")"
+            moved=()
+            [ "$minor" = true ] && moved+=("${source_tag%.*}")
+            [ "$latest" = true ] && moved+=(latest)
+          else
+            source_tag=$GITHUB_SHA
+            latest=false
+            moved=(main)
+            git fetch --quiet origin main
+            if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+              echo "main has moved on since this build; leaving the main tag to the newer run."
+              moved=()
+            fi
+          fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          for image in "$repo" "$repo-ocr"; do
+            digest=$(docker buildx imagetools inspect "$image:$source_tag" --format '{{json .Manifest}}' | jq -r .digest)
+            cosign verify "$image@$digest" \
+              --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/image.yml@$GITHUB_REF" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+            declare "digest_${image//[^a-z]/_}=$digest"
+          done
+          if [ ${#moved[@]} -eq 0 ]; then
+            echo "No tags to move for $source_tag."
+            exit 0
+          fi
+          for image in "$repo" "$repo-ocr"; do
+            var="digest_${image//[^a-z]/_}"
+            digest=${!var}
+            args=()
+            for t in "${moved[@]}"; do args+=(--tag "$image:$t"); done
+            docker buildx imagetools create "${args[@]}" "$image@$digest"
+            for t in "${moved[@]}"; do
+              moved_digest=$(docker buildx imagetools inspect "$image:$t" --format '{{json .Manifest}}' | jq -r .digest)
+              if [ "$moved_digest" != "$digest" ]; then
+                echo "::error::$image:$t is $moved_digest, expected $digest"
+                exit 1
+              fi
+            done
+            echo "Moved ${moved[*]} on $image to $digest"
+          done
 
   release:
-    if: github.ref_type == 'tag' && github.repository == 'avenvail/avenvail'
-    needs: publish
+    if: >-
+      always() && github.ref_type == 'tag' && github.repository == 'avenvail/avenvail'
+      && needs.publish.result == 'success' && (needs.promote.result == 'success' || needs.promote.result == 'skipped')
+    needs: [publish, promote]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -89,9 +179,10 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          LATEST: ${{ needs.promote.outputs.latest || 'false' }}
         run: |
           version=${TAG#v}
-          prerelease=()
+          prerelease=(--latest="$LATEST")
           [[ "$version" == *-* ]] && prerelease=(--prerelease --latest=false)
           notes="Image: \`ghcr.io/${GITHUB_REPOSITORY,,}:$version\` (linux/amd64, linux/arm64)
           Optional OCR worker: \`ghcr.io/${GITHUB_REPOSITORY,,}-ocr:$version\`
