@@ -293,6 +293,150 @@
         ]
       }
     },
+    "/api/v1/files/archive": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Prepare a ZIP of several files and folders",
+        "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "CreateArchive",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchiveTicket"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:read"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/files/archive/{ticket}": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Download a prepared ZIP",
+        "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "DownloadArchive",
+        "parameters": [
+          {
+            "name": "ticket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stream"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:read"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/upload-links": {
       "get": {
         "tags": [
@@ -554,6 +698,14 @@
             }
           },
           {
+            "name": "folder",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "schema": {
@@ -622,6 +774,76 @@
           {
             "token": [
               "files:read"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shares"
+        ],
+        "summary": "Share several files or a folder",
+        "description": "API token with the `shares:create` scope, or a dashboard session.",
+        "operationId": "CreateShare",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCollectionShareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "shares:create"
             ]
           },
           {
@@ -12002,6 +12224,60 @@
         ],
         "type": "string"
       },
+      "ArchiveRequest": {
+        "type": "object",
+        "properties": {
+          "fileIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Files to put at the top of the archive."
+          },
+          "folderIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Folders to include with everything in them, each as a folder in the archive."
+          }
+        }
+      },
+      "ArchiveTicket": {
+        "required": [
+          "url",
+          "fileCount",
+          "size",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Open it within TimeSpan ArchiveRequests.Lifetime to download the ZIP; it works only for the same account."
+          },
+          "fileCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "AttachmentItem": {
         "required": [
           "id",
@@ -12681,6 +12957,60 @@
             "description": "`replace` (default), `keep-existing`, `rename` or `fail`."
           }
         }
+      },
+      "CreateCollectionShareRequest": {
+        "type": "object",
+        "properties": {
+          "fileIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The files, in the order the share page lists them. A single file makes an ordinary file link."
+          },
+          "folderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The folder; visitors see what is in it when they open the link, subfolders included.",
+            "format": "uuid"
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "password": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Visitors must enter it before they see the files."
+          },
+          "maxDownloads": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The link stops working after this many downloads; each file and each Download all counts as one.",
+            "format": "int32"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "An optional label for telling links apart. Visitors never see it."
+          }
+        },
+        "description": "Shares several files, or a folder with everything in it, under one link. Give either fileIds or folderId."
       },
       "CreatedHook": {
         "required": [
@@ -16504,6 +16834,22 @@
           }
         }
       },
+      "SharedFolder": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "ShareItem": {
         "required": [
           "id",
@@ -16518,7 +16864,9 @@
           "downloads",
           "views",
           "lastAccessedAt",
-          "name"
+          "name",
+          "kind",
+          "empty"
         ],
         "type": "object",
         "properties": {
@@ -16530,7 +16878,8 @@
             "type": "string"
           },
           "rawUrl": {
-            "type": "string"
+            "type": "string",
+            "description": "The file itself, or for files and folder links everything as one ZIP."
           },
           "createdAt": {
             "type": "string",
@@ -16586,6 +16935,15 @@
               "string"
             ],
             "description": "The owner's label for the link; visitors never see it."
+          },
+          "kind": {
+            "type": "string",
+            "description": "file, files (a set of files) or folder (a folder with everything in it)."
+          },
+          "empty": {
+            "type": "boolean",
+            "description": "A files link whose files have all left the library; it no longer works.",
+            "default": false
           }
         }
       },
@@ -16604,7 +16962,12 @@
           "views",
           "lastAccessedAt",
           "name",
-          "file"
+          "kind",
+          "file",
+          "folder",
+          "fileCount",
+          "preview",
+          "empty"
         ],
         "type": "object",
         "properties": {
@@ -16670,8 +17033,53 @@
               "string"
             ]
           },
+          "kind": {
+            "type": "string"
+          },
           "file": {
-            "$ref": "#/components/schemas/SharedFile"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The file of a file link.",
+                "$ref": "#/components/schemas/SharedFile"
+              }
+            ]
+          },
+          "folder": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The folder of a folder link.",
+                "$ref": "#/components/schemas/SharedFolder"
+              }
+            ]
+          },
+          "fileCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "How many of a files link's files are still in the library.",
+            "format": "int32"
+          },
+          "preview": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The first of a files link's files still in the library.",
+                "$ref": "#/components/schemas/SharedFile"
+              }
+            ]
+          },
+          "empty": {
+            "type": "boolean",
+            "description": "A files link whose files have all left the library; it no longer works."
           }
         }
       },

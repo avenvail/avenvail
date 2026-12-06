@@ -1,18 +1,20 @@
 import type * as Api from '~/api/generated'
 import { linkStatus, type LinkState, type StatusStyle } from './status'
 
-export type ShareState = LinkState | 'used'
+export type ShareState = LinkState | 'used' | 'empty'
 
 export const shareStatus: Record<ShareState, StatusStyle> = {
 	...linkStatus,
 	used: { color: 'neutral', icon: 'i-lucide-download' },
+	empty: { color: 'neutral', icon: 'i-lucide-file-x' },
 }
 
-type ShareLike = Pick<Api.ShareItem, 'active' | 'revokedAt' | 'maxDownloads' | 'downloads'>
+type ShareLike = Pick<Api.ShareItem, 'active' | 'revokedAt' | 'maxDownloads' | 'downloads'> & Partial<Pick<Api.ShareItem, 'empty'>>
 
 export function shareState(s: ShareLike): ShareState {
 	if (s.revokedAt) return 'revoked'
 	if (s.maxDownloads != null && s.downloads >= s.maxDownloads) return 'used'
+	if (s.empty) return 'empty'
 	return s.active ? 'active' : 'expired'
 }
 
@@ -73,4 +75,28 @@ export function linkName(name: string): string | null {
 export function nameChange(share: Pick<Api.ShareItem, 'name'>, name: string): Pick<Api.UpdateShareRequest, 'name'> {
 	const next = linkName(name)
 	return next === (share.name ?? null) ? {} : { name: next ?? '' }
+}
+
+/** What a share link gives access to: one file, a set of files, or a folder with everything in it. */
+export type ShareTarget
+	= | { kind: 'file', id: string, name: string }
+		| { kind: 'files', ids: string[], count?: number }
+		| { kind: 'folder', id: string, name: string }
+
+type Translate = (key: string, named: Record<string, unknown>, plural: number) => string
+
+/** The file or folder name, or "3 files". */
+export function shareTargetLabel(target: ShareTarget, t: Translate): string {
+	if (target.kind !== 'files') return target.name
+	const n = target.count ?? target.ids.length
+	return t('sharing.fileCount', { n }, n)
+}
+
+type ListedShare = Pick<Api.ShareListItem, 'kind' | 'file' | 'folder' | 'fileCount'>
+
+/** What a listed link points at, for its title and the settings dialog. */
+export function listedShareTarget(s: ListedShare): ShareTarget {
+	if (s.kind === 'folder' && s.folder) return { kind: 'folder', id: s.folder.id, name: s.folder.name }
+	if (s.kind === 'file' && s.file) return { kind: 'file', id: s.file.id, name: s.file.name }
+	return { kind: 'files', ids: [], count: s.fileCount ?? 0 }
 }

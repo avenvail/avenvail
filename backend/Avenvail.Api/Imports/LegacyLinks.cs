@@ -223,8 +223,8 @@ public sealed class LegacyLinkResolver(AvenvailDbContext db, ShareIssuer issuer,
         var now = DateTime.UtcNow;
         var share = await db.Shares.AsNoTracking()
             .Where(s => s.Id == link.ShareId && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now)
-                && s.File.State == FileState.Active
-                && db.Users.Any(u => u.Id == s.File.OwnerId && u.DisabledAt == null && u.DeletedAt == null))
+                && s.File!.State == FileState.Active
+                && db.Users.Any(u => u.Id == s.OwnerId && u.DisabledAt == null && u.DeletedAt == null))
             .SingleOrDefaultAsync(ct);
         if (share is null)
         {

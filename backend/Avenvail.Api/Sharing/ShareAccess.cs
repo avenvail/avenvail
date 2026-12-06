@@ -94,10 +94,13 @@ public sealed class ShareAccess(IDataProtectionProvider dataProtection, IOptions
     public void Unlock(HttpContext ctx, Share share, string token) =>
         Write(ctx, UnlockCookie, $"unlock:{share.Id}:{Stamp(share.PasswordHash!)}", $"/s/{token}", UnlockLifetime);
 
-    public bool HasDownloadGrant(HttpContext ctx, Share share) => Read(ctx, DownloadCookie) == $"download:{share.Id}";
+    /// <param name="fileId">The file of a folder or multi-file share; null for a single-file share.</param>
+    public bool HasDownloadGrant(HttpContext ctx, Share share, Guid? fileId = null) => Read(ctx, DownloadCookie) == GrantValue(share, fileId);
 
-    public void GrantDownload(HttpContext ctx, Share share, string token) =>
-        Write(ctx, DownloadCookie, $"download:{share.Id}", $"/s/{token}/raw", DownloadGrantLifetime);
+    public void GrantDownload(HttpContext ctx, Share share, string token, Guid? fileId = null) =>
+        Write(ctx, DownloadCookie, GrantValue(share, fileId), fileId is null ? $"/s/{token}/raw" : $"/s/{token}/files/{fileId}", DownloadGrantLifetime);
+
+    private static string GrantValue(Share share, Guid? fileId) => fileId is null ? $"download:{share.Id}" : $"download:{share.Id}:{fileId}";
 
     /// <summary>Counts a download unless the limit is reached; returns false when it was.</summary>
     public static async Task<bool> TryCountDownloadAsync(AvenvailDbContext db, Share share, CancellationToken ct)

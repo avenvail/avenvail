@@ -103,12 +103,19 @@ public sealed partial class ShareListQuery
             {
                 var hash = SecretTokens.Hash(token);
                 var pattern = "%" + SearchIndex.EscapeLike(text) + "%";
-                query = query.Where(s => s.TokenHash == hash || EF.Functions.Like(s.File.DisplayName, pattern, "\\") || EF.Functions.Like(s.Name!, pattern, "\\"));
+                query = query.Where(s => s.TokenHash == hash
+                    || EF.Functions.Like(s.Name!, pattern, "\\")
+                    || EF.Functions.Like(s.File!.DisplayName, pattern, "\\")
+                    || EF.Functions.Like(s.Folder!.Name, pattern, "\\")
+                    || s.Files.Any(f => f.File.State == FileState.Active && EF.Functions.Like(f.File.DisplayName, pattern, "\\")));
             }
             else
             {
                 var pattern = "%" + SearchIndex.EscapeLike(text) + "%";
-                query = query.Where(s => EF.Functions.Like(s.File.DisplayName, pattern, "\\") || EF.Functions.Like(s.Name!, pattern, "\\"));
+                query = query.Where(s => EF.Functions.Like(s.Name!, pattern, "\\")
+                    || EF.Functions.Like(s.File!.DisplayName, pattern, "\\")
+                    || EF.Functions.Like(s.Folder!.Name, pattern, "\\")
+                    || s.Files.Any(f => f.File.State == FileState.Active && EF.Functions.Like(f.File.DisplayName, pattern, "\\")));
             }
         }
         query = Access switch
@@ -128,8 +135,10 @@ public sealed partial class ShareListQuery
 
     public static IQueryable<Share> InState(IQueryable<Share> query, string state, DateTime now) => state switch
     {
-        "active" => query.Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now) && (s.MaxDownloads == null || s.DownloadCount < s.MaxDownloads)),
-        "inactive" => query.Where(s => s.RevokedAt != null || (s.ExpiresAt != null && s.ExpiresAt <= now) || (s.MaxDownloads != null && s.DownloadCount >= s.MaxDownloads)),
+        "active" => query.Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now) && (s.MaxDownloads == null || s.DownloadCount < s.MaxDownloads)
+            && (s.FileId != null || s.FolderId != null || s.Files.Any(f => f.File.State == FileState.Active))),
+        "inactive" => query.Where(s => s.RevokedAt != null || (s.ExpiresAt != null && s.ExpiresAt <= now) || (s.MaxDownloads != null && s.DownloadCount >= s.MaxDownloads)
+            || (s.FileId == null && s.FolderId == null && !s.Files.Any(f => f.File.State == FileState.Active))),
         _ => query,
     };
 

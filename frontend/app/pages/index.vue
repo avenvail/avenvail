@@ -20,6 +20,12 @@
 						<span class="px-2 text-sm font-medium text-highlighted tabular-nums whitespace-nowrap" data-testid="bulk-count" aria-live="polite">
 							{{ t('bulk.selected', { n: selection.size.value }, selection.size.value) }}
 						</span>
+						<UButton icon="i-lucide-link" color="neutral" variant="ghost" :aria-label="t('sharing.share')" data-testid="bulk-share" @click="shareSelection">
+							<span class="hidden md:inline">{{ t('sharing.share') }}</span>
+						</UButton>
+						<UButton icon="i-lucide-download" color="neutral" variant="ghost" :loading="archive.busy.value" :aria-label="t('bulk.download')" data-testid="bulk-download" @click="downloadSelection">
+							<span class="hidden md:inline">{{ t('bulk.download') }}</span>
+						</UButton>
 						<UButton icon="i-lucide-folder-input" color="neutral" variant="ghost" :disabled="bulkBusy" :aria-label="t('move.action')" data-testid="bulk-move" @click="bulkMove">
 							<span class="hidden md:inline">{{ t('move.action') }}</span>
 						</UButton>
@@ -280,6 +286,8 @@
 			</USlideover>
 
 			<FilesUploadQueue :uploads="uploads" @open="selectedId = $event" />
+
+			<SharingShareDialog v-if="shareTarget" v-model:open="shareOpen" :target="shareTarget" />
 
 			<FilesFolderNameDialog
 				v-model:open="nameDialogOpen"
@@ -567,12 +575,32 @@ async function afterBulk() {
 	await selected.prune()
 }
 
+const archive = useArchiveDownload()
+const shareTarget = ref<ShareTarget | null>(null)
+const shareOpen = computed({
+	get: () => !!shareTarget.value,
+	set: (v) => { if (!v) shareTarget.value = null },
+})
+
+function shareSelection() {
+	const ids = [...selection.ids.value]
+	shareTarget.value = ids.length === 1
+		? { kind: 'file', id: ids[0]!, name: selectedFiles.value.find(f => f.id === ids[0])?.name ?? '' }
+		: { kind: 'files', ids }
+}
+
+function downloadSelection() {
+	return archive.download({ fileIds: [...selection.ids.value] })
+}
+
 const folderActions = useFolderActions({
 	folderId,
 	load,
 	fileMoved: onMoved,
 	afterBulk,
 	trashRetained: () => (info.value?.trashRetentionDays ?? 0) > 0,
+	share: (folder) => { shareTarget.value = { kind: 'folder', id: folder.id, name: folder.name } },
+	download: folder => archive.download({ folderIds: [folder.id] }),
 })
 const { nameDialog, nameDialogOpen, nameError, nameBusy, newFolder, submitName, moving, moveOpen, moveBusy, moveTo, moveToNew, trashing: trashingFolder, trashOpen: trashFolderOpen, folderMenu } = folderActions
 
@@ -618,6 +646,9 @@ function fileMenu(f: FileItem): ContextMenuItem[][] {
 		return [[
 			{ label: t('bulk.moveFiles', { n }, n), icon: 'i-lucide-folder-input', onSelect: bulkMove },
 			sendTo.menuItem(() => [...selection.ids.value]),
+		], [
+			{ label: t('sharing.shareFiles', { n }, n), icon: 'i-lucide-link', onSelect: shareSelection },
+			{ label: t('bulk.downloadFiles', { n }, n), icon: 'i-lucide-download', onSelect: downloadSelection },
 		], [
 			{ label: t('bulk.trashFiles', { n }, n), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { bulkTrashOpen.value = true } },
 		]]

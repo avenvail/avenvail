@@ -1,5 +1,5 @@
 <template>
-	<UModal v-model:open="open" :title="title" :description="file.name" :ui="{ content: 'sm:max-w-140', description: 'truncate' }">
+	<UModal v-model:open="open" :title="title" :description="description" :ui="{ content: 'sm:max-w-140', description: 'truncate' }">
 		<template #body>
 			<div v-if="created" class="space-y-4" data-testid="share-created">
 				<div class="flex items-start gap-3">
@@ -32,11 +32,11 @@
 							{{ t('sharing.anyoneTitle') }}
 						</p>
 						<p class="text-muted">
-							{{ t('sharing.anyoneBody') }}
+							{{ t(`sharing.anyoneBody.${target.kind}`) }}
 						</p>
 					</div>
 				</div>
-				<UFormField name="name" :label="t('sharing.nameLabel')" :hint="t('sharing.optional')" :help="t('sharing.nameHelp')">
+				<UFormField name="name" :label="t('sharing.nameLabel')" :hint="t('sharing.optional')" :help="t(target.kind === 'file' ? 'sharing.nameHelp' : 'sharing.nameHelpMany')">
 					<UInput v-model="name" :maxlength="100" :placeholder="t('sharing.namePlaceholder')" class="w-full" data-testid="share-name" />
 				</UFormField>
 				<AppExpiryField
@@ -56,14 +56,14 @@
 					<template #content>
 						<div class="space-y-5" :class="{ 'pt-3': !share }">
 							<UFormField name="password" :error="formError === 'passwordRequired' ? t('sharing.passwordRequired') : undefined">
-								<UCheckbox v-model="form.requirePassword" :label="t('sharing.requirePassword')" :description="t('sharing.requirePasswordHelp')" />
+								<UCheckbox v-model="form.requirePassword" :label="t('sharing.requirePassword')" :description="t(target.kind === 'file' ? 'sharing.requirePasswordHelp' : 'sharing.requirePasswordHelpMany')" />
 								<UInput
 									v-if="form.requirePassword" v-model="form.password" type="password" autocomplete="new-password" class="mt-2 w-full"
 									:maxlength="200" :aria-label="t('sharing.passwordLabel')" :placeholder="share?.hasPassword ? t('sharing.keepPassword') : t('sharing.passwordLabel')"
 								/>
 							</UFormField>
 							<UFormField name="maxDownloads" :error="formError === 'limitInvalid' ? t('sharing.limitInvalid') : undefined">
-								<UCheckbox v-model="form.limitDownloads" :label="t('sharing.limitDownloads')" :description="t('sharing.limitDownloadsHelp')" />
+								<UCheckbox v-model="form.limitDownloads" :label="t('sharing.limitDownloads')" :description="t(target.kind === 'file' ? 'sharing.limitDownloadsHelp' : 'sharing.limitDownloadsHelpMany')" />
 								<UInputNumber
 									v-if="form.limitDownloads" v-model="form.maxDownloads" :min="1" :max="1000000" class="mt-2 w-40"
 									:aria-label="t('sharing.maxDownloadsLabel')"
@@ -96,7 +96,7 @@
 <script setup lang="ts">
 import * as Api from '~/api/generated'
 
-const props = defineProps<{ file: { id: string, name: string }, share?: Share | null }>()
+const props = defineProps<{ target: ShareTarget, share?: Share | null }>()
 const emit = defineEmits<{ created: [share: Share], saved: [share: Share] }>()
 const open = defineModel<boolean>('open', { default: false })
 
@@ -124,6 +124,8 @@ const formError = computed(() => submitted.value ? protectionFormError(form.valu
 watch(formError, (e) => {
 	if (e) protectionOpen.value = true
 })
+
+const description = computed(() => shareTargetLabel(props.target, t))
 
 const title = computed(() => {
 	if (props.share) return t('sharing.settingsTitle')
@@ -155,7 +157,10 @@ async function submit() {
 			return
 		}
 		const body = { expiresAt: expiryInstant(expiryHours.value, expiresAt.value), ...createProtection(form.value), name: linkName(name.value) }
-		const { data: share } = await Api.shareFile({ path: { id: props.file.id }, body })
+		const target = props.target
+		const { data: share } = target.kind === 'file'
+			? await Api.shareFile({ path: { id: target.id }, body })
+			: await Api.createShare({ body: { ...body, ...(target.kind === 'files' ? { fileIds: target.ids } : { folderId: target.id }) } })
 		created.value = share
 		emit('created', share)
 		await copy(share.url)
