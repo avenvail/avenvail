@@ -60,6 +60,12 @@
 									:format-options="{ style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 }"
 								/>
 							</UFormField>
+							<UFormField :label="t('uploadRequests.maxTotalLabel')" :description="t('uploadRequests.maxTotalHelp')" name="maxTotal" :error="formError === 'totalInvalid' ? t('uploadRequests.sizeInvalid') : undefined">
+								<UInputNumber
+									v-model="form.maxTotalMiB" :min="0.1" :step="1" class="w-48" :placeholder="t('uploadRequests.unlimited')"
+									:format-options="{ style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 }" data-testid="upload-link-max-total"
+								/>
+							</UFormField>
 							<UFormField :label="t('uploadRequests.typesLabel')" name="fileTypes">
 								<AppFileTypesInput v-model="form.fileTypes" :placeholder="t('uploadRequests.allTypes')" />
 							</UFormField>
@@ -112,13 +118,14 @@ const restrictionSummary = computed(() => {
 	const parts = [
 		f.maxFiles != null ? t('uploadRequests.summaryFiles', { n: f.maxFiles }, f.maxFiles) : null,
 		f.maxSizeMiB ? t('uploadRequests.summarySize', { size: formatBytes(f.maxSizeMiB * 1024 * 1024) }) : null,
+		f.maxTotalMiB ? t('uploadRequests.summaryTotal', { size: formatBytes(f.maxTotalMiB * 1024 * 1024) }) : null,
 		f.fileTypes.length ? f.fileTypes.map(v => fileTypeLabel(t, v)).join(', ') : null,
 	].filter(Boolean)
 	return parts.length ? parts.join(' · ') : t('uploadRequests.noRestrictions')
 })
 
 watch(formError, (e) => {
-	if (e === 'filesInvalid' || e === 'sizeInvalid') restrictionsOpen.value = true
+	if (e === 'filesInvalid' || e === 'sizeInvalid' || e === 'totalInvalid') restrictionsOpen.value = true
 })
 
 async function createFolder(text: string) {

@@ -247,6 +247,8 @@ public sealed class UploadLink
     public DateTime? RevokedAt { get; set; }
     public int? MaxFiles { get; set; }
     public long? MaxFileBytes { get; set; }
+    /// <summary>Most bytes the link takes in total, counting what is still arriving (see <see cref="UploadLinkReceipt.Bytes"/>).</summary>
+    public long? MaxTotalBytes { get; set; }
     /// <summary>File types the link accepts (see <see cref="Files.FileTypes"/>); null accepts every type.</summary>
     public List<string>? AllowedTypes { get; set; }
     /// <summary>Files received or still arriving; the gate for <see cref="MaxFiles"/>. Totals come from the receipts.</summary>
@@ -265,6 +267,7 @@ public sealed class UploadLinkReceipt
     public Guid OwnerId { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public Guid? FileId { get; set; }
+    /// <summary>The file's size once completed. Until then, the share of <see cref="UploadLink.MaxTotalBytes"/> it holds.</summary>
     public long Bytes { get; set; }
     public DateTime? CompletedAt { get; set; }
 }
@@ -274,6 +277,9 @@ public sealed class OutboxEvent
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public required string Type { get; init; }
     public required string Payload { get; init; }
+    /// <summary>The payload's ownerId and fileId, filled in when the event is saved, so file lists find waiting events without parsing payloads.</summary>
+    public Guid? OwnerId { get; set; }
+    public Guid? FileId { get; set; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public DateTime? DispatchedAt { get; set; }
 }
@@ -283,6 +289,9 @@ public sealed class Job
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public required string Type { get; init; }
     public string Payload { get; init; } = "{}";
+    /// <summary>The owner and file of the outbox event a dispatched job came from.</summary>
+    public Guid? OwnerId { get; init; }
+    public Guid? FileId { get; init; }
     /// <summary>At most one queued or running job may hold a given key.</summary>
     public string? DedupKey { get; init; }
     public JobState State { get; set; } = JobState.Queued;

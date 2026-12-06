@@ -1093,8 +1093,19 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal("running", waiting.GetProperty("state").GetString());
         Assert.Equal(JsonValueKind.Null, waiting.GetProperty("runId").ValueKind);
 
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            Assert.Contains(await db.OutboxEvents.Where(e => e.DispatchedAt == null).Select(e => e.FileId).ToListAsync(), id => id == file);
+        }
+
         await Runner.DispatchOutboxAsync(CancellationToken.None);
         Assert.Equal("running", (await AutomationAsync(file))!.Value.GetProperty("state").GetString());
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            Assert.Contains(await db.Jobs.Where(j => j.Type == WorkflowEngine.DispatchJobType).Select(j => j.FileId).ToListAsync(), id => id == file);
+        }
         var list = await ApiJsonAsync(HttpMethod.Get, "/api/v1/files");
         Assert.Equal("running", list.GetProperty("items")[0].GetProperty("automation").GetProperty("state").GetString());
 
