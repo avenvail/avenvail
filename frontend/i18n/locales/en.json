@@ -228,7 +228,7 @@
     "quarantineWaiting": "Quarantine, {count} waiting",
     "trash": "Trash",
     "settings": "Settings",
-    "sharex": "ShareX",
+    "sharex": "Upload clients",
     "tokens": "API tokens",
     "storage": "Storage",
     "password": "Password",
@@ -333,7 +333,7 @@
       "sharexDone": "ShareX token created. Manage tokens and link options in {link}.",
       "sharexSkipped": "ShareX not connected yet. Set it up any time in {link}."
     },
-    "manageLaterLink": "ShareX settings",
+    "manageLaterLink": "Upload clients settings",
     "back": "Back",
     "continue": "Continue",
     "skip": "Skip for now",
@@ -375,7 +375,7 @@
     "clearFilters": "Clear filters",
     "emptyTitle": "No files yet",
     "emptyDescription": "Drop files here, paste a screenshot, or connect ShareX to upload from your desktop.",
-    "emptyLink": "Set up ShareX",
+    "emptyLink": "Set up ShareX or another client",
     "shared": "Shared",
     "private": "Private",
     "column": {
@@ -592,10 +592,6 @@
     "warningBody": "Avenvail stores only a hash, so this is the only time the token is shown. Treat it, and any config file made from it, like a password.",
     "copyToken": "Copy token",
     "tokenCopied": "Token copied",
-    "downloadSharex": "Download ShareX config",
-    "sharexHint": "Double-click the downloaded {file} file to add Avenvail to ShareX. It uploads to {url}.",
-    "curlLabel": "Or test with curl",
-    "curlHelp": "In Windows PowerShell, type curl.exe instead of curl.",
     "copyCurl": "Copy curl command",
     "commandCopied": "Command copied"
   },
@@ -635,9 +631,7 @@
     "intro": "Changing your password signs out every other session. API tokens keep working."
   },
   "sharex": {
-    "title": "ShareX",
-    "intro": "Create a token for ShareX and download a config that is ready to import. Each upload returns a link, a thumbnail URL and a deletion URL.",
-    "accessLabel": "What ShareX copies after an upload",
+    "accessLabel": "What the client copies after an upload",
     "access": {
       "link": {
         "label": "Share link",
@@ -657,13 +651,6 @@
     "tokenExpiryLabel": "Token expires",
     "create": "Create token and config",
     "another": "Set up another",
-    "stepsTitle": "Connect ShareX",
-    "steps": {
-      "1": "Double-click the downloaded .sxcu file and confirm the import. Or in ShareX open Destinations, Custom uploader settings, Import.",
-      "2": "In Destinations, set Image uploader, Text uploader and File uploader to Custom, and pick Avenvail for each.",
-      "3": "Under After capture tasks, tick Upload image to host.",
-      "4": "Take a screenshot. ShareX copies the link, and its history keeps a deletion URL that asks before it deletes."
-    },
     "manage": "Tokens made here are listed with your other {link}, where you can revoke them.",
     "manageLink": "API tokens"
   },
@@ -6043,5 +6030,64 @@
     "failedTitle": "The share couldn't be read",
     "failedBody": "Try sharing again. If it keeps failing, upload the files from the Files page.",
     "openFiles": "Open Files"
+  },
+  "clients": {
+    "title": "Upload clients",
+    "intro": "Create a token for a screenshot tool or uploader and download a config or script that is ready to use, with your server and token filled in.",
+    "pick": "Client",
+    "stepsTitle": "Connect {name}",
+    "fileHint": "{file} uploads to {url} and contains the token.",
+    "sharex": {
+      "name": "ShareX (Windows)",
+      "download": "Download ShareX config",
+      "steps": {
+        "1": "Double-click the downloaded .sxcu file and confirm the import. Or in ShareX open Destinations, Custom uploader settings, Import.",
+        "2": "In Destinations, set Image uploader, Text uploader and File uploader to Custom, and pick Avenvail for each.",
+        "3": "Under After capture tasks, tick Upload image to host.",
+        "4": "Take a screenshot. ShareX copies the link, and its history keeps a deletion URL that asks before it deletes."
+      }
+    },
+    "ishare": {
+      "name": "iShare (macOS)",
+      "download": "Download iShare config",
+      "steps": {
+        "1": "From the iShare menu bar icon, open Uploaders, click Import and choose the downloaded .iscu file.",
+        "2": "Set Avenvail as the upload destination.",
+        "3": "Take a screenshot or recording with iShare. It uploads and copies the link."
+      }
+    },
+    "flameshot": {
+      "name": "Flameshot (Linux)",
+      "download": "Download Flameshot script",
+      "steps": {
+        "1": "Save the script, for example as ~/.local/bin/avenvail-flameshot, and make it private and executable with chmod 700.",
+        "2": "Bind it to a key in your desktop's keyboard shortcut settings, such as Print Screen.",
+        "3": "Press the key, select a region and confirm. The link is copied with wl-copy or xclip, and a notification shows it."
+      }
+    },
+    "spectacle": {
+      "name": "Spectacle (KDE)",
+      "download": "Download Spectacle script",
+      "steps": {
+        "1": "Save the script, for example as ~/.local/bin/avenvail-spectacle, and make it private and executable with chmod 700.",
+        "2": "In System Settings, Keyboard, Shortcuts, add a command shortcut that runs the script.",
+        "3": "Press the shortcut and select a region. The link is copied with wl-copy or xclip, and a notification shows it."
+      }
+    },
+    "script": {
+      "name": "Upload script (macOS, Linux)",
+      "download": "Download upload script",
+      "steps": {
+        "1": "Save the script, for example as ~/bin/avenvail-upload, and make it private and executable with chmod 700.",
+        "2": "Run it with one or more files. It prints each link and copies them to the clipboard.",
+        "3": "On macOS, run it from an Automator Quick Action or a Shortcuts Run Shell Script action to upload from Finder's right-click menu."
+      }
+    },
+    "curl": {
+      "name": "curl",
+      "steps": {
+        "1": "Run the command in a terminal with your own file name. In Windows PowerShell, type curl.exe instead of curl."
+      }
+    }
   }
 }
