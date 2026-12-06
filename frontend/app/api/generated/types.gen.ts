@@ -366,6 +366,18 @@ export type CreateShareRequest = {
     name?: null | string;
 };
 
+export type CreateShortLinkRequest = {
+    /**
+     * The http or https address to redirect to.
+     */
+    url: string;
+    /**
+     * A custom ending for the link: letters, digits, - and _, 3 to 64 characters. A random one when left out.
+     */
+    code?: null | string;
+    expiresAt?: null | string;
+};
+
 export type CreateTokenRequest = {
     name: string;
     scopes: Array<string>;
@@ -687,6 +699,7 @@ export type InstanceInfo = {
     uploadChunkBytes: number;
     trashRetentionDays: number;
     storage: null | StorageInfo;
+    shortLinkUrl: string;
 };
 
 export type ItemListOfAuditItem = {
@@ -1282,6 +1295,33 @@ export type ShareListPage = {
     items: Array<ShareListItem>;
     nextCursor: null | string;
     counts: ShareCounts;
+};
+
+export type ShortLinkItem = {
+    id: string;
+    code: string;
+    /**
+     * The short link.
+     */
+    url: string;
+    /**
+     * Where it redirects.
+     */
+    target: string;
+    createdAt: string;
+    expiresAt: null | string;
+    revokedAt: null | string;
+    /**
+     * Redirects served, not counting link-preview crawlers.
+     */
+    clicks: number;
+    lastClickedAt: null | string;
+    active: boolean;
+};
+
+export type ShortLinkPage = {
+    items: Array<ShortLinkItem>;
+    nextCursor: null | string;
 };
 
 export type SignInMethods = {
@@ -2122,6 +2162,111 @@ export type RevokeUploadLinkResponses = {
 };
 
 export type RevokeUploadLinkResponse = RevokeUploadLinkResponses[keyof RevokeUploadLinkResponses];
+
+export type ListShortLinksData = {
+    body?: never;
+    path?: never;
+    query?: {
+        cursor?: string;
+        limit?: number;
+        q?: string;
+    };
+    url: '/api/v1/short-links';
+};
+
+export type ListShortLinksErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ListShortLinksError = ListShortLinksErrors[keyof ListShortLinksErrors];
+
+export type ListShortLinksResponses = {
+    /**
+     * OK
+     */
+    200: ShortLinkPage;
+};
+
+export type ListShortLinksResponse = ListShortLinksResponses[keyof ListShortLinksResponses];
+
+export type CreateShortLinkData = {
+    body: CreateShortLinkRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/short-links';
+};
+
+export type CreateShortLinkErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CreateShortLinkError = CreateShortLinkErrors[keyof CreateShortLinkErrors];
+
+export type CreateShortLinkResponses = {
+    /**
+     * Created
+     */
+    201: ShortLinkItem;
+};
+
+export type CreateShortLinkResponse = CreateShortLinkResponses[keyof CreateShortLinkResponses];
+
+export type RevokeShortLinkData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/short-links/{id}';
+};
+
+export type RevokeShortLinkErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type RevokeShortLinkError = RevokeShortLinkErrors[keyof RevokeShortLinkErrors];
+
+export type RevokeShortLinkResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type RevokeShortLinkResponse = RevokeShortLinkResponses[keyof RevokeShortLinkResponses];
 
 export type ListSharesData = {
     body?: never;

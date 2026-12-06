@@ -660,6 +660,228 @@
         ]
       }
     },
+    "/api/v1/short-links": {
+      "get": {
+        "tags": [
+          "Shares"
+        ],
+        "summary": "List short links",
+        "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "ListShortLinks",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortLinkPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:read"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Shares"
+        ],
+        "summary": "Shorten a link",
+        "description": "API token with the `shares:create` scope, or a dashboard session.",
+        "operationId": "CreateShortLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateShortLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShortLinkItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "shares:create"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/short-links/{id}": {
+      "delete": {
+        "tags": [
+          "Shares"
+        ],
+        "summary": "Revoke a short link",
+        "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "RevokeShortLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:write"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/shares": {
       "get": {
         "tags": [
@@ -13300,6 +13522,32 @@
           }
         }
       },
+      "CreateShortLinkRequest": {
+        "required": [
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The http or https address to redirect to."
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A custom ending for the link: letters, digits, - and _, 3 to 64 characters. A random one when left out."
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "CreateTokenRequest": {
         "required": [
           "name",
@@ -14666,7 +14914,8 @@
           "maxUploadBytes",
           "uploadChunkBytes",
           "trashRetentionDays",
-          "storage"
+          "storage",
+          "shortLinkUrl"
         ],
         "type": "object",
         "properties": {
@@ -14700,6 +14949,9 @@
                 "$ref": "#/components/schemas/StorageInfo"
               }
             ]
+          },
+          "shortLinkUrl": {
+            "type": "string"
           }
         }
       },
@@ -17146,6 +17398,92 @@
           },
           "counts": {
             "$ref": "#/components/schemas/ShareCounts"
+          }
+        }
+      },
+      "ShortLinkItem": {
+        "required": [
+          "id",
+          "code",
+          "url",
+          "target",
+          "createdAt",
+          "expiresAt",
+          "revokedAt",
+          "clicks",
+          "lastClickedAt",
+          "active"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The short link."
+          },
+          "target": {
+            "type": "string",
+            "description": "Where it redirects."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "clicks": {
+            "type": "integer",
+            "description": "Redirects served, not counting link-preview crawlers.",
+            "format": "int32"
+          },
+          "lastClickedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ShortLinkPage": {
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShortLinkItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

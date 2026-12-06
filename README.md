@@ -10,9 +10,9 @@ Documentation: **[docs.avenvail.dev](https://docs.avenvail.dev)**.
 
 - Upload from ShareX, the web app or the API with scoped tokens. Large browser uploads resume after a dropped connection.
 - Organize files with folders, tags and typed fields, find them with full-text search and filters, and spot exact duplicates.
-- Share files with unlisted links that can expire, need a password or stop after a number of downloads, and see their views and downloads on one page. Collect files from people without an account through upload requests.
+- Share files with unlisted links that can expire, need a password or stop after a number of downloads, and see their views and downloads on one page. Share folders and selections as ZIP downloads, paste text and code onto highlighted share pages, and shorten links at `/l/`. Collect files from people without an account through upload requests.
 - Automate with workflows that process uploads before they're saved, or act on files already in the library and on pastes: image steps, AI classification and extraction, OCR, notifications and webhooks.
-- Multiple users, single sign-on, two-factor codes and passkeys, backups and restore, and importers for Zipline and plain folders.
+- Multiple users, single sign-on, two-factor codes and passkeys, backups and restore, and importers for Zipline, XBackBone and plain folders.
 
 ## Run it
 

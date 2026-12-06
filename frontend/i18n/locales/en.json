@@ -244,7 +244,8 @@
     "library": "Library",
     "sharing": "Sharing",
     "automation": "Automation",
-    "secondary": "Secondary"
+    "secondary": "Secondary",
+    "shortLinks": "Short links"
   },
   "docs": {
     "learnMore": "Learn more",
@@ -920,6 +921,48 @@
     "revokeBody": "The link stops accepting files immediately. Files already uploaded stay in your library.",
     "revoked": "Upload request revoked",
     "revokeError": "Could not revoke upload request"
+  },
+  "shortLinks": {
+    "intro": "Short links redirect to any web address. Make them here, or shorten links from ShareX with the URL shortener in Settings › Upload clients.",
+    "new": "New short link",
+    "newTitle": "New short link",
+    "newDescription": "Anyone with the short link is sent to the address.",
+    "createdTitle": "Short link created",
+    "createdHelp": "The link is copied. Revoke it here when you no longer need it.",
+    "linkLabel": "Short link",
+    "open": "Open link",
+    "urlLabel": "Address",
+    "urlInvalid": "Enter a web address such as https://example.com/page.",
+    "codeLabel": "Custom ending",
+    "codeHelp": "Letters, digits, - and _, 3 to 64 characters. Endings are the same in upper and lower case.",
+    "codePlaceholder": "random",
+    "codeInvalid": "Use 3 to 64 letters, digits, - or _, starting with a letter or digit.",
+    "optional": "Optional",
+    "expiryLabel": "Expires after",
+    "create": "Create short link",
+    "createError": "Could not create the short link",
+    "search": "Search by address or link",
+    "loadError": "Could not load short links",
+    "empty": "No short links yet",
+    "emptyHelp": "Make one here, or set up the ShareX URL shortener to shorten links from your desktop.",
+    "noMatches": "No short links match",
+    "column": {
+      "link": "Link",
+      "clicks": "Clicks"
+    },
+    "status": {
+      "active": "Active",
+      "expired": "Expired",
+      "revoked": "Revoked"
+    },
+    "lastClicked": "Last opened {date}",
+    "copyFor": "Copy short link {name}",
+    "openTargetFor": "Open the address of {name}",
+    "revokeFor": "Revoke short link {name}",
+    "revokeTitle": "Revoke short link?",
+    "revokeBody": "The link stops redirecting at once. Its ending stays reserved, so it can't point somewhere else later.",
+    "revoked": "Short link revoked",
+    "revokeError": "Could not revoke the short link"
   },
   "settingsGroups": {
     "personal": "Personal",
@@ -6064,6 +6107,8 @@
     "sharex": {
       "name": "ShareX (Windows)",
       "download": "Download ShareX config",
+      "downloadShortener": "Download URL shortener config",
+      "shortenerHint": "{file} shortens links. Import it too and set Destinations, URL shortener to Custom, Avenvail short links.",
       "steps": {
         "1": "Double-click the downloaded .sxcu file and confirm the import. Or in ShareX open Destinations, Custom uploader settings, Import.",
         "2": "In Destinations, set Image uploader, Text uploader and File uploader to Custom, and pick Avenvail for each.",

@@ -18,11 +18,19 @@
 			</UFormField>
 			<div class="space-y-3 rounded-md border border-default p-3">
 				<div v-if="config" class="space-y-2">
-					<UButton icon="i-lucide-download" @click="downloadText(config)">
-						{{ t(`clients.${client}.download`) }}
-					</UButton>
+					<div class="flex flex-wrap gap-2">
+						<UButton icon="i-lucide-download" @click="downloadText(config)">
+							{{ t(`clients.${client}.download`) }}
+						</UButton>
+						<UButton v-if="shortener" icon="i-lucide-link-2" color="neutral" variant="outline" data-testid="download-shortener" @click="downloadText(shortener)">
+							{{ t('clients.sharex.downloadShortener') }}
+						</UButton>
+					</div>
 					<p class="text-xs text-muted">
 						{{ t('clients.fileHint', { file: config.fileName, url: info.uploadUrl }) }}
+					</p>
+					<p v-if="shortener" class="text-xs text-muted">
+						{{ t('clients.sharex.shortenerHint', { file: shortener.fileName }) }}
 					</p>
 				</div>
 				<div v-else class="flex gap-2">
@@ -48,6 +56,7 @@ const client = ref<UploadClient>(props.initialClient)
 const clientItems = computed(() => uploadClients.map(c => ({ value: c.id, label: t(`clients.${c.id}.name`), icon: c.icon })))
 const canUpload = computed(() => props.created.scopes.includes('upload:create'))
 const config = computed(() => props.info ? clientConfig(client.value, props.info, props.created.token) : null)
+const shortener = computed(() => props.info && client.value === 'sharex' && props.created.scopes.includes('shares:create') ? shortenerConfig(props.info, props.created.token) : null)
 const curl = computed(() => props.info ? curlExample(props.info, props.created.token) : '')
 
 async function copy(text: string, title: string) {

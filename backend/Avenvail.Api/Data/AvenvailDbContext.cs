@@ -19,6 +19,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
     public DbSet<ShareFile> ShareFiles => Set<ShareFile>();
     public DbSet<UploadLink> UploadLinks => Set<UploadLink>();
     public DbSet<UploadLinkReceipt> UploadLinkReceipts => Set<UploadLinkReceipt>();
+    public DbSet<ShortLink> ShortLinks => Set<ShortLink>();
     public DbSet<Folder> Folders => Set<Folder>();
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<FileTag> FileTags => Set<FileTag>();
@@ -170,6 +171,15 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
             u.HasIndex(x => x.OwnerId);
             u.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
             u.HasOne<Folder>().WithMany().HasForeignKey(x => x.FolderId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        model.Entity<ShortLink>(l =>
+        {
+            l.Property(x => x.Code).HasMaxLength(Sharing.ShortLinkEndpoints.MaxCodeLength).UseCollation("NOCASE");
+            l.Property(x => x.Url).HasMaxLength(Sharing.ShortLinkEndpoints.MaxUrlLength);
+            l.HasIndex(x => x.Code).IsUnique();
+            l.HasIndex(x => new { x.OwnerId, x.Id });
+            l.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
         });
 
         model.Entity<UploadLinkReceipt>(r =>
