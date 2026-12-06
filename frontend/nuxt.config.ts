@@ -3,8 +3,11 @@
 const api = process.env.AVENVAIL_API_URL ?? 'http://localhost:5080'
 const designSystem = process.env.NODE_ENV !== 'production' || process.env.AVENVAIL_DESIGN_SYSTEM === '1'
 const docsUrl = process.env.AVENVAIL_DOCS_URL ?? 'https://docs.avenvail.dev'
+// The public demo build: the same dashboard, with demo/ answering the API in the browser.
+const demo = process.env.AVENVAIL_DEMO === '1'
 
 export default defineNuxtConfig({
+	extends: demo ? ['./demo'] : [],
 	modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxtjs/i18n', 'nuxt-security'],
 	ssr: false,
 	devtools: { enabled: false },
@@ -30,7 +33,7 @@ export default defineNuxtConfig({
 	// Local-first: no font downloads and no runtime icon API calls. Icons are bundled.
 	ui: { fonts: false },
 
-	runtimeConfig: { public: { designSystem, docsUrl } },
+	runtimeConfig: { public: { designSystem, docsUrl, demo } },
 	// Dev server is unauthenticated and exposes source; keep it off the network.
 	devServer: { host: 'localhost' },
 	compatibilityDate: '2026-11-01',
@@ -47,7 +50,8 @@ export default defineNuxtConfig({
 			'/health': { target: `${api}/health`, changeOrigin: false },
 		},
 	},
-	typescript: { strict: true },
+	// demo/ is type-checked in every build, so an API change that breaks it fails CI.
+	typescript: { strict: true, tsConfig: { include: ['../demo/**/*'] } },
 
 	hooks: {
 		'pages:extend'(pages) {

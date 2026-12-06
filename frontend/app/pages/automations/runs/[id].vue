@@ -151,6 +151,7 @@
 								<UIcon :name="stepStatus[step.state].icon" class="size-4" :class="statusText[stepStatus[step.state].color]" />
 								<span class="font-medium text-highlighted text-sm">{{ label(step.stepId) }}</span>
 								<span class="text-meta text-muted">{{ t(`automations.stepStates.${step.state}`) }}</span>
+								<AppSimulatedBadge v-if="step.stepId !== triggerId" :node="nodeOf(step.stepId)" />
 								<UBadge v-if="step.port && step.port !== 'next'" color="neutral" variant="subtle" size="sm">
 									{{ ['true', 'false', 'default', 'error', 'yes', 'no', 'unsure', 'no-text'].includes(step.port) ? t(`automations.ports.${step.port}`) : step.port }}
 								</UBadge>
@@ -251,6 +252,10 @@ function portsOf(stepId: string) {
 	const node = catalogue.find(step?.type)
 	const used = (detail.value?.definition.edges ?? []).filter(e => e.from === stepId).map(e => e.port ?? 'next')
 	return [...new Set([...node?.ports ?? ['next'], ...used])]
+}
+
+function nodeOf(stepId: string) {
+	return catalogue.find(graph.value?.step(stepId)?.type)
 }
 
 function label(stepId: string) {

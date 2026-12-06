@@ -207,7 +207,8 @@
     "identity_confirmation_required": "Confirm it's you to continue.",
     "password_confirmation_unavailable": "Confirm with a passkey or single sign-on instead.",
     "sso_wrong_account": "That single sign-on account isn't the one linked to you.",
-    "interrupted": "The step stopped after it began sending to the service, so it may already have happened."
+    "interrupted": "The step stopped after it began sending to the service, so it may already have happened.",
+    "demo_unavailable": "This isn't available in the demo."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -6482,5 +6483,37 @@
     "licenseName": "GNU AGPL v3.0 or later",
     "source": "Source code",
     "sourceLink": "View source code"
+  },
+  "demo": {
+    "title": "Avenvail demo",
+    "notice": "Explore freely. Changes stay in this browser tab and are gone when you close it. Don't upload confidential files.",
+    "reset": "Reset demo",
+    "resetTitle": "Reset the demo?",
+    "resetBody": "Everything goes back to the sample library, and files you uploaded are removed.",
+    "simulated": "Simulated",
+    "simulatedHelp": "The demo doesn't really run this step and never contacts AI models or other services. Its outputs are samples of what it returns.",
+    "publicPage": {
+      "title": "This page opens on a real install",
+      "body": "Share links, upload requests and short links are pages your own Avenvail server serves to the people you send them to. The demo has no server, so the link only works once you install Avenvail.",
+      "back": "Back to the demo",
+      "install": "Install Avenvail"
+    },
+    "connectionsTitle": "Connections are read-only in the demo",
+    "connectionsBody": "Use the sample connections in your workflows. The demo never asks for a real address or key, never contacts a service, and keeps the samples as they are.",
+    "settings": {
+      "readonlyTitle": "Read-only in the demo",
+      "readonlyBody": "This page manages a real Avenvail install. Look around: making changes needs your own server.",
+      "blockedTitle": "Not available in the demo",
+      "blockedBody": "This page signs in, creates keys or reaches another server, so the demo turns it off. It never asks for a password, code or key."
+    },
+    "trigger": {
+      "title": "Runs only when you test it here",
+      "body": "The demo doesn't run schedules, listen for webhooks or receive files from other apps. Test the workflow to see what it does."
+    },
+    "webhookUnavailable": "The demo doesn't create webhook addresses or keys.",
+    "storageFull": {
+      "title": "This tab can't save more changes",
+      "body": "The browser's storage for the demo is full, so a reload would lose recent changes. Reset the demo to start fresh."
+    }
   }
 }

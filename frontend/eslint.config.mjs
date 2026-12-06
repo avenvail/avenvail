@@ -16,6 +16,11 @@ export default withNuxt(
 		},
 	},
 	{
+		// Pages of the demo layer: Nuxt only knows them as pages in a demo build.
+		files: ['demo/app/pages/**/*.vue'],
+		rules: { 'vue/multi-word-component-names': 'off' },
+	},
+	{
 		files: ['app/**/*.{ts,vue}'],
 		rules: {
 			'no-restricted-syntax': ['error', {

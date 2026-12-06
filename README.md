@@ -4,7 +4,7 @@
 
 Avenvail is an open-source, self-hosted file hosting, sharing and automation platform, with ShareX as a first-class client. It runs as one container with one data volume, keeps files on local disk or in an S3-compatible bucket, and needs no external database, cache or queue.
 
-**[Website](https://avenvail.dev)** · **[Documentation](https://docs.avenvail.dev)** · **[Install](https://docs.avenvail.dev/getting-started/installation)** · **[Compare](https://docs.avenvail.dev/comparisons)**
+**[Website](https://avenvail.dev)** · **[Documentation](https://docs.avenvail.dev)** · **[Install](https://docs.avenvail.dev/getting-started/installation)** · **[Demo](https://demo.avenvail.dev)** · **[Compare](https://docs.avenvail.dev/comparisons)**
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/avenvail/avenvail/main/website/public/screenshots/library-light@2x.webp" alt="The Avenvail library: screenshots, receipts, photos and documents in folders, with a receipt selected and its tags, fields and OCR text in the inspector." width="900">
@@ -64,6 +64,7 @@ backend/Avenvail.Plugins  Contracts for plugins: jobs, events, file processors, 
 backend/plugins/          Plugins compiled into the server (core steps, images, AI, OCR, Discord, Telegram and Slack, HTTP)
 backend/Avenvail.Tests    xUnit integration tests (real SQLite + local storage)
 frontend/                 Nuxt 4 SPA dashboard (Nuxt UI)
+frontend/demo/            Public demo: the dashboard with the API answered in the browser
 workers/ocr/              Optional OCR worker (Tesseract)
 deployments/              ShareX template, dev S3 config, DigitalOcean installer
 docs-site/                User documentation site (Nuxt Content)
