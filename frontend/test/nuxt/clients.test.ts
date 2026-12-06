@@ -42,15 +42,15 @@ function run(script: string, { args = [], parser = 'jq', macNotify = false }: Ru
 	for (const tool of ['bash', 'curl', 'sed', 'mktemp', 'rm', 'date', 'basename', 'cat', ...(parser === 'none' ? [] : [parser])]) {
 		symlinkSync(which(tool)!, join(bin, tool))
 	}
-	fakeBin(bin, 'flameshot', 'printf png')
+	fakeBin(bin, 'flameshot', `touch "${dir}/captured"; printf png`)
 	fakeBin(bin, 'spectacle', 'out=""; while [ $# -gt 0 ]; do [ "$1" = --output ] && out="$2"; shift; done; printf png > "$out"')
 	fakeBin(bin, 'xclip', `cat > "${dir}/clipboard"`)
 	fakeBin(bin, macNotify ? 'osascript' : 'notify-send', `printf '%s\\n' "$@" >> "${dir}/notify.log"`)
 	writeFileSync(join(dir, 'script.sh'), script.replace(info.uploadUrl, `${base}/api/v1/uploads`))
-	return new Promise<{ status: number, stdout: string, clipboard: string, notify: string }>((resolve) => {
+	return new Promise<{ status: number, stdout: string, captured: boolean, clipboard: string, notify: string }>((resolve) => {
 		execFile(join(bin, 'bash'), [join(dir, 'script.sh'), ...args], { env: { PATH: bin, HOME: dir }, encoding: 'utf8' }, (error, stdout) => {
 			const read = (name: string) => existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : ''
-			resolve({ status: error ? (error.code as number) : 0, stdout, clipboard: read('clipboard'), notify: read('notify.log') })
+			resolve({ status: error ? (error.code as number) : 0, stdout, captured: existsSync(join(dir, 'captured')), clipboard: read('clipboard'), notify: read('notify.log') })
 		})
 	})
 }
@@ -141,7 +141,6 @@ describe.skipIf(process.platform === 'win32' || !which('curl'))('generated scrip
 		['python3', 'a page instead of JSON', '<html>ok</html>'],
 		['python3', 'JSON without a link', '{"id":"x"}'],
 		['python3', 'an empty link', '{"url":""}'],
-		['none', 'a link but no JSON reader', '{"url":"https://x"}'],
 	] as const)('%s: a successful response with %s is a failure', async (parser, _, body) => {
 		if (parser !== 'none' && !which(parser)) return
 		reply = () => ({ status: 200, body })
@@ -150,6 +149,14 @@ describe.skipIf(process.platform === 'win32' || !which('curl'))('generated scrip
 		expect(result.stdout).toBe('')
 		expect(result.clipboard).toBe('')
 		expect(result.notify).toContain('Upload failed')
+	})
+
+	it.each(['flameshot', 'script'] as const)('%s script stops before capturing or uploading when it cannot read the response', async (tool) => {
+		const result = await run(uploadScript(info, token, tool), { args: ['/etc/hostname'], parser: 'none' })
+		expect(result.status).toBe(1)
+		expect(received).toHaveLength(0)
+		expect(result.captured).toBe(false)
+		expect(result.notify).toContain('Install curl, and jq or python3')
 	})
 
 	it('passes macOS notification text as arguments, not as AppleScript', async () => {

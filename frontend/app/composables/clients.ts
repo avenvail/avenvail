@@ -54,7 +54,15 @@ json_url() {
 	if command -v jq >/dev/null; then jq -er '.url | select(type == "string" and . != "")'
 	elif command -v python3 >/dev/null; then python3 -c 'import json, sys; u = json.load(sys.stdin)["url"]; assert isinstance(u, str) and u; print(u)' 2>/dev/null
 	elif command -v osascript >/dev/null; then osascript -l JavaScript -e 'function run(argv) { const u = JSON.parse(argv[0]).url; if (typeof u !== "string" || !u) throw new Error("no url"); return u }' "$(cat)" 2>/dev/null
-	else echo "Install jq or python3 to read Avenvail's response." >&2; return 1
+	else return 1
+	fi
+}
+
+require_tools() {
+	if ! command -v curl >/dev/null || ! { command -v jq || command -v python3 || command -v osascript; } >/dev/null; then
+		echo "This script needs curl, and jq or python3 to read Avenvail's response." >&2
+		notify "Avenvail can't upload" "Install curl, and jq or python3"
+		exit 1
 	fi
 }
 
@@ -86,6 +94,8 @@ AVENVAIL_URL=${shellQuote(info.uploadUrl)}
 AVENVAIL_TOKEN=${shellQuote(token)}
 
 ${scriptHelpers}
+
+require_tools
 `
 	if (tool === 'script') {
 		return `${head}
