@@ -13375,6 +13375,14 @@
               "type": "string"
             },
             "description": "Kinds of files (image, video, audio, document, text, archive) or MIME types such as image/png or image/*. Empty accepts every type."
+          },
+          "maxTotalBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The link stops accepting files once they add up to this many bytes.",
+            "format": "int64"
           }
         }
       },
@@ -18251,6 +18259,7 @@
           "revokedAt",
           "maxFiles",
           "maxFileBytes",
+          "maxTotalBytes",
           "fileTypes",
           "files",
           "arriving",
@@ -18309,6 +18318,13 @@
             "format": "int32"
           },
           "maxFileBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "maxTotalBytes": {
             "type": [
               "null",
               "integer"

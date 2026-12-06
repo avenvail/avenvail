@@ -247,6 +247,8 @@ public sealed class UploadLink
     public DateTime? RevokedAt { get; set; }
     public int? MaxFiles { get; set; }
     public long? MaxFileBytes { get; set; }
+    /// <summary>Most bytes the link takes in total, counting what is still arriving (see <see cref="UploadLinkReceipt.Bytes"/>).</summary>
+    public long? MaxTotalBytes { get; set; }
     /// <summary>File types the link accepts (see <see cref="Files.FileTypes"/>); null accepts every type.</summary>
     public List<string>? AllowedTypes { get; set; }
     /// <summary>Files received or still arriving; the gate for <see cref="MaxFiles"/>. Totals come from the receipts.</summary>
@@ -265,6 +267,7 @@ public sealed class UploadLinkReceipt
     public Guid OwnerId { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public Guid? FileId { get; set; }
+    /// <summary>The file's size once completed. Until then, the share of <see cref="UploadLink.MaxTotalBytes"/> it holds.</summary>
     public long Bytes { get; set; }
     public DateTime? CompletedAt { get; set; }
 }

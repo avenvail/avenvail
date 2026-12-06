@@ -63,6 +63,7 @@
   <data name="UploadSizeLimit" xml:space="preserve"><value>Up to {0} each</value></data>
   <data name="UploadFilesLeft" xml:space="preserve"><value>{0} more files accepted</value></data>
   <data name="UploadFilesLeftOne" xml:space="preserve"><value>1 more file accepted</value></data>
+  <data name="UploadSpaceLeft" xml:space="preserve"><value>{0} left in total</value></data>
   <data name="UploadPerRequest" xml:space="preserve"><value>Up to {0} files at a time</value></data>
   <data name="UploadSkipped" xml:space="preserve"><value>{0} files weren't sent because you can send up to {1} at a time. Choose them again to send them.</value></data>
   <data name="UploadSkippedOne" xml:space="preserve"><value>1 file wasn't sent because you can send up to {0} at a time. Choose it again to send it.</value></data>
@@ -77,6 +78,9 @@
   <data name="UploadOpenUntil" xml:space="preserve"><value>Open until {0}</value></data>
   <data name="UploadNoFiles" xml:space="preserve"><value>Choose at least one file.</value></data>
   <data name="UploadTooLarge" xml:space="preserve"><value>A file is larger than {0}, so it wasn't uploaded.</value></data>
+  <data name="UploadOverTotal" xml:space="preserve"><value>A file is larger than the {0} this link has room for, so it wasn't uploaded.</value></data>
+  <data name="UploadOverTotalBusy" xml:space="preserve"><value>A file didn't fit in the room left while other files are still arriving. Try it again in a few minutes.</value></data>
+  <data name="UploadBusy" xml:space="preserve"><value>This link has no room left until the files still arriving finish. Try again in a few minutes.</value></data>
   <data name="UploadBatchTooLarge" xml:space="preserve"><value>These files add up to more than {0}, which is the most one upload can take. Send them in smaller batches.</value></data>
   <data name="UploadFailed" xml:space="preserve"><value>The server couldn't store a file right now. Try again later.</value></data>
   <data name="UploadDoneTitle" xml:space="preserve"><value>Files sent</value></data>

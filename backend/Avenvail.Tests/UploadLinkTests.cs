@@ -124,6 +124,94 @@ public sealed class UploadLinkTests
     }
 
     [Fact]
+    public async Task The_total_size_limit_shrinks_each_file_and_closes_the_link()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var link = await CreateAsync(owner, new { title = "Budget", maxTotalBytes = 10 });
+        Assert.Equal(10, link.GetProperty("maxTotalBytes").GetInt64());
+        var path = PathOf(link);
+        var opened = await anon.GetStringAsync(path);
+        Assert.Contains("10 bytes left in total", opened, StringComparison.Ordinal);
+        Assert.Contains("Up to 10 bytes each", opened, StringComparison.Ordinal);
+
+        var first = await anon.PostAsync(path, Files(("a.txt", "123456"), ("b.txt", "12345")));
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        var html = await first.Content.ReadAsStringAsync();
+        Assert.Contains("1 file sent", html, StringComparison.Ordinal);
+        Assert.Contains("larger than the 4 bytes this link has room for", html, StringComparison.Ordinal);
+        Assert.Contains("4 bytes left in total", await anon.GetStringAsync(path), StringComparison.Ordinal);
+
+        Assert.Equal(HttpStatusCode.OK, (await anon.PostAsync(path, Files(("c.txt", "1234")))).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await anon.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await anon.PostAsync(path, Files(("d.txt", "1")))).StatusCode);
+        Assert.Equal(["a.txt", "c.txt"], (await FilesAsync(factory)).Select(f => f.DisplayName));
+        var listed = await ListedAsync(owner, link.GetProperty("id").GetString()!);
+        Assert.Equal(10, listed.GetProperty("bytes").GetInt64());
+        Assert.False(listed.GetProperty("active").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Files_still_arriving_hold_their_share_of_the_total()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var link = await CreateAsync(owner, new { title = "Held", maxTotalBytes = 10, maxFileBytes = 6 });
+        var id = link.GetProperty("id").GetGuid();
+
+        var held = await WithDbAsync(factory, async db => await UploadLinkReceipts.ReserveAsync(db, await db.UploadLinks.SingleAsync(u => u.Id == id), 6, default));
+        Assert.Equal(6, held.Budget);
+        var second = await WithDbAsync(factory, async db => await UploadLinkReceipts.ReserveAsync(db, await db.UploadLinks.SingleAsync(u => u.Id == id), 6, default));
+        Assert.Equal(4, second.Budget);
+
+        var busy = await anon.PostAsync(PathOf(link), Files(("late.txt", "x")));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, busy.StatusCode);
+        Assert.Contains("files still arriving", await busy.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+        Assert.True(await WithDbAsync(factory, db => UploadLinkReceipts.ReleaseAsync(db, held.Receipt!.Id, default)));
+        Assert.Equal(HttpStatusCode.OK, (await anon.PostAsync(PathOf(link), Files(("late.txt", "x")))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_file_squeezed_out_by_files_still_arriving_can_be_sent_again_later()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var link = await CreateAsync(owner, new { title = "Partly held", maxTotalBytes = 10, maxFileBytes = 6 });
+        var id = link.GetProperty("id").GetGuid();
+        var held = await WithDbAsync(factory, async db => await UploadLinkReceipts.ReserveAsync(db, await db.UploadLinks.SingleAsync(u => u.Id == id), 6, default));
+
+        var squeezed = await anon.PostAsync(PathOf(link), Files(("five.txt", "12345")));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, squeezed.StatusCode);
+        var html = await squeezed.Content.ReadAsStringAsync();
+        Assert.Contains("other files are still arriving", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("has room for", html, StringComparison.Ordinal);
+
+        Assert.True(await WithDbAsync(factory, db => UploadLinkReceipts.ReleaseAsync(db, held.Receipt!.Id, default)));
+        Assert.Equal(HttpStatusCode.OK, (await anon.PostAsync(PathOf(link), Files(("five.txt", "12345")))).StatusCode);
+        Assert.Contains("Up to 5 bytes each", await anon.GetStringAsync(PathOf(link)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Concurrent_uploads_cannot_pass_the_total_size_limit()
+    {
+        await using var factory = new AvenvailFactory();
+        using var owner = factory.TokenClient(factory.IssueToken([.. AvenvailClaims.AllScopes]));
+        using var anon = factory.AnonymousClient();
+        var link = await CreateAsync(owner, new { title = "Race", maxTotalBytes = 5 });
+        var path = PathOf(link);
+
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(i => anon.PostAsync(path, Files(($"{i}.txt", "xx")))));
+
+        var total = await WithDbAsync(factory, db => db.UploadLinkReceipts.SumAsync(r => r.Bytes));
+        Assert.InRange(total, 2, 5);
+        Assert.Equal(total, (await FilesAsync(factory)).Sum(f => f.Size));
+    }
+
+    [Fact]
     public async Task Revoked_expired_and_disabled_links_take_nothing()
     {
         await using var factory = new AvenvailFactory();
@@ -167,6 +255,7 @@ public sealed class UploadLinkTests
     [InlineData("{\"title\":\"x\",\"maxFiles\":0}")]
     [InlineData("{\"title\":\"x\",\"maxFileBytes\":0}")]
     [InlineData("{\"title\":\"x\",\"maxFileBytes\":999999999999}")]
+    [InlineData("{\"title\":\"x\",\"maxTotalBytes\":0}")]
     [InlineData("{\"title\":\"x\",\"expiresAt\":\"2020-01-01T00:00:00Z\"}")]
     [InlineData("{\"title\":\"x\",\"folderId\":\"0195f0a0-0000-7000-8000-000000000000\"}")]
     [InlineData("{\"title\":\"x\",\"fileTypes\":[\"png\"]}")]
@@ -257,7 +346,7 @@ public sealed class UploadLinkTests
 
         await WithDbAsync(factory, async db =>
         {
-            Assert.NotNull(await UploadLinkReceipts.ReserveAsync(db, await db.UploadLinks.SingleAsync(u => u.Id == id), default));
+            Assert.NotNull((await UploadLinkReceipts.ReserveAsync(db, await db.UploadLinks.SingleAsync(u => u.Id == id), long.MaxValue, default)).Receipt);
             return 0;
         });
         var waiting = await ListedAsync(owner, id.ToString());
@@ -286,7 +375,7 @@ public sealed class UploadLinkTests
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
         var link = await db.UploadLinks.AsNoTracking().SingleAsync(u => u.Id == id);
-        var receipt = (await UploadLinkReceipts.ReserveAsync(db, link, default))!;
+        var receipt = (await UploadLinkReceipts.ReserveAsync(db, link, long.MaxValue, default)).Receipt!;
         using (var other = factory.Services.CreateScope())
         {
             Assert.True(await UploadLinkReceipts.ReleaseAsync(other.ServiceProvider.GetRequiredService<AvenvailDbContext>(), receipt.Id, default));
@@ -386,7 +475,7 @@ public sealed class UploadLinkTests
         using var anon = factory.AnonymousClient();
         var link = await CreateAsync(owner, new { title = "Busy", maxFiles = 1 });
         var id = link.GetProperty("id").GetGuid();
-        var receipt = await WithDbAsync(factory, async db => (await UploadLinkReceipts.ReserveAsync(db, await db.UploadLinks.SingleAsync(u => u.Id == id), default))!);
+        var receipt = await WithDbAsync(factory, async db => (await UploadLinkReceipts.ReserveAsync(db, await db.UploadLinks.SingleAsync(u => u.Id == id), long.MaxValue, default)).Receipt!);
 
         Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"/api/v1/upload-links/{id}")).StatusCode);
         Assert.True(await WithDbAsync(factory, db => UploadLinkReceipts.ReleaseAsync(db, receipt.Id, default)));
