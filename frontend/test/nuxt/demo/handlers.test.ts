@@ -38,6 +38,15 @@ describe('demo API', () => {
 		expect(body.code).toBe('demo_unavailable')
 	})
 
+	it('never takes a new connection or a changed one', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const type = store.catalog.connectionTypes.items[0]!
+		expect((await api('POST', '/api/v1/connections', { typeId: type.id, name: 'Mine', settings: { apiKey: 'real-key' } })).status).toBe(403)
+		expect((await api('PUT', `/api/v1/connections/${store.state.connections[0]!.id}`, { settings: { apiKey: 'real-key' } })).status).toBe(403)
+		expect(JSON.stringify(store.state)).not.toContain('real-key')
+	})
+
 	it('resets to the seed', async () => {
 		const store = demoStore()
 		const api = demoApi(store)

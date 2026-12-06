@@ -56,6 +56,15 @@ test('runs a new workflow on an upload and resets', async ({ page }) => {
 	await expect(page.getByText('hello.txt')).toHaveCount(0)
 })
 
+test('shows connections as read-only', async ({ page }) => {
+	await page.goto('/automations/connections')
+	await page.getByRole('button', { name: /New connection|Add connection/ }).first().click()
+	await page.getByRole('dialog').getByRole('option').first().click()
+	await expect(page.getByTestId('demo-connections-notice')).toBeVisible()
+	await expect(page.getByTestId('connection-name')).toBeDisabled()
+	await expect(page.getByTestId('connection-save')).toBeDisabled()
+})
+
 test('explains share pages instead of showing a broken link', async ({ page }) => {
 	await page.goto('/s/some-share')
 	await expect(page.getByTestId('demo-public-page')).toBeVisible()

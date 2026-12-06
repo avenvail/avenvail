@@ -6497,6 +6497,8 @@
       "body": "Share links, upload requests and short links are pages your own Avenvail server serves to the people you send them to. The demo has no server, so the link only works once you install Avenvail.",
       "back": "Back to the demo",
       "install": "Install Avenvail"
-    }
+    },
+    "connectionsTitle": "Connections are read-only in the demo",
+    "connectionsBody": "Use the sample connections in your workflows. The demo never asks for a real address or key, and never contacts a service."
   }
 }

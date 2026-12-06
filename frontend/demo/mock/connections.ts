@@ -2,10 +2,10 @@ import type { HttpHandler } from 'msw'
 import type * as Api from '~/api/generated'
 import type { DemoStore } from './store'
 import * as H from '~/api/generated/msw.gen'
-import { notFound, on, Problem } from './http'
+import { notFound, on, Problem, unavailable } from './http'
 
-// Connections can be created and edited, but the demo never contacts the service: tests answer "not verified",
-// and secrets are dropped as soon as they arrive.
+// Only the sample connections exist, with placeholder hosts and no secrets. Visitors can use, test (answered "not
+// verified") and delete them, but never add or edit one, so nobody is asked for a real address or key.
 
 const sampleModels = ['qwen3-vl:8b', 'llama3.2-vision:11b', 'gemma3:12b', 'mistral-small3.2:24b']
 
@@ -13,23 +13,6 @@ function findConnection(store: DemoStore, id: string) {
 	const connection = store.state.connections.find(c => c.id === id)
 	if (!connection) throw notFound('connection')
 	return connection
-}
-
-function secretKeys(store: DemoStore, typeId: string) {
-	const type = store.catalog.connectionTypes.items.find(t => t.id === typeId)
-	const properties = (type?.settings as { properties?: Record<string, { 'x-secret'?: boolean }> } | undefined)?.properties ?? {}
-	return new Set(Object.entries(properties).filter(([, p]) => p['x-secret']).map(([k]) => k))
-}
-
-/** Keeps the settings a visitor typed, but replaces every secret with "set" so none is stored. */
-function cleanSettings(store: DemoStore, typeId: string, settings: Record<string, unknown>, previous: Record<string, unknown> = {}) {
-	const secrets = secretKeys(store, typeId)
-	const clean: Record<string, unknown> = {}
-	for (const [key, value] of Object.entries(settings)) {
-		if (secrets.has(key)) clean[key] = { set: (typeof value === 'string' && value.length > 0) || !!(previous[key] as { set?: boolean } | undefined)?.set }
-		else clean[key] = value
-	}
-	return clean
 }
 
 function unverified(store: DemoStore): Api.TestItem {
@@ -66,49 +49,12 @@ export function connectionHandlers(store: DemoStore): HttpHandler[] {
 		on(H.handleListConnectionTypes, () => store.catalog.connectionTypes),
 		on(H.handleListConnections, () => ({ items: store.state.connections.map(c => view(store, c)) })),
 		on(H.handleGetConnection, ({ params }) => view(store, findConnection(store, params.id))),
-		on(H.handleCreateConnection, async ({ request }) => {
-			const body = await request.json()
-			const type = store.catalog.connectionTypes.items.find(t => t.id === body.typeId)
-			if (!type) throw new Problem(400, 'connection_type_unknown', 'Choose a kind of connection.')
-			const preset = type.presets.find(p => p.id === body.presetId) ?? null
-			const now = store.now()
-			const connection: Api.ConnectionItem = {
-				id: store.id(),
-				typeId: type.id,
-				presetId: preset?.id ?? null,
-				hosting: preset?.hosting ?? null,
-				installed: true,
-				name: body.name?.trim() || preset?.name || type.name,
-				settings: cleanSettings(store, type.id, { ...preset?.settings, ...body.settings }) as Api.JsonObject,
-				features: Object.fromEntries(type.provides.map(p => [p.key, p.features])),
-				provides: type.provides,
-				endpoint: typeof body.settings?.baseUrl === 'string' ? body.settings.baseUrl : typeof body.settings?.url === 'string' ? body.settings.url : null,
-				allowPrivateNetwork: body.allowPrivateNetwork ?? false,
-				limits: { perMinute: null, perDay: null, concurrent: null, tokensPerDay: null, ...body.limits },
-				lastTest: null,
-				today: null,
-				usedBy: [],
-				revision: 1,
-				createdAt: now,
-				updatedAt: now,
-				timeoutSeconds: body.timeoutSeconds ?? null,
-			}
-			store.state.connections.push(connection)
-			store.changed('connections.changed')
-			return view(store, connection)
+		// Visitors use the sample connections: the demo never asks for a real address or key.
+		on(H.handleCreateConnection, () => {
+			throw unavailable()
 		}, 201),
-		on(H.handleUpdateConnection, async ({ params, request }) => {
-			const connection = findConnection(store, params.id)
-			const body = await request.json()
-			if (body.name) connection.name = body.name.trim()
-			if (body.settings) connection.settings = cleanSettings(store, connection.typeId, { ...connection.settings, ...body.settings }, connection.settings) as Api.JsonObject
-			if (body.limits) connection.limits = { ...connection.limits, ...body.limits }
-			if (body.allowPrivateNetwork !== undefined && body.allowPrivateNetwork !== null) connection.allowPrivateNetwork = body.allowPrivateNetwork
-			if (body.timeoutSeconds !== undefined && body.timeoutSeconds !== null) connection.timeoutSeconds = body.timeoutSeconds || null
-			connection.revision += 1
-			connection.updatedAt = store.now()
-			store.changed('connections.changed')
-			return view(store, connection)
+		on(H.handleUpdateConnection, () => {
+			throw unavailable()
 		}),
 		on(H.handleDeleteConnection, ({ params }) => {
 			const connection = findConnection(store, params.id)
@@ -122,11 +68,15 @@ export function connectionHandlers(store: DemoStore): HttpHandler[] {
 			connection.lastTest = unverified(store)
 			return view(store, connection)
 		}),
-		on(H.handleTestDraftConnection, () => unverified(store)),
+		on(H.handleTestDraftConnection, () => {
+			throw unavailable()
+		}),
 		on(H.handleGetConnectionUsage, () => ({ items: [] })),
 		on(H.handleListInheritingWorkflows, () => ({ items: [] })),
 		on(H.handleListConnectionModels, ({ params }) => catalog(store, findConnection(store, params.id))),
 		on(H.handleRefreshConnectionModels, ({ params }) => catalog(store, findConnection(store, params.id))),
-		on(H.handleListDraftConnectionModels, () => ({ ...catalog(store, { settings: {}, features: {}, updatedAt: store.now() } as unknown as Api.ConnectionItem) })),
+		on(H.handleListDraftConnectionModels, () => {
+			throw unavailable()
+		}),
 	]
 }
