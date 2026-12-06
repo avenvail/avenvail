@@ -1,0 +1,57 @@
+name: Bug report
+description: Something in Avenvail doesn't work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: For security issues, don't open an issue. See SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The image tag you run, or `version` at `/api/v1/instance` while signed in.
+      placeholder: "0.10.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options:
+        - Docker Compose
+        - Docker
+        - From source
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: storage
+    attributes:
+      label: Storage
+      options:
+        - Local disk
+        - S3-compatible
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Upload a PNG from ShareX
+        2. Open it in Files
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and what happened
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The server's log around the time it happened (`docker compose logs avenvail`). Remove tokens, addresses and anything personal.
+      render: text
