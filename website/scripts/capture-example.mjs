@@ -191,9 +191,13 @@ async function screenshotTheme(browser, theme, file, output) {
 	assets[`after${suffix}.webp`] = { source: `A screenshot of the file in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
 	if (args.search) {
 		await page.setViewportSize({ width: 1280, height: 640 })
-		await page.goto(`/?q=${encodeURIComponent(args.search)}`)
-		await page.waitForLoadState('networkidle')
-		await page.getByText(file.name).first().waitFor()
+		// The search index can trail the run by a few seconds.
+		for (let attempt = 1; ; attempt++) {
+			await page.goto(`/?q=${encodeURIComponent(args.search)}`)
+			await page.waitForLoadState('networkidle')
+			if (await page.getByText(file.name).first().waitFor({ timeout: 5000 }).then(() => true, () => false)) break
+			if (attempt === 6) throw new Error(`Searching for "${args.search}" didn't find ${file.name}.`)
+		}
 		await page.getByRole('button', { name: 'Hide folders' }).first().click().catch(() => {})
 		await page.getByRole('button', { name: 'List view' }).first().click().catch(() => {})
 		await page.waitForTimeout(800)
@@ -268,6 +272,11 @@ try {
 	}
 	const problem = outputProblem(output)
 	if (problem) throw new Error(`The run succeeded but left nothing to show: ${problem}`)
+	const term = args.search?.replace(/^[\w-]+:/, '').replace(/^"|"$/g, '').toLowerCase()
+	if (term && !JSON.stringify(output).toLowerCase().includes(term)) {
+		console.error(JSON.stringify(output, null, 2))
+		throw new Error(`This run's output (above) doesn't mention "${term}", so searching for "${args.search}" won't find it. Pick a word from it and pass it with --search.`)
+	}
 	await screenshot(file, output)
 	result.hashes.screenshots = Object.fromEntries(readdirSync(staging).sort().map(f => [f, fileHash(join(staging, f))]))
 	replaceExample(result)

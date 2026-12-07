@@ -4,7 +4,8 @@
 // An example is out of date when its template or input changed, or it predates dark screenshots or screenshot hashes;
 // --all captures every example, slugs pick some. Each runs again with the file name, search, settings, notes and models
 // in its result.json. AI examples need OPENROUTER_API_KEY, notification ones DISCORD_WEBHOOK_URL; OCR ones get a local
-// worker. Needs Docker. --image and --ocr-image skip the builds and use those images; --keep leaves the instance running.
+// worker. --search <slug>=<word> searches for another word, when an AI run worded things differently.
+// Needs Docker. --image and --ocr-image skip the builds and use those images; --keep leaves the instance running.
 // A template's first example is captured by hand with pnpm capture-example, which this then repeats.
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -16,8 +17,9 @@ import { captureArgs, fileHash, templateHash } from '../workflows/library.ts'
 
 const { values: args, positionals } = parseArgs({
 	allowPositionals: true,
-	options: { 'all': { type: 'boolean' }, 'image': { type: 'string' }, 'ocr-image': { type: 'string' }, 'keep': { type: 'boolean' } },
+	options: { 'all': { type: 'boolean' }, 'image': { type: 'string' }, 'ocr-image': { type: 'string' }, 'keep': { type: 'boolean' }, 'search': { type: 'string', multiple: true, default: [] } },
 })
+const searches = Object.fromEntries(args.search.map(s => [s.slice(0, s.indexOf('=')), s.slice(s.indexOf('=') + 1)]))
 const repo = resolve(import.meta.dirname, '../..')
 const library = join(repo, 'workflow-library')
 
@@ -179,7 +181,7 @@ try {
 			'--file', result.input.file, '--name', result.input.name, '--type', result.input.type, ...connections,
 			...Object.entries(capture.set).flatMap(([k, v]) => ['--set', `${k}=${v}`]),
 			...Object.entries(notes).flatMap(([k, v]) => ['--note', `${k}=${v}`]),
-			...(result.search ? ['--search', result.search.query] : []),
+			...(searches[slug] ?? result.search?.query ? ['--search', searches[slug] ?? result.search.query] : []),
 		], { stdio: 'inherit', env: { ...process.env, AVENVAIL_PASSWORD: password } })
 		if (run.status !== 0) failed++
 	}
