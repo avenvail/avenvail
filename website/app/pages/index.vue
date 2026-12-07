@@ -367,11 +367,12 @@ const compose = `services:
       - "8080:8080"
     volumes:
       - avenvail-data:/data
-      - ./backups:/backups
+      - avenvail-backups:/backups
     env_file: .env
 
 volumes:
-  avenvail-data:`
+  avenvail-data:
+  avenvail-backups:`
 
 const env = 'Avenvail__BaseUrl=https://files.example.com'
 </script>

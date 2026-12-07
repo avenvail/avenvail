@@ -4,7 +4,7 @@ The project website at [avenvail.dev](https://avenvail.dev): one static page bui
 
 ## Run locally
 
-From the repository root, `docker compose up website` and open http://localhost:3002. Or here:
+From the repository root, `docker compose -f compose.dev.yaml up website` and open http://localhost:3002. Or here:
 
 ```bash
 pnpm install

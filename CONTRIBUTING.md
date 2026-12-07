@@ -32,10 +32,10 @@ cd backend/Avenvail.Api && dotnet run
 cd frontend && pnpm install && pnpm dev
 
 # Terminal 3, if you're changing docs: documentation site on :3001
-docker compose up docs
+docker compose -f compose.dev.yaml up docs
 ```
 
-On first run, complete setup with the secret in `.data/bootstrap-secret` at the repository root. To run the whole app as it ships, use `cp .env.example .env && docker compose up --build`.
+On first run, complete setup with the secret in `.data/bootstrap-secret` at the repository root. To run the whole app as it ships, use `cp .env.example .env && docker compose -f compose.dev.yaml up --build`. The root `compose.yaml` is the install file and only pulls published images.
 
 [Local development](https://docs.avenvail.dev/development) covers the rest: migrations, the generated API client, translations, the Content-Security-Policy and testing against S3.
 
