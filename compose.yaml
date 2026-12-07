@@ -1,17 +1,17 @@
-# Copy .env.example to .env and set Avenvail__BaseUrl first.
+# Avenvail. Copy .env.example to .env, set Avenvail__BaseUrl, then:
+#   docker compose up -d                          start
+#   docker compose pull && docker compose up -d   update
+# Guide: https://docs.avenvail.dev/getting-started/installation
+# To build from source, use compose.dev.yaml instead.
 services:
   avenvail:
-    build: .
-    image: avenvail:local
+    image: ghcr.io/avenvail/avenvail:latest
     restart: unless-stopped
     ports:
       - "8080:8080"
     volumes:
-      # Named volume: the container runs as a non-root user (UID 1654). To use a bind mount
-      # instead, create the directory and `chown 1654 ./data` first.
       - avenvail-data:/data
-      # Backups written by `admin backup /backups/`. On Linux, `mkdir backups && sudo chown 1654 backups` first.
-      - ./backups:/backups
+      - avenvail-backups:/backups
       # Optional, for imports: a read-only folder Avenvail may import from. Also set
       # Avenvail__Imports__Roots__0=/import in .env. See https://docs.avenvail.dev/self-hosting/importing
       # - ./import:/import:ro
@@ -22,10 +22,7 @@ services:
   # Avenvail reaches it at http://avenvail-ocr:8080. See https://docs.avenvail.dev/ocr
   avenvail-ocr:
     profiles: [ocr]
-    build:
-      context: .
-      dockerfile: workers/ocr/Dockerfile
-    image: avenvail-ocr:local
+    image: ghcr.io/avenvail/avenvail-ocr:latest
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -36,42 +33,6 @@ services:
     # volumes:
     #   - ./tessdata:/tessdata:ro
 
-  # Optional S3-compatible storage for local testing (SeaweedFS). See
-  # https://docs.avenvail.dev/development#testing-s3-locally
-  s3:
-    profiles: [s3]
-    image: chrislusf/seaweedfs:4.55
-    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
-    volumes:
-      - ./deployments/dev/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
-      - s3-data:/data
-
-  # Documentation site with live reload: `docker compose up docs`, then http://localhost:3001
-  docs:
-    profiles: [docs]
-    image: node:26-slim
-    working_dir: /docs
-    command: sh -c "npm install -g pnpm@11.24.0 && pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0"
-    ports:
-      - "3001:3000"
-    volumes:
-      - ./docs-site:/docs
-      - docs-node-modules:/docs/node_modules
-
-  # Project website with live reload: `docker compose up website`, then http://localhost:3002
-  website:
-    profiles: [website]
-    image: node:26-slim
-    working_dir: /website
-    command: sh -c "npm install -g pnpm@11.24.0 && pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0"
-    ports:
-      - "3002:3000"
-    volumes:
-      - ./website:/website
-      - website-node-modules:/website/node_modules
-
 volumes:
   avenvail-data:
-  s3-data:
-  docs-node-modules:
-  website-node-modules:
+  avenvail-backups:

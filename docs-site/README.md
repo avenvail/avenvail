@@ -4,7 +4,7 @@ The user documentation site, built with Nuxt UI and Nuxt Content and generated a
 
 ## Run locally
 
-From the repository root, `docker compose up docs` and open http://localhost:3001. Or here:
+From the repository root, `docker compose -f compose.dev.yaml up docs` and open http://localhost:3001. Or here:
 
 ```bash
 pnpm install

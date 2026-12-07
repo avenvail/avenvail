@@ -29,7 +29,7 @@ BACKUP_KEEP="7"
 # With a bucket, "false" leaves file contents out of backups; protect the bucket another way.
 BACKUP_FILES="true"
 
-AVENVAIL_IMAGE="ghcr.io/avenvail/avenvail:0.10"
+AVENVAIL_IMAGE="ghcr.io/avenvail/avenvail:latest"
 # Only for a private image: the registry login is used when both are set.
 REGISTRY_USER=""
 REGISTRY_TOKEN=""
@@ -264,8 +264,7 @@ Avenvail is installed in $AVENVAIL_DIR for https://$DOMAIN
 
 $backups
 
-Patch updates: cd $AVENVAIL_DIR && docker compose pull && docker compose up -d
-For a new minor version, change the image tag in $AVENVAIL_DIR/compose.yaml first.
+Updates: back up, read the release notes, then cd $AVENVAIL_DIR && docker compose pull && docker compose up -d
 EOF
 }
 

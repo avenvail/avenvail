@@ -89,7 +89,7 @@
 					</thead>
 					<tbody class="divide-y divide-default">
 						<tr v-for="item in shown" :key="item.id" class="h-14 hover:bg-elevated/40" data-testid="connection-row">
-							<td class="px-3 py-2 max-w-0 w-2/5">
+							<td class="px-3 py-2 max-w-0 w-full md:w-2/5">
 								<div class="flex items-center gap-2.5 min-w-0">
 									<ConnectionsServiceLogo :logo="serviceOf(item)?.logo" size="sm" />
 									<div class="min-w-0">
