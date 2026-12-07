@@ -161,6 +161,16 @@ public sealed class ShareEmbedTests : IDisposable
         Assert.Equal(0, await db.Shares.Select(s => s.DownloadCount).SingleAsync());
     }
 
+    [Fact]
+    public async Task Preview_media_urls_keep_spaces_escaped()
+    {
+        var upload = await UploadAsync(ProcessingTests.Png(40, 20), "my screenshot.png");
+
+        var page = await PageAsync(PathOf(upload, "shareUrl"));
+
+        Assert.Contains($"<meta property=\"og:image\" content=\"{upload.GetProperty("url").GetString()}/my%20screenshot.png\">", page, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("party.gif", "image/gif", "/s/t/raw/party.gif")]
     [InlineData("Photo 1.JPEG", "image/jpeg", "/s/t/raw/Photo%201.jpg")]
