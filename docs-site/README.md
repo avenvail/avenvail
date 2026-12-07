@@ -32,9 +32,18 @@ One-time setup in the Cloudflare dashboard:
    - Build command: `pnpm install --frozen-lockfile && pnpm generate`
    - Deploy command: `pnpm run deploy`
    - Build variables: `NODE_VERSION` = `26`, `PNPM_VERSION` = `11.24.0`
-   - Build watch paths: include `docs-site/*`, so app-only changes don't redeploy the docs
+   - Build watch paths: include `docs-site/*` and `scripts/umami.ts`, so app-only changes don't redeploy the docs
 3. In the Worker's **Settings › Domains & Routes**, add the custom domain `docs.avenvail.dev`.
 
 `public/_headers` sends `X-Robots-Tag: noindex` on the Worker's `workers.dev` addresses, so only docs.avenvail.dev is indexed.
 
 Preview builds of other branches are optional; turn them off under **Settings › Build** if you don't want them.
+
+## Analytics
+
+Page views are counted with [Umami](https://umami.is) when both build variables are set; without them the site ships no analytics script. Add them next to `NODE_VERSION` in the Worker's build settings:
+
+- `UMAMI_SCRIPT_URL`: the tracker script, for example `https://cloud.umami.is/script.js` or `https://<your Umami>/script.js` (https only)
+- `UMAMI_WEBSITE_ID`: the website ID from Umami's **Settings › Websites**
+
+The script only counts visits on docs.avenvail.dev (not previews or `localhost`) and skips browsers that send Do Not Track. The shared setup is in `scripts/umami.ts`; the privacy note is [avenvail.dev/privacy](https://avenvail.dev/privacy) (`website/app/pages/privacy.vue`). Update that page if what is collected changes.

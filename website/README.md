@@ -47,10 +47,19 @@ avenvail.dev is a Cloudflare Worker that serves `.output/public` as static asset
    - Build command: `pnpm install --frozen-lockfile && pnpm generate`
    - Deploy command: `pnpm run deploy`
    - Build variables: `NODE_VERSION` = `26`, `PNPM_VERSION` = `11.24.0`
-   - Build watch paths: include `website/*`, `workflow-library/*` and `docs-site/data/steps.json`
+   - Build watch paths: include `website/*`, `workflow-library/*`, `docs-site/data/steps.json` and `scripts/umami.ts`
 2. In the Worker's **Settings › Domains & Routes**, add the custom domain `avenvail.dev`. If Cloudflare reports an existing record on the apex, delete only that A, AAAA or CNAME record. Leave the MX, SPF, DKIM and verification records for mail (Zoho) as they are.
 3. Redirect `www.avenvail.dev` to the apex. In DNS, add `AAAA www 100::`, proxied. Then add a redirect rule (**Rules › Redirect Rules**): custom filter `Hostname` equals `www.avenvail.dev`, dynamic target `concat("https://avenvail.dev", http.request.uri.path)`, status 301, **Preserve query string** on.
 4. Redirect avenvail.com. Add it as a zone, add `A @ 192.0.2.1` and `AAAA www 100::` (both proxied), and create the same rule with `Hostname` is in `avenvail.com`, `www.avenvail.com`.
+
+## Analytics
+
+Page views are counted with [Umami](https://umami.is) when both build variables are set; without them the site ships no analytics script. Add them next to `NODE_VERSION` in the Worker's build settings:
+
+- `UMAMI_SCRIPT_URL`: the tracker script, for example `https://cloud.umami.is/script.js` or `https://<your Umami>/script.js` (https only)
+- `UMAMI_WEBSITE_ID`: the website ID from Umami's **Settings › Websites**
+
+The script only counts visits on avenvail.dev (not previews or `localhost`) and skips browsers that send Do Not Track. The shared setup is in `scripts/umami.ts`; the privacy note is [avenvail.dev/privacy](https://avenvail.dev/privacy) (`website/app/pages/privacy.vue`). Update that page if what is collected changes.
 
 ## Search engines
 
