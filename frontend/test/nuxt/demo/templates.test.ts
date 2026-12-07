@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { startRunAsync } from '../../../demo/mock/engine'
 import { setField } from '../../../demo/mock/library'
-import { listen, parseDefinition } from '../../../demo/mock/workflows'
+import { listen, parseDefinition, sendable } from '../../../demo/mock/workflows'
 import { libraryTemplates, templateCatalog } from '../../../demo/mock/templates'
 import { demoApi, demoStore, fileNamed } from './helpers'
 
@@ -126,5 +126,20 @@ describe('demo runs of library templates', () => {
 		const run = await api('POST', `/api/v1/workflows/${workflow.workflow.id}/runs`, { fileIds: [file.detail.id] })
 		expect(run.status).toBe(409)
 		expect(run.body.code).toBe('workflow_not_for_files')
+	})
+
+	it('decides from the published trigger when a workflow changes trigger', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const workflow = store.state.workflows.find(w => w.workflow.enabled && w.published && sendable(store, w))!
+		const definition = parseDefinition(workflow.published!)
+		definition.trigger = { type: 'avenvail.core.upload-quarantined@1', settings: {} }
+		definition.steps = []
+		definition.edges = []
+		await api('PUT', `/api/v1/workflows/${workflow.workflow.id}/draft`, { definition })
+		await api('POST', `/api/v1/workflows/${workflow.workflow.id}/publish`)
+		expect(sendable(store, workflow)).toBe(false)
+		const listed = (await api('GET', '/api/v1/workflows?runsOnFiles=true')).body.items as { id: string }[]
+		expect(listed.map(w => w.id)).not.toContain(workflow.workflow.id)
 	})
 })

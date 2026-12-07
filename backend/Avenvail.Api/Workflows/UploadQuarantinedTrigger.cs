@@ -68,8 +68,16 @@ public sealed class UploadQuarantinedTrigger : PayloadTrigger<UploadQuarantinedT
                 return upload;
             }
         }
-        var mime = mimeTypes!.First(p => p.Contains('/')).Replace("/*", "/test", StringComparison.Ordinal);
-        return ("test-upload", mime);
+        var pattern = mimeTypes?.FirstOrDefault(p => p.Contains('/') && FileTypes.IsValid(p));
+        return pattern is null ? ("upload.bin", "application/octet-stream") : ("test-upload", pattern.Replace("/*", "/test", StringComparison.Ordinal));
+    }
+
+    protected override IEnumerable<ValidationIssue> Check(Settings settings)
+    {
+        if (FileTypes.Problem(settings.MimeTypes) is { } problem)
+        {
+            yield return ValidationIssue.Error("trigger_file_types_invalid", problem, WorkflowDefinition.TriggerId, "/mimeTypes");
+        }
     }
 
     protected override JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, Settings settings, DateTime now)

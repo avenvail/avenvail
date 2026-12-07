@@ -537,6 +537,10 @@ public sealed class IntakeTests : IDisposable
         test = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{documents}/test", new { });
         tested = await WithDb(db => db.WorkflowRuns.AsNoTracking().SingleAsync(r => r.Id == test.GetProperty("runId").GetGuid()));
         Assert.Equal("application/pdf", JsonDocument.Parse(tested.TriggerData).RootElement.GetProperty("mimeType").GetString());
+
+        var invalid = Listener.Replace("SETTINGS", """{ "mimeTypes": ["not a type"] }""");
+        Assert.Contains("trigger_file_types_invalid", await IssueCodesAsync(invalid, kind: "library"));
+        Assert.DoesNotContain("trigger_file_types_invalid", await IssueCodesAsync(Listener.Replace("SETTINGS", """{ "mimeTypes": ["document", "image/png"] }"""), kind: "library"));
     }
 
     [Theory]
@@ -553,6 +557,10 @@ public sealed class IntakeTests : IDisposable
         Assert.Equal(expected, mimeType);
         Assert.True(Avenvail.Api.Files.FileTypes.Matches(mimeTypes, mimeType));
     }
+
+    [Fact]
+    public void Upload_quarantined_tests_without_throwing_on_unchecked_file_types() =>
+        Assert.Equal(("upload.bin", "application/octet-stream"), UploadQuarantinedTrigger.TestUpload(["not a type"]));
 
     [Fact]
     public async Task Release_and_delete_resolve_quarantine_once()

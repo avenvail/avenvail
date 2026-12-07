@@ -104,8 +104,8 @@ function findWorkflow(store: DemoStore, id: string) {
 
 /** Same rule as the server: enabled, and its trigger runs on chosen files. Intake workflows aren't simulated on files here. */
 export function sendable(store: DemoStore, detail: Api.WorkflowDetail) {
-	const type = detail.workflow.triggerType
-	return detail.workflow.enabled && detail.workflow.kind === 'library' && !!type && nodeOf(store, type)?.runsOnFiles === true
+	if (!detail.workflow.enabled || detail.workflow.kind !== 'library' || !detail.published) return false
+	return nodeOf(store, parseDefinition(detail.published).trigger.type)?.runsOnFiles === true
 }
 
 function item(store: DemoStore, detail: Api.WorkflowDetail): Api.WorkflowItem {
