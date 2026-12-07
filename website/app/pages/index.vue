@@ -272,10 +272,10 @@ const anatomy = [
 ]
 
 const library = [
-	{ title: 'Folders and tags', text: 'Nest folders, tag files, and select many to move or tag at once.' },
+	{ title: 'Folders and tags', text: 'Nest folders, tag files, select many to move or tag at once, and restore from Trash for 30 days.' },
 	{ title: 'Your own fields', text: 'Text, numbers, dates, choices, lists, links and yes or no, all searchable.' },
 	{ title: 'Attachments', text: 'Keep notes and text with a file: OCR results, and the text of PDFs and Office files, read on upload.' },
-	{ title: 'Trash', text: 'Deleted files wait 30 days in Trash before they are gone for good.' },
+	{ title: 'Previews', text: 'Thumbnails for images and PDFs, and a full-screen viewer for photos, PDFs, video, audio and text.' },
 ]
 
 const searchSize = { width: 623, height: 421 }

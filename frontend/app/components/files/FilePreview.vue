@@ -39,6 +39,9 @@
 						<div v-else-if="kind === 'video'" class="absolute inset-0 grid place-items-center p-4 sm:p-10">
 							<video :key="file.id" :src="file.contentUrl" controls preload="metadata" class="max-h-full max-w-full" />
 						</div>
+						<div v-else-if="kind === 'pdf'" class="absolute inset-0">
+							<FilesPdfViewer :key="file.id" :url="file.contentUrl" />
+						</div>
 						<div v-else-if="kind === 'audio'" class="absolute inset-0 grid place-items-center p-6">
 							<div class="w-full max-w-lg flex flex-col items-center gap-4 text-muted">
 								<UIcon name="i-lucide-file-audio" class="size-12" />
