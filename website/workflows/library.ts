@@ -202,6 +202,17 @@ export function shotProblem(shot: Shot | undefined, template: Parameters<typeof 
 	return null
 }
 
+/**
+ * Whether the after/search screenshots in an example folder are exactly the ones its result.json recorded. Examples
+ * captured before screenshot hashes existed pass, until they're captured again.
+ */
+export function screenshotsMatch(exampleDir: string, screenshots: Record<string, string> | undefined) {
+	if (!screenshots) return true
+	const files = readdirSync(exampleDir)
+	return files.filter(f => /^(after|search)(-dark)?\.webp$/.test(f)).every(f => f in screenshots)
+		&& Object.entries(screenshots).every(([f, hash]) => files.includes(f) && fileHash(join(exampleDir, f)) === hash)
+}
+
 export function fileHash(path: string) {
 	return `sha256-${createHash('sha256').update(readFileSync(path)).digest('hex')}`
 }
@@ -282,9 +293,7 @@ function readExample(dir: string, slug: string, template: Parameters<typeof temp
 	}
 	const inputFound = !!result.input?.file && files.includes(result.input.file)
 	if (result.input?.file && !inputFound) bad(`the input file ${result.input.file} isn't in example/.`)
-	const screenshots = result.hashes?.screenshots
-	const sameRun = !screenshots || (files.filter(f => /^(after|search)(-dark)?\.webp$/.test(f)).every(f => f in screenshots)
-		&& Object.entries(screenshots).every(([f, hash]) => files.includes(f) && fileHash(join(exampleDir, f)) === hash))
+	const sameRun = screenshotsMatch(exampleDir, result.hashes?.screenshots)
 	if (!sameRun) problems.push({ slug, message: 'example: the screenshots aren\'t the ones this run took. Capture it again with pnpm capture-example.', blocking: false })
 	const current = sameRun && result.hashes?.template === templateHash(template) && inputFound && result.hashes?.input === fileHash(join(exampleDir, result.input.file))
 	const sizes: Example['sizes'] = {}

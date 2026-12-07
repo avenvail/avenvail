@@ -13,7 +13,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { captureArgs, fileHash, templateHash } from '../workflows/library.ts'
+import { captureArgs, fileHash, screenshotsMatch, templateHash } from '../workflows/library.ts'
 
 const { values: args, positionals } = parseArgs({
 	allowPositionals: true,
@@ -28,6 +28,7 @@ function outOfDate(slug, template, result) {
 	if (result.hashes?.template !== templateHash(template)) return 'the template changed'
 	if (!existsSync(join(example, result.input.file)) || result.hashes?.input !== fileHash(join(example, result.input.file))) return 'the input changed'
 	if (!result.hashes?.screenshots) return 'it has no screenshot hashes'
+	if (!screenshotsMatch(example, result.hashes.screenshots)) return 'its screenshots aren\'t the ones its run took'
 	if (!existsSync(join(example, 'after-dark.webp'))) return 'it has no dark screenshots'
 	return null
 }
@@ -39,28 +40,38 @@ const services = {
 }
 
 const plan = []
+const skipped = []
+let upToDate = 0
 for (const slug of readdirSync(library).filter(d => existsSync(join(library, d, 'example', 'result.json'))).sort()) {
 	if (positionals.length && !positionals.includes(slug)) continue
 	const template = JSON.parse(readFileSync(join(library, slug, 'template.json'), 'utf8'))
 	const result = JSON.parse(readFileSync(join(library, slug, 'example', 'result.json'), 'utf8'))
 	const reason = args.all || positionals.length ? 'asked for' : outOfDate(slug, template, result)
-	if (!reason) continue
+	if (!reason) {
+		upToDate++
+		continue
+	}
 	const capture = captureArgs(template, result)
 	const unknown = Object.values(capture.services).filter(s => !services[s])
 	if (unknown.length) {
-		console.warn(`${slug}: skipped, it ran on ${unknown.join(', ')}, which this script can't set up. Use pnpm capture-example.`)
+		skipped.push(`${slug}: ${reason}, but it ran on ${unknown.join(', ')}, which this script can't set up. Use pnpm capture-example.`)
 		continue
 	}
 	const missing = Object.values(capture.services).map(s => services[s].env).filter(e => e && !process.env[e])
 	if (missing.length) {
-		console.warn(`${slug}: skipped, set ${missing.join(' and ')}.`)
+		skipped.push(`${slug}: ${reason}; set ${missing.join(' and ')} to capture it.`)
 		continue
 	}
 	plan.push({ slug, result, capture, reason })
 }
+const report = (captured = 0, failed = 0) => {
+	const counts = [captured && `${captured} captured`, failed && `${failed} failed (their examples are unchanged)`, skipped.length && `${skipped.length} skipped`, upToDate && `${upToDate} up to date`]
+	if (skipped.length) console.warn(`\nSkipped:\n${skipped.map(s => `- ${s}`).join('\n')}`)
+	console.log(`\n${counts.filter(Boolean).join(', ') || 'No examples'}.`)
+}
 if (!plan.length) {
-	console.log('Every example is up to date. Pass --all or slugs to capture them anyway.')
-	process.exit(0)
+	report()
+	process.exit(skipped.length ? 1 : 0)
 }
 for (const p of plan) console.log(`${p.slug}: ${p.reason}`)
 const needsOcr = plan.some(p => Object.values(p.capture.services).includes('Avenvail OCR'))
@@ -119,7 +130,7 @@ try {
 		const ocrImage = args['ocr-image'] ?? 'avenvail-ocr-examples'
 		if (!args['ocr-image']) {
 			console.log('Building the OCR worker...')
-			spawnSync('docker', ['build', '-f', 'workers/ocr/Dockerfile', '-t', ocrImage, '.'], { cwd: repo, stdio: 'inherit' }).status === 0 || process.exit(1)
+			if (spawnSync('docker', ['build', '-f', 'workers/ocr/Dockerfile', '-t', ocrImage, '.'], { cwd: repo, stdio: 'inherit' }).status !== 0) throw new Error('The OCR worker didn\'t build.')
 		}
 		const ocrPort = await freePort()
 		containers.push(docker('run', '-d', '--rm', '--network', network, '--network-alias', 'avenvail-ocr', '-p', `127.0.0.1:${ocrPort}:8080`, '-e', `OCR_TOKEN=${ocrToken}`, ocrImage))
@@ -193,5 +204,6 @@ finally {
 		spawnSync('docker', ['network', 'rm', network], { stdio: 'ignore' })
 	}
 }
-console.log(failed ? `\n${failed} of ${plan.length} failed; their examples are unchanged.` : `\nCaptured ${plan.length}. Check the screenshots, then commit.`)
-process.exit(failed ? 1 : 0)
+report(plan.length - failed, failed)
+if (plan.length > failed) console.log('Check the new screenshots, then commit.')
+process.exit(failed || skipped.length ? 1 : 0)
