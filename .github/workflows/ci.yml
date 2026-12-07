@@ -314,6 +314,10 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Preview build with draft workflow pages
+        run: pnpm generate && pnpm check:drafts
+        env:
+          WORKFLOW_DRAFTS: '1'
       - run: pnpm generate
       - run: pnpm check
 
@@ -339,6 +343,10 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Preview build with draft workflow pages
+        run: pnpm generate && pnpm check:drafts
+        env:
+          WORKFLOW_DRAFTS: '1'
       - run: pnpm generate
       - run: pnpm check
 

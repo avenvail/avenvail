@@ -3,7 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, it } from 'node:test'
-import { loadLibrary, parsePage, relatedPages } from './library.ts'
+import { fileHash, loadLibrary, outputProblem, parsePage, relatedPages, templateHash } from './library.ts'
 import type { Problem } from './library.ts'
 
 const libraryRoot = resolve(import.meta.dirname, '../../workflow-library')
@@ -90,6 +90,72 @@ describe('loadLibrary', () => {
 		const summaries = pages.find(p => p.slug === 'send-upload-summaries')!
 		assert.equal(summaries.ai, 'required')
 		assert.deepEqual(summaries.integrations.sort(), ['ai', 'notify'])
+	})
+})
+
+describe('verified examples', () => {
+	const slug = 'make-images-searchable'
+	const withCopy = (change: (dir: string) => void) => {
+		const dir = mkdtempSync(join(tmpdir(), 'library-'))
+		try {
+			cpSync(libraryRoot, dir, { recursive: true })
+			change(join(dir, slug))
+			return loadLibrary(dir, steps)
+		}
+		finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	}
+
+	it('the published example matches its template and input', () => {
+		const dir = join(libraryRoot, slug)
+		const result = JSON.parse(readFileSync(join(dir, 'example', 'result.json'), 'utf8'))
+		assert.equal(result.hashes.template, templateHash(JSON.parse(readFileSync(join(dir, 'template.json'), 'utf8'))))
+		assert.equal(result.hashes.input, fileHash(join(dir, 'example', result.input.file)))
+	})
+
+	it('goes back to draft when the template changes what it does', () => {
+		const { pages, problems } = withCopy((dir) => {
+			const template = JSON.parse(readFileSync(join(dir, 'template.json'), 'utf8'))
+			template.definition.steps[1].settings.preset = 'document'
+			writeFileSync(join(dir, 'template.json'), JSON.stringify(template))
+		})
+		assert.equal(pages.find(p => p.slug === slug)?.published, false)
+		assert.ok(problems.some(p => p.slug === slug && /capture it again/.test(p.message)))
+	})
+
+	it('stays published when only the wording changes', () => {
+		const { pages } = withCopy((dir) => {
+			const template = JSON.parse(readFileSync(join(dir, 'template.json'), 'utf8'))
+			template.description = 'Other words.'
+			template.keywords = ['other']
+			writeFileSync(join(dir, 'template.json'), JSON.stringify(template, null, 2))
+		})
+		assert.equal(pages.find(p => p.slug === slug)?.published, true)
+	})
+
+	it('goes back to draft when the input file changes', () => {
+		const { pages } = withCopy(dir => writeFileSync(join(dir, 'example', 'input.png'), 'other bytes'))
+		assert.equal(pages.find(p => p.slug === slug)?.published, false)
+	})
+
+	it('hashes templates the same whatever the key order', () => {
+		assert.equal(templateHash({ definition: { a: 1, b: [{ c: 2, d: 3 }] } }), templateHash({ definition: { b: [{ d: 3, c: 2 }], a: 1 } }))
+	})
+})
+
+describe('outputProblem', () => {
+	it('accepts what pages show', () => {
+		assert.equal(outputProblem({ name: 'a.png', tags: ['x'], fields: [{ name: 'Total', value: '12' }], attachments: [{ name: 'OCR text', text: 'hi' }], messages: [{ to: 'ntfy', text: 'hi' }] }), null)
+	})
+
+	it('refuses empty, unknown and malformed output', () => {
+		assert.match(outputProblem({})!, /empty/)
+		assert.match(outputProblem({ summary: 'x' })!, /summary/)
+		assert.match(outputProblem({ tags: [] })!, /tags/)
+		assert.match(outputProblem({ fields: [{ name: 'Total' }] })!, /fields/)
+		assert.match(outputProblem({ attachments: [{ name: 'a', text: 'b', extra: 'c' }] })!, /attachments/)
+		assert.match(outputProblem(null)!, /output/)
 	})
 })
 

@@ -106,6 +106,9 @@
 								<UIcon name="i-lucide-file" class="size-4" />
 								Open the input file
 							</a>
+							<p v-if="inputAsset" class="mt-3 text-xs leading-relaxed text-muted">
+								{{ inputAsset.source }} By {{ inputAsset.author }}, {{ inputAsset.license }}.
+							</p>
 						</div>
 						<div class="min-w-0 rounded-xl border border-default p-5">
 							<p class="text-xs font-medium tracking-wide text-muted uppercase">
@@ -316,6 +319,7 @@ if (!page) throw createError({ statusCode: 404, statusMessage: 'Template not fou
 const related = page.related.map(slug => pages.find(p => p.slug === slug)!).filter(Boolean)
 const resourceTypes = { folder: 'Folder', tag: 'Tag', field: 'Field' }
 const exampleAlt = `The input file, ${page.example?.input.name}.`
+const inputAsset = page.example ? page.example.assets[page.example.input.file] : undefined
 
 function connectionHelp(integration: string) {
 	return {

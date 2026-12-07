@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { lexer } from 'marked'
@@ -26,6 +27,8 @@ export interface Example {
 	configuration: { label: string, value: string }[]
 	input: { file: string, name: string, type: string }
 	output: ExampleOutput
+	/** What the run started from: the template's definition, resources and inputs, and the input file. */
+	hashes: { template: string, input: string }
 	assets: Record<string, { source: string, author: string, license: string }>
 }
 
@@ -148,8 +151,46 @@ function readJson<T>(path: string, slug: string, problems: Problem[]): T | null 
 }
 
 const str = (v: unknown) => typeof v === 'string' && v.trim().length > 0
+const strings = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every(str)
+const records = (v: unknown, keys: string[]) => Array.isArray(v) && v.length > 0 && v.every(r => r && typeof r === 'object' && Object.keys(r).length === keys.length && keys.every(k => str((r as Record<string, unknown>)[k])))
 
-function readExample(dir: string, slug: string, problems: Problem[]): Example | null {
+function canonical(value: unknown): unknown {
+	if (Array.isArray(value)) return value.map(canonical)
+	if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(k => [k, canonical((value as Record<string, unknown>)[k])]))
+	return value
+}
+
+/** Changes whenever what the template does changes: its definition, resources or inputs. Its name, description and page don't count. */
+export function templateHash(template: { definition?: unknown, resources?: unknown, inputs?: unknown }) {
+	const what = canonical({ definition: template.definition ?? null, resources: template.resources ?? [], inputs: template.inputs ?? [] })
+	return `sha256-${createHash('sha256').update(JSON.stringify(what)).digest('hex')}`
+}
+
+export function fileHash(path: string) {
+	return `sha256-${createHash('sha256').update(readFileSync(path)).digest('hex')}`
+}
+
+const outputChecks: Record<keyof ExampleOutput, (v: unknown) => boolean> = {
+	name: str,
+	folder: str,
+	tags: strings,
+	fields: v => records(v, ['name', 'value']),
+	attachments: v => records(v, ['name', 'text']),
+	messages: v => records(v, ['to', 'text']),
+}
+
+/** Why the output can't be shown, or null when it can: every key known and well formed, and at least one. */
+export function outputProblem(output: unknown) {
+	if (!output || typeof output !== 'object' || Array.isArray(output)) return 'needs "output", what the run did.'
+	const keys = Object.keys(output)
+	const unknown = keys.filter(k => !(k in outputChecks))
+	if (unknown.length) return `output has ${unknown.join(', ')}, which pages don't show. Use ${Object.keys(outputChecks).join(', ')}.`
+	const bad = keys.filter(k => !outputChecks[k as keyof ExampleOutput]((output as Record<string, unknown>)[k]))
+	if (bad.length) return `output ${bad.join(', ')} ${bad.length > 1 ? 'are' : 'is'} empty or malformed.`
+	return keys.length ? null : 'output is empty, so the page would show no result.'
+}
+
+function readExample(dir: string, slug: string, template: Parameters<typeof templateHash>[0], problems: Problem[]): { example: Example, current: boolean } | null {
 	const exampleDir = join(dir, 'example')
 	if (!existsSync(join(exampleDir, 'result.json'))) return null
 	const result = readJson<Omit<Example, 'assets'>>(join(exampleDir, 'result.json'), slug, problems)
@@ -160,7 +201,9 @@ function readExample(dir: string, slug: string, problems: Problem[]): Example | 
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(result.date ?? '')) bad('result.json needs "date" as YYYY-MM-DD.')
 	if (!Array.isArray(result.configuration) || !result.configuration.every(c => str(c.label) && str(c.value))) bad('result.json needs "configuration", a list of { label, value }.')
 	if (!result.input || !str(result.input.file) || !str(result.input.name) || !str(result.input.type)) bad('result.json needs "input" with file, name and type.')
-	if (!result.output || Object.keys(result.output).length === 0) bad('result.json needs "output".')
+	const output = outputProblem(result.output)
+	if (output) bad(`result.json ${output}`)
+	if (!result.hashes || !str(result.hashes.template) || !str(result.hashes.input)) bad('result.json needs "hashes" for the template and input it ran. Capture it again with pnpm capture-example.')
 	if (!assets) bad('assets.json is missing. List every example file with its source, author and licence.')
 	const files = readdirSync(exampleDir).filter(f => f !== 'result.json' && f !== 'assets.json')
 	for (const file of files) {
@@ -171,8 +214,10 @@ function readExample(dir: string, slug: string, problems: Problem[]): Example | 
 	for (const file of Object.keys(assets ?? {})) {
 		if (!files.includes(file)) bad(`assets.json lists ${file}, which isn't in example/.`)
 	}
-	if (result.input?.file && !files.includes(result.input.file)) bad(`the input file ${result.input.file} isn't in example/.`)
-	return { ...result, assets: assets ?? {} }
+	const inputFound = !!result.input?.file && files.includes(result.input.file)
+	if (result.input?.file && !inputFound) bad(`the input file ${result.input.file} isn't in example/.`)
+	const current = result.hashes?.template === templateHash(template) && inputFound && result.hashes?.input === fileHash(join(exampleDir, result.input.file))
+	return { example: { ...result, assets: assets ?? {} }, current }
 }
 
 function git(args: string[], cwd: string) {
@@ -231,12 +276,15 @@ export function loadLibrary(root: string, steps: Record<string, { name: string }
 		if (!page) continue
 		if (!page.title) problems.push({ slug, message: 'page.md needs a title.', blocking: true })
 		if (page.guide && !page.guide.startsWith('/')) problems.push({ slug, message: 'guide is a docs path such as /guides/extract-receipts.', blocking: true })
-		const example = readExample(dir, slug, problems)
+		const template = JSON.parse(readFileSync(join(dir, 'template.json'), 'utf8'))
+		const captured = readExample(dir, slug, template, problems)
+		const example = captured?.example ?? null
 		const tips = page.makeItYours.reduce((n, b) => n + (b.type === 'p' ? 0 : b.items.length), 0)
 		const missing = [
 			page.problem.length ? null : 'a "The problem" section',
 			tips >= 2 ? null : 'at least two items under "Make it yours"',
 			example ? null : 'a verified example (example/result.json)',
+			!example || captured?.current ? null : 'an example captured from the current template and input (the template or input changed since, so capture it again)',
 		].filter(Boolean)
 		if (missing.length) problems.push({ slug, message: `Draft until it has ${missing.join(', ')}.`, blocking: false })
 

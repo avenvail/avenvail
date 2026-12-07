@@ -71,7 +71,7 @@ const route = useRoute()
 const router = useRouter()
 
 const title = 'Workflow templates for Avenvail'
-const description = 'Ready-made Avenvail workflows for screenshots, receipts, documents, photos and notifications, each with a verified example run. Most need no AI.'
+const description = 'Ready-made Avenvail workflows for screenshots, receipts, documents, photos and notifications, each with a real example run, the connections it needs and how to set it up.'
 const url = 'https://avenvail.dev/workflows'
 useSeoMeta({ title, description, ogTitle: title, ogDescription: description, ogUrl: url })
 useHead({

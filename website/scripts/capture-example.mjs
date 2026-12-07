@@ -7,6 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { fileHash, outputProblem, templateHash } from '../workflows/library.ts'
 
 const { values: args, positionals } = parseArgs({
 	allowPositionals: true,
@@ -143,7 +144,10 @@ try {
 		configuration,
 		input: { file: args.file, name: args.name, type: mimeType },
 		output,
+		hashes: { template: templateHash(template), input: fileHash(join(exampleDir, args.file)) },
 	}
+	const problem = outputProblem(output)
+	if (problem) throw new Error(`The run succeeded but left nothing to show: ${problem}`)
 	writeFileSync(join(exampleDir, 'result.json'), `${JSON.stringify(result, null, '\t')}\n`)
 	console.log(`Saved workflow-library/${slug}/example/result.json from run ${run.id}:`)
 	console.log(JSON.stringify(output, null, 2))

@@ -7,6 +7,7 @@
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "check": "node ../scripts/check-seo.mjs .output/public https://avenvail.dev",
+    "check:drafts": "node ../scripts/check-seo.mjs .output/public https://avenvail.dev --drafts",
     "preview": "nuxt preview",
     "typecheck": "nuxt typecheck",
     "postinstall": "nuxt prepare",
