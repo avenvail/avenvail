@@ -1,5 +1,6 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
 import { AutomationsTemplateDetail } from '#components'
 import * as Api from '~/api/generated'
 
@@ -49,5 +50,31 @@ describe('AutomationsTemplateDetail', () => {
 		release()
 		await vi.waitFor(() => expect(createButton().disabled).toBe(false))
 		wrapper.unmount()
+	})
+})
+
+describe('step summaries in a template preview', () => {
+	it('name the folders and fields the template will use', async () => {
+		clearNuxtState()
+		for (const fn of lists) fn.mockResolvedValue({ data: { items: [], capabilities: [] } })
+		mocked(Api.listFields).mockResolvedValue({ data: [] })
+		const node = (id: string) => ({ id, type: `${id}@1`, name: id, settings: { properties: {}, required: [] }, outputs: [], ports: ['next'] })
+		mocked(Api.listWorkflowNodes).mockResolvedValue({ data: { items: [node('avenvail.core.set-field'), node('avenvail.core.move-to-folder')] } })
+		let summaries: string[] = []
+		const Probe = defineComponent({
+			async setup() {
+				const nodes = useWorkflowNodes()
+				const { summarize } = useStepSummary()
+				await nodes.load()
+				const names = { total: 'Total', receipts: 'Receipts' }
+				summaries = [
+					summarize({ id: 'set', type: 'avenvail.core.set-field@1', settings: { field: { resource: 'total' } } }, s => s, names),
+					summarize({ id: 'move', type: 'avenvail.core.move-to-folder@1', settings: { folder: { resource: 'receipts' } } }, s => s, names),
+				]
+				return () => h('div')
+			},
+		})
+		await mountSuspended(Probe)
+		expect(summaries).toEqual(['Total', 'To Receipts'])
 	})
 })

@@ -1,0 +1,27 @@
+{
+	"input.jpg": {
+		"source": "A photo of a real receipt, with personal details removed.",
+		"author": "Brendan Ostrom",
+		"license": "CC0-1.0"
+	},
+	"after.webp": {
+		"source": "A screenshot of the file in Avenvail after the run, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
+	},
+	"search.webp": {
+		"source": "A screenshot of a library search for \"merchant:Target\" in Avenvail after the run, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
+	},
+	"after-dark.webp": {
+		"source": "A screenshot of the file in Avenvail after the run in the dark theme, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
+	},
+	"search-dark.webp": {
+		"source": "A screenshot of a library search for \"merchant:Target\" in Avenvail after the run in the dark theme, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
+	}
+}

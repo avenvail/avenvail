@@ -1,0 +1,27 @@
+{
+	"input.png": {
+		"source": "A screenshot of an email made for this example; the shop, order and tracking number are invented.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
+	},
+	"after.webp": {
+		"source": "A screenshot of the file in Avenvail after the run, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
+	},
+	"search.webp": {
+		"source": "A screenshot of a library search for \"Parcelway\" in Avenvail after the run, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
+	},
+	"after-dark.webp": {
+		"source": "A screenshot of the file in Avenvail after the run in the dark theme, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
+	},
+	"search-dark.webp": {
+		"source": "A screenshot of a library search for \"Parcelway\" in Avenvail after the run in the dark theme, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
+	}
+}

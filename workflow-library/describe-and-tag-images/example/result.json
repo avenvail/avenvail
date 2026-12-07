@@ -1,0 +1,54 @@
+{
+	"avenvail": "0.11.0-preview.ac18d01",
+	"date": "2026-12-07",
+	"configuration": [
+		{
+			"label": "AI connection",
+			"value": "OpenRouter"
+		},
+		{
+			"label": "Model",
+			"value": "qwen/qwen4-35b-a3b"
+		},
+		{
+			"label": "Description length",
+			"value": "Detailed, a paragraph or two"
+		},
+		{
+			"label": "Most tags per image",
+			"value": "5"
+		}
+	],
+	"input": {
+		"file": "input.jpg",
+		"name": "IMG_2231.jpg",
+		"type": "image/jpeg"
+	},
+	"output": {
+		"tags": [
+			"fluffy dog",
+			"wooden deck"
+		],
+		"attachments": [
+			{
+				"name": "Description",
+				"text": "A small, fluffy dog with curly white and cream fur sits on a wooden plank deck, looking directly at the camera with an open, happy mouth and pink tongue visible. The dog has light tan patches on its floppy ears and body, darker brown eyes, and a black nose, with its shaggy fur partially covering its face. It wears a black harness or bandana around its chest, from which hang several tags, including a bone-shaped metal tag and a blue circular tag. A red and white leash extends upward from the dog's neck toward the top of the frame.\n\nIn the upper left corner, the lower legs of a person are visible, wearing dark blue jeans and black lace-up hiking-style shoes. The setting appears to be an outdoor boardwalk or pier, with weathered wooden planks running diagonally across the foreground and a light gray-blue metal railing visible in the upper right background. The scene is brightly lit with natural daylight, and no readable text appears in the image."
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"search": {
+		"query": "pier",
+		"screenshot": "search.webp"
+	},
+	"hashes": {
+		"template": "sha256-c920598d461118e1f53e9d6db68c1bae5b468eb8965bc99970ca01e2c513f032",
+		"input": "sha256-7698a5425ae4f7418ffe195eca08b2f2c72dd02a8375bac93366e0b746b29f5e",
+		"screenshots": {
+			"after-dark.webp": "sha256-c1a44cdd08d06ee67e21bf309c0004dd58b450a3d21f0f46a9761f58cc8d3d91",
+			"after.webp": "sha256-b6bf8c681a5d564c00b4600bd4921ad26b7e7a8c307fce1130b2eb9f84258646",
+			"search-dark.webp": "sha256-902efe75a905bbda7acf120358f4baf405a76c4b617c85d852c4572e222a41a7",
+			"search.webp": "sha256-915df25639d81d3769ae66afc37f154a9582bb7929a94fa4e040537a48b8a875"
+		}
+	}
+}

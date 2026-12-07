@@ -1,0 +1,291 @@
+#!/usr/bin/env node
+// Runs a library template on a real Avenvail and saves what it did as the template's verified example.
+// Usage: pnpm capture-example <slug> --url http://localhost:8080 --user maya --file input.png --name "Screenshot 2026-12-07 101500.png"
+//          --connection ai="Ollama" [--connection notify="Discord"] [--set max-tags=3] [--note "OCR worker=Tesseract 5.3.4"] [--search word]
+// --search also screenshots a library search for a word the run made findable.
+// The password comes from AVENVAIL_PASSWORD. Use a throwaway instance: the run creates a workflow, folders, tags and fields,
+// and the uploaded file is moved to Trash at the end.
+// The input file must already be in workflow-library/<slug>/example/ and listed in its assets.json.
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { chromium } from 'playwright'
+import sharp from 'sharp'
+import { fileHash, outputProblem, templateHash } from '../workflows/library.ts'
+
+const { values: args, positionals } = parseArgs({
+	allowPositionals: true,
+	options: {
+		url: { type: 'string', default: 'http://localhost:8080' },
+		user: { type: 'string' },
+		file: { type: 'string' },
+		name: { type: 'string' },
+		type: { type: 'string' },
+		connection: { type: 'string', multiple: true, default: [] },
+		set: { type: 'string', multiple: true, default: [] },
+		note: { type: 'string', multiple: true, default: [] },
+		search: { type: 'string' },
+	},
+})
+const slug = positionals[0]
+const password = process.env.AVENVAIL_PASSWORD
+if (!slug || !args.user || !password || !args.file || !args.name) {
+	console.error('Usage: pnpm capture-example <slug> --user <name> --file <file in example/> --name <upload name> [--connection key=<connection name>] (password in AVENVAIL_PASSWORD)')
+	process.exit(2)
+}
+
+const dir = resolve(import.meta.dirname, '../../workflow-library', slug)
+const exampleDir = join(dir, 'example')
+const template = JSON.parse(readFileSync(join(dir, 'template.json'), 'utf8'))
+const assets = JSON.parse(readFileSync(join(exampleDir, 'assets.json'), 'utf8'))
+if (!assets[args.file]) throw new Error(`${args.file} isn't listed in example/assets.json. Add its source, author and license first.`)
+const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.pdf': 'application/pdf', '.txt': 'text/plain' }
+const mimeType = args.type ?? types[args.file.slice(args.file.lastIndexOf('.')).toLowerCase()]
+if (!mimeType) throw new Error('Pass --type with the input file\'s MIME type.')
+const pairs = list => Object.fromEntries(list.map((s) => {
+	const i = s.indexOf('=')
+	if (i < 1) throw new Error(`Expected key=value, got "${s}".`)
+	return [s.slice(0, i), s.slice(i + 1)]
+}))
+
+const base = args.url.replace(/\/$/, '')
+let cookie = ''
+async function call(method, path, body, raw = false) {
+	const headers = { 'Origin': base, 'X-Avenvail-Request': '1', ...(cookie && { Cookie: cookie }) }
+	if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json'
+	const res = await fetch(base + path, { method, headers, body: body instanceof FormData ? body : body && JSON.stringify(body) })
+	const set = res.headers.getSetCookie?.() ?? []
+	if (set.length) cookie = set.map(c => c.split(';')[0]).join('; ')
+	if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`)
+	if (raw) return res.text()
+	return res.status === 204 ? null : res.json()
+}
+
+await call('POST', '/api/v1/auth/login', { userName: args.user, password })
+const instance = await call('GET', '/api/v1/instance')
+if (instance.version.startsWith('0.0.0') || instance.version === 'unknown') throw new Error(`The instance reports version ${instance.version}. Run a release image, or build with -p:InformationalVersion=<version>, so the example says what it ran on.`)
+const connectionTypes = (await call('GET', '/api/v1/connection-types')).items
+const connectionList = (await call('GET', '/api/v1/connections/')).items
+
+const stepTypes = template.definition.steps.map(step => step.type)
+const uses = pattern => stepTypes.some(t => pattern.test(t))
+
+/** The models a connection's settings name, labelled by what they do, leaving out ones no step of the template uses. */
+function connectionModels(settings) {
+	const models = []
+	for (const [key, value] of Object.entries(settings)) {
+		if (!/model$/i.test(key) || typeof value !== 'string' || !value) continue
+		if (/decision/i.test(key)) {
+			if (uses(/\.ai\.(detect|classify)@/)) models.push({ label: 'Decision model', value })
+		}
+		else if (/extraction/i.test(key)) {
+			if (uses(/\.ai\.extract@/)) models.push({ label: 'Extraction model', value })
+		}
+		else models.push({ label: 'Model', value })
+	}
+	return models
+}
+
+const configuration = []
+const connectionName = {}
+const resources = {}
+for (const [key, name] of Object.entries(pairs(args.connection))) {
+	const connection = connectionList.find(c => c.name === name || c.id === name)
+	if (!connection) throw new Error(`No connection named "${name}".`)
+	const connectionType = connectionTypes.find(t => t.id === connection.typeId)
+	const type = connectionType?.presets?.find(p => p.id === connection.presetId)?.name ?? connectionType?.name ?? connection.typeId
+	const resource = template.resources.find(r => r.key === key)
+	if (!resource) throw new Error(`The template has no resource "${key}".`)
+	configuration.push({ label: resource.name, value: type })
+	configuration.push(...connectionModels(connection.settings))
+	connectionName[connection.id] = type
+	resources[key] = { id: connection.id }
+}
+for (const resource of template.resources) {
+	if (resource.type === 'connection' && !resources[resource.key]) throw new Error(`Pass --connection ${resource.key}=<connection name>.`)
+	if (resource.type !== 'connection') resources[resource.key] = { create: true }
+}
+const inputs = Object.fromEntries(Object.entries(pairs(args.set)).map(([k, v]) => {
+	const input = template.inputs?.find(i => i.key === k)
+	if (!input) throw new Error(`The template has no input "${k}".`)
+	return [k, input.type === 'number' ? Number(v) : input.type === 'boolean' ? v === 'true' : v]
+}))
+for (const input of template.inputs ?? []) {
+	const value = inputs[input.key] ?? input.default
+	if (value !== undefined && value !== null) configuration.push({ label: input.name, value: String(input.options?.find(o => o.value === value)?.label ?? value) })
+}
+for (const [label, value] of Object.entries(pairs(args.note))) configuration.push({ label, value })
+
+// Everything a capture makes goes here first, and replaces the example only once all of it succeeded.
+const staging = mkdtempSync(join(tmpdir(), 'avenvail-capture-'))
+const shotFile = /^(after|search)(-dark)?\.webp$/
+
+/**
+ * The file's details panel in Avenvail after the run, as after.webp (and after-dark.webp in the dark theme), plus the
+ * optional search, all listed in assets.json.
+ */
+async function screenshot(file, output) {
+	const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {})
+	try {
+		for (const theme of ['light', 'dark']) await screenshotTheme(browser, theme, file, output)
+	}
+	finally {
+		await browser.close()
+	}
+}
+
+/** Moves the new screenshots, assets.json and result.json into example/, and removes screenshots this capture didn't take. */
+function replaceExample(result) {
+	const made = readdirSync(staging)
+	for (const old of readdirSync(exampleDir).filter(f => shotFile.test(f) && !made.includes(f))) {
+		unlinkSync(join(exampleDir, old))
+		delete assets[old]
+	}
+	for (const f of made) copyFileSync(join(staging, f), join(exampleDir, f))
+	writeFileSync(join(exampleDir, 'assets.json'), `${JSON.stringify(assets, null, '\t')}\n`)
+	writeFileSync(join(exampleDir, 'result.json'), `${JSON.stringify(result, null, '\t')}\n`)
+}
+
+async function screenshotTheme(browser, theme, file, output) {
+	const suffix = theme === 'dark' ? '-dark' : ''
+	const themeNote = theme === 'dark' ? ' in the dark theme' : ''
+	const context = await browser.newContext({ baseURL: base, viewport: { width: 1440, height: 1600 }, deviceScaleFactor: 2, colorScheme: theme })
+	await context.addInitScript(mode => localStorage.setItem('nuxt-color-mode', mode), theme)
+	const page = await context.newPage()
+	await page.goto('/login')
+	await page.evaluate(async (body) => {
+		const res = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Avenvail-Request': '1' }, body })
+		if (!res.ok) throw new Error(`Sign-in for the screenshot failed: ${res.status}`)
+	}, JSON.stringify({ userName: args.user, password }))
+	await page.goto(file.folderId ? `/?folder=${file.folderId}&file=${file.id}` : `/?file=${file.id}`)
+	await page.waitForLoadState('networkidle')
+	await page.evaluate(() => document.fonts.ready)
+	const inspector = page.locator('[id*="inspector"]').first()
+	await inspector.waitFor()
+	await page.waitForTimeout(800)
+	await inspector.evaluate((el, keep) => {
+		const body = el.querySelector('header')?.nextElementSibling
+		for (const child of body?.children ?? []) {
+			const heading = child.querySelector('h3')?.textContent.trim()
+			const isPreview = child === body.firstElementChild
+			const isDetails = child.tagName === 'DL'
+			if (isDetails && keep.includes('Folder')) {
+				for (const dt of child.querySelectorAll('dt')) {
+					if (dt.textContent.trim() !== 'Folder') dt.style.display = dt.nextElementSibling.style.display = 'none'
+				}
+				continue
+			}
+			if (!isPreview && !(heading && keep.includes(heading))) child.style.display = 'none'
+		}
+	}, [output.folder && 'Folder', output.tags && 'Tags', output.fields && 'Fields', output.attachments && 'Attachments'].filter(Boolean))
+	await page.waitForTimeout(300)
+	const box = await inspector.boundingBox()
+	const bottom = await inspector.evaluate((el) => {
+		const top = el.getBoundingClientRect().top
+		const body = el.querySelector('header')?.nextElementSibling
+		return Math.max(...[...body?.children ?? []].filter(c => c.getBoundingClientRect().height > 0).map(c => c.getBoundingClientRect().bottom)) - top
+	})
+	const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, bottom + 16) } })
+	await sharp(png).webp({ quality: 90 }).toFile(join(staging, `after${suffix}.webp`))
+	assets[`after${suffix}.webp`] = { source: `A screenshot of the file in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
+	if (args.search) {
+		await page.setViewportSize({ width: 1280, height: 640 })
+		// The search index can trail the run by a few seconds.
+		for (let attempt = 1; ; attempt++) {
+			await page.goto(`/?q=${encodeURIComponent(args.search)}`)
+			await page.waitForLoadState('networkidle')
+			if (await page.locator(`[data-file-id="${file.id}"]`).first().waitFor({ timeout: 5000 }).then(() => true, () => false)) break
+			if (attempt === 6) throw new Error(`Searching for "${args.search}" didn't find ${file.name}.`)
+		}
+		await page.getByRole('button', { name: 'Hide folders' }).first().click().catch(() => {})
+		await page.getByRole('button', { name: 'List view' }).first().click().catch(() => {})
+		await page.waitForTimeout(800)
+		const heading = await page.getByRole('heading', { name: 'All files' }).first().boundingBox()
+		const row = await page.locator(`[data-file-id="${file.id}"]`).last().boundingBox()
+		const left = Math.max(0, heading.x - 32)
+		const clip = { x: left, y: heading.y - 32, width: 1280 - left, height: row.y + row.height + 48 - (heading.y - 32) }
+		await sharp(await page.screenshot({ clip })).webp({ quality: 90 }).toFile(join(staging, `search${suffix}.webp`))
+		assets[`search${suffix}.webp`] = { source: `A screenshot of a library search for "${args.search}" in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
+	}
+	await context.close()
+}
+
+const workflow = await call('POST', '/api/v1/workflows/import', { name: template.name, template, resources, inputs })
+await call('POST', `/api/v1/workflows/${workflow.id}/publish`)
+await call('POST', `/api/v1/workflows/${workflow.id}/enable`)
+
+let run
+let uploadedId
+try {
+	const form = new FormData()
+	form.append('file', new Blob([readFileSync(join(exampleDir, args.file))], { type: mimeType }), args.name)
+	const uploaded = await call('POST', '/api/v1/uploads', form)
+	uploadedId = uploaded.id
+	const end = Date.now() + 10 * 60_000
+	while (Date.now() < end) {
+		run = (await call('GET', `/api/v1/workflows/${workflow.id}/runs`)).items.find(r => r.subjectFileId === uploaded.id)
+		if (run?.completedAt) break
+		await new Promise(r => setTimeout(r, 2000))
+	}
+	if (!run?.completedAt) throw new Error('The run didn\'t finish within 10 minutes.')
+	if (run.state !== 'succeeded') throw new Error(`The run ended ${run.state}: ${run.errorMessage ?? run.errorCode ?? ''}`)
+
+	const detail = await call('GET', `/api/v1/workflow-runs/${run.id}`)
+	const file = await call('GET', `/api/v1/files/${uploaded.id}`)
+	const folders = (await call('GET', '/api/v1/folders')).items
+	const path = (id) => {
+		const parts = []
+		for (let f = folders.find(x => x.id === id); f; f = folders.find(x => x.id === f.parentId)) parts.unshift(f.name)
+		return parts.join('/')
+	}
+	const output = {}
+	if (file.name !== args.name) output.name = file.name
+	if (file.folderId) output.folder = path(file.folderId)
+	if (file.tags.length) output.tags = file.tags.map(t => t.name)
+	if (file.fields.length) output.fields = file.fields.map(f => ({ name: f.label, value: typeof f.value === 'string' ? f.value : JSON.stringify(f.value) }))
+	const attachments = file.attachments.filter(a => a.kind === 'text')
+	if (attachments.length) {
+		output.attachments = []
+		for (const a of attachments) output.attachments.push({ name: a.name, text: (await call('GET', `/api/v1/files/${file.id}/attachments/${a.id}/content`, undefined, true)).trim() })
+	}
+	const sent = detail.history.filter(h => /\.(notify|send|post-file)@/.test(h.nodeType) && h.state === 'succeeded')
+	if (sent.length) {
+		output.messages = sent.map(h => ({
+			to: connectionName[h.settings?.connection?.id] ?? h.nodeType,
+			text: [h.settings?.title, h.settings?.subject, h.settings?.text, h.settings?.caption].filter(v => typeof v === 'string' && v).join('\n'),
+		}))
+	}
+	for (const h of detail.history) {
+		if (typeof h.settings?.model === 'string' && h.settings.model) configuration.push({ label: `Model for ${h.stepId}`, value: h.settings.model })
+	}
+
+	const result = {
+		avenvail: instance.version,
+		date: new Date().toISOString().slice(0, 10),
+		configuration,
+		input: { file: args.file, name: args.name, type: mimeType },
+		output,
+		screenshot: 'after.webp',
+		...(args.search ? { search: { query: args.search, screenshot: 'search.webp' } } : {}),
+		hashes: { template: templateHash(template), input: fileHash(join(exampleDir, args.file)) },
+	}
+	const problem = outputProblem(output)
+	if (problem) throw new Error(`The run succeeded but left nothing to show: ${problem}`)
+	const term = args.search?.replace(/^[\w-]+:/, '').replace(/^"|"$/g, '').toLowerCase()
+	if (term && !JSON.stringify(output).toLowerCase().includes(term)) {
+		console.error(JSON.stringify(output, null, 2))
+		throw new Error(`This run's output (above) doesn't mention "${term}", so searching for "${args.search}" won't find it. Pick a word from it and pass it with --search.`)
+	}
+	await screenshot(file, output)
+	result.hashes.screenshots = Object.fromEntries(readdirSync(staging).sort().map(f => [f, fileHash(join(staging, f))]))
+	replaceExample(result)
+	console.log(`Saved workflow-library/${slug}/example/result.json from run ${run.id}:`)
+	console.log(JSON.stringify(output, null, 2))
+}
+finally {
+	rmSync(staging, { recursive: true, force: true })
+	await call('POST', `/api/v1/workflows/${workflow.id}/disable`, { cancelRuns: false }).catch(() => {})
+	// Trashed, so the next capture's search and duplicate notes don't show it.
+	if (uploadedId) await call('DELETE', `/api/v1/files/${uploadedId}`).catch(() => {})
+}

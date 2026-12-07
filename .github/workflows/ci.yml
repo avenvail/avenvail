@@ -76,7 +76,6 @@ jobs:
               - deployments/ci/**
               - docs-site/public/openapi.json
               - docs-site/data/steps.json
-              - frontend/demo/data/workflow-templates.json
               - frontend/nuxt.config.ts
             ocr:
               - workers/ocr/**
@@ -90,6 +89,8 @@ jobs:
               - scripts/check-seo.mjs
             website:
               - website/**
+              - workflow-library/**
+              - docs-site/data/steps.json
               - scripts/check-seo.mjs
             e2e:
               - backend/Avenvail.Api/**
@@ -337,6 +338,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      - run: pnpm test
+      - name: Preview build with draft workflow pages
+        run: pnpm generate && pnpm check:drafts
+        env:
+          WORKFLOW_DRAFTS: '1'
       - run: pnpm generate
       - run: pnpm check
 

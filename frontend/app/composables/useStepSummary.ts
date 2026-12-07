@@ -21,6 +21,14 @@ export function useStepSummary() {
 	const catalogue = useWorkflowNodes()
 	const { byId: tagsById, loaded: tagsLoaded, ensure: ensureTags } = useTags()
 	const { path: folderPath, loaded: foldersLoaded, ensure: ensureFolders } = useFolders()
+	const { byId: fieldsById, loaded: fieldsLoaded, ensure: ensureFields } = useFields()
+	/** Names of a template's folders, tags and fields, by resource key, for steps that point at {"resource": key}. */
+	let resourceNames: Record<string, string> = {}
+
+	function resourceName(ref: unknown) {
+		const key = (ref as { resource?: string } | null)?.resource
+		return key ? resourceNames[key] ?? '' : ''
+	}
 
 	function load(refs: unknown, loaded: Ref<boolean>, ensure: () => Promise<void>) {
 		const list = Array.isArray(refs) ? refs : [refs]
@@ -62,12 +70,12 @@ export function useStepSummary() {
 	}
 
 	function tags(list: unknown) {
-		return Array.isArray(list) ? list.map(x => tagsById.value.get((x as { id?: string })?.id ?? '')?.name).filter(Boolean) as string[] : []
+		return Array.isArray(list) ? list.map(x => resourceName(x) || tagsById.value.get((x as { id?: string })?.id ?? '')?.name).filter(Boolean) as string[] : []
 	}
 
 	function folder(ref: unknown) {
 		const id = (ref as { id?: string } | null)?.id
-		return id ? folderPath(id).map(f => f.name).join('/') : ''
+		return resourceName(ref) || (id ? folderPath(id).map(f => f.name).join('/') : '')
 	}
 
 	function duration(iso: unknown) {
@@ -90,7 +98,8 @@ export function useStepSummary() {
 	}
 
 	/** A short, human summary of what a step is set to do, or '' when there's nothing useful to say. */
-	function summarize(step: StepDefinition, sourceLabel: (source: string) => string): string {
+	function summarize(step: StepDefinition, sourceLabel: (source: string) => string, resources: Record<string, string> = {}): string {
+		resourceNames = resources
 		const node = catalogue.find(step.type)
 		const s = (step.settings ?? {}) as Record<string, unknown>
 		switch (node?.id) {
@@ -145,6 +154,11 @@ export function useStepSummary() {
 				const sub = value(s.createPath, sourceLabel)
 				const target = [base, sub].filter(Boolean).join('/')
 				return t('automations.summary.to', { value: target || t('automations.summary.allFiles') })
+			}
+			case 'avenvail.core.set-field': {
+				load(s.field, fieldsLoaded, ensureFields)
+				const id = (s.field as { id?: string } | null)?.id
+				return resourceName(s.field) || (id ? fieldsById.value.get(id)?.label ?? '' : '')
 			}
 			case 'avenvail.core.create-share': {
 				const life = duration(s.expiresIn)

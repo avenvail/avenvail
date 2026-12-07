@@ -1,6 +1,6 @@
 import type * as Api from '~/api/generated'
 import type { DemoStore } from './store'
-import catalog from '../data/workflow-templates.json'
+import catalog from '../../../workflow-library/catalog.json'
 import { ensureTag } from './library'
 import { fieldFits } from '~/utils/workflowTemplates'
 
@@ -14,7 +14,7 @@ export const libraryTemplates = new Map(Object.values(files).filter(t => t.id).m
 
 /**
  * What the server lists for those templates, including what each connection needs. A backend test regenerates it
- * (UPDATE_DEMO_TEMPLATES=1) and fails when it no longer matches the library.
+ * (UPDATE_WORKFLOW_CATALOG=1) and fails when it no longer matches the library.
  */
 export const templateCatalog = catalog as unknown as Api.TemplateItem[]
 

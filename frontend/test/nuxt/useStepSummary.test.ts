@@ -10,6 +10,7 @@ const api = Api as unknown as Record<string, Mock>
 const nodes = [
 	{ id: 'avenvail.core.move-to-folder', type: 'avenvail.core.move-to-folder@1', name: 'Move to folder' },
 	{ id: 'avenvail.core.add-tags', type: 'avenvail.core.add-tags@1', name: 'Add tags' },
+	{ id: 'avenvail.core.set-field', type: 'avenvail.core.set-field@1', name: 'Set field' },
 ]
 
 function step(type: string, settings: Record<string, unknown>) {
@@ -17,9 +18,10 @@ function step(type: string, settings: Record<string, unknown>) {
 }
 
 beforeEach(() => {
-	for (const name of ['listWorkflowNodes', 'listFolders', 'listTags']) api[name]!.mockReset()
+	for (const name of ['listWorkflowNodes', 'listFolders', 'listTags', 'listFields']) api[name]!.mockReset()
 	api.listWorkflowNodes!.mockImplementation(async () => ({ data: { items: nodes } }))
 	api.listTags!.mockImplementation(async () => ({ data: { items: [{ id: 't1', name: 'receipt' }] } }))
+	api.listFields!.mockImplementation(async () => ({ data: [{ id: 'fd1', key: 'vendor', label: 'Vendor', type: 'text' }] }))
 	clearNuxtState()
 })
 
@@ -63,5 +65,13 @@ describe('useStepSummary', () => {
 		summarize(add)
 		await flushPromises()
 		expect(summarize(add)).toBe('receipt')
+	})
+
+	it('loads fields to name the chosen one', async () => {
+		const summarize = await setup()
+		const set = step('avenvail.core.set-field@1', { field: { id: 'fd1' } })
+		summarize(set)
+		await flushPromises()
+		expect(summarize(set)).toBe('Vendor')
 	})
 })

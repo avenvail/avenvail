@@ -1,0 +1,47 @@
+{
+	"describe-and-tag-images": {
+		"width": 2020,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 800
+		},
+		"template": "sha256-c920598d461118e1f53e9d6db68c1bae5b468eb8965bc99970ca01e2c513f032"
+	},
+	"extract-receipt-details": {
+		"width": 2700,
+		"height": 164,
+		"vertical": {
+			"width": 320,
+			"height": 1064
+		},
+		"template": "sha256-e3aef0e96a480f103baa9217866debd329de4d07c8ab71ea2df2bc782827574a"
+	},
+	"make-images-searchable": {
+		"width": 1340,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 536
+		},
+		"template": "sha256-f4eeb2583845a3788befe519343d74c0b317f1c0bd6613cbc7bb8087c0f532b1"
+	},
+	"send-upload-summaries": {
+		"width": 1340,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 536
+		},
+		"template": "sha256-5c89c5e9b91c06877c75c1f11714810160aa0d9153b5d74f1e68cc2b127a8270"
+	},
+	"sort-and-tag-screenshots": {
+		"width": 2700,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 1064
+		},
+		"template": "sha256-a66bee1523052607391051cb97b62b5f2bb53444e05c4a3db15759fe12e9b157"
+	}
+}
