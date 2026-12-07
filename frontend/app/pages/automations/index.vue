@@ -165,6 +165,17 @@
 			<UModal v-model:open="createOpen" :title="t('automations.new')" :description="t('automations.newHelp')" :ui="{ content: 'sm:max-w-xl' }">
 				<template #body>
 					<form id="workflow-create" class="space-y-4" @submit.prevent="create">
+						<div class="flex items-center gap-3 rounded-lg border border-default p-3" data-testid="workflow-templates-hint">
+							<div class="size-9 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
+								<UIcon name="i-lucide-layout-template" class="size-5" />
+							</div>
+							<p class="flex-1 text-sm text-muted">
+								{{ t('automations.templates.orTemplate') }}
+							</p>
+							<UButton color="neutral" variant="outline" to="/automations/templates" data-testid="workflow-browse-templates">
+								{{ t('automations.templates.browse') }}
+							</UButton>
+						</div>
 						<UFormField :label="t('automations.name')" required>
 							<UInput v-model="createName" autofocus maxlength="100" class="w-full" data-testid="workflow-name" />
 						</UFormField>
@@ -177,15 +188,6 @@
 						<UFormField v-if="createKind === 'library'" :label="t('automations.trigger')" :help="catalogue.nodeDescription(catalogue.find(createTrigger))">
 							<USelect v-model="createTrigger" :items="triggerItems" class="w-full" data-testid="workflow-trigger" />
 						</UFormField>
-						<p class="text-meta text-muted">
-							<i18n-t keypath="automations.templates.orTemplate">
-								<template #link>
-									<ULink to="/automations/templates" class="text-primary hover:underline" data-testid="workflow-browse-templates">
-										{{ t('automations.templates.browse') }}
-									</ULink>
-								</template>
-							</i18n-t>
-						</p>
 					</form>
 				</template>
 				<template #footer>

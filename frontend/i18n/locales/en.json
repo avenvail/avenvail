@@ -2252,7 +2252,7 @@
       "subtitle": "Explore ready-made automations for your files.",
       "button": "Templates",
       "browse": "Browse templates",
-      "orTemplate": "Or start from a ready-made workflow: {link}.",
+      "orTemplate": "Start from a ready-made workflow instead.",
       "createFromScratch": "Create from scratch",
       "search": "Search templates",
       "categoriesLabel": "Categories",
@@ -2297,8 +2297,8 @@
         "summary": "What will be created"
       },
       "name": "Workflow name",
-      "chooseConnection": "Choose a connection, or add one.",
       "connectionUnavailable": "This connection's steps aren't installed.",
+      "chooseLater": "You can also choose it later in the editor. The workflow can't run until you do.",
       "fieldsTable": {
         "field": "Template field",
         "type": "Type",
@@ -2313,7 +2313,8 @@
         "folder": "{n} folder | {n} folders",
         "tag": "{n} tag | {n} tags",
         "field": "{n} custom field | {n} custom fields",
-        "connection": "{n} connection | {n} connections"
+        "connection": "{n} connection | {n} connections",
+        "later": "{n} setting to finish in the editor | {n} settings to finish in the editor"
       },
       "createButton": "Create workflow",
       "draftNote": "It's created as a draft and won't run until you publish it and turn it on.",

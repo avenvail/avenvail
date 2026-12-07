@@ -112,11 +112,12 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
-    public async Task A_template_is_added_as_an_unpublished_draft_once_its_required_resources_are_chosen()
+    public async Task A_template_is_added_as_an_unpublished_draft_and_unchosen_resources_stay_empty_for_the_editor()
     {
-        var missing = await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.ai.receipts", resources = new { } }, HttpStatusCode.BadRequest);
-        Assert.Equal("template_resource_required", missing.GetProperty("code").GetString());
-        Assert.Equal(0, await WithDbAsync(db => db.Workflows.CountAsync()));
+        var later = await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.ai.receipts", resources = new { } }, HttpStatusCode.Created);
+        var laterDetail = await ApiAsync(HttpMethod.Get, $"/api/v1/workflows/{later.GetProperty("id").GetGuid()}");
+        Assert.DoesNotContain("\"resource\"", laterDetail.GetProperty("draft").GetRawText());
+        Assert.Contains("setting_required", laterDetail.GetProperty("issues").EnumerateArray().Select(i => i.GetProperty("code").GetString()));
         Assert.Equal(0, await WithDbAsync(db => db.Folders.CountAsync()));
         Assert.Equal(0, await WithDbAsync(db => db.Set<FieldDefinition>().CountAsync()));
 

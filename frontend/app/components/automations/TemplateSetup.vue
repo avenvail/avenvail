@@ -20,7 +20,6 @@
 				:description="resource.description ?? undefined"
 				:help="connectionHelp(resource)"
 				:required="resource.required"
-				:error="showErrors && resource.required && !choices[resource.key] ? t('automations.templates.chooseConnection') : undefined"
 				:name="resource.key"
 			>
 				<ConnectionsConnectionSelect
@@ -34,6 +33,9 @@
 				/>
 				<p v-else class="text-sm text-muted">
 					{{ t('automations.templates.connectionUnavailable') }}
+				</p>
+				<p v-if="resource.capability && !choices[resource.key]" class="text-meta text-muted mt-1.5" :data-testid="`template-later-${resource.key}`">
+					{{ t('automations.templates.chooseLater') }}
 				</p>
 			</UFormField>
 		</section>
@@ -215,7 +217,7 @@ function options(resource: TemplateResource) {
 	const fits = existing(resource) !== undefined
 	return [
 		...(fits ? [] : [{ value: TEMPLATE_CREATE, label: resource.type === 'field' ? t('automations.templates.destination.create') : t(`automations.templates.create.${resource.type}`, { name: resource.name }), icon: 'i-lucide-plus' }]),
-		...(resource.required ? [] : [{ value: TEMPLATE_NONE, label: t('automations.templates.leaveEmpty'), icon: 'i-lucide-circle-dashed' }]),
+		{ value: TEMPLATE_NONE, label: t('automations.templates.leaveEmpty'), icon: 'i-lucide-circle-dashed' },
 		...list,
 	]
 }

@@ -24,7 +24,10 @@ public static class TemplateResourceTypes
     };
 }
 
-/// <summary>Something a template needs from the instance it's added to, chosen or created when it's added.</summary>
+/// <summary>
+/// Something a template needs from the instance it's added to, chosen or created when it's added. One left unchosen
+/// leaves its settings empty for the editor; <c>Required</c> says the workflow can't run until it's chosen.
+/// </summary>
 public sealed record TemplateResource(
     string Key, string Type, string Name, string? FieldKey = null, string? FieldType = null, IReadOnlyList<string>? FieldOptions = null,
     string? Description = null, bool Required = true);

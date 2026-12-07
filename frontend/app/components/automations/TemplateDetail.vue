@@ -99,6 +99,10 @@
 							<UIcon :name="summaryIcons[type]" class="size-4 text-muted" />
 							{{ t(`automations.templates.summary.${type}`, count ?? 0) }}
 						</li>
+						<li v-if="unfinished" class="flex items-center gap-2 text-warning" data-testid="template-unfinished">
+							<UIcon name="i-lucide-circle-dashed" class="size-4" />
+							{{ t('automations.templates.summary.later', unfinished) }}
+						</li>
 					</ul>
 				</section>
 			</form>
@@ -167,10 +171,9 @@ const unavailableHelp = computed(() => {
 const summaryIcons: Record<string, string> = { folder: 'i-lucide-folder', tag: 'i-lucide-tag', field: 'i-lucide-text-cursor-input', connection: 'i-lucide-plug' }
 const created = computed(() => creationSummary(props.template.resources, choices.value, TEMPLATE_CREATE))
 
-const valid = computed(() =>
-	!!name.value.trim()
-	&& props.template.resources.every(r => !r.required || !!choices.value[r.key])
-	&& props.template.inputs.every(i => !inputProblem(i, inputs.value[i.key])))
+const unfinished = computed(() => props.template.resources.filter(r => r.required && (!choices.value[r.key] || choices.value[r.key] === TEMPLATE_NONE)).length)
+
+const valid = computed(() => !!name.value.trim() && props.template.inputs.every(i => !inputProblem(i, inputs.value[i.key])))
 
 async function create() {
 	attempted.value = true

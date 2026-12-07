@@ -138,10 +138,6 @@ public static class WorkflowTemplateEndpoints
             }
             chosen[key] = id.Value;
         }
-        if (template.Resources.FirstOrDefault(r => r.Required && !chosen.ContainsKey(r.Key)) is { } unset)
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "template_resource_required", $"Choose {(unset.Type == TemplateResourceTypes.Connection ? "a connection" : "an existing one or create one")} for “{unset.Name}”.", new { key = unset.Key });
-        }
 
         var definition = WorkflowEndpoints.Canonical(template.Instantiate(nodes, chosen, inputs));
         if (definition is null)
