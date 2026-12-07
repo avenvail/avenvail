@@ -25,7 +25,8 @@
 					<h1 class="mt-5 text-4xl leading-[1.05] font-semibold tracking-[-0.035em] text-balance text-highlighted sm:text-5xl">
 						{{ page.title }}
 					</h1>
-					<WorkflowsRichBlocks :blocks="page.intro" class="mt-5 max-w-3xl text-lg leading-relaxed text-toned" />
+					<WorkflowsRichBlocks :blocks="page.intro.slice(0, 1)" class="mt-5 max-w-3xl text-xl leading-relaxed text-highlighted" />
+					<WorkflowsRichBlocks v-if="page.intro.length > 1" :blocks="page.intro.slice(1)" class="mt-3 max-w-3xl leading-relaxed text-toned" />
 					<WorkflowsBadges :page="page" class="mt-6" />
 				</div>
 				<div class="flex flex-col gap-3 sm:flex-row lg:col-span-4 lg:flex-col lg:items-stretch lg:self-end">
@@ -35,13 +36,13 @@
 			</header>
 
 			<section v-if="page.example" aria-labelledby="example" class="mt-12 border-t border-(--ui-border-accented) pt-6">
-				<div class="flex flex-col gap-2 lg:flex-row lg:items-baseline lg:justify-between">
+				<div class="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
 					<h2 id="example" class="text-2xl font-semibold tracking-tight text-highlighted">
 						Example
 					</h2>
 					<p class="inline-flex items-center gap-1.5 text-toned">
 						<UIcon name="i-lucide-badge-check" class="size-4 text-primary" />
-						Real run on Avenvail {{ page.example.avenvail }}, {{ formatDate(page.example.date) }}
+						Verified on Avenvail · {{ formatDate(page.example.date) }}
 					</p>
 				</div>
 
@@ -64,25 +65,20 @@
 							<UIcon name="i-lucide-file" class="size-4" />
 							Open the input file
 						</a>
-						<p v-if="inputAsset" class="mt-3 text-sm leading-relaxed text-muted">
-							{{ inputAsset.source }} By {{ inputAsset.author }}, {{ inputAsset.license }}.
-						</p>
 					</figure>
-					<UIcon name="i-lucide-arrow-right" class="hidden size-6 self-center text-dimmed lg:block" />
+					<UIcon name="i-lucide-arrow-right" class="hidden size-6 text-dimmed lg:mt-44 lg:block" />
 					<figure class="min-w-0">
 						<figcaption class="mb-3">
 							<span class="text-sm font-semibold tracking-wide text-primary uppercase">After</span>
-							<span class="mt-1 block text-toned">{{ afterCaption }}</span>
+							<span class="mt-1 block text-toned">{{ onlyMessages ? 'The message it sent, word for word.' : 'The same file in Avenvail.' }}</span>
 						</figcaption>
 						<ShotFrame v-if="!onlyMessages" class="w-fit max-w-full bg-default">
-							<img
-								:src="`/workflows/${page.slug}/${page.example.screenshot}`"
-								:width="shotSize?.width"
-								:height="shotSize?.height"
+							<WorkflowsThemedImage
+								:slug="page.slug"
+								:file="page.example.screenshot"
+								:sizes="page.example.sizes"
 								:alt="`${page.example.input.name} in Avenvail after the workflow ran.`"
-								decoding="async"
-								class="block h-auto max-w-full"
-							>
+							/>
 						</ShotFrame>
 						<div v-for="(message, i) in page.example.output.messages ?? []" :key="i" class="rounded-xl border border-default bg-elevated/50 p-5" :class="{ 'mt-4': !onlyMessages }">
 							<p class="flex items-center gap-2 text-sm text-muted">
@@ -96,6 +92,22 @@
 								{{ message.text.split('\n').slice(1).join('\n') }}
 							</p>
 						</div>
+						<dl v-if="changes.length" class="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2" aria-label="What changed">
+							<template v-for="change in changes" :key="change.label">
+								<dt class="flex items-center gap-2 text-muted">
+									<UIcon :name="change.icon" class="size-4" />
+									{{ change.label }}
+								</dt>
+								<dd class="min-w-0 text-highlighted" :class="{ 'font-mono text-[0.9375rem]': change.mono }">
+									<span v-if="change.chips" class="flex flex-wrap gap-1.5">
+										<span v-for="chip in change.chips" :key="chip" class="rounded-md bg-elevated px-2 py-0.5 text-sm">{{ chip }}</span>
+									</span>
+									<template v-else>
+										{{ change.value }}
+									</template>
+								</dd>
+							</template>
+						</dl>
 					</figure>
 				</div>
 
@@ -104,57 +116,59 @@
 						Search the library for <span class="font-medium text-highlighted">“{{ page.example.search.query }}”</span> and it comes up.
 					</figcaption>
 					<ShotFrame class="w-fit max-w-full overflow-x-auto! bg-default">
-						<img
-							:src="`/workflows/${page.slug}/${page.example.search.screenshot}`"
-							:width="half(searchSize)?.width"
-							:height="half(searchSize)?.height"
+						<WorkflowsThemedImage
+							:slug="page.slug"
+							:file="page.example.search.screenshot"
+							:sizes="page.example.sizes"
 							:alt="`Searching the Avenvail library for ${page.example.search.query} finds ${page.example.input.name}.`"
-							decoding="async"
-							class="block h-auto max-w-none sm:max-w-full"
-						>
+							wide
+						/>
 					</ShotFrame>
 				</figure>
 
-				<div class="mt-6 grid gap-x-10 gap-y-4 lg:grid-cols-2">
-					<details v-if="!onlyMessages" class="group self-start rounded-xl border border-default">
-						<summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 font-medium text-highlighted">
-							What the run saved, as text
-							<UIcon name="i-lucide-chevron-down" class="size-4 text-muted transition-transform group-open:rotate-180" />
-						</summary>
-						<dl class="divide-y divide-default border-t border-default px-4">
-							<div v-if="page.example.output.name" class="py-3">
-								<dt class="text-sm text-muted">
-									New name
+				<details class="group mt-6 rounded-xl border border-default">
+					<summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 font-medium text-highlighted">
+						Example details
+						<UIcon name="i-lucide-chevron-down" class="size-4 text-muted transition-transform group-open:rotate-180" />
+					</summary>
+					<div class="grid gap-x-10 gap-y-6 border-t border-default p-4 lg:grid-cols-2">
+						<div class="space-y-3 text-toned">
+							<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+								<dt class="text-muted">
+									Avenvail
 								</dt>
-								<dd class="mt-1 font-mono text-sm text-highlighted">
-									{{ page.example.output.name }}
+								<dd class="font-mono text-sm">
+									{{ page.example.avenvail }}
 								</dd>
-							</div>
-							<div v-if="page.example.output.folder" class="py-3">
-								<dt class="text-sm text-muted">
-									Folder
-								</dt>
-								<dd class="mt-1 font-mono text-sm text-highlighted">
-									{{ page.example.output.folder }}
-								</dd>
-							</div>
-							<div v-if="page.example.output.tags?.length" class="py-3">
-								<dt class="text-sm text-muted">
-									Tags
-								</dt>
-								<dd class="mt-1.5 flex flex-wrap gap-1.5">
-									<span v-for="tag in page.example.output.tags" :key="tag" class="rounded-md bg-elevated px-2 py-0.5 text-sm text-highlighted">{{ tag }}</span>
-								</dd>
-							</div>
-							<div v-for="field in page.example.output.fields ?? []" :key="field.name" class="py-3">
+								<template v-for="item in page.example.configuration" :key="item.label">
+									<dt class="text-muted">
+										{{ item.label }}
+									</dt>
+									<dd>{{ item.value }}</dd>
+								</template>
+							</dl>
+							<p class="text-sm leading-relaxed">
+								<template v-if="page.ai !== 'none'">
+									AI output is from one real run with the models above. Another model, or the same one on another day, can word things differently.
+								</template>
+								<template v-else>
+									Screenshots and text are from a real run, unedited.
+								</template>
+							</p>
+							<p v-if="inputAsset" class="text-sm leading-relaxed break-words">
+								Input: {{ inputAsset.source }} By {{ inputAsset.author }}, {{ inputAsset.license }}.
+							</p>
+						</div>
+						<dl v-if="page.example.output.attachments?.length || page.example.output.fields?.length" class="divide-y divide-default">
+							<div v-for="field in page.example.output.fields ?? []" :key="field.name" class="py-2 first:pt-0">
 								<dt class="text-sm text-muted">
 									{{ field.name }}
 								</dt>
-								<dd class="mt-1 text-highlighted">
+								<dd class="mt-0.5 text-highlighted">
 									{{ field.value }}
 								</dd>
 							</div>
-							<div v-for="attachment in page.example.output.attachments ?? []" :key="attachment.name" class="py-3">
+							<div v-for="attachment in page.example.output.attachments ?? []" :key="attachment.name" class="py-2 first:pt-0">
 								<dt class="text-sm text-muted">
 									{{ attachment.name }} attachment
 								</dt>
@@ -163,26 +177,8 @@
 								</dd>
 							</div>
 						</dl>
-					</details>
-					<div class="space-y-2 text-toned">
-						<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-							<template v-for="item in page.example.configuration" :key="item.label">
-								<dt class="text-muted">
-									{{ item.label }}
-								</dt>
-								<dd>{{ item.value }}</dd>
-							</template>
-						</dl>
-						<p class="text-sm leading-relaxed">
-							<template v-if="page.ai !== 'none'">
-								AI output is from one real run with the models above. Another model, or the same one on another day, can word things differently.
-							</template>
-							<template v-else>
-								Screenshots and text are from a real run, unedited.
-							</template>
-						</p>
 					</div>
-				</div>
+				</details>
 			</section>
 
 			<section aria-labelledby="how" class="mt-12 border-t border-(--ui-border-accented) pt-6">
@@ -355,27 +351,19 @@ const optional = page.connections.filter(c => !c.required)
 const example = page.example
 const inputAsset = example?.assets[example.input.file]
 const inputSize = example?.sizes[example.input.file]
-const shotSize = example?.sizes[example.screenshot]
-const searchSize = example?.search ? example.sizes[example.search.screenshot] : undefined
 const onlyMessages = !!example?.output.messages?.length && Object.keys(example.output).length === 1
-const afterCaption = example ? afterText(example.output) : ''
 
-function half(size?: { width: number, height: number }) {
-	return size && { width: Math.round(size.width / 2), height: Math.round(size.height / 2) }
-}
-
-function afterText(output: NonNullable<typeof example>['output']) {
-	const parts = [
-		output.name && 'a new name',
-		output.folder && 'its folder',
-		output.tags?.length && 'tags',
-		output.fields?.length && (output.fields.length > 1 ? 'fields' : 'a field'),
-		...(output.attachments ?? []).map(a => `its ${a.name} attachment`),
-	].filter(Boolean) as string[]
-	const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]
-	const sent = output.messages?.length ? (parts.length ? 'And the message it sent.' : 'The message it sent, word for word.') : ''
-	return list ? `The same file in Avenvail, with ${list}. ${sent}`.trim() : sent || 'The same file in Avenvail.'
-}
+interface Change { label: string, icon: string, value?: string, chips?: string[], mono?: boolean }
+/** What the run changed, in a few short lines under the After screenshot. */
+const changes: Change[] = example
+	? [
+			...(example.output.name ? [{ label: 'Renamed', icon: 'i-lucide-pencil', value: example.output.name, mono: true }] : []),
+			...(example.output.folder ? [{ label: 'Moved to', icon: 'i-lucide-folder', value: example.output.folder.split('/').join(' / ') }] : []),
+			...(example.output.tags?.length ? [{ label: 'Tagged', icon: 'i-lucide-tag', chips: example.output.tags }] : []),
+			...(example.output.fields ?? []).map(f => ({ label: f.name, icon: 'i-lucide-text-cursor-input', value: f.value })),
+			...(example.output.attachments ?? []).map(a => ({ label: a.name, icon: 'i-lucide-paperclip', value: 'Added and indexed for search' })),
+		]
+	: []
 
 function connectionHelp(integration: string) {
 	return {

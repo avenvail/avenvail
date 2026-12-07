@@ -40,7 +40,7 @@
 					<UButton icon="i-lucide-zoom-out" color="neutral" variant="ghost" size="sm" aria-label="Zoom out" title="Zoom out" @click="zoomBy(1 / 1.25)" />
 					<UButton color="neutral" variant="ghost" size="sm" class="w-14 justify-center tabular-nums" :label="`${Math.round(scale * 100)}%`" aria-label="Zoom to 100%" title="Zoom to 100%" @click="zoomTo(1)" />
 					<UButton icon="i-lucide-zoom-in" color="neutral" variant="ghost" size="sm" aria-label="Zoom in" title="Zoom in" @click="zoomBy(1.25)" />
-					<UButton icon="i-lucide-scan" color="neutral" variant="ghost" size="sm" aria-label="Show the whole workflow" title="Show the whole workflow" @click="fit()" />
+					<UButton icon="i-lucide-scan" color="neutral" variant="ghost" size="sm" aria-label="Show the whole workflow" title="Show the whole workflow" @click="showAll()" />
 					<UButton
 						v-if="shot.vertical"
 						:icon="layout === 'vertical' ? 'i-lucide-arrow-right-left' : 'i-lucide-arrow-down-up'"
@@ -52,6 +52,7 @@
 						@click="setLayout(layout === 'vertical' ? 'horizontal' : 'vertical', true)"
 					/>
 					<span class="flex-1" />
+					<span v-if="overflows && !expanded" class="hidden px-2 text-sm text-muted md:inline">Drag to see the rest</span>
 					<a :href="demoUrl" class="hidden px-2 text-sm text-muted hover:text-highlighted sm:inline">Each step's settings are in the demo</a>
 					<UButton
 						:icon="expanded ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'"
@@ -73,7 +74,9 @@ type Size = { width: number, height: number }
 const props = defineProps<{ slug: string, name: string, alt: string, demoUrl: string, shot: Size & { vertical?: Size } }>()
 
 const padding = 16
-const inlineMax = 520
+const inlineMax = 640
+/** The smallest scale at which step names stay readable on the page. */
+const readable = 0.8
 const anchor = ref<HTMLElement>()
 const frame = ref<HTMLElement>()
 const view = ref<HTMLElement>()
@@ -85,6 +88,7 @@ const x = ref(0)
 const y = ref(0)
 const inlineHeight = ref(0)
 const dragging = ref(false)
+const overflows = ref(false)
 const size = computed<Size>(() => layout.value === 'vertical' && props.shot.vertical ? props.shot.vertical : props.shot)
 
 function fitScale(s: Size, width: number, height: number) {
@@ -97,19 +101,33 @@ function available() {
 	return { width, height }
 }
 
-/** Picks the layout that shows the whole workflow largest, and sizes the inline frame to it. */
+/**
+ * On the page: the whole workflow when it fits at a readable size, otherwise left to right at that size with the rest
+ * a drag away, or top to bottom on a narrow screen. Expanded: the layout that shows the whole workflow largest.
+ */
 function choose() {
 	const { width, height } = available()
 	const vertical = props.shot.vertical
-	const wide = fitScale(props.shot, width, height)
-	layout.value = vertical && fitScale(vertical, width, height) > wide * 1.05 ? 'vertical' : 'horizontal'
+	if (expanded.value) {
+		layout.value = vertical && fitScale(vertical, width, height) > fitScale(props.shot, width, height) * 1.05 ? 'vertical' : 'horizontal'
+	}
+	else {
+		const wide = fitScale(props.shot, width, Infinity)
+		layout.value = wide < readable && vertical && width < 768 ? 'vertical' : 'horizontal'
+	}
 	resize()
+}
+
+/** The starting scale: the whole workflow, but never below a readable size on the page. */
+function startScale(width: number, height: number) {
+	if (expanded.value) return fitScale(size.value, width, height)
+	return Math.max(Math.min(readable, 1), fitScale(size.value, width, Infinity))
 }
 
 function resize() {
 	const { width, height } = available()
-	const s = fitScale(size.value, width, height)
-	if (!expanded.value) inlineHeight.value = Math.max(160, Math.round(size.value.height * s + 2 * padding))
+	const s = startScale(width, height)
+	if (!expanded.value) inlineHeight.value = Math.min(inlineMax, Math.max(160, Math.round(size.value.height * s + 2 * padding)))
 	nextTick(fit)
 }
 
@@ -125,9 +143,20 @@ function clamp() {
 	const h = size.value.height * scale.value
 	x.value = w + 2 * padding <= box.clientWidth ? (box.clientWidth - w) / 2 : Math.min(padding, Math.max(box.clientWidth - w - padding, x.value))
 	y.value = h + 2 * padding <= box.clientHeight ? (box.clientHeight - h) / 2 : Math.min(padding, Math.max(box.clientHeight - h - padding, y.value))
+	overflows.value = w + 2 * padding > box.clientWidth + 1 || h + 2 * padding > box.clientHeight + 1
 }
 
+/** Back to the starting view, from the first step. */
 function fit() {
+	const box = view.value
+	if (!box) return
+	scale.value = startScale(box.clientWidth, box.clientHeight)
+	x.value = padding
+	y.value = padding
+	clamp()
+}
+
+function showAll() {
 	const box = view.value
 	if (!box) return
 	scale.value = fitScale(size.value, box.clientWidth, box.clientHeight)
@@ -174,6 +203,11 @@ function onWheel(e: WheelEvent) {
 		e.preventDefault()
 		zoomTo(scale.value * Math.exp(-e.deltaY / 300), { x: e.clientX - rect.left, y: e.clientY - rect.top })
 	}
+	else if (!expanded.value && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+		e.preventDefault()
+		x.value -= e.deltaX
+		clamp()
+	}
 	else if (expanded.value) {
 		e.preventDefault()
 		x.value -= e.shiftKey ? e.deltaY : e.deltaX
@@ -187,7 +221,7 @@ function onKey(e: KeyboardEvent) {
 	if (e.key === 'Escape' && expanded.value) setExpanded(false)
 	else if (e.key === '+' || e.key === '=') zoomBy(1.25)
 	else if (e.key === '-') zoomBy(1 / 1.25)
-	else if (e.key === '0') fit()
+	else if (e.key === '0') showAll()
 	else if (moves[e.key] && e.target === view.value) {
 		x.value += moves[e.key]![0]
 		y.value += moves[e.key]![1]

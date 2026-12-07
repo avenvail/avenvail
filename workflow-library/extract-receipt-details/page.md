@@ -4,7 +4,9 @@ summary: Check each new image for a receipt, read its merchant, date and total i
 guide: /guides/extract-receipts
 ---
 
-Receipt photos usually end up as `IMG_4471.jpg`, mixed in with everything else. This template checks each new image for a receipt, reads its merchant, date and total into fields you can filter by, and files it in a Receipts folder. Anything that isn't a receipt is left alone.
+Automatically read the merchant, date and total from receipt photos into fields you can filter by, and file them in a Receipts folder.
+
+It checks each new image first, so photos that aren't receipts are left alone.
 
 ## Make it yours
 

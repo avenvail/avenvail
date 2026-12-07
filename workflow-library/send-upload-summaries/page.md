@@ -5,7 +5,9 @@ guide: /guides/discord-notifications
 related: [describe-and-tag-images]
 ---
 
-When files arrive from several machines, an upload request or other people, a notification with only a file name doesn't tell you whether it matters. This template summarizes each new image in a sentence and sends it with the name to Discord, Slack, Telegram, ntfy or another notification connection.
+Get a one-sentence summary of each new image in Discord, Slack, Telegram, ntfy or another notification service.
+
+Useful when files arrive from several machines, upload requests or other people, and a file name alone doesn't say whether it matters.
 
 ## Make it yours
 

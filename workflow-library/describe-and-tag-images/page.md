@@ -4,7 +4,9 @@ summary: Write a description of each new image and keep it with the file, so sea
 related: [make-images-searchable, sort-and-tag-screenshots]
 ---
 
-A photo has no words for search to match until someone adds them. This template writes a description of each new image, keeps it with the file where search finds it, and tags the image from it.
+Automatically describe every new image and tag it, so search finds photos and screenshots by what they show.
+
+The description is kept with the file as an attachment, where search reads it, and the tags come from it.
 
 ## Make it yours
 

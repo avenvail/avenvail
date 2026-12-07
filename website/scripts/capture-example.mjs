@@ -116,69 +116,79 @@ for (const input of template.inputs ?? []) {
 }
 for (const [label, value] of Object.entries(pairs(args.note))) configuration.push({ label, value })
 
-/** The file's details panel in Avenvail after the run, saved as example/after.webp and listed in assets.json. */
+/**
+ * The file's details panel in Avenvail after the run, saved as example/after.webp (and after-dark.webp in the dark theme),
+ * plus the optional search, all listed in assets.json.
+ */
 async function screenshot(file, output) {
 	const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {})
 	try {
-		const context = await browser.newContext({ baseURL: base, viewport: { width: 1440, height: 1600 }, deviceScaleFactor: 2, colorScheme: 'light' })
-		await context.addInitScript(() => localStorage.setItem('nuxt-color-mode', 'light'))
-		const page = await context.newPage()
-		await page.goto('/login')
-		await page.evaluate(async (body) => {
-			const res = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Avenvail-Request': '1' }, body })
-			if (!res.ok) throw new Error(`Sign-in for the screenshot failed: ${res.status}`)
-		}, JSON.stringify({ userName: args.user, password }))
-		await page.goto(file.folderId ? `/?folder=${file.folderId}&file=${file.id}` : `/?file=${file.id}`)
-		await page.waitForLoadState('networkidle')
-		await page.evaluate(() => document.fonts.ready)
-		const inspector = page.locator('[id*="inspector"]').first()
-		await inspector.waitFor()
-		await page.waitForTimeout(800)
-		await inspector.evaluate((el, keep) => {
-			const body = el.querySelector('header')?.nextElementSibling
-			for (const child of body?.children ?? []) {
-				const heading = child.querySelector('h3')?.textContent.trim()
-				const isPreview = child === body.firstElementChild
-				const isDetails = child.tagName === 'DL'
-				if (isDetails && keep.includes('Folder')) {
-					for (const dt of child.querySelectorAll('dt')) {
-						if (dt.textContent.trim() !== 'Folder') dt.style.display = dt.nextElementSibling.style.display = 'none'
-					}
-					continue
-				}
-				if (!isPreview && !(heading && keep.includes(heading))) child.style.display = 'none'
-			}
-		}, [output.folder && 'Folder', output.tags && 'Tags', output.fields && 'Fields', output.attachments && 'Attachments'].filter(Boolean))
-		await page.waitForTimeout(300)
-		const box = await inspector.boundingBox()
-		const bottom = await inspector.evaluate((el) => {
-			const top = el.getBoundingClientRect().top
-			const body = el.querySelector('header')?.nextElementSibling
-			return Math.max(...[...body?.children ?? []].filter(c => c.getBoundingClientRect().height > 0).map(c => c.getBoundingClientRect().bottom)) - top
-		})
-		const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, bottom + 16) } })
-		await sharp(png).webp({ quality: 90 }).toFile(join(exampleDir, 'after.webp'))
-		assets['after.webp'] = { source: 'A screenshot of the file in Avenvail after the run, taken by pnpm capture-example.', author: 'Avenvail contributors', license: 'CC0-1.0' }
-		if (args.search) {
-			await page.setViewportSize({ width: 1280, height: 640 })
-			await page.goto(`/?q=${encodeURIComponent(args.search)}`)
-			await page.waitForLoadState('networkidle')
-			await page.getByText(file.name).first().waitFor()
-			await page.getByRole('button', { name: 'Hide folders' }).first().click().catch(() => {})
-			await page.getByRole('button', { name: 'List view' }).first().click().catch(() => {})
-			await page.waitForTimeout(800)
-			const heading = await page.getByRole('heading', { name: 'All files' }).first().boundingBox()
-			const row = await page.getByText(file.name).last().boundingBox()
-			const left = Math.max(0, heading.x - 32)
-			const clip = { x: left, y: heading.y - 32, width: 1280 - left, height: row.y + row.height + 48 - (heading.y - 32) }
-			await sharp(await page.screenshot({ clip })).webp({ quality: 90 }).toFile(join(exampleDir, 'search.webp'))
-			assets['search.webp'] = { source: `A screenshot of a library search for "${args.search}" in Avenvail after the run, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
-		}
+		for (const theme of ['light', 'dark']) await screenshotTheme(browser, theme, file, output)
 		writeFileSync(join(exampleDir, 'assets.json'), `${JSON.stringify(assets, null, '\t')}\n`)
 	}
 	finally {
 		await browser.close()
 	}
+}
+
+async function screenshotTheme(browser, theme, file, output) {
+	const suffix = theme === 'dark' ? '-dark' : ''
+	const themeNote = theme === 'dark' ? ' in the dark theme' : ''
+	const context = await browser.newContext({ baseURL: base, viewport: { width: 1440, height: 1600 }, deviceScaleFactor: 2, colorScheme: theme })
+	await context.addInitScript(mode => localStorage.setItem('nuxt-color-mode', mode), theme)
+	const page = await context.newPage()
+	await page.goto('/login')
+	await page.evaluate(async (body) => {
+		const res = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Avenvail-Request': '1' }, body })
+		if (!res.ok) throw new Error(`Sign-in for the screenshot failed: ${res.status}`)
+	}, JSON.stringify({ userName: args.user, password }))
+	await page.goto(file.folderId ? `/?folder=${file.folderId}&file=${file.id}` : `/?file=${file.id}`)
+	await page.waitForLoadState('networkidle')
+	await page.evaluate(() => document.fonts.ready)
+	const inspector = page.locator('[id*="inspector"]').first()
+	await inspector.waitFor()
+	await page.waitForTimeout(800)
+	await inspector.evaluate((el, keep) => {
+		const body = el.querySelector('header')?.nextElementSibling
+		for (const child of body?.children ?? []) {
+			const heading = child.querySelector('h3')?.textContent.trim()
+			const isPreview = child === body.firstElementChild
+			const isDetails = child.tagName === 'DL'
+			if (isDetails && keep.includes('Folder')) {
+				for (const dt of child.querySelectorAll('dt')) {
+					if (dt.textContent.trim() !== 'Folder') dt.style.display = dt.nextElementSibling.style.display = 'none'
+				}
+				continue
+			}
+			if (!isPreview && !(heading && keep.includes(heading))) child.style.display = 'none'
+		}
+	}, [output.folder && 'Folder', output.tags && 'Tags', output.fields && 'Fields', output.attachments && 'Attachments'].filter(Boolean))
+	await page.waitForTimeout(300)
+	const box = await inspector.boundingBox()
+	const bottom = await inspector.evaluate((el) => {
+		const top = el.getBoundingClientRect().top
+		const body = el.querySelector('header')?.nextElementSibling
+		return Math.max(...[...body?.children ?? []].filter(c => c.getBoundingClientRect().height > 0).map(c => c.getBoundingClientRect().bottom)) - top
+	})
+	const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, bottom + 16) } })
+	await sharp(png).webp({ quality: 90 }).toFile(join(exampleDir, `after${suffix}.webp`))
+	assets[`after${suffix}.webp`] = { source: `A screenshot of the file in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
+	if (args.search) {
+		await page.setViewportSize({ width: 1280, height: 640 })
+		await page.goto(`/?q=${encodeURIComponent(args.search)}`)
+		await page.waitForLoadState('networkidle')
+		await page.getByText(file.name).first().waitFor()
+		await page.getByRole('button', { name: 'Hide folders' }).first().click().catch(() => {})
+		await page.getByRole('button', { name: 'List view' }).first().click().catch(() => {})
+		await page.waitForTimeout(800)
+		const heading = await page.getByRole('heading', { name: 'All files' }).first().boundingBox()
+		const row = await page.getByText(file.name).last().boundingBox()
+		const left = Math.max(0, heading.x - 32)
+		const clip = { x: left, y: heading.y - 32, width: 1280 - left, height: row.y + row.height + 48 - (heading.y - 32) }
+		await sharp(await page.screenshot({ clip })).webp({ quality: 90 }).toFile(join(exampleDir, `search${suffix}.webp`))
+		assets[`search${suffix}.webp`] = { source: `A screenshot of a library search for "${args.search}" in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
+	}
+	await context.close()
 }
 
 const workflow = await call('POST', '/api/v1/workflows/import', { name: template.name, template, resources, inputs })

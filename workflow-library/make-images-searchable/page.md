@@ -4,7 +4,9 @@ summary: Read the text in every new image with OCR and keep it with the file, so
 guide: /guides/searchable-screenshots
 ---
 
-A screenshot's name says when it was taken, not what it shows. This template reads the text in every new image with OCR and keeps it with the file, so searching for an order number, an error message or an address finds the screenshot that shows it.
+Automatically read the text in every new image, so searching for an order number, an error message or an address finds the screenshot that shows it.
+
+It uses OCR on your own server, with no AI.
 
 ## Make it yours
 

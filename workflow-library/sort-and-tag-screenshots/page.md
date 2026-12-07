@@ -1,11 +1,13 @@
 ---
 title: Sort, name and tag screenshots automatically
-summary: File each new screenshot into a folder by what it shows, give it a name that says what's in it, and tag it, so a ShareX folder stays organized on its own.
+summary: Categorize screenshots, give them descriptive file names, and organize them into folders with relevant tags.
 guide: /guides/categorize-screenshots
 related: [make-images-searchable, describe-and-tag-images]
 ---
 
-ShareX names screenshots like `chrome_Xk2p9QzL.png` and drops them all in one place. This template files each new screenshot into a folder by what it shows, renames it after its content and tags it, so the pile stays organized without you sorting it.
+Automatically categorize screenshots, give them descriptive file names, and organize them into folders with relevant tags.
+
+Works with screenshots from ShareX or any other upload client, so a folder of `chrome_Xk2p9QzL.png` files stays organized without you sorting it.
 
 ## Make it yours
 
