@@ -25,6 +25,13 @@
 						{{ limitLabel(p) }}
 						<span v-if="!p.enabledByDefault"> · {{ t('processing.offByDefault') }}</span>
 					</p>
+					<p v-if="statusOf(p)" class="text-meta text-muted tabular-nums" data-testid="processor-status">
+						{{ statusLabel(statusOf(p)!) }}
+					</p>
+					<p v-if="statusOf(p)?.pending.length" class="flex items-center gap-1.5 text-meta text-muted" data-testid="processor-pending">
+						<UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin" />
+						{{ statusOf(p)!.pending.map(a => t(`processing.pending.${actionKey(a)}`)).join(' · ') }}
+					</p>
 				</div>
 				<div class="flex items-center gap-2 shrink-0">
 					<USwitch
@@ -33,7 +40,7 @@
 						:disabled="!!pending[p.id]"
 						:aria-label="t('processing.runAutomatically', { name: processorName(p) })"
 						data-testid="processor-enabled"
-						@update:model-value="value => save(p, { enabled: value, maxInputBytes: customLimit(p) })"
+						@update:model-value="value => toggle(p, value)"
 					/>
 					<UDropdownMenu :items="menu(p)" :content="{ align: 'end' }">
 						<AppIconButton icon="i-lucide-ellipsis" size="sm" :disabled="!!pending[p.id]" :label="t('processing.actionsFor', { name: processorName(p) })" data-testid="processor-menu" />
@@ -41,6 +48,40 @@
 				</div>
 			</li>
 		</ul>
+
+		<AppConfirmDialog
+			v-model:open="offOpen"
+			:title="turningOff ? t('processing.turnOffTitle', { name: processorName(turningOff) }) : ''"
+			:confirm-label="t('processing.turnOff')"
+			:busy="!!turningOff && !!pending[turningOff.id]"
+			color="primary"
+			confirm-testid="processor-turn-off"
+			@confirm="confirmOff"
+		>
+			<div class="space-y-3">
+				<p class="text-sm text-muted">
+					{{ t('processing.turnOffHelp') }}
+				</p>
+				<UCheckbox
+					v-model="removeOutput"
+					:label="t('processing.alsoDelete', { n: statusOf(turningOff)?.outputFiles ?? 0, size: formatBytes(statusOf(turningOff)?.outputBytes ?? 0) }, statusOf(turningOff)?.outputFiles ?? 0)"
+					data-testid="processor-also-delete"
+				/>
+			</div>
+		</AppConfirmDialog>
+
+		<AppConfirmDialog
+			v-model:open="deleteOpen"
+			:title="deletingOutput ? t('processing.deleteTitle', { name: processorName(deletingOutput) }) : ''"
+			:confirm-label="t('processing.deleteConfirm')"
+			:busy="!!deletingOutput && !!pending[deletingOutput.id]"
+			confirm-testid="processor-delete-confirm"
+			@confirm="confirmDelete"
+		>
+			<p class="text-sm text-muted">
+				{{ t('processing.deleteHelp', { n: statusOf(deletingOutput)?.outputFiles ?? 0, size: formatBytes(statusOf(deletingOutput)?.outputBytes ?? 0) }, statusOf(deletingOutput)?.outputFiles ?? 0) }}
+			</p>
+		</AppConfirmDialog>
 
 		<UModal v-model:open="limitOpen" :title="editing ? t('processing.limitTitle', { name: processorName(editing) }) : ''">
 			<template #body>
@@ -71,7 +112,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
 import * as Api from '~/api/generated'
-import type { ProcessorSettingsItem } from '~/api/generated'
+import type { ProcessorSettingsItem, ProcessorStatus } from '~/api/generated'
 
 definePageMeta({ admin: true })
 
@@ -79,7 +120,21 @@ const { t, te } = useI18n()
 const showError = useErrorToast()
 const { data: processors, error, status, refresh } = await useAsyncData('processor-settings', () => Api.listProcessorSettings().then(r => r.data))
 
+const { data: statuses, refresh: refreshStatus } = useLazyAsyncData('processor-status', () => Api.getProcessorStatus().then(r => r.data))
+
 const pending = ref<Record<string, boolean>>({})
+const offOpen = ref(false)
+const turningOff = ref<ProcessorSettingsItem | null>(null)
+const removeOutput = ref(false)
+const deleteOpen = ref(false)
+const deletingOutput = ref<ProcessorSettingsItem | null>(null)
+const busyStatus = computed(() => statuses.value?.some(s => s.waiting > 0 || s.pending.length > 0) ?? false)
+let poll: ReturnType<typeof setInterval> | undefined
+watch(busyStatus, (busy) => {
+	clearInterval(poll)
+	poll = busy ? setInterval(() => refreshStatus(), 5000) : undefined
+}, { immediate: true })
+onBeforeUnmount(() => clearInterval(poll))
 const editing = ref<ProcessorSettingsItem | null>(null)
 const limitOpen = ref(false)
 const unlimited = ref(true)
@@ -115,11 +170,82 @@ function limitLabel(p: ProcessorSettingsItem) {
 	return p.maxInputBytes == null ? t('processing.anySize') : t('processing.upTo', { size: formatBytes(p.maxInputBytes) })
 }
 
+function statusOf(p: ProcessorSettingsItem | null) {
+	return p ? statuses.value?.find(s => s.id === p.id) ?? null : null
+}
+
+function actionKey(action: string) {
+	return action.replace(/-(\w)/g, (_, c: string) => c.toUpperCase())
+}
+
+function statusLabel(s: ProcessorStatus) {
+	const parts = [t('processing.status.succeeded', { n: s.succeeded }, s.succeeded)]
+	if (s.waiting) parts.push(t('processing.status.waiting', { n: s.waiting }, s.waiting))
+	if (s.failed) parts.push(t('processing.status.failed', { n: s.failed }, s.failed))
+	if (s.skipped) parts.push(t('processing.status.skipped', { n: s.skipped }, s.skipped))
+	if (s.outputBytes) parts.push(formatBytes(s.outputBytes))
+	return parts.join(' · ')
+}
+
 function menu(p: ProcessorSettingsItem): DropdownMenuItem[][] {
+	const s = statusOf(p)
+	const running = (action: ProcessorStatus['pending'][number]) => s?.pending.includes(action) ?? false
 	return [
 		[{ label: t('processing.changeLimit'), icon: 'i-lucide-ruler', onSelect: () => openLimit(p) }],
+		[
+			...(s?.failed ? [{ label: t('processing.retryFailed', { n: s.failed }, s.failed), icon: 'i-lucide-rotate-cw', disabled: running('retry-failed'), onSelect: () => start(p, 'retry-failed') }] : []),
+			{ label: t('processing.regenerate'), icon: 'i-lucide-refresh-cw', disabled: running('regenerate'), onSelect: () => start(p, 'regenerate') },
+			...(s?.outputFiles ? [{ label: t('processing.deleteOutput', { size: formatBytes(s.outputBytes) }), icon: 'i-lucide-trash-2', color: 'error' as const, disabled: running('remove-output'), onSelect: () => openDelete(p) }] : []),
+		],
 		...(p.customized ? [[{ label: t('processing.restoreDefaults'), icon: 'i-lucide-rotate-ccw', onSelect: () => reset(p) }]] : []),
 	]
+}
+
+function toggle(p: ProcessorSettingsItem, enabled: boolean) {
+	if (!enabled && statusOf(p)?.outputFiles) {
+		turningOff.value = p
+		removeOutput.value = false
+		offOpen.value = true
+		return
+	}
+	void save(p, { enabled, maxInputBytes: customLimit(p) })
+}
+
+async function confirmOff() {
+	const p = turningOff.value
+	if (!p) return
+	const remove = removeOutput.value
+	if (!await save(p, { enabled: false, maxInputBytes: customLimit(p) })) return
+	offOpen.value = false
+	if (remove) await start(p, 'remove-output')
+}
+
+function openDelete(p: ProcessorSettingsItem) {
+	deletingOutput.value = p
+	deleteOpen.value = true
+}
+
+async function confirmDelete() {
+	const p = deletingOutput.value
+	if (!p) return
+	if (await start(p, 'remove-output')) deleteOpen.value = false
+}
+
+async function start(p: ProcessorSettingsItem, action: ProcessorStatus['pending'][number]) {
+	if (pending.value[p.id]) return false
+	pending.value[p.id] = true
+	try {
+		const { data } = await Api.startProcessorAction({ path: { id: p.id, action } })
+		statuses.value = statuses.value?.map(s => s.id === data.id ? data : s)
+		return true
+	}
+	catch (e) {
+		showError(t('processing.actionError'), e)
+		return false
+	}
+	finally {
+		delete pending.value[p.id]
+	}
 }
 
 function replace(item: ProcessorSettingsItem) {
@@ -132,6 +258,7 @@ async function save(p: ProcessorSettingsItem, body: { enabled: boolean, maxInput
 	try {
 		const { data } = await Api.updateProcessorSettings({ path: { id: p.id }, body })
 		replace(data)
+		void refreshStatus()
 		return true
 	}
 	catch (e) {
@@ -149,6 +276,7 @@ async function reset(p: ProcessorSettingsItem) {
 	try {
 		const { data } = await Api.resetProcessorSettings({ path: { id: p.id } })
 		replace(data)
+		void refreshStatus()
 	}
 	catch (e) {
 		showError(t('processing.saveError'), e)

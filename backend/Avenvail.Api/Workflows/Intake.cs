@@ -28,9 +28,10 @@ public sealed record IntakeResult(UploadResult Upload, string State);
 
 public static class ReservedFiles
 {
-    /// <summary>Points the file at its committed content and makes it Active.</summary>
-    public static void Fill(StoredFile file, WrittenBlob blob, WorkingItem item, string name)
+    /// <summary>Points the file at its committed content and makes it Active. Returns the content it had before, if any.</summary>
+    public static Guid? Fill(StoredFile file, WrittenBlob blob, WorkingItem item, string name)
     {
+        var previous = file.BlobId;
         file.BlobId = blob.Id;
         file.DisplayName = name;
         file.MimeType = item.MimeType;
@@ -43,6 +44,7 @@ public static class ReservedFiles
             file.State = FileState.Active;
             file.Revision++;
         }
+        return previous is { } before && before != blob.Id ? before : null;
     }
 
     public static JsonObject UploadedPayload(StoredFile file, WorkingItem item)
@@ -88,8 +90,12 @@ public static class ReservedFiles
             db.Invalidate(new LiveNotice(reservation.OwnerId, LiveEventNames.QuarantineChanged, from == ReservationStates.Quarantined ? "released" : "saved", FileId: reservation.FileId));
             await ReplaceOriginalAsync(sp, db, reservation, ct);
             var file = await db.Files.SingleAsync(f => f.Id == reservation.FileId, ct);
-            Fill(file, blob, item, file.DisplayName);
-            await sp.GetRequiredService<FileProcessing>().QueueAsync(file, ct: ct);
+            var processing = sp.GetRequiredService<FileProcessing>();
+            if (Fill(file, blob, item, file.DisplayName) is not null)
+            {
+                await processing.ContentReplacedAsync(file.Id, ct);
+            }
+            await processing.QueueAsync(file, ct: ct);
             var payload = UploadedPayload(file, item);
             if (origin is not null)
             {

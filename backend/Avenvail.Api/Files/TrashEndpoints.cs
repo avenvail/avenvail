@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
@@ -8,6 +9,7 @@ using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
+using Avenvail.Plugins;
 using Avenvail.Api.Security;
 using Avenvail.Api.Sharing;
 
@@ -101,7 +103,7 @@ public static class TrashEndpoints
         return Results.Ok(new TrashPage(result, next, count, totalSize, retention));
     }
 
-    private static async Task<IResult> RestoreAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, FileLifecycleService lifecycle, ShareIssuer shares, IOptions<AvenvailOptions> options, CancellationToken ct)
+    private static async Task<IResult> RestoreAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, FileLifecycleService lifecycle, ShareIssuer shares, IOptions<AvenvailOptions> options, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
     {
         var ownerId = FileEndpoints.OwnerId(user);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -120,7 +122,7 @@ public static class TrashEndpoints
             }
             await lifecycle.RestoreAsync(file, ct);
             await tx.CommitAsync(ct);
-            return Results.Ok(new RestoreResult("file", File: await FileEndpoints.DetailAsync(db, file, shares, options.Value, ct)));
+            return Results.Ok(new RestoreResult("file", File: await FileEndpoints.DetailAsync(db, file, shares, options.Value, ct, processors)));
         }
         catch (DbUpdateConcurrencyException)
         {

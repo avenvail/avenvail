@@ -67,7 +67,7 @@
 				:ui="{ description: 'break-words' }"
 			>
 				<template #actions>
-					<UButton size="xs" color="neutral" variant="outline" icon="i-lucide-rotate-cw" :loading="reprocessing" @click="reprocess">
+					<UButton size="xs" color="neutral" variant="outline" icon="i-lucide-rotate-cw" :loading="reprocessing" @click="reprocess()">
 						{{ t('fileDetail.retryPreview') }}
 					</UButton>
 				</template>
@@ -75,6 +75,14 @@
 			<p v-else-if="previewPending" class="flex items-center gap-2 text-meta text-muted" data-testid="preview-pending">
 				<UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
 				{{ t(pendingKind === 'text' ? 'fileDetail.textPending' : 'fileDetail.previewPending') }}
+			</p>
+
+			<p v-for="r in skipped" :key="r.processor" class="flex items-center gap-2 text-meta text-muted" data-testid="processing-skipped">
+				<UIcon name="i-lucide-circle-slash" class="size-4 shrink-0" />
+				<span class="flex-1">{{ t(`fileDetail.skipped.${r.skipReason}`, { name: r.name }) }}</span>
+				<UButton size="xs" color="neutral" variant="ghost" :loading="reprocessing" @click="reprocess(r.processor)">
+					{{ t('fileDetail.runNow') }}
+				</UButton>
 			</p>
 
 			<FilesFileRuns v-if="runs.length" :runs="runs" />
@@ -230,13 +238,14 @@ const { file, loadError, textPreview, previewBytes, previewFailed, previewPendin
 	onChanged: fresh => emit('changed', fresh),
 })
 const reprocessing = ref(false)
+const skipped = computed(() => file.value?.processing.filter(r => r.state === 'skipped' && r.skipReason) ?? [])
 
-async function reprocess() {
+async function reprocess(processor?: string) {
 	const f = file.value
 	if (!f) return
 	reprocessing.value = true
 	try {
-		file.value = (await Api.reprocessFile({ path: { id: f.id } })).data as FileDetail
+		file.value = (await Api.reprocessFile({ path: { id: f.id }, query: processor ? { processor } : undefined })).data as FileDetail
 	}
 	catch (e) {
 		notifyError(problemMessage(e))
@@ -399,7 +408,8 @@ const actions = computed(() => [
 		{ label: t('preview.open'), icon: 'i-lucide-eye', onSelect: () => emit('preview') },
 		{ label: t('fileDetail.rename'), icon: 'i-lucide-pencil', onSelect: startRename },
 		{ label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => { moveOpen.value = true } },
-		...(file.value?.processing.length ? [{ label: t('fileDetail.regeneratePreview'), icon: 'i-lucide-rotate-cw', onSelect: reprocess }] : []),
+		...(file.value?.processing.some(r => r.state !== 'skipped') ? [{ label: t('fileDetail.regeneratePreview'), icon: 'i-lucide-rotate-cw', onSelect: () => reprocess() }] : []),
+		...skipped.value.map(r => ({ label: t('fileDetail.runProcessor', { name: r.name }), icon: 'i-lucide-play', onSelect: () => reprocess(r.processor) })),
 	],
 	[
 		{ label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { deleteOpen.value = true } },

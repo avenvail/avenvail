@@ -4,6 +4,8 @@ using Microsoft.Extensions.Options;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.FileData;
+using Avenvail.Api.Jobs;
+using Avenvail.Api.Processing;
 
 namespace Avenvail.Api.Files;
 
@@ -14,7 +16,7 @@ namespace Avenvail.Api.Files;
 /// contents along and restoring it brings them back together. Deleting marks blobs, derivatives included, PendingDelete in
 /// the same transaction and then tries the object deletes; the reconciler retries failed ones.
 /// </summary>
-public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler reconciler, IOptions<AvenvailOptions> options)
+public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler reconciler, JobQueue queue, IOptions<AvenvailOptions> options)
 {
     private const int BatchSize = 200;
 
@@ -51,6 +53,15 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>Files that were trashed before their processors ran get processed by the next backlog scan.</summary>
+    private async Task ResumeProcessingAsync(List<Guid> fileIds, CancellationToken ct)
+    {
+        if (await db.ProcessorRuns.AnyAsync(r => fileIds.Contains(r.FileId) && r.State == ProcessorRunState.Skipped && r.SkipReason == ProcessorSkipReasons.Trashed, ct))
+        {
+            await ProcessBacklogJob.QueueOnceAsync(db, queue, ct);
+        }
+    }
+
     /// <summary>Restores a file trashed on its own, to the root when its folder is gone.</summary>
     public async Task RestoreAsync(StoredFile file, CancellationToken ct)
     {
@@ -59,6 +70,7 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
             file.FolderId = null;
         }
         Restore(file);
+        await ResumeProcessingAsync([file.Id], ct);
         await db.SaveChangesAsync(ct);
     }
 
@@ -160,10 +172,12 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
             sub.TrashedWithId = null;
             sub.Revision++;
         }
-        foreach (var file in await db.Files.Where(f => f.TrashedWithId == folder.Id && f.OwnerId == folder.OwnerId && f.State == FileState.Trashed).ToListAsync(ct))
+        var files = await db.Files.Where(f => f.TrashedWithId == folder.Id && f.OwnerId == folder.OwnerId && f.State == FileState.Trashed).ToListAsync(ct);
+        foreach (var file in files)
         {
             Restore(file);
         }
+        await ResumeProcessingAsync(files.Select(f => f.Id).ToList(), ct);
         FolderEvent(folder, "folder.restored");
         await db.SaveChangesAsync(ct);
     }

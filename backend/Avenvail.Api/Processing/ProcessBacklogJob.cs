@@ -85,13 +85,17 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
     {
         processing.RefreshSettings();
         var (_, stamp) = await processing.SettingAsync(processor, ct);
-        var ids = await Stale(processor, stamp).Select(r => r.FileId).ToListAsync(ct);
+        var restored = db.ProcessorRuns
+            .Where(r => r.Processor == processor.Id && r.State == ProcessorRunState.Skipped && r.SkipReason == ProcessorSkipReasons.Trashed
+                && db.Files.Any(f => f.Id == r.FileId && f.State == FileState.Active))
+            .Select(r => r.FileId);
+        var ids = await Stale(processor, stamp).Select(r => r.FileId).Union(restored).ToListAsync(ct);
         var total = 0;
         foreach (var chunk in ids.Chunk(BatchSize))
         {
             processing.RefreshSettings();
             (_, stamp) = await processing.SettingAsync(processor, ct);
-            var still = Stale(processor, stamp).Where(r => chunk.Contains(r.FileId)).Select(r => r.FileId);
+            var still = Stale(processor, stamp).Select(r => r.FileId).Union(restored).Where(id => chunk.Contains(id));
             var files = await db.Files.Where(f => still.Contains(f.Id) && f.State == FileState.Active).ToListAsync(ct);
             foreach (var file in files)
             {

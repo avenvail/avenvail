@@ -43,6 +43,16 @@ export function accountHandlers(store: DemoStore): HttpHandler[] {
 			{ id: 'avenvail.images.thumbnails', name: 'Image thumbnails', description: '', enabled: true, enabledByDefault: true, maxInputBytes: null, maxInputLimit: null, customized: false },
 			{ id: 'avenvail.documents.pdf-thumbnail', name: 'PDF thumbnails', description: '', enabled: true, enabledByDefault: true, maxInputBytes: 100 * 1024 * 1024, maxInputLimit: 100 * 1024 * 1024, customized: false },
 		]),
+		on(H.handleGetProcessorStatus, () => {
+			const files = store.liveFiles().map(f => f.detail.mimeType)
+			const count = (match: (m: string) => boolean) => files.filter(match).length
+			const status = (id: string, n: number, bytesPerFile: number) => ({ id, succeeded: n, waiting: 0, failed: 0, skipped: 0, outputFiles: n, outputBytes: n * bytesPerFile, pending: [] })
+			return [
+				status('avenvail.documents.text', count(m => m === 'application/pdf' || m.startsWith('text/') || m.includes('officedocument')), 6 * 1024),
+				status('avenvail.images.thumbnails', count(m => m.startsWith('image/')), 40 * 1024),
+				status('avenvail.documents.pdf-thumbnail', count(m => m === 'application/pdf'), 40 * 1024),
+			]
+		}),
 		on(H.handleGetSourceCode, () => ({ license: 'AGPL-3.0-or-later', url: 'https://github.com/avenvail/avenvail' })),
 		// Everything else under /api/ (sign-in, tokens, users, imports, storage tests...) is off in the demo.
 		http.all(`${origin()}/api/*`, () => problemResponse(unavailable())),

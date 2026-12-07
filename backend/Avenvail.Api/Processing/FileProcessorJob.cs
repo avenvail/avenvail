@@ -36,8 +36,14 @@ public sealed partial class FileProcessorJob(
             ?? throw new PermanentJobException($"No processor handles {job.Type}.");
         var fileId = ReadFileId(job.Payload);
         var file = await db.Files.AsNoTracking().Include(f => f.Blob).SingleOrDefaultAsync(f => f.Id == fileId, ct);
-        if (file is null || file.State == FileState.Deleted)
+        if (file is null || file.State is FileState.Deleted or FileState.Pending)
         {
+            return;
+        }
+        if (file.State == FileState.Trashed)
+        {
+            await processing.SkipAsync(file.Id, processor, ProcessorSkipReasons.Trashed, 0, ct);
+            await db.SaveChangesAsync(ct);
             return;
         }
         var input = FileProcessing.Describe(file);
@@ -59,7 +65,9 @@ public sealed partial class FileProcessorJob(
         {
             if (e is PermanentJobException || job.IsLastAttempt)
             {
-                await processing.SetRunAsync(file.Id, processor, ProcessorRunState.Failed, Trim(e is PermanentJobException ? e.Message : $"{e.GetType().Name}: {e.Message}"), CancellationToken.None);
+                var run = await processing.SetRunAsync(file.Id, processor, ProcessorRunState.Failed, Trim(e is PermanentJobException ? e.Message : $"{e.GetType().Name}: {e.Message}"), CancellationToken.None);
+                run.ErrorKind = e is PermanentJobException ? ProcessorErrorKinds.Permanent : ProcessorErrorKinds.Transient;
+                run.SourceBlobId = file.BlobId;
                 db.Invalidate(Processed(file));
                 await db.SaveChangesAsync(CancellationToken.None);
             }
@@ -161,8 +169,7 @@ public sealed partial class FileProcessorJob(
         }
     }
 
-    private static string ProvenanceOf(IFileProcessor processor) =>
-        new System.Text.Json.Nodes.JsonObject { ["processor"] = processor.Id }.ToJsonString();
+    private static string ProvenanceOf(IFileProcessor processor) => ProcessorOutputs.Provenance(processor.Id);
 
     private static LiveNotice Processed(StoredFile file) => new(file.OwnerId, LiveEventNames.FilesChanged, "processed", FileId: file.Id);
 
@@ -221,7 +228,8 @@ public sealed partial class FileProcessorJob(
         var replaced = new List<Guid>();
         await using (var tx = await db.Database.BeginTransactionAsync(CancellationToken.None))
         {
-            if (!await db.Files.AnyAsync(f => f.Id == fileId && f.State != FileState.Deleted, CancellationToken.None))
+            // The file may have been trashed, deleted or given new content while the processor ran: that output is stale.
+            if (!await db.Files.AnyAsync(f => f.Id == fileId && f.State == FileState.Active && f.BlobId == file.BlobId, CancellationToken.None))
             {
                 await tx.RollbackAsync(CancellationToken.None);
                 await ReleaseAsync(blobs.Select(b => b.Blob.Id));
@@ -256,6 +264,7 @@ public sealed partial class FileProcessorJob(
                     ContentType = output.ContentType,
                     Width = output.Width,
                     Height = output.Height,
+                    SourceBlobId = file.BlobId,
                 });
             }
             if (result.Facts is { } facts)
@@ -279,7 +288,8 @@ public sealed partial class FileProcessorJob(
             {
                 textUsed = await CommitTextAsync(file, processor, text, textBlob, replaced);
             }
-            await processing.SetRunAsync(fileId, processor, ProcessorRunState.Succeeded, null, CancellationToken.None);
+            var run = await processing.SetRunAsync(fileId, processor, ProcessorRunState.Succeeded, null, CancellationToken.None);
+            run.SourceBlobId = file.BlobId;
             db.Invalidate(Processed(file));
             await db.SaveChangesAsync(CancellationToken.None);
             await tx.CommitAsync(CancellationToken.None);

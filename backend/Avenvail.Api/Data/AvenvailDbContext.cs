@@ -245,6 +245,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
             d.Property(x => x.ContentType).HasMaxLength(100);
             d.HasIndex(x => new { x.FileId, x.Kind }).IsUnique();
             d.HasIndex(x => x.BlobId);
+            d.HasIndex(x => x.Processor);
         });
 
         model.Entity<ProcessorRun>(r =>
@@ -255,6 +256,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
             r.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
             r.Property(x => x.Error).HasMaxLength(2000);
             r.Property(x => x.SkipReason).HasMaxLength(20);
+            r.Property(x => x.ErrorKind).HasMaxLength(20);
             r.HasIndex(x => new { x.Processor, x.Version });
         });
 

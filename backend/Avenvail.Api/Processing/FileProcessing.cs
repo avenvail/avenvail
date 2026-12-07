@@ -128,6 +128,23 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     }
 
     /// <summary>
+    /// Call when a file's content is replaced, before queuing it: removes everything processors made from the old
+    /// content, so nothing stale is shown, and forgets that the file had output. Jobs still running on the old content
+    /// discard their results when they finish. Blobs are purged by storage cleanup.
+    /// </summary>
+    public async Task ContentReplacedAsync(Guid fileId, CancellationToken ct)
+    {
+        await ProcessorOutputs.RemoveAsync(db, fileId, null, ct);
+        await db.ProcessorRuns.Where(r => r.FileId == fileId)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.SucceededVersion, (int?)null).SetProperty(r => r.SourceBlobId, (Guid?)null), ct);
+        foreach (var run in db.ProcessorRuns.Local.Where(r => r.FileId == fileId))
+        {
+            run.SucceededVersion = null;
+            run.SourceBlobId = null;
+        }
+    }
+
+    /// <summary>
     /// Records that the processor didn't run. A file that already has this version's output keeps its successful outcome
     /// when processing is only off or limited, so turning the processor back on doesn't make it again.
     /// </summary>
@@ -159,6 +176,7 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
         run.State = state;
         run.SkipReason = state == ProcessorRunState.Skipped ? skipReason ?? ProcessorSkipReasons.Unsupported : null;
         run.Error = error;
+        run.ErrorKind = null;
         run.UpdatedAt = DateTime.UtcNow;
         if (state == ProcessorRunState.Succeeded)
         {

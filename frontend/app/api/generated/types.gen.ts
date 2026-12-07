@@ -1004,9 +1004,21 @@ export type ProblemDetails = {
 
 export type ProcessingItem = {
     processor: string;
-    state: 'queued' | 'succeeded' | 'failed';
+    /**
+     * The processor's name, as on the Processing settings page.
+     */
+    name: string;
+    state: 'queued' | 'succeeded' | 'failed' | 'skipped';
     error: null | string;
     updatedAt: string;
+    /**
+     * Why a skipped processor didn't run: it was off, the file was over its limit, or its output was deleted. It can still be run on this file by hand.
+     */
+    skipReason: 'disabled' | 'too_large' | 'removed' | null;
+    /**
+     * For a failure: `permanent` when the file can't be processed as it is, `transient` when something else failed and retries ran out.
+     */
+    errorKind: 'permanent' | 'transient' | null;
 };
 
 export type ProcessorSettingsItem = {
@@ -1027,6 +1039,35 @@ export type ProcessorSettingsItem = {
      * Whether an administrator changed the defaults.
      */
     customized: boolean;
+};
+
+export type ProcessorStatus = {
+    id: string;
+    /**
+     * Files whose latest run made output.
+     */
+    succeeded: number;
+    /**
+     * Files queued for the processor.
+     */
+    waiting: number;
+    failed: number;
+    /**
+     * Files skipped because the processor was off, the file was over its limit, or its output was deleted.
+     */
+    skipped: number;
+    /**
+     * Files that have something the processor made.
+     */
+    outputFiles: number;
+    /**
+     * The storage that output takes.
+     */
+    outputBytes: number;
+    /**
+     * Bulk actions queued or running for the processor.
+     */
+    pending: Array<'retry-failed' | 'regenerate' | 'remove-output'>;
 };
 
 export type Progress = {
@@ -6107,6 +6148,75 @@ export type UpdateProcessorSettingsResponses = {
 };
 
 export type UpdateProcessorSettingsResponse = UpdateProcessorSettingsResponses[keyof UpdateProcessorSettingsResponses];
+
+export type GetProcessorStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/processing/processors/status';
+};
+
+export type GetProcessorStatusErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetProcessorStatusError = GetProcessorStatusErrors[keyof GetProcessorStatusErrors];
+
+export type GetProcessorStatusResponses = {
+    /**
+     * OK
+     */
+    200: Array<ProcessorStatus>;
+};
+
+export type GetProcessorStatusResponse = GetProcessorStatusResponses[keyof GetProcessorStatusResponses];
+
+export type StartProcessorActionData = {
+    body?: never;
+    path: {
+        id: string;
+        action: string;
+    };
+    query?: never;
+    url: '/api/v1/processing/processors/{id}/actions/{action}';
+};
+
+export type StartProcessorActionErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type StartProcessorActionError = StartProcessorActionErrors[keyof StartProcessorActionErrors];
+
+export type StartProcessorActionResponses = {
+    /**
+     * Accepted
+     */
+    202: ProcessorStatus;
+};
+
+export type StartProcessorActionResponse = StartProcessorActionResponses[keyof StartProcessorActionResponses];
 
 export type GetJobOverviewData = {
     body?: never;
