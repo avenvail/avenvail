@@ -545,4 +545,41 @@ public sealed class ProcessingLifecycleTests : IDisposable
 
         Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id)).State);
     }
+
+    private async Task AddLegacyJobAsync(Guid fileId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<JobQueue>().AddJson(FileProcessorJob.TypeFor(Scripted), JsonSerializer.Serialize(new { fileId }),
+            FileProcessing.DedupKey(Scripted, fileId));
+        await scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task A_job_from_before_attempts_does_not_act_for_a_newer_attempt()
+    {
+        var id = await UploadAsync("a.txt");
+        await RunJobsAsync();
+        await StartAsync(ProcessBulkJob.Actions.RemoveOutput);
+        await RunJobsAsync();
+
+        await AddLegacyJobAsync(id);
+        await RunJobsAsync();
+
+        Assert.Equal(0, await OutputCountAsync(id));
+        Assert.Equal(ProcessorSkipReasons.Removed, (await RunAsync(id)).SkipReason);
+    }
+
+    [Fact]
+    public async Task A_job_from_before_attempts_processes_a_run_that_never_had_one()
+    {
+        var id = await UploadAsync("a.txt");
+        await WithDb(db => db.Jobs.Where(j => j.Type == FileProcessorJob.TypeFor(Scripted)).ExecuteDeleteAsync());
+        await WithDb(db => db.ProcessorRuns.Where(r => r.FileId == id).ExecuteUpdateAsync(s => s.SetProperty(r => r.Attempt, (Guid?)null)));
+
+        await AddLegacyJobAsync(id);
+        await RunJobsAsync();
+
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id)).State);
+        Assert.Equal(2, await OutputCountAsync(id));
+    }
 }

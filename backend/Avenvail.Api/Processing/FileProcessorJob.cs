@@ -41,8 +41,8 @@ public sealed partial class FileProcessorJob(
             return;
         }
         var run = await db.ProcessorRuns.AsNoTracking().SingleOrDefaultAsync(r => r.FileId == file.Id && r.Processor == processor.Id, ct);
-        // Jobs queued before attempts existed own whatever attempt the run has.
-        var attempt = payloadAttempt ?? run?.Attempt;
+        // Jobs queued before attempts existed carry none, so they only own runs that have never started one.
+        var attempt = payloadAttempt;
         if (run is null || run.Attempt != attempt)
         {
             return;
@@ -69,6 +69,8 @@ public sealed partial class FileProcessorJob(
         }
         catch (Exception e)
         {
+            // A failed commit rolls back the database but not what the context still tracks; recording the failure must not save it.
+            db.ChangeTracker.Clear();
             var permanent = e is PermanentJobException;
             if (permanent || job.IsLastAttempt)
             {
@@ -298,6 +300,7 @@ public sealed partial class FileProcessorJob(
             if (claimed == 0)
             {
                 await tx.RollbackAsync(CancellationToken.None);
+                db.ChangeTracker.Clear();
                 await ReleaseAsync(blobs.Select(b => b.Blob.Id));
                 if (textBlob is not null)
                 {
