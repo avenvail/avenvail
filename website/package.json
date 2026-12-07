@@ -12,6 +12,7 @@
     "postinstall": "nuxt prepare",
     "deploy": "wrangler deploy",
     "screenshots": "node scripts/screenshots.mjs",
+		"press-kit": "node scripts/press-kit.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix"
   },
