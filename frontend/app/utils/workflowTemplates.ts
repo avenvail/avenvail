@@ -116,8 +116,7 @@ export function inputValues(inputs: readonly TemplateInput[], values: Record<str
 }
 
 const compatibleFieldTypes: Record<string, string[]> = {
-	'text': ['text', 'long-text'],
-	'long-text': ['long-text', 'text'],
+	text: ['text', 'long-text'],
 }
 
 /** Whether an existing field can hold the template field's values. */

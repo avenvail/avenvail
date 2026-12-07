@@ -179,6 +179,27 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
+    public async Task A_long_text_template_field_is_never_put_in_a_plain_text_field()
+    {
+        var template = JsonNode.Parse("""
+            {
+              "format": "avenvail.workflow-template", "version": 1, "name": "Notes",
+              "resources": [{ "key": "notes", "type": "field", "name": "Notes", "fieldKey": "notes", "fieldType": "long-text" }],
+              "definition": {
+                "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" },
+                "steps": [{ "id": "set", "type": "avenvail.core.set-field@1", "settings": { "field": { "resource": "notes" }, "value": "Long" } }],
+                "edges": [{ "from": "trigger", "to": "set" }]
+              }
+            }
+            """);
+        var text = (await ApiAsync(HttpMethod.Post, "/api/v1/fields", new { label = "Notes", type = "text" }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { template, resources = new { notes = new { create = true } } }, HttpStatusCode.Created);
+        Assert.Equal("long-text", (await WithDbAsync(db => db.Set<FieldDefinition>().SingleAsync(f => f.Key == "notes-2"))).Type);
+        var refused = await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { template, resources = new { notes = new { id = text } } }, HttpStatusCode.BadRequest);
+        Assert.Equal("template_resource_invalid", refused.GetProperty("code").GetString());
+    }
+
+    [Fact]
     public async Task Clearing_an_optional_input_leaves_its_setting_out_even_with_a_default()
     {
         var id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b");

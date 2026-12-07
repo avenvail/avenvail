@@ -36,6 +36,29 @@ describe('demo workflow templates', () => {
 		expect(JSON.stringify(detail.draft)).not.toContain('"resource"')
 	})
 
+	it('creates a numbered field when the one with the template key cannot hold its values', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const merchant = store.state.fields.find(f => f.key === 'merchant')!
+		merchant.type = 'number'
+		const resources = { merchant: { create: true } }
+
+		const created = await api('POST', '/api/v1/workflows/import', { templateId: 'avenvail.ai.receipts', resources })
+		expect(created.status).toBe(201)
+		const numbered = store.state.fields.find(f => f.key === 'merchant-2')!
+		expect(numbered.type).toBe('text')
+		const draft = JSON.stringify((await api('GET', `/api/v1/workflows/${created.body.id}`)).body.draft)
+		expect(draft).toContain(numbered.id)
+		expect(draft).not.toContain(merchant.id)
+
+		await api('POST', '/api/v1/workflows/import', { templateId: 'avenvail.ai.receipts', resources })
+		expect(store.state.fields.filter(f => f.key.startsWith('merchant')).length).toBe(2)
+
+		merchant.type = 'long-text'
+		const reused = await api('POST', '/api/v1/workflows/import', { templateId: 'avenvail.ai.receipts', resources })
+		expect(JSON.stringify((await api('GET', `/api/v1/workflows/${reused.body.id}`)).body.draft)).toContain(merchant.id)
+	})
+
 	it('leaves a resource empty when none was chosen', async () => {
 		const store = demoStore()
 		const api = demoApi(store)

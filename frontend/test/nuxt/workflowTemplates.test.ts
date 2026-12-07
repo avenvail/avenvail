@@ -112,6 +112,12 @@ describe('template fields', () => {
 		expect(fieldFits(priority, { type: 'text' })).toBe(false)
 	})
 
+	it('puts text in a long-text field but never long text in a text field', () => {
+		expect(fieldFits({ fieldType: 'text', fieldOptions: null }, { type: 'long-text' })).toBe(true)
+		expect(fieldFits({ fieldType: 'long-text', fieldOptions: null }, { type: 'text' })).toBe(false)
+		expect(fieldFits({ fieldType: 'long-text', fieldOptions: null }, { type: 'long-text' })).toBe(true)
+	})
+
 	it('reports an existing field that holds the key but cannot take the values', () => {
 		const total = resource({ type: 'field', name: 'Total', fieldKey: 'total', fieldType: 'number' })
 		expect(fieldCollision(total, fields)?.id).toBe('1')

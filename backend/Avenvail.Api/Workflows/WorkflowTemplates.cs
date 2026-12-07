@@ -33,14 +33,13 @@ public sealed record TemplateResource(
     string? Description = null, bool Required = true)
 {
     /// <summary>
-    /// Whether an existing field can take this field's values: the same type (text and long text count as one), and for
-    /// a choice, every option the template sets.
+    /// Whether an existing field can take this field's values: the same type (a long-text field also holds text, not the
+    /// other way round), and for a choice, every option the template sets.
     /// </summary>
     public bool Fits(string type, IReadOnlyList<string>? options)
     {
         var wanted = FieldType ?? FieldTypes.Text;
-        string[] texts = [FieldTypes.Text, FieldTypes.LongText];
-        if (wanted != type && !(texts.Contains(wanted) && texts.Contains(type)))
+        if (wanted != type && !(wanted == FieldTypes.Text && type == FieldTypes.LongText))
         {
             return false;
         }

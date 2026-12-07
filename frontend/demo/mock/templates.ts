@@ -2,6 +2,7 @@ import type * as Api from '~/api/generated'
 import type { DemoStore } from './store'
 import catalog from '../data/workflow-templates.json'
 import { ensureTag } from './library'
+import { fieldFits } from '~/utils/workflowTemplates'
 
 export interface LibraryResource { key: string, type: 'connection' | 'folder' | 'tag' | 'field', name: string, fieldKey?: string, fieldType?: string, fieldOptions?: string[] }
 export interface LibraryTemplate { id?: string, name: string, resources?: LibraryResource[], inputs?: { key: string, default?: unknown }[], definition: unknown, layout?: Api.JsonNode }
@@ -21,7 +22,7 @@ function fieldKey(value: string) {
 	return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 }
 
-/** Like the server's import: `{ id }` uses an existing one, `{ create: true }` reuses one with that name or creates it. */
+/** Like the server's import: `{ id }` uses an existing one, `{ create: true }` reuses one with that name (a field only when it can hold the values) or creates it. */
 function createResource(store: DemoStore, resource: LibraryResource): string | null {
 	switch (resource.type) {
 		case 'folder': {
@@ -35,9 +36,15 @@ function createResource(store: DemoStore, resource: LibraryResource): string | n
 		case 'tag':
 			return ensureTag(store, resource.name).id
 		case 'field': {
-			const key = resource.fieldKey ?? fieldKey(resource.name)
-			const existing = store.state.fields.find(f => f.key === key)
-			if (existing) return existing.id
+			const wanted = resource.fieldKey ?? fieldKey(resource.name)
+			const template = { fieldType: resource.fieldType ?? null, fieldOptions: resource.fieldOptions ?? null }
+			let key = wanted
+			for (let n = 2; ; n++) {
+				const existing = store.state.fields.find(f => f.key === key)
+				if (!existing) break
+				if (fieldFits(template, existing)) return existing.id
+				key = `${wanted}-${n}`
+			}
 			const type = (resource.fieldType ?? 'text') as Api.FieldItem['type']
 			const field = { id: store.id(), key, label: resource.name, type, options: resource.fieldOptions ?? [], showOnShares: false, searchable: type !== 'link', pluginId: null, createdAt: store.now() }
 			store.state.fields.push(field)
