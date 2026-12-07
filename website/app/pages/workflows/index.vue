@@ -35,12 +35,15 @@
 					<WorkflowsCard :page="page" class="w-full" />
 				</li>
 			</ul>
+			<p v-if="shown.length" class="mt-6 text-toned">
+				Missing one you'd use? <a :href="requestUrl" class="font-medium text-primary hover:underline">Request a workflow</a> on GitHub.
+			</p>
 			<div v-else class="mt-4 rounded-xl border border-dashed border-(--ui-border-accented) px-6 py-12 text-center">
 				<p class="text-lg font-medium text-highlighted">
 					No template matches.
 				</p>
 				<p class="mt-2 text-toned">
-					Try fewer filters, or <a :href="`${links.github}/issues/new/choose`" class="font-medium text-primary hover:underline">ask for a template</a> on GitHub.
+					Try fewer filters, or <a :href="requestUrl" class="font-medium text-primary hover:underline">ask for a template</a> on GitHub.
 				</p>
 			</div>
 
@@ -67,6 +70,7 @@ import pages from '#workflow-library'
 import { aiLabels, categories, integrationLabel } from '../../../workflows/labels'
 
 const { links } = useAppConfig()
+const requestUrl = `${links.github}/issues/new?template=workflow_request.yml`
 const route = useRoute()
 const router = useRouter()
 

@@ -1,0 +1,60 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.s3.backup",
+  "name": "Back up new files to S3",
+  "description": "Copies every new upload to an S3 bucket, such as Cloudflare R2, Backblaze B2 or MinIO, in a folder for its month.",
+  "icon": "cloud-upload",
+  "category": "maintenance",
+  "keywords": [
+    "s3",
+    "backup",
+    "r2",
+    "b2",
+    "backblaze",
+    "minio",
+    "wasabi",
+    "off-site",
+    "copy"
+  ],
+  "overview": [
+    "A file is uploaded.",
+    "A copy goes to your S3 bucket, under a folder for the month, such as 2026-12.",
+    "The file stays in Avenvail as it was."
+  ],
+  "resources": [
+    {
+      "key": "s3",
+      "type": "connection",
+      "name": "S3 connection"
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {}
+    },
+    "steps": [
+      {
+        "id": "copy",
+        "type": "avenvail.s3.copy@1",
+        "settings": {
+          "connection": {
+            "resource": "s3"
+          },
+          "folder": {
+            "template": "{{ trigger.file.uploadedAt | date: 'yyyy-MM' }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "copy"
+      }
+    ]
+  }
+}

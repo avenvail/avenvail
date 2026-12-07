@@ -1,0 +1,23 @@
+{
+	"avenvail": "0.11.0-preview.0817aef",
+	"date": "2026-12-07",
+	"configuration": [],
+	"input": {
+		"file": "input.jpg",
+		"name": "IMG_4471.jpg",
+		"type": "image/jpeg",
+		"field": "Status=Paid"
+	},
+	"output": {
+		"folder": "Paid receipts"
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-352b3b7e0c18fd2ad15cc5191da2e5cb60d202be5f5607d69b72bd466bec1bef",
+		"input": "sha256-f366b4a294368a42601c57971c0895e8a9eb30edb63aabe32e5fa9981f8e1c51",
+		"screenshots": {
+			"after-dark.webp": "sha256-0aec01de3a8ba2c828912a5110569ab05c0d41e024ce03668aee97c20b2349e2",
+			"after.webp": "sha256-a1175cadf2d27efb228f225cb2d6f4c95eb0420994fd67427a02fe41f64d0f1e"
+		}
+	}
+}

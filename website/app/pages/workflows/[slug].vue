@@ -51,7 +51,9 @@
 					<figure class="min-w-0">
 						<figcaption class="mb-3">
 							<span class="text-sm font-semibold tracking-wide text-primary uppercase">Before</span>
-							<span class="mt-1 block text-toned">Uploaded as <span class="font-mono text-[0.9375rem] text-highlighted">{{ page.example.input.name }}</span></span>
+							<span class="mt-1 block text-toned">
+								{{ page.example.input.paste ? 'Saved as a paste:' : 'Uploaded as' }} <span class="font-mono text-[0.9375rem] text-highlighted">{{ page.example.input.name }}</span><template v-if="startedBy">, {{ startedBy }}</template>
+							</span>
 						</figcaption>
 						<img
 							v-if="page.example.input.type.startsWith('image/')"
@@ -369,6 +371,12 @@ const onlyMessages = !!example?.output.messages?.length && Object.keys(example.o
 
 interface Change { label: string, icon: string, value?: string, chips?: string[], mono?: boolean }
 /** What the run changed, in a few short lines under the After screenshot. */
+function bytes(n: number) {
+	return n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
+}
+const startedBy = example?.input.tag
+	? `then tagged “${example.input.tag}”`
+	: example?.input.field ? `then ${example.input.field.split('=')[0]} set to “${example.input.field.split('=').slice(1).join('=')}”` : null
 const changes: Change[] = example
 	? [
 			...(example.output.name ? [{ label: 'Renamed', icon: 'i-lucide-pencil', value: example.output.name, mono: true }] : []),
@@ -376,6 +384,8 @@ const changes: Change[] = example
 			...(example.output.tags?.length ? [{ label: 'Tagged', icon: 'i-lucide-tag', chips: example.output.tags }] : []),
 			...(example.output.fields ?? []).map(f => ({ label: f.name, icon: 'i-lucide-text-cursor-input', value: f.value })),
 			...(example.output.attachments ?? []).map(a => ({ label: a.name, icon: 'i-lucide-paperclip', value: 'Added and indexed for search' })),
+			...(example.output.size ? [{ label: 'Size', icon: 'i-lucide-minimize-2', value: `${bytes(example.output.size.before)} → ${bytes(example.output.size.after)}, ${Math.round((1 - example.output.size.after / example.output.size.before) * 100)}% smaller` }] : []),
+			...(example.output.sent ?? []).map(c => ({ label: `Sent to ${c.to}`, icon: 'i-lucide-cloud-upload', value: c.where, mono: c.where.includes('/') })),
 		]
 	: []
 

@@ -28,12 +28,17 @@ export interface ExampleOutput {
 	fields?: { name: string, value: string }[]
 	attachments?: { name: string, text: string }[]
 	messages?: { to: string, text: string }[]
+	/** Bytes before and after, when the run changed the file itself. */
+	size?: { before: number, after: number }
+	/** Copies sent to other services, and where they went. */
+	sent?: { to: string, where: string }[]
 }
 export interface Example {
 	avenvail: string
 	date: string
 	configuration: { label: string, value: string }[]
-	input: { file: string, name: string, type: string }
+	/** paste: saved as a text paste. tag, field ("Name=value"): what was done to the file after the upload to start the run. */
+	input: { file: string, name: string, type: string, paste?: boolean, tag?: string, field?: string }
 	output: ExampleOutput
 	/** The file in Avenvail after the run. */
 	screenshot: string
@@ -69,6 +74,8 @@ export interface WorkflowPage {
 	setup: Block[]
 	guide: string | null
 	related: string[]
+	/** Listed first in the library. */
+	featured: boolean
 	example: Example | null
 	published: boolean
 	lastmod: string | null
@@ -143,7 +150,7 @@ export function parsePage(source: string, slug: string, problems: Problem[]) {
 	}
 	const front = (parseYaml(match[1]!) ?? {}) as Record<string, unknown>
 	for (const key of Object.keys(front)) {
-		if (!['title', 'summary', 'guide', 'related'].includes(key)) problems.push({ slug, message: `Unknown front matter "${key}".`, blocking: true })
+		if (!['title', 'summary', 'guide', 'related', 'featured'].includes(key)) problems.push({ slug, message: `Unknown front matter "${key}".`, blocking: true })
 	}
 	const blocks: Record<'intro' | (typeof sections)[keyof typeof sections], Block[]> = { intro: [], makeItYours: [], setup: [] }
 	let current: keyof typeof blocks | null = 'intro'
@@ -161,7 +168,7 @@ export function parsePage(source: string, slug: string, problems: Problem[]) {
 	}
 	const text = (key: string) => typeof front[key] === 'string' ? (front[key] as string).trim() : null
 	const related = Array.isArray(front.related) ? front.related.map(String) : []
-	return { title: text('title'), summary: text('summary'), guide: text('guide'), related, ...blocks }
+	return { title: text('title'), summary: text('summary'), guide: text('guide'), related, featured: front.featured === true, ...blocks }
 }
 
 function readJson<T>(path: string, slug: string, problems: Problem[]): T | null {
@@ -227,6 +234,8 @@ const outputChecks: Record<keyof ExampleOutput, (v: unknown) => boolean> = {
 	fields: v => records(v, ['name', 'value']),
 	attachments: v => records(v, ['name', 'text']),
 	messages: v => records(v, ['to', 'text']),
+	size: v => !!v && typeof v === 'object' && Number.isFinite((v as Record<string, unknown>).before) && Number.isFinite((v as Record<string, unknown>).after),
+	sent: v => records(v, ['to', 'where']),
 }
 
 /** Why the output can't be shown, or null when it can: every key known and well formed, and at least one. */
@@ -402,6 +411,7 @@ export function loadLibrary(root: string, steps: Record<string, { name: string }
 			setup: page.setup,
 			guide: page.guide,
 			related: page.related,
+			featured: page.featured,
 			example,
 			published: missing.length === 0,
 			lastmod: fullHistory ? git(['log', '-1', '--format=%cI', '--', slug], root) || null : null,

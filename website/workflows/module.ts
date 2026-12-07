@@ -13,7 +13,7 @@ export function workflowPages() {
 	const aiOrder = ['none', 'optional', 'required']
 	const shown = pages
 		.filter(p => p.published || process.env.WORKFLOW_DRAFTS === '1')
-		.sort((a, b) => aiOrder.indexOf(a.ai) - aiOrder.indexOf(b.ai) || a.title.localeCompare(b.title))
+		.sort((a, b) => Number(b.featured) - Number(a.featured) || aiOrder.indexOf(a.ai) - aiOrder.indexOf(b.ai) || a.title.localeCompare(b.title))
 	const shotsFile = resolve(import.meta.dirname, 'shots.json')
 	const shots: Record<string, Shot> = existsSync(shotsFile) ? JSON.parse(readFileSync(shotsFile, 'utf8')) : {}
 	const shotOf = (page: WorkflowPage) => {

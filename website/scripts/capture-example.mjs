@@ -3,6 +3,8 @@
 // Usage: pnpm capture-example <slug> --url http://localhost:8080 --user maya --file input.png --name "Screenshot 2026-12-07 101500.png"
 //          --connection ai="Ollama" [--connection notify="Discord"] [--set max-tags=3] [--note "OCR worker=Tesseract 5.3.4"] [--search word]
 // --search also screenshots a library search for a word the run made findable.
+// --paste saves the file as a text paste. --tag <name> or --field "<name>=<value>" then tags the file or sets a field,
+// for templates that run on Tag added or Field changed.
 // The password comes from AVENVAIL_PASSWORD. Use a throwaway instance: the run creates a workflow, folders, tags and fields,
 // and the uploaded file is moved to Trash at the end.
 // The input file must already be in workflow-library/<slug>/example/ and listed in its assets.json.
@@ -26,6 +28,9 @@ const { values: args, positionals } = parseArgs({
 		set: { type: 'string', multiple: true, default: [] },
 		note: { type: 'string', multiple: true, default: [] },
 		search: { type: 'string' },
+		paste: { type: 'boolean' },
+		tag: { type: 'string' },
+		field: { type: 'string' },
 	},
 })
 const slug = positionals[0]
@@ -164,21 +169,23 @@ async function screenshotTheme(browser, theme, file, output) {
 	const inspector = page.locator('[id*="inspector"]').first()
 	await inspector.waitFor()
 	await page.waitForTimeout(800)
-	await inspector.evaluate((el, keep) => {
+	await inspector.evaluate((el, { keep, rows }) => {
 		const body = el.querySelector('header')?.nextElementSibling
 		for (const child of body?.children ?? []) {
 			const heading = child.querySelector('h3')?.textContent.trim()
 			const isPreview = child === body.firstElementChild
-			const isDetails = child.tagName === 'DL'
-			if (isDetails && keep.includes('Folder')) {
+			if (child.tagName === 'DL' && rows.length) {
 				for (const dt of child.querySelectorAll('dt')) {
-					if (dt.textContent.trim() !== 'Folder') dt.style.display = dt.nextElementSibling.style.display = 'none'
+					if (!rows.includes(dt.textContent.trim())) dt.style.display = dt.nextElementSibling.style.display = 'none'
 				}
 				continue
 			}
 			if (!isPreview && !(heading && keep.includes(heading))) child.style.display = 'none'
 		}
-	}, [output.folder && 'Folder', output.tags && 'Tags', output.fields && 'Fields', output.attachments && 'Attachments'].filter(Boolean))
+	}, {
+		keep: [output.tags && 'Tags', output.fields && 'Fields', output.attachments && 'Attachments'].filter(Boolean),
+		rows: [output.folder && 'Folder', output.size && 'Size'].filter(Boolean),
+	})
 	await page.waitForTimeout(300)
 	const box = await inspector.boundingBox()
 	const bottom = await inspector.evaluate((el) => {
@@ -219,9 +226,18 @@ let run
 let uploadedId
 try {
 	const form = new FormData()
-	form.append('file', new Blob([readFileSync(join(exampleDir, args.file))], { type: mimeType }), args.name)
-	const uploaded = await call('POST', '/api/v1/uploads', form)
+	const bytes = readFileSync(join(exampleDir, args.file))
+	form.append('file', new Blob([bytes], { type: mimeType }), args.name)
+	const uploaded = await call('POST', `/api/v1/uploads${args.paste ? '?origin=paste' : ''}`, form)
 	uploadedId = uploaded.id
+	if (args.tag) await call('POST', `/api/v1/files/${uploaded.id}/tags`, { name: args.tag })
+	if (args.field) {
+		const [label, value] = [args.field.slice(0, args.field.indexOf('=')), args.field.slice(args.field.indexOf('=') + 1)]
+		const fields = await call('GET', '/api/v1/fields')
+		const field = (fields.items ?? fields).find(f => f.label === label)
+		if (!field) throw new Error(`No field named "${label}".`)
+		await call('PUT', `/api/v1/files/${uploaded.id}/fields/${field.id}`, { value })
+	}
 	const end = Date.now() + 10 * 60_000
 	while (Date.now() < end) {
 		run = (await call('GET', `/api/v1/workflows/${workflow.id}/runs`)).items.find(r => r.subjectFileId === uploaded.id)
@@ -242,12 +258,25 @@ try {
 	const output = {}
 	if (file.name !== args.name) output.name = file.name
 	if (file.folderId) output.folder = path(file.folderId)
-	if (file.tags.length) output.tags = file.tags.map(t => t.name)
-	if (file.fields.length) output.fields = file.fields.map(f => ({ name: f.label, value: typeof f.value === 'string' ? f.value : JSON.stringify(f.value) }))
-	const attachments = file.attachments.filter(a => a.kind === 'text')
+	if (file.tags.length) output.tags = file.tags.map(t => t.name).filter(t => t !== args.tag)
+	if (!output.tags?.length) delete output.tags
+	if (file.size !== bytes.length) output.size = { before: bytes.length, after: file.size }
+	const startField = args.field?.slice(0, args.field.indexOf('='))
+	const fields = file.fields.filter(f => f.label !== startField)
+	if (fields.length) output.fields = fields.map(f => ({ name: f.label, value: typeof f.value === 'string' ? f.value : JSON.stringify(f.value) }))
+	// Only what the run added, not text Avenvail extracts from every document on its own.
+	const added = detail.history.filter(h => /\.add-attachment@/.test(h.nodeType)).map(h => h.settings?.name)
+	const attachments = file.attachments.filter(a => a.kind === 'text' && added.includes(a.name))
 	if (attachments.length) {
 		output.attachments = []
 		for (const a of attachments) output.attachments.push({ name: a.name, text: (await call('GET', `/api/v1/files/${file.id}/attachments/${a.id}/content`, undefined, true)).trim() })
+	}
+	const copies = detail.history.filter(h => /\.(s3|webdav)\.(copy|move)@|\.paperless\.send@|\.immich\.upload@/.test(h.nodeType) && h.state === 'succeeded')
+	if (copies.length) {
+		output.sent = copies.map(h => ({
+			to: connectionName[h.settings?.connection?.id] ?? h.nodeType,
+			where: h.outputs?.key ?? (h.outputs?.documentId ? `Document ${h.outputs.documentId}` : h.outputs?.assetId ? 'Photo added' : 'Sent'),
+		}))
 	}
 	const sent = detail.history.filter(h => /\.(notify|send|post-file)@/.test(h.nodeType) && h.state === 'succeeded')
 	if (sent.length) {
@@ -264,7 +293,7 @@ try {
 		avenvail: instance.version,
 		date: new Date().toISOString().slice(0, 10),
 		configuration,
-		input: { file: args.file, name: args.name, type: mimeType },
+		input: { file: args.file, name: args.name, type: mimeType, ...(args.paste && { paste: true }), ...(args.tag && { tag: args.tag }), ...(args.field && { field: args.field }) },
 		output,
 		screenshot: 'after.webp',
 		...(args.search ? { search: { query: args.search, screenshot: 'search.webp' } } : {}),
