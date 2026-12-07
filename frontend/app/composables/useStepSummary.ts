@@ -69,13 +69,28 @@ export function useStepSummary() {
 		return typeof v === 'string' && v.includes('{{') ? templateText(v) : String(v)
 	}
 
+	function tagName(ref: unknown) {
+		return resourceName(ref) || tagsById.value.get((ref as { id?: string } | null)?.id ?? '')?.name || ''
+	}
+
 	function tags(list: unknown) {
-		return Array.isArray(list) ? list.map(x => resourceName(x) || tagsById.value.get((x as { id?: string })?.id ?? '')?.name).filter(Boolean) as string[] : []
+		load(list, tagsLoaded, ensureTags)
+		return Array.isArray(list) ? list.map(tagName).filter(Boolean) : []
 	}
 
 	function folder(ref: unknown) {
+		load(ref, foldersLoaded, ensureFolders)
 		const id = (ref as { id?: string } | null)?.id
 		return resourceName(ref) || (id ? folderPath(id).map(f => f.name).join('/') : '')
+	}
+
+	/** True when a step points at a folder or tag whose name isn't known: still loading, or deleted. */
+	function unnamedFolder(ref: unknown) {
+		return Boolean((ref as { id?: string } | null)?.id) && !folder(ref)
+	}
+
+	function unnamedTags(list: unknown) {
+		return Array.isArray(list) && tags(list).length < list.length
 	}
 
 	function duration(iso: unknown) {
@@ -107,15 +122,18 @@ export function useStepSummary() {
 				return t('automations.summary.manual')
 			case 'avenvail.core.file-uploaded': {
 				const types = Array.isArray(s.mimeTypes) && s.mimeTypes.length ? joined((s.mimeTypes as string[]).map(v => fileTypeLabel(t, v))) : t('automations.summary.anyFile')
+				if (unnamedFolder(s.folder)) return ''
 				const where = folder(s.folder)
 				return where ? t('automations.summary.inFolder', { what: types, folder: where }) : types
 			}
 			case 'avenvail.core.paste-saved': {
 				const kinds = s.kind === 'code' ? t('automations.summary.codePastes') : s.kind === 'text' ? t('automations.summary.textPastes') : t('automations.summary.anyPaste')
+				if (unnamedFolder(s.folder)) return ''
 				const where = folder(s.folder)
 				return where ? t('automations.summary.inFolder', { what: kinds, folder: where }) : kinds
 			}
 			case 'avenvail.core.tag-added':
+				if (unnamedTags(s.tags)) return ''
 				return joined(tags(s.tags)) || t('automations.summary.anyTag')
 			case 'avenvail.core.condition': {
 				const rules = Array.isArray(s.rules) ? (s.rules as Record<string, unknown>[]).map(r => rule(r, node, sourceLabel)).filter(Boolean) : []
@@ -143,14 +161,12 @@ export function useStepSummary() {
 			}
 			case 'avenvail.core.add-tags':
 			case 'avenvail.core.remove-tags': {
-				load(s.tags, tagsLoaded, ensureTags)
 				const names = [...tags(s.tags), value(s.names, sourceLabel)].filter(Boolean)
 				return joined(names)
 			}
 			case 'avenvail.core.move-to-folder': {
-				load(s.folder, foldersLoaded, ensureFolders)
+				if (unnamedFolder(s.folder)) return ''
 				const base = folder(s.folder)
-				if ((s.folder as { id?: string } | null)?.id && !base) return ''
 				const sub = value(s.createPath, sourceLabel)
 				const target = [base, sub].filter(Boolean).join('/')
 				return t('automations.summary.to', { value: target || t('automations.summary.allFiles') })

@@ -11,6 +11,9 @@ const nodes = [
 	{ id: 'avenvail.core.move-to-folder', type: 'avenvail.core.move-to-folder@1', name: 'Move to folder' },
 	{ id: 'avenvail.core.add-tags', type: 'avenvail.core.add-tags@1', name: 'Add tags' },
 	{ id: 'avenvail.core.set-field', type: 'avenvail.core.set-field@1', name: 'Set field' },
+	{ id: 'avenvail.core.file-uploaded', type: 'avenvail.core.file-uploaded@1', name: 'File uploaded' },
+	{ id: 'avenvail.core.paste-saved', type: 'avenvail.core.paste-saved@1', name: 'Paste saved' },
+	{ id: 'avenvail.core.tag-added', type: 'avenvail.core.tag-added@1', name: 'Tag added' },
 ]
 
 function step(type: string, settings: Record<string, unknown>) {
@@ -73,5 +76,29 @@ describe('useStepSummary', () => {
 		summarize(set)
 		await flushPromises()
 		expect(summarize(set)).toBe('Vendor')
+	})
+
+	it('loads folders and tags for trigger summaries', async () => {
+		const folders = deferred<unknown>()
+		const tags = deferred<unknown>()
+		api.listFolders!.mockImplementation(() => folders.promise)
+		api.listTags!.mockImplementation(() => tags.promise)
+		const summarize = await setup()
+		const uploaded = step('avenvail.core.file-uploaded@1', { folder: { id: 'f1' } })
+		const pasted = step('avenvail.core.paste-saved@1', { kind: 'code', folder: { id: 'f1' } })
+		const tagged = step('avenvail.core.tag-added@1', { tags: [{ id: 't1' }] })
+		expect([summarize(uploaded), summarize(pasted), summarize(tagged)]).toEqual(['', '', ''])
+		folders.resolve({ data: { items: [{ id: 'f1', name: 'Receipts', parentId: null }] } })
+		tags.resolve({ data: { items: [{ id: 't1', name: 'receipt' }] } })
+		await flushPromises()
+		expect(summarize(uploaded)).toContain('Receipts')
+		expect(summarize(pasted)).toContain('Receipts')
+		expect(summarize(tagged)).toBe('receipt')
+	})
+
+	it('says "Any tag" only when no tag is chosen', async () => {
+		const summarize = await setup()
+		expect(summarize(step('avenvail.core.tag-added@1', { tags: [] }))).toBe('Any tag')
+		expect(api.listTags).not.toHaveBeenCalled()
 	})
 })

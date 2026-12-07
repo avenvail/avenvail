@@ -172,7 +172,9 @@ export class DemoStore {
 		try {
 			const saved = this.storage?.getItem(storageKey)
 			const state = saved ? JSON.parse(saved) as DemoState : null
-			return state?.version === stateVersion ? state : null
+			if (state?.version !== stateVersion) return null
+			for (const w of state.workflows) w.draft ??= structuredClone(w.published)
+			return state
 		}
 		catch {
 			return null
