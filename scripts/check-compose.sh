@@ -25,5 +25,9 @@ jq -e '.services | keys == ["avenvail", "avenvail-ocr"]' <<< "$install" >/dev/nu
 	|| fail "compose.yaml should only hold avenvail and avenvail-ocr; development services go in compose.dev.yaml"
 jq -e '[.services.avenvail.volumes[] | select(.type == "bind")] | length == 0' <<< "$install" >/dev/null \
 	|| fail "compose.yaml should not need host folders owned by UID 1654; use named volumes"
+for target in /data /backups; do
+	jq -e --arg t "$target" '[.services.avenvail.volumes[] | select(.type == "volume" and .target == $t)] | length == 1' <<< "$install" >/dev/null \
+		|| fail "compose.yaml must mount a named volume at $target"
+done
 
 echo "compose files OK"

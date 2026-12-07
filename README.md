@@ -44,7 +44,7 @@ docker compose up -d
 docker compose exec avenvail cat /data/bootstrap-secret
 ```
 
-To update: `docker compose pull && docker compose up -d`.
+To update: back up, read the [release notes](https://github.com/avenvail/avenvail/releases) (`latest` can move to a new minor version, which may migrate the database), then `docker compose pull && docker compose up -d`. See [Upgrades](https://docs.avenvail.dev/getting-started/updating).
 
 Open your base URL, enter the secret and create the administrator. Before exposing it, put Avenvail behind a reverse proxy that terminates HTTPS, such as Caddy or nginx: see [Reverse proxies and HTTPS](https://docs.avenvail.dev/self-hosting/reverse-proxy). [Installation](https://docs.avenvail.dev/getting-started/installation) covers image tags, updates, backups and what lives in `/data`, and [ShareX](https://docs.avenvail.dev/getting-started/sharex) connects your first client. A DigitalOcean installer script is also available: see [DigitalOcean](https://docs.avenvail.dev/self-hosting/digitalocean).
 
