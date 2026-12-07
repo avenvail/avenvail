@@ -41,11 +41,11 @@ public sealed partial class FileProcessorJob(
             return;
         }
         var input = FileProcessing.Describe(file);
-        if (!processor.Accepts(input))
+        var manual = await db.ProcessorRuns.AnyAsync(r => r.FileId == file.Id && r.Processor == processor.Id && r.ManualRequested, ct);
+        var (setting, stamp) = await processing.SettingAsync(processor, ct);
+        if (FileProcessing.SkipReason(processor, setting, input, manual ? ProcessingMode.Manual : ProcessingMode.Automatic) is { } reason
+            && await TrySkipAsync(file, processor, reason, stamp, ct))
         {
-            await processing.SetRunAsync(file.Id, processor, ProcessorRunState.Skipped, null, ct);
-            db.Invalidate(Processed(file));
-            await db.SaveChangesAsync(ct);
             return;
         }
 
@@ -74,6 +74,43 @@ public sealed partial class FileProcessorJob(
 
         await CommitAsync(file, processor, result, ct);
         logger.LogInformation("{Processor} processed file {FileId}", processor.Id, file.Id);
+    }
+
+    /// <summary>
+    /// Records the skip unless someone asked for the processor by hand since this job read the run; then the job
+    /// processes the file after all. The check and the write are one statement, so a manual request is never lost.
+    /// </summary>
+    private async Task<bool> TrySkipAsync(StoredFile file, IFileProcessor processor, string reason, long stamp, CancellationToken ct)
+    {
+        if (reason != ProcessorSkipReasons.Unsupported)
+        {
+            var version = processor.Version;
+            var now = DateTime.UtcNow;
+            var rows = await db.ProcessorRuns
+                .Where(r => r.FileId == file.Id && r.Processor == processor.Id && !r.ManualRequested)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.State, r => r.SucceededVersion == version ? ProcessorRunState.Succeeded : ProcessorRunState.Skipped)
+                    .SetProperty(r => r.SkipReason, r => r.SucceededVersion == version ? null : reason)
+                    .SetProperty(r => r.Version, version)
+                    .SetProperty(r => r.Error, (string?)null)
+                    .SetProperty(r => r.SettingsStamp, stamp)
+                    .SetProperty(r => r.UpdatedAt, now), ct);
+            if (rows == 0 && await db.ProcessorRuns.AnyAsync(r => r.FileId == file.Id && r.Processor == processor.Id, ct))
+            {
+                return false;
+            }
+            if (rows == 0)
+            {
+                await processing.SkipAsync(file.Id, processor, reason, stamp, ct);
+            }
+        }
+        else
+        {
+            await processing.SkipAsync(file.Id, processor, reason, stamp, ct);
+        }
+        db.Invalidate(Processed(file));
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     private async Task<ProcessorResult> ProcessAsync(IFileProcessor processor, ProcessorFile input, string objectKey, CancellationToken ct)

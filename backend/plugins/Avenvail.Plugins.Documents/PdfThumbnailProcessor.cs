@@ -15,6 +15,8 @@ public sealed class PdfThumbnailProcessor : IFileProcessor
 
     public int Version => 1;
 
+    public ProcessorInfo Info => new("PDF thumbnails", "Makes a preview of the first page of PDF files.", MaxInputBytes: DocumentText.MaxInputBytes);
+
     public bool Accepts(ProcessorFile file) => file.MimeType == "application/pdf" && file.Size <= DocumentText.MaxInputBytes;
 
     public async Task<ProcessorResult> ProcessAsync(ProcessorFile file, Stream content, CancellationToken ct)

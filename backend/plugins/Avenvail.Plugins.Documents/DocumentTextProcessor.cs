@@ -9,6 +9,8 @@ public sealed class DocumentTextProcessor : IFileProcessor
 
     public int Version => 1;
 
+    public ProcessorInfo Info => new("Document text", "Reads the text inside PDF, Office, OpenDocument, EPUB, RTF, HTML, email and text files so search finds it.", MaxInputBytes: DocumentText.MaxInputBytes);
+
     public bool Accepts(ProcessorFile file) => file.Size <= DocumentText.MaxInputBytes && DocumentText.Supports(file.MimeType, file.Name);
 
     public Task<ProcessorResult> ProcessAsync(ProcessorFile file, Stream content, CancellationToken ct)

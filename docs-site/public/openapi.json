@@ -2963,7 +2963,7 @@
           "Files"
         ],
         "summary": "Process a file again",
-        "description": "Runs every file processor on the file again, such as after a thumbnail failed.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "description": "Runs the file processors on the file again, such as after a thumbnail failed, following the Processing settings. With `processor`, runs only that processor, even if automatic processing is off for it or the file is over its automatic limit.\n\nAPI token with the `files:write` scope, or a dashboard session.",
         "operationId": "ReprocessFile",
         "parameters": [
           {
@@ -2973,6 +2973,13 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "processor",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],

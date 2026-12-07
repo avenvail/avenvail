@@ -5688,7 +5688,7 @@
           "Files"
         ],
         "summary": "Process a file again",
-        "description": "Runs every file processor on the file again, such as after a thumbnail failed.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "description": "Runs the file processors on the file again, such as after a thumbnail failed, following the Processing settings. With `processor`, runs only that processor, even if automatic processing is off for it or the file is over its automatic limit.\n\nAPI token with the `files:write` scope, or a dashboard session.",
         "operationId": "ReprocessFile",
         "parameters": [
           {
@@ -5698,6 +5698,13 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "processor",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -7976,6 +7983,208 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StorageTestResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/processing/processors": {
+      "get": {
+        "tags": [
+          "Instance"
+        ],
+        "summary": "List file processors and their settings",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "ListProcessorSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProcessorSettingsItem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/processing/processors/{id}": {
+      "put": {
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Change a file processor's settings",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "UpdateProcessorSettings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProcessorSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessorSettingsItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Restore a file processor's default settings",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "ResetProcessorSettings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessorSettingsItem"
                 }
               }
             }
@@ -16584,6 +16793,56 @@
           }
         }
       },
+      "ProcessorSettingsItem": {
+        "required": [
+          "id",
+          "name",
+          "description",
+          "enabled",
+          "enabledByDefault",
+          "maxInputBytes",
+          "maxInputLimit",
+          "customized"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "enabledByDefault": {
+            "type": "boolean"
+          },
+          "maxInputBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The automatic limit in effect: the administrator's, or the processor's own when none is set.",
+            "format": "int64"
+          },
+          "maxInputLimit": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The processor's own limit; an automatic limit can't be higher. Null when it has none.",
+            "format": "int64"
+          },
+          "customized": {
+            "type": "boolean",
+            "description": "Whether an administrator changed the defaults."
+          }
+        }
+      },
       "Progress": {
         "required": [
           "name",
@@ -19120,6 +19379,25 @@
               "integer"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "UpdateProcessorSettings": {
+        "required": [
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "maxInputBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Null removes the automatic limit, leaving only the processor's own.",
+            "format": "int64"
           }
         }
       },

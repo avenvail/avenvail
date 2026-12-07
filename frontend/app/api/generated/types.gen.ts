@@ -1009,6 +1009,26 @@ export type ProcessingItem = {
     updatedAt: string;
 };
 
+export type ProcessorSettingsItem = {
+    id: string;
+    name: string;
+    description: string;
+    enabled: boolean;
+    enabledByDefault: boolean;
+    /**
+     * The automatic limit in effect: the administrator's, or the processor's own when none is set.
+     */
+    maxInputBytes: null | number;
+    /**
+     * The processor's own limit; an automatic limit can't be higher. Null when it has none.
+     */
+    maxInputLimit: null | number;
+    /**
+     * Whether an administrator changed the defaults.
+     */
+    customized: boolean;
+};
+
 export type Progress = {
     name: null | string;
     bytes: number;
@@ -1652,6 +1672,14 @@ export type UpdateFieldRequest = {
 export type UpdateFileRequest = {
     name?: null | string;
     revision?: null | number;
+};
+
+export type UpdateProcessorSettings = {
+    enabled: boolean;
+    /**
+     * Null removes the automatic limit, leaving only the processor's own.
+     */
+    maxInputBytes?: null | number;
 };
 
 export type UpdateRequest = {
@@ -4872,7 +4900,9 @@ export type ReprocessFileData = {
     path: {
         id: string;
     };
-    query?: never;
+    query?: {
+        processor?: string;
+    };
     url: '/api/v1/files/{id}/reprocess';
 };
 
@@ -5974,6 +6004,109 @@ export type TestStorageResponses = {
 };
 
 export type TestStorageResponse = TestStorageResponses[keyof TestStorageResponses];
+
+export type ListProcessorSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/processing/processors';
+};
+
+export type ListProcessorSettingsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ListProcessorSettingsError = ListProcessorSettingsErrors[keyof ListProcessorSettingsErrors];
+
+export type ListProcessorSettingsResponses = {
+    /**
+     * OK
+     */
+    200: Array<ProcessorSettingsItem>;
+};
+
+export type ListProcessorSettingsResponse = ListProcessorSettingsResponses[keyof ListProcessorSettingsResponses];
+
+export type ResetProcessorSettingsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/processing/processors/{id}';
+};
+
+export type ResetProcessorSettingsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ResetProcessorSettingsError = ResetProcessorSettingsErrors[keyof ResetProcessorSettingsErrors];
+
+export type ResetProcessorSettingsResponses = {
+    /**
+     * OK
+     */
+    200: ProcessorSettingsItem;
+};
+
+export type ResetProcessorSettingsResponse = ResetProcessorSettingsResponses[keyof ResetProcessorSettingsResponses];
+
+export type UpdateProcessorSettingsData = {
+    body: UpdateProcessorSettings;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/processing/processors/{id}';
+};
+
+export type UpdateProcessorSettingsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type UpdateProcessorSettingsError = UpdateProcessorSettingsErrors[keyof UpdateProcessorSettingsErrors];
+
+export type UpdateProcessorSettingsResponses = {
+    /**
+     * OK
+     */
+    200: ProcessorSettingsItem;
+};
+
+export type UpdateProcessorSettingsResponse = UpdateProcessorSettingsResponses[keyof UpdateProcessorSettingsResponses];
 
 export type GetJobOverviewData = {
     body?: never;

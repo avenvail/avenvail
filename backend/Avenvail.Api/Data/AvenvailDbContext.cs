@@ -29,6 +29,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
     public DbSet<Job> Jobs => Set<Job>();
     public DbSet<Derivative> Derivatives => Set<Derivative>();
     public DbSet<ProcessorRun> ProcessorRuns => Set<ProcessorRun>();
+    public DbSet<ProcessorSetting> ProcessorSettings => Set<ProcessorSetting>();
     public DbSet<UploadSession> UploadSessions => Set<UploadSession>();
     public DbSet<Workflow> Workflows => Set<Workflow>();
     public DbSet<WorkflowDraft> WorkflowDrafts => Set<WorkflowDraft>();
@@ -253,7 +254,14 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
             r.Property(x => x.Processor).HasMaxLength(100);
             r.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
             r.Property(x => x.Error).HasMaxLength(2000);
+            r.Property(x => x.SkipReason).HasMaxLength(20);
             r.HasIndex(x => new { x.Processor, x.Version });
+        });
+
+        model.Entity<ProcessorSetting>(s =>
+        {
+            s.HasKey(x => x.Processor);
+            s.Property(x => x.Processor).HasMaxLength(100);
         });
 
         model.Entity<UserPreference>(p =>
