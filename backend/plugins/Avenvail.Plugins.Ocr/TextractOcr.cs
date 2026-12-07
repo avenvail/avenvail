@@ -163,7 +163,7 @@ public sealed class TextractConnectionType : IConnectionType<TextractConnection.
         /// <summary>A DetectDocumentText request signed with Signature Version 4.</summary>
         public HttpRequestMessage Request(JsonObject body, DateTime now)
         {
-            var payload = Encoding.UTF8.GetBytes(body.ToJsonString());
+            var payload = CloudOcr.JsonBytes(body);
             var request = new HttpRequestMessage(HttpMethod.Post, _address) { Content = new ByteArrayContent(payload) };
             request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/x-amz-json-1.1");
             var date = now.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);

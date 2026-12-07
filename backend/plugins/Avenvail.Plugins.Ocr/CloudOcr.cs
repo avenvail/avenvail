@@ -65,7 +65,19 @@ public static class CloudOcr
     private static NodeException TooLarge(long maxBytes, string service) =>
         Outbound.Classified("ocr_image_too_large", Invariant($"{service} reads files up to {maxBytes / (1024 * 1024)} MiB. Resize or compress the file first, or split the document."), ExternalOutcome.NotSent, retryable: false);
 
-    public static StringContent JsonContent(System.Text.Json.Nodes.JsonNode body) => new(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+    /// <summary>Leaves base64's <c>+</c> unescaped, which the default encoder writes as six bytes.</summary>
+    private static readonly System.Text.Json.JsonSerializerOptions Unescaped = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public static byte[] JsonBytes(System.Text.Json.Nodes.JsonNode body) => System.Text.Encoding.UTF8.GetBytes(body.ToJsonString(Unescaped));
+
+    public static ByteArrayContent JsonContent(System.Text.Json.Nodes.JsonNode body) => JsonContent(JsonBytes(body));
+
+    public static ByteArrayContent JsonContent(byte[] json)
+    {
+        var content = new ByteArrayContent(json);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+        return content;
+    }
 
     public static string DataUrl(OcrRequest request, byte[] bytes) => $"data:{request.MediaType};base64,{Convert.ToBase64String(bytes)}";
 

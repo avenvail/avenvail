@@ -121,7 +121,27 @@ public sealed class CloudOcrTests
 
         Assert.Equal("ocr_image_too_large", e.Code);
         Assert.Contains("7 MiB", e.Message);
-        Assert.True(Convert.ToBase64String(new byte[GoogleVisionConnection.MaxImageBytes]).Length < 10_000_000 - 1_000);
+        Assert.True(Convert.ToBase64String(new byte[GoogleVisionConnection.MaxImageBytes]).Length < GoogleVisionConnection.MaxJsonBytes - 1_000);
+    }
+
+    [Fact]
+    public async Task Google_vision_sends_base64_unescaped_and_checks_the_encoded_request_size()
+    {
+        var service = new FakeService((_, body) => GoogleBatch(body, 1));
+        var client = new GoogleVisionConnectionType.Client(Context(new GoogleVisionConnection.Settings("vision-key"), service));
+        var plus = Enumerable.Repeat((byte)0xFB, 3_000).ToArray();
+        Assert.Contains('+', Convert.ToBase64String(plus));
+
+        await client.RecognizeAsync(new OcrRequest(new MemoryStream(plus), OcrMediaTypes.Pdf, plus.Length, [], OcrPreset.Auto, "key"), CancellationToken.None);
+
+        var sent = service.Requests[0].Body!;
+        Assert.Contains(Convert.ToBase64String(plus), sent);
+        Assert.DoesNotContain("\\u002B", sent);
+
+        var oversized = new JsonObject { ["requests"] = new JsonArray(new JsonObject { ["image"] = new JsonObject { ["content"] = new string('+', GoogleVisionConnection.MaxJsonBytes) } }) };
+        var e = Assert.Throws<NodeException>(() => client.Annotate(oversized));
+        Assert.Equal("ocr_image_too_large", e.Code);
+        Assert.Equal(ExternalOutcome.NotSent, e.Outcome);
     }
 
     [Fact]

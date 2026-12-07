@@ -16,6 +16,9 @@ public sealed class GoogleVisionConnection : ConnectionTypeDescriptor<GoogleVisi
     /// </summary>
     public const long MaxImageBytes = 7 * 1024 * 1024;
 
+    /// <summary>Google's limit on a JSON request, checked on the encoded request before it is sent.</summary>
+    public const int MaxJsonBytes = 10_000_000;
+
     /// <summary>The PDF pages one files:annotate request may name.</summary>
     public const int PagesPerRequest = 5;
 
@@ -165,9 +168,14 @@ public sealed class GoogleVisionConnectionType : IConnectionType<GoogleVisionCon
 
         public HttpRequestMessage Annotate(JsonObject body, string method = "images:annotate")
         {
-            var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_base, "./" + method));
+            var json = CloudOcr.JsonBytes(body);
+            if (json.Length > GoogleVisionConnection.MaxJsonBytes)
+            {
+                throw Outbound.Classified("ocr_image_too_large", "The file is too large for Google Cloud Vision once encoded: requests are limited to 10 MB. Compress the file first, or use another connection.",
+                    ExternalOutcome.NotSent, retryable: false);
+            }
+            var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_base, "./" + method)) { Content = CloudOcr.JsonContent(json) };
             request.Headers.TryAddWithoutValidation("x-goog-api-key", connection.Settings.ApiKey);
-            request.Content = CloudOcr.JsonContent(body);
             return request;
         }
 
