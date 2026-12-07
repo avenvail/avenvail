@@ -339,6 +339,7 @@ const integrations = [
 		{ name: 'OpenID Connect', icon: 'i-simple-icons-openid' },
 		{ name: 'Pocket ID', icon: 'i-lucide-id-card' },
 		{ name: 'Authentik', icon: 'i-simple-icons-authentik' },
+		{ name: 'Authelia', icon: 'i-simple-icons-authelia' },
 		{ name: 'Keycloak', icon: 'i-simple-icons-keycloak' },
 		{ name: 'Passkeys', icon: 'i-lucide-key-round' },
 		{ name: 'Two-factor codes', icon: 'i-lucide-smartphone' },
@@ -355,7 +356,7 @@ const spec = [
 	{ label: 'Database', value: 'SQLite in the data volume. No separate database, cache or queue.' },
 	{ label: 'File storage', value: 'Local disk or an S3-compatible bucket' },
 	{ label: 'Backups', value: 'Built-in backup and restore commands' },
-	{ label: 'Accounts', value: 'Multiple users with admin and member roles' },
+	{ label: 'Accounts', value: 'Multiple users with admin and member roles, single sign-on with Pocket ID, Authentik, Authelia or Keycloak' },
 	{ label: 'API', value: 'Documented REST API with an OpenAPI spec' },
 ]
 

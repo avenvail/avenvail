@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Avenvail.Api.Auth;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
+using Avenvail.Api.Security;
 using Avenvail.Tests.Fixtures;
 
 namespace Avenvail.Tests;
@@ -154,6 +155,43 @@ public sealed class SsoTests : IDisposable
         options = await (await other.GetAsync("/api/v1/auth/options")).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(JsonValueKind.Null, options.GetProperty("sso").ValueKind);
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync("/api/v1/auth/sso/start")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Configuration_shows_admins_the_setup_without_the_secret()
+    {
+        var factory = Factory();
+        using var client = factory.AnonymousClient();
+        var cookie = await factory.LoginAsync();
+
+        var response = await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Get, "/api/v1/auth/sso/configuration", cookie: cookie));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(FakeIdentityProvider.ClientSecret, body);
+        var config = JsonDocument.Parse(body).RootElement;
+        Assert.True(config.GetProperty("enabled").GetBoolean());
+        Assert.Equal($"{AvenvailFactory.BaseUrl}{SingleSignOn.CallbackPath}", config.GetProperty("callbackUrl").GetString());
+        Assert.Equal("Test ID", config.GetProperty("displayName").GetString());
+        Assert.Equal(FakeIdentityProvider.Issuer, config.GetProperty("issuer").GetString());
+
+        factory.CreateUser("member");
+        var memberCookie = await factory.LoginAsync("member");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Get, "/api/v1/auth/sso/configuration", cookie: memberCookie))).StatusCode);
+        using var token = factory.TokenClient(factory.IssueToken(AvenvailClaims.AllScopes.ToArray()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await token.GetAsync("/api/v1/auth/sso/configuration")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Configuration_gives_the_callback_url_while_sso_is_off()
+    {
+        var plain = new AvenvailFactory();
+        _factories.Add(plain);
+        using var client = plain.AnonymousClient();
+        var cookie = await plain.LoginAsync();
+        var config = JsonDocument.Parse(await (await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Get, "/api/v1/auth/sso/configuration", cookie: cookie))).Content.ReadAsStringAsync()).RootElement;
+        Assert.False(config.GetProperty("enabled").GetBoolean());
+        Assert.Equal($"{AvenvailFactory.BaseUrl}{SingleSignOn.CallbackPath}", config.GetProperty("callbackUrl").GetString());
+        Assert.Equal(JsonValueKind.Null, config.GetProperty("issuer").ValueKind);
     }
 
     [Fact]

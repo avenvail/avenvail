@@ -13,6 +13,7 @@ export function accountHandlers(store: DemoStore): HttpHandler[] {
 	return [
 		on(H.handleGetSignInOptions, () => ({ passwordLogin: true, sso: null })),
 		on(H.handleGetSignInMethods, () => ({ hasPassword: true, passwordLogin: true, sso: null })),
+		on(H.handleGetSsoConfiguration, () => ({ enabled: false, callbackUrl: `${origin()}/api/v1/auth/sso/callback`, displayName: null, issuer: null })),
 		on(H.handleGetTwoFactorStatus, () => ({ enabled: false, recoveryCodesLeft: 0, available: true })),
 		on(H.handleListPasskeys, () => ({ items: [] })),
 		on(H.handleGetIdentityConfirmation, () => undefined),
