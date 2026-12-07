@@ -1,0 +1,33 @@
+{
+	"avenvail": "0.11.0-preview.ce2c59e",
+	"date": "2026-12-07",
+	"configuration": [
+		{
+			"label": "Chat connection",
+			"value": "Discord webhook"
+		}
+	],
+	"input": {
+		"file": "input.txt",
+		"name": "retry.py",
+		"type": "text/plain",
+		"paste": true
+	},
+	"output": {
+		"messages": [
+			{
+				"to": "Discord webhook",
+				"text": "retry.py"
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-5c6cd44fde20a54e8d0f86b04cc29fbdb14949bf6ff3966664e549675cfb09bc",
+		"input": "sha256-f9e712ec6b9f64d1a00ed4e4773bb8a76505e4c2815045fe2a591eb6a05eaa1a",
+		"screenshots": {
+			"after-dark.webp": "sha256-5f28e5baf34843bfe3041ebc8fbaa59f3b65e623e23a485a9807c7e68654b85c",
+			"after.webp": "sha256-0590e96655c16721af3069b9fa9861cd745c118ee59a91867ac63c9bf51e62e8"
+		}
+	}
+}

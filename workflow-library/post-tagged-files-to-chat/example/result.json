@@ -1,0 +1,33 @@
+{
+	"avenvail": "0.11.0-preview.ce2c59e",
+	"date": "2026-12-07",
+	"configuration": [
+		{
+			"label": "Chat connection",
+			"value": "Discord webhook"
+		}
+	],
+	"input": {
+		"file": "input.jpg",
+		"name": "IMG_4182.jpg",
+		"type": "image/jpeg",
+		"tag": "post"
+	},
+	"output": {
+		"messages": [
+			{
+				"to": "Discord webhook",
+				"text": "IMG_4182.jpg"
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-4264cd49fb8d5ebde5e82f5a49e831785a0550899e15adb1802c6751807ce4fd",
+		"input": "sha256-24107adebd80f80c26fbea274c0173e57cdd8a353999bd4295dbdf366072d676",
+		"screenshots": {
+			"after-dark.webp": "sha256-7bc88f985b7bf4ffcba590bc9a25df4aa636b767cec70e4026e2afbdd78f3095",
+			"after.webp": "sha256-679e9158368ea11fa82270a4d1a9fec25a523fa98490a3a8cf7ca64e22185fad"
+		}
+	}
+}
