@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
 using Avenvail.Api.Jobs;
@@ -23,6 +24,22 @@ public static class ProcessingEndpoints
         long? MaxInputLimit,
         bool Customized);
 
+    /// <param name="Succeeded">Files whose latest run made output.</param>
+    /// <param name="Waiting">Files queued for the processor.</param>
+    /// <param name="Skipped">Files skipped because the processor was off, the file was over its limit, or its output was deleted.</param>
+    /// <param name="OutputFiles">Files that have something the processor made.</param>
+    /// <param name="OutputBytes">The storage that output takes.</param>
+    /// <param name="Pending">Bulk actions queued or running for the processor.</param>
+    public sealed record ProcessorStatus(
+        string Id,
+        int Succeeded,
+        int Waiting,
+        int Failed,
+        int Skipped,
+        int OutputFiles,
+        long OutputBytes,
+        [property: ApiValues(ProcessBulkJob.Actions.RetryFailed, ProcessBulkJob.Actions.Regenerate, ProcessBulkJob.Actions.RemoveOutput)] IReadOnlyList<string> Pending);
+
     /// <param name="MaxInputBytes">Null removes the automatic limit, leaving only the processor's own.</param>
     public sealed record UpdateProcessorSettings(bool Enabled, long? MaxInputBytes);
 
@@ -32,6 +49,9 @@ public static class ProcessingEndpoints
         processors.MapGet("", ListAsync).WithName("ListProcessorSettings").WithSummary("List file processors and their settings");
         processors.MapPut("/{id}", UpdateAsync).DisableAntiforgery().WithName("UpdateProcessorSettings").WithSummary("Change a file processor's settings")
             .Produces<ProcessorSettingsItem>();
+        processors.MapGet("/status", StatusAsync).WithName("GetProcessorStatus").WithSummary("Count each file processor's outcomes and the storage its output takes");
+        processors.MapPost("/{id}/actions/{action}", StartActionAsync).DisableAntiforgery().WithName("StartProcessorAction")
+            .WithSummary("Retry a file processor's failures, make its output again, or delete its output").Produces<ProcessorStatus>(StatusCodes.Status202Accepted);
         processors.MapDelete("/{id}", ResetAsync).DisableAntiforgery().WithName("ResetProcessorSettings").WithSummary("Restore a file processor's default settings")
             .Produces<ProcessorSettingsItem>();
     }
@@ -70,6 +90,52 @@ public static class ProcessingEndpoints
         var setting = await db.ProcessorSettings.AsNoTracking().SingleAsync(s => s.Processor == id, ct);
         loggers.CreateLogger(typeof(ProcessingEndpoints)).LogInformation("Processing settings for {Processor} changed: enabled {Enabled}, limit {Limit}", id, setting.Enabled, setting.MaxInputBytes);
         return Results.Ok(Item(processor, setting));
+    }
+
+    private static readonly string[] Skips = [ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed];
+
+    private static async Task<IReadOnlyList<ProcessorStatus>> StatusAsync(AvenvailDbContext db, FileProcessing processing, CancellationToken ct)
+    {
+        var counts = await db.ProcessorRuns
+            .Where(r => db.Files.Any(f => f.Id == r.FileId && f.State == FileState.Active))
+            .GroupBy(r => r.Processor)
+            .Select(g => new
+            {
+                Processor = g.Key,
+                Succeeded = g.Count(r => r.State == ProcessorRunState.Succeeded),
+                Waiting = g.Count(r => r.State == ProcessorRunState.Queued),
+                Failed = g.Count(r => r.State == ProcessorRunState.Failed),
+                Skipped = g.Count(r => r.State == ProcessorRunState.Skipped && Skips.Contains(r.SkipReason)),
+            })
+            .ToDictionaryAsync(c => c.Processor, ct);
+        var usage = await ProcessorOutputs.UsageAsync(db, processing.Processors.Select(p => p.Id), ct);
+        var pending = await db.Jobs.Where(j => j.Type == ProcessBulkJob.Type && (j.State == JobState.Queued || j.State == JobState.Running))
+            .Select(j => j.DedupKey!).ToListAsync(ct);
+        return [.. processing.Processors.Select(p =>
+        {
+            var c = counts.GetValueOrDefault(p.Id);
+            var u = usage.GetValueOrDefault(p.Id);
+            var actions = new[] { ProcessBulkJob.Actions.RetryFailed, ProcessBulkJob.Actions.Regenerate, ProcessBulkJob.Actions.RemoveOutput }
+                .Where(a => pending.Contains(ProcessBulkJob.DedupKey(p.Id, a))).ToList();
+            return new ProcessorStatus(p.Id, c?.Succeeded ?? 0, c?.Waiting ?? 0, c?.Failed ?? 0, c?.Skipped ?? 0, u?.Files ?? 0, u?.Bytes ?? 0, actions);
+        })];
+    }
+
+    private static async Task<IResult> StartActionAsync(string id, string action, AvenvailDbContext db, FileProcessing processing, JobQueue queue,
+        ILoggerFactory loggers, CancellationToken ct)
+    {
+        if (processing.Processors.All(p => p.Id != id))
+        {
+            return ApiProblems.NotFound();
+        }
+        if (action is not (ProcessBulkJob.Actions.RetryFailed or ProcessBulkJob.Actions.Regenerate or ProcessBulkJob.Actions.RemoveOutput))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "processor_action_unknown", $"'{action}' isn't a processor action.");
+        }
+        await queue.EnqueueAsync(ProcessBulkJob.Type, ProcessBulkJob.Payload(id, action), ProcessBulkJob.DedupKey(id, action), ct: ct);
+        loggers.CreateLogger(typeof(ProcessingEndpoints)).LogInformation("Started {Action} for {Processor}", action, id);
+        var status = (await StatusAsync(db, processing, ct)).Single(s => s.Id == id);
+        return Results.Accepted(value: status);
     }
 
     private static async Task<IResult> ResetAsync(string id, AvenvailDbContext db, FileProcessing processing, JobQueue queue, CancellationToken ct)

@@ -363,6 +363,8 @@ public sealed class Derivative
     public required string ContentType { get; init; }
     public int? Width { get; init; }
     public int? Height { get; init; }
+    /// <summary>The original's content it was made from. Null for derivatives made before this was recorded.</summary>
+    public Guid? SourceBlobId { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
 }
 
@@ -387,6 +389,15 @@ public sealed class ProcessorRun
     public int? SucceededVersion { get; set; }
     /// <summary>Someone asked for this processor on this file by hand; the next job runs it whatever the settings say.</summary>
     public bool ManualRequested { get; set; }
+    /// <summary>
+    /// The attempt that owns the outcome. Every request that must read the file afresh (new content, a manual request,
+    /// deleted output) starts a new attempt with its own job; a job only records its outcome while its attempt is current.
+    /// </summary>
+    public Guid? Attempt { get; set; }
+    /// <summary>The original's content the outcome is about, so a run for older content is never taken as current.</summary>
+    public Guid? SourceBlobId { get; set; }
+    /// <summary>For a failed run: one of <see cref="ProcessorErrorKinds"/>.</summary>
+    public string? ErrorKind { get; set; }
     /// <summary>Which settings a skip was decided under (<see cref="ProcessorSetting.Stamp"/>), so a later change reconsiders it.</summary>
     public long? SettingsStamp { get; set; }
     public string? Error { get; set; }
@@ -401,6 +412,18 @@ public static class ProcessorSkipReasons
     public const string Disabled = "disabled";
     /// <summary>The file is larger than the automatic limit an administrator set.</summary>
     public const string TooLarge = "too_large";
+    /// <summary>An administrator deleted the processor's output; it's made again only when someone asks.</summary>
+    public const string Removed = "removed";
+    /// <summary>The file was in Trash when its turn came; it's processed when it's restored.</summary>
+    public const string Trashed = "trashed";
+}
+
+public static class ProcessorErrorKinds
+{
+    /// <summary>The file can't be processed as it is, such as a damaged or unsupported file. Not retried automatically.</summary>
+    public const string Permanent = "permanent";
+    /// <summary>Something outside the file failed, such as a timeout or storage. Retried automatically before it's recorded.</summary>
+    public const string Transient = "transient";
 }
 
 /// <summary>An administrator's choice for one processor. A processor with no row runs with its defaults.</summary>

@@ -2,12 +2,14 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ProcessingPage from '~/pages/settings/processing.vue'
 import * as Api from '~/api/generated'
-import type { ProcessorSettingsItem } from '~/api/generated'
+import type { ProcessorSettingsItem, ProcessorStatus } from '~/api/generated'
 
 type Fn = ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
 const list = Api.listProcessorSettings as unknown as Fn
 const update = Api.updateProcessorSettings as unknown as Fn
 const reset = Api.resetProcessorSettings as unknown as Fn
+const getStatus = Api.getProcessorStatus as unknown as Fn
+const startAction = Api.startProcessorAction as unknown as Fn
 
 const mib = 1024 * 1024
 
@@ -15,12 +17,19 @@ function item(overrides: Partial<ProcessorSettingsItem>): ProcessorSettingsItem 
 	return { id: 'avenvail.images.thumbnails', name: 'Image thumbnails', description: 'Makes previews.', enabled: true, enabledByDefault: true, maxInputBytes: null, maxInputLimit: null, customized: false, ...overrides }
 }
 
+function stat(overrides: Partial<ProcessorStatus>): ProcessorStatus {
+	return { id: 'avenvail.images.thumbnails', succeeded: 0, waiting: 0, failed: 0, skipped: 0, outputFiles: 0, outputBytes: 0, pending: [], ...overrides }
+}
+
 afterEach(() => {
 	list.mockReset()
 	update.mockReset()
 	reset.mockReset()
+	getStatus.mockReset()
+	startAction.mockReset()
 	mounted.splice(0).forEach(w => w.unmount())
 	clearNuxtData('processor-settings')
+	clearNuxtData('processor-status')
 })
 
 async function openMenuItem(wrapper: Awaited<ReturnType<typeof mountSuspended>>, label: string) {
@@ -148,5 +157,61 @@ describe('processing settings page', () => {
 		body('[data-testid="processor-limit-save"]')!.click()
 
 		await vi.waitFor(() => expect(update).toHaveBeenLastCalledWith({ path: { id: 'avenvail.images.thumbnails' }, body: { enabled: true, maxInputBytes: 3 } }))
+	})
+
+	it('shows what each processor did and how much space its output uses', async () => {
+		list.mockResolvedValue({ data: [item({})] })
+		getStatus.mockResolvedValue({ data: [stat({ succeeded: 12, failed: 2, skipped: 1, outputFiles: 12, outputBytes: 3 * mib, pending: ['retry-failed'] })] })
+		const wrapper = await mountPage()
+
+		await vi.waitFor(() => expect(wrapper.find('[data-testid="processor-status"]').text()).toBe('12 files processed · 2 failed · 1 skipped · 3.0 MiB'))
+		expect(wrapper.find('[data-testid="processor-pending"]').text()).toBe('Retrying failed files…')
+	})
+
+	it('retries failed files from the menu', async () => {
+		list.mockResolvedValue({ data: [item({})] })
+		getStatus.mockResolvedValue({ data: [stat({ failed: 2 })] })
+		startAction.mockResolvedValue({ data: stat({ failed: 2, pending: ['retry-failed'] }) })
+		const wrapper = await mountPage({ attachTo: document.body })
+		await vi.waitFor(() => expect(wrapper.find('[data-testid="processor-status"]').exists()).toBe(true))
+
+		await openMenuItem(wrapper, 'Retry 2 failed files')
+
+		await vi.waitFor(() => expect(startAction).toHaveBeenCalledWith({ path: { id: 'avenvail.images.thumbnails', action: 'retry-failed' } }))
+		await vi.waitFor(() => expect(wrapper.find('[data-testid="processor-pending"]').exists()).toBe(true))
+	})
+
+	it('asks before turning off a processor with output, and can delete that output too', async () => {
+		list.mockResolvedValue({ data: [item({})] })
+		getStatus.mockResolvedValue({ data: [stat({ succeeded: 4, outputFiles: 4, outputBytes: mib })] })
+		update.mockResolvedValue({ data: item({ enabled: false, customized: true }) })
+		startAction.mockResolvedValue({ data: stat({ pending: ['remove-output'] }) })
+		const wrapper = await mountPage({ attachTo: document.body })
+		await vi.waitFor(() => expect(wrapper.find('[data-testid="processor-status"]').exists()).toBe(true))
+
+		await wrapper.find('[data-testid="processor-enabled"]').trigger('click')
+		await vi.waitFor(() => expect(body('[data-testid="processor-also-delete"]')).not.toBeNull())
+		expect(update).not.toHaveBeenCalled()
+		body('[data-testid="processor-also-delete"] button, button[data-testid="processor-also-delete"]')!.click()
+		await nextTick()
+		body('[data-testid="processor-turn-off"]')!.click()
+
+		await vi.waitFor(() => expect(update).toHaveBeenCalledWith({ path: { id: 'avenvail.images.thumbnails' }, body: { enabled: false, maxInputBytes: null } }))
+		await vi.waitFor(() => expect(startAction).toHaveBeenCalledWith({ path: { id: 'avenvail.images.thumbnails', action: 'remove-output' } }))
+	})
+
+	it('turns a processor off without deleting its output by default', async () => {
+		list.mockResolvedValue({ data: [item({})] })
+		getStatus.mockResolvedValue({ data: [stat({ succeeded: 4, outputFiles: 4, outputBytes: mib })] })
+		update.mockResolvedValue({ data: item({ enabled: false, customized: true }) })
+		const wrapper = await mountPage({ attachTo: document.body })
+		await vi.waitFor(() => expect(wrapper.find('[data-testid="processor-status"]').exists()).toBe(true))
+
+		await wrapper.find('[data-testid="processor-enabled"]').trigger('click')
+		await vi.waitFor(() => expect(body('[data-testid="processor-also-delete"]')).not.toBeNull())
+		body('[data-testid="processor-turn-off"]')!.click()
+
+		await vi.waitFor(() => expect(update).toHaveBeenCalled())
+		expect(startAction).not.toHaveBeenCalled()
 	})
 })

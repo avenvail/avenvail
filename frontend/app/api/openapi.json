@@ -8227,6 +8227,141 @@
         ]
       }
     },
+    "/api/v1/processing/processors/status": {
+      "get": {
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Count each file processor's outcomes and the storage its output takes",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "GetProcessorStatus",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProcessorStatus"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/processing/processors/{id}/actions/{action}": {
+      "post": {
+        "tags": [
+          "Instance"
+        ],
+        "summary": "Retry a file processor's failures, make its output again, or delete its output",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "StartProcessorAction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessorStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/jobs/overview": {
       "get": {
         "tags": [
@@ -16764,20 +16899,28 @@
       "ProcessingItem": {
         "required": [
           "processor",
+          "name",
           "state",
           "error",
-          "updatedAt"
+          "updatedAt",
+          "skipReason",
+          "errorKind"
         ],
         "type": "object",
         "properties": {
           "processor": {
             "type": "string"
           },
+          "name": {
+            "type": "string",
+            "description": "The processor's name, as on the Processing settings page."
+          },
           "state": {
             "enum": [
               "queued",
               "succeeded",
-              "failed"
+              "failed",
+              "skipped"
             ],
             "type": "string"
           },
@@ -16790,6 +16933,31 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "skipReason": {
+            "enum": [
+              "disabled",
+              "too_large",
+              "removed",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why a skipped processor didn't run: it was off, the file was over its limit, or its output was deleted. It can still be run on this file by hand."
+          },
+          "errorKind": {
+            "enum": [
+              "permanent",
+              "transient",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a failure: `permanent` when the file can't be processed as it is, `transient` when something else failed and retries ran out."
           }
         }
       },
@@ -16840,6 +17008,65 @@
           "customized": {
             "type": "boolean",
             "description": "Whether an administrator changed the defaults."
+          }
+        }
+      },
+      "ProcessorStatus": {
+        "required": [
+          "id",
+          "succeeded",
+          "waiting",
+          "failed",
+          "skipped",
+          "outputFiles",
+          "outputBytes",
+          "pending"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "succeeded": {
+            "type": "integer",
+            "description": "Files whose latest run made output.",
+            "format": "int32"
+          },
+          "waiting": {
+            "type": "integer",
+            "description": "Files queued for the processor.",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "description": "Files skipped because the processor was off, the file was over its limit, or its output was deleted.",
+            "format": "int32"
+          },
+          "outputFiles": {
+            "type": "integer",
+            "description": "Files that have something the processor made.",
+            "format": "int32"
+          },
+          "outputBytes": {
+            "type": "integer",
+            "description": "The storage that output takes.",
+            "format": "int64"
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "retry-failed",
+                "regenerate",
+                "remove-output"
+              ],
+              "type": "string"
+            },
+            "description": "Bulk actions queued or running for the processor."
           }
         }
       },
