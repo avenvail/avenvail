@@ -294,14 +294,14 @@
 							Choose <strong class="font-semibold text-highlighted">{{ page.name }}</strong> and configure its settings.
 						</li>
 						<li class="ps-1">
-							Select <strong class="font-semibold text-highlighted">Create workflow</strong>, then <a :href="`${links.docs}/automations/testing`" class="font-medium text-highlighted underline decoration-(--ui-border-accented) underline-offset-4 hover:decoration-current">test it</a> with a file of your own, publish it and turn it on.
+							Select <strong class="font-semibold text-highlighted">Create workflow</strong>, then <a :href="`${links.docs}/automations/testing`" class="font-medium text-primary hover:underline">test it</a> with a file of your own, publish it and turn it on.
 						</li>
 					</ol>
 					<WorkflowsRichBlocks v-if="page.setup.length" :blocks="page.setup" />
 					<p>
-						Not in your templates yet? <a :href="`/workflows/${page.slug}/template.json`" :download="`${page.slug}.json`" class="font-medium text-highlighted underline decoration-(--ui-border-accented) underline-offset-4 hover:decoration-current">Download the template</a> and choose <strong class="font-semibold text-highlighted">Import</strong> on the Workflows page instead.
+						Not in your templates yet? <a :href="`/workflows/${page.slug}/template.json`" :download="`${page.slug}.json`" class="font-medium text-primary hover:underline">Download the template</a> and choose <strong class="font-semibold text-highlighted">Import</strong> on the Workflows page instead.
 						<template v-if="page.guide">
-							For a longer walkthrough, see <a :href="`${links.docs}${page.guide}`" class="font-medium text-highlighted underline decoration-(--ui-border-accented) underline-offset-4 hover:decoration-current">the guide in the docs</a>.
+							For a longer walkthrough, see <a :href="`${links.docs}${page.guide}`" class="font-medium text-primary hover:underline">the guide in the docs</a>.
 						</template>
 					</p>
 					<p class="text-muted">

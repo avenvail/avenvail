@@ -1,6 +1,6 @@
 <template>
 	<template v-for="(piece, i) in content" :key="i">
-		<a v-if="piece.href" :href="piece.href" class="font-medium text-highlighted underline decoration-(--ui-border-accented) underline-offset-4 hover:decoration-current"><RichPart :part="piece" /></a>
+		<a v-if="piece.href" :href="piece.href" class="font-medium text-primary hover:underline"><RichPart :part="piece" /></a>
 		<RichPart v-else :part="piece" />
 	</template>
 </template>
