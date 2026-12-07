@@ -25,6 +25,7 @@ const services = [
 
 const names = (items: ConnectionService[]) => items.map(s => s.name)
 const label = (id: string) => id
+const groupLabel = (category: string, group: string) => ({ hosted: 'Hosted providers', local: 'Local providers', gateways: 'AI gateways', custom: category === 'ai' ? 'Custom endpoints' : 'Custom integration' })[group] ?? group
 
 describe('connectionCatalog', () => {
 	it('lists all services by category in a set order, alphabetically, with custom integrations last', () => {
@@ -57,6 +58,14 @@ describe('connectionCatalog', () => {
 		expect(names(results('self-hosted'))).toEqual(['Ollama'])
 		expect(names(results('open', 'ai'))).toEqual(['OpenAI', 'OpenRouter', 'Azure OpenAI', 'OpenAI-compatible API'])
 		expect(results('nothing here')).toEqual([])
+	})
+
+	it('finds services by their subheading too', () => {
+		const results = (query: string) => names(connectionCatalog(services, { category: null, query, categoryName: label, groupName: groupLabel })[0]?.subsections[0]?.items ?? [])
+		expect(results('gateway')).toEqual(['OpenRouter'])
+		expect(results('local')).toEqual(['Ollama'])
+		expect(results('custom integration')).toEqual(['SMTP server', 'Webhook'])
+		expect(connectionCategoryCounts(services, 'hosted', label, groupLabel).get('ai')).toBe(4)
 	})
 
 	it('scores name matches above keywords and descriptions, and needs every word', () => {
@@ -109,8 +118,16 @@ describe('ConnectionsServicePicker', () => {
 		])
 	})
 
-	it('shows a chevron on every row', async () => {
+	it('shows a chevron on every row, and keeps rows clear of the sticky headings when scrolled to', async () => {
 		const wrapper = await mount()
 		expect(wrapper.findAll('[data-testid="connection-service-chevron"]')).toHaveLength(services.length)
+		for (const row of wrapper.findAll('[role="option"]')) expect(row.classes()).toContain('scroll-mt-12')
+	})
+
+	it('finds services by subheading names in the picker', async () => {
+		const wrapper = await mount()
+		await wrapper.find('input[data-testid="connection-service-search"]').setValue('gateway')
+		expect(wrapper.findAll('[role="option"]').map(e => e.attributes('data-testid'))).toEqual(['connection-service-openrouter'])
+		expect(text(wrapper, '[data-testid="connection-category-ai"]')).toEqual(['AI & language models 1'])
 	})
 })

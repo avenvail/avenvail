@@ -27,6 +27,7 @@ export interface CatalogOptions {
 	category: string | null
 	query: string
 	categoryName: (id: string) => string
+	groupName?: (category: string, group: string) => string
 }
 
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
@@ -65,14 +66,19 @@ export function searchWords(query: string) {
 	return query.trim().toLowerCase().split(whitespace).filter(Boolean)
 }
 
+/** The category and subheading names a service is listed under, which search also matches. */
+export function serviceLabels(service: CatalogService, categoryName: (id: string) => string, groupName?: (category: string, group: string) => string) {
+	return [categoryName(service.category), ...(service.group && groupName ? [groupName(service.category, service.group)] : [])]
+}
+
 /** How well a service matches every search word: 0 when one of them doesn't match. */
-export function serviceRelevance(service: CatalogService, words: string[], categoryName = '') {
+export function serviceRelevance(service: CatalogService, words: string[], labels: string | string[] = '') {
 	if (!words.length) return 0
 	const name = service.name.toLowerCase()
 	const nameWords = name.split(nameSeparators).filter(Boolean)
 	const keywords = service.keywords.map(k => k.toLowerCase())
 	const description = service.description.toLowerCase()
-	const category = categoryName.toLowerCase()
+	const listedUnder = (Array.isArray(labels) ? labels : [labels]).join(' ').toLowerCase()
 	let score = name === words.join(' ') ? 100 : 0
 	for (const word of words) {
 		const best = name.startsWith(word)
@@ -87,7 +93,7 @@ export function serviceRelevance(service: CatalogService, words: string[], categ
 							? 10
 							: description.includes(word)
 								? 5
-								: category.includes(word) ? 2 : 0
+								: listedUnder.includes(word) ? 2 : 0
 		if (!best) return 0
 		score += best
 	}
@@ -101,7 +107,7 @@ export function connectionCatalog<T extends CatalogService>(services: T[], optio
 
 	if (words.length) {
 		const scored = inCategory
-			.map(service => ({ service, score: serviceRelevance(service, words, options.categoryName(service.category)) }))
+			.map(service => ({ service, score: serviceRelevance(service, words, serviceLabels(service, options.categoryName, options.groupName)) }))
 			.filter(x => x.score > 0)
 			.sort((a, b) => customLast(a.service, b.service) || b.score - a.score || byName(a.service, b.service))
 		return scored.length ? [{ id: 'results', category: options.category, subsections: [{ id: 'results', group: null, items: scored.map(x => x.service) }] }] : []
@@ -129,11 +135,11 @@ export function connectionCatalog<T extends CatalogService>(services: T[], optio
 }
 
 /** Services in each category, counting only search matches while searching. */
-export function connectionCategoryCounts(services: CatalogService[], query: string, categoryName: (id: string) => string) {
+export function connectionCategoryCounts(services: CatalogService[], query: string, categoryName: (id: string) => string, groupName?: (category: string, group: string) => string) {
 	const words = searchWords(query)
 	const counts = new Map<string | null, number>()
 	for (const service of services) {
-		if (words.length && !serviceRelevance(service, words, categoryName(service.category))) continue
+		if (words.length && !serviceRelevance(service, words, serviceLabels(service, categoryName, groupName))) continue
 		counts.set(service.category, (counts.get(service.category) ?? 0) + 1)
 		counts.set(null, (counts.get(null) ?? 0) + 1)
 	}

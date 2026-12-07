@@ -72,7 +72,7 @@
 								:key="service.key"
 								role="option"
 								:aria-selected="list.activeId.value === list.rowId(service.key)"
-								class="group flex items-center gap-3 rounded-md px-3 h-14 cursor-pointer select-none"
+								class="group flex items-center gap-3 rounded-md px-3 h-14 cursor-pointer select-none scroll-mt-12"
 								:class="list.activeId.value === list.rowId(service.key) ? 'bg-elevated' : 'hover:bg-elevated/60'"
 								:data-testid="`connection-service-${service.key}`"
 								@click="list.choose(service)"
@@ -130,8 +130,8 @@ const input = useTemplateRef<{ inputRef: HTMLInputElement | null }>('input')
 const categories = computed(() => sortCategories(props.services.map(s => s.category)))
 const searching = computed(() => searchWords(query.value).length > 0)
 
-const sections = computed(() => connectionCatalog(props.services, { category: category.value, query: query.value, categoryName }))
-const counts = computed(() => connectionCategoryCounts(props.services, query.value, categoryName))
+const sections = computed(() => connectionCatalog(props.services, { category: category.value, query: query.value, categoryName, groupName }))
+const counts = computed(() => connectionCategoryCounts(props.services, query.value, categoryName, groupName))
 
 const elsewhere = computed(() => searching.value && category.value && !sections.value.length ? counts.value.get(null) ?? 0 : 0)
 const currentName = computed(() => category.value ? categoryName(category.value) : '')
