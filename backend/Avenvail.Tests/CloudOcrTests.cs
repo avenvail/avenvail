@@ -43,11 +43,12 @@ public sealed class CloudOcrTests
         {
             var pages = JsonNode.Parse(body!)!["requests"]![0]!["pages"] as JsonArray;
             var numbers = pages is null ? [1, 2, 3, 4, 5] : pages.Select(p => (int)p!).ToArray();
+            var blank = new JsonObject { ["context"] = new JsonObject { ["pageNumber"] = 3 } };
             return Json(new JsonObject
             {
                 ["responses"] = new JsonArray(new JsonObject
                 {
-                    ["responses"] = new JsonArray([.. numbers.Select(n => (JsonNode)GooglePage(n, $"Page {n}\n"))]),
+                    ["responses"] = new JsonArray([.. numbers.Select(n => n == 3 ? blank.DeepClone() : GooglePage(n, $"Page {n}\n"))]),
                     ["totalPages"] = 7,
                 }),
             });
@@ -63,21 +64,31 @@ public sealed class CloudOcrTests
         Assert.Equal("application/pdf", (string?)first["inputConfig"]!["mimeType"]);
         Assert.Null(first["pages"]);
         Assert.Equal([6, 7], JsonNode.Parse(service.Requests[1].Body!)!["requests"]![0]!["pages"]!.AsArray().Select(p => (int)p!));
-        Assert.Equal(string.Join("\n\n", Enumerable.Range(1, 7).Select(n => $"Page {n}")), result.Text);
-        Assert.Equal(7, result.Pages);
-        Assert.Null(result.PageCount);
+        Assert.Equal(string.Join("\n\n", Enumerable.Range(1, 7).Where(n => n != 3).Select(n => $"Page {n}")), result.Text);
+        Assert.Equal((7, 7), (result.Pages, result.PageCount));
         Assert.Equal(["en"], result.Languages);
         Assert.Empty(result.Words);
         Assert.Contains(OcrMediaTypes.Pdf, client.MediaTypes!);
     }
 
+    private static HttpResponseMessage GoogleBatch(string? body, int total, Func<int, bool>? returned = null)
+    {
+        var pages = JsonNode.Parse(body!)!["requests"]![0]!["pages"] as JsonArray;
+        var numbers = pages is null ? Enumerable.Range(1, Math.Min(5, total)) : pages.Select(p => (int)p!);
+        return Json(new JsonObject
+        {
+            ["responses"] = new JsonArray(new JsonObject
+            {
+                ["responses"] = new JsonArray([.. numbers.Where(returned ?? (_ => true)).Select(n => (JsonNode)GooglePage(n, $"Page {n}"))]),
+                ["totalPages"] = total,
+            }),
+        });
+    }
+
     [Fact]
     public async Task Google_vision_stops_long_pdfs_at_its_page_limit_and_says_so()
     {
-        var service = new FakeService((_, _) => Json(new JsonObject
-        {
-            ["responses"] = new JsonArray(new JsonObject { ["responses"] = new JsonArray(GooglePage(1, "Text")), ["totalPages"] = 80 }),
-        }));
+        var service = new FakeService((_, body) => GoogleBatch(body, 80));
         var client = new GoogleVisionConnectionType.Client(Context(new GoogleVisionConnection.Settings("vision-key"), service));
 
         var result = await client.RecognizeAsync(Document(), CancellationToken.None);
@@ -85,6 +96,32 @@ public sealed class CloudOcrTests
         Assert.Equal(GoogleVisionConnection.MaxPages / GoogleVisionConnection.PagesPerRequest, service.Requests.Count);
         Assert.Equal([46, 47, 48, 49, 50], JsonNode.Parse(service.Requests[^1].Body!)!["requests"]![0]!["pages"]!.AsArray().Select(p => (int)p!));
         Assert.Equal((50, 80), (result.Pages, result.PageCount));
+    }
+
+    [Fact]
+    public async Task Google_vision_fails_when_a_batch_leaves_out_a_page_it_was_asked_for()
+    {
+        var service = new FakeService((_, body) => GoogleBatch(body, 7, page => page != 6));
+        var client = new GoogleVisionConnectionType.Client(Context(new GoogleVisionConnection.Settings("vision-key"), service));
+
+        var e = await Assert.ThrowsAsync<NodeException>(() => client.RecognizeAsync(Document(), CancellationToken.None));
+
+        Assert.Equal("provider_invalid_response", e.Code);
+        Assert.Contains("page 6", e.Message);
+    }
+
+    [Fact]
+    public async Task Google_vision_refuses_files_too_large_for_its_json_request_limit()
+    {
+        var service = new FakeService((_, _) => throw new InvalidOperationException("Nothing should be sent."));
+        var client = new GoogleVisionConnectionType.Client(Context(new GoogleVisionConnection.Settings("vision-key"), service));
+        var big = new OcrRequest(new MemoryStream(), OcrMediaTypes.Pdf, GoogleVisionConnection.MaxImageBytes + 1, [], OcrPreset.Auto, "key");
+
+        var e = await Assert.ThrowsAsync<NodeException>(() => client.RecognizeAsync(big, CancellationToken.None));
+
+        Assert.Equal("ocr_image_too_large", e.Code);
+        Assert.Contains("7 MiB", e.Message);
+        Assert.True(Convert.ToBase64String(new byte[GoogleVisionConnection.MaxImageBytes]).Length < 10_000_000 - 1_000);
     }
 
     [Fact]
@@ -120,26 +157,10 @@ public sealed class CloudOcrTests
     }
 
     [Fact]
-    public async Task Textract_reads_one_page_pdfs_and_explains_longer_ones()
+    public void Textract_reads_images_only_because_its_bytes_field_takes_png_and_jpeg()
     {
-        var answer = """{ "DocumentMetadata": { "Pages": 1 }, "Blocks": [ { "BlockType": "LINE", "Text": "Total 9.99" }, { "BlockType": "WORD", "Id": "w1", "Text": "Total", "Confidence": 99 } ] }""";
-        var status = HttpStatusCode.OK;
-        var service = new FakeService((_, _) => Json(JsonNode.Parse(answer)!, status));
-        var client = new TextractConnectionType.Client(Context(new TextractConnection.Settings("us-east-1", "AKIAIOSFODNN7EXAMPLE", "secret"), service));
-
-        var result = await client.RecognizeAsync(Document(), CancellationToken.None);
-
-        Assert.Equal(Convert.ToBase64String(Pdf), (string?)JsonNode.Parse(service.Requests[0].Body!)!["Document"]!["Bytes"]);
-        Assert.Equal("Total 9.99", result.Text);
-        Assert.Equal(1, result.Pages);
-        Assert.Empty(result.Words);
-
-        answer = """{ "__type": "com.amazonaws.textract#UnsupportedDocumentException", "Message": "Request has unsupported document format" }""";
-        status = HttpStatusCode.BadRequest;
-        var e = await Assert.ThrowsAsync<NodeException>(() => client.RecognizeAsync(Document(), CancellationToken.None));
-        Assert.Equal("ocr_unsupported_document", e.Code);
-        Assert.Contains("one-page PDFs", e.Message);
-        Assert.DoesNotContain(OcrMediaTypes.Docx, client.MediaTypes!);
+        var client = new TextractConnectionType.Client(Context(new TextractConnection.Settings("us-east-1", "AKIAIOSFODNN7EXAMPLE", "secret")));
+        Assert.Equal(["image/png", "image/jpeg"], client.MediaTypes!);
     }
 
     [Fact]

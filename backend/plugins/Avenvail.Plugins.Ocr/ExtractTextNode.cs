@@ -147,6 +147,9 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
             Width = info.Width,
             Height = info.Height,
         }, ct);
+        var pageCount = result.PageCount ?? (document && result.Pages is not null && info.MimeType.Equals(OcrMediaTypes.Pdf, StringComparison.OrdinalIgnoreCase)
+            ? await PdfPagesAsync(step, s.Image, ct)
+            : null);
         var read = result.Text.Trim();
         var text = TextLimits.CutUtf8(read, ExtractTextNode.MaxTextBytes);
         var wordCount = result.Words.Count > 0 ? result.Words.Count : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
@@ -156,7 +159,8 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
             ["preset"] = s.Preset.ToString().ToLowerInvariant(),
             ["mediaType"] = info.MimeType,
             ["pages"] = result.Pages ?? (document ? null : 1),
-            ["pagesTruncated"] = result.PageCount > result.Pages,
+            ["pageCount"] = pageCount,
+            ["pagesTruncated"] = document ? (result.Pages is { } pages && pageCount is { } count ? count > pages : null) : false,
             ["textTruncated"] = text.Length < read.Length,
             ["width"] = result.Width,
             ["height"] = result.Height,
@@ -178,9 +182,13 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
         {
             step.Log("The text was cut at 1 MiB, the most an attachment holds.");
         }
-        if (result.PageCount > result.Pages)
+        if (pageCount > result.Pages)
         {
-            step.Log(CloudOcr.Invariant($"The engine read the first {result.Pages} of {result.PageCount} pages."));
+            step.Log(CloudOcr.Invariant($"The engine read {result.Pages} of the document's {pageCount} pages."));
+        }
+        else if (document && (result.Pages is null || pageCount is null))
+        {
+            step.Log("The engine doesn't say whether it read every page.");
         }
         if (text.Length == 0)
         {
@@ -206,6 +214,24 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
             ["words"] = words,
             ["ocr"] = details,
         });
+    }
+
+    /// <summary>The PDF's page count, so an engine that stopped early can be told apart from one that read it all; null when the PDF can't be opened.</summary>
+    private static async Task<int?> PdfPagesAsync(NodeContext<ExtractTextNode.Settings> step, ContentRef content, CancellationToken ct)
+    {
+        try
+        {
+            await using var stream = await step.Content.OpenReadAsync(content, ct);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, ct);
+            buffer.Position = 0;
+            using var pdf = UglyToad.PdfPig.PdfDocument.Open(buffer, new UglyToad.PdfPig.ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true });
+            return pdf.NumberOfPages;
+        }
+        catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException)
+        {
+            return null;
+        }
     }
 
     internal static string Unsupported(string name, string mediaType, IReadOnlyCollection<string> types)

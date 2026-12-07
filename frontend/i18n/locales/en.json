@@ -5414,7 +5414,7 @@
             "google-vision": {
               "name": "Google Cloud Vision",
               "description": "Hosted text detection",
-              "setup": "Turn on the Cloud Vision API in a Google Cloud project with billing, then create an API key restricted to it. Reads images, and PDFs up to 50 pages."
+              "setup": "Turn on the Cloud Vision API in a Google Cloud project with billing, then create an API key restricted to it. Reads images and PDFs up to 7 MiB, and the first 50 pages of a PDF."
             }
           }
         },
@@ -5476,7 +5476,7 @@
             "aws-textract": {
               "name": "Amazon Textract",
               "description": "Hosted text detection",
-              "setup": "Use an IAM user's access key that may call textract:DetectDocumentText. Reads PNG and JPEG images and one-page PDFs up to 10 MiB."
+              "setup": "Use an IAM user's access key that may call textract:DetectDocumentText. Reads PNG and JPEG images up to 10 MiB."
             }
           }
         },

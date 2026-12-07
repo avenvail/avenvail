@@ -299,6 +299,56 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
+    public async Task A_pdf_read_only_in_part_is_reported_as_truncated()
+    {
+        var azure = await Receiver.StartAsync();
+        var pages = 2;
+        azure.Handle = async ctx =>
+        {
+            if (ctx.Request.Method == "POST")
+            {
+                ctx.Response.StatusCode = 202;
+                ctx.Response.Headers["Operation-Location"] = $"{azure.Url}/result";
+                ctx.Response.Headers["Retry-After"] = "0";
+                return;
+            }
+            await ctx.Response.WriteAsJsonAsync(new JsonObject
+            {
+                ["status"] = "succeeded",
+                ["analyzeResult"] = new JsonObject
+                {
+                    ["content"] = "Scanned page",
+                    ["pages"] = new JsonArray([.. Enumerable.Range(1, pages).Select(n => (JsonNode)new JsonObject { ["pageNumber"] = n })]),
+                },
+            });
+        };
+        try
+        {
+            var connection = (await ApiAsync(HttpMethod.Post, "/api/v1/connections", new
+            {
+                typeId = "avenvail.ocr.azure-document-intelligence",
+                presetId = "azure-document-intelligence",
+                name = "Azure",
+                settings = new { endpoint = azure.Url, apiKey = "azure-key" },
+            }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+
+            var partial = await OcrRunAsync(connection, pdf: true);
+            Assert.Equal("succeeded", partial.GetProperty("run").GetProperty("state").GetString());
+            var details = Outputs(partial).GetProperty("ocr");
+            Assert.Equal((2, 3), (details.GetProperty("pages").GetInt32(), details.GetProperty("pageCount").GetInt32()));
+            Assert.True(details.GetProperty("pagesTruncated").GetBoolean());
+
+            pages = 3;
+            var whole = Outputs(await OcrRunAsync(connection, pdf: true)).GetProperty("ocr");
+            Assert.False(whole.GetProperty("pagesTruncated").GetBoolean());
+        }
+        finally
+        {
+            await azure.DisposeAsync();
+        }
+    }
+
+    [Fact]
     public async Task An_unreachable_worker_fails_the_step_without_affecting_uploads()
     {
         var saved = await ApiAsync(HttpMethod.Post, "/api/v1/connections", new

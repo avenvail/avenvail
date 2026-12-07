@@ -1062,7 +1062,7 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
     private async Task<Guid> UploadAsync(bool png = false, bool pdf = false)
     {
         var upload = new MultipartFormDataContent();
-        var file = new ByteArrayContent(pdf ? "%PDF-1.7\n%%EOF\n"u8.ToArray() : png ? Pixel : "hello"u8.ToArray());
+        var file = new ByteArrayContent(pdf ? TestDocuments.Pdf("", "", "") : png ? Pixel : "hello"u8.ToArray());
         file.Headers.ContentType = new MediaTypeHeaderValue(pdf ? "application/pdf" : png ? "image/png" : "text/plain");
         upload.Add(file, "file", pdf ? "scan.pdf" : png ? "pixel.png" : "hello.txt");
         using var tokenClient = _factory.TokenClient();

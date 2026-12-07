@@ -114,7 +114,7 @@ public sealed record OcrResult(string Text, double? Confidence, IReadOnlyList<Oc
     /// <summary>How many pages were read, when the engine says.</summary>
     public int? Pages { get; init; }
 
-    /// <summary>How many pages the document has, when the engine read fewer than all of them.</summary>
+    /// <summary>How many pages the document has, when the engine knows.</summary>
     public int? PageCount { get; init; }
 }
 
