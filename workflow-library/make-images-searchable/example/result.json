@@ -24,6 +24,11 @@
 			}
 		]
 	},
+	"screenshot": "after.webp",
+	"search": {
+		"query": "Parcelway",
+		"screenshot": "search.webp"
+	},
 	"hashes": {
 		"template": "sha256-f4eeb2583845a3788befe519343d74c0b317f1c0bd6613cbc7bb8087c0f532b1",
 		"input": "sha256-d2269f1790f68085bd8b742dc4ee400a70a3ba63092ff476a1be8cc7a15772c8"

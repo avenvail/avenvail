@@ -5,11 +5,7 @@ guide: /guides/categorize-screenshots
 related: [make-images-searchable, describe-and-tag-images]
 ---
 
-## The problem
-
-ShareX names every screenshot something like `chrome_Xk2p9QzL.png` and puts it in the same place. A few months later, the screenshot of last year's error message is somewhere among hundreds of others with names that say nothing.
-
-Sorting them by hand works for a week. Then the uploads win.
+ShareX names screenshots like `chrome_Xk2p9QzL.png` and drops them all in one place. This template files each new screenshot into a folder by what it shows, renames it after its content and tags it, so the pile stays organized without you sorting it.
 
 ## Make it yours
 

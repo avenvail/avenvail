@@ -4,11 +4,7 @@ summary: Read the text in every new image with OCR and keep it with the file, so
 guide: /guides/searchable-screenshots
 ---
 
-## The problem
-
-A screenshot's file name says when it was taken, not what it shows. The error message, order number or address you need is in the pixels, and search can't look there.
-
-So you scroll through thumbnails. With a few hundred screenshots that's slow, and with a few thousand you give up and take the screenshot again.
+A screenshot's name says when it was taken, not what it shows. This template reads the text in every new image with OCR and keeps it with the file, so searching for an order number, an error message or an address finds the screenshot that shows it.
 
 ## Make it yours
 

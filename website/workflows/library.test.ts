@@ -3,7 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, it } from 'node:test'
-import { fileHash, loadLibrary, outputProblem, parsePage, relatedPages, templateHash } from './library.ts'
+import { fileHash, imageSize, loadLibrary, outputProblem, parsePage, relatedPages, requirementOf, templateHash } from './library.ts'
 import type { Problem } from './library.ts'
 
 const libraryRoot = resolve(import.meta.dirname, '../../workflow-library')
@@ -14,22 +14,22 @@ const page = (body: string, front = 'title: Test') => `---\n${front}\n---\n\n${b
 describe('parsePage', () => {
 	it('keeps sections as text blocks', () => {
 		const problems: Problem[] = []
-		const result = parsePage(page('## The problem\n\nOne **two** `three` [docs](https://docs.avenvail.dev).\n\n## Make it yours\n\n- A\n- B'), 'x', problems)
+		const result = parsePage(page('One **two** `three` [docs](https://docs.avenvail.dev).\n\n## Make it yours\n\n- A\n- B'), 'x', problems)
 		assert.deepEqual(problems, [])
-		assert.deepEqual(result?.problem, [{ type: 'p', content: [{ text: 'One ' }, { text: 'two', strong: true }, { text: ' ' }, { text: 'three', code: true }, { text: ' ' }, { text: 'docs', href: 'https://docs.avenvail.dev' }, { text: '.' }] }])
+		assert.deepEqual(result?.intro, [{ type: 'p', content: [{ text: 'One ' }, { text: 'two', strong: true }, { text: ' ' }, { text: 'three', code: true }, { text: ' ' }, { text: 'docs', href: 'https://docs.avenvail.dev' }, { text: '.' }] }])
 		assert.equal(result?.makeItYours[0]?.type, 'ul')
 	})
 
 	it('never passes HTML through', () => {
 		const problems: Problem[] = []
-		parsePage(page('## The problem\n\n<script>alert(1)</script>\n\nText <img src=x onerror=alert(1)>'), 'x', problems)
+		parsePage(page('<script>alert(1)</script>\n\nText <img src=x onerror=alert(1)>'), 'x', problems)
 		assert.ok(problems.length >= 2)
 		assert.ok(problems.every(p => p.blocking))
 	})
 
 	it('refuses links that are not https or site paths', () => {
 		const problems: Problem[] = []
-		parsePage(page('## The problem\n\n[x](javascript:alert(1))'), 'x', problems)
+		parsePage(page('[x](javascript:alert(1))'), 'x', problems)
 		assert.match(problems[0]!.message, /https/)
 	})
 
@@ -49,7 +49,7 @@ describe('loadLibrary', () => {
 		for (const p of pages) assert.ok(p.overview.length > 0, `${p.slug} has no overview`)
 	})
 
-	it('publishes a page only with a problem, two ways to make it yours and a verified example', () => {
+	it('publishes a page only with an introduction, two ways to make it yours and a verified example', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'library-'))
 		try {
 			cpSync(libraryRoot, dir, { recursive: true })
@@ -167,5 +167,28 @@ describe('relatedPages', () => {
 		assert.equal(related[0], 'sort-and-tag-screenshots')
 		assert.ok(!related.includes(receipts.slug))
 		assert.ok(related.length <= 3)
+	})
+})
+
+describe('requirementOf', () => {
+	it('names what a connection must provide', () => {
+		assert.equal(requirementOf('ai.chat', ['images']), 'AI model that reads images')
+		assert.equal(requirementOf('ai.chat', []), 'AI model')
+		assert.equal(requirementOf('ocr', []), 'Text recognition (OCR)')
+	})
+})
+
+describe('imageSize', () => {
+	it('reads PNG, JPEG and WebP sizes', () => {
+		const example = join(libraryRoot, 'make-images-searchable', 'example')
+		assert.deepEqual(imageSize(readFileSync(join(example, 'input.png'))), { width: 800, height: 470 })
+		assert.deepEqual(imageSize(readFileSync(join(example, 'search.webp'))), { width: 2128, height: 604 })
+		assert.deepEqual(imageSize(readFileSync(join(libraryRoot, 'describe-and-tag-images', 'example', 'input.jpg'))), { width: 1280, height: 1091 })
+		assert.equal(imageSize(Buffer.from('not an image')), null)
+	})
+
+	it('gives every example image its size', () => {
+		const page = loadLibrary(libraryRoot, steps).pages.find(p => p.slug === 'make-images-searchable')!
+		assert.deepEqual(page.example?.sizes['after.webp'], { width: 720, height: 764 })
 	})
 })

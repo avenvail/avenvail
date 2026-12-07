@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Takes each workflow template's canvas screenshot and social image from the public demo build.
+// Takes each workflow template's canvas screenshot (the editor, at 100%) and social image (the gallery's vertical preview)
+// from the public demo build.
 // Build the demo first: `pnpm demo:generate` in frontend/. Usage: pnpm workflow-shots [slug ...]
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -13,6 +14,16 @@ const port = 4181
 const demo = `http://127.0.0.1:${port}`
 const shotsFile = join(root, 'workflows', 'shots.json')
 const padding = 40
+
+async function nodesBox(scope) {
+	const nodes = await scope.locator('.vue-flow__node').evaluateAll(els => els.map((el) => {
+		const r = el.getBoundingClientRect()
+		return { x: r.x, y: r.y, right: r.right, bottom: r.bottom }
+	}))
+	const x = Math.min(...nodes.map(n => n.x)) - padding
+	const y = Math.min(...nodes.map(n => n.y)) - padding
+	return { x, y, width: Math.max(...nodes.map(n => n.right)) + padding - x, height: Math.max(...nodes.map(n => n.bottom)) + padding - y }
+}
 
 process.env.WORKFLOW_DRAFTS = '1'
 const escape = text => text.replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;')
@@ -35,25 +46,34 @@ try {
 		await preview.getByTestId('canvas-fit').click()
 		await tab.waitForTimeout(800)
 
-		const nodes = await preview.locator('.vue-flow__node').evaluateAll(els => els.map((el) => {
-			const r = el.getBoundingClientRect()
-			return { x: r.x, y: r.y, right: r.right, bottom: r.bottom }
-		}))
-		const box = {
-			x: Math.min(...nodes.map(n => n.x)) - padding,
-			y: Math.min(...nodes.map(n => n.y)) - padding,
+		const png = await tab.screenshot({ clip: await nodesBox(preview) })
+
+		for (const select of await tab.locator('button[aria-haspopup="listbox"]').filter({ hasText: 'Choose a connection' }).all()) {
+			await select.click()
+			await tab.getByRole('option').first().click()
 		}
-		box.width = Math.max(...nodes.map(n => n.right)) + padding - box.x
-		box.height = Math.max(...nodes.map(n => n.bottom)) + padding - box.y
-		const png = await tab.screenshot({ clip: box })
+		await tab.getByRole('button', { name: 'Create workflow' }).click()
+		await tab.waitForURL(/\/automations\/(?!templates)[^/]+$/)
+		const canvas = tab.getByTestId('workflow-canvas')
+		await canvas.waitFor()
+		await tab.setViewportSize({ width: 3600, height: 1000 })
+		await tab.waitForTimeout(500)
+		await canvas.getByTestId('canvas-fit').click()
+		await tab.waitForTimeout(500)
+		await canvas.getByTestId('zoom-level').click()
+		await tab.waitForTimeout(800)
+		const box = await nodesBox(canvas)
+		const wide = await tab.screenshot({ clip: box })
 		await context.close()
 
 		const out = join(root, 'public', 'workflows', page.slug)
 		mkdirSync(out, { recursive: true })
 		const size = { width: Math.round(box.width), height: Math.round(box.height) }
-		await sharp(png).webp({ quality: 88 }).toFile(join(out, 'canvas@2x.webp'))
-		await sharp(png).resize(size.width).webp({ quality: 88 }).toFile(join(out, 'canvas.webp'))
+		await sharp(wide).webp({ quality: 88 }).toFile(join(out, 'canvas@2x.webp'))
+		await sharp(wide).resize(size.width).webp({ quality: 88 }).toFile(join(out, 'canvas.webp'))
 		shots[page.slug] = size
+		const { width: tallWidth = 0, height: tallHeight = 0 } = await sharp(png).metadata()
+		const tall = { width: Math.round(tallWidth / 2), height: Math.round(tallHeight / 2) }
 
 		const social = await browser.newPage({ viewport: { width: 1200, height: 630 } })
 		const image = `data:image/png;base64,${png.toString('base64')}`
@@ -66,7 +86,7 @@ try {
 				<div style="font-size:26px;color:#a1a1aa">avenvail.dev/workflows</div>
 			</div>
 			<div style="width:430px;height:630px;display:flex;justify-content:center;background:#18181b;border-left:1px solid #27272a;overflow:hidden">
-				<img src="${image}" style="width:${size.width}px;height:auto;align-self:${size.height > 630 ? 'flex-start' : 'center'};margin-top:${size.height > 630 ? '24px' : '0'}">
+				<img src="${image}" style="width:${tall.width}px;height:auto;align-self:${tall.height > 630 ? 'flex-start' : 'center'};margin-top:${tall.height > 630 ? '24px' : '0'}">
 			</div>
 		</body></html>`)
 		await social.screenshot({ path: join(out, 'og.png') })

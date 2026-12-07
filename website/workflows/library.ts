@@ -10,7 +10,15 @@ import { categories, integrations } from './labels.ts'
 export interface Inline { text: string, strong?: boolean, em?: boolean, code?: boolean, href?: string }
 export type Block = { type: 'p', content: Inline[] } | { type: 'ul' | 'ol', items: Inline[][] }
 
-export interface Connection { key: string, name: string, description: string | null, required: boolean, integration: string }
+export interface Connection {
+	key: string
+	name: string
+	description: string | null
+	required: boolean
+	integration: string
+	/** What it must provide, such as "AI model that reads images". */
+	requirement: string
+}
 export interface Setting { name: string, description: string | null, value: string | null }
 export interface Resource { type: 'folder' | 'tag' | 'field', name: string, description: string | null }
 export interface ExampleOutput {
@@ -27,9 +35,15 @@ export interface Example {
 	configuration: { label: string, value: string }[]
 	input: { file: string, name: string, type: string }
 	output: ExampleOutput
+	/** The file in Avenvail after the run. */
+	screenshot: string
+	/** A library search that finds the file after the run. */
+	search?: { query: string, screenshot: string }
 	/** What the run started from: the template's definition, resources and inputs, and the input file. */
 	hashes: { template: string, input: string }
 	assets: Record<string, { source: string, author: string, license: string }>
+	/** Pixel sizes of the example's images. */
+	sizes: Record<string, { width: number, height: number }>
 }
 
 export interface WorkflowPage {
@@ -48,7 +62,7 @@ export interface WorkflowPage {
 	connections: Connection[]
 	settings: Setting[]
 	creates: Resource[]
-	problem: Block[]
+	intro: Block[]
 	makeItYours: Block[]
 	setup: Block[]
 	guide: string | null
@@ -62,8 +76,16 @@ export interface WorkflowPage {
 
 export interface Problem { slug: string, message: string, blocking: boolean }
 
-const sections = { 'The problem': 'problem', 'Make it yours': 'makeItYours', 'Set it up': 'setup' } as const
+const sections = { 'Make it yours': 'makeItYours', 'Set it up': 'setup' } as const
 const exampleLimit = 1024 * 1024
+
+/** What a connection must provide, in words: the integration, narrowed by the features its steps need. */
+export function requirementOf(capability: string, features: string[]) {
+	if (capability.startsWith('ai.')) return features.includes('images') ? 'AI model that reads images' : 'AI model'
+	if (capability === 'ocr') return 'Text recognition (OCR)'
+	if (capability === 'notify') return 'Notifications'
+	return integrations[capability]?.label ?? capability
+}
 
 export function integrationOf(capability: string) {
 	return capability.startsWith('ai.') ? 'ai' : capability
@@ -107,7 +129,7 @@ function decode(text: string) {
 	return text.replace(/&(amp|lt|gt|quot|#39);/g, (_, e: string) => ({ 'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', '#39': '\'' })[e] ?? _)
 }
 
-/** page.md: YAML front matter, then "## The problem", "## Make it yours" and an optional "## Set it up". Only text blocks are kept, so nothing in it becomes HTML. */
+/** page.md: YAML front matter, a short introduction, then "## Make it yours" and an optional "## Set it up". Only text blocks are kept, so nothing in it becomes HTML. */
 export function parsePage(source: string, slug: string, problems: Problem[]) {
 	const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(source)
 	if (!match) {
@@ -118,8 +140,8 @@ export function parsePage(source: string, slug: string, problems: Problem[]) {
 	for (const key of Object.keys(front)) {
 		if (!['title', 'summary', 'guide', 'related'].includes(key)) problems.push({ slug, message: `Unknown front matter "${key}".`, blocking: true })
 	}
-	const blocks: Record<(typeof sections)[keyof typeof sections], Block[]> = { problem: [], makeItYours: [], setup: [] }
-	let current: keyof typeof blocks | null = null
+	const blocks: Record<'intro' | (typeof sections)[keyof typeof sections], Block[]> = { intro: [], makeItYours: [], setup: [] }
+	let current: keyof typeof blocks | null = 'intro'
 	for (const token of lexer(match[2]!)) {
 		if (token.type === 'space') continue
 		if (token.type === 'heading' && token.depth === 2) {
@@ -127,10 +149,7 @@ export function parsePage(source: string, slug: string, problems: Problem[]) {
 			if (!current) problems.push({ slug, message: `Unknown section "${token.text}". Use ${Object.keys(sections).join(', ')}.`, blocking: true })
 			continue
 		}
-		if (!current) {
-			problems.push({ slug, message: 'Text before the first section. Start with "## The problem".', blocking: true })
-			continue
-		}
+		if (!current) continue
 		if (token.type === 'paragraph') blocks[current].push({ type: 'p', content: inline(token.tokens, slug, problems) })
 		else if (token.type === 'list') blocks[current].push({ type: token.ordered ? 'ol' : 'ul', items: (token as Tokens.List).items.map(item => inline(item.tokens.flatMap(t => t.type === 'text' || t.type === 'paragraph' ? (t as Tokens.Text).tokens ?? [t] : [t]), slug, problems)) })
 		else problems.push({ slug, message: `page.md uses ${token.type}, which template pages don't show.`, blocking: true })
@@ -190,6 +209,31 @@ export function outputProblem(output: unknown) {
 	return keys.length ? null : 'output is empty, so the page would show no result.'
 }
 
+/** Width and height of a PNG, JPEG or WebP image, or null for anything else. */
+export function imageSize(data: Buffer): { width: number, height: number } | null {
+	if (data.length > 24 && data.readUInt32BE(0) === 0x89504E47) return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) }
+	if (data.length > 30 && data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP') {
+		const chunk = data.toString('ascii', 12, 16)
+		if (chunk === 'VP8X') return { width: data.readUIntLE(24, 3) + 1, height: data.readUIntLE(27, 3) + 1 }
+		if (chunk === 'VP8L') {
+			const bits = data.readUInt32LE(21)
+			return { width: (bits & 0x3FFF) + 1, height: ((bits >> 14) & 0x3FFF) + 1 }
+		}
+		if (chunk === 'VP8 ') return { width: data.readUInt16LE(26) & 0x3FFF, height: data.readUInt16LE(28) & 0x3FFF }
+		return null
+	}
+	if (data[0] === 0xFF && data[1] === 0xD8) {
+		let i = 2
+		while (i + 9 < data.length) {
+			if (data[i] !== 0xFF) return null
+			const marker = data[i + 1]!
+			if (marker >= 0xC0 && marker <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(marker)) return { width: data.readUInt16BE(i + 7), height: data.readUInt16BE(i + 5) }
+			i += 2 + data.readUInt16BE(i + 2)
+		}
+	}
+	return null
+}
+
 function readExample(dir: string, slug: string, template: Parameters<typeof templateHash>[0], problems: Problem[]): { example: Example, current: boolean } | null {
 	const exampleDir = join(dir, 'example')
 	if (!existsSync(join(exampleDir, 'result.json'))) return null
@@ -201,6 +245,8 @@ function readExample(dir: string, slug: string, template: Parameters<typeof temp
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(result.date ?? '')) bad('result.json needs "date" as YYYY-MM-DD.')
 	if (!Array.isArray(result.configuration) || !result.configuration.every(c => str(c.label) && str(c.value))) bad('result.json needs "configuration", a list of { label, value }.')
 	if (!result.input || !str(result.input.file) || !str(result.input.name) || !str(result.input.type)) bad('result.json needs "input" with file, name and type.')
+	if (!str(result.screenshot)) bad('result.json needs "screenshot", the file in Avenvail after the run. Capture it again with pnpm capture-example.')
+	if (result.search && (!str(result.search.query) || !str(result.search.screenshot))) bad('result.json "search" needs query and screenshot.')
 	const output = outputProblem(result.output)
 	if (output) bad(`result.json ${output}`)
 	if (!result.hashes || !str(result.hashes.template) || !str(result.hashes.input)) bad('result.json needs "hashes" for the template and input it ran. Capture it again with pnpm capture-example.')
@@ -214,10 +260,18 @@ function readExample(dir: string, slug: string, template: Parameters<typeof temp
 	for (const file of Object.keys(assets ?? {})) {
 		if (!files.includes(file)) bad(`assets.json lists ${file}, which isn't in example/.`)
 	}
+	for (const shot of [result.screenshot, result.search?.screenshot].filter(str)) {
+		if (!files.includes(shot!)) bad(`the screenshot ${shot} isn't in example/.`)
+	}
 	const inputFound = !!result.input?.file && files.includes(result.input.file)
 	if (result.input?.file && !inputFound) bad(`the input file ${result.input.file} isn't in example/.`)
 	const current = result.hashes?.template === templateHash(template) && inputFound && result.hashes?.input === fileHash(join(exampleDir, result.input.file))
-	return { example: { ...result, assets: assets ?? {} }, current }
+	const sizes: Example['sizes'] = {}
+	for (const file of files) {
+		const size = imageSize(readFileSync(join(exampleDir, file)))
+		if (size) sizes[file] = size
+	}
+	return { example: { ...result, assets: assets ?? {}, sizes }, current }
 }
 
 function git(args: string[], cwd: string) {
@@ -240,7 +294,7 @@ interface CatalogItem {
 	capabilities: string[]
 	overview: string[]
 	triggerType: string
-	resources: { key: string, type: string, name: string, description: string | null, required: boolean, capability: string | null }[]
+	resources: { key: string, type: string, name: string, description: string | null, required: boolean, capability: string | null, features: string[] | null }[]
 	inputs: { key: string, type: string, name: string, description: string | null, default: unknown, options: { value: string, label: string }[] | null }[]
 }
 
@@ -252,7 +306,7 @@ function settingValue(input: CatalogItem['inputs'][number]) {
 }
 
 /**
- * Every template in the library with its page. A page is published once it has a problem, at least two ways to make it
+ * Every template in the library with its page. A page is published once it has an introduction, at least two ways to make it
  * yours and a verified example; the rest are drafts, which only a preview build shows.
  */
 export function loadLibrary(root: string, steps: Record<string, { name: string }>) {
@@ -281,7 +335,7 @@ export function loadLibrary(root: string, steps: Record<string, { name: string }
 		const example = captured?.example ?? null
 		const tips = page.makeItYours.reduce((n, b) => n + (b.type === 'p' ? 0 : b.items.length), 0)
 		const missing = [
-			page.problem.length ? null : 'a "The problem" section',
+			page.intro.length ? null : 'an introduction before the first section',
 			tips >= 2 ? null : 'at least two items under "Make it yours"',
 			example ? null : 'a verified example (example/result.json)',
 			!example || captured?.current ? null : 'an example captured from the current template and input (the template or input changed since, so capture it again)',
@@ -307,10 +361,10 @@ export function loadLibrary(root: string, steps: Record<string, { name: string }
 			integrations: [...new Set([...connections.map(r => integrationOf(r.capability!)), ...item.capabilities.filter(c => c === 'ai' || c === 'ocr')])],
 			ai: aiNeeds.some(r => r.required) || (item.capabilities.includes('ai') && !aiNeeds.length) ? 'required' : aiNeeds.length ? 'optional' : 'none',
 			overview: item.overview,
-			connections: connections.map(r => ({ key: r.key, name: r.name, description: r.description, required: r.required, integration: integrationOf(r.capability!) })),
+			connections: connections.map(r => ({ key: r.key, name: r.name, description: r.description, required: r.required, integration: integrationOf(r.capability!), requirement: requirementOf(r.capability!, r.features ?? []) })),
 			settings: item.inputs.map(i => ({ name: i.name, description: i.description, value: settingValue(i) })),
 			creates: item.resources.filter(r => r.type !== 'connection').map(r => ({ type: r.type as Resource['type'], name: r.name, description: r.description })),
-			problem: page.problem,
+			intro: page.intro,
 			makeItYours: page.makeItYours,
 			setup: page.setup,
 			guide: page.guide,

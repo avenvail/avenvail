@@ -5,11 +5,7 @@ guide: /guides/extract-receipts
 related: [sort-and-tag-screenshots]
 ---
 
-## The problem
-
-Receipts end up as photos named `IMG_4471.jpg`, mixed in with everything else you upload. When you need one for a refund, a warranty claim or your taxes, you open them one at a time until you find it.
-
-A folder helps, but you still can't sort by date or add up what you spent without typing every receipt in by hand.
+Receipt photos usually end up as `IMG_4471.jpg`, mixed in with everything else. This template checks each new image for a receipt, reads its merchant, date and total into fields you can filter by, and files it in a Receipts folder. Anything that isn't a receipt is left alone.
 
 ## Make it yours
 

@@ -5,11 +5,7 @@ guide: /guides/discord-notifications
 related: [describe-and-tag-images]
 ---
 
-## The problem
-
-When files come in from several machines, a shared upload request or other people on your server, you only find out what arrived by opening Avenvail and looking.
-
-A notification with just the file name doesn't help much either: `Screenshot 2026-12-07 101500.png` tells you nothing about whether it matters.
+When files arrive from several machines, an upload request or other people, a notification with only a file name doesn't tell you whether it matters. This template summarizes each new image in a sentence and sends it with the name to Discord, Slack, Telegram, ntfy or another notification connection.
 
 ## Make it yours
 

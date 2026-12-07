@@ -13,7 +13,7 @@
 		<p class="line-clamp-3 text-sm leading-relaxed text-toned">
 			{{ page.summary }}
 		</p>
-		<WorkflowsBadges :page="page" class="mt-auto" />
+		<WorkflowsBadges :page="page" small class="mt-auto" />
 	</article>
 </template>
 

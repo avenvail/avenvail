@@ -11,7 +11,7 @@ workflow-library/<slug>/example/         a verified run: result.json, assets.jso
 
 - `<slug>` is lowercase words joined by dashes and becomes the template's web address, so don't rename a shipped folder.
 - `template.json` is the [template format](https://docs.avenvail.dev/automations/templates#the-template-format) with an `id` that starts with the owning plugin's id, such as `avenvail.ai.receipts`. When that plugin is turned off or not installed, the template isn't offered.
-- A website page is published once `page.md` has a problem, two ways to make it yours, and `example/` holds a real run captured with `pnpm capture-example` in `website/`.
+- A website page is published once `page.md` has an introduction, two ways to make it yours, and `example/` holds a real run captured with `pnpm capture-example` in `website/`.
 
 After adding or changing a template, refresh the catalog with `UPDATE_WORKFLOW_CATALOG=1 dotnet test Avenvail.Tests --filter WorkflowLibraryTests` from `backend/`.
 
