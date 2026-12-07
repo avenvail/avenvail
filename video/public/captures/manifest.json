@@ -1,0 +1,517 @@
+{
+	"library": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"upload": {
+				"x": 1802,
+				"y": 12,
+				"w": 94,
+				"h": 32
+			},
+			"search": {
+				"x": 488,
+				"y": 149,
+				"w": 448,
+				"h": 32
+			},
+			"photos": {
+				"x": 278,
+				"y": 207,
+				"w": 149,
+				"h": 22
+			},
+			"grid": {
+				"x": 488,
+				"y": 332,
+				"w": 220,
+				"h": 222
+			}
+		}
+	},
+	"library-drop": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {}
+	},
+	"library-uploaded": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"first": {
+				"x": 488,
+				"y": 332,
+				"w": 220,
+				"h": 222
+			},
+			"second": {
+				"x": 720,
+				"y": 332,
+				"w": 220,
+				"h": 222
+			},
+			"third": {
+				"x": 952,
+				"y": 332,
+				"w": 220,
+				"h": 222
+			}
+		}
+	},
+	"library-photos": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"subject": {
+				"x": 952,
+				"y": 364,
+				"w": 220,
+				"h": 222
+			}
+		}
+	},
+	"library-inspector": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"subject": {
+				"x": 952,
+				"y": 364,
+				"w": 220,
+				"h": 222
+			},
+			"detail": {
+				"x": 1560,
+				"y": 0,
+				"w": 359,
+				"h": 1080
+			},
+			"tags": {
+				"x": 1657,
+				"y": 692,
+				"w": 210,
+				"h": 20
+			},
+			"fields": {
+				"x": 1576,
+				"y": 751,
+				"w": 327,
+				"h": 52
+			}
+		}
+	},
+	"library-tagging": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"tags": {
+				"x": 1657,
+				"y": 692,
+				"w": 210,
+				"h": 20
+			}
+		}
+	},
+	"library-tagged": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"tags": {
+				"x": 1586,
+				"y": 718,
+				"w": 281,
+				"h": 20
+			},
+			"detail": {
+				"x": 1560,
+				"y": 0,
+				"w": 359,
+				"h": 1080
+			}
+		}
+	},
+	"library-search": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"search": {
+				"x": 488,
+				"y": 149,
+				"w": 448,
+				"h": 32
+			},
+			"results": {
+				"x": 488,
+				"y": 234,
+				"w": 1408,
+				"h": 222
+			}
+		}
+	},
+	"library-receipt": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"bakery": {
+				"x": 720,
+				"y": 234,
+				"w": 220,
+				"h": 222
+			},
+			"fields": {
+				"x": 1576,
+				"y": 837,
+				"w": 327,
+				"h": 250
+			},
+			"detail": {
+				"x": 1560,
+				"y": 0,
+				"w": 359,
+				"h": 1080
+			}
+		}
+	},
+	"library-preview": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {}
+	},
+	"workflow-editor": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"canvas": {
+				"x": 224,
+				"y": 105,
+				"w": 1696,
+				"h": 938
+			}
+		}
+	},
+	"workflow-canvas": {
+		"width": 4376,
+		"height": 758,
+		"boxes": {
+			"trigger": {
+				"x": 368,
+				"y": 337,
+				"w": 240,
+				"h": 60
+			},
+			"load": {
+				"x": 708,
+				"y": 337,
+				"w": 240,
+				"h": 60
+			},
+			"ocr": {
+				"x": 1048,
+				"y": 337,
+				"w": 240,
+				"h": 60
+			},
+			"detect": {
+				"x": 1388,
+				"y": 337,
+				"w": 240,
+				"h": 84
+			},
+			"extract": {
+				"x": 1728,
+				"y": 337,
+				"w": 240,
+				"h": 60
+			},
+			"set-merchant": {
+				"x": 2068,
+				"y": 337,
+				"w": 240,
+				"h": 60
+			},
+			"set-date": {
+				"x": 2408,
+				"y": 337,
+				"w": 240,
+				"h": 60
+			},
+			"set-total": {
+				"x": 2748,
+				"y": 337,
+				"w": 240,
+				"h": 60
+			},
+			"tag": {
+				"x": 3088,
+				"y": 337,
+				"w": 240,
+				"h": 60
+			},
+			"move": {
+				"x": 3428,
+				"y": 337,
+				"w": 240,
+				"h": 60
+			},
+			"notify": {
+				"x": 3768,
+				"y": 337,
+				"w": 240,
+				"h": 60
+			}
+		}
+	},
+	"workflow-canvas-run": {
+		"width": 4326,
+		"height": 286,
+		"boxes": {
+			"trigger": {
+				"x": 343,
+				"y": 101,
+				"w": 240,
+				"h": 60
+			},
+			"load": {
+				"x": 683,
+				"y": 101,
+				"w": 240,
+				"h": 60
+			},
+			"ocr": {
+				"x": 1023,
+				"y": 101,
+				"w": 240,
+				"h": 60
+			},
+			"detect": {
+				"x": 1363,
+				"y": 101,
+				"w": 240,
+				"h": 84
+			},
+			"extract": {
+				"x": 1703,
+				"y": 101,
+				"w": 240,
+				"h": 60
+			},
+			"set-merchant": {
+				"x": 2043,
+				"y": 101,
+				"w": 240,
+				"h": 60
+			},
+			"set-date": {
+				"x": 2383,
+				"y": 101,
+				"w": 240,
+				"h": 60
+			},
+			"set-total": {
+				"x": 2723,
+				"y": 101,
+				"w": 240,
+				"h": 60
+			},
+			"tag": {
+				"x": 3063,
+				"y": 101,
+				"w": 240,
+				"h": 60
+			},
+			"move": {
+				"x": 3403,
+				"y": 101,
+				"w": 240,
+				"h": 60
+			},
+			"notify": {
+				"x": 3743,
+				"y": 101,
+				"w": 240,
+				"h": 60
+			}
+		}
+	},
+	"workflow-run": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {}
+	},
+	"workflow-organized": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"receipt": {
+				"x": 488,
+				"y": 230,
+				"w": 220,
+				"h": 222
+			},
+			"detail": {
+				"x": 1560,
+				"y": 0,
+				"w": 359,
+				"h": 1080
+			},
+			"fields": {
+				"x": 1576,
+				"y": 837,
+				"w": 327,
+				"h": 294
+			},
+			"tags": {
+				"x": 1586,
+				"y": 778,
+				"w": 281,
+				"h": 20
+			}
+		}
+	},
+	"templates": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"receipt": {
+				"x": 984,
+				"y": 257,
+				"w": 425,
+				"h": 22
+			}
+		}
+	},
+	"connections-picker": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"dialog": {
+				"x": 540,
+				"y": 230,
+				"w": 840,
+				"h": 620
+			}
+		}
+	},
+	"share-inspector": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"cove": {
+				"x": 952,
+				"y": 598,
+				"w": 220,
+				"h": 222
+			},
+			"create": {
+				"x": 1757,
+				"y": 529,
+				"w": 133,
+				"h": 24
+			}
+		}
+	},
+	"share-dialog": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"dialog": {
+				"x": 680,
+				"y": 170,
+				"w": 560,
+				"h": 741
+			},
+			"create": {
+				"x": 1124,
+				"y": 863,
+				"w": 92,
+				"h": 32
+			}
+		}
+	},
+	"share-created": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"dialog": {
+				"x": 680,
+				"y": 385,
+				"w": 560,
+				"h": 310
+			}
+		}
+	},
+	"upload-request-dialog": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"dialog": {
+				"x": 680,
+				"y": 242,
+				"w": 560,
+				"h": 597
+			}
+		}
+	},
+	"upload-request-created": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {
+			"dialog": {
+				"x": 680,
+				"y": 374,
+				"w": 560,
+				"h": 332
+			}
+		}
+	},
+	"upload-requests": {
+		"width": 1920,
+		"height": 1080,
+		"boxes": {}
+	},
+	"public-share-locked": {
+		"width": 1280,
+		"height": 800,
+		"boxes": {
+			"url": {
+				"text": "https://files.example.com/s/HyWMFQxYcnzXN71EN5bIbdui8fb8L9MFHBXpIyBcCFU"
+			}
+		}
+	},
+	"public-share": {
+		"width": 1280,
+		"height": 800,
+		"boxes": {
+			"url": {
+				"text": "https://files.example.com/s/HyWMFQxYcnzXN71EN5bIbdui8fb8L9MFHBXpIyBcCFU"
+			}
+		}
+	},
+	"public-upload": {
+		"width": 1280,
+		"height": 800,
+		"boxes": {
+			"url": {
+				"text": "https://files.example.com/u/Ui2Pd21KOQIqQKYBsW9JrzFLxFjLS1lmlnZdS4IN2eg"
+			}
+		}
+	},
+	"public-upload-chosen": {
+		"width": 1280,
+		"height": 800,
+		"boxes": {
+			"url": {
+				"text": "https://files.example.com/u/Ui2Pd21KOQIqQKYBsW9JrzFLxFjLS1lmlnZdS4IN2eg"
+			}
+		}
+	},
+	"public-upload-sent": {
+		"width": 1280,
+		"height": 800,
+		"boxes": {
+			"url": {
+				"text": "https://files.example.com/u/Ui2Pd21KOQIqQKYBsW9JrzFLxFjLS1lmlnZdS4IN2eg"
+			}
+		}
+	}
+}

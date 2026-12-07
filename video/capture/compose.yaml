@@ -1,0 +1,14 @@
+# Throwaway instance for the public share and upload pages in the film. `docker compose -f capture/compose.yaml up -d`,
+# then `pnpm capture`, then `docker compose -f capture/compose.yaml down`.
+name: avenvail-video-capture
+
+services:
+  avenvail:
+    image: ${AVENVAIL_IMAGE:-ghcr.io/avenvail/avenvail:latest}
+    ports:
+      - "127.0.0.1:5090:8080"
+    environment:
+      Avenvail__BaseUrl: https://files.example.com
+      Avenvail__BootstrapSecret: video-capture-bootstrap-secret
+    tmpfs:
+      - /data:uid=1654,gid=1654
