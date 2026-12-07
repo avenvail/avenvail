@@ -30,7 +30,23 @@ public static class TemplateResourceTypes
 /// </summary>
 public sealed record TemplateResource(
     string Key, string Type, string Name, string? FieldKey = null, string? FieldType = null, IReadOnlyList<string>? FieldOptions = null,
-    string? Description = null, bool Required = true);
+    string? Description = null, bool Required = true)
+{
+    /// <summary>
+    /// Whether an existing field can take this field's values: the same type (text and long text count as one), and for
+    /// a choice, every option the template sets.
+    /// </summary>
+    public bool Fits(string type, IReadOnlyList<string>? options)
+    {
+        var wanted = FieldType ?? FieldTypes.Text;
+        string[] texts = [FieldTypes.Text, FieldTypes.LongText];
+        if (wanted != type && !(texts.Contains(wanted) && texts.Contains(type)))
+        {
+            return false;
+        }
+        return wanted != FieldTypes.Choice || (FieldOptions ?? []).All(o => (options ?? []).Contains(o, StringComparer.Ordinal));
+    }
+}
 
 public static class TemplateInputTypes
 {
@@ -823,13 +839,16 @@ public sealed partial class WorkflowTemplate
         return needs;
     }
 
-    /// <summary>The definition with each placeholder replaced by its chosen id. Settings whose resource wasn't chosen are left out.</summary>
-    public JsonObject Instantiate(NodeRegistry registry, IReadOnlyDictionary<string, Guid> chosen, IReadOnlyDictionary<string, JsonNode?>? inputs = null)
+    /// <summary>
+    /// The definition with each placeholder replaced by its chosen id, and each input by its value from
+    /// <see cref="InputValues"/>. Settings whose resource wasn't chosen, or whose input is empty, are left out.
+    /// </summary>
+    public JsonObject Instantiate(NodeRegistry registry, IReadOnlyDictionary<string, Guid> chosen, IReadOnlyDictionary<string, JsonNode?> inputs)
     {
         var definition = (JsonObject)Definition.DeepClone();
         Rewrite(registry, definition, [], (_, value, _, _) =>
             Placeholder(value) is { } key && chosen.TryGetValue(key, out var id) ? new JsonObject { ["id"] = id.ToString() } : null);
-        VisitInputs(definition, (key, _) => inputs?.GetValueOrDefault(key)?.DeepClone() ?? Inputs.FirstOrDefault(i => i.Key == key)?.Default?.DeepClone(), replace: true);
+        VisitInputs(definition, (key, _) => inputs.GetValueOrDefault(key)?.DeepClone(), replace: true);
         return definition;
     }
 
@@ -1098,6 +1117,13 @@ public sealed class WorkflowTemplateRegistry
     }
 
     public IEnumerable<(WorkflowTemplateRegistration Registration, IReadOnlyList<string> Missing)> All => _templates;
+
+    /// <summary>Why a template can't be added: <c>plugin-off</c> or <c>steps-missing</c>, or null when it can.</summary>
+    public static string? Unavailable(bool pluginEnabled, IReadOnlyList<string> missing) =>
+        !pluginEnabled ? "plugin-off" : missing.Count > 0 ? "steps-missing" : null;
+
+    public (WorkflowTemplateRegistration Registration, IReadOnlyList<string> Missing)? FindEntry(string id) =>
+        _templates.FirstOrDefault(t => t.Registration.Template.Id == id) is { Registration: not null } found ? found : null;
 
     public WorkflowTemplate? Find(string id) => _templates.FirstOrDefault(t => t.Registration.Template.Id == id).Registration?.Template;
 

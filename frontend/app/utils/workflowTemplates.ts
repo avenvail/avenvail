@@ -106,12 +106,12 @@ export function inputProblem(input: TemplateInput, value: TemplateInputValue | u
 	}
 }
 
-/** The import request's inputs: trimmed text, and nothing for empty optional ones. */
+/** The import request's inputs: trimmed text, the other values as they are, and null for empty ones, which clears a default. */
 export function inputValues(inputs: readonly TemplateInput[], values: Record<string, TemplateInputValue | undefined>) {
 	return Object.fromEntries(inputs.map((i) => {
 		const value = values[i.key]
 		if (isEmpty(i, value)) return [i.key, null]
-		return [i.key, typeof value === 'string' ? value.trim() : value]
+		return [i.key, i.type === 'text' && typeof value === 'string' ? value.trim() : value]
 	}))
 }
 
@@ -121,13 +121,20 @@ const compatibleFieldTypes: Record<string, string[]> = {
 }
 
 /** Whether an existing field can hold the template field's values. */
-export function fieldFits(resource: Pick<Api.ResourceItem, 'fieldType'>, field: { type: string }) {
+export function fieldFits(resource: Pick<Api.ResourceItem, 'fieldType' | 'fieldOptions'>, field: { type: string, options?: readonly string[] | null }) {
 	const type = resource.fieldType ?? 'text'
-	return (compatibleFieldTypes[type] ?? [type]).includes(field.type)
+	if (!(compatibleFieldTypes[type] ?? [type]).includes(field.type)) return false
+	return type !== 'choice' || (resource.fieldOptions ?? []).every(o => (field.options ?? []).includes(o))
+}
+
+/** An existing field that holds the template field's key but can't take its values, so a new one gets another key. */
+export function fieldCollision<F extends { key: string, type: string, options?: readonly string[] | null }>(resource: Api.ResourceItem, fields: readonly F[]) {
+	const field = resource.fieldKey ? fields.find(f => f.key === resource.fieldKey) : undefined
+	return field && !fieldFits(resource, field) ? field : undefined
 }
 
 /** An existing field that can hold the template field's values: the same key, or the same name and a compatible type. */
-export function matchingField<F extends { id: string, key: string, label: string, type: string }>(resource: Api.ResourceItem, fields: readonly F[]) {
+export function matchingField<F extends { id: string, key: string, label: string, type: string, options?: readonly string[] | null }>(resource: Api.ResourceItem, fields: readonly F[]) {
 	const fits = (f: F) => fieldFits(resource, f)
 	const byKey = resource.fieldKey ? fields.find(f => f.key === resource.fieldKey) : undefined
 	if (byKey) return fits(byKey) ? byKey : undefined

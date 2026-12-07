@@ -78,6 +78,7 @@
 						:template="template"
 						:disabled="!template.available"
 						:show-errors="attempted"
+						@ready="setupReady = $event"
 					/>
 					<template #fallback>
 						<div class="space-y-3">
@@ -112,7 +113,7 @@
 					form="template-create"
 					block
 					:loading="creating"
-					:disabled="!template.available"
+					:disabled="!template.available || !setupReady"
 					data-testid="template-create"
 				>
 					{{ t('automations.templates.createButton') }}
@@ -141,6 +142,7 @@ const name = ref(props.template.name)
 const choices = ref<Record<string, string | undefined>>({})
 const inputs = ref<Record<string, TemplateInputValue>>({})
 const attempted = ref(false)
+const setupReady = ref(false)
 const creating = ref(false)
 
 watch(() => props.template, (item) => {
@@ -177,7 +179,7 @@ const valid = computed(() => !!name.value.trim() && props.template.inputs.every(
 
 async function create() {
 	attempted.value = true
-	if (!valid.value || !props.template.available) return
+	if (!valid.value || !props.template.available || !setupReady.value) return
 	creating.value = true
 	try {
 		const source = props.imported !== undefined ? { template: props.imported } : { templateId: props.template.id }

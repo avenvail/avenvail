@@ -102,6 +102,35 @@ public sealed partial class WorkflowLibraryTests
     }
 
     [Fact]
+    public async Task A_template_of_a_turned_off_plugin_cant_be_added_even_when_its_steps_are_installed()
+    {
+        var issues = new List<ValidationIssue>();
+        var template = WorkflowTemplate.Parse("""
+            {
+              "format": "avenvail.workflow-template", "version": 1, "id": "example.off.tagger", "name": "Tagger",
+              "definition": {
+                "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" },
+                "steps": [{ "id": "tag", "type": "avenvail.core.add-tags@1", "settings": { "names": ["x"] } }],
+                "edges": [{ "from": "trigger", "to": "tag" }]
+              }
+            }
+            """, issues)!;
+        using var factory = new AvenvailFactory
+        {
+            ExtraServices = services => services.AddSingleton(new WorkflowTemplateRegistration("example.off", template, PluginEnabled: false)),
+        };
+        var item = (await TemplatesAsync(factory)).Single(i => i.GetProperty("id").GetString() == "example.off.tagger");
+        Assert.Equal("plugin-off", item.GetProperty("unavailable").GetString());
+        Assert.Empty(item.GetProperty("missing").EnumerateArray());
+
+        var cookie = await factory.LoginAsync();
+        using var client = factory.AnonymousClient();
+        var refused = await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Post, "/api/v1/workflows/import", System.Net.Http.Json.JsonContent.Create(new { templateId = "example.off.tagger" }), cookie));
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Contains("template_unavailable", await refused.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task The_demo_template_catalog_matches_what_the_server_offers()
     {
         using var factory = new AvenvailFactory();

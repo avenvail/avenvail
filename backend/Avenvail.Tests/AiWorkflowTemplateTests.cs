@@ -137,6 +137,67 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
+    public async Task A_template_field_reuses_only_a_field_that_can_hold_its_values()
+    {
+        var textTotal = (await ApiAsync(HttpMethod.Post, "/api/v1/fields", new { label = "Total", type = "text" }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var merchant = (await ApiAsync(HttpMethod.Post, "/api/v1/fields", new { label = "Merchant", type = "long-text" }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        var resources = new { merchant = new { create = true }, total = new { create = true } };
+
+        var imported = await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.ai.receipts", resources }, HttpStatusCode.Created);
+        var draft = (await ApiAsync(HttpMethod.Get, $"/api/v1/workflows/{imported.GetProperty("id").GetGuid()}")).GetProperty("draft").GetRawText();
+        var numberTotal = await WithDbAsync(db => db.Set<FieldDefinition>().SingleAsync(f => f.Key == "total-2"));
+        Assert.Equal("number", numberTotal.Type);
+        Assert.Contains(numberTotal.Id.ToString(), draft);
+        Assert.DoesNotContain(textTotal.ToString(), draft);
+        Assert.Contains(merchant.ToString(), draft);
+
+        await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.ai.receipts", resources }, HttpStatusCode.Created);
+        Assert.Equal(1, await WithDbAsync(db => db.Set<FieldDefinition>().CountAsync(f => f.Key.StartsWith("total-"))));
+
+        var refused = await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.ai.receipts", resources = new { total = new { id = textTotal } } }, HttpStatusCode.BadRequest);
+        Assert.Equal("template_resource_invalid", refused.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task A_choice_field_is_reused_only_when_it_has_every_option()
+    {
+        var template = JsonNode.Parse("""
+            {
+              "format": "avenvail.workflow-template", "version": 1, "name": "Priority",
+              "resources": [{ "key": "priority", "type": "field", "name": "Priority", "fieldKey": "priority", "fieldType": "choice", "fieldOptions": ["Low", "High"] }],
+              "definition": {
+                "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" },
+                "steps": [{ "id": "set", "type": "avenvail.core.set-field@1", "settings": { "field": { "resource": "priority" }, "value": "High" } }],
+                "edges": [{ "from": "trigger", "to": "set" }]
+              }
+            }
+            """);
+        var partial = (await ApiAsync(HttpMethod.Post, "/api/v1/fields", new { label = "Priority", type = "choice", options = new[] { "Low" } }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { template, resources = new { priority = new { create = true } } }, HttpStatusCode.Created);
+        Assert.Equal(["Low", "High"], JsonSerializer.Deserialize<string[]>((await WithDbAsync(db => db.Set<FieldDefinition>().SingleAsync(f => f.Key == "priority-2"))).Options!)!);
+        Assert.Equal(1, await WithDbAsync(db => db.Set<FieldDefinition>().CountAsync(f => f.Id == partial)));
+    }
+
+    [Fact]
+    public async Task Clearing_an_optional_input_leaves_its_setting_out_even_with_a_default()
+    {
+        var id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b");
+        var template = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "workflow-library", "describe-and-tag-images", "template.json")))!.AsObject();
+        template.Remove("id");
+        template["inputs"]![1]!["default"] = "English";
+        async Task<JsonNode?> LanguageAsync(object inputs)
+        {
+            var imported = await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { template, resources = new { ai = new { id } }, inputs }, HttpStatusCode.Created);
+            var draft = JsonNode.Parse((await ApiAsync(HttpMethod.Get, $"/api/v1/workflows/{imported.GetProperty("id").GetGuid()}")).GetProperty("draft").GetRawText())!;
+            return draft["steps"]!.AsArray().Single(s => s!["id"]!.GetValue<string>() == "describe")!["settings"]!["language"];
+        }
+
+        Assert.Equal("English", (await LanguageAsync(new { }))!.GetValue<string>());
+        Assert.Null(await LanguageAsync(new Dictionary<string, object?> { ["language"] = null }));
+        Assert.Null(await LanguageAsync(new Dictionary<string, object?> { ["language"] = "  " }));
+    }
+
+    [Fact]
     public async Task Inputs_fill_their_settings_with_defaults_and_are_checked()
     {
         var id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b");

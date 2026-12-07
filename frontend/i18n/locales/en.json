@@ -2353,7 +2353,9 @@
       "downloadError": "Couldn't download the template",
       "resourceHelp": {
         "connection": "Its steps use a connection with {capability}."
-      }
+      },
+      "fieldCollision": "Your field “{name}” uses this field’s key with another type or other options, so a new field is created.",
+      "setupLoadError": "Couldn't load your connections, folders, tags and fields"
     },
     "ocr": {
       "languagesDefault": "Connection default ({languages})",

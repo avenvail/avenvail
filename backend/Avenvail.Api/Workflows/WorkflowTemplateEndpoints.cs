@@ -84,11 +84,15 @@ public static class WorkflowTemplateEndpoints
         WorkflowTemplate? template;
         if (body.TemplateId is { } templateId)
         {
-            template = registry.Find(templateId)?.Localized(locale);
-            if (template is null)
+            if (registry.FindEntry(templateId) is not { } entry)
             {
                 return ApiProblems.Result(StatusCodes.Status404NotFound, "template_not_found", "That template isn't installed.");
             }
+            if (WorkflowTemplateRegistry.Unavailable(entry.Registration.PluginEnabled, entry.Missing) == "plugin-off")
+            {
+                return ApiProblems.Result(StatusCodes.Status409Conflict, "template_unavailable", $"This template needs the plugin {entry.Registration.PluginId}, which is turned off or not installed.", new { plugin = entry.Registration.PluginId });
+            }
+            template = entry.Registration.Template.Localized(locale);
             template.Check(nodes, issues, missing);
         }
         else
@@ -240,7 +244,7 @@ public static class WorkflowTemplateEndpoints
         var template = source.Localized(locale);
         var needs = template.ConnectionNeeds(nodes);
         var steps = template.Definition["steps"] as JsonArray ?? [];
-        var unavailable = !pluginEnabled ? "plugin-off" : missing.Count > 0 ? "steps-missing" : null;
+        var unavailable = WorkflowTemplateRegistry.Unavailable(pluginEnabled, missing);
         return new TemplateItem(
             template.Id, slug, pluginId, template.Name, template.Description, template.Icon, template.Category,
             template.Keywords, template.CapabilitiesFor(needs), template.Overview,
@@ -273,12 +277,18 @@ public static class WorkflowTemplateEndpoints
             TemplateResourceTypes.Connection => await db.Set<Connections.Connection>().AnyAsync(c => c.Id == value && c.OwnerId == ownerId, ct),
             TemplateResourceTypes.Folder => await db.Folders.AnyAsync(f => f.Id == value && f.OwnerId == ownerId && f.State == FolderState.Active, ct),
             TemplateResourceTypes.Tag => await db.Tags.AnyAsync(t => t.Id == value && t.OwnerId == ownerId, ct),
-            _ => await db.Set<FieldDefinition>().AnyAsync(f => f.Id == value && f.OwnerId == ownerId, ct),
+            _ => await db.Set<FieldDefinition>().Where(f => f.Id == value && f.OwnerId == ownerId).Select(f => new { f.Type, f.Options }).FirstOrDefaultAsync(ct) is { } field
+                && resource.Fits(field.Type, Options(field.Options)),
         };
         return exists ? value : null;
     }
 
-    /// <summary>The folder at the top level, tag, or field (by key) with the resource's name, created when there's none.</summary>
+    private static List<string>? Options(string? json) => json is null ? null : JsonSerializer.Deserialize<List<string>>(json);
+
+    /// <summary>
+    /// The folder at the top level, tag, or field (by key) with the resource's name, created when there's none. A field
+    /// whose key is taken by one that can't hold its values is created under the key with a number added.
+    /// </summary>
     private static async Task<Guid?> CreateAsync(AvenvailDbContext db, Guid ownerId, TemplateResource resource, CancellationToken ct)
     {
         switch (resource.Type)
@@ -313,10 +323,16 @@ public static class WorkflowTemplateEndpoints
                 await db.SaveChangesAsync(ct);
                 return tag.Id;
             case TemplateResourceTypes.Field:
-                var key = resource.FieldKey ?? FieldTypes.KeyFrom(resource.Name);
-                if (await db.Set<FieldDefinition>().FirstOrDefaultAsync(f => f.OwnerId == ownerId && f.Key == key, ct) is { } existingField)
+                var wantedKey = resource.FieldKey ?? FieldTypes.KeyFrom(resource.Name);
+                var key = wantedKey;
+                for (var n = 2; await db.Set<FieldDefinition>().FirstOrDefaultAsync(f => f.OwnerId == ownerId && f.Key == key, ct) is { } existingField; n++)
                 {
-                    return existingField.Id;
+                    if (resource.Fits(existingField.Type, Options(existingField.Options)))
+                    {
+                        return existingField.Id;
+                    }
+                    var suffix = $"-{n}";
+                    key = wantedKey[..Math.Min(wantedKey.Length, FieldTypes.MaxKeyLength - suffix.Length)] + suffix;
                 }
                 if (!FieldTypes.KeyPattern().IsMatch(key) || FieldTypes.IsReserved(key) || (resource.FieldType == FieldTypes.Choice && resource.FieldOptions is not { Count: > 0 }) || await db.Set<FieldDefinition>().CountAsync(f => f.OwnerId == ownerId, ct) >= FieldEndpoints.MaxFieldsPerUser)
                 {

@@ -80,6 +80,16 @@ describe('template inputs', () => {
 		const inputs = [input({ key: 'a' }), input({ key: 'b', required: false }), input({ key: 'c', type: 'number' })]
 		expect(inputValues(inputs, { a: ' German ', b: '', c: 4 })).toEqual({ a: 'German', b: null, c: 4 })
 	})
+
+	it('sends null for a cleared optional input that has a default, so the default is not restored', () => {
+		const inputs = [input({ key: 'language', required: false, default: 'English' }), input({ key: 'tags', type: 'number', required: false, default: 5 })]
+		expect(inputValues(inputs, { language: '  ', tags: null })).toEqual({ language: null, tags: null })
+	})
+
+	it('sends choice values exactly as the template defines them', () => {
+		const choice = input({ key: 'mode', type: 'choice', options: [{ value: ' padded ', label: 'Padded' }] })
+		expect(inputValues([choice], { mode: ' padded ' })).toEqual({ mode: ' padded ' })
+	})
 })
 
 describe('template fields', () => {
@@ -93,6 +103,20 @@ describe('template fields', () => {
 		expect(matchingField(resource({ type: 'field', name: 'Merchant', fieldKey: 'merchant', fieldType: 'text' }), fields)?.id).toBe('2')
 		expect(matchingField(resource({ type: 'field', name: 'Total', fieldKey: 'total', fieldType: 'number' }), fields)).toBeUndefined()
 		expect(matchingField(resource({ type: 'field', name: 'Receipt date', fieldKey: 'receipt-date', fieldType: 'date' }), fields)).toBeUndefined()
+	})
+
+	it('reuses a choice field only when it has every template option', () => {
+		const priority = resource({ type: 'field', name: 'Priority', fieldKey: 'priority', fieldType: 'choice', fieldOptions: ['Low', 'High'] })
+		expect(fieldFits(priority, { type: 'choice', options: ['Low', 'High', 'Urgent'] })).toBe(true)
+		expect(fieldFits(priority, { type: 'choice', options: ['Low'] })).toBe(false)
+		expect(fieldFits(priority, { type: 'text' })).toBe(false)
+	})
+
+	it('reports an existing field that holds the key but cannot take the values', () => {
+		const total = resource({ type: 'field', name: 'Total', fieldKey: 'total', fieldType: 'number' })
+		expect(fieldCollision(total, fields)?.id).toBe('1')
+		expect(fieldCollision(resource({ type: 'field', name: 'Total', fieldKey: 'total', fieldType: 'text' }), fields)).toBeUndefined()
+		expect(fieldCollision(resource({ type: 'field', name: 'New', fieldKey: 'new', fieldType: 'text' }), fields)).toBeUndefined()
 	})
 
 	it('summarizes what adding the template creates', () => {

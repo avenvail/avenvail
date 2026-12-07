@@ -1,5 +1,6 @@
 <template>
-	<div class="space-y-6" data-testid="template-setup">
+	<UAlert v-if="loadError" color="error" variant="subtle" :title="t('automations.templates.setupLoadError')" :description="problemMessage(loadError)" data-testid="template-setup-error" />
+	<div v-else class="space-y-6" data-testid="template-setup">
 		<section class="space-y-3">
 			<h3 class="text-sm font-semibold text-highlighted">
 				{{ t('automations.templates.sections.general') }}
@@ -114,6 +115,9 @@
 						<tr v-for="resource in fieldResources" :key="resource.key" :data-testid="`template-field-${resource.key}`">
 							<td class="px-3 py-2 text-highlighted">
 								{{ resource.name }}
+								<p v-if="choices[resource.key] === TEMPLATE_CREATE && fieldCollision(resource, fields.fields.value)" class="text-meta text-muted font-normal" :data-testid="`template-field-collision-${resource.key}`">
+									{{ t('automations.templates.fieldCollision', { name: fieldCollision(resource, fields.fields.value)!.label }) }}
+								</p>
 							</td>
 							<td class="px-3 py-2 text-muted">
 								{{ fieldTypeName(resource.fieldType) }}
@@ -173,12 +177,20 @@ const folders = useFolders()
 const tags = useTags()
 const fields = useFields()
 
-await Promise.all([
-	connections.ensure(),
-	folders.ensure(),
-	tags.ensure(),
-	fields.ensure(),
-])
+const emit = defineEmits<{ ready: [ready: boolean] }>()
+const loadError = ref<unknown>(null)
+
+try {
+	await Promise.all([
+		connections.ensure(),
+		folders.ensure(),
+		tags.ensure(),
+		fields.ensure(),
+	])
+}
+catch (e) {
+	loadError.value = e
+}
 
 const connectionResources = computed(() => props.template.resources.filter(r => r.type === 'connection'))
 const fieldResources = computed(() => props.template.resources.filter(r => r.type === 'field'))
@@ -198,8 +210,13 @@ function existing(resource: TemplateResource) {
 }
 
 watch(() => props.template, (template) => {
+	if (loadError.value) {
+		emit('ready', false)
+		return
+	}
 	choices.value = Object.fromEntries(template.resources.map(r => [r.key, existing(r) ?? (r.type === 'connection' ? undefined : TEMPLATE_CREATE)]))
 	inputs.value = inputDefaults(template.inputs)
+	emit('ready', true)
 }, { immediate: true })
 
 function fieldTypeName(type: string | null) {

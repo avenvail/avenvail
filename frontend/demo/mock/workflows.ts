@@ -230,7 +230,8 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 			const template = body.templateId ? libraryTemplates.get(body.templateId) : body.template as LibraryTemplate | undefined
 			if (!template?.definition) throw unavailable()
 			const resources = chosenResources(store, template, body.resources ?? {})
-			const inputs = Object.fromEntries((template.inputs ?? []).map(i => [i.key, body.inputs?.[i.key] ?? i.default ?? null]))
+			const given = (body.inputs ?? {}) as Record<string, unknown>
+			const inputs = Object.fromEntries((template.inputs ?? []).map(i => [i.key, i.key in given ? given[i.key] ?? null : i.default ?? null]))
 			const bound = parseDefinition(bindTemplate(template.definition, resources, inputs))
 			return item(store, createWorkflow(store, body.name?.trim() || template.name || 'Imported workflow', bound.kind, bound, template.layout ?? null))
 		}, 201),
