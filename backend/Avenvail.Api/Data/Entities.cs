@@ -155,6 +155,13 @@ public sealed class StoredFile
     public DateTime? TakenAt { get; set; }
     /// <summary>How the file was made when that matters to workflows, such as <see cref="FileOrigins.Paste"/>; null for ordinary uploads.</summary>
     public string? Origin { get; init; }
+    /// <summary>The workflow whose run created the file; that workflow never starts on it automatically.</summary>
+    public Guid? CreatedByWorkflowId { get; init; }
+    public Guid? CreatedByRunId { get; init; }
+    /// <summary>The type of the step that saved the file, such as <c>avenvail.core.save-file</c>.</summary>
+    public string? CreatedByStep { get; init; }
+    /// <summary>The file the run was about when it created this one.</summary>
+    public Guid? SourceFileId { get; init; }
     public List<Share> Shares { get; init; } = [];
     public List<Derivative> Derivatives { get; init; } = [];
     public List<FileTag> Tags { get; init; } = [];

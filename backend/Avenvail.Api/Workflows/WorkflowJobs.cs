@@ -19,6 +19,8 @@ public enum StartOutcome
     Duplicate,
     Filtered,
     LimitReached,
+    /// <summary>The file is one the workflow created; workflows never start on their own files by themselves.</summary>
+    OwnFile,
 }
 
 /// <summary>Starts runs of a workflow's published revision.</summary>
@@ -149,6 +151,12 @@ public sealed class WorkflowStarter(
             return new Started(StartOutcome.Filtered, null);
         }
         var subject = trigger.SubjectOf(payload);
+        // Runs started by an event, a schedule or a webhook skip files the workflow created; manual and test runs don't.
+        if (!test && eventId is not null && subject is { } file && await db.Files.AnyAsync(f => f.Id == file && f.CreatedByWorkflowId == workflow.Id, ct))
+        {
+            logger.LogInformation("Workflow {WorkflowId} doesn't start on file {FileId}: it created that file", workflow.Id, file);
+            return new Started(StartOutcome.OwnFile, null);
+        }
         if (eventId is { } e && await db.WorkflowRuns.AnyAsync(r => r.WorkflowId == workflow.Id && r.EventId == e && r.SubjectFileId == subject, ct))
         {
             return new Started(StartOutcome.Duplicate, null);

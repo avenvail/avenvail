@@ -85,6 +85,22 @@
 				</UButton>
 			</p>
 
+			<p v-if="file.createdBy" class="flex items-start gap-2 text-meta text-muted" data-testid="file-created-by">
+				<UIcon name="i-lucide-workflow" class="size-4 shrink-0 mt-0.5" />
+				<i18n-t :keypath="file.createdBy.sourceFileId ? 'fileDetail.createdBy.fromFile' : 'fileDetail.createdBy.workflow'" tag="span" class="flex-1 min-w-0 break-words">
+					<template #workflow>
+						<NuxtLink v-if="file.createdBy.workflowName" :to="`/automations/${file.createdBy.workflowId}`" class="text-default hover:underline">{{ file.createdBy.workflowName }}</NuxtLink>
+						<span v-else>{{ t('fileDetail.createdBy.deletedWorkflow') }}</span>
+					</template>
+					<template #file>
+						<NuxtLink :to="{ path: '/', query: { file: file.createdBy.sourceFileId } }" class="text-default hover:underline">{{ file.createdBy.sourceFileName }}</NuxtLink>
+					</template>
+				</i18n-t>
+				<UButton v-if="file.createdBy.runId" :to="`/automations/runs/${file.createdBy.runId}`" size="xs" color="neutral" variant="link" class="px-0 shrink-0" data-testid="file-created-by-run">
+					{{ t('fileDetail.runs.view') }}
+				</UButton>
+			</p>
+
 			<FilesFileRuns v-if="runs.length" :runs="runs" />
 
 			<FilesFileCopies v-if="file.copies" :copies="file.copies" />

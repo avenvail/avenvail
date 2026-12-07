@@ -383,6 +383,27 @@ public sealed class WorkflowTriggerTests : IDisposable
     }
 
     [Fact]
+    public async Task A_webhook_naming_a_file_the_workflow_created_starts_nothing_and_says_so()
+    {
+        var file = await UploadAsync("made", "made.txt");
+        var id = await CreateAsync(Definition(WebhookTrigger.TypeId, """{ "files": "request" }""", "{{ trigger.file.name }}"));
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().Files.Where(f => f.Id == file)
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.CreatedByWorkflowId, id));
+        }
+
+        var response = await CallAsync($"{await HookUrlAsync(id)}?fileId={file}", "");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("skipped", body.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("runId").ValueKind);
+        await DrainAsync();
+        Assert.Empty(await RunsAsync(id));
+    }
+
+    [Fact]
     public async Task A_webhook_over_a_search_queues_its_runs()
     {
         await UploadAsync("a", "a.txt");
