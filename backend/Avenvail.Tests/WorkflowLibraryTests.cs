@@ -131,7 +131,7 @@ public sealed partial class WorkflowLibraryTests
     }
 
     [Fact]
-    public async Task The_demo_template_catalog_matches_what_the_server_offers()
+    public async Task The_library_catalog_matches_what_the_server_offers()
     {
         using var factory = new AvenvailFactory();
         var ids = WorkflowLibrary.Read().Select(t => t.Template.Id).ToHashSet();
@@ -140,16 +140,16 @@ public sealed partial class WorkflowLibraryTests
             .Select(i => JsonNode.Parse(i.GetRawText()))]);
 
         var expected = items.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
-        var path = Path.Combine(DocsStepCatalogTests.RepositoryRoot(), "frontend", "demo", "data", "workflow-templates.json");
-        if (Environment.GetEnvironmentVariable("UPDATE_DEMO_TEMPLATES") == "1")
+        var path = Path.Combine(DocsStepCatalogTests.RepositoryRoot(), "workflow-library", "catalog.json");
+        if (Environment.GetEnvironmentVariable("UPDATE_WORKFLOW_CATALOG") == "1")
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllTextAsync(path, expected);
         }
 
-        Assert.True(File.Exists(path), "frontend/demo/data/workflow-templates.json is missing. Run the tests with UPDATE_DEMO_TEMPLATES=1.");
+        Assert.True(File.Exists(path), "workflow-library/catalog.json is missing. Run the tests with UPDATE_WORKFLOW_CATALOG=1.");
         Assert.True(expected == (await File.ReadAllTextAsync(path)).ReplaceLineEndings("\n"),
-            "frontend/demo/data/workflow-templates.json is out of date. Run the tests with UPDATE_DEMO_TEMPLATES=1 and commit it.");
+            "workflow-library/catalog.json is out of date. Run the tests with UPDATE_WORKFLOW_CATALOG=1 and commit it.");
     }
 
     [GeneratedRegex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")]

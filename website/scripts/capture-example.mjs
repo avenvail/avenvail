@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+// Runs a library template on a real Avenvail and saves what it did as the template's verified example.
+// Usage: pnpm capture-example <slug> --url http://localhost:8080 --user maya --file input.png --name "Screenshot 2026-12-07 101500.png"
+//          --connection ai="Ollama" [--connection notify="Discord"] [--set max-tags=3] [--note "OCR worker=Tesseract 5.3.4"]
+// The password comes from AVENVAIL_PASSWORD. Use a throwaway instance: the run creates a workflow, folders, tags and fields.
+// The input file must already be in workflow-library/<slug>/example/ and listed in its assets.json.
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+
+const { values: args, positionals } = parseArgs({
+	allowPositionals: true,
+	options: {
+		url: { type: 'string', default: 'http://localhost:8080' },
+		user: { type: 'string' },
+		file: { type: 'string' },
+		name: { type: 'string' },
+		type: { type: 'string' },
+		connection: { type: 'string', multiple: true, default: [] },
+		set: { type: 'string', multiple: true, default: [] },
+		note: { type: 'string', multiple: true, default: [] },
+	},
+})
+const slug = positionals[0]
+const password = process.env.AVENVAIL_PASSWORD
+if (!slug || !args.user || !password || !args.file || !args.name) {
+	console.error('Usage: pnpm capture-example <slug> --user <name> --file <file in example/> --name <upload name> [--connection key=<connection name>] (password in AVENVAIL_PASSWORD)')
+	process.exit(2)
+}
+
+const dir = resolve(import.meta.dirname, '../../workflow-library', slug)
+const exampleDir = join(dir, 'example')
+const template = JSON.parse(readFileSync(join(dir, 'template.json'), 'utf8'))
+const assets = JSON.parse(readFileSync(join(exampleDir, 'assets.json'), 'utf8'))
+if (!assets[args.file]) throw new Error(`${args.file} isn't listed in example/assets.json. Add its source, author and license first.`)
+const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.pdf': 'application/pdf', '.txt': 'text/plain' }
+const mimeType = args.type ?? types[args.file.slice(args.file.lastIndexOf('.')).toLowerCase()]
+if (!mimeType) throw new Error('Pass --type with the input file\'s MIME type.')
+const pairs = list => Object.fromEntries(list.map((s) => {
+	const i = s.indexOf('=')
+	if (i < 1) throw new Error(`Expected key=value, got "${s}".`)
+	return [s.slice(0, i), s.slice(i + 1)]
+}))
+
+const base = args.url.replace(/\/$/, '')
+let cookie = ''
+async function call(method, path, body, raw = false) {
+	const headers = { 'Origin': base, 'X-Avenvail-Request': '1', ...(cookie && { Cookie: cookie }) }
+	if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json'
+	const res = await fetch(base + path, { method, headers, body: body instanceof FormData ? body : body && JSON.stringify(body) })
+	const set = res.headers.getSetCookie?.() ?? []
+	if (set.length) cookie = set.map(c => c.split(';')[0]).join('; ')
+	if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`)
+	if (raw) return res.text()
+	return res.status === 204 ? null : res.json()
+}
+
+await call('POST', '/api/v1/auth/login', { userName: args.user, password })
+const instance = await call('GET', '/api/v1/instance')
+if (instance.version.startsWith('0.0.0') || instance.version === 'unknown') throw new Error(`The instance reports version ${instance.version}. Run a release image, or build with -p:InformationalVersion=<version>, so the example says what it ran on.`)
+const connectionTypes = (await call('GET', '/api/v1/connection-types')).items
+const connectionList = (await call('GET', '/api/v1/connections/')).items
+
+const configuration = []
+const connectionName = {}
+const resources = {}
+for (const [key, name] of Object.entries(pairs(args.connection))) {
+	const connection = connectionList.find(c => c.name === name || c.id === name)
+	if (!connection) throw new Error(`No connection named "${name}".`)
+	const type = connectionTypes.find(t => t.id === connection.typeId)?.name ?? connection.typeId
+	const models = Object.entries(connection.settings).filter(([k, v]) => /model$/i.test(k) && typeof v === 'string' && v)
+	const resource = template.resources.find(r => r.key === key)
+	if (!resource) throw new Error(`The template has no resource "${key}".`)
+	configuration.push({ label: resource.name, value: [type, ...models.map(([, v]) => v)].join(', ') })
+	connectionName[connection.id] = type
+	resources[key] = { id: connection.id }
+}
+for (const resource of template.resources) {
+	if (resource.type === 'connection' && !resources[resource.key]) throw new Error(`Pass --connection ${resource.key}=<connection name>.`)
+	if (resource.type !== 'connection') resources[resource.key] = { create: true }
+}
+const inputs = Object.fromEntries(Object.entries(pairs(args.set)).map(([k, v]) => {
+	const input = template.inputs?.find(i => i.key === k)
+	if (!input) throw new Error(`The template has no input "${k}".`)
+	return [k, input.type === 'number' ? Number(v) : input.type === 'boolean' ? v === 'true' : v]
+}))
+for (const input of template.inputs ?? []) {
+	const value = inputs[input.key] ?? input.default
+	if (value !== undefined && value !== null) configuration.push({ label: input.name, value: String(input.options?.find(o => o.value === value)?.label ?? value) })
+}
+for (const [label, value] of Object.entries(pairs(args.note))) configuration.push({ label, value })
+
+const workflow = await call('POST', '/api/v1/workflows/import', { name: `${template.name} (example)`, template, resources, inputs })
+await call('POST', `/api/v1/workflows/${workflow.id}/publish`)
+await call('POST', `/api/v1/workflows/${workflow.id}/enable`)
+
+let run
+try {
+	const form = new FormData()
+	form.append('file', new Blob([readFileSync(join(exampleDir, args.file))], { type: mimeType }), args.name)
+	const uploaded = await call('POST', '/api/v1/uploads', form)
+	const end = Date.now() + 10 * 60_000
+	while (Date.now() < end) {
+		run = (await call('GET', `/api/v1/workflows/${workflow.id}/runs`)).items.find(r => r.subjectFileId === uploaded.id)
+		if (run?.completedAt) break
+		await new Promise(r => setTimeout(r, 2000))
+	}
+	if (!run?.completedAt) throw new Error('The run didn\'t finish within 10 minutes.')
+	if (run.state !== 'succeeded') throw new Error(`The run ended ${run.state}: ${run.errorMessage ?? run.errorCode ?? ''}`)
+
+	const detail = await call('GET', `/api/v1/workflow-runs/${run.id}`)
+	const file = await call('GET', `/api/v1/files/${uploaded.id}`)
+	const folders = (await call('GET', '/api/v1/folders')).items
+	const path = (id) => {
+		const parts = []
+		for (let f = folders.find(x => x.id === id); f; f = folders.find(x => x.id === f.parentId)) parts.unshift(f.name)
+		return parts.join('/')
+	}
+	const output = {}
+	if (file.name !== args.name) output.name = file.name
+	if (file.folderId) output.folder = path(file.folderId)
+	if (file.tags.length) output.tags = file.tags.map(t => t.name)
+	if (file.fields.length) output.fields = file.fields.map(f => ({ name: f.label, value: typeof f.value === 'string' ? f.value : JSON.stringify(f.value) }))
+	const attachments = file.attachments.filter(a => a.kind === 'text')
+	if (attachments.length) {
+		output.attachments = []
+		for (const a of attachments) output.attachments.push({ name: a.name, text: (await call('GET', `/api/v1/files/${file.id}/attachments/${a.id}/content`, undefined, true)).trim() })
+	}
+	const sent = detail.history.filter(h => /\.(notify|send|post-file)@/.test(h.nodeType) && h.state === 'succeeded')
+	if (sent.length) {
+		output.messages = sent.map(h => ({
+			to: connectionName[h.settings?.connection?.id] ?? h.nodeType,
+			text: [h.settings?.title, h.settings?.subject, h.settings?.text, h.settings?.caption].filter(v => typeof v === 'string' && v).join('\n'),
+		}))
+	}
+	for (const h of detail.history) {
+		if (typeof h.settings?.model === 'string' && h.settings.model) configuration.push({ label: `Model for ${h.stepId}`, value: h.settings.model })
+	}
+
+	const result = {
+		avenvail: instance.version,
+		date: new Date().toISOString().slice(0, 10),
+		configuration,
+		input: { file: args.file, name: args.name, type: mimeType },
+		output,
+	}
+	writeFileSync(join(exampleDir, 'result.json'), `${JSON.stringify(result, null, '\t')}\n`)
+	console.log(`Saved workflow-library/${slug}/example/result.json from run ${run.id}:`)
+	console.log(JSON.stringify(output, null, 2))
+}
+finally {
+	await call('POST', `/api/v1/workflows/${workflow.id}/disable`, { cancelRuns: false }).catch(() => {})
+}

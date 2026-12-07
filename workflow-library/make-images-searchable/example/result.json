@@ -1,0 +1,27 @@
+{
+	"avenvail": "main-c969052",
+	"date": "2026-12-07",
+	"configuration": [
+		{
+			"label": "OCR connection",
+			"value": "Avenvail OCR"
+		},
+		{
+			"label": "OCR engine",
+			"value": "Tesseract 5.3.4, English"
+		}
+	],
+	"input": {
+		"file": "input.png",
+		"name": "Screenshot 2026-12-07 094512.png",
+		"type": "image/png"
+	},
+	"output": {
+		"attachments": [
+			{
+				"name": "OCR text",
+				"text": "Inbox > Your order has shipped\n\nYour order has shipped\n\nFrom: Northwind Supply <orders@northwind.example> « 7 Dec 2026, 09:42\nHi Maya,\nGood news: order NW-48213 left our warehouse this morning and is on its way.\n\nCarrier Parcelway Express\nTracking number PX 7731 0094 5521\nExpected delivery Thursday, 10 December\nItems 2 x USB-C dock, 1 x 2 m HDMI cable\n\nIf nobody is home, the driver will leave a card with pickup details."
+			}
+		]
+	}
+}

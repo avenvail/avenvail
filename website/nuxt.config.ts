@@ -1,3 +1,11 @@
+import { integrations, triggerIcons } from './workflows/labels'
+import workflowLibrary, { workflowPages } from './workflows/module'
+
+const workflows = workflowPages()
+const blocking = workflows.problems.filter(p => p.blocking)
+if (blocking.length) throw new Error(`Workflow library:\n${blocking.map(p => `- ${p.slug}: ${p.message}`).join('\n')}`)
+const workflowRoutes = workflows.pages.length ? ['/workflows', ...workflows.pages.map(p => `/workflows/${p.slug}`)] : []
+
 const site = {
 	url: 'https://avenvail.dev',
 	title: 'Avenvail: a self-hosted file library with workflows',
@@ -5,7 +13,7 @@ const site = {
 }
 
 export default defineNuxtConfig({
-	modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxtjs/robots', '@nuxtjs/sitemap'],
+	modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxtjs/robots', '@nuxtjs/sitemap', [workflowLibrary, { pages: workflows.pages }]],
 	devtools: { enabled: false },
 
 	app: {
@@ -63,17 +71,28 @@ export default defineNuxtConfig({
 
 	nitro: {
 		preset: 'static',
-		prerender: { routes: ['/', '/why'], crawlLinks: true },
+		prerender: { routes: ['/', '/why', ...workflowRoutes], crawlLinks: true },
 	},
 	typescript: { strict: true },
 	eslint: { config: { stylistic: { indent: 'tab' }, formatters: { css: true } } },
 	icon: {
 		provider: 'none',
-		clientBundle: { scan: { globInclude: ['**/*.{vue,ts}'] } },
+		clientBundle: {
+			scan: { globInclude: ['**/*.{vue,ts}'] },
+			icons: [
+				...workflows.pages.map(p => `lucide:${p.icon}`),
+				...[...Object.values(integrations).map(i => i.icon), ...Object.values(triggerIcons)].map(i => i.replace(/^i-lucide-/, 'lucide:')),
+			],
+		},
 	},
 	sitemap: {
 		credits: false,
 		excludeAppSources: true,
-		urls: ['/', '/why'],
+		urls: [
+			'/',
+			'/why',
+			...workflowRoutes.slice(0, 1),
+			...workflows.pages.filter(p => p.published).map(p => p.lastmod ? { loc: `/workflows/${p.slug}`, lastmod: p.lastmod } : `/workflows/${p.slug}`),
+		],
 	},
 })

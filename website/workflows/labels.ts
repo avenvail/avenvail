@@ -1,0 +1,42 @@
+/** What each connection a template needs is called on the website, its icon and its docs page. */
+export const integrations: Record<string, { label: string, icon: string, docs: string }> = {
+	'ai': { label: 'AI', icon: 'i-lucide-sparkles', docs: '/connections/ai-providers' },
+	'ocr': { label: 'OCR', icon: 'i-lucide-scan-text', docs: '/ocr' },
+	'notify': { label: 'Notifications', icon: 'i-lucide-bell', docs: '/connections/notifications' },
+	'email': { label: 'Email', icon: 'i-lucide-mail', docs: '/connections/email' },
+	'avenvail.webdav.files': { label: 'WebDAV and Nextcloud', icon: 'i-lucide-hard-drive', docs: '/connections/storage' },
+	'avenvail.s3.objects': { label: 'S3 storage', icon: 'i-lucide-cloud', docs: '/connections/storage' },
+	'avenvail.paperless.documents': { label: 'Paperless-ngx', icon: 'i-lucide-file-text', docs: '/connections/photos-and-documents' },
+	'avenvail.immich.photos': { label: 'Immich', icon: 'i-lucide-images', docs: '/connections/photos-and-documents' },
+	'http': { label: 'HTTP', icon: 'i-lucide-globe', docs: '/connections' },
+}
+
+export const categories: Record<string, string> = {
+	'file-organization': 'File organization',
+	'document-processing': 'Document processing',
+	'image-processing': 'Image processing',
+	'notifications': 'Notifications',
+	'search': 'Search & indexing',
+	'maintenance': 'Maintenance',
+}
+
+export const triggerIcons: Record<string, string> = {
+	'avenvail.core.file-uploaded@1': 'i-lucide-upload',
+	'avenvail.core.file-received@1': 'i-lucide-inbox',
+	'avenvail.core.paste-saved@1': 'i-lucide-clipboard',
+	'avenvail.core.tag-added@1': 'i-lucide-tag',
+	'avenvail.core.field-changed@1': 'i-lucide-text-cursor-input',
+	'avenvail.core.schedule@1': 'i-lucide-clock',
+	'avenvail.core.webhook@1': 'i-lucide-webhook',
+	'avenvail.core.manual@1': 'i-lucide-play',
+}
+
+export const aiLabels = {
+	none: 'No AI',
+	optional: 'AI optional',
+	required: 'Needs AI',
+} as const
+
+export function integrationLabel(id: string) {
+	return integrations[id]?.label ?? id
+}

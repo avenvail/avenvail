@@ -19,9 +19,12 @@
 </template>
 
 <script setup lang="ts">
+import workflows from '#workflow-library'
+
 const { links: urls } = useAppConfig()
 
 const links = [
+	...(workflows.length ? [{ label: 'Workflows', href: '/workflows' }] : []),
 	{ label: 'Why Avenvail', href: '/why' },
 	{ label: 'Demo', href: urls.demo },
 	{ label: 'Docs', href: urls.docs },
