@@ -14,14 +14,14 @@
 
 <script setup lang="ts">
 type Size = { width: number, height: number }
-const props = defineProps<{ slug: string, file: string, sizes: Record<string, Size>, alt: string, wide?: boolean }>()
+const props = defineProps<{ slug: string, file: string, sizes: Record<string, Size>, alt: string, wide?: boolean, scale?: number }>()
 
 /** A 2x screenshot, and its -dark twin in dark mode when the example has one. */
 const variants = computed(() => {
 	const dark = props.file.replace(/(\.\w+)$/, '-dark$1')
 	const half = (file: string) => {
 		const size = props.sizes[file]
-		return size ? { width: Math.round(size.width / 2), height: Math.round(size.height / 2) } : {}
+		return size ? { width: Math.round(size.width * (props.scale ?? 0.5)), height: Math.round(size.height * (props.scale ?? 0.5)) } : {}
 	}
 	if (!props.sizes[dark]) return [{ file: props.file, class: 'block', ...half(props.file) }]
 	return [

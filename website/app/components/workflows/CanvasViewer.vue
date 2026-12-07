@@ -35,6 +35,8 @@
 						:class="ready ? 'absolute top-0 left-0 origin-top-left' : 'block h-auto w-full'"
 						:style="ready ? { width: `${size.width}px`, height: `${size.height}px`, transform: `translate(${x}px, ${y}px) scale(${scale})` } : undefined"
 					>
+					<div aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-0 w-16 bg-linear-to-r from-[#101014] to-transparent transition-opacity" :class="offscreen.left ? 'opacity-100' : 'opacity-0'" />
+					<div aria-hidden="true" class="pointer-events-none absolute inset-y-0 right-0 w-20 bg-linear-to-l from-[#101014] to-transparent transition-opacity" :class="offscreen.right ? 'opacity-100' : 'opacity-0'" />
 				</div>
 				<div v-if="ready" class="flex flex-wrap items-center gap-1 border-t border-default bg-default/80 px-2 py-1.5">
 					<UButton icon="i-lucide-zoom-out" color="neutral" variant="ghost" size="sm" aria-label="Zoom out" title="Zoom out" @click="zoomBy(1 / 1.25)" />
@@ -89,6 +91,8 @@ const y = ref(0)
 const inlineHeight = ref(0)
 const dragging = ref(false)
 const overflows = ref(false)
+/** Which sides have steps out of view, to fade that edge. */
+const offscreen = ref({ left: false, right: false })
 const size = computed<Size>(() => layout.value === 'vertical' && props.shot.vertical ? props.shot.vertical : props.shot)
 
 function fitScale(s: Size, width: number, height: number) {
@@ -144,6 +148,7 @@ function clamp() {
 	x.value = w + 2 * padding <= box.clientWidth ? (box.clientWidth - w) / 2 : Math.min(padding, Math.max(box.clientWidth - w - padding, x.value))
 	y.value = h + 2 * padding <= box.clientHeight ? (box.clientHeight - h) / 2 : Math.min(padding, Math.max(box.clientHeight - h - padding, y.value))
 	overflows.value = w + 2 * padding > box.clientWidth + 1 || h + 2 * padding > box.clientHeight + 1
+	offscreen.value = { left: x.value < 0, right: x.value + w > box.clientWidth + 1 }
 }
 
 /** Back to the starting view, from the first step. */

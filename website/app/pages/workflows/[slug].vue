@@ -29,10 +29,7 @@
 					<WorkflowsRichBlocks v-if="page.intro.length > 1" :blocks="page.intro.slice(1)" class="mt-3 max-w-3xl leading-relaxed text-toned" />
 					<WorkflowsBadges :page="page" class="mt-6" />
 				</div>
-				<div class="flex flex-col gap-3 sm:flex-row lg:col-span-4 lg:flex-col lg:items-stretch lg:self-end">
-					<UButton :href="`${links.demo}/automations/templates/${page.slug}`" icon="i-lucide-play" label="Open in demo" size="lg" class="justify-center font-semibold" />
-					<UButton :href="`/workflows/${page.slug}/template.json`" :download="`${page.slug}.json`" icon="i-lucide-download" label="Download template" color="neutral" variant="outline" size="lg" class="justify-center" />
-				</div>
+				<WorkflowsActions :slug="page.slug" class="lg:col-span-4 lg:flex-col lg:items-stretch lg:self-end" />
 			</header>
 
 			<section v-if="page.example" aria-labelledby="example" class="mt-12 border-t border-(--ui-border-accented) pt-6">
@@ -46,7 +43,7 @@
 					</p>
 				</div>
 
-				<div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,32rem)_auto_minmax(0,32rem)] lg:gap-10">
+				<div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,32rem)_auto_minmax(0,32rem)] lg:justify-start lg:gap-10">
 					<figure class="min-w-0">
 						<figcaption class="mb-3">
 							<span class="text-sm font-semibold tracking-wide text-primary uppercase">Before</span>
@@ -78,6 +75,7 @@
 								:file="page.example.screenshot"
 								:sizes="page.example.sizes"
 								:alt="`${page.example.input.name} in Avenvail after the workflow ran.`"
+								:scale="0.6"
 							/>
 						</ShotFrame>
 						<div v-for="(message, i) in page.example.output.messages ?? []" :key="i" class="rounded-xl border border-default bg-elevated/50 p-5" :class="{ 'mt-4': !onlyMessages }">
@@ -319,6 +317,18 @@
 					Make it yours
 				</h2>
 				<WorkflowsRichBlocks :blocks="page.makeItYours" class="leading-relaxed text-toned lg:col-span-8" />
+			</section>
+
+			<section aria-labelledby="try" class="mt-12 flex flex-col gap-5 rounded-xl border border-default bg-elevated/40 p-6 sm:flex-row sm:items-center sm:justify-between">
+				<div>
+					<h2 id="try" class="text-xl font-semibold tracking-tight text-highlighted">
+						Try this workflow
+					</h2>
+					<p class="mt-1 text-toned">
+						Open it in the demo with nothing to install, or download it for your own Avenvail.
+					</p>
+				</div>
+				<WorkflowsActions :slug="page.slug" class="shrink-0" />
 			</section>
 
 			<section v-if="related.length" aria-labelledby="related" class="mt-12 border-t border-(--ui-border-accented) pt-6">
