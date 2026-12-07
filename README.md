@@ -1,7 +1,5 @@
 # Avenvail
 
-> Your files. Your infrastructure. Your workflows.
-
 Avenvail is an open-source, self-hosted file hosting, sharing and automation platform, with ShareX as a first-class client. It runs as one container with one data volume, keeps files on local disk or in an S3-compatible bucket, and needs no external database, cache or queue.
 
 **[Website](https://avenvail.dev)** · **[Documentation](https://docs.avenvail.dev)** · **[Install](https://docs.avenvail.dev/getting-started/installation)** · **[Demo](https://demo.avenvail.dev)** · **[Compare](https://docs.avenvail.dev/comparisons)** · **[Press kit](press-kit)**
