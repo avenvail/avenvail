@@ -4,7 +4,11 @@
 	"configuration": [
 		{
 			"label": "AI connection",
-			"value": "OpenAI-compatible API, qwen/qwen4-35b-a3b, baseten/bison-1, cloudflare/clairic"
+			"value": "OpenRouter"
+		},
+		{
+			"label": "Model",
+			"value": "qwen/qwen4-35b-a3b"
 		},
 		{
 			"label": "Description length",

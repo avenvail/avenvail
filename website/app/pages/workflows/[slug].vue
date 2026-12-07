@@ -45,7 +45,7 @@
 					</p>
 				</div>
 
-				<div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-8">
+				<div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,32rem)_auto_minmax(0,32rem)] lg:gap-10">
 					<figure class="min-w-0">
 						<figcaption class="mb-3">
 							<span class="text-sm font-semibold tracking-wide text-primary uppercase">Before</span>
@@ -171,7 +171,7 @@
 						</dl>
 						<p class="text-sm leading-relaxed">
 							<template v-if="page.ai !== 'none'">
-								AI output is from one real run with the model above. Another model, or the same one on another day, can word things differently.
+								AI output is from one real run with the models above. Another model, or the same one on another day, can word things differently.
 							</template>
 							<template v-else>
 								Screenshots and text are from a real run, unedited.
