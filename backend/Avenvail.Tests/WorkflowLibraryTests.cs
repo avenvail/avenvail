@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -72,6 +73,28 @@ public sealed partial class WorkflowLibraryTests
 
         Assert.DoesNotContain(ids, id => id.StartsWith("avenvail.ai.", StringComparison.Ordinal));
         Assert.Contains("avenvail.ocr.searchable-images", ids);
+    }
+
+    [Fact]
+    public async Task The_demo_template_catalog_matches_what_the_server_offers()
+    {
+        using var factory = new AvenvailFactory();
+        var ids = WorkflowLibrary.Read().Select(t => t.Template.Id).ToHashSet();
+        var items = new JsonArray([.. (await TemplatesAsync(factory))
+            .Where(i => ids.Contains(i.GetProperty("id").GetString()))
+            .Select(i => JsonNode.Parse(i.GetRawText()))]);
+
+        var expected = items.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
+        var path = Path.Combine(DocsStepCatalogTests.RepositoryRoot(), "frontend", "demo", "data", "workflow-templates.json");
+        if (Environment.GetEnvironmentVariable("UPDATE_DEMO_TEMPLATES") == "1")
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, expected);
+        }
+
+        Assert.True(File.Exists(path), "frontend/demo/data/workflow-templates.json is missing. Run the tests with UPDATE_DEMO_TEMPLATES=1.");
+        Assert.True(expected == (await File.ReadAllTextAsync(path)).ReplaceLineEndings("\n"),
+            "frontend/demo/data/workflow-templates.json is out of date. Run the tests with UPDATE_DEMO_TEMPLATES=1 and commit it.");
     }
 
     [GeneratedRegex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")]

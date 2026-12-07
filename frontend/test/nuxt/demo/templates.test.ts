@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { libraryTemplates } from '../../../demo/mock/templates'
+import { libraryTemplates, templateCatalog } from '../../../demo/mock/templates'
 import { demoApi, demoStore } from './helpers'
 
 describe('demo workflow templates', () => {
-	it('bundles the workflow library and offers every template the server listed', () => {
-		const store = demoStore()
+	it('lists exactly the templates in the workflow library', async () => {
 		expect(libraryTemplates.size).toBeGreaterThanOrEqual(5)
-		for (const template of store.catalog.templates) expect(libraryTemplates.has(template.id!)).toBe(true)
+		expect(new Set(templateCatalog.map(t => t.id))).toEqual(new Set(libraryTemplates.keys()))
+		const listed = (await demoApi(demoStore())('GET', '/api/v1/workflow-templates')).body.items as { id: string }[]
+		expect(listed.map(t => t.id)).toEqual(templateCatalog.map(t => t.id))
+	})
+
+	it('describes each template the way its library file does', () => {
+		for (const item of templateCatalog) {
+			const template = libraryTemplates.get(item.id!)!
+			expect(item.name).toBe(template.name)
+			expect(item.resources.map(r => r.key)).toEqual((template.resources ?? []).map(r => r.key))
+		}
 	})
 
 	it('adds a library template with existing and created resources', async () => {

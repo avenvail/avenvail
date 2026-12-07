@@ -70,6 +70,7 @@ jobs:
               - deployments/ci/**
               - docs-site/public/openapi.json
               - docs-site/data/steps.json
+              - frontend/demo/data/workflow-templates.json
               - frontend/nuxt.config.ts
             ocr:
               - workers/ocr/**

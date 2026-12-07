@@ -1,5 +1,6 @@
 import type * as Api from '~/api/generated'
 import type { DemoStore } from './store'
+import catalog from '../data/workflow-templates.json'
 import { ensureTag } from './library'
 
 export interface LibraryResource { key: string, type: 'connection' | 'folder' | 'tag' | 'field', name: string, fieldKey?: string, fieldType?: string, fieldOptions?: string[] }
@@ -9,6 +10,12 @@ const files = import.meta.glob<LibraryTemplate>('../../../workflow-library/*/tem
 
 /** The official templates from the repository's workflow-library folder, by id: the same ones the server offers. */
 export const libraryTemplates = new Map(Object.values(files).filter(t => t.id).map(t => [t.id!, t]))
+
+/**
+ * What the server lists for those templates, including what each connection needs. A backend test regenerates it
+ * (UPDATE_DEMO_TEMPLATES=1) and fails when it no longer matches the library.
+ */
+export const templateCatalog = catalog as unknown as Api.TemplateItem[]
 
 function fieldKey(value: string) {
 	return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')

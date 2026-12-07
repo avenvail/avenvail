@@ -319,7 +319,6 @@ async function capture(a, texts, origins) {
 		catalog: {
 			nodes: (await a.get('/api/v1/workflow-nodes')).items,
 			connectionTypes: await a.get('/api/v1/connection-types'),
-			templates: (await a.get('/api/v1/workflow-templates')).items,
 		},
 	})
 }

@@ -5,7 +5,7 @@ import type { DemoStore } from './store'
 import * as H from '~/api/generated/msw.gen'
 import { isTerminal, mayStart, nodeOf, startRun, startRunAsync, triggerAccepts } from './engine'
 import { notFound, on, Problem, query, unavailable } from './http'
-import { chosenResources, libraryTemplates } from './templates'
+import { chosenResources, libraryTemplates, templateCatalog } from './templates'
 import type { LibraryTemplate } from './templates'
 import { requireFile } from './views'
 
@@ -193,7 +193,7 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 			store.changed('workflow-nodes.changed')
 			return { items: store.state.recentNodes }
 		}),
-		on(H.handleListWorkflowTemplates, () => ({ items: store.catalog.templates })),
+		on(H.handleListWorkflowTemplates, () => ({ items: templateCatalog })),
 		on(H.handleInspectWorkflowTemplate, () => {
 			throw unavailable()
 		}),
