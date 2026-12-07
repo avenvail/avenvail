@@ -2253,17 +2253,101 @@
       "single": "Testing one step on its own is coming later. A test runs the workflow on a file you choose."
     },
     "templates": {
-      "empty": "Empty workflow",
-      "fromTemplate": "From a template",
-      "help": "Start from a ready-made workflow. You choose what it uses, and it's added as a draft.",
-      "unavailable": "Needs steps that aren't installed.",
+      "title": "Workflow templates",
+      "subtitle": "Explore ready-made automations for your files.",
+      "button": "Templates",
+      "browse": "Browse templates",
+      "orTemplate": "Start from a ready-made workflow instead.",
+      "createFromScratch": "Create from scratch",
+      "search": "Search templates",
+      "categoriesLabel": "Categories",
+      "allCategories": "All templates",
+      "categories": {
+        "file-organization": "File organization",
+        "document-processing": "Document processing",
+        "image-processing": "Image processing",
+        "notifications": "Notifications",
+        "search": "Search & indexing",
+        "maintenance": "Maintenance"
+      },
+      "capabilities": {
+        "ai": "AI",
+        "ocr": "OCR",
+        "notification": "Notification",
+        "email": "Email"
+      },
+      "capabilityFilter": "Capabilities",
+      "statusFilter": {
+        "label": "Availability",
+        "any": "Any availability"
+      },
+      "status": {
+        "ready": "Ready to use",
+        "setup": "Setup required",
+        "unavailable": "Unavailable"
+      },
+      "noMatches": "No templates match",
+      "notFound": "Template not found",
+      "back": "All templates",
+      "requires": "Requires",
+      "preview": "Workflow preview",
+      "whatHappens": "What happens when it runs",
+      "setup": "Setup",
+      "sections": {
+        "general": "General",
+        "connections": "Connections",
+        "options": "Options",
+        "fields": "Custom fields",
+        "resources": "Folders and tags",
+        "summary": "What will be created"
+      },
+      "name": "Workflow name",
+      "connectionUnavailable": "This connection's steps aren't installed.",
+      "chooseLater": "You can also choose it later in the editor. The workflow can't run until you do.",
+      "fieldsTable": {
+        "field": "Template field",
+        "type": "Type",
+        "destination": "Destination",
+        "destinationFor": "Destination for {name}: {value}"
+      },
+      "destination": {
+        "create": "Create new field"
+      },
+      "summary": {
+        "workflow": "1 workflow draft",
+        "folder": "{n} folder | {n} folders",
+        "tag": "{n} tag | {n} tags",
+        "field": "{n} custom field | {n} custom fields",
+        "connection": "{n} connection | {n} connections",
+        "later": "{n} setting to finish in the editor | {n} settings to finish in the editor"
+      },
+      "createButton": "Create workflow",
+      "draftNote": "It's created as a draft and won't run until you publish it and turn it on.",
+      "unavailableTitle": "This template isn't available on this server",
+      "unavailableHelp": {
+        "pluginOff": "It needs {plugin}, which is turned off or not installed. An administrator can turn it on by removing Avenvail__Plugins__{id}__Enabled=false from the server's configuration.",
+        "stepsMissing": "It needs steps that aren't installed: {steps}."
+      },
+      "enableDocs": "Plugins in the configuration docs",
+      "plugins": {
+        "ai": "the AI steps",
+        "ocr": "Avenvail OCR"
+      },
+      "inputProblems": {
+        "required": "Required",
+        "tooLong": "At most {max} characters",
+        "notNumber": "Enter a number",
+        "notWhole": "Enter a whole number",
+        "tooSmall": "At least {min}",
+        "tooLarge": "At most {max}",
+        "notOption": "Choose one of the options"
+      },
       "importedHelp": "Imported from a file.",
       "loadError": "Couldn't load templates",
       "import": "Import",
+      "importTemplate": "Import template",
       "importError": "Couldn't import the template",
       "notJson": "That file isn't a workflow template.",
-      "add": "Add workflow",
-      "draftNote": "It's added as a draft and won't run until you publish and turn it on.",
       "leaveEmpty": "Leave empty and choose later",
       "create": {
         "folder": "Create the folder “{name}”",
@@ -2273,11 +2357,10 @@
       "download": "Download as template",
       "downloadError": "Couldn't download the template",
       "resourceHelp": {
-        "connection": "Its steps use a connection with {capability}.",
-        "folder": "A folder its steps use. A new one is created at the top level.",
-        "tag": "A tag its steps use.",
-        "field": "A {type} field its steps fill in, with the key {key}."
-      }
+        "connection": "Its steps use a connection with {capability}."
+      },
+      "fieldCollision": "Your field “{name}” uses this field’s key with another type or other options, so a new field is created.",
+      "setupLoadError": "Couldn't load your connections, folders, tags and fields"
     },
     "ocr": {
       "languagesDefault": "Connection default ({languages})",
@@ -2319,7 +2402,8 @@
       "deleteError": "Couldn't delete the webhook URL",
       "loadError": "Couldn't load the webhook URL",
       "inactive": "Calls are refused until the workflow is published and turned on."
-    }
+    },
+    "newOptions": "More ways to create a workflow"
   },
   "automationNodes": {
     "avenvail": {
@@ -6048,34 +6132,6 @@
       "user": "set by you",
       "unknown": "not known",
       "connection": "this kind of connection can't"
-    }
-  },
-  "workflowTemplates": {
-    "avenvail": {
-      "ai": {
-        "screenshots": {
-          "name": "Sort, name and tag screenshots",
-          "description": "Files each new screenshot into a folder by what it shows, gives it a descriptive name, and tags it."
-        },
-        "receipts": {
-          "name": "Extract receipt details",
-          "description": "Checks whether each new image is a receipt. Receipts get their merchant, date and total as fields and move to a Receipts folder."
-        },
-        "describe-images": {
-          "name": "Describe and tag images",
-          "description": "Writes a description of each new image as a searchable attachment, and tags it."
-        },
-        "upload-summaries": {
-          "name": "Send upload summaries",
-          "description": "Summarizes each new image in a sentence and sends it with the file's name, such as to a Discord channel."
-        }
-      },
-      "ocr": {
-        "searchable-images": {
-          "name": "Make images searchable",
-          "description": "Reads the text in each new image with OCR and saves it as an OCR text attachment, which search finds. Runs after the upload, so uploads never wait for it."
-        }
-      }
     }
   },
   "security": {

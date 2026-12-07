@@ -294,7 +294,8 @@ export class WorkflowGraph {
 }
 
 /** Left-to-right layered positions. */
-export function layoutGraph(graph: WorkflowGraph, size = { width: 240, height: 72, gapX: 100, gapY: 36 }) {
+/** Step positions by layer: left to right, or top to bottom when vertical. */
+export function layoutGraph(graph: WorkflowGraph, size = { width: 240, height: 72, gapX: 100, gapY: 36 }, vertical = false) {
 	const layers = graph.layers()
 	const columns = new Map<number, string[]>()
 	for (const id of graph.ordered()) {
@@ -303,6 +304,13 @@ export function layoutGraph(graph: WorkflowGraph, size = { width: 240, height: 7
 	}
 	const tallest = Math.max(1, ...[...columns.values()].map(c => c.length))
 	const positions = new Map<string, { x: number, y: number }>()
+	if (vertical) {
+		for (const [layer, ids] of columns) {
+			const offset = ((tallest - ids.length) * (size.width + size.gapY)) / 2
+			ids.forEach((id, i) => positions.set(id, { x: offset + i * (size.width + size.gapY), y: layer * (size.height + size.gapY + 24) }))
+		}
+		return positions
+	}
 	for (const [layer, ids] of columns) {
 		const offset = ((tallest - ids.length) * (size.height + size.gapY)) / 2
 		ids.forEach((id, i) => positions.set(id, { x: layer * (size.width + size.gapX), y: offset + i * (size.height + size.gapY) }))

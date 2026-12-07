@@ -15,21 +15,38 @@ namespace Avenvail.Api.Workflows;
 public static class WorkflowTemplateEndpoints
 {
     public sealed record ResourceItem(
-        string Key, [property: ApiValues("connection", "folder", "tag", "field")] string Type, string Name, string? FieldKey, string? FieldType, IReadOnlyList<string>? FieldOptions,
+        string Key, [property: ApiValues("connection", "folder", "tag", "field")] string Type, string Name, string? Description, bool Required,
+        string? FieldKey, string? FieldType, IReadOnlyList<string>? FieldOptions,
         string? Capability, int? CapabilityVersion, IReadOnlyList<string>? Features);
 
+    public sealed record InputOptionItem(string Value, string Label);
+
+    public sealed record InputItem(
+        string Key, [property: ApiValues("text", "number", "boolean", "choice")] string Type, string Name, string? Description, bool Required,
+        JsonNode? Default, IReadOnlyList<InputOptionItem>? Options, double? Min, double? Max, bool Integer, int? MaxLength);
+
+    /// <summary>
+    /// A template as the gallery shows it. <c>Unavailable</c> says why it can't be added: <c>plugin-off</c> when the plugin it
+    /// belongs to is turned off or not installed, <c>steps-missing</c> when it needs steps no plugin provides. The definition
+    /// and layout are only in a single template's response.
+    /// </summary>
     public sealed record TemplateItem(
-        string? Id, string? PluginId, string Name, string? Description, string Kind, string? TriggerType, IReadOnlyList<string> StepTypes,
-        bool Available, IReadOnlyList<string> Missing, IReadOnlyList<ResourceItem> Resources);
+        string? Id, string? Slug, string? PluginId, string Name, string? Description, string? Icon,
+        [property: ApiValues("file-organization", "document-processing", "image-processing", "notifications", "search", "maintenance")] string? Category,
+        IReadOnlyList<string> Keywords, IReadOnlyList<string> Capabilities, IReadOnlyList<string> Overview,
+        string Kind, string? TriggerType, IReadOnlyList<string> StepTypes,
+        bool Available, [property: ApiValues("plugin-off", "steps-missing")] string? Unavailable, IReadOnlyList<string> Missing,
+        IReadOnlyList<ResourceItem> Resources, IReadOnlyList<InputItem> Inputs, JsonObject? Definition, JsonObject? Layout);
 
     public sealed record InspectRequest(JsonNode? Template);
 
-    public sealed record ImportRequest(string? Name, string? TemplateId, JsonNode? Template, Dictionary<string, JsonNode?>? Resources);
+    public sealed record ImportRequest(string? Name, string? TemplateId, JsonNode? Template, Dictionary<string, JsonNode?>? Resources, Dictionary<string, JsonNode?>? Inputs);
 
     public static void MapWorkflowTemplateEndpoints(this IEndpointRouteBuilder app)
     {
         var templates = app.MapGroup("/api/v1/workflow-templates").RequireAuthorization(AuthPolicies.Session);
         templates.MapGet("/", List).WithName("ListWorkflowTemplates").WithSummary("List workflow templates").Produces<ItemList<TemplateItem>>();
+        templates.MapGet("/{slug}", Get).WithName("GetWorkflowTemplate").WithSummary("Get a workflow template").Produces<TemplateItem>();
         templates.MapPost("/inspect", Inspect).DisableAntiforgery().WithName("InspectWorkflowTemplate").WithSummary("Inspect a workflow template").Produces<TemplateItem>();
 
         var workflows = app.MapGroup("/api/v1/workflows").RequireAuthorization(AuthPolicies.Session);
@@ -37,10 +54,15 @@ public static class WorkflowTemplateEndpoints
         workflows.MapGet("/{id:guid}/template", ExportAsync).WithName("ExportWorkflow").WithSummary("Export a workflow as a template").Produces<JsonObject>();
     }
 
-    private static IResult List(WorkflowTemplateRegistry registry, NodeRegistry nodes) =>
-        Results.Ok(new { items = registry.All.Select(t => Item(t.Registration.Template, t.Registration.PluginId, t.Missing, nodes)).ToList() });
+    private static IResult List(WorkflowTemplateRegistry registry, NodeRegistry nodes, string? locale = null) =>
+        Results.Ok(new { items = registry.All.Select(t => Item(t.Registration, t.Missing, nodes, locale, detail: false)).ToList() });
 
-    private static IResult Inspect(InspectRequest body, NodeRegistry nodes)
+    private static IResult Get(string slug, WorkflowTemplateRegistry registry, NodeRegistry nodes, string? locale = null) =>
+        registry.FindAddress(slug) is { } found
+            ? Results.Ok(Item(found.Registration, found.Missing, nodes, locale, detail: true))
+            : ApiProblems.Result(StatusCodes.Status404NotFound, "template_not_found", "That template isn't installed.");
+
+    private static IResult Inspect(InspectRequest body, NodeRegistry nodes, string? locale = null)
     {
         var issues = new List<ValidationIssue>();
         var missing = new List<string>();
@@ -48,30 +70,34 @@ public static class WorkflowTemplateEndpoints
         {
             return Invalid(issues);
         }
-        return Results.Ok(Item(template, null, missing, nodes));
+        return Results.Ok(Item(template, null, null, true, missing, nodes, locale, detail: true));
     }
 
     /// <summary>
     /// Creates an unpublished workflow from a template. Each resource is an existing one (<c>{"id": …}</c>), one to
     /// create or reuse by name (<c>{"create": true}</c>; not connections), or left out, which leaves its settings empty.
     /// </summary>
-    private static async Task<IResult> ImportAsync(ImportRequest body, ClaimsPrincipal user, AvenvailDbContext db, WorkflowTemplateRegistry registry, NodeRegistry nodes, CancellationToken ct)
+    private static async Task<IResult> ImportAsync(ImportRequest body, ClaimsPrincipal user, AvenvailDbContext db, WorkflowTemplateRegistry registry, NodeRegistry nodes, CancellationToken ct, string? locale = null)
     {
         var issues = new List<ValidationIssue>();
         var missing = new List<string>();
         WorkflowTemplate? template;
         if (body.TemplateId is { } templateId)
         {
-            template = registry.Find(templateId);
-            if (template is null)
+            if (registry.FindEntry(templateId) is not { } entry)
             {
                 return ApiProblems.Result(StatusCodes.Status404NotFound, "template_not_found", "That template isn't installed.");
             }
+            if (WorkflowTemplateRegistry.Unavailable(entry.Registration.PluginEnabled, entry.Missing) == "plugin-off")
+            {
+                return ApiProblems.Result(StatusCodes.Status409Conflict, "template_unavailable", $"This template needs the plugin {entry.Registration.PluginId}, which is turned off or not installed.", new { plugin = entry.Registration.PluginId });
+            }
+            template = entry.Registration.Template.Localized(locale);
             template.Check(nodes, issues, missing);
         }
         else
         {
-            template = Parse(body.Template, nodes, issues, missing);
+            template = Parse(body.Template, nodes, issues, missing)?.Localized(locale);
             if (template is null)
             {
                 return Invalid(issues);
@@ -85,6 +111,13 @@ public static class WorkflowTemplateEndpoints
         if (name.Length is 0 or > 100)
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "workflow_name_invalid", "Workflow names are 1 to 100 characters.");
+        }
+
+        var problems = new List<string>();
+        var inputs = template.InputValues(body.Inputs, problems);
+        if (problems.Count > 0)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "template_input_invalid", problems[0], new { problems });
         }
 
         var ownerId = FileEndpoints.OwnerId(user);
@@ -110,7 +143,7 @@ public static class WorkflowTemplateEndpoints
             chosen[key] = id.Value;
         }
 
-        var definition = WorkflowEndpoints.Canonical(template.Instantiate(nodes, chosen));
+        var definition = WorkflowEndpoints.Canonical(template.Instantiate(nodes, chosen, inputs));
         if (definition is null)
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "definition_invalid", $"The definition must be a JSON object of at most {WorkflowDefinition.MaxBytes / 1024} KiB.");
@@ -203,20 +236,31 @@ public static class WorkflowTemplateEndpoints
         return issues.Count > 0 ? null : template;
     }
 
-    private static TemplateItem Item(WorkflowTemplate template, string? pluginId, IReadOnlyList<string> missing, NodeRegistry nodes)
+    private static TemplateItem Item(WorkflowTemplateRegistration registration, IReadOnlyList<string> missing, NodeRegistry nodes, string? locale, bool detail) =>
+        Item(registration.Template, registration.Address, registration.PluginId, registration.PluginEnabled, missing, nodes, locale, detail);
+
+    private static TemplateItem Item(WorkflowTemplate source, string? slug, string? pluginId, bool pluginEnabled, IReadOnlyList<string> missing, NodeRegistry nodes, string? locale, bool detail)
     {
+        var template = source.Localized(locale);
         var needs = template.ConnectionNeeds(nodes);
         var steps = template.Definition["steps"] as JsonArray ?? [];
+        var unavailable = WorkflowTemplateRegistry.Unavailable(pluginEnabled, missing);
         return new TemplateItem(
-            template.Id, pluginId, template.Name, template.Description, template.Kind,
+            template.Id, slug, pluginId, template.Name, template.Description, template.Icon, template.Category,
+            template.Keywords, template.CapabilitiesFor(needs), template.Overview,
+            template.Kind,
             template.Definition["trigger"]?["type"]?.GetValue<string>(),
             [.. steps.Select(s => s?["type"]?.GetValue<string>()).OfType<string>()],
-            missing.Count == 0, missing,
+            unavailable is null, unavailable, missing,
             [.. template.Resources.Select(r =>
             {
                 var need = needs.GetValueOrDefault(r.Key);
-                return new ResourceItem(r.Key, r.Type, r.Name, r.FieldKey, r.FieldType, r.FieldOptions, need?.Capability, need?.Version, need?.Features);
-            })]);
+                return new ResourceItem(r.Key, r.Type, r.Name, r.Description, r.Required, r.FieldKey, r.FieldType, r.FieldOptions, need?.Capability, need?.Version, need?.Features);
+            })],
+            [.. template.Inputs.Select(i => new InputItem(i.Key, i.Type, i.Name, i.Description, i.Required, i.Default?.DeepClone(),
+                i.Options?.Select(o => new InputOptionItem(o.Value, o.Label)).ToList(), i.Min, i.Max, i.Integer, i.MaxLength))],
+            detail ? (JsonObject)template.Definition.DeepClone() : null,
+            detail ? (JsonObject?)template.Layout?.DeepClone() : null);
     }
 
     private static IResult Invalid(List<ValidationIssue> issues) =>
@@ -233,12 +277,18 @@ public static class WorkflowTemplateEndpoints
             TemplateResourceTypes.Connection => await db.Set<Connections.Connection>().AnyAsync(c => c.Id == value && c.OwnerId == ownerId, ct),
             TemplateResourceTypes.Folder => await db.Folders.AnyAsync(f => f.Id == value && f.OwnerId == ownerId && f.State == FolderState.Active, ct),
             TemplateResourceTypes.Tag => await db.Tags.AnyAsync(t => t.Id == value && t.OwnerId == ownerId, ct),
-            _ => await db.Set<FieldDefinition>().AnyAsync(f => f.Id == value && f.OwnerId == ownerId, ct),
+            _ => await db.Set<FieldDefinition>().Where(f => f.Id == value && f.OwnerId == ownerId).Select(f => new { f.Type, f.Options }).FirstOrDefaultAsync(ct) is { } field
+                && resource.Fits(field.Type, Options(field.Options)),
         };
         return exists ? value : null;
     }
 
-    /// <summary>The folder at the top level, tag, or field (by key) with the resource's name, created when there's none.</summary>
+    private static List<string>? Options(string? json) => json is null ? null : JsonSerializer.Deserialize<List<string>>(json);
+
+    /// <summary>
+    /// The folder at the top level, tag, or field (by key) with the resource's name, created when there's none. A field
+    /// whose key is taken by one that can't hold its values is created under the key with a number added.
+    /// </summary>
     private static async Task<Guid?> CreateAsync(AvenvailDbContext db, Guid ownerId, TemplateResource resource, CancellationToken ct)
     {
         switch (resource.Type)
@@ -273,10 +323,16 @@ public static class WorkflowTemplateEndpoints
                 await db.SaveChangesAsync(ct);
                 return tag.Id;
             case TemplateResourceTypes.Field:
-                var key = resource.FieldKey ?? FieldTypes.KeyFrom(resource.Name);
-                if (await db.Set<FieldDefinition>().FirstOrDefaultAsync(f => f.OwnerId == ownerId && f.Key == key, ct) is { } existingField)
+                var wantedKey = resource.FieldKey ?? FieldTypes.KeyFrom(resource.Name);
+                var key = wantedKey;
+                for (var n = 2; await db.Set<FieldDefinition>().FirstOrDefaultAsync(f => f.OwnerId == ownerId && f.Key == key, ct) is { } existingField; n++)
                 {
-                    return existingField.Id;
+                    if (resource.Fits(existingField.Type, Options(existingField.Options)))
+                    {
+                        return existingField.Id;
+                    }
+                    var suffix = $"-{n}";
+                    key = wantedKey[..Math.Min(wantedKey.Length, FieldTypes.MaxKeyLength - suffix.Length)] + suffix;
                 }
                 if (!FieldTypes.KeyPattern().IsMatch(key) || FieldTypes.IsReserved(key) || (resource.FieldType == FieldTypes.Choice && resource.FieldOptions is not { Count: > 0 }) || await db.Set<FieldDefinition>().CountAsync(f => f.OwnerId == ownerId, ct) >= FieldEndpoints.MaxFieldsPerUser)
                 {

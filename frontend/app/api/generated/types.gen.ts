@@ -651,6 +651,9 @@ export type ImportRequest = {
     resources?: null | {
         [key: string]: unknown;
     };
+    inputs?: null | {
+        [key: string]: unknown;
+    };
 };
 
 export type ImportRunDetail = {
@@ -685,6 +688,25 @@ export type InheritingItem = {
     name: string;
     published: boolean;
     steps: Array<string>;
+};
+
+export type InputItem = {
+    key: string;
+    type: 'text' | 'number' | 'boolean' | 'choice';
+    name: string;
+    description: null | string;
+    required: boolean;
+    default: null | JsonNode;
+    options: null | Array<InputOptionItem>;
+    min: null | number;
+    max: null | number;
+    integer: boolean;
+    maxLength: null | number;
+};
+
+export type InputOptionItem = {
+    value: string;
+    label: string;
 };
 
 export type InspectRequest = {
@@ -1068,6 +1090,8 @@ export type ResourceItem = {
     key: string;
     type: 'connection' | 'folder' | 'tag' | 'field';
     name: string;
+    description: null | string;
+    required: boolean;
     fieldKey: null | string;
     fieldType: null | string;
     fieldOptions: null | Array<string>;
@@ -1452,17 +1476,32 @@ export type TagRef = {
     name: string;
 };
 
+/**
+ * A template as the gallery shows it. `Unavailable` says why it can't be added: `plugin-off` when the plugin it
+ * belongs to is turned off or not installed, `steps-missing` when it needs steps no plugin provides. The definition
+ * and layout are only in a single template's response.
+ */
 export type TemplateItem = {
     id: null | string;
+    slug: null | string;
     pluginId: null | string;
     name: string;
     description: null | string;
+    icon: null | string;
+    category: 'file-organization' | 'document-processing' | 'image-processing' | 'notifications' | 'search' | 'maintenance' | null;
+    keywords: Array<string>;
+    capabilities: Array<string>;
+    overview: Array<string>;
     kind: string;
     triggerType: null | string;
     stepTypes: Array<string>;
     available: boolean;
+    unavailable: 'plugin-off' | 'steps-missing' | null;
     missing: Array<string>;
     resources: Array<ResourceItem>;
+    inputs: Array<InputItem>;
+    definition: null | JsonObject;
+    layout: null | JsonObject;
 };
 
 export type TestItem = {
@@ -6791,7 +6830,9 @@ export type CreateWorkflowWebhookResponse = CreateWorkflowWebhookResponses[keyof
 export type ListWorkflowTemplatesData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        locale?: string;
+    };
     url: '/api/v1/workflow-templates';
 };
 
@@ -6821,10 +6862,49 @@ export type ListWorkflowTemplatesResponses = {
 
 export type ListWorkflowTemplatesResponse = ListWorkflowTemplatesResponses[keyof ListWorkflowTemplatesResponses];
 
+export type GetWorkflowTemplateData = {
+    body?: never;
+    path: {
+        slug: string;
+    };
+    query?: {
+        locale?: string;
+    };
+    url: '/api/v1/workflow-templates/{slug}';
+};
+
+export type GetWorkflowTemplateErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetWorkflowTemplateError = GetWorkflowTemplateErrors[keyof GetWorkflowTemplateErrors];
+
+export type GetWorkflowTemplateResponses = {
+    /**
+     * OK
+     */
+    200: TemplateItem;
+};
+
+export type GetWorkflowTemplateResponse = GetWorkflowTemplateResponses[keyof GetWorkflowTemplateResponses];
+
 export type InspectWorkflowTemplateData = {
     body: InspectRequest;
     path?: never;
-    query?: never;
+    query?: {
+        locale?: string;
+    };
     url: '/api/v1/workflow-templates/inspect';
 };
 
@@ -6857,7 +6937,9 @@ export type InspectWorkflowTemplateResponse = InspectWorkflowTemplateResponses[k
 export type ImportWorkflowData = {
     body: ImportRequest;
     path?: never;
-    query?: never;
+    query?: {
+        locale?: string;
+    };
     url: '/api/v1/workflows/import';
 };
 

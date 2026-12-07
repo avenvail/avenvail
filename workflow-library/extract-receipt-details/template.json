@@ -4,12 +4,22 @@
   "id": "avenvail.ai.receipts",
   "name": "Extract receipt details",
   "description": "Checks whether each new image is a receipt. Receipts get their merchant, date and total as fields and move to a Receipts folder.",
+  "icon": "receipt",
+  "category": "document-processing",
+  "keywords": ["receipts", "invoices", "expenses", "merchant", "total", "fields"],
+  "overview": [
+    "A PNG, JPEG or WebP image is uploaded.",
+    "AI checks whether it's a receipt, invoice or order confirmation. Anything else is left alone.",
+    "AI reads the merchant, date and total from the receipt.",
+    "The three values are saved in custom fields.",
+    "The receipt moves to the receipts folder."
+  ],
   "resources": [
     { "key": "ai", "type": "connection", "name": "AI connection" },
     { "key": "merchant", "type": "field", "name": "Merchant", "fieldKey": "merchant", "fieldType": "text" },
     { "key": "date", "type": "field", "name": "Receipt date", "fieldKey": "receipt-date", "fieldType": "date" },
     { "key": "total", "type": "field", "name": "Total", "fieldKey": "total", "fieldType": "number" },
-    { "key": "receipts", "type": "folder", "name": "Receipts" }
+    { "key": "receipts", "type": "folder", "name": "Receipts", "description": "Receipts move here." }
   ],
   "definition": {
     "schemaVersion": 1,

@@ -143,15 +143,28 @@ function createWorkflow(store: DemoStore, name: string, kind: string, definition
 	return workflow
 }
 
-/** Fills a template's `{ resource }` placeholders with the chosen connections, folders, tags and fields. */
-function bindResources(value: unknown, resources: Record<string, unknown>): unknown {
-	if (Array.isArray(value)) return value.map(v => bindResources(v, resources))
+/**
+ * Fills a template's `{ resource }` placeholders with the chosen connections, folders, tags and fields, and its
+ * `{ input }` placeholders with the values typed, leaving out inputs without a value like the server does.
+ */
+function bindTemplate(value: unknown, resources: Record<string, unknown>, inputs: Record<string, unknown>): unknown {
+	const isInput = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 1 && typeof (v as { input?: unknown }).input === 'string'
+	const missing = (v: unknown) => isInput(v) && (inputs[(v as { input: string }).input] ?? null) === null
+	if (Array.isArray(value)) return value.filter(v => !missing(v)).map(v => bindTemplate(v, resources, inputs))
 	if (value && typeof value === 'object') {
 		const o = value as Record<string, unknown>
 		if (Object.keys(o).length === 1 && typeof o.resource === 'string') return resources[o.resource] ?? null
-		return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, bindResources(v, resources)]))
+		if (isInput(o)) return inputs[o.input as string]
+		return Object.fromEntries(Object.entries(o).filter(([, v]) => !missing(v)).map(([k, v]) => [k, bindTemplate(v, resources, inputs)]))
 	}
 	return value
+}
+
+function catalogItem(slug: string): Api.TemplateItem {
+	const listed = templateCatalog.find(t => t.slug === slug)
+	const template = listed?.id ? libraryTemplates.get(listed.id) : undefined
+	if (!listed || !template) throw new Problem(404, 'template_not_found', 'That template isn\'t installed.')
+	return { ...listed, definition: template.definition as Api.JsonObject, layout: (template.layout ?? null) as Api.JsonObject | null }
 }
 
 /** Library events start the matching enabled workflows, like the server's event queue. */
@@ -194,6 +207,7 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 			return { items: store.state.recentNodes }
 		}),
 		on(H.handleListWorkflowTemplates, () => ({ items: templateCatalog })),
+		on(H.handleGetWorkflowTemplate, ({ params }) => catalogItem(params.slug)),
 		on(H.handleInspectWorkflowTemplate, () => {
 			throw unavailable()
 		}),
@@ -216,7 +230,9 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 			const template = body.templateId ? libraryTemplates.get(body.templateId) : body.template as LibraryTemplate | undefined
 			if (!template?.definition) throw unavailable()
 			const resources = chosenResources(store, template, body.resources ?? {})
-			const bound = parseDefinition(bindResources(template.definition, resources))
+			const given = (body.inputs ?? {}) as Record<string, unknown>
+			const inputs = Object.fromEntries((template.inputs ?? []).map(i => [i.key, i.key in given ? given[i.key] ?? null : i.default ?? null]))
+			const bound = parseDefinition(bindTemplate(template.definition, resources, inputs))
 			return item(store, createWorkflow(store, body.name?.trim() || template.name || 'Imported workflow', bound.kind, bound, template.layout ?? null))
 		}, 201),
 		on(H.handleGetWorkflow, ({ params }) => detail(store, findWorkflow(store, params.id))),

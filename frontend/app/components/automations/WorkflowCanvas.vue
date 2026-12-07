@@ -41,8 +41,8 @@
 						:style="{ width: '240px', minHeight: `${nodeHeight(data.ports.length)}px` }"
 						:data-testid="`node-${id}`"
 					>
-						<Handle v-if="!data.trigger" type="target" :position="Position.Left" :connectable="!readonly" class="workflow-handle" />
-						<div class="flex items-start gap-2" :class="data.branching ? 'pe-14' : 'pe-1'">
+						<Handle v-if="!data.trigger" type="target" :position="vertical ? Position.Top : Position.Left" :connectable="!readonly" class="workflow-handle" />
+						<div class="flex items-start gap-2" :class="data.branching && !vertical ? 'pe-14' : 'pe-1'">
 							<UIcon :name="data.icon" class="size-4 shrink-0 mt-0.5 text-muted" />
 							<div class="min-w-0 flex-1">
 								<p class="font-medium text-highlighted truncate text-sm">
@@ -62,18 +62,18 @@
 						<template v-for="(port, i) in (data.ports as string[])" :key="port">
 							<span
 								v-if="data.branching"
-								class="absolute end-3 -translate-y-1/2 text-meta text-muted pointer-events-none"
-								:class="{ 'text-error': port === errorPort }"
-								:style="{ top: handleTop(i, data.ports.length) }"
+								class="absolute text-meta text-muted pointer-events-none"
+								:class="[{ 'text-error': port === errorPort }, vertical ? 'top-full mt-1.5 -translate-x-1/2' : 'end-3 -translate-y-1/2']"
+								:style="vertical ? { left: handleTop(i, data.ports.length) } : { top: handleTop(i, data.ports.length) }"
 							>{{ portLabel(port) }}</span>
 							<Handle
 								:id="port"
 								type="source"
-								:position="Position.Right"
+								:position="vertical ? Position.Bottom : Position.Right"
 								:connectable="!readonly"
 								class="workflow-handle"
 								:class="{ 'workflow-handle-error': port === errorPort }"
-								:style="{ top: handleTop(i, data.ports.length) }"
+								:style="vertical ? { left: handleTop(i, data.ports.length) } : { top: handleTop(i, data.ports.length) }"
 								:title="readonly ? undefined : port === 'next' ? t('automations.addAfter') : t('automations.addAfterPort', { port: portLabel(port) })"
 							/>
 							<AppIconButton
@@ -124,6 +124,8 @@ const props = defineProps<{
 	readonly?: boolean
 	viewportKey?: string
 	strict?: boolean
+	fitMinZoom?: number
+	vertical?: boolean
 }>()
 const selected = defineModel<string | null>('selected', { default: null })
 const selectedEdge = defineModel<number | null>('selectedEdge', { default: null })
@@ -147,7 +149,7 @@ const flowId = useId()
 const { fitView, zoomIn, zoomOut, zoomTo, viewport, setViewport, setCenter, screenToFlowCoordinate, findNode, dimensions } = useVueFlow(flowId)
 
 const graph = computed(() => new WorkflowGraph(props.definition))
-const auto = computed(() => layoutGraph(graph.value))
+const auto = computed(() => layoutGraph(graph.value, undefined, props.vertical))
 const hoveredNode = ref<string | null>(null)
 const hoveredEdge = ref<string | null>(null)
 provide('workflow-hovered-edge', hoveredEdge)
@@ -173,7 +175,7 @@ const nodes = computed<Node[]>(() => graph.value.ids.map((id) => {
 	return {
 		id,
 		type: 'step',
-		position: props.positions?.[id] ?? auto.value.get(id) ?? { x: 0, y: 0 },
+		position: (props.vertical ? undefined : props.positions?.[id]) ?? auto.value.get(id) ?? { x: 0, y: 0 },
 		selected: selected.value === id,
 		draggable: !props.readonly,
 		data: {
@@ -325,7 +327,7 @@ function handleTop(index: number, count: number) {
 }
 
 function fit() {
-	fitView({ padding: 0.08, minZoom: 0.5, maxZoom: 1 })
+	fitView({ padding: 0.08, minZoom: props.fitMinZoom ?? 0.5, maxZoom: 1 })
 }
 
 function arrange() {

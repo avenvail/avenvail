@@ -33,18 +33,35 @@ public sealed partial class WorkflowLibraryTests
         Assert.True(library.Count >= 5);
         Assert.All(library, t => Assert.Matches(Slug(), t.Slug));
         Assert.Equal(library.Count, library.Select(t => t.Template.Id).Distinct().Count());
-        Assert.Equal(library.Count, WorkflowLibrary.Load(Plugins()).Count);
+        Assert.All(WorkflowLibrary.Load(Plugins()), t => Assert.True(t.PluginEnabled));
     }
 
     [Fact]
-    public void Templates_of_a_disabled_plugin_are_left_out()
+    public void Every_library_template_has_what_the_gallery_shows()
+    {
+        Assert.All(WorkflowLibrary.Read(), t =>
+        {
+            Assert.False(string.IsNullOrEmpty(t.Template.Description));
+            Assert.NotNull(t.Template.Icon);
+            Assert.NotNull(t.Template.Category);
+            Assert.InRange(t.Template.Overview.Count, 2, WorkflowTemplate.MaxOverview);
+            Assert.NotEmpty(t.Template.Keywords);
+        });
+    }
+
+    [Fact]
+    public void Templates_of_a_disabled_plugin_stay_listed_as_turned_off()
     {
         var all = WorkflowLibrary.Load(Plugins());
         var withoutAi = WorkflowLibrary.Load(Plugins("avenvail.ai"));
 
-        Assert.Contains(all, t => t.Owner == "avenvail.ai");
-        Assert.DoesNotContain(withoutAi, t => t.Owner == "avenvail.ai" || t.Template.Id!.StartsWith("avenvail.ai.", StringComparison.Ordinal));
-        Assert.Equal(all.Count(t => t.Owner != "avenvail.ai"), withoutAi.Count);
+        Assert.Equal(all.Count, withoutAi.Count);
+        Assert.All(withoutAi.Where(t => t.Template.Id!.StartsWith("avenvail.ai.", StringComparison.Ordinal)), t =>
+        {
+            Assert.Equal("avenvail.ai", t.PluginId);
+            Assert.False(t.PluginEnabled);
+        });
+        Assert.All(withoutAi.Where(t => !t.Template.Id!.StartsWith("avenvail.ai.", StringComparison.Ordinal)), t => Assert.True(t.PluginEnabled));
     }
 
     [Fact]
@@ -63,16 +80,54 @@ public sealed partial class WorkflowLibraryTests
     }
 
     [Fact]
-    public async Task A_disabled_plugin_hides_its_library_templates_from_the_app()
+    public async Task A_disabled_plugin_shows_its_library_templates_as_unavailable()
     {
         using var factory = new AvenvailFactory
         {
             Settings = new Dictionary<string, string> { ["Avenvail:Plugins:avenvail.ai:Enabled"] = "false" },
         };
-        var ids = (await TemplatesAsync(factory)).Select(i => i.GetProperty("id").GetString()!).ToList();
+        var items = (await TemplatesAsync(factory)).ToDictionary(i => i.GetProperty("id").GetString()!);
 
-        Assert.DoesNotContain(ids, id => id.StartsWith("avenvail.ai.", StringComparison.Ordinal));
-        Assert.Contains("avenvail.ocr.searchable-images", ids);
+        var receipts = items["avenvail.ai.receipts"];
+        Assert.False(receipts.GetProperty("available").GetBoolean());
+        Assert.Equal("plugin-off", receipts.GetProperty("unavailable").GetString());
+        Assert.Equal("avenvail.ai", receipts.GetProperty("pluginId").GetString());
+        Assert.True(items["avenvail.ocr.searchable-images"].GetProperty("available").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, items["avenvail.ocr.searchable-images"].GetProperty("unavailable").ValueKind);
+
+        var cookie = await factory.LoginAsync();
+        using var client = factory.AnonymousClient();
+        var refused = await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Post, "/api/v1/workflows/import", System.Net.Http.Json.JsonContent.Create(new { templateId = "avenvail.ai.receipts" }), cookie));
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_template_of_a_turned_off_plugin_cant_be_added_even_when_its_steps_are_installed()
+    {
+        var issues = new List<ValidationIssue>();
+        var template = WorkflowTemplate.Parse("""
+            {
+              "format": "avenvail.workflow-template", "version": 1, "id": "example.off.tagger", "name": "Tagger",
+              "definition": {
+                "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" },
+                "steps": [{ "id": "tag", "type": "avenvail.core.add-tags@1", "settings": { "names": ["x"] } }],
+                "edges": [{ "from": "trigger", "to": "tag" }]
+              }
+            }
+            """, issues)!;
+        using var factory = new AvenvailFactory
+        {
+            ExtraServices = services => services.AddSingleton(new WorkflowTemplateRegistration("example.off", template, PluginEnabled: false)),
+        };
+        var item = (await TemplatesAsync(factory)).Single(i => i.GetProperty("id").GetString() == "example.off.tagger");
+        Assert.Equal("plugin-off", item.GetProperty("unavailable").GetString());
+        Assert.Empty(item.GetProperty("missing").EnumerateArray());
+
+        var cookie = await factory.LoginAsync();
+        using var client = factory.AnonymousClient();
+        var refused = await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Post, "/api/v1/workflows/import", System.Net.Http.Json.JsonContent.Create(new { templateId = "example.off.tagger" }), cookie));
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Contains("template_unavailable", await refused.Content.ReadAsStringAsync());
     }
 
     [Fact]

@@ -9,6 +9,7 @@ WORKDIR /src/frontend
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY frontend/ ./
+COPY workflow-library/ ../workflow-library/
 RUN pnpm generate
 
 # --- Backend: ASP.NET Core ----------------------------------------------------

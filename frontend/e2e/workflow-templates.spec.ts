@@ -4,7 +4,7 @@ import { signIn } from './helpers'
 
 const headers = { 'X-Avenvail-Request': '1', 'Origin': new URL(process.env.AVENVAIL_E2E_URL ?? 'http://localhost:8080').origin }
 
-test('workflow templates: add one as a draft, download it and import it again', async ({ page }) => {
+test('workflow templates: find one in the gallery, add it as a draft, download it and import it again', async ({ page }) => {
 	test.setTimeout(90_000)
 	const run = Date.now().toString(36)
 	await signIn(page)
@@ -16,19 +16,27 @@ test('workflow templates: add one as a draft, download it and import it again', 
 	const connection = await response.json() as { id: string }
 
 	await page.goto('/automations')
-	await page.getByTestId('workflow-new').first().click()
-	await page.getByTestId('workflow-start').getByRole('tab', { name: 'From a template' }).click()
-	const list = page.getByTestId('template-list')
-	await expect(list).toContainText('Sort, name and tag screenshots')
-	await list.getByText('Extract receipt details').click()
-	await expect(page.getByTestId('workflow-name')).toHaveValue('Extract receipt details')
-	await page.getByTestId('workflow-name').fill(`e2e-${run}-receipts`)
+	await page.getByTestId('workflow-templates').click()
+	await expect(page).toHaveURL(/\/automations\/templates$/)
+	const grid = page.getByTestId('template-grid')
+	await expect(grid).toContainText('Sort, name and tag screenshots')
+	await page.getByTestId('template-search').fill('receipt merchant')
+	await expect(grid.locator('a')).toHaveCount(1)
+	await page.getByTestId('template-card-extract-receipt-details').click()
+
+	await expect(page).toHaveURL(/\/automations\/templates\/extract-receipt-details$/)
+	await expect(page.getByTestId('template-title')).toHaveText('Extract receipt details')
+	await expect(page.getByTestId('template-preview').getByTestId('workflow-canvas')).toBeVisible()
+	await expect(page.getByTestId('template-overview')).toContainText('merchant, date and total')
+	await expect(page.getByTestId('template-name')).toHaveValue('Extract receipt details')
+	await page.getByTestId('template-name').fill(`e2e-${run}-receipts`)
+	await expect(page.getByTestId('template-field-total')).toContainText('Number')
 	await expect(page.getByTestId('template-resource-receipts')).toContainText('Receipts')
 	await page.getByTestId('template-resource-ai').getByTestId('connection-picker').click()
 	await page.getByRole('option', { name: `Local ${run}` }).click()
-	const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+	const { violations } = await new AxeBuilder({ page }).include('[data-testid="template-detail"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
 	expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)).toEqual([])
-	await page.getByTestId('workflow-create').click()
+	await page.getByTestId('template-create').click()
 
 	await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}/)
 	await expect(page.getByText('Is this a receipt, invoice or order confirmation?').first()).toBeVisible()
@@ -48,13 +56,15 @@ test('workflow templates: add one as a draft, download it and import it again', 
 	expect(text).toContain('"format": "avenvail.workflow-template"')
 	expect(text).not.toContain(connection.id)
 
-	await page.goto('/automations')
+	await page.goto('/automations/templates')
 	await page.getByTestId('template-file').setInputFiles({ name: 'receipts.json', mimeType: 'application/json', buffer: Buffer.from(text) })
-	await expect(page.getByTestId('template-list')).toContainText(`e2e-${run}-receipts`)
-	await expect(page.getByTestId('workflow-name')).toHaveValue(`e2e-${run}-receipts`)
-	await page.getByTestId('workflow-name').fill(`e2e-${run}-imported`)
+	await expect(page).toHaveURL(/\/automations\/templates\/import$/)
+	await expect(page.getByTestId('template-name')).toHaveValue(`e2e-${run}-receipts`)
+	await page.getByTestId('template-name').fill(`e2e-${run}-imported`)
 	await expect(page.getByTestId('template-resource-receipts')).toContainText('Receipts')
-	await page.getByTestId('workflow-create').click()
+	await expect(page.getByTestId('template-unfinished')).toContainText('1 setting to finish in the editor')
+	await page.getByTestId('template-create').click()
 	await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}/)
 	await expect(page.getByText(`e2e-${run}-imported`).first()).toBeVisible()
+	await expect(page.getByTestId('node-not-configured').first()).toBeVisible()
 })

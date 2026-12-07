@@ -9766,6 +9766,15 @@
         "summary": "List workflow templates",
         "description": "Dashboard session only; API tokens are refused.",
         "operationId": "ListWorkflowTemplates",
+        "parameters": [
+          {
+            "name": "locale",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -9773,6 +9782,80 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ItemListOfTemplateItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/workflow-templates/{slug}": {
+      "get": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Get a workflow template",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetWorkflowTemplate",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateItem"
                 }
               }
             }
@@ -9823,6 +9906,15 @@
         "summary": "Inspect a workflow template",
         "description": "Dashboard session only; API tokens are refused.",
         "operationId": "InspectWorkflowTemplate",
+        "parameters": [
+          {
+            "name": "locale",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -9890,6 +9982,15 @@
         "summary": "Create a workflow from a template",
         "description": "Creates an unpublished workflow from a template. Each resource is an existing one (`{\"id\": …}`), one to create or reuse by name (`{\"create\": true}`; not connections), or left out, which leaves its settings empty.\n\nDashboard session only; API tokens are refused.",
         "operationId": "ImportWorkflow",
+        "parameters": [
+          {
+            "name": "locale",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -14792,6 +14893,12 @@
               "null",
               "object"
             ]
+          },
+          "inputs": {
+            "type": [
+              "null",
+              "object"
+            ]
           }
         }
       },
@@ -14977,6 +15084,106 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "InputItem": {
+        "required": [
+          "key",
+          "type",
+          "name",
+          "description",
+          "required",
+          "default",
+          "options",
+          "min",
+          "max",
+          "integer",
+          "maxLength"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "text",
+              "number",
+              "boolean",
+              "choice"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "default": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonNode"
+              }
+            ]
+          },
+          "options": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InputOptionItem"
+            }
+          },
+          "min": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "max": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "integer": {
+            "type": "boolean"
+          },
+          "maxLength": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "InputOptionItem": {
+        "required": [
+          "value",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
           }
         }
       },
@@ -16607,6 +16814,8 @@
           "key",
           "type",
           "name",
+          "description",
+          "required",
           "fieldKey",
           "fieldType",
           "fieldOptions",
@@ -16630,6 +16839,15 @@
           },
           "name": {
             "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "required": {
+            "type": "boolean"
           },
           "fieldKey": {
             "type": [
@@ -18076,19 +18294,35 @@
       "TemplateItem": {
         "required": [
           "id",
+          "slug",
           "pluginId",
           "name",
           "description",
+          "icon",
+          "category",
+          "keywords",
+          "capabilities",
+          "overview",
           "kind",
           "triggerType",
           "stepTypes",
           "available",
+          "unavailable",
           "missing",
-          "resources"
+          "resources",
+          "inputs",
+          "definition",
+          "layout"
         ],
         "type": "object",
         "properties": {
           "id": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "slug": {
             "type": [
               "null",
               "string"
@@ -18109,6 +18343,45 @@
               "string"
             ]
           },
+          "icon": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "category": {
+            "enum": [
+              "file-organization",
+              "document-processing",
+              "image-processing",
+              "notifications",
+              "search",
+              "maintenance",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "overview": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "kind": {
             "type": "string"
           },
@@ -18127,6 +18400,17 @@
           "available": {
             "type": "boolean"
           },
+          "unavailable": {
+            "enum": [
+              "plugin-off",
+              "steps-missing",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "missing": {
             "type": "array",
             "items": {
@@ -18138,8 +18422,35 @@
             "items": {
               "$ref": "#/components/schemas/ResourceItem"
             }
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputItem"
+            }
+          },
+          "definition": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            ]
+          },
+          "layout": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            ]
           }
-        }
+        },
+        "description": "A template as the gallery shows it. `Unavailable` says why it can't be added: `plugin-off` when the plugin it\nbelongs to is turned off or not installed, `steps-missing` when it needs steps no plugin provides. The definition\nand layout are only in a single template's response."
       },
       "TestItem": {
         "required": [
