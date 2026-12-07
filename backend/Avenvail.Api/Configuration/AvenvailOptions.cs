@@ -60,7 +60,7 @@ public sealed class AvenvailOptions
 
     public string BaseOrigin => BaseUri.GetLeftPart(UriPartial.Authority);
 
-    public string Url(string relative) => new Uri(BaseUri, relative.TrimStart('/')).ToString();
+    public string Url(string relative) => new Uri(BaseUri, relative.TrimStart('/')).AbsoluteUri;
 
     /// <summary>Validates configuration without echoing secret values.</summary>
     public IReadOnlyList<string> Validate()
