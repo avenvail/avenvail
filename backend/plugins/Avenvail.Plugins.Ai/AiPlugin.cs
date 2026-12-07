@@ -20,10 +20,5 @@ public sealed class AiPlugin : IAvenvailPlugin
         plugin.AddNode<GenerateTextNode, GenerateTextExecutor>();
         plugin.AddNode<DetectNode, DetectExecutor>();
         plugin.AddNode<SuggestTagsNode, SuggestTagsExecutor>();
-        foreach (var template in (string[])["screenshots", "receipts", "describe-images", "upload-summaries"])
-        {
-            using var reader = new StreamReader(typeof(AiPlugin).Assembly.GetManifestResourceStream($"templates/{template}.json")!);
-            plugin.AddWorkflowTemplate(reader.ReadToEnd());
-        }
     }
 }

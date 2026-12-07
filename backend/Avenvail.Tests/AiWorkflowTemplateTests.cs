@@ -13,13 +13,13 @@ public sealed partial class AiWorkflowTests
     public async Task Templates_list_their_resources_and_what_each_connection_needs()
     {
         var items = (await ApiAsync(HttpMethod.Get, "/api/v1/workflow-templates")).GetProperty("items").EnumerateArray().ToList();
-        Assert.Equal(["avenvail.ai.screenshots", "avenvail.ai.receipts", "avenvail.ai.describe-images", "avenvail.ai.upload-summaries", "avenvail.ocr.searchable-images"], items.Select(i => i.GetProperty("id").GetString()));
+        Assert.Equal(["avenvail.ai.screenshots", "avenvail.ai.describe-images", "avenvail.ai.receipts", "avenvail.ai.upload-summaries", "avenvail.ocr.searchable-images"], items.Select(i => i.GetProperty("id").GetString()));
         Assert.All(items, i => Assert.True(i.GetProperty("available").GetBoolean()));
         var ai = items[0].GetProperty("resources").EnumerateArray().Single();
         Assert.Equal("connection", ai.GetProperty("type").GetString());
         Assert.Equal("ai.chat", ai.GetProperty("capability").GetString());
         Assert.Equal(["images"], ai.GetProperty("features").EnumerateArray().Select(f => f.GetString()));
-        var receipts = items[1].GetProperty("resources").EnumerateArray().ToDictionary(r => r.GetProperty("key").GetString()!);
+        var receipts = items[2].GetProperty("resources").EnumerateArray().ToDictionary(r => r.GetProperty("key").GetString()!);
         Assert.Equal("date", receipts["date"].GetProperty("fieldType").GetString());
         Assert.Equal("folder", receipts["receipts"].GetProperty("type").GetString());
         var notify = items[3].GetProperty("resources").EnumerateArray().Single(r => r.GetProperty("key").GetString() == "notify");
@@ -162,7 +162,7 @@ public sealed partial class AiWorkflowTests
     [Fact]
     public async Task Templates_that_are_damaged_newer_or_name_ids_are_refused()
     {
-        var template = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "plugins", "Avenvail.Plugins.Ai", "Templates", "receipts.json")))!.AsObject();
+        var template = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "workflow-library", "receipt-extraction", "template.json")))!.AsObject();
 
         var newer = (JsonObject)template.DeepClone();
         newer["version"] = 2;

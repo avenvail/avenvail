@@ -5,6 +5,8 @@ import type { DemoStore } from './store'
 import * as H from '~/api/generated/msw.gen'
 import { isTerminal, mayStart, nodeOf, startRun, startRunAsync, triggerAccepts } from './engine'
 import { notFound, on, Problem, query, unavailable } from './http'
+import { chosenResources, libraryTemplates } from './templates'
+import type { LibraryTemplate } from './templates'
 import { requireFile } from './views'
 
 function emptyDefinition(kind: string): Definition {
@@ -152,12 +154,6 @@ function bindResources(value: unknown, resources: Record<string, unknown>): unkn
 	return value
 }
 
-/** Template definitions aren't in the snapshot: the seeded workflows that came from templates stand in for them. */
-function templateDefinition(store: DemoStore, template: Api.TemplateItem): Definition | null {
-	const match = store.state.workflows.find(w => w.workflow.name === template.name) ?? store.snapshot.workflows.find(w => w.detail.workflow.name === template.name)?.detail
-	return match ? parseDefinition(match.published ?? match.draft) : null
-}
-
 /** Library events start the matching enabled workflows, like the server's event queue. */
 export function listen(store: DemoStore) {
 	return store.onLibraryEvent((event, file, detail, cause) => {
@@ -217,11 +213,11 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 		}, 201),
 		on(H.handleImportWorkflow, async ({ request }) => {
 			const body = await request.json()
-			const template = store.catalog.templates.find(t => t.id === body.templateId)
-			const definition = template ? templateDefinition(store, template) : body.template ? parseDefinition((body.template as { definition?: unknown }).definition) : null
-			if (!definition) throw unavailable()
-			const bound = parseDefinition(bindResources(definition, body.resources ?? {}))
-			return item(store, createWorkflow(store, body.name?.trim() || template?.name || 'Imported workflow', bound.kind, bound))
+			const template = body.templateId ? libraryTemplates.get(body.templateId) : body.template as LibraryTemplate | undefined
+			if (!template?.definition) throw unavailable()
+			const resources = chosenResources(store, template, body.resources ?? {})
+			const bound = parseDefinition(bindResources(template.definition, resources))
+			return item(store, createWorkflow(store, body.name?.trim() || template.name || 'Imported workflow', bound.kind, bound, template.layout ?? null))
 		}, 201),
 		on(H.handleGetWorkflow, ({ params }) => detail(store, findWorkflow(store, params.id))),
 		on(H.handleExportWorkflow, ({ params }) => {

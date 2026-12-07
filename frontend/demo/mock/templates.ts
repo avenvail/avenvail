@@ -1,0 +1,56 @@
+import type * as Api from '~/api/generated'
+import type { DemoStore } from './store'
+import { ensureTag } from './library'
+
+export interface LibraryResource { key: string, type: 'connection' | 'folder' | 'tag' | 'field', name: string, fieldKey?: string, fieldType?: string, fieldOptions?: string[] }
+export interface LibraryTemplate { id?: string, name: string, resources?: LibraryResource[], definition: unknown, layout?: Api.JsonNode }
+
+const files = import.meta.glob<LibraryTemplate>('../../../workflow-library/*/template.json', { eager: true, import: 'default' })
+
+/** The official templates from the repository's workflow-library folder, by id: the same ones the server offers. */
+export const libraryTemplates = new Map(Object.values(files).filter(t => t.id).map(t => [t.id!, t]))
+
+function fieldKey(value: string) {
+	return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+}
+
+/** Like the server's import: `{ id }` uses an existing one, `{ create: true }` reuses one with that name or creates it. */
+function createResource(store: DemoStore, resource: LibraryResource): string | null {
+	switch (resource.type) {
+		case 'folder': {
+			const existing = store.liveFolders().find(f => f.parentId === null && f.name.toLowerCase() === resource.name.toLowerCase())
+			if (existing) return existing.id
+			const folder = { id: store.id(), parentId: null, name: resource.name, createdAt: store.now(), revision: 1, trashedAt: null }
+			store.state.folders.push(folder)
+			store.changed('folders.changed', { folderIds: [folder.id] })
+			return folder.id
+		}
+		case 'tag':
+			return ensureTag(store, resource.name).id
+		case 'field': {
+			const key = resource.fieldKey ?? fieldKey(resource.name)
+			const existing = store.state.fields.find(f => f.key === key)
+			if (existing) return existing.id
+			const type = (resource.fieldType ?? 'text') as Api.FieldItem['type']
+			const field = { id: store.id(), key, label: resource.name, type, options: resource.fieldOptions ?? [], showOnShares: false, searchable: type !== 'link', pluginId: null, createdAt: store.now() }
+			store.state.fields.push(field)
+			store.changed('fields.changed')
+			return field.id
+		}
+		default:
+			return null
+	}
+}
+
+export function chosenResources(store: DemoStore, template: LibraryTemplate, chosen: Record<string, unknown>): Record<string, unknown> {
+	const bound: Record<string, unknown> = {}
+	for (const resource of template.resources ?? []) {
+		const value = chosen[resource.key] as { id?: string, create?: boolean } | null | undefined
+		if (value?.id) bound[resource.key] = { id: value.id }
+		else if (value?.create) {
+			const id = createResource(store, resource)
+			if (id) bound[resource.key] = { id }
+		}
+	}
+	return bound
+}

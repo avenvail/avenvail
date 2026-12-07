@@ -35,6 +35,7 @@ RUN dotnet restore backend/Avenvail.Api/Avenvail.Api.csproj
 COPY backend/Avenvail.Api/ backend/Avenvail.Api/
 COPY backend/Avenvail.Plugins/ backend/Avenvail.Plugins/
 COPY backend/plugins/ backend/plugins/
+COPY workflow-library/ workflow-library/
 ARG VERSION=0.0.0-dev
 RUN dotnet publish backend/Avenvail.Api/Avenvail.Api.csproj -c Release -o /app --no-restore \
     -p:UseAppHost=false -p:InformationalVersion=$VERSION -p:OpenApiGenerateDocuments=false
