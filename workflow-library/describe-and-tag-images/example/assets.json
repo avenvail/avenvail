@@ -3,5 +3,15 @@
 		"source": "Dog at Nørre Vorupør Strand.jpg from Wikimedia Commons, https://commons.wikimedia.org/wiki/File:Dog_at_N%C3%B8rre_Vorup%C3%B8r_Strand.jpg",
 		"author": "W.carter",
 		"license": "CC0-1.0"
+	},
+	"after.webp": {
+		"source": "A screenshot of the file in Avenvail after the run, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
+	},
+	"search.webp": {
+		"source": "A screenshot of a library search for \"pier\" in Avenvail after the run, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
 	}
 }

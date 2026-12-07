@@ -3,5 +3,15 @@
 		"source": "A receipt made for this example; every name, price and line in it is invented.",
 		"author": "Avenvail contributors",
 		"license": "CC0-1.0"
+	},
+	"after.webp": {
+		"source": "A screenshot of the file in Avenvail after the run, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
+	},
+	"search.webp": {
+		"source": "A screenshot of a library search for \"merchant:Hearth\" in Avenvail after the run, taken by pnpm capture-example.",
+		"author": "Avenvail contributors",
+		"license": "CC0-1.0"
 	}
 }

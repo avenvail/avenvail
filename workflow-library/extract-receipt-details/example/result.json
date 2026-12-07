@@ -1,0 +1,41 @@
+{
+	"avenvail": "0.11.0-preview.92b001d",
+	"date": "2026-12-07",
+	"configuration": [
+		{
+			"label": "AI connection",
+			"value": "OpenAI-compatible API, qwen/qwen4-35b-a3b, baseten/bison-1, cloudflare/clairic"
+		}
+	],
+	"input": {
+		"file": "input.png",
+		"name": "IMG_4471.png",
+		"type": "image/png"
+	},
+	"output": {
+		"folder": "Receipts",
+		"fields": [
+			{
+				"name": "Merchant",
+				"value": "HEARTH BAKERY"
+			},
+			{
+				"name": "Receipt date",
+				"value": "2026-11-27"
+			},
+			{
+				"name": "Total",
+				"value": "21.92"
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"search": {
+		"query": "merchant:Hearth",
+		"screenshot": "search.webp"
+	},
+	"hashes": {
+		"template": "sha256-e3aef0e96a480f103baa9217866debd329de4d07c8ab71ea2df2bc782827574a",
+		"input": "sha256-195db24ed2bfa3664fb5b03dc8f1e35513bf5ddba52be61c666bab834d119c94"
+	}
+}

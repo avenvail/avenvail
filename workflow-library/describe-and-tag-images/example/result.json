@@ -1,0 +1,44 @@
+{
+	"avenvail": "0.11.0-preview.92b001d",
+	"date": "2026-12-07",
+	"configuration": [
+		{
+			"label": "AI connection",
+			"value": "OpenAI-compatible API, qwen/qwen4-35b-a3b, baseten/bison-1, cloudflare/clairic"
+		},
+		{
+			"label": "Description length",
+			"value": "Detailed, a paragraph or two"
+		},
+		{
+			"label": "Most tags per image",
+			"value": "5"
+		}
+	],
+	"input": {
+		"file": "input.jpg",
+		"name": "IMG_2231.jpg",
+		"type": "image/jpeg"
+	},
+	"output": {
+		"tags": [
+			"dog",
+			"wooden deck"
+		],
+		"attachments": [
+			{
+				"name": "Description",
+				"text": "A small, fluffy dog with curly white and cream-colored fur sits on a wooden deck made of light-colored planks. The dog has tan patches on its ears and body, with some darker, slightly damp-looking fur on its floppy ears. Its mouth is open in a panting expression, revealing a pink tongue, and it has dark eyes and a black nose. The dog wears a black harness or vest with a blue tag featuring white cursive lettering, along with a bone-shaped metal ID tag hanging below it. A red and white striped leash extends upward from the dog's neck area.\n\nIn the background, the lower legs of a person are visible on the left side, dressed in dark blue jeans and black lace-up hiking boots. To the upper right, a pale blue or white metal railing runs along the edge of the deck, suggesting an outdoor setting such as a boardwalk or pier. The distant background is softly blurred, keeping the focus on the dog, which gazes slightly upward and to the side with a cheerful, relaxed demeanor."
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"search": {
+		"query": "pier",
+		"screenshot": "search.webp"
+	},
+	"hashes": {
+		"template": "sha256-c920598d461118e1f53e9d6db68c1bae5b468eb8965bc99970ca01e2c513f032",
+		"input": "sha256-7698a5425ae4f7418ffe195eca08b2f2c72dd02a8375bac93366e0b746b29f5e"
+	}
+}

@@ -1,0 +1,32 @@
+{
+	"avenvail": "0.11.0-preview.92b001d",
+	"date": "2026-12-07",
+	"configuration": [
+		{
+			"label": "AI connection",
+			"value": "OpenAI-compatible API, qwen/qwen4-35b-a3b, baseten/bison-1, cloudflare/clairic"
+		},
+		{
+			"label": "Most tags per screenshot",
+			"value": "3"
+		}
+	],
+	"input": {
+		"file": "input.png",
+		"name": "Screenshot 2026-12-07 101500.png",
+		"type": "image/png"
+	},
+	"output": {
+		"name": "vite-build-type-error.png",
+		"folder": "Screenshots/Code",
+		"tags": [
+			"build error",
+			"terminal screenshot"
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-a66bee1523052607391051cb97b62b5f2bb53444e05c4a3db15759fe12e9b157",
+		"input": "sha256-0f8677b3e850fc19ea96e847538985e81d5a57015e87a2afee16dd23d698455d"
+	}
+}
