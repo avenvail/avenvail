@@ -659,14 +659,21 @@ export function handleRecordRecentWorkflowNode(response?: HandleRecordRecentWork
 }
 
 export type HandleCallWorkflowWebhookResponse = {
-    body: CallWorkflowWebhookResponses[202];
-    status?: 202;
+    body: CallWorkflowWebhookResponses[200];
+    status?: 200;
 };
+
+type ToResponseUnion<T> = {
+    [K in Extract<keyof T, number>]: {
+        status: K;
+        body: T[K];
+    };
+}[Extract<keyof T, number>];
 
 /**
  * Handler for the `POST /api/v1/hooks/{token}` operation.
  */
-export function handleCallWorkflowWebhook(response?: HandleCallWorkflowWebhookResponse | HttpResponseResolver<{
+export function handleCallWorkflowWebhook(response?: HandleCallWorkflowWebhookResponse | ToResponseUnion<CallWorkflowWebhookResponses> | HttpResponseResolver<{
     token: string;
 }, never>, options?: RequestHandlerOptions): HttpHandler {
     return http.post<{
@@ -677,7 +684,7 @@ export function handleCallWorkflowWebhook(response?: HandleCallWorkflowWebhookRe
         }
         const body = response?.body;
         if (body !== undefined) {
-            return HttpResponse.json(body, { status: response?.status ?? 202 });
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
         }
         if (options?.responseFallback === 'passthrough') {
             return;
@@ -836,13 +843,6 @@ export type HandleLoginResponse = {
     body: LoginResponses[200];
     status?: 200;
 };
-
-type ToResponseUnion<T> = {
-    [K in Extract<keyof T, number>]: {
-        status: K;
-        body: T[K];
-    };
-}[Extract<keyof T, number>];
 
 /**
  * Handler for the `POST /api/v1/auth/login` operation.

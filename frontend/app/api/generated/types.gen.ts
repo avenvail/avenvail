@@ -644,7 +644,7 @@ export type HistoryItem = {
 };
 
 export type HookAccepted = {
-    status: 'started' | 'held' | 'queued' | 'duplicate';
+    status: 'started' | 'held' | 'queued' | 'duplicate' | 'skipped';
     eventId: string;
     runId: null | string;
 };
@@ -2850,6 +2850,10 @@ export type CallWorkflowWebhookErrors = {
 export type CallWorkflowWebhookError = CallWorkflowWebhookErrors[keyof CallWorkflowWebhookErrors];
 
 export type CallWorkflowWebhookResponses = {
+    /**
+     * OK
+     */
+    200: HookAccepted;
     /**
      * Accepted
      */

@@ -205,11 +205,6 @@ public sealed class WorkflowTriggerJob(AvenvailDbContext db, NodeRegistry regist
         var settings = revision.Definition.Trigger.Settings;
         if (trigger.SearchFor(settings) is not { } search)
         {
-            if (JsonIds.Read(payload["fileId"]) is { } fileId && await db.Files.AnyAsync(f => f.Id == fileId && f.CreatedByWorkflowId == workflow.Id, ct))
-            {
-                logger.LogInformation("Workflow {WorkflowId} doesn't start on file {FileId}: it created that file", workflow.Id, fileId);
-                return;
-            }
             await starter.StartAsync(workflow, payload, eventId, 0, [], ct);
             return;
         }

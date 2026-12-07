@@ -1704,6 +1704,16 @@
               }
             }
           },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookAccepted"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -15307,7 +15317,8 @@
               "started",
               "held",
               "queued",
-              "duplicate"
+              "duplicate",
+              "skipped"
             ],
             "type": "string"
           },
