@@ -38,7 +38,7 @@ public sealed class MistralOcrConnection : ConnectionTypeDescriptor<MistralOcrCo
             Logo = "i-simple-icons-mistralai",
             SetupUrl = "https://console.mistral.ai/api-keys",
             Keywords = ["ocr", "mistral", "document ai", "text recognition", "hosted"],
-            Setup = "Create an API key in Mistral AI Studio. Text comes back as Markdown, so tables keep their rows and columns.",
+            Setup = "Create an API key in Mistral AI Studio. Reads images and PDFs up to 20 MiB. Text comes back as Markdown, so tables keep their rows and columns.",
         },
     ];
 
@@ -113,7 +113,11 @@ public sealed partial class MistralOcrConnectionType : IConnectionType<MistralOc
 
         public string Model => string.IsNullOrWhiteSpace(connection.Settings.Model) ? MistralOcrConnection.DefaultModel : connection.Settings.Model.Trim();
 
+        private static readonly string[] Types = [.. CloudOcr.ImagesAndPdf, "image/avif"];
+
         public IReadOnlyList<string> DefaultLanguages => [];
+
+        public IReadOnlyCollection<string>? MediaTypes => Types;
 
         public Task<IReadOnlyList<OcrLanguage>> ListLanguagesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<OcrLanguage>>([]);
 
@@ -127,7 +131,9 @@ public sealed partial class MistralOcrConnectionType : IConnectionType<MistralOc
         public JsonObject Body(OcrRequest request, byte[] image) => new()
         {
             ["model"] = Model,
-            ["document"] = new JsonObject { ["type"] = "image_url", ["image_url"] = CloudOcr.DataUrl(request, image) },
+            ["document"] = OcrMediaTypes.IsImage(request.MediaType)
+                ? new JsonObject { ["type"] = "image_url", ["image_url"] = CloudOcr.DataUrl(request, image) }
+                : new JsonObject { ["type"] = "document_url", ["document_url"] = CloudOcr.DataUrl(request, image) },
             ["include_image_base64"] = false,
         };
 
@@ -139,8 +145,18 @@ public sealed partial class MistralOcrConnectionType : IConnectionType<MistralOc
             message.Content = CloudOcr.JsonContent(Body(request, image));
             using var response = await CloudOcr.SendAsync(connection.Http, message, ct);
             var body = await Outbound.ReadJsonAsync(response, 16 * 1024 * 1024, ct) ?? throw CloudOcr.Invalid(Service);
-            var page = (body["pages"] as JsonArray)?.FirstOrDefault()?["dimensions"];
-            return new OcrResult(Text(body), null, [], [], (int?)page?["width"] ?? request.Width ?? 0, (int?)page?["height"] ?? request.Height ?? 0, elapsed.Elapsed);
+            return Read(body, request, elapsed.Elapsed);
+        }
+
+        internal static OcrResult Read(JsonNode body, OcrRequest request, TimeSpan duration)
+        {
+            var pages = body["pages"] as JsonArray;
+            if (!OcrMediaTypes.IsImage(request.MediaType))
+            {
+                return new OcrResult(Text(body), null, [], [], 0, 0, duration) { Pages = pages?.Count };
+            }
+            var page = pages?.FirstOrDefault()?["dimensions"];
+            return new OcrResult(Text(body), null, [], [], (int?)page?["width"] ?? request.Width ?? 0, (int?)page?["height"] ?? request.Height ?? 0, duration) { Pages = 1 };
         }
     }
 }

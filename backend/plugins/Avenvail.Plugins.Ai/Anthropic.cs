@@ -7,7 +7,7 @@ namespace Avenvail.Plugins.Ai;
 public sealed class AnthropicConnectionType(AiLimits limits) : IConnectionType<AnthropicConnection.Settings>
 {
     public object CreateClient(ConnectionContext<AnthropicConnection.Settings> connection, Capability capability) =>
-        capability is TextRecognition ? new AiVisionOcrClient(new AnthropicClient(connection), connection.Features, limits) : new AnthropicClient(connection);
+        capability is TextRecognition ? new AiVisionOcrClient(new AnthropicClient(connection), connection.Features, limits, AiVisionOcrClient.Pdf) : new AnthropicClient(connection);
 
     public Task<ConnectionTestResult> TestAsync(ConnectionContext<AnthropicConnection.Settings> connection, CancellationToken ct) =>
         AiHttp.TestAsync(new AnthropicClient(connection), ct);
@@ -61,6 +61,11 @@ internal sealed class AnthropicClient(ConnectionContext<AnthropicConnection.Sett
                 {
                     ["type"] = "image",
                     ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = i.MediaType, ["data"] = Convert.ToBase64String(i.Data) },
+                },
+                AiPart.Document d => new JsonObject
+                {
+                    ["type"] = "document",
+                    ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = d.MediaType, ["data"] = Convert.ToBase64String(d.Data) },
                 },
                 _ => throw new ArgumentOutOfRangeException(nameof(request)),
             });

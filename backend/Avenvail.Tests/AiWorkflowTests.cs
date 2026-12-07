@@ -1059,12 +1059,12 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
 
     private static readonly byte[] Pixel = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
 
-    private async Task<Guid> UploadAsync(bool png = false)
+    private async Task<Guid> UploadAsync(bool png = false, bool pdf = false)
     {
         var upload = new MultipartFormDataContent();
-        var file = new ByteArrayContent(png ? Pixel : "hello"u8.ToArray());
-        file.Headers.ContentType = new MediaTypeHeaderValue(png ? "image/png" : "text/plain");
-        upload.Add(file, "file", png ? "pixel.png" : "hello.txt");
+        var file = new ByteArrayContent(pdf ? TestDocuments.Pdf("", "", "") : png ? Pixel : "hello"u8.ToArray());
+        file.Headers.ContentType = new MediaTypeHeaderValue(pdf ? "application/pdf" : png ? "image/png" : "text/plain");
+        upload.Add(file, "file", pdf ? "scan.pdf" : png ? "pixel.png" : "hello.txt");
         using var tokenClient = _factory.TokenClient();
         var uploaded = await (await tokenClient.PostAsync("/api/v1/uploads", upload)).Content.ReadFromJsonAsync<JsonElement>();
         await DrainAsync();

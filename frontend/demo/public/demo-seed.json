@@ -12474,7 +12474,7 @@
 				"kind": "transform",
 				"category": "ai-and-text",
 				"name": "Extract text",
-				"description": "Reads the text in an image with OCR.",
+				"description": "Reads the text in an image or a scanned document with OCR.",
 				"icon": "i-lucide-scan-text",
 				"pluginId": "avenvail.ocr",
 				"pluginRelease": "1.0.0",
@@ -12484,7 +12484,7 @@
 						"type": "working-attachment",
 						"sensitive": true,
 						"label": "Text",
-						"description": "The recognized text, line by line, for Add attachment or an AI step. Empty when the image has no text.",
+						"description": "The recognized text, line by line, for Add attachment or an AI step, cut at 1 MiB. Empty when the file has no text.",
 						"mayBeEmpty": true,
 						"example": null
 					},
@@ -12520,7 +12520,7 @@
 						"type": "list",
 						"sensitive": true,
 						"label": "Words",
-						"description": "Each word with its confidence and position in the image, up to 2000.",
+						"description": "Each word with its confidence and position in the image, up to 2000. Empty for documents.",
 						"mayBeEmpty": false,
 						"example": null
 					},
@@ -12529,7 +12529,7 @@
 						"type": "object",
 						"sensitive": false,
 						"label": "OCR details",
-						"description": "The languages, preset and image size used, and how long it took.",
+						"description": "The languages, preset, image size or page count, and how long it took.",
 						"mayBeEmpty": false,
 						"example": null
 					}
@@ -12570,7 +12570,7 @@
 									"format": "uuid"
 								}
 							},
-							"title": "Image",
+							"title": "File",
 							"x-nullable": false,
 							"x-bindable": true,
 							"x-advanced": false,
@@ -12726,7 +12726,10 @@
 					"text recognition",
 					"scan",
 					"screenshot",
-					"receipt"
+					"receipt",
+					"pdf",
+					"scanned pdf",
+					"document"
 				],
 				"groups": [
 					{
@@ -12741,9 +12744,9 @@
 					},
 					{
 						"id": "inputs",
-						"label": "Which image should be read?",
+						"label": "Which file should be read?",
 						"collapsible": false,
-						"help": null,
+						"help": "Every connection reads images. Hosted services also read PDFs, and some read Office files.",
 						"emptySummary": null,
 						"advanced": false,
 						"columns": 1,
@@ -14514,7 +14517,7 @@
 							"advanced": [],
 							"primary": [],
 							"required": [],
-							"setup": "Create a Document Intelligence resource, then copy its endpoint and a key from Keys and Endpoint. Reads PNG, JPEG and BMP images.",
+							"setup": "Create a Document Intelligence resource, then copy its endpoint and a key from Keys and Endpoint. Reads PNG, JPEG and BMP images, PDFs and Word, Excel and PowerPoint files.",
 							"capabilities": [
 								"ocr@1"
 							]
@@ -14828,7 +14831,7 @@
 							"advanced": [],
 							"primary": [],
 							"required": [],
-							"setup": "Turn on the Cloud Vision API in a Google Cloud project with billing, then create an API key restricted to it.",
+							"setup": "Turn on the Cloud Vision API in a Google Cloud project with billing, then create an API key restricted to it. Reads images and PDFs up to 7 MiB, and the first 50 pages of a PDF.",
 							"capabilities": [
 								"ocr@1"
 							]
@@ -15286,7 +15289,7 @@
 							"advanced": [],
 							"primary": [],
 							"required": [],
-							"setup": "Create an API key in LlamaCloud and choose the Region your account is in. Each image uses credits by tier.",
+							"setup": "Create an API key in LlamaCloud and choose the Region your account is in. Reads images, PDFs and Office, OpenDocument, EPUB and RTF files. Each page uses credits by tier.",
 							"capabilities": [
 								"ocr@1"
 							]
@@ -15500,7 +15503,7 @@
 							"advanced": [],
 							"primary": [],
 							"required": [],
-							"setup": "Create an API key in Mistral AI Studio. Text comes back as Markdown, so tables keep their rows and columns.",
+							"setup": "Create an API key in Mistral AI Studio. Reads images and PDFs up to 20 MiB. Text comes back as Markdown, so tables keep their rows and columns.",
 							"capabilities": [
 								"ocr@1"
 							]

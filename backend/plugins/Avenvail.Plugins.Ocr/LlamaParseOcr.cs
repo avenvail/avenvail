@@ -56,7 +56,7 @@ public sealed class LlamaParseConnection : ConnectionTypeDescriptor<LlamaParseCo
             Logo = "i-lucide-file-search",
             SetupUrl = "https://cloud.llamaindex.ai/api-key",
             Keywords = ["ocr", "llamaparse", "llamaindex", "llamacloud", "document parsing", "hosted"],
-            Setup = "Create an API key in LlamaCloud and choose the Region your account is in. Each image uses credits by tier.",
+            Setup = "Create an API key in LlamaCloud and choose the Region your account is in. Reads images, PDFs and Office, OpenDocument, EPUB and RTF files. Each page uses credits by tier.",
         },
     ];
 
@@ -119,7 +119,28 @@ public sealed class LlamaParseConnectionType : IConnectionType<LlamaParseConnect
     {
         private readonly Uri _base = LlamaParseConnection.Base(connection.Settings);
 
+        /// <summary>The file types Avenvail sends, by the name LlamaParse needs to pick a parser.</summary>
+        internal static readonly Dictionary<string, string> Extensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["image/png"] = "png",
+            ["image/jpeg"] = "jpg",
+            ["image/webp"] = "webp",
+            ["image/gif"] = "gif",
+            ["image/bmp"] = "bmp",
+            [OcrMediaTypes.Pdf] = "pdf",
+            [OcrMediaTypes.Docx] = "docx",
+            [OcrMediaTypes.Xlsx] = "xlsx",
+            [OcrMediaTypes.Pptx] = "pptx",
+            ["application/vnd.oasis.opendocument.text"] = "odt",
+            ["application/vnd.oasis.opendocument.spreadsheet"] = "ods",
+            ["application/vnd.oasis.opendocument.presentation"] = "odp",
+            ["application/epub+zip"] = "epub",
+            ["application/rtf"] = "rtf",
+        };
+
         public IReadOnlyList<string> DefaultLanguages => [];
+
+        public IReadOnlyCollection<string>? MediaTypes => Extensions.Keys;
 
         public Task<IReadOnlyList<OcrLanguage>> ListLanguagesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<OcrLanguage>>([]);
 
@@ -139,18 +160,14 @@ public sealed class LlamaParseConnectionType : IConnectionType<LlamaParseConnect
             string job;
             using (var upload = Request(HttpMethod.Post, "api/v2/parse/upload"))
             {
-                var extension = request.MediaType.Split('/').Last() switch
-                {
-                    "jpeg" => "jpg",
-                    var other => other,
-                };
+                var extension = Extensions.GetValueOrDefault(request.MediaType, request.MediaType.Split('/').Last());
                 var form = new MultipartFormDataContent
                 {
                     { new StringContent(Configuration().ToJsonString()), "configuration" },
                 };
                 var file = new ByteArrayContent(image);
                 file.Headers.ContentType = MediaTypeHeaderValue.TryParse(request.MediaType, out var type) ? type : new MediaTypeHeaderValue("application/octet-stream");
-                form.Add(file, "file", $"image.{extension}");
+                form.Add(file, "file", $"{(OcrMediaTypes.IsImage(request.MediaType) ? "image" : "document")}.{extension}");
                 upload.Content = form;
                 using var response = await CloudOcr.SendAsync(connection.Http, upload, ct);
                 var created = await Outbound.ReadJsonAsync(response, 64 * 1024, ct);
@@ -167,7 +184,7 @@ public sealed class LlamaParseConnectionType : IConnectionType<LlamaParseConnect
                     case "COMPLETED":
                         return new OcrResult(((string?)body["text_full"] ?? "").Trim(), null, [], [], request.Width ?? 0, request.Height ?? 0, elapsed.Elapsed);
                     case "FAILED" or "CANCELLED":
-                        throw Outbound.Classified("ocr_failed", "LlamaParse couldn't read the image.", ExternalOutcome.Rejected,
+                        throw Outbound.Classified("ocr_failed", "LlamaParse couldn't read the file.", ExternalOutcome.Rejected,
                             detail: Outbound.Sanitize((string?)body["job"]?["error_message"]));
                 }
             }

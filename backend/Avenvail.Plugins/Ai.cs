@@ -121,6 +121,10 @@ public abstract record AiPart
 
     /// <param name="MediaType"><c>image/png</c>, <c>image/jpeg</c> or <c>image/webp</c>.</param>
     public sealed record Image(string MediaType, byte[] Data) : AiPart;
+
+    /// <summary>A document the model reads page by page. Only providers that take documents receive one.</summary>
+    /// <param name="MediaType"><c>application/pdf</c>.</param>
+    public sealed record Document(string MediaType, byte[] Data) : AiPart;
 }
 
 /// <param name="Text">The answer as the model wrote it. For JSON output, the JSON text.</param>

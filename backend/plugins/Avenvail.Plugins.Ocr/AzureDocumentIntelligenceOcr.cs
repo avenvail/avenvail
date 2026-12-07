@@ -37,7 +37,7 @@ public sealed class AzureDocumentIntelligenceConnection : ConnectionTypeDescript
             Logo = "i-simple-icons-microsoftazure",
             SetupUrl = "https://portal.azure.com/#create/Microsoft.CognitiveServicesFormRecognizer",
             Keywords = ["ocr", "azure", "microsoft", "form recognizer", "read", "document intelligence", "hosted"],
-            Setup = "Create a Document Intelligence resource, then copy its endpoint and a key from Keys and Endpoint. Reads PNG, JPEG and BMP images.",
+            Setup = "Create a Document Intelligence resource, then copy its endpoint and a key from Keys and Endpoint. Reads PNG, JPEG and BMP images, PDFs and Word, Excel and PowerPoint files.",
         },
     ];
 
@@ -132,7 +132,7 @@ public sealed class AzureDocumentIntelligenceConnectionType : IConnectionType<Az
 
     internal sealed class Client(ConnectionContext<AzureDocumentIntelligenceConnection.Settings> connection) : IOcrClient
     {
-        private static readonly string[] Types = ["image/png", "image/jpeg", "image/bmp"];
+        private static readonly string[] Types = ["image/png", "image/jpeg", "image/bmp", OcrMediaTypes.Pdf, OcrMediaTypes.Docx, OcrMediaTypes.Xlsx, OcrMediaTypes.Pptx];
 
         private readonly Uri _base = new(connection.Settings.Endpoint.TrimEnd('/') + "/");
 
@@ -181,7 +181,7 @@ public sealed class AzureDocumentIntelligenceConnectionType : IConnectionType<Az
                     case "succeeded":
                         return Read(body, request, elapsed.Elapsed);
                     case "failed" or "canceled":
-                        throw Outbound.Classified("ocr_failed", "Azure Document Intelligence couldn't read the image.", ExternalOutcome.Rejected,
+                        throw Outbound.Classified("ocr_failed", "Azure Document Intelligence couldn't read the file.", ExternalOutcome.Rejected,
                             detail: Outbound.Sanitize((string?)body["error"]?["innererror"]?["message"] ?? (string?)body["error"]?["message"]));
                 }
             }
@@ -190,9 +190,14 @@ public sealed class AzureDocumentIntelligenceConnectionType : IConnectionType<Az
         internal static OcrResult Read(JsonObject body, OcrRequest request, TimeSpan duration)
         {
             var analysis = body["analyzeResult"] as JsonObject ?? throw CloudOcr.Invalid(Service, "it has no analyzeResult.");
-            var (words, width, height) = Words(analysis, request.Width, request.Height);
             var languages = (analysis["languages"] as JsonArray ?? []).Select(l => (string?)l?["locale"]).OfType<string>().Distinct().ToList();
-            return new OcrResult((string?)analysis["content"] ?? CloudOcr.Text(words), CloudOcr.Confidence(words), words, languages, width, height, duration);
+            if (!OcrMediaTypes.IsImage(request.MediaType))
+            {
+                var pages = (analysis["pages"] as JsonArray)?.Count;
+                return new OcrResult((string?)analysis["content"] ?? "", null, [], languages, 0, 0, duration) { Pages = pages };
+            }
+            var (words, width, height) = Words(analysis, request.Width, request.Height);
+            return new OcrResult((string?)analysis["content"] ?? CloudOcr.Text(words), CloudOcr.Confidence(words), words, languages, width, height, duration) { Pages = 1 };
         }
     }
 }

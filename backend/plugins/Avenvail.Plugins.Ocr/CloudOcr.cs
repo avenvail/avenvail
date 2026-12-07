@@ -23,7 +23,22 @@ public static class CloudOcr
         ["image/gif"] = "GIF",
         ["image/bmp"] = "BMP",
         ["image/tiff"] = "TIFF",
+        ["image/avif"] = "AVIF",
+        [OcrMediaTypes.Pdf] = "PDF",
+        [OcrMediaTypes.Docx] = "Word (DOCX)",
+        [OcrMediaTypes.Xlsx] = "Excel (XLSX)",
+        [OcrMediaTypes.Pptx] = "PowerPoint (PPTX)",
+        ["application/vnd.oasis.opendocument.text"] = "ODT",
+        ["application/vnd.oasis.opendocument.spreadsheet"] = "ODS",
+        ["application/vnd.oasis.opendocument.presentation"] = "ODP",
+        ["application/epub+zip"] = "EPUB",
+        ["application/rtf"] = "RTF",
     };
+
+    /// <summary>The images every hosted service here reads, plus PDF.</summary>
+    public static readonly string[] ImagesAndPdf = [.. OcrMediaTypes.Images, OcrMediaTypes.Pdf];
+
+    public static string Describe(string type) => Names.GetValueOrDefault(type, type);
 
     public static string Describe(IEnumerable<string> types)
     {
@@ -31,7 +46,7 @@ public static class CloudOcr
         return names.Count <= 1 ? string.Join("", names) : string.Join(", ", names[..^1]) + " and " + names[^1];
     }
 
-    /// <summary>The image's bytes, refusing one larger than <paramref name="maxBytes"/> before anything is sent.</summary>
+    /// <summary>The file's bytes, refusing one larger than <paramref name="maxBytes"/> before anything is sent.</summary>
     public static async Task<byte[]> ReadAsync(OcrRequest request, long maxBytes, string service, CancellationToken ct)
     {
         if (request.Length > maxBytes)
@@ -48,9 +63,21 @@ public static class CloudOcr
     }
 
     private static NodeException TooLarge(long maxBytes, string service) =>
-        Outbound.Classified("ocr_image_too_large", Invariant($"{service} reads images up to {maxBytes / (1024 * 1024)} MiB. Resize or compress the image first."), ExternalOutcome.NotSent, retryable: false);
+        Outbound.Classified("ocr_image_too_large", Invariant($"{service} reads files up to {maxBytes / (1024 * 1024)} MiB. Resize or compress the file first, or split the document."), ExternalOutcome.NotSent, retryable: false);
 
-    public static StringContent JsonContent(System.Text.Json.Nodes.JsonNode body) => new(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+    /// <summary>Leaves base64's <c>+</c> unescaped, which the default encoder writes as six bytes.</summary>
+    private static readonly System.Text.Json.JsonSerializerOptions Unescaped = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public static byte[] JsonBytes(System.Text.Json.Nodes.JsonNode body) => System.Text.Encoding.UTF8.GetBytes(body.ToJsonString(Unescaped));
+
+    public static ByteArrayContent JsonContent(System.Text.Json.Nodes.JsonNode body) => JsonContent(JsonBytes(body));
+
+    public static ByteArrayContent JsonContent(byte[] json)
+    {
+        var content = new ByteArrayContent(json);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+        return content;
+    }
 
     public static string DataUrl(OcrRequest request, byte[] bytes) => $"data:{request.MediaType};base64,{Convert.ToBase64String(bytes)}";
 
@@ -83,6 +110,9 @@ public static class CloudOcr
         }
         await Task.Delay(delay, ct);
     }
+
+    /// <summary>The pages' text, a blank line between pages.</summary>
+    public static string JoinPages(IEnumerable<string> pages) => string.Join("\n\n", pages.Select(p => p.Trim()).Where(p => p.Length > 0));
 
     /// <summary>Lines of text from words that carry line numbers.</summary>
     public static string Text(IEnumerable<OcrWord> words) =>
