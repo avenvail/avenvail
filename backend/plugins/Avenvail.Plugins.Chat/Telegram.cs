@@ -22,7 +22,7 @@ public sealed class TelegramConnection : ConnectionTypeDescriptor<TelegramConnec
 
     public override string Id => "avenvail.chat.telegram";
     public override string Name => "Telegram";
-    public override string Description => "Post messages and files with a Telegram bot";
+    public override string Description => "Messages and files through a bot";
     public override string Icon => "i-lucide-send";
     public override string Category => ConnectionCategories.Notifications;
     public override string? Logo => "i-simple-icons-telegram";

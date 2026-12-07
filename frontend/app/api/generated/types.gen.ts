@@ -953,6 +953,7 @@ export type PresetItem = {
     required: Array<string>;
     setup: null | string;
     capabilities: null | Array<string>;
+    group: null | string;
 };
 
 /**
@@ -1550,6 +1551,7 @@ export type TypeItem = {
     setupUrl: null | string;
     keywords: Array<string>;
     listed: boolean;
+    group: null | string;
 };
 
 export type TypesResponse = {

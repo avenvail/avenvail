@@ -269,8 +269,7 @@ function actions(item: ConnectionItem): DropdownMenuItem[][] {
 }
 
 function kindOf(item: ConnectionItem) {
-	const category = serviceOf(item)?.category ?? 'other'
-	return category.startsWith('ai-') ? 'ai' : category
+	return serviceOf(item)?.category ?? 'other'
 }
 
 function kindName(kind: string) {

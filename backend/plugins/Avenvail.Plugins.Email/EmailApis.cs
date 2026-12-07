@@ -50,7 +50,7 @@ public sealed class ResendConnection : EmailApiDescriptor<ResendConnection.Setti
 
     public override string Id => "avenvail.email.resend";
     public override string Name => "Resend";
-    public override string Description => "Email API for developers";
+    public override string Description => "Developer-friendly email API";
     public override string? Logo => "i-simple-icons-resend";
     public override string? SetupUrl => "https://resend.com/api-keys";
     public override IReadOnlyList<string> Keywords => ["email", "api"];
@@ -145,7 +145,7 @@ public sealed class SendGridConnection : EmailApiDescriptor<SendGridConnection.S
 
     public override string Id => "avenvail.email.sendgrid";
     public override string Name => "SendGrid";
-    public override string Description => "Twilio's email API";
+    public override string Description => "Transactional email at scale";
     public override string? Logo => "i-simple-icons-sendgrid";
     public override string? SetupUrl => "https://app.sendgrid.com/settings/api_keys";
     public override IReadOnlyList<string> Keywords => ["twilio", "email", "api"];
@@ -248,7 +248,7 @@ public sealed class MailgunConnection : EmailApiDescriptor<MailgunConnection.Set
 
     public override string Id => "avenvail.email.mailgun";
     public override string Name => "Mailgun";
-    public override string Description => "Email API by Sinch";
+    public override string Description => "Email API with detailed delivery logs";
     public override string? Logo => "i-simple-icons-mailgun";
     public override string? SetupUrl => "https://app.mailgun.com/settings/api_security";
     public override IReadOnlyList<string> Keywords => ["sinch", "email", "api"];
@@ -333,7 +333,7 @@ public sealed class PostmarkConnection : EmailApiDescriptor<PostmarkConnection.S
 
     public override string Id => "avenvail.email.postmark";
     public override string Name => "Postmark";
-    public override string Description => "Transactional email";
+    public override string Description => "Fast transactional email delivery";
     public override string? SetupUrl => "https://account.postmarkapp.com/servers";
     public override IReadOnlyList<string> Keywords => ["activecampaign", "email", "api"];
 
@@ -420,7 +420,7 @@ public sealed class BrevoConnection : EmailApiDescriptor<BrevoConnection.Setting
 
     public override string Id => "avenvail.email.brevo";
     public override string Name => "Brevo";
-    public override string Description => "Email marketing and transactional email";
+    public override string Description => "Marketing and transactional email";
     public override string? Logo => "i-simple-icons-brevo";
     public override string? SetupUrl => "https://app.brevo.com/settings/keys/api";
     public override IReadOnlyList<string> Keywords => ["sendinblue", "email", "api"];
@@ -515,6 +515,7 @@ public sealed class EmailApiConnection : EmailApiDescriptor<EmailApiConnection.S
     public override string Name => "Custom email API";
     public override string Description => "Post each email as JSON to your own service";
     public override string Icon => "i-lucide-braces";
+    public override string? Group => ConnectionGroups.Custom;
     public override string? SetupUrl => "https://docs.avenvail.dev/connections/email#custom-email-api";
     public override IReadOnlyList<string> Keywords => ["webhook", "json", "http", "relay"];
 

@@ -30,7 +30,7 @@ public sealed class WebDavConnection : ConnectionTypeDescriptor<WebDavConnection
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
     [
-        new("nextcloud", "Nextcloud", "Files in your Nextcloud", "i-lucide-cloud", new JsonObject(), ConnectionHosting.SelfHosted)
+        new("nextcloud", "Nextcloud", "Self-hosted file sync and sharing", "i-lucide-cloud", new JsonObject(), ConnectionHosting.SelfHosted)
         {
             Logo = "i-simple-icons-nextcloud",
             DocsPath = "/connections/storage#nextcloud",
@@ -38,14 +38,14 @@ public sealed class WebDavConnection : ConnectionTypeDescriptor<WebDavConnection
             Keywords = ["nextcloud", "webdav", "cloud"],
             Setup = "The folder address is https://your-cloud/remote.php/dav/files/USER/ followed by the folder, such as Avenvail/. Create an app password under Personal settings › Security and use it as the password.",
         },
-        new("owncloud", "ownCloud", "Files in your ownCloud", "i-lucide-cloud", new JsonObject(), ConnectionHosting.SelfHosted)
+        new("owncloud", "ownCloud", "Self-hosted file sharing", "i-lucide-cloud", new JsonObject(), ConnectionHosting.SelfHosted)
         {
             Logo = "i-simple-icons-owncloud",
             DocsPath = "/connections/storage#owncloud",
             Keywords = ["owncloud", "webdav", "cloud"],
             Setup = "The folder address is https://your-server/remote.php/dav/files/USER/ followed by the folder. Use an app password from Settings › Security.",
         },
-        new("synology", "Synology NAS", "Shared folders on a Synology NAS", "i-lucide-server", new JsonObject(), ConnectionHosting.Local)
+        new("synology", "Synology NAS", "Shared folders on your NAS", "i-lucide-server", new JsonObject(), ConnectionHosting.Local)
         {
             Logo = "i-simple-icons-synology",
             DocsPath = "/connections/storage#synology",
@@ -54,6 +54,7 @@ public sealed class WebDavConnection : ConnectionTypeDescriptor<WebDavConnection
         },
         new("webdav", "WebDAV", "Any WebDAV server", "i-lucide-hard-drive-upload", new JsonObject(), ConnectionHosting.SelfHosted)
         {
+            Group = ConnectionGroups.Custom,
             DocsPath = "/connections/storage#webdav",
             Keywords = ["webdav", "nas", "seafile", "rclone", "apache", "nginx"],
         },

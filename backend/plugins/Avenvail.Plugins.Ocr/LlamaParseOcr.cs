@@ -40,7 +40,7 @@ public sealed class LlamaParseConnection : ConnectionTypeDescriptor<LlamaParseCo
 
     public override string Id => "avenvail.ocr.llamaparse";
     public override string Name => "LlamaParse";
-    public override string Description => "Hosted document parsing by LlamaIndex";
+    public override string Description => "Layout-aware parsing of complex documents";
     public override string Icon => "i-lucide-cloud";
     public override string? Logo => "i-lucide-file-search";
     public override string Category => ConnectionCategories.Ocr;
@@ -50,7 +50,7 @@ public sealed class LlamaParseConnection : ConnectionTypeDescriptor<LlamaParseCo
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
     [
-        new("llamaparse", "LlamaParse", "Hosted document parsing by LlamaIndex", "i-lucide-cloud", new JsonObject(), ConnectionHosting.Hosted)
+        new("llamaparse", "LlamaParse", "Layout-aware parsing of complex documents", "i-lucide-cloud", new JsonObject(), ConnectionHosting.Hosted)
         {
             DocsPath = "/ocr/hosted#llamaparse",
             Logo = "i-lucide-file-search",

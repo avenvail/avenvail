@@ -77,6 +77,7 @@ test('connections: going back keeps what was entered, and steps can add a connec
 	await page.getByTestId('connection-new').first().click()
 	const logo = page.getByTestId('connection-service-avenvail.ai.openai-compatible:ollama').locator('.iconify').first()
 	await expect.poll(() => logo.evaluate(e => getComputedStyle(e).maskImage)).toContain('url(')
+	await page.getByTestId('connection-service-search').fill('ollama')
 	await page.getByTestId('connection-service-search').press('Enter')
 	await expect(page.getByTestId('connection-setting-baseUrl').locator('input')).toHaveValue('http://localhost:11434/v1')
 	await expect(page.getByTestId('connection-setting-apiKey')).toBeHidden()

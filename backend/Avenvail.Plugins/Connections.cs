@@ -159,8 +159,14 @@ public abstract class ConnectionTypeDescriptor
     /// </summary>
     public virtual IReadOnlyList<ConnectionPreset> Presets => [];
 
-    /// <summary>Where the service is listed when adding a connection. One of <see cref="ConnectionCategories"/>, or a new id of your own.</summary>
+    /// <summary>Where the service is listed when adding a connection, by what it's for. One of <see cref="ConnectionCategories"/>, or a new id of your own.</summary>
     public virtual string Category => ConnectionCategories.Other;
+
+    /// <summary>
+    /// The subheading the service is listed under within its category, by how it runs. One of <see cref="ConnectionGroups"/>,
+    /// or null for none. <see cref="ConnectionGroups.Custom"/> marks generic connections to an API of your own, listed last.
+    /// </summary>
+    public virtual string? Group => null;
 
     /// <summary>The service's logo as an icon name, such as <c>i-simple-icons-discord</c>. <see cref="Icon"/> when null.</summary>
     public virtual string? Logo => null;
@@ -175,20 +181,28 @@ public abstract class ConnectionTypeDescriptor
     public virtual bool Listed => Presets.Count == 0;
 }
 
-/// <summary>The groups services are listed under when adding a connection.</summary>
+/// <summary>The categories services are listed in when adding a connection, by what they're for. Listed in this order.</summary>
 public static class ConnectionCategories
 {
-    public const string LocalAi = "ai-local";
-    public const string HostedAi = "ai-hosted";
-    public const string AiGateways = "ai-gateway";
-    public const string CustomAi = "ai-custom";
+    public const string Ai = "ai";
     public const string Ocr = "ocr";
     public const string Notifications = "notifications";
     public const string Email = "email";
-    public const string Webhooks = "webhooks";
     public const string Storage = "storage";
     public const string Libraries = "libraries";
+    public const string Webhooks = "webhooks";
     public const string Other = "other";
+}
+
+/// <summary>Subheadings within a category, by how the service runs.</summary>
+public static class ConnectionGroups
+{
+    public const string Hosted = "hosted";
+    public const string Local = "local";
+    public const string Gateways = "gateways";
+
+    /// <summary>A generic connection to an API of your own, such as any OpenAI-compatible endpoint. Always listed last.</summary>
+    public const string Custom = "custom";
 }
 
 /// <summary>A starting point for a connection: a name, an icon and some settings, such as a provider's address.</summary>
@@ -202,6 +216,9 @@ public sealed record ConnectionPreset(string Id, string Name, string Description
 
     /// <summary>Where the preset is listed when adding a connection. The type's <see cref="ConnectionTypeDescriptor.Category"/> when null.</summary>
     public string? Category { get; init; }
+
+    /// <summary>The subheading the preset is listed under. The type's <see cref="ConnectionTypeDescriptor.Group"/> when null.</summary>
+    public string? Group { get; init; }
 
     /// <summary>The service's logo as an icon name. <see cref="Icon"/> when null.</summary>
     public string? Logo { get; init; }

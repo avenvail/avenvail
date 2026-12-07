@@ -4931,17 +4931,14 @@
       "other": "Requests go to {host}."
     },
     "categories": {
-      "ai-local": "Local AI",
-      "ai-hosted": "AI providers",
-      "ai-gateway": "AI gateways",
-      "ai-custom": "OpenAI-compatible",
-      "notifications": "Notifications",
+      "ai": "AI & language models",
+      "ocr": "OCR & document processing",
+      "notifications": "Messaging & notifications",
       "email": "Email",
+      "storage": "Storage",
+      "libraries": "Media & document libraries",
       "webhooks": "Webhooks",
-      "other": "Other",
-      "ocr": "Text recognition",
-      "storage": "File storage",
-      "libraries": "Photo and document libraries"
+      "other": "Other"
     },
     "picker": {
       "all": "All services",
@@ -4951,7 +4948,7 @@
       "results": "Services",
       "none": "Nothing matches “{query}”.",
       "noneIn": "Nothing in {category} matches “{query}”.",
-      "noneHelp": "Try another name, or use an OpenAI-compatible API for other services.",
+      "noneHelp": "Try another name, or use a custom integration for other services.",
       "otherMatches": "No matches in other categories. | 1 match in other categories. | {n} matches in other categories.",
       "searchAll": "Search all categories",
       "move": "Move",
@@ -4987,6 +4984,15 @@
         "docs": "/ocr",
         "link": "How to set up OCR"
       }
+    },
+    "groups": {
+      "hosted": "Hosted providers",
+      "local": "Local providers",
+      "gateways": "AI gateways",
+      "custom": "Custom integration",
+      "ai": {
+        "custom": "Custom endpoints"
+      }
     }
   },
   "connectionTypes": {
@@ -4994,7 +5000,7 @@
       "http": {
         "webhook": {
           "name": "Webhook",
-          "description": "Custom HTTP requests",
+          "description": "Send requests to any HTTP endpoint",
           "settings": {
             "url": {
               "title": "Address",
@@ -5014,7 +5020,7 @@
       "discord": {
         "webhook": {
           "name": "Discord webhook",
-          "description": "Discord channel notifications",
+          "description": "Messages and files in a server channel",
           "settings": {
             "webhookUrl": {
               "title": "Webhook URL",
@@ -5030,7 +5036,7 @@
       "chat": {
         "telegram": {
           "name": "Telegram",
-          "description": "Post messages and files with a Telegram bot",
+          "description": "Messages and files through a bot",
           "settings": {
             "token": {
               "title": "Bot token",
@@ -5056,7 +5062,7 @@
         },
         "slack": {
           "name": "Slack",
-          "description": "Post messages and files to a Slack channel",
+          "description": "Messages and files in a workspace channel",
           "settings": {
             "token": {
               "title": "Bot token",
@@ -5133,7 +5139,7 @@
         },
         "apprise": {
           "name": "Apprise",
-          "description": "Over 100 notification services",
+          "description": "One gateway to over 100 notification services",
           "settings": {
             "url": {
               "title": "Server",
@@ -5245,52 +5251,52 @@
           "presets": {
             "ollama": {
               "name": "Ollama",
-              "description": "Local AI inference",
+              "description": "Self-hosted language models",
               "setup": "Runs models on your own machine, so files never leave it. Install Ollama and pull a model first."
             },
             "lm-studio": {
               "name": "LM Studio",
-              "description": "Desktop AI inference",
+              "description": "Local desktop inference",
               "setup": "Start the local server in LM Studio and load a model first."
             },
             "vllm": {
               "name": "vLLM",
-              "description": "Self-hosted model inference"
+              "description": "High-throughput model serving"
             },
             "openai": {
               "name": "OpenAI",
-              "description": "GPT and decision models"
+              "description": "GPT language and decision models"
             },
             "openrouter": {
               "name": "OpenRouter",
-              "description": "Multi-provider AI gateway"
+              "description": "Unified access to multiple AI providers"
             },
             "groq": {
               "name": "Groq",
-              "description": "Fast hosted inference"
+              "description": "High-speed hosted inference"
             },
             "azure-openai": {
               "name": "Azure OpenAI",
-              "description": "Azure-hosted models",
+              "description": "OpenAI models in your Azure tenant",
               "setup": "Use your deployment names as model names."
             },
             "vercel-ai-gateway": {
               "name": "Vercel AI Gateway",
-              "description": "Multi-provider AI gateway"
+              "description": "One key for many model providers"
             },
             "cloudflare-workers-ai": {
               "name": "Cloudflare Workers AI",
-              "description": "Decision, extraction and chat models",
+              "description": "Serverless decision, extraction and chat models",
               "setup": "Replace YOUR-ACCOUNT-ID in the address with your Cloudflare account ID, and use an API token with Workers AI access."
             },
             "llama-cpp": {
               "name": "llama.cpp",
-              "description": "Local decision and chat models",
+              "description": "Lightweight local decision and chat models",
               "setup": "Decision models need a llama-server build with /v1/systemone. Start llama-server with a model first."
             },
             "custom": {
               "name": "OpenAI-compatible API",
-              "description": "Custom AI endpoint"
+              "description": "Any endpoint that speaks the OpenAI chat API"
             }
           }
         },
@@ -5325,7 +5331,7 @@
           "presets": {
             "anthropic": {
               "name": "Anthropic",
-              "description": "Claude models"
+              "description": "Claude language models"
             }
           }
         },
@@ -5365,7 +5371,7 @@
           "presets": {
             "gemini": {
               "name": "Google Gemini",
-              "description": "Gemini models"
+              "description": "Google's multimodal language models"
             }
           }
         }
@@ -5373,7 +5379,7 @@
       "ocr": {
         "worker": {
           "name": "Avenvail OCR",
-          "description": "Local text recognition",
+          "description": "Private text recognition on your server",
           "settings": {
             "url": {
               "title": "Worker address",
@@ -5392,14 +5398,14 @@
           "presets": {
             "avenvail-ocr": {
               "name": "Avenvail OCR",
-              "description": "Local text recognition",
+              "description": "Private text recognition on your server",
               "setup": "Runs Tesseract in a container next to Avenvail, so images never leave your server. Start it with docker compose --profile ocr up -d, then use its AVENVAIL_OCR_TOKEN value as the API key."
             }
           }
         },
         "google-vision": {
           "name": "Google Cloud Vision",
-          "description": "Hosted text detection",
+          "description": "Text in photos and screenshots",
           "settings": {
             "apiKey": {
               "title": "API key",
@@ -5413,14 +5419,14 @@
           "presets": {
             "google-vision": {
               "name": "Google Cloud Vision",
-              "description": "Hosted text detection",
+              "description": "Text in photos and screenshots",
               "setup": "Turn on the Cloud Vision API in a Google Cloud project with billing, then create an API key restricted to it. Reads images and PDFs up to 7 MiB, and the first 50 pages of a PDF."
             }
           }
         },
         "azure-document-intelligence": {
           "name": "Azure Document Intelligence",
-          "description": "Hosted read model",
+          "description": "Scans, PDFs and Office files",
           "settings": {
             "endpoint": {
               "title": "Endpoint",
@@ -5444,14 +5450,14 @@
           "presets": {
             "azure-document-intelligence": {
               "name": "Azure Document Intelligence",
-              "description": "Hosted read model",
+              "description": "Scans, PDFs and Office files",
               "setup": "Create a Document Intelligence resource, then copy its endpoint and a key from Keys and Endpoint. Reads PNG, JPEG and BMP images, PDFs and Word, Excel and PowerPoint files."
             }
           }
         },
         "aws-textract": {
           "name": "Amazon Textract",
-          "description": "Hosted text detection",
+          "description": "Text in images and scanned pages",
           "settings": {
             "region": {
               "title": "Region",
@@ -5475,14 +5481,14 @@
           "presets": {
             "aws-textract": {
               "name": "Amazon Textract",
-              "description": "Hosted text detection",
+              "description": "Text in images and scanned pages",
               "setup": "Use an IAM user's access key that may call textract:DetectDocumentText. Reads PNG and JPEG images up to 10 MiB."
             }
           }
         },
         "mistral": {
           "name": "Mistral OCR",
-          "description": "Hosted document OCR",
+          "description": "Documents to Markdown, keeping layout",
           "settings": {
             "apiKey": {
               "title": "API key",
@@ -5501,14 +5507,14 @@
           "presets": {
             "mistral-ocr": {
               "name": "Mistral OCR",
-              "description": "Hosted document OCR",
+              "description": "Documents to Markdown, keeping layout",
               "setup": "Create an API key in Mistral AI Studio. Reads images and PDFs up to 20 MiB. Text comes back as Markdown, so tables keep their rows and columns."
             }
           }
         },
         "llamaparse": {
           "name": "LlamaParse",
-          "description": "Hosted document parsing by LlamaIndex",
+          "description": "Layout-aware parsing of complex documents",
           "settings": {
             "apiKey": {
               "title": "API key",
@@ -5553,7 +5559,7 @@
           "presets": {
             "llamaparse": {
               "name": "LlamaParse",
-              "description": "Hosted document parsing by LlamaIndex",
+              "description": "Layout-aware parsing of complex documents",
               "setup": "Create an API key in LlamaCloud and choose the Region your account is in. Reads images, PDFs and Office, OpenDocument, EPUB and RTF files. Each page uses credits by tier."
             }
           }
@@ -5579,17 +5585,17 @@
           "presets": {
             "nextcloud": {
               "name": "Nextcloud",
-              "description": "Files in your Nextcloud",
+              "description": "Self-hosted file sync and sharing",
               "setup": "The folder address is https://your-cloud/remote.php/dav/files/USER/ followed by the folder, such as Avenvail/. Create an app password under Personal settings › Security and use it as the password."
             },
             "owncloud": {
               "name": "ownCloud",
-              "description": "Files in your ownCloud",
+              "description": "Self-hosted file sharing",
               "setup": "The folder address is https://your-server/remote.php/dav/files/USER/ followed by the folder. Use an app password from Settings › Security."
             },
             "synology": {
               "name": "Synology NAS",
-              "description": "Shared folders on a Synology NAS",
+              "description": "Shared folders on your NAS",
               "setup": "Install WebDAV Server from Package Center and turn on HTTPS. The folder address is https://your-nas:5006/ followed by a shared folder, such as home/Avenvail/."
             },
             "webdav": {
@@ -5669,17 +5675,17 @@
             },
             "aws": {
               "name": "Amazon S3",
-              "description": "Storage on AWS",
+              "description": "Object storage on AWS",
               "setup": "Change us-east-1 in the endpoint to the bucket's region. Create an IAM user or access key that can s3:PutObject on the bucket, and s3:GetObject to check it."
             },
             "wasabi": {
               "name": "Wasabi",
-              "description": "Hot cloud storage",
+              "description": "Flat-rate cloud storage",
               "setup": "Change us-east-1 in the endpoint to the bucket's region, such as s3.eu-central-1.wasabisys.com. Create an access key under Access Keys."
             },
             "s3": {
               "name": "S3-compatible",
-              "description": "Any S3-compatible service",
+              "description": "Any bucket that speaks the S3 API",
               "setup": "Works with Garage, SeaweedFS, Ceph, DigitalOcean Spaces, Hetzner, Scaleway and other S3-compatible services. Set Addresses to Path if the service doesn't take the bucket in the host name."
             }
           }
@@ -5688,7 +5694,7 @@
       "paperless": {
         "server": {
           "name": "Paperless-ngx",
-          "description": "Document management",
+          "description": "Searchable archive for scanned documents",
           "settings": {
             "url": {
               "title": "Address",
@@ -5704,7 +5710,7 @@
       "immich": {
         "server": {
           "name": "Immich",
-          "description": "Photo and video library",
+          "description": "Self-hosted photo and video backup",
           "settings": {
             "url": {
               "title": "Address",
@@ -5781,44 +5787,44 @@
             },
             "icloud": {
               "name": "iCloud Mail",
-              "description": "Send from an iCloud address",
+              "description": "Send from an Apple account",
               "setup": "Create an app-specific password under Sign-In and Security, and use it as the password. The user name is your iCloud email address."
             },
             "fastmail": {
               "name": "Fastmail",
-              "description": "Send from a Fastmail account",
+              "description": "Independent hosted email",
               "setup": "Create an app password with SMTP access under Settings › Privacy & Security › Manage app passwords."
             },
             "zoho": {
               "name": "Zoho Mail",
-              "description": "Send from a Zoho Mail account",
+              "description": "Business email suite",
               "setup": "Create an app password under Security › App Passwords. Accounts in the EU use smtp.zoho.eu."
             },
             "proton": {
               "name": "Proton Mail",
-              "description": "Send from a Proton Mail address",
+              "description": "End-to-end encrypted email",
               "setup": "Paid plans can create an SMTP token under Settings › IMAP/SMTP. Use the token's user name and token as the password."
             },
             "ses": {
               "name": "Amazon SES",
-              "description": "Email sending on AWS",
+              "description": "High-volume sending on AWS",
               "setup": "Create SMTP credentials in the SES console. Change the server to your region's endpoint, such as email-smtp.eu-west-1.amazonaws.com."
             },
             "smtp2go": {
               "name": "SMTP2GO",
-              "description": "Email delivery service",
+              "description": "Reliable SMTP relay",
               "setup": "Add an SMTP user under Sending › SMTP Users, and verify your sender domain."
             },
             "mailjet": {
               "name": "Mailjet",
-              "description": "Email delivery service",
+              "description": "Transactional and marketing email",
               "setup": "Use your API key as the user name and the secret key as the password."
             }
           }
         },
         "resend": {
           "name": "Resend",
-          "description": "Email API for developers",
+          "description": "Developer-friendly email API",
           "settings": {
             "apiKey": {
               "title": "API key",
@@ -5837,7 +5843,7 @@
         },
         "sendgrid": {
           "name": "SendGrid",
-          "description": "Twilio's email API",
+          "description": "Transactional email at scale",
           "settings": {
             "apiKey": {
               "title": "API key",
@@ -5868,7 +5874,7 @@
         },
         "mailgun": {
           "name": "Mailgun",
-          "description": "Email API by Sinch",
+          "description": "Email API with detailed delivery logs",
           "settings": {
             "apiKey": {
               "title": "API key",
@@ -5902,7 +5908,7 @@
         },
         "postmark": {
           "name": "Postmark",
-          "description": "Transactional email",
+          "description": "Fast transactional email delivery",
           "settings": {
             "token": {
               "title": "Server API token",
@@ -5926,7 +5932,7 @@
         },
         "brevo": {
           "name": "Brevo",
-          "description": "Email marketing and transactional email",
+          "description": "Marketing and transactional email",
           "settings": {
             "apiKey": {
               "title": "API key",

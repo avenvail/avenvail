@@ -154,29 +154,32 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
     private static bool IsCloudflare(Uri uri) =>
         uri.Host.Equals("api.cloudflare.com", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath.Contains("/ai/", StringComparison.OrdinalIgnoreCase);
 
-    public override string Category => ConnectionCategories.CustomAi;
+    public override string Category => ConnectionCategories.Ai;
+
+    public override string? Group => ConnectionGroups.Custom;
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
     [
-        Preset("ollama", "Ollama", "Local AI inference", "http://localhost:11434/v1", ConnectionHosting.Local, ConnectionCategories.LocalAi, "i-simple-icons-ollama", "https://ollama.com/download", anySchema: true, docs: "ollama",
+        Preset("ollama", "Ollama", "Self-hosted language models", "http://localhost:11434/v1", ConnectionHosting.Local, "i-simple-icons-ollama", "https://ollama.com/download", anySchema: true, docs: "ollama",
             setup: "Runs models on your own machine, so files never leave it. Install Ollama and pull a model first."),
-        Preset("lm-studio", "LM Studio", "Desktop AI inference", "http://localhost:1234/v1", ConnectionHosting.Local, ConnectionCategories.LocalAi, "i-simple-icons-lmstudio", "https://lmstudio.ai/docs/app/api", anySchema: true,
+        Preset("lm-studio", "LM Studio", "Local desktop inference", "http://localhost:1234/v1", ConnectionHosting.Local, "i-simple-icons-lmstudio", "https://lmstudio.ai/docs/app/api", anySchema: true,
             setup: "Start the local server in LM Studio and load a model first."),
-        Preset("vllm", "vLLM", "Self-hosted model inference", "http://localhost:8000/v1", ConnectionHosting.SelfHosted, ConnectionCategories.CustomAi, "i-simple-icons-vllm", "https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html", anySchema: true),
-        Preset("openai", "OpenAI", "GPT and decision models", "https://api.openai.com/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-simple-icons-openai", "https://platform.openai.com/api-keys", fixedAddress: true, keywords: ["gpt", "chatgpt", "decision models"], decisions: "open-ai", decisionModel: "gpt-6-luna"),
-        Preset("groq", "Groq", "Fast hosted inference", "https://api.groq.com/openai/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-lucide-zap", "https://console.groq.com/keys", fixedAddress: true, keywords: ["llama"]),
-        Preset("azure-openai", "Azure OpenAI", "Azure-hosted models", "https://YOUR-RESOURCE.openai.azure.com/openai/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-simple-icons-microsoftazure", "https://portal.azure.com", keywords: ["microsoft", "foundry"],
+        Preset("vllm", "vLLM", "High-throughput model serving", "http://localhost:8000/v1", ConnectionHosting.SelfHosted, "i-simple-icons-vllm", "https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html", anySchema: true),
+        Preset("openai", "OpenAI", "GPT language and decision models", "https://api.openai.com/v1", ConnectionHosting.Hosted, "i-simple-icons-openai", "https://platform.openai.com/api-keys", fixedAddress: true, keywords: ["gpt", "chatgpt", "decision models"], decisions: "open-ai", decisionModel: "gpt-6-luna"),
+        Preset("groq", "Groq", "High-speed hosted inference", "https://api.groq.com/openai/v1", ConnectionHosting.Hosted, "i-lucide-zap", "https://console.groq.com/keys", fixedAddress: true, keywords: ["llama"]),
+        Preset("azure-openai", "Azure OpenAI", "OpenAI models in your Azure tenant", "https://YOUR-RESOURCE.openai.azure.com/openai/v1", ConnectionHosting.Hosted, "i-simple-icons-microsoftazure", "https://portal.azure.com", keywords: ["microsoft", "foundry"],
             setup: "Use your deployment names as model names."),
-        Preset("openrouter", "OpenRouter", "Multi-provider AI gateway", "https://openrouter.ai/api/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-openrouter", "https://openrouter.ai/settings/keys", fixedAddress: true, docs: "gateways", decisions: "open-router", extractions: "open-router"),
-        Preset("vercel-ai-gateway", "Vercel AI Gateway", "Multi-provider AI gateway", "https://ai-gateway.vercel.sh/v1", ConnectionHosting.Gateway, ConnectionCategories.AiGateways, "i-simple-icons-vercel", "https://vercel.com/docs/ai-gateway/authentication", fixedAddress: true, docs: "gateways", decisions: "open-ai", decisionModel: "openai/gpt-6-luna-decisions"),
-        Preset("cloudflare-workers-ai", "Cloudflare Workers AI", "Decision, extraction and chat models", "https://api.cloudflare.com/client/v4/accounts/YOUR-ACCOUNT-ID/ai/v1", ConnectionHosting.Hosted, ConnectionCategories.HostedAi, "i-simple-icons-cloudflare", "https://dash.cloudflare.com/profile/api-tokens", docs: "cloudflare-workers-ai", keywords: ["workers ai", "clef", "clairic", "decision models", "extraction models"],
+        Preset("openrouter", "OpenRouter", "Unified access to multiple AI providers", "https://openrouter.ai/api/v1", ConnectionHosting.Gateway, "i-simple-icons-openrouter", "https://openrouter.ai/settings/keys", fixedAddress: true, docs: "gateways", decisions: "open-router", extractions: "open-router"),
+        Preset("vercel-ai-gateway", "Vercel AI Gateway", "One key for many model providers", "https://ai-gateway.vercel.sh/v1", ConnectionHosting.Gateway, "i-simple-icons-vercel", "https://vercel.com/docs/ai-gateway/authentication", fixedAddress: true, docs: "gateways", decisions: "open-ai", decisionModel: "openai/gpt-6-luna-decisions"),
+        Preset("cloudflare-workers-ai", "Cloudflare Workers AI", "Serverless decision, extraction and chat models", "https://api.cloudflare.com/client/v4/accounts/YOUR-ACCOUNT-ID/ai/v1", ConnectionHosting.Hosted, "i-simple-icons-cloudflare", "https://dash.cloudflare.com/profile/api-tokens", docs: "cloudflare-workers-ai", keywords: ["workers ai", "clef", "clairic", "decision models", "extraction models"],
             setup: "Replace YOUR-ACCOUNT-ID in the address with your Cloudflare account ID, and use an API token with Workers AI access.", decisions: "cloudflare", decisionModel: "@cf/cloudflare/clef", extractions: "cloudflare", extractionModel: "@cf/cloudflare/clairic"),
-        Preset("llama-cpp", "llama.cpp", "Local decision and chat models", "http://localhost:8080/v1", ConnectionHosting.Local, ConnectionCategories.LocalAi, "i-lucide-server", "https://github.com/ggml-org/llama.cpp/tree/master/tools/server", anySchema: true, docs: "llama-cpp", keywords: ["llama-server", "gguf", "decision models", "kev"], decisions: "system-one",
+        Preset("llama-cpp", "llama.cpp", "Lightweight local decision and chat models", "http://localhost:8080/v1", ConnectionHosting.Local, "i-lucide-server", "https://github.com/ggml-org/llama.cpp/tree/master/tools/server", anySchema: true, docs: "llama-cpp", keywords: ["llama-server", "gguf", "decision models", "kev"], decisions: "system-one",
             setup: "Decision models need a llama-server build with /v1/systemone. Start llama-server with a model first."),
-        new("custom", "OpenAI-compatible API", "Custom AI endpoint", "i-lucide-plug", [], ConnectionHosting.SelfHosted)
+        new("custom", "OpenAI-compatible API", "Any endpoint that speaks the OpenAI chat API", "i-lucide-plug", [], ConnectionHosting.SelfHosted)
         {
             DocsPath = Docs(),
-            Category = ConnectionCategories.CustomAi,
+            Category = ConnectionCategories.Ai,
+            Group = ConnectionGroups.Custom,
             Logo = "i-lucide-braces",
             Keywords = ["custom", "openai compatible", "llama.cpp", "localai", "self-hosted"],
         },
@@ -185,7 +188,7 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
     protected override Uri? EndpointOf(Settings settings) => new(settings.BaseUrl);
 
     private static ConnectionPreset Preset(
-        string id, string name, string description, string url, ConnectionHosting hosting, string category, string logo, string setupUrl,
+        string id, string name, string description, string url, ConnectionHosting hosting, string logo, string setupUrl,
         bool anySchema = false, bool fixedAddress = false, string? docs = null, IReadOnlyList<string>? keywords = null, string? setup = null, string? decisions = null, string? decisionModel = null,
         string? extractions = null, string? extractionModel = null)
     {
@@ -214,7 +217,13 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
         return new ConnectionPreset(id, name, description, icon, settings, hosting)
         {
             DocsPath = Docs(docs),
-            Category = category,
+            Category = ConnectionCategories.Ai,
+            Group = hosting switch
+            {
+                ConnectionHosting.Hosted => ConnectionGroups.Hosted,
+                ConnectionHosting.Gateway => ConnectionGroups.Gateways,
+                _ => ConnectionGroups.Local,
+            },
             Logo = logo,
             SetupUrl = setupUrl,
             Keywords = keywords ?? [],
@@ -252,16 +261,19 @@ public sealed class AnthropicConnection : AiConnectionDescriptor<AnthropicConnec
         [new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.ModelList]), new(TextRecognition.CapabilityId, TextRecognition.CapabilityVersion, [])];
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
-        [new("anthropic", "Anthropic", "Claude models", "i-lucide-cloud", [], ConnectionHosting.Hosted)
+        [new("anthropic", "Anthropic", "Claude language models", "i-lucide-cloud", [], ConnectionHosting.Hosted)
         {
             DocsPath = OpenAiCompatibleConnection.Docs("anthropic"),
-            Category = ConnectionCategories.HostedAi,
+            Category = ConnectionCategories.Ai,
+            Group = ConnectionGroups.Hosted,
             Logo = "i-simple-icons-anthropic",
             SetupUrl = "https://console.anthropic.com/settings/keys",
             Keywords = ["claude"],
         }];
 
-    public override string Category => ConnectionCategories.HostedAi;
+    public override string Category => ConnectionCategories.Ai;
+
+    public override string? Group => ConnectionGroups.Hosted;
 
     protected override Uri? EndpointOf(Settings settings) => new(settings.BaseUrl);
 }
@@ -287,16 +299,19 @@ public sealed class GeminiConnection : AiConnectionDescriptor<GeminiConnection.S
         [new(AiChat.CapabilityId, AiChat.CapabilityVersion, [AiChat.Images, AiChat.StructuredOutput, AiChat.JsonMode, AiChat.Temperature, AiChat.ModelList]), new(TextRecognition.CapabilityId, TextRecognition.CapabilityVersion, [])];
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
-        [new("gemini", "Google Gemini", "Gemini models", "i-lucide-cloud", [], ConnectionHosting.Hosted)
+        [new("gemini", "Google Gemini", "Google's multimodal language models", "i-lucide-cloud", [], ConnectionHosting.Hosted)
         {
             DocsPath = OpenAiCompatibleConnection.Docs("gemini"),
-            Category = ConnectionCategories.HostedAi,
+            Category = ConnectionCategories.Ai,
+            Group = ConnectionGroups.Hosted,
             Logo = "i-simple-icons-googlegemini",
             SetupUrl = "https://aistudio.google.com/apikey",
             Keywords = ["google", "ai studio"],
         }];
 
-    public override string Category => ConnectionCategories.HostedAi;
+    public override string Category => ConnectionCategories.Ai;
+
+    public override string? Group => ConnectionGroups.Hosted;
 
     protected override Uri? EndpointOf(Settings settings) => new(settings.BaseUrl);
 }

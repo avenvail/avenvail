@@ -67,7 +67,7 @@ public sealed class ImmichConnection : ConnectionTypeDescriptor<ImmichConnection
 
     public override string Id => "avenvail.immich.server";
     public override string Name => "Immich";
-    public override string Description => "Photo and video library";
+    public override string Description => "Self-hosted photo and video backup";
     public override string Icon => "i-lucide-images";
     public override string? Logo => "i-simple-icons-immich";
     public override string Category => ConnectionCategories.Libraries;

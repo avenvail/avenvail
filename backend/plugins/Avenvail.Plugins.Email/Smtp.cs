@@ -65,25 +65,26 @@ public sealed class SmtpConnection : ConnectionTypeDescriptor<SmtpConnection.Set
     [
         new("smtp", "SMTP server", "Any mail server or provider", "i-lucide-mail", [], ConnectionHosting.SelfHosted)
         {
+            Group = ConnectionGroups.Custom,
             Primary = ["port"],
             Keywords = ["postfix", "relay", "exchange"],
             DocsPath = "/connections/email#smtp",
         },
         Preset("gmail", "Gmail", "Send from a Google account", "smtp.gmail.com", 587, "i-simple-icons-gmail", "https://myaccount.google.com/apppasswords",
             "Turn on 2-Step Verification, then create an app password and use it as the password. The user name is your Gmail address.", "google", "workspace"),
-        Preset("icloud", "iCloud Mail", "Send from an iCloud address", "smtp.mail.me.com", 587, "i-simple-icons-icloud", "https://account.apple.com/account/manage",
+        Preset("icloud", "iCloud Mail", "Send from an Apple account", "smtp.mail.me.com", 587, "i-simple-icons-icloud", "https://account.apple.com/account/manage",
             "Create an app-specific password under Sign-In and Security, and use it as the password. The user name is your iCloud email address.", "apple"),
-        Preset("fastmail", "Fastmail", "Send from a Fastmail account", "smtp.fastmail.com", 465, null, "https://app.fastmail.com/settings/security/apps",
+        Preset("fastmail", "Fastmail", "Independent hosted email", "smtp.fastmail.com", 465, null, "https://app.fastmail.com/settings/security/apps",
             "Create an app password with SMTP access under Settings › Privacy & Security › Manage app passwords."),
-        Preset("zoho", "Zoho Mail", "Send from a Zoho Mail account", "smtp.zoho.com", 465, "i-simple-icons-zoho", "https://accounts.zoho.com/home#security/app_password",
+        Preset("zoho", "Zoho Mail", "Business email suite", "smtp.zoho.com", 465, "i-simple-icons-zoho", "https://accounts.zoho.com/home#security/app_password",
             "Create an app password under Security › App Passwords. Accounts in the EU use smtp.zoho.eu."),
-        Preset("proton", "Proton Mail", "Send from a Proton Mail address", "smtp.protonmail.ch", 587, "i-simple-icons-protonmail", "https://account.proton.me/u/0/mail/imap-smtp",
+        Preset("proton", "Proton Mail", "End-to-end encrypted email", "smtp.protonmail.ch", 587, "i-simple-icons-protonmail", "https://account.proton.me/u/0/mail/imap-smtp",
             "Paid plans can create an SMTP token under Settings › IMAP/SMTP. Use the token's user name and token as the password.", "protonmail"),
-        Preset("ses", "Amazon SES", "Email sending on AWS", "email-smtp.us-east-1.amazonaws.com", 587, "i-simple-icons-amazonwebservices", "https://console.aws.amazon.com/ses/home#/smtp",
+        Preset("ses", "Amazon SES", "High-volume sending on AWS", "email-smtp.us-east-1.amazonaws.com", 587, "i-simple-icons-amazonwebservices", "https://console.aws.amazon.com/ses/home#/smtp",
             "Create SMTP credentials in the SES console. Change the server to your region's endpoint, such as email-smtp.eu-west-1.amazonaws.com.", "aws", "amazon"),
-        Preset("smtp2go", "SMTP2GO", "Email delivery service", "mail.smtp2go.com", 587, null, "https://app.smtp2go.com/sending/smtp_users/",
+        Preset("smtp2go", "SMTP2GO", "Reliable SMTP relay", "mail.smtp2go.com", 587, null, "https://app.smtp2go.com/sending/smtp_users/",
             "Add an SMTP user under Sending › SMTP Users, and verify your sender domain."),
-        Preset("mailjet", "Mailjet", "Email delivery service", "in-v3.mailjet.com", 587, null, "https://app.mailjet.com/account/apikeys",
+        Preset("mailjet", "Mailjet", "Transactional and marketing email", "in-v3.mailjet.com", 587, null, "https://app.mailjet.com/account/apikeys",
             "Use your API key as the user name and the secret key as the password."),
     ];
 }
