@@ -200,19 +200,12 @@ builder.Services.AddExceptionHandler<BadRequestExceptionHandler>();
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 
 // Also applies to MapFallbackToFile.
-builder.Services.Configure<StaticFileOptions>(o => o.OnPrepareResponse = ctx =>
+builder.Services.Configure<StaticFileOptions>(o =>
 {
-    var headers = ctx.Context.Response.Headers;
-    if (ctx.Context.Request.Path.StartsWithSegments("/_nuxt"))
-    {
-        // Nuxt emits content-hashed assets under /_nuxt/.
-        headers.CacheControl = "public, max-age=31536000, immutable";
-    }
-    else if (ctx.File.Name.EndsWith(".html", StringComparison.OrdinalIgnoreCase) || ctx.File.Name is "sw.js" or "manifest.webmanifest")
-    {
-        headers.CacheControl = "no-cache";
-    }
+    o.ContentTypeProvider = StaticAssets.ContentTypes;
+    o.OnPrepareResponse = StaticAssets.PrepareResponse;
 });
+
 builder.Services.AddAvenvailApiReference();
 builder.Services.AddHealthChecks().AddCheck<ReadinessCheck>("ready", tags: ["ready"]);
 

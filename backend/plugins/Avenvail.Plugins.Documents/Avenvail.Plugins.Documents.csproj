@@ -2,12 +2,17 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Description>Reads the text of PDFs, Office and OpenDocument files, e-books, emails, web pages and text files, so search finds it, and the Read document text workflow step.</Description>
+    <Description>Reads the text of PDFs, Office and OpenDocument files, e-books, emails, web pages and text files, so search finds it, makes PDF thumbnails, and the Read document text workflow step.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="MimeKit" Version="5.0.0" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="SkiaSharp" Version="4.158.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.158.0" />
+    <PackageReference Include="bblanchon.PDFium.Linux" Version="160.0.8193" />
+    <PackageReference Include="bblanchon.PDFium.Win32" Version="160.0.8193" />
   </ItemGroup>
 
   <ItemGroup>

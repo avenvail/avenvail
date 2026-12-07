@@ -9,12 +9,13 @@ export function fileIcon(mimeType: string) {
 export const isText = (mimeType: string) =>
 	mimeType.startsWith('text/') || /^application\/(json|xml)(;|$)/.test(mimeType)
 
-export type PreviewKind = 'image' | 'video' | 'audio' | 'text' | 'none'
+export type PreviewKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'none'
 
 export function previewKind(mimeType: string): PreviewKind {
 	if (/^image\/(png|jpeg|gif|webp|avif)$/.test(mimeType)) return 'image'
 	if (/^video\/(mp4|webm)$/.test(mimeType)) return 'video'
 	if (mimeType.startsWith('audio/')) return 'audio'
+	if (mimeType === 'application/pdf') return 'pdf'
 	if (isText(mimeType)) return 'text'
 	return 'none'
 }

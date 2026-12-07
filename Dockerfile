@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 
-# The build stages run on the builder's own architecture; their output is architecture-neutral.
+# The build stages run on the builder's own architecture; their output is architecture-neutral
+# until the natives stage drops other platforms' native libraries.
 
 # --- Frontend: static Nuxt SPA ------------------------------------------------
 FROM --platform=$BUILDPLATFORM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS frontend
@@ -41,6 +42,14 @@ ARG VERSION=0.0.0-dev
 RUN dotnet publish backend/Avenvail.Api/Avenvail.Api.csproj -c Release -o /app --no-restore \
     -p:UseAppHost=false -p:InformationalVersion=$VERSION -p:OpenApiGenerateDocuments=false
 
+# --- Native libraries: keep only the target's own (the publish carries every platform's) ---
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS natives
+ARG TARGETARCH
+COPY --from=backend /app /app
+RUN keep="linux-$(echo "$TARGETARCH" | sed 's/amd64/x64/')" \
+    && test -d "/app/runtimes/$keep" \
+    && find /app/runtimes -mindepth 1 -maxdepth 1 ! -name "$keep" -exec rm -rf {} +
+
 # --- Runtime: non-root, one port, one data mount -------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5
 ARG REVISION=""
@@ -49,7 +58,7 @@ LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later" \
       org.opencontainers.image.revision="$REVISION"
 WORKDIR /app
 COPY LICENSE ./
-COPY --from=backend /app ./
+COPY --from=natives /app ./
 COPY --from=frontend /src/frontend/.output/public ./wwwroot
 RUN mkdir -p /data /backups && chown "$APP_UID" /data /backups
 ENV ASPNETCORE_HTTP_PORTS=8080 \
