@@ -184,6 +184,24 @@ public sealed class DocumentProcessingTests : IDisposable
     }
 
     [Fact]
+    public void Utf16_markup_keeps_its_html_type_with_its_charset()
+    {
+        byte[] html = [0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes("<p>Hi</p>")];
+
+        Assert.Equal("text/html; charset=utf-16le", ContentTypes.Detect(html, "page.html"));
+        Assert.Equal(ContentTypes.Utf16LeText, ContentTypes.Detect(html, "page.txt"));
+        Assert.False(ContentTypes.ServingPolicy("text/html; charset=utf-16le").Inline);
+    }
+
+    [Fact]
+    public async Task A_utf16_web_page_stores_its_visible_text_not_its_markup()
+    {
+        var page = await UploadAsync([0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes("<html><head><style>p{}</style></head><body><p>Quarterly memo</p></body></html>")], "memo.html");
+
+        Assert.Equal("Quarterly memo", await TextAsync(page, Assert.Single(await AttachmentsAsync(page))));
+    }
+
+    [Fact]
     public async Task Utf16_and_latin1_text_files_are_read_and_searchable()
     {
         var utf16 = await UploadAsync([0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes("Grüße aus der Buchhaltung")], "utf16.txt");

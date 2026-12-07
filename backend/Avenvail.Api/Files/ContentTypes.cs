@@ -40,15 +40,8 @@ public static class ContentTypes
         if (prefix.StartsWith("%PDF-"u8)) return "application/pdf";
         if (prefix.StartsWith("OggS"u8)) return "audio/ogg";
         if (prefix.StartsWith("fLaC"u8)) return "audio/flac";
-        if (prefix.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]) && LooksLikeUtf16(prefix[2..], System.Text.Encoding.Unicode))
-        {
-            return Utf16LeText;
-        }
-        if (prefix.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]) && LooksLikeUtf16(prefix[2..], System.Text.Encoding.BigEndianUnicode))
-        {
-            return Utf16BeText;
-        }
-        if (prefix.StartsWith("ID3"u8) || (prefix.Length > 1 && prefix[0] == 0xFF && (prefix[1] & 0xE0) == 0xE0)) return "audio/mpeg";
+        var utf16 = Utf16Charset(prefix);
+        if (utf16 is null && (prefix.StartsWith("ID3"u8) || (prefix.Length > 1 && prefix[0] == 0xFF && (prefix[1] & 0xE0) == 0xE0))) return "audio/mpeg";
         if (prefix.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3]))
         {
             return Path.GetExtension(fileName).Equals(".webm", StringComparison.OrdinalIgnoreCase) ? "video/webm" : "video/x-matroska";
@@ -80,8 +73,12 @@ public static class ContentTypes
             {
                 ".svg" or ".svgz" => "image/svg+xml",
                 ".xml" or ".xsl" or ".xslt" => "application/xml",
-                _ => "text/html",
+                _ => utf16 is null ? "text/html" : $"text/html; charset={utf16}",
             };
+        }
+        if (utf16 is not null)
+        {
+            return $"text/plain; charset={utf16}";
         }
         if (LooksLikeText(prefix))
         {
@@ -122,6 +119,16 @@ public static class ContentTypes
 
     private static bool IsRiff(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> form) =>
         prefix.Length >= 12 && prefix.StartsWith("RIFF"u8) && prefix[8..12].SequenceEqual(form);
+
+    /// <summary><c>utf-16le</c> or <c>utf-16be</c> for text that starts with a byte order mark.</summary>
+    private static string? Utf16Charset(ReadOnlySpan<byte> prefix)
+    {
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]) && LooksLikeUtf16(prefix[2..], System.Text.Encoding.Unicode))
+        {
+            return "utf-16le";
+        }
+        return prefix.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]) && LooksLikeUtf16(prefix[2..], System.Text.Encoding.BigEndianUnicode) ? "utf-16be" : null;
+    }
 
     private static bool LooksLikeUtf16(ReadOnlySpan<byte> bytes, System.Text.Encoding encoding)
     {
