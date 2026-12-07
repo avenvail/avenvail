@@ -43,7 +43,7 @@
 					</p>
 				</div>
 
-				<div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,32rem)_auto_minmax(0,32rem)] lg:justify-start lg:gap-10">
+				<div class="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,32rem)_auto_fit-content(32rem)] lg:justify-center lg:gap-10">
 					<figure class="min-w-0">
 						<figcaption class="mb-3">
 							<span class="text-sm font-semibold tracking-wide text-primary uppercase">Before</span>
