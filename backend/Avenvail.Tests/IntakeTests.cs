@@ -559,6 +559,13 @@ public sealed class IntakeTests : IDisposable
     }
 
     [Fact]
+    public async Task File_received_reports_file_types_that_never_match()
+    {
+        Assert.Contains("trigger_file_types_invalid", await IssueCodesAsync(Intake(SaveOnly, """{ "from": "trigger", "to": "save" }""", trigger: """{ "mimeTypes": ["pictures"] }""")));
+        Assert.DoesNotContain("trigger_file_types_invalid", await IssueCodesAsync(Intake(SaveOnly, """{ "from": "trigger", "to": "save" }""", trigger: """{ "mimeTypes": ["image", "application/pdf"] }""")));
+    }
+
+    [Fact]
     public void Upload_quarantined_tests_without_throwing_on_unchecked_file_types() =>
         Assert.Equal(("upload.bin", "application/octet-stream"), UploadQuarantinedTrigger.TestUpload(["not a type"]));
 
