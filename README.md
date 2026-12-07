@@ -58,6 +58,9 @@ frontend/demo/            Public demo: the dashboard with the API answered in th
 workers/ocr/              Optional OCR worker (Tesseract)
 deployments/              ShareX template, dev S3 config, DigitalOcean installer
 docs-site/                User documentation site (Nuxt Content)
+website/                  Project website at avenvail.dev, with the workflow template pages
+workflow-library/         Official workflow templates, shared by the server, the demo and the website
+press-kit/                Logos, icons and screenshots for writing about Avenvail
 docs/                     Architecture decision records, workflow engine design, release process
 ```
 
