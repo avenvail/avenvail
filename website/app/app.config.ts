@@ -24,5 +24,4 @@ export default defineAppConfig({
 		security: 'https://github.com/avenvail/avenvail/blob/main/SECURITY.md',
 		license: 'https://github.com/avenvail/avenvail/blob/main/LICENSE',
 	},
-	imageTag: '0.8',
 })
