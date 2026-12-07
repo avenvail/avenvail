@@ -26,6 +26,7 @@
   <data name="DeletedHeading" xml:space="preserve"><value>File deleted</value></data>
   <data name="DeletedText" xml:space="preserve"><value>Its links no longer work.</value></data>
   <data name="NoPreview" xml:space="preserve"><value>No preview for this file type</value></data>
+  <data name="PreviewOf" xml:space="preserve"><value>Preview of {0}</value></data>
   <data name="CopyText" xml:space="preserve"><value>Copy text</value></data>
   <data name="Copied" xml:space="preserve"><value>Copied</value></data>
   <data name="Raw" xml:space="preserve"><value>Raw</value></data>

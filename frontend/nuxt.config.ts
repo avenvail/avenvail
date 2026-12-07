@@ -52,6 +52,12 @@ export default defineNuxtConfig({
 	nitro: {
 		// '/' and '/index.html' both prerender to index.html in parallel and can interleave.
 		prerender: { ignore: ['/index.html'] },
+		// The PDF viewer fetches these only for PDFs that need them (non-embedded fonts, CJK text, JPEG 2000/JBIG2 images, CMYK).
+		publicAssets: ['cmaps', 'standard_fonts', 'wasm', 'iccs'].map(dir => ({
+			dir: fileURLToPath(new URL(`node_modules/pdfjs-dist/${dir}`, import.meta.url)),
+			baseURL: `/pdfjs/${dir}`,
+			maxAge: 60 * 60 * 24 * 7,
+		})),
 		devProxy: {
 			'/api': { target: `${api}/api`, changeOrigin: false },
 			'/s/': { target: `${api}/s/`, changeOrigin: false },

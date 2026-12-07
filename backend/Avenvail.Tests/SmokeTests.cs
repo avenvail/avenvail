@@ -295,6 +295,25 @@ public sealed class SmokeTests : IDisposable
         Assert.True(response.Headers.CacheControl!.NoCache);
     }
 
+    [Theory]
+    [InlineData("pdfjs/cmaps/UniJIS-UCS2-H.bcmap", "application/octet-stream")]
+    [InlineData("pdfjs/iccs/CGATS001Compat-v2-micro.icc", "application/vnd.iccprofile")]
+    [InlineData("pdfjs/standard_fonts/FoxitSerif.pfb", "application/octet-stream")]
+    [InlineData("pdfjs/standard_fonts/LiberationSans-Regular.ttf", "application/x-font-ttf")]
+    [InlineData("pdfjs/wasm/openjpeg.wasm", "application/wasm")]
+    [InlineData("pdfjs/wasm/openjpeg_nowasm_fallback.js", "text/javascript")]
+    public async Task Pdf_viewer_assets_are_served(string file, string contentType)
+    {
+        var path = Path.Combine(_factory.WebRoot, file);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, [1, 2, 3]);
+        using var anon = _factory.AnonymousClient();
+        var response = await anon.GetAsync($"/{file}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(contentType, response.Content.Headers.ContentType!.MediaType);
+    }
+
     [Fact]
     public async Task Share_target_post_without_a_service_worker_opens_the_share_page()
     {

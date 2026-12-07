@@ -278,7 +278,7 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 			const issues = validate(store, definition, workflow.workflow.kind)
 			if (issues.some(i => i.severity === 'error')) throw new Problem(400, 'workflow_invalid', 'Fix the problems first.', { issues })
 			workflow.published = definition as unknown as Api.JsonNode
-			workflow.draft = null
+			workflow.draft = structuredClone(definition) as unknown as Api.JsonNode
 			workflow.workflow.publishedRevision = (workflow.workflow.publishedRevision ?? 0) + 1
 			workflow.workflow.draftChanged = false
 			changed(store, workflow)
@@ -287,7 +287,7 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 		on(H.handleDiscardWorkflowDraft, ({ params }) => {
 			const workflow = findWorkflow(store, params.id)
 			if (!workflow.published) throw new Problem(409, 'nothing_published', 'This workflow has never been published.')
-			workflow.draft = null
+			workflow.draft = structuredClone(workflow.published)
 			workflow.workflow.draftChanged = false
 			changed(store, workflow)
 			return item(store, workflow)

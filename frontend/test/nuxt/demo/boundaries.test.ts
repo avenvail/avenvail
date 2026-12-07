@@ -33,6 +33,15 @@ describe('demo file serving', () => {
 		expect((await api('GET', `/api/v1/files/${body.id}/thumbnail`)).status).toBe(404)
 	})
 
+	it('gives a PDF a thumbnail drawn from its first page, and none when it cannot be drawn', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const { body } = await upload(api, new File(['%PDF-1.7\nnot really'], 'broken.pdf', { type: 'application/pdf' }))
+		expect(body.mimeType).toBe('application/pdf')
+		expect(store.file(body.id)!.detail.thumbnailUrl).toBe(`/api/v1/files/${body.id}/thumbnail`)
+		expect((await api('GET', `/api/v1/files/${body.id}/thumbnail`)).status).toBe(404)
+	})
+
 	it('detects images from their bytes and shows them inline', async () => {
 		const store = demoStore()
 		const api = demoApi(store)

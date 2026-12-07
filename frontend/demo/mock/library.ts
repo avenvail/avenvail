@@ -4,15 +4,20 @@ import type { DemoFile, DemoStore, EventOrigin } from './store'
 import * as H from '~/api/generated/msw.gen'
 import { deleteBlob, getBlob, putBlob } from './blobs'
 import { detectType, isInlineImage, plainText, servingHeaders, sniffBytes } from './contentTypes'
+import { pdfThumbnail } from './pdfThumbnails'
 import { notFound, on, Problem, query } from './http'
 import { parse, search, sortResults } from './search'
-import { automation, fieldItem, fileDetail, fileListItem, folderItem, requireFile, requireFolder, tagItem, touch } from './views'
+import { automation, fieldItem, fileAttachments, fileDetail, fileFields, fileListItem, folderItem, requireFile, requireFolder, tagItem, touch } from './views'
 
 async function content(store: DemoStore, file: DemoFile, thumbnail: boolean, download: boolean) {
 	let blob: Blob | null = null
 	let type = file.detail.mimeType
 	if ('blob' in file.content) {
 		blob = await getBlob(file.content.blob)
+		if (blob && thumbnail && type === 'application/pdf') {
+			blob = await pdfThumbnail(file.content.blob, blob)
+			type = 'image/webp'
+		}
 	}
 	else {
 		const path = thumbnail ? file.content.thumbnail : file.content.asset
@@ -138,7 +143,7 @@ function addUpload(store: DemoStore, blob: File, id: string, folderId: string | 
 			folderId,
 			tags: [],
 			contentUrl: `/api/v1/files/${id}/content`,
-			thumbnailUrl: isInlineImage(mimeType) ? `/api/v1/files/${id}/thumbnail` : null,
+			thumbnailUrl: isInlineImage(mimeType) || mimeType === 'application/pdf' ? `/api/v1/files/${id}/thumbnail` : null,
 			width,
 			height,
 			takenAt: null,
@@ -493,11 +498,11 @@ export function libraryHandlers(store: DemoStore): HttpHandler[] {
 			store.changed('fields.changed')
 			return undefined
 		}),
-		on(H.handleListFileFields, ({ params }) => requireFile(store, params.fileId).detail.fields),
-		on(H.handleSetFileField, async ({ params, request }) => setField(store, requireFile(store, params.fileId), params.fieldId, (await request.json()).value ?? null)),
-		on(H.handleClearFileField, ({ params }) => setField(store, requireFile(store, params.fileId), params.fieldId, null)),
+		on(H.handleListFileFields, ({ params }) => fileFields(store, requireFile(store, params.fileId).detail.fields)),
+		on(H.handleSetFileField, async ({ params, request }) => fileFields(store, setField(store, requireFile(store, params.fileId), params.fieldId, (await request.json()).value ?? null))),
+		on(H.handleClearFileField, ({ params }) => fileFields(store, setField(store, requireFile(store, params.fileId), params.fieldId, null))),
 
-		on(H.handleListAttachments, ({ params }) => requireFile(store, params.fileId).detail.attachments),
+		on(H.handleListAttachments, ({ params }) => fileAttachments(store, requireFile(store, params.fileId).detail.attachments)),
 		on(H.handleGetAttachmentContent, ({ params }) => {
 			const file = requireFile(store, params.fileId)
 			const attachment = file.detail.attachments.find(a => a.id === params.id)

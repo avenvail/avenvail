@@ -1,0 +1,104 @@
+import { flushPromises } from '@vue/test-utils'
+import type { vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import * as Api from '~/api/generated'
+import { deferred, withSetup } from './helpers'
+
+type Mock = ReturnType<typeof vi.fn<() => Promise<unknown>>>
+const api = Api as unknown as Record<string, Mock>
+
+const nodes = [
+	{ id: 'avenvail.core.move-to-folder', type: 'avenvail.core.move-to-folder@1', name: 'Move to folder' },
+	{ id: 'avenvail.core.add-tags', type: 'avenvail.core.add-tags@1', name: 'Add tags' },
+	{ id: 'avenvail.core.set-field', type: 'avenvail.core.set-field@1', name: 'Set field' },
+	{ id: 'avenvail.core.file-uploaded', type: 'avenvail.core.file-uploaded@1', name: 'File uploaded' },
+	{ id: 'avenvail.core.paste-saved', type: 'avenvail.core.paste-saved@1', name: 'Paste saved' },
+	{ id: 'avenvail.core.tag-added', type: 'avenvail.core.tag-added@1', name: 'Tag added' },
+]
+
+function step(type: string, settings: Record<string, unknown>) {
+	return { id: 'step', type, settings } as unknown as StepDefinition
+}
+
+beforeEach(() => {
+	for (const name of ['listWorkflowNodes', 'listFolders', 'listTags', 'listFields']) api[name]!.mockReset()
+	api.listWorkflowNodes!.mockImplementation(async () => ({ data: { items: nodes } }))
+	api.listTags!.mockImplementation(async () => ({ data: { items: [{ id: 't1', name: 'receipt' }] } }))
+	api.listFields!.mockImplementation(async () => ({ data: [{ id: 'fd1', key: 'vendor', label: 'Vendor', type: 'text' }] }))
+	clearNuxtState()
+})
+
+async function setup() {
+	const { result } = await withSetup(() => ({ summary: useStepSummary(), nodes: useWorkflowNodes() }))
+	await result.nodes.load()
+	return (s: StepDefinition) => result.summary.summarize(s, x => x)
+}
+
+describe('useStepSummary', () => {
+	it('loads folders instead of calling a chosen folder "All files"', async () => {
+		const folders = deferred<unknown>()
+		api.listFolders!.mockImplementation(() => folders.promise)
+		const summarize = await setup()
+		const move = step('avenvail.core.move-to-folder@1', { folder: { id: 'f2' } })
+		expect(summarize(move)).toBe('')
+		expect(api.listFolders).toHaveBeenCalledOnce()
+		folders.resolve({ data: { items: [{ id: 'f1', name: 'Receipts', parentId: null }, { id: 'f2', name: '2026', parentId: 'f1' }] } })
+		await flushPromises()
+		expect(summarize(move)).toBe('To Receipts/2026')
+	})
+
+	it('still says "All files" when no folder is chosen', async () => {
+		const summarize = await setup()
+		expect(summarize(step('avenvail.core.move-to-folder@1', { folder: null }))).toBe('To All files')
+		expect(api.listFolders).not.toHaveBeenCalled()
+	})
+
+	it('says nothing for a folder that no longer exists', async () => {
+		api.listFolders!.mockImplementation(async () => ({ data: { items: [] } }))
+		const summarize = await setup()
+		const move = step('avenvail.core.move-to-folder@1', { folder: { id: 'gone' } })
+		summarize(move)
+		await flushPromises()
+		expect(summarize(move)).toBe('')
+	})
+
+	it('loads tags to name the chosen ones', async () => {
+		const summarize = await setup()
+		const add = step('avenvail.core.add-tags@1', { tags: [{ id: 't1' }] })
+		summarize(add)
+		await flushPromises()
+		expect(summarize(add)).toBe('receipt')
+	})
+
+	it('loads fields to name the chosen one', async () => {
+		const summarize = await setup()
+		const set = step('avenvail.core.set-field@1', { field: { id: 'fd1' } })
+		summarize(set)
+		await flushPromises()
+		expect(summarize(set)).toBe('Vendor')
+	})
+
+	it('loads folders and tags for trigger summaries', async () => {
+		const folders = deferred<unknown>()
+		const tags = deferred<unknown>()
+		api.listFolders!.mockImplementation(() => folders.promise)
+		api.listTags!.mockImplementation(() => tags.promise)
+		const summarize = await setup()
+		const uploaded = step('avenvail.core.file-uploaded@1', { folder: { id: 'f1' } })
+		const pasted = step('avenvail.core.paste-saved@1', { kind: 'code', folder: { id: 'f1' } })
+		const tagged = step('avenvail.core.tag-added@1', { tags: [{ id: 't1' }] })
+		expect([summarize(uploaded), summarize(pasted), summarize(tagged)]).toEqual(['', '', ''])
+		folders.resolve({ data: { items: [{ id: 'f1', name: 'Receipts', parentId: null }] } })
+		tags.resolve({ data: { items: [{ id: 't1', name: 'receipt' }] } })
+		await flushPromises()
+		expect(summarize(uploaded)).toContain('Receipts')
+		expect(summarize(pasted)).toContain('Receipts')
+		expect(summarize(tagged)).toBe('receipt')
+	})
+
+	it('says "Any tag" only when no tag is chosen', async () => {
+		const summarize = await setup()
+		expect(summarize(step('avenvail.core.tag-added@1', { tags: [] }))).toBe('Any tag')
+		expect(api.listTags).not.toHaveBeenCalled()
+	})
+})

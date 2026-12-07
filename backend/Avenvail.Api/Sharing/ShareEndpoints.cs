@@ -414,6 +414,17 @@ public static class ShareEndpoints
             meta.Append("<meta property=\"og:type\" content=\"website\">");
             preview = $"<div class=\"placeholder\">{FileIcon}<audio src=\"{Enc(rawPath)}\" controls preload=\"metadata\"></audio></div>";
         }
+        else if (thumbnail is not null)
+        {
+            var image = o.Url($"/s/{token}/thumbnail");
+            meta.Append($"<meta property=\"og:type\" content=\"website\"><meta property=\"og:image\" content=\"{Enc(image)}\"><meta property=\"og:image:type\" content=\"{Enc(thumbnail.ContentType)}\">");
+            if (thumbnail is { Width: { } tw, Height: { } th })
+            {
+                meta.Append(CultureInfo.InvariantCulture, $"<meta property=\"og:image:width\" content=\"{tw}\"><meta property=\"og:image:height\" content=\"{th}\">");
+            }
+            meta.Append($"<meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:image\" content=\"{Enc(image)}\">");
+            preview = $"<img class=\"page\" src=\"{Enc($"/s/{token}/thumbnail")}\" alt=\"{Enc(l["PreviewOf", file.DisplayName])}\">";
+        }
         else
         {
             meta.Append("<meta property=\"og:type\" content=\"website\">");
@@ -670,6 +681,7 @@ public static class ShareEndpoints
         "main{width:100%;max-width:1040px;background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden}" +
         ".preview{margin:0;background:var(--elevated);display:grid;place-items:center;min-height:240px}" +
         ".preview img,.preview video{display:block;max-width:100%;max-height:72vh;object-fit:contain}" +
+        ".preview img.page{margin:24px auto;max-width:calc(100% - 48px);border:1px solid var(--border);border-radius:4px}" +
         ".placeholder{display:flex;flex-direction:column;align-items:center;gap:12px;padding:48px 16px;color:var(--dim)}" +
         ".placeholder audio{width:min(480px,100%)}" +
         ".icon{width:48px;height:48px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}" +
