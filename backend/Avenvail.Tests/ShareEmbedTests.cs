@@ -129,7 +129,7 @@ public sealed class ShareEmbedTests : IDisposable
         var shareUrl = upload.GetProperty("shareUrl").GetString()!;
 
         var page = await PageAsync(PathOf(upload, "shareUrl"));
-        Assert.Contains($"<meta property=\"og:image\" content=\"{shareUrl}/raw\"><meta property=\"og:image:type\" content=\"image/png\"><meta property=\"og:image:alt\" content=\"big.png\">", page, StringComparison.Ordinal);
+        Assert.Contains($"<meta property=\"og:image\" content=\"{shareUrl}/raw/big.png\"><meta property=\"og:image:type\" content=\"image/png\"><meta property=\"og:image:alt\" content=\"big.png\">", page, StringComparison.Ordinal);
         Assert.Contains("<meta property=\"og:image:width\" content=\"1200\"><meta property=\"og:image:height\" content=\"900\">", page, StringComparison.Ordinal);
 
         using var client = _factory.AnonymousClient();
@@ -139,6 +139,35 @@ public sealed class ShareEmbedTests : IDisposable
         using var db = _factory.Services.CreateScope().ServiceProvider.GetRequiredService<AvenvailDbContext>();
         Assert.Equal(0, await db.Shares.Select(s => s.DownloadCount).SingleAsync());
     }
+
+    [Fact]
+    public async Task Gif_previews_link_a_path_ending_in_gif_so_discord_plays_them()
+    {
+        var gif = Convert.FromHexString("474946383961010001008000000000" + "00ffffff21f90401000000002c00000000010001000002024401003b");
+        var upload = await UploadAsync(gif, "dance");
+        var media = upload.GetProperty("url").GetString() + "/dance.gif";
+
+        var page = await PageAsync(PathOf(upload, "shareUrl"));
+        Assert.Contains($"<meta property=\"og:image\" content=\"{media}\"><meta property=\"og:image:type\" content=\"image/gif\">", page, StringComparison.Ordinal);
+
+        using var client = _factory.AnonymousClient();
+        var request = new HttpRequestMessage(HttpMethod.Get, new Uri(media).AbsolutePath);
+        request.Headers.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)");
+        var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("image/gif", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(gif, await response.Content.ReadAsByteArrayAsync());
+        using var db = _factory.Services.CreateScope().ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        Assert.Equal(0, await db.Shares.Select(s => s.DownloadCount).SingleAsync());
+    }
+
+    [Theory]
+    [InlineData("party.gif", "image/gif", "/s/t/raw/party.gif")]
+    [InlineData("Photo 1.JPEG", "image/jpeg", "/s/t/raw/Photo%201.jpg")]
+    [InlineData(".gif", "image/gif", "/s/t/raw/file.gif")]
+    [InlineData("notes.bin", "application/octet-stream", "/s/t/raw")]
+    public void Media_paths_end_in_the_real_extension(string name, string type, string expected) =>
+        Assert.Equal(expected, ShareEndpoints.MediaPath("t", new StoredFile { DisplayName = name, OriginalName = name, MimeType = type }));
 
     [Fact]
     public void Large_or_unusual_images_preview_with_the_thumbnail()
@@ -155,12 +184,12 @@ public sealed class ShareEmbedTests : IDisposable
     {
         var video = await UploadAsync([0, 0, 0, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'m', (byte)'p', (byte)'4', (byte)'2', 0, 0, 0, 0, (byte)'i', (byte)'s', (byte)'o', (byte)'m', (byte)'m', (byte)'p', (byte)'4', (byte)'2'], "clip.mp4");
         var videoPage = await PageAsync(PathOf(video, "shareUrl"));
-        Assert.Contains($"<meta property=\"og:video\" content=\"{video.GetProperty("url").GetString()}\"><meta property=\"og:video:type\" content=\"video/mp4\">", videoPage, StringComparison.Ordinal);
+        Assert.Contains($"<meta property=\"og:video\" content=\"{video.GetProperty("url").GetString()}/clip.mp4\"><meta property=\"og:video:type\" content=\"video/mp4\">", videoPage, StringComparison.Ordinal);
         Assert.Contains("<meta property=\"og:type\" content=\"video.other\">", videoPage, StringComparison.Ordinal);
 
         var audio = await UploadAsync([(byte)'I', (byte)'D', (byte)'3', 4, 0, 0, 0, 0, 0, 0, 0xFF, 0xFB, 0x90, 0x00], "song.mp3");
         var audioPage = await PageAsync(PathOf(audio, "shareUrl"));
-        Assert.Contains($"<meta property=\"og:audio\" content=\"{audio.GetProperty("url").GetString()}\"><meta property=\"og:audio:type\" content=\"audio/mpeg\">", audioPage, StringComparison.Ordinal);
+        Assert.Contains($"<meta property=\"og:audio\" content=\"{audio.GetProperty("url").GetString()}/song.mp3\"><meta property=\"og:audio:type\" content=\"audio/mpeg\">", audioPage, StringComparison.Ordinal);
     }
 
     private HttpClient Owner(Guid? ownerId = null) =>
