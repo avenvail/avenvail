@@ -322,6 +322,11 @@ const integrations = [
 	] },
 	{ title: 'Text recognition', items: [
 		{ name: 'Avenvail OCR, on your own server', icon: 'i-lucide-scan-text' },
+		{ name: 'Google Cloud Vision', icon: 'i-simple-icons-googlecloud' },
+		{ name: 'Azure Document Intelligence', icon: 'i-simple-icons-microsoftazure' },
+		{ name: 'Amazon Textract', icon: 'i-simple-icons-amazonwebservices' },
+		{ name: 'Mistral OCR', icon: 'i-simple-icons-mistralai' },
+		{ name: 'LlamaParse', icon: 'i-lucide-file-search' },
 	] },
 	{ title: 'Storage', items: [
 		{ name: 'Local disk', icon: 'i-lucide-hard-drive' },

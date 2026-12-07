@@ -6,23 +6,30 @@ using Avenvail.Plugins.Workflows;
 namespace Avenvail.Plugins.Ai;
 
 /// <summary>
-/// Text recognition with a vision model: the connection's default model transcribes the image. Lets the Extract text
-/// step use any AI connection as an OCR connection.
+/// Text recognition with a vision model: the connection's default model transcribes the image, or the PDF for
+/// providers that take documents. Lets the Extract text step use any AI connection as an OCR connection.
 /// </summary>
-internal sealed class AiVisionOcrClient(IAiChatClient chat, IReadOnlyDictionary<string, IReadOnlyList<string>> features, AiLimits limits) : IOcrClient
+internal sealed class AiVisionOcrClient(IAiChatClient chat, IReadOnlyDictionary<string, IReadOnlyList<string>> features, AiLimits limits, params IReadOnlyCollection<string> documentTypes) : IOcrClient
 {
     public const string NoText = "[no text]";
+
+    public static readonly string[] Pdf = [OcrMediaTypes.Pdf];
 
     public const string Instructions =
         "Transcribe all text in the image exactly as written, in reading order, one line of text per line. " +
         "Keep the original language, spelling, numbers and punctuation. Don't translate, correct, summarize, explain or describe anything, and don't add formatting. " +
         "Write only the transcription. If the image has no readable text, write exactly: " + NoText;
 
-    private static readonly string[] Types = ["image/png", "image/jpeg", "image/webp"];
+    public const string DocumentInstructions =
+        "Transcribe all text in the document exactly as written, page by page in reading order, one line of text per line, with a blank line between pages. " +
+        "Keep the original language, spelling, numbers and punctuation. Don't translate, correct, summarize, explain or describe anything, and don't add formatting. " +
+        "Write only the transcription. If the document has no readable text, write exactly: " + NoText;
+
+    private static readonly string[] Images = ["image/png", "image/jpeg", "image/webp"];
 
     public IReadOnlyList<string> DefaultLanguages => [];
 
-    public IReadOnlyCollection<string>? MediaTypes => Types;
+    public IReadOnlyCollection<string>? MediaTypes { get; } = [.. Images, .. documentTypes];
 
     public Task<IReadOnlyList<OcrLanguage>> ListLanguagesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<OcrLanguage>>([]);
 
@@ -32,7 +39,9 @@ internal sealed class AiVisionOcrClient(IAiChatClient chat, IReadOnlyDictionary<
             ?? throw new NodeException("ai_model_missing", "Set a default model on this connection. Extract text reads images with it.");
         var maxOutput = Math.Min(chat.Defaults.MaxOutputTokens ?? limits.MaxOutputTokens, limits.MaxOutputTokens);
         var temperature = features.TryGetValue(AiChat.CapabilityKey, out var f) && f.Contains(AiChat.Temperature) ? 0 : (double?)null;
-        return new AiChatRequest(model, Instructions, [new AiPart.Image(request.MediaType, image)], new AiGeneration(maxOutput, temperature));
+        return OcrMediaTypes.IsImage(request.MediaType)
+            ? new AiChatRequest(model, Instructions, [new AiPart.Image(request.MediaType, image)], new AiGeneration(maxOutput, temperature))
+            : new AiChatRequest(model, DocumentInstructions, [new AiPart.Document(request.MediaType, image)], new AiGeneration(maxOutput, temperature));
     }
 
     public async Task<OcrResult> RecognizeAsync(OcrRequest request, CancellationToken ct)
@@ -41,7 +50,7 @@ internal sealed class AiVisionOcrClient(IAiChatClient chat, IReadOnlyDictionary<
         if (request.Length > limits.MaxImageBytes)
         {
             throw new NodeException("ocr_image_too_large", string.Create(CultureInfo.InvariantCulture,
-                $"AI connections read images up to {limits.MaxImageBytes / (1024.0 * 1024):0.#} MiB. Resize or compress the image first."));
+                $"AI connections read files up to {limits.MaxImageBytes / (1024.0 * 1024):0.#} MiB. Resize or compress the file first, or split the document."));
         }
         using var buffer = new MemoryStream();
         await request.Content.CopyToAsync(buffer, ct);
@@ -49,7 +58,7 @@ internal sealed class AiVisionOcrClient(IAiChatClient chat, IReadOnlyDictionary<
         var text = response.Finish switch
         {
             AiFinish.Length => throw new NodeException("ai_output_truncated", "The transcription reached the connection's output token limit before it was finished. Raise Max output tokens on the connection."),
-            AiFinish.Refused => throw new NodeException("ai_refused", "The model declined to read the image.") { Detail = response.Refusal },
+            AiFinish.Refused => throw new NodeException("ai_refused", "The model declined to read the file.") { Detail = response.Refusal },
             AiFinish.Filtered => throw new NodeException("ai_refused", "The provider's safety filters stopped the answer.") { Detail = response.Refusal },
             _ => Clean(response.Text),
         };

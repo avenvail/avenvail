@@ -4100,15 +4100,15 @@
       "ocr": {
         "extract-text": {
           "name": "Extract text",
-          "description": "Reads the text in an image with OCR.",
+          "description": "Reads the text in an image or a scanned document with OCR.",
           "settings": {
             "connection": {
               "title": "Connection",
               "placeholder": "Choose an OCR connection"
             },
             "image": {
-              "title": "Image",
-              "add": "Add image input"
+              "title": "File",
+              "add": "Add file input"
             },
             "language": {
               "title": "Language",
@@ -4169,14 +4169,15 @@
               }
             }
           },
-          "keywords": "ocr tesseract text recognition scan screenshot receipt",
+          "keywords": "ocr tesseract text recognition scan screenshot receipt pdf scanned pdf document",
           "aliases": "OCR, Read text, Recognize text",
           "groups": {
             "engine": {
               "label": "OCR"
             },
             "inputs": {
-              "label": "Which image should be read?"
+              "label": "Which file should be read?",
+              "help": "Every connection reads images. Hosted services also read PDFs, and some read Office files."
             },
             "recognition": {
               "label": "What kind of image is it?",
@@ -4191,7 +4192,7 @@
           "outputs": {
             "text": {
               "label": "Text",
-              "description": "The recognized text, line by line, for Add attachment or an AI step. Empty when the image has no text."
+              "description": "The recognized text, line by line, for Add attachment or an AI step, cut at 1 MiB. Empty when the file has no text."
             },
             "preview": {
               "label": "Preview",
@@ -4207,11 +4208,11 @@
             },
             "words": {
               "label": "Words",
-              "description": "Each word with its confidence and position in the image, up to 2000."
+              "description": "Each word with its confidence and position in the image, up to 2000. Empty for documents."
             },
             "ocr": {
               "label": "OCR details",
-              "description": "The languages, preset and image size used, and how long it took."
+              "description": "The languages, preset, image size or page count, and how long it took."
             }
           }
         }
@@ -5413,7 +5414,7 @@
             "google-vision": {
               "name": "Google Cloud Vision",
               "description": "Hosted text detection",
-              "setup": "Turn on the Cloud Vision API in a Google Cloud project with billing, then create an API key restricted to it."
+              "setup": "Turn on the Cloud Vision API in a Google Cloud project with billing, then create an API key restricted to it. Reads images, and PDFs up to 50 pages."
             }
           }
         },
@@ -5444,7 +5445,7 @@
             "azure-document-intelligence": {
               "name": "Azure Document Intelligence",
               "description": "Hosted read model",
-              "setup": "Create a Document Intelligence resource, then copy its endpoint and a key from Keys and Endpoint. Reads PNG, JPEG and BMP images."
+              "setup": "Create a Document Intelligence resource, then copy its endpoint and a key from Keys and Endpoint. Reads PNG, JPEG and BMP images, PDFs and Word, Excel and PowerPoint files."
             }
           }
         },
@@ -5475,7 +5476,7 @@
             "aws-textract": {
               "name": "Amazon Textract",
               "description": "Hosted text detection",
-              "setup": "Use an IAM user's access key that may call textract:DetectDocumentText. Reads PNG and JPEG images up to 10 MiB."
+              "setup": "Use an IAM user's access key that may call textract:DetectDocumentText. Reads PNG and JPEG images and one-page PDFs up to 10 MiB."
             }
           }
         },
@@ -5501,7 +5502,7 @@
             "mistral-ocr": {
               "name": "Mistral OCR",
               "description": "Hosted document OCR",
-              "setup": "Create an API key in Mistral AI Studio. Text comes back as Markdown, so tables keep their rows and columns."
+              "setup": "Create an API key in Mistral AI Studio. Reads images and PDFs up to 20 MiB. Text comes back as Markdown, so tables keep their rows and columns."
             }
           }
         },
@@ -5553,7 +5554,7 @@
             "llamaparse": {
               "name": "LlamaParse",
               "description": "Hosted document parsing by LlamaIndex",
-              "setup": "Create an API key in LlamaCloud and choose the Region your account is in. Each image uses credits by tier."
+              "setup": "Create an API key in LlamaCloud and choose the Region your account is in. Reads images, PDFs and Office, OpenDocument, EPUB and RTF files. Each page uses credits by tier."
             }
           }
         }

@@ -84,7 +84,7 @@ public sealed partial class AiWorkflowTests
         return created.GetProperty("id").GetGuid();
     }
 
-    private async Task<JsonElement> OcrRunAsync(Guid connection, object? extra = null, JsonArray? more = null, JsonArray? edges = null)
+    private async Task<JsonElement> OcrRunAsync(Guid connection, object? extra = null, JsonArray? more = null, JsonArray? edges = null, bool pdf = false)
     {
         var settings = JsonSerializer.SerializeToNode(new { connection = new { id = connection }, image = new JsonObject { ["ref"] = "steps.load.content" } })!.AsObject();
         if (extra is not null)
@@ -106,7 +106,7 @@ public sealed partial class AiWorkflowTests
         {
             allEdges.Add(edge!.DeepClone());
         }
-        return await StartAsync(await WorkflowAsync($"OCR {Guid.NewGuid():N}"[..12], steps, allEdges), await UploadAsync(png: true));
+        return await StartAsync(await WorkflowAsync($"OCR {Guid.NewGuid():N}"[..12], steps, allEdges), await UploadAsync(png: !pdf, pdf: pdf));
     }
 
     [Fact]
@@ -249,6 +249,17 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
+    public async Task Text_longer_than_an_attachment_holds_is_cut_and_reported()
+    {
+        _ocrWords = false;
+        _ocrText = string.Join('\n', Enumerable.Repeat("Lorem ipsum dolor sit amet, consectetur adipiscing elit.", 20_000));
+        var run = await OcrRunAsync(await OcrConnectionAsync());
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        Assert.True(Outputs(run).GetProperty("ocr").GetProperty("textTruncated").GetBoolean());
+        Assert.InRange(Outputs(run).GetProperty("text").GetProperty("size").GetInt64(), 1_000_000, 1024 * 1024);
+    }
+
+    [Fact]
     public async Task No_text_takes_its_own_path_and_failures_fail_the_step()
     {
         var connection = await OcrConnectionAsync();
@@ -271,6 +282,20 @@ public sealed partial class AiWorkflowTests
         _ocrStatus = null;
         var language = await OcrRunAsync(connection, new { language = "fra" });
         Assert.Equal("ocr_language_unavailable", Step(language).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task Connections_that_read_only_images_refuse_a_pdf_and_point_to_read_document_text()
+    {
+        var worker = await OcrRunAsync(await OcrConnectionAsync(), pdf: true);
+        Assert.Equal("failed", worker.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal("ocr_input_unsupported", Step(worker).GetProperty("errorCode").GetString());
+        Assert.Contains("Read document text", Step(worker).GetProperty("errorMessage").GetString());
+        Assert.DoesNotContain(_ocr!.Requests, r => r.Path.StartsWith("/v1/ocr", StringComparison.Ordinal));
+
+        var ai = await OcrRunAsync(await ConnectionAsync(defaultModel: "llava:latest"), pdf: true);
+        Assert.Equal("ocr_input_unsupported", Step(ai).GetProperty("errorCode").GetString());
+        Assert.Empty(Chats());
     }
 
     [Fact]

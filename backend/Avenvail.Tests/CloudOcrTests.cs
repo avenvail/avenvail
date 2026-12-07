@@ -18,8 +18,175 @@ public sealed class CloudOcrTests
 {
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
+    private static readonly byte[] Pdf = "%PDF-1.7\n"u8.ToArray();
+
     private static OcrRequest Image(OcrPreset preset = OcrPreset.Auto, string type = "image/png") =>
         new(new MemoryStream(Png), type, Png.Length, [], preset, "key-1") { Width = 1000, Height = 500, Timeout = TimeSpan.FromSeconds(30) };
+
+    private static OcrRequest Document(string type = OcrMediaTypes.Pdf) =>
+        new(new MemoryStream(Pdf), type, Pdf.Length, [], OcrPreset.Auto, "key-1") { Timeout = TimeSpan.FromSeconds(30) };
+
+    private static JsonObject GooglePage(int number, string text) => new()
+    {
+        ["context"] = new JsonObject { ["pageNumber"] = number },
+        ["fullTextAnnotation"] = new JsonObject
+        {
+            ["text"] = text,
+            ["pages"] = new JsonArray(new JsonObject { ["property"] = new JsonObject { ["detectedLanguages"] = new JsonArray(new JsonObject { ["languageCode"] = "en" }) } }),
+        },
+    };
+
+    [Fact]
+    public async Task Google_vision_reads_pdfs_five_pages_per_request_until_the_last()
+    {
+        var service = new FakeService((_, body) =>
+        {
+            var pages = JsonNode.Parse(body!)!["requests"]![0]!["pages"] as JsonArray;
+            var numbers = pages is null ? [1, 2, 3, 4, 5] : pages.Select(p => (int)p!).ToArray();
+            return Json(new JsonObject
+            {
+                ["responses"] = new JsonArray(new JsonObject
+                {
+                    ["responses"] = new JsonArray([.. numbers.Select(n => (JsonNode)GooglePage(n, $"Page {n}\n"))]),
+                    ["totalPages"] = 7,
+                }),
+            });
+        });
+        var client = new GoogleVisionConnectionType.Client(Context(new GoogleVisionConnection.Settings("vision-key"), service));
+
+        var result = await client.RecognizeAsync(Document(), CancellationToken.None);
+
+        Assert.Equal(2, service.Requests.Count);
+        Assert.All(service.Requests, r => Assert.Equal("https://vision.googleapis.com/v1/files:annotate", r.Request.RequestUri!.ToString()));
+        var first = JsonNode.Parse(service.Requests[0].Body!)!["requests"]![0]!;
+        Assert.Equal(Convert.ToBase64String(Pdf), (string?)first["inputConfig"]!["content"]);
+        Assert.Equal("application/pdf", (string?)first["inputConfig"]!["mimeType"]);
+        Assert.Null(first["pages"]);
+        Assert.Equal([6, 7], JsonNode.Parse(service.Requests[1].Body!)!["requests"]![0]!["pages"]!.AsArray().Select(p => (int)p!));
+        Assert.Equal(string.Join("\n\n", Enumerable.Range(1, 7).Select(n => $"Page {n}")), result.Text);
+        Assert.Equal(7, result.Pages);
+        Assert.Null(result.PageCount);
+        Assert.Equal(["en"], result.Languages);
+        Assert.Empty(result.Words);
+        Assert.Contains(OcrMediaTypes.Pdf, client.MediaTypes!);
+    }
+
+    [Fact]
+    public async Task Google_vision_stops_long_pdfs_at_its_page_limit_and_says_so()
+    {
+        var service = new FakeService((_, _) => Json(new JsonObject
+        {
+            ["responses"] = new JsonArray(new JsonObject { ["responses"] = new JsonArray(GooglePage(1, "Text")), ["totalPages"] = 80 }),
+        }));
+        var client = new GoogleVisionConnectionType.Client(Context(new GoogleVisionConnection.Settings("vision-key"), service));
+
+        var result = await client.RecognizeAsync(Document(), CancellationToken.None);
+
+        Assert.Equal(GoogleVisionConnection.MaxPages / GoogleVisionConnection.PagesPerRequest, service.Requests.Count);
+        Assert.Equal([46, 47, 48, 49, 50], JsonNode.Parse(service.Requests[^1].Body!)!["requests"]![0]!["pages"]!.AsArray().Select(p => (int)p!));
+        Assert.Equal((50, 80), (result.Pages, result.PageCount));
+    }
+
+    [Fact]
+    public async Task Azure_reads_every_page_of_a_pdf_and_office_files()
+    {
+        var service = new FakeService((request, _) =>
+        {
+            if (request.Method == HttpMethod.Post)
+            {
+                var accepted = new HttpResponseMessage(HttpStatusCode.Accepted);
+                accepted.Headers.TryAddWithoutValidation("Operation-Location", "https://ocr.cognitiveservices.azure.com/documentintelligence/documentModels/prebuilt-read/analyzeResults/r1");
+                accepted.Headers.TryAddWithoutValidation("Retry-After", "0");
+                return accepted;
+            }
+            return Json(JsonNode.Parse("""
+                { "status": "succeeded", "analyzeResult": { "content": "Invoice\nPage two", "pages": [
+                  { "unit": "inch", "width": 8.5, "height": 11, "words": [ { "content": "Invoice", "polygon": [1, 1, 2, 1, 2, 1.2, 1, 1.2], "confidence": 0.99, "span": { "offset": 0, "length": 7 } } ] },
+                  { "unit": "inch", "width": 8.5, "height": 11, "words": [] } ] } }
+                """)!);
+        });
+        var client = new AzureDocumentIntelligenceConnectionType.Client(Context(new AzureDocumentIntelligenceConnection.Settings("https://ocr.cognitiveservices.azure.com", "azure-key"), service));
+
+        var result = await client.RecognizeAsync(Document(), CancellationToken.None);
+
+        Assert.Equal(Convert.ToBase64String(Pdf), (string?)JsonNode.Parse(service.Requests[0].Body!)!["base64Source"]);
+        Assert.Equal("Invoice\nPage two", result.Text);
+        Assert.Equal(2, result.Pages);
+        Assert.Empty(result.Words);
+        Assert.Equal((0, 0), (result.Width, result.Height));
+        Assert.Contains(OcrMediaTypes.Docx, client.MediaTypes!);
+        Assert.Contains(OcrMediaTypes.Xlsx, client.MediaTypes!);
+        Assert.Contains(OcrMediaTypes.Pptx, client.MediaTypes!);
+    }
+
+    [Fact]
+    public async Task Textract_reads_one_page_pdfs_and_explains_longer_ones()
+    {
+        var answer = """{ "DocumentMetadata": { "Pages": 1 }, "Blocks": [ { "BlockType": "LINE", "Text": "Total 9.99" }, { "BlockType": "WORD", "Id": "w1", "Text": "Total", "Confidence": 99 } ] }""";
+        var status = HttpStatusCode.OK;
+        var service = new FakeService((_, _) => Json(JsonNode.Parse(answer)!, status));
+        var client = new TextractConnectionType.Client(Context(new TextractConnection.Settings("us-east-1", "AKIAIOSFODNN7EXAMPLE", "secret"), service));
+
+        var result = await client.RecognizeAsync(Document(), CancellationToken.None);
+
+        Assert.Equal(Convert.ToBase64String(Pdf), (string?)JsonNode.Parse(service.Requests[0].Body!)!["Document"]!["Bytes"]);
+        Assert.Equal("Total 9.99", result.Text);
+        Assert.Equal(1, result.Pages);
+        Assert.Empty(result.Words);
+
+        answer = """{ "__type": "com.amazonaws.textract#UnsupportedDocumentException", "Message": "Request has unsupported document format" }""";
+        status = HttpStatusCode.BadRequest;
+        var e = await Assert.ThrowsAsync<NodeException>(() => client.RecognizeAsync(Document(), CancellationToken.None));
+        Assert.Equal("ocr_unsupported_document", e.Code);
+        Assert.Contains("one-page PDFs", e.Message);
+        Assert.DoesNotContain(OcrMediaTypes.Docx, client.MediaTypes!);
+    }
+
+    [Fact]
+    public async Task Mistral_sends_pdfs_as_a_document_url_and_joins_the_pages()
+    {
+        var service = new FakeService((_, _) => Json(JsonNode.Parse("""
+            { "pages": [ { "index": 0, "markdown": "# Page one", "dimensions": { "dpi": 200, "width": 1700, "height": 2200 } }, { "index": 1, "markdown": "Page two" } ] }
+            """)!));
+        var client = new MistralOcrConnectionType.Client(Context(new MistralOcrConnection.Settings("mistral-key"), service));
+
+        var result = await client.RecognizeAsync(Document(), CancellationToken.None);
+
+        var sent = JsonNode.Parse(service.Requests[0].Body!)!["document"]!;
+        Assert.Equal("document_url", (string?)sent["type"]);
+        Assert.Equal("data:application/pdf;base64," + Convert.ToBase64String(Pdf), (string?)sent["document_url"]);
+        Assert.Equal("# Page one\n\nPage two", result.Text);
+        Assert.Equal(2, result.Pages);
+        Assert.Equal((0, 0), (result.Width, result.Height));
+        Assert.DoesNotContain(OcrMediaTypes.Docx, client.MediaTypes!);
+    }
+
+    [Fact]
+    public async Task LlamaParse_names_office_files_by_their_extension()
+    {
+        var service = new FakeService((request, _) => request.Method == HttpMethod.Post
+            ? Json(new JsonObject { ["id"] = "job-1" })
+            : Json(new JsonObject { ["job"] = new JsonObject { ["id"] = "job-1", ["status"] = "COMPLETED" }, ["text_full"] = "Quarterly plan" }));
+        var client = new LlamaParseConnectionType.Client(Context(new LlamaParseConnection.Settings("llx-key"), service));
+
+        var result = await client.RecognizeAsync(Document(OcrMediaTypes.Pptx), CancellationToken.None);
+
+        Assert.Contains("filename=document.pptx", service.Requests[0].Body);
+        Assert.Equal("Quarterly plan", result.Text);
+        Assert.Contains(OcrMediaTypes.Pdf, client.MediaTypes!);
+        Assert.Contains("application/epub+zip", client.MediaTypes!);
+    }
+
+    [Fact]
+    public void Extract_text_explains_a_file_the_connection_does_not_read()
+    {
+        var pdf = ExtractTextExecutor.Unsupported("scan.pdf", OcrMediaTypes.Pdf, OcrMediaTypes.Images);
+        Assert.StartsWith("“scan.pdf” is PDF, which this OCR connection doesn't read. It reads PNG, JPEG, WebP, GIF and BMP.", pdf);
+        Assert.Contains("Read document text", pdf);
+
+        var image = ExtractTextExecutor.Unsupported("photo.avif", "image/avif", ["image/png", OcrMediaTypes.Pdf]);
+        Assert.Equal("“photo.avif” is AVIF, which this OCR connection doesn't read. It reads PNG and PDF. Convert the image first.", image);
+    }
 
     [Fact]
     public async Task Google_vision_sends_the_image_inline_with_the_key_header_and_reads_words_by_line()
@@ -315,5 +482,29 @@ public sealed class CloudOcrTests
         var cut = new AiVisionOcrClient(new FakeChat(new AiChatResponse("Total", AiFinish.Length, new AiUsage(10, 5))), new Dictionary<string, IReadOnlyList<string>>(), new AiLimits());
         Assert.Equal("ai_output_truncated", (await Assert.ThrowsAsync<NodeException>(() => cut.RecognizeAsync(Image(), CancellationToken.None))).Code);
         Assert.DoesNotContain("image/gif", cut.MediaTypes!);
+        Assert.DoesNotContain(OcrMediaTypes.Pdf, cut.MediaTypes!);
+    }
+
+    [Fact]
+    public async Task Ai_connections_that_take_pdfs_transcribe_them_as_documents()
+    {
+        var chat = new FakeChat(new AiChatResponse("Page one\n\nPage two", AiFinish.Complete, new AiUsage(10, 5)));
+        var client = new AiVisionOcrClient(chat, new Dictionary<string, IReadOnlyList<string>>(), new AiLimits(), AiVisionOcrClient.Pdf);
+
+        var result = await client.RecognizeAsync(Document(), CancellationToken.None);
+
+        Assert.Equal("Page one\n\nPage two", result.Text);
+        Assert.Contains(OcrMediaTypes.Pdf, client.MediaTypes!);
+        Assert.Equal(AiVisionOcrClient.DocumentInstructions, chat.Sent!.Instructions);
+        var document = Assert.IsType<AiPart.Document>(Assert.Single(chat.Sent.Input));
+        Assert.Equal(OcrMediaTypes.Pdf, document.MediaType);
+        Assert.Equal(Pdf, document.Data);
+
+        var anthropic = AnthropicClient.Body(chat.Sent)["messages"]![0]!["content"]![0]!;
+        Assert.Equal("document", (string?)anthropic["type"]);
+        Assert.Equal("application/pdf", (string?)anthropic["source"]!["media_type"]);
+        Assert.Equal(Convert.ToBase64String(Pdf), (string?)anthropic["source"]!["data"]);
+        var gemini = GeminiClient.Body(chat.Sent)["contents"]![0]!["parts"]![0]!["inlineData"]!;
+        Assert.Equal("application/pdf", (string?)gemini["mimeType"]);
     }
 }

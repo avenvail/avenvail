@@ -7,7 +7,7 @@ namespace Avenvail.Plugins.Ai;
 public sealed class GeminiConnectionType(AiLimits limits) : IConnectionType<GeminiConnection.Settings>
 {
     public object CreateClient(ConnectionContext<GeminiConnection.Settings> connection, Capability capability) =>
-        capability is TextRecognition ? new AiVisionOcrClient(new GeminiClient(connection), connection.Features, limits) : new GeminiClient(connection);
+        capability is TextRecognition ? new AiVisionOcrClient(new GeminiClient(connection), connection.Features, limits, AiVisionOcrClient.Pdf) : new GeminiClient(connection);
 
     public Task<ConnectionTestResult> TestAsync(ConnectionContext<GeminiConnection.Settings> connection, CancellationToken ct) =>
         AiHttp.TestAsync(new GeminiClient(connection), ct);
@@ -72,6 +72,7 @@ internal sealed class GeminiClient(ConnectionContext<GeminiConnection.Settings> 
             {
                 AiPart.Text t => new JsonObject { ["text"] = t.Value },
                 AiPart.Image i => new JsonObject { ["inlineData"] = new JsonObject { ["mimeType"] = i.MediaType, ["data"] = Convert.ToBase64String(i.Data) } },
+                AiPart.Document d => new JsonObject { ["inlineData"] = new JsonObject { ["mimeType"] = d.MediaType, ["data"] = Convert.ToBase64String(d.Data) } },
                 _ => throw new ArgumentOutOfRangeException(nameof(request)),
             });
         }

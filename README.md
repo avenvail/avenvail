@@ -15,7 +15,7 @@ Avenvail is an open-source, self-hosted file hosting, sharing and automation pla
 - Upload from ShareX, the web app, your phone's share sheet or the API with scoped tokens. Large browser uploads resume after a dropped connection.
 - Organize files with folders, tags and typed fields, find them with full-text search and filters, including the text inside PDFs, Office files, e-books and emails, and spot exact duplicates.
 - Share files with unlisted links that can expire, need a password or stop after a number of downloads, and see their views and downloads on one page. Share folders and selections as ZIP downloads, paste text and code onto highlighted share pages, and shorten links at `/l/`. Collect files from people without an account through upload requests.
-- Automate with workflows that process uploads before they're saved, or act on files already in the library and on pastes: image steps, AI classification and extraction, OCR, notifications and webhooks, files posted to Telegram, Slack or Discord, and copies to WebDAV, S3, Immich and Paperless-ngx. Run them on upload, on a schedule or from an inbound webhook.
+- Automate with workflows that process uploads before they're saved, or act on files already in the library and on pastes: image steps, AI classification and extraction, OCR for images and scanned PDFs, notifications and webhooks, files posted to Telegram, Slack or Discord, and copies to WebDAV, S3, Immich and Paperless-ngx. Run them on upload, on a schedule or from an inbound webhook.
 - Multiple users, single sign-on, two-factor codes and passkeys, backups and restore, and importers for Zipline, XBackBone and plain folders.
 
 <p align="center">

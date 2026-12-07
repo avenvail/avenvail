@@ -39,7 +39,7 @@ public sealed class TextractConnection : ConnectionTypeDescriptor<TextractConnec
             Logo = "i-simple-icons-amazonwebservices",
             SetupUrl = "https://console.aws.amazon.com/iam/home#/security_credentials",
             Keywords = ["ocr", "aws", "amazon", "textract", "text detection", "hosted"],
-            Setup = "Use an IAM user's access key that may call textract:DetectDocumentText. Reads PNG and JPEG images up to 10 MiB.",
+            Setup = "Use an IAM user's access key that may call textract:DetectDocumentText. Reads PNG and JPEG images and one-page PDFs up to 10 MiB.",
         },
     ];
 
@@ -145,12 +145,17 @@ public sealed class TextractConnectionType : IConnectionType<TextractConnection.
                 (string?)b["Id"] is { } id && lineOf.TryGetValue(id, out var line) ? line : lines.Count);
         }).ToList();
         var text = string.Join('\n', lines.Select(l => (string?)l["Text"] ?? ""));
-        return new OcrResult(text, CloudOcr.Confidence(words), words, [], width, height, duration);
+        var pages = (int?)body["DocumentMetadata"]?["Pages"] ?? 1;
+        if (!OcrMediaTypes.IsImage(request.MediaType))
+        {
+            return new OcrResult(text, CloudOcr.Confidence(words), [], [], 0, 0, duration) { Pages = pages };
+        }
+        return new OcrResult(text, CloudOcr.Confidence(words), words, [], width, height, duration) { Pages = pages };
     }
 
     internal sealed class Client(ConnectionContext<TextractConnection.Settings> connection) : IOcrClient
     {
-        private static readonly string[] Types = ["image/png", "image/jpeg"];
+        private static readonly string[] Types = ["image/png", "image/jpeg", OcrMediaTypes.Pdf];
 
         private readonly Uri _address = TextractConnection.Address(connection.Settings);
 
@@ -209,14 +214,14 @@ public sealed class TextractConnectionType : IConnectionType<TextractConnection.
             {
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw await FailureAsync(response, ct);
+                    throw await FailureAsync(response, request.MediaType, ct);
                 }
                 var body = await Outbound.ReadJsonAsync(response, 16 * 1024 * 1024, ct) ?? throw CloudOcr.Invalid(Service);
                 return Read(body, request, elapsed.Elapsed);
             }
         }
 
-        private static async Task<NodeException> FailureAsync(HttpResponseMessage response, CancellationToken ct)
+        private static async Task<NodeException> FailureAsync(HttpResponseMessage response, string mediaType, CancellationToken ct)
         {
             var status = (int)response.StatusCode;
             var body = await ReadErrorAsync(response, ct);
@@ -226,8 +231,10 @@ public sealed class TextractConnectionType : IConnectionType<TextractConnection.
             {
                 _ when type is not null && AuthErrors.Contains(type) => Outbound.Classified("connection_auth_failed", "AWS refused the access key, or it may not use Textract.", ExternalOutcome.Rejected, detail: detail),
                 _ when type is not null && Throttled.Contains(type) => Outbound.Classified("provider_throttled", "Textract asked to slow down.", ExternalOutcome.Uncertain, TimeSpan.FromSeconds(30), detail: detail),
+                "UnsupportedDocumentException" when mediaType == OcrMediaTypes.Pdf =>
+                    Outbound.Classified("ocr_unsupported_document", "Textract reads only one-page PDFs here. For longer PDFs, use Azure Document Intelligence, Mistral OCR or LlamaParse.", ExternalOutcome.Rejected, retryable: false, detail: detail),
                 "BadDocumentException" or "UnsupportedDocumentException" or "DocumentTooLargeException" or "InvalidParameterException" =>
-                    Outbound.Classified("ocr_" + Snake(type!), "Textract couldn't read the image.", ExternalOutcome.Rejected, retryable: false, detail: detail),
+                    Outbound.Classified("ocr_" + Snake(type!), "Textract couldn't read the file.", ExternalOutcome.Rejected, retryable: false, detail: detail),
                 _ when status >= 500 => Outbound.Classified("provider_error", CloudOcr.Invariant($"Textract failed ({status})."), ExternalOutcome.Uncertain, detail: detail),
                 _ => Outbound.Classified("provider_rejected", CloudOcr.Invariant($"Textract refused the request ({status})."), ExternalOutcome.Rejected, retryable: false, detail: detail),
             };
