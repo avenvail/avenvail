@@ -46,6 +46,7 @@ public static class ShareEndpoints
         app.MapGet("/s/{token}", SharePageAsync);
         app.MapPost("/s/{token}", UnlockAsync).RequireRateLimiting(UnlockRateLimit).DisableAntiforgery();
         app.MapMethods("/s/{token}/raw", ["GET", "HEAD"], RawAsync);
+        app.MapMethods("/s/{token}/raw/{name}", ["GET", "HEAD"], RawAsync);
         app.MapMethods("/s/{token}/thumbnail", ["GET", "HEAD"], ThumbnailAsync);
         app.MapMethods("/s/{token}/files/{fileId:guid}", ["GET", "HEAD"], CollectionFileAsync);
         app.MapMethods("/s/{token}/files/{fileId:guid}/thumbnail", ["GET", "HEAD"], CollectionThumbnailAsync);
@@ -336,7 +337,7 @@ public static class ShareEndpoints
         }
         var file = share.File;
         var o = options.Value;
-        var raw = o.Url($"/s/{token}/raw");
+        var media = o.Url(MediaPath(token, file));
         var rawPath = $"/s/{token}/raw"; // Relative in the page so CSP 'self' holds behind any host name.
         var name = Enc(file.DisplayName);
         var (_, inline) = ContentTypes.ServingPolicy(file.MimeType);
@@ -392,16 +393,16 @@ public static class ShareEndpoints
         {
             var original = thumbnail is null || ShowsOriginal(file);
             meta.Append("<meta property=\"og:type\" content=\"website\">");
-            ImageTags(meta, original ? raw : o.Url($"/s/{token}/thumbnail"), original ? file.MimeType : thumbnail!.ContentType,
+            ImageTags(meta, original ? media : o.Url($"/s/{token}/thumbnail"), original ? file.MimeType : thumbnail!.ContentType,
                 original ? file.Width : thumbnail!.Width, original ? file.Height : thumbnail!.Height, file.DisplayName);
             preview = $"<img src=\"{Enc(rawPath)}\" alt=\"{name}\">";
         }
         else if (ContentTypes.IsVideo(file.MimeType))
         {
-            meta.Append($"<meta property=\"og:type\" content=\"video.other\"><meta property=\"og:video\" content=\"{Enc(raw)}\"><meta property=\"og:video:type\" content=\"{Enc(file.MimeType)}\">");
-            if (raw.StartsWith("https:", StringComparison.Ordinal))
+            meta.Append($"<meta property=\"og:type\" content=\"video.other\"><meta property=\"og:video\" content=\"{Enc(media)}\"><meta property=\"og:video:type\" content=\"{Enc(file.MimeType)}\">");
+            if (media.StartsWith("https:", StringComparison.Ordinal))
             {
-                meta.Append($"<meta property=\"og:video:secure_url\" content=\"{Enc(raw)}\">");
+                meta.Append($"<meta property=\"og:video:secure_url\" content=\"{Enc(media)}\">");
             }
             if (file is { Width: { } vw, Height: { } vh })
             {
@@ -419,7 +420,7 @@ public static class ShareEndpoints
         }
         else if (ContentTypes.IsAudio(file.MimeType))
         {
-            meta.Append($"<meta property=\"og:type\" content=\"website\"><meta property=\"og:audio\" content=\"{Enc(raw)}\"><meta property=\"og:audio:type\" content=\"{Enc(file.MimeType)}\"><meta name=\"twitter:card\" content=\"summary\">");
+            meta.Append($"<meta property=\"og:type\" content=\"website\"><meta property=\"og:audio\" content=\"{Enc(media)}\"><meta property=\"og:audio:type\" content=\"{Enc(file.MimeType)}\"><meta name=\"twitter:card\" content=\"summary\">");
             preview = $"<div class=\"placeholder\">{FileIcon}<audio src=\"{Enc(rawPath)}\" controls preload=\"metadata\"></audio></div>";
         }
         else if (thumbnail is not null)
@@ -455,6 +456,38 @@ public static class ShareEndpoints
 
     /// <summary>Previews show the full image, so screenshots stay sharp and GIFs animate, unless it's too big or a type apps can't show.</summary>
     internal static bool ShowsOriginal(StoredFile file) => OriginalPreviewTypes.Contains(file.MimeType) && file.Size <= MaxOriginalPreviewBytes;
+
+    private static readonly Dictionary<string, string> MediaExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["image/gif"] = ".gif",
+        ["image/png"] = ".png",
+        ["image/jpeg"] = ".jpg",
+        ["image/webp"] = ".webp",
+        ["image/avif"] = ".avif",
+        ["video/mp4"] = ".mp4",
+        ["video/webm"] = ".webm",
+        ["video/quicktime"] = ".mov",
+        ["video/x-matroska"] = ".mkv",
+        ["audio/mpeg"] = ".mp3",
+        ["audio/ogg"] = ".ogg",
+        ["audio/wav"] = ".wav",
+        ["audio/flac"] = ".flac",
+        ["audio/mp4"] = ".m4a",
+    };
+
+    /// <summary>
+    /// The file's bytes under a path ending in its real extension. Discord only plays a GIF or animated WebP
+    /// preview when the URL ends in one, so /raw alone shows a still frame.
+    /// </summary>
+    internal static string MediaPath(string token, StoredFile file)
+    {
+        if (!MediaExtensions.TryGetValue(file.MimeType, out var extension))
+        {
+            return $"/s/{token}/raw";
+        }
+        var stem = Path.GetFileNameWithoutExtension(file.DisplayName);
+        return $"/s/{token}/raw/{Uri.EscapeDataString((string.IsNullOrWhiteSpace(stem) ? "file" : stem) + extension)}";
+    }
 
     private static void ImageTags(StringBuilder meta, string url, string type, int? width, int? height, string alt)
     {
