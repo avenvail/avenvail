@@ -28,7 +28,7 @@ const snippet = ref<string | null>(null)
 let observer: IntersectionObserver | undefined
 
 async function loadSnippet() {
-	const text = await textSnippet(props.file.id, props.file.contentUrl)
+	const text = await textSnippet(props.file.id, props.file.contentUrl, undefined, props.file.mimeType)
 	snippet.value = text === null ? null : text.split(/\r?\n/).slice(0, 30).join('\n')
 }
 

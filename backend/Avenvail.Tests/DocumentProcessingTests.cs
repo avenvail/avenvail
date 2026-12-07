@@ -8,7 +8,10 @@ using Avenvail.Api.Data;
 using Avenvail.Api.FileData;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Processing;
+using Avenvail.Api.Files;
 using Avenvail.Api.Security;
+using Avenvail.Plugins;
+using Avenvail.Plugins.Documents;
 
 namespace Avenvail.Tests;
 
@@ -154,10 +157,94 @@ public sealed class DocumentProcessingTests : IDisposable
     [Fact]
     public void Text_is_cut_on_a_character_boundary()
     {
-        Assert.Equal("ab", FileProcessorJob.Cut("abc", 2));
-        Assert.Equal("a", FileProcessorJob.Cut("aé", 2));
-        Assert.Equal("a😀", FileProcessorJob.Cut("a😀b", 5));
-        Assert.Equal("a", FileProcessorJob.Cut("a😀b", 4));
+        Assert.Equal("ab", TextLimits.CutUtf8("abc", 2));
+        Assert.Equal("a", TextLimits.CutUtf8("aé", 2));
+        Assert.Equal("a😀", TextLimits.CutUtf8("a😀b", 5));
+        Assert.Equal("a", TextLimits.CutUtf8("a😀b", 4));
+        Assert.Equal("a", TextLimits.Preview("a😀b", 2));
+        Assert.Equal("a😀", TextLimits.Preview("a😀b", 3));
+        Assert.Equal("ab", TextLimits.Preview("ab", 5));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0xFF, 0xFE, (byte)'h', 0, (byte)'i', 0 }, ContentTypes.Utf16LeText)]
+    [InlineData(new byte[] { 0xFE, 0xFF, 0, (byte)'h', 0, (byte)'i' }, ContentTypes.Utf16BeText)]
+    [InlineData(new byte[] { (byte)'G', (byte)'r', 0xFC, 0xDF, (byte)'e', 0x0A }, ContentTypes.Latin1Text)]
+    [InlineData(new byte[] { (byte)'p', (byte)'l', (byte)'a', (byte)'i', (byte)'n' }, ContentTypes.PlainText)]
+    [InlineData(new byte[] { 0xFE, 0xFF, 0x00, 0x01, 0x00, 0x02 }, ContentTypes.OctetStream)]
+    [InlineData(new byte[] { 0x80, 0x81, 0x01, 0x02 }, ContentTypes.OctetStream)]
+    [InlineData(new byte[] { 0, 1, 2 }, ContentTypes.OctetStream)]
+    public void Text_in_other_encodings_is_detected_but_never_served_inline(byte[] prefix, string expected)
+    {
+        Assert.Equal(expected, ContentTypes.Detect(prefix, "notes.txt"));
+        if (expected != ContentTypes.PlainText)
+        {
+            Assert.False(ContentTypes.ServingPolicy(expected).Inline);
+        }
+    }
+
+    [Fact]
+    public async Task Utf16_and_latin1_text_files_are_read_and_searchable()
+    {
+        var utf16 = await UploadAsync([0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes("Grüße aus der Buchhaltung")], "utf16.txt");
+        var latin1 = await UploadAsync(System.Text.Encoding.Latin1.GetBytes("Café receipt for Zoë\n"), "latin1.txt");
+
+        Assert.Equal([utf16], await SearchAsync("buchhaltung"));
+        Assert.Equal([latin1], await SearchAsync("zoë"));
+        Assert.Equal("Grüße aus der Buchhaltung", await TextAsync(utf16, Assert.Single(await AttachmentsAsync(utf16))));
+        Assert.Equal(ContentTypes.Utf16LeText, (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/files/{utf16}")).GetProperty("mimeType").GetString());
+        var download = await _client.GetAsync($"/api/v1/files/{latin1}/content");
+        Assert.Equal("application/octet-stream", download.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task A_file_with_the_most_attachments_still_processes_without_its_text()
+    {
+        var file = await UploadAsync("Quarterly numbers"u8.ToArray(), "numbers.txt");
+        var own = Assert.Single(await AttachmentsAsync(file));
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"/api/v1/files/{file}/attachments/{own.GetProperty("id").GetString()}")).StatusCode);
+        for (var i = 0; i < Attachments.MaxPerFile; i++)
+        {
+            Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync($"/api/v1/files/{file}/attachments", new { name = $"Note {i}", kind = "text", text = "x" })).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/v1/files/{file}/reprocess", null)).StatusCode);
+        await RunJobsAsync();
+
+        Assert.Equal(Attachments.MaxPerFile, (await AttachmentsAsync(file)).Length);
+        Assert.DoesNotContain(await AttachmentsAsync(file), a => a.GetProperty("name").GetString() == "Document text");
+        Assert.Equal("succeeded", (await RunAsync(file)).GetProperty("state").GetString());
+        Assert.Equal(0, await WithDb(db => db.Blobs.CountAsync(b => b.State == BlobState.Pending || b.State == BlobState.PendingDelete)));
+    }
+
+    [Fact]
+    public async Task Documents_uploaded_before_the_processor_existed_are_read_by_the_backlog()
+    {
+        var file = await UploadAsync(TestDocuments.Word("Signed lease from 2024"), "old-lease.docx");
+        var text = Assert.Single(await AttachmentsAsync(file));
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"/api/v1/files/{file}/attachments/{text.GetProperty("id").GetString()}")).StatusCode);
+        await WithDb(db => db.ProcessorRuns.Where(r => r.Processor == Processor).ExecuteDeleteAsync());
+        Assert.Empty(await SearchAsync("signed"));
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<JobQueue>().EnqueueAsync(ProcessBacklogJob.Type);
+        }
+        await RunJobsAsync();
+
+        Assert.Equal([file], await SearchAsync("signed"));
+        Assert.Equal("succeeded", (await RunAsync(file)).GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task The_processor_stops_when_its_job_is_cancelled()
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        using var content = new MemoryStream(TestDocuments.Word("Some text"));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            new DocumentTextProcessor().ProcessAsync(new ProcessorFile(Guid.NewGuid(), "a.docx", TestDocuments.Docx, content.Length), content, cts.Token));
     }
 
     private async Task<T> WithDb<T>(Func<AvenvailDbContext, Task<T>> action)

@@ -16,9 +16,10 @@ public enum DocumentFormat
     Text,
 }
 
-/// <param name="Pages">Pages, slides or sheets read, where the format has them.</param>
-/// <param name="Truncated">The document had more text than <see cref="DocumentText.MaxTextBytes"/> UTF-8 bytes, or more pages than were read.</param>
-public sealed record ExtractedText(string Text, DocumentFormat Format, int? Pages, bool Truncated);
+/// <param name="Pages">Pages, slides, sheets or chapters read, where the format has them.</param>
+/// <param name="UnreadPages">PDF pages that could not be read; their text is missing.</param>
+/// <param name="Truncated">Not all of the document's text is included: it had more than <see cref="DocumentText.MaxTextBytes"/>, more pages than are read, or more bytes than are decoded.</param>
+public sealed record ExtractedText(string Text, DocumentFormat Format, int? Pages, bool Truncated, int UnreadPages = 0);
 
 public sealed class DocumentTextException(string message, Exception? inner = null) : Exception(message, inner);
 
@@ -61,6 +62,10 @@ public static class DocumentText
 
     public static bool Supports(string mimeType, string name) => FormatOf(mimeType, name) is not null;
 
+    /// <summary>
+    /// Reads the text. <paramref name="ct"/> is checked as the document is read, but a single call into the PDF or
+    /// email parser can't be interrupted, so cancelling may take effect only when that call returns.
+    /// </summary>
     /// <param name="content">Seekable, starting at position 0.</param>
     public static ExtractedText Extract(Stream content, string mimeType, string name, CancellationToken ct)
     {
@@ -69,31 +74,35 @@ public static class DocumentText
         {
             throw new DocumentTextException($"The file is larger than {MaxInputBytes / (1024 * 1024)} MiB.");
         }
-        var output = new TextBuilder();
-        int? pages = null;
+        var output = new TextBuilder(ct);
         try
         {
-            pages = format switch
+            switch (format)
             {
-                DocumentFormat.Pdf => PdfText.Read(content, output, ct),
-                DocumentFormat.Word or DocumentFormat.Spreadsheet or DocumentFormat.Presentation
-                    or DocumentFormat.OpenDocument or DocumentFormat.Epub => PackageText.Read(format, content, output, ct),
-                DocumentFormat.Rtf => Run(() => RtfText.Read(PlainText.Decode(content), output)),
-                DocumentFormat.Html => Run(() => HtmlText.Read(PlainText.Decode(content), output)),
-                DocumentFormat.Email => Run(() => EmailText.Read(content, output, ct)),
-                _ => Run(() => output.Append(PlainText.Decode(content))),
-            };
+                case DocumentFormat.Pdf:
+                    PdfText.Read(content, output);
+                    break;
+                case DocumentFormat.Word or DocumentFormat.Spreadsheet or DocumentFormat.Presentation or DocumentFormat.OpenDocument or DocumentFormat.Epub:
+                    PackageText.Read(format, content, output);
+                    break;
+                case DocumentFormat.Rtf:
+                    RtfText.Read(PlainText.Decode(content, output), output);
+                    break;
+                case DocumentFormat.Html:
+                    HtmlText.Read(PlainText.Decode(content, output), output);
+                    break;
+                case DocumentFormat.Email:
+                    EmailText.Read(content, output);
+                    break;
+                default:
+                    output.Append(PlainText.Decode(content, output));
+                    break;
+            }
         }
         catch (TextBuilder.FullException)
         {
         }
-        return new ExtractedText(output.ToString(), format, pages, output.Full);
-    }
-
-    private static int? Run(Action read)
-    {
-        read();
-        return null;
+        return new ExtractedText(output.ToString(), format, output.Pages, output.Truncated, output.UnreadPages);
     }
 }
 
@@ -102,12 +111,23 @@ internal sealed class TextBuilder
 {
     internal sealed class FullException : Exception;
 
+    private const int TickInterval = 4096;
+
     private readonly StringBuilder _text = new();
     private int _bytes;
+    private int _ticks;
+
+    public TextBuilder(CancellationToken ct = default) => Cancellation = ct;
+
+    public CancellationToken Cancellation { get; }
+
+    public int? Pages { get; set; }
+
+    public int UnreadPages { get; set; }
+
+    public bool Truncated { get; private set; }
     private int _newlines = 2;
     private bool _space;
-
-    public bool Full { get; private set; }
 
     public void Append(string? text)
     {
@@ -162,7 +182,17 @@ internal sealed class TextBuilder
         _newlines = 0;
     }
 
-    public void MarkTruncated() => Full = true;
+    public void MarkTruncated() => Truncated = true;
+
+    /// <summary>Call in every parsing loop: checks for cancellation now and then.</summary>
+    public void Tick()
+    {
+        if (++_ticks >= TickInterval)
+        {
+            _ticks = 0;
+            Cancellation.ThrowIfCancellationRequested();
+        }
+    }
 
     /// <summary>Ends the current line, if it has anything on it.</summary>
     public void Line()
@@ -192,11 +222,12 @@ internal sealed class TextBuilder
         var size = c < 0x80 ? 1 : c < 0x800 ? 2 : char.IsSurrogate(c) ? 2 : 3;
         if (_bytes + size > DocumentText.MaxTextBytes || (char.IsHighSurrogate(c) && _bytes + 4 > DocumentText.MaxTextBytes))
         {
-            Full = true;
+            Truncated = true;
             throw new FullException();
         }
         _bytes += size;
         _text.Append(c);
+        Tick();
     }
 
     public override string ToString() => _text.ToString().Trim();

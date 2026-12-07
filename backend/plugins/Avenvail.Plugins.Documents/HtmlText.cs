@@ -22,6 +22,7 @@ internal static class HtmlText
         var pre = 0;
         while (tokenizer.ReadNextToken(out var token))
         {
+            output.Tick();
             switch (token)
             {
                 case HtmlTagToken tag:

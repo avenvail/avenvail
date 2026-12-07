@@ -124,22 +124,6 @@ public sealed partial class FileProcessorJob(
         }
     }
 
-    /// <summary>Cuts <paramref name="text"/> to at most <paramref name="maxBytes"/> UTF-8 bytes without splitting a character.</summary>
-    public static string Cut(string text, int maxBytes)
-    {
-        var bytes = Encoding.UTF8.GetBytes(text);
-        if (bytes.Length <= maxBytes)
-        {
-            return text;
-        }
-        var end = maxBytes;
-        while (end > 0 && (bytes[end] & 0xC0) == 0x80)
-        {
-            end--;
-        }
-        return Encoding.UTF8.GetString(bytes, 0, end);
-    }
-
     private static string ProvenanceOf(IFileProcessor processor) =>
         new System.Text.Json.Nodes.JsonObject { ["processor"] = processor.Id }.ToJsonString();
 
@@ -181,7 +165,7 @@ public sealed partial class FileProcessorJob(
             }
         }
 
-        var text = result.Text is { } read ? read with { Content = Cut(read.Content.Trim(), Attachments.MaxBytes) } : null;
+        var text = result.Text is { } read ? read with { Content = TextLimits.CutUtf8(read.Content.Trim(), Attachments.MaxBytes) } : null;
         WrittenBlob? textBlob = null;
         if (text is { Content.Length: > 0 })
         {

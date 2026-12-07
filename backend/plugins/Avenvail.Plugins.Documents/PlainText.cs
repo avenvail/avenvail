@@ -6,17 +6,26 @@ internal static class PlainText
 {
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    /// <summary>Decodes up to <see cref="DocumentText.MaxTextInputBytes"/> bytes: by byte order mark, else UTF-8, else Latin-1.</summary>
-    public static string Decode(Stream content)
+    /// <summary>
+    /// Decodes up to <see cref="DocumentText.MaxTextInputBytes"/> bytes: by byte order mark, else UTF-8, else Latin-1.
+    /// Marks <paramref name="output"/> truncated when the content goes on past that.
+    /// </summary>
+    public static string Decode(Stream content, TextBuilder output)
     {
         var buffer = new byte[DocumentText.MaxTextInputBytes];
         var length = 0;
         int read;
-        while (length < buffer.Length && (read = content.Read(buffer, length, buffer.Length - length)) > 0)
+        while (length < buffer.Length && (read = content.Read(buffer, length, Math.Min(81920, buffer.Length - length))) > 0)
         {
             length += read;
+            output.Cancellation.ThrowIfCancellationRequested();
         }
-        return Decode(buffer.AsSpan(0, length), cut: length == buffer.Length);
+        var cut = length == buffer.Length && content.ReadByte() != -1;
+        if (cut)
+        {
+            output.MarkTruncated();
+        }
+        return Decode(buffer.AsSpan(0, length), cut);
     }
 
     public static string Decode(ReadOnlySpan<byte> bytes, bool cut = false)

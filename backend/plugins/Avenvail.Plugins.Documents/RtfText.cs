@@ -24,6 +24,7 @@ internal static class RtfText
         var i = 0;
         while (i < rtf.Length)
         {
+            output.Tick();
             var c = rtf[i];
             switch (c)
             {

@@ -42,7 +42,7 @@ export function useFileDetail(o: FileDetailOptions) {
 		textPreview.value = null
 		const f = file.value
 		if (!f || !isText(f.mimeType)) return
-		const text = await textSnippet(f.id, f.contentUrl, previewBytes)
+		const text = await textSnippet(f.id, f.contentUrl, previewBytes, f.mimeType)
 		if (file.value?.id === f.id) textPreview.value = text
 	}
 

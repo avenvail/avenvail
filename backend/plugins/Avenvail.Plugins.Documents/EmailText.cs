@@ -5,12 +5,12 @@ namespace Avenvail.Plugins.Documents;
 /// <summary>Reads an email's subject, people, date, body and attachment names.</summary>
 internal static class EmailText
 {
-    public static void Read(Stream content, TextBuilder output, CancellationToken ct)
+    public static void Read(Stream content, TextBuilder output)
     {
         MimeMessage message;
         try
         {
-            message = MimeMessage.Load(new ParserOptions { MaxMimeDepth = 16 }, content, ct);
+            message = MimeMessage.Load(new ParserOptions { MaxMimeDepth = 16 }, content, output.Cancellation);
         }
         catch (FormatException e)
         {

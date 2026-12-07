@@ -20,7 +20,9 @@ internal static partial class PackageText
         Skip: ["automatic-styles", "font-face-decls", "styles", "scripts", "forms", "tracked-changes"],
         Space: "s", Cell: "table-cell", Row: "table-row");
 
-    public static int? Read(DocumentFormat format, Stream content, TextBuilder output, CancellationToken ct)
+    public const string RelationshipsNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    public static void Read(DocumentFormat format, Stream content, TextBuilder output)
     {
         ZipArchive zip;
         try
@@ -37,17 +39,27 @@ internal static partial class PackageText
         }
         using (zip)
         {
-            var budget = new Budget(DocumentText.MaxUnpackedBytes);
+            var budget = new Budget(DocumentText.MaxUnpackedBytes, output.Cancellation);
             try
             {
-                return format switch
+                switch (format)
                 {
-                    DocumentFormat.Word => ReadWord(zip, budget, output, ct),
-                    DocumentFormat.Spreadsheet => SpreadsheetText.Read(zip, budget, output, ct),
-                    DocumentFormat.Presentation => ReadSlides(zip, budget, output, ct),
-                    DocumentFormat.OpenDocument => ReadOpenDocument(zip, budget, output),
-                    _ => ReadEpub(zip, budget, output, ct),
-                };
+                    case DocumentFormat.Word:
+                        ReadWord(zip, budget, output);
+                        break;
+                    case DocumentFormat.Spreadsheet:
+                        SpreadsheetText.Read(zip, budget, output);
+                        break;
+                    case DocumentFormat.Presentation:
+                        ReadSlides(zip, budget, output);
+                        break;
+                    case DocumentFormat.OpenDocument:
+                        ReadOpenDocument(zip, budget, output);
+                        break;
+                    default:
+                        ReadEpub(zip, budget, output);
+                        break;
+                }
             }
             catch (Exception e) when (e is XmlException or InvalidDataException)
             {
@@ -56,58 +68,133 @@ internal static partial class PackageText
         }
     }
 
-    private static int? ReadWord(ZipArchive zip, Budget budget, TextBuilder output, CancellationToken ct)
+    private static void ReadWord(ZipArchive zip, Budget budget, TextBuilder output)
     {
         var body = zip.GetEntry("word/document.xml") ?? throw new DocumentTextException("The document has no body.");
         Walk(body, budget, Word, output);
         foreach (var part in new[] { "word/footnotes.xml", "word/endnotes.xml" })
         {
-            ct.ThrowIfCancellationRequested();
             if (zip.GetEntry(part) is { } entry)
             {
                 output.Paragraph();
                 Walk(entry, budget, Word, output);
             }
         }
-        return null;
     }
 
-    private static int? ReadSlides(ZipArchive zip, Budget budget, TextBuilder output, CancellationToken ct)
+    private static void ReadSlides(ZipArchive zip, Budget budget, TextBuilder output)
     {
-        var slides = Numbered(zip, SlidePattern());
+        var slides = SlidesInOrder(zip, budget);
+        output.Pages = slides.Count;
         foreach (var slide in slides)
         {
-            ct.ThrowIfCancellationRequested();
-            Walk(slide.Entry, budget, Slide, output);
-            if (zip.GetEntry($"ppt/notesSlides/notesSlide{slide.Number}.xml") is { } notes)
+            Walk(slide, budget, Slide, output);
+            if (RelatedPart(zip, budget, slide.FullName, "/notesSlide") is { } notes)
             {
                 output.Line();
                 Walk(notes, budget, Slide, output);
             }
             output.Paragraph();
         }
-        return slides.Count;
     }
 
-    private static int? ReadOpenDocument(ZipArchive zip, Budget budget, TextBuilder output)
+    /// <summary>The slides in presentation.xml's order, or by file number when the package has no usable list.</summary>
+    internal static List<ZipArchiveEntry> SlidesInOrder(ZipArchive zip, Budget budget)
+    {
+        var slides = new List<ZipArchiveEntry>();
+        if (zip.GetEntry("ppt/presentation.xml") is { } presentation)
+        {
+            var relationships = Relationships(zip, budget, presentation.FullName);
+            using var reader = budget.Xml(presentation);
+            while (reader.Read())
+            {
+                budget.Tick();
+                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "sldId"
+                    && reader.GetAttribute("id", RelationshipsNamespace) is { } id
+                    && relationships.TryGetValue(id, out var target) && zip.GetEntry(target.Path) is { } entry)
+                {
+                    slides.Add(entry);
+                }
+            }
+        }
+        if (slides.Count == 0)
+        {
+            slides.AddRange(Numbered(zip, SlidePattern()).Select(s => s.Entry));
+        }
+        return slides;
+    }
+
+    private static void ReadOpenDocument(ZipArchive zip, Budget budget, TextBuilder output)
     {
         var body = zip.GetEntry("content.xml") ?? throw new DocumentTextException("The document has no content.");
         Walk(body, budget, OpenDocument, output);
-        return null;
     }
 
-    private static int? ReadEpub(ZipArchive zip, Budget budget, TextBuilder output, CancellationToken ct)
+    private static void ReadEpub(ZipArchive zip, Budget budget, TextBuilder output)
     {
         var chapters = EpubChapters(zip, budget);
+        output.Pages = chapters.Count;
         foreach (var chapter in chapters)
         {
-            ct.ThrowIfCancellationRequested();
             using var stream = budget.Open(chapter);
-            HtmlText.Read(PlainText.Decode(stream), output);
+            HtmlText.Read(PlainText.Decode(stream, output), output);
             output.Paragraph();
         }
-        return chapters.Count;
     }
+
+    /// <summary>A part's relationships by id, with each target resolved to a path in the package.</summary>
+    internal static Dictionary<string, (string Type, string Path)> Relationships(ZipArchive zip, Budget budget, string part)
+    {
+        var folder = part.Contains('/') ? part[..part.LastIndexOf('/')] : "";
+        var relsPath = (folder.Length > 0 ? folder + "/" : "") + "_rels/" + part[(part.LastIndexOf('/') + 1)..] + ".rels";
+        var result = new Dictionary<string, (string, string)>();
+        if (zip.GetEntry(relsPath) is not { } rels)
+        {
+            return result;
+        }
+        using var reader = budget.Xml(rels);
+        while (reader.Read())
+        {
+            budget.Tick();
+            if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "Relationship"
+                && reader.GetAttribute("TargetMode") != "External"
+                && reader.GetAttribute("Id") is { } id && reader.GetAttribute("Target") is { } target)
+            {
+                result[id] = (reader.GetAttribute("Type") ?? "", Resolve(folder, target));
+            }
+        }
+        return result;
+    }
+
+    internal static string Resolve(string folder, string target)
+    {
+        var parts = new List<string>();
+        if (!target.StartsWith('/'))
+        {
+            parts.AddRange(folder.Split('/', StringSplitOptions.RemoveEmptyEntries));
+        }
+        foreach (var segment in Uri.UnescapeDataString(target.Split('#')[0]).Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (segment == "..")
+            {
+                if (parts.Count > 0)
+                {
+                    parts.RemoveAt(parts.Count - 1);
+                }
+            }
+            else if (segment != ".")
+            {
+                parts.Add(segment);
+            }
+        }
+        return string.Join('/', parts);
+    }
+
+    private static ZipArchiveEntry? RelatedPart(ZipArchive zip, Budget budget, string part, string typeSuffix) =>
+        Relationships(zip, budget, part).Values
+            .Where(r => r.Type.EndsWith(typeSuffix, StringComparison.Ordinal))
+            .Select(r => zip.GetEntry(r.Path))
+            .FirstOrDefault(e => e is not null);
 
     /// <summary>The spine's documents in reading order, or every XHTML part by name when the package has no usable spine.</summary>
     private static List<ZipArchiveEntry> EpubChapters(ZipArchive zip, Budget budget)
@@ -118,6 +205,7 @@ internal static partial class PackageText
             using var reader = budget.Xml(container);
             while (reader.Read())
             {
+                budget.Tick();
                 if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "rootfile")
                 {
                     opfPath = reader.GetAttribute("full-path");
@@ -135,6 +223,7 @@ internal static partial class PackageText
             {
                 while (reader.Read())
                 {
+                    budget.Tick();
                     if (reader.NodeType != XmlNodeType.Element)
                     {
                         continue;
@@ -181,6 +270,7 @@ internal static partial class PackageText
         while (!read || reader.Read())
         {
             read = true;
+            budget.Tick();
             if (reader.EOF)
             {
                 break;
@@ -262,7 +352,7 @@ internal sealed record XmlRules(
     string? Row = null);
 
 /// <summary>Counts bytes unpacked across a package's parts and stops reading past the limit, so a zip bomb can't exhaust memory or time.</summary>
-internal sealed class Budget(long limit)
+internal sealed class Budget(long limit, CancellationToken ct = default)
 {
     private static readonly XmlReaderSettings Settings = new()
     {
@@ -275,6 +365,17 @@ internal sealed class Budget(long limit)
     };
 
     private long _left = limit;
+    private int _ticks;
+
+    /// <summary>Checks for cancellation now and then; call it in every parsing loop.</summary>
+    public void Tick()
+    {
+        if (++_ticks >= 4096)
+        {
+            _ticks = 0;
+            ct.ThrowIfCancellationRequested();
+        }
+    }
 
     public Stream Open(ZipArchiveEntry entry) => new BudgetStream(entry.Open(), this);
 
@@ -282,6 +383,7 @@ internal sealed class Budget(long limit)
 
     private void Spend(int bytes)
     {
+        ct.ThrowIfCancellationRequested();
         _left -= bytes;
         if (_left < 0)
         {

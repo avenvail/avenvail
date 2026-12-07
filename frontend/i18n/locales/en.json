@@ -4092,7 +4092,7 @@
             },
             "document": {
               "label": "Document details",
-              "description": "The format, the number of pages, slides or sheets where known, and whether the text was cut short."
+              "description": "The format, the number of pages, slides, sheets or chapters where known, whether the text was cut short, and how many PDF pages could not be read."
             }
           }
         }

@@ -8,13 +8,13 @@ namespace Avenvail.Plugins.Documents;
 /// <summary>Reads an .xlsx workbook sheet by sheet: the sheet's name, then each row's values separated by tabs.</summary>
 internal static partial class SpreadsheetText
 {
-    public static int Read(ZipArchive zip, Budget budget, TextBuilder output, CancellationToken ct)
+    public static void Read(ZipArchive zip, Budget budget, TextBuilder output)
     {
         var strings = SharedStrings(zip, budget);
         var sheets = Sheets(zip, budget);
+        output.Pages = sheets.Count;
         foreach (var (name, entry) in sheets)
         {
-            ct.ThrowIfCancellationRequested();
             if (name is not null)
             {
                 output.Append(name);
@@ -23,7 +23,6 @@ internal static partial class SpreadsheetText
             ReadSheet(entry, budget, strings, output);
             output.Paragraph();
         }
-        return sheets.Count;
     }
 
     private static List<string> SharedStrings(ZipArchive zip, Budget budget)
@@ -36,27 +35,32 @@ internal static partial class SpreadsheetText
         using var reader = budget.Xml(entry);
         StringBuilder? current = null;
         var inText = false;
-        while (reader.Read())
+        var read = true;
+        while (!read || reader.Read())
         {
+            read = true;
+            budget.Tick();
+            if (reader.EOF)
+            {
+                break;
+            }
             switch (reader.NodeType)
             {
                 case XmlNodeType.Element when reader.LocalName == "si":
-                    current = new StringBuilder();
                     if (reader.IsEmptyElement)
                     {
                         strings.Add("");
-                        current = null;
+                    }
+                    else
+                    {
+                        current = new StringBuilder();
                     }
                     break;
                 case XmlNodeType.Element when reader.LocalName is "rPh" or "phoneticPr":
                     if (!reader.IsEmptyElement)
                     {
                         reader.Skip();
-                        if (reader.NodeType == XmlNodeType.EndElement && reader.LocalName == "si" && current is not null)
-                        {
-                            strings.Add(current.ToString());
-                            current = null;
-                        }
+                        read = false;
                     }
                     break;
                 case XmlNodeType.Element when reader.LocalName == "t":
@@ -79,33 +83,19 @@ internal static partial class SpreadsheetText
 
     private static List<(string? Name, ZipArchiveEntry Entry)> Sheets(ZipArchive zip, Budget budget)
     {
-        var targets = new Dictionary<string, string>();
-        if (zip.GetEntry("xl/_rels/workbook.xml.rels") is { } rels)
-        {
-            using var reader = budget.Xml(rels);
-            while (reader.Read())
-            {
-                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "Relationship"
-                    && reader.GetAttribute("Id") is { } id && reader.GetAttribute("Target") is { } target)
-                {
-                    targets[id] = target.StartsWith('/') ? target[1..] : "xl/" + target;
-                }
-            }
-        }
         var sheets = new List<(string?, ZipArchiveEntry)>();
         if (zip.GetEntry("xl/workbook.xml") is { } workbook)
         {
+            var relationships = PackageText.Relationships(zip, budget, workbook.FullName);
             using var reader = budget.Xml(workbook);
             while (reader.Read())
             {
-                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "sheet")
+                budget.Tick();
+                if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "sheet"
+                    && reader.GetAttribute("id", PackageText.RelationshipsNamespace) is { } id
+                    && relationships.TryGetValue(id, out var target) && zip.GetEntry(target.Path) is { } entry)
                 {
-                    var name = reader.GetAttribute("name");
-                    var id = reader.GetAttribute("id", "http://schemas.openxmlformats.org/officeDocument/2006/relationships");
-                    if (id is not null && targets.TryGetValue(id, out var path) && zip.GetEntry(path) is { } entry)
-                    {
-                        sheets.Add((name, entry));
-                    }
+                    sheets.Add((reader.GetAttribute("name"), entry));
                 }
             }
         }
@@ -123,8 +113,15 @@ internal static partial class SpreadsheetText
         var value = new StringBuilder();
         var inValue = false;
         var first = true;
-        while (reader.Read())
+        var read = true;
+        while (!read || reader.Read())
         {
+            read = true;
+            budget.Tick();
+            if (reader.EOF)
+            {
+                break;
+            }
             switch (reader.NodeType)
             {
                 case XmlNodeType.Element when reader.LocalName == "row":
@@ -133,18 +130,19 @@ internal static partial class SpreadsheetText
                 case XmlNodeType.Element when reader.LocalName == "c":
                     type = reader.GetAttribute("t");
                     value.Clear();
+                    if (reader.IsEmptyElement)
+                    {
+                        type = null;
+                    }
                     break;
                 case XmlNodeType.Element when reader.LocalName is "v" or "t":
                     inValue = !reader.IsEmptyElement;
                     break;
-                case XmlNodeType.Element when reader.LocalName == "f":
+                case XmlNodeType.Element when reader.LocalName is "f" or "rPh":
                     if (!reader.IsEmptyElement)
                     {
                         reader.Skip();
-                        if (reader.NodeType == XmlNodeType.Element && reader.LocalName == "v")
-                        {
-                            inValue = !reader.IsEmptyElement;
-                        }
+                        read = false;
                     }
                     break;
                 case XmlNodeType.EndElement when reader.LocalName is "v" or "t":
@@ -175,7 +173,12 @@ internal static partial class SpreadsheetText
     private static string? CellText(string? type, string value, List<string> strings) => type switch
     {
         "s" => int.TryParse(value, out var index) && index >= 0 && index < strings.Count ? strings[index] : null,
-        "b" => value == "1" ? "TRUE" : "FALSE",
+        "b" => value switch
+        {
+            "1" => "TRUE",
+            "0" => "FALSE",
+            _ => null,
+        },
         "e" => null,
         _ => value,
     };

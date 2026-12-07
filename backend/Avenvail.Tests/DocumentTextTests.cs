@@ -107,17 +107,62 @@ public sealed class DocumentTextTests
     }
 
     [Fact]
-    public void Reads_slides_in_number_order_with_their_notes()
+    public void Spreadsheet_rich_text_phonetics_and_formulas_without_values_keep_their_neighbours()
     {
-        static string Slide(string text) =>
-            $"""<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:rPr lang="en-US"/><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>""";
-        var result = Extract(TestDocuments.Zip(
-            ("ppt/slides/slide10.xml", Slide("Tenth")), ("ppt/slides/slide2.xml", Slide("Second")), ("ppt/slides/slide1.xml", Slide("First")),
-            ("ppt/notesSlides/notesSlide2.xml", Slide("Speaker note"))), TestDocuments.Pptx, "deck.pptx");
+        var strings = """<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><r><t>Tok</t></r><rPh sb="0" eb="1"><t>to</t></rPh><r><t>yo</t></r></si><si><t>Kyoto</t><rPh><t>kyo</t></rPh></si><si><t>Last</t></si></sst>""";
+        var sheet = """
+            <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+            <row><c t="s"><v>0</v></c><c><f>NOW()</f></c><c t="s"><v>1</v></c></row>
+            <row><c><f>1/0</f></c></row>
+            <row><c t="s"><v>2</v></c><c/><c t="b"><v>0</v></c></row>
+            </sheetData></worksheet>
+            """;
+        var result = Extract(TestDocuments.Zip(("xl/sharedStrings.xml", strings), ("xl/worksheets/sheet1.xml", sheet)), TestDocuments.Xlsx, "cities.xlsx");
 
-        Assert.Equal("First\n\nSecond\nSpeaker note\n\nTenth", result.Text);
+        Assert.Equal("Tokyo\tKyoto\nLast\tFALSE", result.Text);
+    }
+
+    private static string Slide(string text) =>
+        $"""<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:rPr lang="en-US"/><a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>""";
+
+    private static string Rels(params (string Id, string Type, string Target)[] relationships) =>
+        $"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{string.Concat(relationships.Select(r => $"<Relationship Id=\"{r.Id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{r.Type}\" Target=\"{r.Target}\"/>"))}</Relationships>""";
+
+    [Fact]
+    public void Reads_slides_in_presentation_order_with_the_notes_each_slide_links_to()
+    {
+        var presentation = """
+            <p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+            <p:sldIdLst><p:sldId id="256" r:id="rId9"/><p:sldId id="257" r:id="rId2"/><p:sldId id="258" r:id="rId3"/></p:sldIdLst></p:presentation>
+            """;
+        var result = Extract(TestDocuments.Zip(
+            ("ppt/presentation.xml", presentation),
+            ("ppt/_rels/presentation.xml.rels", Rels(("rId2", "slide", "slides/slide1.xml"), ("rId3", "slide", "/ppt/slides/slide10.xml"), ("rId9", "slide", "slides/slide2.xml"))),
+            ("ppt/slides/slide1.xml", Slide("Moved second")), ("ppt/slides/slide2.xml", Slide("Opening")), ("ppt/slides/slide10.xml", Slide("Closing")),
+            ("ppt/slides/_rels/slide1.xml.rels", Rels(("rId1", "notesSlide", "../notesSlides/notesSlide7.xml"))),
+            ("ppt/notesSlides/notesSlide7.xml", Slide("Note for the second slide")),
+            ("ppt/notesSlides/notesSlide2.xml", Slide("Orphaned note"))), TestDocuments.Pptx, "deck.pptx");
+
+        Assert.Equal("Opening\n\nMoved second\nNote for the second slide\n\nClosing", result.Text);
         Assert.Equal(3, result.Pages);
     }
+
+    [Fact]
+    public void Slides_fall_back_to_file_number_order_without_a_slide_list()
+    {
+        var result = Extract(TestDocuments.Zip(
+            ("ppt/slides/slide10.xml", Slide("Tenth")), ("ppt/slides/slide2.xml", Slide("Second")), ("ppt/slides/slide1.xml", Slide("First"))), TestDocuments.Pptx, "deck.pptx");
+
+        Assert.Equal("First\n\nSecond\n\nTenth", result.Text);
+    }
+
+    [Theory]
+    [InlineData("ppt/slides", "../notesSlides/n1.xml", "ppt/notesSlides/n1.xml")]
+    [InlineData("xl", "/xl/worksheets/sheet2.xml", "xl/worksheets/sheet2.xml")]
+    [InlineData("xl", "worksheets/./sheet%201.xml", "xl/worksheets/sheet 1.xml")]
+    [InlineData("", "../../evil.xml", "evil.xml")]
+    public void Relationship_targets_resolve_inside_the_package(string folder, string target, string expected) =>
+        Assert.Equal(expected, PackageText.Resolve(folder, target));
 
     [Fact]
     public void Reads_opendocument_text_with_spaces_tabs_and_line_breaks()
@@ -240,5 +285,42 @@ public sealed class DocumentTextTests
         Assert.Throws<DocumentTextException>(() => Extract(TestDocuments.Zip(("word/other.xml", "<a/>")), TestDocuments.Docx, "a.docx"));
         var entity = """<!DOCTYPE d [<!ENTITY x "boom">]><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>&x;</w:t></w:r></w:p></w:body></w:document>""";
         Assert.Throws<DocumentTextException>(() => Extract(TestDocuments.Zip(("word/document.xml", entity)), TestDocuments.Docx, "a.docx"));
+    }
+
+    [Fact]
+    public void Text_past_the_decoding_limit_is_reported_as_cut_even_when_little_of_it_is_visible()
+    {
+        var html = Encoding.UTF8.GetBytes("<p>Start</p>" + new string(' ', DocumentText.MaxTextInputBytes) + "<p>End</p>");
+        var result = Extract(html, "text/html", "padded.html");
+
+        Assert.Equal("Start", result.Text);
+        Assert.True(result.Truncated);
+        Assert.False(Extract("<p>Short</p>", "text/html", "short.html").Truncated);
+    }
+
+    [Theory]
+    [InlineData("text/plain", "a.txt")]
+    [InlineData(TestDocuments.Docx, "a.docx")]
+    [InlineData("application/rtf", "a.rtf")]
+    public void Extraction_stops_when_cancelled(string mimeType, string name)
+    {
+        var bytes = mimeType == TestDocuments.Docx
+            ? TestDocuments.Word([.. Enumerable.Repeat("word", 50_000)])
+            : Encoding.UTF8.GetBytes(mimeType == "application/rtf" ? "{\\rtf1 " + new string('a', 100_000) + "}" : new string('a', 100_000));
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        using var stream = new MemoryStream(bytes);
+
+        Assert.ThrowsAny<OperationCanceledException>(() => DocumentText.Extract(stream, mimeType, name, cts.Token));
+    }
+
+    [Fact]
+    public void A_pdf_whose_pages_all_fail_to_read_is_an_error_not_a_scan()
+    {
+        var pdf = Encoding.Latin1.GetString(TestDocuments.Pdf("Readable"));
+        var broken = Encoding.Latin1.GetBytes(System.Text.RegularExpressions.Regex.Replace(pdf, @"/Contents \d+ 0 R", "/Contents 999 0 R"));
+
+        var e = Assert.Throws<DocumentTextException>(() => Extract(broken, "application/pdf", "broken.pdf"));
+        Assert.Equal("The PDF's page could not be read.", e.Message);
     }
 }

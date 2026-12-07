@@ -30,7 +30,7 @@ public sealed class ReadTextNode : NodeDescriptor<ReadTextNode.Settings>
         new("text", WorkflowType.WorkingAttachment, Sensitive: true, Label: "Text", Description: "The document's text, for Add attachment or an AI step. Empty when the document has no text, such as a scanned PDF.", MayBeEmpty: true),
         new("preview", WorkflowType.String, Sensitive: true, Label: "Preview", Description: $"The first {PreviewCharacters} characters of the text, for conditions and templates."),
         new("hasText", WorkflowType.Boolean, Label: "Has text", Description: "Whether the document has any text."),
-        new("document", WorkflowType.Object, Label: "Document details", Description: "The format, the number of pages, slides or sheets where known, and whether the text was cut short."),
+        new("document", WorkflowType.Object, Label: "Document details", Description: "The format, the number of pages, slides, sheets or chapters where known, whether the text was cut short, and how many PDF pages could not be read."),
     ];
 
     public override IReadOnlyList<string> PortsFor(JsonObject settings) => [NextPort, NoTextPort];
@@ -65,6 +65,7 @@ public sealed class ReadTextExecutor : INodeExecutor<ReadTextNode.Settings>
             ["pages"] = extracted.Pages,
             ["characters"] = extracted.Text.Length,
             ["truncated"] = extracted.Truncated,
+            ["unreadPages"] = extracted.UnreadPages,
         };
         if (extracted.Text.Length == 0)
         {
@@ -79,10 +80,14 @@ public sealed class ReadTextExecutor : INodeExecutor<ReadTextNode.Settings>
         }
         var attachment = await step.Content.CreateAttachmentAsync(DocumentTextProcessor.AttachmentName, AttachmentKind.Text, extracted.Text, ct);
         step.Log(extracted.Truncated ? $"Read {extracted.Text.Length} characters; the rest was cut." : $"Read {extracted.Text.Length} characters.");
+        if (extracted.UnreadPages > 0)
+        {
+            step.Log($"{extracted.UnreadPages} of {extracted.Pages} pages could not be read.");
+        }
         return NodeResult.Next(new JsonObject
         {
             ["text"] = JsonSerializer.SerializeToNode(attachment, WorkflowJson.Options),
-            ["preview"] = extracted.Text.Length > ReadTextNode.PreviewCharacters ? extracted.Text[..ReadTextNode.PreviewCharacters] : extracted.Text,
+            ["preview"] = TextLimits.Preview(extracted.Text, ReadTextNode.PreviewCharacters),
             ["hasText"] = true,
             ["document"] = details,
         });
