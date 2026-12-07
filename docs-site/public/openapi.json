@@ -6446,7 +6446,8 @@
               "user",
               "api",
               "workflow",
-              "import"
+              "import",
+              "processor"
             ],
             "type": "string"
           },

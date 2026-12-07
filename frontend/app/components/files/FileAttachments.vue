@@ -140,6 +140,7 @@ const kindIcons: Record<AttachmentKind, string> = {
 function source(attachment: AttachmentItem) {
 	const p = attachment.provenance
 	if (p.source === 'workflow') return p.workflowName ?? t('fileDetail.fields.deletedWorkflow')
+	if (p.source === 'processor') return t('fileDetail.attachments.processor')
 	return p.source === 'api' ? t('fileDetail.attachments.api') : ''
 }
 </script>

@@ -192,7 +192,7 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
         return NodeResult.Next(new JsonObject
         {
             ["text"] = System.Text.Json.JsonSerializer.SerializeToNode(attachment, WorkflowJson.Options),
-            ["preview"] = text.Length > ExtractTextNode.PreviewCharacters ? text[..ExtractTextNode.PreviewCharacters] : text,
+            ["preview"] = TextLimits.Preview(text, ExtractTextNode.PreviewCharacters),
             ["hasText"] = true,
             ["confidence"] = result.Confidence,
             ["words"] = words,

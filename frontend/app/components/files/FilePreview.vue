@@ -119,7 +119,7 @@ watch(() => file.value && kind.value === 'text' ? file.value : null, async (f) =
 	text.value = null
 	if (!f) return
 	textLoading.value = true
-	const value = await textSnippet(f.id, f.contentUrl, textBytes)
+	const value = await textSnippet(f.id, f.contentUrl, textBytes, f.mimeType)
 	if (file.value?.id === f.id) {
 		text.value = value
 		textLoading.value = false

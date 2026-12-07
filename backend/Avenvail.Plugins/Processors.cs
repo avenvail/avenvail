@@ -27,7 +27,17 @@ public sealed class ProcessorResult
     public List<DerivativeOutput> Derivatives { get; } = [];
 
     public FileFacts? Facts { get; set; }
+
+    /// <summary>Text read from the original. Null leaves the file's text attachment unchanged.</summary>
+    public TextOutput? Text { get; set; }
 }
+
+/// <summary>
+/// Text read from the original, stored as a searchable text attachment named <paramref name="Name"/> and replaced
+/// when the processor runs again. Empty text removes the processor's earlier attachment. Text longer than an
+/// attachment allows is cut. An attachment with the same name from somewhere else is left alone.
+/// </summary>
+public sealed record TextOutput(string Name, string Content);
 
 /// <summary>
 /// A file made from the original. <see cref="DerivativeKinds.Thumbnail"/> is shown in the library and share

@@ -21,13 +21,24 @@ export function previewKind(mimeType: string): PreviewKind {
 
 const snippets = new Map<string, Promise<string | null>>()
 
-/** The first bytes of a text file, decoded leniently. Cached per file for the session. */
-export function textSnippet(id: string, url: string, bytes = 2048): Promise<string | null> {
+/** A decoder for the charset in a detected type such as `text/plain; charset=utf-16le`, UTF-8 when it has none. */
+export function textDecoder(mimeType?: string) {
+	const charset = /;\s*charset=([\w-]+)/i.exec(mimeType ?? '')?.[1]
+	try {
+		return new TextDecoder(charset ?? 'utf-8')
+	}
+	catch {
+		return new TextDecoder()
+	}
+}
+
+/** The first bytes of a text file, decoded leniently in its charset. Cached per file for the session. */
+export function textSnippet(id: string, url: string, bytes = 2048, mimeType?: string): Promise<string | null> {
 	const key = `${id}:${bytes}`
 	let pending = snippets.get(key)
 	if (!pending) {
 		pending = fetch(url, { headers: { Range: `bytes=0-${bytes - 1}` }, credentials: 'same-origin' })
-			.then(async r => r.ok ? new TextDecoder().decode(await r.arrayBuffer()).replace(/\uFFFD$/, '') : null)
+			.then(async r => r.ok ? textDecoder(mimeType).decode(await r.arrayBuffer()).replace(/\uFFFD$/, '') : null)
 			.catch(() => null)
 		pending.then((v) => { if (v === null) snippets.delete(key) })
 		snippets.set(key, pending)

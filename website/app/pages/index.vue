@@ -59,7 +59,7 @@
 							<ProductShot name="search" alt="Search results for tag:receipts total>25: the query becomes two filter chips, Tag: receipts and Total > 25, and two receipts match." :width="searchSize.width" :height="searchSize.height" sizes="(min-width: 75rem) 51rem, 100vw" />
 						</ShotFrame>
 						<figcaption class="mt-3 text-toned">
-							Search understands words, tags, folders, file types and your own fields, and turns them into filters you can adjust.
+							Search understands words, tags, folders, file types, your own fields and the text inside your documents, and turns them into filters you can adjust.
 						</figcaption>
 					</figure>
 					<figure>
@@ -269,7 +269,7 @@ const anatomy = [
 const library = [
 	{ title: 'Folders and tags', text: 'Nest folders, tag files, and select many to move or tag at once.' },
 	{ title: 'Your own fields', text: 'Text, numbers, dates, choices, lists, links and yes or no, all searchable.' },
-	{ title: 'Attachments', text: 'Keep notes and extracted text with a file, such as OCR results.' },
+	{ title: 'Attachments', text: 'Keep notes and text with a file: OCR results, and the text of PDFs and Office files, read on upload.' },
 	{ title: 'Trash', text: 'Deleted files wait 30 days in Trash before they are gone for good.' },
 ]
 

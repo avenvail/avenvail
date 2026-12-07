@@ -1,0 +1,273 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Avenvail.Api.Data;
+using Avenvail.Api.FileData;
+using Avenvail.Api.Jobs;
+using Avenvail.Api.Processing;
+using Avenvail.Api.Files;
+using Avenvail.Api.Security;
+using Avenvail.Plugins;
+using Avenvail.Plugins.Documents;
+
+namespace Avenvail.Tests;
+
+/// <summary>Document text read on upload and stored as a searchable attachment.</summary>
+public sealed class DocumentProcessingTests : IDisposable
+{
+    private const string Processor = "avenvail.documents.text";
+
+    private readonly AvenvailFactory _factory = new();
+    private readonly HttpClient _client;
+
+    public DocumentProcessingTests() => _client = _factory.TokenClient(_factory.IssueToken([.. AvenvailClaims.AllScopes]));
+
+    public void Dispose()
+    {
+        _client.Dispose();
+        _factory.Dispose();
+    }
+
+    private async Task<string> UploadAsync(byte[] bytes, string name)
+    {
+        var content = new MultipartFormDataContent();
+        var file = new ByteArrayContent(bytes);
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        content.Add(file, "file", name);
+        var response = await _client.PostAsync("/api/v1/uploads", content);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString()!;
+        await RunJobsAsync();
+        return id;
+    }
+
+    private async Task RunJobsAsync()
+    {
+        var runner = _factory.Services.GetRequiredService<JobRunner>();
+        while (await runner.ClaimAsync("test", CancellationToken.None) is { } job)
+        {
+            await runner.RunAsync(job, CancellationToken.None);
+        }
+    }
+
+    private async Task<JsonElement[]> AttachmentsAsync(string fileId) =>
+        [.. (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/files/{fileId}/attachments")).EnumerateArray()];
+
+    private async Task<string> TextAsync(string fileId, JsonElement attachment) =>
+        await _client.GetStringAsync($"/api/v1/files/{fileId}/attachments/{attachment.GetProperty("id").GetString()}/content");
+
+    private async Task<JsonElement> RunAsync(string fileId) =>
+        (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/files/{fileId}")).GetProperty("processing").EnumerateArray()
+            .Single(p => p.GetProperty("processor").GetString() == Processor);
+
+    private async Task<string[]> SearchAsync(string q) =>
+        [.. (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/files?q={Uri.EscapeDataString(q)}")).GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetString()!)];
+
+    [Fact]
+    public async Task A_word_document_s_text_is_stored_as_an_attachment_that_search_finds()
+    {
+        var file = await UploadAsync(TestDocuments.Word("Lease agreement for Flat 4B", "Rent is due on the first"), "lease.docx");
+
+        var attachment = Assert.Single(await AttachmentsAsync(file));
+        Assert.Equal("Document text", attachment.GetProperty("name").GetString());
+        Assert.Equal("text", attachment.GetProperty("kind").GetString());
+        Assert.Equal("processor", attachment.GetProperty("provenance").GetProperty("source").GetString());
+        Assert.Equal("Lease agreement for Flat 4B\nRent is due on the first", await TextAsync(file, attachment));
+        Assert.Equal("succeeded", (await RunAsync(file)).GetProperty("state").GetString());
+
+        Assert.Equal([file], await SearchAsync("rent due"));
+        var match = (await _client.GetFromJsonAsync<JsonElement>("/api/v1/files?q=lease+agreement")).GetProperty("items")[0]
+            .GetProperty("matches").EnumerateArray().Single(m => m.GetProperty("kind").GetString() == "attachment");
+        Assert.Equal("Document text", match.GetProperty("sourceName").GetString());
+    }
+
+    [Fact]
+    public async Task Pdf_text_layers_are_searchable_and_scanned_pages_store_nothing()
+    {
+        var report = await UploadAsync(TestDocuments.Pdf("Invoice 48213 from Acme"), "invoice.pdf");
+        var scan = await UploadAsync(TestDocuments.Pdf(""), "scan.pdf");
+
+        Assert.Equal([report], await SearchAsync("48213"));
+        Assert.Empty(await AttachmentsAsync(scan));
+        Assert.Equal("succeeded", (await RunAsync(scan)).GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task Processing_again_replaces_the_text_and_leaves_other_attachments_alone()
+    {
+        var file = await UploadAsync("Meeting notes about the budget"u8.ToArray(), "notes.md");
+        var note = await _client.PostAsJsonAsync($"/api/v1/files/{file}/attachments", new { name = "Summary", kind = "text", text = "Budget meeting" });
+        Assert.Equal(HttpStatusCode.Created, note.StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/v1/files/{file}/reprocess", null)).StatusCode);
+        await RunJobsAsync();
+
+        var attachments = await AttachmentsAsync(file);
+        Assert.Equal(["Document text", "Summary"], attachments.Select(a => a.GetProperty("name").GetString()).Order());
+        Assert.Equal(1, await WithDb(db => db.Set<Attachment>().CountAsync(a => a.Source == ProvenanceSources.Processor)));
+        Assert.Equal(0, await WithDb(db => db.Blobs.CountAsync(b => b.State == BlobState.Pending || b.State == BlobState.PendingDelete)));
+    }
+
+    [Fact]
+    public async Task An_attachment_named_document_text_from_someone_else_is_kept()
+    {
+        var file = await UploadAsync("first version"u8.ToArray(), "draft.txt");
+        var own = Assert.Single(await AttachmentsAsync(file));
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"/api/v1/files/{file}/attachments/{own.GetProperty("id").GetString()}")).StatusCode);
+        var mine = await _client.PostAsJsonAsync($"/api/v1/files/{file}/attachments", new { name = "Document text", kind = "text", text = "My own words" });
+        Assert.Equal(HttpStatusCode.Created, mine.StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/v1/files/{file}/reprocess", null)).StatusCode);
+        await RunJobsAsync();
+
+        var attachment = Assert.Single(await AttachmentsAsync(file));
+        Assert.Equal("My own words", await TextAsync(file, attachment));
+        Assert.Equal("succeeded", (await RunAsync(file)).GetProperty("state").GetString());
+        Assert.Equal(0, await WithDb(db => db.Blobs.CountAsync(b => b.State == BlobState.Pending || b.State == BlobState.PendingDelete)));
+    }
+
+    [Fact]
+    public async Task A_damaged_document_shows_why_on_the_file()
+    {
+        var file = await UploadAsync(TestDocuments.Zip(("word/other.xml", "<a/>")), "broken.docx");
+
+        var run = await RunAsync(file);
+        Assert.Equal("failed", run.GetProperty("state").GetString());
+        Assert.Equal("The document has no body.", run.GetProperty("error").GetString());
+        Assert.Empty(await AttachmentsAsync(file));
+    }
+
+    [Fact]
+    public async Task Images_and_archives_are_skipped()
+    {
+        var image = await UploadAsync(ProcessingTests.Png(4, 4), "a.png");
+        var archive = await UploadAsync(TestDocuments.Zip(("a.txt", "inside")), "a.zip");
+
+        foreach (var file in new[] { image, archive })
+        {
+            var processing = (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/files/{file}")).GetProperty("processing").EnumerateArray();
+            Assert.DoesNotContain(processing, p => p.GetProperty("processor").GetString() == Processor);
+        }
+        Assert.Equal(0, await WithDb(db => db.ProcessorRuns.CountAsync(r => r.Processor == Processor && r.State != ProcessorRunState.Skipped)));
+    }
+
+    [Fact]
+    public void Text_is_cut_on_a_character_boundary()
+    {
+        Assert.Equal("ab", TextLimits.CutUtf8("abc", 2));
+        Assert.Equal("a", TextLimits.CutUtf8("aé", 2));
+        Assert.Equal("a😀", TextLimits.CutUtf8("a😀b", 5));
+        Assert.Equal("a", TextLimits.CutUtf8("a😀b", 4));
+        Assert.Equal("a", TextLimits.Preview("a😀b", 2));
+        Assert.Equal("a😀", TextLimits.Preview("a😀b", 3));
+        Assert.Equal("ab", TextLimits.Preview("ab", 5));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0xFF, 0xFE, (byte)'h', 0, (byte)'i', 0 }, ContentTypes.Utf16LeText)]
+    [InlineData(new byte[] { 0xFE, 0xFF, 0, (byte)'h', 0, (byte)'i' }, ContentTypes.Utf16BeText)]
+    [InlineData(new byte[] { (byte)'G', (byte)'r', 0xFC, 0xDF, (byte)'e', 0x0A }, ContentTypes.Latin1Text)]
+    [InlineData(new byte[] { (byte)'p', (byte)'l', (byte)'a', (byte)'i', (byte)'n' }, ContentTypes.PlainText)]
+    [InlineData(new byte[] { 0xFE, 0xFF, 0x00, 0x01, 0x00, 0x02 }, ContentTypes.OctetStream)]
+    [InlineData(new byte[] { 0x80, 0x81, 0x01, 0x02 }, ContentTypes.OctetStream)]
+    [InlineData(new byte[] { 0, 1, 2 }, ContentTypes.OctetStream)]
+    public void Text_in_other_encodings_is_detected_but_never_served_inline(byte[] prefix, string expected)
+    {
+        Assert.Equal(expected, ContentTypes.Detect(prefix, "notes.txt"));
+        if (expected != ContentTypes.PlainText)
+        {
+            Assert.False(ContentTypes.ServingPolicy(expected).Inline);
+        }
+    }
+
+    [Fact]
+    public void Utf16_markup_keeps_its_html_type_with_its_charset()
+    {
+        byte[] html = [0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes("<p>Hi</p>")];
+
+        Assert.Equal("text/html; charset=utf-16le", ContentTypes.Detect(html, "page.html"));
+        Assert.Equal(ContentTypes.Utf16LeText, ContentTypes.Detect(html, "page.txt"));
+        Assert.False(ContentTypes.ServingPolicy("text/html; charset=utf-16le").Inline);
+    }
+
+    [Fact]
+    public async Task A_utf16_web_page_stores_its_visible_text_not_its_markup()
+    {
+        var page = await UploadAsync([0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes("<html><head><style>p{}</style></head><body><p>Quarterly memo</p></body></html>")], "memo.html");
+
+        Assert.Equal("Quarterly memo", await TextAsync(page, Assert.Single(await AttachmentsAsync(page))));
+    }
+
+    [Fact]
+    public async Task Utf16_and_latin1_text_files_are_read_and_searchable()
+    {
+        var utf16 = await UploadAsync([0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes("Grüße aus der Buchhaltung")], "utf16.txt");
+        var latin1 = await UploadAsync(System.Text.Encoding.Latin1.GetBytes("Café receipt for Zoë\n"), "latin1.txt");
+
+        Assert.Equal([utf16], await SearchAsync("buchhaltung"));
+        Assert.Equal([latin1], await SearchAsync("zoë"));
+        Assert.Equal("Grüße aus der Buchhaltung", await TextAsync(utf16, Assert.Single(await AttachmentsAsync(utf16))));
+        Assert.Equal(ContentTypes.Utf16LeText, (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/files/{utf16}")).GetProperty("mimeType").GetString());
+        var download = await _client.GetAsync($"/api/v1/files/{latin1}/content");
+        Assert.Equal("application/octet-stream", download.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task A_file_with_the_most_attachments_still_processes_without_its_text()
+    {
+        var file = await UploadAsync("Quarterly numbers"u8.ToArray(), "numbers.txt");
+        var own = Assert.Single(await AttachmentsAsync(file));
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"/api/v1/files/{file}/attachments/{own.GetProperty("id").GetString()}")).StatusCode);
+        for (var i = 0; i < Attachments.MaxPerFile; i++)
+        {
+            Assert.Equal(HttpStatusCode.Created, (await _client.PostAsJsonAsync($"/api/v1/files/{file}/attachments", new { name = $"Note {i}", kind = "text", text = "x" })).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync($"/api/v1/files/{file}/reprocess", null)).StatusCode);
+        await RunJobsAsync();
+
+        Assert.Equal(Attachments.MaxPerFile, (await AttachmentsAsync(file)).Length);
+        Assert.DoesNotContain(await AttachmentsAsync(file), a => a.GetProperty("name").GetString() == "Document text");
+        Assert.Equal("succeeded", (await RunAsync(file)).GetProperty("state").GetString());
+        Assert.Equal(0, await WithDb(db => db.Blobs.CountAsync(b => b.State == BlobState.Pending || b.State == BlobState.PendingDelete)));
+    }
+
+    [Fact]
+    public async Task Documents_uploaded_before_the_processor_existed_are_read_by_the_backlog()
+    {
+        var file = await UploadAsync(TestDocuments.Word("Signed lease from 2024"), "old-lease.docx");
+        var text = Assert.Single(await AttachmentsAsync(file));
+        Assert.Equal(HttpStatusCode.NoContent, (await _client.DeleteAsync($"/api/v1/files/{file}/attachments/{text.GetProperty("id").GetString()}")).StatusCode);
+        await WithDb(db => db.ProcessorRuns.Where(r => r.Processor == Processor).ExecuteDeleteAsync());
+        Assert.Empty(await SearchAsync("signed"));
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<JobQueue>().EnqueueAsync(ProcessBacklogJob.Type);
+        }
+        await RunJobsAsync();
+
+        Assert.Equal([file], await SearchAsync("signed"));
+        Assert.Equal("succeeded", (await RunAsync(file)).GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task The_processor_stops_when_its_job_is_cancelled()
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        using var content = new MemoryStream(TestDocuments.Word("Some text"));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            new DocumentTextProcessor().ProcessAsync(new ProcessorFile(Guid.NewGuid(), "a.docx", TestDocuments.Docx, content.Length), content, cts.Token));
+    }
+
+    private async Task<T> WithDb<T>(Func<AvenvailDbContext, Task<T>> action)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return await action(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>());
+    }
+}

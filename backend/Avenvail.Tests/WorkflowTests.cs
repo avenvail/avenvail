@@ -625,8 +625,7 @@ public sealed class WorkflowTests : IDisposable
 
         Assert.Equal("succeeded", State(await RunAsync(copied)));
         Assert.Equal("succeeded", State(await RunAsync(source)));
-        var attachment = Assert.Single(await AttachmentRowsAsync(text));
-        Assert.Equal("Copy", attachment.Name);
+        var attachment = Assert.Single(await AttachmentRowsAsync(text), a => a.Name == "Copy");
         var content = await ApiAsync(HttpMethod.Get, $"/api/v1/files/{text}/attachments/{attachment.Id}/content");
         Assert.Equal("def f():\n    return 1\n", await content.Content.ReadAsStringAsync());
         Assert.Equal("failed", State(await RunAsync(refused)));
@@ -1409,7 +1408,7 @@ public sealed class WorkflowTests : IDisposable
     [Fact]
     public async Task Data_nodes_set_fields_and_add_searchable_attachments_from_text_or_earlier_attachments()
     {
-        var file = await UploadAsync("scan"u8.ToArray(), "scan.txt");
+        var file = await UploadAsync([0, 1, 2, 3], "scan.bin");
         await DrainAsync();
         var field = await FieldAsync("Invoice number", "text");
         var workflow = await PublishAsync(Manual(DataSteps(field), DataEdges), name: "Invoices");
@@ -1439,11 +1438,11 @@ public sealed class WorkflowTests : IDisposable
         var detail = await ApiJsonAsync(HttpMethod.Get, $"/api/v1/files/{file}");
         Assert.Equal("Invoices", detail.GetProperty("fields")[0].GetProperty("provenance").GetProperty("workflowName").GetString());
         var copy = await ApiAsync(HttpMethod.Get, detail.GetProperty("attachments")[0].GetProperty("contentUrl").GetString()!);
-        Assert.Equal("Invoice for scan.txt", await copy.Content.ReadAsStringAsync());
+        Assert.Equal("Invoice for scan.bin", await copy.Content.ReadAsStringAsync());
         var search = await ApiJsonAsync(HttpMethod.Get, "/api/v1/files?q=invoice");
         Assert.Equal(1, search.GetProperty("total").GetInt32());
 
-        Assert.Equal("INV-4.txt", (await FileAsync(file)).DisplayName);
+        Assert.Equal("INV-4.bin", (await FileAsync(file)).DisplayName);
         Assert.True(await WithDb(db => db.WorkflowRuns.AnyAsync(r => r.WorkflowId == listener)));
 
         var again = await RunOnAsync(workflow, file);
@@ -1456,7 +1455,7 @@ public sealed class WorkflowTests : IDisposable
     [Fact]
     public async Task Workflow_field_values_become_searchable_but_test_runs_never_touch_the_index()
     {
-        var file = await UploadAsync("scan"u8.ToArray(), "scan.txt");
+        var file = await UploadAsync([0, 1, 2, 3], "scan.bin");
         await DrainAsync();
         var field = await FieldAsync("Alt text", "long-text");
         var steps = $$$"""{ "id": "set", "type": "avenvail.core.set-field@1", "settings": { "field": { "id": "{{{field}}}" }, "value": "a heron standing in reeds" } }""";
@@ -1481,7 +1480,7 @@ public sealed class WorkflowTests : IDisposable
     [Fact]
     public async Task A_workflow_keeps_values_a_person_set_unless_told_otherwise()
     {
-        var file = await UploadAsync("scan"u8.ToArray(), "scan.txt");
+        var file = await UploadAsync([0, 1, 2, 3], "scan.bin");
         await DrainAsync();
         var field = await FieldAsync("Status", "text");
         await ApiJsonAsync(HttpMethod.Put, $"/api/v1/files/{file}/fields/{field}", new { value = "checked" });
@@ -1508,7 +1507,7 @@ public sealed class WorkflowTests : IDisposable
     [Fact]
     public async Task A_test_run_sets_fields_and_attachments_only_in_its_workspace()
     {
-        var file = await UploadAsync("scan"u8.ToArray(), "scan.txt");
+        var file = await UploadAsync([0, 1, 2, 3], "scan.bin");
         await DrainAsync();
         var field = await FieldAsync("Invoice number", "text");
         var workflow = await DraftAsync(Manual(DataSteps(field), DataEdges));

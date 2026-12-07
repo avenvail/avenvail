@@ -120,7 +120,7 @@ public sealed class JobTests : IDisposable
     private async Task<HttpStatusCode> Upload()
     {
         var content = new MultipartFormDataContent();
-        var file = new ByteArrayContent([1, 2, 3]);
+        var file = new ByteArrayContent([0, 1, 2]);
         file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         content.Add(file, "file", "a.bin");
         using var client = _factory.TokenClient();

@@ -11,6 +11,11 @@ public static class ContentTypes
     public const string OctetStream = "application/octet-stream";
     public const string PlainText = "text/plain; charset=utf-8";
 
+    /// <summary>Text in other encodings. They aren't on the inline allowlist, so they're always served as downloads.</summary>
+    public const string Utf16LeText = "text/plain; charset=utf-16le";
+    public const string Utf16BeText = "text/plain; charset=utf-16be";
+    public const string Latin1Text = "text/plain; charset=iso-8859-1";
+
     /// <summary>Types that can carry script or markup and must never render inline.</summary>
     private static readonly HashSet<string> ActiveExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -35,7 +40,8 @@ public static class ContentTypes
         if (prefix.StartsWith("%PDF-"u8)) return "application/pdf";
         if (prefix.StartsWith("OggS"u8)) return "audio/ogg";
         if (prefix.StartsWith("fLaC"u8)) return "audio/flac";
-        if (prefix.StartsWith("ID3"u8) || (prefix.Length > 1 && prefix[0] == 0xFF && (prefix[1] & 0xE0) == 0xE0)) return "audio/mpeg";
+        var utf16 = Utf16Charset(prefix);
+        if (utf16 is null && (prefix.StartsWith("ID3"u8) || (prefix.Length > 1 && prefix[0] == 0xFF && (prefix[1] & 0xE0) == 0xE0))) return "audio/mpeg";
         if (prefix.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3]))
         {
             return Path.GetExtension(fileName).Equals(".webm", StringComparison.OrdinalIgnoreCase) ? "video/webm" : "video/x-matroska";
@@ -67,10 +73,18 @@ public static class ContentTypes
             {
                 ".svg" or ".svgz" => "image/svg+xml",
                 ".xml" or ".xsl" or ".xslt" => "application/xml",
-                _ => "text/html",
+                _ => utf16 is null ? "text/html" : $"text/html; charset={utf16}",
             };
         }
-        return LooksLikeText(prefix) ? PlainText : OctetStream;
+        if (utf16 is not null)
+        {
+            return $"text/plain; charset={utf16}";
+        }
+        if (LooksLikeText(prefix))
+        {
+            return PlainText;
+        }
+        return LooksLikeLatin1(prefix) ? Latin1Text : OctetStream;
     }
 
     /// <summary>Returns the type and disposition to serve: allowlisted passive types inline, everything else as an opaque attachment.</summary>
@@ -105,6 +119,49 @@ public static class ContentTypes
 
     private static bool IsRiff(ReadOnlySpan<byte> prefix, ReadOnlySpan<byte> form) =>
         prefix.Length >= 12 && prefix.StartsWith("RIFF"u8) && prefix[8..12].SequenceEqual(form);
+
+    /// <summary><c>utf-16le</c> or <c>utf-16be</c> for text that starts with a byte order mark.</summary>
+    private static string? Utf16Charset(ReadOnlySpan<byte> prefix)
+    {
+        if (prefix.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]) && LooksLikeUtf16(prefix[2..], System.Text.Encoding.Unicode))
+        {
+            return "utf-16le";
+        }
+        return prefix.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]) && LooksLikeUtf16(prefix[2..], System.Text.Encoding.BigEndianUnicode) ? "utf-16be" : null;
+    }
+
+    private static bool LooksLikeUtf16(ReadOnlySpan<byte> bytes, System.Text.Encoding encoding)
+    {
+        var text = encoding.GetString(bytes[..(bytes.Length & ~1)]);
+        if (text.Length == 0)
+        {
+            return false;
+        }
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if ((char.IsControl(c) && c is not ('\t' or '\n' or '\f' or '\r')) || c == '\uFFFD' && i < text.Length - 1)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>Single-byte text: no control characters other than tab, line breaks and form feed, and some non-ASCII bytes.</summary>
+    private static bool LooksLikeLatin1(ReadOnlySpan<byte> prefix)
+    {
+        var high = false;
+        foreach (var b in prefix)
+        {
+            if ((b < 0x20 && b is not (0x09 or 0x0A or 0x0C or 0x0D)) || b == 0x7F)
+            {
+                return false;
+            }
+            high |= b >= 0x80;
+        }
+        return high;
+    }
 
     private static bool LooksLikeText(ReadOnlySpan<byte> prefix)
     {

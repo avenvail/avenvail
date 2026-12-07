@@ -992,7 +992,7 @@ export type Progress = {
 };
 
 export type ProvenanceItem = {
-    source: 'user' | 'api' | 'workflow' | 'import';
+    source: 'user' | 'api' | 'workflow' | 'import' | 'processor';
     tokenId: null | string;
     workflowId: null | string;
     workflowName: null | string;

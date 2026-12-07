@@ -170,6 +170,24 @@ describe('useFileDetail', () => {
 		expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }))
 	})
 
+	it('tells reading a document\'s text apart from making a preview', async () => {
+		getFile.mockResolvedValueOnce(detail('a', { processing: [
+			{ processor: 'avenvail.documents.text', state: 'queued' },
+			{ processor: 'avenvail.images.thumbnails', state: 'failed', error: 'bad image' },
+		] as FileDetail['processing'] }))
+		const { detail: d } = await setup()
+		expect(d.pendingKind.value).toBe('text')
+		expect(d.failedKind.value).toBe('preview')
+
+		getFile.mockResolvedValueOnce(detail('b', { processing: [
+			{ processor: 'avenvail.documents.text', state: 'failed', error: 'The PDF is protected with a password.' },
+			{ processor: 'avenvail.images.thumbnails', state: 'queued' },
+		] as FileDetail['processing'] }))
+		await d.load()
+		expect(d.failedKind.value).toBe('text')
+		expect(d.pendingKind.value).toBe('preview')
+	})
+
 	it('polls running workflows while the stream is down and reports a finished one', async () => {
 		live.connected.value = false
 		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })

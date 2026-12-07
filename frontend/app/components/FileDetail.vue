@@ -58,8 +58,8 @@
 			</div>
 
 			<UAlert
-				v-if="previewFailed" color="warning" variant="subtle" icon="i-lucide-image-off"
-				:title="t('fileDetail.previewFailed')" :description="previewFailed.error ?? undefined" data-testid="preview-failed"
+				v-if="previewFailed" color="warning" variant="subtle" :icon="failedKind === 'text' ? 'i-lucide-file-x' : 'i-lucide-image-off'"
+				:title="t(failedKind === 'text' ? 'fileDetail.textFailed' : 'fileDetail.previewFailed')" :description="previewFailed.error ?? undefined" data-testid="preview-failed"
 				:ui="{ description: 'break-words' }"
 			>
 				<template #actions>
@@ -70,7 +70,7 @@
 			</UAlert>
 			<p v-else-if="previewPending" class="flex items-center gap-2 text-meta text-muted" data-testid="preview-pending">
 				<UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-				{{ t('fileDetail.previewPending') }}
+				{{ t(pendingKind === 'text' ? 'fileDetail.textPending' : 'fileDetail.previewPending') }}
 			</p>
 
 			<FilesFileRuns v-if="runs.length" :runs="runs" />
@@ -219,7 +219,7 @@ const { t } = useI18n()
 const toast = useToast()
 const notifyError = useErrorToast()
 const renaming = ref(false)
-const { file, loadError, textPreview, previewBytes, previewFailed, previewPending, runs, load } = useFileDetail({
+const { file, loadError, textPreview, previewBytes, previewFailed, previewPending, failedKind, pendingKind, runs, load } = useFileDetail({
 	id: () => props.id,
 	automation: () => props.automation,
 	paused: () => renaming.value,
