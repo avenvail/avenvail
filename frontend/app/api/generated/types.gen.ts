@@ -295,6 +295,26 @@ export type CreateCollectionShareRequest = {
     name?: null | string;
 };
 
+/**
+ * The workflow run that created the file.
+ */
+export type CreatedBy = {
+    workflowId: string;
+    /**
+     * Null when the workflow was deleted.
+     */
+    workflowName: null | string;
+    /**
+     * Null when the run's history is gone.
+     */
+    runId: null | string;
+    /**
+     * The file the run was about, while it's still in the library.
+     */
+    sourceFileId: null | string;
+    sourceFileName: null | string;
+};
+
 export type CreatedHook = {
     url: string;
     createdAt: string;
@@ -522,6 +542,7 @@ export type FileDetail = {
     attachments: Array<AttachmentItem>;
     runs: Array<FileRunItem>;
     copies: null | Copies;
+    createdBy: null | CreatedBy;
 };
 
 export type FileFieldItem = {

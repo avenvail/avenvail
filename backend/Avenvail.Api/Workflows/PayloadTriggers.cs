@@ -136,8 +136,8 @@ public static class TriggerFiles
     }
 
     /// <summary>
-    /// Active files matching the search, oldest first, leaving out files that already have an unfinished run of the
-    /// workflow. Null when the search no longer parses, such as after a tag it names was deleted.
+    /// Active files matching the search, oldest first, leaving out files the workflow created and files that already
+    /// have an unfinished run of the workflow. Null when the search no longer parses, such as after a tag it names was deleted.
     /// </summary>
     public static async Task<List<Guid>?> FindAsync(AvenvailDbContext db, Guid ownerId, Guid workflowId, FileSearch search, DateTime now, CancellationToken ct)
     {
@@ -156,6 +156,7 @@ public static class TriggerFiles
             var cutoff = now - age;
             query = query.Where(f => f.CreatedAt < cutoff);
         }
+        query = query.Where(f => f.CreatedByWorkflowId == null || f.CreatedByWorkflowId != workflowId);
         query = query.Where(f => !db.WorkflowRuns.Any(r => r.WorkflowId == workflowId && r.SubjectFileId == f.Id &&
             r.State != RunState.Succeeded && r.State != RunState.CompletedWithErrors && r.State != RunState.Failed && r.State != RunState.Canceled));
         return await query.OrderBy(f => f.CreatedAt).ThenBy(f => f.Id).Select(f => f.Id).Take(Math.Clamp(search.Limit, 1, MaxFiles)).ToListAsync(ct);
@@ -204,6 +205,11 @@ public sealed class WorkflowTriggerJob(AvenvailDbContext db, NodeRegistry regist
         var settings = revision.Definition.Trigger.Settings;
         if (trigger.SearchFor(settings) is not { } search)
         {
+            if (JsonIds.Read(payload["fileId"]) is { } fileId && await db.Files.AnyAsync(f => f.Id == fileId && f.CreatedByWorkflowId == workflow.Id, ct))
+            {
+                logger.LogInformation("Workflow {WorkflowId} doesn't start on file {FileId}: it created that file", workflow.Id, fileId);
+                return;
+            }
             await starter.StartAsync(workflow, payload, eventId, 0, [], ct);
             return;
         }

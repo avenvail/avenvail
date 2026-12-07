@@ -142,6 +142,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
             f.HasIndex(x => new { x.OwnerId, x.State, x.CreatedAt });
             f.HasIndex(x => x.DeletionTokenHash).IsUnique();
             f.Property(x => x.Origin).HasMaxLength(FileOrigins.MaxLength);
+            f.Property(x => x.CreatedByStep).HasMaxLength(200);
             f.HasIndex(x => new { x.State, x.TrashedAt });
             f.HasIndex(x => new { x.OwnerId, x.FolderId, x.State });
             f.HasIndex(x => x.TrashedWithId);

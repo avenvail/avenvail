@@ -318,7 +318,17 @@ public sealed class WorkflowFiles(
             }
             else
             {
-                file = new StoredFile { OwnerId = run.OwnerId, DisplayName = item.Name, OriginalName = item.Name, MimeType = item.MimeType };
+                file = new StoredFile
+                {
+                    OwnerId = run.OwnerId,
+                    DisplayName = item.Name,
+                    OriginalName = item.Name,
+                    MimeType = item.MimeType,
+                    CreatedByWorkflowId = run.WorkflowId,
+                    CreatedByRunId = run.RunId,
+                    CreatedByStep = run.NodeType,
+                    SourceFileId = run.SubjectFileId,
+                };
                 db.Files.Add(file);
             }
             var replaced = ReservedFiles.Fill(file, blob, item, Name(request, item)) is not null;

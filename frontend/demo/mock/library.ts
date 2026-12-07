@@ -150,6 +150,7 @@ function addUpload(store: DemoStore, blob: File, id: string, folderId: string | 
 			processing: [],
 			fields: [],
 			attachments: [],
+			createdBy: null,
 		},
 		content: { blob: id },
 		text,

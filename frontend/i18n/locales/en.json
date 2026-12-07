@@ -527,6 +527,11 @@
       "permanent": "Retrying won't help unless the file changes.",
       "transient": "This may work if you try again."
     },
+    "createdBy": {
+      "workflow": "Made by {workflow}.",
+      "fromFile": "Made by {workflow} from {file}.",
+      "deletedWorkflow": "a deleted workflow"
+    },
     "fields": {
       "title": "Fields",
       "add": "Add field",

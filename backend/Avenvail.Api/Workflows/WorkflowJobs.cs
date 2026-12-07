@@ -232,8 +232,17 @@ public sealed class WorkflowDispatchJob(AvenvailDbContext db, WorkflowStarter st
             }
             causingRun = JsonIds.Read(origin["runId"]);
         }
+        var about = JsonIds.Read(payload["fileId"]);
+        var createdBy = about is { } subject
+            ? await db.Files.Where(f => f.Id == subject).Select(f => f.CreatedByWorkflowId).FirstOrDefaultAsync(ct)
+            : null;
         foreach (var workflow in workflows)
         {
+            if (workflow.Id == createdBy)
+            {
+                logger.LogInformation("Event {EventId} is about file {FileId}, which workflow {WorkflowId} created; it doesn't start on its own files", eventId, about, workflow.Id);
+                continue;
+            }
             if (chain.Contains(workflow.Id))
             {
                 logger.LogInformation("Event {EventId} would start workflow {WorkflowId} again from run {RunId}; loops are stopped", eventId, workflow.Id, causingRun);
