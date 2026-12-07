@@ -244,7 +244,7 @@ public sealed class ProcessingTests : IDisposable
     }
 
     [Fact]
-    public async Task Share_links_serve_the_thumbnail_and_use_it_for_previews()
+    public async Task Share_links_serve_the_thumbnail_and_previews_show_the_full_image()
     {
         var upload = await UploadAsync(Png(1200, 900), "shot.png", "unlisted");
         Assert.EndsWith("/thumbnail", upload.GetProperty("thumbnailUrl").GetString(), StringComparison.Ordinal);
@@ -261,8 +261,8 @@ public sealed class ProcessingTests : IDisposable
         Assert.Equal("image/webp", after.Content.Headers.ContentType!.MediaType);
         Assert.Equal("cross-origin", after.Headers.GetValues("Cross-Origin-Resource-Policy").Single());
         var page = await client.GetStringAsync(shareUrl);
-        Assert.Contains($"<meta property=\"og:image\" content=\"{shareUrl}/thumbnail\">", page, StringComparison.Ordinal);
-        Assert.Contains("<meta property=\"og:image:width\" content=\"800\">", page, StringComparison.Ordinal);
+        Assert.Contains($"<meta property=\"og:image\" content=\"{shareUrl}/raw\">", page, StringComparison.Ordinal);
+        Assert.Contains("<meta property=\"og:image:width\" content=\"1200\">", page, StringComparison.Ordinal);
 
         var token = shareUrl.Split('/')[^1];
         await WithDb(db => db.Shares.ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, DateTime.UtcNow)));

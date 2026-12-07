@@ -16,6 +16,9 @@
 			<UFormField :label="t('clients.pick')" name="client">
 				<USelect v-model="client" :items="clientItems" class="w-full sm:w-72" data-testid="client-select" />
 			</UFormField>
+			<UFormField v-if="canShare && config" :label="t('clients.copiedLink.label')" name="copiedLink">
+				<URadioGroup v-model="link" :items="linkItems" data-testid="copied-link" />
+			</UFormField>
 			<div class="space-y-3 rounded-md border border-default p-3">
 				<div v-if="config" class="space-y-2">
 					<div class="flex flex-wrap gap-2">
@@ -55,7 +58,10 @@ const toast = useToast()
 const client = ref<UploadClient>(props.initialClient)
 const clientItems = computed(() => uploadClients.map(c => ({ value: c.id, label: t(`clients.${c.id}.name`), icon: c.icon })))
 const canUpload = computed(() => props.created.scopes.includes('upload:create'))
-const config = computed(() => props.info ? clientConfig(client.value, props.info, props.created.token) : null)
+const canShare = computed(() => props.created.scopes.includes('shares:create'))
+const link = ref<CopiedLink>('file')
+const linkItems = computed(() => (['file', 'page'] as const).map(value => ({ value, label: t(`clients.copiedLink.${value}.label`), description: t(`clients.copiedLink.${value}.description`) })))
+const config = computed(() => props.info ? clientConfig(client.value, props.info, props.created.token, canShare.value ? link.value : 'file') : null)
 const shortener = computed(() => props.info && client.value === 'sharex' && props.created.scopes.includes('shares:create') ? shortenerConfig(props.info, props.created.token) : null)
 const curl = computed(() => props.info ? curlExample(props.info, props.created.token) : '')
 

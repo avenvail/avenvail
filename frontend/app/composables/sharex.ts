@@ -1,3 +1,4 @@
+import type { CopiedLink } from './clients'
 import type { InstanceInfo, UploadResponse } from './useApi'
 
 export const tokenScopes: { value: string, key: string }[] = [
@@ -9,7 +10,7 @@ export const tokenScopes: { value: string, key: string }[] = [
 
 export const shareXScopes = ['upload:create', 'shares:create']
 
-export function sxcu(info: InstanceInfo, token: string) {
+export function sxcu(info: InstanceInfo, token: string, link: CopiedLink = 'file') {
 	return {
 		Version: '18.0.1',
 		Name: `Avenvail (${new URL(info.baseUrl).host})`,
@@ -19,7 +20,7 @@ export function sxcu(info: InstanceInfo, token: string) {
 		Headers: { Authorization: `Bearer ${token}` },
 		Body: 'MultipartFormData',
 		FileFormName: 'file',
-		URL: '{json:url}',
+		URL: `{json:${responseLinkField(link)}}`,
 		ThumbnailURL: '{json:thumbnailUrl}',
 		DeletionURL: '{json:deletionUrl}',
 		ErrorMessage: '{json:detail}',

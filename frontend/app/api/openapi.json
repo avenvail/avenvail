@@ -7782,6 +7782,128 @@
         ]
       }
     },
+    "/api/v1/account/link-previews": {
+      "get": {
+        "tags": [
+          "Two-factor and passkeys"
+        ],
+        "summary": "Get link preview settings",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetLinkPreviewSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareEmbedSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Two-factor and passkeys"
+        ],
+        "summary": "Update link preview settings",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "UpdateLinkPreviewSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareEmbedSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareEmbedSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/instance": {
       "get": {
         "tags": [
@@ -17457,6 +17579,45 @@
             "type": "string"
           }
         }
+      },
+      "ShareEmbedSettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "False sends no preview tags, so apps show the page title at most.",
+            "default": true
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Template for the preview title; empty means the file or folder name."
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Template for the text under the title; empty means none, or the first lines of a text file."
+          },
+          "siteName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Template for the small line above the title; empty means Avenvail."
+          },
+          "color": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Accent colour as #RRGGBB, such as the bar on a Discord embed; empty means none."
+          }
+        },
+        "description": "How a user's share links look when pasted into Discord, Slack and other apps that unfurl links: the title,\ndescription, site name and accent colour, with `{file.name}`-style variables filled in per file."
       },
       "ShareItem": {
         "required": [

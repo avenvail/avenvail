@@ -91,6 +91,14 @@ describe('client configs', () => {
 		expect(JSON.parse(config.content)).toEqual(sxcu(info, token))
 	})
 
+	it('can copy the share page link instead of the file link', () => {
+		expect(JSON.parse(clientConfig('sharex', info, token, 'page')!.content).URL).toBe('{json:shareUrl}')
+		expect(JSON.parse(clientConfig('ishare', info, token, 'page')!.content).responseURL).toBe('{{shareUrl}}')
+		const script = clientConfig('script', info, token, 'page')!.content
+		expect(script).toContain('jq -er \'.shareUrl | select')
+		expect(script).not.toContain('.url |')
+	})
+
 	it('has no file for curl', () => {
 		expect(clientConfig('curl', info, token)).toBeNull()
 	})
@@ -125,6 +133,14 @@ describe.skipIf(process.platform === 'win32' || !which('curl'))('generated scrip
 		expect(received[0]!.body).toMatch(/filename="screenshot-\d{8}-\d{6}\.png"[\s\S]*\r\n\r\npng\r\n/)
 		expect(result.clipboard).toBe(`${base}/s/1`)
 		expect(result.notify).toContain(`${base}/s/1`)
+	})
+
+	it.each(['jq', 'python3'] as const)('page link scripts copy the share page (%s)', async (parser) => {
+		if (!which(parser)) return
+		reply = (n, b) => ({ status: 201, body: JSON.stringify({ url: `${b}/s/${n}/raw`, shareUrl: `${b}/s/${n}` }) })
+		const result = await run(uploadScript(info, token, 'flameshot', 'page'), { parser })
+		expect(result.status).toBe(0)
+		expect(result.clipboard).toBe(`${base}/s/1`)
 	})
 
 	it.each(['jq', 'python3'] as const)('upload script sends files with awkward names and copies every link (%s)', async (parser) => {

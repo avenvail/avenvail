@@ -17,7 +17,10 @@ export function useSettingsNav() {
 		{
 			id: 'personal',
 			label: t('settingsGroups.personal'),
-			items: [{ label: t('nav.security'), icon: 'i-lucide-lock', to: '/settings/security' }],
+			items: [
+				{ label: t('nav.security'), icon: 'i-lucide-lock', to: '/settings/security' },
+				{ label: t('nav.linkPreviews'), icon: 'i-lucide-message-square-share', to: '/settings/link-previews' },
+			],
 		},
 		{
 			id: 'library',

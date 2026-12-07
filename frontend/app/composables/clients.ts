@@ -26,20 +26,26 @@ export interface ClientConfig {
 
 const host = (info: InstanceInfo) => new URL(info.baseUrl).hostname
 
-export function iscu(info: InstanceInfo, token: string) {
+/** Which link a client copies after an upload: the file itself, or its share page with the owner's link preview. */
+export type CopiedLink = 'file' | 'page'
+
+/** The upload response property holding that link. */
+export const responseLinkField = (link: CopiedLink) => link === 'page' ? 'shareUrl' : 'url'
+
+export function iscu(info: InstanceInfo, token: string, link: CopiedLink = 'file') {
 	return {
 		name: `Avenvail (${new URL(info.baseUrl).host})`,
 		requestURL: info.uploadUrl,
 		headers: { Authorization: `Bearer ${token}` },
 		fileFormName: 'file',
 		requestBodyType: 'multipartFormData',
-		responseURL: '{{url}}',
+		responseURL: `{{${responseLinkField(link)}}}`,
 	}
 }
 
 const shellQuote = (value: string) => `'${value.replaceAll('\'', '\'\\\'\'')}'`
 
-const scriptHelpers = `upload() {
+const scriptHelpers = (field: string) => `upload() {
 	local f body link
 	f=$(printf '%s' "$1" | sed 's/[\\\\"]/\\\\&/g')
 	body=$(curl -fsS -H "Authorization: Bearer $AVENVAIL_TOKEN" -F "file=@\\"$f\\"" "$AVENVAIL_URL") || return 1
@@ -51,9 +57,9 @@ const scriptHelpers = `upload() {
 }
 
 json_url() {
-	if command -v jq >/dev/null; then jq -er '.url | select(type == "string" and . != "")'
-	elif command -v python3 >/dev/null; then python3 -c 'import json, sys; u = json.load(sys.stdin)["url"]; assert isinstance(u, str) and u; print(u)' 2>/dev/null
-	elif command -v osascript >/dev/null; then osascript -l JavaScript -e 'function run(argv) { const u = JSON.parse(argv[0]).url; if (typeof u !== "string" || !u) throw new Error("no url"); return u }' "$(cat)" 2>/dev/null
+	if command -v jq >/dev/null; then jq -er '.${field} | select(type == "string" and . != "")'
+	elif command -v python3 >/dev/null; then python3 -c 'import json, sys; u = json.load(sys.stdin)["${field}"]; assert isinstance(u, str) and u; print(u)' 2>/dev/null
+	elif command -v osascript >/dev/null; then osascript -l JavaScript -e 'function run(argv) { const u = JSON.parse(argv[0]).${field}; if (typeof u !== "string" || !u) throw new Error("no url"); return u }' "$(cat)" 2>/dev/null
 	else return 1
 	fi
 }
@@ -86,14 +92,14 @@ const captures: Record<'flameshot' | 'spectacle', string> = {
 }
 
 /** A bash script that captures a region with Flameshot or Spectacle, or uploads the files it is given, and copies the links. */
-export function uploadScript(info: InstanceInfo, token: string, tool: 'flameshot' | 'spectacle' | 'script') {
+export function uploadScript(info: InstanceInfo, token: string, tool: 'flameshot' | 'spectacle' | 'script', link: CopiedLink = 'file') {
 	const head = `#!/usr/bin/env bash
 # Uploads to Avenvail at ${host(info)}. The token below can upload files: keep this script private.
 set -euo pipefail
 AVENVAIL_URL=${shellQuote(info.uploadUrl)}
 AVENVAIL_TOKEN=${shellQuote(token)}
 
-${scriptHelpers}
+${scriptHelpers(responseLinkField(link))}
 
 require_tools
 `
@@ -128,17 +134,17 @@ notify "Uploaded to Avenvail" "$link"
 `
 }
 
-export function clientConfig(client: UploadClient, info: InstanceInfo, token: string): ClientConfig | null {
+export function clientConfig(client: UploadClient, info: InstanceInfo, token: string, link: CopiedLink = 'file'): ClientConfig | null {
 	switch (client) {
 		case 'sharex':
-			return { fileName: `avenvail-${host(info)}.sxcu`, content: JSON.stringify(sxcu(info, token), null, 2), type: 'application/json' }
+			return { fileName: `avenvail-${host(info)}.sxcu`, content: JSON.stringify(sxcu(info, token, link), null, 2), type: 'application/json' }
 		case 'ishare':
-			return { fileName: `avenvail-${host(info)}.iscu`, content: JSON.stringify(iscu(info, token), null, 2), type: 'application/json' }
+			return { fileName: `avenvail-${host(info)}.iscu`, content: JSON.stringify(iscu(info, token, link), null, 2), type: 'application/json' }
 		case 'flameshot':
 		case 'spectacle':
-			return { fileName: `avenvail-${client}.sh`, content: uploadScript(info, token, client), type: 'text/x-shellscript' }
+			return { fileName: `avenvail-${client}.sh`, content: uploadScript(info, token, client, link), type: 'text/x-shellscript' }
 		case 'script':
-			return { fileName: 'avenvail-upload.sh', content: uploadScript(info, token, 'script'), type: 'text/x-shellscript' }
+			return { fileName: 'avenvail-upload.sh', content: uploadScript(info, token, 'script', link), type: 'text/x-shellscript' }
 		case 'curl':
 			return null
 	}
