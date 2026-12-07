@@ -28,7 +28,7 @@ export default defineNuxtPlugin({
 		}
 		catch (error) {
 			console.error('[demo] could not start', error)
-			throw createError({ statusCode: 500, statusMessage: JSON.parse(locale).demo.startupFailed, message: String(error), fatal: true })
+			throw createError({ statusCode: 500, statusMessage: `${JSON.parse(locale).demo.startupFailed} (${error instanceof Error ? error.message : String(error)})`, fatal: true })
 		}
 	},
 })
