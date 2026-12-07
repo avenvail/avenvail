@@ -67,17 +67,37 @@ if (instance.version.startsWith('0.0.0') || instance.version === 'unknown') thro
 const connectionTypes = (await call('GET', '/api/v1/connection-types')).items
 const connectionList = (await call('GET', '/api/v1/connections/')).items
 
+const stepTypes = template.definition.steps.map(step => step.type)
+const uses = pattern => stepTypes.some(t => pattern.test(t))
+
+/** The models a connection's settings name, labelled by what they do, leaving out ones no step of the template uses. */
+function connectionModels(settings) {
+	const models = []
+	for (const [key, value] of Object.entries(settings)) {
+		if (!/model$/i.test(key) || typeof value !== 'string' || !value) continue
+		if (/decision/i.test(key)) {
+			if (uses(/\.ai\.(detect|classify)@/)) models.push({ label: 'Decision model', value })
+		}
+		else if (/extraction/i.test(key)) {
+			if (uses(/\.ai\.extract@/)) models.push({ label: 'Extraction model', value })
+		}
+		else models.push({ label: 'Model', value })
+	}
+	return models
+}
+
 const configuration = []
 const connectionName = {}
 const resources = {}
 for (const [key, name] of Object.entries(pairs(args.connection))) {
 	const connection = connectionList.find(c => c.name === name || c.id === name)
 	if (!connection) throw new Error(`No connection named "${name}".`)
-	const type = connectionTypes.find(t => t.id === connection.typeId)?.name ?? connection.typeId
-	const models = Object.entries(connection.settings).filter(([k, v]) => /model$/i.test(k) && typeof v === 'string' && v)
+	const connectionType = connectionTypes.find(t => t.id === connection.typeId)
+	const type = connectionType?.presets?.find(p => p.id === connection.presetId)?.name ?? connectionType?.name ?? connection.typeId
 	const resource = template.resources.find(r => r.key === key)
 	if (!resource) throw new Error(`The template has no resource "${key}".`)
-	configuration.push({ label: resource.name, value: [type, ...models.map(([, v]) => v)].join(', ') })
+	configuration.push({ label: resource.name, value: type })
+	configuration.push(...connectionModels(connection.settings))
 	connectionName[connection.id] = type
 	resources[key] = { id: connection.id }
 }
@@ -161,7 +181,7 @@ async function screenshot(file, output) {
 	}
 }
 
-const workflow = await call('POST', '/api/v1/workflows/import', { name: `${template.name} (example)`, template, resources, inputs })
+const workflow = await call('POST', '/api/v1/workflows/import', { name: template.name, template, resources, inputs })
 await call('POST', `/api/v1/workflows/${workflow.id}/publish`)
 await call('POST', `/api/v1/workflows/${workflow.id}/enable`)
 
