@@ -4,7 +4,7 @@ import catalog from '../data/workflow-templates.json'
 import { ensureTag } from './library'
 
 export interface LibraryResource { key: string, type: 'connection' | 'folder' | 'tag' | 'field', name: string, fieldKey?: string, fieldType?: string, fieldOptions?: string[] }
-export interface LibraryTemplate { id?: string, name: string, resources?: LibraryResource[], definition: unknown, layout?: Api.JsonNode }
+export interface LibraryTemplate { id?: string, name: string, resources?: LibraryResource[], inputs?: { key: string, default?: unknown }[], definition: unknown, layout?: Api.JsonNode }
 
 const files = import.meta.glob<LibraryTemplate>('../../../workflow-library/*/template.json', { eager: true, import: 'default' })
 

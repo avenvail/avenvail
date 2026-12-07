@@ -112,24 +112,135 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
-    public async Task A_template_is_added_as_an_unpublished_draft_and_unchosen_resources_stay_empty()
+    public async Task A_template_is_added_as_an_unpublished_draft_once_its_required_resources_are_chosen()
     {
-        var imported = await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.ai.receipts", resources = new { } }, HttpStatusCode.Created);
+        var missing = await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.ai.receipts", resources = new { } }, HttpStatusCode.BadRequest);
+        Assert.Equal("template_resource_required", missing.GetProperty("code").GetString());
+        Assert.Equal(0, await WithDbAsync(db => db.Workflows.CountAsync()));
+        Assert.Equal(0, await WithDbAsync(db => db.Folders.CountAsync()));
+        Assert.Equal(0, await WithDbAsync(db => db.Set<FieldDefinition>().CountAsync()));
+
+        var id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b");
+        var resources = new { ai = new { id }, merchant = new { create = true }, date = new { create = true }, total = new { create = true }, receipts = new { create = true } };
+        var imported = await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.ai.receipts", resources }, HttpStatusCode.Created);
         Assert.Equal("Extract receipt details", imported.GetProperty("name").GetString());
         Assert.Equal(JsonValueKind.Null, imported.GetProperty("publishedRevision").ValueKind);
         var detail = await ApiAsync(HttpMethod.Get, $"/api/v1/workflows/{imported.GetProperty("id").GetGuid()}");
-        var draft = detail.GetProperty("draft").GetRawText();
-        Assert.DoesNotContain("\"resource\"", draft);
-        var codes = detail.GetProperty("issues").EnumerateArray().Select(i => i.GetProperty("code").GetString()).ToList();
-        Assert.Contains("setting_required", codes);
-        Assert.Equal(0, await WithDbAsync(db => db.Folders.CountAsync()));
-        Assert.Equal(0, await WithDbAsync(db => db.Set<FieldDefinition>().CountAsync()));
+        Assert.DoesNotContain("\"resource\"", detail.GetProperty("draft").GetRawText());
         Assert.Equal(0, await WithDbAsync(db => db.WorkflowRuns.CountAsync()));
 
         await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.ai.receipts", resources = new { ai = new { create = true } } }, HttpStatusCode.BadRequest);
         await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.ai.receipts", resources = new { nope = new { create = true } } }, HttpStatusCode.BadRequest);
         await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.ai.receipts", resources = new { receipts = new { id = Guid.NewGuid() } } }, HttpStatusCode.BadRequest);
         await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.nope.x" }, HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Inputs_fill_their_settings_with_defaults_and_are_checked()
+    {
+        var id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b");
+        async Task<JsonNode> DraftAsync(object? inputs)
+        {
+            var imported = await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.ai.describe-images", resources = new { ai = new { id } }, inputs }, HttpStatusCode.Created);
+            var detail = await ApiAsync(HttpMethod.Get, $"/api/v1/workflows/{imported.GetProperty("id").GetGuid()}");
+            return JsonNode.Parse(detail.GetProperty("draft").GetRawText())!;
+        }
+        JsonNode Settings(JsonNode draft, string step) => draft["steps"]!.AsArray().Single(s => s!["id"]!.GetValue<string>() == step)!["settings"]!;
+
+        var defaults = await DraftAsync(null);
+        Assert.Equal("detailed", Settings(defaults, "describe")["length"]!.GetValue<string>());
+        Assert.Null(Settings(defaults, "describe")["language"]);
+        Assert.Equal(5, Settings(defaults, "suggest")["maxTags"]!.GetValue<int>());
+        Assert.DoesNotContain("\"input\"", defaults.ToJsonString());
+
+        var chosen = await DraftAsync(new Dictionary<string, object> { ["length"] = "short", ["language"] = " German ", ["max-tags"] = 2 });
+        Assert.Equal("short", Settings(chosen, "describe")["length"]!.GetValue<string>());
+        Assert.Equal("German", Settings(chosen, "describe")["language"]!.GetValue<string>());
+        Assert.Equal(2, Settings(chosen, "suggest")["maxTags"]!.GetValue<int>());
+
+        foreach (var bad in new object[]
+        {
+            new Dictionary<string, object> { ["length"] = "huge" },
+            new Dictionary<string, object> { ["max-tags"] = 11 },
+            new Dictionary<string, object> { ["max-tags"] = 2.5 },
+            new Dictionary<string, object> { ["max-tags"] = "two" },
+            new Dictionary<string, object> { ["nope"] = 1 },
+            new Dictionary<string, object?> { ["length"] = null },
+        })
+        {
+            var refused = await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new { templateId = "avenvail.ai.describe-images", resources = new { ai = new { id } }, inputs = bad }, HttpStatusCode.BadRequest);
+            Assert.Equal("template_input_invalid", refused.GetProperty("code").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task A_template_is_found_by_its_address_with_its_definition_and_overview()
+    {
+        var item = await ApiAsync(HttpMethod.Get, "/api/v1/workflow-templates/extract-receipt-details");
+        Assert.Equal("avenvail.ai.receipts", item.GetProperty("id").GetString());
+        Assert.Equal("document-processing", item.GetProperty("category").GetString());
+        Assert.Equal("receipt", item.GetProperty("icon").GetString());
+        Assert.Equal(["ai"], item.GetProperty("capabilities").EnumerateArray().Select(c => c.GetString()));
+        Assert.True(item.GetProperty("overview").GetArrayLength() > 2);
+        Assert.Equal("avenvail.core.file-uploaded@1", item.GetProperty("definition").GetProperty("trigger").GetProperty("type").GetString());
+
+        var listed = (await ApiAsync(HttpMethod.Get, "/api/v1/workflow-templates")).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("slug").GetString() == "extract-receipt-details");
+        Assert.Equal(JsonValueKind.Null, listed.GetProperty("definition").ValueKind);
+        var summaries = (await ApiAsync(HttpMethod.Get, "/api/v1/workflow-templates/send-upload-summaries")).GetProperty("capabilities").EnumerateArray().Select(c => c.GetString());
+        Assert.Equal(["ai", "notification"], summaries);
+
+        await ApiAsync(HttpMethod.Get, "/api/v1/workflow-templates/nope", expected: HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task A_template_shows_its_text_in_the_asked_language_and_falls_back_to_english()
+    {
+        var template = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "workflow-library", "describe-and-tag-images", "template.json")))!.AsObject();
+        template["locales"] = JsonNode.Parse("""
+            {
+              "de": {
+                "name": "Bilder beschreiben",
+                "overview": ["Ein Bild wird hochgeladen."],
+                "resources": { "ai": { "name": "KI-Verbindung" } },
+                "inputs": { "length": { "name": "Länge", "options": { "short": "Kurz" } } }
+              }
+            }
+            """);
+
+        var german = await ApiAsync(HttpMethod.Post, "/api/v1/workflow-templates/inspect?locale=de-AT", new { template });
+        Assert.Equal("Bilder beschreiben", german.GetProperty("name").GetString());
+        Assert.Equal(template["description"]!.GetValue<string>(), german.GetProperty("description").GetString());
+        Assert.Equal(["Ein Bild wird hochgeladen."], german.GetProperty("overview").EnumerateArray().Select(o => o.GetString()));
+        Assert.Equal("KI-Verbindung", german.GetProperty("resources")[0].GetProperty("name").GetString());
+        var length = german.GetProperty("inputs").EnumerateArray().Single(i => i.GetProperty("key").GetString() == "length");
+        Assert.Equal("Länge", length.GetProperty("name").GetString());
+        Assert.Equal("Kurz", length.GetProperty("options").EnumerateArray().Single(o => o.GetProperty("value").GetString() == "short").GetProperty("label").GetString());
+
+        var english = await ApiAsync(HttpMethod.Post, "/api/v1/workflow-templates/inspect?locale=fr", new { template });
+        Assert.Equal(template["name"]!.GetValue<string>(), english.GetProperty("name").GetString());
+
+        template["locales"]!["de"]!["inputs"]!["nope"] = new JsonObject { ["name"] = "x" };
+        Assert.Equal("template_locale_invalid", await RefusedAsync(template));
+    }
+
+    [Fact]
+    public async Task Template_metadata_and_inputs_are_checked()
+    {
+        var template = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "workflow-library", "describe-and-tag-images", "template.json")))!.AsObject();
+        async Task<string?> WithAsync(Action<JsonObject> change)
+        {
+            var copy = (JsonObject)template.DeepClone();
+            change(copy);
+            return await RefusedAsync(copy);
+        }
+
+        Assert.Equal("template_category_invalid", await WithAsync(t => t["category"] = "ai"));
+        Assert.Equal("template_icon_invalid", await WithAsync(t => t["icon"] = "<svg>"));
+        Assert.Equal("template_input_type_invalid", await WithAsync(t => t["inputs"]![0]!["type"] = "folder"));
+        Assert.Equal("template_input_default_invalid", await WithAsync(t => t["inputs"]![0]!["default"] = "huge"));
+        Assert.Equal("template_input_default_invalid", await WithAsync(t => t["inputs"]![2]!["default"] = 20));
+        Assert.Equal("template_input_options_invalid", await WithAsync(t => t["inputs"]![0]!.AsObject().Remove("options")));
+        Assert.Equal("template_input_unknown", await WithAsync(t => t["definition"]!["steps"]![1]!["settings"]!["length"] = new JsonObject { ["input"] = "elsewhere" }));
     }
 
     [Fact]
@@ -162,7 +273,7 @@ public sealed partial class AiWorkflowTests
     [Fact]
     public async Task Templates_that_are_damaged_newer_or_name_ids_are_refused()
     {
-        var template = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "workflow-library", "receipt-extraction", "template.json")))!.AsObject();
+        var template = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "workflow-library", "extract-receipt-details", "template.json")))!.AsObject();
 
         var newer = (JsonObject)template.DeepClone();
         newer["version"] = 2;

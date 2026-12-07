@@ -1,43 +1,29 @@
 [
   {
-    "id": "avenvail.ai.screenshots",
-    "pluginId": "avenvail.ai",
-    "name": "Sort, name and tag screenshots",
-    "description": "Files each new screenshot into a folder by what it shows, gives it a descriptive name, and tags it.",
-    "kind": "library",
-    "triggerType": "avenvail.core.file-uploaded@1",
-    "stepTypes": [
-      "avenvail.core.load-content@1",
-      "avenvail.ai.classify@1",
-      "avenvail.ai.generate-text@1",
-      "avenvail.core.rename@1",
-      "avenvail.core.move-to-folder@1",
-      "avenvail.ai.suggest-tags@1",
-      "avenvail.core.add-tags@1"
-    ],
-    "available": true,
-    "missing": [],
-    "resources": [
-      {
-        "key": "ai",
-        "type": "connection",
-        "name": "AI connection",
-        "fieldKey": null,
-        "fieldType": null,
-        "fieldOptions": null,
-        "capability": "ai.chat",
-        "capabilityVersion": 1,
-        "features": [
-          "images"
-        ]
-      }
-    ]
-  },
-  {
     "id": "avenvail.ai.describe-images",
+    "slug": "describe-and-tag-images",
     "pluginId": "avenvail.ai",
     "name": "Describe and tag images",
     "description": "Writes a description of each new image as a searchable attachment, and tags it.",
+    "icon": "image",
+    "category": "image-processing",
+    "keywords": [
+      "describe",
+      "caption",
+      "alt text",
+      "tags",
+      "photos",
+      "search"
+    ],
+    "capabilities": [
+      "ai"
+    ],
+    "overview": [
+      "A PNG, JPEG or WebP image is uploaded.",
+      "AI describes what the image shows.",
+      "The description is saved as a Description attachment, which search finds.",
+      "AI suggests tags from the description, and the image is tagged."
+    ],
     "kind": "library",
     "triggerType": "avenvail.core.file-uploaded@1",
     "stepTypes": [
@@ -48,12 +34,15 @@
       "avenvail.core.add-tags@1"
     ],
     "available": true,
+    "unavailable": null,
     "missing": [],
     "resources": [
       {
         "key": "ai",
         "type": "connection",
         "name": "AI connection",
+        "description": null,
+        "required": true,
         "fieldKey": null,
         "fieldType": null,
         "fieldOptions": null,
@@ -63,13 +52,90 @@
           "images"
         ]
       }
-    ]
+    ],
+    "inputs": [
+      {
+        "key": "length",
+        "type": "choice",
+        "name": "Description length",
+        "description": null,
+        "required": true,
+        "default": "detailed",
+        "options": [
+          {
+            "value": "alt-text",
+            "label": "Alt text, one sentence"
+          },
+          {
+            "value": "short",
+            "label": "Short, two or three sentences"
+          },
+          {
+            "value": "detailed",
+            "label": "Detailed, a paragraph or two"
+          }
+        ],
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": null
+      },
+      {
+        "key": "language",
+        "type": "text",
+        "name": "Description language",
+        "description": "Leave empty for English.",
+        "required": false,
+        "default": null,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 50
+      },
+      {
+        "key": "max-tags",
+        "type": "number",
+        "name": "Most tags per image",
+        "description": "AI adds up to this many tags.",
+        "required": true,
+        "default": 5,
+        "options": null,
+        "min": 1,
+        "max": 10,
+        "integer": true,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
   },
   {
     "id": "avenvail.ai.receipts",
+    "slug": "extract-receipt-details",
     "pluginId": "avenvail.ai",
     "name": "Extract receipt details",
     "description": "Checks whether each new image is a receipt. Receipts get their merchant, date and total as fields and move to a Receipts folder.",
+    "icon": "receipt",
+    "category": "document-processing",
+    "keywords": [
+      "receipts",
+      "invoices",
+      "expenses",
+      "merchant",
+      "total",
+      "fields"
+    ],
+    "capabilities": [
+      "ai"
+    ],
+    "overview": [
+      "A PNG, JPEG or WebP image is uploaded.",
+      "AI checks whether it\u0027s a receipt, invoice or order confirmation. Anything else is left alone.",
+      "AI reads the merchant, date and total from the receipt.",
+      "The three values are saved in custom fields.",
+      "The receipt moves to the receipts folder."
+    ],
     "kind": "library",
     "triggerType": "avenvail.core.file-uploaded@1",
     "stepTypes": [
@@ -82,12 +148,15 @@
       "avenvail.core.move-to-folder@1"
     ],
     "available": true,
+    "unavailable": null,
     "missing": [],
     "resources": [
       {
         "key": "ai",
         "type": "connection",
         "name": "AI connection",
+        "description": null,
+        "required": true,
         "fieldKey": null,
         "fieldType": null,
         "fieldOptions": null,
@@ -101,6 +170,8 @@
         "key": "merchant",
         "type": "field",
         "name": "Merchant",
+        "description": null,
+        "required": true,
         "fieldKey": "merchant",
         "fieldType": "text",
         "fieldOptions": null,
@@ -112,6 +183,8 @@
         "key": "date",
         "type": "field",
         "name": "Receipt date",
+        "description": null,
+        "required": true,
         "fieldKey": "receipt-date",
         "fieldType": "date",
         "fieldOptions": null,
@@ -123,6 +196,8 @@
         "key": "total",
         "type": "field",
         "name": "Total",
+        "description": null,
+        "required": true,
         "fieldKey": "total",
         "fieldType": "number",
         "fieldOptions": null,
@@ -134,6 +209,8 @@
         "key": "receipts",
         "type": "folder",
         "name": "Receipts",
+        "description": "Receipts move here.",
+        "required": true,
         "fieldKey": null,
         "fieldType": null,
         "fieldOptions": null,
@@ -141,13 +218,37 @@
         "capabilityVersion": null,
         "features": null
       }
-    ]
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
   },
   {
     "id": "avenvail.ai.upload-summaries",
+    "slug": "send-upload-summaries",
     "pluginId": "avenvail.ai",
     "name": "Send upload summaries",
     "description": "Summarizes each new image in a sentence and sends it with the file\u0027s name, such as to a Discord channel.",
+    "icon": "bell",
+    "category": "notifications",
+    "keywords": [
+      "discord",
+      "slack",
+      "telegram",
+      "ntfy",
+      "notify",
+      "summary",
+      "alerts"
+    ],
+    "capabilities": [
+      "ai",
+      "notification"
+    ],
+    "overview": [
+      "A PNG, JPEG or WebP image is uploaded.",
+      "AI summarizes what it shows in a sentence.",
+      "The summary is sent with the file\u0027s name through your notification connection."
+    ],
     "kind": "library",
     "triggerType": "avenvail.core.file-uploaded@1",
     "stepTypes": [
@@ -156,12 +257,15 @@
       "avenvail.core.notify@1"
     ],
     "available": true,
+    "unavailable": null,
     "missing": [],
     "resources": [
       {
         "key": "ai",
         "type": "connection",
         "name": "AI connection",
+        "description": null,
+        "required": true,
         "fieldKey": null,
         "fieldType": null,
         "fieldOptions": null,
@@ -175,6 +279,8 @@
         "key": "notify",
         "type": "connection",
         "name": "Notification connection",
+        "description": "Where summaries are sent, such as a Discord webhook or an ntfy topic.",
+        "required": true,
         "fieldKey": null,
         "fieldType": null,
         "fieldOptions": null,
@@ -182,13 +288,109 @@
         "capabilityVersion": 1,
         "features": []
       }
-    ]
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.ai.screenshots",
+    "slug": "sort-and-tag-screenshots",
+    "pluginId": "avenvail.ai",
+    "name": "Sort, name and tag screenshots",
+    "description": "Files each new screenshot into a folder by what it shows, gives it a descriptive name, and tags it.",
+    "icon": "monitor",
+    "category": "file-organization",
+    "keywords": [
+      "screenshots",
+      "sort",
+      "rename",
+      "folders",
+      "tags",
+      "sharex"
+    ],
+    "capabilities": [
+      "ai"
+    ],
+    "overview": [
+      "A PNG, JPEG or WebP image is uploaded.",
+      "AI decides whether it shows a chat, code, a document, a receipt or something else.",
+      "AI writes a short descriptive file name, and the file is renamed.",
+      "The file moves to a folder under Screenshots named after what it shows.",
+      "AI suggests tags, and the file is tagged."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.core.load-content@1",
+      "avenvail.ai.classify@1",
+      "avenvail.ai.generate-text@1",
+      "avenvail.core.rename@1",
+      "avenvail.core.move-to-folder@1",
+      "avenvail.ai.suggest-tags@1",
+      "avenvail.core.add-tags@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [
+          "images"
+        ]
+      }
+    ],
+    "inputs": [
+      {
+        "key": "max-tags",
+        "type": "number",
+        "name": "Most tags per screenshot",
+        "description": "AI adds up to this many tags.",
+        "required": true,
+        "default": 3,
+        "options": null,
+        "min": 1,
+        "max": 10,
+        "integer": true,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
   },
   {
     "id": "avenvail.ocr.searchable-images",
+    "slug": "make-images-searchable",
     "pluginId": "avenvail.ocr",
     "name": "Make images searchable",
     "description": "Reads the text in each new image with OCR and saves it as an OCR text attachment, which search finds. Runs after the upload, so uploads never wait for it.",
+    "icon": "scan-text",
+    "category": "search",
+    "keywords": [
+      "ocr",
+      "text",
+      "screenshots",
+      "search",
+      "scan"
+    ],
+    "capabilities": [
+      "ocr"
+    ],
+    "overview": [
+      "An image is uploaded.",
+      "OCR reads the text in it.",
+      "The text is saved as an OCR text attachment, which search finds."
+    ],
     "kind": "library",
     "triggerType": "avenvail.core.file-uploaded@1",
     "stepTypes": [
@@ -197,12 +399,15 @@
       "avenvail.core.add-attachment@1"
     ],
     "available": true,
+    "unavailable": null,
     "missing": [],
     "resources": [
       {
         "key": "ocr",
         "type": "connection",
         "name": "OCR connection",
+        "description": null,
+        "required": true,
         "fieldKey": null,
         "fieldType": null,
         "fieldOptions": null,
@@ -210,6 +415,9 @@
         "capabilityVersion": 1,
         "features": []
       }
-    ]
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
   }
 ]

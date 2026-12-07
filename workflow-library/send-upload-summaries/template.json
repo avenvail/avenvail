@@ -4,9 +4,17 @@
   "id": "avenvail.ai.upload-summaries",
   "name": "Send upload summaries",
   "description": "Summarizes each new image in a sentence and sends it with the file's name, such as to a Discord channel.",
+  "icon": "bell",
+  "category": "notifications",
+  "keywords": ["discord", "slack", "telegram", "ntfy", "notify", "summary", "alerts"],
+  "overview": [
+    "A PNG, JPEG or WebP image is uploaded.",
+    "AI summarizes what it shows in a sentence.",
+    "The summary is sent with the file's name through your notification connection."
+  ],
   "resources": [
     { "key": "ai", "type": "connection", "name": "AI connection" },
-    { "key": "notify", "type": "connection", "name": "Notification connection" }
+    { "key": "notify", "type": "connection", "name": "Notification connection", "description": "Where summaries are sent, such as a Discord webhook or an ntfy topic." }
   ],
   "definition": {
     "schemaVersion": 1,

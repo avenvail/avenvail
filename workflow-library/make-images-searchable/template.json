@@ -4,6 +4,14 @@
   "id": "avenvail.ocr.searchable-images",
   "name": "Make images searchable",
   "description": "Reads the text in each new image with OCR and saves it as an OCR text attachment, which search finds. Runs after the upload, so uploads never wait for it.",
+  "icon": "scan-text",
+  "category": "search",
+  "keywords": ["ocr", "text", "screenshots", "search", "scan"],
+  "overview": [
+    "An image is uploaded.",
+    "OCR reads the text in it.",
+    "The text is saved as an OCR text attachment, which search finds."
+  ],
   "resources": [
     { "key": "ocr", "type": "connection", "name": "OCR connection" }
   ],

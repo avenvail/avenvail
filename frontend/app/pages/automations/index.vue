@@ -7,12 +7,17 @@
 				</template>
 				<template #right>
 					<input ref="fileInput" type="file" accept=".json,application/json" class="hidden" data-testid="template-file" @change="importFile">
-					<UButton icon="i-lucide-file-up" color="neutral" variant="outline" :aria-label="t('automations.templates.import')" data-testid="workflow-import" @click="fileInput?.click()">
-						<span class="hidden sm:inline">{{ t('automations.templates.import') }}</span>
+					<UButton icon="i-lucide-layout-template" color="neutral" variant="outline" to="/automations/templates" :aria-label="t('automations.templates.button')" data-testid="workflow-templates">
+						<span class="hidden sm:inline">{{ t('automations.templates.button') }}</span>
 					</UButton>
-					<UButton icon="i-lucide-plus" data-testid="workflow-new" @click="openCreate()">
-						{{ t('automations.new') }}
-					</UButton>
+					<UFieldGroup>
+						<UButton icon="i-lucide-plus" data-testid="workflow-new" @click="openCreate()">
+							{{ t('automations.new') }}
+						</UButton>
+						<UDropdownMenu :items="newItems" :content="{ align: 'end' }">
+							<AppIconButton icon="i-lucide-chevron-down" color="primary" variant="solid" :label="t('automations.newOptions')" class="border-s border-inverted/20" data-testid="workflow-new-menu" />
+						</UDropdownMenu>
+					</UFieldGroup>
 				</template>
 			</UDashboardNavbar>
 			<UDashboardToolbar v-if="items.length">
@@ -57,7 +62,7 @@
 				icon="i-lucide-workflow"
 				:title="t('automations.empty')"
 				:description="t('automations.emptyHelp')"
-				:actions="[{ label: t('automations.new'), icon: 'i-lucide-plus', onClick: () => openCreate() }, { label: t('automations.templates.fromTemplate'), icon: 'i-lucide-layout-template', color: 'neutral', variant: 'outline', onClick: () => openCreate('template') }]"
+				:actions="[{ label: t('automations.new'), icon: 'i-lucide-plus', onClick: () => openCreate() }, { label: t('automations.templates.browse'), icon: 'i-lucide-layout-template', color: 'neutral', variant: 'outline', to: '/automations/templates' }]"
 				class="py-16"
 			/>
 
@@ -157,39 +162,30 @@
 				@confirm="confirmDelete"
 			/>
 
-			<UModal v-model:open="createOpen" :title="t('automations.new')" :description="createStart === 'template' ? t('automations.templates.help') : t('automations.newHelp')" :ui="{ content: 'sm:max-w-xl' }">
+			<UModal v-model:open="createOpen" :title="t('automations.new')" :description="t('automations.newHelp')" :ui="{ content: 'sm:max-w-xl' }">
 				<template #body>
-					<UTabs v-model="createStart" :items="startItems" :content="false" class="mb-4" data-testid="workflow-start" />
 					<form id="workflow-create" class="space-y-4" @submit.prevent="create">
-						<template v-if="createStart === 'template'">
-							<URadioGroup v-model="templateId" :items="templateItems" variant="card" :aria-label="t('automations.templates.fromTemplate')" data-testid="template-list" />
-							<template v-if="template">
-								<UFormField :label="t('automations.name')" required>
-									<UInput v-model="createName" maxlength="100" class="w-full" data-testid="workflow-name" />
-								</UFormField>
-								<Suspense>
-									<AutomationsTemplateSetup v-if="template.resources.length" :key="templateId" v-model:choices="templateChoices" :template="template" />
-								</Suspense>
-								<p class="text-meta text-muted">
-									{{ t('automations.templates.draftNote') }}
-									<AppDocsLink path="/automations/templates" class="align-baseline" />
-								</p>
+						<UFormField :label="t('automations.name')" required>
+							<UInput v-model="createName" autofocus maxlength="100" class="w-full" data-testid="workflow-name" />
+						</UFormField>
+						<UFormField :label="t('automations.kind.label')">
+							<template #hint>
+								<AppDocsLink path="/automations#two-kinds-of-workflow" />
 							</template>
-						</template>
-						<template v-else>
-							<UFormField :label="t('automations.name')" required>
-								<UInput v-model="createName" autofocus maxlength="100" class="w-full" data-testid="workflow-name" />
-							</UFormField>
-							<UFormField :label="t('automations.kind.label')">
-								<template #hint>
-									<AppDocsLink path="/automations#two-kinds-of-workflow" />
+							<URadioGroup v-model="createKind" :items="kindItems" data-testid="workflow-kind" />
+						</UFormField>
+						<UFormField v-if="createKind === 'library'" :label="t('automations.trigger')" :help="catalogue.nodeDescription(catalogue.find(createTrigger))">
+							<USelect v-model="createTrigger" :items="triggerItems" class="w-full" data-testid="workflow-trigger" />
+						</UFormField>
+						<p class="text-meta text-muted">
+							<i18n-t keypath="automations.templates.orTemplate">
+								<template #link>
+									<ULink to="/automations/templates" class="text-primary hover:underline" data-testid="workflow-browse-templates">
+										{{ t('automations.templates.browse') }}
+									</ULink>
 								</template>
-								<URadioGroup v-model="createKind" :items="kindItems" data-testid="workflow-kind" />
-							</UFormField>
-							<UFormField v-if="createKind === 'library'" :label="t('automations.trigger')" :help="catalogue.nodeDescription(catalogue.find(createTrigger))">
-								<USelect v-model="createTrigger" :items="triggerItems" class="w-full" data-testid="workflow-trigger" />
-							</UFormField>
-						</template>
+							</i18n-t>
+						</p>
 					</form>
 				</template>
 				<template #footer>
@@ -197,8 +193,8 @@
 						<UButton color="neutral" variant="ghost" @click="createOpen = false">
 							{{ t('common.cancel') }}
 						</UButton>
-						<UButton type="submit" form="workflow-create" :loading="creating" :disabled="!createName.trim() || (createStart === 'template' && !template?.available)" data-testid="workflow-create">
-							{{ createStart === 'template' ? t('automations.templates.add') : t('automations.create') }}
+						<UButton type="submit" form="workflow-create" :loading="creating" :disabled="!createName.trim()" data-testid="workflow-create">
+							{{ t('automations.create') }}
 						</UButton>
 					</div>
 				</template>
@@ -211,8 +207,7 @@
 import type { DropdownMenuItem } from '@nuxt/ui'
 import * as Api from '~/api/generated'
 
-const { t, te } = useI18n()
-const toast = useToast()
+const { t } = useI18n()
 const notifyError = useErrorToast()
 const route = useRoute()
 const router = useRouter()
@@ -288,116 +283,42 @@ const createOpen = ref(false)
 const createName = ref('')
 const createTrigger = ref('avenvail.core.manual@1')
 const createKind = ref<'library' | 'intake'>('library')
-const createStart = ref<'empty' | 'template'>('empty')
 const kindItems = computed(() => (['library', 'intake'] as const).map(value => ({
 	value,
 	label: t(`automations.kind.${value}`),
 	description: t(`automations.kind.${value}Help`),
 })))
-const startItems = computed(() => [
-	{ value: 'empty', label: t('automations.templates.empty'), icon: 'i-lucide-file-plus' },
-	{ value: 'template', label: t('automations.templates.fromTemplate'), icon: 'i-lucide-layout-template' },
-])
 const creating = ref(false)
 
-const templates = ref<TemplateItem[]>([])
-const imported = ref<{ item: TemplateItem, document: unknown } | null>(null)
-const templateId = ref<string | undefined>()
-const templateChoices = ref<Record<string, string | undefined>>({})
-
-function templateName(item: TemplateItem) {
-	const key = `workflowTemplates.${item.id}.name`
-	return item.id && te(key, 'en') ? t(key) : item.name
-}
-
-function templateDescription(item: TemplateItem) {
-	const key = `workflowTemplates.${item.id}.description`
-	return item.id && te(key, 'en') ? t(key) : item.description ?? ''
-}
-
-const IMPORTED = '__imported__'
-const templateItems = computed(() => [
-	...(imported.value ? [{ value: IMPORTED, label: imported.value.item.name, description: imported.value.item.description ?? t('automations.templates.importedHelp'), disabled: !imported.value.item.available }] : []),
-	...templates.value.map(item => ({
-		value: item.id!,
-		label: templateName(item),
-		description: item.available ? templateDescription(item) : t('automations.templates.unavailable'),
-		disabled: !item.available,
-	})),
+const newItems = computed<DropdownMenuItem[]>(() => [
+	{ label: t('automations.templates.browse'), icon: 'i-lucide-layout-template', to: '/automations/templates' },
+	{ label: t('automations.templates.importTemplate'), icon: 'i-lucide-file-up', onSelect: () => fileInput.value?.click() },
 ])
-const template = computed(() => templateId.value === IMPORTED ? imported.value?.item : templates.value.find(i => i.id === templateId.value))
 
-watch(template, (item) => {
-	if (item) createName.value = templateId.value === IMPORTED ? item.name : templateName(item)
-})
-
-async function loadTemplates() {
-	if (templates.value.length) return
-	try {
-		templates.value = (await Api.listWorkflowTemplates()).data.items
-	}
-	catch (e) {
-		notifyError(t('automations.templates.loadError'), e)
-	}
-}
-
-function openCreate(start: 'empty' | 'template' = 'empty') {
+function openCreate() {
 	createName.value = ''
 	createKind.value = 'library'
 	createTrigger.value = triggers.value.find(n => n.id === 'avenvail.core.manual')?.type ?? triggers.value[0]?.type ?? ''
-	createStart.value = start
-	imported.value = null
-	templateId.value = undefined
 	createOpen.value = true
-	loadTemplates()
 }
 
-watch(createStart, (start) => {
-	if (start === 'template' && !templateId.value) templateId.value = templates.value.find(i => i.available)?.id ?? undefined
-})
+if (route.query.new === '1') {
+	openCreate()
+	router.replace({ query: { ...route.query, new: undefined } })
+}
 
 const fileInput = ref<HTMLInputElement | null>(null)
-
-async function importFile(event: Event) {
-	const input = event.target as HTMLInputElement
-	const file = input.files?.[0]
-	input.value = ''
-	if (!file) return
-	try {
-		let document: unknown
-		try {
-			document = JSON.parse(await file.text())
-		}
-		catch {
-			throw new Error(t('automations.templates.notJson'))
-		}
-		const { data: item } = await Api.inspectWorkflowTemplate({ body: { template: document } })
-		openCreate('template')
-		imported.value = { item, document }
-		templateId.value = IMPORTED
-	}
-	catch (e) {
-		toast.add({ title: t('automations.templates.importError'), description: e instanceof Error && !(e as { data?: unknown }).data ? e.message : problemMessage(e), color: 'error', icon: 'i-lucide-circle-alert' })
-	}
-}
+const { importFile } = useTemplateImport()
 
 async function create() {
 	const name = createName.value.trim()
 	if (!name) return
 	creating.value = true
 	try {
-		let created: WorkflowItem
-		if (createStart.value === 'template') {
-			if (!template.value) return
-			const source = templateId.value === IMPORTED ? { template: imported.value!.document } : { templateId: templateId.value }
-			created = (await Api.importWorkflow({ body: { name, ...source, resources: templateResources(templateChoices.value) } })).data
-		}
-		else {
-			const body = createKind.value === 'intake'
-				? { name, kind: 'intake' }
-				: { name, kind: 'library', definition: { schemaVersion: 1, kind: 'library', trigger: { type: createTrigger.value }, steps: [], edges: [] } satisfies WorkflowDefinition }
-			created = (await Api.createWorkflow({ body })).data
-		}
+		const body = createKind.value === 'intake'
+			? { name, kind: 'intake' }
+			: { name, kind: 'library', definition: { schemaVersion: 1, kind: 'library', trigger: { type: createTrigger.value }, steps: [], edges: [] } satisfies WorkflowDefinition }
+		const { data: created } = await Api.createWorkflow({ body })
 		createOpen.value = false
 		await navigateTo(`/automations/${created.id}`)
 	}

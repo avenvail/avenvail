@@ -4,8 +4,21 @@
   "id": "avenvail.ai.screenshots",
   "name": "Sort, name and tag screenshots",
   "description": "Files each new screenshot into a folder by what it shows, gives it a descriptive name, and tags it.",
+  "icon": "monitor",
+  "category": "file-organization",
+  "keywords": ["screenshots", "sort", "rename", "folders", "tags", "sharex"],
+  "overview": [
+    "A PNG, JPEG or WebP image is uploaded.",
+    "AI decides whether it shows a chat, code, a document, a receipt or something else.",
+    "AI writes a short descriptive file name, and the file is renamed.",
+    "The file moves to a folder under Screenshots named after what it shows.",
+    "AI suggests tags, and the file is tagged."
+  ],
   "resources": [
     { "key": "ai", "type": "connection", "name": "AI connection" }
+  ],
+  "inputs": [
+    { "key": "max-tags", "type": "number", "name": "Most tags per screenshot", "description": "AI adds up to this many tags.", "default": 3, "min": 1, "max": 10, "integer": true }
   ],
   "definition": {
     "schemaVersion": 1,
@@ -48,7 +61,7 @@
           "connection": { "resource": "ai" },
           "method": "language",
           "image": { "ref": "steps.load.content" },
-          "maxTags": 3,
+          "maxTags": { "input": "max-tags" },
           "whenNoTagFits": "suggest-new"
         }
       },

@@ -4,8 +4,32 @@
   "id": "avenvail.ai.describe-images",
   "name": "Describe and tag images",
   "description": "Writes a description of each new image as a searchable attachment, and tags it.",
+  "icon": "image",
+  "category": "image-processing",
+  "keywords": ["describe", "caption", "alt text", "tags", "photos", "search"],
+  "overview": [
+    "A PNG, JPEG or WebP image is uploaded.",
+    "AI describes what the image shows.",
+    "The description is saved as a Description attachment, which search finds.",
+    "AI suggests tags from the description, and the image is tagged."
+  ],
   "resources": [
     { "key": "ai", "type": "connection", "name": "AI connection" }
+  ],
+  "inputs": [
+    {
+      "key": "length",
+      "type": "choice",
+      "name": "Description length",
+      "default": "detailed",
+      "options": [
+        { "value": "alt-text", "label": "Alt text, one sentence" },
+        { "value": "short", "label": "Short, two or three sentences" },
+        { "value": "detailed", "label": "Detailed, a paragraph or two" }
+      ]
+    },
+    { "key": "language", "type": "text", "name": "Description language", "description": "Leave empty for English.", "required": false, "maxLength": 50 },
+    { "key": "max-tags", "type": "number", "name": "Most tags per image", "description": "AI adds up to this many tags.", "default": 5, "min": 1, "max": 10, "integer": true }
   ],
   "definition": {
     "schemaVersion": 1,
@@ -19,7 +43,8 @@
         "settings": {
           "connection": { "resource": "ai" },
           "image": { "ref": "steps.load.content" },
-          "length": "detailed"
+          "length": { "input": "length" },
+          "language": { "input": "language" }
         }
       },
       {
@@ -34,7 +59,7 @@
           "connection": { "resource": "ai" },
           "method": "language",
           "text": { "ref": "steps.describe.description" },
-          "maxTags": 5,
+          "maxTags": { "input": "max-tags" },
           "whenNoTagFits": "suggest-new"
         }
       },

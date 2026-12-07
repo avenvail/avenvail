@@ -5,7 +5,8 @@ namespace Avenvail.Api.Workflows;
 
 /// <summary>
 /// The official templates in the repository's <c>workflow-library/</c> folder, embedded at build time. Each one belongs
-/// to the plugin its id starts with, and is left out when that plugin is disabled or not installed.
+/// to the plugin its id starts with. When that plugin is turned off or not installed, the template is still listed, as
+/// unavailable, so people can find it and learn what to turn on.
 /// </summary>
 public static class WorkflowLibrary
 {
@@ -13,20 +14,22 @@ public static class WorkflowLibrary
 
     public static IServiceCollection AddWorkflowLibrary(this IServiceCollection services, IReadOnlyList<PluginInfo> plugins)
     {
-        foreach (var (owner, template) in Load(plugins))
+        foreach (var registration in Load(plugins))
         {
-            services.AddSingleton(new WorkflowTemplateRegistration(owner, template));
+            services.AddSingleton(registration);
         }
         return services;
     }
 
-    internal static IReadOnlyList<(string Owner, WorkflowTemplate Template)> Load(IReadOnlyList<PluginInfo> plugins) =>
+    internal static IReadOnlyList<WorkflowTemplateRegistration> Load(IReadOnlyList<PluginInfo> plugins) =>
         Read()
-            .Select(t => (Owner: plugins.Where(p => t.Template.Id!.StartsWith(p.Id + ".", StringComparison.Ordinal)).MaxBy(p => p.Id.Length)?.Id, t.Slug, t.Template))
-            .Where(t => t.Owner is not null)
-            .OrderBy(t => t.Owner, StringComparer.Ordinal)
+            .Select(t =>
+            {
+                var owner = plugins.Where(p => t.Template.Id!.StartsWith(p.Id + ".", StringComparison.Ordinal)).MaxBy(p => p.Id.Length)?.Id;
+                return new WorkflowTemplateRegistration(owner ?? t.Template.Id![..t.Template.Id!.LastIndexOf('.')], t.Template, t.Slug, owner is not null);
+            })
+            .OrderBy(t => t.PluginId, StringComparer.Ordinal)
             .ThenBy(t => t.Slug, StringComparer.Ordinal)
-            .Select(t => (t.Owner!, t.Template))
             .ToList();
 
     /// <summary>Every embedded library template with its folder name.</summary>
