@@ -324,6 +324,7 @@ try {
 		output.messages = sent.map(h => ({
 			to: connectionName[h.settings?.connection?.id] ?? h.nodeType,
 			text: [h.settings?.title, h.settings?.subject, h.settings?.text, h.settings?.caption].filter(v => typeof v === 'string' && v).join('\n'),
+			...((/\.post-file@/.test(h.nodeType) || h.settings?.attachment) && { attachment: file.name }),
 		}))
 	}
 	if (held) output.quarantined = { workflow: held.workflowName, error: (await call('GET', `/api/v1/workflow-runs/${held.runId}`)).history.find(h => h.state === 'failed')?.errorMessage ?? held.errorMessage }

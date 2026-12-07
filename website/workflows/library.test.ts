@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, wri
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, it } from 'node:test'
-import { fileHash, imageSize, loadLibrary, outputProblem, parsePage, relatedPages, requirementOf, shotProblem, sortPages, templateHash, captureArgs } from './library.ts'
+import { fileHash, imageSize, loadLibrary, outputProblem, parsePage, featuredPages, relatedPages, requirementOf, shotProblem, sortPages, templateHash, captureArgs } from './library.ts'
 import type { Problem } from './library.ts'
 
 const libraryRoot = resolve(import.meta.dirname, '../../workflow-library')
@@ -206,18 +206,26 @@ describe('outputProblem', () => {
 		assert.match(outputProblem({ size: { before: 'big', after: 1 } })!, /size/)
 		assert.match(outputProblem({ sent: [{ to: 'S3' }] })!, /sent/)
 		assert.match(outputProblem({ quarantined: { workflow: 'Optimize' } })!, /quarantined/)
+		assert.equal(outputProblem({ messages: [{ to: 'Discord', text: 'a.png', attachment: 'a.png' }] }), null)
+		assert.match(outputProblem({ messages: [{ to: 'Discord', text: 'a.png', file: 'a.png' }] })!, /messages/)
 	})
 })
 
 describe('sortPages', () => {
-	it('puts featured pages first, then pages without AI, then by title', () => {
-		const pages = [
-			{ title: 'B', ai: 'required', featured: false },
-			{ title: 'A', ai: 'required', featured: false },
-			{ title: 'Z', ai: 'none', featured: false },
-			{ title: 'Y', ai: 'required', featured: true },
-		] as const
-		assert.deepEqual(sortPages([...pages]).map(p => p.title), ['Y', 'Z', 'A', 'B'])
+	const pages = [
+		{ title: 'B', ai: 'required', featured: 0 },
+		{ title: 'A', ai: 'required', featured: 0 },
+		{ title: 'Z', ai: 'none', featured: 0 },
+		{ title: 'X', ai: 'required', featured: 2 },
+		{ title: 'Y', ai: 'required', featured: 1 },
+	] as const
+
+	it('puts pages without AI first, then sorts by title', () => {
+		assert.deepEqual(sortPages([...pages]).map(p => p.title), ['Z', 'A', 'B', 'X', 'Y'])
+	})
+
+	it('lists featured pages in their order', () => {
+		assert.deepEqual(featuredPages([...pages]).map(p => p.title), ['Y', 'X'])
 	})
 })
 

@@ -27,7 +27,8 @@ export interface ExampleOutput {
 	tags?: string[]
 	fields?: { name: string, value: string }[]
 	attachments?: { name: string, text: string }[]
-	messages?: { to: string, text: string }[]
+	/** attachment: the name of the file the message carried. */
+	messages?: { to: string, text: string, attachment?: string }[]
 	/** Bytes before and after, when the run changed the file itself. */
 	size?: { before: number, after: number }
 	/** Copies sent to other services, and where they went. */
@@ -54,6 +55,8 @@ export interface Example {
 	assets: Record<string, { source: string, author: string, license: string }>
 	/** Pixel sizes of the example's images. */
 	sizes: Record<string, { width: number, height: number }>
+	/** The input's text, for text inputs such as pastes, so the page can show it. */
+	inputText?: string
 	/** False when the template, input or screenshots changed since the capture: only draft previews show it then. */
 	current: boolean
 }
@@ -80,7 +83,8 @@ export interface WorkflowPage {
 	guide: string | null
 	related: string[]
 	/** Listed first in the library. */
-	featured: boolean
+	/** Position among featured pages, from 1; 0 when not featured. */
+	featured: number
 	example: Example | null
 	published: boolean
 	lastmod: string | null
@@ -156,6 +160,7 @@ export function parsePage(source: string, slug: string, problems: Problem[]) {
 	const front = (parseYaml(match[1]!) ?? {}) as Record<string, unknown>
 	for (const key of Object.keys(front)) {
 		if (!['title', 'summary', 'guide', 'related', 'featured'].includes(key)) problems.push({ slug, message: `Unknown front matter "${key}".`, blocking: true })
+		if (key === 'featured' && !(Number.isInteger(front.featured) && (front.featured as number) > 0)) problems.push({ slug, message: 'featured must be a position such as 1 or 2.', blocking: true })
 	}
 	const blocks: Record<'intro' | (typeof sections)[keyof typeof sections], Block[]> = { intro: [], makeItYours: [], setup: [] }
 	let current: keyof typeof blocks | null = 'intro'
@@ -173,7 +178,7 @@ export function parsePage(source: string, slug: string, problems: Problem[]) {
 	}
 	const text = (key: string) => typeof front[key] === 'string' ? (front[key] as string).trim() : null
 	const related = Array.isArray(front.related) ? front.related.map(String) : []
-	return { title: text('title'), summary: text('summary'), guide: text('guide'), related, featured: front.featured === true, ...blocks }
+	return { title: text('title'), summary: text('summary'), guide: text('guide'), related, featured: typeof front.featured === 'number' && Number.isInteger(front.featured) && front.featured > 0 ? front.featured : 0, ...blocks }
 }
 
 function readJson<T>(path: string, slug: string, problems: Problem[]): T | null {
@@ -238,7 +243,8 @@ const outputChecks: Record<keyof ExampleOutput, (v: unknown) => boolean> = {
 	tags: strings,
 	fields: v => records(v, ['name', 'value']),
 	attachments: v => records(v, ['name', 'text']),
-	messages: v => records(v, ['to', 'text']),
+	messages: v => Array.isArray(v) && v.length > 0 && v.every(m => m && typeof m === 'object' && str(m.to) && str(m.text)
+		&& (m.attachment === undefined || str(m.attachment)) && Object.keys(m).every(k => ['to', 'text', 'attachment'].includes(k))),
 	size: v => !!v && typeof v === 'object' && Number.isFinite((v as Record<string, unknown>).before) && Number.isFinite((v as Record<string, unknown>).after),
 	sent: v => records(v, ['to', 'where']),
 	quarantined: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).workflow) && str((v as Record<string, unknown>).error),
@@ -246,9 +252,14 @@ const outputChecks: Record<keyof ExampleOutput, (v: unknown) => boolean> = {
 
 const aiOrder = ['none', 'optional', 'required']
 
-/** Featured pages first, then those that need no AI, then by title. */
-export function sortPages<T extends Pick<WorkflowPage, 'featured' | 'ai' | 'title'>>(pages: T[]) {
-	return [...pages].sort((a, b) => Number(b.featured) - Number(a.featured) || aiOrder.indexOf(a.ai) - aiOrder.indexOf(b.ai) || a.title.localeCompare(b.title))
+/** Pages that need no AI first, then by title. */
+export function sortPages<T extends Pick<WorkflowPage, 'ai' | 'title'>>(pages: T[]) {
+	return [...pages].sort((a, b) => aiOrder.indexOf(a.ai) - aiOrder.indexOf(b.ai) || a.title.localeCompare(b.title))
+}
+
+/** The featured pages, in their order. */
+export function featuredPages<T extends Pick<WorkflowPage, 'featured'>>(pages: T[]) {
+	return pages.filter(p => p.featured > 0).sort((a, b) => a.featured - b.featured)
 }
 
 /** Why the output can't be shown, or null when it can: every key known and well formed, and at least one. */
@@ -326,7 +337,10 @@ function readExample(dir: string, slug: string, template: Parameters<typeof temp
 		const size = imageSize(readFileSync(join(exampleDir, file)))
 		if (size) sizes[file] = size
 	}
-	return { example: { ...result, assets: assets ?? {}, sizes, current }, current }
+	const inputText = inputFound && String(result.input.type).startsWith('text/')
+		? readFileSync(join(exampleDir, result.input.file), 'utf8').replace(/\r\n/g, '\n').slice(0, 4000)
+		: undefined
+	return { example: { ...result, assets: assets ?? {}, sizes, current, inputText }, current }
 }
 
 function git(args: string[], cwd: string) {

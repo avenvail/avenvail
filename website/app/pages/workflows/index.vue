@@ -15,7 +15,21 @@
 				</p>
 			</header>
 
-			<search class="mt-12 grid gap-3 border-t border-(--ui-border-accented) pt-6 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
+			<section v-if="featured.length && !filtered" class="mt-12 border-t border-(--ui-border-accented) pt-8" aria-labelledby="featured">
+				<h2 id="featured" class="text-2xl font-semibold tracking-tight text-highlighted">
+					Featured
+				</h2>
+				<ul class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+					<li v-for="page in featured" :key="page.slug" class="flex">
+						<WorkflowsCard :page="page" class="w-full" />
+					</li>
+				</ul>
+				<h2 class="mt-12 text-2xl font-semibold tracking-tight text-highlighted">
+					All templates
+				</h2>
+			</section>
+
+			<search class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]" :class="featured.length && !filtered ? 'mt-4' : 'mt-12 border-t border-(--ui-border-accented) pt-6'">
 				<UInput v-model="query" icon="i-lucide-search" placeholder="Search templates" aria-label="Search templates" size="lg" class="sm:col-span-2 lg:col-span-1" />
 				<USelect v-model="category" :items="categoryItems" aria-label="Category" size="lg" />
 				<USelect v-model="integration" :items="integrationItems" aria-label="Integration" size="lg" />
@@ -58,7 +72,7 @@
 				</div>
 				<div class="flex flex-wrap items-start gap-3 lg:col-span-4 lg:col-start-9 lg:justify-end">
 					<UButton to="/#install" label="Install Avenvail" size="lg" class="font-semibold" />
-					<UButton :href="links.demo" label="Try the demo" color="neutral" variant="outline" size="lg" />
+					<UButton :href="links.demo" label="Explore the interactive demo" color="neutral" variant="outline" size="lg" />
 				</div>
 			</aside>
 		</div>
@@ -68,6 +82,7 @@
 <script setup lang="ts">
 import pages from '#workflow-library'
 import { aiLabels, categories, integrationLabel } from '../../../workflows/labels'
+import { featuredPages } from '../../../workflows/library'
 
 const { links } = useAppConfig()
 const requestUrl = `${links.github}/issues/new?template=workflow_request.yml`
@@ -93,6 +108,7 @@ useHead({
 	}],
 })
 
+const featured = featuredPages(pages)
 const any = 'any'
 const param = (name: string) => computed({
 	get: () => typeof route.query[name] === 'string' && route.query[name] ? route.query[name] as string : (name === 'q' ? '' : any),

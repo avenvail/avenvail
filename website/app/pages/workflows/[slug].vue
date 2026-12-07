@@ -64,6 +64,7 @@
 							decoding="async"
 							class="block h-auto w-full rounded-xl border border-default"
 						>
+						<pre v-else-if="page.example.inputText" class="overflow-x-auto rounded-xl border border-default bg-elevated/50 p-4 font-mono text-sm leading-relaxed text-highlighted">{{ page.example.inputText }}</pre>
 						<a v-else :href="`/workflows/${page.slug}/${page.example.input.file}`" class="inline-flex items-center gap-2 font-medium text-primary hover:underline">
 							<UIcon name="i-lucide-file" class="size-4" />
 							Open the input file
@@ -73,7 +74,7 @@
 					<figure class="min-w-0">
 						<figcaption class="mb-3">
 							<span class="text-sm font-semibold tracking-wide text-primary uppercase">After</span>
-							<span class="mt-1 block text-toned">{{ onlyMessages ? 'The message it sent, word for word.' : page.example.output.quarantined ? 'The upload on the Quarantine page.' : 'The same file in Avenvail.' }}</span>
+							<span class="mt-1 block text-toned">{{ onlyMessages ? (page.example.output.messages?.some(m => m.attachment) ? 'What it posted: the file, with its name as the caption.' : 'The message it sent, word for word.') : page.example.output.quarantined ? 'The upload on the Quarantine page.' : 'The same file in Avenvail.' }}</span>
 						</figcaption>
 						<ShotFrame v-if="!onlyMessages" class="w-fit max-w-full bg-default">
 							<WorkflowsThemedImage
@@ -86,9 +87,24 @@
 						</ShotFrame>
 						<div v-for="(message, i) in page.example.output.messages ?? []" :key="i" class="rounded-xl border border-default bg-elevated/50 p-5" :class="{ 'mt-4': !onlyMessages }">
 							<p class="flex items-center gap-2 text-sm text-muted">
-								<UIcon name="i-lucide-bell" class="size-4" />
-								Sent to {{ message.to }}
+								<UIcon :name="message.attachment ? 'i-lucide-send' : 'i-lucide-bell'" class="size-4" />
+								{{ message.attachment ? 'Posted to' : 'Sent to' }} {{ message.to }}
 							</p>
+							<template v-if="message.attachment">
+								<img
+									v-if="page.example.input.type.startsWith('image/')"
+									:src="`/workflows/${page.slug}/${page.example.input.file}`"
+									:width="inputSize?.width"
+									:height="inputSize?.height"
+									:alt="`${message.attachment}, attached to the message.`"
+									decoding="async"
+									class="mt-3 block h-auto max-h-72 w-auto max-w-full rounded-lg border border-default"
+								>
+								<p v-else class="mt-3 inline-flex items-center gap-2 rounded-lg border border-default bg-default px-3 py-2 font-mono text-sm text-highlighted">
+									<UIcon name="i-lucide-file" class="size-4 text-muted" />
+									{{ message.attachment }}
+								</p>
+							</template>
 							<p class="mt-3 font-semibold text-highlighted">
 								{{ message.text.split('\n')[0] }}
 							</p>

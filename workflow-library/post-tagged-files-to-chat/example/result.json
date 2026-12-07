@@ -17,7 +17,8 @@
 		"messages": [
 			{
 				"to": "Discord webhook",
-				"text": "IMG_4182.jpg"
+				"text": "IMG_4182.jpg",
+				"attachment": "IMG_4182.jpg"
 			}
 		]
 	},

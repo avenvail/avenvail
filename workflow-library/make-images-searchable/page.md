@@ -1,5 +1,5 @@
 ---
-title: Make screenshots searchable by the text in them
+title: Make screenshots searchable with OCR
 summary: Read the text in every new image with OCR and keep it with the file, so searching for a word finds the screenshot that shows it. Runs on your own server with no AI.
 guide: /guides/searchable-screenshots
 ---

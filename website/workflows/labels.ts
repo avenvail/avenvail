@@ -34,7 +34,7 @@ export const triggerIcons: Record<string, string> = {
 export const aiLabels = {
 	none: 'No AI',
 	optional: 'AI optional',
-	required: 'Uses AI',
+	required: 'AI required',
 } as const
 
 export function integrationLabel(id: string) {

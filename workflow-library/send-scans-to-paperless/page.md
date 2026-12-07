@@ -1,4 +1,5 @@
 ---
+featured: 3
 title: Send scanned documents to Paperless-ngx
 summary: Send every PDF or scan in your Scans folder to Paperless-ngx, and keep a link to the document on the file.
 related: [extract-receipt-details, make-images-searchable]
