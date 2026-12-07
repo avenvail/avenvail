@@ -71,4 +71,46 @@ describe('DocumentViewer', () => {
 		expect(wrapper.find('[data-testid="document-text"]').text()).toBe('Read at last')
 		wrapper.unmount()
 	})
+
+	it('follows the text when it is read again or removed while open', async () => {
+		serve({ '/t1': 'First reading', '/t2': 'Second reading' })
+		const wrapper = await mount(odt, '/t1')
+		expect(wrapper.find('[data-testid="document-text"]').text()).toBe('First reading')
+
+		await wrapper.setProps({ textUrl: '/t2' })
+		await flushPromises()
+		expect(wrapper.find('[data-testid="document-text"]').text()).toBe('Second reading')
+
+		await wrapper.setProps({ textUrl: null })
+		await flushPromises()
+		expect(wrapper.find('[data-testid="document-text"]').exists()).toBe(false)
+		expect(wrapper.text()).toContain('No text to show')
+		wrapper.unmount()
+	})
+
+	it('keeps the newest text when an older request answers last', async () => {
+		let releaseOld!: () => void
+		const old = new Promise<void>((resolve) => { releaseOld = resolve })
+		vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+			if (url === '/t1') await old
+			return new Response(url === '/t1' ? 'Old text' : 'New text')
+		}))
+		const wrapper = await mountSuspended(DocumentViewer, { props: { file: { mimeType: odt, size: 1, contentUrl: '/content' }, textUrl: '/t1' } })
+		await wrapper.setProps({ textUrl: '/t2' })
+		await flushPromises()
+		releaseOld()
+		await flushPromises()
+		expect(wrapper.find('[data-testid="document-text"]').text()).toBe('New text')
+		wrapper.unmount()
+	})
+
+	it('leaves a formatted Word preview alone when the text changes', async () => {
+		serve({ '/content': 'zip' })
+		convert.toHtml.mockResolvedValue('<h1>Lease agreement</h1>')
+		const wrapper = await mount(docx, '/t1')
+		await wrapper.setProps({ textUrl: null })
+		await flushPromises()
+		expect(wrapper.find('[data-testid="document-html"] h1').text()).toBe('Lease agreement')
+		wrapper.unmount()
+	})
 })

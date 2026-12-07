@@ -12,6 +12,7 @@
 				:class="compact ? 'p-1 text-[4px] leading-[6px]' : 'p-3 text-[8px] leading-[12px]'"
 			>{{ snippet }}</pre>
 		</div>
+		<UIcon v-else :name="fileIcon(file.mimeType)" class="text-dimmed" :class="compact ? 'size-6' : 'size-10'" />
 		<span
 			v-if="kind === 'document' && snippet !== null"
 			class="absolute grid place-items-center rounded-sm bg-default ring ring-default text-muted"
@@ -21,7 +22,6 @@
 		>
 			<UIcon :name="fileIcon(file.mimeType)" :class="compact ? 'size-2.5' : 'size-4'" />
 		</span>
-		<UIcon v-else :name="fileIcon(file.mimeType)" class="text-dimmed" :class="compact ? 'size-6' : 'size-10'" />
 	</div>
 </template>
 
@@ -44,6 +44,7 @@ async function loadSnippet() {
 	const text = kind.value === 'text'
 		? await textSnippet(props.file.id, url, undefined, props.file.mimeType)
 		: await textSnippet(url, url)
+	if (snippetUrl.value !== url) return
 	snippet.value = text === null ? null : text.split(/\r?\n/).slice(0, 30).join('\n')
 }
 

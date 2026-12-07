@@ -37,7 +37,10 @@ export function useFileDetail(o: FileDetailOptions) {
 		}
 	}
 
+	let textLoads = 0
+
 	async function loadText() {
+		const seq = ++textLoads
 		textPreview.value = null
 		const f = file.value
 		if (!f) return
@@ -46,7 +49,7 @@ export function useFileDetail(o: FileDetailOptions) {
 		const text = kind === 'text'
 			? await textSnippet(f.id, f.contentUrl, previewBytes, f.mimeType)
 			: documentText ? await textSnippet(documentText, documentText, previewBytes) : null
-		if (file.value?.id === f.id) textPreview.value = text
+		if (seq === textLoads) textPreview.value = text
 	}
 
 	watch(() => file.value ? `${file.value.id}:${file.value.revision}:${documentTextUrl(file.value)}` : null, loadText)

@@ -34,42 +34,65 @@ const state = ref<'loading' | 'html' | 'text' | 'empty'>('loading')
 const html = ref('')
 const text = ref('')
 
-async function fetchOk(url: string) {
-	const response = await fetch(url, { credentials: 'same-origin' })
+let renders = 0
+let converting = false
+let aborter: AbortController | undefined
+
+async function fetchOk(url: string, signal: AbortSignal) {
+	const response = await fetch(url, { credentials: 'same-origin', signal })
 	if (!response.ok) throw new Error(String(response.status))
 	return response
 }
 
-async function render(): Promise<void> {
-	if (isWordDocument(props.file.mimeType) && props.file.size <= maxWordPreviewBytes) {
+async function showText(seq: number, signal: AbortSignal) {
+	const url = props.textUrl
+	let value = ''
+	if (url) {
 		try {
-			const value = await wordToHtml(await (await fetchOk(props.file.contentUrl)).arrayBuffer())
+			value = await (await fetchOk(url, signal)).text()
+		}
+		catch { /* nothing to show */ }
+	}
+	if (seq !== renders) return
+	text.value = value
+	state.value = value.trim() ? 'text' : 'empty'
+}
+
+async function render() {
+	const seq = ++renders
+	aborter?.abort()
+	aborter = new AbortController()
+	const { signal } = aborter
+	if (isWordDocument(props.file.mimeType) && props.file.size <= maxWordPreviewBytes) {
+		converting = true
+		try {
+			const value = await wordToHtml(await (await fetchOk(props.file.contentUrl, signal)).arrayBuffer(), signal)
+			if (seq !== renders) return
 			if (value.trim()) {
 				html.value = value
 				state.value = 'html'
 				return
 			}
 		}
-		catch { /* the extracted text is shown instead */ }
-	}
-	if (props.textUrl) {
-		try {
-			const value = await (await fetchOk(props.textUrl)).text()
-			if (value.trim()) {
-				text.value = value
-				state.value = 'text'
-				return
-			}
+		catch {
+			if (seq !== renders) return
 		}
-		catch { /* nothing to show */ }
+		finally {
+			converting = false
+		}
 	}
-	state.value = 'empty'
+	await showText(seq, signal)
 }
 
-watch(() => props.textUrl, (url, old) => {
-	if (url !== old && state.value === 'empty') render()
+watch(() => props.textUrl, () => {
+	if (state.value === 'html' || converting) return
+	const seq = ++renders
+	aborter?.abort()
+	aborter = new AbortController()
+	showText(seq, aborter.signal)
 })
 onMounted(render)
+onBeforeUnmount(() => aborter?.abort())
 </script>
 
 <style scoped>

@@ -53,4 +53,40 @@ describe('FileThumb for documents', () => {
 		expect(fetch).not.toHaveBeenCalled()
 		wrapper.unmount()
 	})
+
+	it('keeps the newest text when an older request answers last', async () => {
+		let releaseOld!: () => void
+		const old = new Promise<void>((resolve) => { releaseOld = resolve })
+		vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+			if (url === '/text/old') await old
+			return new Response(`text of ${url}`)
+		}))
+		const wrapper = await mount({ id: 'd4', mimeType: docx, textUrl: '/text/old' })
+		await wrapper.setProps({ file: { id: 'd4', mimeType: docx, contentUrl: '/c/d4', thumbnailUrl: null, textUrl: '/text/new' } })
+		await flushPromises()
+		releaseOld()
+		await flushPromises()
+		expect(wrapper.find('[data-testid="text-thumb"]').text()).toBe('text of /text/new')
+		wrapper.unmount()
+	})
+})
+
+describe('FileThumb for other files', () => {
+	it('shows only the thumbnail or text, without a type icon over it', async () => {
+		const image = await mountSuspended(FileThumb, { props: { file: { id: 'i1', mimeType: 'application/pdf', contentUrl: '/c/i1', thumbnailUrl: '/thumb/i1' } } })
+		expect(image.find('img').exists()).toBe(true)
+		expect(image.find('.iconify, [class*="i-lucide"]').exists()).toBe(false)
+		image.unmount()
+
+		const text = await mountSuspended(FileThumb, { props: { file: { id: 't1', mimeType: 'text/plain', contentUrl: '/c/t1', thumbnailUrl: null } } })
+		await flushPromises()
+		expect(text.find('[data-testid="text-thumb"]').exists()).toBe(true)
+		expect(text.find('[data-testid="document-badge"]').exists()).toBe(false)
+		expect(text.find('.iconify, [class*="i-lucide"]').exists()).toBe(false)
+		text.unmount()
+
+		const other = await mountSuspended(FileThumb, { props: { file: { id: 'o1', mimeType: 'application/zip', contentUrl: '/c/o1', thumbnailUrl: null } } })
+		expect(other.find('.iconify, [class*="i-lucide"]').exists()).toBe(true)
+		other.unmount()
+	})
 })

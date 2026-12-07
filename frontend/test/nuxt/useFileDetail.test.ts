@@ -158,6 +158,29 @@ describe('useFileDetail', () => {
 		vi.unstubAllGlobals()
 	})
 
+	it('keeps the newest document text when an older request answers last, or none once it is gone', async () => {
+		let releaseOld!: () => void
+		const old = new Promise<void>((resolve) => { releaseOld = resolve })
+		vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+			if (url === '/race/1') await old
+			return new Response(url === '/race/1' ? 'Old text' : 'New text')
+		}))
+		const docx = { name: 'lease.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
+		const withText = (n: number | null) => detail('a', { ...docx, attachments: n ? [{ id: `t${n}`, name: 'Document text', contentUrl: `/race/${n}` }] : [] } as Partial<FileDetail>)
+		getFile.mockResolvedValueOnce(withText(1)).mockResolvedValueOnce(withText(2)).mockResolvedValueOnce(withText(null))
+		const { detail: d } = await setup()
+
+		emit('files.changed', ['a'])
+		await vi.waitFor(() => expect(d.textPreview.value).toBe('New text'))
+		releaseOld()
+		await new Promise(resolve => setTimeout(resolve, 0))
+		expect(d.textPreview.value).toBe('New text')
+
+		emit('files.changed', ['a'])
+		await vi.waitFor(() => expect(d.textPreview.value).toBeNull())
+		vi.unstubAllGlobals()
+	})
+
 	it('shows that the file was removed elsewhere', async () => {
 		getFile.mockResolvedValueOnce(detail('a'))
 		const { detail: d } = await setup()
