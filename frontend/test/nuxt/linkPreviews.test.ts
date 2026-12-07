@@ -32,6 +32,19 @@ describe('link preview templates', () => {
 		expect(linkPreviewError(form)).toBeNull()
 		expect(linkPreviewBody(form)).toEqual({ enabled: true, title: null, description: null, siteName: null, color: '#7560C5' })
 	})
+
+	it('lets previews be turned off past invalid hidden fields, keeping their saved values', () => {
+		const saved = linkPreviewForm({ enabled: true, title: 'Old', color: '#000000' })
+		const form = { ...saved, enabled: false, title: 'New', color: 'nope' }
+		expect(linkPreviewError(form)).toBeNull()
+		expect(linkPreviewSaveBody(form, saved)).toEqual({ enabled: false, title: 'New', description: null, siteName: null, color: '#000000' })
+		expect(linkPreviewSaveBody({ ...form, enabled: true }, saved).color).toBe('NOPE')
+	})
+
+	it('refuses a variable that would pass the field limit', () => {
+		expect(insertLinkPreviewVariable('by', 'user.name', 'title')).toBe('by {user.name}')
+		expect(insertLinkPreviewVariable('x'.repeat(linkPreviewLimit('siteName') - 5), 'file.name', 'siteName')).toBeNull()
+	})
 })
 
 describe('link previews page', () => {
@@ -60,6 +73,37 @@ describe('link previews page', () => {
 		document.body.querySelector<HTMLFormElement>('[data-testid="link-preview-form"]')!.requestSubmit()
 		await vi.waitFor(() => expect(Api.updateLinkPreviewSettings).toHaveBeenCalled())
 		expect(mocked(Api.updateLinkPreviewSettings).mock.calls[0]![0]).toEqual({ body: { enabled: true, title: '{file.name}!', description: 'Size {file.size}', siteName: 'My shots', color: '#112233' } })
+		wrapper.unmount()
+	})
+
+	it('keeps the form locked while saving, so later edits are not overwritten', async () => {
+		mocked(Api.getLinkPreviewSettings).mockResolvedValue({ data: { enabled: true, title: null, description: null, siteName: null, color: null } })
+		let finish!: (value: unknown) => void
+		mocked(Api.updateLinkPreviewSettings).mockImplementation(() => new Promise((resolve) => { finish = resolve }))
+		const wrapper = await mountSuspended(LinkPreviewsPage, { attachTo: document.body })
+		const title = document.body.querySelector<HTMLInputElement>('[data-testid="link-preview-title"] input, input[data-testid="link-preview-title"]')!
+		title.value = 'Mine'
+		title.dispatchEvent(new Event('input'))
+		await vi.waitFor(() => expect(document.body.querySelector<HTMLButtonElement>('[data-testid="link-preview-save"]')!.disabled).toBe(false))
+		document.body.querySelector<HTMLFormElement>('[data-testid="link-preview-form"]')!.requestSubmit()
+		await vi.waitFor(() => expect(document.body.querySelector<HTMLFieldSetElement>('[data-testid="link-preview-form"] fieldset')!.disabled).toBe(true))
+		finish({ data: { enabled: true, title: 'Mine', description: null, siteName: null, color: null } })
+		await vi.waitFor(() => expect(document.body.querySelector<HTMLFieldSetElement>('[data-testid="link-preview-form"] fieldset')!.disabled).toBe(false))
+		expect(title.value).toBe('Mine')
+		wrapper.unmount()
+	})
+
+	it('shows a retry instead of the form when the settings fail to load', async () => {
+		mocked(Api.getLinkPreviewSettings).mockRejectedValueOnce(new Error('offline'))
+		const wrapper = await mountSuspended(LinkPreviewsPage, { attachTo: document.body })
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="link-preview-load-error"]')).not.toBeNull())
+		expect(document.body.querySelector('[data-testid="link-preview-form"]')).toBeNull()
+
+		mocked(Api.getLinkPreviewSettings).mockResolvedValue({ data: { enabled: true, title: 'Saved', description: null, siteName: null, color: null } })
+		const retry = [...document.body.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Retry')!
+		retry.click()
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="link-preview-form"]')).not.toBeNull())
+		expect(document.body.querySelector<HTMLInputElement>('[data-testid="link-preview-title"] input, input[data-testid="link-preview-title"]')!.value).toBe('Saved')
 		wrapper.unmount()
 	})
 })

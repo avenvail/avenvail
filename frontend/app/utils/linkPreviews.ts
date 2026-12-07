@@ -30,12 +30,42 @@ const variablePattern = /\{([a-z]+\.[a-z]+)\}/g
 
 export type LinkPreviewError = 'colorInvalid' | 'titleTooLong' | 'descriptionTooLong' | 'siteNameTooLong'
 
+type LinkPreviewField = 'title' | 'description' | 'siteName' | 'color'
+
+const fieldErrors: Record<LinkPreviewField, LinkPreviewError> = { title: 'titleTooLong', description: 'descriptionTooLong', siteName: 'siteNameTooLong', color: 'colorInvalid' }
+
+export function linkPreviewFieldError(form: LinkPreviewForm, field: LinkPreviewField): LinkPreviewError | null {
+	const value = form[field].trim()
+	const valid = field === 'color' ? !value || colorPattern.test(value) : value.length <= linkPreviewLimit(field)
+	return valid ? null : fieldErrors[field]
+}
+
+const fields: LinkPreviewField[] = ['title', 'description', 'siteName', 'color']
+
+/** Hidden fields don't block turning previews off; {@link linkPreviewSaveBody} keeps their saved values instead. */
 export function linkPreviewError(form: LinkPreviewForm): LinkPreviewError | null {
-	if (form.title.trim().length > linkPreviewLimit('title')) return 'titleTooLong'
-	if (form.description.trim().length > linkPreviewLimit('description')) return 'descriptionTooLong'
-	if (form.siteName.trim().length > linkPreviewLimit('siteName')) return 'siteNameTooLong'
-	if (form.color.trim() && !colorPattern.test(form.color.trim())) return 'colorInvalid'
+	if (!form.enabled) return null
+	for (const field of fields) {
+		const error = linkPreviewFieldError(form, field)
+		if (error) return error
+	}
 	return null
+}
+
+/** With previews off, an invalid hidden field is sent as last saved, so it neither blocks the save nor is stored. */
+export function linkPreviewSaveBody(form: LinkPreviewForm, saved: LinkPreviewForm): Api.ShareEmbedSettings {
+	if (form.enabled) return linkPreviewBody(form)
+	const merged = { ...form }
+	for (const field of fields) {
+		if (linkPreviewFieldError(form, field)) merged[field] = saved[field]
+	}
+	return linkPreviewBody(merged)
+}
+
+/** Adds a variable to a template, or returns null when it would pass the field's limit. */
+export function insertLinkPreviewVariable(current: string, variable: LinkPreviewVariable, field: 'title' | 'description' | 'siteName') {
+	const next = `${current}${current && !current.endsWith(' ') ? ' ' : ''}{${variable}}`
+	return next.trim().length <= linkPreviewLimit(field) ? next : null
 }
 
 export function linkPreviewBody(form: LinkPreviewForm): Api.ShareEmbedSettings {

@@ -648,6 +648,7 @@
     "offPreview": "Apps show only the link, or the page title \"{name}\".",
     "sampleName": "screenshot.png",
     "saved": "Link previews saved",
+    "loadFailed": "Your link preview settings couldn't be loaded",
     "errors": {
       "colorInvalid": "The colour must be a hex code such as #7560C5.",
       "titleTooLong": "The title can be at most {title} characters.",
