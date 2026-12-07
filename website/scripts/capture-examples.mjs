@@ -6,7 +6,8 @@
 // in its result.json. AI examples need OPENROUTER_API_KEY, Discord ones DISCORD_WEBHOOK_URL; OCR, ntfy, S3 (SeaweedFS),
 // Paperless-ngx and Immich ones get a local server. --search <slug>=<word> searches for another word, when an AI run worded things differently.
 // Needs Docker. --image and --ocr-image skip the builds and use those images; --keep leaves the instance running.
-// A template's first example is captured by hand with pnpm capture-example, which this then repeats.
+// A template's first example is captured by hand with pnpm capture-example, which this then repeats, or from
+// example/capture.json ({ connections: { <resource key>: <service> }, input: { file, name, type, paste?, tag?, ... } }).
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -46,11 +47,25 @@ const services = {
 const plan = []
 const skipped = []
 let upToDate = 0
-for (const slug of readdirSync(library).filter(d => existsSync(join(library, d, 'example', 'result.json'))).sort()) {
+/** A first capture's plan, shaped like the result.json it will become. */
+function firstCapture(template, spec) {
+	const configuration = Object.entries(spec.connections ?? {}).map(([key, service]) => {
+		const resource = template.resources.find(r => r.key === key && r.type === 'connection')
+		if (!resource) throw new Error(`capture.json names connection "${key}", which the template doesn't have.`)
+		return { label: resource.name, value: service }
+	})
+	return { configuration, input: spec.input }
+}
+
+const exampleFile = (slug, f) => join(library, slug, 'example', f)
+for (const slug of readdirSync(library).filter(d => existsSync(exampleFile(d, 'result.json')) || existsSync(exampleFile(d, 'capture.json'))).sort()) {
 	if (positionals.length && !positionals.includes(slug)) continue
 	const template = JSON.parse(readFileSync(join(library, slug, 'template.json'), 'utf8'))
-	const result = JSON.parse(readFileSync(join(library, slug, 'example', 'result.json'), 'utf8'))
-	const reason = args.all || positionals.length ? 'asked for' : outOfDate(slug, template, result)
+	const first = !existsSync(exampleFile(slug, 'result.json'))
+	const result = first
+		? firstCapture(template, JSON.parse(readFileSync(exampleFile(slug, 'capture.json'), 'utf8')))
+		: JSON.parse(readFileSync(exampleFile(slug, 'result.json'), 'utf8'))
+	const reason = first ? 'it has no example yet' : args.all || positionals.length ? 'asked for' : outOfDate(slug, template, result)
 	if (!reason) {
 		upToDate++
 		continue

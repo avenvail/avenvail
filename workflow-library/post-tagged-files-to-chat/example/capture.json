@@ -1,0 +1,11 @@
+{
+	"connections": {
+		"chat": "Discord webhook"
+	},
+	"input": {
+		"file": "input.jpg",
+		"name": "IMG_4182.jpg",
+		"type": "image/jpeg",
+		"tag": "post"
+	}
+}

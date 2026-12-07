@@ -304,7 +304,7 @@ function readExample(dir: string, slug: string, template: Parameters<typeof temp
 	if (output) bad(`result.json ${output}`)
 	if (!result.hashes || !str(result.hashes.template) || !str(result.hashes.input)) bad('result.json needs "hashes" for the template and input it ran. Capture it again with pnpm capture-example.')
 	if (!assets) bad('assets.json is missing. List every example file with its source, author and licence.')
-	const files = readdirSync(exampleDir).filter(f => f !== 'result.json' && f !== 'assets.json')
+	const files = readdirSync(exampleDir).filter(f => f !== 'result.json' && f !== 'assets.json' && f !== 'capture.json')
 	for (const file of files) {
 		const entry = assets?.[file]
 		if (!entry || !str(entry.source) || !str(entry.author) || !str(entry.license)) bad(`${file} needs source, author and license in assets.json.`)
