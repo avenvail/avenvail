@@ -6172,7 +6172,7 @@
     "removeTitle": "Remove {name}?",
     "removeHelp": "You can't sign in with this passkey anymore. Remove it from the device or password manager too.",
     "actionsFor": "Actions for {name}",
-    "description": "Sign in with your device or security key.",
+    "description": "Sign in with your device or security key. Passkey sign-ins don't ask for a two-factor code.",
     "registered": "None registered | 1 registered | {n} registered"
   },
   "confirmIdentity": {
@@ -6595,6 +6595,7 @@
       "copyRedirectUri": "Copy redirect URI",
       "issuer": "Issuer",
       "managedNote": "Single sign-on is managed through server environment variables. Configuration changes require a restart."
-    }
+    },
+    "loadError": "Couldn't load the authentication settings"
   }
 }

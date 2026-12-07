@@ -19,7 +19,7 @@
 
 			<AccountPasskeysRow />
 
-			<AccountTwoFactorRow v-if="methods?.hasPassword && twoFactor && (twoFactor.available || twoFactor.enabled)" :status="twoFactor" @changed="refreshTwoFactor" />
+			<AccountTwoFactorRow v-if="methods?.hasPassword && twoFactor && (twoFactor.available || twoFactor.enabled)" :status="twoFactor" @changed="refreshTwoFactor()" />
 
 			<AccountSsoRow
 				v-if="methods?.sso"
@@ -31,7 +31,7 @@
 			/>
 		</ul>
 
-		<AccountPasswordDialog v-model:open="passwordOpen" :has-password="!!methods?.hasPassword" :user-name="me?.name" @changed="refresh" />
+		<AccountPasswordDialog v-model:open="passwordOpen" :has-password="!!methods?.hasPassword" :user-name="me?.name" @changed="refreshAll" />
 	</div>
 </template>
 
@@ -44,10 +44,17 @@ const route = useRoute()
 const router = useRouter()
 const me = useState<Me | null>('me')
 
-const [{ data: methods, refresh }, { data: twoFactor, refresh: refreshTwoFactor }] = await Promise.all([
+const [{ data: loadedMethods, refresh }, { data: loadedTwoFactor, refresh: refreshTwoFactor }] = await Promise.all([
 	useAsyncData('sign-in-methods', () => Api.getSignInMethods().then(r => r.data)),
 	useAsyncData('two-factor', () => Api.getTwoFactorStatus().then(r => r.data)),
 ])
+// A failed refresh resets the data; keep the last good values so open dialogs, such as new recovery codes, stay mounted.
+const methods = useLastValue(loadedMethods)
+const twoFactor = useLastValue(loadedTwoFactor)
+
+async function refreshAll() {
+	await Promise.all([refresh(), refreshTwoFactor()])
+}
 
 const passwordOpen = ref(false)
 const ssoError = ref<string | null>(typeof route.query.sso_error === 'string' ? translateProblem({ code: route.query.sso_error }) : null)
