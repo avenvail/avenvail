@@ -258,7 +258,7 @@
 </template>
 
 <script setup lang="ts">
-const { links, imageTag } = useAppConfig()
+const { links } = useAppConfig()
 
 const anatomy = [
 	{ label: 'Navigation', text: 'Library, sharing and automation' },
@@ -339,6 +339,7 @@ const integrations = [
 		{ name: 'OpenID Connect', icon: 'i-simple-icons-openid' },
 		{ name: 'Pocket ID', icon: 'i-lucide-id-card' },
 		{ name: 'Authentik', icon: 'i-simple-icons-authentik' },
+		{ name: 'Authelia', icon: 'i-simple-icons-authelia' },
 		{ name: 'Keycloak', icon: 'i-simple-icons-keycloak' },
 		{ name: 'Passkeys', icon: 'i-lucide-key-round' },
 		{ name: 'Two-factor codes', icon: 'i-lucide-smartphone' },
@@ -355,23 +356,24 @@ const spec = [
 	{ label: 'Database', value: 'SQLite in the data volume. No separate database, cache or queue.' },
 	{ label: 'File storage', value: 'Local disk or an S3-compatible bucket' },
 	{ label: 'Backups', value: 'Built-in backup and restore commands' },
-	{ label: 'Accounts', value: 'Multiple users with admin and member roles' },
+	{ label: 'Accounts', value: 'Multiple users with admin and member roles, single sign-on with Pocket ID, Authentik, Authelia or Keycloak' },
 	{ label: 'API', value: 'Documented REST API with an OpenAPI spec' },
 ]
 
 const compose = `services:
   avenvail:
-    image: ghcr.io/avenvail/avenvail:${imageTag}
+    image: ghcr.io/avenvail/avenvail:latest
     restart: unless-stopped
     ports:
       - "8080:8080"
     volumes:
       - avenvail-data:/data
-      - ./backups:/backups
+      - avenvail-backups:/backups
     env_file: .env
 
 volumes:
-  avenvail-data:`
+  avenvail-data:
+  avenvail-backups:`
 
 const env = 'Avenvail__BaseUrl=https://files.example.com'
 </script>

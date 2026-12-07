@@ -1382,6 +1382,16 @@ export type SourceKindItem = {
     available: boolean;
 };
 
+/**
+ * What an administrator needs to set up or check single sign-on. Never includes the client secret.
+ */
+export type SsoConfiguration = {
+    enabled: boolean;
+    callbackUrl: string;
+    displayName: null | string;
+    issuer: null | string;
+};
+
 export type SsoMethod = {
     name: string;
     linked: boolean;
@@ -3130,6 +3140,39 @@ export type GetSignInMethodsResponses = {
 };
 
 export type GetSignInMethodsResponse = GetSignInMethodsResponses[keyof GetSignInMethodsResponses];
+
+export type GetSsoConfigurationData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/sso/configuration';
+};
+
+export type GetSsoConfigurationErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetSsoConfigurationError = GetSsoConfigurationErrors[keyof GetSsoConfigurationErrors];
+
+export type GetSsoConfigurationResponses = {
+    /**
+     * OK
+     */
+    200: SsoConfiguration;
+};
+
+export type GetSsoConfigurationResponse = GetSsoConfigurationResponses[keyof GetSsoConfigurationResponses];
 
 export type StartSsoData = {
     body?: never;

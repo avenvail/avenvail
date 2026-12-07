@@ -16,7 +16,7 @@ A prerelease tag such as `v0.8.0-rc.1` pushes only `0.8.0-rc.1` and creates a pr
 ## Cutting a release
 
 1. Check that CI is green on the `main` commit you are releasing.
-2. For a new minor version, update `AVENVAIL_IMAGE` in `deployments/digitalocean/avenvail-droplet.sh` and the image tags in `docs-site/content/` (installation, updating, reverse proxy, DigitalOcean and documentation pages) to `X.Y`. Add `docs/release-notes/X.Y.Z.md` for anything that needs action when upgrading. Merge that first.
+2. Add `docs/release-notes/X.Y.Z.md` for anything that needs action when upgrading, and merge it first. Docs, the website and the DigitalOcean installer use `:latest`, so no image tags need bumping.
 3. Tag and push:
 
    ```bash

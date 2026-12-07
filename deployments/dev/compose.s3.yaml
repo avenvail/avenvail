@@ -13,7 +13,7 @@ services:
       - "${AVENVAIL_PORT:-8081}:8080"
     volumes:
       - avenvail-data:/data
-      - ../../backups:/backups
+      - avenvail-backups:/backups
     environment:
       Avenvail__BaseUrl: http://localhost:${AVENVAIL_PORT:-8081}
       Avenvail__Storage__Provider: s3
@@ -48,4 +48,5 @@ services:
 
 volumes:
   avenvail-data:
+  avenvail-backups:
   s3-data:

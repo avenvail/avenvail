@@ -16,7 +16,7 @@ Avenvail is an open-source, self-hosted file hosting, sharing and automation pla
 - Organize files with folders, tags and typed fields, find them with full-text search and filters, including the text inside PDFs, Office files, e-books and emails, and spot exact duplicates.
 - Share files with unlisted links that can expire, need a password or stop after a number of downloads, and see their views and downloads on one page. Share folders and selections as ZIP downloads, paste text and code onto highlighted share pages, and shorten links at `/l/`. Collect files from people without an account through upload requests.
 - Automate with workflows that process uploads before they're saved, or act on files already in the library and on pastes: image steps, AI classification and extraction, OCR for images and scanned PDFs, notifications and webhooks, files posted to Telegram, Slack or Discord, and copies to WebDAV, S3, Immich and Paperless-ngx. Run them on upload, on a schedule or from an inbound webhook, and start from a gallery of ready-made templates.
-- Multiple users, single sign-on, two-factor codes and passkeys, backups and restore, and importers for Zipline, XBackBone and plain folders.
+- Multiple users, single sign-on with Pocket ID, Authentik, Authelia, Keycloak or any OpenID Connect provider, two-factor codes and passkeys, backups and restore, and importers for Zipline, XBackBone and plain folders.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/avenvail/avenvail/main/website/public/screenshots/editor-light@2x.webp" alt="The workflow editor: File uploaded, then a Condition on the file name. True goes to Rename and Move to folder, false goes to Add tags." width="900">
@@ -24,24 +24,14 @@ Avenvail is an open-source, self-hosted file hosting, sharing and automation pla
 
 ## Quick start
 
-You need a Linux server (`amd64` or `arm64`) with Docker Compose. Make a folder with this `compose.yaml`:
+You need a Linux server (`amd64` or `arm64`) with Docker Compose. In an empty folder, download [`compose.yaml`](compose.yaml) and the example settings:
 
-```yaml
-services:
-  avenvail:
-    image: ghcr.io/avenvail/avenvail:latest
-    restart: unless-stopped
-    ports:
-      - "8080:8080"
-    volumes:
-      - avenvail-data:/data
-    env_file: .env
-
-volumes:
-  avenvail-data:
+```bash
+curl -fsSLO https://raw.githubusercontent.com/avenvail/avenvail/main/compose.yaml
+curl -fsSL https://raw.githubusercontent.com/avenvail/avenvail/main/.env.example -o .env
 ```
 
-and a `.env` next to it with the address people will use to reach it:
+In `.env`, set the address people will use to reach it:
 
 ```dotenv
 Avenvail__BaseUrl=https://files.example.com
@@ -54,7 +44,9 @@ docker compose up -d
 docker compose exec avenvail cat /data/bootstrap-secret
 ```
 
-Open your base URL, enter the secret and create the administrator. Before exposing it, put Avenvail behind a reverse proxy that terminates HTTPS, such as Caddy or nginx: see [Reverse proxies and HTTPS](https://docs.avenvail.dev/self-hosting/reverse-proxy). [Installation](https://docs.avenvail.dev/getting-started/installation) covers pinning a minor version tag for safer updates, backups and what lives in `/data`, and [ShareX](https://docs.avenvail.dev/getting-started/sharex) connects your first client. A DigitalOcean installer script is also available: see [DigitalOcean](https://docs.avenvail.dev/self-hosting/digitalocean).
+To update: back up, read the [release notes](https://github.com/avenvail/avenvail/releases) (`latest` can move to a new minor version, which may migrate the database), then `docker compose pull && docker compose up -d`. See [Upgrades](https://docs.avenvail.dev/getting-started/updating).
+
+Open your base URL, enter the secret and create the administrator. Before exposing it, put Avenvail behind a reverse proxy that terminates HTTPS, such as Caddy or nginx: see [Reverse proxies and HTTPS](https://docs.avenvail.dev/self-hosting/reverse-proxy). [Installation](https://docs.avenvail.dev/getting-started/installation) covers image tags, updates, backups and what lives in `/data`, and [ShareX](https://docs.avenvail.dev/getting-started/sharex) connects your first client. A DigitalOcean installer script is also available: see [DigitalOcean](https://docs.avenvail.dev/self-hosting/digitalocean).
 
 ## Layout
 
@@ -77,10 +69,10 @@ To contribute, start with [`CONTRIBUTING.md`](CONTRIBUTING.md). To run from sour
 
 ```bash
 cp .env.example .env      # set Avenvail__BaseUrl
-docker compose up --build
+docker compose -f compose.dev.yaml up --build
 ```
 
-Then open http://localhost:8080 and read the setup secret with `docker compose exec avenvail cat /data/bootstrap-secret`. Checks, migrations, translations and S3 testing are in [Local development](https://docs.avenvail.dev/development). To add background jobs, file processors or workflow steps, see [Plugin development](https://docs.avenvail.dev/development/plugins). The documentation site runs with `docker compose up docs` on http://localhost:3001; see [`docs-site/README.md`](docs-site/README.md). Releases are described in [`docs/releasing.md`](docs/releasing.md).
+Then open http://localhost:8080 and read the setup secret with `docker compose -f compose.dev.yaml exec avenvail cat /data/bootstrap-secret`. `compose.yaml` is the install file and only pulls published images; `compose.dev.yaml` builds from the checkout and has the development services. Checks, migrations, translations and S3 testing are in [Local development](https://docs.avenvail.dev/development). To add background jobs, file processors or workflow steps, see [Plugin development](https://docs.avenvail.dev/development/plugins). The documentation site runs with `docker compose -f compose.dev.yaml up docs` on http://localhost:3001; see [`docs-site/README.md`](docs-site/README.md). Releases are described in [`docs/releasing.md`](docs/releasing.md).
 
 To report a security issue, see [`SECURITY.md`](SECURITY.md).
 

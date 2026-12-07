@@ -8,7 +8,19 @@
 			</UDashboardNavbar>
 
 			<UDashboardToolbar class="lg:hidden">
-				<UNavigationMenu :items="barItems" highlight class="-mx-1 flex-1 overflow-x-auto" :ui="{ linkLabel: 'overflow-visible whitespace-nowrap' }" :aria-label="t('nav.settings')" />
+				<UDropdownMenu :items="menuItems" :content="{ align: 'start' }" :ui="{ content: 'w-(--reka-dropdown-menu-trigger-width) min-w-56' }">
+					<UButton
+						color="neutral"
+						variant="outline"
+						:icon="current?.icon"
+						trailing-icon="i-lucide-chevron-down"
+						class="w-full sm:w-72"
+						:ui="{ trailingIcon: 'ms-auto' }"
+						data-testid="settings-page-menu"
+					>
+						{{ current?.label ?? t('nav.settings') }}
+					</UButton>
+				</UDropdownMenu>
 			</UDashboardToolbar>
 		</template>
 
@@ -17,7 +29,7 @@
 				<div class="hidden lg:block w-48 shrink-0">
 					<UNavigationMenu :items="sideItems" orientation="vertical" :aria-label="t('nav.settings')" :ui="{ label: 'text-meta text-muted px-2.5 pt-3 pb-1 first:pt-0' }" />
 				</div>
-				<div class="min-w-0 w-full max-w-3xl space-y-6">
+				<div class="min-w-0 w-full max-w-4xl space-y-6">
 					<UAlert
 						v-if="demoAccess"
 						color="info"
@@ -37,7 +49,7 @@
 </template>
 
 <script setup lang="ts">
-import type { NavigationMenuItem } from '@nuxt/ui'
+import type { DropdownMenuItem, NavigationMenuItem } from '@nuxt/ui'
 
 const { t } = useI18n()
 const groups = useSettingsNav()
@@ -49,5 +61,9 @@ const sideItems = computed<NavigationMenuItem[][]>(() => groups.value.map(g => [
 	{ label: g.label, type: 'label' as const },
 	...g.items,
 ]))
-const barItems = computed<NavigationMenuItem[][]>(() => groups.value.map(g => g.items.map(({ icon: _, ...i }) => i)))
+const current = computed(() => groups.value.flatMap(g => g.items).find(i => route.path === i.to || route.path.startsWith(`${i.to}/`)))
+const menuItems = computed<DropdownMenuItem[][]>(() => groups.value.map(g => [
+	{ label: g.label, type: 'label' as const },
+	...g.items.map(i => ({ ...i, active: i.to === current.value?.to })),
+]))
 </script>

@@ -21,7 +21,9 @@
     "close": "Close",
     "yes": "Yes",
     "no": "No",
-    "edit": "Edit"
+    "edit": "Edit",
+    "copy": "Copy",
+    "copied": "Copied"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -247,7 +249,8 @@
     "automation": "Automation",
     "secondary": "Secondary",
     "shortLinks": "Short links",
-    "about": "About"
+    "about": "About",
+    "authentication": "Authentication"
   },
   "docs": {
     "learnMore": "Learn more",
@@ -335,7 +338,9 @@
       "account": "Administrator {name} created",
       "address": "Links use {url}",
       "sharexDone": "ShareX token created. Manage tokens and link options in {link}.",
-      "sharexSkipped": "ShareX not connected yet. Set it up any time in {link}."
+      "sharexSkipped": "ShareX not connected yet. Set it up any time in {link}.",
+      "sso": "Want people to sign in with Pocket ID, Authentik or another identity provider? {link}",
+      "ssoLink": "Set up single sign-on"
     },
     "manageLaterLink": "Upload clients settings",
     "back": "Back",
@@ -6131,7 +6136,7 @@
   },
   "security": {
     "title": "Sign-in and security",
-    "intro": "How you sign in to Avenvail. API tokens, such as the one ShareX uses, are separate and keep working when you change these.",
+    "intro": "Manage how you sign in and protect your account.",
     "passwordTitle": "Password",
     "setPasswordTitle": "Set a password",
     "setPasswordIntro": "You sign in with single sign-on only. Set a password to also sign in without it.",
@@ -6146,7 +6151,14 @@
     "ssoUnlink": "Unlink",
     "ssoLinkedToast": "Single sign-on linked",
     "ssoUnlinkedToast": "Single sign-on unlinked",
-    "ssoUnlinkNeedsPassword": "Set a password before unlinking, so you can still sign in."
+    "ssoUnlinkNeedsPassword": "Set a password before unlinking, so you can still sign in.",
+    "passwordDescription": "Sign in using your account password.",
+    "passwordConfigured": "Configured",
+    "passwordNotSet": "Not set",
+    "passwordOff": "Off",
+    "ssoLinkedStatus": "Linked",
+    "ssoNotLinkedStatus": "Not linked",
+    "ssoManage": "Manage"
   },
   "searchErrors": {
     "search_field_unknown": "No field has the key {key}. To search for text with a colon, put it in quotes, such as \"10:30\".",
@@ -6166,9 +6178,7 @@
   "twoFactor": {
     "title": "Two-factor authentication",
     "on": "On. Signing in with your password also asks for a code from your authenticator app.",
-    "off": "Off. Add a code from an authenticator app to signing in with your password.",
     "codesLeft": "{n} recovery code left | {n} recovery codes left",
-    "setUp": "Set up",
     "setupTitle": "Set up two-factor authentication",
     "setupIntro": "Scan the code with an authenticator app such as 1Password, Bitwarden, Google Authenticator or Microsoft Authenticator, then enter the 6-digit code it shows.",
     "qrLabel": "QR code for your authenticator app",
@@ -6189,13 +6199,20 @@
     "download": "Download",
     "codesCopied": "Recovery codes copied",
     "fileHeading": "Avenvail recovery codes. Each code works once.",
-    "saved": "I've saved them"
+    "saved": "I've saved them",
+    "description": "Add an extra layer of security to password sign-ins.",
+    "enabled": "Enabled",
+    "disabledStatus": "Disabled",
+    "enable": "Enable",
+    "manage": "Manage",
+    "manageTitle": "Two-factor authentication",
+    "recoveryCodes": "Recovery codes",
+    "turnOffSummary": "Stop asking for a code when you sign in with your password."
   },
   "passkeys": {
     "title": "Passkeys",
-    "intro": "Sign in with your fingerprint, face, screen lock or a security key instead of your password. A passkey sign-in doesn't ask for a two-factor code, because the passkey already proves it's you.",
     "unsupported": "This browser can't use passkeys.",
-    "add": "Add a passkey",
+    "add": "Add passkey",
     "addTitle": "Add a passkey",
     "addHelp": "Name it after the device or password manager that keeps it. Your browser asks you to confirm next.",
     "defaultName": "Passkey",
@@ -6210,7 +6227,9 @@
     "remove": "Remove",
     "removeTitle": "Remove {name}?",
     "removeHelp": "You can't sign in with this passkey anymore. Remove it from the device or password manager too.",
-    "actionsFor": "Actions for {name}"
+    "actionsFor": "Actions for {name}",
+    "description": "Sign in with your device or security key. Passkey sign-ins don't ask for a two-factor code.",
+    "registered": "None registered | 1 registered | {n} registered"
   },
   "confirmIdentity": {
     "title": "Confirm it's you",
@@ -6613,5 +6632,26 @@
       "body": "The browser's storage for the demo is full, so a reload would lose recent changes. Reset the demo to start fresh."
     },
     "startupFailed": "The demo couldn't start in this browser. It needs service workers and site storage, which private browsing or strict privacy settings can turn off. Try a regular window in a current browser."
+  },
+  "authentication": {
+    "title": "Authentication",
+    "intro": "View and manage authentication methods available on this instance.",
+    "sso": {
+      "title": "Single sign-on",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "description": "Allow users to sign in through an external identity provider.",
+      "notConfigured": "Single sign-on is not configured on this instance. To enable it, configure the required environment variables and restart Avenvail.",
+      "guide": "View setup guide",
+      "details": "Configuration details",
+      "status": "Status",
+      "provider": "Identity provider",
+      "redirectUri": "Redirect URI",
+      "redirectUriHelp": "Add this to your identity provider's client as the redirect URI, also called the callback URL. It has to match exactly.",
+      "copyRedirectUri": "Copy redirect URI",
+      "issuer": "Issuer",
+      "managedNote": "Single sign-on is managed through server environment variables. Configuration changes require a restart."
+    },
+    "loadError": "Couldn't load the authentication settings"
   }
 }

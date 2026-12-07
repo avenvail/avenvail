@@ -49,6 +49,9 @@ public static class SingleSignOn
 
     public sealed record SetupRequest(string? Token);
 
+    /// <summary>What an administrator needs to set up or check single sign-on. Never includes the client secret.</summary>
+    public sealed record SsoConfiguration(bool Enabled, string CallbackUrl, string? DisplayName, string? Issuer);
+
     public static AuthenticationBuilder AddAvenvailSingleSignOn(this AuthenticationBuilder auth, AvenvailOptions avenvail)
     {
         var secure = avenvail.BaseUri.Scheme == "https" ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
@@ -134,10 +137,18 @@ public static class SingleSignOn
             return new SignInOptions(!oidc.DisablePasswordLogin, oidc.Enabled ? new SsoOption(oidc.DisplayName) : null);
         }).WithName("GetSignInOptions").WithSummary("List the sign-in options");
         auth.MapGet("/methods", MethodsAsync).RequireAuthorization(AuthPolicies.Session).WithName("GetSignInMethods").WithSummary("List your sign-in methods").Produces<SignInMethods>();
+        auth.MapGet("/sso/configuration", Configuration).RequireAuthorization(AuthPolicies.Admin).WithName("GetSsoConfiguration").WithSummary("Get the single sign-on configuration").Produces<SsoConfiguration>();
         auth.MapGet("/sso/start", StartAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithName("StartSso").WithSummary("Start single sign-on").Produces(StatusCodes.Status302Found);
         auth.MapGet("/sso/complete", CompleteAsync).WithName("CompleteSso").WithSummary("Finish single sign-on").Produces(StatusCodes.Status302Found);
         auth.MapDelete("/sso", UnlinkAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery().WithName("UnlinkSso").WithSummary("Unlink single sign-on").Produces(StatusCodes.Status204NoContent);
         app.MapPost("/api/v1/account-setup/sso", PrepareSetupAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).DisableAntiforgery().WithName("PrepareAccountSetupSso").WithSummary("Prepare account setup with single sign-on").Produces(StatusCodes.Status204NoContent);
+    }
+
+    private static SsoConfiguration Configuration(IOptions<AvenvailOptions> options)
+    {
+        var oidc = options.Value.Oidc;
+        var callback = options.Value.Url(CallbackPath);
+        return oidc.Enabled ? new SsoConfiguration(true, callback, oidc.DisplayName, oidc.Authority) : new SsoConfiguration(false, callback, null, null);
     }
 
     private static async Task<IResult> MethodsAsync(ClaimsPrincipal principal, UserManager<User> users, IOptions<AvenvailOptions> options, AvenvailDbContext db, CancellationToken ct)

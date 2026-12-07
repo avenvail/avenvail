@@ -8,7 +8,7 @@ const mocked = (fn: unknown) => fn as Fn
 
 afterEach(() => {
 	document.body.innerHTML = ''
-	for (const fn of [Api.completeSetup, Api.getMe, Api.getInstance, Api.createToken, Api.confirmIdentity]) mocked(fn).mockReset()
+	for (const fn of [Api.completeSetup, Api.getMe, Api.getInstance, Api.createToken, Api.confirmIdentity, Api.getSignInOptions]) mocked(fn).mockReset()
 })
 
 function button(text: string) {
@@ -25,6 +25,7 @@ describe('setup wizard', () => {
 		mocked(Api.completeSetup).mockResolvedValue({ data: null })
 		mocked(Api.getMe).mockResolvedValue({ data: { id: 'u1', name: 'admin', role: 'admin' } })
 		mocked(Api.getInstance).mockRejectedValue(new Error('offline'))
+		mocked(Api.getSignInOptions).mockResolvedValue({ data: { passwordLogin: true, sso: null } })
 		mocked(Api.confirmIdentity).mockResolvedValue({ data: null })
 		mocked(Api.createToken)
 			.mockRejectedValueOnce({ data: { code: 'identity_confirmation_required', args: { password: true, code: false, passkey: false, sso: null } } })
@@ -51,6 +52,38 @@ describe('setup wizard', () => {
 		await vi.waitFor(() => expect(mocked(Api.createToken)).toHaveBeenCalledTimes(2))
 		expect(mocked(Api.confirmIdentity)).toHaveBeenCalledWith({ body: { password: 'a long enough passphrase', code: null } })
 		await vi.waitFor(() => expect([...document.body.querySelectorAll('input')].some(i => i.value === 'avn_secret')).toBe(true))
+		wrapper.unmount()
+	})
+	async function finish(sso: { name: string } | null) {
+		mocked(Api.completeSetup).mockResolvedValue({ data: null })
+		mocked(Api.getMe).mockResolvedValue({ data: { id: 'u1', name: 'admin', role: 'admin' } })
+		mocked(Api.getInstance).mockRejectedValue(new Error('offline'))
+		mocked(Api.getSignInOptions).mockResolvedValue({ data: { passwordLogin: true, sso } })
+		const wrapper = await mountSuspended(SetupPage, { attachTo: document.body })
+		const inputs = [...document.body.querySelectorAll<HTMLInputElement>('form input')]
+		fill(inputs[0]!, 'bootstrap-secret')
+		fill(inputs[1]!, 'admin')
+		fill(inputs[2]!, 'a long enough passphrase')
+		fill(inputs[3]!, 'a long enough passphrase')
+		document.body.querySelector('form')!.requestSubmit()
+		for (const label of ['Continue', 'Continue', 'Skip for now']) {
+			await vi.waitFor(() => expect(button(label)).toBeTruthy())
+			button(label)!.click()
+		}
+		await vi.waitFor(() => expect(document.body.textContent).toContain('You\'re all set'))
+		return wrapper
+	}
+
+	it('points to single sign-on setup on the finish step while it is off', async () => {
+		const wrapper = await finish(null)
+		const note = document.body.querySelector('[data-testid="setup-sso"]')
+		expect(note?.querySelector('a')?.getAttribute('href')).toBe('/settings/authentication')
+		wrapper.unmount()
+	})
+
+	it('leaves the single sign-on note out once it is configured', async () => {
+		const wrapper = await finish({ name: 'Pocket ID' })
+		expect(document.body.querySelector('[data-testid="setup-sso"]')).toBeNull()
 		wrapper.unmount()
 	})
 })

@@ -1,22 +1,22 @@
 <template>
-	<section class="space-y-4">
-		<div class="flex flex-wrap items-center justify-between gap-2">
-			<h2 class="text-subsection text-highlighted">
-				{{ t('passkeys.title') }}
-			</h2>
-			<UButton v-if="supported" color="neutral" variant="outline" size="sm" icon="i-lucide-plus" @click="openAdd">
+	<AccountMethodRow
+		icon="i-lucide-fingerprint"
+		:title="t('passkeys.title')"
+		:description="supported ? t('passkeys.description') : t('passkeys.unsupported')"
+		:status="t('passkeys.registered', { n: passkeys.length }, passkeys.length)"
+		testid="passkeys-row"
+	>
+		<template #actions>
+			<UButton v-if="supported" color="neutral" variant="outline" size="sm" @click="openAdd">
 				{{ t('passkeys.add') }}
 			</UButton>
-		</div>
-		<p class="text-muted text-pretty">
-			{{ supported ? t('passkeys.intro') : t('passkeys.unsupported') }}
-		</p>
-		<ul v-if="passkeys.length" class="divide-y divide-default border border-default rounded-md" data-testid="passkey-list">
-			<li v-for="p in passkeys" :key="p.id" class="flex items-center gap-3 px-3 py-2.5">
-				<UIcon name="i-lucide-fingerprint" class="size-4 shrink-0 text-muted" />
+		</template>
+
+		<ul v-if="passkeys.length" class="divide-y divide-default border-t border-default bg-elevated/40" data-testid="passkey-list">
+			<li v-for="p in passkeys" :key="p.id" class="flex items-center gap-3 py-2.5 pl-12 pr-4">
 				<div class="min-w-0 flex-1">
 					<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-						<span class="font-medium text-highlighted truncate">{{ p.name }}</span>
+						<span class="text-highlighted truncate">{{ p.name }}</span>
 						<UBadge v-if="p.backedUp" color="neutral" variant="outline" size="sm">
 							{{ t('passkeys.synced') }}
 						</UBadge>
@@ -63,7 +63,7 @@
 				{{ t('passkeys.removeHelp') }}
 			</p>
 		</AppConfirmDialog>
-	</section>
+	</AccountMethodRow>
 </template>
 
 <script setup lang="ts">
