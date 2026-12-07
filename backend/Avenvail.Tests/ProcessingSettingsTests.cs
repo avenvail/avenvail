@@ -311,9 +311,43 @@ public sealed class ProcessingSettingsTests : IDisposable
             .SetProperty(r => r.SkipReason, ProcessorSkipReasons.Disabled)));
 
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/v1/files/{id}/reprocess?processor={Thumbnails}")).StatusCode);
-        Assert.Equal(1, await WithDb(db => db.Jobs.CountAsync(j => j.State == JobState.Queued && j.DedupKey!.StartsWith(FileProcessing.DedupKey(Thumbnails, id) + ":manual:"))));
+        Assert.Equal(1, await WithDb(db => db.Jobs.CountAsync(j => j.State == JobState.Queued && j.DedupKey!.StartsWith(FileProcessing.DedupKey(Thumbnails, id) + ":again:"))));
 
         await RunJobsAsync();
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id, Thumbnails))!.State);
+        Assert.Equal(1, await ThumbnailCountAsync(id));
+    }
+
+    [Fact]
+    public async Task A_backlog_scan_after_a_running_job_decided_to_skip_queues_a_follow_up()
+    {
+        var id = await UploadAsync(ProcessingTests.Png(40, 20), "scan-race.png");
+        await SetAsync(Thumbnails, enabled: false);
+        var runner = _factory.Services.GetRequiredService<JobRunner>();
+        ClaimedJob? claimed = null;
+        while (await runner.ClaimAsync("test", CancellationToken.None) is { } job)
+        {
+            if (job.Type == FileProcessorJob.TypeFor(Thumbnails))
+            {
+                claimed = job;
+                break;
+            }
+            await runner.RunAsync(job, CancellationToken.None);
+        }
+        Assert.NotNull(claimed);
+        // The claimed job has recorded its skip under the old settings but hasn't been marked complete yet.
+        var stale = await WithDb(db => db.ProcessorSettings.AsNoTracking().Select(s => s.UpdatedAt).SingleAsync());
+        await WithDb(db => db.ProcessorRuns.Where(r => r.FileId == id && r.Processor == Thumbnails).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.State, ProcessorRunState.Skipped)
+            .SetProperty(r => r.SkipReason, ProcessorSkipReasons.Disabled)
+            .SetProperty(r => r.SettingsStamp, stale.Ticks)));
+
+        await SetAsync(Thumbnails, enabled: true);
+        while (await runner.ClaimAsync("test", CancellationToken.None) is { } job)
+        {
+            await runner.RunAsync(job, CancellationToken.None);
+        }
+
         Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id, Thumbnails))!.State);
         Assert.Equal(1, await ThumbnailCountAsync(id));
     }
