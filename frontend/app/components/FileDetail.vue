@@ -63,7 +63,7 @@
 
 			<UAlert
 				v-if="previewFailed" color="warning" variant="subtle" :icon="failedKind === 'text' ? 'i-lucide-file-x' : 'i-lucide-image-off'"
-				:title="t(failedKind === 'text' ? 'fileDetail.textFailed' : 'fileDetail.previewFailed')" :description="previewFailed.error ?? undefined" data-testid="preview-failed"
+				:title="t(failedKind === 'text' ? 'fileDetail.textFailed' : 'fileDetail.previewFailed')" :description="failedDescription" data-testid="preview-failed"
 				:ui="{ description: 'break-words' }"
 			>
 				<template #actions>
@@ -238,6 +238,12 @@ const { file, loadError, textPreview, previewBytes, previewFailed, previewPendin
 	onChanged: fresh => emit('changed', fresh),
 })
 const reprocessing = ref(false)
+const failedDescription = computed(() => {
+	const failed = previewFailed.value
+	if (!failed) return undefined
+	const hint = failed.errorKind ? t(`fileDetail.errorKind.${failed.errorKind}`) : null
+	return [failed.error, hint].filter(Boolean).join(' ') || undefined
+})
 const skipped = computed(() => file.value?.processing.filter(r => r.state === 'skipped' && r.skipReason) ?? [])
 
 async function reprocess(processor?: string) {

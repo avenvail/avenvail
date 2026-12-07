@@ -11,6 +11,12 @@ namespace Avenvail.Api.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<Guid>(
+                name: "Attempt",
+                table: "ProcessorRuns",
+                type: "TEXT",
+                nullable: true);
+
             migrationBuilder.AddColumn<string>(
                 name: "ErrorKind",
                 table: "ProcessorRuns",
@@ -42,6 +48,10 @@ namespace Avenvail.Api.Data.Migrations
             migrationBuilder.DropIndex(
                 name: "IX_Derivatives_Processor",
                 table: "Derivatives");
+
+            migrationBuilder.DropColumn(
+                name: "Attempt",
+                table: "ProcessorRuns");
 
             migrationBuilder.DropColumn(
                 name: "ErrorKind",

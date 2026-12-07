@@ -53,10 +53,11 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
         await db.SaveChangesAsync(ct);
     }
 
-    /// <summary>Files that were trashed before their processors ran get processed by the next backlog scan.</summary>
+    /// <summary>Files that were trashed before or while their processors ran get processed by the next backlog scan.</summary>
     private async Task ResumeProcessingAsync(List<Guid> fileIds, CancellationToken ct)
     {
-        if (await db.ProcessorRuns.AnyAsync(r => fileIds.Contains(r.FileId) && r.State == ProcessorRunState.Skipped && r.SkipReason == ProcessorSkipReasons.Trashed, ct))
+        if (await db.ProcessorRuns.AnyAsync(r => fileIds.Contains(r.FileId)
+            && (r.State == ProcessorRunState.Queued || (r.State == ProcessorRunState.Skipped && r.SkipReason == ProcessorSkipReasons.Trashed)), ct))
         {
             await ProcessBacklogJob.QueueOnceAsync(db, queue, ct);
         }

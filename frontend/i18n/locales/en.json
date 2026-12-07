@@ -523,6 +523,10 @@
       "too_large": "{name} skipped this file because it is over the size limit.",
       "removed": "{name} output was deleted."
     },
+    "errorKind": {
+      "permanent": "Retrying won't help unless the file changes.",
+      "transient": "This may work if you try again."
+    },
     "fields": {
       "title": "Fields",
       "add": "Add field",

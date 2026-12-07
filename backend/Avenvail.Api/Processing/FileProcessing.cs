@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
 using Avenvail.Api.Jobs;
@@ -70,9 +71,14 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
         return (Effective(processor, setting), ProcessorSetting.Stamp(setting));
     }
 
+    /// <summary>The dedup key of one attempt's job.</summary>
+    public static string AttemptKey(string processorId, Guid fileId, Guid? attempt) =>
+        attempt is { } a ? $"{DedupKey(processorId, fileId)}:{a:N}" : DedupKey(processorId, fileId);
+
     /// <summary>
-    /// Adds jobs and run records to the context; the caller saves. A processor already queued for the file isn't queued twice.
-    /// A manual request is recorded on the run, so a job already queued or running for the file honors it.
+    /// Adds jobs and run records to the context; the caller saves. An automatic request joins the attempt already queued
+    /// or running for the file, which reads the file and settings as they are when it gets to them. A manual request
+    /// always starts a new attempt, so it can't be lost to a job that has already decided.
     /// </summary>
     public async Task QueueAsync(StoredFile file, IEnumerable<IFileProcessor>? only = null, ProcessingMode mode = ProcessingMode.Automatic, CancellationToken ct = default)
     {
@@ -86,45 +92,48 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
                 await SkipAsync(file.Id, processor, reason, stamp, ct);
                 continue;
             }
-            var key = DedupKey(processor.Id, file.Id);
-            var active = db.Entry(file).State != EntityState.Added &&
-                await db.Jobs.AnyAsync(j => j.DedupKey == key && (j.State == JobState.Queued || j.State == JobState.Running), ct);
-            if (active)
+            var run = await FindRunAsync(file.Id, processor, ct);
+            if (mode == ProcessingMode.Automatic && run is { State: ProcessorRunState.Queued } && await HasJobAsync(run, ct))
             {
-                await RequestFromActiveJobAsync(file.Id, processor, key, mode, ct);
                 continue;
             }
-            queue.Add(FileProcessorJob.TypeFor(processor.Id), new { fileId = file.Id }, key);
-            var run = await SetRunAsync(file.Id, processor, ProcessorRunState.Queued, null, ct);
-            if (mode == ProcessingMode.Manual)
-            {
-                run.ManualRequested = true;
-            }
+            StartAttempt(file.Id, processor, run, mode == ProcessingMode.Manual);
         }
     }
 
-    /// <summary>
-    /// Hands a request to the job already queued or running for the file, which only works while that job hasn't
-    /// recorded its outcome (the run is still Queued). A manual request sets its flag in the same statement that checks
-    /// this; the job's own outcome write requires the flag to be clear, so exactly one of the two wins. Once the job has
-    /// recorded its outcome, it won't look at the file again, so a follow-up job is queued instead.
-    /// </summary>
-    private async Task RequestFromActiveJobAsync(Guid fileId, IFileProcessor processor, string key, ProcessingMode mode, CancellationToken ct)
+    private Task<bool> HasJobAsync(ProcessorRun run, CancellationToken ct)
     {
-        var undecided = db.ProcessorRuns.Where(r => r.FileId == fileId && r.Processor == processor.Id && r.State == ProcessorRunState.Queued);
-        var handed = mode == ProcessingMode.Manual
-            ? await undecided.ExecuteUpdateAsync(s => s.SetProperty(r => r.ManualRequested, true), ct) > 0
-            : await undecided.AnyAsync(ct);
-        if (handed)
+        var key = AttemptKey(run.Processor, run.FileId, run.Attempt);
+        return db.Jobs.AnyAsync(j => j.DedupKey == key && (j.State == JobState.Queued || j.State == JobState.Running), ct);
+    }
+
+    /// <summary>Gives the run a new attempt and queues its job; outcomes of earlier attempts still running are then ignored.</summary>
+    private void StartAttempt(Guid fileId, IFileProcessor processor, ProcessorRun? run, bool manual)
+    {
+        if (run is null)
         {
-            return;
+            run = new ProcessorRun { FileId = fileId, Processor = processor.Id };
+            db.ProcessorRuns.Add(run);
         }
-        queue.Add(FileProcessorJob.TypeFor(processor.Id), new { fileId }, $"{key}:again:{Guid.CreateVersion7():N}");
-        var run = await SetRunAsync(fileId, processor, ProcessorRunState.Queued, null, ct);
-        if (mode == ProcessingMode.Manual)
+        run.Version = processor.Version;
+        run.State = ProcessorRunState.Queued;
+        run.SkipReason = null;
+        run.Error = null;
+        run.ErrorKind = null;
+        run.UpdatedAt = DateTime.UtcNow;
+        run.Attempt = Guid.CreateVersion7();
+        run.ManualRequested |= manual;
+        var entry = db.Entry(run);
+        if (entry.State != EntityState.Added)
         {
-            run.ManualRequested = true;
+            // A job may have written the row since it was read; write every column this attempt depends on.
+            foreach (var name in new[] { nameof(ProcessorRun.State), nameof(ProcessorRun.SkipReason), nameof(ProcessorRun.Error), nameof(ProcessorRun.ErrorKind), nameof(ProcessorRun.Version), nameof(ProcessorRun.ManualRequested) })
+            {
+                entry.Property(name).IsModified = true;
+            }
         }
+        var key = AttemptKey(processor.Id, fileId, run.Attempt);
+        queue.AddJson(FileProcessorJob.TypeFor(processor.Id), JsonSerializer.Serialize(new { fileId, attempt = run.Attempt }), key, fileId: fileId);
     }
 
     /// <summary>
@@ -135,12 +144,18 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     public async Task ContentReplacedAsync(Guid fileId, CancellationToken ct)
     {
         await ProcessorOutputs.RemoveAsync(db, fileId, null, ct);
+        var attempt = Guid.CreateVersion7();
         await db.ProcessorRuns.Where(r => r.FileId == fileId)
-            .ExecuteUpdateAsync(s => s.SetProperty(r => r.SucceededVersion, (int?)null).SetProperty(r => r.SourceBlobId, (Guid?)null), ct);
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.SucceededVersion, (int?)null)
+                .SetProperty(r => r.SourceBlobId, (Guid?)null)
+                .SetProperty(r => r.Attempt, attempt), ct);
         foreach (var run in db.ProcessorRuns.Local.Where(r => r.FileId == fileId))
         {
             run.SucceededVersion = null;
             run.SourceBlobId = null;
+            run.Attempt = attempt;
+            db.Entry(run).Property(r => r.Attempt).OriginalValue = attempt;
         }
     }
 
@@ -164,7 +179,7 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
         run.SettingsStamp = stamp;
     }
 
-    public async Task<ProcessorRun> SetRunAsync(Guid fileId, IFileProcessor processor, ProcessorRunState state, string? error, CancellationToken ct, string? skipReason = null)
+    private async Task<ProcessorRun> SetRunAsync(Guid fileId, IFileProcessor processor, ProcessorRunState state, string? error, CancellationToken ct, string? skipReason = null)
     {
         var run = await FindRunAsync(fileId, processor, ct);
         if (run is null)

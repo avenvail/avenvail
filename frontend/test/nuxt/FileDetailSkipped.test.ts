@@ -36,4 +36,13 @@ describe('FileDetail with a skipped processor', () => {
 		await vi.waitFor(() => expect(wrapper.find('[data-testid="processing-skipped"]').exists()).toBe(false))
 		wrapper.unmount()
 	})
+
+	it('says whether retrying a failed processor can help', async () => {
+		getFile.mockResolvedValue({ data: detail([{ processor: 'avenvail.images.thumbnails', name: 'Image thumbnails', state: 'failed', error: 'The image is damaged.', updatedAt: '2026-12-07T00:00:00Z', skipReason: null, errorKind: 'permanent' }]) })
+		const wrapper = await mountSuspended(FileDetail, { props: { id: 'f1' } })
+		await flushPromises()
+
+		expect(wrapper.find('[data-testid="preview-failed"]').text()).toContain('The image is damaged. Retrying won\'t help unless the file changes.')
+		wrapper.unmount()
+	})
 })

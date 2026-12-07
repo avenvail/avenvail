@@ -389,6 +389,11 @@ public sealed class ProcessorRun
     public int? SucceededVersion { get; set; }
     /// <summary>Someone asked for this processor on this file by hand; the next job runs it whatever the settings say.</summary>
     public bool ManualRequested { get; set; }
+    /// <summary>
+    /// The attempt that owns the outcome. Every request that must read the file afresh (new content, a manual request,
+    /// deleted output) starts a new attempt with its own job; a job only records its outcome while its attempt is current.
+    /// </summary>
+    public Guid? Attempt { get; set; }
     /// <summary>The original's content the outcome is about, so a run for older content is never taken as current.</summary>
     public Guid? SourceBlobId { get; set; }
     /// <summary>For a failed run: one of <see cref="ProcessorErrorKinds"/>.</summary>

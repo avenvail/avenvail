@@ -130,9 +130,12 @@ const deleteOpen = ref(false)
 const deletingOutput = ref<ProcessorSettingsItem | null>(null)
 const busyStatus = computed(() => statuses.value?.some(s => s.waiting > 0 || s.pending.length > 0) ?? false)
 let poll: ReturnType<typeof setInterval> | undefined
+// Uploads and actions started elsewhere show up within the slower interval; busy processors update faster.
 watch(busyStatus, (busy) => {
 	clearInterval(poll)
-	poll = busy ? setInterval(() => refreshStatus(), 5000) : undefined
+	poll = setInterval(() => {
+		if (document.visibilityState === 'visible') void refreshStatus()
+	}, busy ? 5000 : 30000)
 }, { immediate: true })
 onBeforeUnmount(() => clearInterval(poll))
 const editing = ref<ProcessorSettingsItem | null>(null)

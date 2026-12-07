@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
@@ -24,11 +25,28 @@ public sealed class ProcessBulkJob(AvenvailDbContext db, FileProcessing processi
 
     public static object Payload(string processorId, string action) => new { processor = processorId, action };
 
+    /// <summary>One action at a time per processor, so deleting output and making it again never interleave.</summary>
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Locks = new();
+
     public async Task RunAsync(JobContext job, CancellationToken ct)
     {
         var (processorId, action) = Read(job.Payload);
         var processor = processing.Processors.SingleOrDefault(p => p.Id == processorId)
             ?? throw new PermanentJobException($"No processor {processorId}.");
+        var gate = Locks.GetOrAdd(processorId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            await RunActionAsync(processor, action, ct);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task RunActionAsync(IFileProcessor processor, string action, CancellationToken ct)
+    {
         var ids = await Targets(processor, action).ToListAsync(ct);
         var done = 0;
         foreach (var chunk in ids.Chunk(BatchSize))
@@ -43,10 +61,7 @@ public sealed class ProcessBulkJob(AvenvailDbContext db, FileProcessing processi
             {
                 if (action == Actions.RemoveOutput)
                 {
-                    purge.AddRange(await ProcessorOutputs.RemoveAsync(db, file.Id, processor.Id, ct));
-                    var run = await processing.SetRunAsync(file.Id, processor, ProcessorRunState.Skipped, null, ct, ProcessorSkipReasons.Removed);
-                    run.SucceededVersion = null;
-                    run.SourceBlobId = null;
+                    purge.AddRange(await RemoveAsync(file.Id, processor, ct));
                 }
                 else
                 {
@@ -62,6 +77,35 @@ public sealed class ProcessBulkJob(AvenvailDbContext db, FileProcessing processi
             done += files.Count;
         }
         logger.LogInformation("{Action} for {Processor}: {Count} files", action, processor.Id, done);
+    }
+
+    /// <summary>
+    /// Deletes the processor's output from one file and records that. The run is updated first, inside the transaction,
+    /// with a new attempt: a job still running for the file then can't commit output afterwards, and one that committed
+    /// before has its output deleted here.
+    /// </summary>
+    private async Task<List<Guid>> RemoveAsync(Guid fileId, IFileProcessor processor, CancellationToken ct)
+    {
+        var version = processor.Version;
+        var attempt = Guid.CreateVersion7();
+        var now = DateTime.UtcNow;
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.ProcessorRuns.Where(r => r.FileId == fileId && r.Processor == processor.Id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.State, ProcessorRunState.Skipped)
+                .SetProperty(r => r.SkipReason, ProcessorSkipReasons.Removed)
+                .SetProperty(r => r.Version, version)
+                .SetProperty(r => r.SucceededVersion, (int?)null)
+                .SetProperty(r => r.SourceBlobId, (Guid?)null)
+                .SetProperty(r => r.Error, (string?)null)
+                .SetProperty(r => r.ErrorKind, (string?)null)
+                .SetProperty(r => r.ManualRequested, false)
+                .SetProperty(r => r.Attempt, attempt)
+                .SetProperty(r => r.UpdatedAt, now), ct);
+        var purge = await ProcessorOutputs.RemoveAsync(db, fileId, processor.Id, ct);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return purge;
     }
 
     /// <summary>The files the action applies to, read again before each batch so files changed meanwhile are left alone.</summary>

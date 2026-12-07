@@ -9,6 +9,7 @@ using Avenvail.Api.FileData;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Plugins;
 using Avenvail.Api.Processing;
+using Avenvail.Api.Storage;
 using Avenvail.Plugins;
 
 namespace Avenvail.Tests;
@@ -27,9 +28,11 @@ public sealed class ScriptedProcessor : IFileProcessor
 
     public static Func<ProcessorFile, Task>? During { get; set; }
 
+    public static int CurrentVersion { get; set; } = 1;
+
     public string Id => ProcessorId;
 
-    public int Version => 1;
+    public int Version => CurrentVersion;
 
     public ProcessorInfo Info => new("Scripted", "Test processor.");
 
@@ -47,18 +50,44 @@ public sealed class ScriptedProcessor : IFileProcessor
     }
 }
 
+/// <summary>Storage that fails writes of processor output while a test asks it to.</summary>
+public sealed class FlakyStorage(IStorageProvider inner) : IStorageProvider
+{
+    public static bool FailDerivatives { get; set; }
+
+    public string Id => inner.Id;
+
+    public Task<StoredObject> PutAsync(string key, Stream content, CancellationToken ct) =>
+        FailDerivatives && key.StartsWith("derivatives/", StringComparison.Ordinal)
+            ? throw new IOException("The disk is full.")
+            : inner.PutAsync(key, content, ct);
+
+    public Task<Stream> OpenReadAsync(string key, ReadRange? range, CancellationToken ct) => inner.OpenReadAsync(key, range, ct);
+
+    public Task<ObjectMetadata> StatAsync(string key, CancellationToken ct) => inner.StatAsync(key, ct);
+
+    public Task DeleteAsync(string key, CancellationToken ct) => inner.DeleteAsync(key, ct);
+}
+
 public sealed class ProcessingLifecycleTests : IDisposable
 {
     private const string Scripted = ScriptedProcessor.ProcessorId;
 
     private readonly AvenvailFactory _factory = new()
     {
-        ExtraServices = s => s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(LifecyclePlugin)),
+        ExtraServices = s =>
+        {
+            s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(LifecyclePlugin));
+            var storage = s.Last(d => d.ServiceType == typeof(IStorageProvider));
+            s.AddSingleton<IStorageProvider>(sp => new FlakyStorage((IStorageProvider)storage.ImplementationFactory!(sp)));
+        },
     };
 
     public void Dispose()
     {
         ScriptedProcessor.During = null;
+        ScriptedProcessor.CurrentVersion = 1;
+        FlakyStorage.FailDerivatives = false;
         _factory.Dispose();
     }
 
@@ -343,5 +372,177 @@ public sealed class ProcessingLifecycleTests : IDisposable
         var cookie = await _factory.LoginAsync("bob");
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Get, "/api/v1/processing/processors/status", cookie: cookie)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Post, $"/api/v1/processing/processors/{Scripted}/actions/regenerate", cookie: cookie)).StatusCode);
+    }
+
+    /// <summary>Gives the file new content the way a workflow writing into a reserved upload does.</summary>
+    private async Task ReplaceContentAsync(Guid fileId, Guid blobId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        var processing = scope.ServiceProvider.GetRequiredService<FileProcessing>();
+        var file = await db.Files.SingleAsync(f => f.Id == fileId);
+        file.BlobId = blobId;
+        await processing.ContentReplacedAsync(fileId, CancellationToken.None);
+        await processing.QueueAsync(file, ct: CancellationToken.None);
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<Guid> OtherBlobAsync()
+    {
+        var other = await UploadAsync("other.txt", "other content");
+        await RunJobsAsync();
+        return await WithDb(db => db.Files.Where(f => f.Id == other).Select(f => f.BlobId).SingleAsync()) ?? throw new InvalidOperationException("no blob");
+    }
+
+    [Fact]
+    public async Task Content_replaced_during_processing_is_processed_after_all()
+    {
+        var replacement = await OtherBlobAsync();
+        var id = await UploadAsync("a.txt");
+        var calls = 0;
+        ScriptedProcessor.During = async file =>
+        {
+            if (file.Id == id && calls++ == 0)
+            {
+                await ReplaceContentAsync(id, replacement);
+            }
+        };
+
+        await RunJobsAsync();
+
+        Assert.Equal(2, calls);
+        var run = await RunAsync(id);
+        Assert.Equal(ProcessorRunState.Succeeded, run.State);
+        Assert.Equal(replacement, run.SourceBlobId);
+        Assert.Equal(replacement, await WithDb(db => db.Derivatives.Where(d => d.FileId == id).Select(d => d.SourceBlobId).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task A_failure_on_replaced_content_is_discarded()
+    {
+        var replacement = await OtherBlobAsync();
+        var id = await UploadAsync("a.txt");
+        var calls = 0;
+        ScriptedProcessor.During = async file =>
+        {
+            if (file.Id == id && calls++ == 0)
+            {
+                await ReplaceContentAsync(id, replacement);
+                throw new PermanentJobException("The old content is damaged.");
+            }
+        };
+
+        await RunJobsAsync();
+
+        var run = await RunAsync(id);
+        Assert.Equal(ProcessorRunState.Succeeded, run.State);
+        Assert.Null(run.Error);
+        Assert.Equal(replacement, run.SourceBlobId);
+    }
+
+    [Fact]
+    public async Task A_file_trashed_during_processing_is_processed_after_restore()
+    {
+        var id = await UploadAsync("a.txt");
+        var calls = 0;
+        ScriptedProcessor.During = async file =>
+        {
+            if (calls++ == 0)
+            {
+                Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/v1/files/{id}")).StatusCode);
+            }
+        };
+        await RunJobsAsync();
+
+        var run = await RunAsync(id);
+        Assert.Equal(ProcessorRunState.Skipped, run.State);
+        Assert.Equal(ProcessorSkipReasons.Trashed, run.SkipReason);
+        Assert.Equal(0, await OutputCountAsync(id));
+
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/v1/trash/{id}/restore")).StatusCode);
+        await RunJobsAsync();
+
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id)).State);
+        Assert.Equal(2, await OutputCountAsync(id));
+    }
+
+    [Fact]
+    public async Task Output_deleted_during_processing_stays_deleted()
+    {
+        var id = await UploadAsync("a.txt");
+        await RunJobsAsync();
+        var runner = _factory.Services.GetRequiredService<JobRunner>();
+        ScriptedProcessor.During = async _ =>
+        {
+            ScriptedProcessor.During = null;
+            await StartAsync(ProcessBulkJob.Actions.RemoveOutput);
+            while (await runner.ClaimAsync("nested", CancellationToken.None) is { } job)
+            {
+                Assert.Equal(ProcessBulkJob.Type, job.Type);
+                await runner.RunAsync(job, CancellationToken.None);
+            }
+        };
+
+        await StartAsync(ProcessBulkJob.Actions.Regenerate);
+        await RunJobsAsync();
+
+        Assert.Equal(0, await OutputCountAsync(id));
+        var run = await RunAsync(id);
+        Assert.Equal(ProcessorRunState.Skipped, run.State);
+        Assert.Equal(ProcessorSkipReasons.Removed, run.SkipReason);
+        Assert.Equal(0, await WithDb(db => db.Blobs.CountAsync(b => b.State == BlobState.Pending)));
+    }
+
+    [Fact]
+    public async Task Deleted_output_stays_deleted_after_a_processor_upgrade()
+    {
+        var id = await UploadAsync("a.txt");
+        await RunJobsAsync();
+        await StartAsync(ProcessBulkJob.Actions.RemoveOutput);
+        await RunJobsAsync();
+
+        ScriptedProcessor.CurrentVersion = 2;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<JobQueue>().Add(ProcessBacklogJob.Type);
+            await scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().SaveChangesAsync();
+        }
+        await RunJobsAsync();
+
+        Assert.Equal(0, await OutputCountAsync(id));
+        Assert.Equal(ProcessorSkipReasons.Removed, (await RunAsync(id)).SkipReason);
+    }
+
+    [Fact]
+    public async Task Storage_failing_to_save_output_is_recorded_as_a_failure_once_retries_run_out()
+    {
+        FlakyStorage.FailDerivatives = true;
+        var id = await UploadAsync("a.txt");
+
+        await RunJobsAsync();
+
+        var run = await RunAsync(id);
+        Assert.Equal(ProcessorRunState.Failed, run.State);
+        Assert.Equal(ProcessorErrorKinds.Transient, run.ErrorKind);
+        Assert.Equal("IOException: The disk is full.", run.Error);
+        Assert.Equal(0, await OutputCountAsync(id));
+        Assert.Equal(0, await WithDb(db => db.Blobs.CountAsync(b => b.State == BlobState.Pending)));
+    }
+
+    [Fact]
+    public async Task A_waiting_run_whose_job_is_gone_is_queued_again()
+    {
+        var id = await UploadAsync("a.txt");
+        await WithDb(db => db.Jobs.Where(j => j.Type == FileProcessorJob.TypeFor(Scripted)).ExecuteDeleteAsync());
+        Assert.Equal(ProcessorRunState.Queued, (await RunAsync(id)).State);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<JobQueue>().Add(ProcessBacklogJob.Type);
+            await scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().SaveChangesAsync();
+        }
+        await RunJobsAsync();
+
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id)).State);
     }
 }

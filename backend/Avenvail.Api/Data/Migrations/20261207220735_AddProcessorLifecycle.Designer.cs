@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Avenvail.Api.Data.Migrations
 {
     [DbContext(typeof(AvenvailDbContext))]
-    [Migration("20261207214421_AddProcessorLifecycle")]
+    [Migration("20261207220735_AddProcessorLifecycle")]
     partial class AddProcessorLifecycle
     {
         /// <inheritdoc />
@@ -563,6 +563,9 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.Property<string>("Processor")
                         .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("Attempt")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Error")
