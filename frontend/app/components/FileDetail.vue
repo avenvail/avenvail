@@ -37,7 +37,7 @@
 
 			<div class="rounded-lg border border-default bg-elevated overflow-hidden grid place-items-center min-h-32">
 				<button
-					v-if="kind === 'image' && !previewFailed" type="button" class="group relative w-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+					v-if="(kind === 'image' && !previewFailed) || (kind === 'pdf' && file.thumbnailUrl)" type="button" class="group relative w-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
 					:aria-label="t('fileDetail.openPreview')" @click="emit('preview')"
 				>
 					<img :src="file.thumbnailUrl ?? file.contentUrl" :alt="file.name" class="max-h-[280px] w-full object-contain">
@@ -49,6 +49,10 @@
 				<audio v-else-if="kind === 'audio'" :src="file.contentUrl" controls preload="metadata" class="w-full p-4" />
 				<pre v-else-if="kind === 'text' && textPreview !== null" class="w-full max-h-[280px] overflow-auto p-3 text-code whitespace-pre-wrap break-all">{{ textPreview }}<template v-if="file.size > previewBytes">
 …</template></pre>
+				<div v-else-if="kind === 'pdf'" class="py-8 flex flex-col items-center gap-3 text-muted">
+					<UIcon :name="fileIcon(file.mimeType)" class="size-10" />
+					<UButton size="sm" color="neutral" variant="outline" icon="i-lucide-eye" :label="t('preview.open')" @click="emit('preview')" />
+				</div>
 				<div v-else class="py-8 text-center text-muted space-y-2">
 					<UIcon :name="fileIcon(file.mimeType)" class="size-10" />
 					<p class="text-sm">

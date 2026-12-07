@@ -7,6 +7,7 @@ public sealed class DocumentsPlugin : IAvenvailPlugin
     public void Configure(IAvenvailPluginBuilder plugin)
     {
         plugin.AddFileProcessor<DocumentTextProcessor>();
+        plugin.AddFileProcessor<PdfThumbnailProcessor>();
         plugin.AddNode<ReadTextNode, ReadTextExecutor>();
     }
 }

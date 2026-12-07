@@ -43,6 +43,7 @@
     "nuxt": "4.7.0",
     "nuxt-security": "2.7.0",
     "ofetch": "1.5.1",
+    "pdfjs-dist": "6.5.438",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
     "uqr": "0.1.3"
