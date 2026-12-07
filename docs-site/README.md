@@ -21,7 +21,7 @@ Write links to other sites as plain Markdown. The build opens them in a new tab 
 
 ## Deployment
 
-docs.avenvail.dev is a Cloudflare Worker that serves `.output/public` as static assets (`wrangler.jsonc`). Cloudflare builds and deploys it on every push to `main`.
+docs.avenvail.dev is a Cloudflare Worker that serves `.output/public` as static assets (`wrangler.jsonc`). Cloudflare builds and deploys it on every push to `main`. `wrangler.jsonc` also turns on Workers Logs (`observability.logs`), so a deploy keeps the logging set in the dashboard.
 
 One-time setup in the Cloudflare dashboard:
 
