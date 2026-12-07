@@ -704,9 +704,13 @@
   "sharex": {
     "accessLabel": "What the client copies after an upload",
     "access": {
-      "link": {
-        "label": "Share link",
-        "description": "Anyone with the link can view the file. Best for pasting into chats."
+      "file": {
+        "label": "Direct file link",
+        "description": "Anyone with the link can open the file itself. Chat apps show images and videos at full size, without your link preview text."
+      },
+      "page": {
+        "label": "Share page link",
+        "description": "Anyone with the link can open the file's share page. Chat apps show your link preview, with its title, description and colour."
       },
       "private": {
         "label": "Private link",

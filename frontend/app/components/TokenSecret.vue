@@ -51,7 +51,7 @@
 </template>
 
 <script setup lang="ts">
-const props = withDefaults(defineProps<{ created: CreatedToken, info: InstanceInfo | null, initialClient?: UploadClient }>(), { initialClient: 'sharex' })
+const props = withDefaults(defineProps<{ created: CreatedToken, info: InstanceInfo | null, initialClient?: UploadClient, initialLink?: CopiedLink }>(), { initialClient: 'sharex', initialLink: 'file' })
 const { t } = useI18n()
 const toast = useToast()
 
@@ -59,7 +59,7 @@ const client = ref<UploadClient>(props.initialClient)
 const clientItems = computed(() => uploadClients.map(c => ({ value: c.id, label: t(`clients.${c.id}.name`), icon: c.icon })))
 const canUpload = computed(() => props.created.scopes.includes('upload:create'))
 const canShare = computed(() => props.created.scopes.includes('shares:create'))
-const link = ref<CopiedLink>('file')
+const link = ref<CopiedLink>(props.initialLink)
 const linkItems = computed(() => (['file', 'page'] as const).map(value => ({ value, label: t(`clients.copiedLink.${value}.label`), description: t(`clients.copiedLink.${value}.description`) })))
 const config = computed(() => props.info ? clientConfig(client.value, props.info, props.created.token, canShare.value ? link.value : 'file') : null)
 const shortener = computed(() => props.info && client.value === 'sharex' && props.created.scopes.includes('shares:create') ? shortenerConfig(props.info, props.created.token) : null)
