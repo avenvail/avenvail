@@ -195,14 +195,14 @@ async function screenshotTheme(browser, theme, file, output) {
 		for (let attempt = 1; ; attempt++) {
 			await page.goto(`/?q=${encodeURIComponent(args.search)}`)
 			await page.waitForLoadState('networkidle')
-			if (await page.getByText(file.name).first().waitFor({ timeout: 5000 }).then(() => true, () => false)) break
+			if (await page.locator(`[data-file-id="${file.id}"]`).first().waitFor({ timeout: 5000 }).then(() => true, () => false)) break
 			if (attempt === 6) throw new Error(`Searching for "${args.search}" didn't find ${file.name}.`)
 		}
 		await page.getByRole('button', { name: 'Hide folders' }).first().click().catch(() => {})
 		await page.getByRole('button', { name: 'List view' }).first().click().catch(() => {})
 		await page.waitForTimeout(800)
 		const heading = await page.getByRole('heading', { name: 'All files' }).first().boundingBox()
-		const row = await page.getByText(file.name).last().boundingBox()
+		const row = await page.locator(`[data-file-id="${file.id}"]`).last().boundingBox()
 		const left = Math.max(0, heading.x - 32)
 		const clip = { x: left, y: heading.y - 32, width: 1280 - left, height: row.y + row.height + 48 - (heading.y - 32) }
 		await sharp(await page.screenshot({ clip })).webp({ quality: 90 }).toFile(join(staging, `search${suffix}.webp`))

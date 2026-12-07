@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
-import { templateHash } from '../workflows/library.ts'
+import { sameJson, templateHash } from '../workflows/library.ts'
 import { workflowPages } from '../workflows/module.ts'
 
 const root = resolve(import.meta.dirname, '..')
@@ -30,6 +30,7 @@ process.env.WORKFLOW_DRAFTS = '1'
 const escape = text => text.replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;')
 const pages = workflowPages().pages.filter(p => !process.argv[2] || process.argv.slice(2).includes(p.slug))
 const shots = JSON.parse(readFileSync(shotsFile, 'utf8'))
+const catalog = JSON.parse(readFileSync(join(root, '../workflow-library/catalog.json'), 'utf8'))
 
 const server = spawn(process.execPath, [join(root, '../frontend/demo/scripts/serve.mjs')], { env: { ...process.env, PORT: String(port) }, stdio: 'ignore' })
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {})
@@ -39,6 +40,12 @@ try {
 		const context = await browser.newContext({ viewport: { width: 1440, height: 2400 }, deviceScaleFactor: 2, colorScheme: 'dark' })
 		const tab = await context.newPage()
 		await tab.goto(`${demo}/automations/templates/${page.slug}`, { waitUntil: 'networkidle' })
+		const template = JSON.parse(readFileSync(join(root, '../workflow-library', page.slug, 'template.json'), 'utf8'))
+		const served = await tab.evaluate(async slug => (await fetch(`/api/v1/workflow-templates/${slug}`, { headers: { 'X-Avenvail-Request': '1' } })).json(), page.slug)
+		const listing = item => ({ ...item, definition: null, layout: null })
+		if (!sameJson(served.definition, template.definition) || !sameJson(listing(served), listing(catalog.find(c => c.slug === page.slug)))) {
+			throw new Error(`The demo build has an older version of ${page.slug}. Run pnpm demo:generate in frontend/ again first.`)
+		}
 		const preview = tab.getByTestId('template-preview')
 		await preview.evaluate((el) => {
 			el.style.height = '1700px'
@@ -77,7 +84,7 @@ try {
 		const vertical = { width: Math.round(tallBox.width), height: Math.round(tallBox.height) }
 		await sharp(wide).webp({ quality: 88 }).toFile(join(out, 'canvas.webp'))
 		await sharp(tallFull).webp({ quality: 88 }).toFile(join(out, 'canvas-vertical.webp'))
-		shots[page.slug] = { ...size, vertical, template: templateHash(JSON.parse(readFileSync(join(root, '../workflow-library', page.slug, 'template.json'), 'utf8'))) }
+		shots[page.slug] = { ...size, vertical, template: templateHash(template) }
 		const { width: tallWidth = 0, height: tallHeight = 0 } = await sharp(png).metadata()
 		const tall = { width: Math.round(tallWidth / 2), height: Math.round(tallHeight / 2) }
 

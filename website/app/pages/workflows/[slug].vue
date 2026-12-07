@@ -37,9 +37,13 @@
 					<h2 id="example" class="text-2xl font-semibold tracking-tight text-highlighted">
 						Example
 					</h2>
-					<p class="inline-flex items-center gap-1.5 text-toned">
+					<p v-if="page.example.current" class="inline-flex items-center gap-1.5 text-toned">
 						<UIcon name="i-lucide-badge-check" class="size-4 text-primary" />
 						Verified on Avenvail · {{ formatDate(page.example.date) }}
+					</p>
+					<p v-else class="inline-flex items-center gap-1.5 text-warning">
+						<UIcon name="i-lucide-triangle-alert" class="size-4" />
+						Out of date: the template or example changed since this run
 					</p>
 				</div>
 
@@ -147,10 +151,10 @@
 							</dl>
 							<p class="text-sm leading-relaxed">
 								<template v-if="page.ai !== 'none'">
-									AI output is from one real run with the models above. Another model, or the same one on another day, can word things differently.
+									Captured from one real run with the models above, cropped for clarity. Another model, or the same one on another day, can word things differently.
 								</template>
 								<template v-else>
-									Screenshots and text are from a real run, unedited.
+									Captured from a real run, cropped for clarity.
 								</template>
 							</p>
 							<p v-if="inputAsset" class="text-sm leading-relaxed break-words">

@@ -39,12 +39,13 @@ export interface Example {
 	screenshot: string
 	/** A library search that finds the file after the run. */
 	search?: { query: string, screenshot: string }
-	/** What the run started from: the template's definition, resources and inputs, and the input file. */
-	/** screenshots: each after/search screenshot the capture took, so screenshots from another run don't pass as this one's. */
+	/** What the run started from (the template's definition, resources and inputs, and the input file), and each screenshot it took. */
 	hashes: { template: string, input: string, screenshots: Record<string, string> }
 	assets: Record<string, { source: string, author: string, license: string }>
 	/** Pixel sizes of the example's images. */
 	sizes: Record<string, { width: number, height: number }>
+	/** False when the template, input or screenshots changed since the capture: only draft previews show it then. */
+	current: boolean
 }
 
 export interface WorkflowPage {
@@ -183,6 +184,11 @@ function canonical(value: unknown): unknown {
 	return value
 }
 
+/** Whether two JSON values are equal, whatever their key order. */
+export function sameJson(a: unknown, b: unknown) {
+	return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b))
+}
+
 /** Changes whenever what the template does changes: its definition, resources or inputs. Its name, description and page don't count. */
 export function templateHash(template: { definition?: unknown, resources?: unknown, inputs?: unknown }) {
 	const what = canonical({ definition: template.definition ?? null, resources: template.resources ?? [], inputs: template.inputs ?? [] })
@@ -298,7 +304,7 @@ function readExample(dir: string, slug: string, template: Parameters<typeof temp
 		const size = imageSize(readFileSync(join(exampleDir, file)))
 		if (size) sizes[file] = size
 	}
-	return { example: { ...result, assets: assets ?? {}, sizes }, current }
+	return { example: { ...result, assets: assets ?? {}, sizes, current }, current }
 }
 
 function git(args: string[], cwd: string) {
