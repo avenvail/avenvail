@@ -232,18 +232,26 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
         var openAi = types.GetProperty("items").EnumerateArray().Single(t => t.GetProperty("id").GetString() == "avenvail.ai.openai-compatible");
         Assert.False(openAi.GetProperty("listed").GetBoolean());
         var presets = openAi.GetProperty("presets").EnumerateArray().ToDictionary(p => p.GetProperty("id").GetString()!);
-        Assert.Equal("ai-local", presets["ollama"].GetProperty("category").GetString());
-        Assert.Equal("Local AI inference", presets["ollama"].GetProperty("description").GetString());
+        Assert.Equal("ai", presets["ollama"].GetProperty("category").GetString());
+        Assert.Equal("local", presets["ollama"].GetProperty("group").GetString());
+        Assert.Equal("Self-hosted language models", presets["ollama"].GetProperty("description").GetString());
         Assert.Contains("pull a model", presets["ollama"].GetProperty("setup").GetString());
         Assert.Equal(JsonValueKind.Null, presets["openai"].GetProperty("setup").ValueKind);
         Assert.Equal(["apiKey"], presets["ollama"].GetProperty("advanced").EnumerateArray().Select(v => v.GetString()));
-        Assert.Equal("ai-hosted", presets["openai"].GetProperty("category").GetString());
+        Assert.Equal("ai", presets["openai"].GetProperty("category").GetString());
+        Assert.Equal("hosted", presets["openai"].GetProperty("group").GetString());
+        Assert.Equal("local", presets["vllm"].GetProperty("group").GetString());
         Assert.Equal("https://platform.openai.com/api-keys", presets["openai"].GetProperty("setupUrl").GetString());
         Assert.Equal(["baseUrl"], presets["openai"].GetProperty("advanced").EnumerateArray().Select(v => v.GetString()));
         Assert.Equal(["apiKey"], presets["openai"].GetProperty("required").EnumerateArray().Select(v => v.GetString()));
         Assert.Empty(presets["azure-openai"].GetProperty("advanced").EnumerateArray());
-        Assert.Equal("ai-gateway", presets["openrouter"].GetProperty("category").GetString());
-        Assert.Equal("ai-custom", presets["custom"].GetProperty("category").GetString());
+        Assert.Equal("gateways", presets["openrouter"].GetProperty("group").GetString());
+        Assert.Equal("Unified access to multiple AI providers", presets["openrouter"].GetProperty("description").GetString());
+        Assert.Equal("custom", presets["custom"].GetProperty("group").GetString());
+        var items = types.GetProperty("items").EnumerateArray().ToDictionary(t => t.GetProperty("id").GetString()!);
+        Assert.Equal("hosted", items["avenvail.ai.anthropic"].GetProperty("presets")[0].GetProperty("group").GetString());
+        Assert.Equal("custom", items["avenvail.http.webhook"].GetProperty("group").GetString());
+        Assert.Equal(JsonValueKind.Null, items["avenvail.email.resend"].GetProperty("group").ValueKind);
         Assert.Equal("Model default", openAi.GetProperty("settings").GetProperty("properties").GetProperty("temperature").GetProperty("x-placeholder").GetString());
 
         var missing = await ApiAsync(HttpMethod.Post, "/api/v1/connections",

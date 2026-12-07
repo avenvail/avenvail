@@ -19,7 +19,7 @@ public sealed class SlackConnection : ConnectionTypeDescriptor<SlackConnection.S
 
     public override string Id => "avenvail.chat.slack";
     public override string Name => "Slack";
-    public override string Description => "Post messages and files to a Slack channel";
+    public override string Description => "Messages and files in a workspace channel";
     public override string Icon => "i-lucide-hash";
     public override string Category => ConnectionCategories.Notifications;
     public override string? Logo => "i-simple-icons-slack";

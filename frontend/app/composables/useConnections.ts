@@ -21,6 +21,8 @@ export interface ConnectionService {
 	description: string
 	logo: string
 	category: string
+	/** The subheading it's listed under in its category, such as hosted or local, or null. */
+	group: string | null
 	hosting: ConnectionHosting | null
 	setupUrl: string | null
 	docsPath: string | null
@@ -33,8 +35,6 @@ export interface ConnectionService {
 	capabilities: string[] | null
 	setup: string | null
 }
-
-export const connectionCategoryOrder = ['ai-local', 'ai-hosted', 'ai-gateway', 'ai-custom', 'ocr', 'notifications', 'email', 'webhooks', 'storage', 'libraries', 'other']
 
 export type CheckStatus = 'passed' | 'warning' | 'failed' | 'skipped'
 
@@ -160,6 +160,7 @@ export function useConnections() {
 			description: presetDescription(x.id, p),
 			logo: p.logo || x.logo || p.icon || x.icon,
 			category: p.category,
+			group: p.group,
 			hosting: p.hosting,
 			setupUrl: p.setupUrl ?? x.setupUrl,
 			setup: presetSetup(x.id, p),
@@ -180,6 +181,7 @@ export function useConnections() {
 				description: typeDescription(x.id),
 				logo: x.logo || x.icon,
 				category: x.category,
+				group: x.group,
 				hosting: null,
 				setupUrl: x.setupUrl,
 				setup: null,
@@ -207,9 +209,16 @@ export function useConnections() {
 		return te(key, 'en') ? t(key) : id.replace(/[-_.]/g, ' ').replace(/^\w/, c => c.toUpperCase())
 	}
 
+	function groupName(category: string, group: string) {
+		for (const key of [`connections.groups.${category}.${group}`, `connections.groups.${group}`]) {
+			if (te(key, 'en')) return t(key)
+		}
+		return group.replace(/[-_.]/g, ' ').replace(/^\w/, c => c.toUpperCase())
+	}
+
 	function settingPlaceholder(typeId: string, key: string, schema: SettingSchema) {
 		return text(typeId, `settings.${key}.placeholder`, schema['x-placeholder'] ?? '') || undefined
 	}
 
-	return { connections, types, capabilities, loaded, refresh, ensure, upsert, remove, type, typeName, typeDescription, settingTitle, settingDescription, choiceLabel, presetName, presetDescription, capabilityName, featureName, fitting, canSendTest, byId, services, serviceOf, categoryName, settingPlaceholder }
+	return { connections, types, capabilities, loaded, refresh, ensure, upsert, remove, type, typeName, typeDescription, settingTitle, settingDescription, choiceLabel, presetName, presetDescription, capabilityName, featureName, fitting, canSendTest, byId, services, serviceOf, categoryName, groupName, settingPlaceholder }
 }

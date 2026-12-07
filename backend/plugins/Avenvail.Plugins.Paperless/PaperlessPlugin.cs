@@ -74,7 +74,7 @@ public sealed class PaperlessConnection : ConnectionTypeDescriptor<PaperlessConn
 
     public override string Id => "avenvail.paperless.server";
     public override string Name => "Paperless-ngx";
-    public override string Description => "Document management";
+    public override string Description => "Searchable archive for scanned documents";
     public override string Icon => "i-lucide-file-text";
     public override string? Logo => "i-simple-icons-paperlessngx";
     public override string Category => ConnectionCategories.Libraries;

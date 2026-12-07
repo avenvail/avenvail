@@ -13959,7 +13959,7 @@
 				{
 					"id": "avenvail.ocr.aws-textract",
 					"name": "Amazon Textract",
-					"description": "Hosted text detection",
+					"description": "Text in images and scanned pages",
 					"icon": "i-lucide-cloud",
 					"pluginId": "avenvail.ocr",
 					"pluginRelease": "1.0.0",
@@ -14036,7 +14036,7 @@
 						{
 							"id": "aws-textract",
 							"name": "Amazon Textract",
-							"description": "Hosted text detection",
+							"description": "Text in images and scanned pages",
 							"icon": "i-lucide-cloud",
 							"settings": {},
 							"hosting": "hosted",
@@ -14058,7 +14058,8 @@
 							"setup": "Use an IAM user's access key that may call textract:DetectDocumentText. Reads PNG and JPEG images up to 10 MiB.",
 							"capabilities": [
 								"ocr@1"
-							]
+							],
+							"group": null
 						}
 					],
 					"category": "ocr",
@@ -14072,7 +14073,8 @@
 						"text detection",
 						"hosted"
 					],
-					"listed": false
+					"listed": false,
+					"group": null
 				},
 				{
 					"id": "avenvail.ai.anthropic",
@@ -14183,12 +14185,12 @@
 						{
 							"id": "anthropic",
 							"name": "Anthropic",
-							"description": "Claude models",
+							"description": "Claude language models",
 							"icon": "i-lucide-cloud",
 							"settings": {},
 							"hosting": "hosted",
 							"docsPath": "/connections/ai-providers#anthropic",
-							"category": "ai-hosted",
+							"category": "ai",
 							"logo": "i-simple-icons-anthropic",
 							"setupUrl": "https://console.anthropic.com/settings/keys",
 							"keywords": [
@@ -14201,19 +14203,21 @@
 							"capabilities": [
 								"ai.chat@1",
 								"ocr@1"
-							]
+							],
+							"group": "hosted"
 						}
 					],
-					"category": "ai-hosted",
+					"category": "ai",
 					"logo": null,
 					"setupUrl": null,
 					"keywords": [],
-					"listed": false
+					"listed": false,
+					"group": "hosted"
 				},
 				{
 					"id": "avenvail.notifications.apprise",
 					"name": "Apprise",
-					"description": "Over 100 notification services",
+					"description": "One gateway to over 100 notification services",
 					"icon": "i-lucide-megaphone",
 					"pluginId": "avenvail.notifications",
 					"pluginRelease": "1.0.0",
@@ -14308,12 +14312,13 @@
 						"teams",
 						"self-hosted"
 					],
-					"listed": true
+					"listed": true,
+					"group": null
 				},
 				{
 					"id": "avenvail.ocr.worker",
 					"name": "Avenvail OCR",
-					"description": "Local text recognition",
+					"description": "Private text recognition on your server",
 					"icon": "i-lucide-scan-text",
 					"pluginId": "avenvail.ocr",
 					"pluginRelease": "1.0.0",
@@ -14380,7 +14385,7 @@
 						{
 							"id": "avenvail-ocr",
 							"name": "Avenvail OCR",
-							"description": "Local text recognition",
+							"description": "Private text recognition on your server",
 							"icon": "i-lucide-scan-text",
 							"settings": {
 								"url": "http://avenvail-ocr:8080"
@@ -14403,7 +14408,8 @@
 							"setup": "Runs Tesseract in a container next to Avenvail, so images never leave your server. Start it with docker compose --profile ocr up -d, then use its AVENVAIL_OCR_TOKEN value as the API key.",
 							"capabilities": [
 								"ocr@1"
-							]
+							],
+							"group": null
 						}
 					],
 					"category": "ocr",
@@ -14416,12 +14422,13 @@
 						"scan",
 						"screenshots"
 					],
-					"listed": false
+					"listed": false,
+					"group": null
 				},
 				{
 					"id": "avenvail.ocr.azure-document-intelligence",
 					"name": "Azure Document Intelligence",
-					"description": "Hosted read model",
+					"description": "Scans, PDFs and Office files",
 					"icon": "i-lucide-cloud",
 					"pluginId": "avenvail.ocr",
 					"pluginRelease": "1.0.0",
@@ -14497,7 +14504,7 @@
 						{
 							"id": "azure-document-intelligence",
 							"name": "Azure Document Intelligence",
-							"description": "Hosted read model",
+							"description": "Scans, PDFs and Office files",
 							"icon": "i-lucide-cloud",
 							"settings": {},
 							"hosting": "hosted",
@@ -14520,7 +14527,8 @@
 							"setup": "Create a Document Intelligence resource, then copy its endpoint and a key from Keys and Endpoint. Reads PNG, JPEG and BMP images, PDFs and Word, Excel and PowerPoint files.",
 							"capabilities": [
 								"ocr@1"
-							]
+							],
+							"group": null
 						}
 					],
 					"category": "ocr",
@@ -14535,12 +14543,13 @@
 						"document intelligence",
 						"hosted"
 					],
-					"listed": false
+					"listed": false,
+					"group": null
 				},
 				{
 					"id": "avenvail.email.brevo",
 					"name": "Brevo",
-					"description": "Email marketing and transactional email",
+					"description": "Marketing and transactional email",
 					"icon": "i-lucide-send",
 					"pluginId": "avenvail.email",
 					"pluginRelease": "1.0.0",
@@ -14607,7 +14616,8 @@
 						"email",
 						"api"
 					],
-					"listed": true
+					"listed": true,
+					"group": null
 				},
 				{
 					"id": "avenvail.email.custom-api",
@@ -14692,12 +14702,13 @@
 						"http",
 						"relay"
 					],
-					"listed": true
+					"listed": true,
+					"group": "custom"
 				},
 				{
 					"id": "avenvail.discord.webhook",
 					"name": "Discord webhook",
-					"description": "Discord channel notifications",
+					"description": "Messages and files in a server channel",
 					"icon": "i-lucide-message-square",
 					"pluginId": "avenvail.discord",
 					"pluginRelease": "1.0.0",
@@ -14755,12 +14766,13 @@
 						"chat",
 						"channel"
 					],
-					"listed": true
+					"listed": true,
+					"group": null
 				},
 				{
 					"id": "avenvail.ocr.google-vision",
 					"name": "Google Cloud Vision",
-					"description": "Hosted text detection",
+					"description": "Text in photos and screenshots",
 					"icon": "i-lucide-cloud",
 					"pluginId": "avenvail.ocr",
 					"pluginRelease": "1.0.0",
@@ -14812,7 +14824,7 @@
 						{
 							"id": "google-vision",
 							"name": "Google Cloud Vision",
-							"description": "Hosted text detection",
+							"description": "Text in photos and screenshots",
 							"icon": "i-lucide-cloud",
 							"settings": {},
 							"hosting": "hosted",
@@ -14834,7 +14846,8 @@
 							"setup": "Turn on the Cloud Vision API in a Google Cloud project with billing, then create an API key restricted to it. Reads images and PDFs up to 7 MiB, and the first 50 pages of a PDF.",
 							"capabilities": [
 								"ocr@1"
-							]
+							],
+							"group": null
 						}
 					],
 					"category": "ocr",
@@ -14848,7 +14861,8 @@
 						"text detection",
 						"hosted"
 					],
-					"listed": false
+					"listed": false,
+					"group": null
 				},
 				{
 					"id": "avenvail.ai.gemini",
@@ -14966,12 +14980,12 @@
 						{
 							"id": "gemini",
 							"name": "Google Gemini",
-							"description": "Gemini models",
+							"description": "Google's multimodal language models",
 							"icon": "i-lucide-cloud",
 							"settings": {},
 							"hosting": "hosted",
 							"docsPath": "/connections/ai-providers#gemini",
-							"category": "ai-hosted",
+							"category": "ai",
 							"logo": "i-simple-icons-googlegemini",
 							"setupUrl": "https://aistudio.google.com/apikey",
 							"keywords": [
@@ -14985,14 +14999,16 @@
 							"capabilities": [
 								"ai.chat@1",
 								"ocr@1"
-							]
+							],
+							"group": "hosted"
 						}
 					],
-					"category": "ai-hosted",
+					"category": "ai",
 					"logo": null,
 					"setupUrl": null,
 					"keywords": [],
-					"listed": false
+					"listed": false,
+					"group": "hosted"
 				},
 				{
 					"id": "avenvail.notifications.gotify",
@@ -15078,12 +15094,13 @@
 						"phone",
 						"self-hosted"
 					],
-					"listed": true
+					"listed": true,
+					"group": null
 				},
 				{
 					"id": "avenvail.immich.server",
 					"name": "Immich",
-					"description": "Photo and video library",
+					"description": "Self-hosted photo and video backup",
 					"icon": "i-lucide-images",
 					"pluginId": "avenvail.immich",
 					"pluginRelease": "1.0.0",
@@ -15143,12 +15160,13 @@
 						"gallery",
 						"google photos"
 					],
-					"listed": true
+					"listed": true,
+					"group": null
 				},
 				{
 					"id": "avenvail.ocr.llamaparse",
 					"name": "LlamaParse",
-					"description": "Hosted document parsing by LlamaIndex",
+					"description": "Layout-aware parsing of complex documents",
 					"icon": "i-lucide-cloud",
 					"pluginId": "avenvail.ocr",
 					"pluginRelease": "1.0.0",
@@ -15270,7 +15288,7 @@
 						{
 							"id": "llamaparse",
 							"name": "LlamaParse",
-							"description": "Hosted document parsing by LlamaIndex",
+							"description": "Layout-aware parsing of complex documents",
 							"icon": "i-lucide-cloud",
 							"settings": {},
 							"hosting": "hosted",
@@ -15292,7 +15310,8 @@
 							"setup": "Create an API key in LlamaCloud and choose the Region your account is in. Reads images, PDFs and Office, OpenDocument, EPUB and RTF files. Each page uses credits by tier.",
 							"capabilities": [
 								"ocr@1"
-							]
+							],
+							"group": null
 						}
 					],
 					"category": "ocr",
@@ -15306,12 +15325,13 @@
 						"document parsing",
 						"hosted"
 					],
-					"listed": false
+					"listed": false,
+					"group": null
 				},
 				{
 					"id": "avenvail.email.mailgun",
 					"name": "Mailgun",
-					"description": "Email API by Sinch",
+					"description": "Email API with detailed delivery logs",
 					"icon": "i-lucide-send",
 					"pluginId": "avenvail.email",
 					"pluginRelease": "1.0.0",
@@ -15417,12 +15437,13 @@
 						"email",
 						"api"
 					],
-					"listed": true
+					"listed": true,
+					"group": null
 				},
 				{
 					"id": "avenvail.ocr.mistral",
 					"name": "Mistral OCR",
-					"description": "Hosted document OCR",
+					"description": "Documents to Markdown, keeping layout",
 					"icon": "i-lucide-cloud",
 					"pluginId": "avenvail.ocr",
 					"pluginRelease": "1.0.0",
@@ -15485,7 +15506,7 @@
 						{
 							"id": "mistral-ocr",
 							"name": "Mistral OCR",
-							"description": "Hosted document OCR",
+							"description": "Documents to Markdown, keeping layout",
 							"icon": "i-lucide-cloud",
 							"settings": {},
 							"hosting": "hosted",
@@ -15506,7 +15527,8 @@
 							"setup": "Create an API key in Mistral AI Studio. Reads images and PDFs up to 20 MiB. Text comes back as Markdown, so tables keep their rows and columns.",
 							"capabilities": [
 								"ocr@1"
-							]
+							],
+							"group": null
 						}
 					],
 					"category": "ocr",
@@ -15519,7 +15541,8 @@
 						"text recognition",
 						"hosted"
 					],
-					"listed": false
+					"listed": false,
+					"group": null
 				},
 				{
 					"id": "avenvail.ai.openai-compatible",
@@ -15773,7 +15796,7 @@
 						{
 							"id": "ollama",
 							"name": "Ollama",
-							"description": "Local AI inference",
+							"description": "Self-hosted language models",
 							"icon": "i-lucide-server",
 							"settings": {
 								"baseUrl": "http://localhost:11434/v1",
@@ -15781,7 +15804,7 @@
 							},
 							"hosting": "local",
 							"docsPath": "/connections/ai-providers#ollama",
-							"category": "ai-local",
+							"category": "ai",
 							"logo": "i-simple-icons-ollama",
 							"setupUrl": "https://ollama.com/download",
 							"keywords": [],
@@ -15794,12 +15817,13 @@
 							"capabilities": [
 								"ai.chat@1",
 								"ocr@1"
-							]
+							],
+							"group": "local"
 						},
 						{
 							"id": "lm-studio",
 							"name": "LM Studio",
-							"description": "Desktop AI inference",
+							"description": "Local desktop inference",
 							"icon": "i-lucide-server",
 							"settings": {
 								"baseUrl": "http://localhost:1234/v1",
@@ -15807,7 +15831,7 @@
 							},
 							"hosting": "local",
 							"docsPath": "/connections/ai-providers",
-							"category": "ai-local",
+							"category": "ai",
 							"logo": "i-simple-icons-lmstudio",
 							"setupUrl": "https://lmstudio.ai/docs/app/api",
 							"keywords": [],
@@ -15820,12 +15844,13 @@
 							"capabilities": [
 								"ai.chat@1",
 								"ocr@1"
-							]
+							],
+							"group": "local"
 						},
 						{
 							"id": "vllm",
 							"name": "vLLM",
-							"description": "Self-hosted model inference",
+							"description": "High-throughput model serving",
 							"icon": "i-lucide-server",
 							"settings": {
 								"baseUrl": "http://localhost:8000/v1",
@@ -15833,7 +15858,7 @@
 							},
 							"hosting": "self-hosted",
 							"docsPath": "/connections/ai-providers",
-							"category": "ai-custom",
+							"category": "ai",
 							"logo": "i-simple-icons-vllm",
 							"setupUrl": "https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html",
 							"keywords": [],
@@ -15844,12 +15869,13 @@
 							"capabilities": [
 								"ai.chat@1",
 								"ocr@1"
-							]
+							],
+							"group": "local"
 						},
 						{
 							"id": "openai",
 							"name": "OpenAI",
-							"description": "GPT and decision models",
+							"description": "GPT language and decision models",
 							"icon": "i-lucide-cloud",
 							"settings": {
 								"baseUrl": "https://api.openai.com/v1",
@@ -15858,7 +15884,7 @@
 							},
 							"hosting": "hosted",
 							"docsPath": "/connections/ai-providers",
-							"category": "ai-hosted",
+							"category": "ai",
 							"logo": "i-simple-icons-openai",
 							"setupUrl": "https://platform.openai.com/api-keys",
 							"keywords": [
@@ -15880,19 +15906,20 @@
 								"ai.chat@1",
 								"ocr@1",
 								"ai.decide@1"
-							]
+							],
+							"group": "hosted"
 						},
 						{
 							"id": "groq",
 							"name": "Groq",
-							"description": "Fast hosted inference",
+							"description": "High-speed hosted inference",
 							"icon": "i-lucide-cloud",
 							"settings": {
 								"baseUrl": "https://api.groq.com/openai/v1"
 							},
 							"hosting": "hosted",
 							"docsPath": "/connections/ai-providers",
-							"category": "ai-hosted",
+							"category": "ai",
 							"logo": "i-lucide-zap",
 							"setupUrl": "https://console.groq.com/keys",
 							"keywords": [
@@ -15909,19 +15936,20 @@
 							"capabilities": [
 								"ai.chat@1",
 								"ocr@1"
-							]
+							],
+							"group": "hosted"
 						},
 						{
 							"id": "azure-openai",
 							"name": "Azure OpenAI",
-							"description": "Azure-hosted models",
+							"description": "OpenAI models in your Azure tenant",
 							"icon": "i-lucide-cloud",
 							"settings": {
 								"baseUrl": "https://YOUR-RESOURCE.openai.azure.com/openai/v1"
 							},
 							"hosting": "hosted",
 							"docsPath": "/connections/ai-providers",
-							"category": "ai-hosted",
+							"category": "ai",
 							"logo": "i-simple-icons-microsoftazure",
 							"setupUrl": "https://portal.azure.com",
 							"keywords": [
@@ -15937,12 +15965,13 @@
 							"capabilities": [
 								"ai.chat@1",
 								"ocr@1"
-							]
+							],
+							"group": "hosted"
 						},
 						{
 							"id": "openrouter",
 							"name": "OpenRouter",
-							"description": "Multi-provider AI gateway",
+							"description": "Unified access to multiple AI providers",
 							"icon": "i-lucide-cloud",
 							"settings": {
 								"baseUrl": "https://openrouter.ai/api/v1",
@@ -15951,7 +15980,7 @@
 							},
 							"hosting": "gateway",
 							"docsPath": "/connections/ai-providers#gateways",
-							"category": "ai-gateway",
+							"category": "ai",
 							"logo": "i-simple-icons-openrouter",
 							"setupUrl": "https://openrouter.ai/settings/keys",
 							"keywords": [],
@@ -15971,12 +16000,13 @@
 								"ocr@1",
 								"ai.decide@1",
 								"ai.extract@1"
-							]
+							],
+							"group": "gateways"
 						},
 						{
 							"id": "vercel-ai-gateway",
 							"name": "Vercel AI Gateway",
-							"description": "Multi-provider AI gateway",
+							"description": "One key for many model providers",
 							"icon": "i-lucide-cloud",
 							"settings": {
 								"baseUrl": "https://ai-gateway.vercel.sh/v1",
@@ -15985,7 +16015,7 @@
 							},
 							"hosting": "gateway",
 							"docsPath": "/connections/ai-providers#gateways",
-							"category": "ai-gateway",
+							"category": "ai",
 							"logo": "i-simple-icons-vercel",
 							"setupUrl": "https://vercel.com/docs/ai-gateway/authentication",
 							"keywords": [],
@@ -16003,12 +16033,13 @@
 								"ai.chat@1",
 								"ocr@1",
 								"ai.decide@1"
-							]
+							],
+							"group": "gateways"
 						},
 						{
 							"id": "cloudflare-workers-ai",
 							"name": "Cloudflare Workers AI",
-							"description": "Decision, extraction and chat models",
+							"description": "Serverless decision, extraction and chat models",
 							"icon": "i-lucide-cloud",
 							"settings": {
 								"baseUrl": "https://api.cloudflare.com/client/v4/accounts/YOUR-ACCOUNT-ID/ai/v1",
@@ -16019,7 +16050,7 @@
 							},
 							"hosting": "hosted",
 							"docsPath": "/connections/ai-providers#cloudflare-workers-ai",
-							"category": "ai-hosted",
+							"category": "ai",
 							"logo": "i-simple-icons-cloudflare",
 							"setupUrl": "https://dash.cloudflare.com/profile/api-tokens",
 							"keywords": [
@@ -16043,12 +16074,13 @@
 								"ocr@1",
 								"ai.decide@1",
 								"ai.extract@1"
-							]
+							],
+							"group": "hosted"
 						},
 						{
 							"id": "llama-cpp",
 							"name": "llama.cpp",
-							"description": "Local decision and chat models",
+							"description": "Lightweight local decision and chat models",
 							"icon": "i-lucide-server",
 							"settings": {
 								"baseUrl": "http://localhost:8080/v1",
@@ -16057,7 +16089,7 @@
 							},
 							"hosting": "local",
 							"docsPath": "/connections/ai-providers#llama-cpp",
-							"category": "ai-local",
+							"category": "ai",
 							"logo": "i-lucide-server",
 							"setupUrl": "https://github.com/ggml-org/llama.cpp/tree/master/tools/server",
 							"keywords": [
@@ -16078,17 +16110,18 @@
 								"ai.chat@1",
 								"ocr@1",
 								"ai.decide@1"
-							]
+							],
+							"group": "local"
 						},
 						{
 							"id": "custom",
 							"name": "OpenAI-compatible API",
-							"description": "Custom AI endpoint",
+							"description": "Any endpoint that speaks the OpenAI chat API",
 							"icon": "i-lucide-plug",
 							"settings": {},
 							"hosting": "self-hosted",
 							"docsPath": "/connections/ai-providers",
-							"category": "ai-custom",
+							"category": "ai",
 							"logo": "i-lucide-braces",
 							"setupUrl": null,
 							"keywords": [
@@ -16105,19 +16138,21 @@
 							"capabilities": [
 								"ai.chat@1",
 								"ocr@1"
-							]
+							],
+							"group": "custom"
 						}
 					],
-					"category": "ai-custom",
+					"category": "ai",
 					"logo": null,
 					"setupUrl": null,
 					"keywords": [],
-					"listed": false
+					"listed": false,
+					"group": "custom"
 				},
 				{
 					"id": "avenvail.paperless.server",
 					"name": "Paperless-ngx",
-					"description": "Document management",
+					"description": "Searchable archive for scanned documents",
 					"icon": "i-lucide-file-text",
 					"pluginId": "avenvail.paperless",
 					"pluginRelease": "1.0.0",
@@ -16177,12 +16212,13 @@
 						"receipts",
 						"dms"
 					],
-					"listed": true
+					"listed": true,
+					"group": null
 				},
 				{
 					"id": "avenvail.email.postmark",
 					"name": "Postmark",
-					"description": "Transactional email",
+					"description": "Fast transactional email delivery",
 					"icon": "i-lucide-send",
 					"pluginId": "avenvail.email",
 					"pluginRelease": "1.0.0",
@@ -16260,12 +16296,13 @@
 						"email",
 						"api"
 					],
-					"listed": true
+					"listed": true,
+					"group": null
 				},
 				{
 					"id": "avenvail.email.resend",
 					"name": "Resend",
-					"description": "Email API for developers",
+					"description": "Developer-friendly email API",
 					"icon": "i-lucide-send",
 					"pluginId": "avenvail.email",
 					"pluginRelease": "1.0.0",
@@ -16331,7 +16368,8 @@
 						"email",
 						"api"
 					],
-					"listed": true
+					"listed": true,
+					"group": null
 				},
 				{
 					"id": "avenvail.s3.bucket",
@@ -16498,7 +16536,8 @@
 							"setup": "The endpoint is https://ACCOUNT_ID.r2.cloudflarestorage.com (.eu. before r2 for EU buckets). Create an R2 API token with Object Read & Write on the bucket, and use its Access Key ID and Secret Access Key.",
 							"capabilities": [
 								"avenvail.s3.objects@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "b2",
@@ -16523,7 +16562,8 @@
 							"setup": "The endpoint is on the bucket's page, such as https://s3.us-west-004.backblazeb2.com. Create an application key for the bucket and use its keyID and applicationKey.",
 							"capabilities": [
 								"avenvail.s3.objects@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "minio",
@@ -16548,12 +16588,13 @@
 							"setup": "The endpoint is the API address, usually on port 9000, such as http://minio:9000, not the console. Create an access key under Access Keys.",
 							"capabilities": [
 								"avenvail.s3.objects@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "aws",
 							"name": "Amazon S3",
-							"description": "Storage on AWS",
+							"description": "Object storage on AWS",
 							"icon": "i-lucide-database",
 							"settings": {
 								"endpoint": "https://s3.us-east-1.amazonaws.com"
@@ -16575,12 +16616,13 @@
 							"setup": "Change us-east-1 in the endpoint to the bucket's region. Create an IAM user or access key that can s3:PutObject on the bucket, and s3:GetObject to check it.",
 							"capabilities": [
 								"avenvail.s3.objects@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "wasabi",
 							"name": "Wasabi",
-							"description": "Hot cloud storage",
+							"description": "Flat-rate cloud storage",
 							"icon": "i-lucide-database",
 							"settings": {
 								"endpoint": "https://s3.us-east-1.wasabisys.com"
@@ -16601,12 +16643,13 @@
 							"setup": "Change us-east-1 in the endpoint to the bucket's region, such as s3.eu-central-1.wasabisys.com. Create an access key under Access Keys.",
 							"capabilities": [
 								"avenvail.s3.objects@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "s3",
 							"name": "S3-compatible",
-							"description": "Any S3-compatible service",
+							"description": "Any bucket that speaks the S3 API",
 							"icon": "i-lucide-database",
 							"settings": {},
 							"hosting": "self-hosted",
@@ -16632,7 +16675,8 @@
 							"setup": "Works with Garage, SeaweedFS, Ceph, DigitalOcean Spaces, Hetzner, Scaleway and other S3-compatible services. Set Addresses to Path if the service doesn't take the bucket in the host name.",
 							"capabilities": [
 								"avenvail.s3.objects@1"
-							]
+							],
+							"group": null
 						}
 					],
 					"category": "storage",
@@ -16645,7 +16689,8 @@
 						"backup",
 						"cloud"
 					],
-					"listed": false
+					"listed": false,
+					"group": null
 				},
 				{
 					"id": "avenvail.email.smtp",
@@ -16807,7 +16852,8 @@
 							"setup": null,
 							"capabilities": [
 								"email@1"
-							]
+							],
+							"group": "custom"
 						},
 						{
 							"id": "gmail",
@@ -16838,12 +16884,13 @@
 							"setup": "Turn on 2-Step Verification, then create an app password and use it as the password. The user name is your Gmail address.",
 							"capabilities": [
 								"email@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "icloud",
 							"name": "iCloud Mail",
-							"description": "Send from an iCloud address",
+							"description": "Send from an Apple account",
 							"icon": "i-lucide-mail",
 							"settings": {
 								"host": "smtp.mail.me.com",
@@ -16868,12 +16915,13 @@
 							"setup": "Create an app-specific password under Sign-In and Security, and use it as the password. The user name is your iCloud email address.",
 							"capabilities": [
 								"email@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "fastmail",
 							"name": "Fastmail",
-							"description": "Send from a Fastmail account",
+							"description": "Independent hosted email",
 							"icon": "i-lucide-mail",
 							"settings": {
 								"host": "smtp.fastmail.com",
@@ -16896,12 +16944,13 @@
 							"setup": "Create an app password with SMTP access under Settings › Privacy & Security › Manage app passwords.",
 							"capabilities": [
 								"email@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "zoho",
 							"name": "Zoho Mail",
-							"description": "Send from a Zoho Mail account",
+							"description": "Business email suite",
 							"icon": "i-lucide-mail",
 							"settings": {
 								"host": "smtp.zoho.com",
@@ -16924,12 +16973,13 @@
 							"setup": "Create an app password under Security › App Passwords. Accounts in the EU use smtp.zoho.eu.",
 							"capabilities": [
 								"email@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "proton",
 							"name": "Proton Mail",
-							"description": "Send from a Proton Mail address",
+							"description": "End-to-end encrypted email",
 							"icon": "i-lucide-mail",
 							"settings": {
 								"host": "smtp.protonmail.ch",
@@ -16954,12 +17004,13 @@
 							"setup": "Paid plans can create an SMTP token under Settings › IMAP/SMTP. Use the token's user name and token as the password.",
 							"capabilities": [
 								"email@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "ses",
 							"name": "Amazon SES",
-							"description": "Email sending on AWS",
+							"description": "High-volume sending on AWS",
 							"icon": "i-lucide-mail",
 							"settings": {
 								"host": "email-smtp.us-east-1.amazonaws.com",
@@ -16985,12 +17036,13 @@
 							"setup": "Create SMTP credentials in the SES console. Change the server to your region's endpoint, such as email-smtp.eu-west-1.amazonaws.com.",
 							"capabilities": [
 								"email@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "smtp2go",
 							"name": "SMTP2GO",
-							"description": "Email delivery service",
+							"description": "Reliable SMTP relay",
 							"icon": "i-lucide-mail",
 							"settings": {
 								"host": "mail.smtp2go.com",
@@ -17013,12 +17065,13 @@
 							"setup": "Add an SMTP user under Sending › SMTP Users, and verify your sender domain.",
 							"capabilities": [
 								"email@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "mailjet",
 							"name": "Mailjet",
-							"description": "Email delivery service",
+							"description": "Transactional and marketing email",
 							"icon": "i-lucide-mail",
 							"settings": {
 								"host": "in-v3.mailjet.com",
@@ -17041,7 +17094,8 @@
 							"setup": "Use your API key as the user name and the secret key as the password.",
 							"capabilities": [
 								"email@1"
-							]
+							],
+							"group": null
 						}
 					],
 					"category": "email",
@@ -17052,12 +17106,13 @@
 						"email",
 						"mail server"
 					],
-					"listed": false
+					"listed": false,
+					"group": null
 				},
 				{
 					"id": "avenvail.email.sendgrid",
 					"name": "SendGrid",
-					"description": "Twilio's email API",
+					"description": "Transactional email at scale",
 					"icon": "i-lucide-send",
 					"pluginId": "avenvail.email",
 					"pluginRelease": "1.0.0",
@@ -17151,12 +17206,13 @@
 						"email",
 						"api"
 					],
-					"listed": true
+					"listed": true,
+					"group": null
 				},
 				{
 					"id": "avenvail.chat.slack",
 					"name": "Slack",
-					"description": "Post messages and files to a Slack channel",
+					"description": "Messages and files in a workspace channel",
 					"icon": "i-lucide-hash",
 					"pluginId": "avenvail.chat",
 					"pluginRelease": "1.0.0",
@@ -17218,12 +17274,13 @@
 						"workspace",
 						"bot"
 					],
-					"listed": true
+					"listed": true,
+					"group": null
 				},
 				{
 					"id": "avenvail.chat.telegram",
 					"name": "Telegram",
-					"description": "Post messages and files with a Telegram bot",
+					"description": "Messages and files through a bot",
 					"icon": "i-lucide-send",
 					"pluginId": "avenvail.chat",
 					"pluginRelease": "1.0.0",
@@ -17317,7 +17374,8 @@
 						"bot",
 						"messenger"
 					],
-					"listed": true
+					"listed": true,
+					"group": null
 				},
 				{
 					"id": "avenvail.webdav.server",
@@ -17384,7 +17442,7 @@
 						{
 							"id": "nextcloud",
 							"name": "Nextcloud",
-							"description": "Files in your Nextcloud",
+							"description": "Self-hosted file sync and sharing",
 							"icon": "i-lucide-cloud",
 							"settings": {},
 							"hosting": "self-hosted",
@@ -17403,12 +17461,13 @@
 							"setup": "The folder address is https://your-cloud/remote.php/dav/files/USER/ followed by the folder, such as Avenvail/. Create an app password under Personal settings › Security and use it as the password.",
 							"capabilities": [
 								"avenvail.webdav.files@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "owncloud",
 							"name": "ownCloud",
-							"description": "Files in your ownCloud",
+							"description": "Self-hosted file sharing",
 							"icon": "i-lucide-cloud",
 							"settings": {},
 							"hosting": "self-hosted",
@@ -17427,12 +17486,13 @@
 							"setup": "The folder address is https://your-server/remote.php/dav/files/USER/ followed by the folder. Use an app password from Settings › Security.",
 							"capabilities": [
 								"avenvail.webdav.files@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "synology",
 							"name": "Synology NAS",
-							"description": "Shared folders on a Synology NAS",
+							"description": "Shared folders on your NAS",
 							"icon": "i-lucide-server",
 							"settings": {},
 							"hosting": "local",
@@ -17452,7 +17512,8 @@
 							"setup": "Install WebDAV Server from Package Center and turn on HTTPS. The folder address is https://your-nas:5006/ followed by a shared folder, such as home/Avenvail/.",
 							"capabilities": [
 								"avenvail.webdav.files@1"
-							]
+							],
+							"group": null
 						},
 						{
 							"id": "webdav",
@@ -17479,7 +17540,8 @@
 							"setup": null,
 							"capabilities": [
 								"avenvail.webdav.files@1"
-							]
+							],
+							"group": "custom"
 						}
 					],
 					"category": "storage",
@@ -17492,12 +17554,13 @@
 						"files",
 						"folder"
 					],
-					"listed": false
+					"listed": false,
+					"group": null
 				},
 				{
 					"id": "avenvail.http.webhook",
 					"name": "Webhook",
-					"description": "Custom HTTP requests",
+					"description": "Send requests to any HTTP endpoint",
 					"icon": "i-lucide-webhook",
 					"pluginId": "avenvail.http",
 					"pluginRelease": "1.0.0",
@@ -17569,7 +17632,8 @@
 						"json",
 						"api"
 					],
-					"listed": true
+					"listed": true,
+					"group": "custom"
 				},
 				{
 					"id": "avenvail.notifications.ntfy",
@@ -17697,7 +17761,8 @@
 						"ntfy.sh",
 						"self-hosted"
 					],
-					"listed": true
+					"listed": true,
+					"group": null
 				}
 			],
 			"capabilities": [

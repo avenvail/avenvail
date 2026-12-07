@@ -21,7 +21,7 @@ public sealed class AzureDocumentIntelligenceConnection : ConnectionTypeDescript
 
     public override string Id => "avenvail.ocr.azure-document-intelligence";
     public override string Name => "Azure Document Intelligence";
-    public override string Description => "Hosted read model";
+    public override string Description => "Scans, PDFs and Office files";
     public override string Icon => "i-lucide-cloud";
     public override string? Logo => "i-simple-icons-microsoftazure";
     public override string Category => ConnectionCategories.Ocr;
@@ -31,7 +31,7 @@ public sealed class AzureDocumentIntelligenceConnection : ConnectionTypeDescript
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
     [
-        new("azure-document-intelligence", "Azure Document Intelligence", "Hosted read model", "i-lucide-cloud", new JsonObject(), ConnectionHosting.Hosted)
+        new("azure-document-intelligence", "Azure Document Intelligence", "Scans, PDFs and Office files", "i-lucide-cloud", new JsonObject(), ConnectionHosting.Hosted)
         {
             DocsPath = "/ocr/hosted#azure-document-intelligence",
             Logo = "i-simple-icons-microsoftazure",

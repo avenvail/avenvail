@@ -23,7 +23,7 @@ public sealed class TextractConnection : ConnectionTypeDescriptor<TextractConnec
 
     public override string Id => "avenvail.ocr.aws-textract";
     public override string Name => "Amazon Textract";
-    public override string Description => "Hosted text detection";
+    public override string Description => "Text in images and scanned pages";
     public override string Icon => "i-lucide-cloud";
     public override string? Logo => "i-simple-icons-amazonwebservices";
     public override string Category => ConnectionCategories.Ocr;
@@ -33,7 +33,7 @@ public sealed class TextractConnection : ConnectionTypeDescriptor<TextractConnec
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
     [
-        new("aws-textract", "Amazon Textract", "Hosted text detection", "i-lucide-cloud", new JsonObject(), ConnectionHosting.Hosted)
+        new("aws-textract", "Amazon Textract", "Text in images and scanned pages", "i-lucide-cloud", new JsonObject(), ConnectionHosting.Hosted)
         {
             DocsPath = "/ocr/hosted#amazon-textract",
             Logo = "i-simple-icons-amazonwebservices",

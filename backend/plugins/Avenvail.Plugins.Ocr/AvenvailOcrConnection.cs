@@ -20,7 +20,7 @@ public sealed class AvenvailOcrConnection : ConnectionTypeDescriptor<AvenvailOcr
 
     public override string Id => "avenvail.ocr.worker";
     public override string Name => "Avenvail OCR";
-    public override string Description => "Local text recognition";
+    public override string Description => "Private text recognition on your server";
     public override string Icon => "i-lucide-scan-text";
     public override string Category => ConnectionCategories.Ocr;
     public override string? SetupUrl => "https://docs.avenvail.dev/ocr";
@@ -32,7 +32,7 @@ public sealed class AvenvailOcrConnection : ConnectionTypeDescriptor<AvenvailOcr
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
     [
-        new("avenvail-ocr", "Avenvail OCR", "Local text recognition", "i-lucide-scan-text", new JsonObject { ["url"] = ComposeAddress }, ConnectionHosting.Local)
+        new("avenvail-ocr", "Avenvail OCR", "Private text recognition on your server", "i-lucide-scan-text", new JsonObject { ["url"] = ComposeAddress }, ConnectionHosting.Local)
         {
             DocsPath = "/ocr",
             SetupUrl = "https://docs.avenvail.dev/ocr",

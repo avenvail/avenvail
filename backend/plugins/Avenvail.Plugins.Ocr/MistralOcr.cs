@@ -22,7 +22,7 @@ public sealed class MistralOcrConnection : ConnectionTypeDescriptor<MistralOcrCo
 
     public override string Id => "avenvail.ocr.mistral";
     public override string Name => "Mistral OCR";
-    public override string Description => "Hosted document OCR";
+    public override string Description => "Documents to Markdown, keeping layout";
     public override string Icon => "i-lucide-cloud";
     public override string? Logo => "i-simple-icons-mistralai";
     public override string Category => ConnectionCategories.Ocr;
@@ -32,7 +32,7 @@ public sealed class MistralOcrConnection : ConnectionTypeDescriptor<MistralOcrCo
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
     [
-        new("mistral-ocr", "Mistral OCR", "Hosted document OCR", "i-lucide-cloud", new JsonObject(), ConnectionHosting.Hosted)
+        new("mistral-ocr", "Mistral OCR", "Documents to Markdown, keeping layout", "i-lucide-cloud", new JsonObject(), ConnectionHosting.Hosted)
         {
             DocsPath = "/ocr/hosted#mistral-ocr",
             Logo = "i-simple-icons-mistralai",

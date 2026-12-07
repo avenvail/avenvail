@@ -20,7 +20,7 @@ public sealed class AppriseConnection : ConnectionTypeDescriptor<AppriseConnecti
 
     public override string Id => "avenvail.notifications.apprise";
     public override string Name => "Apprise";
-    public override string Description => "Over 100 notification services";
+    public override string Description => "One gateway to over 100 notification services";
     public override string Icon => "i-lucide-megaphone";
     public override string Category => ConnectionCategories.Notifications;
     public override string? SetupUrl => "https://github.com/caronc/apprise-api";

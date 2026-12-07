@@ -31,7 +31,7 @@ public sealed class GoogleVisionConnection : ConnectionTypeDescriptor<GoogleVisi
 
     public override string Id => "avenvail.ocr.google-vision";
     public override string Name => "Google Cloud Vision";
-    public override string Description => "Hosted text detection";
+    public override string Description => "Text in photos and screenshots";
     public override string Icon => "i-lucide-cloud";
     public override string? Logo => "i-simple-icons-googlecloud";
     public override string Category => ConnectionCategories.Ocr;
@@ -41,7 +41,7 @@ public sealed class GoogleVisionConnection : ConnectionTypeDescriptor<GoogleVisi
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
     [
-        new("google-vision", "Google Cloud Vision", "Hosted text detection", "i-lucide-cloud", new JsonObject(), ConnectionHosting.Hosted)
+        new("google-vision", "Google Cloud Vision", "Text in photos and screenshots", "i-lucide-cloud", new JsonObject(), ConnectionHosting.Hosted)
         {
             DocsPath = "/ocr/hosted#google-cloud-vision",
             Logo = "i-simple-icons-googlecloud",

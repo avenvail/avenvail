@@ -15985,7 +15985,8 @@
           "primary",
           "required",
           "setup",
-          "capabilities"
+          "capabilities",
+          "group"
         ],
         "type": "object",
         "properties": {
@@ -16067,6 +16068,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "group": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -18379,7 +18386,8 @@
           "logo",
           "setupUrl",
           "keywords",
-          "listed"
+          "listed",
+          "group"
         ],
         "type": "object",
         "properties": {
@@ -18450,6 +18458,12 @@
           },
           "listed": {
             "type": "boolean"
+          },
+          "group": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
