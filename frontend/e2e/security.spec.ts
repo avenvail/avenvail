@@ -40,7 +40,7 @@ test('a member adds a passkey, turns on two-factor and signs in both ways', asyn
 
 	await member.goto('/settings/security')
 	await context.clearCookies({ name: 'avenvail_confirmed' })
-	await member.getByRole('button', { name: 'Add a passkey' }).click()
+	await member.getByRole('button', { name: 'Add passkey' }).click()
 	const confirmByPassword = member.getByRole('dialog', { name: 'Confirm it\'s you' })
 	await confirmByPassword.getByLabel('Current password').fill(password)
 	await confirmByPassword.getByRole('button', { name: 'Confirm' }).click()
@@ -51,7 +51,7 @@ test('a member adds a passkey, turns on two-factor and signs in both ways', asyn
 	await expect(member.getByTestId('passkey-list').getByText('Test laptop')).toBeVisible()
 
 	await context.clearCookies({ name: 'avenvail_confirmed' })
-	await member.getByRole('button', { name: 'Set up' }).click()
+	await member.getByTestId('two-factor-row').getByRole('button', { name: 'Enable' }).click()
 	const confirmByPasskey = member.getByRole('dialog', { name: 'Confirm it\'s you' })
 	await confirmByPasskey.getByRole('button', { name: 'Use a passkey' }).click()
 	await expect(confirmByPasskey).toBeHidden()
@@ -64,7 +64,10 @@ test('a member adds a passkey, turns on two-factor and signs in both ways', asyn
 	await expect(codes).toHaveCount(10)
 	const recovery = (await codes.first().textContent())!.trim()
 	await member.getByRole('button', { name: 'I\'ve saved them' }).click()
-	await expect(member.getByText('10 recovery codes left')).toBeVisible()
+	await expect(member.getByTestId('two-factor-row').getByText('Enabled')).toBeVisible()
+	await member.getByTestId('two-factor-row').getByRole('button', { name: 'Manage' }).click()
+	await expect(member.getByRole('dialog', { name: 'Two-factor authentication' }).getByText('10 recovery codes left')).toBeVisible()
+	await member.keyboard.press('Escape')
 
 	await member.getByRole('button', { name }).click()
 	await member.getByRole('menuitem', { name: 'Sign out' }).click()

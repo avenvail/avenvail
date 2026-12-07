@@ -50,19 +50,7 @@ public static class SingleSignOn
     public sealed record SetupRequest(string? Token);
 
     /// <summary>What an administrator needs to set up or check single sign-on. Never includes the client secret.</summary>
-    public sealed record SsoConfiguration(
-        bool Enabled,
-        string CallbackUrl,
-        string SignInUrl,
-        string? DisplayName,
-        string? Authority,
-        string? ClientId,
-        bool ClientSecretSet,
-        IReadOnlyList<string> Scopes,
-        bool AutoCreateUsers,
-        IReadOnlyList<string> AllowedGroups,
-        bool PasswordLogin,
-        int LinkedUsers);
+    public sealed record SsoConfiguration(bool Enabled, string CallbackUrl, string? DisplayName, string? Issuer);
 
     public static AuthenticationBuilder AddAvenvailSingleSignOn(this AuthenticationBuilder auth, AvenvailOptions avenvail)
     {
@@ -149,27 +137,18 @@ public static class SingleSignOn
             return new SignInOptions(!oidc.DisablePasswordLogin, oidc.Enabled ? new SsoOption(oidc.DisplayName) : null);
         }).WithName("GetSignInOptions").WithSummary("List the sign-in options");
         auth.MapGet("/methods", MethodsAsync).RequireAuthorization(AuthPolicies.Session).WithName("GetSignInMethods").WithSummary("List your sign-in methods").Produces<SignInMethods>();
-        auth.MapGet("/sso/configuration", ConfigurationAsync).RequireAuthorization(AuthPolicies.Admin).WithName("GetSsoConfiguration").WithSummary("Get the single sign-on configuration").Produces<SsoConfiguration>();
+        auth.MapGet("/sso/configuration", Configuration).RequireAuthorization(AuthPolicies.Admin).WithName("GetSsoConfiguration").WithSummary("Get the single sign-on configuration").Produces<SsoConfiguration>();
         auth.MapGet("/sso/start", StartAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).WithName("StartSso").WithSummary("Start single sign-on").Produces(StatusCodes.Status302Found);
         auth.MapGet("/sso/complete", CompleteAsync).WithName("CompleteSso").WithSummary("Finish single sign-on").Produces(StatusCodes.Status302Found);
         auth.MapDelete("/sso", UnlinkAsync).RequireAuthorization(AuthPolicies.Session).DisableAntiforgery().WithName("UnlinkSso").WithSummary("Unlink single sign-on").Produces(StatusCodes.Status204NoContent);
         app.MapPost("/api/v1/account-setup/sso", PrepareSetupAsync).RequireRateLimiting(AuthEndpoints.LoginRateLimit).DisableAntiforgery().WithName("PrepareAccountSetupSso").WithSummary("Prepare account setup with single sign-on").Produces(StatusCodes.Status204NoContent);
     }
 
-    private static async Task<SsoConfiguration> ConfigurationAsync(IOptions<AvenvailOptions> options, AvenvailDbContext db, CancellationToken ct)
+    private static SsoConfiguration Configuration(IOptions<AvenvailOptions> options)
     {
-        var avenvail = options.Value;
-        var oidc = avenvail.Oidc;
-        var callback = avenvail.Url(CallbackPath);
-        var signIn = avenvail.Url("/api/v1/auth/sso/start");
-        if (!oidc.Enabled)
-        {
-            return new SsoConfiguration(false, callback, signIn, null, null, null, false, [], false, [], true, 0);
-        }
-        var linked = await db.UserLogins.Select(l => l.UserId).Distinct().CountAsync(ct);
-        var secretSet = oidc.ClientSecret.Length > 0 || oidc.ClientSecretFile.Length > 0;
-        return new SsoConfiguration(true, callback, signIn, oidc.DisplayName, oidc.Authority, oidc.ClientId, secretSet,
-            oidc.ScopeList, oidc.AutoCreateUsers, oidc.AllowedGroupList, !oidc.DisablePasswordLogin, linked);
+        var oidc = options.Value.Oidc;
+        var callback = options.Value.Url(CallbackPath);
+        return oidc.Enabled ? new SsoConfiguration(true, callback, oidc.DisplayName, oidc.Authority) : new SsoConfiguration(false, callback, null, null);
     }
 
     private static async Task<IResult> MethodsAsync(ClaimsPrincipal principal, UserManager<User> users, IOptions<AvenvailOptions> options, AvenvailDbContext db, CancellationToken ct)

@@ -77,7 +77,7 @@ describe('setup wizard', () => {
 	it('points to single sign-on setup on the finish step while it is off', async () => {
 		const wrapper = await finish(null)
 		const note = document.body.querySelector('[data-testid="setup-sso"]')
-		expect(note?.querySelector('a')?.getAttribute('href')).toBe('/settings/security')
+		expect(note?.querySelector('a')?.getAttribute('href')).toBe('/settings/authentication')
 		wrapper.unmount()
 	})
 

@@ -1364,16 +1364,8 @@ export type SourceKindItem = {
 export type SsoConfiguration = {
     enabled: boolean;
     callbackUrl: string;
-    signInUrl: string;
     displayName: null | string;
-    authority: null | string;
-    clientId: null | string;
-    clientSecretSet: boolean;
-    scopes: Array<string>;
-    autoCreateUsers: boolean;
-    allowedGroups: Array<string>;
-    passwordLogin: boolean;
-    linkedUsers: number;
+    issuer: null | string;
 };
 
 export type SsoMethod = {

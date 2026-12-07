@@ -17,7 +17,7 @@
 				<div class="hidden lg:block w-48 shrink-0">
 					<UNavigationMenu :items="sideItems" orientation="vertical" :aria-label="t('nav.settings')" :ui="{ label: 'text-meta text-muted px-2.5 pt-3 pb-1 first:pt-0' }" />
 				</div>
-				<div class="min-w-0 w-full max-w-3xl space-y-6">
+				<div class="min-w-0 w-full max-w-4xl space-y-6">
 					<UAlert
 						v-if="demoAccess"
 						color="info"

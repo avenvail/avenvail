@@ -1,30 +1,48 @@
 <template>
-	<section v-if="status && (status.available || status.enabled)" class="space-y-4">
-		<h2 class="text-subsection text-highlighted">
-			{{ t('twoFactor.title') }}
-		</h2>
-		<div class="flex flex-wrap items-center gap-3 border border-default rounded-md px-3 py-2.5">
-			<UIcon name="i-lucide-smartphone" class="size-4 shrink-0 text-muted" />
-			<div class="min-w-0 flex-1">
-				<p class="text-pretty">
-					{{ status.enabled ? t('twoFactor.on') : t('twoFactor.off') }}
-				</p>
-				<p v-if="status.enabled" class="text-meta text-muted" :class="{ 'text-warning': status.recoveryCodesLeft <= 3 }">
-					{{ t('twoFactor.codesLeft', { n: status.recoveryCodesLeft }, status.recoveryCodesLeft) }}
-				</p>
-			</div>
-			<template v-if="status.enabled">
-				<UButton color="neutral" variant="ghost" size="sm" @click="ask('regenerate')">
-					{{ t('twoFactor.newCodes') }}
-				</UButton>
-				<UButton color="neutral" variant="outline" size="sm" @click="ask('disable')">
-					{{ t('twoFactor.turnOff') }}
-				</UButton>
-			</template>
-			<UButton v-else color="neutral" variant="outline" size="sm" :loading="busy && !setupOpen" @click="start">
-				{{ t('twoFactor.setUp') }}
+	<AccountMethodRow
+		icon="i-lucide-smartphone"
+		:title="t('twoFactor.title')"
+		:description="t('twoFactor.description')"
+		:status="status.enabled ? t('twoFactor.enabled') : t('twoFactor.disabledStatus')"
+		:status-color="status.enabled ? 'success' : 'neutral'"
+		testid="two-factor-row"
+	>
+		<template #actions>
+			<UButton v-if="status.enabled" color="neutral" variant="outline" size="sm" @click="manageOpen = true">
+				{{ t('twoFactor.manage') }}
 			</UButton>
-		</div>
+			<UButton v-else color="neutral" variant="outline" size="sm" :loading="busy && !setupOpen" @click="start">
+				{{ t('twoFactor.enable') }}
+			</UButton>
+		</template>
+
+		<UModal v-model:open="manageOpen" :title="t('twoFactor.manageTitle')" :description="t('twoFactor.on')">
+			<template #body>
+				<ul class="divide-y divide-default border border-default rounded-md">
+					<li class="flex flex-wrap items-center gap-3 px-3 py-2.5">
+						<div class="min-w-0 flex-1">
+							<p class="text-highlighted">
+								{{ t('twoFactor.recoveryCodes') }}
+							</p>
+							<p class="text-meta" :class="status.recoveryCodesLeft <= 3 ? 'text-warning' : 'text-muted'">
+								{{ t('twoFactor.codesLeft', { n: status.recoveryCodesLeft }, status.recoveryCodesLeft) }}
+							</p>
+						</div>
+						<UButton color="neutral" variant="outline" size="sm" @click="ask('regenerate')">
+							{{ t('twoFactor.newCodes') }}
+						</UButton>
+					</li>
+					<li class="flex flex-wrap items-center gap-3 px-3 py-2.5">
+						<p class="min-w-0 flex-1 text-meta text-muted text-pretty">
+							{{ t('twoFactor.turnOffSummary') }}
+						</p>
+						<UButton color="error" variant="outline" size="sm" @click="ask('disable')">
+							{{ t('twoFactor.turnOff') }}
+						</UButton>
+					</li>
+				</ul>
+			</template>
+		</UModal>
 
 		<UModal v-model:open="setupOpen" :title="t('twoFactor.setupTitle')" :description="t('twoFactor.setupIntro')">
 			<template #body>
@@ -99,7 +117,7 @@
 				</div>
 			</template>
 		</UModal>
-	</section>
+	</AccountMethodRow>
 </template>
 
 <script setup lang="ts">
@@ -110,10 +128,12 @@ const toast = useToast()
 const notifyError = useErrorToast()
 const identity = useIdentityConfirmation()
 
-const { data: status, refresh } = await useAsyncData('two-factor', () => Api.getTwoFactorStatus().then(r => r.data))
+defineProps<{ status: Api.TwoFactorStatus }>()
+const emit = defineEmits<{ changed: [] }>()
 
 const setup = ref<{ sharedKey: string, uri: string } | null>(null)
 const setupOpen = ref(false)
+const manageOpen = ref(false)
 const confirmOpen = ref<'disable' | 'regenerate' | null>(null)
 const codes = ref<string[] | null>(null)
 const code = ref('')
@@ -146,7 +166,7 @@ async function enable() {
 		if (!enabled) return
 		codes.value = enabled.data.codes
 		setupOpen.value = false
-		await refresh()
+		emit('changed')
 	}
 	catch (e) {
 		error.value = problemMessage(e)
@@ -159,6 +179,7 @@ async function enable() {
 function ask(kind: 'disable' | 'regenerate') {
 	error.value = null
 	code.value = ''
+	manageOpen.value = false
 	confirmOpen.value = kind
 }
 
@@ -174,7 +195,7 @@ async function confirm() {
 			codes.value = (await Api.replaceRecoveryCodes({ body: { code: code.value } })).data.codes
 		}
 		confirmOpen.value = null
-		await refresh()
+		emit('changed')
 	}
 	catch (e) {
 		error.value = problemMessage(e)

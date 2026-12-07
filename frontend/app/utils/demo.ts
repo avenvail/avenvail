@@ -53,6 +53,7 @@ export const demoSettingsAccess: Readonly<Record<string, 'readonly' | 'blocked'>
 	clients: 'readonly',
 	sharex: 'readonly',
 	users: 'readonly',
+	authentication: 'readonly',
 	storage: 'readonly',
 	operations: 'readonly',
 }

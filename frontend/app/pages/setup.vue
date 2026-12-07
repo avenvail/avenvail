@@ -125,7 +125,7 @@
 						<UIcon name="i-lucide-key-round" class="size-4 mt-1 shrink-0 text-muted" />
 						<i18n-t keypath="setup.finish.sso" tag="span">
 							<template #link>
-								<NuxtLink to="/settings/security" class="text-primary underline">
+								<NuxtLink to="/settings/authentication" class="text-primary underline">
 									{{ t('setup.finish.ssoLink') }}
 								</NuxtLink>
 							</template>

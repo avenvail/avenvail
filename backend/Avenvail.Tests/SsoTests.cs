@@ -160,7 +160,7 @@ public sealed class SsoTests : IDisposable
     [Fact]
     public async Task Configuration_shows_admins_the_setup_without_the_secret()
     {
-        var factory = Factory(("Avenvail:Oidc:AllowedGroups", "family, friends"));
+        var factory = Factory();
         using var client = factory.AnonymousClient();
         var cookie = await factory.LoginAsync();
 
@@ -171,13 +171,8 @@ public sealed class SsoTests : IDisposable
         var config = JsonDocument.Parse(body).RootElement;
         Assert.True(config.GetProperty("enabled").GetBoolean());
         Assert.Equal($"{AvenvailFactory.BaseUrl}{SingleSignOn.CallbackPath}", config.GetProperty("callbackUrl").GetString());
-        Assert.Equal($"{AvenvailFactory.BaseUrl}/api/v1/auth/sso/start", config.GetProperty("signInUrl").GetString());
         Assert.Equal("Test ID", config.GetProperty("displayName").GetString());
-        Assert.Equal(FakeIdentityProvider.Issuer, config.GetProperty("authority").GetString());
-        Assert.Equal(FakeIdentityProvider.ClientId, config.GetProperty("clientId").GetString());
-        Assert.True(config.GetProperty("clientSecretSet").GetBoolean());
-        Assert.Equal(["family", "friends"], config.GetProperty("allowedGroups").EnumerateArray().Select(g => g.GetString()));
-        Assert.Equal(0, config.GetProperty("linkedUsers").GetInt32());
+        Assert.Equal(FakeIdentityProvider.Issuer, config.GetProperty("issuer").GetString());
 
         factory.CreateUser("member");
         var memberCookie = await factory.LoginAsync("member");
@@ -196,7 +191,7 @@ public sealed class SsoTests : IDisposable
         var config = JsonDocument.Parse(await (await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Get, "/api/v1/auth/sso/configuration", cookie: cookie))).Content.ReadAsStringAsync()).RootElement;
         Assert.False(config.GetProperty("enabled").GetBoolean());
         Assert.Equal($"{AvenvailFactory.BaseUrl}{SingleSignOn.CallbackPath}", config.GetProperty("callbackUrl").GetString());
-        Assert.Equal(JsonValueKind.Null, config.GetProperty("authority").ValueKind);
+        Assert.Equal(JsonValueKind.Null, config.GetProperty("issuer").ValueKind);
     }
 
     [Fact]

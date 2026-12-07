@@ -282,13 +282,14 @@ describe('demo capability policy', () => {
 		const { body } = await api('GET', '/api/v1/auth/sso/configuration') as { body: Api.SsoConfiguration }
 		expect(body.enabled).toBe(false)
 		expect(body.callbackUrl).toMatch(/\/api\/v1\/auth\/sso\/callback$/)
-		expect(body.authority).toBeNull()
+		expect(body.issuer).toBeNull()
 	})
 
 	it('keeps server settings visible but out of reach', () => {
 		expect(demoSettingsAccessFor('/settings/imports/new')).toBe('blocked')
 		expect(demoSettingsAccessFor('/settings/security')).toBe('blocked')
 		expect(demoSettingsAccessFor('/settings/users')).toBe('readonly')
+		expect(demoSettingsAccessFor('/settings/authentication')).toBe('readonly')
 		expect(demoSettingsAccessFor('/settings/tags')).toBeNull()
 		expect(demoSettingsAccessFor('/settings')).toBeNull()
 	})
