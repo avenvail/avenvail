@@ -46,7 +46,7 @@
 					{{ t('automations.templates.preview') }}
 				</h3>
 				<div class="border border-default rounded-lg overflow-hidden bg-muted/40" data-testid="template-preview" :style="{ height: `${previewHeight}px` }">
-					<AutomationsWorkflowCanvas :definition="definition" :ports-of="portsOf" :fit-min-zoom="0.4" vertical readonly />
+					<AutomationsWorkflowCanvas :definition="definition" :ports-of="portsOf" :fit-min-zoom="0.4" :resource-names="resourceNames" vertical readonly />
 				</div>
 			</section>
 
@@ -152,6 +152,7 @@ watch(() => props.template, (item) => {
 
 const definition = computed(() => props.template.definition as unknown as WorkflowDefinition)
 const graph = computed(() => new WorkflowGraph(definition.value))
+const resourceNames = computed(() => Object.fromEntries(props.template.resources.map(r => [r.key, r.name])))
 const previewHeight = computed(() => Math.min(900, Math.max(280, (Math.max(0, ...Array.from(layoutGraph(graph.value, undefined, true).values(), p => p.y)) + 96) * 0.8 + 48)))
 
 function portsOf(stepId: string) {

@@ -160,21 +160,32 @@ describe('outputProblem', () => {
 })
 
 describe('relatedPages', () => {
+	const base = loadLibrary(libraryRoot, steps).pages.find(p => p.slug === 'extract-receipt-details')!
+	const make = (slug: string, extra: Partial<typeof base>) => ({ ...base, slug, title: slug, related: [], keywords: [], category: 'maintenance', ...extra })
+
 	it('puts named pages first and leaves out the page itself', () => {
-		const { pages } = loadLibrary(libraryRoot, steps)
-		const receipts = pages.find(p => p.slug === 'extract-receipt-details')!
-		const related = relatedPages(receipts, pages)
-		assert.equal(related[0], 'sort-and-tag-screenshots')
-		assert.ok(!related.includes(receipts.slug))
-		assert.ok(related.length <= 3)
+		const page = make('receipts', { related: ['b'], category: 'document-processing' })
+		const pages = [page, make('a', { category: 'document-processing' }), make('b', {})]
+		assert.deepEqual(relatedPages(page, pages), ['b', 'a'])
+	})
+
+	it('ranks the same use case above a shared connection, and leaves out pages that share only a connection', () => {
+		const page = make('receipts', { category: 'document-processing', keywords: ['invoices'] })
+		const pages = [
+			page,
+			make('screenshots', {}),
+			make('invoices', { category: 'document-processing' }),
+			make('scans', { keywords: ['invoices'], connections: [] }),
+		]
+		assert.deepEqual(relatedPages(page, pages), ['invoices', 'scans'])
 	})
 })
 
 describe('requirementOf', () => {
 	it('names what a connection must provide', () => {
-		assert.equal(requirementOf('ai.chat', ['images']), 'AI model that reads images')
-		assert.equal(requirementOf('ai.chat', []), 'AI model')
-		assert.equal(requirementOf('ocr', []), 'Text recognition (OCR)')
+		assert.equal(requirementOf('ai.chat', ['images']), 'Vision-capable AI connection')
+		assert.equal(requirementOf('ai.chat', []), 'AI connection')
+		assert.equal(requirementOf('ocr', []), 'OCR connection')
 	})
 })
 

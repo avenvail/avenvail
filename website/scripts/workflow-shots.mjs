@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Takes each workflow template's canvas screenshot (the editor, at 100%) and social image (the gallery's vertical preview)
-// from the public demo build.
+// Takes each workflow template's canvas screenshots at 100%, horizontal from the editor and vertical from the gallery's
+// preview, and its social image, from the public demo build.
 // Build the demo first: `pnpm demo:generate` in frontend/. Usage: pnpm workflow-shots [slug ...]
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -41,12 +41,16 @@ try {
 		const preview = tab.getByTestId('template-preview')
 		await preview.evaluate((el) => {
 			el.style.height = '1700px'
+			el.classList.remove('bg-muted/40')
 		})
 		await tab.waitForTimeout(300)
 		await preview.getByTestId('canvas-fit').click()
 		await tab.waitForTimeout(800)
-
 		const png = await tab.screenshot({ clip: await nodesBox(preview) })
+		await preview.getByTestId('zoom-level').click()
+		await tab.waitForTimeout(800)
+		const tallBox = await nodesBox(preview)
+		const tallFull = await tab.screenshot({ clip: tallBox })
 
 		for (const select of await tab.locator('button[aria-haspopup="listbox"]').filter({ hasText: 'Choose a connection' }).all()) {
 			await select.click()
@@ -69,9 +73,10 @@ try {
 		const out = join(root, 'public', 'workflows', page.slug)
 		mkdirSync(out, { recursive: true })
 		const size = { width: Math.round(box.width), height: Math.round(box.height) }
-		await sharp(wide).webp({ quality: 88 }).toFile(join(out, 'canvas@2x.webp'))
-		await sharp(wide).resize(size.width).webp({ quality: 88 }).toFile(join(out, 'canvas.webp'))
-		shots[page.slug] = size
+		const vertical = { width: Math.round(tallBox.width), height: Math.round(tallBox.height) }
+		await sharp(wide).webp({ quality: 88 }).toFile(join(out, 'canvas.webp'))
+		await sharp(tallFull).webp({ quality: 88 }).toFile(join(out, 'canvas-vertical.webp'))
+		shots[page.slug] = { ...size, vertical }
 		const { width: tallWidth = 0, height: tallHeight = 0 } = await sharp(png).metadata()
 		const tall = { width: Math.round(tallWidth / 2), height: Math.round(tallHeight / 2) }
 
@@ -91,7 +96,7 @@ try {
 		</body></html>`)
 		await social.screenshot({ path: join(out, 'og.png') })
 		await social.close()
-		console.log(`${page.slug}: canvas ${size.width}x${size.height}, og.png`)
+		console.log(`${page.slug}: canvas ${size.width}x${size.height}, vertical ${vertical.width}x${vertical.height}, og.png`)
 	}
 	writeFileSync(shotsFile, `${JSON.stringify(Object.fromEntries(Object.entries(shots).sort()), null, '\t')}\n`)
 }

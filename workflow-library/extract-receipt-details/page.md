@@ -2,7 +2,6 @@
 title: Extract receipt details from photos
 summary: Check each new image for a receipt, read its merchant, date and total into fields you can sort and filter by, and file it in a Receipts folder.
 guide: /guides/extract-receipts
-related: [sort-and-tag-screenshots]
 ---
 
 Receipt photos usually end up as `IMG_4471.jpg`, mixed in with everything else. This template checks each new image for a receipt, reads its merchant, date and total into fields you can filter by, and files it in a Receipts folder. Anything that isn't a receipt is left alone.

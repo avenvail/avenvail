@@ -1,22 +1,42 @@
 {
 	"describe-and-tag-images": {
 		"width": 2020,
-		"height": 140
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 800
+		}
 	},
 	"extract-receipt-details": {
 		"width": 2700,
-		"height": 164
+		"height": 164,
+		"vertical": {
+			"width": 320,
+			"height": 1064
+		}
 	},
 	"make-images-searchable": {
 		"width": 1340,
-		"height": 140
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 536
+		}
 	},
 	"send-upload-summaries": {
 		"width": 1340,
-		"height": 140
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 536
+		}
 	},
 	"sort-and-tag-screenshots": {
 		"width": 2700,
-		"height": 140
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 1064
+		}
 	}
 }

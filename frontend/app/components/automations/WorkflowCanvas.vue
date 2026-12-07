@@ -126,6 +126,7 @@ const props = defineProps<{
 	strict?: boolean
 	fitMinZoom?: number
 	vertical?: boolean
+	resourceNames?: Record<string, string>
 }>()
 const selected = defineModel<string | null>('selected', { default: null })
 const selectedEdge = defineModel<number | null>('selectedEdge', { default: null })
@@ -171,7 +172,7 @@ const nodes = computed<Node[]>(() => graph.value.ids.map((id) => {
 	const used = new Set(props.definition.edges.filter(e => e.from === id).map(e => e.port ?? 'next'))
 	const ports = props.portsOf(id)
 	const name = id === triggerId ? catalogue.nodeName(node, step.type) : catalogue.stepLabel(step, node)
-	const summary = incomplete ? '' : summarize(step, sourceLabel)
+	const summary = incomplete ? '' : summarize(step, sourceLabel, props.resourceNames)
 	return {
 		id,
 		type: 'step',

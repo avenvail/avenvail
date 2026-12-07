@@ -16,7 +16,7 @@ export interface Connection {
 	description: string | null
 	required: boolean
 	integration: string
-	/** What it must provide, such as "AI model that reads images". */
+	/** What it must provide, such as "Vision-capable AI connection". */
 	requirement: string
 }
 export interface Setting { name: string, description: string | null, value: string | null }
@@ -71,7 +71,7 @@ export interface WorkflowPage {
 	published: boolean
 	lastmod: string | null
 	/** The canvas screenshot's size, once scripts/workflow-shots.mjs has taken it. */
-	shot?: { width: number, height: number } | null
+	shot?: { width: number, height: number, vertical?: { width: number, height: number } } | null
 }
 
 export interface Problem { slug: string, message: string, blocking: boolean }
@@ -81,10 +81,10 @@ const exampleLimit = 1024 * 1024
 
 /** What a connection must provide, in words: the integration, narrowed by the features its steps need. */
 export function requirementOf(capability: string, features: string[]) {
-	if (capability.startsWith('ai.')) return features.includes('images') ? 'AI model that reads images' : 'AI model'
-	if (capability === 'ocr') return 'Text recognition (OCR)'
-	if (capability === 'notify') return 'Notifications'
-	return integrations[capability]?.label ?? capability
+	if (capability.startsWith('ai.')) return features.includes('images') ? 'Vision-capable AI connection' : 'AI connection'
+	if (capability === 'ocr') return 'OCR connection'
+	if (capability === 'notify') return 'Notification connection'
+	return `${integrations[capability]?.label ?? capability} connection`
 }
 
 export function integrationOf(capability: string) {
@@ -386,10 +386,22 @@ export function loadLibrary(root: string, steps: Record<string, { name: string }
 }
 
 /** Up to three other pages: the ones page.md names first, then the same category, then shared keywords. */
+/**
+ * Up to three pages for the same use case: the ones page.md names first, then the same category, shared keywords,
+ * the same connections and the same kinds of folders, tags or fields. A page that shares only a connection isn't related.
+ */
 export function relatedPages(page: WorkflowPage, pages: readonly WorkflowPage[]) {
-	const others = pages.filter(p => p.slug !== page.slug)
-	const score = (p: WorkflowPage) => (page.related.includes(p.slug) ? 100 - page.related.indexOf(p.slug) : 0)
+	const shared = <T>(a: T[], b: T[]) => a.filter(x => b.includes(x)).length
+	const named = (p: WorkflowPage) => page.related.includes(p.slug) ? 100 - page.related.indexOf(p.slug) : 0
+	const eligible = (p: WorkflowPage) => named(p) > 0 || p.category === page.category || shared(p.keywords, page.keywords) > 0
+	const score = (p: WorkflowPage) => named(p)
 		+ (p.category === page.category ? 10 : 0)
-		+ p.keywords.filter(k => page.keywords.includes(k)).length
-	return others.map(p => ({ p, s: score(p) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 3).map(x => x.p.slug)
+		+ 2 * shared(p.keywords, page.keywords)
+		+ 3 * shared(p.connections.map(c => c.requirement), page.connections.map(c => c.requirement))
+		+ shared([...new Set(p.creates.map(r => r.type))], [...new Set(page.creates.map(r => r.type))])
+	return pages.filter(p => p.slug !== page.slug && eligible(p))
+		.map(p => ({ p, s: score(p) }))
+		.sort((a, b) => b.s - a.s || a.p.title.localeCompare(b.p.title))
+		.slice(0, 3)
+		.map(x => x.p.slug)
 }

@@ -186,23 +186,16 @@
 					<h2 id="how" class="text-2xl font-semibold tracking-tight text-highlighted">
 						How it works
 					</h2>
-					<a :href="`${links.demo}/automations/templates/${page.slug}`" class="inline-flex items-center gap-1.5 font-medium text-primary hover:underline">
-						Open it in the demo to zoom in and look at each step
-						<UIcon name="i-lucide-arrow-up-right" class="size-4" />
-					</a>
 				</div>
-				<figure v-if="page.shot" class="dark mt-6 overflow-x-auto rounded-xl border border-(--ui-border-accented) bg-[#0e0e11]">
-					<img
-						:src="`/workflows/${page.slug}/canvas.webp`"
-						:srcset="`/workflows/${page.slug}/canvas.webp 1x, /workflows/${page.slug}/canvas@2x.webp 2x`"
-						:width="page.shot.width"
-						:height="page.shot.height"
-						:alt="`The ${page.name} workflow in the Avenvail editor: ${page.overview.join(' ')}`"
-						loading="lazy"
-						decoding="async"
-						class="block h-auto max-w-none"
-					>
-				</figure>
+				<WorkflowsCanvasViewer
+					v-if="page.shot"
+					:slug="page.slug"
+					:name="page.name"
+					:shot="page.shot"
+					:demo-url="`${links.demo}/automations/templates/${page.slug}`"
+					:alt="`The ${page.name} workflow in the Avenvail editor: ${page.overview.join(' ')}`"
+					class="mt-6"
+				/>
 				<ol class="mt-6 grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
 					<li v-for="(step, i) in page.overview" :key="i" class="flex gap-3 leading-relaxed text-toned">
 						<span class="mt-1 font-mono text-xs text-primary">{{ String(i + 1).padStart(2, '0') }}</span>
@@ -215,10 +208,10 @@
 				<h2 id="needs" class="text-2xl font-semibold tracking-tight text-highlighted">
 					Requirements
 				</h2>
-				<div class="mt-6 grid gap-8 lg:grid-cols-3 lg:gap-10">
+				<div class="mt-6 grid gap-8 lg:gap-10" :class="optional.length ? 'lg:grid-cols-3' : 'lg:grid-cols-2'">
 					<div>
 						<h3 class="font-semibold text-highlighted">
-							Required
+							What you'll need
 						</h3>
 						<ul v-if="required.length" class="mt-3 space-y-4">
 							<li v-for="c in required" :key="c.key" class="flex gap-3">
@@ -240,9 +233,18 @@
 					</div>
 					<div>
 						<h3 class="font-semibold text-highlighted">
-							You choose
+							What you'll configure
 						</h3>
 						<ul v-if="page.settings.length || page.creates.length" class="mt-3 divide-y divide-default border-y border-default">
+							<li v-for="r in page.creates" :key="r.name" class="py-2.5">
+								<p class="flex items-baseline justify-between gap-4">
+									<span class="text-highlighted">{{ r.name }} {{ resourceTypes[r.type] }}</span>
+									<span class="text-sm text-muted">Existing or new</span>
+								</p>
+								<p v-if="r.description" class="text-toned">
+									{{ r.description }}
+								</p>
+							</li>
 							<li v-for="s in page.settings" :key="s.name" class="py-2.5">
 								<p class="flex items-baseline justify-between gap-4">
 									<span class="text-highlighted">{{ s.name }}</span>
@@ -252,20 +254,16 @@
 									{{ s.description }}
 								</p>
 							</li>
-							<li v-for="r in page.creates" :key="r.name" class="flex items-baseline justify-between gap-4 py-2.5">
-								<span class="text-highlighted">{{ r.name }}</span>
-								<span class="text-sm text-muted">{{ resourceTypes[r.type] }}, existing or new</span>
-							</li>
 						</ul>
 						<p v-else class="mt-3 text-toned">
 							Nothing. It works as it is.
 						</p>
 					</div>
-					<div>
+					<div v-if="optional.length">
 						<h3 class="font-semibold text-highlighted">
 							Optional
 						</h3>
-						<ul v-if="optional.length" class="mt-3 space-y-4">
+						<ul class="mt-3 space-y-4">
 							<li v-for="c in optional" :key="c.key" class="flex gap-3">
 								<UIcon :name="integrations[c.integration]?.icon ?? 'i-lucide-plug'" class="mt-1 size-5 shrink-0 text-toned" />
 								<div>
@@ -278,9 +276,6 @@
 								</div>
 							</li>
 						</ul>
-						<p v-else class="mt-3 text-toned">
-							No optional integrations.
-						</p>
 					</div>
 				</div>
 			</section>
@@ -350,7 +345,7 @@ const page = pages.find(p => p.slug === route.params.slug)
 if (!page) throw createError({ statusCode: 404, statusMessage: 'Template not found', fatal: true })
 
 const related = page.related.map(slug => pages.find(p => p.slug === slug)!).filter(Boolean)
-const resourceTypes = { folder: 'Folder', tag: 'Tag', field: 'Field' }
+const resourceTypes = { folder: 'folder', tag: 'tag', field: 'field' }
 const required = page.connections.filter(c => c.required)
 const optional = page.connections.filter(c => !c.required)
 const example = page.example

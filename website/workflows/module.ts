@@ -15,7 +15,7 @@ export function workflowPages() {
 		.filter(p => p.published || process.env.WORKFLOW_DRAFTS === '1')
 		.sort((a, b) => aiOrder.indexOf(a.ai) - aiOrder.indexOf(b.ai) || a.title.localeCompare(b.title))
 	const shotsFile = resolve(import.meta.dirname, 'shots.json')
-	const shots: Record<string, { width: number, height: number }> = existsSync(shotsFile) ? JSON.parse(readFileSync(shotsFile, 'utf8')) : {}
+	const shots: Record<string, NonNullable<WorkflowPage['shot']>> = existsSync(shotsFile) ? JSON.parse(readFileSync(shotsFile, 'utf8')) : {}
 	return {
 		problems,
 		pages: shown.map(p => ({ ...p, related: relatedPages(p, shown), shot: shots[p.slug] ?? null })),
