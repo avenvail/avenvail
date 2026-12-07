@@ -6549,6 +6549,7 @@
     "storageFull": {
       "title": "This tab can't save more changes",
       "body": "The browser's storage for the demo is full, so a reload would lose recent changes. Reset the demo to start fresh."
-    }
+    },
+    "startupFailed": "The demo couldn't start in this browser. It needs service workers and site storage, which private browsing or strict privacy settings can turn off. Try a regular window in a current browser."
   }
 }

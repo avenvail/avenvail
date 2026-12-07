@@ -109,3 +109,25 @@ describe('demo upload cleanup while a tab stays open', () => {
 		vi.unstubAllGlobals()
 	})
 })
+
+describe('demo upload cleanup when the browser does not say which tabs are open', () => {
+	it('keeps every session rather than guess', async () => {
+		vi.stubGlobal('navigator', { ...navigator, locks: { ...locks, query: () => new Promise(() => {}) } })
+		vi.spyOn(globalThis, 'setInterval').mockReturnValue(0 as unknown as ReturnType<typeof setInterval>)
+		const other = tabStorage()
+		await startBlobSession(other, () => [])
+		await putBlob('theirs', new Blob(['open tab']))
+		const theirs = currentSession()
+
+		await startBlobSession(tabStorage(), () => [])
+		await pruneAbandoned(Date.now() + abandonedAfterMs + 1000)
+
+		held.delete(`avenvail-demo-session:${currentSession()}`)
+		held.delete(`avenvail-demo-session:${theirs}`)
+		vi.stubGlobal('navigator', { ...navigator, locks })
+		await startBlobSession(other, () => ['theirs'])
+		expect(await getBlob('theirs')).not.toBeNull()
+		vi.restoreAllMocks()
+		vi.unstubAllGlobals()
+	}, 20_000)
+})

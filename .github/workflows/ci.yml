@@ -265,7 +265,11 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - if: steps.browsers.outputs.cache-hit != 'true'
         run: pnpm exec playwright install chromium
-      - run: pnpm demo:generate
+      - name: Build the demo as Cloudflare's builder does
+        run: pnpm demo:generate
+        env:
+          WORKERS_CI: 1
+      - run: test -f .output/public/index.html
       - run: pnpm demo:e2e
 
   docs:
