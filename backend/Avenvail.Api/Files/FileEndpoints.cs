@@ -40,7 +40,17 @@ public static class FileEndpoints
         Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, IReadOnlyList<TagEndpoints.TagRef> Tags,
         string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt, IReadOnlyList<SearchMatch>? Matches = null, FileAutomationStatus? Automation = null);
 
-    public sealed record ProcessingItem(string Processor, [property: ApiValues("queued", "succeeded", "failed")] string State, string? Error, DateTime UpdatedAt);
+    /// <param name="Name">The processor's name, as on the Processing settings page.</param>
+    /// <param name="SkipReason">Why a skipped processor didn't run: it was off, the file was over its limit, or its output was deleted. It can still be run on this file by hand.</param>
+    /// <param name="ErrorKind">For a failure: <c>permanent</c> when the file can't be processed as it is, <c>transient</c> when something else failed and retries ran out.</param>
+    public sealed record ProcessingItem(
+        string Processor,
+        string Name,
+        [property: ApiValues("queued", "succeeded", "failed", "skipped")] string State,
+        string? Error,
+        DateTime UpdatedAt,
+        [property: ApiValues(ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed)] string? SkipReason = null,
+        [property: ApiValues(ProcessorErrorKinds.Permanent, ProcessorErrorKinds.Transient)] string? ErrorKind = null);
 
     public sealed record FileDetail(
         Guid Id,
@@ -267,10 +277,10 @@ public static class FileEndpoints
         return Results.Ok(new SearchQueryResult(search.Parts, search.Problems));
     }
 
-    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, CancellationToken ct)
+    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
     {
         var file = await FindAsync(db, id, OwnerId(user), ct);
-        return file is null ? ApiProblems.NotFound() : Results.Ok(await DetailAsync(db, file, shares, options.Value, ct));
+        return file is null ? ApiProblems.NotFound() : Results.Ok(await DetailAsync(db, file, shares, options.Value, ct, processors));
     }
 
     private static async Task<IResult> ThumbnailAsync(Guid id, HttpContext ctx, AvenvailDbContext db, IStorageProvider storage, ILogger<StoredFile> logger, CancellationToken ct)
@@ -290,7 +300,7 @@ public static class FileEndpoints
     /// Runs the file processors on the file again, such as after a thumbnail failed, following the Processing settings.
     /// With <paramref name="processor"/>, runs only that processor, even if automatic processing is off for it or the file is over its automatic limit.
     /// </summary>
-    private static async Task<IResult> ReprocessAsync(Guid id, string? processor, ClaimsPrincipal user, AvenvailDbContext db, FileProcessing processing, ShareIssuer shares, IOptions<AvenvailOptions> options, CancellationToken ct)
+    private static async Task<IResult> ReprocessAsync(Guid id, string? processor, ClaimsPrincipal user, AvenvailDbContext db, FileProcessing processing, ShareIssuer shares, IOptions<AvenvailOptions> options, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
     {
         var file = await FindAsync(db, id, OwnerId(user), ct);
         if (file is null)
@@ -315,11 +325,11 @@ public static class FileEndpoints
             await processing.QueueAsync(file, [only], ProcessingMode.Manual, ct);
         }
         await db.SaveChangesAsync(ct);
-        return Results.Ok(await DetailAsync(db, file, shares, options.Value, ct));
+        return Results.Ok(await DetailAsync(db, file, shares, options.Value, ct, processors));
     }
 
     /// <summary>Renames a file. Share URLs and the object key do not change.</summary>
-    private static async Task<IResult> UpdateAsync(Guid id, UpdateFileRequest body, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, CancellationToken ct)
+    private static async Task<IResult> UpdateAsync(Guid id, UpdateFileRequest body, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
     {
         if (body.Revision is not { } revision)
         {
@@ -355,11 +365,11 @@ public static class FileEndpoints
         {
             return Conflict();
         }
-        return Results.Ok(await DetailAsync(db, file, shares, options.Value, ct));
+        return Results.Ok(await DetailAsync(db, file, shares, options.Value, ct, processors));
     }
 
     /// <summary>Moves the file into a folder, or to the root when folderId is null. Share URLs and the object key do not change.</summary>
-    private static async Task<IResult> MoveAsync(Guid id, FolderEndpoints.MoveRequest body, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, CancellationToken ct)
+    private static async Task<IResult> MoveAsync(Guid id, FolderEndpoints.MoveRequest body, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
     {
         if (body.Revision is not { } revision)
         {
@@ -399,7 +409,7 @@ public static class FileEndpoints
             }
             await tx.CommitAsync(ct);
         }
-        return Results.Ok(await DetailAsync(db, file, shares, options.Value, ct));
+        return Results.Ok(await DetailAsync(db, file, shares, options.Value, ct, processors));
     }
 
     /// <summary>Moves the file to Trash, or deletes it for good when trash retention is zero.</summary>
@@ -448,17 +458,23 @@ public static class FileEndpoints
             .AsSplitQuery()
             .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Active, ct);
 
-    internal static async Task<FileDetail> DetailAsync(AvenvailDbContext db, StoredFile file, ShareIssuer shares, AvenvailOptions options, CancellationToken ct)
+    private static readonly string[] VisibleSkips = [ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed];
+
+    internal static async Task<FileDetail> DetailAsync(AvenvailDbContext db, StoredFile file, ShareIssuer shares, AvenvailOptions options, CancellationToken ct, IEnumerable<IFileProcessor> processors)
     {
         var thumbnail = await db.Derivatives
             .Where(d => d.FileId == file.Id && d.Kind == DerivativeKinds.Thumbnail)
             .Select(d => (Guid?)d.BlobId)
             .FirstOrDefaultAsync(ct);
-        var processing = await db.ProcessorRuns
-            .Where(r => r.FileId == file.Id && r.State != ProcessorRunState.Skipped)
+        var runs = await db.ProcessorRuns
+            .Where(r => r.FileId == file.Id && (r.State != ProcessorRunState.Skipped || VisibleSkips.Contains(r.SkipReason)))
             .OrderBy(r => r.Processor)
-            .Select(r => new ProcessingItem(r.Processor, r.State.ToString().ToLowerInvariant(), r.Error, r.UpdatedAt))
             .ToListAsync(ct);
+        var processing = runs
+            .Where(r => processors.Any(p => p.Id == r.Processor))
+            .Select(r => new ProcessingItem(r.Processor, processors.First(p => p.Id == r.Processor).Info.Name, r.State.ToString().ToLowerInvariant(), r.Error, r.UpdatedAt,
+                r.State == ProcessorRunState.Skipped ? r.SkipReason : null, r.State == ProcessorRunState.Failed ? r.ErrorKind : null))
+            .ToList();
         return new FileDetail(
             file.Id,
             file.DisplayName,

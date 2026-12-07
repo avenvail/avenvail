@@ -34,83 +34,145 @@ public sealed partial class FileProcessorJob(
     {
         var processor = processing.Processors.SingleOrDefault(p => TypeFor(p.Id) == job.Type)
             ?? throw new PermanentJobException($"No processor handles {job.Type}.");
-        var fileId = ReadFileId(job.Payload);
+        var (fileId, payloadAttempt) = ReadPayload(job.Payload);
         var file = await db.Files.AsNoTracking().Include(f => f.Blob).SingleOrDefaultAsync(f => f.Id == fileId, ct);
-        if (file is null || file.State == FileState.Deleted)
+        if (file is null || file.State is FileState.Deleted or FileState.Pending)
         {
+            return;
+        }
+        var run = await db.ProcessorRuns.AsNoTracking().SingleOrDefaultAsync(r => r.FileId == file.Id && r.Processor == processor.Id, ct);
+        // Jobs queued before attempts existed carry none, so they only own runs that have never started one.
+        var attempt = payloadAttempt;
+        if (run is null || run.Attempt != attempt)
+        {
+            return;
+        }
+        var owner = new Owner(file, processor, attempt);
+        if (file.State == FileState.Trashed)
+        {
+            await RecordTrashedAsync(owner);
             return;
         }
         var input = FileProcessing.Describe(file);
-        var manual = await db.ProcessorRuns.AnyAsync(r => r.FileId == file.Id && r.Processor == processor.Id && r.ManualRequested, ct);
         var (setting, stamp) = await processing.SettingAsync(processor, ct);
-        if (FileProcessing.SkipReason(processor, setting, input, manual ? ProcessingMode.Manual : ProcessingMode.Automatic) is { } reason
-            && await TrySkipAsync(file, processor, reason, stamp, ct))
+        if (FileProcessing.SkipReason(processor, setting, input, run.ManualRequested ? ProcessingMode.Manual : ProcessingMode.Automatic) is { } reason)
         {
+            await RecordSkipAsync(owner, reason, stamp, ct);
             return;
         }
 
-        ProcessorResult result;
         try
         {
-            result = await ProcessAsync(processor, input, file.Blob!.ObjectKey, ct);
+            var result = await ProcessAsync(processor, input, file.Blob!.ObjectKey, ct);
             Validate(result);
+            await CommitAsync(owner, result, ct);
         }
         catch (Exception e)
         {
-            if (e is PermanentJobException || job.IsLastAttempt)
+            // A failed commit rolls back the database but not what the context still tracks; recording the failure must not save it.
+            db.ChangeTracker.Clear();
+            var permanent = e is PermanentJobException;
+            if (permanent || job.IsLastAttempt)
             {
-                await processing.SetRunAsync(file.Id, processor, ProcessorRunState.Failed, Trim(e is PermanentJobException ? e.Message : $"{e.GetType().Name}: {e.Message}"), CancellationToken.None);
-                db.Invalidate(Processed(file));
-                await db.SaveChangesAsync(CancellationToken.None);
+                await RecordFailureAsync(owner, Trim(permanent ? e.Message : $"{e.GetType().Name}: {e.Message}"),
+                    permanent ? ProcessorErrorKinds.Permanent : ProcessorErrorKinds.Transient);
             }
             // A file the processor can't handle is the file's outcome, shown on the file, not a failed job.
-            if (e is PermanentJobException)
+            if (permanent)
             {
                 logger.LogInformation("{Processor} could not process file {FileId}: {Reason}", processor.Id, file.Id, e.Message);
                 return;
             }
             throw;
         }
+    }
 
-        await CommitAsync(file, processor, result, ct);
-        logger.LogInformation("{Processor} processed file {FileId}", processor.Id, file.Id);
+    /// <summary>The job's claim on an outcome: the file as the job read it, and the attempt it runs for.</summary>
+    private sealed record Owner(StoredFile File, IFileProcessor Processor, Guid? Attempt);
+
+    /// <summary>The run, while the attempt is current. Writes through it are a no-op once a newer attempt started.</summary>
+    private IQueryable<ProcessorRun> Owned(Owner o) =>
+        db.ProcessorRuns.Where(r => r.FileId == o.File.Id && r.Processor == o.Processor.Id && r.Attempt == o.Attempt);
+
+    /// <summary>The run, while the attempt is current and the file is still in use with the content the job read.</summary>
+    private IQueryable<ProcessorRun> OwnedAndCurrent(Owner o)
+    {
+        var blobId = o.File.BlobId;
+        return Owned(o).Where(r => db.Files.Any(f => f.Id == r.FileId && f.State == FileState.Active && f.BlobId == blobId));
+    }
+
+    private async Task RecordTrashedAsync(Owner o)
+    {
+        var version = o.Processor.Version;
+        var now = DateTime.UtcNow;
+        var rows = await Owned(o)
+            .Where(r => db.Files.Any(f => f.Id == r.FileId && f.State == FileState.Trashed))
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.State, r => r.SucceededVersion == version ? ProcessorRunState.Succeeded : ProcessorRunState.Skipped)
+                .SetProperty(r => r.SkipReason, r => r.SucceededVersion == version ? null : ProcessorSkipReasons.Trashed)
+                .SetProperty(r => r.Version, version)
+                .SetProperty(r => r.Error, (string?)null)
+                .SetProperty(r => r.ErrorKind, (string?)null)
+                .SetProperty(r => r.UpdatedAt, now), CancellationToken.None);
+        if (rows > 0)
+        {
+            await NotifyAsync(o);
+        }
     }
 
     /// <summary>
-    /// Records the skip unless someone asked for the processor by hand since this job read the run; then the job
-    /// processes the file after all. The check and the write are one statement, so a manual request is never lost.
+    /// Records that the processor didn't run. When the file already has this version's output and processing is only
+    /// off or limited, the run stays successful, so turning the processor back on doesn't make it again.
     /// </summary>
-    private async Task<bool> TrySkipAsync(StoredFile file, IFileProcessor processor, string reason, long stamp, CancellationToken ct)
+    private async Task RecordSkipAsync(Owner o, string reason, long stamp, CancellationToken ct)
     {
-        if (reason != ProcessorSkipReasons.Unsupported)
+        var version = o.Processor.Version;
+        var keep = reason != ProcessorSkipReasons.Unsupported;
+        var now = DateTime.UtcNow;
+        var rows = await Owned(o).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.State, r => keep && r.SucceededVersion == version ? ProcessorRunState.Succeeded : ProcessorRunState.Skipped)
+            .SetProperty(r => r.SkipReason, r => keep && r.SucceededVersion == version ? null : reason)
+            .SetProperty(r => r.Version, version)
+            .SetProperty(r => r.Error, (string?)null)
+            .SetProperty(r => r.ErrorKind, (string?)null)
+            .SetProperty(r => r.ManualRequested, r => keep && r.ManualRequested)
+            .SetProperty(r => r.SettingsStamp, stamp)
+            .SetProperty(r => r.UpdatedAt, now), ct);
+        if (rows > 0)
         {
-            var version = processor.Version;
-            var now = DateTime.UtcNow;
-            var rows = await db.ProcessorRuns
-                .Where(r => r.FileId == file.Id && r.Processor == processor.Id && !r.ManualRequested)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(r => r.State, r => r.SucceededVersion == version ? ProcessorRunState.Succeeded : ProcessorRunState.Skipped)
-                    .SetProperty(r => r.SkipReason, r => r.SucceededVersion == version ? null : reason)
-                    .SetProperty(r => r.Version, version)
-                    .SetProperty(r => r.Error, (string?)null)
-                    .SetProperty(r => r.SettingsStamp, stamp)
-                    .SetProperty(r => r.UpdatedAt, now), ct);
-            if (rows == 0 && await db.ProcessorRuns.AnyAsync(r => r.FileId == file.Id && r.Processor == processor.Id, ct))
-            {
-                return false;
-            }
-            if (rows == 0)
-            {
-                await processing.SkipAsync(file.Id, processor, reason, stamp, ct);
-            }
+            await NotifyAsync(o);
+        }
+    }
+
+    /// <summary>A failure counts only for the content it happened on; a file trashed meanwhile is recorded as trashed.</summary>
+    private async Task RecordFailureAsync(Owner o, string error, string kind)
+    {
+        var version = o.Processor.Version;
+        var blobId = o.File.BlobId;
+        var now = DateTime.UtcNow;
+        var rows = await OwnedAndCurrent(o).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.State, ProcessorRunState.Failed)
+            .SetProperty(r => r.SkipReason, (string?)null)
+            .SetProperty(r => r.Version, version)
+            .SetProperty(r => r.Error, error)
+            .SetProperty(r => r.ErrorKind, kind)
+            .SetProperty(r => r.SourceBlobId, blobId)
+            .SetProperty(r => r.ManualRequested, false)
+            .SetProperty(r => r.UpdatedAt, now), CancellationToken.None);
+        if (rows > 0)
+        {
+            await NotifyAsync(o);
         }
         else
         {
-            await processing.SkipAsync(file.Id, processor, reason, stamp, ct);
+            await RecordTrashedAsync(o);
         }
-        db.Invalidate(Processed(file));
-        await db.SaveChangesAsync(ct);
-        return true;
+    }
+
+    private async Task NotifyAsync(Owner o)
+    {
+        db.Invalidate(Processed(o.File));
+        await db.SaveChangesAsync(CancellationToken.None);
     }
 
     private async Task<ProcessorResult> ProcessAsync(IFileProcessor processor, ProcessorFile input, string objectKey, CancellationToken ct)
@@ -161,13 +223,13 @@ public sealed partial class FileProcessorJob(
         }
     }
 
-    private static string ProvenanceOf(IFileProcessor processor) =>
-        new System.Text.Json.Nodes.JsonObject { ["processor"] = processor.Id }.ToJsonString();
+    private static string ProvenanceOf(IFileProcessor processor) => ProcessorOutputs.Provenance(processor.Id);
 
     private static LiveNotice Processed(StoredFile file) => new(file.OwnerId, LiveEventNames.FilesChanged, "processed", FileId: file.Id);
 
-    private async Task CommitAsync(StoredFile file, IFileProcessor processor, ProcessorResult result, CancellationToken ct)
+    private async Task CommitAsync(Owner owner, ProcessorResult result, CancellationToken ct)
     {
+        var (file, processor, _) = owner;
         var fileId = file.Id;
         var now = DateTime.UtcNow;
         var blobs = result.Derivatives.Select(d =>
@@ -219,16 +281,32 @@ public sealed partial class FileProcessorJob(
         var textUsed = false;
 
         var replaced = new List<Guid>();
+        var version = processor.Version;
+        var source = file.BlobId;
         await using (var tx = await db.Database.BeginTransactionAsync(CancellationToken.None))
         {
-            if (!await db.Files.AnyAsync(f => f.Id == fileId && f.State != FileState.Deleted, CancellationToken.None))
+            // Claiming the outcome first takes the write lock, so nothing can replace the content, trash the file, delete
+            // the output or start a newer attempt until this commits. If any of that already happened, the output is stale.
+            var claimed = await OwnedAndCurrent(owner).ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.State, ProcessorRunState.Succeeded)
+                .SetProperty(r => r.SkipReason, (string?)null)
+                .SetProperty(r => r.Version, version)
+                .SetProperty(r => r.SucceededVersion, version)
+                .SetProperty(r => r.Error, (string?)null)
+                .SetProperty(r => r.ErrorKind, (string?)null)
+                .SetProperty(r => r.SourceBlobId, source)
+                .SetProperty(r => r.ManualRequested, false)
+                .SetProperty(r => r.UpdatedAt, now), CancellationToken.None);
+            if (claimed == 0)
             {
                 await tx.RollbackAsync(CancellationToken.None);
+                db.ChangeTracker.Clear();
                 await ReleaseAsync(blobs.Select(b => b.Blob.Id));
                 if (textBlob is not null)
                 {
                     await attachments.ReleaseAsync(textBlob);
                 }
+                await RecordTrashedAsync(owner);
                 return;
             }
             var kinds = blobs.Select(b => b.Output.Kind).ToList();
@@ -256,6 +334,7 @@ public sealed partial class FileProcessorJob(
                     ContentType = output.ContentType,
                     Width = output.Width,
                     Height = output.Height,
+                    SourceBlobId = file.BlobId,
                 });
             }
             if (result.Facts is { } facts)
@@ -279,7 +358,6 @@ public sealed partial class FileProcessorJob(
             {
                 textUsed = await CommitTextAsync(file, processor, text, textBlob, replaced);
             }
-            await processing.SetRunAsync(fileId, processor, ProcessorRunState.Succeeded, null, CancellationToken.None);
             db.Invalidate(Processed(file));
             await db.SaveChangesAsync(CancellationToken.None);
             await tx.CommitAsync(CancellationToken.None);
@@ -350,12 +428,13 @@ public sealed partial class FileProcessorJob(
         }
     }
 
-    private static Guid ReadFileId(string payload)
+    private static (Guid FileId, Guid? Attempt) ReadPayload(string payload)
     {
         try
         {
             using var doc = JsonDocument.Parse(payload);
-            return doc.RootElement.GetProperty("fileId").GetGuid();
+            var attempt = doc.RootElement.TryGetProperty("attempt", out var a) && a.ValueKind == JsonValueKind.String ? a.GetGuid() : (Guid?)null;
+            return (doc.RootElement.GetProperty("fileId").GetGuid(), attempt);
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or FormatException or InvalidOperationException)
         {
