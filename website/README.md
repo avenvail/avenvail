@@ -24,7 +24,7 @@ Every picture of the app is a real screenshot, made by `pnpm screenshots`. It ne
 5. saves light and dark screenshots to `public/screenshots/` as AVIF and WebP at 1x and 2x, plus `public/og.png`,
 6. removes the containers. `--keep` leaves them running on http://localhost:8090 (user `maya`, password `website screenshots password`).
 
-To update the screenshots for a new release, change the image tags in `screenshots/compose.yaml` and run the script again.
+To update the screenshots for a new release, change the image tags in `screenshots/compose.yaml` and run the script again. Then run `pnpm press-kit` to refresh the PNG copies and logos in `press-kit/` at the repository root.
 
 The normal run needs no AI provider. To also run the receipt workflow with a real AI connection, set `SHOTS_AI_CONNECTION` to a connection create request, for example `{"typeId":"…","presetId":"…","name":"AI","settings":{…}}`. Use a temporary key with a low spending limit. The key is only sent to the throwaway instance; nothing writes it to disk or into a screenshot.
 
