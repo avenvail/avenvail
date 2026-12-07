@@ -60,46 +60,70 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
         return setting.MaxInputBytes is { } max && file.Size > max ? ProcessorSkipReasons.TooLarge : null;
     }
 
-    public async Task<EffectiveProcessorSetting> SettingAsync(IFileProcessor processor, CancellationToken ct)
+    /// <summary>Reads the settings again on next use. Long jobs call it between batches so they don't act on old settings.</summary>
+    public void RefreshSettings() => settings = null;
+
+    public async Task<(EffectiveProcessorSetting Setting, long Stamp)> SettingAsync(IFileProcessor processor, CancellationToken ct)
     {
         settings ??= await db.ProcessorSettings.AsNoTracking().ToDictionaryAsync(s => s.Processor, ct);
-        return Effective(processor, settings.GetValueOrDefault(processor.Id));
+        var setting = settings.GetValueOrDefault(processor.Id);
+        return (Effective(processor, setting), ProcessorSetting.Stamp(setting));
     }
 
-    /// <summary>Adds jobs and run records to the context; the caller saves. A processor already queued for the file isn't queued twice.</summary>
+    /// <summary>
+    /// Adds jobs and run records to the context; the caller saves. A processor already queued for the file isn't queued twice.
+    /// A manual request is recorded on the run, so a job already queued or running for the file honors it.
+    /// </summary>
     public async Task QueueAsync(StoredFile file, IEnumerable<IFileProcessor>? only = null, ProcessingMode mode = ProcessingMode.Automatic, CancellationToken ct = default)
     {
         var input = Describe(file);
         foreach (var processor in only ?? processors)
         {
-            var reason = SkipReason(processor, await SettingAsync(processor, ct), input, mode);
+            var (setting, stamp) = await SettingAsync(processor, ct);
+            var reason = SkipReason(processor, setting, input, mode);
             if (reason is not null)
             {
-                await SetRunAsync(file.Id, processor, ProcessorRunState.Skipped, null, ct, reason);
+                await SkipAsync(file.Id, processor, reason, stamp, ct);
                 continue;
             }
             var key = DedupKey(processor.Id, file.Id);
-            var payload = FileProcessorJob.Payload(file.Id, mode);
             var active = db.Entry(file).State != EntityState.Added &&
                 await db.Jobs.AnyAsync(j => j.DedupKey == key && (j.State == JobState.Queued || j.State == JobState.Running), ct);
             if (!active)
             {
-                queue.Add(FileProcessorJob.TypeFor(processor.Id), payload, key);
+                queue.Add(FileProcessorJob.TypeFor(processor.Id), new { fileId = file.Id }, key);
             }
-            else if (mode == ProcessingMode.Manual)
+            var run = await SetRunAsync(file.Id, processor, ProcessorRunState.Queued, null, ct);
+            if (mode == ProcessingMode.Manual)
             {
-                var json = System.Text.Json.JsonSerializer.Serialize(payload);
-                await db.Jobs.Where(j => j.DedupKey == key && j.State == JobState.Queued)
-                    .ExecuteUpdateAsync(s => s.SetProperty(j => j.Payload, json), ct);
+                run.ManualRequested = true;
             }
-            await SetRunAsync(file.Id, processor, ProcessorRunState.Queued, null, ct);
         }
     }
 
-    public async Task SetRunAsync(Guid fileId, IFileProcessor processor, ProcessorRunState state, string? error, CancellationToken ct, string? skipReason = null)
+    /// <summary>
+    /// Records that the processor didn't run. A file that already has this version's output keeps its successful outcome
+    /// when processing is only off or limited, so turning the processor back on doesn't make it again.
+    /// </summary>
+    public async Task SkipAsync(Guid fileId, IFileProcessor processor, string reason, long stamp, CancellationToken ct)
     {
-        var run = db.ProcessorRuns.Local.FirstOrDefault(r => r.FileId == fileId && r.Processor == processor.Id)
-            ?? await db.ProcessorRuns.FindAsync([fileId, processor.Id], ct);
+        var run = await FindRunAsync(fileId, processor, ct);
+        if (reason != ProcessorSkipReasons.Unsupported && run?.SucceededVersion == processor.Version)
+        {
+            run.State = ProcessorRunState.Succeeded;
+            run.SkipReason = null;
+            run.Error = null;
+            run.SettingsStamp = stamp;
+            run.UpdatedAt = DateTime.UtcNow;
+            return;
+        }
+        run = await SetRunAsync(fileId, processor, ProcessorRunState.Skipped, null, ct, reason);
+        run.SettingsStamp = stamp;
+    }
+
+    public async Task<ProcessorRun> SetRunAsync(Guid fileId, IFileProcessor processor, ProcessorRunState state, string? error, CancellationToken ct, string? skipReason = null)
+    {
+        var run = await FindRunAsync(fileId, processor, ct);
         if (run is null)
         {
             run = new ProcessorRun { FileId = fileId, Processor = processor.Id };
@@ -110,5 +134,18 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
         run.SkipReason = state == ProcessorRunState.Skipped ? skipReason ?? ProcessorSkipReasons.Unsupported : null;
         run.Error = error;
         run.UpdatedAt = DateTime.UtcNow;
+        if (state == ProcessorRunState.Succeeded)
+        {
+            run.SucceededVersion = processor.Version;
+        }
+        if (state is ProcessorRunState.Succeeded or ProcessorRunState.Failed || run.SkipReason == ProcessorSkipReasons.Unsupported)
+        {
+            run.ManualRequested = false;
+        }
+        return run;
     }
+
+    private async Task<ProcessorRun?> FindRunAsync(Guid fileId, IFileProcessor processor, CancellationToken ct) =>
+        db.ProcessorRuns.Local.FirstOrDefault(r => r.FileId == fileId && r.Processor == processor.Id)
+            ?? await db.ProcessorRuns.FindAsync([fileId, processor.Id], ct);
 }

@@ -11,12 +11,33 @@ namespace Avenvail.Api.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<bool>(
+                name: "ManualRequested",
+                table: "ProcessorRuns",
+                type: "INTEGER",
+                nullable: false,
+                defaultValue: false);
+
+            migrationBuilder.AddColumn<long>(
+                name: "SettingsStamp",
+                table: "ProcessorRuns",
+                type: "INTEGER",
+                nullable: true);
+
             migrationBuilder.AddColumn<string>(
                 name: "SkipReason",
                 table: "ProcessorRuns",
                 type: "TEXT",
                 maxLength: 20,
                 nullable: true);
+
+            migrationBuilder.AddColumn<int>(
+                name: "SucceededVersion",
+                table: "ProcessorRuns",
+                type: "INTEGER",
+                nullable: true);
+
+            migrationBuilder.Sql("UPDATE \"ProcessorRuns\" SET \"SucceededVersion\" = \"Version\" WHERE \"State\" = 'Succeeded';");
 
             migrationBuilder.CreateTable(
                 name: "ProcessorSettings",
@@ -40,7 +61,19 @@ namespace Avenvail.Api.Data.Migrations
                 name: "ProcessorSettings");
 
             migrationBuilder.DropColumn(
+                name: "ManualRequested",
+                table: "ProcessorRuns");
+
+            migrationBuilder.DropColumn(
+                name: "SettingsStamp",
+                table: "ProcessorRuns");
+
+            migrationBuilder.DropColumn(
                 name: "SkipReason",
+                table: "ProcessorRuns");
+
+            migrationBuilder.DropColumn(
+                name: "SucceededVersion",
                 table: "ProcessorRuns");
         }
     }

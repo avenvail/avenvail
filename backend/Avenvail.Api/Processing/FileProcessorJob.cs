@@ -30,25 +30,22 @@ public sealed partial class FileProcessorJob(
 
     public static string TypeFor(string processorId) => Prefix + processorId;
 
-    public static object Payload(Guid fileId, ProcessingMode mode) =>
-        mode == ProcessingMode.Manual ? new { fileId, manual = true } : new { fileId };
-
     public async Task RunAsync(JobContext job, CancellationToken ct)
     {
         var processor = processing.Processors.SingleOrDefault(p => TypeFor(p.Id) == job.Type)
             ?? throw new PermanentJobException($"No processor handles {job.Type}.");
-        var (fileId, mode) = ReadPayload(job.Payload);
+        var fileId = ReadFileId(job.Payload);
         var file = await db.Files.AsNoTracking().Include(f => f.Blob).SingleOrDefaultAsync(f => f.Id == fileId, ct);
         if (file is null || file.State == FileState.Deleted)
         {
             return;
         }
         var input = FileProcessing.Describe(file);
-        if (FileProcessing.SkipReason(processor, await processing.SettingAsync(processor, ct), input, mode) is { } reason)
+        var manual = await db.ProcessorRuns.AnyAsync(r => r.FileId == file.Id && r.Processor == processor.Id && r.ManualRequested, ct);
+        var (setting, stamp) = await processing.SettingAsync(processor, ct);
+        if (FileProcessing.SkipReason(processor, setting, input, manual ? ProcessingMode.Manual : ProcessingMode.Automatic) is { } reason
+            && await TrySkipAsync(file, processor, reason, stamp, ct))
         {
-            await processing.SetRunAsync(file.Id, processor, ProcessorRunState.Skipped, null, ct, reason);
-            db.Invalidate(Processed(file));
-            await db.SaveChangesAsync(ct);
             return;
         }
 
@@ -77,6 +74,43 @@ public sealed partial class FileProcessorJob(
 
         await CommitAsync(file, processor, result, ct);
         logger.LogInformation("{Processor} processed file {FileId}", processor.Id, file.Id);
+    }
+
+    /// <summary>
+    /// Records the skip unless someone asked for the processor by hand since this job read the run; then the job
+    /// processes the file after all. The check and the write are one statement, so a manual request is never lost.
+    /// </summary>
+    private async Task<bool> TrySkipAsync(StoredFile file, IFileProcessor processor, string reason, long stamp, CancellationToken ct)
+    {
+        if (reason != ProcessorSkipReasons.Unsupported)
+        {
+            var version = processor.Version;
+            var now = DateTime.UtcNow;
+            var rows = await db.ProcessorRuns
+                .Where(r => r.FileId == file.Id && r.Processor == processor.Id && !r.ManualRequested)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(r => r.State, r => r.SucceededVersion == version ? ProcessorRunState.Succeeded : ProcessorRunState.Skipped)
+                    .SetProperty(r => r.SkipReason, r => r.SucceededVersion == version ? null : reason)
+                    .SetProperty(r => r.Version, version)
+                    .SetProperty(r => r.Error, (string?)null)
+                    .SetProperty(r => r.SettingsStamp, stamp)
+                    .SetProperty(r => r.UpdatedAt, now), ct);
+            if (rows == 0 && await db.ProcessorRuns.AnyAsync(r => r.FileId == file.Id && r.Processor == processor.Id, ct))
+            {
+                return false;
+            }
+            if (rows == 0)
+            {
+                await processing.SkipAsync(file.Id, processor, reason, stamp, ct);
+            }
+        }
+        else
+        {
+            await processing.SkipAsync(file.Id, processor, reason, stamp, ct);
+        }
+        db.Invalidate(Processed(file));
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     private async Task<ProcessorResult> ProcessAsync(IFileProcessor processor, ProcessorFile input, string objectKey, CancellationToken ct)
@@ -316,13 +350,12 @@ public sealed partial class FileProcessorJob(
         }
     }
 
-    private static (Guid FileId, ProcessingMode Mode) ReadPayload(string payload)
+    private static Guid ReadFileId(string payload)
     {
         try
         {
             using var doc = JsonDocument.Parse(payload);
-            var manual = doc.RootElement.TryGetProperty("manual", out var m) && m.ValueKind == JsonValueKind.True;
-            return (doc.RootElement.GetProperty("fileId").GetGuid(), manual ? ProcessingMode.Manual : ProcessingMode.Automatic);
+            return doc.RootElement.GetProperty("fileId").GetGuid();
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or FormatException or InvalidOperationException)
         {

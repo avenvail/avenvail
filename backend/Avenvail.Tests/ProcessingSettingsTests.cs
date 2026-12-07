@@ -243,6 +243,115 @@ public sealed class ProcessingSettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task Processing_again_while_off_keeps_the_output_and_turning_on_does_not_redo_it()
+    {
+        var id = await UploadAsync(ProcessingTests.Png(40, 20), "kept.png");
+        await RunJobsAsync();
+        var derivative = await WithDb(db => db.Derivatives.AsNoTracking().SingleAsync(d => d.FileId == id));
+
+        await SetAsync(Thumbnails, enabled: false);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/v1/files/{id}/reprocess")).StatusCode);
+        await RunJobsAsync();
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id, Thumbnails))!.State);
+
+        await SetAsync(Thumbnails, enabled: true);
+        await RunJobsAsync();
+
+        Assert.Equal(derivative.Id, (await WithDb(db => db.Derivatives.AsNoTracking().SingleAsync(d => d.FileId == id))).Id);
+        Assert.Equal(0, await WithDb(db => db.Jobs.CountAsync(j => j.Type == FileProcessorJob.TypeFor(Thumbnails) && j.CreatedAt > derivative.CreatedAt)));
+    }
+
+    [Fact]
+    public async Task A_manual_request_is_honored_by_a_job_that_was_already_claimed()
+    {
+        var id = await UploadAsync(ProcessingTests.Png(40, 20), "claimed.png");
+        await SetAsync(Thumbnails, enabled: false);
+        var runner = _factory.Services.GetRequiredService<JobRunner>();
+        ClaimedJob? claimed = null;
+        while (await runner.ClaimAsync("test", CancellationToken.None) is { } job)
+        {
+            if (job.Type == FileProcessorJob.TypeFor(Thumbnails))
+            {
+                claimed = job;
+                break;
+            }
+            await runner.RunAsync(job, CancellationToken.None);
+        }
+        Assert.NotNull(claimed);
+
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/v1/files/{id}/reprocess?processor={Thumbnails}")).StatusCode);
+        await runner.RunAsync(claimed, CancellationToken.None);
+
+        var run = await RunAsync(id, Thumbnails);
+        Assert.Equal(ProcessorRunState.Succeeded, run!.State);
+        Assert.False(run.ManualRequested);
+        Assert.Equal(1, await ThumbnailCountAsync(id));
+    }
+
+    [Fact]
+    public async Task A_skip_decided_under_older_settings_is_reconsidered_by_the_next_backlog_run()
+    {
+        await SetAsync(Thumbnails, enabled: false);
+        var id = await UploadAsync(ProcessingTests.Png(40, 20), "stale.png");
+        await RunJobsAsync();
+        var stale = (await RunAsync(id, Thumbnails))!.SettingsStamp;
+
+        // Another request turned the processor on while a backlog scan kept skipping with the old settings.
+        await SetAsync(Thumbnails, enabled: true);
+        await WithDb(async db =>
+        {
+            await db.Jobs.Where(j => j.State == JobState.Queued).ExecuteDeleteAsync();
+            return await db.ProcessorRuns.Where(r => r.FileId == id).ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.State, ProcessorRunState.Skipped)
+                .SetProperty(r => r.SkipReason, ProcessorSkipReasons.Disabled)
+                .SetProperty(r => r.SettingsStamp, stale));
+        });
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<JobQueue>().Add(ProcessBacklogJob.Type);
+            await scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().SaveChangesAsync();
+        }
+        await RunJobsAsync();
+
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id, Thumbnails))!.State);
+        Assert.Equal(1, await ThumbnailCountAsync(id));
+    }
+
+    [Fact]
+    public async Task A_long_job_reads_settings_again_after_a_refresh()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var processing = scope.ServiceProvider.GetRequiredService<FileProcessing>();
+        var processor = processing.Processors.Single(p => p.Id == Thumbnails);
+        Assert.True((await processing.SettingAsync(processor, CancellationToken.None)).Setting.Enabled);
+
+        await SetAsync(Thumbnails, enabled: false);
+        Assert.True((await processing.SettingAsync(processor, CancellationToken.None)).Setting.Enabled);
+        processing.RefreshSettings();
+        Assert.False((await processing.SettingAsync(processor, CancellationToken.None)).Setting.Enabled);
+    }
+
+    [Fact]
+    public async Task Simultaneous_updates_all_succeed_and_the_last_one_wins()
+    {
+        var cookie = await _factory.LoginAsync();
+        var limits = Enumerable.Range(1, 8).Select(i => (long)i * 1024 * 1024).ToList();
+        var responses = await Task.WhenAll(limits.Select(limit =>
+            SendAsync(HttpMethod.Put, $"/api/v1/processing/processors/{DocumentText}", new { enabled = true, maxInputBytes = limit }, cookie)));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        var setting = await WithDb(db => db.ProcessorSettings.AsNoTracking().SingleAsync(s => s.Processor == DocumentText));
+        Assert.Contains(setting.MaxInputBytes!.Value, limits);
+
+        var both = await Task.WhenAll(
+            SendAsync(HttpMethod.Put, $"/api/v1/processing/processors/{Thumbnails}", new { enabled = false }, cookie),
+            SendAsync(HttpMethod.Delete, $"/api/v1/processing/processors/{DocumentText}", cookie: cookie));
+        Assert.All(both, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        Assert.Equal([Thumbnails], await WithDb(db => db.ProcessorSettings.Select(s => s.Processor).ToListAsync()));
+    }
+
+    [Fact]
     public void Effective_settings_never_exceed_the_processors_own_limit()
     {
         var processor = new Avenvail.Plugins.Documents.DocumentTextProcessor();

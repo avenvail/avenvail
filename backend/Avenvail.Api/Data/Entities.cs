@@ -383,6 +383,12 @@ public sealed class ProcessorRun
     public ProcessorRunState State { get; set; }
     /// <summary>Why a skipped run didn't process the file: one of <see cref="ProcessorSkipReasons"/>.</summary>
     public string? SkipReason { get; set; }
+    /// <summary>The processor version whose output the file has, kept when later runs are skipped.</summary>
+    public int? SucceededVersion { get; set; }
+    /// <summary>Someone asked for this processor on this file by hand; the next job runs it whatever the settings say.</summary>
+    public bool ManualRequested { get; set; }
+    /// <summary>Which settings a skip was decided under (<see cref="ProcessorSetting.Stamp"/>), so a later change reconsiders it.</summary>
+    public long? SettingsStamp { get; set; }
     public string? Error { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
@@ -404,6 +410,9 @@ public sealed class ProcessorSetting
     public bool Enabled { get; set; }
     public long? MaxInputBytes { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Identifies this version of the settings; 0 is the processor's defaults.</summary>
+    public static long Stamp(ProcessorSetting? setting) => setting?.UpdatedAt.Ticks ?? 0;
 }
 
 public enum UploadSessionState

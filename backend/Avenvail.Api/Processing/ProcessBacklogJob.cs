@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
 using Avenvail.Plugins;
@@ -7,8 +6,9 @@ namespace Avenvail.Api.Processing;
 
 /// <summary>
 /// Queues processors for files they haven't seen at their current version: files from before a processor was added or changed.
-/// With a <c>reconsider</c> processor id it also queues that processor's files that were skipped because it was turned off
-/// or the file was over its automatic limit, after an administrator widened those settings.
+/// It also reconsiders files skipped because a processor was off or the file was over its automatic limit, when the
+/// settings changed since that decision. Each skip records the settings it was decided under, so a change made while
+/// this job runs is still picked up by the next run. Files that already have the processor's output are never redone.
 /// </summary>
 public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing processing, ILogger<ProcessBacklogJob> logger) : IJobHandler
 {
@@ -17,20 +17,15 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
 
     private static readonly string[] Reconsidered = [ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge];
 
-    public static object Reconsider(string processorId) => new { reconsider = processorId };
-
     public async Task RunAsync(JobContext job, CancellationToken ct)
     {
         var total = 0;
-        var reconsider = ReadReconsider(job.Payload);
         foreach (var processor in processing.Processors)
         {
-            if (reconsider == processor.Id)
-            {
-                total += await ReconsiderAsync(processor, ct);
-            }
+            total += await ReconsiderAsync(processor, ct);
             while (true)
             {
+                processing.RefreshSettings();
                 var files = await db.Files
                     .Where(f => f.State == FileState.Active
                         && !db.ProcessorRuns.Any(r => r.FileId == f.Id && r.Processor == processor.Id && r.Version == processor.Version))
@@ -62,12 +57,18 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
 
     private async Task<int> ReconsiderAsync(IFileProcessor processor, CancellationToken ct)
     {
+        processing.RefreshSettings();
+        var (_, stamp) = await processing.SettingAsync(processor, ct);
+        var version = processor.Version;
         var ids = await db.ProcessorRuns
-            .Where(r => r.Processor == processor.Id && r.State == ProcessorRunState.Skipped && Reconsidered.Contains(r.SkipReason))
+            .Where(r => r.Processor == processor.Id && r.State == ProcessorRunState.Skipped && Reconsidered.Contains(r.SkipReason)
+                && (r.SettingsStamp == null || r.SettingsStamp != stamp)
+                && (r.SucceededVersion == null || r.SucceededVersion != version))
             .Select(r => r.FileId)
             .ToListAsync(ct);
         foreach (var chunk in ids.Chunk(BatchSize))
         {
+            processing.RefreshSettings();
             var files = await db.Files.Where(f => chunk.Contains(f.Id) && f.State == FileState.Active).ToListAsync(ct);
             foreach (var file in files)
             {
@@ -77,20 +78,5 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
             db.ChangeTracker.Clear();
         }
         return ids.Count;
-    }
-
-    private static string? ReadReconsider(string payload)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(payload);
-            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("reconsider", out var id) && id.ValueKind == JsonValueKind.String
-                ? id.GetString()
-                : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
     }
 }

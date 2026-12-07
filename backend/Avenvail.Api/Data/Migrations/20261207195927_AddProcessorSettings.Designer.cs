@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Avenvail.Api.Data.Migrations
 {
     [DbContext(typeof(AvenvailDbContext))]
-    [Migration("20261207193944_AddProcessorSettings")]
+    [Migration("20261207195927_AddProcessorSettings")]
     partial class AddProcessorSettings
     {
         /// <inheritdoc />
@@ -564,6 +564,12 @@ namespace Avenvail.Api.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("ManualRequested")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("SettingsStamp")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SkipReason")
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
@@ -572,6 +578,9 @@ namespace Avenvail.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("SucceededVersion")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("TEXT");
