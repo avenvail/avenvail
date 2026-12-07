@@ -26,6 +26,9 @@ describe('avenvail/icon-buttons', () => {
 		expect(await problems('<UButton icon="i-lucide-x"><span class="flex"><u-icon name="i-lucide-x" /></span></UButton>')).toEqual(['iconOnly'])
 		expect(await problems('<UButton icon="i-lucide-x"><span /></UButton>')).toEqual(['iconOnly'])
 		expect(await problems('<UButton icon="i-lucide-x"><span class="sr-only">Close</span></UButton>')).toEqual(['iconOnly'])
+		expect(await problems('<UButton aria-label="Close"><UIcon name="i-lucide-x" /></UButton>')).toEqual(['iconOnly'])
+		expect(await problems('<UButton><template #leading><UIcon name="i-lucide-x" /></template></UButton>')).toEqual(['iconOnly'])
+		expect(await problems('<UButton><UIcon name="i-lucide-plus" />{{ label }}</UButton>')).toEqual([])
 	})
 
 	it('flags a label that is empty in some states', async () => {

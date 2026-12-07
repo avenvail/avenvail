@@ -52,6 +52,11 @@ function textVisibility(element, mode = 'visible', found = new Set()) {
 	return found
 }
 
+function containsIcon(element) {
+	return element.children.some(child => child.type === 'VElement'
+		&& (iconElements.includes(normalize(child.rawName)) || containsIcon(child)))
+}
+
 function hasTooltipAncestor(element) {
 	for (let node = element.parent; node && node.type === 'VElement'; node = node.parent) {
 		if (normalize(node.rawName) === 'utooltip') return true
@@ -82,7 +87,7 @@ const rule = {
 					}
 					return
 				}
-				if (name !== 'ubutton' || !iconProps.some(p => attribute(element, p))) return
+				if (name !== 'ubutton' || !(iconProps.some(p => attribute(element, p)) || containsIcon(element))) return
 				const label = labelState(element)
 				if (label === 'always') return
 				const text = textVisibility(element)
