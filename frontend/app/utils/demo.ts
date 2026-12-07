@@ -46,16 +46,17 @@ export function triggerLiveInDemo(type: string) {
  * server; `readonly` pages manage a real install. Pages not listed work normally.
  */
 export const demoSettingsAccess: Readonly<Record<string, 'readonly' | 'blocked'>> = {
-	security: 'blocked',
-	password: 'blocked',
-	tokens: 'blocked',
-	imports: 'blocked',
-	clients: 'readonly',
-	sharex: 'readonly',
-	users: 'readonly',
-	authentication: 'readonly',
-	storage: 'readonly',
-	operations: 'readonly',
+	'security': 'blocked',
+	'password': 'blocked',
+	'tokens': 'blocked',
+	'imports': 'blocked',
+	'clients': 'readonly',
+	'sharex': 'readonly',
+	'users': 'readonly',
+	'authentication': 'readonly',
+	'storage': 'readonly',
+	'operations': 'readonly',
+	'link-previews': 'readonly',
 }
 
 export function demoSettingsAccessFor(path: string) {

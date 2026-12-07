@@ -3,7 +3,7 @@
 		<AppSectionHeader :title="t('clients.title')" :description="t('clients.intro')" />
 
 		<div v-if="created" class="space-y-4">
-			<TokenSecret :created="created" :info="info ?? null" :initial-client="client" />
+			<TokenSecret :created="created" :info="info ?? null" :initial-client="client" :initial-link="access === 'page' ? 'page' : 'file'" />
 			<div class="flex justify-end">
 				<UButton color="neutral" variant="ghost" icon="i-lucide-rotate-ccw" @click="reset">
 					{{ t('sharex.another') }}
@@ -22,7 +22,7 @@
 				<URadioGroup v-model="access" :items="accessItems" />
 			</UFormField>
 			<div class="flex flex-wrap gap-4">
-				<UFormField v-if="access === 'link'" :label="t('sharex.linkExpiryLabel')" name="linkExpiry" :help="t('sharex.linkExpiryHelp')">
+				<UFormField v-if="access !== 'private'" :label="t('sharex.linkExpiryLabel')" name="linkExpiry" :help="t('sharex.linkExpiryHelp')">
 					<USelect v-model="linkExpiry" :items="linkExpiryItems" class="w-40" />
 				</UFormField>
 				<UFormField :label="t('sharex.tokenExpiryLabel')" name="tokenExpiry">
@@ -62,7 +62,7 @@ const name = ref(t('clients.sharex.name'))
 watch(client, (next, previous) => {
 	if (name.value === t(`clients.${previous}.name`)) name.value = t(`clients.${next}.name`)
 })
-const access = ref<'link' | 'private'>('link')
+const access = ref<'file' | 'page' | 'private'>('file')
 const linkExpiry = ref<number | 'never'>('never')
 const tokenExpiry = ref<number | 'never'>('never')
 const creating = ref(false)
@@ -70,7 +70,8 @@ const error = ref<string | null>(null)
 const created = ref<CreatedToken | null>(null)
 
 const accessItems = computed(() => [
-	{ value: 'link', label: t('sharex.access.link.label'), description: t('sharex.access.link.description') },
+	{ value: 'file', label: t('sharex.access.file.label'), description: t('sharex.access.file.description') },
+	{ value: 'page', label: t('sharex.access.page.label'), description: t('sharex.access.page.description') },
 	{ value: 'private', label: t('sharex.access.private.label'), description: t('sharex.access.private.description') },
 ])
 
@@ -90,7 +91,7 @@ async function create() {
 	error.value = null
 	creating.value = true
 	try {
-		const link = access.value === 'link'
+		const link = access.value !== 'private'
 		const response = await identity.run(() => Api.createToken({
 			body: {
 				name: name.value,

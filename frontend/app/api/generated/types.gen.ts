@@ -1253,6 +1253,33 @@ export type SharedFolder = {
     name: string;
 };
 
+/**
+ * How a user's share links look when pasted into Discord, Slack and other apps that unfurl links: the title,
+ * description, site name and accent colour, with `{file.name}`-style variables filled in per file.
+ */
+export type ShareEmbedSettings = {
+    /**
+     * False sends no preview tags, so apps show the page title at most.
+     */
+    enabled?: boolean;
+    /**
+     * Template for the preview title; empty means the file or folder name.
+     */
+    title?: null | string;
+    /**
+     * Template for the text under the title; empty means none, or the first lines of a text file.
+     */
+    description?: null | string;
+    /**
+     * Template for the small line above the title; empty means Avenvail.
+     */
+    siteName?: null | string;
+    /**
+     * Accent colour as #RRGGBB, such as the bar on a Discord embed; empty means none.
+     */
+    color?: null | string;
+};
+
 export type ShareItem = {
     id: string;
     url: string;
@@ -5815,6 +5842,72 @@ export type DeleteAttachmentResponses = {
 };
 
 export type DeleteAttachmentResponse = DeleteAttachmentResponses[keyof DeleteAttachmentResponses];
+
+export type GetLinkPreviewSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/account/link-previews';
+};
+
+export type GetLinkPreviewSettingsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetLinkPreviewSettingsError = GetLinkPreviewSettingsErrors[keyof GetLinkPreviewSettingsErrors];
+
+export type GetLinkPreviewSettingsResponses = {
+    /**
+     * OK
+     */
+    200: ShareEmbedSettings;
+};
+
+export type GetLinkPreviewSettingsResponse = GetLinkPreviewSettingsResponses[keyof GetLinkPreviewSettingsResponses];
+
+export type UpdateLinkPreviewSettingsData = {
+    body: ShareEmbedSettings;
+    path?: never;
+    query?: never;
+    url: '/api/v1/account/link-previews';
+};
+
+export type UpdateLinkPreviewSettingsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type UpdateLinkPreviewSettingsError = UpdateLinkPreviewSettingsErrors[keyof UpdateLinkPreviewSettingsErrors];
+
+export type UpdateLinkPreviewSettingsResponses = {
+    /**
+     * OK
+     */
+    200: ShareEmbedSettings;
+};
+
+export type UpdateLinkPreviewSettingsResponse = UpdateLinkPreviewSettingsResponses[keyof UpdateLinkPreviewSettingsResponses];
 
 export type GetInstanceData = {
     body?: never;

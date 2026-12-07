@@ -16,6 +16,7 @@ export function accountHandlers(store: DemoStore): HttpHandler[] {
 		on(H.handleGetSsoConfiguration, () => ({ enabled: false, callbackUrl: `${origin()}/api/v1/auth/sso/callback`, displayName: null, issuer: null })),
 		on(H.handleGetTwoFactorStatus, () => ({ enabled: false, recoveryCodesLeft: 0, available: true })),
 		on(H.handleListPasskeys, () => ({ items: [] })),
+		on(H.handleGetLinkPreviewSettings, () => ({ enabled: true, title: null, description: null, siteName: null, color: null })),
 		on(H.handleGetIdentityConfirmation, () => undefined),
 		on(H.handleListTokens, () => []),
 		on(H.handleListUsers, () => ({ items: [{
