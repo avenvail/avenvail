@@ -17,7 +17,33 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
 
     private static readonly string[] Reconsidered = [ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge];
 
+    /// <summary>One scan at a time: a second job waits, then finds the first one's work done.</summary>
+    private static readonly SemaphoreSlim Scanning = new(1, 1);
+
     public async Task RunAsync(JobContext job, CancellationToken ct)
+    {
+        await Scanning.WaitAsync(ct);
+        try
+        {
+            await ScanAsync(ct);
+        }
+        finally
+        {
+            Scanning.Release();
+        }
+    }
+
+    /// <summary>Queues a scan unless one is already due and waiting to start; a waiting scan reads the settings when it runs.</summary>
+    public static async Task QueueOnceAsync(AvenvailDbContext db, Jobs.JobQueue queue, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        if (!await db.Jobs.AnyAsync(j => j.Type == Type && j.State == JobState.Queued && j.DueAt <= now, ct))
+        {
+            queue.Add(Type);
+        }
+    }
+
+    private async Task ScanAsync(CancellationToken ct)
     {
         var total = 0;
         foreach (var processor in processing.Processors)
@@ -59,24 +85,31 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
     {
         processing.RefreshSettings();
         var (_, stamp) = await processing.SettingAsync(processor, ct);
-        var version = processor.Version;
-        var ids = await db.ProcessorRuns
-            .Where(r => r.Processor == processor.Id && r.State == ProcessorRunState.Skipped && Reconsidered.Contains(r.SkipReason)
-                && (r.SettingsStamp == null || r.SettingsStamp != stamp)
-                && (r.SucceededVersion == null || r.SucceededVersion != version))
-            .Select(r => r.FileId)
-            .ToListAsync(ct);
+        var ids = await Stale(processor, stamp).Select(r => r.FileId).ToListAsync(ct);
+        var total = 0;
         foreach (var chunk in ids.Chunk(BatchSize))
         {
             processing.RefreshSettings();
-            var files = await db.Files.Where(f => chunk.Contains(f.Id) && f.State == FileState.Active).ToListAsync(ct);
+            (_, stamp) = await processing.SettingAsync(processor, ct);
+            var still = Stale(processor, stamp).Where(r => chunk.Contains(r.FileId)).Select(r => r.FileId);
+            var files = await db.Files.Where(f => still.Contains(f.Id) && f.State == FileState.Active).ToListAsync(ct);
             foreach (var file in files)
             {
                 await processing.QueueAsync(file, [processor], ct: ct);
             }
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
+            total += files.Count;
         }
-        return ids.Count;
+        return total;
+    }
+
+    /// <summary>Runs skipped for being off or too large under settings other than <paramref name="stamp"/>, with no output of this version.</summary>
+    private IQueryable<ProcessorRun> Stale(IFileProcessor processor, long stamp)
+    {
+        var version = processor.Version;
+        return db.ProcessorRuns.Where(r => r.Processor == processor.Id && r.State == ProcessorRunState.Skipped && Reconsidered.Contains(r.SkipReason)
+            && (r.SettingsStamp == null || r.SettingsStamp != stamp)
+            && (r.SucceededVersion == null || r.SucceededVersion != version));
     }
 }

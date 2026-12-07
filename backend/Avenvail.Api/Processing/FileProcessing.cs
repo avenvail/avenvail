@@ -89,6 +89,11 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
             var key = DedupKey(processor.Id, file.Id);
             var active = db.Entry(file).State != EntityState.Added &&
                 await db.Jobs.AnyAsync(j => j.DedupKey == key && (j.State == JobState.Queued || j.State == JobState.Running), ct);
+            if (active && mode == ProcessingMode.Manual)
+            {
+                await RequestFromActiveJobAsync(file.Id, processor, key, ct);
+                continue;
+            }
             if (!active)
             {
                 queue.Add(FileProcessorJob.TypeFor(processor.Id), new { fileId = file.Id }, key);
@@ -99,6 +104,25 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
                 run.ManualRequested = true;
             }
         }
+    }
+
+    /// <summary>
+    /// Hands a manual request to the job already queued or running for the file. The flag is only set while the run is
+    /// still undecided (Queued); the job's own outcome write requires the flag to be clear, so exactly one of the two
+    /// statements wins. When the job has already recorded its outcome, a follow-up job is queued instead.
+    /// </summary>
+    private async Task RequestFromActiveJobAsync(Guid fileId, IFileProcessor processor, string key, CancellationToken ct)
+    {
+        var handed = await db.ProcessorRuns
+            .Where(r => r.FileId == fileId && r.Processor == processor.Id && r.State == ProcessorRunState.Queued)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.ManualRequested, true), ct);
+        if (handed > 0)
+        {
+            return;
+        }
+        queue.Add(FileProcessorJob.TypeFor(processor.Id), new { fileId }, $"{key}:manual:{Guid.CreateVersion7():N}");
+        var run = await SetRunAsync(fileId, processor, ProcessorRunState.Queued, null, ct);
+        run.ManualRequested = true;
     }
 
     /// <summary>

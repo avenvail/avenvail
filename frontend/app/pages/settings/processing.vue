@@ -50,7 +50,7 @@
 					</p>
 					<UCheckbox v-model="unlimited" :label="editing?.maxInputLimit ? t('processing.useProcessorLimit', { size: formatBytes(editing.maxInputLimit) }) : t('processing.noLimit')" data-testid="processor-unlimited" />
 					<UFormField v-if="!unlimited" :label="t('processing.limitLabel')" :error="limitError ?? undefined">
-						<UInputNumber v-model="limitMiB" :min="0.01" :max="maxMiB" :step="1" :format-options="{ maximumFractionDigits: 2 }" class="w-48" data-testid="processor-limit-input" />
+						<UInputNumber v-model="limitMiB" :min="minMiB" :max="maxMiB" :step="1" :format-options="{ maximumFractionDigits: 6 }" class="w-48" data-testid="processor-limit-input" />
 					</UFormField>
 				</form>
 			</template>
@@ -89,8 +89,10 @@ const limitError = ref<string | null>(null)
 const mib = 1024 * 1024
 const maxMiB = computed(() => editing.value?.maxInputLimit ? toMiB(editing.value.maxInputLimit) : undefined)
 
+const minMiB = 1e-6
+
 function toMiB(bytes: number) {
-	return Math.round(bytes / mib * 100) / 100
+	return Math.round(bytes / mib * 1e6) / 1e6
 }
 
 function key(p: ProcessorSettingsItem, field: 'name' | 'description') {

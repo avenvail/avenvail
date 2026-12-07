@@ -289,6 +289,87 @@ public sealed class ProcessingSettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_manual_request_after_a_running_job_decided_to_skip_gets_its_own_job()
+    {
+        var id = await UploadAsync(ProcessingTests.Png(40, 20), "decided.png");
+        await SetAsync(Thumbnails, enabled: false);
+        var runner = _factory.Services.GetRequiredService<JobRunner>();
+        ClaimedJob? claimed = null;
+        while (await runner.ClaimAsync("test", CancellationToken.None) is { } job)
+        {
+            if (job.Type == FileProcessorJob.TypeFor(Thumbnails))
+            {
+                claimed = job;
+                break;
+            }
+            await runner.RunAsync(job, CancellationToken.None);
+        }
+        Assert.NotNull(claimed);
+        // The claimed job has recorded its skip but hasn't been marked complete yet.
+        await WithDb(db => db.ProcessorRuns.Where(r => r.FileId == id && r.Processor == Thumbnails).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.State, ProcessorRunState.Skipped)
+            .SetProperty(r => r.SkipReason, ProcessorSkipReasons.Disabled)));
+
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/v1/files/{id}/reprocess?processor={Thumbnails}")).StatusCode);
+        Assert.Equal(1, await WithDb(db => db.Jobs.CountAsync(j => j.State == JobState.Queued && j.DedupKey!.StartsWith(FileProcessing.DedupKey(Thumbnails, id) + ":manual:"))));
+
+        await RunJobsAsync();
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id, Thumbnails))!.State);
+        Assert.Equal(1, await ThumbnailCountAsync(id));
+    }
+
+    [Fact]
+    public async Task Overlapping_backlog_scans_queue_each_skipped_file_once()
+    {
+        await SetAsync(Thumbnails, enabled: false);
+        var ids = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            ids.Add(await UploadAsync(ProcessingTests.Png(40 + i, 20), $"skip-{i}.png"));
+        }
+        await RunJobsAsync();
+        await WithDb(db => db.ProcessorSettings.Where(s => s.Processor == Thumbnails).ExecuteUpdateAsync(s => s
+            .SetProperty(x => x.Enabled, true).SetProperty(x => x.UpdatedAt, DateTime.UtcNow)));
+        var before = await WithDb(db => db.Jobs.CountAsync(j => j.Type == FileProcessorJob.TypeFor(Thumbnails)));
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var queue = scope.ServiceProvider.GetRequiredService<JobQueue>();
+            queue.Add(ProcessBacklogJob.Type);
+            queue.Add(ProcessBacklogJob.Type);
+            await scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().SaveChangesAsync();
+        }
+        var runner = _factory.Services.GetRequiredService<JobRunner>();
+        var scans = new List<ClaimedJob>();
+        while (scans.Count < 2 && await runner.ClaimAsync("test", CancellationToken.None) is { } job)
+        {
+            if (job.Type == ProcessBacklogJob.Type)
+            {
+                scans.Add(job);
+            }
+        }
+        await Task.WhenAll(scans.Select(j => runner.RunAsync(j, CancellationToken.None)));
+
+        Assert.Equal(before + ids.Count, await WithDb(db => db.Jobs.CountAsync(j => j.Type == FileProcessorJob.TypeFor(Thumbnails))));
+        await RunJobsAsync();
+        foreach (var id in ids)
+        {
+            Assert.Equal(1, await ThumbnailCountAsync(id));
+        }
+    }
+
+    [Fact]
+    public async Task Saving_settings_queues_at_most_one_waiting_scan()
+    {
+        await SetAsync(Thumbnails, enabled: false);
+        await SetAsync(Thumbnails, enabled: true);
+        await SetAsync(Thumbnails, enabled: true, maxInputBytes: 1024);
+
+        var now = DateTime.UtcNow;
+        Assert.Equal(1, await WithDb(db => db.Jobs.CountAsync(j => j.Type == ProcessBacklogJob.Type && j.State == JobState.Queued && j.DueAt <= now)));
+    }
+
+    [Fact]
     public async Task A_skip_decided_under_older_settings_is_reconsidered_by_the_next_backlog_run()
     {
         await SetAsync(Thumbnails, enabled: false);

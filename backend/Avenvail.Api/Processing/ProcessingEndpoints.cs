@@ -65,7 +65,7 @@ public static class ProcessingEndpoints
             INSERT INTO "ProcessorSettings" ("Processor", "Enabled", "MaxInputBytes", "UpdatedAt") VALUES ({id}, {body.Enabled}, {body.MaxInputBytes}, {now})
             ON CONFLICT ("Processor") DO UPDATE SET "Enabled" = excluded."Enabled", "MaxInputBytes" = excluded."MaxInputBytes", "UpdatedAt" = excluded."UpdatedAt"
             """, ct);
-        queue.Add(ProcessBacklogJob.Type);
+        await ProcessBacklogJob.QueueOnceAsync(db, queue, ct);
         await db.SaveChangesAsync(ct);
         var setting = await db.ProcessorSettings.AsNoTracking().SingleAsync(s => s.Processor == id, ct);
         loggers.CreateLogger(typeof(ProcessingEndpoints)).LogInformation("Processing settings for {Processor} changed: enabled {Enabled}, limit {Limit}", id, setting.Enabled, setting.MaxInputBytes);
@@ -81,7 +81,7 @@ public static class ProcessingEndpoints
         }
         if (await db.ProcessorSettings.Where(s => s.Processor == id).ExecuteDeleteAsync(ct) > 0)
         {
-            queue.Add(ProcessBacklogJob.Type);
+            await ProcessBacklogJob.QueueOnceAsync(db, queue, ct);
             await db.SaveChangesAsync(ct);
         }
         return Results.Ok(Item(processor, null));

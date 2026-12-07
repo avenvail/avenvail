@@ -114,7 +114,7 @@ describe('processing settings page', () => {
 
 		await openMenuItem(wrapper, 'Change size limit')
 		await vi.waitFor(() => expect(body('[data-testid="processor-limit-save"]')).not.toBeNull())
-		expect(body<HTMLInputElement>('[data-testid="processor-limit-input"] input, input[data-testid="processor-limit-input"]')!.value).toBe('1.5')
+		expect(body<HTMLInputElement>('[data-testid="processor-limit-input"] input, input[data-testid="processor-limit-input"]')!.value).toBe('1.500007')
 		body('[data-testid="processor-limit-save"]')!.click()
 		await vi.waitFor(() => expect(update).toHaveBeenLastCalledWith({ path: { id: 'avenvail.images.thumbnails' }, body: { enabled: true, maxInputBytes: exact } }))
 
@@ -136,5 +136,17 @@ describe('processing settings page', () => {
 
 		await vi.waitFor(() => expect(reset).toHaveBeenCalledWith({ path: { id: 'avenvail.images.thumbnails' } }))
 		await vi.waitFor(() => expect(wrapper.find('[data-testid="processor-enabled"]').attributes('aria-checked')).toBe('true'))
+	})
+
+	it('keeps a limit of a few bytes when it is saved unchanged', async () => {
+		list.mockResolvedValue({ data: [item({ maxInputBytes: 3, customized: true })] })
+		update.mockImplementation(async (opts: unknown) => ({ data: item({ ...(opts as { body: object }).body, customized: true }) }))
+		const wrapper = await mountPage({ attachTo: document.body })
+
+		await openMenuItem(wrapper, 'Change size limit')
+		await vi.waitFor(() => expect(body('[data-testid="processor-limit-save"]')).not.toBeNull())
+		body('[data-testid="processor-limit-save"]')!.click()
+
+		await vi.waitFor(() => expect(update).toHaveBeenLastCalledWith({ path: { id: 'avenvail.images.thumbnails' }, body: { enabled: true, maxInputBytes: 3 } }))
 	})
 })
