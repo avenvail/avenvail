@@ -1,5 +1,5 @@
 {
-	"avenvail": "0.11.0-preview.4f6e794",
+	"avenvail": "0.11.0-preview.a5ed369",
 	"date": "2026-12-07",
 	"configuration": [
 		{
@@ -21,23 +21,23 @@
 		"fields": [
 			{
 				"name": "Paperless link",
-				"value": "http://paperless:8000/documents/1/details"
+				"value": "http://localhost:8000/documents/5/details"
 			}
 		],
 		"sent": [
 			{
 				"to": "Paperless-ngx",
-				"where": "Document 1"
+				"where": "Document 5"
 			}
 		]
 	},
 	"screenshot": "after.webp",
 	"hashes": {
-		"template": "sha256-abd163c8635bab68202f463bab6f37ce1dfaa550d680b6478b7a6eb3fbab1a60",
+		"template": "sha256-6b596d0d24188e82ca9c91869f540d4abd3822d91025c553ba62e00dbaf9cd3e",
 		"input": "sha256-4b8ffc92357031050c95aa865fe604643015b49c32a8810659d75720537056ab",
 		"screenshots": {
-			"after-dark.webp": "sha256-71438ced11fe01cd1334bb05dd2fcfcb7d9dedd86b01b7722d227b4d0379d0be",
-			"after.webp": "sha256-018407be3d95846c2a935c0b627f3054fd449eb2d9a45d2c1a37875d4e9b9b8d"
+			"after-dark.webp": "sha256-0f68da45e21c48c1f8e8cd817ae6326d05bfd8d5890f9d351b70c8ddca069fe5",
+			"after.webp": "sha256-f4ef74d3fcb4394837517c522ccce3fc5264e3114ff1aeed51813006f3012b9e"
 		}
 	}
 }

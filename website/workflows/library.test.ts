@@ -216,6 +216,8 @@ describe('outputProblem', () => {
 		assert.match(outputProblem({ quarantined: { workflow: 'Optimize' } })!, /quarantined/)
 		assert.equal(outputProblem({ messages: [{ to: 'Discord', text: 'a.png', attachment: 'a.png' }] }), null)
 		assert.match(outputProblem({ messages: [{ to: 'Discord', text: 'a.png', file: 'a.png' }] })!, /messages/)
+		assert.equal(outputProblem({ messages: [{ to: 'ntfy', text: 'Share link', link: 'https://files.example.com/s/abc' }] }), null)
+		assert.match(outputProblem({ messages: [{ to: 'ntfy', text: 'Share link', link: 'javascript:alert(1)' }] })!, /messages/)
 	})
 })
 

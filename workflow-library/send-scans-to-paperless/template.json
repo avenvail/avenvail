@@ -30,7 +30,7 @@
       "key": "scans",
       "type": "folder",
       "name": "Scans",
-      "description": "Upload or move scans here to send them."
+      "description": "Upload scans here to send them."
     },
     {
       "key": "link",

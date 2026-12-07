@@ -62,7 +62,7 @@ public sealed class WebhookTrigger : PayloadTrigger<WebhookTrigger.Settings>
 
     public static bool NamesFile(JsonObject settings) => TriggerSettings.Read<Settings>(settings).Files == WebhookFiles.Request;
 
-    public override JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, DateTime now) => new()
+    protected override JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, Settings settings, DateTime now) => new()
     {
         ["ownerId"] = ownerId,
         ["fileId"] = fileId,

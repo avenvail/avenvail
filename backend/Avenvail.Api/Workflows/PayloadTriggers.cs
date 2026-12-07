@@ -23,8 +23,8 @@ public interface IPayloadTrigger : IWorkflowTrigger
     /// <summary>Whether each run has a file.</summary>
     bool UsesFile(JsonObject settings);
 
-    /// <summary>The payload a test run starts with.</summary>
-    JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, DateTime now);
+    /// <summary>The payload a test run starts with, made to pass the trigger's own filters.</summary>
+    JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, JsonObject settings, DateTime now);
 }
 
 public sealed record FileSearch(string? Query, TimeSpan? OlderThan, int Limit);
@@ -60,7 +60,10 @@ public abstract class PayloadTrigger<TSettings> : NodeDescriptor<TSettings>, IPa
 
     protected abstract bool UsesFile(TSettings settings);
 
-    public abstract JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, DateTime now);
+    public JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, JsonObject settings, DateTime now) =>
+        TestPayload(ownerId, fileId, sample, Read(settings), now);
+
+    protected abstract JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, TSettings settings, DateTime now);
 
     /// <summary>The trigger data without the file.</summary>
     protected abstract JsonObject Data(JsonObject payload);

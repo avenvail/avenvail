@@ -28,7 +28,7 @@ export interface ExampleOutput {
 	fields?: { name: string, value: string }[]
 	attachments?: { name: string, text: string }[]
 	/** attachment: the name of the file the message carried. */
-	messages?: { to: string, text: string, attachment?: string }[]
+	messages?: { to: string, text: string, attachment?: string, link?: string }[]
 	/** Bytes before and after, when the run changed the file itself. */
 	size?: { before: number, after: number }
 	/** Copies sent to other services, and where they went. */
@@ -244,7 +244,8 @@ const outputChecks: Record<keyof ExampleOutput, (v: unknown) => boolean> = {
 	fields: v => records(v, ['name', 'value']),
 	attachments: v => records(v, ['name', 'text']),
 	messages: v => Array.isArray(v) && v.length > 0 && v.every(m => m && typeof m === 'object' && str(m.to) && str(m.text)
-		&& (m.attachment === undefined || str(m.attachment)) && Object.keys(m).every(k => ['to', 'text', 'attachment'].includes(k))),
+		&& (m.attachment === undefined || str(m.attachment)) && (m.link === undefined || (str(m.link) && /^https:\/\//.test(m.link)))
+		&& Object.keys(m).every(k => ['to', 'text', 'attachment', 'link'].includes(k))),
 	size: v => !!v && typeof v === 'object' && Number.isFinite((v as Record<string, unknown>).before) && Number.isFinite((v as Record<string, unknown>).after),
 	sent: v => records(v, ['to', 'where']),
 	quarantined: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).workflow) && str((v as Record<string, unknown>).error),

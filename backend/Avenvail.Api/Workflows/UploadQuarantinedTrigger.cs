@@ -48,18 +48,46 @@ public sealed class UploadQuarantinedTrigger : PayloadTrigger<UploadQuarantinedT
     protected override bool Accepts(Settings settings, JsonObject payload) =>
         FileTypes.Matches(settings.MimeTypes, (string?)payload["mimeType"] ?? "application/octet-stream");
 
-    public override JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, DateTime now) => new()
+    private static readonly (string Name, string MimeType)[] TestUploads =
+    [
+        ("IMG_2231.heic", "image/heic"),
+        ("apartment-lease-2027.pdf", "application/pdf"),
+        ("clip.mp4", "video/mp4"),
+        ("voice-memo.m4a", "audio/mp4"),
+        ("notes.txt", "text/plain"),
+        ("photos.zip", "application/zip"),
+    ];
+
+    /// <summary>A made-up upload the File types filter lets through, so any configuration can be tested.</summary>
+    public static (string Name, string MimeType) TestUpload(IReadOnlyList<string>? mimeTypes)
     {
-        ["ownerId"] = ownerId,
-        ["name"] = "IMG_2231.heic",
-        ["mimeType"] = "image/heic",
-        ["size"] = 2_481_152,
-        ["workflow"] = "Test upload",
-        ["error"] = "This is a test run: no upload was quarantined.",
-        ["quarantinedAt"] = now,
-        ["expiresAt"] = now.AddDays(7),
-        ["url"] = "",
-    };
+        foreach (var upload in TestUploads)
+        {
+            if (FileTypes.Matches(mimeTypes, upload.MimeType))
+            {
+                return upload;
+            }
+        }
+        var mime = mimeTypes!.First(p => p.Contains('/')).Replace("/*", "/test", StringComparison.Ordinal);
+        return ("test-upload", mime);
+    }
+
+    protected override JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, Settings settings, DateTime now)
+    {
+        var (name, mimeType) = TestUpload(settings.MimeTypes);
+        return new()
+        {
+            ["ownerId"] = ownerId,
+            ["name"] = name,
+            ["mimeType"] = mimeType,
+            ["size"] = 2_481_152,
+            ["workflow"] = "Test upload",
+            ["error"] = "This is a test run: no upload was quarantined.",
+            ["quarantinedAt"] = now,
+            ["expiresAt"] = now.AddDays(7),
+            ["url"] = "",
+        };
+    }
 
     protected override JsonObject Data(JsonObject payload) => new()
     {

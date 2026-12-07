@@ -21,7 +21,8 @@
 		"messages": [
 			{
 				"to": "ntfy",
-				"text": "Share link for apartment-lease-2027.pdf\nExpires Dec 14."
+				"text": "Share link for apartment-lease-2027.pdf\nExpires Dec 14.",
+				"link": "https://files.example.com/s/YDKtbLUJ_yqrQL25PILaZ9_behOdLYEHkbfBhS2Y4cU"
 			}
 		]
 	},

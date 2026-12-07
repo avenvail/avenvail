@@ -111,6 +111,11 @@
 							<p class="mt-1 leading-relaxed whitespace-pre-wrap text-toned">
 								{{ message.text.split('\n').slice(1).join('\n') }}
 							</p>
+							<p v-if="message.link" class="mt-3 flex min-w-0 items-center gap-2 text-sm text-muted">
+								<UIcon name="i-lucide-link" class="size-4 shrink-0" />
+								<span class="sr-only">Link in the message:</span>
+								<span class="truncate font-mono text-toned">{{ message.link }}</span>
+							</p>
 						</div>
 						<dl v-if="changes.length" class="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2" aria-label="What changed">
 							<template v-for="change in changes" :key="change.label">

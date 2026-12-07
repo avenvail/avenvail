@@ -12,7 +12,7 @@ One **Switch** step checks the file's type and sends it down the matching branch
 
 - Split a kind further: add a **Switch** on the file's extension after the Documents branch, such as PDFs and spreadsheets apart.
 - Leave some files where they are: delete a branch, and those files stay in the folder they were uploaded to.
-- Date the folders: set **Subfolders** on **Move to folder**, such as `{{ trigger.file.uploadedAt | date: 'yyyy' }}`.
+- Date the folders: set **Subfolders** on **Move to folder**, such as `{{ trigger.file.createdAt | date: 'yyyy' }}`.
 
 ## Set it up
 

@@ -58,6 +58,8 @@ const pairs = list => Object.fromEntries(list.map((s) => {
 }))
 
 const base = args.url.replace(/\/$/, '')
+/** Links into the capture instance, shown on a stand-in origin: the instance is gone after the capture. */
+const exampleLink = url => url.startsWith(`${base}/`) ? `https://files.example.com${url.slice(base.length)}` : url
 let cookie = ''
 async function call(method, path, body, raw = false) {
 	const headers = { 'Origin': base, 'X-Avenvail-Request': '1', ...(cookie && { Cookie: cookie }) }
@@ -325,6 +327,7 @@ try {
 			to: connectionName[h.settings?.connection?.id] ?? h.nodeType,
 			text: [h.settings?.title, h.settings?.subject, h.settings?.text, h.settings?.caption].filter(v => typeof v === 'string' && v).join('\n'),
 			...((/\.post-file@/.test(h.nodeType) || h.settings?.attachment) && { attachment: file.name }),
+			...(typeof h.settings?.link === 'string' && /^https?:\/\//.test(h.settings.link) && { link: exampleLink(h.settings.link) }),
 		}))
 	}
 	if (held) output.quarantined = { workflow: held.workflowName, error: (await call('GET', `/api/v1/workflow-runs/${held.runId}`)).history.find(h => h.state === 'failed')?.errorMessage ?? held.errorMessage }

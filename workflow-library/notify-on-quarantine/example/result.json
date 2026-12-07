@@ -1,5 +1,5 @@
 {
-	"avenvail": "0.11.0-preview.4f6e794",
+	"avenvail": "0.11.0-preview.a5ed369",
 	"date": "2026-12-07",
 	"configuration": [
 		{
@@ -21,7 +21,8 @@
 		"messages": [
 			{
 				"to": "ntfy",
-				"text": "Screenshot 2026-12-07 152530.png is in quarantine\nOptimize screenshots on upload didn't save it: The image could not be decoded (ErrorInInput).\nDeleted Jan 6 unless you release it."
+				"text": "Screenshot 2026-12-07 152530.png is in quarantine\nOptimize screenshots on upload didn't save it: The image could not be decoded (ErrorInInput).\nDeleted Jan 6 unless you release it.",
+				"link": "https://files.example.com/automations/quarantine"
 			}
 		],
 		"quarantined": {
@@ -34,8 +35,8 @@
 		"template": "sha256-c6624570458b2959d65e8318d5a36bb2007933817bbd162a6614b9d1346c5203",
 		"input": "sha256-7db54232122681f525500fb2b9d57d9d420155aac61ee07954b6195ffcb13656",
 		"screenshots": {
-			"after-dark.webp": "sha256-d485d9e1511f273b64c69d23aa91c0f0ce6dea3b9110c60883eeca56fcdb5952",
-			"after.webp": "sha256-96f77e30c65eb7508e72adc900772d3974baab16ee992eb4ed2520c1409c352b"
+			"after-dark.webp": "sha256-e6c891fd59b8b89a19ffbe7bc17301bb6ce31fd2c7ad5387e381005ef59b7361",
+			"after.webp": "sha256-ddfbc05b65cee1de1f845158abeb03655362ea01733117f6a3d4426d3d9c0c04"
 		}
 	}
 }

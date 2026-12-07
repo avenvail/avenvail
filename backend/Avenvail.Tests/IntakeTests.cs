@@ -533,6 +533,25 @@ public sealed class IntakeTests : IDisposable
         var test = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{images}/test", new { });
         var tested = await WithDb(db => db.WorkflowRuns.AsNoTracking().SingleAsync(r => r.Id == test.GetProperty("runId").GetGuid()));
         Assert.Equal("IMG_2231.heic", JsonDocument.Parse(tested.TriggerData).RootElement.GetProperty("name").GetString());
+
+        test = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{documents}/test", new { });
+        tested = await WithDb(db => db.WorkflowRuns.AsNoTracking().SingleAsync(r => r.Id == test.GetProperty("runId").GetGuid()));
+        Assert.Equal("application/pdf", JsonDocument.Parse(tested.TriggerData).RootElement.GetProperty("mimeType").GetString());
+    }
+
+    [Theory]
+    [InlineData(null, "image/heic")]
+    [InlineData("document", "application/pdf")]
+    [InlineData("video,audio", "video/mp4")]
+    [InlineData("archive", "application/zip")]
+    [InlineData("image/png", "image/png")]
+    [InlineData("font/*", "font/test")]
+    public void Upload_quarantined_tests_with_an_upload_its_file_types_accept(string? types, string expected)
+    {
+        var mimeTypes = types?.Split(',');
+        var (_, mimeType) = UploadQuarantinedTrigger.TestUpload(mimeTypes);
+        Assert.Equal(expected, mimeType);
+        Assert.True(Avenvail.Api.Files.FileTypes.Matches(mimeTypes, mimeType));
     }
 
     [Fact]
