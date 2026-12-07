@@ -1,0 +1,67 @@
+import { flushPromises } from '@vue/test-utils'
+import type { vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
+import * as Api from '~/api/generated'
+import { deferred, withSetup } from './helpers'
+
+type Mock = ReturnType<typeof vi.fn<() => Promise<unknown>>>
+const api = Api as unknown as Record<string, Mock>
+
+const nodes = [
+	{ id: 'avenvail.core.move-to-folder', type: 'avenvail.core.move-to-folder@1', name: 'Move to folder' },
+	{ id: 'avenvail.core.add-tags', type: 'avenvail.core.add-tags@1', name: 'Add tags' },
+]
+
+function step(type: string, settings: Record<string, unknown>) {
+	return { id: 'step', type, settings } as unknown as StepDefinition
+}
+
+beforeEach(() => {
+	for (const name of ['listWorkflowNodes', 'listFolders', 'listTags']) api[name]!.mockReset()
+	api.listWorkflowNodes!.mockImplementation(async () => ({ data: { items: nodes } }))
+	api.listTags!.mockImplementation(async () => ({ data: { items: [{ id: 't1', name: 'receipt' }] } }))
+	clearNuxtState()
+})
+
+async function setup() {
+	const { result } = await withSetup(() => ({ summary: useStepSummary(), nodes: useWorkflowNodes() }))
+	await result.nodes.load()
+	return (s: StepDefinition) => result.summary.summarize(s, x => x)
+}
+
+describe('useStepSummary', () => {
+	it('loads folders instead of calling a chosen folder "All files"', async () => {
+		const folders = deferred<unknown>()
+		api.listFolders!.mockImplementation(() => folders.promise)
+		const summarize = await setup()
+		const move = step('avenvail.core.move-to-folder@1', { folder: { id: 'f2' } })
+		expect(summarize(move)).toBe('')
+		expect(api.listFolders).toHaveBeenCalledOnce()
+		folders.resolve({ data: { items: [{ id: 'f1', name: 'Receipts', parentId: null }, { id: 'f2', name: '2026', parentId: 'f1' }] } })
+		await flushPromises()
+		expect(summarize(move)).toBe('To Receipts/2026')
+	})
+
+	it('still says "All files" when no folder is chosen', async () => {
+		const summarize = await setup()
+		expect(summarize(step('avenvail.core.move-to-folder@1', { folder: null }))).toBe('To All files')
+		expect(api.listFolders).not.toHaveBeenCalled()
+	})
+
+	it('says nothing for a folder that no longer exists', async () => {
+		api.listFolders!.mockImplementation(async () => ({ data: { items: [] } }))
+		const summarize = await setup()
+		const move = step('avenvail.core.move-to-folder@1', { folder: { id: 'gone' } })
+		summarize(move)
+		await flushPromises()
+		expect(summarize(move)).toBe('')
+	})
+
+	it('loads tags to name the chosen ones', async () => {
+		const summarize = await setup()
+		const add = step('avenvail.core.add-tags@1', { tags: [{ id: 't1' }] })
+		summarize(add)
+		await flushPromises()
+		expect(summarize(add)).toBe('receipt')
+	})
+})

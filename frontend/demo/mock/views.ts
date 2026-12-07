@@ -47,9 +47,25 @@ export function automation(store: DemoStore, id: string): Api.FileAutomationStat
 	return null
 }
 
+/** Like the server, names the workflow behind a value as it is called now, or not at all once it's deleted. */
+export function provenance(store: DemoStore, p: Api.ProvenanceItem): Api.ProvenanceItem {
+	const workflowName = p.workflowId ? store.state.workflows.find(w => w.workflow.id === p.workflowId)?.workflow.name ?? null : null
+	return { ...p, workflowName }
+}
+
+export function fileFields(store: DemoStore, fields: Api.FileFieldItem[]): Api.FileFieldItem[] {
+	return fields.map(f => ({ ...f, provenance: provenance(store, f.provenance) }))
+}
+
+export function fileAttachments(store: DemoStore, attachments: Api.AttachmentItem[]): Api.AttachmentItem[] {
+	return attachments.map(a => ({ ...a, provenance: provenance(store, a.provenance) }))
+}
+
 export function fileDetail(store: DemoStore, file: DemoFile): Api.FileDetail {
 	return {
 		...file.detail,
+		fields: fileFields(store, file.detail.fields),
+		attachments: fileAttachments(store, file.detail.attachments),
 		shares: fileShares(store, file.detail.id).map(shareItem),
 		runs: fileRuns(store, file.detail.id),
 		copies: null,

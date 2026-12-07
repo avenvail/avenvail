@@ -19,8 +19,13 @@ export function itemLabel(item: unknown) {
 export function useStepSummary() {
 	const { t, te } = useI18n()
 	const catalogue = useWorkflowNodes()
-	const { byId: tagsById } = useTags()
-	const { path: folderPath } = useFolders()
+	const { byId: tagsById, loaded: tagsLoaded, ensure: ensureTags } = useTags()
+	const { path: folderPath, loaded: foldersLoaded, ensure: ensureFolders } = useFolders()
+
+	function load(refs: unknown, loaded: Ref<boolean>, ensure: () => Promise<void>) {
+		const list = Array.isArray(refs) ? refs : [refs]
+		if (!loaded.value && list.some(r => (r as { id?: string } | null)?.id)) ensure().catch(() => {})
+	}
 
 	function field(name: string) {
 		const key = `automations.fields.${name}`
@@ -129,11 +134,14 @@ export function useStepSummary() {
 			}
 			case 'avenvail.core.add-tags':
 			case 'avenvail.core.remove-tags': {
+				load(s.tags, tagsLoaded, ensureTags)
 				const names = [...tags(s.tags), value(s.names, sourceLabel)].filter(Boolean)
 				return joined(names)
 			}
 			case 'avenvail.core.move-to-folder': {
+				load(s.folder, foldersLoaded, ensureFolders)
 				const base = folder(s.folder)
+				if ((s.folder as { id?: string } | null)?.id && !base) return ''
 				const sub = value(s.createPath, sourceLabel)
 				const target = [base, sub].filter(Boolean).join('/')
 				return t('automations.summary.to', { value: target || t('automations.summary.allFiles') })

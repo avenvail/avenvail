@@ -1,4 +1,6 @@
+import type { Definition } from '../../../demo/mock/engine'
 import { describe, expect, it } from 'vitest'
+import { startRunAsync } from '../../../demo/mock/engine'
 import { demoApi, demoStore, fileNamed } from './helpers'
 
 describe('demo API', () => {
@@ -54,5 +56,40 @@ describe('demo API', () => {
 		expect(store.file(fileNamed(store, 'Tea with lemon.jpg').detail.id)).toBeNull()
 		await api('POST', '/__demo/reset')
 		expect(store.file(fileNamed(store, 'Tea with lemon.jpg').detail.id)).not.toBeNull()
+	})
+
+	it('keeps the draft when publishing or discarding, like the server', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const id = store.state.workflows.find(w => w.published)!.workflow.id
+		expect((await api('POST', `/api/v1/workflows/${id}/publish`)).status).toBe(200)
+		const published = await api('GET', `/api/v1/workflows/${id}`)
+		expect(published.body.draft).toEqual(published.body.published)
+		expect(published.body.workflow.draftChanged).toBe(false)
+		expect((await api('POST', `/api/v1/workflows/${id}/discard`)).status).toBe(200)
+		const discarded = await api('GET', `/api/v1/workflows/${id}`)
+		expect(discarded.body.draft).toEqual(discarded.body.published)
+	})
+
+	it('names the workflow that set a field by its current name', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const field = store.state.fields[0]!
+		const workflow = store.state.workflows[0]!
+		const definition: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.file-uploaded@1', settings: {} },
+			steps: [{ id: 'set', type: 'avenvail.core.set-field@1', settings: { field: { id: field.id }, value: field.type === 'number' ? 12 : field.type === 'choice' ? field.options[0] : 'Corner cafe' } }],
+			edges: [{ from: 'trigger', to: 'set' }],
+		}
+		await startRunAsync(store, workflow, definition, file, { test: false, delayMs: 0 }).done
+		const fields = await api('GET', `/api/v1/files/${file.detail.id}/fields`)
+		const set = fields.body.find((f: { fieldId: string }) => f.fieldId === field.id)
+		expect(set.provenance).toMatchObject({ source: 'workflow', workflowId: workflow.workflow.id, workflowName: workflow.workflow.name })
+		await api('DELETE', `/api/v1/workflows/${workflow.workflow.id}`)
+		const detail = await api('GET', `/api/v1/files/${file.detail.id}`)
+		expect(detail.body.fields.find((f: { fieldId: string }) => f.fieldId === field.id).provenance.workflowName).toBeNull()
 	})
 })

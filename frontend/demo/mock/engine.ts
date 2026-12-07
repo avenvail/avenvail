@@ -711,7 +711,7 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 			const value = s.value ?? null
 			if (test) {
 				f.detail.fields = f.detail.fields.filter(v => v.fieldId !== fieldId)
-				if (value !== null && value !== '') f.detail.fields.push({ fieldId, key: field.key, label: field.label, type: field.type, value: value as Api.JsonNode, provenance: { source: 'workflow', tokenId: null, workflowId: null, workflowName: null, runId: null, stepId: null, at: store.now() } })
+				if (value !== null && value !== '') f.detail.fields.push({ fieldId, key: field.key, label: field.label, type: field.type, value: value as Api.JsonNode, provenance: { source: 'workflow', tokenId: null, workflowId: origin.workflowId, workflowName: null, runId: origin.runId, stepId: null, at: store.now() } })
 			}
 			else {
 				setField(store, f, fieldId, value, { source: 'workflow', workflowId: origin.workflowId, runId: origin.runId }, origin)
@@ -723,7 +723,7 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 			const id = store.id()
 			const content = text(s.content)
 			const kind = (s.kind as Api.AttachmentItem['kind'] | undefined) ?? 'text'
-			const attachment: Api.AttachmentItem = { id, name: text(s.name) || 'notes.txt', kind, size: new Blob([content]).size, contentUrl: `/api/v1/files/${f.detail.id}/attachments/${id}/content`, createdAt: store.now(), provenance: { source: 'workflow', tokenId: null, workflowId: null, workflowName: null, runId: null, stepId: null, at: store.now() } }
+			const attachment: Api.AttachmentItem = { id, name: text(s.name) || 'notes.txt', kind, size: new Blob([content]).size, contentUrl: `/api/v1/files/${f.detail.id}/attachments/${id}/content`, createdAt: store.now(), provenance: { source: 'workflow', tokenId: null, workflowId: origin.workflowId, workflowName: null, runId: origin.runId, stepId: null, at: store.now() } }
 			write(() => {
 				f.detail.attachments = [...f.detail.attachments.filter(a => a.name !== attachment.name), attachment]
 				f.attachmentTexts[id] = { text: content, from: null }
