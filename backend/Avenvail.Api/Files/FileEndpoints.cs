@@ -74,7 +74,14 @@ public static class FileEndpoints
         IReadOnlyList<FieldEndpoints.FileFieldItem> Fields,
         IReadOnlyList<AttachmentEndpoints.AttachmentItem> Attachments,
         IReadOnlyList<FileRunItem> Runs,
-        Copies? Copies);
+        Copies? Copies,
+        CreatedBy? CreatedBy);
+
+    /// <summary>The workflow run that created the file.</summary>
+    /// <param name="WorkflowName">Null when the workflow was deleted.</param>
+    /// <param name="RunId">Null when the run's history is gone.</param>
+    /// <param name="SourceFileId">The file the run was about, while it's still in the library.</param>
+    public sealed record CreatedBy(Guid WorkflowId, string? WorkflowName, Guid? RunId, Guid? SourceFileId, string? SourceFileName);
 
     public sealed record AutomationItem(Guid FileId, FileAutomationStatus Status);
 
@@ -500,7 +507,22 @@ public static class FileEndpoints
             await FieldEndpoints.ForFileAsync(db, file.Id, ct),
             await AttachmentEndpoints.ForFileAsync(db, file.Id, ct),
             (await FileAutomation.RunsAsync(db, file.OwnerId, [file.Id], ct)).GetValueOrDefault(file.Id) ?? [],
-            await Duplicates.NoteAsync(db, file.OwnerId, file.Blob?.Sha256 ?? await db.Blobs.Where(b => b.Id == file.BlobId).Select(b => b.Sha256).FirstOrDefaultAsync(ct), file.Id, ct));
+            await Duplicates.NoteAsync(db, file.OwnerId, file.Blob?.Sha256 ?? await db.Blobs.Where(b => b.Id == file.BlobId).Select(b => b.Sha256).FirstOrDefaultAsync(ct), file.Id, ct),
+            await CreatedByAsync(db, file, ct));
+    }
+
+    private static async Task<CreatedBy?> CreatedByAsync(AvenvailDbContext db, StoredFile file, CancellationToken ct)
+    {
+        if (file.CreatedByWorkflowId is not { } workflowId)
+        {
+            return null;
+        }
+        var name = await db.Workflows.Where(w => w.Id == workflowId && w.OwnerId == file.OwnerId && w.DeletedAt == null).Select(w => w.Name).FirstOrDefaultAsync(ct);
+        var run = file.CreatedByRunId is { } runId && await db.WorkflowRuns.AnyAsync(r => r.Id == runId && r.OwnerId == file.OwnerId, ct) ? runId : (Guid?)null;
+        var source = file.SourceFileId is { } sourceId
+            ? await db.Files.Where(f => f.Id == sourceId && f.OwnerId == file.OwnerId && f.State == FileState.Active).Select(f => new { f.Id, f.DisplayName }).FirstOrDefaultAsync(ct)
+            : null;
+        return new CreatedBy(workflowId, name, run, source?.Id, source?.DisplayName);
     }
 
     /// <summary>What workflows are doing with the given files. Files with nothing to show are left out.</summary>

@@ -975,6 +975,88 @@ public sealed class WorkflowTests : IDisposable
         Assert.Equal(["from-a", "from-b", "x"], tags);
     }
 
+    private const string CopyOnTag = """
+        { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.tag-added@1" },
+          "steps": [
+            { "id": "load", "type": "avenvail.core.load-content@1" },
+            { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.load.content" }, "name": "copy" } }
+          ],
+          "edges": [{ "from": "trigger", "to": "load" }, { "from": "load", "to": "save" }] }
+        """;
+
+    [Fact]
+    public async Task A_file_a_workflow_saves_remembers_where_it_came_from()
+    {
+        var source = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        await DrainAsync();
+        var workflow = await PublishAsync(CopyOnTag, name: "Copy tagged files");
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/files/{source}/tags", new { name = "x" });
+        await DrainAsync();
+
+        var run = await WithDb(db => db.WorkflowRuns.SingleAsync(r => r.WorkflowId == workflow));
+        var copy = await WithDb(db => db.Files.AsNoTracking().SingleAsync(f => f.Id != source));
+        Assert.Equal(workflow, copy.CreatedByWorkflowId);
+        Assert.Equal(run.Id, copy.CreatedByRunId);
+        Assert.Equal(source, copy.SourceFileId);
+        Assert.StartsWith("avenvail.core.save-file", copy.CreatedByStep);
+        Assert.Null((await FileAsync(source)).CreatedByWorkflowId);
+
+        var detail = (await ApiJsonAsync(HttpMethod.Get, $"/api/v1/files/{copy.Id}")).GetProperty("createdBy");
+        Assert.Equal("Copy tagged files", detail.GetProperty("workflowName").GetString());
+        Assert.Equal(run.Id, detail.GetProperty("runId").GetGuid());
+        Assert.Equal(source, detail.GetProperty("sourceFileId").GetGuid());
+        Assert.Equal("notes.txt", detail.GetProperty("sourceFileName").GetString());
+        Assert.Equal(JsonValueKind.Null, (await ApiJsonAsync(HttpMethod.Get, $"/api/v1/files/{source}")).GetProperty("createdBy").ValueKind);
+
+        await ApiAsync(HttpMethod.Delete, $"/api/v1/workflows/{workflow}");
+        await ApiAsync(HttpMethod.Delete, $"/api/v1/files/{source}");
+        detail = (await ApiJsonAsync(HttpMethod.Get, $"/api/v1/files/{copy.Id}")).GetProperty("createdBy");
+        Assert.Equal(workflow, detail.GetProperty("workflowId").GetGuid());
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("workflowName").ValueKind);
+        Assert.Equal(JsonValueKind.Null, detail.GetProperty("sourceFileId").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_workflow_never_starts_on_a_file_it_created_even_later()
+    {
+        var source = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        await DrainAsync();
+        var workflow = await PublishAsync(CopyOnTag);
+        var other = await PublishAsync("""{ "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.tag-added@1" }, "steps": [{ "id": "e", "type": "example.test.echo@1", "settings": { "text": "x" } }], "edges": [{ "from": "trigger", "to": "e" }] }""", name: "Other");
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/files/{source}/tags", new { name = "x" });
+        await DrainAsync();
+        var copy = await WithDb(db => db.Files.Where(f => f.Id != source).Select(f => f.Id).SingleAsync());
+
+        // A tag added by a person later isn't part of the run's chain of events.
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/files/{copy}/tags", new { name = "y" });
+        await DrainAsync();
+
+        Assert.Equal(1, await WithDb(db => db.WorkflowRuns.CountAsync(r => r.WorkflowId == workflow)));
+        Assert.Equal(2, await WithDb(db => db.Files.CountAsync()));
+        Assert.Equal(1, await WithDb(db => db.WorkflowRuns.CountAsync(r => r.WorkflowId == other && r.SubjectFileId == copy)));
+
+        var runId = await RunOnAsync(workflow, copy);
+        await DrainAsync();
+        Assert.Equal("succeeded", State(await RunAsync(runId)));
+    }
+
+    [Fact]
+    public async Task A_workflow_s_file_search_leaves_out_files_it_created()
+    {
+        var source = await UploadAsync("hello"u8.ToArray(), "notes.txt");
+        await DrainAsync();
+        var workflow = await PublishAsync(CopyOnTag);
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/files/{source}/tags", new { name = "x" });
+        await DrainAsync();
+        var owner = _factory.AdminId();
+
+        var found = await WithDb(db => TriggerFiles.FindAsync(db, owner, workflow, new FileSearch(null, null, 100), DateTime.UtcNow, CancellationToken.None));
+        var otherFound = await WithDb(db => TriggerFiles.FindAsync(db, owner, Guid.NewGuid(), new FileSearch(null, null, 100), DateTime.UtcNow, CancellationToken.None));
+
+        Assert.Equal([source], found);
+        Assert.Equal(2, otherFound!.Count);
+    }
+
     [Fact]
     public async Task A_chain_of_workflows_stops_at_the_maximum_depth()
     {

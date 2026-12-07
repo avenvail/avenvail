@@ -261,7 +261,7 @@ public sealed class ProcessingTests : IDisposable
         Assert.Equal("image/webp", after.Content.Headers.ContentType!.MediaType);
         Assert.Equal("cross-origin", after.Headers.GetValues("Cross-Origin-Resource-Policy").Single());
         var page = await client.GetStringAsync(shareUrl);
-        Assert.Contains($"<meta property=\"og:image\" content=\"{shareUrl}/raw\">", page, StringComparison.Ordinal);
+        Assert.Contains($"<meta property=\"og:image\" content=\"{shareUrl}/raw/shot.png\">", page, StringComparison.Ordinal);
         Assert.Contains("<meta property=\"og:image:width\" content=\"1200\">", page, StringComparison.Ordinal);
 
         var token = shareUrl.Split('/')[^1];

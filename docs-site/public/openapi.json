@@ -5380,6 +5380,52 @@
         },
         "description": "Shares several files, or a folder with everything in it, under one link. Give either fileIds or folderId."
       },
+      "CreatedBy": {
+        "required": [
+          "workflowId",
+          "workflowName",
+          "runId",
+          "sourceFileId",
+          "sourceFileName"
+        ],
+        "type": "object",
+        "properties": {
+          "workflowId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workflowName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Null when the workflow was deleted."
+          },
+          "runId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Null when the run's history is gone.",
+            "format": "uuid"
+          },
+          "sourceFileId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The file the run was about, while it's still in the library.",
+            "format": "uuid"
+          },
+          "sourceFileName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "The workflow run that created the file."
+      },
       "CreateFieldRequest": {
         "type": "object",
         "properties": {
@@ -5847,7 +5893,8 @@
           "fields",
           "attachments",
           "runs",
-          "copies"
+          "copies",
+          "createdBy"
         ],
         "type": "object",
         "properties": {
@@ -5956,6 +6003,16 @@
               },
               {
                 "$ref": "#/components/schemas/Copies"
+              }
+            ]
+          },
+          "createdBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CreatedBy"
               }
             ]
           }

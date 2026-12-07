@@ -110,7 +110,7 @@ public static class WebhookEndpoints
     public sealed record CreatedHook(string Url, DateTime CreatedAt);
 
     public sealed record HookAccepted(
-        [property: ApiValues("started", "held", "queued", "duplicate")] string Status, Guid EventId, Guid? RunId);
+        [property: ApiValues("started", "held", "queued", "duplicate", "skipped")] string Status, Guid EventId, Guid? RunId);
 
     public static void AddWebhookRateLimit(this RateLimiterOptions o, WorkflowEngineOptions workflows) =>
         o.AddPolicy(RateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
@@ -126,6 +126,7 @@ public static class WebhookEndpoints
             .WithName("CallWorkflowWebhook").WithSummary("Call a workflow's webhook")
             .WithDescription("Starts the workflow whose webhook URL this is. The secret in the URL is the only credential. Send an Idempotency-Key header to make a repeated request start nothing.")
             .Produces<HookAccepted>(StatusCodes.Status202Accepted)
+            .Produces<HookAccepted>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
@@ -265,6 +266,7 @@ public static class WebhookEndpoints
             StartOutcome.Started => Results.Accepted(value: new HookAccepted("started", eventId, started.RunId)),
             StartOutcome.Held => Results.Accepted(value: new HookAccepted("held", eventId, started.RunId)),
             StartOutcome.Duplicate => Results.Accepted(value: new HookAccepted("duplicate", eventId, null)),
+            StartOutcome.OwnFile => Results.Ok(new HookAccepted("skipped", eventId, null)),
             StartOutcome.LimitReached => ApiProblems.Result(StatusCodes.Status429TooManyRequests, "workflow_run_limit", "Too many runs are unfinished. Try again when some have finished."),
             _ => ApiProblems.Result(StatusCodes.Status404NotFound, "webhook_file_not_found", "The file the request names isn't in the library."),
         };
