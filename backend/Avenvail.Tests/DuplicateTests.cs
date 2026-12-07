@@ -154,6 +154,55 @@ public sealed class DuplicateTests : IDisposable
     }
 
     [Fact]
+    public async Task Duplicates_sort_by_copy_count_or_by_the_oldest_copy_name()
+    {
+        await UploadAsync("x", "zebra.txt");
+        await UploadAsync("x", "a-later-copy.txt");
+        await UploadAsync("x", "another.txt");
+        await UploadAsync(new string('y', 100), "apple.txt");
+        await UploadAsync(new string('y', 100), "zz.txt");
+
+        var byWasted = await ApiAsync(HttpMethod.Get, "/api/v1/files/duplicates");
+        Assert.Equal(3, byWasted.GetProperty("totalExtra").GetInt32());
+        Assert.Equal(["apple.txt", "zebra.txt"], Names(byWasted));
+        Assert.Equal(["zebra.txt", "apple.txt"], Names(await ApiAsync(HttpMethod.Get, "/api/v1/files/duplicates?sort=count")));
+        Assert.Equal(["apple.txt", "zebra.txt"], Names(await ApiAsync(HttpMethod.Get, "/api/v1/files/duplicates?sort=name")));
+        await ApiAsync(HttpMethod.Get, "/api/v1/files/duplicates?sort=size", expected: HttpStatusCode.BadRequest);
+
+        static string[] Names(JsonElement page) => [.. page.GetProperty("items").EnumerateArray().Select(g => g.GetProperty("preview").GetProperty("name").GetString()!)];
+    }
+
+    [Fact]
+    public async Task Each_copy_says_what_trashing_it_would_lose()
+    {
+        var original = Id(await UploadAsync("same", "original.txt"));
+        var tagged = Id(await UploadAsync("same", "tagged.txt"));
+        var shared = Id(await UploadAsync("same", "shared.txt"));
+        var other = Id(await UploadAsync("different", "other.txt"));
+        await ApiAsync(HttpMethod.Post, $"/api/v1/files/{tagged}/tags", new { name = "Receipts" });
+        await ApiAsync(HttpMethod.Post, $"/api/v1/files/{tagged}/attachments", new { name = "Notes", text = "hello" }, HttpStatusCode.Created);
+        await ApiAsync(HttpMethod.Post, "/api/v1/shares", new { fileIds = new[] { shared } }, HttpStatusCode.Created);
+        await ApiAsync(HttpMethod.Post, "/api/v1/shares", new { fileIds = new[] { shared, other } }, HttpStatusCode.Created);
+
+        var group = (await ApiAsync(HttpMethod.Get, "/api/v1/files/duplicates")).GetProperty("items")[0];
+        Assert.Equal(original, Id(group.GetProperty("preview")));
+        Assert.Equal($"/api/v1/files/{original}/content", group.GetProperty("preview").GetProperty("contentUrl").GetString());
+        var copies = group.GetProperty("files").EnumerateArray().ToDictionary(Id);
+        var uploadLinks = copies[original].GetProperty("shares").GetInt32();
+        Assert.Equal("Receipts", copies[tagged].GetProperty("tags")[0].GetProperty("name").GetString());
+        Assert.Equal(1, copies[tagged].GetProperty("attachments").GetInt32());
+        Assert.Equal(0, copies[tagged].GetProperty("fields").GetInt32());
+        Assert.Equal(uploadLinks + 2, copies[shared].GetProperty("shares").GetInt32());
+
+        var one = await ApiAsync(HttpMethod.Get, $"/api/v1/files/duplicates/{group.GetProperty("sha256").GetString()}");
+        Assert.Equal(3, one.GetProperty("count").GetInt32());
+        await ApiAsync(HttpMethod.Post, "/api/v1/files/bulk", new { action = "trash", ids = new[] { tagged, shared } });
+        await ApiAsync(HttpMethod.Get, $"/api/v1/files/duplicates/{group.GetProperty("sha256").GetString()}", expected: HttpStatusCode.NotFound);
+        await ApiAsync(HttpMethod.Get, "/api/v1/files/duplicates/nothex", expected: HttpStatusCode.NotFound);
+        Assert.Empty((await ApiAsync(HttpMethod.Get, "/api/v1/files/duplicates")).GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
     public async Task The_duplicates_list_pages_with_a_cursor()
     {
         for (var i = 0; i < 26; i++)

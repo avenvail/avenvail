@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
+using Avenvail.Api.FileData;
+using Avenvail.Plugins;
 
 namespace Avenvail.Api.Files;
 
@@ -12,9 +14,26 @@ public sealed record CopyItem(Guid Id, string Name, Guid? FolderId, DateTime Cre
 /// <param name="Files">The oldest of them, at most five.</param>
 public sealed record Copies(int Count, IReadOnlyList<CopyItem> Files);
 
-public sealed record DuplicateGroup(string Sha256, long Size, int Count, long Wasted, IReadOnlyList<CopyItem> Files);
+/// <param name="Tags">The copy's tags.</param>
+/// <param name="Shares">How many working links share the copy on its own or with other files. Trashing the copy ends them for good.</param>
+/// <param name="Fields">How many field values the copy has.</param>
+/// <param name="Attachments">How many attachments the copy has, not counting ones file processing made.</param>
+public sealed record DuplicateCopy(
+    Guid Id, string Name, Guid? FolderId, DateTime CreatedAt, string ContentUrl,
+    IReadOnlyList<TagEndpoints.TagRef> Tags, int Shares, int Fields, int Attachments);
 
-public sealed record DuplicatePage(IReadOnlyList<DuplicateGroup> Items, string? NextCursor, int? Total = null, long? TotalWasted = null);
+/// <summary>The oldest copy, whose preview stands for the group.</summary>
+public sealed record DuplicatePreview(Guid Id, string Name, string MimeType, string ContentUrl, string? ThumbnailUrl);
+
+/// <param name="Size">The size of one copy.</param>
+/// <param name="Wasted">The space the copies other than one take up.</param>
+/// <param name="Files">The copies, oldest first, at most fifty.</param>
+public sealed record DuplicateGroup(string Sha256, long Size, int Count, long Wasted, DuplicatePreview Preview, IReadOnlyList<DuplicateCopy> Files);
+
+/// <param name="Total">The number of groups, on the first page only.</param>
+/// <param name="TotalExtra">The number of copies beyond one per group, on the first page only.</param>
+/// <param name="TotalWasted">The space those copies take up, on the first page only.</param>
+public sealed record DuplicatePage(IReadOnlyList<DuplicateGroup> Items, string? NextCursor, int? Total = null, long? TotalWasted = null, int? TotalExtra = null);
 
 /// <summary>Exact copies: the owner's active files whose bytes have the same SHA-256.</summary>
 public static class Duplicates
@@ -44,12 +63,20 @@ public static class Duplicates
         return new Copies(count, files);
     }
 
+    public static readonly string[] Sorts = ["wasted", "count", "name"];
+
     /// <summary>
-    /// Groups of files with the same bytes, the most space taken by extra copies first. Each group lists its files
-    /// oldest first, so the first is the one to keep. <c>cursor</c> is the <c>nextCursor</c> of the previous page.
+    /// Groups of files with the same bytes. <c>sort</c> is <c>wasted</c> (most space taken by extra copies first, the
+    /// default), <c>count</c> (most copies first) or <c>name</c> (by the oldest copy's name). Each group lists its files
+    /// oldest first. <c>cursor</c> is the <c>nextCursor</c> of the previous page.
     /// </summary>
-    internal static async Task<IResult> ListAsync([FromQuery] string? cursor, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    internal static async Task<IResult> ListAsync([FromQuery] string? cursor, [FromQuery] string? sort, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
     {
+        sort ??= "wasted";
+        if (!Sorts.Contains(sort))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_sort", "Sort must be wasted, count or name.");
+        }
         var offset = 0;
         if (cursor is not null && (!int.TryParse(cursor, out offset) || offset < 0))
         {
@@ -62,25 +89,88 @@ public static class Duplicates
             .Where(g => g.Count() > 1)
             .Select(g => new { Sha256 = g.Key, Size = g.Max(f => f.Size), Count = g.Count() })
             .Select(g => new { g.Sha256, g.Size, g.Count, Wasted = g.Size * (g.Count - 1) });
-        var page = await groups.OrderByDescending(g => g.Wasted).ThenByDescending(g => g.Count).ThenBy(g => g.Sha256)
-            .Skip(offset).Take(PageSize + 1).ToListAsync(ct);
+        List<byte[]> page;
+        if (sort == "name")
+        {
+            var named = groups.Select(g => new
+            {
+                g.Sha256,
+                Name = db.Files.Where(f => f.OwnerId == ownerId && f.State == FileState.Active && f.Blob!.Sha256 == g.Sha256)
+                    .OrderBy(f => f.CreatedAt).ThenBy(f => f.Id).Select(f => f.DisplayName).First(),
+            });
+            page = await named.OrderBy(g => g.Name).ThenBy(g => g.Sha256).Skip(offset).Take(PageSize + 1).Select(g => g.Sha256).ToListAsync(ct);
+        }
+        else
+        {
+            var ordered = sort == "count"
+                ? groups.OrderByDescending(g => g.Count).ThenByDescending(g => g.Wasted).ThenBy(g => g.Sha256)
+                : groups.OrderByDescending(g => g.Wasted).ThenByDescending(g => g.Count).ThenBy(g => g.Sha256);
+            page = await ordered.Skip(offset).Take(PageSize + 1).Select(g => g.Sha256).ToListAsync(ct);
+        }
         int? total = null;
         long? totalWasted = null;
+        int? totalExtra = null;
         if (offset == 0)
         {
-            var all = await groups.Select(g => g.Wasted).ToListAsync(ct);
+            var all = await groups.Select(g => new { g.Wasted, g.Count }).ToListAsync(ct);
             total = all.Count;
-            totalWasted = all.Sum();
+            totalWasted = all.Sum(g => g.Wasted);
+            totalExtra = all.Sum(g => g.Count - 1);
         }
-        var shown = page.Take(PageSize).ToList();
-        var items = new List<DuplicateGroup>(shown.Count);
-        foreach (var g in shown)
+        var items = new List<DuplicateGroup>(Math.Min(page.Count, PageSize));
+        foreach (var sha256 in page.Take(PageSize))
         {
-            var files = await Of(db, ownerId, g.Sha256, []).OrderBy(f => f.CreatedAt).ThenBy(f => f.Id).Take(MaxGroupFiles)
-                .Select(f => new CopyItem(f.Id, f.DisplayName, f.FolderId, f.CreatedAt)).ToListAsync(ct);
-            items.Add(new DuplicateGroup(Convert.ToHexStringLower(g.Sha256), g.Size, g.Count, g.Wasted, files));
+            if (await GroupAsync(db, ownerId, sha256, ct) is { } group)
+            {
+                items.Add(group);
+            }
         }
         var next = page.Count > PageSize ? (offset + PageSize).ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
-        return Results.Ok(new DuplicatePage(items, next, total, totalWasted));
+        return Results.Ok(new DuplicatePage(items, next, total, totalWasted, totalExtra));
+    }
+
+    /// <summary>One group of identical files, by the SHA-256 of their bytes. Not found once fewer than two copies are left.</summary>
+    internal static async Task<IResult> GetAsync(string sha256, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    {
+        if (sha256.Length != 64 || !sha256.All(char.IsAsciiHexDigit))
+        {
+            return ApiProblems.NotFound();
+        }
+        var group = await GroupAsync(db, FileEndpoints.OwnerId(user), Convert.FromHexString(sha256), ct);
+        return group is null ? ApiProblems.NotFound() : Results.Ok(group);
+    }
+
+    private static async Task<DuplicateGroup?> GroupAsync(AvenvailDbContext db, Guid ownerId, byte[] sha256, CancellationToken ct)
+    {
+        var query = Of(db, ownerId, sha256, []);
+        var count = await query.CountAsync(ct);
+        if (count < 2)
+        {
+            return null;
+        }
+        var now = DateTime.UtcNow;
+        var rows = await query.OrderBy(f => f.CreatedAt).ThenBy(f => f.Id).Take(MaxGroupFiles)
+            .Select(f => new
+            {
+                f.Id,
+                f.DisplayName,
+                f.FolderId,
+                f.CreatedAt,
+                f.MimeType,
+                f.Size,
+                Thumbnail = f.Derivatives.Where(d => d.Kind == DerivativeKinds.Thumbnail).Select(d => (Guid?)d.BlobId).FirstOrDefault(),
+                Tags = f.Tags.OrderBy(ft => ft.Tag.NormalizedName).Select(ft => new TagEndpoints.TagRef(ft.TagId, ft.Tag.Name)).ToList(),
+                Shares = db.Shares.Count(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now)
+                    && (s.FileId == f.Id || s.Files.Any(sf => sf.FileId == f.Id))),
+                Fields = db.Set<FileField>().Count(v => v.FileId == f.Id),
+                Attachments = db.Set<Attachment>().Count(a => a.FileId == f.Id && a.Source != ProvenanceSources.Processor),
+            })
+            .ToListAsync(ct);
+        var first = rows[0];
+        var size = rows.Max(r => r.Size);
+        return new DuplicateGroup(
+            Convert.ToHexStringLower(sha256), size, count, size * (count - 1),
+            new DuplicatePreview(first.Id, first.DisplayName, first.MimeType, FileEndpoints.ContentPath(first.Id), FileEndpoints.ThumbnailPath(first.Id, first.Thumbnail)),
+            [.. rows.Select(r => new DuplicateCopy(r.Id, r.DisplayName, r.FolderId, r.CreatedAt, FileEndpoints.ContentPath(r.Id), r.Tags, r.Shares, r.Fields, r.Attachments))]);
     }
 }

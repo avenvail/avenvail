@@ -5037,12 +5037,19 @@
         "tags": [
           "Files"
         ],
-        "summary": "Groups of files with the same bytes, the most space taken by extra copies first. Each group lists its files\noldest first, so the first is the one to keep. `cursor` is the `nextCursor` of the previous page.",
-        "description": "Groups of files with the same bytes, the most space taken by extra copies first. Each group lists its files oldest first, so the first is the one to keep. `cursor` is the `nextCursor` of the previous page.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "summary": "Groups of files with the same bytes. `sort` is `wasted` (most space taken by extra copies first, the\ndefault), `count` (most copies first) or `name` (by the oldest copy's name). Each group lists its files\noldest first. `cursor` is the `nextCursor` of the previous page.",
+        "description": "Groups of files with the same bytes. `sort` is `wasted` (most space taken by extra copies first, the default), `count` (most copies first) or `name` (by the oldest copy's name). Each group lists its files oldest first. `cursor` is the `nextCursor` of the previous page.\n\nAPI token with the `files:read` scope, or a dashboard session.",
         "operationId": "ListDuplicates",
         "parameters": [
           {
             "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
             "in": "query",
             "schema": {
               "type": "string"
@@ -5056,6 +5063,88 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DuplicatePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:read"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/files/duplicates/{sha256}": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "One group of identical files, by the SHA-256 of their bytes. Not found once fewer than two copies are left.",
+        "description": "One group of identical files, by the SHA-256 of their bytes. Not found once fewer than two copies are left.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "GetDuplicateGroup",
+        "parameters": [
+          {
+            "name": "sha256",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateGroup"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -14400,12 +14489,72 @@
           }
         }
       },
+      "DuplicateCopy": {
+        "required": [
+          "id",
+          "name",
+          "folderId",
+          "createdAt",
+          "contentUrl",
+          "tags",
+          "shares",
+          "fields",
+          "attachments"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "folderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "contentUrl": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagRef"
+            },
+            "description": "The copy's tags."
+          },
+          "shares": {
+            "type": "integer",
+            "description": "How many working links share the copy on its own or with other files. Trashing the copy ends them for good.",
+            "format": "int32"
+          },
+          "fields": {
+            "type": "integer",
+            "description": "How many field values the copy has.",
+            "format": "int32"
+          },
+          "attachments": {
+            "type": "integer",
+            "description": "How many attachments the copy has, not counting ones file processing made.",
+            "format": "int32"
+          }
+        }
+      },
       "DuplicateGroup": {
         "required": [
           "sha256",
           "size",
           "count",
           "wasted",
+          "preview",
           "files"
         ],
         "type": "object",
@@ -14415,6 +14564,7 @@
           },
           "size": {
             "type": "integer",
+            "description": "The size of one copy.",
             "format": "int64"
           },
           "count": {
@@ -14423,13 +14573,18 @@
           },
           "wasted": {
             "type": "integer",
+            "description": "The space the copies other than one take up.",
             "format": "int64"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/DuplicatePreview"
           },
           "files": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CopyItem"
-            }
+              "$ref": "#/components/schemas/DuplicateCopy"
+            },
+            "description": "The copies, oldest first, at most fifty."
           }
         }
       },
@@ -14438,7 +14593,8 @@
           "items",
           "nextCursor",
           "total",
-          "totalWasted"
+          "totalWasted",
+          "totalExtra"
         ],
         "type": "object",
         "properties": {
@@ -14459,6 +14615,7 @@
               "null",
               "integer"
             ],
+            "description": "The number of groups, on the first page only.",
             "format": "int32"
           },
           "totalWasted": {
@@ -14466,9 +14623,50 @@
               "null",
               "integer"
             ],
+            "description": "The space those copies take up, on the first page only.",
             "format": "int64"
+          },
+          "totalExtra": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The number of copies beyond one per group, on the first page only.",
+            "format": "int32"
           }
         }
+      },
+      "DuplicatePreview": {
+        "required": [
+          "id",
+          "name",
+          "mimeType",
+          "contentUrl",
+          "thumbnailUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "contentUrl": {
+            "type": "string"
+          },
+          "thumbnailUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "The oldest copy, whose preview stands for the group."
       },
       "EmptyResult": {
         "required": [

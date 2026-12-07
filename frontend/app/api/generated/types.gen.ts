@@ -450,19 +450,74 @@ export type DisableRequest = {
     cancelRuns: boolean;
 };
 
+export type DuplicateCopy = {
+    id: string;
+    name: string;
+    folderId: null | string;
+    createdAt: string;
+    contentUrl: string;
+    /**
+     * The copy's tags.
+     */
+    tags: Array<TagRef>;
+    /**
+     * How many working links share the copy on its own or with other files. Trashing the copy ends them for good.
+     */
+    shares: number;
+    /**
+     * How many field values the copy has.
+     */
+    fields: number;
+    /**
+     * How many attachments the copy has, not counting ones file processing made.
+     */
+    attachments: number;
+};
+
 export type DuplicateGroup = {
     sha256: string;
+    /**
+     * The size of one copy.
+     */
     size: number;
     count: number;
+    /**
+     * The space the copies other than one take up.
+     */
     wasted: number;
-    files: Array<CopyItem>;
+    preview: DuplicatePreview;
+    /**
+     * The copies, oldest first, at most fifty.
+     */
+    files: Array<DuplicateCopy>;
 };
 
 export type DuplicatePage = {
     items: Array<DuplicateGroup>;
     nextCursor: null | string;
+    /**
+     * The number of groups, on the first page only.
+     */
     total: null | number;
+    /**
+     * The space those copies take up, on the first page only.
+     */
     totalWasted: null | number;
+    /**
+     * The number of copies beyond one per group, on the first page only.
+     */
+    totalExtra: null | number;
+};
+
+/**
+ * The oldest copy, whose preview stands for the group.
+ */
+export type DuplicatePreview = {
+    id: string;
+    name: string;
+    mimeType: string;
+    contentUrl: string;
+    thumbnailUrl: null | string;
 };
 
 export type EmptyResult = {
@@ -4651,6 +4706,7 @@ export type ListDuplicatesData = {
     path?: never;
     query?: {
         cursor?: string;
+        sort?: string;
     };
     url: '/api/v1/files/duplicates';
 };
@@ -4680,6 +4736,45 @@ export type ListDuplicatesResponses = {
 };
 
 export type ListDuplicatesResponse = ListDuplicatesResponses[keyof ListDuplicatesResponses];
+
+export type GetDuplicateGroupData = {
+    body?: never;
+    path: {
+        sha256: string;
+    };
+    query?: never;
+    url: '/api/v1/files/duplicates/{sha256}';
+};
+
+export type GetDuplicateGroupErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetDuplicateGroupError = GetDuplicateGroupErrors[keyof GetDuplicateGroupErrors];
+
+export type GetDuplicateGroupResponses = {
+    /**
+     * OK
+     */
+    200: DuplicateGroup;
+};
+
+export type GetDuplicateGroupResponse = GetDuplicateGroupResponses[keyof GetDuplicateGroupResponses];
 
 export type TrashFileData = {
     body?: never;

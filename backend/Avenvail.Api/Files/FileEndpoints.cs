@@ -25,6 +25,7 @@ public static class FileEndpoints
         files.MapGet("/search-query", ParseSearchAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("ParseSearchQuery").WithSummary("Parse a search query").Produces<SearchQueryResult>();
         files.MapGet("/automation", AutomationAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("GetFilesAutomation").WithSummary("Get files' automation status").Produces<ItemList<AutomationItem>>();
         files.MapGet("/duplicates", Duplicates.ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("ListDuplicates").WithSummary("List groups of identical files").Produces<DuplicatePage>();
+        files.MapGet("/duplicates/{sha256}", Duplicates.GetAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("GetDuplicateGroup").WithSummary("Get a group of identical files").Produces<DuplicateGroup>().ProducesProblem(StatusCodes.Status404NotFound);
         files.MapGet("/{id:guid}", GetAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("GetFile").WithSummary("Get a file").Produces<FileDetail>();
         files.MapPatch("/{id:guid}", UpdateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("RenameFile").WithSummary("Rename a file").Produces<FileDetail>();
         files.MapPost("/{id:guid}/move", MoveAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("MoveFile").WithSummary("Move a file to a folder").Produces<FileDetail>();
