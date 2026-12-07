@@ -83,10 +83,13 @@ async function run<T>(name: 'blobs' | 'sessions', mode: IDBTransactionMode, acti
 	if (!db || memoryOnly) return null
 	let transaction: IDBTransaction | null = null
 	return within(new Promise<T | null>((resolve) => {
-		transaction = db.transaction(name, mode)
-		const request = action(transaction.objectStore(name))
-		request.onsuccess = () => resolve(request.result)
-		request.onerror = () => resolve(null)
+		const tx = db.transaction(name, mode)
+		transaction = tx
+		const request = action(tx.objectStore(name))
+		// A write counts only once its transaction commits.
+		tx.oncomplete = () => resolve(request.result)
+		tx.onerror = () => resolve(null)
+		tx.onabort = () => resolve(null)
 	}), null, () => {
 		try {
 			transaction?.abort()
@@ -103,18 +106,18 @@ async function touchSession() {
 	await run('sessions', 'readwrite', store => store.put(Date.now(), session))
 }
 
-async function holdLock(id: string): Promise<boolean> {
+/** Takes this tab's Web Lock on a session: held, taken by another open tab, or unknown when the browser didn't answer. */
+async function holdLock(id: string): Promise<'held' | 'taken' | 'unknown'> {
 	const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
-	if (!locks) return true
-	return within(new Promise<boolean>((resolve) => {
+	if (!locks) return 'held'
+	return within(new Promise<'held' | 'taken' | 'unknown'>((resolve) => {
 		locks.request(lockPrefix + id, { ifAvailable: true }, (lock) => {
-			resolve(!!lock)
+			resolve(lock ? 'held' : 'taken')
 			return lock ? new Promise<void>(() => {}) : undefined
-		}).catch(() => resolve(true))
-	}), true)
+		}).catch(() => resolve('unknown'))
+	}), 'unknown')
 }
 
-/** The sessions open tabs hold; null without Web Locks, 'unknown' when the browser didn't answer. */
 async function heldSessions(): Promise<Set<string> | null | 'unknown'> {
 	const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
 	if (!locks) return null
@@ -144,23 +147,33 @@ export async function pruneAbandoned(now = Date.now()) {
  * Picks this tab's session: the one sessionStorage remembers, unless another open tab already holds it
  * (a duplicated tab copies sessionStorage), in which case the tab starts its own and copies the bytes it refers to.
  */
+/**
+ * Picks this tab's session: the one sessionStorage remembers, unless another open tab already holds it
+ * (a duplicated tab copies sessionStorage), in which case the tab starts its own and copies the bytes it refers to.
+ * If the browser can't confirm the lock, the tab works alone in memory so it can never touch another tab's uploads.
+ */
 export async function startBlobSession(storage: Storage | null, refersTo: () => string[]) {
 	const remembered = storage?.getItem(sessionKey)
-	if (remembered && await holdLock(remembered)) {
-		session = remembered
+	memory.clear()
+	let lock = remembered ? await holdLock(remembered) : 'taken'
+	if (lock === 'held') {
+		session = remembered!
 	}
 	else {
 		session = crypto.randomUUID()
-		await holdLock(session)
-		storage?.setItem(sessionKey, session)
-		if (remembered) {
-			for (const id of refersTo()) {
-				const blob = await run<Blob>('blobs', 'readonly', store => store.get(key(id, remembered)))
-				if (blob) await run('blobs', 'readwrite', store => store.put(blob, key(id)))
-			}
+		if (lock === 'taken') lock = await holdLock(session)
+		for (const id of remembered ? refersTo() : []) {
+			const blob = await run<Blob>('blobs', 'readonly', store => store.get(key(id, remembered!)))
+			if (!blob) continue
+			if (lock === 'unknown') memory.set(id, blob)
+			else await run('blobs', 'readwrite', store => store.put(blob, key(id)))
 		}
+		if (lock === 'unknown') {
+			switchToMemory()
+			return
+		}
+		storage?.setItem(sessionKey, session)
 	}
-	memory.clear()
 	await touchSession()
 	await pruneAbandoned()
 	if (typeof setInterval !== 'undefined') setInterval(() => void heartbeat(), heartbeatMs)
