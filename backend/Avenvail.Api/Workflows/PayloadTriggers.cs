@@ -40,7 +40,7 @@ public abstract class PayloadTrigger<TSettings> : NodeDescriptor<TSettings>, IPa
 
     public string WorkflowKind => Avenvail.Plugins.Workflows.WorkflowKinds.Library;
 
-    public string? EventType => null;
+    public virtual string? EventType => null;
 
     public bool RunsOnFiles => false;
 
@@ -65,8 +65,15 @@ public abstract class PayloadTrigger<TSettings> : NodeDescriptor<TSettings>, IPa
     /// <summary>The trigger data without the file.</summary>
     protected abstract JsonObject Data(JsonObject payload);
 
+    /// <summary>Whether the trigger's filters let the event start a run.</summary>
+    protected virtual bool Accepts(TSettings settings, JsonObject payload) => true;
+
     public async Task<JsonObject?> TriggerDataAsync(AvenvailDbContext db, Guid ownerId, JsonObject payload, JsonObject settings, CancellationToken ct)
     {
+        if (!Accepts(Read(settings), payload))
+        {
+            return null;
+        }
         var data = Data(payload);
         if (!UsesFile(settings))
         {

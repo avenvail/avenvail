@@ -3,7 +3,7 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, wri
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, it } from 'node:test'
-import { fileHash, imageSize, loadLibrary, outputProblem, parsePage, relatedPages, requirementOf, shotProblem, templateHash, captureArgs } from './library.ts'
+import { fileHash, imageSize, loadLibrary, outputProblem, parsePage, relatedPages, requirementOf, shotProblem, sortPages, templateHash, captureArgs } from './library.ts'
 import type { Problem } from './library.ts'
 
 const libraryRoot = resolve(import.meta.dirname, '../../workflow-library')
@@ -193,6 +193,7 @@ describe('verified examples', () => {
 describe('outputProblem', () => {
 	it('accepts what pages show', () => {
 		assert.equal(outputProblem({ name: 'a.png', tags: ['x'], fields: [{ name: 'Total', value: '12' }], attachments: [{ name: 'OCR text', text: 'hi' }], messages: [{ to: 'ntfy', text: 'hi' }] }), null)
+		assert.equal(outputProblem({ size: { before: 2000, after: 900 }, sent: [{ to: 'Immich', where: 'Album' }], quarantined: { workflow: 'Optimize', error: 'Bad image' } }), null)
 	})
 
 	it('refuses empty, unknown and malformed output', () => {
@@ -202,6 +203,21 @@ describe('outputProblem', () => {
 		assert.match(outputProblem({ fields: [{ name: 'Total' }] })!, /fields/)
 		assert.match(outputProblem({ attachments: [{ name: 'a', text: 'b', extra: 'c' }] })!, /attachments/)
 		assert.match(outputProblem(null)!, /output/)
+		assert.match(outputProblem({ size: { before: 'big', after: 1 } })!, /size/)
+		assert.match(outputProblem({ sent: [{ to: 'S3' }] })!, /sent/)
+		assert.match(outputProblem({ quarantined: { workflow: 'Optimize' } })!, /quarantined/)
+	})
+})
+
+describe('sortPages', () => {
+	it('puts featured pages first, then pages without AI, then by title', () => {
+		const pages = [
+			{ title: 'B', ai: 'required', featured: false },
+			{ title: 'A', ai: 'required', featured: false },
+			{ title: 'Z', ai: 'none', featured: false },
+			{ title: 'Y', ai: 'required', featured: true },
+		] as const
+		assert.deepEqual(sortPages([...pages]).map(p => p.title), ['Y', 'Z', 'A', 'B'])
 	})
 })
 

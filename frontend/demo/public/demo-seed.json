@@ -11497,6 +11497,143 @@
 				"initialSettings": null
 			},
 			{
+				"type": "avenvail.core.upload-quarantined@1",
+				"id": "avenvail.core.upload-quarantined",
+				"version": 1,
+				"kind": "trigger",
+				"category": "triggers",
+				"name": "Upload quarantined",
+				"description": "Runs when an upload is held in quarantine because its intake workflow didn't save it.",
+				"icon": "i-lucide-shield-alert",
+				"pluginId": "avenvail.core",
+				"pluginRelease": "0.11.0-preview.4f6e794+4f6e794ae41187cbbb6f0fc7f002398b6714a5d8",
+				"outputs": [
+					{
+						"name": "name",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "The upload's file name.",
+						"mayBeEmpty": false,
+						"example": "IMG_2231.heic"
+					},
+					{
+						"name": "mimeType",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": null,
+						"mayBeEmpty": false,
+						"example": "image/heic"
+					},
+					{
+						"name": "size",
+						"type": "number",
+						"sensitive": false,
+						"label": null,
+						"description": "Size in bytes.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "workflow",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "The name of the intake workflow that didn't save it.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "error",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "Why the run failed.",
+						"mayBeEmpty": true,
+						"example": null
+					},
+					{
+						"name": "quarantinedAt",
+						"type": "date-time",
+						"sensitive": false,
+						"label": null,
+						"description": null,
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "expiresAt",
+						"type": "date-time",
+						"sensitive": false,
+						"label": null,
+						"description": "When the upload is deleted unless it's released.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "url",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "The Quarantine page, where the upload can be released, retried or deleted.",
+						"mayBeEmpty": false,
+						"example": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"mimeTypes": {
+							"x-type": "string-list",
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"maxItems": 20,
+							"title": "File types",
+							"description": "Kinds of files such as images or documents, or MIME types such as image/png or image/*. Empty means every upload.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-editor": "file-types"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": false,
+				"dataTransmitted": "none",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": "library",
+				"eventType": "upload.quarantined",
+				"latest": true,
+				"workflowKinds": [
+					"library"
+				],
+				"aliases": [],
+				"keywords": [
+					"quarantine",
+					"failed",
+					"intake",
+					"error",
+					"alert"
+				],
+				"groups": [],
+				"surface": "inline",
+				"initialSettings": null
+			},
+			{
 				"type": "avenvail.email.send@1",
 				"id": "avenvail.email.send",
 				"version": 1,

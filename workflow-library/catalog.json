@@ -434,6 +434,57 @@
     "layout": null
   },
   {
+    "id": "avenvail.core.notify-quarantine",
+    "slug": "notify-on-quarantine",
+    "pluginId": "avenvail.core",
+    "name": "Notify me when an upload is quarantined",
+    "description": "Sends you a notification with the file, the workflow and the reason whenever an upload lands in quarantine.",
+    "icon": "shield-alert",
+    "category": "notifications",
+    "keywords": [
+      "quarantine",
+      "failed",
+      "error",
+      "alert",
+      "intake",
+      "notify"
+    ],
+    "capabilities": [
+      "notification"
+    ],
+    "overview": [
+      "An upload workflow fails and Avenvail holds the upload in quarantine.",
+      "You get a notification naming the file, the workflow and what went wrong.",
+      "The notification links to the Quarantine page, where you can retry, release or delete the upload."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.upload-quarantined@1",
+    "stepTypes": [
+      "avenvail.core.notify@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "notify",
+        "type": "connection",
+        "name": "Notification connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "notify",
+        "capabilityVersion": 1,
+        "features": []
+      }
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
     "id": "avenvail.core.organize-by-type",
     "slug": "organize-files-by-type",
     "pluginId": "avenvail.core",
@@ -730,12 +781,13 @@
     "slug": "optimize-screenshots",
     "pluginId": "avenvail.images",
     "name": "Optimize screenshots on upload",
-    "description": "Compresses each uploaded screenshot and removes its metadata before it\u0027s saved, so files are smaller and share nothing extra.",
+    "description": "Converts each uploaded screenshot to WebP and removes its metadata before it\u0027s saved, so files are a fraction of the size and share nothing extra.",
     "icon": "minimize-2",
     "category": "image-processing",
     "keywords": [
       "compress",
       "optimize",
+      "webp",
       "smaller",
       "sharex",
       "screenshots",
@@ -745,15 +797,15 @@
     ],
     "capabilities": [],
     "overview": [
-      "A PNG, JPEG or WebP image is uploaded.",
-      "It\u0027s compressed, with PNGs kept lossless.",
+      "A PNG or JPEG image is uploaded.",
+      "It\u0027s converted to WebP at high quality, usually a fraction of the size.",
       "Its metadata, such as location and camera details, is removed.",
       "The smaller image is saved as the upload."
     ],
     "kind": "intake",
     "triggerType": "avenvail.core.file-received@1",
     "stepTypes": [
-      "avenvail.images.compress@1",
+      "avenvail.images.convert@1",
       "avenvail.images.strip-metadata@1",
       "avenvail.core.save-file@1"
     ],

@@ -347,7 +347,7 @@ public static class CoreTriggers
         foreach (var trigger in new NodeDescriptor[]
         {
             new ManualTrigger(), new FileUploadedTrigger(), new PasteSavedTrigger(), new TagAddedTrigger(), new FieldChangedTrigger(), new FileReceivedTrigger(),
-            new ScheduleTrigger(), new WebhookTrigger(),
+            new ScheduleTrigger(), new WebhookTrigger(), new UploadQuarantinedTrigger(),
         })
         {
             services.AddWorkflowNode(new NodeRegistration(PluginId, release, trigger, null));

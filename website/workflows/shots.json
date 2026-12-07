@@ -1,4 +1,13 @@
 {
+	"back-up-to-s3": {
+		"width": 660,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 272
+		},
+		"template": "sha256-718bea888115a6dceb6d893625f638b4df9db7d3ad093979bbc94115cc2d3304"
+	},
 	"describe-and-tag-images": {
 		"width": 2020,
 		"height": 140,
@@ -17,6 +26,15 @@
 		},
 		"template": "sha256-e3aef0e96a480f103baa9217866debd329de4d07c8ab71ea2df2bc782827574a"
 	},
+	"file-paid-receipts": {
+		"width": 1000,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 404
+		},
+		"template": "sha256-352b3b7e0c18fd2ad15cc5191da2e5cb60d202be5f5607d69b72bd466bec1bef"
+	},
 	"make-images-searchable": {
 		"width": 1340,
 		"height": 140,
@@ -26,6 +44,69 @@
 		},
 		"template": "sha256-f4eeb2583845a3788befe519343d74c0b317f1c0bd6613cbc7bb8087c0f532b1"
 	},
+	"notify-on-quarantine": {
+		"width": 660,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 272
+		},
+		"template": "sha256-c6624570458b2959d65e8318d5a36bb2007933817bbd162a6614b9d1346c5203"
+	},
+	"optimize-screenshots": {
+		"width": 1340,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 536
+		},
+		"template": "sha256-5dd8d815619f67f50603d2c33384adafb3aaaca157704c23201b4e426b92f9b3"
+	},
+	"organize-files-by-type": {
+		"width": 1000,
+		"height": 572,
+		"vertical": {
+			"width": 1424,
+			"height": 404
+		},
+		"template": "sha256-8a05a89ebf9663818b99eaf7c085b1bcd743896d1254d18a96fb71a594fc445a"
+	},
+	"post-pastes-to-chat": {
+		"width": 660,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 272
+		},
+		"template": "sha256-5c6cd44fde20a54e8d0f86b04cc29fbdb14949bf6ff3966664e549675cfb09bc"
+	},
+	"post-tagged-files-to-chat": {
+		"width": 660,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 272
+		},
+		"template": "sha256-4264cd49fb8d5ebde5e82f5a49e831785a0550899e15adb1802c6751807ce4fd"
+	},
+	"send-photos-to-immich": {
+		"width": 660,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 272
+		},
+		"template": "sha256-4123d0e6ff989371993384c107f9362957b54facdabc13b3d29899becd3d6838"
+	},
+	"send-scans-to-paperless": {
+		"width": 660,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 272
+		},
+		"template": "sha256-abd163c8635bab68202f463bab6f37ce1dfaa550d680b6478b7a6eb3fbab1a60"
+	},
 	"send-upload-summaries": {
 		"width": 1340,
 		"height": 140,
@@ -34,6 +115,15 @@
 			"height": 536
 		},
 		"template": "sha256-5c89c5e9b91c06877c75c1f11714810160aa0d9153b5d74f1e68cc2b127a8270"
+	},
+	"share-tagged-files": {
+		"width": 1000,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 404
+		},
+		"template": "sha256-b3ba6d2cd10589737f2403e3259df84249dd96b358bcb894c8106445a7726006"
 	},
 	"sort-and-tag-screenshots": {
 		"width": 2700,

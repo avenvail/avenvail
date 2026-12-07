@@ -73,7 +73,7 @@
 					<figure class="min-w-0">
 						<figcaption class="mb-3">
 							<span class="text-sm font-semibold tracking-wide text-primary uppercase">After</span>
-							<span class="mt-1 block text-toned">{{ onlyMessages ? 'The message it sent, word for word.' : 'The same file in Avenvail.' }}</span>
+							<span class="mt-1 block text-toned">{{ onlyMessages ? 'The message it sent, word for word.' : page.example.output.quarantined ? 'The upload on the Quarantine page.' : 'The same file in Avenvail.' }}</span>
 						</figcaption>
 						<ShotFrame v-if="!onlyMessages" class="w-fit max-w-full bg-default">
 							<WorkflowsThemedImage
@@ -376,7 +376,11 @@ function bytes(n: number) {
 }
 const startedBy = example?.input.tag
 	? `then tagged “${example.input.tag}”`
-	: example?.input.field ? `then ${example.input.field.split('=')[0]} set to “${example.input.field.split('=').slice(1).join('=')}”` : null
+	: example?.input.field
+		? `then ${example.input.field.split('=')[0]} set to “${example.input.field.split('=').slice(1).join('=')}”`
+		: example?.input.failedIn
+			? `with “${example.input.failedIn}” on, which couldn't process it`
+			: example?.input.folder ? `into ${example.input.folder}` : null
 const changes: Change[] = example
 	? [
 			...(example.output.name ? [{ label: 'Renamed', icon: 'i-lucide-pencil', value: example.output.name, mono: true }] : []),
@@ -386,6 +390,7 @@ const changes: Change[] = example
 			...(example.output.attachments ?? []).map(a => ({ label: a.name, icon: 'i-lucide-paperclip', value: 'Added and indexed for search' })),
 			...(example.output.size ? [{ label: 'Size', icon: 'i-lucide-minimize-2', value: `${bytes(example.output.size.before)} → ${bytes(example.output.size.after)}, ${Math.round((1 - example.output.size.after / example.output.size.before) * 100)}% smaller` }] : []),
 			...(example.output.sent ?? []).map(c => ({ label: `Sent to ${c.to}`, icon: 'i-lucide-cloud-upload', value: c.where, mono: c.where.includes('/') })),
+			...(example.output.quarantined ? [{ label: 'Quarantined', icon: 'i-lucide-shield-alert', value: example.output.quarantined.error }] : []),
 		]
 	: []
 

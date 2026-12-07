@@ -4,7 +4,8 @@
 //          --connection ai="Ollama" [--connection notify="Discord"] [--set max-tags=3] [--note "OCR worker=Tesseract 5.3.4"] [--search word]
 // --search also screenshots a library search for a word the run made findable.
 // --paste saves the file as a text paste. --tag <name> or --field "<name>=<value>" then tags the file or sets a field,
-// for templates that run on Tag added or Field changed.
+// for templates that run on Tag added or Field changed. --folder <name> uploads into a folder the template made.
+// --fails-in <slug> turns on that library upload template first, so the upload lands in quarantine (for Upload quarantined).
 // The password comes from AVENVAIL_PASSWORD. Use a throwaway instance: the run creates a workflow, folders, tags and fields,
 // and the uploaded file is moved to Trash at the end.
 // The input file must already be in workflow-library/<slug>/example/ and listed in its assets.json.
@@ -19,18 +20,20 @@ import { fileHash, outputProblem, templateHash } from '../workflows/library.ts'
 const { values: args, positionals } = parseArgs({
 	allowPositionals: true,
 	options: {
-		url: { type: 'string', default: 'http://localhost:8080' },
-		user: { type: 'string' },
-		file: { type: 'string' },
-		name: { type: 'string' },
-		type: { type: 'string' },
-		connection: { type: 'string', multiple: true, default: [] },
-		set: { type: 'string', multiple: true, default: [] },
-		note: { type: 'string', multiple: true, default: [] },
-		search: { type: 'string' },
-		paste: { type: 'boolean' },
-		tag: { type: 'string' },
-		field: { type: 'string' },
+		'url': { type: 'string', default: 'http://localhost:8080' },
+		'user': { type: 'string' },
+		'file': { type: 'string' },
+		'name': { type: 'string' },
+		'type': { type: 'string' },
+		'connection': { type: 'string', multiple: true, default: [] },
+		'set': { type: 'string', multiple: true, default: [] },
+		'note': { type: 'string', multiple: true, default: [] },
+		'search': { type: 'string' },
+		'paste': { type: 'boolean' },
+		'tag': { type: 'string' },
+		'field': { type: 'string' },
+		'folder': { type: 'string' },
+		'fails-in': { type: 'string' },
 	},
 })
 const slug = positionals[0]
@@ -163,6 +166,11 @@ async function screenshotTheme(browser, theme, file, output) {
 		const res = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Avenvail-Request': '1' }, body })
 		if (!res.ok) throw new Error(`Sign-in for the screenshot failed: ${res.status}`)
 	}, JSON.stringify({ userName: args.user, password }))
+	if (output.quarantined) {
+		await quarantineShot(page, suffix, themeNote)
+		await context.close()
+		return
+	}
 	await page.goto(file.folderId ? `/?folder=${file.folderId}&file=${file.id}` : `/?file=${file.id}`)
 	await page.waitForLoadState('networkidle')
 	await page.evaluate(() => document.fonts.ready)
@@ -218,6 +226,29 @@ async function screenshotTheme(browser, theme, file, output) {
 	await context.close()
 }
 
+/** The Quarantine page with the held upload, as after.webp. */
+async function quarantineShot(page, suffix, themeNote) {
+	await page.setViewportSize({ width: 1280, height: 720 })
+	await page.goto('/automations/quarantine')
+	const list = page.getByTestId('quarantine')
+	await page.getByTestId('quarantine-row').first().waitFor()
+	await page.waitForLoadState('networkidle')
+	await page.evaluate(() => document.fonts.ready)
+	await page.waitForTimeout(500)
+	const png = await list.screenshot()
+	await sharp(png).webp({ quality: 90 }).toFile(join(staging, `after${suffix}.webp`))
+	assets[`after${suffix}.webp`] = { source: `A screenshot of the Quarantine page in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
+}
+
+let failing
+if (args['fails-in']) {
+	const intake = JSON.parse(readFileSync(resolve(dir, '..', args['fails-in'], 'template.json'), 'utf8'))
+	if (intake.definition.kind !== 'intake') throw new Error(`${args['fails-in']} isn't an upload (intake) template.`)
+	failing = await call('POST', '/api/v1/workflows/import', { name: intake.name, template: intake, resources: {}, inputs: {} })
+	await call('POST', `/api/v1/workflows/${failing.id}/publish`)
+	await call('POST', `/api/v1/workflows/${failing.id}/enable`)
+}
+
 const workflow = await call('POST', '/api/v1/workflows/import', { name: template.name, template, resources, inputs })
 await call('POST', `/api/v1/workflows/${workflow.id}/publish`)
 await call('POST', `/api/v1/workflows/${workflow.id}/enable`)
@@ -228,7 +259,14 @@ try {
 	const form = new FormData()
 	const bytes = readFileSync(join(exampleDir, args.file))
 	form.append('file', new Blob([bytes], { type: mimeType }), args.name)
-	const uploaded = await call('POST', `/api/v1/uploads${args.paste ? '?origin=paste' : ''}`, form)
+	const query = new URLSearchParams()
+	if (args.paste) query.set('origin', 'paste')
+	if (args.folder) {
+		const folder = (await call('GET', '/api/v1/folders')).items.find(f => f.name === args.folder)
+		if (!folder) throw new Error(`No folder named "${args.folder}".`)
+		query.set('folderId', folder.id)
+	}
+	const uploaded = await call('POST', `/api/v1/uploads${query.size ? `?${query}` : ''}`, form)
 	uploadedId = uploaded.id
 	if (args.tag) await call('POST', `/api/v1/files/${uploaded.id}/tags`, { name: args.tag })
 	if (args.field) {
@@ -240,7 +278,8 @@ try {
 	}
 	const end = Date.now() + 10 * 60_000
 	while (Date.now() < end) {
-		run = (await call('GET', `/api/v1/workflows/${workflow.id}/runs`)).items.find(r => r.subjectFileId === uploaded.id)
+		// Upload quarantined runs have no file; this workflow is new, so its first run is the one.
+		run = (await call('GET', `/api/v1/workflows/${workflow.id}/runs`)).items.find(r => failing ? !r.test : r.subjectFileId === uploaded.id)
 		if (run?.completedAt) break
 		await new Promise(r => setTimeout(r, 2000))
 	}
@@ -248,7 +287,9 @@ try {
 	if (run.state !== 'succeeded') throw new Error(`The run ended ${run.state}: ${run.errorMessage ?? run.errorCode ?? ''}`)
 
 	const detail = await call('GET', `/api/v1/workflow-runs/${run.id}`)
-	const file = await call('GET', `/api/v1/files/${uploaded.id}`)
+	const held = failing && (await call('GET', '/api/v1/quarantine')).find(q => q.fileId === uploaded.id)
+	if (failing && !held) throw new Error('The upload isn\'t in quarantine.')
+	const file = held ? { name: args.name, folderId: null, tags: [], fields: [], attachments: [], size: bytes.length } : await call('GET', `/api/v1/files/${uploaded.id}`)
 	const folders = (await call('GET', '/api/v1/folders')).items
 	const path = (id) => {
 		const parts = []
@@ -257,7 +298,7 @@ try {
 	}
 	const output = {}
 	if (file.name !== args.name) output.name = file.name
-	if (file.folderId) output.folder = path(file.folderId)
+	if (file.folderId && path(file.folderId) !== args.folder) output.folder = path(file.folderId)
 	if (file.tags.length) output.tags = file.tags.map(t => t.name).filter(t => t !== args.tag)
 	if (!output.tags?.length) delete output.tags
 	if (file.size !== bytes.length) output.size = { before: bytes.length, after: file.size }
@@ -275,16 +316,17 @@ try {
 	if (copies.length) {
 		output.sent = copies.map(h => ({
 			to: connectionName[h.settings?.connection?.id] ?? h.nodeType,
-			where: h.outputs?.key ?? (h.outputs?.documentId ? `Document ${h.outputs.documentId}` : h.outputs?.assetId ? 'Photo added' : 'Sent'),
+			where: h.outputs?.key ?? (h.outputs?.documentId ? `Document ${h.outputs.documentId}` : h.outputs?.albumId && h.settings?.album ? `Album “${h.settings.album}”` : h.outputs?.assetId ? 'Photo added' : 'Sent'),
 		}))
 	}
-	const sent = detail.history.filter(h => /\.(notify|send|post-file)@/.test(h.nodeType) && h.state === 'succeeded')
+	const sent = detail.history.filter(h => /\.(core\.notify|email\.send|core\.post-file)@/.test(h.nodeType) && h.state === 'succeeded')
 	if (sent.length) {
 		output.messages = sent.map(h => ({
 			to: connectionName[h.settings?.connection?.id] ?? h.nodeType,
 			text: [h.settings?.title, h.settings?.subject, h.settings?.text, h.settings?.caption].filter(v => typeof v === 'string' && v).join('\n'),
 		}))
 	}
+	if (held) output.quarantined = { workflow: held.workflowName, error: (await call('GET', `/api/v1/workflow-runs/${held.runId}`)).history.find(h => h.state === 'failed')?.errorMessage ?? held.errorMessage }
 	for (const h of detail.history) {
 		if (typeof h.settings?.model === 'string' && h.settings.model) configuration.push({ label: `Model for ${h.stepId}`, value: h.settings.model })
 	}
@@ -293,7 +335,7 @@ try {
 		avenvail: instance.version,
 		date: new Date().toISOString().slice(0, 10),
 		configuration,
-		input: { file: args.file, name: args.name, type: mimeType, ...(args.paste && { paste: true }), ...(args.tag && { tag: args.tag }), ...(args.field && { field: args.field }) },
+		input: { file: args.file, name: args.name, type: mimeType, ...(args.paste && { paste: true }), ...(args.tag && { tag: args.tag }), ...(args.field && { field: args.field }), ...(args.folder && { folder: args.folder }), ...(failing && { failedIn: failing.name }) },
 		output,
 		screenshot: 'after.webp',
 		...(args.search ? { search: { query: args.search, screenshot: 'search.webp' } } : {}),
@@ -315,6 +357,7 @@ try {
 finally {
 	rmSync(staging, { recursive: true, force: true })
 	await call('POST', `/api/v1/workflows/${workflow.id}/disable`, { cancelRuns: false }).catch(() => {})
+	if (failing) await call('POST', `/api/v1/workflows/${failing.id}/disable`, { cancelRuns: false }).catch(() => {})
 	// Trashed, so the next capture's search and duplicate notes don't show it.
-	if (uploadedId) await call('DELETE', `/api/v1/files/${uploadedId}`).catch(() => {})
+	if (uploadedId) await call('DELETE', failing ? `/api/v1/quarantine/${uploadedId}` : `/api/v1/files/${uploadedId}`).catch(() => {})
 }

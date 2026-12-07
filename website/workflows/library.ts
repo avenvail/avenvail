@@ -32,13 +32,18 @@ export interface ExampleOutput {
 	size?: { before: number, after: number }
 	/** Copies sent to other services, and where they went. */
 	sent?: { to: string, where: string }[]
+	/** The upload an intake workflow failed on, held in quarantine. */
+	quarantined?: { workflow: string, error: string }
 }
 export interface Example {
 	avenvail: string
 	date: string
 	configuration: { label: string, value: string }[]
-	/** paste: saved as a text paste. tag, field ("Name=value"): what was done to the file after the upload to start the run. */
-	input: { file: string, name: string, type: string, paste?: boolean, tag?: string, field?: string }
+	/**
+	 * paste: saved as a text paste. tag, field ("Name=value"): what was done to the file after the upload to start the run.
+	 * folder: the folder it was uploaded into. failedIn: the upload workflow that failed on it.
+	 */
+	input: { file: string, name: string, type: string, paste?: boolean, tag?: string, field?: string, folder?: string, failedIn?: string }
 	output: ExampleOutput
 	/** The file in Avenvail after the run. */
 	screenshot: string
@@ -236,6 +241,14 @@ const outputChecks: Record<keyof ExampleOutput, (v: unknown) => boolean> = {
 	messages: v => records(v, ['to', 'text']),
 	size: v => !!v && typeof v === 'object' && Number.isFinite((v as Record<string, unknown>).before) && Number.isFinite((v as Record<string, unknown>).after),
 	sent: v => records(v, ['to', 'where']),
+	quarantined: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).workflow) && str((v as Record<string, unknown>).error),
+}
+
+const aiOrder = ['none', 'optional', 'required']
+
+/** Featured pages first, then those that need no AI, then by title. */
+export function sortPages<T extends Pick<WorkflowPage, 'featured' | 'ai' | 'title'>>(pages: T[]) {
+	return [...pages].sort((a, b) => Number(b.featured) - Number(a.featured) || aiOrder.indexOf(a.ai) - aiOrder.indexOf(b.ai) || a.title.localeCompare(b.title))
 }
 
 /** Why the output can't be shown, or null when it can: every key known and well formed, and at least one. */

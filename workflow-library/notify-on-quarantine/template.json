@@ -1,0 +1,63 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.core.notify-quarantine",
+  "name": "Notify me when an upload is quarantined",
+  "description": "Sends you a notification with the file, the workflow and the reason whenever an upload lands in quarantine.",
+  "icon": "shield-alert",
+  "category": "notifications",
+  "keywords": [
+    "quarantine",
+    "failed",
+    "error",
+    "alert",
+    "intake",
+    "notify"
+  ],
+  "overview": [
+    "An upload workflow fails and Avenvail holds the upload in quarantine.",
+    "You get a notification naming the file, the workflow and what went wrong.",
+    "The notification links to the Quarantine page, where you can retry, release or delete the upload."
+  ],
+  "resources": [
+    {
+      "key": "notify",
+      "type": "connection",
+      "name": "Notification connection"
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.upload-quarantined@1",
+      "settings": {}
+    },
+    "steps": [
+      {
+        "id": "send",
+        "type": "avenvail.core.notify@1",
+        "settings": {
+          "connection": {
+            "resource": "notify"
+          },
+          "title": {
+            "template": "{{ trigger.name }} is in quarantine"
+          },
+          "text": {
+            "template": "{{ trigger.workflow }} didn't save it: {{ trigger.error | default: 'the run failed' }}\nDeleted {{ trigger.expiresAt | date: 'MMM d' }} unless you release it."
+          },
+          "link": {
+            "ref": "trigger.url"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "send"
+      }
+    ]
+  }
+}

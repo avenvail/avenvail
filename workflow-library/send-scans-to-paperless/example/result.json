@@ -1,0 +1,43 @@
+{
+	"avenvail": "0.11.0-preview.4f6e794",
+	"date": "2026-12-07",
+	"configuration": [
+		{
+			"label": "Paperless connection",
+			"value": "Paperless-ngx"
+		},
+		{
+			"label": "Paperless-ngx",
+			"value": "3.5.1"
+		}
+	],
+	"input": {
+		"file": "input.jpg",
+		"name": "Scan 2026-12-07 091512.jpg",
+		"type": "image/jpeg",
+		"folder": "Scans"
+	},
+	"output": {
+		"fields": [
+			{
+				"name": "Paperless link",
+				"value": "http://paperless:8000/documents/1/details"
+			}
+		],
+		"sent": [
+			{
+				"to": "Paperless-ngx",
+				"where": "Document 1"
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-abd163c8635bab68202f463bab6f37ce1dfaa550d680b6478b7a6eb3fbab1a60",
+		"input": "sha256-4b8ffc92357031050c95aa865fe604643015b49c32a8810659d75720537056ab",
+		"screenshots": {
+			"after-dark.webp": "sha256-71438ced11fe01cd1334bb05dd2fcfcb7d9dedd86b01b7722d227b4d0379d0be",
+			"after.webp": "sha256-018407be3d95846c2a935c0b627f3054fd449eb2d9a45d2c1a37875d4e9b9b8d"
+		}
+	}
+}

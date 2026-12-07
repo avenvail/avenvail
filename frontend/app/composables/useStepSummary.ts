@@ -112,6 +112,8 @@ export function useStepSummary() {
 			}
 			case 'avenvail.core.tag-added':
 				return joined(tags(s.tags)) || t('automations.summary.anyTag')
+			case 'avenvail.core.upload-quarantined':
+				return Array.isArray(s.mimeTypes) && s.mimeTypes.length ? joined((s.mimeTypes as string[]).map(v => fileTypeLabel(t, v))) : t('automations.summary.anyUpload')
 			case 'avenvail.core.condition': {
 				const rules = Array.isArray(s.rules) ? (s.rules as Record<string, unknown>[]).map(r => rule(r, node, sourceLabel)).filter(Boolean) : []
 				if (!rules.length) return ''
