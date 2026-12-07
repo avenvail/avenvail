@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, it } from 'node:test'
 import { fileHash, imageSize, loadLibrary, outputProblem, parsePage, relatedPages, requirementOf, shotProblem, templateHash, captureArgs } from './library.ts'
-import { featuredPages, sortPages } from './order.ts'
+import { featuredPages, featuredProblem, sortPages } from './order.ts'
 import type { Problem } from './library.ts'
 
 const libraryRoot = resolve(import.meta.dirname, '../../workflow-library')
@@ -61,6 +61,13 @@ describe('parsePage', () => {
 		parsePage(page('## Features\n\nText', 'title: Test\nauthor: someone'), 'x', problems)
 		assert.ok(problems.some(p => /Unknown section "Features"/.test(p.message)))
 		assert.ok(problems.some(p => /Unknown front matter "author"/.test(p.message)))
+	})
+
+	it('allows featured positions 1 to 3 only', () => {
+		const problems: Problem[] = []
+		assert.equal(parsePage(page('Text', 'title: Test\nfeatured: 2'), 'x', problems)!.featured, 2)
+		parsePage(page('Text', 'title: Test\nfeatured: 4'), 'x', problems)
+		assert.deepEqual(problems.map(p => p.message), ['featured must be 1, 2 or 3: the Featured row holds three templates.'])
 	})
 })
 
@@ -227,6 +234,11 @@ describe('sortPages', () => {
 
 	it('lists featured pages in their order', () => {
 		assert.deepEqual(featuredPages([...pages]).map(p => p.title), ['Y', 'X'])
+	})
+
+	it('refuses two pages in the same Featured position', () => {
+		assert.equal(featuredProblem([{ slug: 'a', featured: 1 }, { slug: 'b', featured: 2 }, { slug: 'c', featured: 0 }, { slug: 'd', featured: 0 }]), null)
+		assert.match(featuredProblem([{ slug: 'a', featured: 1 }, { slug: 'b', featured: 1 }])!, /a and b/)
 	})
 })
 

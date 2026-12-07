@@ -83,7 +83,7 @@ export interface WorkflowPage {
 	guide: string | null
 	related: string[]
 	/** Listed first in the library. */
-	/** Position among featured pages, from 1; 0 when not featured. */
+	/** Position in the Featured row (1 to 3); 0 when not featured. */
 	featured: number
 	example: Example | null
 	published: boolean
@@ -160,7 +160,7 @@ export function parsePage(source: string, slug: string, problems: Problem[]) {
 	const front = (parseYaml(match[1]!) ?? {}) as Record<string, unknown>
 	for (const key of Object.keys(front)) {
 		if (!['title', 'summary', 'guide', 'related', 'featured'].includes(key)) problems.push({ slug, message: `Unknown front matter "${key}".`, blocking: true })
-		if (key === 'featured' && !(Number.isInteger(front.featured) && (front.featured as number) > 0)) problems.push({ slug, message: 'featured must be a position such as 1 or 2.', blocking: true })
+		if (key === 'featured' && ![1, 2, 3].includes(front.featured as number)) problems.push({ slug, message: 'featured must be 1, 2 or 3: the Featured row holds three templates.', blocking: true })
 	}
 	const blocks: Record<'intro' | (typeof sections)[keyof typeof sections], Block[]> = { intro: [], makeItYours: [], setup: [] }
 	let current: keyof typeof blocks | null = 'intro'
@@ -178,7 +178,7 @@ export function parsePage(source: string, slug: string, problems: Problem[]) {
 	}
 	const text = (key: string) => typeof front[key] === 'string' ? (front[key] as string).trim() : null
 	const related = Array.isArray(front.related) ? front.related.map(String) : []
-	return { title: text('title'), summary: text('summary'), guide: text('guide'), related, featured: typeof front.featured === 'number' && Number.isInteger(front.featured) && front.featured > 0 ? front.featured : 0, ...blocks }
+	return { title: text('title'), summary: text('summary'), guide: text('guide'), related, featured: [1, 2, 3].includes(front.featured as number) ? front.featured as number : 0, ...blocks }
 }
 
 function readJson<T>(path: string, slug: string, problems: Problem[]): T | null {
