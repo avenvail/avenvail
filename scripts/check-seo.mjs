@@ -1,9 +1,11 @@
 import { access, readFile, readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 
-const [root, siteUrl] = process.argv.slice(2)
+const args = process.argv.slice(2)
+const drafts = args.includes('--drafts')
+const [root, siteUrl] = args.filter(a => a !== '--drafts')
 if (!root || !siteUrl) {
-	console.error('Usage: node scripts/check-seo.mjs <build dir> <site url>')
+	console.error('Usage: node scripts/check-seo.mjs <build dir> <site url> [--drafts]')
 	process.exit(2)
 }
 
@@ -52,7 +54,8 @@ for (const [path, page] of pages) {
 	if (page.canonicals.length !== 1) problems.push(`${path}: ${page.canonicals.length} canonical links`)
 	else if (page.canonicals[0] !== expected(path)) problems.push(`${path}: canonical ${page.canonicals[0]}, expected ${expected(path)}`)
 	if (page.ogUrl && page.ogUrl !== expected(path)) problems.push(`${path}: og:url ${page.ogUrl}, expected ${expected(path)}`)
-	if (page.robots && /noindex/.test(page.robots)) problems.push(`${path}: robots meta is ${page.robots}`)
+	page.noindex = !!page.robots && /noindex/.test(page.robots)
+	if (page.noindex && !drafts) problems.push(`${path}: robots meta is ${page.robots}`)
 }
 
 if (!await exists('404.html')) problems.push('no 404.html, so missing pages would not return 404')
@@ -80,14 +83,16 @@ for (const [, entry] of sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)) {
 	listed.add(path)
 	if (loc !== expected(path)) problems.push(`sitemap: ${loc} is not canonical (${expected(path)})`)
 	if (!pages.has(path)) problems.push(`sitemap: ${loc} is not a page`)
+	else if (pages.get(path).noindex) problems.push(`sitemap: ${loc} is a noindex draft`)
 	if (lastmod && Number.isNaN(Date.parse(lastmod))) problems.push(`sitemap: ${loc} has lastmod ${lastmod}`)
 }
-for (const path of pages.keys()) {
-	if (!listed.has(path)) problems.push(`sitemap: ${expected(path)} missing`)
+for (const [path, page] of pages) {
+	if (!listed.has(path) && !page.noindex) problems.push(`sitemap: ${expected(path)} missing`)
 }
 
 if (problems.length) {
 	console.error(problems.join('\n'))
 	process.exit(1)
 }
-console.log(`SEO checks passed for ${pages.size} pages.`)
+const noindex = [...pages.values()].filter(p => p.noindex).length
+console.log(`SEO checks passed for ${pages.size} pages${drafts ? `, ${noindex} of them noindex drafts kept out of the sitemap` : ''}.`)

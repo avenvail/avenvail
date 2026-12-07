@@ -60,6 +60,8 @@ services:
       - "3002:3000"
     volumes:
       - ./website:/website
+      - ./workflow-library:/workflow-library:ro
+      - ./docs-site/data/steps.json:/docs-site/data/steps.json:ro
       - website-node-modules:/website/node_modules
 
 volumes:

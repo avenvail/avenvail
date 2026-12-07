@@ -110,6 +110,9 @@
 						<p class="text-toned">
 							Four examples built from Avenvail's own steps, as the guides build them. Or <a :href="links.demo" class="font-medium text-primary hover:underline">build one in the demo</a>, right in your browser.
 						</p>
+						<p v-if="workflows.length" class="text-toned">
+							<NuxtLink to="/workflows" class="font-medium text-primary hover:underline">Browse workflow templates</NuxtLink>
+						</p>
 					</div>
 					<WorkflowExplainer />
 				</div>
@@ -258,6 +261,8 @@
 </template>
 
 <script setup lang="ts">
+import workflows from '#workflow-library'
+
 const { links } = useAppConfig()
 
 const anatomy = [
