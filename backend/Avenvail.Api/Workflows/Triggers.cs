@@ -38,6 +38,15 @@ public interface IWorkflowTrigger
         Task.FromResult<IReadOnlyList<ValidationIssue>>([]);
 }
 
+public static class TriggerChecks
+{
+    /// <summary>An error for File types entries that are neither a kind of file nor a MIME type, which would never match.</summary>
+    public static IReadOnlyList<ValidationIssue> FileTypes(IReadOnlyList<string>? mimeTypes) =>
+        Avenvail.Api.Files.FileTypes.Problem(mimeTypes) is { } problem
+            ? [ValidationIssue.Error("trigger_file_types_invalid", problem, WorkflowDefinition.TriggerId, "/mimeTypes")]
+            : [];
+}
+
 public abstract class TriggerDescriptor<TSettings> : NodeDescriptor<TSettings>, IWorkflowTrigger
     where TSettings : class
 {
@@ -74,6 +83,9 @@ public abstract class TriggerDescriptor<TSettings> : NodeDescriptor<TSettings>, 
     protected abstract Task<JsonObject?> DataAsync(AvenvailDbContext db, JsonObject file, JsonObject payload, TSettings settings, CancellationToken ct);
 
     protected static bool MimeMatches(IReadOnlyList<string>? patterns, string mime) => FileTypes.Matches(patterns, mime);
+
+    public virtual Task<IReadOnlyList<ValidationIssue>> CheckAsync(AvenvailDbContext db, Guid ownerId, JsonObject settings, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<ValidationIssue>>([]);
 }
 
 public sealed class ManualTrigger : TriggerDescriptor<ManualTrigger.Settings>
@@ -126,6 +138,9 @@ public sealed class FileUploadedTrigger : TriggerDescriptor<FileUploadedTrigger.
         }
         return Task.FromResult<JsonObject?>(new JsonObject { ["file"] = file });
     }
+
+    public override Task<IReadOnlyList<ValidationIssue>> CheckAsync(AvenvailDbContext db, Guid ownerId, JsonObject settings, CancellationToken ct) =>
+        Task.FromResult(TriggerChecks.FileTypes(settings.Deserialize<Settings>(WorkflowJson.Options)!.MimeTypes));
 }
 
 public enum PasteKinds
@@ -321,6 +336,9 @@ public sealed class FileReceivedTrigger : NodeDescriptor<FileReceivedTrigger.Set
     public Task<JsonObject?> PayloadForFileAsync(AvenvailDbContext db, Guid ownerId, Guid fileId, JsonObject settings, CancellationToken ct) =>
         Task.FromResult<JsonObject?>(null);
 
+    public Task<IReadOnlyList<ValidationIssue>> CheckAsync(AvenvailDbContext db, Guid ownerId, JsonObject settings, CancellationToken ct) =>
+        Task.FromResult(TriggerChecks.FileTypes((settings.Deserialize<Settings>(WorkflowJson.Options) ?? new Settings()).MimeTypes));
+
     /// <param name="explicitly">The workflow was assigned to the upload, so token filters don't apply.</param>
     public static bool Matches(JsonObject settings, string mimeType, long size, Guid? tokenId, bool explicitly)
     {
@@ -347,7 +365,7 @@ public static class CoreTriggers
         foreach (var trigger in new NodeDescriptor[]
         {
             new ManualTrigger(), new FileUploadedTrigger(), new PasteSavedTrigger(), new TagAddedTrigger(), new FieldChangedTrigger(), new FileReceivedTrigger(),
-            new ScheduleTrigger(), new WebhookTrigger(),
+            new ScheduleTrigger(), new WebhookTrigger(), new UploadQuarantinedTrigger(),
         })
         {
             services.AddWorkflowNode(new NodeRegistration(PluginId, release, trigger, null));

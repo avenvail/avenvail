@@ -1,0 +1,32 @@
+name: Workflow request
+description: Ask for a workflow template you'd use, for the library at avenvail.dev/workflows.
+labels: [workflow-template]
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What should happen
+      description: The outcome, in a sentence or two. For example "When I tag a photo 'print', send it to my print shop's email."
+    validations:
+      required: true
+  - type: textarea
+    id: trigger
+    attributes:
+      label: When it should run
+      description: On upload, when a tag or field changes, on a schedule, from a webhook, or by hand.
+  - type: input
+    id: services
+    attributes:
+      label: Services it works with
+      description: Any apps or services involved, such as Paperless-ngx, Immich, S3 or Discord.
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you build it?
+      description: Templates live in workflow-library/ in this repository.
+      options:
+        - "No, I'd just like to use it"
+        - With some help
+        - "Yes"
+    validations:
+      required: true

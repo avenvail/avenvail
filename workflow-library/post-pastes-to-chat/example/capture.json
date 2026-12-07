@@ -1,0 +1,11 @@
+{
+	"connections": {
+		"chat": "Discord webhook"
+	},
+	"input": {
+		"file": "input.txt",
+		"name": "retry.py",
+		"type": "text/plain",
+		"paste": true
+	}
+}

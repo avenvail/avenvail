@@ -1,0 +1,82 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.paperless.scans",
+  "name": "Send scans to Paperless-ngx",
+  "description": "Sends every PDF or scan in your Scans folder to Paperless-ngx and saves a link to the document on the file.",
+  "icon": "file-text",
+  "category": "document-processing",
+  "keywords": [
+    "paperless",
+    "paperless-ngx",
+    "scan",
+    "pdf",
+    "documents",
+    "archive",
+    "homelab"
+  ],
+  "overview": [
+    "A PDF or scanned image is uploaded to the Scans folder.",
+    "Avenvail sends it to Paperless-ngx and waits until it's filed.",
+    "The document's Paperless link is saved in a field on the file."
+  ],
+  "resources": [
+    {
+      "key": "paperless",
+      "type": "connection",
+      "name": "Paperless connection"
+    },
+    {
+      "key": "scans",
+      "type": "folder",
+      "name": "Scans",
+      "description": "Upload scans here to send them."
+    },
+    {
+      "key": "link",
+      "type": "field",
+      "name": "Paperless link",
+      "fieldKey": "paperless-link",
+      "fieldType": "link"
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "application/pdf",
+          "image/jpeg",
+          "image/png",
+          "image/tiff"
+        ],
+        "folder": {
+          "resource": "scans"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "send",
+        "type": "avenvail.paperless.send@1",
+        "settings": {
+          "connection": {
+            "resource": "paperless"
+          },
+          "wait": true,
+          "linkField": {
+            "resource": "link"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "send"
+      }
+    ]
+  }
+}

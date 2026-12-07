@@ -1,0 +1,86 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.core.share-tagged",
+  "name": "Create a share link when tagged",
+  "description": "Creates a week-long share link when you tag a file \"share\", and sends you the link.",
+  "icon": "link",
+  "category": "notifications",
+  "keywords": [
+    "share",
+    "link",
+    "tag",
+    "expire",
+    "notify",
+    "send"
+  ],
+  "overview": [
+    "You add the tag \"share\" to a file.",
+    "Avenvail creates a share link that expires after seven days.",
+    "The link is sent to you through your notification connection."
+  ],
+  "resources": [
+    {
+      "key": "notify",
+      "type": "connection",
+      "name": "Notification connection"
+    },
+    {
+      "key": "share",
+      "type": "tag",
+      "name": "share",
+      "description": "Add this tag to a file to share it."
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.tag-added@1",
+      "settings": {
+        "tags": [
+          {
+            "resource": "share"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "id": "link",
+        "type": "avenvail.core.create-share@1",
+        "settings": {
+          "expiresIn": "P7D"
+        }
+      },
+      {
+        "id": "send",
+        "type": "avenvail.core.notify@1",
+        "settings": {
+          "connection": {
+            "resource": "notify"
+          },
+          "title": {
+            "template": "Share link for {{ trigger.file.name }}"
+          },
+          "text": {
+            "template": "Expires {{ steps.link.expiresAt | date: 'MMM d' }}."
+          },
+          "link": {
+            "ref": "steps.link.url"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "link"
+      },
+      {
+        "from": "link",
+        "to": "send"
+      }
+    ]
+  }
+}

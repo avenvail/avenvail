@@ -1,0 +1,26 @@
+{
+	"avenvail": "0.11.0-preview.0817aef",
+	"date": "2026-12-07",
+	"configuration": [],
+	"input": {
+		"file": "input.png",
+		"name": "Screenshot 2026-12-07 141203.png",
+		"type": "image/png"
+	},
+	"output": {
+		"name": "Screenshot 2026-12-07 141203.webp",
+		"size": {
+			"before": 191280,
+			"after": 88020
+		}
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-5dd8d815619f67f50603d2c33384adafb3aaaca157704c23201b4e426b92f9b3",
+		"input": "sha256-a05fb5ceb5f07358f93bee682526b4c46ad4418e0edbc22377aaaa17987c6bfc",
+		"screenshots": {
+			"after-dark.webp": "sha256-4653f1b21ffb637ec5101452a99e8f285b080ff0de714e7116a2780cea2d42b3",
+			"after.webp": "sha256-4f2e60730cda8f8f757057fa1866619674403f5a30f42adbd9655e389cb51b0a"
+		}
+	}
+}

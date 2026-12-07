@@ -912,6 +912,7 @@ export type NodeItem = {
     groups: Array<SettingGroup>;
     surface: 'inline' | 'expanded' | 'both';
     initialSettings: null | JsonObject;
+    runsOnFiles: null | boolean;
 };
 
 export type NodeOutput = {

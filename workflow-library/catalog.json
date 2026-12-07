@@ -369,6 +369,533 @@
     "layout": null
   },
   {
+    "id": "avenvail.core.file-paid-receipts",
+    "slug": "file-paid-receipts",
+    "pluginId": "avenvail.core",
+    "name": "File receipts when they\u0027re paid",
+    "description": "Moves a receipt to Paid receipts as soon as you set its Status field to Paid.",
+    "icon": "receipt",
+    "category": "file-organization",
+    "keywords": [
+      "receipts",
+      "invoices",
+      "paid",
+      "status",
+      "field",
+      "bookkeeping"
+    ],
+    "capabilities": [],
+    "overview": [
+      "You set a file\u0027s Status field.",
+      "When it\u0027s Paid, the file moves to Paid receipts."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.field-changed@1",
+    "stepTypes": [
+      "avenvail.core.condition@1",
+      "avenvail.core.move-to-folder@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "status",
+        "type": "field",
+        "name": "Status",
+        "description": null,
+        "required": true,
+        "fieldKey": "status",
+        "fieldType": "choice",
+        "fieldOptions": [
+          "To pay",
+          "Paid"
+        ],
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      },
+      {
+        "key": "paid",
+        "type": "folder",
+        "name": "Paid receipts",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      }
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.core.notify-quarantine",
+    "slug": "notify-on-quarantine",
+    "pluginId": "avenvail.core",
+    "name": "Notify me when an upload is quarantined",
+    "description": "Sends you a notification with the file, the workflow and the reason whenever an upload lands in quarantine.",
+    "icon": "shield-alert",
+    "category": "notifications",
+    "keywords": [
+      "quarantine",
+      "failed",
+      "error",
+      "alert",
+      "intake",
+      "notify"
+    ],
+    "capabilities": [
+      "notification"
+    ],
+    "overview": [
+      "An upload workflow fails and Avenvail holds the upload in quarantine.",
+      "You get a notification naming the file, the workflow and what went wrong.",
+      "The notification links to the Quarantine page, where you can retry, release or delete the upload."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.upload-quarantined@1",
+    "stepTypes": [
+      "avenvail.core.notify@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "notify",
+        "type": "connection",
+        "name": "Notification connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "notify",
+        "capabilityVersion": 1,
+        "features": []
+      }
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.core.organize-by-type",
+    "slug": "organize-files-by-type",
+    "pluginId": "avenvail.core",
+    "name": "Organize files by type",
+    "description": "Moves each new upload into a folder for its kind: images, videos, documents, audio or archives.",
+    "icon": "folder-tree",
+    "category": "file-organization",
+    "keywords": [
+      "sort",
+      "organize",
+      "folders",
+      "type",
+      "switch",
+      "tidy"
+    ],
+    "capabilities": [],
+    "overview": [
+      "A file is uploaded.",
+      "Avenvail checks what kind of file it is.",
+      "It moves to Images, Videos, Documents, Audio or Archives. Anything else stays where it is."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.core.switch@1",
+      "avenvail.core.move-to-folder@1",
+      "avenvail.core.move-to-folder@1",
+      "avenvail.core.move-to-folder@1",
+      "avenvail.core.move-to-folder@1",
+      "avenvail.core.move-to-folder@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "images",
+        "type": "folder",
+        "name": "Images",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      },
+      {
+        "key": "videos",
+        "type": "folder",
+        "name": "Videos",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      },
+      {
+        "key": "documents",
+        "type": "folder",
+        "name": "Documents",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      },
+      {
+        "key": "audio",
+        "type": "folder",
+        "name": "Audio",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      },
+      {
+        "key": "archives",
+        "type": "folder",
+        "name": "Archives",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      }
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.core.post-pastes",
+    "slug": "post-pastes-to-chat",
+    "pluginId": "avenvail.core",
+    "name": "Post new pastes to chat",
+    "description": "Posts every text paste you save to Discord, Slack or Telegram, such as a log or a snippet to share with your team.",
+    "icon": "clipboard",
+    "category": "notifications",
+    "keywords": [
+      "paste",
+      "pastebin",
+      "snippet",
+      "code",
+      "log",
+      "discord",
+      "slack",
+      "telegram"
+    ],
+    "capabilities": [
+      "notification"
+    ],
+    "overview": [
+      "You save a text paste.",
+      "The paste is posted to your chat as a file, with its name as the caption."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.paste-saved@1",
+    "stepTypes": [
+      "avenvail.core.post-file@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "chat",
+        "type": "connection",
+        "name": "Chat connection",
+        "description": "Slack, Discord or Telegram: a connection that can post files.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "notify",
+        "capabilityVersion": 1,
+        "features": [
+          "attachments"
+        ]
+      }
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.core.post-tagged-files",
+    "slug": "post-tagged-files-to-chat",
+    "pluginId": "avenvail.core",
+    "name": "Post a file to chat when tagged",
+    "description": "Posts a file to Slack, Discord or Telegram when you tag it, so sharing one is a single tag away.",
+    "icon": "send",
+    "category": "notifications",
+    "keywords": [
+      "slack",
+      "discord",
+      "telegram",
+      "chat",
+      "post",
+      "tag",
+      "share",
+      "team"
+    ],
+    "capabilities": [
+      "notification"
+    ],
+    "overview": [
+      "You add the tag \u0022post\u0022 to a file.",
+      "The file itself is posted to your chat, with its name as the caption."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.tag-added@1",
+    "stepTypes": [
+      "avenvail.core.post-file@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "chat",
+        "type": "connection",
+        "name": "Chat connection",
+        "description": "Slack, Discord or Telegram: a connection that can post files.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "notify",
+        "capabilityVersion": 1,
+        "features": [
+          "attachments"
+        ]
+      },
+      {
+        "key": "post",
+        "type": "tag",
+        "name": "post",
+        "description": "Add this tag to a file to post it.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      }
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.core.share-tagged",
+    "slug": "share-tagged-files",
+    "pluginId": "avenvail.core",
+    "name": "Create a share link when tagged",
+    "description": "Creates a week-long share link when you tag a file \u0022share\u0022, and sends you the link.",
+    "icon": "link",
+    "category": "notifications",
+    "keywords": [
+      "share",
+      "link",
+      "tag",
+      "expire",
+      "notify",
+      "send"
+    ],
+    "capabilities": [
+      "notification"
+    ],
+    "overview": [
+      "You add the tag \u0022share\u0022 to a file.",
+      "Avenvail creates a share link that expires after seven days.",
+      "The link is sent to you through your notification connection."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.tag-added@1",
+    "stepTypes": [
+      "avenvail.core.create-share@1",
+      "avenvail.core.notify@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "notify",
+        "type": "connection",
+        "name": "Notification connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "notify",
+        "capabilityVersion": 1,
+        "features": []
+      },
+      {
+        "key": "share",
+        "type": "tag",
+        "name": "share",
+        "description": "Add this tag to a file to share it.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      }
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.images.optimize-screenshots",
+    "slug": "optimize-screenshots",
+    "pluginId": "avenvail.images",
+    "name": "Optimize screenshots on upload",
+    "description": "Converts each uploaded screenshot to WebP and removes its metadata before it\u0027s saved, so files are a fraction of the size and share nothing extra.",
+    "icon": "minimize-2",
+    "category": "image-processing",
+    "keywords": [
+      "compress",
+      "optimize",
+      "webp",
+      "smaller",
+      "sharex",
+      "screenshots",
+      "metadata",
+      "exif",
+      "privacy"
+    ],
+    "capabilities": [],
+    "overview": [
+      "A PNG or JPEG image is uploaded.",
+      "It\u0027s converted to WebP at high quality, usually a fraction of the size.",
+      "Its metadata, such as location and camera details, is removed.",
+      "The smaller image is saved as the upload."
+    ],
+    "kind": "intake",
+    "triggerType": "avenvail.core.file-received@1",
+    "stepTypes": [
+      "avenvail.images.convert@1",
+      "avenvail.images.strip-metadata@1",
+      "avenvail.core.save-file@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.immich.photos",
+    "slug": "send-photos-to-immich",
+    "pluginId": "avenvail.immich",
+    "name": "Send photos to Immich",
+    "description": "Uploads each new photo or video to Immich, in an album, and saves a link to it on the file.",
+    "icon": "images",
+    "category": "image-processing",
+    "keywords": [
+      "immich",
+      "photos",
+      "videos",
+      "album",
+      "homelab",
+      "google photos"
+    ],
+    "capabilities": [
+      "avenvail.immich.photos"
+    ],
+    "overview": [
+      "A photo or video is uploaded.",
+      "It\u0027s uploaded to Immich, in the album you choose.",
+      "The photo\u0027s Immich link is saved in a field on the file."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.immich.upload@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "immich",
+        "type": "connection",
+        "name": "Immich connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "avenvail.immich.photos",
+        "capabilityVersion": 1,
+        "features": []
+      },
+      {
+        "key": "link",
+        "type": "field",
+        "name": "Immich link",
+        "description": null,
+        "required": true,
+        "fieldKey": "immich-link",
+        "fieldType": "link",
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      }
+    ],
+    "inputs": [
+      {
+        "key": "album",
+        "type": "text",
+        "name": "Album",
+        "description": "The Immich album photos go into. It\u0027s created when it doesn\u0027t exist.",
+        "required": false,
+        "default": "From Avenvail",
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
     "id": "avenvail.ocr.searchable-images",
     "slug": "make-images-searchable",
     "pluginId": "avenvail.ocr",
@@ -412,6 +939,138 @@
         "fieldType": null,
         "fieldOptions": null,
         "capability": "ocr",
+        "capabilityVersion": 1,
+        "features": []
+      }
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.paperless.scans",
+    "slug": "send-scans-to-paperless",
+    "pluginId": "avenvail.paperless",
+    "name": "Send scans to Paperless-ngx",
+    "description": "Sends every PDF or scan in your Scans folder to Paperless-ngx and saves a link to the document on the file.",
+    "icon": "file-text",
+    "category": "document-processing",
+    "keywords": [
+      "paperless",
+      "paperless-ngx",
+      "scan",
+      "pdf",
+      "documents",
+      "archive",
+      "homelab"
+    ],
+    "capabilities": [
+      "avenvail.paperless.documents"
+    ],
+    "overview": [
+      "A PDF or scanned image is uploaded to the Scans folder.",
+      "Avenvail sends it to Paperless-ngx and waits until it\u0027s filed.",
+      "The document\u0027s Paperless link is saved in a field on the file."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.paperless.send@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "paperless",
+        "type": "connection",
+        "name": "Paperless connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "avenvail.paperless.documents",
+        "capabilityVersion": 1,
+        "features": []
+      },
+      {
+        "key": "scans",
+        "type": "folder",
+        "name": "Scans",
+        "description": "Upload scans here to send them.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      },
+      {
+        "key": "link",
+        "type": "field",
+        "name": "Paperless link",
+        "description": null,
+        "required": true,
+        "fieldKey": "paperless-link",
+        "fieldType": "link",
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      }
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.s3.backup",
+    "slug": "back-up-to-s3",
+    "pluginId": "avenvail.s3",
+    "name": "Back up new files to S3",
+    "description": "Copies every new upload to an S3 bucket, such as Cloudflare R2, Backblaze B2 or MinIO, in a folder for its month.",
+    "icon": "cloud-upload",
+    "category": "maintenance",
+    "keywords": [
+      "s3",
+      "backup",
+      "r2",
+      "b2",
+      "backblaze",
+      "minio",
+      "wasabi",
+      "off-site",
+      "copy"
+    ],
+    "capabilities": [
+      "avenvail.s3.objects"
+    ],
+    "overview": [
+      "A file is uploaded.",
+      "A copy goes to your S3 bucket, under a folder for the month, such as 2026-12.",
+      "The file stays in Avenvail as it was."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.s3.copy@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "s3",
+        "type": "connection",
+        "name": "S3 connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "avenvail.s3.objects",
         "capabilityVersion": 1,
         "features": []
       }

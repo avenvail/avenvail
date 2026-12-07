@@ -32,4 +32,5 @@ public static class AvenvailEvents
     public const string FileFieldChanged = "file.field-changed";
     public const string FileAttachmentAdded = "file.attachment-added";
     public const string FileAttachmentRemoved = "file.attachment-removed";
+    public const string UploadQuarantined = "upload.quarantined";
 }

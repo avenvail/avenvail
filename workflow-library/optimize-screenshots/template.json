@@ -1,0 +1,86 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.images.optimize-screenshots",
+  "name": "Optimize screenshots on upload",
+  "description": "Converts each uploaded screenshot to WebP and removes its metadata before it's saved, so files are a fraction of the size and share nothing extra.",
+  "icon": "minimize-2",
+  "category": "image-processing",
+  "keywords": [
+    "compress",
+    "optimize",
+    "webp",
+    "smaller",
+    "sharex",
+    "screenshots",
+    "metadata",
+    "exif",
+    "privacy"
+  ],
+  "overview": [
+    "A PNG or JPEG image is uploaded.",
+    "It's converted to WebP at high quality, usually a fraction of the size.",
+    "Its metadata, such as location and camera details, is removed.",
+    "The smaller image is saved as the upload."
+  ],
+  "resources": [],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "intake",
+    "trigger": {
+      "type": "avenvail.core.file-received@1",
+      "settings": {
+        "mimeTypes": [
+          "image/png",
+          "image/jpeg"
+        ]
+      }
+    },
+    "steps": [
+      {
+        "id": "convert",
+        "type": "avenvail.images.convert@1",
+        "settings": {
+          "content": {
+            "ref": "trigger.content"
+          },
+          "format": "webp",
+          "quality": 90
+        }
+      },
+      {
+        "id": "strip",
+        "type": "avenvail.images.strip-metadata@1",
+        "settings": {
+          "content": {
+            "ref": "steps.convert.content"
+          }
+        }
+      },
+      {
+        "id": "save",
+        "type": "avenvail.core.save-file@1",
+        "settings": {
+          "content": {
+            "ref": "steps.strip.content"
+          },
+          "primary": true
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "convert"
+      },
+      {
+        "from": "convert",
+        "to": "strip"
+      },
+      {
+        "from": "strip",
+        "to": "save"
+      }
+    ]
+  }
+}
