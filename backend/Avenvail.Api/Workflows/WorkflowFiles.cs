@@ -321,7 +321,7 @@ public sealed class WorkflowFiles(
                 file = new StoredFile { OwnerId = run.OwnerId, DisplayName = item.Name, OriginalName = item.Name, MimeType = item.MimeType };
                 db.Files.Add(file);
             }
-            ReservedFiles.Fill(file, blob, item, Name(request, item));
+            var replaced = ReservedFiles.Fill(file, blob, item, Name(request, item)) is not null;
             if (request.Folder is not null || !string.IsNullOrWhiteSpace(request.CreatePath) || reservation is null)
             {
                 file.FolderId = await ResolveFolderAsync(db, request.Folder, request.CreatePath, ct);
@@ -337,7 +337,12 @@ public sealed class WorkflowFiles(
                 var (share, _) = sp.GetRequiredService<ShareIssuer>().Add(db, file, request.ShareExpiresIn is { } life ? now + life : null);
                 shareId = share.Id;
             }
-            await sp.GetRequiredService<FileProcessing>().QueueAsync(file, ct: ct);
+            var processing = sp.GetRequiredService<FileProcessing>();
+            if (replaced)
+            {
+                await processing.ContentReplacedAsync(file.Id, ct);
+            }
+            await processing.QueueAsync(file, ct: ct);
             Event(db, AvenvailEvents.FileUploaded, ReservedFiles.UploadedPayload(file, item));
             var record = new SaveRecord(file.Id, request.Share || reservation is not null ? shareId : null);
             db.WorkflowOperations.Add(new WorkflowOperation { Key = key, RunId = run.RunId, Result = JsonSerializer.Serialize(record, WorkflowJson.Options) });

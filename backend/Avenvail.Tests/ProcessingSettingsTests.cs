@@ -262,7 +262,7 @@ public sealed class ProcessingSettingsTests : IDisposable
     }
 
     [Fact]
-    public async Task A_manual_request_is_honored_by_a_job_that_was_already_claimed()
+    public async Task A_manual_request_while_a_job_is_claimed_gets_its_own_attempt()
     {
         var id = await UploadAsync(ProcessingTests.Png(40, 20), "claimed.png");
         await SetAsync(Thumbnails, enabled: false);
@@ -281,6 +281,8 @@ public sealed class ProcessingSettingsTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/v1/files/{id}/reprocess?processor={Thumbnails}")).StatusCode);
         await runner.RunAsync(claimed, CancellationToken.None);
+        Assert.Equal(ProcessorRunState.Queued, (await RunAsync(id, Thumbnails))!.State);
+        await RunJobsAsync();
 
         var run = await RunAsync(id, Thumbnails);
         Assert.Equal(ProcessorRunState.Succeeded, run!.State);
@@ -311,7 +313,7 @@ public sealed class ProcessingSettingsTests : IDisposable
             .SetProperty(r => r.SkipReason, ProcessorSkipReasons.Disabled)));
 
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/v1/files/{id}/reprocess?processor={Thumbnails}")).StatusCode);
-        Assert.Equal(1, await WithDb(db => db.Jobs.CountAsync(j => j.State == JobState.Queued && j.DedupKey!.StartsWith(FileProcessing.DedupKey(Thumbnails, id) + ":again:"))));
+        Assert.Equal(1, await WithDb(db => db.Jobs.CountAsync(j => j.State == JobState.Queued && j.DedupKey!.StartsWith(FileProcessing.DedupKey(Thumbnails, id) + ":"))));
 
         await RunJobsAsync();
         Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id, Thumbnails))!.State);

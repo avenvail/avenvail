@@ -516,6 +516,17 @@
     "textPending": "Reading the document's text…",
     "retryPreview": "Try again",
     "regeneratePreview": "Process again",
+    "runProcessor": "Run {name}",
+    "runNow": "Run now",
+    "skipped": {
+      "disabled": "{name} is turned off in Processing settings.",
+      "too_large": "{name} skipped this file because it is over the size limit.",
+      "removed": "{name} output was deleted."
+    },
+    "errorKind": {
+      "permanent": "Retrying won't help unless the file changes.",
+      "transient": "This may work if you try again."
+    },
     "fields": {
       "title": "Fields",
       "add": "Add field",
@@ -709,6 +720,28 @@
     "noLimit": "No limit",
     "limitLabel": "Largest file (MiB)",
     "limitRequired": "Enter a size, or choose no limit.",
+    "status": {
+      "succeeded": "No files processed | {n} file processed | {n} files processed",
+      "waiting": "{n} waiting | {n} waiting",
+      "failed": "{n} failed | {n} failed",
+      "skipped": "{n} skipped | {n} skipped"
+    },
+    "pending": {
+      "retryFailed": "Retrying failed files…",
+      "regenerate": "Making output again…",
+      "removeOutput": "Deleting output…"
+    },
+    "retryFailed": "Retry {n} failed file | Retry {n} failed files",
+    "regenerate": "Make output again",
+    "deleteOutput": "Delete output ({size})",
+    "actionError": "Couldn't start that action",
+    "turnOffTitle": "Turn off {name}?",
+    "turnOff": "Turn off",
+    "turnOffHelp": "New files won't be processed. What it already made stays unless you delete it.",
+    "alsoDelete": "Also delete what it made ({size}) | Also delete what it made for {n} file ({size}) | Also delete what it made for {n} files ({size})",
+    "deleteTitle": "Delete output of {name}?",
+    "deleteConfirm": "Delete output",
+    "deleteHelp": "Nothing to delete. | Deletes what it made for {n} file ({size}). Original files aren't touched, and it won't run on these files again until you make output again. | Deletes what it made for {n} files ({size}). Original files aren't touched, and it won't run on these files again until you make output again.",
     "processors": {
       "avenvail_images_thumbnails": {
         "name": "Image thumbnails",

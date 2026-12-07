@@ -340,12 +340,17 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<int>("ProcessorVersion")
                         .HasColumnType("INTEGER");
 
+                    b.Property<Guid?>("SourceBlobId")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("Width")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
                     b.HasIndex("BlobId");
+
+                    b.HasIndex("Processor");
 
                     b.HasIndex("FileId", "Kind")
                         .IsUnique();
@@ -557,8 +562,15 @@ namespace Avenvail.Api.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("Attempt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Error")
                         .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ErrorKind")
+                        .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("ManualRequested")
@@ -569,6 +581,9 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.Property<string>("SkipReason")
                         .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("SourceBlobId")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("State")

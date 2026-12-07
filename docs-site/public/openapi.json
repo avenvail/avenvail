@@ -6415,20 +6415,28 @@
       "ProcessingItem": {
         "required": [
           "processor",
+          "name",
           "state",
           "error",
-          "updatedAt"
+          "updatedAt",
+          "skipReason",
+          "errorKind"
         ],
         "type": "object",
         "properties": {
           "processor": {
             "type": "string"
           },
+          "name": {
+            "type": "string",
+            "description": "The processor's name, as on the Processing settings page."
+          },
           "state": {
             "enum": [
               "queued",
               "succeeded",
-              "failed"
+              "failed",
+              "skipped"
             ],
             "type": "string"
           },
@@ -6441,6 +6449,31 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "skipReason": {
+            "enum": [
+              "disabled",
+              "too_large",
+              "removed",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why a skipped processor didn't run: it was off, the file was over its limit, or its output was deleted. It can still be run on this file by hand."
+          },
+          "errorKind": {
+            "enum": [
+              "permanent",
+              "transient",
+              null
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a failure: `permanent` when the file can't be processed as it is, `transient` when something else failed and retries ran out."
           }
         }
       },

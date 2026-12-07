@@ -54,7 +54,8 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
                 processing.RefreshSettings();
                 var files = await db.Files
                     .Where(f => f.State == FileState.Active
-                        && !db.ProcessorRuns.Any(r => r.FileId == f.Id && r.Processor == processor.Id && r.Version == processor.Version))
+                        && !db.ProcessorRuns.Any(r => r.FileId == f.Id && r.Processor == processor.Id
+                            && (r.Version == processor.Version || r.SkipReason == ProcessorSkipReasons.Removed)))
                     .OrderBy(f => f.Id)
                     .Take(BatchSize)
                     .ToListAsync(ct);
@@ -85,13 +86,25 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
     {
         processing.RefreshSettings();
         var (_, stamp) = await processing.SettingAsync(processor, ct);
-        var ids = await Stale(processor, stamp).Select(r => r.FileId).ToListAsync(ct);
+        var restored = db.ProcessorRuns
+            .Where(r => r.Processor == processor.Id && r.State == ProcessorRunState.Skipped && r.SkipReason == ProcessorSkipReasons.Trashed
+                && db.Files.Any(f => f.Id == r.FileId && f.State == FileState.Active))
+            .Select(r => r.FileId);
+        // Waiting runs whose job is gone, such as after a crash, get a new attempt.
+        var type = FileProcessorJob.TypeFor(processor.Id);
+        var orphaned = db.ProcessorRuns
+            .Where(r => r.Processor == processor.Id && r.State == ProcessorRunState.Queued
+                && db.Files.Any(f => f.Id == r.FileId && f.State == FileState.Active)
+                && !db.Jobs.Any(j => j.FileId == r.FileId && j.Type == type && (j.State == JobState.Queued || j.State == JobState.Running)))
+            .Select(r => r.FileId);
+        restored = restored.Union(orphaned);
+        var ids = await Stale(processor, stamp).Select(r => r.FileId).Union(restored).ToListAsync(ct);
         var total = 0;
         foreach (var chunk in ids.Chunk(BatchSize))
         {
             processing.RefreshSettings();
             (_, stamp) = await processing.SettingAsync(processor, ct);
-            var still = Stale(processor, stamp).Where(r => chunk.Contains(r.FileId)).Select(r => r.FileId);
+            var still = Stale(processor, stamp).Select(r => r.FileId).Union(restored).Where(id => chunk.Contains(id));
             var files = await db.Files.Where(f => still.Contains(f.Id) && f.State == FileState.Active).ToListAsync(ct);
             foreach (var file in files)
             {
