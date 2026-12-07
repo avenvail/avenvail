@@ -381,7 +381,28 @@ public sealed class ProcessorRun
     public required string Processor { get; init; }
     public int Version { get; set; }
     public ProcessorRunState State { get; set; }
+    /// <summary>Why a skipped run didn't process the file: one of <see cref="ProcessorSkipReasons"/>.</summary>
+    public string? SkipReason { get; set; }
     public string? Error { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
+public static class ProcessorSkipReasons
+{
+    /// <summary>The processor doesn't handle this kind or size of file.</summary>
+    public const string Unsupported = "unsupported";
+    /// <summary>Automatic processing is turned off for the processor.</summary>
+    public const string Disabled = "disabled";
+    /// <summary>The file is larger than the automatic limit an administrator set.</summary>
+    public const string TooLarge = "too_large";
+}
+
+/// <summary>An administrator's choice for one processor. A processor with no row runs with its defaults.</summary>
+public sealed class ProcessorSetting
+{
+    public required string Processor { get; init; }
+    public bool Enabled { get; set; }
+    public long? MaxInputBytes { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 

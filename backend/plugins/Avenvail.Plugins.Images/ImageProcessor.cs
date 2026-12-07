@@ -18,6 +18,8 @@ public sealed class ImageProcessor : IFileProcessor
 
     public int Version => 1;
 
+    public ProcessorInfo Info => new("Image thumbnails", "Makes previews of JPEG, PNG, GIF and WebP images and reads their size and date taken.");
+
     public bool Accepts(ProcessorFile file) => Types.Contains(file.MimeType);
 
     public Task<ProcessorResult> ProcessAsync(ProcessorFile file, Stream content, CancellationToken ct)

@@ -210,7 +210,10 @@
     "password_confirmation_unavailable": "Confirm with a passkey or single sign-on instead.",
     "sso_wrong_account": "That single sign-on account isn't the one linked to you.",
     "interrupted": "The step stopped after it began sending to the service, so it may already have happened.",
-    "demo_unavailable": "This isn't available in the demo."
+    "demo_unavailable": "This isn't available in the demo.",
+    "processor_limit_invalid": "The size limit must be more than 0.",
+    "processor_limit_too_high": "The limit is higher than this processor can handle.",
+    "processor_unsupported": "This processor doesn't handle this file."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -250,7 +253,8 @@
     "secondary": "Secondary",
     "shortLinks": "Short links",
     "about": "About",
-    "authentication": "Authentication"
+    "authentication": "Authentication",
+    "processing": "Processing"
   },
   "docs": {
     "learnMore": "Learn more",
@@ -642,6 +646,39 @@
       "delete": "Delete"
     },
     "configHint": "Storage is set in the server configuration. See the README to switch between local disk and S3."
+  },
+  "processing": {
+    "title": "Processing",
+    "intro": "Choose what Avenvail does on its own with uploaded files. Workflows and actions you run on a file aren't affected.",
+    "loadError": "Couldn't load the processing settings",
+    "saveError": "Couldn't save the processing settings",
+    "runAutomatically": "Run {name} automatically",
+    "actionsFor": "Actions for {name}",
+    "anySize": "Any file size",
+    "upTo": "Files up to {size}",
+    "offByDefault": "Off by default",
+    "changeLimit": "Change size limit",
+    "restoreDefaults": "Restore defaults",
+    "limitTitle": "Size limit for {name}",
+    "limitHelp": "Larger files are skipped. Raising the limit later processes the files that were skipped; files already processed stay as they are.",
+    "useProcessorLimit": "No lower limit (up to {size})",
+    "noLimit": "No limit",
+    "limitLabel": "Largest file (MiB)",
+    "limitRequired": "Enter a size, or choose no limit.",
+    "processors": {
+      "avenvail_images_thumbnails": {
+        "name": "Image thumbnails",
+        "description": "Makes previews of JPEG, PNG, GIF and WebP images and reads their size and date taken."
+      },
+      "avenvail_documents_pdf_thumbnail": {
+        "name": "PDF thumbnails",
+        "description": "Makes a preview of the first page of PDF files."
+      },
+      "avenvail_documents_text": {
+        "name": "Document text",
+        "description": "Reads the text inside PDF, Office, OpenDocument, EPUB, RTF, HTML, email and text files so search finds it."
+      }
+    }
   },
   "password": {
     "title": "Change password",

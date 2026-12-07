@@ -30,20 +30,23 @@ public sealed partial class FileProcessorJob(
 
     public static string TypeFor(string processorId) => Prefix + processorId;
 
+    public static object Payload(Guid fileId, ProcessingMode mode) =>
+        mode == ProcessingMode.Manual ? new { fileId, manual = true } : new { fileId };
+
     public async Task RunAsync(JobContext job, CancellationToken ct)
     {
         var processor = processing.Processors.SingleOrDefault(p => TypeFor(p.Id) == job.Type)
             ?? throw new PermanentJobException($"No processor handles {job.Type}.");
-        var fileId = ReadFileId(job.Payload);
+        var (fileId, mode) = ReadPayload(job.Payload);
         var file = await db.Files.AsNoTracking().Include(f => f.Blob).SingleOrDefaultAsync(f => f.Id == fileId, ct);
         if (file is null || file.State == FileState.Deleted)
         {
             return;
         }
         var input = FileProcessing.Describe(file);
-        if (!processor.Accepts(input))
+        if (FileProcessing.SkipReason(processor, await processing.SettingAsync(processor, ct), input, mode) is { } reason)
         {
-            await processing.SetRunAsync(file.Id, processor, ProcessorRunState.Skipped, null, ct);
+            await processing.SetRunAsync(file.Id, processor, ProcessorRunState.Skipped, null, ct, reason);
             db.Invalidate(Processed(file));
             await db.SaveChangesAsync(ct);
             return;
@@ -313,12 +316,13 @@ public sealed partial class FileProcessorJob(
         }
     }
 
-    private static Guid ReadFileId(string payload)
+    private static (Guid FileId, ProcessingMode Mode) ReadPayload(string payload)
     {
         try
         {
             using var doc = JsonDocument.Parse(payload);
-            return doc.RootElement.GetProperty("fileId").GetGuid();
+            var manual = doc.RootElement.TryGetProperty("manual", out var m) && m.ValueKind == JsonValueKind.True;
+            return (doc.RootElement.GetProperty("fileId").GetGuid(), manual ? ProcessingMode.Manual : ProcessingMode.Automatic);
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or FormatException or InvalidOperationException)
         {

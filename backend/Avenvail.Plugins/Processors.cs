@@ -13,11 +13,21 @@ public interface IFileProcessor
     /// <summary>Raise it when the output changes; files processed by an older version are processed again.</summary>
     int Version { get; }
 
+    /// <summary>How the processor is listed on the Processing settings page, and how it runs until an administrator changes it.</summary>
+    ProcessorInfo Info => new(Id, "");
+
+    /// <summary>Whether the processor can handle the file at all. Administrators can only narrow this, never widen it.</summary>
     bool Accepts(ProcessorFile file);
 
     /// <param name="content">The original bytes, seekable, starting at position 0.</param>
     Task<ProcessorResult> ProcessAsync(ProcessorFile file, Stream content, CancellationToken ct);
 }
+
+/// <param name="Name">Shown to administrators, such as "PDF thumbnails".</param>
+/// <param name="Description">One sentence on what the processor makes.</param>
+/// <param name="EnabledByDefault">Whether it runs automatically on a new instance. Turn it off for slow or costly processors.</param>
+/// <param name="MaxInputBytes">The largest file the processor takes; administrators can set a lower automatic limit. Null when it has none.</param>
+public sealed record ProcessorInfo(string Name, string Description, bool EnabledByDefault = true, long? MaxInputBytes = null);
 
 /// <param name="MimeType">Detected by Avenvail from the content, never the client's claim.</param>
 public sealed record ProcessorFile(Guid Id, string Name, string MimeType, long Size);

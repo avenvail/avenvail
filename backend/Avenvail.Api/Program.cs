@@ -273,6 +273,7 @@ app.MapUploadLinkEndpoints();
 app.MapShortLinkEndpoints();
 app.MapShareApiEndpoints();
 app.MapInstanceEndpoints();
+app.MapProcessingEndpoints();
 app.MapJobEndpoints();
 app.MapWorkflowEndpoints();
 app.MapWebhookEndpoints();

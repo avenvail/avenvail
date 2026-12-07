@@ -1,0 +1,256 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Avenvail.Api.Data;
+using Avenvail.Api.Jobs;
+using Avenvail.Api.Processing;
+
+namespace Avenvail.Tests;
+
+public sealed class ProcessingSettingsTests : IDisposable
+{
+    private const string Thumbnails = "avenvail.images.thumbnails";
+    private const string DocumentText = "avenvail.documents.text";
+
+    private readonly AvenvailFactory _factory = new();
+
+    public void Dispose() => _factory.Dispose();
+
+    private async Task<Guid> UploadAsync(byte[] bytes, string name)
+    {
+        var content = new MultipartFormDataContent();
+        var file = new ByteArrayContent(bytes);
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        content.Add(file, "file", name);
+        using var client = _factory.TokenClient();
+        var response = await client.PostAsync("/api/v1/uploads", content);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    }
+
+    private async Task RunJobsAsync()
+    {
+        var runner = _factory.Services.GetRequiredService<JobRunner>();
+        while (await runner.ClaimAsync("test", CancellationToken.None) is { } job)
+        {
+            await runner.RunAsync(job, CancellationToken.None);
+        }
+    }
+
+    private async Task<T> WithDb<T>(Func<AvenvailDbContext, Task<T>> action)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return await action(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>());
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null, string? cookie = null)
+    {
+        cookie ??= await _factory.LoginAsync();
+        using var client = _factory.AnonymousClient();
+        return await client.SendAsync(AvenvailFactory.SameOrigin(method, path, body is null ? null : JsonContent.Create(body), cookie));
+    }
+
+    private async Task<JsonElement> SetAsync(string processor, bool enabled, long? maxInputBytes = null)
+    {
+        var response = await SendAsync(HttpMethod.Put, $"/api/v1/processing/processors/{processor}", new { enabled, maxInputBytes });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private Task<ProcessorRun?> RunAsync(Guid fileId, string processor) =>
+        WithDb(db => db.ProcessorRuns.AsNoTracking().SingleOrDefaultAsync(r => r.FileId == fileId && r.Processor == processor));
+
+    private Task<int> ThumbnailCountAsync(Guid fileId) => WithDb(db => db.Derivatives.CountAsync(d => d.FileId == fileId));
+
+    [Fact]
+    public async Task Lists_every_processor_with_its_defaults()
+    {
+        var response = await SendAsync(HttpMethod.Get, "/api/v1/processing/processors");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var items = (await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().ToDictionary(i => i.GetProperty("id").GetString()!);
+
+        var thumbnails = items[Thumbnails];
+        Assert.Equal("Image thumbnails", thumbnails.GetProperty("name").GetString());
+        Assert.True(thumbnails.GetProperty("enabled").GetBoolean());
+        Assert.True(thumbnails.GetProperty("enabledByDefault").GetBoolean());
+        Assert.False(thumbnails.GetProperty("customized").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, thumbnails.GetProperty("maxInputLimit").ValueKind);
+
+        var text = items[DocumentText];
+        Assert.Equal(100L * 1024 * 1024, text.GetProperty("maxInputLimit").GetInt64());
+        Assert.Equal(100L * 1024 * 1024, text.GetProperty("maxInputBytes").GetInt64());
+        Assert.Contains("avenvail.documents.pdf-thumbnail", items.Keys);
+    }
+
+    [Fact]
+    public async Task Only_administrators_see_or_change_processing_settings()
+    {
+        _factory.CreateUser("bob");
+        var cookie = await _factory.LoginAsync("bob");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Get, "/api/v1/processing/processors", cookie: cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Put, $"/api/v1/processing/processors/{Thumbnails}", new { enabled = false }, cookie)).StatusCode);
+
+        using var token = _factory.TokenClient();
+        Assert.NotEqual(HttpStatusCode.OK, (await token.GetAsync("/api/v1/processing/processors")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Turning_a_processor_off_skips_new_files_and_turning_it_on_processes_them()
+    {
+        var item = await SetAsync(Thumbnails, enabled: false);
+        Assert.False(item.GetProperty("enabled").GetBoolean());
+        Assert.True(item.GetProperty("customized").GetBoolean());
+
+        var id = await UploadAsync(ProcessingTests.Png(40, 20), "off.png");
+        await RunJobsAsync();
+
+        var run = await RunAsync(id, Thumbnails);
+        Assert.Equal(ProcessorRunState.Skipped, run!.State);
+        Assert.Equal(ProcessorSkipReasons.Disabled, run.SkipReason);
+        Assert.Equal(0, await ThumbnailCountAsync(id));
+
+        await SetAsync(Thumbnails, enabled: true);
+        await RunJobsAsync();
+
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id, Thumbnails))!.State);
+        Assert.Equal(1, await ThumbnailCountAsync(id));
+    }
+
+    [Fact]
+    public async Task A_file_queued_before_the_processor_was_turned_off_is_skipped()
+    {
+        var id = await UploadAsync(ProcessingTests.Png(40, 20), "queued.png");
+        await SetAsync(Thumbnails, enabled: false);
+
+        await RunJobsAsync();
+
+        Assert.Equal(ProcessorSkipReasons.Disabled, (await RunAsync(id, Thumbnails))!.SkipReason);
+        Assert.Equal(0, await ThumbnailCountAsync(id));
+    }
+
+    [Fact]
+    public async Task Files_over_the_automatic_limit_are_skipped_and_reconsidered_when_it_is_raised()
+    {
+        var bytes = ProcessingTests.Png(400, 400);
+        await SetAsync(Thumbnails, enabled: true, maxInputBytes: 100);
+        var id = await UploadAsync(bytes, "big.png");
+        await RunJobsAsync();
+        Assert.Equal(ProcessorSkipReasons.TooLarge, (await RunAsync(id, Thumbnails))!.SkipReason);
+
+        await SetAsync(Thumbnails, enabled: true, maxInputBytes: 200);
+        await RunJobsAsync();
+        Assert.Equal(ProcessorSkipReasons.TooLarge, (await RunAsync(id, Thumbnails))!.SkipReason);
+
+        await SetAsync(Thumbnails, enabled: true, maxInputBytes: null);
+        await RunJobsAsync();
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id, Thumbnails))!.State);
+    }
+
+    [Fact]
+    public async Task Changing_settings_never_regenerates_existing_results()
+    {
+        var id = await UploadAsync(ProcessingTests.Png(40, 20), "done.png");
+        await RunJobsAsync();
+        var derivative = await WithDb(db => db.Derivatives.AsNoTracking().SingleAsync(d => d.FileId == id));
+
+        await SetAsync(Thumbnails, enabled: false);
+        await SetAsync(Thumbnails, enabled: true, maxInputBytes: 10);
+        await SetAsync(Thumbnails, enabled: true, maxInputBytes: null);
+        await RunJobsAsync();
+
+        var after = await WithDb(db => db.Derivatives.AsNoTracking().SingleAsync(d => d.FileId == id));
+        Assert.Equal(derivative.Id, after.Id);
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id, Thumbnails))!.State);
+    }
+
+    [Fact]
+    public async Task A_processor_can_be_run_by_hand_on_a_file_while_automatic_processing_is_off()
+    {
+        await SetAsync(Thumbnails, enabled: false);
+        var id = await UploadAsync(ProcessingTests.Png(40, 20), "manual.png");
+        await RunJobsAsync();
+        Assert.Equal(0, await ThumbnailCountAsync(id));
+
+        var response = await SendAsync(HttpMethod.Post, $"/api/v1/files/{id}/reprocess?processor={Thumbnails}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await RunJobsAsync();
+
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id, Thumbnails))!.State);
+        Assert.Equal(1, await ThumbnailCountAsync(id));
+    }
+
+    [Fact]
+    public async Task Reprocessing_every_processor_still_follows_the_settings()
+    {
+        await SetAsync(Thumbnails, enabled: false);
+        var id = await UploadAsync(ProcessingTests.Png(40, 20), "auto.png");
+        await RunJobsAsync();
+
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/v1/files/{id}/reprocess")).StatusCode);
+        await RunJobsAsync();
+
+        Assert.Equal(0, await ThumbnailCountAsync(id));
+    }
+
+    [Fact]
+    public async Task Running_a_processor_by_hand_needs_one_that_handles_the_file()
+    {
+        var id = await UploadAsync(ProcessingTests.Png(40, 20), "photo.png");
+
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Post, $"/api/v1/files/{id}/reprocess?processor=example.nope")).StatusCode);
+        var unsupported = await SendAsync(HttpMethod.Post, $"/api/v1/files/{id}/reprocess?processor={DocumentText}");
+        Assert.Equal(HttpStatusCode.BadRequest, unsupported.StatusCode);
+        Assert.Equal("processor_unsupported", (await unsupported.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Limits_must_be_positive_and_within_the_processors_own()
+    {
+        var zero = await SendAsync(HttpMethod.Put, $"/api/v1/processing/processors/{DocumentText}", new { enabled = true, maxInputBytes = 0 });
+        Assert.Equal(HttpStatusCode.BadRequest, zero.StatusCode);
+        Assert.Equal("processor_limit_invalid", (await zero.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        var high = await SendAsync(HttpMethod.Put, $"/api/v1/processing/processors/{DocumentText}", new { enabled = true, maxInputBytes = 200L * 1024 * 1024 });
+        Assert.Equal(HttpStatusCode.BadRequest, high.StatusCode);
+        Assert.Equal("processor_limit_too_high", (await high.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Put, "/api/v1/processing/processors/example.nope", new { enabled = true })).StatusCode);
+
+        var lower = await SetAsync(DocumentText, enabled: true, maxInputBytes: 1024);
+        Assert.Equal(1024, lower.GetProperty("maxInputBytes").GetInt64());
+    }
+
+    [Fact]
+    public async Task Restoring_defaults_removes_the_setting_and_reconsiders_skipped_files()
+    {
+        await SetAsync(Thumbnails, enabled: false);
+        var id = await UploadAsync(ProcessingTests.Png(40, 20), "reset.png");
+        await RunJobsAsync();
+
+        var response = await SendAsync(HttpMethod.Delete, $"/api/v1/processing/processors/{Thumbnails}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var item = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(item.GetProperty("enabled").GetBoolean());
+        Assert.False(item.GetProperty("customized").GetBoolean());
+        Assert.Equal(0, await WithDb(db => db.ProcessorSettings.CountAsync()));
+
+        await RunJobsAsync();
+        Assert.Equal(1, await ThumbnailCountAsync(id));
+    }
+
+    [Fact]
+    public void Effective_settings_never_exceed_the_processors_own_limit()
+    {
+        var processor = new Avenvail.Plugins.Documents.DocumentTextProcessor();
+        var limit = processor.Info.MaxInputBytes;
+
+        Assert.Equal(new EffectiveProcessorSetting(true, limit), FileProcessing.Effective(processor, null));
+        Assert.Equal(new EffectiveProcessorSetting(false, limit), FileProcessing.Effective(processor, new ProcessorSetting { Processor = processor.Id, Enabled = false }));
+        Assert.Equal(new EffectiveProcessorSetting(true, 10), FileProcessing.Effective(processor, new ProcessorSetting { Processor = processor.Id, Enabled = true, MaxInputBytes = 10 }));
+        Assert.Equal(new EffectiveProcessorSetting(true, limit), FileProcessing.Effective(processor, new ProcessorSetting { Processor = processor.Id, Enabled = true, MaxInputBytes = long.MaxValue }));
+    }
+}

@@ -43,6 +43,7 @@ export function useSettingsNav() {
 						{ label: t('nav.users'), icon: 'i-lucide-users', to: '/settings/users' },
 						{ label: t('nav.authentication'), icon: 'i-lucide-shield-check', to: '/settings/authentication' },
 						{ label: t('nav.storage'), icon: 'i-lucide-hard-drive', to: '/settings/storage' },
+						{ label: t('nav.processing'), icon: 'i-lucide-cpu', to: '/settings/processing' },
 						{ label: t('nav.imports'), icon: 'i-lucide-import', to: '/settings/imports' },
 						{ label: t('nav.operations'), icon: 'i-lucide-activity', to: '/settings/operations' },
 					],

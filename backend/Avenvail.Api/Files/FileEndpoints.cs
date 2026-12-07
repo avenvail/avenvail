@@ -286,15 +286,34 @@ public static class FileEndpoints
         return Results.Empty;
     }
 
-    /// <summary>Runs every file processor on the file again, such as after a thumbnail failed.</summary>
-    private static async Task<IResult> ReprocessAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, FileProcessing processing, ShareIssuer shares, IOptions<AvenvailOptions> options, CancellationToken ct)
+    /// <summary>
+    /// Runs the file processors on the file again, such as after a thumbnail failed, following the Processing settings.
+    /// With <paramref name="processor"/>, runs only that processor, even if automatic processing is off for it or the file is over its automatic limit.
+    /// </summary>
+    private static async Task<IResult> ReprocessAsync(Guid id, string? processor, ClaimsPrincipal user, AvenvailDbContext db, FileProcessing processing, ShareIssuer shares, IOptions<AvenvailOptions> options, CancellationToken ct)
     {
         var file = await FindAsync(db, id, OwnerId(user), ct);
         if (file is null)
         {
             return ApiProblems.NotFound();
         }
-        await processing.QueueAsync(file, ct: ct);
+        if (processor is null)
+        {
+            await processing.QueueAsync(file, ct: ct);
+        }
+        else
+        {
+            var only = processing.Processors.SingleOrDefault(p => p.Id == processor);
+            if (only is null)
+            {
+                return ApiProblems.NotFound();
+            }
+            if (!only.Accepts(FileProcessing.Describe(file)))
+            {
+                return ApiProblems.Result(StatusCodes.Status400BadRequest, "processor_unsupported", "The processor doesn't handle this file.");
+            }
+            await processing.QueueAsync(file, [only], ProcessingMode.Manual, ct);
+        }
         await db.SaveChangesAsync(ct);
         return Results.Ok(await DetailAsync(db, file, shares, options.Value, ct));
     }

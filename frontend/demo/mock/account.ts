@@ -37,6 +37,11 @@ export function accountHandlers(store: DemoStore): HttpHandler[] {
 		on(H.handleGetImportCapabilities, () => ({ sources: ['folder', 'zipline', 'xbackbone'].map(kind => ({ kind, available: true })), roots: ['/imports'], maxFileBytes: store.state.instance.maxUploadBytes })),
 		on(H.handleGetJobOverview, () => ({ counts: { queued: 0, running: 0, failed: 0 }, recurring: [] })),
 		on(H.handleListJobs, () => ({ items: [] })),
+		on(H.handleListProcessorSettings, () => [
+			{ id: 'avenvail.documents.text', name: 'Document text', description: '', enabled: true, enabledByDefault: true, maxInputBytes: 100 * 1024 * 1024, maxInputLimit: 100 * 1024 * 1024, customized: false },
+			{ id: 'avenvail.images.thumbnails', name: 'Image thumbnails', description: '', enabled: true, enabledByDefault: true, maxInputBytes: null, maxInputLimit: null, customized: false },
+			{ id: 'avenvail.documents.pdf-thumbnail', name: 'PDF thumbnails', description: '', enabled: true, enabledByDefault: true, maxInputBytes: 100 * 1024 * 1024, maxInputLimit: 100 * 1024 * 1024, customized: false },
+		]),
 		on(H.handleGetSourceCode, () => ({ license: 'AGPL-3.0-or-later', url: 'https://github.com/avenvail/avenvail' })),
 		// Everything else under /api/ (sign-in, tokens, users, imports, storage tests...) is off in the demo.
 		http.all(`${origin()}/api/*`, () => problemResponse(unavailable())),

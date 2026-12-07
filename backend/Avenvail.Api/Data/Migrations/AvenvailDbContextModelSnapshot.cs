@@ -561,6 +561,10 @@ namespace Avenvail.Api.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SkipReason")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("State")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -577,6 +581,26 @@ namespace Avenvail.Api.Data.Migrations
                     b.HasIndex("Processor", "Version");
 
                     b.ToTable("ProcessorRuns");
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Data.ProcessorSetting", b =>
+                {
+                    b.Property<string>("Processor")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("MaxInputBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Processor");
+
+                    b.ToTable("ProcessorSettings");
                 });
 
             modelBuilder.Entity("Avenvail.Api.Data.Share", b =>
