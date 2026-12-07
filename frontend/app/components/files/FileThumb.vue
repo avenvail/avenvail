@@ -2,7 +2,7 @@
 	<div ref="root" class="absolute inset-0 grid place-items-center bg-elevated">
 		<img v-if="kind === 'image'" :src="src" alt="" loading="lazy" class="absolute inset-0 size-full object-contain" @error="broken = true">
 		<div
-			v-else-if="kind === 'text' && snippet !== null"
+			v-else-if="(kind === 'text' || kind === 'document') && snippet !== null"
 			class="absolute inset-x-[12%] top-[10%] -bottom-px rounded-t-sm border border-b-0 border-default bg-default overflow-hidden mask-b-from-70%"
 			aria-hidden="true"
 			data-testid="text-thumb"
@@ -13,11 +13,20 @@
 			>{{ snippet }}</pre>
 		</div>
 		<UIcon v-else :name="fileIcon(file.mimeType)" class="text-dimmed" :class="compact ? 'size-6' : 'size-10'" />
+		<span
+			v-if="kind === 'document' && snippet !== null"
+			class="absolute grid place-items-center rounded-sm bg-default ring ring-default text-muted"
+			:class="compact ? 'end-0.5 bottom-0.5 size-3.5' : 'end-2 bottom-2 size-6'"
+			aria-hidden="true"
+			data-testid="document-badge"
+		>
+			<UIcon :name="fileIcon(file.mimeType)" :class="compact ? 'size-2.5' : 'size-4'" />
+		</span>
 	</div>
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ file: Pick<FileItem, 'id' | 'mimeType' | 'contentUrl' | 'thumbnailUrl'>, compact?: boolean }>()
+const props = defineProps<{ file: Pick<FileItem, 'id' | 'mimeType' | 'contentUrl' | 'thumbnailUrl'> & { textUrl?: string | null }, compact?: boolean }>()
 
 const broken = ref(false)
 const kind = computed(() => broken.value ? 'other' : props.file.thumbnailUrl ? 'image' : previewKind(props.file.mimeType))
@@ -27,19 +36,35 @@ const root = ref<HTMLElement>()
 const snippet = ref<string | null>(null)
 let observer: IntersectionObserver | undefined
 
+const snippetUrl = computed(() => kind.value === 'text' ? props.file.contentUrl : kind.value === 'document' ? props.file.textUrl ?? null : null)
+
 async function loadSnippet() {
-	const text = await textSnippet(props.file.id, props.file.contentUrl, undefined, props.file.mimeType)
+	const url = snippetUrl.value
+	if (!url) return
+	const text = kind.value === 'text'
+		? await textSnippet(props.file.id, url, undefined, props.file.mimeType)
+		: await textSnippet(url, url)
+	if (snippetUrl.value !== url) return
 	snippet.value = text === null ? null : text.split(/\r?\n/).slice(0, 30).join('\n')
 }
 
-onMounted(() => {
-	if (kind.value !== 'text' || !root.value) return
+let seen = false
+function observe() {
+	if (!root.value || observer) return
 	observer = new IntersectionObserver((entries) => {
 		if (!entries.some(e => e.isIntersecting)) return
 		observer?.disconnect()
+		seen = true
 		loadSnippet()
 	}, { rootMargin: '200px' })
 	observer.observe(root.value)
+}
+
+watch(snippetUrl, (url) => {
+	if (!url) snippet.value = null
+	else if (seen) loadSnippet()
+	else observe()
 })
+onMounted(() => { if (snippetUrl.value) observe() })
 onBeforeUnmount(() => observer?.disconnect())
 </script>

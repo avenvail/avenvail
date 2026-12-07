@@ -85,6 +85,33 @@ public sealed class DocumentProcessingTests : IDisposable
     }
 
     [Fact]
+    public async Task The_file_list_links_each_document_to_its_text_and_serves_the_start_of_it()
+    {
+        var lease = await UploadAsync(TestDocuments.Word("Lease agreement for Flat 4B", "Rent is due on the first"), "lease.docx");
+        var scan = await UploadAsync(TestDocuments.Pdf(""), "scan.pdf");
+
+        var items = (await _client.GetFromJsonAsync<JsonElement>("/api/v1/files")).GetProperty("items").EnumerateArray().ToList();
+        var attachment = Assert.Single(await AttachmentsAsync(lease));
+        var textUrl = items.Single(i => i.GetProperty("id").GetString() == lease).GetProperty("textUrl").GetString();
+        Assert.Equal(attachment.GetProperty("contentUrl").GetString(), textUrl);
+        Assert.Equal(JsonValueKind.Null, items.Single(i => i.GetProperty("id").GetString() == scan).GetProperty("textUrl").ValueKind);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, textUrl);
+        request.Headers.Range = new RangeHeaderValue(0, 4);
+        using var response = await _client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.PartialContent, response.StatusCode);
+        Assert.Equal("Lease", await response.Content.ReadAsStringAsync());
+        Assert.Equal("bytes 0-4/52", response.Content.Headers.ContentRange?.ToString());
+        Assert.Equal("text/plain; charset=utf-8", response.Content.Headers.ContentType?.ToString());
+
+        using var beyond = new HttpRequestMessage(HttpMethod.Get, textUrl);
+        beyond.Headers.Range = new RangeHeaderValue(500, null);
+        using var whole = await _client.SendAsync(beyond);
+        Assert.Equal(HttpStatusCode.OK, whole.StatusCode);
+        Assert.Equal("Lease agreement for Flat 4B\nRent is due on the first", await whole.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Pdf_text_layers_are_searchable_and_scanned_pages_store_nothing()
     {
         var report = await UploadAsync(TestDocuments.Pdf("Invoice 48213 from Acme"), "invoice.pdf");

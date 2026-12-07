@@ -29,7 +29,6 @@ export function useFileDetail(o: FileDetailOptions) {
 			const fresh = (await Api.getFile({ path: { id: o.id() } })).data as FileDetail
 			if (seq !== loading) return
 			file.value = fresh
-			loadText()
 		}
 		catch (e) {
 			if (seq !== loading) return
@@ -38,14 +37,22 @@ export function useFileDetail(o: FileDetailOptions) {
 		}
 	}
 
+	let textLoads = 0
+
 	async function loadText() {
+		const seq = ++textLoads
 		textPreview.value = null
 		const f = file.value
-		if (!f || !isText(f.mimeType)) return
-		const text = await textSnippet(f.id, f.contentUrl, previewBytes, f.mimeType)
-		if (file.value?.id === f.id) textPreview.value = text
+		if (!f) return
+		const kind = previewKind(f.mimeType)
+		const documentText = kind === 'document' ? documentTextUrl(f) : null
+		const text = kind === 'text'
+			? await textSnippet(f.id, f.contentUrl, previewBytes, f.mimeType)
+			: documentText ? await textSnippet(documentText, documentText, previewBytes) : null
+		if (seq === textLoads) textPreview.value = text
 	}
 
+	watch(() => file.value ? `${file.value.id}:${file.value.revision}:${documentTextUrl(file.value)}` : null, loadText)
 	watch(o.id, load, { immediate: true })
 
 	const previewFailed = computed(() => file.value?.processing.find(r => r.state === 'failed') ?? null)
@@ -80,12 +87,10 @@ export function useFileDetail(o: FileDetailOptions) {
 
 	async function refresh(notify: boolean) {
 		const id = o.id()
-		const before = file.value
 		try {
 			const fresh = (await Api.getFile({ path: { id } })).data as FileDetail
 			if (file.value?.id !== id) return
 			file.value = fresh
-			if (before?.revision !== fresh.revision) loadText()
 			if (notify) o.onChanged(fresh)
 		}
 		catch { /* the next load shows the error */ }
