@@ -10,7 +10,20 @@ namespace Avenvail.Plugins.Ocr;
 public sealed class GoogleVisionConnection : ConnectionTypeDescriptor<GoogleVisionConnection.Settings>
 {
     public const string DefaultBaseUrl = "https://vision.googleapis.com/v1";
-    public const long MaxImageBytes = 20 * 1024 * 1024;
+    /// <summary>
+    /// Google takes files up to 20 MB, but sent inline as base64 they must fit its 10 MB JSON request limit, which
+    /// leaves about 7 MiB of file.
+    /// </summary>
+    public const long MaxImageBytes = 7 * 1024 * 1024;
+
+    /// <summary>Google's limit on a JSON request, checked on the encoded request before it is sent.</summary>
+    public const int MaxJsonBytes = 10_000_000;
+
+    /// <summary>The PDF pages one files:annotate request may name.</summary>
+    public const int PagesPerRequest = 5;
+
+    /// <summary>The PDF pages read before stopping, each batch of five a separate request.</summary>
+    public const int MaxPages = 50;
 
     public sealed record Settings(
         [property: Setting("API key", Help = "A Google Cloud API key allowed to use the Cloud Vision API. Encrypted, and never shown again."), Required, Secret, MaxLength(500)] string ApiKey,
@@ -34,7 +47,7 @@ public sealed class GoogleVisionConnection : ConnectionTypeDescriptor<GoogleVisi
             Logo = "i-simple-icons-googlecloud",
             SetupUrl = "https://console.cloud.google.com/apis/credentials",
             Keywords = ["ocr", "google", "gcp", "cloud vision", "text detection", "hosted"],
-            Setup = "Turn on the Cloud Vision API in a Google Cloud project with billing, then create an API key restricted to it.",
+            Setup = "Turn on the Cloud Vision API in a Google Cloud project with billing, then create an API key restricted to it. Reads images and PDFs up to 7 MiB, and the first 50 pages of a PDF.",
         },
     ];
 
@@ -149,13 +162,20 @@ public sealed class GoogleVisionConnectionType : IConnectionType<GoogleVisionCon
 
         public IReadOnlyList<string> DefaultLanguages => [];
 
+        public IReadOnlyCollection<string>? MediaTypes => CloudOcr.ImagesAndPdf;
+
         public Task<IReadOnlyList<OcrLanguage>> ListLanguagesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<OcrLanguage>>([]);
 
-        public HttpRequestMessage Annotate(JsonObject body)
+        public HttpRequestMessage Annotate(JsonObject body, string method = "images:annotate")
         {
-            var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_base, "./images:annotate"));
+            var json = CloudOcr.JsonBytes(body);
+            if (json.Length > GoogleVisionConnection.MaxJsonBytes)
+            {
+                throw Outbound.Classified("ocr_image_too_large", "The file is too large for Google Cloud Vision once encoded: requests are limited to 10 MB. Compress the file first, or use another connection.",
+                    ExternalOutcome.NotSent, retryable: false);
+            }
+            var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_base, "./" + method)) { Content = CloudOcr.JsonContent(json) };
             request.Headers.TryAddWithoutValidation("x-goog-api-key", connection.Settings.ApiKey);
-            request.Content = CloudOcr.JsonContent(body);
             return request;
         }
 
@@ -165,27 +185,127 @@ public sealed class GoogleVisionConnectionType : IConnectionType<GoogleVisionCon
             ["requests"] = new JsonArray(new JsonObject
             {
                 ["image"] = new JsonObject { ["content"] = Convert.ToBase64String(image) },
-                ["features"] = new JsonArray(new JsonObject { ["type"] = request.Preset == OcrPreset.Sparse ? "TEXT_DETECTION" : "DOCUMENT_TEXT_DETECTION" }),
+                ["features"] = Features(request),
             }),
         };
+
+        private static JsonArray Features(OcrRequest request) =>
+            new(new JsonObject { ["type"] = request.Preset == OcrPreset.Sparse ? "TEXT_DETECTION" : "DOCUMENT_TEXT_DETECTION" });
+
+        /// <summary>
+        /// A files:annotate request for pages <paramref name="first"/> to <paramref name="last"/>. The first request names
+        /// none, so Google reads the first five, or fewer when the PDF is shorter, and says how many there are.
+        /// </summary>
+        public static JsonObject FileBody(OcrRequest request, byte[] file, int first, int last)
+        {
+            var annotate = new JsonObject
+            {
+                ["inputConfig"] = new JsonObject { ["content"] = Convert.ToBase64String(file), ["mimeType"] = request.MediaType },
+                ["features"] = Features(request),
+            };
+            if (first > 1)
+            {
+                annotate["pages"] = new JsonArray([.. Enumerable.Range(first, last - first + 1).Select(p => (JsonNode)p)]);
+            }
+            return new JsonObject { ["requests"] = new JsonArray(annotate) };
+        }
 
         public async Task<OcrResult> RecognizeAsync(OcrRequest request, CancellationToken ct)
         {
             var elapsed = Stopwatch.StartNew();
             var image = await CloudOcr.ReadAsync(request, GoogleVisionConnection.MaxImageBytes, Service, ct);
+            if (!OcrMediaTypes.IsImage(request.MediaType))
+            {
+                return await ReadDocumentAsync(request, image, elapsed, ct);
+            }
             using var message = Annotate(Body(request, image));
             using var response = await CloudOcr.SendAsync(connection.Http, message, ct);
             var body = await Outbound.ReadJsonAsync(response, 16 * 1024 * 1024, ct);
             return Read(body, request, elapsed.Elapsed);
         }
 
+        /// <summary>
+        /// Reads the PDF five pages at a time, as files:annotate allows, up to <see cref="GoogleVisionConnection.MaxPages"/>.
+        /// Every page asked for must come back, blank or not; a batch missing one fails rather than reporting it read.
+        /// </summary>
+        private async Task<OcrResult> ReadDocumentAsync(OcrRequest request, byte[] file, Stopwatch elapsed, CancellationToken ct)
+        {
+            var pages = new SortedDictionary<int, string>();
+            var languages = new List<string>();
+            int? total = null;
+            for (var first = 1; first <= Math.Min(total ?? GoogleVisionConnection.PagesPerRequest, GoogleVisionConnection.MaxPages); first += GoogleVisionConnection.PagesPerRequest)
+            {
+                var last = Math.Min(first + GoogleVisionConnection.PagesPerRequest - 1, Math.Min(total ?? int.MaxValue, GoogleVisionConnection.MaxPages));
+                using var message = Annotate(FileBody(request, file, first, last), "files:annotate");
+                using var response = await CloudOcr.SendAsync(connection.Http, message, ct);
+                var body = await Outbound.ReadJsonAsync(response, 16 * 1024 * 1024, ct);
+                var batch = ReadFile(body, first);
+                total ??= batch.Total ?? throw CloudOcr.Invalid(Service, "it didn't say how many pages the PDF has.");
+                var expected = Enumerable.Range(first, Math.Min(last, total.Value) - first + 1).ToList();
+                var missing = expected.Where(p => !batch.Pages.ContainsKey(p)).ToList();
+                if (missing.Count > 0)
+                {
+                    throw CloudOcr.Invalid(Service, CloudOcr.Invariant($"it returned no result for page {string.Join(", ", missing)}."));
+                }
+                foreach (var page in expected)
+                {
+                    pages[page] = batch.Pages[page];
+                }
+                languages.AddRange(batch.Languages);
+            }
+            return new OcrResult(CloudOcr.JoinPages(pages.Values), null, [], [.. languages.Distinct()], 0, 0, elapsed.Elapsed)
+            {
+                Pages = pages.Count,
+                PageCount = total,
+            };
+        }
+
+        /// <summary>
+        /// Each page's text by page number, empty for a blank page, the languages found, and the PDF's page count.
+        /// Pages without a number are taken in order from <paramref name="first"/>.
+        /// </summary>
+        internal static (IReadOnlyDictionary<int, string> Pages, IReadOnlyList<string> Languages, int? Total) ReadFile(JsonNode? body, int first = 1)
+        {
+            var file = (body?["responses"] as JsonArray)?.FirstOrDefault() as JsonObject ?? throw CloudOcr.Invalid(Service);
+            if (file["error"] is JsonObject error)
+            {
+                throw Failed(error);
+            }
+            var pages = new Dictionary<int, string>();
+            var languages = new List<string>();
+            var index = 0;
+            foreach (var page in (file["responses"] as JsonArray ?? []).OfType<JsonObject>())
+            {
+                if (page["error"] is JsonObject pageError)
+                {
+                    throw Failed(pageError);
+                }
+                var number = (int?)page["context"]?["pageNumber"] ?? first + index;
+                index++;
+                if (page["fullTextAnnotation"] is JsonObject annotation)
+                {
+                    pages[number] = (string?)annotation["text"] ?? CloudOcr.Text(Words(annotation));
+                    languages.AddRange(((annotation["pages"] as JsonArray)?.FirstOrDefault()?["property"]?["detectedLanguages"] as JsonArray ?? [])
+                        .Select(l => (string?)l?["languageCode"]).OfType<string>());
+                }
+                else
+                {
+                    pages[number] = "";
+                }
+            }
+            return (pages, languages, (int?)file["totalPages"]);
+        }
+
+        private static NodeException Failed(JsonObject error) =>
+            Outbound.Classified("ocr_" + ((string?)error["status"] ?? "failed").ToLowerInvariant(), "Google Cloud Vision couldn't read the file.", ExternalOutcome.Rejected,
+                detail: Outbound.Sanitize((string?)error["message"]));
+
         internal static OcrResult Read(JsonNode? body, OcrRequest request, TimeSpan duration)
         {
             var result = (body?["responses"] as JsonArray)?.FirstOrDefault() as JsonObject ?? throw CloudOcr.Invalid(Service);
             if (result["error"] is JsonObject error)
             {
-                throw Outbound.Classified("ocr_" + ((string?)error["status"] ?? "failed").ToLowerInvariant(), "Google Cloud Vision couldn't read the image.", ExternalOutcome.Rejected,
-                    detail: Outbound.Sanitize((string?)error["message"]));
+                throw Failed(error);
             }
             if (result["fullTextAnnotation"] is not JsonObject annotation)
             {

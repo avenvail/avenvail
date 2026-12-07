@@ -4,7 +4,7 @@ namespace Avenvail.Plugins.Capabilities;
 
 // Experimental version 1 of the ocr contract (https://docs.avenvail.dev/development/plugins#ocr). It may change before 1.0.
 
-/// <summary>Reads the text in an image. Any engine can provide it; Avenvail OCR is the first-party one.</summary>
+/// <summary>Reads the text in an image or a scanned document. Any engine can provide it; Avenvail OCR is the first-party one.</summary>
 public sealed class TextRecognition : Capability<IOcrClient>
 {
     public const string CapabilityId = "ocr";
@@ -38,11 +38,14 @@ public interface IOcrClient
     /// <summary>The languages the engine has, as it lists them.</summary>
     Task<IReadOnlyList<OcrLanguage>> ListLanguagesAsync(CancellationToken ct);
 
-    /// <summary>The image media types the engine reads, or null for any image Extract text sends.</summary>
+    /// <summary>
+    /// The media types the engine reads, images and documents such as <c>application/pdf</c>, or null for the images
+    /// in <see cref="OcrMediaTypes.Images"/>.
+    /// </summary>
     IReadOnlyCollection<string>? MediaTypes => null;
 
     /// <summary>
-    /// Reads one image. An image with no text succeeds with empty <see cref="OcrResult.Text"/>; only a failure to
+    /// Reads one image or document, every page of it the engine can. A file with no text succeeds with empty <see cref="OcrResult.Text"/>; only a failure to
     /// read throws. Engine errors are <see cref="Workflows.NodeException"/>s with codes starting <c>ocr_</c>, or
     /// classified by <see cref="Outbound"/>.
     /// </summary>
@@ -83,7 +86,7 @@ public sealed record OcrPreprocessing(OcrSegmentation? Segmentation = null, int?
     public bool IsEmpty => Segmentation is null && Scale is null && Invert is null && Threshold is null;
 }
 
-/// <param name="Content">The image's bytes. The caller owns the stream.</param>
+/// <param name="Content">The file's bytes. The caller owns the stream.</param>
 /// <param name="Languages">Language codes, or empty for <see cref="IOcrClient.DefaultLanguages"/>.</param>
 /// <param name="IdempotencyKey">The same for every attempt of one step.</param>
 /// <param name="Timeout">How long the engine may take, when the step limits it.</param>
@@ -104,7 +107,29 @@ public sealed record OcrRequest(Stream Content, string MediaType, long Length, I
 }
 
 /// <param name="Confidence">From 0 to 1, or null when no text was found.</param>
-public sealed record OcrResult(string Text, double? Confidence, IReadOnlyList<OcrWord> Words, IReadOnlyList<string> Languages, int Width, int Height, TimeSpan Duration);
+/// <param name="Words">For images; engines may leave it empty for documents, whose pages have no pixels.</param>
+/// <param name="Width">The image's width in pixels, or 0 for a document.</param>
+public sealed record OcrResult(string Text, double? Confidence, IReadOnlyList<OcrWord> Words, IReadOnlyList<string> Languages, int Width, int Height, TimeSpan Duration)
+{
+    /// <summary>How many pages were read, when the engine says.</summary>
+    public int? Pages { get; init; }
+
+    /// <summary>How many pages the document has, when the engine knows.</summary>
+    public int? PageCount { get; init; }
+}
+
+public static class OcrMediaTypes
+{
+    public const string Pdf = "application/pdf";
+    public const string Docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    public const string Xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    public const string Pptx = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
+    /// <summary>The images an engine reads when it names no <see cref="IOcrClient.MediaTypes"/>.</summary>
+    public static readonly IReadOnlyCollection<string> Images = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"];
+
+    public static bool IsImage(string mediaType) => mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+}
 
 /// <summary>A recognized word and its box, in the original image's pixels. Words on one line share <see cref="Line"/>.</summary>
 public sealed record OcrWord(string Text, double Confidence, int Left, int Top, int Width, int Height, int Line);
