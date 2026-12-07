@@ -71,3 +71,32 @@ test('a password-protected PDF asks for its password', async ({ page }) => {
 	await expect(viewer.getByTestId('pdf-page')).toHaveText('Page 1 of 2')
 	await expect.poll(() => hasInk(viewer.getByRole('img', { name: 'Page 1' }).locator('canvas'))).toBe(true)
 })
+
+test('a PDF in Japanese loads its CMap from the dashboard build', async ({ page }) => {
+	const name = `e2e-${Date.now().toString(36)}-japanese.pdf`
+	await signIn(page)
+	await upload(page, 'japanese.pdf', name)
+
+	const cmap = page.waitForResponse(r => new URL(r.url()).pathname === '/pdfjs/cmaps/UniJIS-UCS2-H.bcmap')
+	await page.getByTestId('file-list').getByRole('button', { name }).click()
+	await page.getByTestId('file-detail').getByRole('button', { name: 'Open full-screen preview' }).click()
+
+	expect((await cmap).status()).toBe(200)
+	const viewer = page.getByTestId('file-preview').getByTestId('pdf-viewer')
+	await expect(viewer.getByTestId('pdf-page')).toHaveText('Page 1 of 1')
+	await expect.poll(() => hasInk(viewer.getByRole('img', { name: 'Page 1' }).locator('canvas'))).toBe(true)
+	await expect(viewer.getByTestId('pdf-page-error')).toHaveCount(0)
+})
+
+test('the PDF viewer assets are served with their types', async ({ request }) => {
+	for (const [path, type] of [
+		['/pdfjs/cmaps/UniJIS-UCS2-H.bcmap', 'application/octet-stream'],
+		['/pdfjs/iccs/CGATS001Compat-v2-micro.icc', 'application/vnd.iccprofile'],
+		['/pdfjs/standard_fonts/FoxitSerif.pfb', 'application/octet-stream'],
+		['/pdfjs/wasm/openjpeg.wasm', 'application/wasm'],
+	]) {
+		const response = await request.get(path!)
+		expect(response.status(), path).toBe(200)
+		expect(response.headers()['content-type'], path).toBe(type)
+	}
+})

@@ -1306,7 +1306,9 @@
     "passwordWrong": "That password didn't work",
     "passwordHelp": "Enter its password to view it. The password stays in this browser tab.",
     "password": "Password",
-    "open": "Open"
+    "open": "Open",
+    "pageError": "This page could not be shown",
+    "retry": "Try again"
   },
   "users": {
     "title": "Users",

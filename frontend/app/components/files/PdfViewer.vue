@@ -32,25 +32,36 @@
 			</div>
 			<div v-else class="flex flex-col items-center gap-4 p-4 w-max min-w-full">
 				<div
-					v-for="(size, i) in sizes" :key="i" ref="pageEls" :data-page="i + 1"
+					v-for="(size, i) in sizes" :key="i" ref="pages" :data-page="i + 1"
 					class="relative shrink-0 bg-default shadow-sm ring ring-default"
 					:style="{ width: `${size.width * zoom * cssUnitsPerPoint}px`, height: `${size.height * zoom * cssUnitsPerPoint}px` }"
 					role="img" :aria-label="t('pdf.pageLabel', { n: i + 1 })"
-				/>
+				>
+					<div data-canvas class="absolute inset-0" />
+					<div v-if="failed.has(i + 1)" class="absolute inset-0 grid place-items-center p-4" data-testid="pdf-page-error">
+						<div class="flex flex-col items-center gap-2 text-center text-muted">
+							<UIcon name="i-lucide-file-x" class="size-8" />
+							<p class="text-sm">
+								{{ t('pdf.pageError') }}
+							</p>
+							<UButton size="xs" color="neutral" variant="outline" icon="i-lucide-rotate-cw" :label="t('pdf.retry')" @click="retry(i + 1)" />
+						</div>
+					</div>
+				</div>
 			</div>
 		</div>
 	</div>
 </template>
 
 <script setup lang="ts">
-import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist'
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 
 const props = defineProps<{ url: string }>()
 
 const { t } = useI18n()
 
 const scroller = ref<HTMLElement>()
-const pageEls = ref<HTMLElement[]>([])
+const pageEls = useTemplateRef<HTMLElement[]>('pages')
 const pageCount = ref(0)
 const sizes = ref<{ width: number, height: number }[]>([])
 const zoom = ref(1)
@@ -59,55 +70,61 @@ const error = ref<string | null>(null)
 const needsPassword = ref(false)
 const passwordWrong = ref(false)
 const password = ref('')
+const failed = ref(new Set<number>())
+const loads = ref(0)
 
 // pdf.js objects stay out of Vue's reactivity: their private fields break inside proxies.
+let generation = 0
 let task: PDFDocumentLoadingTask | null = null
 let doc: PDFDocumentProxy | null = null
 let sendPassword: ((password: string) => void) | null = null
 let observer: IntersectionObserver | null = null
 const visible = new Set<number>()
-const rendered = new Map<number, { zoom: number, canvas: HTMLCanvasElement, task: RenderTask | null }>()
+const rendered = new Map<number, { zoom: number, task: RenderTask | null }>()
 
 watch(() => props.url, open, { immediate: true })
+watch([loads, () => pageEls.value?.length], observe, { flush: 'post' })
 onBeforeUnmount(close)
 
 async function open(url: string) {
 	close()
+	const gen = generation
 	error.value = null
 	needsPassword.value = false
 	passwordWrong.value = false
 	password.value = ''
 	pageCount.value = 0
 	page.value = 1
+	failed.value = new Set()
 	try {
 		const pdfjs = await loadPdfjs()
-		if (url !== props.url) return
+		if (gen !== generation) return
 		const current = task = pdfjs.getDocument({ url, ...pdfAssets, enableXfa: false })
 		current.onPassword = (update: (password: string) => void, reason: number) => {
+			if (gen !== generation) return
 			sendPassword = update
 			passwordWrong.value = reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD
 			needsPassword.value = true
 		}
 		const loaded = await current.promise
-		if (task !== current) return
+		if (gen !== generation) return
 		doc = loaded
 		needsPassword.value = false
 		const first = (await loaded.getPage(1)).getViewport({ scale: 1 })
-		if (task !== current) return
+		if (gen !== generation) return
 		sizes.value = Array.from({ length: loaded.numPages }, () => ({ width: first.width, height: first.height }))
 		pageCount.value = loaded.numPages
 		zoom.value = autoZoom(first, boxSize())
-		await nextTick()
-		observe()
+		loads.value++
 	}
 	catch (e) {
-		if (url === props.url && !(e instanceof Error && e.name === 'AbortException')) {
-			error.value = e instanceof Error ? e.message : String(e)
-		}
+		if (gen === generation && !isCancel(e)) error.value = e instanceof Error ? e.message : String(e)
 	}
 }
 
+/** Invalidates everything in flight, so a load or render that finishes later does nothing. */
 function close() {
+	generation++
 	observer?.disconnect()
 	observer = null
 	visible.clear()
@@ -118,6 +135,10 @@ function close() {
 	task = null
 	doc = null
 	void old?.destroy()
+}
+
+function isCancel(e: unknown) {
+	return e instanceof Error && (e.name === 'AbortException' || e.name === 'RenderingCancelledException')
 }
 
 function submitPassword() {
@@ -131,7 +152,14 @@ function boxSize() {
 	return { width: scroller.value?.clientWidth ?? 800, height: scroller.value?.clientHeight ?? 600 }
 }
 
+function canvasHost(n: number) {
+	return (pageEls.value ?? []).find(e => Number(e.dataset.page) === n)?.querySelector<HTMLElement>('[data-canvas]') ?? null
+}
+
 function observe() {
+	observer?.disconnect()
+	observer = null
+	if (!doc || !pageEls.value?.length) return
 	observer = new IntersectionObserver((entries) => {
 		for (const entry of entries) {
 			const n = Number((entry.target as HTMLElement).dataset.page)
@@ -143,53 +171,56 @@ function observe() {
 				visible.delete(n)
 				rendered.get(n)?.task?.cancel()
 				rendered.delete(n)
-				;(entry.target as HTMLElement).replaceChildren()
+				canvasHost(n)?.replaceChildren()
 			}
 		}
 	}, { root: scroller.value, rootMargin: '100% 0px' })
-	for (const el of pageEls.value) observer.observe(el)
+	for (const el of pageEls.value ?? []) observer.observe(el)
 }
 
 async function renderPage(n: number) {
 	const current = doc
+	const gen = generation
 	const existing = rendered.get(n)
-	if (!current || (existing && existing.zoom === zoom.value)) return
+	if (!current || failed.value.has(n) || (existing && existing.zoom === zoom.value)) return
 	existing?.task?.cancel()
 	const at = zoom.value
-	const canvas = document.createElement('canvas')
-	canvas.className = 'absolute inset-0 size-full'
-	const entry = { zoom: at, canvas, task: null as RenderTask | null }
+	const entry = { zoom: at, task: null as RenderTask | null }
 	rendered.set(n, entry)
-	let pdfPage: PDFPageProxy
+	const stale = () => gen !== generation || rendered.get(n) !== entry
 	try {
-		pdfPage = await current.getPage(n)
-	}
-	catch {
-		return
-	}
-	if (doc !== current || rendered.get(n) !== entry) return
-	const base = pdfPage.getViewport({ scale: 1 })
-	const size = sizes.value[n - 1]
-	if (size && (size.width !== base.width || size.height !== base.height)) {
-		sizes.value[n - 1] = { width: base.width, height: base.height }
-	}
-	const cssWidth = base.width * at * cssUnitsPerPoint
-	const cssHeight = base.height * at * cssUnitsPerPoint
-	const scale = canvasScale(cssWidth, cssHeight, window.devicePixelRatio || 1)
-	const viewport = pdfPage.getViewport({ scale: at * cssUnitsPerPoint * scale })
-	canvas.width = Math.floor(viewport.width)
-	canvas.height = Math.floor(viewport.height)
-	entry.task = pdfPage.render({ canvas, viewport })
-	try {
+		const pdfPage = await current.getPage(n)
+		if (stale()) return
+		const base = pdfPage.getViewport({ scale: 1 })
+		const size = sizes.value[n - 1]
+		if (size && (size.width !== base.width || size.height !== base.height)) {
+			sizes.value[n - 1] = { width: base.width, height: base.height }
+		}
+		const scale = canvasScale(base.width * at * cssUnitsPerPoint, base.height * at * cssUnitsPerPoint, window.devicePixelRatio || 1)
+		const viewport = pdfPage.getViewport({ scale: at * cssUnitsPerPoint * scale })
+		const canvas = document.createElement('canvas')
+		canvas.className = 'absolute inset-0 size-full'
+		canvas.width = Math.floor(viewport.width)
+		canvas.height = Math.floor(viewport.height)
+		entry.task = pdfPage.render({ canvas, viewport })
 		await entry.task.promise
+		entry.task = null
+		if (stale()) return
+		canvasHost(n)?.replaceChildren(canvas)
 	}
-	catch {
-		return
+	catch (e) {
+		if (stale()) return
+		rendered.delete(n)
+		if (isCancel(e)) return
+		failed.value = new Set(failed.value).add(n)
 	}
-	entry.task = null
-	const el = pageEls.value.find(e => Number(e.dataset.page) === n)
-	if (rendered.get(n) !== entry || !el) return
-	el.replaceChildren(canvas)
+}
+
+function retry(n: number) {
+	const next = new Set(failed.value)
+	next.delete(n)
+	failed.value = next
+	void renderPage(n)
 }
 
 function setZoom(value: number) {
@@ -215,7 +246,7 @@ function onScroll() {
 		return
 	}
 	const top = box.getBoundingClientRect().top - box.scrollTop
-	page.value = currentPage(pageEls.value.map((el) => {
+	page.value = currentPage((pageEls.value ?? []).map((el) => {
 		const r = el.getBoundingClientRect()
 		return { top: r.top - top, bottom: r.bottom - top }
 	}), box.scrollTop, box.clientHeight)
