@@ -63,6 +63,10 @@ export type WordConversion = { html: string } | { error: string }
 /** Runs the converter in a worker, so a slow document can't freeze the page; stops it on timeout or abort. */
 function convertInWorker(data: ArrayBuffer, signal?: AbortSignal): Promise<string> {
 	return new Promise((resolve, reject) => {
+		if (signal?.aborted) {
+			reject(new Error('aborted'))
+			return
+		}
 		const worker = new Worker(new URL('../workers/docx.worker.ts', import.meta.url), { type: 'module' })
 		const stop = (error?: Error, html?: string) => {
 			clearTimeout(timer)
@@ -85,6 +89,7 @@ function convertInWorker(data: ArrayBuffer, signal?: AbortSignal): Promise<strin
 
 /** A .docx file as sanitized HTML: headings, lists, tables, links and images, without page layout. Throws when it's too big, too slow or broken. */
 export async function wordToHtml(data: ArrayBuffer, signal?: AbortSignal): Promise<string> {
+	if (signal?.aborted) throw new Error('aborted')
 	const size = unpackedSize(data)
 	if (size === null || size > maxWordUnpackedBytes) throw new Error('too large')
 	const [html, { default: purify }] = await Promise.all([convertInWorker(data, signal), import('dompurify')])

@@ -115,6 +115,14 @@ describe('wordToHtml', () => {
 		expect(FakeWorker.last).toBeUndefined()
 	})
 
+	it('never starts a worker for a conversion that was already cancelled', async () => {
+		vi.stubGlobal('Worker', FakeWorker)
+		const aborter = new AbortController()
+		aborter.abort()
+		await expect(wordToHtml(fixture(), aborter.signal)).rejects.toThrow('aborted')
+		expect(FakeWorker.last).toBeUndefined()
+	})
+
 	it('stops the worker when the converter fails, takes too long or is no longer wanted', async () => {
 		vi.stubGlobal('Worker', FakeWorker)
 		FakeWorker.reply = () => ({ error: 'corrupt' })
