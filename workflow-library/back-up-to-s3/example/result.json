@@ -1,0 +1,36 @@
+{
+	"avenvail": "0.11.0-preview.4f6e794",
+	"date": "2026-12-07",
+	"configuration": [
+		{
+			"label": "S3 connection",
+			"value": "S3-compatible"
+		},
+		{
+			"label": "S3 server",
+			"value": "SeaweedFS 4.56"
+		}
+	],
+	"input": {
+		"file": "input.jpg",
+		"name": "IMG_4182.jpg",
+		"type": "image/jpeg"
+	},
+	"output": {
+		"sent": [
+			{
+				"to": "S3-compatible",
+				"where": "2026-12/IMG_4182.jpg"
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-718bea888115a6dceb6d893625f638b4df9db7d3ad093979bbc94115cc2d3304",
+		"input": "sha256-24107adebd80f80c26fbea274c0173e57cdd8a353999bd4295dbdf366072d676",
+		"screenshots": {
+			"after-dark.webp": "sha256-7906449408568762a9b8222a1d7d35a5b64dc997a5383200420d1fa71bd04db3",
+			"after.webp": "sha256-607f0084952b11518dca173cc17a4e00bc3cbdb116201b8ac327ba7d02f66560"
+		}
+	}
+}

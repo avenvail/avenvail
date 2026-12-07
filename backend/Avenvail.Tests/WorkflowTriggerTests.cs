@@ -192,6 +192,13 @@ public sealed class WorkflowTriggerTests : IDisposable
     }
 
     [Fact]
+    public async Task File_uploaded_reports_file_types_that_never_match()
+    {
+        Assert.Contains("trigger_file_types_invalid", await IssueCodesAsync(Definition("avenvail.core.file-uploaded", """{ "mimeTypes": ["pictures"] }""", "x")));
+        Assert.DoesNotContain("trigger_file_types_invalid", await IssueCodesAsync(Definition("avenvail.core.file-uploaded", """{ "mimeTypes": ["image", "application/pdf"] }""", "x")));
+    }
+
+    [Fact]
     public async Task A_schedule_runs_once_per_time_and_stops_when_turned_off()
     {
         var id = await CreateAsync(Definition(ScheduleTrigger.TypeId, """{ "repeat": "interval", "every": "PT10M" }""", "{{ trigger.scheduledAt }}"));

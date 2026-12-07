@@ -1,0 +1,38 @@
+{
+	"avenvail": "0.11.0-preview.a5ed369",
+	"date": "2026-12-07",
+	"configuration": [
+		{
+			"label": "Notification connection",
+			"value": "ntfy"
+		},
+		{
+			"label": "ntfy",
+			"value": "2.38.3 (self-hosted)"
+		}
+	],
+	"input": {
+		"file": "input.pdf",
+		"name": "apartment-lease-2027.pdf",
+		"type": "application/pdf",
+		"tag": "share"
+	},
+	"output": {
+		"messages": [
+			{
+				"to": "ntfy",
+				"text": "Share link for apartment-lease-2027.pdf\nExpires Dec 14.",
+				"link": "https://files.example.com/s/YDKtbLUJ_yqrQL25PILaZ9_behOdLYEHkbfBhS2Y4cU"
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-b3ba6d2cd10589737f2403e3259df84249dd96b358bcb894c8106445a7726006",
+		"input": "sha256-6ee148edc7e212ba48e5a83b9eddbd6adb52595d491561487f1dd738c35411c7",
+		"screenshots": {
+			"after-dark.webp": "sha256-99607f75c80584dff1654d201036b0b29eec31200ca20b2d345b91061669dd33",
+			"after.webp": "sha256-eab8cb8f021830cb2d06a161506f59a15a7e4e8c8cf3d3c0aa397ee4dc3456d4"
+		}
+	}
+}

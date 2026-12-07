@@ -1,4 +1,5 @@
 ---
+featured: 2
 title: Extract receipt details from photos
 summary: Check each new image for a receipt, read its merchant, date and total into fields you can sort and filter by, and file it in a Receipts folder.
 guide: /guides/extract-receipts

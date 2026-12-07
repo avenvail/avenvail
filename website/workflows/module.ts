@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { join, resolve } from 'node:path'
 import { defineNuxtModule } from '@nuxt/kit'
 import { loadLibrary, relatedPages, shotProblem } from './library.ts'
+import { featuredProblem, sortPages } from './order.ts'
 import type { Shot, WorkflowPage } from './library.ts'
 
 export const libraryRoot = resolve(import.meta.dirname, '../../workflow-library')
@@ -10,10 +11,9 @@ const stepsFile = resolve(import.meta.dirname, '../../docs-site/data/steps.json'
 /** The pages the site shows: published ones, and drafts too when WORKFLOW_DRAFTS=1 (previews). */
 export function workflowPages() {
 	const { pages, problems } = loadLibrary(libraryRoot, JSON.parse(readFileSync(stepsFile, 'utf8')))
-	const aiOrder = ['none', 'optional', 'required']
-	const shown = pages
-		.filter(p => p.published || process.env.WORKFLOW_DRAFTS === '1')
-		.sort((a, b) => aiOrder.indexOf(a.ai) - aiOrder.indexOf(b.ai) || a.title.localeCompare(b.title))
+	const shown = sortPages(pages.filter(p => p.published || process.env.WORKFLOW_DRAFTS === '1'))
+	const duplicate = featuredProblem(shown)
+	if (duplicate) problems.push({ slug: 'workflow-library', message: duplicate, blocking: true })
 	const shotsFile = resolve(import.meta.dirname, 'shots.json')
 	const shots: Record<string, Shot> = existsSync(shotsFile) ? JSON.parse(readFileSync(shotsFile, 'utf8')) : {}
 	const shotOf = (page: WorkflowPage) => {

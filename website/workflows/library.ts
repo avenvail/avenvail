@@ -27,13 +27,24 @@ export interface ExampleOutput {
 	tags?: string[]
 	fields?: { name: string, value: string }[]
 	attachments?: { name: string, text: string }[]
-	messages?: { to: string, text: string }[]
+	/** attachment: the name of the file the message carried. */
+	messages?: { to: string, text: string, attachment?: string, link?: string }[]
+	/** Bytes before and after, when the run changed the file itself. */
+	size?: { before: number, after: number }
+	/** Copies sent to other services, and where they went. */
+	sent?: { to: string, where: string }[]
+	/** The upload an intake workflow failed on, held in quarantine. */
+	quarantined?: { workflow: string, error: string }
 }
 export interface Example {
 	avenvail: string
 	date: string
 	configuration: { label: string, value: string }[]
-	input: { file: string, name: string, type: string }
+	/**
+	 * paste: saved as a text paste. tag, field ("Name=value"): what was done to the file after the upload to start the run.
+	 * folder: the folder it was uploaded into. failedIn: the upload workflow that failed on it.
+	 */
+	input: { file: string, name: string, type: string, paste?: boolean, tag?: string, field?: string, folder?: string, failedIn?: string }
 	output: ExampleOutput
 	/** The file in Avenvail after the run. */
 	screenshot: string
@@ -44,6 +55,8 @@ export interface Example {
 	assets: Record<string, { source: string, author: string, license: string }>
 	/** Pixel sizes of the example's images. */
 	sizes: Record<string, { width: number, height: number }>
+	/** The input's text, for text inputs such as pastes, so the page can show it. */
+	inputText?: string
 	/** False when the template, input or screenshots changed since the capture: only draft previews show it then. */
 	current: boolean
 }
@@ -69,6 +82,9 @@ export interface WorkflowPage {
 	setup: Block[]
 	guide: string | null
 	related: string[]
+	/** Listed first in the library. */
+	/** Position in the Featured row (1 to 3); 0 when not featured. */
+	featured: number
 	example: Example | null
 	published: boolean
 	lastmod: string | null
@@ -143,7 +159,8 @@ export function parsePage(source: string, slug: string, problems: Problem[]) {
 	}
 	const front = (parseYaml(match[1]!) ?? {}) as Record<string, unknown>
 	for (const key of Object.keys(front)) {
-		if (!['title', 'summary', 'guide', 'related'].includes(key)) problems.push({ slug, message: `Unknown front matter "${key}".`, blocking: true })
+		if (!['title', 'summary', 'guide', 'related', 'featured'].includes(key)) problems.push({ slug, message: `Unknown front matter "${key}".`, blocking: true })
+		if (key === 'featured' && ![1, 2, 3].includes(front.featured as number)) problems.push({ slug, message: 'featured must be 1, 2 or 3: the Featured row holds three templates.', blocking: true })
 	}
 	const blocks: Record<'intro' | (typeof sections)[keyof typeof sections], Block[]> = { intro: [], makeItYours: [], setup: [] }
 	let current: keyof typeof blocks | null = 'intro'
@@ -161,7 +178,7 @@ export function parsePage(source: string, slug: string, problems: Problem[]) {
 	}
 	const text = (key: string) => typeof front[key] === 'string' ? (front[key] as string).trim() : null
 	const related = Array.isArray(front.related) ? front.related.map(String) : []
-	return { title: text('title'), summary: text('summary'), guide: text('guide'), related, ...blocks }
+	return { title: text('title'), summary: text('summary'), guide: text('guide'), related, featured: [1, 2, 3].includes(front.featured as number) ? front.featured as number : 0, ...blocks }
 }
 
 function readJson<T>(path: string, slug: string, problems: Problem[]): T | null {
@@ -226,7 +243,12 @@ const outputChecks: Record<keyof ExampleOutput, (v: unknown) => boolean> = {
 	tags: strings,
 	fields: v => records(v, ['name', 'value']),
 	attachments: v => records(v, ['name', 'text']),
-	messages: v => records(v, ['to', 'text']),
+	messages: v => Array.isArray(v) && v.length > 0 && v.every(m => m && typeof m === 'object' && str(m.to) && str(m.text)
+		&& (m.attachment === undefined || str(m.attachment)) && (m.link === undefined || (str(m.link) && /^https:\/\//.test(m.link)))
+		&& Object.keys(m).every(k => ['to', 'text', 'attachment', 'link'].includes(k))),
+	size: v => !!v && typeof v === 'object' && Number.isFinite((v as Record<string, unknown>).before) && Number.isFinite((v as Record<string, unknown>).after),
+	sent: v => records(v, ['to', 'where']),
+	quarantined: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).workflow) && str((v as Record<string, unknown>).error),
 }
 
 /** Why the output can't be shown, or null when it can: every key known and well formed, and at least one. */
@@ -282,7 +304,7 @@ function readExample(dir: string, slug: string, template: Parameters<typeof temp
 	if (output) bad(`result.json ${output}`)
 	if (!result.hashes || !str(result.hashes.template) || !str(result.hashes.input)) bad('result.json needs "hashes" for the template and input it ran. Capture it again with pnpm capture-example.')
 	if (!assets) bad('assets.json is missing. List every example file with its source, author and licence.')
-	const files = readdirSync(exampleDir).filter(f => f !== 'result.json' && f !== 'assets.json')
+	const files = readdirSync(exampleDir).filter(f => f !== 'result.json' && f !== 'assets.json' && f !== 'capture.json')
 	for (const file of files) {
 		const entry = assets?.[file]
 		if (!entry || !str(entry.source) || !str(entry.author) || !str(entry.license)) bad(`${file} needs source, author and license in assets.json.`)
@@ -304,7 +326,10 @@ function readExample(dir: string, slug: string, template: Parameters<typeof temp
 		const size = imageSize(readFileSync(join(exampleDir, file)))
 		if (size) sizes[file] = size
 	}
-	return { example: { ...result, assets: assets ?? {}, sizes, current }, current }
+	const inputText = inputFound && String(result.input.type).startsWith('text/')
+		? readFileSync(join(exampleDir, result.input.file), 'utf8').replace(/\r\n/g, '\n').slice(0, 4000)
+		: undefined
+	return { example: { ...result, assets: assets ?? {}, sizes, current, inputText }, current }
 }
 
 function git(args: string[], cwd: string) {
@@ -402,6 +427,7 @@ export function loadLibrary(root: string, steps: Record<string, { name: string }
 			setup: page.setup,
 			guide: page.guide,
 			related: page.related,
+			featured: page.featured,
 			example,
 			published: missing.length === 0,
 			lastmod: fullHistory ? git(['log', '-1', '--format=%cI', '--', slug], root) || null : null,

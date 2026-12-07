@@ -1,0 +1,71 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.core.post-tagged-files",
+  "name": "Post a file to chat when tagged",
+  "description": "Posts a file to Slack, Discord or Telegram when you tag it, so sharing one is a single tag away.",
+  "icon": "send",
+  "category": "notifications",
+  "keywords": [
+    "slack",
+    "discord",
+    "telegram",
+    "chat",
+    "post",
+    "tag",
+    "share",
+    "team"
+  ],
+  "overview": [
+    "You add the tag \"post\" to a file.",
+    "The file itself is posted to your chat, with its name as the caption."
+  ],
+  "resources": [
+    {
+      "key": "chat",
+      "type": "connection",
+      "name": "Chat connection",
+      "description": "Slack, Discord or Telegram: a connection that can post files."
+    },
+    {
+      "key": "post",
+      "type": "tag",
+      "name": "post",
+      "description": "Add this tag to a file to post it."
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.tag-added@1",
+      "settings": {
+        "tags": [
+          {
+            "resource": "post"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "id": "post",
+        "type": "avenvail.core.post-file@1",
+        "settings": {
+          "connection": {
+            "resource": "chat"
+          },
+          "caption": {
+            "template": "{{ trigger.file.name }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "post"
+      }
+    ]
+  }
+}

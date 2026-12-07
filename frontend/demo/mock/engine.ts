@@ -348,6 +348,62 @@ export interface RunOptions {
 	at?: string
 	/** The run whose change started this one. */
 	cause?: EventOrigin
+	/** Trigger outputs from the event, such as a field's new and previous value. */
+	trigger?: Record<string, unknown>
+}
+
+const testUploads: [string, string][] = [
+	['IMG_2231.heic', 'image/heic'],
+	['apartment-lease-2027.pdf', 'application/pdf'],
+	['clip.mp4', 'video/mp4'],
+	['voice-memo.m4a', 'audio/mp4'],
+	['notes.txt', 'text/plain'],
+	['photos.zip', 'application/zip'],
+]
+
+function mimeMatches(types: string[], mimeType: string) {
+	return !types.length || types.some((t) => {
+		if (!t.includes('/')) return typeOf(mimeType) === t
+		return t.endsWith('/*') ? mimeType.startsWith(t.slice(0, -1)) : mimeType.split(';')[0] === t
+	})
+}
+
+function fieldIds(settings: Record<string, unknown>) {
+	const fields = (settings.fields as { id?: string }[] | undefined) ?? [settings.field as { id?: string } | undefined]
+	return fields.map(f => f?.id).filter((id): id is string => !!id)
+}
+
+/** A made-up upload the trigger's File types let through, like the server's test payload. */
+export function testUpload(types: string[]): [string, string] {
+	const match = testUploads.find(([, mime]) => mimeMatches(types, mime))
+	if (match) return match
+	return ['test-upload', types.find(t => t.includes('/'))!.replace('/*', '/test')]
+}
+
+/** The trigger's outputs other than the file and tag: from the event, or made up for a test like the server does. */
+function triggerValues(store: DemoStore, definition: Definition, file: DemoFile | null, options: RunOptions, now: string): Record<string, unknown> {
+	const type = definition.trigger.type
+	const settings = definition.trigger.settings ?? {}
+	if (type.startsWith('avenvail.core.field-changed@')) {
+		const fieldId = (options.trigger?.fieldId as string | undefined) ?? fieldIds(settings)[0] ?? null
+		const current = file?.detail.fields.find(f => f.fieldId === fieldId)?.value ?? null
+		return { fieldId, value: current, previous: null, ...options.trigger }
+	}
+	if (type.startsWith('avenvail.core.paste-saved@')) {
+		const ext = file?.detail.name.split('.').pop()?.toLowerCase() ?? ''
+		return { language: ext && !['txt', 'md'].includes(ext) ? ext : null }
+	}
+	if (type.startsWith('avenvail.core.schedule@')) return { scheduledAt: now }
+	if (type.startsWith('avenvail.core.webhook@')) return { body: null, query: {}, headers: {}, method: 'POST', receivedAt: now, ...options.trigger }
+	if (type.startsWith('avenvail.core.upload-quarantined@')) {
+		const [name, mimeType] = testUpload((settings.mimeTypes as string[] | undefined) ?? [])
+		const expires = new Date(Date.parse(now) + 7 * 86_400_000).toISOString()
+		return {
+			name, mimeType, size: 2_481_152, workflow: 'Test upload', error: 'This is a test run: no upload was quarantined.',
+			quarantinedAt: now, expiresAt: expires, url: `${location.origin}/automations/quarantine`,
+		}
+	}
+	return {}
 }
 
 export const maxConcurrentRuns = 3
@@ -401,11 +457,7 @@ export function triggerAccepts(store: DemoStore, definition: Definition, file: D
 	const type = definition.trigger.type
 	const settings = definition.trigger.settings ?? {}
 	if (!file) return false
-	const types = (settings.mimeTypes as string[] | undefined) ?? []
-	const kindOk = !types.length || types.some((t) => {
-		if (!t.includes('/')) return typeOf(file.detail.mimeType) === t
-		return t.endsWith('/*') ? file.detail.mimeType.startsWith(t.slice(0, -1)) : file.detail.mimeType.split(';')[0] === t
-	})
+	const kindOk = mimeMatches((settings.mimeTypes as string[] | undefined) ?? [], file.detail.mimeType)
 	const folder = (settings.folder as { id?: string } | undefined)?.id
 	const folderOk = !folder || (file.detail.folderId !== null && store.folderTree(folder).has(file.detail.folderId))
 	if (type.startsWith('avenvail.core.file-uploaded@')) return event === 'file-uploaded' && file.origin !== 'paste' && kindOk && folderOk
@@ -419,8 +471,9 @@ export function triggerAccepts(store: DemoStore, definition: Definition, file: D
 		return event === 'tag-added' && (!tags.length || tags.includes(detail ?? ''))
 	}
 	if (type.startsWith('avenvail.core.field-changed@')) {
-		const field = (settings.field as { id?: string } | undefined)?.id
-		return event === 'field-changed' && (!field || field === detail)
+		const fields = fieldIds(settings)
+		const set = settings.onlyWhenSet === false || file.detail.fields.some(f => f.fieldId === detail)
+		return event === 'field-changed' && (!fields.length || fields.includes(detail ?? '')) && set
 	}
 	return false
 }
@@ -511,7 +564,11 @@ async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition
 	const file = subject && options.test ? structuredClone(subject) : subject
 	const tagIds = options.tagId ? [options.tagId] : []
 	const values: Values = {
-		trigger: { file: file ? fileValue(store, file) : null, ...(tagIds.length ? { tag: store.state.tags.find(t => t.id === tagIds[0]) ?? null } : {}) },
+		trigger: {
+			...triggerValues(store, definition, file, options, run.run.startedAt ?? store.now()),
+			file: file ? fileValue(store, file) : null,
+			...(tagIds.length ? { tag: store.state.tags.find(t => t.id === tagIds[0]) ?? null } : {}),
+		},
 		steps: {},
 		run: { id: run.run.id, startedAt: run.run.startedAt, workflowId: run.run.workflowId, test: run.run.test },
 		owner: { id: store.state.me.id, username: store.state.me.name },

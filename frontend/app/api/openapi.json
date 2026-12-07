@@ -15898,7 +15898,8 @@
           "keywords",
           "groups",
           "surface",
-          "initialSettings"
+          "initialSettings",
+          "runsOnFiles"
         ],
         "type": "object",
         "properties": {
@@ -16064,6 +16065,12 @@
               {
                 "$ref": "#/components/schemas/JsonObject"
               }
+            ]
+          },
+          "runsOnFiles": {
+            "type": [
+              "null",
+              "boolean"
             ]
           }
         }

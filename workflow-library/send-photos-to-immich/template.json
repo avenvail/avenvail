@@ -1,0 +1,82 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.immich.photos",
+  "name": "Send photos to Immich",
+  "description": "Uploads each new photo or video to Immich, in an album, and saves a link to it on the file.",
+  "icon": "images",
+  "category": "image-processing",
+  "keywords": [
+    "immich",
+    "photos",
+    "videos",
+    "album",
+    "homelab",
+    "google photos"
+  ],
+  "overview": [
+    "A photo or video is uploaded.",
+    "It's uploaded to Immich, in the album you choose.",
+    "The photo's Immich link is saved in a field on the file."
+  ],
+  "resources": [
+    {
+      "key": "immich",
+      "type": "connection",
+      "name": "Immich connection"
+    },
+    {
+      "key": "link",
+      "type": "field",
+      "name": "Immich link",
+      "fieldKey": "immich-link",
+      "fieldType": "link"
+    }
+  ],
+  "inputs": [
+    {
+      "key": "album",
+      "type": "text",
+      "name": "Album",
+      "description": "The Immich album photos go into. It's created when it doesn't exist.",
+      "default": "From Avenvail",
+      "required": false
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "image/*",
+          "video/*"
+        ]
+      }
+    },
+    "steps": [
+      {
+        "id": "upload",
+        "type": "avenvail.immich.upload@1",
+        "settings": {
+          "connection": {
+            "resource": "immich"
+          },
+          "album": {
+            "input": "album"
+          },
+          "linkField": {
+            "resource": "link"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "upload"
+      }
+    ]
+  }
+}

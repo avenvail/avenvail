@@ -27,6 +27,7 @@ export function useWorkflowTest(o: WorkflowTestOptions) {
 	const sampleBody = computed(() => triggerId.value === 'avenvail.core.webhook')
 	const needsFile = computed(() => {
 		const files = o.definition.value?.trigger.settings?.files ?? 'none'
+		if (triggerId.value === 'avenvail.core.upload-quarantined') return false
 		if (triggerId.value === 'avenvail.core.schedule' || sampleBody.value) return files !== 'none'
 		return true
 	})

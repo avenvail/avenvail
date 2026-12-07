@@ -1,0 +1,12 @@
+import time
+
+
+def retry(action, attempts=3, wait=2.0):
+    """Run action, retrying with a growing pause when it raises."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return action()
+        except Exception:
+            if attempt == attempts:
+                raise
+            time.sleep(wait * attempt)

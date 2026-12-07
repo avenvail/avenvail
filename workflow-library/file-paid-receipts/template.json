@@ -1,0 +1,90 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.core.file-paid-receipts",
+  "name": "File receipts when they're paid",
+  "description": "Moves a receipt to Paid receipts as soon as you set its Status field to Paid.",
+  "icon": "receipt",
+  "category": "file-organization",
+  "keywords": [
+    "receipts",
+    "invoices",
+    "paid",
+    "status",
+    "field",
+    "bookkeeping"
+  ],
+  "overview": [
+    "You set a file's Status field.",
+    "When it's Paid, the file moves to Paid receipts."
+  ],
+  "resources": [
+    {
+      "key": "status",
+      "type": "field",
+      "name": "Status",
+      "fieldKey": "status",
+      "fieldType": "choice",
+      "fieldOptions": [
+        "To pay",
+        "Paid"
+      ]
+    },
+    {
+      "key": "paid",
+      "type": "folder",
+      "name": "Paid receipts"
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.field-changed@1",
+      "settings": {
+        "fields": [
+          {
+            "resource": "status"
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "id": "is-paid",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "trigger.value"
+              },
+              "operator": "equals",
+              "operand": "Paid"
+            }
+          ]
+        }
+      },
+      {
+        "id": "move",
+        "type": "avenvail.core.move-to-folder@1",
+        "settings": {
+          "folder": {
+            "resource": "paid"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "is-paid"
+      },
+      {
+        "from": "is-paid",
+        "port": "true",
+        "to": "move"
+      }
+    ]
+  }
+}

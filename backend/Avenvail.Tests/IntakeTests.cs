@@ -176,15 +176,15 @@ public sealed class IntakeTests : IDisposable
         Assert.Fail("Jobs kept coming.");
     }
 
-    private async Task<Guid> CreateAsync(string definition, string name = "Intake")
+    private async Task<Guid> CreateAsync(string definition, string name = "Intake", string kind = "intake")
     {
-        var created = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name, kind = "intake", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
+        var created = await ApiJsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name, kind, definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
         return created.GetProperty("id").GetGuid();
     }
 
-    private async Task<Guid> PublishAsync(string definition, bool enable = true, string name = "Intake")
+    private async Task<Guid> PublishAsync(string definition, bool enable = true, string name = "Intake", string kind = "intake")
     {
-        var id = await CreateAsync(definition, name);
+        var id = await CreateAsync(definition, name, kind);
         await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/publish");
         if (enable)
         {
@@ -495,6 +495,79 @@ public sealed class IntakeTests : IDisposable
         Assert.Equal(0, await WithDb(db => db.WorkingItems.CountAsync()));
         Assert.Empty(Directory.EnumerateFiles(Path.Combine(_factory.DataDir, "quarantine")));
     }
+
+    [Fact]
+    public async Task Upload_quarantined_starts_library_workflows_once_per_upload()
+    {
+        const string Listener = """
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.upload-quarantined@1", "settings": SETTINGS },
+              "steps": [{ "id": "code", "type": "avenvail.core.generate-value@1", "settings": { "length": 4, "characters": "hex" } }],
+              "edges": [{ "from": "trigger", "to": "code" }], "options": {} }
+            """;
+        var images = await PublishAsync(Listener.Replace("SETTINGS", """{ "mimeTypes": ["image/*"] }"""), name: "Images", kind: "library");
+        var documents = await PublishAsync(Listener.Replace("SETTINGS", """{ "mimeTypes": ["document"] }"""), name: "Documents", kind: "library");
+        var intake = await PublishAsync(Intake(BreakThenSave, BreakEdges), name: "Screenshots");
+        var (_, secret) = await TokenAsync(IntakeModes.Workflow, intake);
+        BreakNode.FailuresLeft = 2;
+        var upload = await UploadAsync(Screenshot(30, 30, 0), "a.png", secret);
+        await DrainAsync();
+
+        var reservation = (await ReservationAsync(upload.GetProperty("id").GetGuid()))!;
+        var runs = await WithDb(db => db.WorkflowRuns.AsNoTracking().Where(r => r.WorkflowId == images || r.WorkflowId == documents).ToListAsync());
+        var run = Assert.Single(runs);
+        Assert.Equal(images, run.WorkflowId);
+        Assert.Null(run.SubjectFileId);
+        var data = JsonDocument.Parse(run.TriggerData).RootElement;
+        Assert.Equal("a.png", data.GetProperty("name").GetString());
+        Assert.Equal("image/png", data.GetProperty("mimeType").GetString());
+        Assert.Equal("Screenshots", data.GetProperty("workflow").GetString());
+        Assert.Equal("Failed on purpose.", data.GetProperty("error").GetString());
+        Assert.Equal(reservation.ExpiresAt, data.GetProperty("expiresAt").GetDateTime().ToUniversalTime());
+        Assert.EndsWith("/automations/quarantine", data.GetProperty("url").GetString());
+
+        await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{reservation.RunId}/retry");
+        await DrainAsync();
+        Assert.Equal(ReservationStates.Quarantined, (await ReservationAsync(reservation.FileId))!.State);
+        Assert.Equal(1, await WithDb(db => db.WorkflowRuns.CountAsync(r => r.WorkflowId == images)));
+
+        var test = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{images}/test", new { });
+        var tested = await WithDb(db => db.WorkflowRuns.AsNoTracking().SingleAsync(r => r.Id == test.GetProperty("runId").GetGuid()));
+        Assert.Equal("IMG_2231.heic", JsonDocument.Parse(tested.TriggerData).RootElement.GetProperty("name").GetString());
+
+        test = await ApiJsonAsync(HttpMethod.Post, $"/api/v1/workflows/{documents}/test", new { });
+        tested = await WithDb(db => db.WorkflowRuns.AsNoTracking().SingleAsync(r => r.Id == test.GetProperty("runId").GetGuid()));
+        Assert.Equal("application/pdf", JsonDocument.Parse(tested.TriggerData).RootElement.GetProperty("mimeType").GetString());
+
+        var invalid = Listener.Replace("SETTINGS", """{ "mimeTypes": ["not a type"] }""");
+        Assert.Contains("trigger_file_types_invalid", await IssueCodesAsync(invalid, kind: "library"));
+        Assert.DoesNotContain("trigger_file_types_invalid", await IssueCodesAsync(Listener.Replace("SETTINGS", """{ "mimeTypes": ["document", "image/png"] }"""), kind: "library"));
+    }
+
+    [Theory]
+    [InlineData(null, "image/heic")]
+    [InlineData("document", "application/pdf")]
+    [InlineData("video,audio", "video/mp4")]
+    [InlineData("archive", "application/zip")]
+    [InlineData("image/png", "image/png")]
+    [InlineData("font/*", "font/test")]
+    public void Upload_quarantined_tests_with_an_upload_its_file_types_accept(string? types, string expected)
+    {
+        var mimeTypes = types?.Split(',');
+        var (_, mimeType) = UploadQuarantinedTrigger.TestUpload(mimeTypes);
+        Assert.Equal(expected, mimeType);
+        Assert.True(Avenvail.Api.Files.FileTypes.Matches(mimeTypes, mimeType));
+    }
+
+    [Fact]
+    public async Task File_received_reports_file_types_that_never_match()
+    {
+        Assert.Contains("trigger_file_types_invalid", await IssueCodesAsync(Intake(SaveOnly, """{ "from": "trigger", "to": "save" }""", trigger: """{ "mimeTypes": ["pictures"] }""")));
+        Assert.DoesNotContain("trigger_file_types_invalid", await IssueCodesAsync(Intake(SaveOnly, """{ "from": "trigger", "to": "save" }""", trigger: """{ "mimeTypes": ["image", "application/pdf"] }""")));
+    }
+
+    [Fact]
+    public void Upload_quarantined_tests_without_throwing_on_unchecked_file_types() =>
+        Assert.Equal(("upload.bin", "application/octet-stream"), UploadQuarantinedTrigger.TestUpload(["not a type"]));
 
     [Fact]
     public async Task Release_and_delete_resolve_quarantine_once()

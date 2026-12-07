@@ -1,0 +1,166 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.core.organize-by-type",
+  "name": "Organize files by type",
+  "description": "Moves each new upload into a folder for its kind: images, videos, documents, audio or archives.",
+  "icon": "folder-tree",
+  "category": "file-organization",
+  "keywords": [
+    "sort",
+    "organize",
+    "folders",
+    "type",
+    "switch",
+    "tidy"
+  ],
+  "overview": [
+    "A file is uploaded.",
+    "Avenvail checks what kind of file it is.",
+    "It moves to Images, Videos, Documents, Audio or Archives. Anything else stays where it is."
+  ],
+  "resources": [
+    {
+      "key": "images",
+      "type": "folder",
+      "name": "Images"
+    },
+    {
+      "key": "videos",
+      "type": "folder",
+      "name": "Videos"
+    },
+    {
+      "key": "documents",
+      "type": "folder",
+      "name": "Documents"
+    },
+    {
+      "key": "audio",
+      "type": "folder",
+      "name": "Audio"
+    },
+    {
+      "key": "archives",
+      "type": "folder",
+      "name": "Archives"
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {}
+    },
+    "steps": [
+      {
+        "id": "kind",
+        "type": "avenvail.core.switch@1",
+        "settings": {
+          "value": {
+            "ref": "trigger.file.category"
+          },
+          "cases": [
+            {
+              "port": "images",
+              "value": "image"
+            },
+            {
+              "port": "videos",
+              "value": "video"
+            },
+            {
+              "port": "documents",
+              "value": "document"
+            },
+            {
+              "port": "audio",
+              "value": "audio"
+            },
+            {
+              "port": "archives",
+              "value": "archive"
+            }
+          ]
+        }
+      },
+      {
+        "id": "move-images",
+        "type": "avenvail.core.move-to-folder@1",
+        "settings": {
+          "folder": {
+            "resource": "images"
+          }
+        }
+      },
+      {
+        "id": "move-videos",
+        "type": "avenvail.core.move-to-folder@1",
+        "settings": {
+          "folder": {
+            "resource": "videos"
+          }
+        }
+      },
+      {
+        "id": "move-documents",
+        "type": "avenvail.core.move-to-folder@1",
+        "settings": {
+          "folder": {
+            "resource": "documents"
+          }
+        }
+      },
+      {
+        "id": "move-audio",
+        "type": "avenvail.core.move-to-folder@1",
+        "settings": {
+          "folder": {
+            "resource": "audio"
+          }
+        }
+      },
+      {
+        "id": "move-archives",
+        "type": "avenvail.core.move-to-folder@1",
+        "settings": {
+          "folder": {
+            "resource": "archives"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "kind"
+      },
+      {
+        "from": "kind",
+        "port": "images",
+        "to": "move-images"
+      },
+      {
+        "from": "kind",
+        "port": "videos",
+        "to": "move-videos"
+      },
+      {
+        "from": "kind",
+        "port": "documents",
+        "to": "move-documents"
+      },
+      {
+        "from": "kind",
+        "port": "audio",
+        "to": "move-audio"
+      },
+      {
+        "from": "kind",
+        "port": "archives",
+        "to": "move-archives"
+      }
+    ]
+  }
+}

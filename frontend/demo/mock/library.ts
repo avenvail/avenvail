@@ -251,6 +251,7 @@ function setField(store: DemoStore, file: DemoFile, fieldId: string, value: unkn
 	const typed = field.type === 'number' && !empty ? Number(value) : value
 	const current = file.detail.fields.find(f => f.fieldId === fieldId)
 	if (empty ? !current : current && JSON.stringify(current.value) === JSON.stringify(typed)) return file.detail.fields
+	const previous = current?.value ?? null
 	file.detail.fields = file.detail.fields.filter(f => f.fieldId !== fieldId)
 	if (!empty) {
 		file.detail.fields.push({
@@ -263,7 +264,7 @@ function setField(store: DemoStore, file: DemoFile, fieldId: string, value: unkn
 		})
 	}
 	touch(store, file)
-	store.emit('field-changed', file, fieldId, origin)
+	store.emit('field-changed', file, fieldId, origin, { fieldId, value: empty ? null : typed, previous })
 	return file.detail.fields
 }
 

@@ -82,7 +82,7 @@ export default defineNuxtConfig({
 			scan: { globInclude: ['**/*.{vue,ts}'] },
 			icons: [
 				...workflows.pages.map(p => `lucide:${p.icon}`),
-				...[...Object.values(integrations).map(i => i.icon), ...Object.values(triggerIcons)].map(i => i.replace(/^i-lucide-/, 'lucide:')),
+				...[...Object.values(integrations).map(i => i.icon), ...Object.values(triggerIcons)].map(i => i.replace(/^i-(lucide|simple-icons)-/, '$1:')),
 			],
 		},
 	},

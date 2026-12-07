@@ -21,6 +21,9 @@ public sealed partial class AiWorkflowTests
 
     private int _paperlessIds = 10;
 
+    /// <summary>Answer tasks the way Paperless-ngx 3 does: lower-case status, result_data and related_document_ids.</summary>
+    private bool _paperless3;
+
     private async Task<Receiver> PaperlessAsync()
     {
         if (_paperless is not null)
@@ -44,6 +47,18 @@ public sealed partial class AiWorkflowTests
                     await ctx.Response.WriteAsJsonAsync("2bd1f5b4-4c8e-4f3a-9f39-0c7d0e1f0a11");
                     return;
                 case "/api/tasks/":
+                    if (_paperless3)
+                    {
+                        await ctx.Response.WriteAsJsonAsync(new
+                        {
+                            count = 1,
+                            results = new[]
+                            {
+                                new { task_id = (string)ctx.Request.Query["task_id"]!, status = _paperlessTask.Status.ToLowerInvariant(), result_data = new { document_id = _paperlessTask.Document }, related_document_ids = new[] { _paperlessTask.Document } },
+                            },
+                        });
+                        return;
+                    }
                     await ctx.Response.WriteAsJsonAsync(new[]
                     {
                         new { task_id = (string)ctx.Request.Query["task_id"]!, status = _paperlessTask.Status, result = _paperlessTask.Result, related_document = _paperlessTask.Document?.ToString() },
@@ -92,7 +107,7 @@ public sealed partial class AiWorkflowTests
         var good = await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{await PaperlessConnectionAsync()}/test");
         Assert.Equal("passed", good.GetProperty("lastTest").GetProperty("status").GetString());
         Assert.Contains("2.20.0", good.GetProperty("lastTest").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "auth").GetProperty("message").GetString());
-        Assert.Contains("version=5", _paperless!.Requests.Last().Headers["Accept"]);
+        Assert.DoesNotContain("version=", _paperless!.Requests.Last().Headers["Accept"]);
 
         var bad = await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{await PaperlessConnectionAsync("wrong-token-0123456789")}/test");
         Assert.Equal("failed", bad.GetProperty("lastTest").GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "auth").GetProperty("status").GetString());
@@ -150,6 +165,17 @@ public sealed partial class AiWorkflowTests
 
         var missing = await PaperlessRunAsync(new { connection = new { id = connection }, documentType = "Invoice", createMissing = false });
         Assert.Equal("paperless_not_found", Step(missing).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task Send_to_Paperless_reads_Paperless_3_tasks()
+    {
+        var connection = await PaperlessConnectionAsync();
+        _paperless3 = true;
+        _paperlessTask = ("SUCCESS", null, 7);
+        var run = await PaperlessRunAsync(new { connection = new { id = connection } });
+        Assert.Equal("added", Outputs(run).GetProperty("status").GetString());
+        Assert.Equal(7, Outputs(run).GetProperty("documentId").GetInt32());
     }
 
     [Fact]

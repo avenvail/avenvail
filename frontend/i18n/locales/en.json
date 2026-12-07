@@ -1880,6 +1880,7 @@
       "notConfigured": "Not configured",
       "manual": "Started from Files",
       "anyFile": "Any file",
+      "anyUpload": "Any upload",
       "anyTag": "Any tag",
       "anyPaste": "Any paste",
       "codePastes": "Code pastes",

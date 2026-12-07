@@ -102,6 +102,12 @@ function findWorkflow(store: DemoStore, id: string) {
 	return workflow
 }
 
+/** Same rule as the server: enabled, and its trigger runs on chosen files. Intake workflows aren't simulated on files here. */
+export function sendable(store: DemoStore, detail: Api.WorkflowDetail) {
+	if (!detail.workflow.enabled || detail.workflow.kind !== 'library' || !detail.published) return false
+	return nodeOf(store, parseDefinition(detail.published).trigger.type)?.runsOnFiles === true
+}
+
 function item(store: DemoStore, detail: Api.WorkflowDetail): Api.WorkflowItem {
 	const runs = store.state.runs.filter(r => r.run.workflowId === detail.workflow.id && !r.run.test)
 	const last = runs[0]
@@ -169,11 +175,11 @@ function catalogItem(slug: string): Api.TemplateItem {
 
 /** Library events start the matching enabled workflows, like the server's event queue. */
 export function listen(store: DemoStore) {
-	return store.onLibraryEvent((event, file, detail, cause) => {
+	return store.onLibraryEvent((event, file, detail, cause, values) => {
 		for (const workflow of store.state.workflows) {
 			if (!workflow.workflow.enabled || !workflow.published || !mayStart(workflow.workflow.id, cause)) continue
 			const definition = parseDefinition(workflow.published)
-			if (triggerAccepts(store, definition, file, event, detail)) startRun(store, workflow, definition, file, { test: false, cause })
+			if (triggerAccepts(store, definition, file, event, detail)) startRun(store, workflow, definition, file, { test: false, cause, trigger: values })
 		}
 	})
 }
@@ -215,7 +221,7 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 		on(H.handleListWorkflows, (info) => {
 			const runsOnFiles = query(info).get('runsOnFiles') === 'true'
 			return { items: store.state.workflows
-				.filter(w => !runsOnFiles || (w.workflow.enabled && w.workflow.kind === 'library'))
+				.filter(w => !runsOnFiles || sendable(store, w))
 				.map(w => item(store, w))
 				.sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)) }
 		}),
@@ -309,7 +315,8 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 
 		on(H.handleRunWorkflow, async ({ params, request }) => {
 			const workflow = findWorkflow(store, params.id)
-			if (!workflow.published) throw new Problem(409, 'workflow_not_published', 'Publish the workflow first.')
+			if (!workflow.published || !workflow.workflow.enabled) throw new Problem(409, 'workflow_disabled', 'Publish and enable the workflow before running it.')
+			if (!sendable(store, workflow)) throw new Problem(409, 'workflow_not_for_files', 'This workflow\'s trigger can\'t run on chosen files.')
 			const definition = parseDefinition(workflow.published)
 			const ids = (await request.json()).fileIds ?? []
 			const runs = ids.map(id => ({ fileId: id, runId: startRun(store, workflow, definition, requireFile(store, id), { test: false }).run.id }))
@@ -322,7 +329,7 @@ export function workflowHandlers(store: DemoStore): HttpHandler[] {
 			if (issues.some(i => i.severity === 'error')) throw new Problem(400, 'workflow_invalid', 'Fix the problems first.', { issues })
 			const body = await request.json()
 			const file = body.fileId ? requireFile(store, body.fileId) : null
-			const run = startRun(store, workflow, definition, file, { test: true, externalProcessing: !!body.externalProcessing, externalMutations: !!body.externalMutations, tagId: body.tagId })
+			const run = startRun(store, workflow, definition, file, { test: true, externalProcessing: !!body.externalProcessing, externalMutations: !!body.externalMutations, tagId: body.tagId, trigger: body.body === undefined ? undefined : { body: body.body } })
 			return { runId: run.run.id }
 		}),
 		on(H.handleListWorkflowRuns, ({ params }) => ({ items: store.state.runs.filter(r => r.run.workflowId === params.id).map(runItem) })),

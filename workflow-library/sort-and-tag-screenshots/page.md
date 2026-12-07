@@ -1,4 +1,5 @@
 ---
+featured: 1
 title: Sort, name and tag screenshots automatically
 summary: Categorize screenshots, give them descriptive file names, and organize them into folders with relevant tags.
 guide: /guides/categorize-screenshots

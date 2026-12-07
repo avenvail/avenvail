@@ -92,8 +92,6 @@ public sealed class PaperlessConnection : ConnectionTypeDescriptor<PaperlessConn
 
 public sealed partial class PaperlessConnectionType : IConnectionType<PaperlessConnection.Settings>
 {
-    public const string ApiVersion = "5";
-
     /// <summary>Statuses Paperless answers without consuming anything.</summary>
     private static readonly int[] NotStored = [400, 401, 403, 404, 405, 413, 415];
 
@@ -222,25 +220,31 @@ public sealed partial class PaperlessConnectionType : IConnectionType<PaperlessC
             {
                 return null;
             }
-            var result = (string?)task["result"];
-            int? document = task["related_document"] switch
-            {
-                JsonValue v when v.TryGetValue<int>(out var n) => n,
-                JsonValue v when v.TryGetValue<string>(out var s) && int.TryParse(s, CultureInfo.InvariantCulture, out var n) => n,
-                _ => null,
-            };
+            // Paperless-ngx 3 answers lower-case statuses with result_data and related_document_ids; 2.x uses result and related_document.
+            var data = task["result_data"] as JsonObject;
+            var result = task["result"] is JsonValue r && r.TryGetValue<string>(out var text) ? text
+                : data is null ? null : (string?)data["error"] ?? (string?)data["message"] ?? data.ToJsonString();
+            var document = Number(task["related_document"]) ?? Number((task["related_document_ids"] as JsonArray)?.FirstOrDefault()) ?? Number(data?["document_id"]);
             if (document is null && result is not null && DocumentNumber().Match(result) is { Success: true } m)
             {
                 document = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
             }
-            return new PaperlessTask((string?)task["status"] ?? "PENDING", document, result);
+            return new PaperlessTask(((string?)task["status"] ?? "PENDING").ToUpperInvariant(), document, result);
         }
+
+        private static int? Number(JsonNode? node) => node switch
+        {
+            JsonValue v when v.TryGetValue<int>(out var n) => n,
+            JsonValue v when v.TryGetValue<string>(out var s) && int.TryParse(s, CultureInfo.InvariantCulture, out var n) => n,
+            _ => null,
+        };
 
         internal HttpRequestMessage Request(HttpMethod method, string path)
         {
             var request = new HttpRequestMessage(method, new Uri(_base, path));
             request.Headers.Authorization = new AuthenticationHeaderValue("Token", connection.Settings.Token);
-            request.Headers.Accept.Add(MediaTypeWithQualityHeaderValue.Parse($"application/json; version={ApiVersion}"));
+            // No version pin: Paperless-ngx 3 refuses the old ones, and these endpoints answer the same in every version.
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             return request;
         }
 

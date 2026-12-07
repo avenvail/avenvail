@@ -51,7 +51,9 @@
 					<figure class="min-w-0">
 						<figcaption class="mb-3">
 							<span class="text-sm font-semibold tracking-wide text-primary uppercase">Before</span>
-							<span class="mt-1 block text-toned">Uploaded as <span class="font-mono text-[0.9375rem] text-highlighted">{{ page.example.input.name }}</span></span>
+							<span class="mt-1 block text-toned">
+								{{ page.example.input.paste ? 'Saved as a paste:' : 'Uploaded as' }} <span class="font-mono text-[0.9375rem] text-highlighted">{{ page.example.input.name }}</span><template v-if="startedBy">, {{ startedBy }}</template>
+							</span>
 						</figcaption>
 						<img
 							v-if="page.example.input.type.startsWith('image/')"
@@ -62,6 +64,7 @@
 							decoding="async"
 							class="block h-auto w-full rounded-xl border border-default"
 						>
+						<pre v-else-if="page.example.inputText" class="overflow-x-auto rounded-xl border border-default bg-elevated/50 p-4 font-mono text-sm leading-relaxed text-highlighted">{{ page.example.inputText }}</pre>
 						<a v-else :href="`/workflows/${page.slug}/${page.example.input.file}`" class="inline-flex items-center gap-2 font-medium text-primary hover:underline">
 							<UIcon name="i-lucide-file" class="size-4" />
 							Open the input file
@@ -71,7 +74,7 @@
 					<figure class="min-w-0">
 						<figcaption class="mb-3">
 							<span class="text-sm font-semibold tracking-wide text-primary uppercase">After</span>
-							<span class="mt-1 block text-toned">{{ onlyMessages ? 'The message it sent, word for word.' : 'The same file in Avenvail.' }}</span>
+							<span class="mt-1 block text-toned">{{ onlyMessages ? (page.example.output.messages?.some(m => m.attachment) ? 'What it posted: the file, with its name as the caption.' : 'The message it sent, word for word.') : page.example.output.quarantined ? 'The upload on the Quarantine page.' : 'The same file in Avenvail.' }}</span>
 						</figcaption>
 						<ShotFrame v-if="!onlyMessages" class="w-fit max-w-full bg-default">
 							<WorkflowsThemedImage
@@ -84,14 +87,34 @@
 						</ShotFrame>
 						<div v-for="(message, i) in page.example.output.messages ?? []" :key="i" class="rounded-xl border border-default bg-elevated/50 p-5" :class="{ 'mt-4': !onlyMessages }">
 							<p class="flex items-center gap-2 text-sm text-muted">
-								<UIcon name="i-lucide-bell" class="size-4" />
-								Sent to {{ message.to }}
+								<UIcon :name="message.attachment ? 'i-lucide-send' : 'i-lucide-bell'" class="size-4" />
+								{{ message.attachment ? 'Posted to' : 'Sent to' }} {{ message.to }}
 							</p>
+							<template v-if="message.attachment">
+								<img
+									v-if="page.example.input.type.startsWith('image/')"
+									:src="`/workflows/${page.slug}/${page.example.input.file}`"
+									:width="inputSize?.width"
+									:height="inputSize?.height"
+									:alt="`${message.attachment}, attached to the message.`"
+									decoding="async"
+									class="mt-3 block h-auto max-h-72 w-auto max-w-full rounded-lg border border-default"
+								>
+								<p v-else class="mt-3 inline-flex items-center gap-2 rounded-lg border border-default bg-default px-3 py-2 font-mono text-sm text-highlighted">
+									<UIcon name="i-lucide-file" class="size-4 text-muted" />
+									{{ message.attachment }}
+								</p>
+							</template>
 							<p class="mt-3 font-semibold text-highlighted">
 								{{ message.text.split('\n')[0] }}
 							</p>
 							<p class="mt-1 leading-relaxed whitespace-pre-wrap text-toned">
 								{{ message.text.split('\n').slice(1).join('\n') }}
+							</p>
+							<p v-if="message.link" class="mt-3 flex min-w-0 items-center gap-2 text-sm text-muted">
+								<UIcon name="i-lucide-link" class="size-4 shrink-0" />
+								<span class="sr-only">Link in the message:</span>
+								<span class="truncate font-mono text-toned">{{ message.link }}</span>
 							</p>
 						</div>
 						<dl v-if="changes.length" class="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2" aria-label="What changed">
@@ -369,6 +392,16 @@ const onlyMessages = !!example?.output.messages?.length && Object.keys(example.o
 
 interface Change { label: string, icon: string, value?: string, chips?: string[], mono?: boolean }
 /** What the run changed, in a few short lines under the After screenshot. */
+function bytes(n: number) {
+	return n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
+}
+const startedBy = example?.input.tag
+	? `then tagged “${example.input.tag}”`
+	: example?.input.field
+		? `then ${example.input.field.split('=')[0]} set to “${example.input.field.split('=').slice(1).join('=')}”`
+		: example?.input.failedIn
+			? `with “${example.input.failedIn}” on, which couldn't process it`
+			: example?.input.folder ? `into ${example.input.folder}` : null
 const changes: Change[] = example
 	? [
 			...(example.output.name ? [{ label: 'Renamed', icon: 'i-lucide-pencil', value: example.output.name, mono: true }] : []),
@@ -376,6 +409,9 @@ const changes: Change[] = example
 			...(example.output.tags?.length ? [{ label: 'Tagged', icon: 'i-lucide-tag', chips: example.output.tags }] : []),
 			...(example.output.fields ?? []).map(f => ({ label: f.name, icon: 'i-lucide-text-cursor-input', value: f.value })),
 			...(example.output.attachments ?? []).map(a => ({ label: a.name, icon: 'i-lucide-paperclip', value: 'Added and indexed for search' })),
+			...(example.output.size ? [{ label: 'Size', icon: 'i-lucide-minimize-2', value: `${bytes(example.output.size.before)} → ${bytes(example.output.size.after)}, ${Math.round((1 - example.output.size.after / example.output.size.before) * 100)}% smaller` }] : []),
+			...(example.output.sent ?? []).map(c => ({ label: `Sent to ${c.to}`, icon: 'i-lucide-cloud-upload', value: c.where, mono: c.where.includes('/') })),
+			...(example.output.quarantined ? [{ label: 'Quarantined', icon: 'i-lucide-shield-alert', value: example.output.quarantined.error }] : []),
 		]
 	: []
 

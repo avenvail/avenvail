@@ -853,6 +853,64 @@
     "maxAttempts": 3,
     "outputs": []
   },
+  "avenvail.core.upload-quarantined@1": {
+    "name": "Upload quarantined",
+    "kind": "trigger",
+    "category": "triggers",
+    "workflowKinds": [
+      "library"
+    ],
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "name",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "mimeType",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "size",
+        "type": "number",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "workflow",
+        "type": "string",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "error",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "quarantinedAt",
+        "type": "date-time",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "expiresAt",
+        "type": "date-time",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "url",
+        "type": "string",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "avenvail.core.wait@1": {
     "name": "Wait",
     "kind": "control",
