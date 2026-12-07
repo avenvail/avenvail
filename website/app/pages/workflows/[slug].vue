@@ -74,7 +74,7 @@
 							<span class="text-sm font-semibold tracking-wide text-primary uppercase">After</span>
 							<span class="mt-1 block text-toned">{{ afterCaption }}</span>
 						</figcaption>
-						<ShotFrame class="w-fit max-w-full bg-default">
+						<ShotFrame v-if="!onlyMessages" class="w-fit max-w-full bg-default">
 							<img
 								:src="`/workflows/${page.slug}/${page.example.screenshot}`"
 								:width="shotSize?.width"
@@ -84,12 +84,16 @@
 								class="block h-auto max-w-full"
 							>
 						</ShotFrame>
-						<div v-for="(message, i) in page.example.output.messages ?? []" :key="i" class="mt-4 rounded-xl border border-default p-4">
-							<p class="text-sm text-muted">
+						<div v-for="(message, i) in page.example.output.messages ?? []" :key="i" class="rounded-xl border border-default bg-elevated/50 p-5" :class="{ 'mt-4': !onlyMessages }">
+							<p class="flex items-center gap-2 text-sm text-muted">
+								<UIcon name="i-lucide-bell" class="size-4" />
 								Sent to {{ message.to }}
 							</p>
-							<p class="mt-1.5 leading-relaxed whitespace-pre-wrap text-highlighted">
-								{{ message.text }}
+							<p class="mt-3 font-semibold text-highlighted">
+								{{ message.text.split('\n')[0] }}
+							</p>
+							<p class="mt-1 leading-relaxed whitespace-pre-wrap text-toned">
+								{{ message.text.split('\n').slice(1).join('\n') }}
 							</p>
 						</div>
 					</figure>
@@ -112,7 +116,7 @@
 				</figure>
 
 				<div class="mt-6 grid gap-x-10 gap-y-4 lg:grid-cols-2">
-					<details class="group self-start rounded-xl border border-default">
+					<details v-if="!onlyMessages" class="group self-start rounded-xl border border-default">
 						<summary class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3 font-medium text-highlighted">
 							What the run saved, as text
 							<UIcon name="i-lucide-chevron-down" class="size-4 text-muted transition-transform group-open:rotate-180" />
@@ -353,6 +357,7 @@ const inputAsset = example?.assets[example.input.file]
 const inputSize = example?.sizes[example.input.file]
 const shotSize = example?.sizes[example.screenshot]
 const searchSize = example?.search ? example.sizes[example.search.screenshot] : undefined
+const onlyMessages = !!example?.output.messages?.length && Object.keys(example.output).length === 1
 const afterCaption = example ? afterText(example.output) : ''
 
 function half(size?: { width: number, height: number }) {
@@ -368,7 +373,7 @@ function afterText(output: NonNullable<typeof example>['output']) {
 		...(output.attachments ?? []).map(a => `its ${a.name} attachment`),
 	].filter(Boolean) as string[]
 	const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]
-	const sent = output.messages?.length ? 'And the message it sent.' : ''
+	const sent = output.messages?.length ? (parts.length ? 'And the message it sent.' : 'The message it sent, word for word.') : ''
 	return list ? `The same file in Avenvail, with ${list}. ${sent}`.trim() : sent || 'The same file in Avenvail.'
 }
 
