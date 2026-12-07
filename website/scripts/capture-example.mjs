@@ -6,7 +6,8 @@
 // The password comes from AVENVAIL_PASSWORD. Use a throwaway instance: the run creates a workflow, folders, tags and fields,
 // and the uploaded file is moved to Trash at the end.
 // The input file must already be in workflow-library/<slug>/example/ and listed in its assets.json.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
@@ -116,19 +117,34 @@ for (const input of template.inputs ?? []) {
 }
 for (const [label, value] of Object.entries(pairs(args.note))) configuration.push({ label, value })
 
+// Everything a capture makes goes here first, and replaces the example only once all of it succeeded.
+const staging = mkdtempSync(join(tmpdir(), 'avenvail-capture-'))
+const shotFile = /^(after|search)(-dark)?\.webp$/
+
 /**
- * The file's details panel in Avenvail after the run, saved as example/after.webp (and after-dark.webp in the dark theme),
- * plus the optional search, all listed in assets.json.
+ * The file's details panel in Avenvail after the run, as after.webp (and after-dark.webp in the dark theme), plus the
+ * optional search, all listed in assets.json.
  */
 async function screenshot(file, output) {
 	const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {})
 	try {
 		for (const theme of ['light', 'dark']) await screenshotTheme(browser, theme, file, output)
-		writeFileSync(join(exampleDir, 'assets.json'), `${JSON.stringify(assets, null, '\t')}\n`)
 	}
 	finally {
 		await browser.close()
 	}
+}
+
+/** Moves the new screenshots, assets.json and result.json into example/, and removes screenshots this capture didn't take. */
+function replaceExample(result) {
+	const made = readdirSync(staging)
+	for (const old of readdirSync(exampleDir).filter(f => shotFile.test(f) && !made.includes(f))) {
+		unlinkSync(join(exampleDir, old))
+		delete assets[old]
+	}
+	for (const f of made) copyFileSync(join(staging, f), join(exampleDir, f))
+	writeFileSync(join(exampleDir, 'assets.json'), `${JSON.stringify(assets, null, '\t')}\n`)
+	writeFileSync(join(exampleDir, 'result.json'), `${JSON.stringify(result, null, '\t')}\n`)
 }
 
 async function screenshotTheme(browser, theme, file, output) {
@@ -171,7 +187,7 @@ async function screenshotTheme(browser, theme, file, output) {
 		return Math.max(...[...body?.children ?? []].filter(c => c.getBoundingClientRect().height > 0).map(c => c.getBoundingClientRect().bottom)) - top
 	})
 	const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, bottom + 16) } })
-	await sharp(png).webp({ quality: 90 }).toFile(join(exampleDir, `after${suffix}.webp`))
+	await sharp(png).webp({ quality: 90 }).toFile(join(staging, `after${suffix}.webp`))
 	assets[`after${suffix}.webp`] = { source: `A screenshot of the file in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
 	if (args.search) {
 		await page.setViewportSize({ width: 1280, height: 640 })
@@ -185,7 +201,7 @@ async function screenshotTheme(browser, theme, file, output) {
 		const row = await page.getByText(file.name).last().boundingBox()
 		const left = Math.max(0, heading.x - 32)
 		const clip = { x: left, y: heading.y - 32, width: 1280 - left, height: row.y + row.height + 48 - (heading.y - 32) }
-		await sharp(await page.screenshot({ clip })).webp({ quality: 90 }).toFile(join(exampleDir, `search${suffix}.webp`))
+		await sharp(await page.screenshot({ clip })).webp({ quality: 90 }).toFile(join(staging, `search${suffix}.webp`))
 		assets[`search${suffix}.webp`] = { source: `A screenshot of a library search for "${args.search}" in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
 	}
 	await context.close()
@@ -253,11 +269,13 @@ try {
 	const problem = outputProblem(output)
 	if (problem) throw new Error(`The run succeeded but left nothing to show: ${problem}`)
 	await screenshot(file, output)
-	writeFileSync(join(exampleDir, 'result.json'), `${JSON.stringify(result, null, '\t')}\n`)
+	result.hashes.screenshots = Object.fromEntries(readdirSync(staging).sort().map(f => [f, fileHash(join(staging, f))]))
+	replaceExample(result)
 	console.log(`Saved workflow-library/${slug}/example/result.json from run ${run.id}:`)
 	console.log(JSON.stringify(output, null, 2))
 }
 finally {
+	rmSync(staging, { recursive: true, force: true })
 	await call('POST', `/api/v1/workflows/${workflow.id}/disable`, { cancelRuns: false }).catch(() => {})
 	// Trashed, so the next capture's search and duplicate notes don't show it.
 	if (uploadedId) await call('DELETE', `/api/v1/files/${uploadedId}`).catch(() => {})

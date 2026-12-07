@@ -3,7 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, it } from 'node:test'
-import { fileHash, imageSize, loadLibrary, outputProblem, parsePage, relatedPages, requirementOf, templateHash } from './library.ts'
+import { fileHash, imageSize, loadLibrary, outputProblem, parsePage, relatedPages, requirementOf, shotProblem, templateHash, captureArgs } from './library.ts'
 import type { Problem } from './library.ts'
 
 const libraryRoot = resolve(import.meta.dirname, '../../workflow-library')
@@ -139,6 +139,29 @@ describe('verified examples', () => {
 		assert.equal(pages.find(p => p.slug === slug)?.published, false)
 	})
 
+	it('goes back to draft when a screenshot isn\'t from the recorded run', () => {
+		const record = (dir: string) => {
+			const example = join(dir, 'example')
+			const others = ['after-dark.webp', 'search.webp', 'search-dark.webp']
+			for (const f of others) rmSync(join(example, f))
+			const assets = JSON.parse(readFileSync(join(example, 'assets.json'), 'utf8'))
+			for (const f of others) delete assets[f]
+			writeFileSync(join(example, 'assets.json'), JSON.stringify(assets))
+			const result = JSON.parse(readFileSync(join(example, 'result.json'), 'utf8'))
+			delete result.search
+			result.hashes.screenshots = { 'after.webp': fileHash(join(example, 'after.webp')) }
+			writeFileSync(join(example, 'result.json'), JSON.stringify(result))
+		}
+		const recorded = withCopy(record)
+		assert.equal(recorded.pages.find(p => p.slug === slug)?.published, true)
+		const replaced = withCopy((dir) => {
+			record(dir)
+			writeFileSync(join(dir, 'example', 'after.webp'), 'other bytes')
+		})
+		assert.equal(replaced.pages.find(p => p.slug === slug)?.published, false)
+		assert.ok(replaced.problems.some(p => p.slug === slug && /aren't the ones this run took/.test(p.message)))
+	})
+
 	it('hashes templates the same whatever the key order', () => {
 		assert.equal(templateHash({ definition: { a: 1, b: [{ c: 2, d: 3 }] } }), templateHash({ definition: { b: [{ d: 3, c: 2 }], a: 1 } }))
 	})
@@ -201,5 +224,57 @@ describe('imageSize', () => {
 	it('gives every example image its size', () => {
 		const page = loadLibrary(libraryRoot, steps).pages.find(p => p.slug === 'make-images-searchable')!
 		assert.deepEqual(page.example?.sizes['after.webp'], { width: 720, height: 764 })
+	})
+})
+
+describe('shotProblem', () => {
+	const template = { definition: { steps: [{ id: 'a' }] }, resources: [], inputs: [] }
+	const dir = mkdtempSync(join(tmpdir(), 'shots-'))
+	writeFileSync(join(dir, 'canvas.webp'), '')
+	const shot = { width: 10, height: 10, template: templateHash(template) }
+
+	it('accepts screenshots of the current template', () => {
+		assert.equal(shotProblem(shot, template, dir), null)
+	})
+
+	it('reports missing, stale and lost screenshots', () => {
+		assert.match(shotProblem(undefined, template, dir)!, /No canvas screenshots/)
+		assert.match(shotProblem(shot, { ...template, definition: { steps: [{ id: 'b' }] } }, dir)!, /older version/)
+		assert.match(shotProblem({ ...shot, vertical: { width: 5, height: 20 } }, template, dir)!, /canvas-vertical\.webp is missing/)
+		rmSync(dir, { recursive: true })
+	})
+
+	it('matches every template in the library', () => {
+		const shots = JSON.parse(readFileSync(resolve(import.meta.dirname, 'shots.json'), 'utf8'))
+		for (const [slug, s] of Object.entries(shots)) {
+			const t = JSON.parse(readFileSync(join(libraryRoot, slug, 'template.json'), 'utf8'))
+			assert.equal(shotProblem(s as never, t, resolve(import.meta.dirname, '../public/workflows', slug)), null, slug)
+		}
+	})
+})
+
+describe('captureArgs', () => {
+	it('reads back services, models, changed settings and notes', () => {
+		const template = {
+			resources: [{ key: 'ai', type: 'connection', name: 'AI connection' }, { key: 'folder', type: 'folder', name: 'Receipts' }],
+			inputs: [
+				{ key: 'length', name: 'Description length', type: 'choice', default: 'detailed', options: [{ value: 'short', label: 'Short' }, { value: 'detailed', label: 'Detailed' }] },
+				{ key: 'max-tags', name: 'Most tags', type: 'number', default: 5 },
+			],
+		}
+		const args = captureArgs(template, { configuration: [
+			{ label: 'AI connection', value: 'OpenRouter' },
+			{ label: 'Model', value: 'qwen/qwen4' },
+			{ label: 'Decision model', value: 'baseten/bison-1' },
+			{ label: 'Description length', value: 'Short' },
+			{ label: 'Most tags', value: '5' },
+			{ label: 'OCR engine', value: 'Tesseract 5.3.4, English' },
+		] })
+		assert.deepEqual(args, {
+			services: { ai: 'OpenRouter' },
+			models: { model: 'qwen/qwen4', decision: 'baseten/bison-1' },
+			set: { length: 'short' },
+			notes: { 'OCR engine': 'Tesseract 5.3.4, English' },
+		})
 	})
 })

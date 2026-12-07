@@ -122,10 +122,13 @@ function choose() {
 	resize()
 }
 
-/** The starting scale: the whole workflow, but never below a readable size on the page. */
+/**
+ * The starting scale. Expanded, and top to bottom on the page: the whole workflow, since touch screens scroll the page on a
+ * vertical drag. Left to right on the page: the whole width, but never below a readable size, with the rest a sideways drag away.
+ */
 function startScale(width: number, height: number) {
-	if (expanded.value) return fitScale(size.value, width, height)
-	return Math.max(Math.min(readable, 1), fitScale(size.value, width, Infinity))
+	if (expanded.value || layout.value === 'vertical') return fitScale(size.value, width, height)
+	return Math.min(Math.max(readable, fitScale(size.value, width, Infinity)), fitScale(size.value, Infinity, height))
 }
 
 function resize() {
@@ -223,6 +226,10 @@ function onWheel(e: WheelEvent) {
 
 function onKey(e: KeyboardEvent) {
 	const moves: Record<string, [number, number]> = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }
+	if (e.key === 'Tab') {
+		if (expanded.value) trapFocus(e)
+		return
+	}
 	if (e.key === 'Escape' && expanded.value) setExpanded(false)
 	else if (e.key === '+' || e.key === '=') zoomBy(1.25)
 	else if (e.key === '-') zoomBy(1 / 1.25)
@@ -236,12 +243,31 @@ function onKey(e: KeyboardEvent) {
 	e.preventDefault()
 }
 
+/** Keeps Tab inside the expanded viewer, which covers the page. */
+function trapFocus(e: KeyboardEvent) {
+	const focusable = [...frame.value?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex="0"]') ?? []]
+	const first = focusable[0]
+	const last = focusable.at(-1)
+	if (!first || !last) return
+	if (e.shiftKey && document.activeElement === first) {
+		last.focus()
+		e.preventDefault()
+	}
+	else if (!e.shiftKey && document.activeElement === last) {
+		first.focus()
+		e.preventDefault()
+	}
+}
+
+let opener: HTMLElement | null = null
 function setExpanded(next: boolean) {
+	if (next) opener = document.activeElement as HTMLElement | null
 	expanded.value = next
 	document.documentElement.style.overflow = next ? 'hidden' : ''
 	nextTick(() => {
 		choose()
-		view.value?.focus()
+		if (next) view.value?.focus()
+		else (opener?.isConnected ? opener : view.value)?.focus()
 	})
 }
 

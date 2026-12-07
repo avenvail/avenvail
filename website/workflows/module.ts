@@ -1,8 +1,8 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { defineNuxtModule } from '@nuxt/kit'
-import { loadLibrary, relatedPages } from './library.ts'
-import type { WorkflowPage } from './library.ts'
+import { loadLibrary, relatedPages, shotProblem } from './library.ts'
+import type { Shot, WorkflowPage } from './library.ts'
 
 export const libraryRoot = resolve(import.meta.dirname, '../../workflow-library')
 const stepsFile = resolve(import.meta.dirname, '../../docs-site/data/steps.json')
@@ -15,10 +15,17 @@ export function workflowPages() {
 		.filter(p => p.published || process.env.WORKFLOW_DRAFTS === '1')
 		.sort((a, b) => aiOrder.indexOf(a.ai) - aiOrder.indexOf(b.ai) || a.title.localeCompare(b.title))
 	const shotsFile = resolve(import.meta.dirname, 'shots.json')
-	const shots: Record<string, NonNullable<WorkflowPage['shot']>> = existsSync(shotsFile) ? JSON.parse(readFileSync(shotsFile, 'utf8')) : {}
+	const shots: Record<string, Shot> = existsSync(shotsFile) ? JSON.parse(readFileSync(shotsFile, 'utf8')) : {}
+	const shotOf = (page: WorkflowPage) => {
+		const template = JSON.parse(readFileSync(join(libraryRoot, page.slug, 'template.json'), 'utf8'))
+		const problem = shotProblem(shots[page.slug], template, resolve(import.meta.dirname, '../public/workflows', page.slug))
+		if (!problem) return shots[page.slug]!
+		problems.push({ slug: page.slug, message: problem, blocking: page.published })
+		return null
+	}
 	return {
 		problems,
-		pages: shown.map(p => ({ ...p, related: relatedPages(p, shown), shot: shots[p.slug] ?? null })),
+		pages: shown.map(p => ({ ...p, related: relatedPages(p, shown), shot: shotOf(p) })),
 	}
 }
 

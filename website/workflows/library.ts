@@ -40,7 +40,8 @@ export interface Example {
 	/** A library search that finds the file after the run. */
 	search?: { query: string, screenshot: string }
 	/** What the run started from: the template's definition, resources and inputs, and the input file. */
-	hashes: { template: string, input: string }
+	/** screenshots: each after/search screenshot the capture took, so screenshots from another run don't pass as this one's. */
+	hashes: { template: string, input: string, screenshots?: Record<string, string> }
 	assets: Record<string, { source: string, author: string, license: string }>
 	/** Pixel sizes of the example's images. */
 	sizes: Record<string, { width: number, height: number }>
@@ -71,8 +72,11 @@ export interface WorkflowPage {
 	published: boolean
 	lastmod: string | null
 	/** The canvas screenshot's size, once scripts/workflow-shots.mjs has taken it. */
-	shot?: { width: number, height: number, vertical?: { width: number, height: number } } | null
+	shot?: Shot | null
 }
+
+/** A template's canvas screenshots, as scripts/workflow-shots.mjs records them in shots.json. */
+export interface Shot { width: number, height: number, vertical?: { width: number, height: number }, template?: string }
 
 export interface Problem { slug: string, message: string, blocking: boolean }
 
@@ -185,6 +189,19 @@ export function templateHash(template: { definition?: unknown, resources?: unkno
 	return `sha256-${createHash('sha256').update(JSON.stringify(what)).digest('hex')}`
 }
 
+/**
+ * Why a template's canvas screenshots can't be shown: missing, taken of an older version of the template, or a file gone.
+ * `dir` is where the template's canvas.webp and canvas-vertical.webp are.
+ */
+export function shotProblem(shot: Shot | undefined, template: Parameters<typeof templateHash>[0], dir: string) {
+	if (!shot) return 'No canvas screenshots yet. Take them with pnpm workflow-shots.'
+	if (shot.template !== templateHash(template)) return 'The canvas screenshots show an older version of the template. Take them again with pnpm workflow-shots.'
+	for (const file of ['canvas.webp', ...(shot.vertical ? ['canvas-vertical.webp'] : [])]) {
+		if (!existsSync(join(dir, file))) return `${file} is missing. Take the screenshots again with pnpm workflow-shots.`
+	}
+	return null
+}
+
 export function fileHash(path: string) {
 	return `sha256-${createHash('sha256').update(readFileSync(path)).digest('hex')}`
 }
@@ -265,7 +282,11 @@ function readExample(dir: string, slug: string, template: Parameters<typeof temp
 	}
 	const inputFound = !!result.input?.file && files.includes(result.input.file)
 	if (result.input?.file && !inputFound) bad(`the input file ${result.input.file} isn't in example/.`)
-	const current = result.hashes?.template === templateHash(template) && inputFound && result.hashes?.input === fileHash(join(exampleDir, result.input.file))
+	const screenshots = result.hashes?.screenshots
+	const sameRun = !screenshots || (files.filter(f => /^(after|search)(-dark)?\.webp$/.test(f)).every(f => f in screenshots)
+		&& Object.entries(screenshots).every(([f, hash]) => files.includes(f) && fileHash(join(exampleDir, f)) === hash))
+	if (!sameRun) problems.push({ slug, message: 'example: the screenshots aren\'t the ones this run took. Capture it again with pnpm capture-example.', blocking: false })
+	const current = sameRun && result.hashes?.template === templateHash(template) && inputFound && result.hashes?.input === fileHash(join(exampleDir, result.input.file))
 	const sizes: Example['sizes'] = {}
 	for (const file of files) {
 		const size = imageSize(readFileSync(join(exampleDir, file)))
@@ -404,4 +425,31 @@ export function relatedPages(page: WorkflowPage, pages: readonly WorkflowPage[])
 		.sort((a, b) => b.s - a.s || a.p.title.localeCompare(b.p.title))
 		.slice(0, 3)
 		.map(x => x.p.slug)
+}
+
+interface TemplateInput { key: string, name: string, type: string, default?: unknown, options?: { value: unknown, label: string }[] }
+interface CaptureTemplate { resources: { key: string, type: string, name: string }[], inputs?: TemplateInput[] }
+const modelLabels: Record<string, 'model' | 'decision' | 'extraction'> = { 'Model': 'model', 'Decision model': 'decision', 'Extraction model': 'extraction' }
+
+/**
+ * What a capture ran with, read back from its result.json so pnpm capture-examples can run it again: the service each
+ * connection used, its models, the settings changed from their defaults and the notes.
+ */
+export function captureArgs(template: CaptureTemplate, result: { configuration: { label: string, value: string }[] }) {
+	const services: Record<string, string> = {}
+	const models: Partial<Record<'model' | 'decision' | 'extraction', string>> = {}
+	const set: Record<string, string> = {}
+	const notes: Record<string, string> = {}
+	for (const { label, value } of result.configuration) {
+		const resource = template.resources.find(r => r.type === 'connection' && r.name === label)
+		const input = template.inputs?.find(i => i.name === label)
+		if (resource) services[resource.key] = value
+		else if (modelLabels[label]) models[modelLabels[label]] = value
+		else if (input) {
+			const raw = input.options?.find(o => o.label === value)?.value ?? value
+			if (String(raw) !== String(input.default ?? '')) set[input.key] = String(raw)
+		}
+		else if (!label.startsWith('Model for ')) notes[label] = value
+	}
+	return { services, models, set, notes }
 }

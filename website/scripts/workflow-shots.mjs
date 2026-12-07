@@ -7,6 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
+import { templateHash } from '../workflows/library.ts'
 import { workflowPages } from '../workflows/module.ts'
 
 const root = resolve(import.meta.dirname, '..')
@@ -76,7 +77,7 @@ try {
 		const vertical = { width: Math.round(tallBox.width), height: Math.round(tallBox.height) }
 		await sharp(wide).webp({ quality: 88 }).toFile(join(out, 'canvas.webp'))
 		await sharp(tallFull).webp({ quality: 88 }).toFile(join(out, 'canvas-vertical.webp'))
-		shots[page.slug] = { ...size, vertical }
+		shots[page.slug] = { ...size, vertical, template: templateHash(JSON.parse(readFileSync(join(root, '../workflow-library', page.slug, 'template.json'), 'utf8'))) }
 		const { width: tallWidth = 0, height: tallHeight = 0 } = await sharp(png).metadata()
 		const tall = { width: Math.round(tallWidth / 2), height: Math.round(tallHeight / 2) }
 

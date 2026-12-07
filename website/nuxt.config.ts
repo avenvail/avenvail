@@ -3,6 +3,7 @@ import workflowLibrary, { workflowPages } from './workflows/module'
 
 const workflows = workflowPages()
 const blocking = workflows.problems.filter(p => p.blocking)
+for (const p of workflows.problems.filter(p => !p.blocking)) console.warn(`Workflow library: ${p.slug}: ${p.message}`)
 if (blocking.length) throw new Error(`Workflow library:\n${blocking.map(p => `- ${p.slug}: ${p.message}`).join('\n')}`)
 const workflowRoutes = workflows.pages.length ? ['/workflows', ...workflows.pages.map(p => `/workflows/${p.slug}`)] : []
 
