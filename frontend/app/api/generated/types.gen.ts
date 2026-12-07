@@ -550,6 +550,7 @@ export type FileListItem = {
     takenAt: null | string;
     matches: null | Array<SearchMatch>;
     automation: null | FileAutomationStatus;
+    textUrl: null | string;
 };
 
 export type FileListPage = {

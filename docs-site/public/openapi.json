@@ -6027,7 +6027,8 @@
           "height",
           "takenAt",
           "matches",
-          "automation"
+          "automation",
+          "textUrl"
         ],
         "type": "object",
         "properties": {
@@ -6120,6 +6121,13 @@
                 "$ref": "#/components/schemas/FileAutomationStatus"
               }
             ]
+          },
+          "textUrl": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The text read from the document (its \"Document text\" attachment), when it has one."
           }
         }
       },

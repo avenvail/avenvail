@@ -9,3 +9,11 @@ export const documentTextProcessor = 'avenvail.documents.text'
 export function processingKind(runs: { processor?: string }[]): 'text' | 'preview' {
 	return runs.length > 0 && runs.every(r => r.processor === documentTextProcessor) ? 'text' : 'preview'
 }
+
+const documentTextName = 'document text'
+
+/** Where the text read from a document is: a list item says, a full file has it among its attachments. */
+export function documentTextUrl(file: { textUrl?: string | null, attachments?: { name: string, contentUrl: string }[] }): string | null {
+	if (file.textUrl !== undefined) return file.textUrl
+	return file.attachments?.find(a => a.name.toLowerCase() === documentTextName)?.contentUrl ?? null
+}
