@@ -1,5 +1,5 @@
 <template>
-	<article class="group relative flex flex-col gap-4 rounded-xl border border-default bg-default p-5 transition-colors hover:border-(--ui-border-accented) hover:bg-elevated/40">
+	<article class="group relative flex flex-col gap-4 rounded-xl border p-5 transition-colors" :class="featured ? 'border-primary/30 bg-primary/4 shadow-sm hover:border-primary/60' : 'border-default bg-default hover:border-(--ui-border-accented) hover:bg-elevated/40'">
 		<div class="flex items-start gap-3">
 			<span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
 				<UIcon :name="`i-lucide-${page.icon}`" class="size-5" />
@@ -20,5 +20,5 @@
 <script setup lang="ts">
 import type { WorkflowPage } from '../../../workflows/library'
 
-defineProps<{ page: WorkflowPage }>()
+defineProps<{ page: WorkflowPage, featured?: boolean }>()
 </script>

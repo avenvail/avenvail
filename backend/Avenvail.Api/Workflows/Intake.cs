@@ -532,6 +532,10 @@ public sealed class WorkflowFinalizeJob(IServiceProvider services, AvenvailDbCon
             return;
         }
         db.Invalidate(new LiveNotice(reservation.OwnerId, LiveEventNames.QuarantineChanged, "quarantined", FileId: reservation.FileId));
+        if (reservation.QuarantinedAt is null)
+        {
+            await UploadQuarantinedTrigger.AddEventAsync(db, run, item, first, expires, options.Value.BaseUri, ct);
+        }
         await db.WorkflowRuns.Where(r => r.Id == run.Id && (r.DataExpiresAt == null || r.DataExpiresAt < expires))
             .ExecuteUpdateAsync(u => u.SetProperty(r => r.DataExpiresAt, expires), ct);
         await db.SaveChangesAsync(ct);

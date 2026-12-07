@@ -5964,7 +5964,8 @@
 				"surface": "expanded",
 				"initialSettings": {
 					"method": "decision"
-				}
+				},
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.ai.describe-image@1",
@@ -6261,7 +6262,8 @@
 					}
 				],
 				"surface": "expanded",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.ai.detect@1",
@@ -6626,7 +6628,8 @@
 					}
 				],
 				"surface": "expanded",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.ai.extract@1",
@@ -7023,7 +7026,8 @@
 				"surface": "expanded",
 				"initialSettings": {
 					"method": "extraction"
-				}
+				},
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.ai.generate-text@1",
@@ -7289,7 +7293,8 @@
 					}
 				],
 				"surface": "expanded",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.ai.suggest-tags@1",
@@ -7745,7 +7750,8 @@
 					}
 				],
 				"surface": "expanded",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.ai.summarize@1",
@@ -8038,7 +8044,8 @@
 					}
 				],
 				"surface": "expanded",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.add-attachment@1",
@@ -8157,7 +8164,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.add-tags@1",
@@ -8268,7 +8276,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.already-in-library@1",
@@ -8394,7 +8403,8 @@
 					}
 				],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.condition@1",
@@ -8530,7 +8540,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "expanded",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.create-share@1",
@@ -8615,7 +8626,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.field-changed@1",
@@ -8738,7 +8750,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": true
 			},
 			{
 				"type": "avenvail.core.file-received@1",
@@ -8839,7 +8852,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": true
 			},
 			{
 				"type": "avenvail.core.file-uploaded@1",
@@ -8922,7 +8936,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": true
 			},
 			{
 				"type": "avenvail.core.generate-value@1",
@@ -9145,7 +9160,8 @@
 				],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.load-content@1",
@@ -9212,7 +9228,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.manual@1",
@@ -9265,7 +9282,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": true
 			},
 			{
 				"type": "avenvail.core.move-to-folder@1",
@@ -9357,7 +9375,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.notify@1",
@@ -9506,7 +9525,8 @@
 					}
 				],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.paste-saved@1",
@@ -9618,7 +9638,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": true
 			},
 			{
 				"type": "avenvail.core.post-file@1",
@@ -9766,7 +9787,8 @@
 					}
 				],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.remove-tags@1",
@@ -9866,7 +9888,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.rename@1",
@@ -9953,7 +9976,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.save-file@1",
@@ -10358,7 +10382,8 @@
 					}
 				],
 				"surface": "expanded",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.schedule@1",
@@ -10579,7 +10604,8 @@
 				],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": false
 			},
 			{
 				"type": "avenvail.core.send-webhook@1",
@@ -10758,7 +10784,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "expanded",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.set-field@1",
@@ -10874,7 +10901,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.set-values@1",
@@ -10953,7 +10981,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.stop@1",
@@ -11002,7 +11031,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.switch@1",
@@ -11107,7 +11137,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "expanded",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.tag-added@1",
@@ -11202,7 +11233,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": true
 			},
 			{
 				"type": "avenvail.core.trash@1",
@@ -11259,7 +11291,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.wait@1",
@@ -11318,7 +11351,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.core.webhook@1",
@@ -11494,7 +11528,146 @@
 				],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": false
+			},
+			{
+				"type": "avenvail.core.upload-quarantined@1",
+				"id": "avenvail.core.upload-quarantined",
+				"version": 1,
+				"kind": "trigger",
+				"category": "triggers",
+				"name": "Upload quarantined",
+				"description": "Runs when an upload is held in quarantine because its intake workflow didn't save it.",
+				"icon": "i-lucide-shield-alert",
+				"pluginId": "avenvail.core",
+				"pluginRelease": "0.11.0-preview.4f6e794+4f6e794ae41187cbbb6f0fc7f002398b6714a5d8",
+				"outputs": [
+					{
+						"name": "name",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "The upload's file name.",
+						"mayBeEmpty": false,
+						"example": "IMG_2231.heic"
+					},
+					{
+						"name": "mimeType",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": null,
+						"mayBeEmpty": false,
+						"example": "image/heic"
+					},
+					{
+						"name": "size",
+						"type": "number",
+						"sensitive": false,
+						"label": null,
+						"description": "Size in bytes.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "workflow",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "The name of the intake workflow that didn't save it.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "error",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "Why the run failed.",
+						"mayBeEmpty": true,
+						"example": null
+					},
+					{
+						"name": "quarantinedAt",
+						"type": "date-time",
+						"sensitive": false,
+						"label": null,
+						"description": null,
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "expiresAt",
+						"type": "date-time",
+						"sensitive": false,
+						"label": null,
+						"description": "When the upload is deleted unless it's released.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "url",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "The Quarantine page, where the upload can be released, retried or deleted.",
+						"mayBeEmpty": false,
+						"example": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"mimeTypes": {
+							"x-type": "string-list",
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"maxItems": 20,
+							"title": "File types",
+							"description": "Kinds of files such as images or documents, or MIME types such as image/png or image/*. Empty means every upload.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-editor": "file-types"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": false,
+				"dataTransmitted": "none",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": "library",
+				"eventType": "upload.quarantined",
+				"latest": true,
+				"workflowKinds": [
+					"library"
+				],
+				"aliases": [],
+				"keywords": [
+					"quarantine",
+					"failed",
+					"intake",
+					"error",
+					"alert"
+				],
+				"groups": [],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": false
 			},
 			{
 				"type": "avenvail.email.send@1",
@@ -11678,7 +11851,8 @@
 					}
 				],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.images.auto-crop@1",
@@ -11758,7 +11932,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.images.compress@1",
@@ -11838,7 +12013,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.images.convert@1",
@@ -11932,7 +12108,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.images.resize@1",
@@ -12029,7 +12206,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.images.strip-metadata@1",
@@ -12097,7 +12275,8 @@
 				"keywords": [],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.immich.add-to-album@1",
@@ -12215,7 +12394,8 @@
 				],
 				"groups": [],
 				"surface": "inline",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.immich.upload@1",
@@ -12465,7 +12645,8 @@
 					}
 				],
 				"surface": "both",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.ocr.extract-text@1",
@@ -12774,7 +12955,8 @@
 					}
 				],
 				"surface": "both",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.paperless.send@1",
@@ -13059,7 +13241,8 @@
 					}
 				],
 				"surface": "both",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.s3.copy@1",
@@ -13297,7 +13480,8 @@
 					}
 				],
 				"surface": "both",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.s3.move@1",
@@ -13520,7 +13704,8 @@
 					}
 				],
 				"surface": "both",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.webdav.copy@1",
@@ -13743,7 +13928,8 @@
 					}
 				],
 				"surface": "both",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			},
 			{
 				"type": "avenvail.webdav.move@1",
@@ -13951,7 +14137,8 @@
 					}
 				],
 				"surface": "both",
-				"initialSettings": null
+				"initialSettings": null,
+				"runsOnFiles": null
 			}
 		],
 		"connectionTypes": {

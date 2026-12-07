@@ -148,7 +148,7 @@ type Listener = (event: string, change: Record<string, unknown>) => void
 export type LibraryEvent = 'file-uploaded' | 'tag-added' | 'field-changed'
 /** The run whose step caused an event, so workflows can't start each other in a loop. */
 export interface EventOrigin { workflowId: string, runId: string, depth: number, ancestry: string[] }
-type Hook = (event: LibraryEvent, file: DemoFile, detail?: string, origin?: EventOrigin) => void
+type Hook = (event: LibraryEvent, file: DemoFile, detail?: string, origin?: EventOrigin, values?: Record<string, unknown>) => void
 
 /** The demo's in-tab database. Saved to sessionStorage, so it survives reloads and is gone with the tab. */
 export class DemoStore {
@@ -221,8 +221,8 @@ export class DemoStore {
 		return () => { this.listeners.delete(listener) }
 	}
 
-	emit(event: LibraryEvent, file: DemoFile, detail?: string, origin?: EventOrigin) {
-		for (const hook of this.hooks) hook(event, file, detail, origin)
+	emit(event: LibraryEvent, file: DemoFile, detail?: string, origin?: EventOrigin, values?: Record<string, unknown>) {
+		for (const hook of this.hooks) hook(event, file, detail, origin, values)
 	}
 
 	onLibraryEvent(hook: Hook) {

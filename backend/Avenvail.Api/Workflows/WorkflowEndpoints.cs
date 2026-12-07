@@ -71,7 +71,7 @@ public static class WorkflowEndpoints
         bool InternalMutation, bool ExternalProcessing, [property: ApiValues(typeof(DataTransmitted), KebabCase = true)] string DataTransmitted, bool ExternalMutation, bool MayCost, [property: ApiValues(typeof(RetrySafety))] string RetrySafety,
         [property: ApiValues(typeof(ResourceClass))] string ResourceClass, bool AdminOnly, int TimeoutSeconds, int MaxAttempts, string? WorkflowKind, string? EventType, bool Latest,
         IReadOnlyList<string>? WorkflowKinds, IReadOnlyList<string> Aliases, IReadOnlyList<string> Keywords, IReadOnlyList<SettingGroup> Groups,
-        [property: ApiValues(typeof(ConfigurationSurface))] string Surface, JsonObject? InitialSettings);
+        [property: ApiValues(typeof(ConfigurationSurface))] string Surface, JsonObject? InitialSettings, bool? RunsOnFiles);
 
     public static void MapWorkflowEndpoints(this IEndpointRouteBuilder app)
     {
@@ -325,7 +325,7 @@ public static class WorkflowEndpoints
         };
         db.WorkflowRevisions.Add(snapshot);
         await db.SaveChangesAsync(ct);
-        var payload = payloadTrigger?.TestPayload(workflow.OwnerId, fileId, body.Body, DateTime.UtcNow)
+        var payload = payloadTrigger?.TestPayload(workflow.OwnerId, fileId, body.Body, result.Definition.Trigger.Settings, DateTime.UtcNow)
             ?? new JsonObject { ["fileId"] = fileId, ["ownerId"] = workflow.OwnerId };
         if (body.TagId is { } tagId)
         {
@@ -566,7 +566,7 @@ public static class WorkflowEndpoints
                 Kebab(d.DataTransmitted), d.ExternalMutation, d.MayCost, Kebab(d.RetrySafety), Kebab(d.ResourceClass), d.AdminOnly,
                 (int)d.Timeout.TotalSeconds, d.Retry.MaxAttempts, trigger?.WorkflowKind, trigger?.EventType, registry.LatestVersion(d.Id) == d.Version,
                 trigger is not null ? [trigger.WorkflowKind] : d.WorkflowKinds, d.Aliases, d.Keywords, d.Groups,
-                Kebab(d.Surface), d.InitialSettings?.DeepClone().AsObject());
+                Kebab(d.Surface), d.InitialSettings?.DeepClone().AsObject(), trigger?.RunsOnFiles);
         }).ToList();
         return Results.Json(new { items }, WorkflowJson.Options);
     }

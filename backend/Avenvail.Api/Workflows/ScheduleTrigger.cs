@@ -62,7 +62,7 @@ public sealed class ScheduleTrigger : PayloadTrigger<ScheduleTrigger.Settings>
 
     protected override bool UsesFile(Settings settings) => settings.Files == ScheduleFiles.Search;
 
-    public override JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, DateTime now) => new()
+    protected override JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, Settings settings, DateTime now) => new()
     {
         ["ownerId"] = ownerId,
         ["fileId"] = fileId,

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, it } from 'node:test'
 import { fileHash, imageSize, loadLibrary, outputProblem, parsePage, relatedPages, requirementOf, shotProblem, templateHash, captureArgs } from './library.ts'
+import { featuredPages, featuredProblem, sortPages } from './order.ts'
 import type { Problem } from './library.ts'
 
 const libraryRoot = resolve(import.meta.dirname, '../../workflow-library')
@@ -60,6 +61,13 @@ describe('parsePage', () => {
 		parsePage(page('## Features\n\nText', 'title: Test\nauthor: someone'), 'x', problems)
 		assert.ok(problems.some(p => /Unknown section "Features"/.test(p.message)))
 		assert.ok(problems.some(p => /Unknown front matter "author"/.test(p.message)))
+	})
+
+	it('allows featured positions 1 to 3 only', () => {
+		const problems: Problem[] = []
+		assert.equal(parsePage(page('Text', 'title: Test\nfeatured: 2'), 'x', problems)!.featured, 2)
+		parsePage(page('Text', 'title: Test\nfeatured: 4'), 'x', problems)
+		assert.deepEqual(problems.map(p => p.message), ['featured must be 1, 2 or 3: the Featured row holds three templates.'])
 	})
 })
 
@@ -193,6 +201,7 @@ describe('verified examples', () => {
 describe('outputProblem', () => {
 	it('accepts what pages show', () => {
 		assert.equal(outputProblem({ name: 'a.png', tags: ['x'], fields: [{ name: 'Total', value: '12' }], attachments: [{ name: 'OCR text', text: 'hi' }], messages: [{ to: 'ntfy', text: 'hi' }] }), null)
+		assert.equal(outputProblem({ size: { before: 2000, after: 900 }, sent: [{ to: 'Immich', where: 'Album' }], quarantined: { workflow: 'Optimize', error: 'Bad image' } }), null)
 	})
 
 	it('refuses empty, unknown and malformed output', () => {
@@ -202,6 +211,36 @@ describe('outputProblem', () => {
 		assert.match(outputProblem({ fields: [{ name: 'Total' }] })!, /fields/)
 		assert.match(outputProblem({ attachments: [{ name: 'a', text: 'b', extra: 'c' }] })!, /attachments/)
 		assert.match(outputProblem(null)!, /output/)
+		assert.match(outputProblem({ size: { before: 'big', after: 1 } })!, /size/)
+		assert.match(outputProblem({ sent: [{ to: 'S3' }] })!, /sent/)
+		assert.match(outputProblem({ quarantined: { workflow: 'Optimize' } })!, /quarantined/)
+		assert.equal(outputProblem({ messages: [{ to: 'Discord', text: 'a.png', attachment: 'a.png' }] }), null)
+		assert.match(outputProblem({ messages: [{ to: 'Discord', text: 'a.png', file: 'a.png' }] })!, /messages/)
+		assert.equal(outputProblem({ messages: [{ to: 'ntfy', text: 'Share link', link: 'https://files.example.com/s/abc' }] }), null)
+		assert.match(outputProblem({ messages: [{ to: 'ntfy', text: 'Share link', link: 'javascript:alert(1)' }] })!, /messages/)
+	})
+})
+
+describe('sortPages', () => {
+	const pages = [
+		{ title: 'B', ai: 'required', featured: 0 },
+		{ title: 'A', ai: 'required', featured: 0 },
+		{ title: 'Z', ai: 'none', featured: 0 },
+		{ title: 'X', ai: 'required', featured: 2 },
+		{ title: 'Y', ai: 'required', featured: 1 },
+	] as const
+
+	it('puts pages without AI first, then sorts by title', () => {
+		assert.deepEqual(sortPages([...pages]).map(p => p.title), ['Z', 'A', 'B', 'X', 'Y'])
+	})
+
+	it('lists featured pages in their order', () => {
+		assert.deepEqual(featuredPages([...pages]).map(p => p.title), ['Y', 'X'])
+	})
+
+	it('refuses two pages in the same Featured position', () => {
+		assert.equal(featuredProblem([{ slug: 'a', featured: 1 }, { slug: 'b', featured: 2 }, { slug: 'c', featured: 0 }, { slug: 'd', featured: 0 }]), null)
+		assert.match(featuredProblem([{ slug: 'a', featured: 1 }, { slug: 'b', featured: 1 }])!, /a and b/)
 	})
 })
 

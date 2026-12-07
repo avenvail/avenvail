@@ -23,8 +23,8 @@ public interface IPayloadTrigger : IWorkflowTrigger
     /// <summary>Whether each run has a file.</summary>
     bool UsesFile(JsonObject settings);
 
-    /// <summary>The payload a test run starts with.</summary>
-    JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, DateTime now);
+    /// <summary>The payload a test run starts with, made to pass the trigger's own filters.</summary>
+    JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, JsonObject settings, DateTime now);
 }
 
 public sealed record FileSearch(string? Query, TimeSpan? OlderThan, int Limit);
@@ -40,7 +40,7 @@ public abstract class PayloadTrigger<TSettings> : NodeDescriptor<TSettings>, IPa
 
     public string WorkflowKind => Avenvail.Plugins.Workflows.WorkflowKinds.Library;
 
-    public string? EventType => null;
+    public virtual string? EventType => null;
 
     public bool RunsOnFiles => false;
 
@@ -60,13 +60,23 @@ public abstract class PayloadTrigger<TSettings> : NodeDescriptor<TSettings>, IPa
 
     protected abstract bool UsesFile(TSettings settings);
 
-    public abstract JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, DateTime now);
+    public JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, JsonObject settings, DateTime now) =>
+        TestPayload(ownerId, fileId, sample, Read(settings), now);
+
+    protected abstract JsonObject TestPayload(Guid ownerId, Guid? fileId, JsonNode? sample, TSettings settings, DateTime now);
 
     /// <summary>The trigger data without the file.</summary>
     protected abstract JsonObject Data(JsonObject payload);
 
+    /// <summary>Whether the trigger's filters let the event start a run.</summary>
+    protected virtual bool Accepts(TSettings settings, JsonObject payload) => true;
+
     public async Task<JsonObject?> TriggerDataAsync(AvenvailDbContext db, Guid ownerId, JsonObject payload, JsonObject settings, CancellationToken ct)
     {
+        if (!Accepts(Read(settings), payload))
+        {
+            return null;
+        }
         var data = Data(payload);
         if (!UsesFile(settings))
         {

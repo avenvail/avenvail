@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { startRunAsync } from '../../../demo/mock/engine'
+import { setField } from '../../../demo/mock/library'
+import { listen, parseDefinition, sendable } from '../../../demo/mock/workflows'
 import { libraryTemplates, templateCatalog } from '../../../demo/mock/templates'
-import { demoApi, demoStore } from './helpers'
+import { demoApi, demoStore, fileNamed } from './helpers'
 
 describe('demo workflow templates', () => {
 	it('lists exactly the templates in the workflow library', async () => {
@@ -66,5 +69,77 @@ describe('demo workflow templates', () => {
 		expect(created.status).toBe(201)
 		const detail = (await api('GET', `/api/v1/workflows/${created.body.id}`)).body
 		expect(JSON.stringify(detail.draft)).not.toContain('"resource"')
+	})
+})
+
+describe('demo runs of library templates', () => {
+	async function imported(store: ReturnType<typeof demoStore>, templateId: string, resources: Record<string, unknown>) {
+		const api = demoApi(store)
+		const created = await api('POST', '/api/v1/workflows/import', { templateId, resources })
+		expect(created.status).toBe(201)
+		const workflow = store.state.workflows.find(w => w.workflow.id === created.body.id)!
+		return { api, workflow, definition: parseDefinition(workflow.draft!) }
+	}
+
+	it('tests the quarantine alert with an upload its file types accept', async () => {
+		const store = demoStore()
+		const ntfy = store.state.connections.find(c => c.typeId === 'avenvail.notifications.ntfy')!
+		const { definition, workflow } = await imported(store, 'avenvail.core.notify-quarantine', { notify: { id: ntfy.id } })
+		definition.trigger.settings = { mimeTypes: ['document'] }
+		const { run, done } = startRunAsync(store, workflow, definition, null, { test: true, delayMs: 0 })
+		await done
+		expect(run.run.state).toBe('succeeded')
+		const settings = run.history.find(h => h.stepId === 'send')!.settings as Record<string, string>
+		expect(settings.title).toBe('apartment-lease-2027.pdf is in quarantine')
+		expect(settings.text).toContain('Test upload didn\'t save it: This is a test run')
+		expect(settings.link).toMatch(/\/automations\/quarantine$/)
+	})
+
+	it('files a receipt when its Status field changes to Paid', async () => {
+		const store = demoStore()
+		const { api, workflow } = await imported(store, 'avenvail.core.file-paid-receipts', { status: { create: true }, paid: { create: true } })
+		await api('POST', `/api/v1/workflows/${workflow.workflow.id}/publish`)
+		await api('POST', `/api/v1/workflows/${workflow.workflow.id}/enable`)
+		const stop = listen(store)
+		const status = store.state.fields.find(f => f.options.includes('Paid'))!
+		const paid = store.liveFolders().find(f => f.name === 'Paid receipts')!
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		setField(store, file, status.id, 'Paid')
+		await vi.waitFor(() => expect(file.detail.folderId).toBe(paid.id), { timeout: 5000 })
+		const run = store.state.runs.find(r => r.run.workflowId === workflow.workflow.id)!
+		await vi.waitFor(() => expect(run.run.state).toBe('succeeded'))
+		expect(run.history.find(h => h.stepId === 'is-paid')!.port).toBe('true')
+		stop()
+	})
+
+	it('never offers quarantine alerts for chosen files', async () => {
+		const store = demoStore()
+		const ntfy = store.state.connections.find(c => c.typeId === 'avenvail.notifications.ntfy')!
+		const { api, workflow } = await imported(store, 'avenvail.core.notify-quarantine', { notify: { id: ntfy.id } })
+		await api('POST', `/api/v1/workflows/${workflow.workflow.id}/publish`)
+		await api('POST', `/api/v1/workflows/${workflow.workflow.id}/enable`)
+		expect(workflow.workflow.enabled).toBe(true)
+		const listed = (await api('GET', '/api/v1/workflows?runsOnFiles=true')).body.items as { id: string, triggerType: string }[]
+		expect(listed.map(w => w.id)).not.toContain(workflow.workflow.id)
+		expect(listed.length).toBeGreaterThan(0)
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const run = await api('POST', `/api/v1/workflows/${workflow.workflow.id}/runs`, { fileIds: [file.detail.id] })
+		expect(run.status).toBe(409)
+		expect(run.body.code).toBe('workflow_not_for_files')
+	})
+
+	it('decides from the published trigger when a workflow changes trigger', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const workflow = store.state.workflows.find(w => w.workflow.enabled && w.published && sendable(store, w))!
+		const definition = parseDefinition(workflow.published!)
+		definition.trigger = { type: 'avenvail.core.upload-quarantined@1', settings: {} }
+		definition.steps = []
+		definition.edges = []
+		await api('PUT', `/api/v1/workflows/${workflow.workflow.id}/draft`, { definition })
+		await api('POST', `/api/v1/workflows/${workflow.workflow.id}/publish`)
+		expect(sendable(store, workflow)).toBe(false)
+		const listed = (await api('GET', '/api/v1/workflows?runsOnFiles=true')).body.items as { id: string }[]
+		expect(listed.map(w => w.id)).not.toContain(workflow.workflow.id)
 	})
 })

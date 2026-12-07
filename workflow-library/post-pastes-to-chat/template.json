@@ -1,0 +1,59 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.core.post-pastes",
+  "name": "Post new pastes to chat",
+  "description": "Posts every text paste you save to Discord, Slack or Telegram, such as a log or a snippet to share with your team.",
+  "icon": "clipboard",
+  "category": "notifications",
+  "keywords": [
+    "paste",
+    "pastebin",
+    "snippet",
+    "code",
+    "log",
+    "discord",
+    "slack",
+    "telegram"
+  ],
+  "overview": [
+    "You save a text paste.",
+    "The paste is posted to your chat as a file, with its name as the caption."
+  ],
+  "resources": [
+    {
+      "key": "chat",
+      "type": "connection",
+      "name": "Chat connection",
+      "description": "Slack, Discord or Telegram: a connection that can post files."
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.paste-saved@1",
+      "settings": {}
+    },
+    "steps": [
+      {
+        "id": "post",
+        "type": "avenvail.core.post-file@1",
+        "settings": {
+          "connection": {
+            "resource": "chat"
+          },
+          "caption": {
+            "template": "{{ trigger.file.name }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "post"
+      }
+    ]
+  }
+}
