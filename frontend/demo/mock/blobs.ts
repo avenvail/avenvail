@@ -11,7 +11,18 @@ export const abandonedAfterMs = 10 * 60_000
 
 let session = 'default'
 
-function open(): Promise<IDBDatabase | null> {
+export const storageTimeoutMs = 3000
+let database: Promise<IDBDatabase | null> | null = null
+
+/** Settles with `fallback` if the browser never answers, which some mobile browsers do for IndexedDB and Web Locks. */
+function within<T>(promise: Promise<T>, fallback: T): Promise<T> {
+	return new Promise((resolve) => {
+		const timer = setTimeout(() => resolve(fallback), storageTimeoutMs)
+		promise.then(resolve, () => resolve(fallback)).finally(() => clearTimeout(timer))
+	})
+}
+
+function connect(): Promise<IDBDatabase | null> {
 	if (typeof indexedDB === 'undefined') return Promise.resolve(null)
 	return new Promise((resolve) => {
 		const request = indexedDB.open(dbName, 2)
@@ -21,19 +32,33 @@ function open(): Promise<IDBDatabase | null> {
 			db.createObjectStore('blobs')
 			db.createObjectStore('sessions')
 		}
-		request.onsuccess = () => resolve(request.result)
+		request.onsuccess = () => {
+			const db = request.result
+			db.onversionchange = () => {
+				db.close()
+				database = null
+			}
+			resolve(db)
+		}
 		request.onerror = () => resolve(null)
+		request.onblocked = () => resolve(null)
 	})
+}
+
+/** One connection per tab. Without IndexedDB, uploads stay in memory and a reload drops them. */
+function open(): Promise<IDBDatabase | null> {
+	database ??= within(connect().catch(() => null), null)
+	return database
 }
 
 async function run<T>(name: 'blobs' | 'sessions', mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T | null> {
 	const db = await open()
 	if (!db) return null
-	return new Promise((resolve) => {
+	return within(new Promise<T | null>((resolve) => {
 		const request = action(db.transaction(name, mode).objectStore(name))
 		request.onsuccess = () => resolve(request.result)
 		request.onerror = () => resolve(null)
-	})
+	}), null)
 }
 
 const key = (id: string, owner = session) => `${owner}/${id}`
@@ -46,18 +71,18 @@ async function touchSession() {
 async function holdLock(id: string): Promise<boolean> {
 	const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
 	if (!locks) return true
-	return new Promise((resolve) => {
+	return within(new Promise<boolean>((resolve) => {
 		locks.request(lockPrefix + id, { ifAvailable: true }, (lock) => {
 			resolve(!!lock)
 			return lock ? new Promise<void>(() => {}) : undefined
 		}).catch(() => resolve(true))
-	})
+	}), true)
 }
 
 async function heldSessions(): Promise<Set<string> | null> {
 	const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
 	if (!locks) return null
-	const { held = [] } = await locks.query()
+	const { held = [] } = await within(locks.query(), {} as LockManagerSnapshot)
 	return new Set(held.map(l => l.name ?? '').filter(n => n.startsWith(lockPrefix)).map(n => n.slice(lockPrefix.length)))
 }
 
