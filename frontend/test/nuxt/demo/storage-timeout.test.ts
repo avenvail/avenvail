@@ -15,6 +15,7 @@ describe('demo storage in a browser that never answers', () => {
 		const started = blobs.startBlobSession(storage, () => [])
 		await vi.advanceTimersByTimeAsync(blobs.storageTimeoutMs * 5)
 		await started
+		expect(blobs.storageIsMemoryOnly()).toBe(true)
 		await blobs.putBlob('kept', new Blob(['in memory']))
 		expect(await blobs.getBlob('kept')).not.toBeNull()
 	})

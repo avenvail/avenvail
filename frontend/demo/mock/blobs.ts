@@ -13,13 +13,34 @@ let session = 'default'
 
 export const storageTimeoutMs = 3000
 let database: Promise<IDBDatabase | null> | null = null
+let memoryOnly = false
 
-/** Settles with `fallback` if the browser never answers, which some mobile browsers do for IndexedDB and Web Locks. */
-function within<T>(promise: Promise<T>, fallback: T): Promise<T> {
+/**
+ * Settles with `fallback` if the browser never answers, which some mobile browsers do for IndexedDB and Web Locks.
+ * `onTimeout` runs only when it gave up.
+ */
+function within<T>(promise: Promise<T>, fallback: T, onTimeout?: () => void): Promise<T> {
 	return new Promise((resolve) => {
-		const timer = setTimeout(() => resolve(fallback), storageTimeoutMs)
+		const timer = setTimeout(() => {
+			onTimeout?.()
+			resolve(fallback)
+		}, storageTimeoutMs)
 		promise.then(resolve, () => resolve(fallback)).finally(() => clearTimeout(timer))
 	})
+}
+
+/** True once IndexedDB failed to answer: from then on uploads live only in memory, so the two can't disagree. */
+export function storageIsMemoryOnly() {
+	return memoryOnly
+}
+
+/** Stops using IndexedDB for the rest of the visit. A late connection or transaction is closed or aborted. */
+function switchToMemory() {
+	if (memoryOnly) return
+	memoryOnly = true
+	const pending = database
+	database = Promise.resolve(null)
+	void pending?.then(db => db?.close())
 }
 
 function connect(): Promise<IDBDatabase | null> {
@@ -34,6 +55,11 @@ function connect(): Promise<IDBDatabase | null> {
 		}
 		request.onsuccess = () => {
 			const db = request.result
+			if (memoryOnly) {
+				db.close()
+				resolve(null)
+				return
+			}
 			db.onversionchange = () => {
 				db.close()
 				database = null
@@ -47,18 +73,27 @@ function connect(): Promise<IDBDatabase | null> {
 
 /** One connection per tab. Without IndexedDB, uploads stay in memory and a reload drops them. */
 function open(): Promise<IDBDatabase | null> {
-	database ??= within(connect().catch(() => null), null)
+	if (memoryOnly) return Promise.resolve(null)
+	database ??= within(connect().catch(() => null), null, switchToMemory)
 	return database
 }
 
 async function run<T>(name: 'blobs' | 'sessions', mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T | null> {
 	const db = await open()
-	if (!db) return null
+	if (!db || memoryOnly) return null
+	let transaction: IDBTransaction | null = null
 	return within(new Promise<T | null>((resolve) => {
-		const request = action(db.transaction(name, mode).objectStore(name))
+		transaction = db.transaction(name, mode)
+		const request = action(transaction.objectStore(name))
 		request.onsuccess = () => resolve(request.result)
 		request.onerror = () => resolve(null)
-	}), null)
+	}), null, () => {
+		try {
+			transaction?.abort()
+		}
+		catch {}
+		switchToMemory()
+	})
 }
 
 const key = (id: string, owner = session) => `${owner}/${id}`
@@ -79,16 +114,22 @@ async function holdLock(id: string): Promise<boolean> {
 	}), true)
 }
 
-async function heldSessions(): Promise<Set<string> | null> {
+/** The sessions open tabs hold; null without Web Locks, 'unknown' when the browser didn't answer. */
+async function heldSessions(): Promise<Set<string> | null | 'unknown'> {
 	const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
 	if (!locks) return null
-	const { held = [] } = await within(locks.query(), {} as LockManagerSnapshot)
+	const snapshot = await within<LockManagerSnapshot | null>(locks.query(), null)
+	if (!snapshot) return 'unknown'
+	const held = snapshot.held ?? []
 	return new Set(held.map(l => l.name ?? '').filter(n => n.startsWith(lockPrefix)).map(n => n.slice(lockPrefix.length)))
 }
 
 /** Deletes the bytes of sessions that no open tab holds and that haven't been seen for a while. */
 export async function pruneAbandoned(now = Date.now()) {
+	if (memoryOnly) return
 	const held = await heldSessions()
+	// Without knowing which tabs are open, deleting could take an open tab's uploads.
+	if (held === 'unknown') return
 	const sessions = await run<IDBValidKey[]>('sessions', 'readonly', store => store.getAllKeys()) ?? []
 	for (const id of sessions.map(String)) {
 		if (id === session || held?.has(id)) continue
