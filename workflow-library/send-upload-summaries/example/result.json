@@ -1,5 +1,5 @@
 {
-	"avenvail": "0.11.0-preview.92b001d",
+	"avenvail": "0.11.0-preview.723e15e",
 	"date": "2026-12-07",
 	"configuration": [
 		{
@@ -24,13 +24,17 @@
 		"messages": [
 			{
 				"to": "Discord webhook",
-				"text": "IMG_2310.jpg\nA warmly lit dining table set for two with plates, cups, glasses of red juice, and a small lamp sits before a large multi-paned wooden window framed by dark floral curtains, overlooking a green garden, trees, and a body of water beyond."
+				"text": "IMG_2310.jpg\nA table set for two with a small lamp, drinks, and plates sits before a large multi-paned window framed by floral curtains, looking out onto a lush green garden, trees, and a body of water beyond."
 			}
 		]
 	},
 	"screenshot": "after.webp",
 	"hashes": {
 		"template": "sha256-5c89c5e9b91c06877c75c1f11714810160aa0d9153b5d74f1e68cc2b127a8270",
-		"input": "sha256-24107adebd80f80c26fbea274c0173e57cdd8a353999bd4295dbdf366072d676"
+		"input": "sha256-24107adebd80f80c26fbea274c0173e57cdd8a353999bd4295dbdf366072d676",
+		"screenshots": {
+			"after-dark.webp": "sha256-067490a2f425a28ceb4fbbbebc9adb41e2536efff62f7deff47f57b841cb8a7c",
+			"after.webp": "sha256-9319b0aa7bf7ba8db703670cc629a981534917ee0116ac0d6aedb0b3d81e66fd"
+		}
 	}
 }

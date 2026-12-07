@@ -1,5 +1,5 @@
 {
-	"avenvail": "main-c969052",
+	"avenvail": "0.11.0-preview.723e15e",
 	"date": "2026-12-07",
 	"configuration": [
 		{
@@ -31,6 +31,12 @@
 	},
 	"hashes": {
 		"template": "sha256-f4eeb2583845a3788befe519343d74c0b317f1c0bd6613cbc7bb8087c0f532b1",
-		"input": "sha256-d2269f1790f68085bd8b742dc4ee400a70a3ba63092ff476a1be8cc7a15772c8"
+		"input": "sha256-d2269f1790f68085bd8b742dc4ee400a70a3ba63092ff476a1be8cc7a15772c8",
+		"screenshots": {
+			"after-dark.webp": "sha256-3b4ef3569831ee7a6cc6e350873e26606a360dd33f25a96e1d6a3e41d92715aa",
+			"after.webp": "sha256-f501720988befe46f6b591b5e33e250cdb9cde6e1f52e00adcf22afdf7672a3d",
+			"search-dark.webp": "sha256-c9aff15bf12268b7daa7ccc793fbf45fe7b39fe2cae8f487b7c5d7e1b02779d5",
+			"search.webp": "sha256-a5214888532d476103d723093f48cc591a67a567de725044354d2db3cb5292e7"
+		}
 	}
 }
