@@ -21,7 +21,9 @@
     "close": "Close",
     "yes": "Yes",
     "no": "No",
-    "edit": "Edit"
+    "edit": "Edit",
+    "copy": "Copy",
+    "copied": "Copied"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -335,7 +337,9 @@
       "account": "Administrator {name} created",
       "address": "Links use {url}",
       "sharexDone": "ShareX token created. Manage tokens and link options in {link}.",
-      "sharexSkipped": "ShareX not connected yet. Set it up any time in {link}."
+      "sharexSkipped": "ShareX not connected yet. Set it up any time in {link}.",
+      "sso": "Want people to sign in with Pocket ID, Authentik or another identity provider? {link}",
+      "ssoLink": "Set up single sign-on"
     },
     "manageLaterLink": "Upload clients settings",
     "back": "Back",
@@ -6557,5 +6561,36 @@
       "body": "The browser's storage for the demo is full, so a reload would lose recent changes. Reset the demo to start fresh."
     },
     "startupFailed": "The demo couldn't start in this browser. It needs service workers and site storage, which private browsing or strict privacy settings can turn off. Try a regular window in a current browser."
+  },
+  "ssoServer": {
+    "title": "Single sign-on for this server",
+    "offIntro": "Let people sign in with an identity provider such as Pocket ID, Authentik, Authelia or Keycloak, instead of a password. Single sign-on is off on this server.",
+    "onIntro": "People can sign in with {name}. Only administrators see this.",
+    "authority": "Provider",
+    "clientId": "Client ID",
+    "client": "Client type",
+    "confidential": "Confidential, with a client secret",
+    "public": "Public, no client secret",
+    "scopes": "Scopes",
+    "newUsers": "New people",
+    "autoCreate": "Get a Member account the first time they sign in",
+    "inviteOnly": "Need an account first: invite them, or they link it themselves",
+    "allowedGroups": "Allowed groups",
+    "anyGroup": "Anyone the provider lets through",
+    "passwordLogin": "Password sign-in",
+    "passwordOn": "On",
+    "passwordOff": "Off",
+    "linkedUsers": "Linked accounts",
+    "linkedCount": "No accounts | 1 account | {n} accounts",
+    "callbackUrl": "Redirect URI",
+    "callbackUrlHelp": "Paste this into your provider's client as the redirect URI, also called the callback URL. It has to match exactly.",
+    "copyCallbackUrl": "Copy redirect URI",
+    "signInUrl": "Sign-in URL",
+    "signInUrlHelp": "Optional. Use it as the launch URL in your provider's app list to open Avenvail already signed in.",
+    "copySignInUrl": "Copy sign-in URL",
+    "setupHint": "Single sign-on is set in the server's .env file, then turned on with a restart. The guide walks through Pocket ID, Authentik, Authelia and Keycloak.",
+    "changeHint": "To change these, edit the Avenvail__Oidc__ settings in the server's .env file and restart.",
+    "setupDocs": "Set up single sign-on",
+    "docs": "Single sign-on guide"
   }
 }

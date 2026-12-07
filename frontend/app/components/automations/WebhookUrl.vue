@@ -2,10 +2,13 @@
 	<div class="space-y-3" data-testid="webhook-url">
 		<template v-if="hook.url.value">
 			<UAlert color="warning" variant="subtle" icon="i-lucide-triangle-alert" :description="t('automations.webhook.shownOnce')" />
-			<div class="flex gap-2">
-				<UInput :model-value="hook.url.value" readonly class="flex-1 min-w-0" :ui="{ base: 'font-mono text-code' }" data-testid="webhook-url-value" @focus="($event.target as HTMLInputElement).select()" />
-				<AppIconButton icon="i-lucide-copy" variant="outline" :label="t('automations.webhook.copy')" @click="copy(hook.url.value!, t('automations.webhook.copied'))" />
-			</div>
+			<AppCopyField
+				:value="hook.url.value"
+				:label="t('automations.webhook.title')"
+				:copy-label="t('automations.webhook.copy')"
+				:copied-title="t('automations.webhook.copied')"
+				testid="webhook-url-value"
+			/>
 			<UFormField :label="t('automations.webhook.curl')">
 				<div class="flex gap-2">
 					<pre class="flex-1 min-w-0 overflow-x-auto rounded-md bg-elevated px-3 py-2 text-code">{{ webhookCurl(hook.url.value) }}</pre>

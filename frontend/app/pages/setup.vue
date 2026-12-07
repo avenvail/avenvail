@@ -121,6 +121,16 @@
 							</template>
 						</i18n-t>
 					</li>
+					<li v-if="!ssoEnabled" class="flex items-start gap-2" data-testid="setup-sso">
+						<UIcon name="i-lucide-key-round" class="size-4 mt-1 shrink-0 text-muted" />
+						<i18n-t keypath="setup.finish.sso" tag="span">
+							<template #link>
+								<NuxtLink to="/settings/security" class="text-primary underline">
+									{{ t('setup.finish.ssoLink') }}
+								</NuxtLink>
+							</template>
+						</i18n-t>
+					</li>
 				</ul>
 
 				<template v-if="step !== 'account'" #footer>
@@ -179,6 +189,7 @@ const info = ref<InstanceInfo | null>(null)
 const shareX = ref<CreatedToken | null>(null)
 const creatingToken = ref(false)
 const tokenError = ref<string | null>(null)
+const ssoEnabled = ref(false)
 
 const origin = window.location.origin
 const originMismatch = computed(() => {
@@ -211,6 +222,7 @@ async function submit() {
 		useState<boolean | null>('setupRequired').value = false
 		useState<Me | null>('me').value = (await Api.getMe()).data
 		info.value = await Api.getInstance().then(r => r.data, () => null)
+		ssoEnabled.value = await Api.getSignInOptions().then(r => !!r.data.sso, () => false)
 		go('address')
 	}
 	catch (e) {

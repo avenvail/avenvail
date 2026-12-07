@@ -74,6 +74,8 @@
 			</p>
 			<UAlert v-if="ssoError" color="error" variant="subtle" :title="ssoError" icon="i-lucide-circle-alert" />
 		</section>
+
+		<AccountSsoServerSection v-if="me?.role === 'admin'" />
 	</div>
 </template>
 

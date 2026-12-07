@@ -277,6 +277,14 @@ describe('demo capability policy', () => {
 		for (const type of ['avenvail.core.schedule@1', 'avenvail.core.webhook@1', 'avenvail.core.file-received@1']) expect(triggerLiveInDemo(type)).toBe(false)
 	})
 
+	it('shows single sign-on as off, with this site\'s redirect URI and no provider details', async () => {
+		const api = demoApi(demoStore())
+		const { body } = await api('GET', '/api/v1/auth/sso/configuration') as { body: Api.SsoConfiguration }
+		expect(body.enabled).toBe(false)
+		expect(body.callbackUrl).toMatch(/\/api\/v1\/auth\/sso\/callback$/)
+		expect(body.authority).toBeNull()
+	})
+
 	it('keeps server settings visible but out of reach', () => {
 		expect(demoSettingsAccessFor('/settings/imports/new')).toBe('blocked')
 		expect(demoSettingsAccessFor('/settings/security')).toBe('blocked')
