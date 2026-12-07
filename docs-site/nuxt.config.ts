@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { umamiScript } from '../scripts/umami.ts'
 import { redirects } from './redirects'
 import { sitemapUrls } from './sitemap'
 
@@ -14,6 +15,7 @@ export default defineNuxtConfig({
 				{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
 				{ rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
 			],
+			script: umamiScript(process.env, ['docs.avenvail.dev']),
 		},
 	},
 	css: ['@fontsource-variable/inter/wght.css', '@fontsource-variable/jetbrains-mono/wght.css', '~/assets/css/main.css'],
