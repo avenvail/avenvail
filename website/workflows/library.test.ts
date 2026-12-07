@@ -3,7 +3,8 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, wri
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, it } from 'node:test'
-import { fileHash, imageSize, loadLibrary, outputProblem, parsePage, featuredPages, relatedPages, requirementOf, shotProblem, sortPages, templateHash, captureArgs } from './library.ts'
+import { fileHash, imageSize, loadLibrary, outputProblem, parsePage, relatedPages, requirementOf, shotProblem, templateHash, captureArgs } from './library.ts'
+import { featuredPages, sortPages } from './order.ts'
 import type { Problem } from './library.ts'
 
 const libraryRoot = resolve(import.meta.dirname, '../../workflow-library')

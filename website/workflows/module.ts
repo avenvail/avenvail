@@ -1,7 +1,8 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { defineNuxtModule } from '@nuxt/kit'
-import { loadLibrary, relatedPages, shotProblem, sortPages } from './library.ts'
+import { loadLibrary, relatedPages, shotProblem } from './library.ts'
+import { sortPages } from './order.ts'
 import type { Shot, WorkflowPage } from './library.ts'
 
 export const libraryRoot = resolve(import.meta.dirname, '../../workflow-library')

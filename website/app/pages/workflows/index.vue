@@ -82,7 +82,7 @@
 <script setup lang="ts">
 import pages from '#workflow-library'
 import { aiLabels, categories, integrationLabel } from '../../../workflows/labels'
-import { featuredPages } from '../../../workflows/library'
+import { featuredPages } from '../../../workflows/order'
 
 const { links } = useAppConfig()
 const requestUrl = `${links.github}/issues/new?template=workflow_request.yml`

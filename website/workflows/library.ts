@@ -250,18 +250,6 @@ const outputChecks: Record<keyof ExampleOutput, (v: unknown) => boolean> = {
 	quarantined: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).workflow) && str((v as Record<string, unknown>).error),
 }
 
-const aiOrder = ['none', 'optional', 'required']
-
-/** Pages that need no AI first, then by title. */
-export function sortPages<T extends Pick<WorkflowPage, 'ai' | 'title'>>(pages: T[]) {
-	return [...pages].sort((a, b) => aiOrder.indexOf(a.ai) - aiOrder.indexOf(b.ai) || a.title.localeCompare(b.title))
-}
-
-/** The featured pages, in their order. */
-export function featuredPages<T extends Pick<WorkflowPage, 'featured'>>(pages: T[]) {
-	return pages.filter(p => p.featured > 0).sort((a, b) => a.featured - b.featured)
-}
-
 /** Why the output can't be shown, or null when it can: every key known and well formed, and at least one. */
 export function outputProblem(output: unknown) {
 	if (!output || typeof output !== 'object' || Array.isArray(output)) return 'needs "output", what the run did.'
