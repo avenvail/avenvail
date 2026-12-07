@@ -162,6 +162,16 @@ describe('verified examples', () => {
 		assert.ok(replaced.problems.some(p => p.slug === slug && /aren't the ones this run took/.test(p.message)))
 	})
 
+	it('goes back to draft without screenshot hashes', () => {
+		const { pages } = withCopy((dir) => {
+			const file = join(dir, 'example', 'result.json')
+			const result = JSON.parse(readFileSync(file, 'utf8'))
+			delete result.hashes.screenshots
+			writeFileSync(file, JSON.stringify(result))
+		})
+		assert.equal(pages.find(p => p.slug === slug)?.published, false)
+	})
+
 	it('hashes templates the same whatever the key order', () => {
 		assert.equal(templateHash({ definition: { a: 1, b: [{ c: 2, d: 3 }] } }), templateHash({ definition: { b: [{ d: 3, c: 2 }], a: 1 } }))
 	})

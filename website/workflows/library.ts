@@ -41,7 +41,7 @@ export interface Example {
 	search?: { query: string, screenshot: string }
 	/** What the run started from: the template's definition, resources and inputs, and the input file. */
 	/** screenshots: each after/search screenshot the capture took, so screenshots from another run don't pass as this one's. */
-	hashes: { template: string, input: string, screenshots?: Record<string, string> }
+	hashes: { template: string, input: string, screenshots: Record<string, string> }
 	assets: Record<string, { source: string, author: string, license: string }>
 	/** Pixel sizes of the example's images. */
 	sizes: Record<string, { width: number, height: number }>
@@ -202,12 +202,9 @@ export function shotProblem(shot: Shot | undefined, template: Parameters<typeof 
 	return null
 }
 
-/**
- * Whether the after/search screenshots in an example folder are exactly the ones its result.json recorded. Examples
- * captured before screenshot hashes existed pass, until they're captured again.
- */
+/** Whether the after/search screenshots in an example folder are exactly the ones its result.json recorded. */
 export function screenshotsMatch(exampleDir: string, screenshots: Record<string, string> | undefined) {
-	if (!screenshots) return true
+	if (!screenshots) return false
 	const files = readdirSync(exampleDir)
 	return files.filter(f => /^(after|search)(-dark)?\.webp$/.test(f)).every(f => f in screenshots)
 		&& Object.entries(screenshots).every(([f, hash]) => files.includes(f) && fileHash(join(exampleDir, f)) === hash)
