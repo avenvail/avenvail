@@ -258,7 +258,7 @@
 </template>
 
 <script setup lang="ts">
-const { links, imageTag } = useAppConfig()
+const { links } = useAppConfig()
 
 const anatomy = [
 	{ label: 'Navigation', text: 'Library, sharing and automation' },
@@ -361,17 +361,18 @@ const spec = [
 
 const compose = `services:
   avenvail:
-    image: ghcr.io/avenvail/avenvail:${imageTag}
+    image: ghcr.io/avenvail/avenvail:latest
     restart: unless-stopped
     ports:
       - "8080:8080"
     volumes:
       - avenvail-data:/data
-      - ./backups:/backups
+      - avenvail-backups:/backups
     env_file: .env
 
 volumes:
-  avenvail-data:`
+  avenvail-data:
+  avenvail-backups:`
 
 const env = 'Avenvail__BaseUrl=https://files.example.com'
 </script>

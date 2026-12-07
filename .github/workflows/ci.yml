@@ -28,6 +28,7 @@ jobs:
     outputs:
       draft: ${{ steps.draft.outputs.draft }}
       pins: ${{ steps.run.outputs.pins }}
+      compose: ${{ steps.run.outputs.compose }}
       dotnet: ${{ steps.run.outputs.dotnet }}
       backend: ${{ steps.run.outputs.backend }}
       ocr: ${{ steps.run.outputs.ocr }}
@@ -57,6 +58,11 @@ jobs:
               - dotnet-tools.json
               - '**/*.csproj'
               - frontend/package.json
+            compose:
+              - compose.yaml
+              - compose.dev.yaml
+              - .env.example
+              - scripts/check-compose.sh
             dotnet: &dotnet
               - backend/**
               - workflow-library/**
@@ -101,7 +107,7 @@ jobs:
           ALL: ${{ github.event_name != 'pull_request' || steps.filter.outputs.all == 'true' }}
           FILTERS: ${{ toJSON(steps.filter.outputs) }}
         run: |
-          for job in pins dotnet backend ocr frontend docs website e2e; do
+          for job in pins compose dotnet backend ocr frontend docs website e2e; do
             if [ "$DRAFT" = true ]; then value=false
             elif [ "$ALL" = true ]; then value=true
             else value=$(jq -r --arg job "$job" '.[$job] // "false"' <<< "$FILTERS"); fi
@@ -120,6 +126,15 @@ jobs:
           node-version: 26
       - run: node scripts/check-pins.mjs
       - run: bash scripts/release-tags.test.sh
+
+  compose:
+    name: Compose files
+    needs: changes
+    if: needs.changes.outputs.compose == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash scripts/check-compose.sh
 
   format:
     name: Backend format
@@ -395,7 +410,7 @@ jobs:
   passed:
     name: CI passed
     if: ${{ !cancelled() && needs.changes.outputs.draft != 'true' }}
-    needs: [changes, pins, format, backend, ocr, frontend, demo, docs, website, e2e]
+    needs: [changes, pins, compose, format, backend, ocr, frontend, demo, docs, website, e2e]
     runs-on: ubuntu-latest
     steps:
       - if: needs.changes.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
