@@ -39,7 +39,7 @@ The normal run needs no AI provider. To also run the receipt workflow with a rea
 
 ## Deployment
 
-avenvail.dev is a Cloudflare Worker that serves `.output/public` as static assets (`wrangler.jsonc`), set up like the docs Worker:
+avenvail.dev is a Cloudflare Worker that serves `.output/public` as static assets (`wrangler.jsonc`, which also turns on Workers Logs), set up like the docs Worker:
 
 1. **Workers & Pages › Create › Import a repository**, choose `avenvail/avenvail`, then set:
    - Project name: `avenvail-website` (must match `name` in `wrangler.jsonc`)

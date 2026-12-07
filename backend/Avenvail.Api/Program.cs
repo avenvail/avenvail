@@ -269,6 +269,7 @@ app.MapAttachmentEndpoints();
 app.MapBulkEndpoints();
 app.MapArchiveEndpoints();
 app.MapShareEndpoints();
+app.MapShareEmbedEndpoints();
 app.MapUploadLinkEndpoints();
 app.MapShortLinkEndpoints();
 app.MapShareApiEndpoints();

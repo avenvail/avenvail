@@ -149,6 +149,11 @@
     "provider_throttled": "The service asked Avenvail to slow down.",
     "node_unknown": "There's no step with this id.",
     "recent_nodes_conflict": "Recent steps changed at the same time. Try again.",
+    "link_previews_conflict": "Link previews changed at the same time. Try again.",
+    "embed_title_too_long": "The title can be at most {max} characters.",
+    "embed_description_too_long": "The description can be at most {max} characters.",
+    "embed_site_name_too_long": "The site name can be at most {max} characters.",
+    "embed_color_invalid": "The colour must be a hex code such as #7560C5.",
     "connection_preset_unknown": "That preset isn't available for this kind of connection.",
     "connection_not_ai": "This connection doesn't provide AI models.",
     "ai_model_invalid": "Name a model of at most 200 characters.",
@@ -254,7 +259,8 @@
     "shortLinks": "Short links",
     "about": "About",
     "authentication": "Authentication",
-    "processing": "Processing"
+    "processing": "Processing",
+    "linkPreviews": "Link previews"
   },
   "docs": {
     "learnMore": "Learn more",
@@ -616,6 +622,44 @@
       }
     }
   },
+  "linkPreviews": {
+    "title": "Link previews",
+    "intro": "How your share links look when you paste them into Discord, Slack, Telegram and other apps. Apps cache previews, so a change can take a while to show on links already posted.",
+    "enabled": "Show previews",
+    "enabledHelp": "Off sends no preview details, so apps show the link with the page title at most.",
+    "titleLabel": "Title",
+    "titleHelp": "Leave empty to use the file or folder name.",
+    "descriptionLabel": "Description",
+    "descriptionHelp": "Text under the title. Leave empty for none, or the first lines of a text file.",
+    "siteNameLabel": "Site name",
+    "siteNameHelp": "The small line above the title. Leave empty for Avenvail.",
+    "colorLabel": "Accent colour",
+    "colorHelp": "The coloured bar on Discord previews. Leave empty for none.",
+    "pickColor": "Pick a colour",
+    "noColor": "No colour",
+    "variablesHint": "Click a variable to add it to the field you edited last. Variables without a value, such as the width of a PDF, are left empty.",
+    "variables": {
+      "file_name": "The file name, or the folder name for a folder link",
+      "file_size": "The file size, or the total size of a folder or several files",
+      "file_type": "The file type, such as image/png",
+      "file_uploaded": "The upload date, or when a folder link was made",
+      "file_width": "Image or video width in pixels",
+      "file_height": "Image or video height in pixels",
+      "user_name": "Your user name"
+    },
+    "previewLabel": "Preview with a sample file",
+    "previewNote": "Each app lays out previews in its own way. Images and videos show at full size where the app allows it.",
+    "offPreview": "Apps show only the link, or the page title \"{name}\".",
+    "sampleName": "screenshot.png",
+    "saved": "Link previews saved",
+    "loadFailed": "Your link preview settings couldn't be loaded",
+    "errors": {
+      "colorInvalid": "The colour must be a hex code such as #7560C5.",
+      "titleTooLong": "The title can be at most {title} characters.",
+      "descriptionTooLong": "The description can be at most {description} characters.",
+      "siteNameTooLong": "The site name can be at most {siteName} characters."
+    }
+  },
   "tokenSecret": {
     "warningTitle": "Copy this token now",
     "warningBody": "Avenvail stores only a hash, so this is the only time the token is shown. Treat it, and any config file made from it, like a password.",
@@ -697,9 +741,13 @@
   "sharex": {
     "accessLabel": "What the client copies after an upload",
     "access": {
-      "link": {
-        "label": "Share link",
-        "description": "Anyone with the link can view the file. Best for pasting into chats."
+      "file": {
+        "label": "Direct file link",
+        "description": "Anyone with the link can open the file itself. Chat apps show images and videos at full size, without your link preview text."
+      },
+      "page": {
+        "label": "Share page link",
+        "description": "Anyone with the link can open the file's share page. Chat apps show your link preview, with its title, description and colour."
       },
       "private": {
         "label": "Private link",
@@ -6588,6 +6636,17 @@
     "intro": "Create a token for a screenshot tool or uploader and download a config or script that is ready to use, with your server and token filled in.",
     "pick": "Client",
     "stepsTitle": "Connect {name}",
+    "copiedLink": {
+      "label": "Link to copy",
+      "file": {
+        "label": "Direct file link",
+        "description": "Opens the file itself. Chat apps show images and videos at full size."
+      },
+      "page": {
+        "label": "Share page link",
+        "description": "Opens the share page, which uses your link preview settings for its title, description and colour."
+      }
+    },
     "fileHint": "{file} uploads to {url} and contains the token.",
     "sharex": {
       "name": "ShareX (Windows)",

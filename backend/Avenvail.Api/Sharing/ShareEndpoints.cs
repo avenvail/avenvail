@@ -246,7 +246,7 @@ public static class ShareEndpoints
                 return LimitReachedPage(l);
             }
         }
-        else if (isGet && !ShareAccess.IsPagePreview(ctx.Request))
+        else if (isGet && !ShareAccess.IsPagePreview(ctx.Request) && !ShareAccess.IsPreviewBot(ctx.Request))
         {
             admit = async (served, c) =>
             {
@@ -347,10 +347,9 @@ public static class ShareEndpoints
             await ShareAccess.CountViewAsync(db, share, ct);
         }
 
-        var meta = new StringBuilder()
-            .Append($"<meta property=\"og:title\" content=\"{name}\">")
-            .Append($"<meta property=\"og:url\" content=\"{Enc(o.Url($"/s/{token}"))}\">")
-            .Append("<meta property=\"og:site_name\" content=\"Avenvail\">");
+        var embed = await ShareEmbeds.LoadAsync(db, share.OwnerId, ct);
+        var meta = new StringBuilder();
+        string? summaryText = null;
         string preview;
         var details = Enc(FormatBytes(l, file.Size));
         var openLabel = l["OpenOriginal"];
@@ -361,7 +360,7 @@ public static class ShareEndpoints
             meta.Append("<meta property=\"og:type\" content=\"website\">");
             if (thumbnail is not null)
             {
-                meta.Append($"<meta property=\"og:image\" content=\"{Enc(o.Url($"/s/{token}/thumbnail"))}\"><meta name=\"twitter:card\" content=\"summary_large_image\">");
+                ImageTags(meta, o.Url($"/s/{token}/thumbnail"), thumbnail.ContentType, thumbnail.Width, thumbnail.Height, file.DisplayName);
                 preview = $"<img src=\"{Enc($"/s/{token}/thumbnail")}\" alt=\"{name}\">";
             }
             else
@@ -372,10 +371,7 @@ public static class ShareEndpoints
         else if (TextPreview.Supports(file.MimeType) && file.Blob is { } blob && (text = await TextPreview.ReadAsync(storage, blob, ct)) is not null)
         {
             meta.Append("<meta property=\"og:type\" content=\"website\"><meta name=\"twitter:card\" content=\"summary\">");
-            if (text.Summary() is { Length: > 0 } summary)
-            {
-                meta.Append($"<meta property=\"og:description\" content=\"{Enc(summary)}\"><meta name=\"description\" content=\"{Enc(summary)}\">");
-            }
+            summaryText = text.Summary();
             var language = CodeLanguages.ForFileName(file.DisplayName);
             var html = CodeHighlighter.Render(text.Text, language, out var lines);
             var wrap = language is null or { Syntax: CodeSyntax.Markdown };
@@ -394,35 +390,42 @@ public static class ShareEndpoints
         }
         else if (ContentTypes.IsImage(file.MimeType))
         {
-            var image = thumbnail is null ? raw : o.Url($"/s/{token}/thumbnail");
-            var imageType = thumbnail?.ContentType ?? file.MimeType;
-            meta.Append($"<meta property=\"og:type\" content=\"website\"><meta property=\"og:image\" content=\"{Enc(image)}\"><meta property=\"og:image:type\" content=\"{Enc(imageType)}\">");
-            if (thumbnail is { Width: { } tw, Height: { } th })
-            {
-                meta.Append(CultureInfo.InvariantCulture, $"<meta property=\"og:image:width\" content=\"{tw}\"><meta property=\"og:image:height\" content=\"{th}\">");
-            }
-            meta.Append($"<meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:image\" content=\"{Enc(image)}\">");
+            var original = thumbnail is null || ShowsOriginal(file);
+            meta.Append("<meta property=\"og:type\" content=\"website\">");
+            ImageTags(meta, original ? raw : o.Url($"/s/{token}/thumbnail"), original ? file.MimeType : thumbnail!.ContentType,
+                original ? file.Width : thumbnail!.Width, original ? file.Height : thumbnail!.Height, file.DisplayName);
             preview = $"<img src=\"{Enc(rawPath)}\" alt=\"{name}\">";
         }
         else if (ContentTypes.IsVideo(file.MimeType))
         {
-            meta.Append($"<meta property=\"og:type\" content=\"video.other\"><meta property=\"og:video\" content=\"{Enc(raw)}\"><meta property=\"og:video:type\" content=\"{Enc(file.MimeType)}\"><meta name=\"twitter:card\" content=\"summary\">");
+            meta.Append($"<meta property=\"og:type\" content=\"video.other\"><meta property=\"og:video\" content=\"{Enc(raw)}\"><meta property=\"og:video:type\" content=\"{Enc(file.MimeType)}\">");
+            if (raw.StartsWith("https:", StringComparison.Ordinal))
+            {
+                meta.Append($"<meta property=\"og:video:secure_url\" content=\"{Enc(raw)}\">");
+            }
+            if (file is { Width: { } vw, Height: { } vh })
+            {
+                meta.Append(CultureInfo.InvariantCulture, $"<meta property=\"og:video:width\" content=\"{vw}\"><meta property=\"og:video:height\" content=\"{vh}\">");
+            }
+            if (thumbnail is not null)
+            {
+                ImageTags(meta, o.Url($"/s/{token}/thumbnail"), thumbnail.ContentType, thumbnail.Width, thumbnail.Height, file.DisplayName);
+            }
+            else
+            {
+                meta.Append("<meta name=\"twitter:card\" content=\"summary\">");
+            }
             preview = $"<video src=\"{Enc(rawPath)}\" controls preload=\"metadata\"></video>";
         }
         else if (ContentTypes.IsAudio(file.MimeType))
         {
-            meta.Append("<meta property=\"og:type\" content=\"website\">");
+            meta.Append($"<meta property=\"og:type\" content=\"website\"><meta property=\"og:audio\" content=\"{Enc(raw)}\"><meta property=\"og:audio:type\" content=\"{Enc(file.MimeType)}\"><meta name=\"twitter:card\" content=\"summary\">");
             preview = $"<div class=\"placeholder\">{FileIcon}<audio src=\"{Enc(rawPath)}\" controls preload=\"metadata\"></audio></div>";
         }
         else if (thumbnail is not null)
         {
-            var image = o.Url($"/s/{token}/thumbnail");
-            meta.Append($"<meta property=\"og:type\" content=\"website\"><meta property=\"og:image\" content=\"{Enc(image)}\"><meta property=\"og:image:type\" content=\"{Enc(thumbnail.ContentType)}\">");
-            if (thumbnail is { Width: { } tw, Height: { } th })
-            {
-                meta.Append(CultureInfo.InvariantCulture, $"<meta property=\"og:image:width\" content=\"{tw}\"><meta property=\"og:image:height\" content=\"{th}\">");
-            }
-            meta.Append($"<meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:image\" content=\"{Enc(image)}\">");
+            meta.Append("<meta property=\"og:type\" content=\"website\">");
+            ImageTags(meta, o.Url($"/s/{token}/thumbnail"), thumbnail.ContentType, thumbnail.Width, thumbnail.Height, file.DisplayName);
             preview = $"<img class=\"page\" src=\"{Enc($"/s/{token}/thumbnail")}\" alt=\"{Enc(l["PreviewOf", file.DisplayName])}\">";
         }
         else
@@ -436,11 +439,35 @@ public static class ShareEndpoints
         var actions = $"<a class=\"btn primary\" href=\"{Enc(rawPath)}?download=1\">{DownloadIcon}{Enc(l["Download"])}</a>" +
             (copyable ? $"<button type=\"button\" class=\"btn\" id=\"copy\" data-done=\"{Enc(l["Copied"])}\" hidden>{CopyIcon}<span aria-live=\"polite\">{Enc(l["CopyText"])}</span></button>" : "") +
             (inline && !limited ? $"<a class=\"btn\" href=\"{Enc(rawPath)}\">{Enc(openLabel)}</a>" : "");
-        return Page(file.DisplayName, meta.ToString(),
+        var head = embed.Enabled
+            ? ShareEmbeds.TextTags(embed, ShareEmbeds.FileValues(file, await OwnerNameAsync(db, share.OwnerId, ct), FormatBytes(l, file.Size)), file.DisplayName, summaryText, o.Url($"/s/{token}")) + meta
+            : "";
+        return Page(file.DisplayName, head,
             $"<main class=\"share\"><div class=\"bar head\"><div class=\"info\"><h1>{name}</h1><p>{details}</p></div><div class=\"actions\">{actions}</div></div>" +
             $"<figure class=\"preview{(text is null ? "" : " text")}\">{preview}</figure></main>" +
             (copyable ? $"<script>{CopyScript}</script>" : ""));
     }
+
+    /// <summary>Largest image a preview links to as is; bigger ones use the thumbnail so apps don't give up fetching it.</summary>
+    public const long MaxOriginalPreviewBytes = 10L * 1024 * 1024;
+
+    private static readonly HashSet<string> OriginalPreviewTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+
+    /// <summary>Previews show the full image, so screenshots stay sharp and GIFs animate, unless it's too big or a type apps can't show.</summary>
+    internal static bool ShowsOriginal(StoredFile file) => OriginalPreviewTypes.Contains(file.MimeType) && file.Size <= MaxOriginalPreviewBytes;
+
+    private static void ImageTags(StringBuilder meta, string url, string type, int? width, int? height, string alt)
+    {
+        meta.Append($"<meta property=\"og:image\" content=\"{Enc(url)}\"><meta property=\"og:image:type\" content=\"{Enc(type)}\"><meta property=\"og:image:alt\" content=\"{Enc(alt)}\">");
+        if (width is { } w && height is { } h)
+        {
+            meta.Append(CultureInfo.InvariantCulture, $"<meta property=\"og:image:width\" content=\"{w}\"><meta property=\"og:image:height\" content=\"{h}\">");
+        }
+        meta.Append($"<meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:image\" content=\"{Enc(url)}\">");
+    }
+
+    private static async Task<string> OwnerNameAsync(AvenvailDbContext db, Guid ownerId, CancellationToken ct) =>
+        await db.Users.AsNoTracking().Where(u => u.Id == ownerId).Select(u => u.UserName).SingleOrDefaultAsync(ct) ?? "";
 
     /// <summary>Expiry and downloads left, each after a separator.</summary>
     private static string LinkDetails(IStringLocalizer l, Share share)
@@ -495,18 +522,22 @@ public static class ShareEndpoints
         var basePath = $"/s/{token}";
         var title = share.Folder?.Name ?? (count == 1 ? l["FileCountOne"] : l["FileCount", count.ToString("N0", CultureInfo.CurrentCulture)]);
         var limited = share.MaxDownloads is not null;
-        var meta = new StringBuilder()
-            .Append($"<meta property=\"og:title\" content=\"{Enc(title)}\">")
-            .Append($"<meta property=\"og:url\" content=\"{Enc(o.Url(basePath))}\">")
-            .Append("<meta property=\"og:site_name\" content=\"Avenvail\"><meta property=\"og:type\" content=\"website\">");
-        if (await contents.PreviewFileAsync(ct) is { } previewId)
-        {
-            meta.Append($"<meta property=\"og:image\" content=\"{Enc(o.Url($"{basePath}/files/{previewId}/thumbnail"))}\"><meta name=\"twitter:card\" content=\"summary_large_image\">");
-        }
-
         var summary = share.Folder is null
             ? FormatBytes(l, size)
             : (count == 1 ? l["FileCountOne"].Value : l["FileCount", count.ToString("N0", CultureInfo.CurrentCulture)].Value) + " · " + FormatBytes(l, size);
+        var meta = new StringBuilder();
+        var embed = await ShareEmbeds.LoadAsync(db, share.OwnerId, ct);
+        if (embed.Enabled)
+        {
+            var values = ShareEmbeds.CollectionValues(title, FormatBytes(l, size), share.CreatedAt, await OwnerNameAsync(db, share.OwnerId, ct));
+            meta.Append(ShareEmbeds.TextTags(embed, values, title, null, o.Url(basePath)))
+                .Append("<meta property=\"og:type\" content=\"website\">");
+            if (await contents.PreviewFileAsync(ct) is { } previewId)
+            {
+                var image = o.Url($"{basePath}/files/{previewId}/thumbnail");
+                meta.Append($"<meta property=\"og:image\" content=\"{Enc(image)}\"><meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:image\" content=\"{Enc(image)}\">");
+            }
+        }
         var details = Enc(summary) + LinkDetails(l, share);
         var zipPath = folderId is { } f ? $"{basePath}/zip?folder={f}" : $"{basePath}/zip";
         var actions = count == 0 ? "" :
