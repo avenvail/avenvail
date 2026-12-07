@@ -31,7 +31,7 @@
 
 			<div :class="showFeatured ? 'mt-2' : 'mt-12 border-t border-(--ui-border-accented) pt-3'">
 				<div ref="sentinel" aria-hidden="true" />
-				<search class="sticky top-[calc(3.5rem+1px)] z-30 -mx-4 border-b bg-default px-4 py-3 sm:-mx-6 sm:px-6" :class="stuck ? 'border-default' : 'border-transparent'">
+				<div role="search" class="sticky top-[calc(3.5rem+1px)] z-30 -mx-4 border-b bg-default px-4 py-3 sm:-mx-6 sm:px-6" :class="stuck ? 'border-default' : 'border-transparent'">
 					<div class="flex gap-2 sm:hidden">
 						<UInput v-model="query" icon="i-lucide-search" placeholder="Search templates" aria-label="Search templates" size="lg" class="min-w-0 flex-1" />
 						<USlideover v-model:open="filtersOpen" title="Filters" side="bottom">
@@ -59,7 +59,7 @@
 						<USelect v-model="trigger" :items="triggerItems" aria-label="Trigger" size="lg" />
 						<USelect v-model="ai" :items="aiItems" aria-label="AI" size="lg" />
 					</div>
-				</search>
+				</div>
 
 				<p class="mt-3 text-sm text-muted" aria-live="polite">
 					{{ shown.length === pages.length ? `${pages.length} templates` : `${shown.length} of ${pages.length} templates` }}
