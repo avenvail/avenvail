@@ -459,9 +459,20 @@ public static class ShareEndpoints
 
     private static readonly Dictionary<string, string> MediaExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["image/gif"] = ".gif", ["image/png"] = ".png", ["image/jpeg"] = ".jpg", ["image/webp"] = ".webp", ["image/avif"] = ".avif",
-        ["video/mp4"] = ".mp4", ["video/webm"] = ".webm", ["video/quicktime"] = ".mov", ["video/x-matroska"] = ".mkv",
-        ["audio/mpeg"] = ".mp3", ["audio/ogg"] = ".ogg", ["audio/wav"] = ".wav", ["audio/flac"] = ".flac", ["audio/mp4"] = ".m4a",
+        ["image/gif"] = ".gif",
+        ["image/png"] = ".png",
+        ["image/jpeg"] = ".jpg",
+        ["image/webp"] = ".webp",
+        ["image/avif"] = ".avif",
+        ["video/mp4"] = ".mp4",
+        ["video/webm"] = ".webm",
+        ["video/quicktime"] = ".mov",
+        ["video/x-matroska"] = ".mkv",
+        ["audio/mpeg"] = ".mp3",
+        ["audio/ogg"] = ".ogg",
+        ["audio/wav"] = ".wav",
+        ["audio/flac"] = ".flac",
+        ["audio/mp4"] = ".m4a",
     };
 
     /// <summary>
