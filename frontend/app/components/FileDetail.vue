@@ -37,10 +37,10 @@
 
 			<div class="rounded-lg border border-default bg-elevated overflow-hidden grid place-items-center min-h-32">
 				<button
-					v-if="(kind === 'image' && !previewFailed) || (kind === 'pdf' && file.thumbnailUrl)" type="button" class="group relative w-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+					v-if="(kind === 'image' && !previewFailed) || (kind === 'pdf' && file.thumbnailUrl && !thumbnailBroken)" type="button" class="group relative w-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
 					:aria-label="t('fileDetail.openPreview')" @click="emit('preview')"
 				>
-					<img :src="file.thumbnailUrl ?? file.contentUrl" :alt="file.name" class="max-h-[280px] w-full object-contain">
+					<img :src="file.thumbnailUrl ?? file.contentUrl" :alt="file.name" class="max-h-[280px] w-full object-contain" @error="thumbnailBroken = kind === 'pdf'">
 					<span class="absolute top-2 end-2 grid place-items-center size-7 rounded-md bg-default/90 text-default shadow-sm ring ring-default pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-visible:opacity-100 transition-opacity">
 						<UIcon name="i-lucide-maximize-2" class="size-4" />
 					</span>
@@ -247,6 +247,8 @@ async function reprocess() {
 }
 
 const kind = computed(() => previewKind(file.value?.mimeType ?? ''))
+const thumbnailBroken = ref(false)
+watch(() => file.value?.thumbnailUrl, () => { thumbnailBroken.value = false })
 
 const { tags: allTags, refresh: refreshTags } = useTags()
 onMounted(() => { refreshTags().catch(() => {}) })
