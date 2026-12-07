@@ -38,7 +38,7 @@ function scopeFiles(store: DemoStore, folder: string | null, recursive: boolean,
 	return files
 }
 
-function ensureTag(store: DemoStore, name: string) {
+export function ensureTag(store: DemoStore, name: string) {
 	const trimmed = name.trim()
 	if (!trimmed) throw new Problem(400, 'tag_name_required', 'A tag needs a name.')
 	let tag = store.state.tags.find(t => t.name.toLowerCase() === trimmed.toLowerCase())

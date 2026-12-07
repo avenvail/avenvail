@@ -18,7 +18,6 @@ export interface Snapshot {
 	catalog: {
 		nodes: Api.NodeItem[]
 		connectionTypes: Api.TypesResponse
-		templates: Api.TemplateItem[]
 	}
 }
 

@@ -59,6 +59,7 @@ jobs:
               - frontend/package.json
             dotnet: &dotnet
               - backend/**
+              - workflow-library/**
               - workers/**
               - Avenvail.slnx
               - Directory.Build.props
@@ -69,6 +70,7 @@ jobs:
               - deployments/ci/**
               - docs-site/public/openapi.json
               - docs-site/data/steps.json
+              - frontend/demo/data/workflow-templates.json
               - frontend/nuxt.config.ts
             ocr:
               - workers/ocr/**
@@ -76,6 +78,7 @@ jobs:
               - Directory.Build.props
             frontend:
               - frontend/**
+              - workflow-library/**
             docs:
               - docs-site/**
               - scripts/check-seo.mjs
@@ -86,6 +89,7 @@ jobs:
               - backend/Avenvail.Api/**
               - backend/Avenvail.Plugins/**
               - backend/plugins/**
+              - workflow-library/**
               - frontend/**
               - Dockerfile
               - .dockerignore

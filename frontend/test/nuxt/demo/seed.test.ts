@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import Ajv2020 from 'ajv/dist/2020'
 import { describe, expect, it } from 'vitest'
 import openapi from '~/api/openapi.json'
+import { templateCatalog } from '../../../demo/mock/templates'
 import { snapshot } from './helpers'
 
 // The demo answers the dashboard with these captured responses, so they must still match the API contract.
@@ -34,7 +35,7 @@ describe('demo seed', () => {
 		check('ConnectionItem', snapshot.connections.map(c => c.detail))
 		check('NodeItem', snapshot.catalog.nodes)
 		check('TypesResponse', [snapshot.catalog.connectionTypes])
-		check('TemplateItem', snapshot.catalog.templates)
+		check('TemplateItem', templateCatalog)
 	})
 
 	it('ships the bytes of every file', () => {

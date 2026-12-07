@@ -52,6 +52,10 @@
   </Target>
 
   <ItemGroup>
+    <EmbeddedResource Include="../../workflow-library/**/template.json" LogicalName="workflow-library/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Avenvail.Tests" />
   </ItemGroup>
 
