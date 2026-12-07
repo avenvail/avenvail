@@ -87,11 +87,13 @@ jobs:
             docs:
               - docs-site/**
               - scripts/check-seo.mjs
+              - scripts/umami.ts
             website:
               - website/**
               - workflow-library/**
               - docs-site/data/steps.json
               - scripts/check-seo.mjs
+              - scripts/umami.ts
             e2e:
               - backend/Avenvail.Api/**
               - backend/Avenvail.Plugins/**

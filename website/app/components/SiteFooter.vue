@@ -22,6 +22,7 @@ const items = [
 	{ label: 'Releases', href: links.releases },
 	{ label: 'API reference', href: links.api },
 	{ label: 'Security', href: links.security },
+	{ label: 'Privacy', href: '/privacy' },
 	{ label: 'GitHub', href: links.github },
 ]
 </script>

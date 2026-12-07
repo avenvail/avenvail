@@ -1,5 +1,6 @@
 import { integrations, triggerIcons } from './workflows/labels'
 import workflowLibrary, { workflowPages } from './workflows/module'
+import { umamiScript } from '../scripts/umami.ts'
 
 const workflows = workflowPages()
 const blocking = workflows.problems.filter(p => p.blocking)
@@ -56,6 +57,7 @@ export default defineNuxtConfig({
 						'offers': { '@type': 'Offer', 'price': '0', 'priceCurrency': 'USD' },
 					}),
 				},
+				...umamiScript(process.env, ['avenvail.dev']),
 			],
 		},
 	},
@@ -72,7 +74,7 @@ export default defineNuxtConfig({
 
 	nitro: {
 		preset: 'static',
-		prerender: { routes: ['/', '/why', ...workflowRoutes], crawlLinks: true },
+		prerender: { routes: ['/', '/why', '/privacy', ...workflowRoutes], crawlLinks: true },
 	},
 	typescript: { strict: true },
 	eslint: { config: { stylistic: { indent: 'tab' }, formatters: { css: true } } },
@@ -92,6 +94,7 @@ export default defineNuxtConfig({
 		urls: [
 			'/',
 			'/why',
+			'/privacy',
 			...workflowRoutes.slice(0, 1),
 			...workflows.pages.filter(p => p.published).map(p => p.lastmod ? { loc: `/workflows/${p.slug}`, lastmod: p.lastmod } : `/workflows/${p.slug}`),
 		],
