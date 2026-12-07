@@ -33,7 +33,7 @@
 								<UBadge color="neutral" variant="subtle" size="sm">
 									{{ every(job.intervalSeconds) }}
 								</UBadge>
-								<UBadge v-if="job.running" color="info" variant="subtle" size="sm" icon="i-lucide-loader">
+								<UBadge v-if="job.running" color="info" variant="subtle" size="sm" icon="i-lucide-loader-circle">
 									{{ t('operations.runningNow') }}
 								</UBadge>
 								<UBadge v-else-if="waiting(job)" color="neutral" variant="subtle" size="sm" icon="i-lucide-clock">
@@ -70,7 +70,7 @@
 				</h3>
 				<ul class="divide-y divide-default border border-default rounded-md" data-testid="running-jobs">
 					<li v-for="job in running" :key="job.id" class="flex items-start gap-3 px-3 py-2.5">
-						<UIcon name="i-lucide-loader" class="size-4 mt-0.5 shrink-0 text-muted animate-spin" />
+						<UIcon name="i-lucide-loader-circle" class="size-4 mt-0.5 shrink-0 text-muted animate-spin" />
 						<div class="min-w-0 flex-1">
 							<span class="font-medium text-highlighted">{{ jobName(job.type) }}</span>
 							<p class="text-meta text-muted tabular-nums">
@@ -100,15 +100,15 @@
 						</div>
 						<div class="flex shrink-0 gap-1">
 							<UButton
-								icon="i-lucide-rotate-ccw" color="neutral" variant="outline" size="sm"
+								icon="i-lucide-rotate-cw" color="neutral" variant="outline" size="sm"
 								:loading="busy === job.id" :aria-label="t('operations.retryFor', { name: jobName(job.type) })"
 								@click="retry(job)"
 							>
 								{{ t('common.retry') }}
 							</UButton>
-							<UButton
-								icon="i-lucide-x" color="neutral" variant="ghost" size="sm"
-								:disabled="busy === job.id" :aria-label="t('operations.removeFor', { name: jobName(job.type) })"
+							<AppIconButton
+								icon="i-lucide-x" size="sm"
+								:disabled="busy === job.id" :label="t('operations.removeFor', { name: jobName(job.type) })"
 								@click="remove(job)"
 							/>
 						</div>

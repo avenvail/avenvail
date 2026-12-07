@@ -125,7 +125,7 @@
 							</td>
 							<td class="px-2 py-2 text-end">
 								<UDropdownMenu :items="actions(item)" :content="{ align: 'end' }">
-									<UButton icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" :loading="busy === item.id" :aria-label="t('connections.more', { name: item.name })" data-testid="connection-more" />
+									<AppIconButton icon="i-lucide-ellipsis" size="sm" :loading="busy === item.id" :label="t('connections.more', { name: item.name })" data-testid="connection-more" />
 								</UDropdownMenu>
 							</td>
 						</tr>

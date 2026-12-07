@@ -44,7 +44,7 @@
 					</p>
 				</div>
 				<UDropdownMenu v-if="user.id !== me?.id" :items="menu(user)" :content="{ align: 'end' }">
-					<UButton icon="i-lucide-ellipsis-vertical" color="neutral" variant="ghost" size="sm" :aria-label="t('users.actionsFor', { name: user.userName })" />
+					<AppIconButton icon="i-lucide-ellipsis" size="sm" :label="t('users.actionsFor', { name: user.userName })" />
 				</UDropdownMenu>
 			</li>
 		</ul>
@@ -80,7 +80,7 @@
 					</p>
 					<UFieldGroup class="w-full">
 						<UInput :model-value="link.url" readonly class="w-full" :ui="{ base: 'font-mono text-code' }" :aria-label="t('users.setupLink')" data-testid="setup-link" />
-						<UButton icon="i-lucide-copy" color="neutral" variant="outline" :aria-label="t('users.copyLink')" @click="copy(link.url)" />
+						<AppIconButton icon="i-lucide-copy" variant="outline" :label="t('users.copyLink')" @click="copy(link.url)" />
 					</UFieldGroup>
 					<p class="text-meta text-muted">
 						{{ t('users.linkOnce') }}

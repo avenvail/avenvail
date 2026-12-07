@@ -23,13 +23,11 @@
 					<span class="text-muted me-1">{{ p.port === 'next' ? t('automations.outline.then') : t('automations.outline.when', { port: portLabel(p.port) }) }}</span>
 					<span v-for="{ e, index } in p.edges" :key="index" class="inline-flex items-center gap-0.5 rounded-md bg-elevated ps-2 pe-0.5">
 						<span>{{ label(e.to) }}</span>
-						<UButton
+						<AppIconButton
 							v-if="!readonly"
 							icon="i-lucide-x"
 							size="xs"
-							color="neutral"
-							variant="ghost"
-							:aria-label="t('automations.outline.disconnect', { from: label(row.id), to: label(e.to) })"
+							:label="t('automations.outline.disconnect', { from: label(row.id), to: label(e.to) })"
 							@click="emit('disconnect', index)"
 						/>
 					</span>

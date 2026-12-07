@@ -31,7 +31,7 @@
 				data-testid="template-tabs"
 				@update:model-value="setTab($event as 'visual' | 'source')"
 			/>
-			<UButton icon="i-lucide-x" color="neutral" variant="ghost" size="sm" :aria-label="t('automations.template.expanded.cancel')" @click="requestClose" />
+			<AppIconButton icon="i-lucide-x" size="sm" :label="t('automations.template.expanded.cancel')" @click="requestClose" />
 		</template>
 
 		<template #body>

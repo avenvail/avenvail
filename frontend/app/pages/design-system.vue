@@ -109,7 +109,7 @@
 						<UButton loading>
 							{{ t('designSystem.loading') }}
 						</UButton>
-						<UButton icon="i-lucide-copy" color="neutral" variant="ghost" :aria-label="t('fileDetail.copyLink')" />
+						<AppIconButton icon="i-lucide-copy" :label="t('fileDetail.copyLink')" />
 					</div>
 				</section>
 

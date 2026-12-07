@@ -10,9 +10,7 @@
 		<UAlert v-if="storageFull" color="warning" variant="subtle" icon="i-lucide-hard-drive" class="mt-2" :title="t('demo.storageFull.title')" :description="t('demo.storageFull.body')" :ui="{ title: 'text-xs', description: 'text-xs' }" data-testid="demo-storage-full" />
 		<UButton :label="t('demo.reset')" icon="i-lucide-rotate-ccw" color="neutral" variant="link" size="xs" class="-ms-1.5 mt-0.5" @click="confirming = true" />
 	</div>
-	<UTooltip v-else :text="t('demo.notice')">
-		<UButton icon="i-lucide-flask-conical" color="neutral" variant="ghost" square block :aria-label="t('demo.reset')" @click="confirming = true" />
-	</UTooltip>
+	<AppIconButton v-else :tooltip="t('demo.notice')" icon="i-lucide-flask-conical" square block :label="t('demo.reset')" @click="confirming = true" />
 	<AppConfirmDialog v-model:open="confirming" :title="t('demo.resetTitle')" :description="t('demo.resetBody')" :confirm-label="t('demo.reset')" :busy="busy" @confirm="reset" />
 </template>
 

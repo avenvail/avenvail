@@ -22,7 +22,7 @@
 							</NuxtLink>
 						</template>
 					</USelectMenu>
-					<UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.values.removeItem', { n: i + 1 })" :disabled="ctx.readonly" @click="remove(i)" />
+					<AppIconButton icon="i-lucide-x" size="xs" :label="t('automations.values.removeItem', { n: i + 1 })" :disabled="ctx.readonly" @click="remove(i)" />
 				</div>
 				<AutomationsSettingField
 					v-if="row.field"

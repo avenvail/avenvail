@@ -8,13 +8,12 @@
 			@mouseenter="hovered = id"
 			@mouseleave="hovered = null"
 		>
-			<UButton
+			<AppIconButton
 				icon="i-lucide-plus"
 				size="xs"
-				color="neutral"
 				variant="outline"
 				class="rounded-full bg-default"
-				:aria-label="t('automations.canvas.insert')"
+				:label="t('automations.canvas.insert')"
 				:data-testid="`insert-${source}-${target}`"
 				@click.stop="(e: MouseEvent) => emit('insert', id, e)"
 			/>

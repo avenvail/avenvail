@@ -66,9 +66,8 @@
 		</UEditor>
 		<div v-if="!disabled && !expanded && (tokens || $slots.toolbar)" class="flex items-center gap-1 p-1" :class="multiline ? 'border-t border-default' : 'shrink-0'">
 			<UPopover v-if="tokens" v-model:open="insertOpen" :content="{ align: multiline ? 'start' : 'end' }">
-				<UTooltip :text="t('automations.values.insert')" :disabled="multiline">
-					<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-plus" :label="multiline ? t('automations.values.insert') : undefined" :aria-label="t('automations.values.insert')" data-testid="template-insert" @mousedown.prevent />
-				</UTooltip>
+				<UButton v-if="multiline" size="xs" color="neutral" variant="ghost" icon="i-lucide-plus" :label="t('automations.values.insert')" data-testid="template-insert" @mousedown.prevent />
+				<AppIconButton v-else size="xs" icon="i-lucide-plus" :label="t('automations.values.insert')" data-testid="template-insert" @mousedown.prevent />
 				<template #content>
 					<div @keydown="isolate">
 						<AutomationsValueTree :choices="choices" want="any" :source-label="sourceLabel" @pick="insert" />

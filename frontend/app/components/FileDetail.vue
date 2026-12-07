@@ -17,10 +17,10 @@
 					</h2>
 				</UTooltip>
 				<UDropdownMenu v-if="file" :items="actions" :content="{ align: 'end' }">
-					<UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" size="sm" :aria-label="t('fileDetail.actions')" />
+					<AppIconButton icon="i-lucide-ellipsis" size="sm" :label="t('fileDetail.actions')" />
 				</UDropdownMenu>
 			</template>
-			<UButton v-if="closable" icon="i-lucide-x" color="neutral" variant="ghost" size="sm" :aria-label="t('files.closeDetails')" @click="emit('close')" />
+			<AppIconButton v-if="closable" icon="i-lucide-x" size="sm" :label="t('files.closeDetails')" @click="emit('close')" />
 		</header>
 
 		<div v-if="loadError" class="p-4">
@@ -63,13 +63,13 @@
 				:ui="{ description: 'break-words' }"
 			>
 				<template #actions>
-					<UButton size="xs" color="neutral" variant="outline" icon="i-lucide-rotate-ccw" :loading="reprocessing" @click="reprocess">
+					<UButton size="xs" color="neutral" variant="outline" icon="i-lucide-rotate-cw" :loading="reprocessing" @click="reprocess">
 						{{ t('fileDetail.retryPreview') }}
 					</UButton>
 				</template>
 			</UAlert>
 			<p v-else-if="previewPending" class="flex items-center gap-2 text-meta text-muted" data-testid="preview-pending">
-				<UIcon name="i-lucide-loader" class="size-4 animate-spin" />
+				<UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
 				{{ t('fileDetail.previewPending') }}
 			</p>
 
@@ -393,7 +393,7 @@ const actions = computed(() => [
 		{ label: t('preview.open'), icon: 'i-lucide-eye', onSelect: () => emit('preview') },
 		{ label: t('fileDetail.rename'), icon: 'i-lucide-pencil', onSelect: startRename },
 		{ label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => { moveOpen.value = true } },
-		...(file.value?.processing.length ? [{ label: t('fileDetail.regeneratePreview'), icon: 'i-lucide-refresh-cw', onSelect: reprocess }] : []),
+		...(file.value?.processing.length ? [{ label: t('fileDetail.regeneratePreview'), icon: 'i-lucide-rotate-cw', onSelect: reprocess }] : []),
 	],
 	[
 		{ label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { deleteOpen.value = true } },

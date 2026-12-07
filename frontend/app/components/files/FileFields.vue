@@ -16,8 +16,8 @@
 		<div v-for="row in rows" :key="row.id" class="space-y-1" :data-testid="`field-${row.id}`">
 			<div class="flex items-center gap-1">
 				<label :for="`field-input-${row.id}`" class="flex-1 min-w-0 truncate text-sm text-muted">{{ row.label }}</label>
-				<UIcon v-if="busy === row.id" name="i-lucide-loader" class="size-3.5 animate-spin text-muted" />
-				<UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" :aria-label="t('fileDetail.fields.clear', { name: row.label })" @click="clear(row.id)" />
+				<UIcon v-if="busy === row.id" name="i-lucide-loader-circle" class="size-3.5 animate-spin text-muted" />
+				<AppIconButton icon="i-lucide-x" size="xs" :label="t('fileDetail.fields.clear', { name: row.label })" @click="clear(row.id)" />
 			</div>
 			<USwitch v-if="row.type === 'boolean'" :id="`field-input-${row.id}`" :model-value="drafts[row.id] === true" @update:model-value="setAndSave(row.id, $event)" />
 			<USelect v-else-if="row.type === 'choice'" :id="`field-input-${row.id}`" :model-value="(drafts[row.id] as string | null) ?? undefined" :items="row.options" class="w-full" @update:model-value="setAndSave(row.id, $event as string)" />

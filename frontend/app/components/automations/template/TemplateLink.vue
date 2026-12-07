@@ -1,18 +1,15 @@
 <template>
 	<UPopover v-model:open="open" :content="{ align: 'start', side: 'bottom' }">
-		<UTooltip :text="t('automations.template.format.link')">
-			<UButton
-				icon="i-lucide-link"
-				:size="size ?? 'xs'"
-				color="neutral"
-				:variant="active ? 'soft' : 'ghost'"
-				:active="active"
-				:aria-label="t('automations.template.format.link')"
-				:aria-pressed="active"
-				data-testid="format-link"
-				@mousedown.prevent
-			/>
-		</UTooltip>
+		<AppIconButton
+			icon="i-lucide-link"
+			:size="size ?? 'xs'"
+			:variant="active ? 'soft' : 'ghost'"
+			:active="active"
+			:label="t('automations.template.format.link')"
+			:aria-pressed="active"
+			data-testid="format-link"
+			@mousedown.prevent
+		/>
 		<template #content>
 			<div class="w-80 max-w-[calc(100vw-2rem)]" data-testid="link-popover" @keydown="isolate">
 				<AutomationsValueTree v-if="picking" :choices="choices" want="any" :source-label="sourceLabel" @pick="pick" />

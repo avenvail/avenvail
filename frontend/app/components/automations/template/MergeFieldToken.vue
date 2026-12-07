@@ -78,19 +78,20 @@
 				</div>
 			</template>
 		</UPopover>
-		<button
-			v-if="!readonly"
-			type="button"
-			tabindex="-1"
-			:aria-label="t('automations.template.removeNamed', { value: info.label })"
-			class="absolute -top-1.5 -end-1.5 size-3.5 items-center justify-center rounded-full bg-inverted text-inverted"
-			:class="selected ? 'inline-flex' : 'hidden group-hover/token:inline-flex'"
-			data-testid="merge-field-x"
-			@mousedown.prevent
-			@click.stop="remove"
-		>
-			<UIcon name="i-lucide-x" class="size-2.5" />
-		</button>
+		<UTooltip v-if="!readonly" :text="t('automations.template.removeNamed', { value: info.label })">
+			<button
+				type="button"
+				tabindex="-1"
+				:aria-label="t('automations.template.removeNamed', { value: info.label })"
+				class="absolute -top-1.5 -end-1.5 size-3.5 items-center justify-center rounded-full bg-inverted text-inverted"
+				:class="selected ? 'inline-flex' : 'hidden group-hover/token:inline-flex'"
+				data-testid="merge-field-x"
+				@mousedown.prevent
+				@click.stop="remove"
+			>
+				<UIcon name="i-lucide-x" class="size-2.5" />
+			</button>
+		</UTooltip>
 	</NodeViewWrapper>
 </template>
 

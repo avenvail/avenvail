@@ -7,7 +7,7 @@
 		<div v-for="(rule, i) in rows" :key="i" class="rounded-md bg-elevated/50 p-3 space-y-3" :data-testid="`row-${path}-${i}`">
 			<div class="flex items-center gap-2">
 				<span class="flex-1 min-w-0 truncate text-sm font-medium text-highlighted" data-testid="rule-label">{{ label(rule, i) }}</span>
-				<UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.rules.remove', { n: i + 1 })" :disabled="ctx.readonly" @click="remove(i)" />
+				<AppIconButton icon="i-lucide-x" size="xs" :label="t('automations.rules.remove', { n: i + 1 })" :disabled="ctx.readonly" @click="remove(i)" />
 			</div>
 			<AutomationsSettingField
 				:model-value="rule.value"

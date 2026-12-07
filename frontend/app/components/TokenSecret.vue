@@ -8,7 +8,7 @@
 		<UFormField :label="created.name">
 			<div class="flex gap-2">
 				<UInput :model-value="created.token" readonly class="flex-1 font-mono" :ui="{ base: 'font-mono text-code' }" @focus="($event.target as HTMLInputElement).select()" />
-				<UButton icon="i-lucide-copy" color="neutral" variant="outline" :aria-label="t('tokenSecret.copyToken')" @click="copy(created.token, t('tokenSecret.tokenCopied'))" />
+				<AppIconButton icon="i-lucide-copy" variant="outline" :label="t('tokenSecret.copyToken')" @click="copy(created.token, t('tokenSecret.tokenCopied'))" />
 			</div>
 		</UFormField>
 
@@ -35,7 +35,7 @@
 				</div>
 				<div v-else class="flex gap-2">
 					<pre class="flex-1 min-w-0 overflow-x-auto rounded-md bg-elevated px-3 py-2 text-code">{{ curl }}</pre>
-					<UButton icon="i-lucide-copy" color="neutral" variant="outline" :aria-label="t('tokenSecret.copyCurl')" @click="copy(curl, t('tokenSecret.commandCopied'))" />
+					<AppIconButton icon="i-lucide-copy" variant="outline" :label="t('tokenSecret.copyCurl')" @click="copy(curl, t('tokenSecret.commandCopied'))" />
 				</div>
 				<ClientSteps :client="client" />
 				<AppDocsLink :path="`/getting-started/${client === 'sharex' ? 'sharex' : 'other-clients'}`" />

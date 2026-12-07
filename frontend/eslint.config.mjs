@@ -1,4 +1,5 @@
 import withNuxt from './.nuxt/eslint.config.mjs'
+import iconButtons from './eslint/icon-buttons.mjs'
 
 export default withNuxt(
 	{ ignores: ['app/api/generated/**', 'playwright-report/**', 'test-results/**'] },
@@ -14,6 +15,12 @@ export default withNuxt(
 			'vue/no-mutating-props': 'warn',
 			'vue/max-attributes-per-line': 'off',
 		},
+	},
+	{
+		files: ['app/**/*.vue', 'demo/**/*.vue'],
+		ignores: ['app/components/app/IconButton.vue'],
+		plugins: { avenvail: iconButtons },
+		rules: { 'avenvail/icon-buttons': 'error' },
 	},
 	{
 		// Pages of the demo layer: Nuxt only knows them as pages in a demo build.

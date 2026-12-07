@@ -12,7 +12,7 @@
 					{{ t('tags.fileCount', { n: tag.fileCount }, tag.fileCount) }}
 				</NuxtLink>
 				<UDropdownMenu :items="menu(tag)" :content="{ align: 'end' }">
-					<UButton icon="i-lucide-ellipsis-vertical" color="neutral" variant="ghost" size="sm" class="ms-auto" :aria-label="t('tags.actionsFor', { name: tag.name })" />
+					<AppIconButton icon="i-lucide-ellipsis" size="sm" class="ms-auto" :label="t('tags.actionsFor', { name: tag.name })" />
 				</UDropdownMenu>
 			</li>
 		</ul>

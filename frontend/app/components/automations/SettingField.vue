@@ -33,32 +33,26 @@
 						@select="setMode"
 						@raw="setRaw"
 					/>
-					<UTooltip :text="rawValue ? t('automations.template.visualToggle') : t('automations.template.sourceToggle')">
-						<UButton
-							icon="i-lucide-code-xml"
-							size="xs"
-							color="neutral"
-							:variant="rawValue ? 'soft' : 'ghost'"
-							:active="rawValue"
-							:aria-pressed="rawValue"
-							:aria-label="t('automations.template.sourceToggle')"
-							class="text-muted"
-							data-testid="template-source-toggle"
-							@click="rawValue = !rawValue"
-						/>
-					</UTooltip>
-					<UTooltip :text="t('automations.template.expand')">
-						<UButton
-							icon="i-lucide-maximize-2"
-							size="xs"
-							color="neutral"
-							variant="ghost"
-							:aria-label="t('automations.template.expand')"
-							class="text-muted"
-							data-testid="template-expand"
-							@click="templateField?.expand()"
-						/>
-					</UTooltip>
+					<AppIconButton
+						:tooltip="rawValue ? t('automations.template.visualToggle') : t('automations.template.sourceToggle')"
+						icon="i-lucide-code"
+						size="xs"
+						:variant="rawValue ? 'soft' : 'ghost'"
+						:active="rawValue"
+						:aria-pressed="rawValue"
+						:label="t('automations.template.sourceToggle')"
+						class="text-muted"
+						data-testid="template-source-toggle"
+						@click="rawValue = !rawValue"
+					/>
+					<AppIconButton
+						icon="i-lucide-maximize-2"
+						size="xs"
+						:label="t('automations.template.expand')"
+						class="text-muted"
+						data-testid="template-expand"
+						@click="templateField?.expand()"
+					/>
 				</template>
 			</span>
 		</template>

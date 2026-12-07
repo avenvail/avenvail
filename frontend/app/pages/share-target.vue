@@ -42,7 +42,7 @@
 									{{ file === textFile ? t('shareTarget.textFile') : formatBytes(file.size) }}
 								</p>
 							</div>
-							<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="t('shareTarget.remove', { name: file.name })" @click="remove(file)" />
+							<AppIconButton size="xs" icon="i-lucide-x" :label="t('shareTarget.remove', { name: file.name })" @click="remove(file)" />
 						</li>
 					</ul>
 					<div class="flex flex-wrap gap-2">

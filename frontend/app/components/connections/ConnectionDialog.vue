@@ -14,13 +14,11 @@
 	>
 		<template v-if="stage === 'configure' && service" #header>
 			<div class="flex items-center gap-3 min-w-0 flex-1">
-				<UButton
+				<AppIconButton
 					v-if="!editing && offered.length > 1"
 					icon="i-lucide-arrow-left"
-					color="neutral"
-					variant="ghost"
 					size="sm"
-					:aria-label="t('connections.back')"
+					:label="t('connections.back')"
 					data-testid="connection-back"
 					@click="back"
 				/>
@@ -33,7 +31,7 @@
 						{{ editing ? service.name : service.description }}
 					</p>
 				</div>
-				<UButton icon="i-lucide-x" color="neutral" variant="ghost" size="sm" :aria-label="t('common.close')" @click="open = false" />
+				<AppIconButton icon="i-lucide-x" size="sm" :label="t('common.close')" @click="open = false" />
 			</div>
 		</template>
 

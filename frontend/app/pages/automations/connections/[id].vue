@@ -16,7 +16,7 @@
 						{{ t('connections.edit') }}
 					</UButton>
 					<UDropdownMenu v-if="more.length" :items="more" :content="{ align: 'end' }">
-						<UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" :aria-label="t('connections.more', { name: item.name })" />
+						<AppIconButton icon="i-lucide-ellipsis" :label="t('connections.more', { name: item.name })" />
 					</UDropdownMenu>
 				</template>
 			</UDashboardNavbar>

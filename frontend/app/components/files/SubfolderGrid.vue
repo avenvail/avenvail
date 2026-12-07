@@ -20,10 +20,10 @@
 				</span>
 			</NuxtLink>
 			<UDropdownMenu :items="folderMenu(folder)" :content="{ align: 'end' }">
-				<UButton
-					icon="i-lucide-ellipsis" color="neutral" variant="ghost" size="sm"
+				<AppIconButton
+					icon="i-lucide-ellipsis" size="sm"
 					class="me-1 shrink-0 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 pointer-fine:data-[state=open]:opacity-100"
-					:aria-label="t('folders.actionsFor', { name: folder.name })"
+					:label="t('folders.actionsFor', { name: folder.name })"
 				/>
 			</UDropdownMenu>
 		</li>

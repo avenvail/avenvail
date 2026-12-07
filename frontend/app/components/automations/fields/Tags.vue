@@ -33,7 +33,7 @@
 					@update:model-value="bind"
 				/>
 			</div>
-			<UButton icon="i-lucide-x" size="sm" color="neutral" variant="ghost" :aria-label="t('automations.values.removeTagNamesRef')" :disabled="ctx.readonly" @click="bind(''); binding = false" />
+			<AppIconButton icon="i-lucide-x" size="sm" :label="t('automations.values.removeTagNamesRef')" :disabled="ctx.readonly" @click="bind(''); binding = false" />
 		</div>
 		<UButton v-else-if="canBind" size="xs" color="neutral" variant="link" icon="i-lucide-braces" :label="t('automations.values.addTagNamesRef')" class="px-0" data-testid="tags-bind" @click="startBinding" />
 	</div>

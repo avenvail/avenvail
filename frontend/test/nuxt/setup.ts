@@ -1,3 +1,4 @@
+import { config } from '@vue/test-utils'
 import { vi } from 'vitest'
 
 vi.mock('~/api/generated', async (original) => {
@@ -8,3 +9,5 @@ vi.mock('~/api/generated', async (original) => {
 	mocked.getMe = vi.fn(async () => { throw new Error('signed out') })
 	return mocked
 })
+
+config.global.stubs.UTooltip = defineComponent({ setup: (_, { slots }) => () => slots.default?.({ open: false }) })

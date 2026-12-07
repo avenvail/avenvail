@@ -24,7 +24,7 @@
 							data-testid="shares-search"
 						>
 							<template v-if="search" #trailing>
-								<UButton icon="i-lucide-x" size="xs" color="neutral" variant="link" :aria-label="t('shares.clearSearch')" @click="search = ''" />
+								<AppIconButton icon="i-lucide-x" size="xs" variant="link" :label="t('shares.clearSearch')" @click="search = ''" />
 							</template>
 						</UInput>
 						<UButton
@@ -174,9 +174,9 @@
 								</td>
 								<td class="px-3 py-2">
 									<div class="flex justify-end gap-1">
-										<UButton v-if="s.active" icon="i-lucide-copy" size="sm" color="neutral" variant="ghost" :aria-label="t('shares.copyFor', { name: linkTitle(s) })" @click="copy(s.url)" />
+										<AppIconButton v-if="s.active" icon="i-lucide-copy" size="sm" :label="t('shares.copyFor', { name: linkTitle(s) })" @click="copy(s.url)" />
 										<UDropdownMenu :items="rowActions(s)" :content="{ align: 'end' }">
-											<UButton icon="i-lucide-ellipsis" size="sm" color="neutral" variant="ghost" :aria-label="t('shares.actionsFor', { name: linkTitle(s) })" />
+											<AppIconButton icon="i-lucide-ellipsis" size="sm" :label="t('shares.actionsFor', { name: linkTitle(s) })" />
 										</UDropdownMenu>
 									</div>
 								</td>

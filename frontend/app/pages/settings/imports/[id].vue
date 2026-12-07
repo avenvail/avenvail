@@ -20,7 +20,7 @@
 			<UAlert v-if="run.error" :color="run.state === 'failed' ? 'error' : 'warning'" variant="subtle" icon="i-lucide-circle-alert" :title="run.state === 'failed' ? t('imports.scanError') : undefined" :description="runError(run.error)" data-testid="import-run-error" />
 
 			<div v-if="run.state === 'scanning' && !run.interrupted" class="flex items-start gap-3 border border-default rounded-md px-4 py-3">
-				<UIcon name="i-lucide-loader" class="size-4 mt-0.5 animate-spin text-muted" />
+				<UIcon name="i-lucide-loader-circle" class="size-4 mt-0.5 animate-spin text-muted" />
 				<div>
 					<p class="font-medium text-highlighted">
 						{{ t('imports.scanning') }}
@@ -150,7 +150,7 @@
 				<UButton v-if="can('pause')" icon="i-lucide-pause" color="neutral" variant="outline" :loading="busy === 'pause'" @click="act('pause')">
 					{{ t('imports.pause') }}
 				</UButton>
-				<UButton v-if="can('retry_failed')" icon="i-lucide-rotate-ccw" color="neutral" variant="outline" :loading="busy === 'retry_failed'" @click="act('retry_failed')">
+				<UButton v-if="can('retry_failed')" icon="i-lucide-rotate-cw" color="neutral" variant="outline" :loading="busy === 'retry_failed'" @click="act('retry_failed')">
 					{{ t('imports.retryFailed') }}
 				</UButton>
 				<UTooltip v-if="can('import_new')" :text="t('imports.importNewHelp')">

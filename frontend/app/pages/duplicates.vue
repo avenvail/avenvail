@@ -62,10 +62,10 @@
 								<span class="truncate">{{ folderName(f.folderId) }}</span>
 							</span>
 							<span class="hidden sm:block shrink-0 text-meta text-muted tabular-nums">{{ formatDate(f.createdAt) }}</span>
-							<UButton
-								icon="i-lucide-trash-2" size="xs" color="neutral" variant="ghost"
+							<AppIconButton
+								icon="i-lucide-trash-2" size="xs"
 								:disabled="busy === group.sha256"
-								:aria-label="t('duplicates.trashFile', { name: f.name })"
+								:label="t('duplicates.trashFile', { name: f.name })"
 								@click="confirm(group, f)"
 							/>
 						</li>

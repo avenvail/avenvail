@@ -83,6 +83,7 @@ dotnet format Avenvail.slnx --verify-no-changes                  # backend
 - **Reuse before you add.** Look for an existing composable or component first, such as `useCursorList`, `useSharedCache`, `useErrorToast`, `useConnectionForm` or `AppConfirmDialog`. When two places need the same logic, extract it into a composable rather than copying it.
 - **Call the API through the generated client** (`import * as Api from '~/api/generated'`). Hand-written `$fetch` and `useFetch` calls fail lint. After changing an endpoint, rebuild the backend, run `pnpm api:types` and commit the regenerated files.
 - **Put every dashboard string in `frontend/i18n/locales/en.json`** and use it by key. Don't hardcode text in components.
+- **Use `AppIconButton` for buttons that show only an icon.** It adds the tooltip and the accessible name from one `label`; lint fails on a bare icon-only `UButton`. Pick icons from the table in the [development docs](https://docs.avenvail.dev/development#icon-buttons) so the same action looks the same everywhere.
 - **Use Nuxt UI components and semantic color tokens** (`text-muted`, `bg-elevated`, `primary`) rather than hardcoded colors. The dashboard aims to feel like a restrained native file explorer, so keep decoration to a minimum.
 - **Keep comments rare.** Comment only where the reason for the code isn't clear from the code.
 - **Pin dependencies** to exact versions, and pin GitHub Actions to a full commit SHA.

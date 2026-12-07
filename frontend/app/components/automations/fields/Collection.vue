@@ -20,7 +20,7 @@
 						/>
 					</div>
 					<span v-else class="flex-1 min-w-0 text-sm font-medium text-highlighted truncate">{{ rowLabel(row, i) }}</span>
-					<UButton icon="i-lucide-x" size="xs" color="neutral" variant="ghost" :aria-label="t('automations.values.removeItem', { n: i + 1 })" :disabled="ctx.readonly" @click="remove(i)" />
+					<AppIconButton icon="i-lucide-x" size="xs" :label="t('automations.values.removeItem', { n: i + 1 })" :disabled="ctx.readonly" @click="remove(i)" />
 				</div>
 				<AutomationsSettingField
 					v-for="[key, child] in rest"

@@ -27,7 +27,7 @@
 					{{ t('fields.fileCount', { n: field.fileCount }, field.fileCount) }}
 				</span>
 				<UDropdownMenu :items="menu(field)" :content="{ align: 'end' }">
-					<UButton icon="i-lucide-ellipsis-vertical" color="neutral" variant="ghost" size="sm" :aria-label="t('fields.actionsFor', { name: field.label })" />
+					<AppIconButton icon="i-lucide-ellipsis" size="sm" :label="t('fields.actionsFor', { name: field.label })" />
 				</UDropdownMenu>
 			</li>
 		</ul>

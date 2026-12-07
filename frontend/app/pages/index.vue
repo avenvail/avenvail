@@ -11,9 +11,7 @@
 			<UDashboardNavbar :title="t('files.title')" :ui="{ title: 'truncate' }">
 				<template #leading>
 					<UDashboardSidebarCollapse />
-					<UTooltip v-if="!(treeWide && explorerOpen)" :text="t('folders.showTree')">
-						<UButton icon="i-lucide-list-tree" color="neutral" variant="ghost" :aria-label="t('folders.showTree')" @click="toggleExplorer" />
-					</UTooltip>
+					<AppIconButton v-if="!(treeWide && explorerOpen)" icon="i-lucide-panel-left-open" :label="t('folders.showTree')" @click="toggleExplorer" />
 				</template>
 				<template #right>
 					<div v-if="selection.size.value" class="flex items-center gap-1" role="toolbar" :aria-label="t('bulk.toolbar')" data-testid="bulk-bar">
@@ -49,11 +47,9 @@
 							</template>
 						</UPopover>
 						<UDropdownMenu :items="bulkMenu" :content="{ align: 'end' }">
-							<UButton icon="i-lucide-ellipsis" color="neutral" variant="ghost" :aria-label="t('bulk.moreActions')" data-testid="bulk-more" />
+							<AppIconButton icon="i-lucide-ellipsis" :label="t('bulk.moreActions')" data-testid="bulk-more" />
 						</UDropdownMenu>
-						<UTooltip :text="t('bulk.clear')" :kbds="['escape']">
-							<UButton icon="i-lucide-x" color="neutral" variant="ghost" :aria-label="t('bulk.clear')" data-testid="bulk-clear" @click="selection.clear()" />
-						</UTooltip>
+						<AppIconButton :kbds="['escape']" icon="i-lucide-x" :label="t('bulk.clear')" data-testid="bulk-clear" @click="selection.clear()" />
 					</div>
 					<template v-else>
 						<UButton
@@ -148,13 +144,13 @@
 						</UPopover>
 						<USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-44 sm:ms-auto" :ui="{ base: 'ring-default' }" />
 						<div class="flex rounded-md border border-default p-0.5 gap-0.5" role="group" :aria-label="t('files.viewLabel')">
-							<UButton
-								icon="i-lucide-layout-grid" size="sm" :variant="view === 'grid' ? 'soft' : 'ghost'" color="neutral"
-								:aria-label="t('files.gridView')" :aria-pressed="view === 'grid'" @click="view = 'grid'"
+							<AppIconButton
+								icon="i-lucide-layout-grid" size="sm" :variant="view === 'grid' ? 'soft' : 'ghost'"
+								:label="t('files.gridView')" :aria-pressed="view === 'grid'" @click="view = 'grid'"
 							/>
-							<UButton
-								icon="i-lucide-list" size="sm" :variant="view === 'list' ? 'soft' : 'ghost'" color="neutral"
-								:aria-label="t('files.listView')" :aria-pressed="view === 'list'" @click="view = 'list'"
+							<AppIconButton
+								icon="i-lucide-list" size="sm" :variant="view === 'list' ? 'soft' : 'ghost'"
+								:label="t('files.listView')" :aria-pressed="view === 'list'" @click="view = 'list'"
 							/>
 						</div>
 					</div>
@@ -168,8 +164,8 @@
 							>
 								<span class="truncate">{{ chipLabel(part) }}</span>
 							</UButton>
-							<UButton
-								:color="part.problem ? 'error' : 'neutral'" variant="outline" icon="i-lucide-x" :aria-label="t('search.removeChip', { filter: chipLabel(part) })"
+							<AppIconButton
+								:color="part.problem ? 'error' : 'neutral'" variant="outline" icon="i-lucide-x" :label="t('search.removeChip', { filter: chipLabel(part) })"
 								data-testid="filter-chip-remove" @click="removePart(part)"
 							/>
 						</UFieldGroup>

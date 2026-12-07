@@ -75,12 +75,12 @@
 							</td>
 							<td class="px-3 py-2">
 								<div class="flex justify-end gap-1">
-									<UButton
-										icon="i-lucide-folder-open" size="sm" color="neutral" variant="ghost"
-										:to="{ path: '/', query: l.folderId ? { folder: l.folderId } : {} }" :aria-label="t('uploadRequests.openFolderFor', { name: l.title })"
+									<AppIconButton
+										icon="i-lucide-folder-open" size="sm"
+										:to="{ path: '/', query: l.folderId ? { folder: l.folderId } : {} }" :label="t('uploadRequests.openFolderFor', { name: l.title })"
 									/>
-									<UButton v-if="l.active" icon="i-lucide-copy" size="sm" color="neutral" variant="ghost" :aria-label="t('uploadRequests.copyFor', { name: l.title })" @click="copy(l.url)" />
-									<UButton v-if="!l.revokedAt" icon="i-lucide-ban" size="sm" color="error" variant="ghost" :aria-label="t('uploadRequests.revokeFor', { name: l.title })" @click="revoking = l" />
+									<AppIconButton v-if="l.active" icon="i-lucide-copy" size="sm" :label="t('uploadRequests.copyFor', { name: l.title })" @click="copy(l.url)" />
+									<AppIconButton v-if="!l.revokedAt" icon="i-lucide-ban" size="sm" color="error" :label="t('uploadRequests.revokeFor', { name: l.title })" @click="revoking = l" />
 								</div>
 							</td>
 						</tr>

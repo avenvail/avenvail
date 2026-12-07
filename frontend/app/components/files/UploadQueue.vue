@@ -10,22 +10,22 @@
 			</p>
 			<UButton
 				v-if="counts.failed > 1"
-				size="xs" color="neutral" variant="ghost" icon="i-lucide-refresh-cw"
+				size="xs" color="neutral" variant="ghost" icon="i-lucide-rotate-cw"
 				@click="uploads.retryFailed()"
 			>
 				{{ t('uploads.retryAll') }}
 			</UButton>
-			<UButton
-				size="xs" color="neutral" variant="ghost"
+			<AppIconButton
+				size="xs"
 				:icon="expanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-up'"
-				:aria-label="expanded ? t('uploads.collapse') : t('uploads.expand')"
+				:label="expanded ? t('uploads.collapse') : t('uploads.expand')"
 				:aria-expanded="expanded"
 				@click="expanded = !expanded"
 			/>
-			<UButton
+			<AppIconButton
 				v-if="uploads.active.value === 0"
-				size="xs" color="neutral" variant="ghost" icon="i-lucide-x"
-				:aria-label="t('uploads.close')"
+				size="xs" icon="i-lucide-x"
+				:label="t('uploads.close')"
 				@click="uploads.clearFinished()"
 			/>
 		</div>
@@ -56,25 +56,25 @@
 				</div>
 				<div class="flex items-center gap-1 shrink-0">
 					<template v-if="job.status === 'queued' || job.status === 'uploading'">
-						<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="t('uploads.cancel', { name: job.name })" @click="uploads.cancel(job.id)" />
+						<AppIconButton size="xs" icon="i-lucide-x" :label="t('uploads.cancel', { name: job.name })" @click="uploads.cancel(job.id)" />
 					</template>
 					<template v-else-if="job.status === 'failed'">
-						<UButton size="xs" color="neutral" variant="outline" icon="i-lucide-refresh-cw" @click="uploads.retry(job.id)">
+						<UButton size="xs" color="neutral" variant="outline" icon="i-lucide-rotate-cw" @click="uploads.retry(job.id)">
 							{{ t('common.retry') }}
 						</UButton>
-						<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="t('common.dismiss')" @click="uploads.dismiss(job.id)" />
+						<AppIconButton size="xs" icon="i-lucide-x" :label="t('common.dismiss')" @click="uploads.dismiss(job.id)" />
 					</template>
 					<template v-else-if="job.status === 'processing'">
-						<UButton v-if="job.shareUrl" size="xs" color="neutral" variant="ghost" icon="i-lucide-copy" :aria-label="t('fileDetail.copyLink')" @click="copy(job.shareUrl)" />
+						<AppIconButton v-if="job.shareUrl" size="xs" icon="i-lucide-copy" :label="t('fileDetail.copyLink')" @click="copy(job.shareUrl)" />
 					</template>
 					<template v-else-if="job.status === 'done' && job.fileId">
-						<UButton v-if="job.shareUrl" size="xs" color="neutral" variant="ghost" icon="i-lucide-copy" :aria-label="t('fileDetail.copyLink')" @click="copy(job.shareUrl)" />
+						<AppIconButton v-if="job.shareUrl" size="xs" icon="i-lucide-copy" :label="t('fileDetail.copyLink')" @click="copy(job.shareUrl)" />
 						<UButton size="xs" color="neutral" variant="outline" @click="emit('open', job.fileId)">
 							{{ t('uploads.open') }}
 						</UButton>
 					</template>
 					<template v-else>
-						<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="t('common.dismiss')" @click="uploads.dismiss(job.id)" />
+						<AppIconButton size="xs" icon="i-lucide-x" :label="t('common.dismiss')" @click="uploads.dismiss(job.id)" />
 					</template>
 				</div>
 			</li>
