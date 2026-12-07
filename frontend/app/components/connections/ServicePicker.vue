@@ -53,7 +53,7 @@
 						<div
 							v-if="sectionLabel(section)"
 							:id="`${list.listId}-${section.id}`"
-							class="sticky top-0 z-10 -mx-2 mb-1 flex items-baseline gap-2 bg-default px-5 pt-2 pb-2 border-b border-default"
+							class="sticky -top-2 z-10 -mx-2 mb-1 flex items-baseline gap-2 bg-default px-5 pt-2 pb-2 border-b border-default"
 						>
 							<span class="text-sm font-semibold text-highlighted">{{ sectionLabel(section) }}</span>
 							<span class="text-xs text-dimmed tabular-nums">{{ section.subsections.reduce((n, sub) => n + sub.items.length, 0) }}</span>
