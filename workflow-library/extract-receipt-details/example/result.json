@@ -20,34 +20,34 @@
 		}
 	],
 	"input": {
-		"file": "input.png",
+		"file": "input.jpg",
 		"name": "IMG_4471.png",
-		"type": "image/png"
+		"type": "image/jpeg"
 	},
 	"output": {
 		"folder": "Receipts",
 		"fields": [
 			{
 				"name": "Merchant",
-				"value": "HEARTH BAKERY"
+				"value": "Target"
 			},
 			{
 				"name": "Receipt date",
-				"value": "2026-11-27"
+				"value": "2023-10-16"
 			},
 			{
 				"name": "Total",
-				"value": "21.92"
+				"value": "56.26"
 			}
 		]
 	},
 	"screenshot": "after.webp",
 	"search": {
-		"query": "merchant:Hearth",
+		"query": "merchant:Target",
 		"screenshot": "search.webp"
 	},
 	"hashes": {
 		"template": "sha256-e3aef0e96a480f103baa9217866debd329de4d07c8ab71ea2df2bc782827574a",
-		"input": "sha256-195db24ed2bfa3664fb5b03dc8f1e35513bf5ddba52be61c666bab834d119c94"
+		"input": "sha256-f366b4a294368a42601c57971c0895e8a9eb30edb63aabe32e5fa9981f8e1c51"
 	}
 }
