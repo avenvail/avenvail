@@ -9634,6 +9634,84 @@
         ]
       }
     },
+    "/api/v1/workflows/{id}/assistants": {
+      "put": {
+        "tags": [
+          "Workflows"
+        ],
+        "summary": "Let AI assistants run a workflow",
+        "description": "Allows or stops AI assistants running the workflow. Stopping takes effect for the next run they would start.\n\nDashboard session only; API tokens are refused.",
+        "operationId": "AllowWorkflowAssistants",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AllowAssistantsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/workflows/{id}/runs": {
       "post": {
         "tags": [
@@ -14067,6 +14145,18 @@
           "other"
         ],
         "type": "string"
+      },
+      "AllowAssistantsRequest": {
+        "required": [
+          "allowed"
+        ],
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "description": "Whether AI assistants may run the workflow, directly or through changes they make."
+          }
+        }
       },
       "ArchiveRequest": {
         "type": "object",
@@ -18594,6 +18684,7 @@
             "enum": [
               "user",
               "api",
+              "assistant",
               "workflow",
               "import",
               "processor"
@@ -22144,7 +22235,8 @@
           "updatedAt",
           "lastRun",
           "recentFailures",
-          "nextRunAt"
+          "nextRunAt",
+          "allowAssistants"
         ],
         "type": "object",
         "properties": {
@@ -22205,6 +22297,10 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "allowAssistants": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

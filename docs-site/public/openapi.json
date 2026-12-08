@@ -7058,6 +7058,7 @@
             "enum": [
               "user",
               "api",
+              "assistant",
               "workflow",
               "import",
               "processor"

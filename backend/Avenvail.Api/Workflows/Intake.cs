@@ -234,6 +234,11 @@ public sealed class IntakeService(
                 return new IntakeResult(await uploads.UploadAsync(request with { Content = content }, ct), ReservationStates.Active);
             }
             var (workflow, revision) = chosen.Value;
+            if (Assistant.AssistantOrigin.TokenId is { } assistant && !await Assistant.AssistantRuns.AllowedAsync(db, workflow, assistant, ct))
+            {
+                throw new IntakeException(StatusCodes.Status409Conflict, "intake_not_allowed",
+                    $"Uploads to this library go through the intake workflow {workflow.Name}, which doesn't allow AI assistants to run it, or this token doesn't grant workflows:run.");
+            }
             var onFailure = revision.Definition.Options.OnFailure;
             if (!await staging.FitsAsync(request.OwnerId, size, ct))
             {

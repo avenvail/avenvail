@@ -128,7 +128,7 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     {
         if (only is null || mode == ProcessingMode.Manual)
         {
-            file.ProcessingOrigin = origin?.ToJsonString();
+            file.ProcessingOrigin = Assistant.AssistantOrigin.With(origin?.DeepClone().AsObject())?.ToJsonString();
         }
         var input = Describe(file);
         foreach (var processor in only ?? processors)

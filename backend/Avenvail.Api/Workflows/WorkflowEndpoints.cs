@@ -39,7 +39,10 @@ public static class WorkflowEndpoints
 
     public sealed record WorkflowItem(
         Guid Id, string Kind, string Name, bool Enabled, int? PublishedRevision, bool DraftChanged, string? TriggerType,
-        DateTime CreatedAt, DateTime UpdatedAt, LastRun? LastRun, int RecentFailures, DateTime? NextRunAt = null);
+        DateTime CreatedAt, DateTime UpdatedAt, LastRun? LastRun, int RecentFailures, DateTime? NextRunAt = null, bool AllowAssistants = false);
+
+    /// <param name="Allowed">Whether AI assistants may run the workflow, directly or through changes they make.</param>
+    public sealed record AllowAssistantsRequest(bool Allowed);
 
     public sealed record WorkflowDetail(WorkflowItem Workflow, JsonNode? Draft, JsonNode? Published, IReadOnlyList<ValidationIssue> Issues, IReadOnlyList<ShapeItem> Steps, JsonNode? Layout);
 
@@ -88,6 +91,7 @@ public static class WorkflowEndpoints
         workflows.MapPost("/{id:guid}/discard", DiscardAsync).DisableAntiforgery().WithName("DiscardWorkflowDraft").WithSummary("Discard a workflow draft").Produces<WorkflowItem>();
         workflows.MapPost("/{id:guid}/enable", EnableAsync).DisableAntiforgery().WithName("EnableWorkflow").WithSummary("Turn on a workflow").Produces<WorkflowItem>();
         workflows.MapPost("/{id:guid}/disable", DisableAsync).DisableAntiforgery().WithName("DisableWorkflow").WithSummary("Turn off a workflow").Produces<WorkflowItem>();
+        workflows.MapPut("/{id:guid}/assistants", AllowAssistantsAsync).DisableAntiforgery().WithName("AllowWorkflowAssistants").WithSummary("Let AI assistants run a workflow").Produces<WorkflowItem>();
         workflows.MapPost("/{id:guid}/runs", RunOnFilesAsync).DisableAntiforgery().WithName("RunWorkflow").WithSummary("Run a workflow on files").Produces<RunFilesResponse>();
         workflows.MapPost("/{id:guid}/test", TestAsync).DisableAntiforgery().WithName("TestWorkflow").WithSummary("Test a workflow").Produces<TestStarted>();
         workflows.MapGet("/{id:guid}/runs", RunsAsync).WithName("ListWorkflowRuns").WithSummary("List a workflow's runs").Produces<ItemList<RunItem>>();
@@ -396,6 +400,19 @@ public static class WorkflowEndpoints
         return Results.Ok(await ItemAsync(db, workflow, ct));
     }
 
+    /// <summary>Allows or stops AI assistants running the workflow. Stopping takes effect for the next run they would start.</summary>
+    private static async Task<IResult> AllowAssistantsAsync(Guid id, AllowAssistantsRequest body, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    {
+        if (await FindAsync(db, id, user, ct) is not { } workflow)
+        {
+            return NotFound();
+        }
+        workflow.AllowAssistants = body.Allowed;
+        workflow.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(await ItemAsync(db, workflow, ct));
+    }
+
     private static async Task<IResult> RunOnFilesAsync(Guid id, RunFilesRequest body, ClaimsPrincipal user, WorkflowRuns runs, CancellationToken ct) =>
         (await runs.RunOnFilesAsync(LibraryActor.From(user), id, body.FileIds, ct)).ToHttp(Results.Ok);
 
@@ -610,7 +627,7 @@ public static class WorkflowEndpoints
         return new WorkflowItem(
             w.Id, w.Kind, w.Name, w.Enabled, published?.Number, published?.Definition != draft, published?.TriggerType,
             w.CreatedAt, w.UpdatedAt, last is null ? null : new LastRun(last.Id, StateName(last.State), last.CreatedAt), failures,
-            await NextRunAsync(db, w, published, ct));
+            await NextRunAsync(db, w, published, ct), w.AllowAssistants);
     }
 
     /// <summary>When an enabled schedule runs next. Until the scheduler picks up a new revision, the time it will choose.</summary>

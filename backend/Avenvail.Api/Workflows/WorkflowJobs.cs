@@ -38,14 +38,14 @@ public sealed class WorkflowStarter(
     /// Builds the trigger data from <paramref name="payload"/> and starts one run in its own transaction. A repeated
     /// event for the same workflow and subject starts nothing.
     /// </summary>
-    public async Task<Started> StartAsync(Workflow workflow, JsonObject payload, Guid? eventId, int depth, IReadOnlyList<Guid> ancestry, CancellationToken ct)
+    public async Task<Started> StartAsync(Workflow workflow, JsonObject payload, Guid? eventId, int depth, IReadOnlyList<Guid> ancestry, CancellationToken ct, Guid? assistantTokenId = null)
     {
         if (workflow.PublishedRevisionId is not { } revisionId)
         {
             return new Started(StartOutcome.Filtered, null);
         }
         var revision = await WorkflowEngine.LoadRevisionAsync(db, revisionId, ct);
-        return await StartRevisionAsync(workflow, revision, payload, eventId, depth, ancestry, false, ct);
+        return await StartRevisionAsync(workflow, revision, payload, eventId, depth, ancestry, false, ct, assistantTokenId: assistantTokenId);
     }
 
     /// <summary>Starts a test run of <paramref name="revision"/>, a snapshot of the draft, on the file in <paramref name="payload"/>.</summary>
@@ -143,7 +143,7 @@ public sealed class WorkflowStarter(
         }
     }
 
-    private async Task<Started> StartRevisionAsync(Workflow workflow, LoadedRevision revision, JsonObject payload, Guid? eventId, int depth, IReadOnlyList<Guid> ancestry, bool test, CancellationToken ct, TestSwitches? switches = null)
+    private async Task<Started> StartRevisionAsync(Workflow workflow, LoadedRevision revision, JsonObject payload, Guid? eventId, int depth, IReadOnlyList<Guid> ancestry, bool test, CancellationToken ct, TestSwitches? switches = null, Guid? assistantTokenId = null)
     {
         if (registry.Find(revision.Definition.Trigger.Type)?.Descriptor is not IWorkflowTrigger trigger)
         {
@@ -174,7 +174,7 @@ public sealed class WorkflowStarter(
         }
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var run = engine.AddRun(db, workflow, revision, data, subject, eventId, depth, ancestry, test, switches);
+        var run = engine.AddRun(db, workflow, revision, data, subject, eventId, depth, ancestry, test, switches, assistantTokenId);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -240,8 +240,14 @@ public sealed class WorkflowDispatchJob(AvenvailDbContext db, WorkflowStarter st
             }
             causingRun = JsonIds.Read(origin["runId"]);
         }
+        var assistant = Assistant.AssistantOrigin.Read(payload["origin"]);
         foreach (var workflow in workflows)
         {
+            if (assistant is { } tokenId && !await Assistant.AssistantRuns.AllowedAsync(db, workflow, tokenId, ct))
+            {
+                logger.LogInformation("Event {EventId} came from an AI assistant; workflow {WorkflowId} doesn't allow assistants, so it doesn't start", eventId, workflow.Id);
+                continue;
+            }
             if (chain.Contains(workflow.Id))
             {
                 logger.LogInformation("Event {EventId} would start workflow {WorkflowId} again from run {RunId}; loops are stopped", eventId, workflow.Id, causingRun);
@@ -252,7 +258,7 @@ public sealed class WorkflowDispatchJob(AvenvailDbContext db, WorkflowStarter st
                 logger.LogInformation("Event {EventId} from run {RunId} is at the maximum chain depth; workflow {WorkflowId} doesn't start", eventId, causingRun, workflow.Id);
                 continue;
             }
-            await starter.StartAsync(workflow, payload, eventId, chain.Count > 0 ? depth + 1 : 0, chain, ct);
+            await starter.StartAsync(workflow, payload, eventId, chain.Count > 0 ? depth + 1 : 0, chain, ct, assistant);
         }
     }
 }

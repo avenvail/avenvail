@@ -34,8 +34,8 @@ public readonly struct LibraryResult<T>
     public IResult ToHttp(Func<T, IResult> ok) => Problem?.ToResult() ?? ok(Value!);
 }
 
-/// <summary>Who is acting on a library: the owner, and the API token they used, if any.</summary>
-public sealed record LibraryActor(Guid OwnerId, Guid? TokenId)
+/// <summary>Who is acting on a library: the owner, and the API or assistant token they used, if any.</summary>
+public sealed record LibraryActor(Guid OwnerId, Guid? TokenId, bool Assistant = false)
 {
     public static LibraryActor From(ClaimsPrincipal user) => new(
         Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!),
@@ -43,7 +43,7 @@ public sealed record LibraryActor(Guid OwnerId, Guid? TokenId)
 
     /// <summary>The provenance recorded with a field value this actor writes.</summary>
     public (string Source, string? Details) Provenance => TokenId is { } id
-        ? (ProvenanceSources.Api, new JsonObject { ["tokenId"] = id.ToString() }.ToJsonString())
+        ? (Assistant ? ProvenanceSources.Assistant : ProvenanceSources.Api, new JsonObject { ["tokenId"] = id.ToString() }.ToJsonString())
         : (ProvenanceSources.User, null);
 }
 

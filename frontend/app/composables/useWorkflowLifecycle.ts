@@ -17,7 +17,7 @@ interface WorkflowLifecycleOptions {
 	onDiscarded: () => void
 }
 
-/** Publishing, enabling, renaming, discarding, deleting and exporting a workflow. */
+/** Publishing, enabling, assistant access, renaming, discarding, deleting and exporting a workflow. */
 export function useWorkflowLifecycle(o: WorkflowLifecycleOptions) {
 	const toast = useToast()
 	const notifyError = useErrorToast()
@@ -71,6 +71,20 @@ export function useWorkflowLifecycle(o: WorkflowLifecycleOptions) {
 		}
 	}
 
+	const allowing = ref(false)
+	async function setAllowAssistants(allowed: boolean) {
+		allowing.value = true
+		try {
+			o.workflow.value = (await Api.allowWorkflowAssistants({ path: { id: o.id() }, body: { allowed } })).data
+		}
+		catch (e) {
+			notifyError(t('automations.settings.assistants.error'), e)
+		}
+		finally {
+			allowing.value = false
+		}
+	}
+
 	async function rename(name: string) {
 		try {
 			o.workflow.value = (await Api.renameWorkflow({ path: { id: o.id() }, body: { name } })).data
@@ -110,6 +124,8 @@ export function useWorkflowLifecycle(o: WorkflowLifecycleOptions) {
 		publish,
 		toggling: computed(() => toggling.value),
 		setEnabled,
+		allowing: computed(() => allowing.value),
+		setAllowAssistants,
 		rename,
 		discardOpen,
 		discard,

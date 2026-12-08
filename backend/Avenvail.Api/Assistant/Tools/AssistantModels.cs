@@ -40,7 +40,7 @@ internal static class ToolResults
 
     public static async Task<T> Unwrap<T>(this Task<LibraryResult<T>> result) => (await result).Unwrap();
 
-    public static LibraryActor Actor(this AssistantContext context) => new(context.UserId, context.TokenId);
+    public static LibraryActor Actor(this AssistantContext context) => new(context.UserId, context.TokenId, Assistant: true);
 
     public static string Snippet(Avenvail.Api.FileData.SearchMatch match)
     {

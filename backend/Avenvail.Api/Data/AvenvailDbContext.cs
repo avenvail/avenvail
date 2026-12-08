@@ -57,6 +57,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        Assistant.AssistantOrigin.Stamp(this);
         OutboxSubjects.Fill(this);
         var refresh = SearchChanges.Collect(this);
         if (refresh.IsEmpty)
@@ -72,6 +73,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        Assistant.AssistantOrigin.Stamp(this);
         OutboxSubjects.Fill(this);
         var refresh = SearchChanges.Collect(this);
         if (refresh.IsEmpty)

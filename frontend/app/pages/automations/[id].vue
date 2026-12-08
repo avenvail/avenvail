@@ -212,8 +212,10 @@
 				:definition="definition"
 				:issues="issues"
 				:toggling="toggling"
+				:allowing="allowing"
 				@rename="renameWorkflow"
 				@set-enabled="setEnabled"
+				@set-allow-assistants="setAllowAssistants"
 				@change="changed(true)"
 			/>
 
@@ -448,7 +450,7 @@ const { testing, testRun, needsTag, needsFile, sampleBody, testStates, testStep,
 	onStarted: () => { testOpen.value = false },
 })
 
-const { publishing, publish, toggling, setEnabled, rename: renameWorkflow, discardOpen, discard, deleteOpen, remove: deleteWorkflow, downloadTemplate } = useWorkflowLifecycle({
+const { publishing, publish, toggling, setEnabled, allowing, setAllowAssistants, rename: renameWorkflow, discardOpen, discard, deleteOpen, remove: deleteWorkflow, downloadTemplate } = useWorkflowLifecycle({
 	id: () => id.value,
 	workflow,
 	flush,

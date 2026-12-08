@@ -24,6 +24,20 @@
 			/>
 		</section>
 
+		<section v-if="assistantsOn || workflow.allowAssistants" class="space-y-2 border-t border-default pt-5" data-testid="settings-assistants">
+			<USwitch
+				:model-value="workflow.allowAssistants ?? false"
+				:disabled="allowing"
+				:label="t('automations.settings.assistants.label')"
+				:description="t('automations.settings.assistants.help')"
+				data-testid="settings-allow-assistants"
+				@update:model-value="emit('setAllowAssistants', $event)"
+			/>
+			<p class="text-sm text-muted" data-testid="settings-assistants-warning">
+				{{ t('automations.settings.assistants.warning') }}
+			</p>
+		</section>
+
 		<section class="space-y-4 border-t border-default pt-5">
 			<div>
 				<h3 class="text-sm font-medium text-highlighted">
@@ -96,9 +110,14 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ workflow: WorkflowItem, definition: WorkflowDefinition, issues: ValidationIssue[], toggling: boolean }>()
-const emit = defineEmits<{ rename: [name: string], setEnabled: [enabled: boolean], change: [] }>()
+import * as Api from '~/api/generated'
+
+const props = defineProps<{ workflow: WorkflowItem, definition: WorkflowDefinition, issues: ValidationIssue[], toggling: boolean, allowing?: boolean }>()
+const emit = defineEmits<{ rename: [name: string], setEnabled: [enabled: boolean], setAllowAssistants: [allowed: boolean], change: [] }>()
 const { t } = useI18n()
+
+const { data: assistantStatus } = useAsyncData('assistant-status', () => Api.getAssistantStatus().then(r => r.data).catch(() => null))
+const assistantsOn = computed(() => assistantStatus.value?.enabled === true)
 
 const name = ref(props.workflow.name)
 watch(() => props.workflow.name, (value) => { name.value = value })

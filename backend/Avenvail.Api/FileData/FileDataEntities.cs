@@ -62,6 +62,7 @@ public static class ProvenanceSources
 {
     public const string User = "user";
     public const string Api = "api";
+    public const string Assistant = "assistant";
     public const string Workflow = "workflow";
     public const string Import = "import";
     public const string Processor = "processor";
