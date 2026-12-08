@@ -522,7 +522,9 @@
     "skipped": {
       "disabled": "{name} is turned off in Processing settings.",
       "too_large": "{name} skipped this file because it is over the size limit.",
-      "removed": "{name} output was deleted."
+      "removed": "{name} output was deleted.",
+      "needs_connection": "{name} is waiting for a connection. An administrator can add one under Connections.",
+      "over_processor_limit": "{name} skipped this file because the file is larger than it can ever handle."
     },
     "errorKind": {
       "permanent": "Retrying won't help unless the file changes.",
@@ -568,7 +570,14 @@
       "label": "Automations",
       "starting": "Starting automations…",
       "view": "View run"
-    }
+    },
+    "duration": "Duration",
+    "frameRate": "Frame rate",
+    "frameRateValue": "{rate} fps",
+    "codecs": "Codecs",
+    "bitrate": "Bitrate",
+    "recorded": "Recorded",
+    "noAudio": "no sound"
   },
   "tokens": {
     "title": "API tokens",
@@ -730,7 +739,8 @@
       "succeeded": "No files processed | {n} file processed | {n} files processed",
       "waiting": "{n} waiting | {n} waiting",
       "failed": "{n} failed | {n} failed",
-      "skipped": "{n} skipped | {n} skipped"
+      "skipped": "{n} skipped | {n} skipped",
+      "waitingForConnection": "{n} waiting for a connection | {n} waiting for a connection"
     },
     "pending": {
       "retryFailed": "Retrying failed files…",
@@ -760,8 +770,18 @@
       "avenvail_documents_text": {
         "name": "Document text",
         "description": "Reads the text inside PDF, Office, OpenDocument, EPUB, RTF, HTML, email and text files so search finds it."
+      },
+      "avenvail_media_poster": {
+        "name": "Video thumbnails",
+        "description": "Makes a thumbnail from a frame of each video, or from a song's cover art."
+      },
+      "avenvail_media_facts": {
+        "name": "Media details",
+        "description": "Reads the duration, size, frame rate, codecs and recording time of video and audio files."
       }
-    }
+    },
+    "needsConnection": "Needs a connection that provides {kind}. Files wait until an administrator adds one.",
+    "addConnection": "Add a connection"
   },
   "password": {
     "title": "Change password",
@@ -5205,6 +5225,7 @@
     "categories": {
       "ai": "AI & language models",
       "ocr": "OCR & document processing",
+      "media": "Video & audio processing",
       "notifications": "Messaging & notifications",
       "email": "Email",
       "storage": "Storage",
@@ -6241,6 +6262,29 @@
             "token": {
               "title": "Bearer token",
               "description": "Sent as Authorization: Bearer. Leave empty if the address is enough. Encrypted, and never shown again."
+            }
+          }
+        }
+      },
+      "media": {
+        "worker": {
+          "name": "Avenvail Media",
+          "description": "Video posters and media details, on your server",
+          "settings": {
+            "url": {
+              "title": "Worker address",
+              "description": "Where Avenvail reaches the media worker. With Docker Compose it's http://avenvail-media:8080."
+            },
+            "apiKey": {
+              "title": "API key",
+              "description": "The worker's MEDIA_TOKEN. Encrypted, and never shown again."
+            }
+          },
+          "presets": {
+            "avenvail-media": {
+              "name": "Avenvail Media",
+              "description": "Video posters and media details, on your server",
+              "setup": "Runs ffmpeg in a container next to Avenvail, so files never leave your server. Start it with docker compose --profile media up -d, then use its AVENVAIL_MEDIA_TOKEN value as the API key. Which media processing runs automatically is chosen under Settings > Processing."
             }
           }
         }

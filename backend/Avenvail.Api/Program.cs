@@ -100,6 +100,8 @@ builder.Services.AddRecurringJob(PruneUploadSessionsJob.Type, TimeSpan.FromHours
 builder.Services.AddJob<SearchReconcileJob>(SearchReconcileJob.Type, maxAttempts: 3, timeout: TimeSpan.FromHours(1));
 builder.Services.AddRecurringJob(SearchReconcileJob.Type, TimeSpan.FromHours(6));
 builder.Services.AddScoped<FileProcessing>();
+builder.Services.AddSingleton<ProcessorConnections>();
+builder.Services.AddSingleton<Avenvail.Plugins.IProcessorConnections>(sp => sp.GetRequiredService<ProcessorConnections>());
 builder.Services.AddScoped<FileProcessorJob>();
 builder.Services.AddScoped<ImportEngine>();
 builder.Services.AddScoped<FolderImportReader>();
@@ -118,6 +120,7 @@ builder.Services.AddScoped<LegacyLinkResolver>();
 builder.Services.AddJob<ImportJob>(ImportJob.Type, maxAttempts: 5, timeout: TimeSpan.FromHours(2));
 builder.Services.AddJob<ProcessBacklogJob>(ProcessBacklogJob.Type, maxAttempts: 3, timeout: TimeSpan.FromMinutes(30));
 builder.Services.AddJob<ProcessBulkJob>(ProcessBulkJob.Type, maxAttempts: 3, timeout: TimeSpan.FromMinutes(30));
+builder.Services.AddJob<RedetectFileTypesJob>(RedetectFileTypesJob.Type, maxAttempts: 3, timeout: TimeSpan.FromHours(1));
 builder.Services.AddRecurringJob(ProcessBacklogJob.Type, TimeSpan.FromHours(1));
 builder.Services.AddWorkflowLibrary(builder.Services.AddAvenvailPlugins(builder.Configuration));
 builder.Services.AddWorkflows();

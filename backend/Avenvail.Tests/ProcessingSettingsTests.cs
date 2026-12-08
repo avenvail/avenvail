@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Avenvail.Api.Data;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Processing;
+using Avenvail.Plugins;
 
 namespace Avenvail.Tests;
 
@@ -478,5 +479,29 @@ public sealed class ProcessingSettingsTests : IDisposable
         Assert.Equal(new EffectiveProcessorSetting(false, limit), FileProcessing.Effective(processor, new ProcessorSetting { Processor = processor.Id, Enabled = false }));
         Assert.Equal(new EffectiveProcessorSetting(true, 10), FileProcessing.Effective(processor, new ProcessorSetting { Processor = processor.Id, Enabled = true, MaxInputBytes = 10 }));
         Assert.Equal(new EffectiveProcessorSetting(true, limit), FileProcessing.Effective(processor, new ProcessorSetting { Processor = processor.Id, Enabled = true, MaxInputBytes = long.MaxValue }));
+    }
+
+    [Fact]
+    public void Asking_by_hand_overrides_the_administrators_limit_but_not_the_processors_own()
+    {
+        var processor = new LimitedProcessor();
+        var setting = new EffectiveProcessorSetting(true, 5);
+
+        Assert.Equal(ProcessorSkipReasons.TooLarge, FileProcessing.SkipReason(processor, setting, File(10), ProcessingMode.Automatic));
+        Assert.Null(FileProcessing.SkipReason(processor, setting, File(10), ProcessingMode.Manual));
+        Assert.Equal(ProcessorSkipReasons.OverProcessorLimit, FileProcessing.SkipReason(processor, setting, File(11), ProcessingMode.Manual));
+        Assert.Equal(ProcessorSkipReasons.Unsupported, FileProcessing.SkipReason(new Avenvail.Plugins.Documents.DocumentTextProcessor(), setting, File(long.MaxValue), ProcessingMode.Manual));
+        Assert.False(FileProcessing.Handles(processor, File(11)));
+
+        static ProcessorFile File(long size) => new(Guid.NewGuid(), "a.bin", "application/octet-stream", size);
+    }
+
+    private sealed class LimitedProcessor : IFileProcessor
+    {
+        public string Id => "example.limited";
+        public int Version => 1;
+        public ProcessorInfo Info => new("Limited", "", MaxInputBytes: 10);
+        public bool Accepts(ProcessorFile file) => true;
+        public Task<ProcessorResult> ProcessAsync(ProcessorFile file, Stream content, CancellationToken ct) => throw new NotSupportedException();
     }
 }

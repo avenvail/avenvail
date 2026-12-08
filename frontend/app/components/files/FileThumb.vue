@@ -14,6 +14,14 @@
 		</div>
 		<UIcon v-else :name="fileIcon(file.mimeType)" class="text-dimmed" :class="compact ? 'size-6' : 'size-10'" />
 		<span
+			v-if="duration && !compact"
+			class="absolute bottom-2 start-2 inline-flex items-center gap-1 rounded-sm bg-default/90 px-1.5 py-0.5 text-xs text-default tabular-nums shadow-xs ring ring-default"
+			data-testid="file-duration"
+		>
+			<UIcon :name="file.mimeType.startsWith('audio/') ? 'i-lucide-music' : 'i-lucide-play'" class="size-3" />
+			{{ duration }}
+		</span>
+		<span
 			v-if="kind === 'document' && snippet !== null"
 			class="absolute grid place-items-center rounded-sm bg-default ring ring-default text-muted"
 			:class="compact ? 'end-0.5 bottom-0.5 size-3.5' : 'end-2 bottom-2 size-6'"
@@ -26,11 +34,12 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ file: Pick<FileItem, 'id' | 'mimeType' | 'contentUrl' | 'thumbnailUrl'> & { textUrl?: string | null }, compact?: boolean }>()
+const props = defineProps<{ file: Pick<FileItem, 'id' | 'mimeType' | 'contentUrl' | 'thumbnailUrl'> & { textUrl?: string | null, durationMs?: number | null }, compact?: boolean }>()
 
 const broken = ref(false)
 const kind = computed(() => broken.value ? 'other' : props.file.thumbnailUrl ? 'image' : previewKind(props.file.mimeType))
 const src = computed(() => props.file.thumbnailUrl ?? props.file.contentUrl)
+const duration = computed(() => formatMediaDuration(props.file.durationMs))
 watch(src, () => { broken.value = false })
 const root = ref<HTMLElement>()
 const snippet = ref<string | null>(null)

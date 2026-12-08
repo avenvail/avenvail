@@ -1,3 +1,4 @@
+import { flushPromises } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ProcessingPage from '~/pages/settings/processing.vue'
@@ -14,11 +15,11 @@ const startAction = Api.startProcessorAction as unknown as Fn
 const mib = 1024 * 1024
 
 function item(overrides: Partial<ProcessorSettingsItem>): ProcessorSettingsItem {
-	return { id: 'avenvail.images.thumbnails', name: 'Image thumbnails', description: 'Makes previews.', enabled: true, enabledByDefault: true, maxInputBytes: null, maxInputLimit: null, customized: false, ...overrides }
+	return { id: 'avenvail.images.thumbnails', name: 'Image thumbnails', description: 'Makes previews.', enabled: true, enabledByDefault: true, maxInputBytes: null, maxInputLimit: null, customized: false, needs: null, connected: true, ...overrides }
 }
 
 function stat(overrides: Partial<ProcessorStatus>): ProcessorStatus {
-	return { id: 'avenvail.images.thumbnails', succeeded: 0, waiting: 0, failed: 0, skipped: 0, outputFiles: 0, outputBytes: 0, pending: [], ...overrides }
+	return { id: 'avenvail.images.thumbnails', succeeded: 0, waiting: 0, failed: 0, skipped: 0, outputFiles: 0, outputBytes: 0, pending: [], waitingForConnection: 0, ...overrides }
 }
 
 afterEach(() => {
@@ -67,6 +68,22 @@ describe('processing settings page', () => {
 		expect(plugin.text()).toContain('Plugin thing')
 		expect(plugin.text()).toContain('From a plugin.')
 		expect(plugin.text()).toContain('Off by default')
+	})
+
+	it('says which processors wait for a connection', async () => {
+		list.mockResolvedValue({ data: [
+			item({ id: 'avenvail.media.poster', name: 'Video thumbnails', needs: 'Media processing', connected: false }),
+			item({ id: 'avenvail.media.facts', name: 'Media details', needs: 'Media processing', connected: true }),
+		] })
+		getStatus.mockResolvedValue({ data: [stat({ id: 'avenvail.media.poster', waitingForConnection: 3 })] })
+		const wrapper = await mountPage()
+		await flushPromises()
+
+		const poster = wrapper.find('[data-testid="processor-avenvail.media.poster"]')
+		expect(poster.find('[data-testid="processor-needs-connection"]').text()).toContain('Needs a connection that provides Media processing.')
+		expect(poster.find('a').attributes('href')).toBe('/automations/connections')
+		expect(poster.find('[data-testid="processor-status"]').text()).toContain('3 waiting for a connection')
+		expect(wrapper.find('[data-testid="processor-avenvail.media.facts"] [data-testid="processor-needs-connection"]').exists()).toBe(false)
 	})
 
 	it('turns a processor off and keeps its custom limit', async () => {

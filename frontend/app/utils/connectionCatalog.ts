@@ -1,4 +1,4 @@
-export const connectionCategoryOrder = ['ai', 'ocr', 'notifications', 'email', 'storage', 'libraries', 'webhooks', 'other']
+export const connectionCategoryOrder = ['ai', 'ocr', 'media', 'notifications', 'email', 'storage', 'libraries', 'webhooks', 'other']
 export const connectionGroupOrder = ['hosted', 'local', 'gateways', 'custom']
 export const customConnectionGroup = 'custom'
 

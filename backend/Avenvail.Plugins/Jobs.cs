@@ -18,6 +18,12 @@ public sealed record JobContext(Guid Id, string Type, string Payload, int Attemp
 
 public sealed class PermanentJobException(string message, Exception? inner = null) : Exception(message, inner);
 
+/// <summary>A failure worth retrying, but not before <paramref name="retryAfter"/>, such as a busy service's hint. Counts as an attempt.</summary>
+public sealed class RetryJobLaterException(string message, TimeSpan retryAfter, Exception? inner = null) : Exception(message, inner)
+{
+    public TimeSpan RetryAfter { get; } = retryAfter;
+}
+
 /// <summary>Events written by Avenvail core. Each payload is JSON with at least <c>fileId</c> or <c>folderId</c> and <c>ownerId</c>.</summary>
 public static class AvenvailEvents
 {

@@ -33,6 +33,32 @@ services:
     # volumes:
     #   - ./tessdata:/tessdata:ro
 
+  # Optional media worker for video posters and media details: `docker compose --profile media up -d`,
+  # or add media to COMPOSE_PROFILES in .env. Set AVENVAIL_MEDIA_TOKEN in .env first (openssl rand -hex 32).
+  # Not published on a host port: Avenvail reaches it at http://avenvail-media:8080. See https://docs.avenvail.dev/media
+  avenvail-media:
+    profiles: [media]
+    image: ghcr.io/avenvail/avenvail-media:latest
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=64m
+    volumes:
+      # Files being worked on. To keep them on a particular disk, use a host folder owned by UID 1654 instead,
+      # such as ./media-scratch:/scratch, and keep MEDIA_SCRATCH_BYTES below its free space.
+      - avenvail-media-scratch:/scratch
+    environment:
+      MEDIA_TOKEN: ${AVENVAIL_MEDIA_TOKEN:-}
+      MEDIA_SCRATCH_BYTES: ${AVENVAIL_MEDIA_SCRATCH_BYTES:-8589934592}
+      MEDIA_CONCURRENCY: ${AVENVAIL_MEDIA_CONCURRENCY:-2}
+    mem_limit: ${AVENVAIL_MEDIA_MEMORY:-2g}
+    cpus: ${AVENVAIL_MEDIA_CPUS:-2}
+    pids_limit: 256
+
 volumes:
   avenvail-data:
   avenvail-backups:
+  avenvail-media-scratch:

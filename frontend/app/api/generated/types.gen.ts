@@ -633,6 +633,7 @@ export type FileDetail = {
     runs: Array<FileRunItem>;
     copies: null | Copies;
     createdBy: null | CreatedBy;
+    media: null | MediaInfo;
 };
 
 export type FileFieldItem = {
@@ -665,6 +666,7 @@ export type FileListItem = {
      * The text read from the document (its "Document text" attachment), when it has one.
      */
     textUrl: null | string;
+    durationMs: null | number;
 };
 
 export type FileListPage = {
@@ -985,6 +987,31 @@ export type Me = {
     role: 'member' | 'admin';
 };
 
+/**
+ * What a media processor read from a video or audio file.
+ */
+export type MediaInfo = {
+    /**
+     * How long it plays.
+     */
+    durationMs: null | number;
+    format: null | string;
+    videoCodec: null | string;
+    audioCodec: null | string;
+    frameRate: null | number;
+    /**
+     * Bits per second over the whole file.
+     */
+    bitrate: null | number;
+    /**
+     * Clockwise degrees a player turns the picture.
+     */
+    rotation: null | number;
+    hasAudio: null | boolean;
+    audioChannels: null | number;
+    sampleRate: null | number;
+};
+
 export type MergeRequest = {
     into?: null | string;
 };
@@ -1127,9 +1154,9 @@ export type ProcessingItem = {
     error: null | string;
     updatedAt: string;
     /**
-     * Why a skipped processor didn't run: it was off, the file was over its limit, or its output was deleted. It can still be run on this file by hand.
+     * Why a skipped processor didn't run: it was off, the file was over the administrator's limit, its output was deleted, or it waits for a connection; these can still be run on this file by hand. `over_processor_limit` means the file is larger than the processor can ever take.
      */
-    skipReason: 'disabled' | 'too_large' | 'removed' | null;
+    skipReason: 'disabled' | 'too_large' | 'removed' | 'needs_connection' | 'over_processor_limit' | null;
     /**
      * For a failure: `permanent` when the file can't be processed as it is, `transient` when something else failed and retries ran out.
      */
@@ -1154,6 +1181,14 @@ export type ProcessorSettingsItem = {
      * Whether an administrator changed the defaults.
      */
     customized: boolean;
+    /**
+     * The kind of connection the processor needs, such as Media processing, or null when it needs none.
+     */
+    needs: null | string;
+    /**
+     * Whether an administrator has a connection the processor can use. Always true when it needs none.
+     */
+    connected: boolean;
 };
 
 export type ProcessorStatus = {
@@ -1183,6 +1218,10 @@ export type ProcessorStatus = {
      * Bulk actions queued or running for the processor.
      */
     pending: Array<'retry-failed' | 'regenerate' | 'remove-output'>;
+    /**
+     * Files waiting for a connection the processor needs.
+     */
+    waitingForConnection: number;
 };
 
 export type Progress = {

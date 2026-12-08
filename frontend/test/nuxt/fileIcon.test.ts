@@ -39,6 +39,14 @@ describe('previewKind', () => {
 		expect(previewKind('application/pdf')).toBe('pdf')
 	})
 
+	it('plays only video and audio browsers are sent to play', () => {
+		expect(previewKind('video/mp4')).toBe('video')
+		expect(previewKind('audio/aac')).toBe('audio')
+		expect(previewKind('video/x-msvideo')).toBe('none')
+		expect(previewKind('audio/x-ape')).toBe('none')
+		expect(fileIcon('video/x-msvideo')).toBe('i-lucide-file-video')
+	})
+
 	it('knows Word documents, which open formatted', () => {
 		expect(isWordDocument(docx)).toBe(true)
 		expect(isWordDocument('application/vnd.oasis.opendocument.text')).toBe(false)

@@ -45,8 +45,11 @@
 						<UIcon name="i-lucide-maximize-2" class="size-4" />
 					</span>
 				</button>
-				<video v-else-if="kind === 'video'" :src="file.contentUrl" controls preload="metadata" class="max-h-[280px] w-full" />
-				<audio v-else-if="kind === 'audio'" :src="file.contentUrl" controls preload="metadata" class="w-full p-4" />
+				<video v-else-if="kind === 'video'" :src="file.contentUrl" :poster="file.thumbnailUrl ?? undefined" controls preload="metadata" class="max-h-[280px] w-full" />
+				<div v-else-if="kind === 'audio'" class="w-full p-4 space-y-3">
+					<img v-if="file.thumbnailUrl && !thumbnailBroken" :src="file.thumbnailUrl" alt="" class="mx-auto max-h-40 rounded-md" data-testid="audio-cover" @error="thumbnailBroken = true">
+					<audio :src="file.contentUrl" controls preload="metadata" class="w-full" />
+				</div>
 				<pre v-else-if="kind === 'text' && textPreview !== null" class="w-full max-h-[280px] overflow-auto p-3 text-code whitespace-pre-wrap break-all">{{ textPreview }}<template v-if="file.size > previewBytes">
 …</template></pre>
 				<button
@@ -90,7 +93,7 @@
 			<p v-for="r in skipped" :key="r.processor" class="flex items-center gap-2 text-meta text-muted" data-testid="processing-skipped">
 				<UIcon name="i-lucide-circle-slash" class="size-4 shrink-0" />
 				<span class="flex-1">{{ t(`fileDetail.skipped.${r.skipReason}`, { name: r.name }) }}</span>
-				<UButton size="xs" color="neutral" variant="ghost" :loading="reprocessing" @click="reprocess(r.processor)">
+				<UButton v-if="runnable(r)" size="xs" color="neutral" variant="ghost" :loading="reprocessing" @click="reprocess(r.processor)">
 					{{ t('fileDetail.runNow') }}
 				</UButton>
 			</p>
@@ -148,9 +151,37 @@
 						{{ t('fileDetail.dimensionsValue', { width: file.width, height: file.height }) }}
 					</dd>
 				</template>
+				<template v-if="mediaDuration">
+					<dt class="text-muted">
+						{{ t('fileDetail.duration') }}
+					</dt>
+					<dd data-testid="file-duration">
+						{{ mediaDuration }}
+					</dd>
+				</template>
+				<template v-if="file.media?.frameRate">
+					<dt class="text-muted">
+						{{ t('fileDetail.frameRate') }}
+					</dt>
+					<dd>{{ t('fileDetail.frameRateValue', { rate: n(file.media.frameRate, { maximumFractionDigits: 2 }) }) }}</dd>
+				</template>
+				<template v-if="codecs">
+					<dt class="text-muted">
+						{{ t('fileDetail.codecs') }}
+					</dt>
+					<dd data-testid="file-codecs">
+						{{ codecs }}
+					</dd>
+				</template>
+				<template v-if="file.media?.bitrate">
+					<dt class="text-muted">
+						{{ t('fileDetail.bitrate') }}
+					</dt>
+					<dd>{{ formatBitrate(file.media.bitrate, locale) }}</dd>
+				</template>
 				<template v-if="file.takenAt">
 					<dt class="text-muted">
-						{{ t('fileDetail.taken') }}
+						{{ t(file.media ? 'fileDetail.recorded' : 'fileDetail.taken') }}
 					</dt>
 					<dd>{{ formatTakenAt(file.takenAt) }}</dd>
 				</template>
@@ -253,7 +284,7 @@ import * as Api from '~/api/generated'
 const props = defineProps<{ id: string, closable?: boolean, automation?: FileAutomationStatus | null }>()
 const emit = defineEmits<{ changed: [file: FileDetail], moved: [file: FileDetail], deleted: [file: FileDetail, trashed: boolean], close: [], preview: [] }>()
 
-const { t } = useI18n()
+const { t, n, locale } = useI18n()
 const toast = useToast()
 const notifyError = useErrorToast()
 const renaming = ref(false)
@@ -270,7 +301,17 @@ const failedDescription = computed(() => {
 	const hint = failed.errorKind ? t(`fileDetail.errorKind.${failed.errorKind}`) : null
 	return [failed.error, hint].filter(Boolean).join(' ') || undefined
 })
+const mediaDuration = computed(() => formatMediaDuration(file.value?.media?.durationMs))
+const codecs = computed(() => {
+	const media = file.value?.media
+	if (!media) return null
+	const parts = [media.videoCodec, media.audioCodec].filter((c): c is string => !!c).map(codecName)
+	if (media.videoCodec && media.hasAudio === false) parts.push(t('fileDetail.noAudio'))
+	return parts.length ? parts.join(' · ') : null
+})
 const skipped = computed(() => file.value?.processing.filter(r => r.state === 'skipped' && r.skipReason) ?? [])
+const notRunnable: (string | null)[] = ['needs_connection', 'over_processor_limit']
+const runnable = (r: { skipReason: string | null }) => !notRunnable.includes(r.skipReason)
 
 async function reprocess(processor?: string) {
 	const f = file.value
@@ -441,7 +482,7 @@ const actions = computed(() => [
 		{ label: t('fileDetail.rename'), icon: 'i-lucide-pencil', onSelect: startRename },
 		{ label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => { moveOpen.value = true } },
 		...(file.value?.processing.some(r => r.state !== 'skipped') ? [{ label: t('fileDetail.regeneratePreview'), icon: 'i-lucide-rotate-cw', onSelect: () => reprocess() }] : []),
-		...skipped.value.map(r => ({ label: t('fileDetail.runProcessor', { name: r.name }), icon: 'i-lucide-play', onSelect: () => reprocess(r.processor) })),
+		...skipped.value.filter(runnable).map(r => ({ label: t('fileDetail.runProcessor', { name: r.name }), icon: 'i-lucide-play', onSelect: () => reprocess(r.processor) })),
 	],
 	[
 		{ label: t('common.delete'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { deleteOpen.value = true } },

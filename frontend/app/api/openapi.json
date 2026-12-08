@@ -15033,7 +15033,8 @@
           "attachments",
           "runs",
           "copies",
-          "createdBy"
+          "createdBy",
+          "media"
         ],
         "type": "object",
         "properties": {
@@ -15154,6 +15155,16 @@
                 "$ref": "#/components/schemas/CreatedBy"
               }
             ]
+          },
+          "media": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MediaInfo"
+              }
+            ]
           }
         }
       },
@@ -15224,7 +15235,8 @@
           "takenAt",
           "matches",
           "automation",
-          "textUrl"
+          "textUrl",
+          "durationMs"
         ],
         "type": "object",
         "properties": {
@@ -15324,6 +15336,13 @@
               "string"
             ],
             "description": "The text read from the document (its \"Document text\" attachment), when it has one."
+          },
+          "durationMs": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -16740,6 +16759,93 @@
           }
         }
       },
+      "MediaInfo": {
+        "required": [
+          "durationMs",
+          "format",
+          "videoCodec",
+          "audioCodec",
+          "frameRate",
+          "bitrate",
+          "rotation",
+          "hasAudio",
+          "audioChannels",
+          "sampleRate"
+        ],
+        "type": "object",
+        "properties": {
+          "durationMs": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "How long it plays.",
+            "format": "int64"
+          },
+          "format": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "videoCodec": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "audioCodec": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "frameRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "bitrate": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Bits per second over the whole file.",
+            "format": "int64"
+          },
+          "rotation": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Clockwise degrees a player turns the picture.",
+            "format": "int32"
+          },
+          "hasAudio": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "audioChannels": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sampleRate": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "description": "What a media processor read from a video or audio file."
+      },
       "MergeRequest": {
         "type": "object",
         "properties": {
@@ -17379,13 +17485,15 @@
               "disabled",
               "too_large",
               "removed",
+              "needs_connection",
+              "over_processor_limit",
               null
             ],
             "type": [
               "null",
               "string"
             ],
-            "description": "Why a skipped processor didn't run: it was off, the file was over its limit, or its output was deleted. It can still be run on this file by hand."
+            "description": "Why a skipped processor didn't run: it was off, the file was over the administrator's limit, its output was deleted, or it waits for a connection; these can still be run on this file by hand. `over_processor_limit` means the file is larger than the processor can ever take."
           },
           "errorKind": {
             "enum": [
@@ -17410,7 +17518,9 @@
           "enabledByDefault",
           "maxInputBytes",
           "maxInputLimit",
-          "customized"
+          "customized",
+          "needs",
+          "connected"
         ],
         "type": "object",
         "properties": {
@@ -17448,6 +17558,18 @@
           "customized": {
             "type": "boolean",
             "description": "Whether an administrator changed the defaults."
+          },
+          "needs": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The kind of connection the processor needs, such as Media processing, or null when it needs none."
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "Whether an administrator has a connection the processor can use. Always true when it needs none.",
+            "default": true
           }
         }
       },
@@ -17460,7 +17582,8 @@
           "skipped",
           "outputFiles",
           "outputBytes",
-          "pending"
+          "pending",
+          "waitingForConnection"
         ],
         "type": "object",
         "properties": {
@@ -17507,6 +17630,12 @@
               "type": "string"
             },
             "description": "Bulk actions queued or running for the processor."
+          },
+          "waitingForConnection": {
+            "type": "integer",
+            "description": "Files waiting for a connection the processor needs.",
+            "format": "int32",
+            "default": 0
           }
         }
       },
