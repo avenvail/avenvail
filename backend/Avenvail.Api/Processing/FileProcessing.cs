@@ -114,8 +114,22 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     /// or running for the file, which reads the file and settings as they are when it gets to them. A manual request
     /// always starts a new attempt, so it can't be lost to a job that has already decided.
     /// </summary>
-    public async Task QueueAsync(StoredFile file, IEnumerable<IFileProcessor>? only = null, ProcessingMode mode = ProcessingMode.Automatic, CancellationToken ct = default)
+    /// <param name="announce">
+    /// When every processor is queued, adds the <see cref="AvenvailEvents.FileProcessed"/> event if none of them has
+    /// anything to do. False for imports, which don't start workflows.
+    /// </param>
+    /// <param name="origin">
+    /// For a round every processor takes part in, the workflow origin of the change that started it, or null when a person or
+    /// an upload did. Kept on the file until the next such round, so the completion event carries it. A manual request, even
+    /// for one processor, is a person's and starts afresh.
+    /// </param>
+    public async Task QueueAsync(StoredFile file, IEnumerable<IFileProcessor>? only = null, ProcessingMode mode = ProcessingMode.Automatic, CancellationToken ct = default, bool announce = true,
+        System.Text.Json.Nodes.JsonObject? origin = null)
     {
+        if (only is null || mode == ProcessingMode.Manual)
+        {
+            file.ProcessingOrigin = origin?.ToJsonString();
+        }
         var input = Describe(file);
         foreach (var processor in only ?? processors)
         {
@@ -133,6 +147,67 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
             }
             StartAttempt(file.Id, processor, run, mode == ProcessingMode.Manual);
         }
+        if (only is null && announce && file.State == FileState.Active)
+        {
+            await AnnounceIfDoneAsync(file.Id, file.OwnerId, file.BlobId, file.ProcessingOrigin, ct);
+        }
+    }
+
+    /// <summary>
+    /// Adds a <see cref="AvenvailEvents.FileProcessed"/> event when no processor is queued for the active file any more
+    /// and it wasn't imported. Call it in the transaction that recorded the outcome, after recording it: the transaction
+    /// holds the write lock, so of two jobs finishing at once only the later one sees nothing queued.
+    /// </summary>
+    public async Task AnnounceIfDoneAsync(Guid fileId, CancellationToken ct)
+    {
+        var file = await db.Files.AsNoTracking()
+            .Where(f => f.Id == fileId && f.State == FileState.Active)
+            .Select(f => new { f.OwnerId, f.BlobId, f.ProcessingOrigin })
+            .SingleOrDefaultAsync(ct);
+        if (file is not null)
+        {
+            await AnnounceIfDoneAsync(fileId, file.OwnerId, file.BlobId, file.ProcessingOrigin, ct);
+        }
+    }
+
+    private async Task AnnounceIfDoneAsync(Guid fileId, Guid ownerId, Guid? blobId, string? origin, CancellationToken ct)
+    {
+        if (await db.ImportedRecords.AnyAsync(r => r.TargetId == fileId && r.Kind == Imports.ImportItemKind.File, ct))
+        {
+            return;
+        }
+        var runs = new List<ProcessorRun>();
+        foreach (var processor in processors)
+        {
+            if (await FindRunAsync(fileId, processor, ct) is { } run)
+            {
+                runs.Add(run);
+            }
+        }
+        if (runs.Any(r => r.State == ProcessorRunState.Queued))
+        {
+            return;
+        }
+        var payload = ProcessedPayload(fileId, ownerId, blobId, runs);
+        if (origin is not null)
+        {
+            payload["origin"] = System.Text.Json.Nodes.JsonNode.Parse(origin);
+        }
+        db.OutboxEvents.Add(new OutboxEvent { Type = AvenvailEvents.FileProcessed, Payload = payload.ToJsonString() });
+    }
+
+    /// <summary>What a <see cref="AvenvailEvents.FileProcessed"/> event says: whether any processor failed, or waits for a connection.</summary>
+    public static System.Text.Json.Nodes.JsonObject ProcessedPayload(Guid fileId, Guid ownerId, Guid? blobId, IEnumerable<ProcessorRun> runs)
+    {
+        var list = runs.ToList();
+        return new()
+        {
+            ["fileId"] = fileId,
+            ["ownerId"] = ownerId,
+            ["blobId"] = blobId,
+            ["failed"] = list.Any(r => r.State == ProcessorRunState.Failed),
+            ["waiting"] = list.Any(r => r.State == ProcessorRunState.Skipped && r.SkipReason == ProcessorSkipReasons.NeedsConnection),
+        };
     }
 
     private Task<bool> HasJobAsync(ProcessorRun run, CancellationToken ct)

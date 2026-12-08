@@ -363,7 +363,7 @@ public static class WorkflowServiceCollectionExtensions
         services.AddScoped<IntakeService>();
         services.AddScoped<QuarantineService>();
         services.AddRecurringJob(WorkflowEngine.PruneJobType, TimeSpan.FromHours(1));
-        foreach (var eventType in new[] { AvenvailEvents.FileUploaded, AvenvailEvents.FileTagged, AvenvailEvents.FileFieldChanged, AvenvailEvents.UploadQuarantined })
+        foreach (var eventType in new[] { AvenvailEvents.FileUploaded, AvenvailEvents.FileTagged, AvenvailEvents.FileFieldChanged, AvenvailEvents.FileProcessed, AvenvailEvents.UploadQuarantined })
         {
             services.AddOutboxSubscription(eventType, WorkflowEngine.DispatchJobType, envelope: true, filter: typeof(WorkflowListeners));
         }

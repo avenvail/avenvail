@@ -87,6 +87,26 @@ public sealed class WorkflowFiles(
         return await ListTagsAsync(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>(), run.OwnerId, only, limit, ct);
     }
 
+    public async Task<FileMedia> GetMediaAsync(FileRef file, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await MediaAsync(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>(), run.OwnerId, file.Id, ct) ?? throw Unavailable("file");
+    }
+
+    internal static async Task<FileMedia?> MediaAsync(AvenvailDbContext db, Guid ownerId, Guid fileId, CancellationToken ct)
+    {
+        // One query, so details a processor commits meanwhile are never read as missing while the file reads as done.
+        var file = await db.Files.AsNoTracking()
+            .Where(f => f.Id == fileId && f.OwnerId == ownerId && f.State == FileState.Active)
+            .Select(f => new { f.DurationMs, f.Width, f.Height, f.Media, Processing = db.ProcessorRuns.Any(r => r.FileId == f.Id && r.State == ProcessorRunState.Queued) })
+            .SingleOrDefaultAsync(ct);
+        if (file is null)
+        {
+            return null;
+        }
+        return new FileMedia(file.Processing, file.DurationMs is { } ms ? TimeSpan.FromMilliseconds(ms) : null, file.Width, file.Height, FileEndpoints.MediaDetailsOf(file.Media));
+    }
+
     internal static async Task<IReadOnlyList<TagValue>> ListTagsAsync(AvenvailDbContext db, Guid ownerId, IReadOnlyList<TagRef>? only, int limit, CancellationToken ct)
     {
         var tags = db.Tags.AsNoTracking().Where(t => t.OwnerId == ownerId);
@@ -352,7 +372,7 @@ public sealed class WorkflowFiles(
             {
                 await processing.ContentReplacedAsync(file.Id, ct);
             }
-            await processing.QueueAsync(file, ct: ct);
+            await processing.QueueAsync(file, ct: ct, origin: Origin());
             Event(db, AvenvailEvents.FileUploaded, ReservedFiles.UploadedPayload(file, item));
             var record = new SaveRecord(file.Id, request.Share || reservation is not null ? shareId : null);
             db.WorkflowOperations.Add(new WorkflowOperation { Key = key, RunId = run.RunId, Result = JsonSerializer.Serialize(record, WorkflowJson.Options) });
@@ -549,15 +569,18 @@ public sealed class WorkflowFiles(
 
     private void Event(AvenvailDbContext db, string type, JsonObject payload)
     {
-        payload["origin"] = new JsonObject
-        {
-            ["workflowId"] = run.WorkflowId,
-            ["runId"] = run.RunId,
-            ["depth"] = run.Depth,
-            ["ancestry"] = new JsonArray([.. run.Ancestry.Select(a => (JsonNode)a.ToString())]),
-        };
+        payload["origin"] = Origin();
         db.OutboxEvents.Add(new OutboxEvent { Type = type, Payload = payload.ToJsonString() });
     }
+
+    /// <summary>What events this run causes carry, so the dispatcher can stop loops.</summary>
+    private JsonObject Origin() => new()
+    {
+        ["workflowId"] = run.WorkflowId,
+        ["runId"] = run.RunId,
+        ["depth"] = run.Depth,
+        ["ancestry"] = new JsonArray([.. run.Ancestry.Select(a => (JsonNode)a.ToString())]),
+    };
 
     private static async Task<IReadOnlyList<TagValue>> TagsAsync(AvenvailDbContext db, Guid fileId, CancellationToken ct) =>
         await db.FileTags.Where(ft => ft.FileId == fileId)

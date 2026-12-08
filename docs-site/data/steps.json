@@ -404,6 +404,39 @@
       }
     ]
   },
+  "avenvail.core.file-processed@1": {
+    "name": "File processing completed",
+    "kind": "trigger",
+    "category": "triggers",
+    "workflowKinds": [
+      "library"
+    ],
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "file",
+        "type": "file",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "failed",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "waiting",
+        "type": "boolean",
+        "mayBeEmpty": false
+      }
+    ]
+  },
   "avenvail.core.file-received@1": {
     "name": "File received",
     "kind": "trigger",
@@ -1189,6 +1222,102 @@
       {
         "name": "albumId",
         "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
+  "avenvail.media.read-metadata@1": {
+    "name": "Read media metadata",
+    "kind": "transform",
+    "category": "data",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "found",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "duration",
+        "type": "duration",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "seconds",
+        "type": "number",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "width",
+        "type": "number",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "height",
+        "type": "number",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "orientation",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "hasVideo",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "hasAudio",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "format",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "videoCodec",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "audioCodec",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "frameRate",
+        "type": "number",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "bitrate",
+        "type": "number",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "rotation",
+        "type": "number",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "audioChannels",
+        "type": "number",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "sampleRate",
+        "type": "number",
         "mayBeEmpty": true
       }
     ]

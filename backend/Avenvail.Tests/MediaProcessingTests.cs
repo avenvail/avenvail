@@ -40,6 +40,9 @@ public sealed class FakeMediaConnection : ConnectionTypeDescriptor<FakeMediaConn
 
 public sealed class FakeMediaConnectionType : IConnectionType<FakeMediaConnection.Settings>
 {
+    /// <summary>Test classes that script this fake share its static state, so they must not run at the same time.</summary>
+    public const string Collection = "Fake media worker";
+
     public static Func<MediaPoster>? Poster { get; set; }
 
     public static Func<MediaFacts>? Facts { get; set; }
@@ -85,6 +88,7 @@ public sealed class FakeMediaConnectionType : IConnectionType<FakeMediaConnectio
     }
 }
 
+[Collection(FakeMediaConnectionType.Collection)]
 public sealed class MediaProcessingTests : IDisposable
 {
     private const string Poster = "avenvail.media.poster";

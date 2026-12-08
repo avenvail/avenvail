@@ -100,7 +100,7 @@ public static class ReservedFiles
             {
                 await processing.ContentReplacedAsync(file.Id, ct);
             }
-            await processing.QueueAsync(file, ct: ct);
+            await processing.QueueAsync(file, ct: ct, origin: origin);
             var payload = UploadedPayload(file, item);
             if (origin is not null)
             {

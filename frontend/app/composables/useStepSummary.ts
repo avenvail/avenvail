@@ -120,7 +120,8 @@ export function useStepSummary() {
 		switch (node?.id) {
 			case 'avenvail.core.manual':
 				return t('automations.summary.manual')
-			case 'avenvail.core.file-uploaded': {
+			case 'avenvail.core.file-uploaded':
+			case 'avenvail.core.file-processed': {
 				const types = Array.isArray(s.mimeTypes) && s.mimeTypes.length ? joined((s.mimeTypes as string[]).map(v => fileTypeLabel(t, v))) : t('automations.summary.anyFile')
 				if (unnamedFolder(s.folder)) return ''
 				const where = folder(s.folder)
