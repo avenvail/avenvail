@@ -90,7 +90,7 @@ export function translateProblem(problem: Partial<Problem> | undefined, fallback
 	if (problem?.code && i18n().te(key, 'en')) {
 		const args: Record<string, unknown> = { ...problem.args }
 		if (typeof args.maxBytes === 'number') args.limit = formatBytes(args.maxBytes)
-		return i18n().t(key, args)
+		return typeof args.count === 'number' ? i18n().t(key, args, args.count) : i18n().t(key, args)
 	}
 	return problem?.detail ?? fallback
 }

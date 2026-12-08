@@ -129,6 +129,16 @@ test('the check rejects broken translations', () => {
 const english = new Map(strings(read('en.json')))
 const englishForms = pluralCategories('en').length
 
+test('English strings pass the checks translators see in Weblate', () => {
+	const problems = [...english].flatMap(([key, message]) => {
+		if (typeof message !== 'string') return []
+		if (message.includes('...')) return [`${key}: use … instead of three dots`]
+		if (/\w\((s|es)\)/.test(message)) return [`${key}: write a plural (one | other) instead of (s)`]
+		return []
+	})
+	expect(problems).toEqual([])
+})
+
 for (const { code, file } of localeFiles(readdirSync(dir)).filter(l => l.code !== 'en')) {
 	test(`${file} fits the English strings`, () => {
 		const problems: string[] = []
