@@ -6,6 +6,7 @@ using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
+using Avenvail.Api.Library;
 using Avenvail.Api.Security;
 using Avenvail.Plugins.Workflows;
 
@@ -395,51 +396,8 @@ public static class WorkflowEndpoints
         return Results.Ok(await ItemAsync(db, workflow, ct));
     }
 
-    private static async Task<IResult> RunOnFilesAsync(Guid id, RunFilesRequest body, ClaimsPrincipal user, AvenvailDbContext db, NodeRegistry registry, WorkflowStarter starter, IntakeService intake, CancellationToken ct)
-    {
-        if (await FindAsync(db, id, user, ct) is not { } workflow)
-        {
-            return NotFound();
-        }
-        if (workflow.PublishedRevisionId is not { } revisionId || !workflow.Enabled)
-        {
-            return ApiProblems.Result(StatusCodes.Status409Conflict, "workflow_disabled", "Publish and enable the workflow before running it.");
-        }
-        var revision = await WorkflowEngine.LoadRevisionAsync(db, revisionId, ct);
-        if (registry.Find(revision.Definition.Trigger.Type)?.Descriptor is not IWorkflowTrigger { RunsOnFiles: true } trigger)
-        {
-            return ApiProblems.Result(StatusCodes.Status409Conflict, "workflow_not_for_files", "This workflow's trigger can't run on chosen files.");
-        }
-        var fileIds = body.FileIds?.Distinct().ToList() ?? [];
-        if (fileIds.Count is 0 or > MaxManualFiles)
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "file_ids_invalid", $"Choose 1 to {MaxManualFiles} files.", new { max = MaxManualFiles });
-        }
-        var started = new List<StartedRun>();
-        var skipped = new List<Guid>();
-        foreach (var fileId in fileIds)
-        {
-            Guid? runId;
-            if (workflow.Kind == WorkflowKinds.Intake)
-            {
-                runId = await intake.SendAsync(workflow, revision, fileId, ct);
-            }
-            else
-            {
-                var payload = await trigger.PayloadForFileAsync(db, workflow.OwnerId, fileId, revision.Definition.Trigger.Settings, ct);
-                runId = payload is null ? null : (await starter.StartAsync(workflow, payload, null, 0, [], ct)).RunId;
-            }
-            if (runId is { } run)
-            {
-                started.Add(new StartedRun(fileId, run));
-            }
-            else
-            {
-                skipped.Add(fileId);
-            }
-        }
-        return Results.Ok(new RunFilesResponse(started, skipped));
-    }
+    private static async Task<IResult> RunOnFilesAsync(Guid id, RunFilesRequest body, ClaimsPrincipal user, WorkflowRuns runs, CancellationToken ct) =>
+        (await runs.RunOnFilesAsync(LibraryActor.From(user), id, body.FileIds, ct)).ToHttp(Results.Ok);
 
     private static async Task<IResult> RunsAsync(Guid id, string? state, int? limit, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
     {
@@ -723,7 +681,7 @@ public static class WorkflowEndpoints
 
     private static string Kebab<T>(T value) where T : struct, Enum => JsonNamingPolicy.KebabCaseLower.ConvertName(value.ToString());
 
-    private static IResult NotFound() => ApiProblems.Result(StatusCodes.Status404NotFound, "workflow_not_found", "That workflow no longer exists.");
+    private static IResult NotFound() => LibraryProblems.WorkflowNotFound.ToResult();
 
     private static IResult NotPublished() => ApiProblems.Result(StatusCodes.Status409Conflict, "workflow_not_published", "Publish the workflow first.");
 
