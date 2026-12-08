@@ -42,7 +42,7 @@
     "mdast-util-to-markdown": "2.2.5",
     "mdast-util-to-string": "4.0.0",
     "micromark-extension-gfm": "3.0.0",
-    "nuxt": "4.7.0",
+    "nuxt": "4.7.1",
     "nuxt-security": "2.7.0",
     "ofetch": "1.5.1",
     "pdfjs-dist": "6.5.438",
@@ -53,7 +53,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@hey-api/openapi-ts": "0.99.0",
-    "@iconify-json/lucide": "1.2.161",
+    "@iconify-json/lucide": "1.2.162",
     "@iconify-json/simple-icons": "1.2.105",
     "@intlify/message-compiler": "11.4.25",
     "@nuxt/eslint": "1.17.0",

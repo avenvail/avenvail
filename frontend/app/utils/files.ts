@@ -3,6 +3,11 @@ export function fileLocation(file: { id: string, folderId?: string | null }) {
 	return { path: '/', query: { ...(file.folderId ? { folder: file.folderId } : {}), file: file.id } }
 }
 
+/** A files page link that also opens the file's full-screen preview. */
+export function withPreview(to: ReturnType<typeof fileLocation>, id: string) {
+	return { ...to, query: { ...to.query, preview: id } }
+}
+
 export const documentTextProcessor = 'avenvail.documents.text'
 
 /** Whether processor runs are reading a document's text, rather than making a preview. */

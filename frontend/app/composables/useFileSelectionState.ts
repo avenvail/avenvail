@@ -38,11 +38,27 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 	const extras = ref(new Map<string, FileItem>())
 	const checkMode = ref(false)
 	const inspectorOpen = ref(true)
+	/** A file the inspector shows that is not in the view, such as one moved out of it: it is never part of the selection. */
+	const departed = ref<string | null>(null)
 	const routeFile = computed(() => typeof route.query.file === 'string' ? route.query.file : null)
 	const selectedId = computed({
-		get: () => selection.size.value === 1 ? [...selection.ids.value][0]! : null,
-		set: (v) => { if (v) selection.only(v); else selection.clear() },
+		get: () => selection.size.value === 1 ? [...selection.ids.value][0]! : departed.value,
+		set: (v) => {
+			departed.value = null
+			if (v) focus(v)
+			else selection.clear()
+		},
 	})
+
+	/** Selects one file if it is in the view; otherwise only the inspector shows it. */
+	function focus(id: string) {
+		if (o.files().some(f => f.id === id) || extras.value.has(id)) {
+			selection.only(id)
+			return
+		}
+		selection.clear()
+		departed.value = id
+	}
 	const multi = computed(() => selection.size.value > 1)
 	const selectedFiles = computed(() => {
 		const loaded = new Map(o.files().map(f => [f.id, f]))
@@ -53,16 +69,37 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 		if (writingQuery) return
 		checkMode.value = false
 		inspectorOpen.value = true
-		if (id && !(selection.size.value === 1 && selection.has(id))) selection.only(id)
-		else if (!id && selection.size.value === 1) selection.clear()
+		if (id && !(selection.size.value === 1 && selection.has(id)) && departed.value !== id) focus(id)
+		else if (!id) {
+			departed.value = null
+			if (selection.size.value === 1) selection.clear()
+		}
 	}, { immediate: true })
+	watch(o.files, (files) => {
+		const id = departed.value
+		if (id && !selection.size.value && files.some(f => f.id === id)) selection.only(id)
+	})
 	watch(selection.size, (n) => { if (!n) inspectorOpen.value = true })
 	watch(selectedId, (id) => { if (id !== routeFile.value) patchQuery({ file: id ?? undefined }) })
 
-	/** A new folder: start from the file named in the URL, if any. */
+	function forget(id: string) {
+		if (extras.value.delete(id)) extras.value = new Map(extras.value)
+		if (!selection.has(id)) return
+		if (selection.size.value === 1 && inspectorOpen.value) departed.value = id
+		selection.replace([...selection.ids.value].filter(x => x !== id))
+	}
+	watch(selection.ids, (ids) => { if (ids.size) departed.value = null })
+	watch(inspectorOpen, (open) => {
+		if (open || !departed.value) return
+		departed.value = null
+		inspectorOpen.value = true
+	})
+
+	/** A new folder: show the file named in the URL, if any, and select it once the new list has loaded it. */
 	function reset() {
 		extras.value = new Map()
-		selection.replace(routeFile.value ? [routeFile.value] : [], routeFile.value)
+		selection.clear()
+		departed.value = routeFile.value
 	}
 
 	/** After the view's filters change, keep only selected files that still match, loaded or not. */
@@ -82,7 +119,9 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 		if (seq !== o.generation()) return
 		extras.value = new Map(kept.map(f => [f.id, f]))
 		const keep = new Set(kept.map(f => f.id))
+		const lone = selection.size.value === 1 ? [...selection.ids.value][0]! : null
 		selection.replace([...selection.ids.value].filter(id => loaded.has(id) || keep.has(id)))
+		if (lone && !selection.size.value && inspectorOpen.value) departed.value = lone
 	}
 
 	const previewId = computed(() => typeof route.query.preview === 'string' ? route.query.preview : null)
@@ -96,11 +135,11 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 	}
 	function closePreview() {
 		const id = previewId.value
-		if (id && !multi.value) selection.only(id)
+		if (id && !multi.value) focus(id)
 		patchQuery({ preview: undefined })
 	}
 	function previewDetails(id: string) {
-		selection.only(id)
+		focus(id)
 		inspectorOpen.value = true
 		patchQuery({ preview: undefined })
 	}
@@ -114,6 +153,7 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 		inspectorOpen,
 		reset,
 		prune,
+		forget,
 		previewId,
 		previewItems,
 		openPreview,
