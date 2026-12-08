@@ -28,7 +28,9 @@ public sealed record NewShare(
 /// <summary>A person's share links: listing them and creating new ones.</summary>
 public sealed class LibraryShares(AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options)
 {
-    public async Task<LibraryResult<ShareListPage>> ListAsync(LibraryActor actor, ShareListQueryRequest request, CancellationToken ct)
+    public Task<LibraryResult<ShareListPage>> ListAsync(LibraryActor actor, ShareListQueryRequest request, CancellationToken ct) => db.UnitOfWorkAsync(() => ListCoreAsync(actor, request, ct));
+
+    private async Task<LibraryResult<ShareListPage>> ListCoreAsync(LibraryActor actor, ShareListQueryRequest request, CancellationToken ct)
     {
         var parsed = ShareListQuery.Parse(request.State, request.Access, request.Expiry, request.Sort, request.Cursor);
         if (parsed.Error is { } error)
@@ -97,7 +99,10 @@ public sealed class LibraryShares(AvenvailDbContext db, ShareIssuer shares, IOpt
             counts);
     }
 
-    public async Task<LibraryResult<IReadOnlyList<ShareItem>>> ForFileAsync(LibraryActor actor, Guid fileId, CancellationToken ct)
+    public Task<LibraryResult<IReadOnlyList<ShareItem>>> ForFileAsync(LibraryActor actor, Guid fileId, CancellationToken ct) => db.UnitOfWorkAsync(() => ForFileCoreAsync(actor, fileId, ct));
+
+
+    private async Task<LibraryResult<IReadOnlyList<ShareItem>>> ForFileCoreAsync(LibraryActor actor, Guid fileId, CancellationToken ct)
     {
         var file = await FileEndpoints.FindAsync(db, fileId, actor.OwnerId, ct);
         if (file is null)
@@ -108,7 +113,9 @@ public sealed class LibraryShares(AvenvailDbContext db, ShareIssuer shares, IOpt
     }
 
     /// <summary>Shares one file, several files under one link, or a folder with everything in it. Give either file ids or a folder id.</summary>
-    public async Task<LibraryResult<ShareItem>> CreateAsync(LibraryActor actor, NewShare request, CancellationToken ct)
+    public Task<LibraryResult<ShareItem>> CreateAsync(LibraryActor actor, NewShare request, CancellationToken ct) => db.UnitOfWorkAsync(() => CreateCoreAsync(actor, request, ct));
+
+    private async Task<LibraryResult<ShareItem>> CreateCoreAsync(LibraryActor actor, NewShare request, CancellationToken ct)
     {
         if ((request.FileIds is null) == (request.FolderId is null))
         {

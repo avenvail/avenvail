@@ -24,7 +24,10 @@ public sealed class LibraryFields(AvenvailDbContext db)
         return [.. rows.Select(r => Item(r.Field, r.Count))];
     }
 
-    public async Task<LibraryResult<IReadOnlyList<FileFieldItem>>> ForFileAsync(LibraryActor actor, Guid fileId, CancellationToken ct)
+    public Task<LibraryResult<IReadOnlyList<FileFieldItem>>> ForFileAsync(LibraryActor actor, Guid fileId, CancellationToken ct) => db.UnitOfWorkAsync(() => ForFileCoreAsync(actor, fileId, ct));
+
+
+    private async Task<LibraryResult<IReadOnlyList<FileFieldItem>>> ForFileCoreAsync(LibraryActor actor, Guid fileId, CancellationToken ct)
     {
         if (!await ActiveFileAsync(fileId, actor.OwnerId, ct))
         {
@@ -34,7 +37,9 @@ public sealed class LibraryFields(AvenvailDbContext db)
     }
 
     /// <summary>Sets the file's value for the field, checked against its type; a null value clears it.</summary>
-    public async Task<LibraryResult<IReadOnlyList<FileFieldItem>>> SetAsync(LibraryActor actor, Guid fileId, Guid fieldId, JsonNode? value, CancellationToken ct)
+    public Task<LibraryResult<IReadOnlyList<FileFieldItem>>> SetAsync(LibraryActor actor, Guid fileId, Guid fieldId, JsonNode? value, CancellationToken ct) => db.UnitOfWorkAsync(() => SetCoreAsync(actor, fileId, fieldId, value, ct));
+
+    private async Task<LibraryResult<IReadOnlyList<FileFieldItem>>> SetCoreAsync(LibraryActor actor, Guid fileId, Guid fieldId, JsonNode? value, CancellationToken ct)
     {
         var ownerId = actor.OwnerId;
         await using var tx = await db.Database.BeginTransactionAsync(ct);

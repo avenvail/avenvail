@@ -20,6 +20,7 @@ public sealed class LibraryServiceTests : IDisposable
     private readonly AvenvailFactory _factory = new();
     private readonly IServiceScope _scope;
     private readonly LibraryActor _owner;
+    private string? _cookie;
 
     public LibraryServiceTests()
     {
@@ -34,6 +35,16 @@ public sealed class LibraryServiceTests : IDisposable
     }
 
     private T Service<T>() where T : notnull => _scope.ServiceProvider.GetRequiredService<T>();
+
+    private async Task<JsonElement> SessionAsync(HttpMethod method, string path, object? body = null, HttpStatusCode expected = HttpStatusCode.OK)
+    {
+        _cookie ??= await _factory.LoginAsync();
+        using var client = _factory.AnonymousClient();
+        var response = await client.SendAsync(AvenvailFactory.SameOrigin(method, path, body is null ? null : JsonContent.Create(body), _cookie));
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == expected, $"{method} {path}: {(int)response.StatusCode} {text}");
+        return text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
+    }
 
     private async Task<Guid> UploadAsync(string fileName = "capture.png")
     {
@@ -172,6 +183,84 @@ public sealed class LibraryServiceTests : IDisposable
         var result = await Service<WorkflowRuns>().RunOnFilesAsync(_owner, Guid.NewGuid(), [Guid.NewGuid()], default);
         Assert.Equal("workflow_not_found", result.Problem?.Code);
         Assert.Equal(StatusCodes.Status404NotFound, result.Problem?.Status);
+    }
+
+    [Fact]
+    public async Task A_failed_operation_leaves_nothing_pending_for_the_next_one()
+    {
+        var db = Service<AvenvailDbContext>();
+        var failed = await db.UnitOfWorkAsync<bool>(() =>
+        {
+            db.OutboxEvents.Add(new OutboxEvent { Type = "file.updated", Payload = "{}" });
+            return Task.FromResult<LibraryResult<bool>>(LibraryProblems.FileConflict);
+        });
+        Assert.Equal("revision_conflict", failed.Problem?.Code);
+        Assert.False(db.ChangeTracker.HasChanges());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.UnitOfWorkAsync<bool>(() =>
+        {
+            db.OutboxEvents.Add(new OutboxEvent { Type = "file.updated", Payload = "{}" });
+            throw new InvalidOperationException();
+        }));
+        Assert.False(db.ChangeTracker.HasChanges());
+
+        var created = await Service<LibraryFolders>().CreateAsync(_owner, "Receipts", null, default);
+        Assert.Null(created.Problem);
+    }
+
+    [Fact]
+    public async Task Operations_refuse_to_run_over_unsaved_changes()
+    {
+        var db = Service<AvenvailDbContext>();
+        db.OutboxEvents.Add(new OutboxEvent { Type = "file.updated", Payload = "{}" });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service<LibraryFolders>().CreateAsync(_owner, "Receipts", null, default));
+    }
+
+    [Fact]
+    public async Task A_reused_service_sees_a_workflow_disabled_elsewhere()
+    {
+        var file = await UploadAsync();
+        var definition = new JsonObject
+        {
+            ["schemaVersion"] = 1,
+            ["kind"] = "library",
+            ["trigger"] = new JsonObject { ["type"] = "avenvail.core.manual@1" },
+            ["steps"] = new JsonArray(new JsonObject
+            {
+                ["id"] = "tag",
+                ["type"] = "avenvail.core.add-tags@1",
+                ["settings"] = new JsonObject { ["names"] = new JsonArray("checked") },
+            }),
+            ["edges"] = new JsonArray(new JsonObject { ["from"] = "trigger", ["to"] = "tag" }),
+        };
+        var workflow = (await SessionAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Check", definition }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        await SessionAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/publish");
+        await SessionAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/enable");
+
+        var runs = Service<WorkflowRuns>();
+        Assert.Single((await runs.RunOnFilesAsync(_owner, workflow, [file], default)).Value!.Runs);
+
+        await SessionAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/disable", new { });
+        Assert.Equal("workflow_disabled", (await runs.RunOnFilesAsync(_owner, workflow, [file], default)).Problem?.Code);
+    }
+
+    [Fact]
+    public async Task A_reused_service_reads_the_latest_file()
+    {
+        var id = await UploadAsync();
+        var files = Service<LibraryFiles>();
+        var before = (await files.GetAsync(_owner, id, default)).Value!;
+
+        using (var other = _factory.Services.CreateScope())
+        {
+            var renamed = await other.ServiceProvider.GetRequiredService<LibraryFiles>().RenameAsync(_owner, id, "elsewhere.png", before.Revision, default);
+            Assert.Null(renamed.Problem);
+        }
+
+        var after = (await files.GetAsync(_owner, id, default)).Value!;
+        Assert.Equal("elsewhere.png", after.Name);
+        Assert.Equal(before.Revision + 1, after.Revision);
+        Assert.Null((await files.RenameAsync(_owner, id, "again.png", after.Revision, default)).Problem);
     }
 
     [Fact]

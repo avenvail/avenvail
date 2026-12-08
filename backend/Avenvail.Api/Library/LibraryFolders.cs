@@ -21,7 +21,10 @@ public sealed class LibraryFolders(AvenvailDbContext db)
         return new FolderList(items);
     }
 
-    public async Task<LibraryResult<FolderItem>> CreateAsync(LibraryActor actor, string? name, Guid? parentId, CancellationToken ct)
+    public Task<LibraryResult<FolderItem>> CreateAsync(LibraryActor actor, string? name, Guid? parentId, CancellationToken ct) => db.UnitOfWorkAsync(() => CreateCoreAsync(actor, name, parentId, ct));
+
+
+    private async Task<LibraryResult<FolderItem>> CreateCoreAsync(LibraryActor actor, string? name, Guid? parentId, CancellationToken ct)
     {
         if (FolderNames.Clean(name) is not { } clean)
         {

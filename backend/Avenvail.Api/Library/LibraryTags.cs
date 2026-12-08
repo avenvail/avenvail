@@ -17,7 +17,9 @@ public sealed class LibraryTags(AvenvailDbContext db)
     }
 
     /// <summary>Tags the file by name, creating the tag when the owner has none by that name. Tagging twice is a no-op.</summary>
-    public async Task<LibraryResult<FileTags>> AddToFileAsync(LibraryActor actor, Guid fileId, string? name, CancellationToken ct)
+    public Task<LibraryResult<FileTags>> AddToFileAsync(LibraryActor actor, Guid fileId, string? name, CancellationToken ct) => db.UnitOfWorkAsync(() => AddToFileCoreAsync(actor, fileId, name, ct));
+
+    private async Task<LibraryResult<FileTags>> AddToFileCoreAsync(LibraryActor actor, Guid fileId, string? name, CancellationToken ct)
     {
         if (TagNames.Clean(name) is not { } clean)
         {
@@ -46,7 +48,10 @@ public sealed class LibraryTags(AvenvailDbContext db)
         return new FileTags(await RefsAsync(db, fileId, ct));
     }
 
-    public async Task<LibraryResult<FileTags>> RemoveFromFileAsync(LibraryActor actor, Guid fileId, Guid tagId, CancellationToken ct)
+    public Task<LibraryResult<FileTags>> RemoveFromFileAsync(LibraryActor actor, Guid fileId, Guid tagId, CancellationToken ct) => db.UnitOfWorkAsync(() => RemoveFromFileCoreAsync(actor, fileId, tagId, ct));
+
+
+    private async Task<LibraryResult<FileTags>> RemoveFromFileCoreAsync(LibraryActor actor, Guid fileId, Guid tagId, CancellationToken ct)
     {
         var ownerId = actor.OwnerId;
         if (!await ActiveFileAsync(fileId, ownerId, ct))

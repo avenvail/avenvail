@@ -10,7 +10,9 @@ namespace Avenvail.Api.Library;
 public sealed class WorkflowRuns(AvenvailDbContext db, NodeRegistry registry, WorkflowStarter starter, IntakeService intake)
 {
     /// <summary>Runs the workflow once per file. Files its trigger doesn't take, such as one already gone, are skipped.</summary>
-    public async Task<LibraryResult<RunFilesResponse>> RunOnFilesAsync(LibraryActor actor, Guid workflowId, IReadOnlyList<Guid>? fileIds, CancellationToken ct)
+    public Task<LibraryResult<RunFilesResponse>> RunOnFilesAsync(LibraryActor actor, Guid workflowId, IReadOnlyList<Guid>? fileIds, CancellationToken ct) => db.UnitOfWorkAsync(() => RunOnFilesCoreAsync(actor, workflowId, fileIds, ct));
+
+    private async Task<LibraryResult<RunFilesResponse>> RunOnFilesCoreAsync(LibraryActor actor, Guid workflowId, IReadOnlyList<Guid>? fileIds, CancellationToken ct)
     {
         var workflow = await db.Workflows.SingleOrDefaultAsync(w => w.Id == workflowId && w.OwnerId == actor.OwnerId && w.DeletedAt == null, ct);
         if (workflow is null)
