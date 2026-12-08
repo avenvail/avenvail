@@ -34,7 +34,8 @@ public static class IdentityConfirmation
     public sealed record PasskeyRequest(System.Text.Json.JsonElement Credential);
 
     /// <summary>The ways this user can confirm who they are.</summary>
-    public sealed record Methods(bool Password, bool Code, bool Passkey, string? Sso);
+    /// <param name="Proxy">This request came through the sign-in proxy as the same user, so it can confirm.</param>
+    public sealed record Methods(bool Password, bool Code, bool Passkey, string? Sso, bool Proxy = false);
 
     public static void MapIdentityConfirmationEndpoints(this IEndpointRouteBuilder app)
     {
@@ -112,13 +113,15 @@ public static class IdentityConfirmation
     public static async Task<Methods> MethodsAsync(HttpContext ctx, User user)
     {
         var services = ctx.RequestServices;
-        var oidc = services.GetRequiredService<IOptions<AvenvailOptions>>().Value.Oidc;
+        var avenvail = services.GetRequiredService<IOptions<AvenvailOptions>>().Value;
+        var oidc = avenvail.Oidc;
         var users = services.GetRequiredService<UserManager<User>>();
         var db = services.GetRequiredService<AvenvailDbContext>();
-        var password = user.PasswordHash is not null && !oidc.DisablePasswordLogin;
+        var password = user.PasswordHash is not null && !avenvail.PasswordLoginDisabled;
         var passkey = (await users.GetPasskeysAsync(user)).Count > 0;
         var sso = oidc.Enabled && await db.UserLogins.AnyAsync(l => l.UserId == user.Id) ? oidc.DisplayName : null;
-        return new Methods(password, password && user.TwoFactorEnabled, passkey, sso);
+        var proxy = TrustedHeader.SameUser(users, TrustedHeader.HeaderUser(ctx, avenvail.TrustedHeader), user.UserName);
+        return new Methods(password, password && user.TwoFactorEnabled, passkey, sso, proxy);
     }
 
     private static IResult Required(Methods methods) =>

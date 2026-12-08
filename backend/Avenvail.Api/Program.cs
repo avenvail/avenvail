@@ -43,6 +43,7 @@ if (args is ["mcp-tools", var catalogue])
 }
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddTrustedHeaderPeerAddress();
 if (ApiReference.IsBuildTimeGeneration)
 {
     builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -265,6 +266,7 @@ app.UseStaticFiles();
 app.UseMiddleware<LegacyLinkMiddleware>(true);
 app.UseMcpSwitch();
 app.UseAuthentication();
+app.UseMiddleware<TrustedHeaderSignIn>();
 app.UseAuthorization();
 app.UseRateLimiter();
 app.UseMcpRevisions();
@@ -277,6 +279,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c
 
 app.MapAuthEndpoints();
 app.MapSingleSignOnEndpoints();
+app.MapTrustedHeaderEndpoints();
 app.MapTwoFactorEndpoints();
 app.MapIdentityConfirmationEndpoints();
 app.MapTokenEndpoints();

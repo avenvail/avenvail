@@ -83,6 +83,7 @@ test('shows server settings without letting the visitor use them', async ({ page
 	await page.goto('/settings/authentication')
 	await expect(page.getByTestId('demo-settings-notice')).toBeVisible()
 	await expect(page.getByTestId('sso-status')).toHaveText('Disabled')
+	await expect(page.getByTestId('proxy-status')).toHaveText('Disabled')
 	await page.goto('/settings/tags')
 	await expect(page.getByTestId('demo-settings-notice')).toHaveCount(0)
 })

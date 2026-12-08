@@ -39,7 +39,8 @@ public static class SingleSignOn
         Confirm,
     }
 
-    public sealed record SignInOptions(bool PasswordLogin, SsoOption? Sso);
+    /// <param name="ProxyError">Why the sign-in proxy's header didn't sign this request in, such as proxy_not_linked.</param>
+    public sealed record SignInOptions(bool PasswordLogin, SsoOption? Sso, string? ProxyError = null);
 
     public sealed record SsoOption(string Name);
 
@@ -131,10 +132,10 @@ public static class SingleSignOn
     public static void MapSingleSignOnEndpoints(this IEndpointRouteBuilder app)
     {
         var auth = app.MapGroup("/api/v1/auth");
-        auth.MapGet("/options", (IOptions<AvenvailOptions> options) =>
+        auth.MapGet("/options", (HttpContext ctx, IOptions<AvenvailOptions> options) =>
         {
             var oidc = options.Value.Oidc;
-            return new SignInOptions(!oidc.DisablePasswordLogin, oidc.Enabled ? new SsoOption(oidc.DisplayName) : null);
+            return new SignInOptions(!options.Value.PasswordLoginDisabled, oidc.Enabled ? new SsoOption(oidc.DisplayName) : null, TrustedHeader.Problem(ctx));
         }).WithName("GetSignInOptions").WithSummary("List the sign-in options");
         auth.MapGet("/methods", MethodsAsync).RequireAuthorization(AuthPolicies.Session).WithName("GetSignInMethods").WithSummary("List your sign-in methods").Produces<SignInMethods>();
         auth.MapGet("/sso/configuration", Configuration).RequireAuthorization(AuthPolicies.Admin).WithName("GetSsoConfiguration").WithSummary("Get the single sign-on configuration").Produces<SsoConfiguration>();
@@ -157,7 +158,7 @@ public static class SingleSignOn
         var user = await db.Users.SingleAsync(u => u.Id == id, ct);
         var oidc = options.Value.Oidc;
         var linked = oidc.Enabled && await db.UserLogins.AnyAsync(l => l.UserId == id, ct);
-        return Results.Ok(new SignInMethods(user.PasswordHash is not null, !oidc.DisablePasswordLogin, oidc.Enabled ? new SsoMethod(oidc.DisplayName, linked) : null));
+        return Results.Ok(new SignInMethods(user.PasswordHash is not null, !options.Value.PasswordLoginDisabled, oidc.Enabled ? new SsoMethod(oidc.DisplayName, linked) : null));
     }
 
     private static async Task<IResult> StartAsync(string? intent, HttpContext ctx, IOptions<AvenvailOptions> options, UserAccounts accounts, UserManager<User> users, IDataProtectionProvider protection, CancellationToken ct)
@@ -344,7 +345,7 @@ public static class SingleSignOn
         {
             return ApiProblems.Result(StatusCodes.Status401Unauthorized, "unauthorized", "Sign in to continue.");
         }
-        if (options.Value.Oidc.DisablePasswordLogin)
+        if (options.Value.PasswordLoginDisabled)
         {
             return ApiProblems.Result(StatusCodes.Status409Conflict, "password_login_disabled", "Password sign-in is turned off on this server, so single sign-on can't be removed.");
         }
