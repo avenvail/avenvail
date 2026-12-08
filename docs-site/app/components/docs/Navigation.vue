@@ -1,7 +1,9 @@
 <template>
 	<div ref="root">
 		<UContentNavigation
-			:navigation="navigation"
+			:key="group?.path ?? 'none'"
+			:navigation="items"
+			default-open
 			:ui="{
 				list: 'isolate -mx-2.5 -mt-1.5',
 				listWithChildren: 'ms-3 border-s-0',
@@ -22,6 +24,9 @@ import type { ContentNavigationItem } from '@nuxt/content'
 const navigation = inject<Ref<ContentNavigationItem[] | undefined>>('navigation')
 const route = useRoute()
 const root = useTemplateRef<HTMLElement>('root')
+
+const items = computed(() => sidebarNavigation(navigation?.value as NavItem[] | undefined))
+const group = computed(() => groupOf(route.path, items.value))
 
 function revealActive() {
 	const container = root.value

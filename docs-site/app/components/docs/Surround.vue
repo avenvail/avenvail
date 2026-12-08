@@ -19,7 +19,5 @@
 </template>
 
 <script setup lang="ts">
-import type { ContentNavigationItem } from '@nuxt/content'
-
-defineProps<{ surround: (ContentNavigationItem | null)[] }>()
+defineProps<{ surround: (NavItem | null)[] }>()
 </script>
