@@ -74,8 +74,10 @@ describe('demo workflow templates', () => {
 	it('refuses to leave out the folder the trigger watches, as the server does', async () => {
 		const store = demoStore()
 		const api = demoApi(store)
+		const tags = store.state.tags.length
 		const refused = await api('POST', '/api/v1/workflows/import', { templateId: 'avenvail.ocr.error-screenshots', resources: { error: { create: true } } })
 		expect(refused.status).toBe(400)
+		expect(store.state.tags.length).toBe(tags)
 		expect(refused.body).toMatchObject({ code: 'template_resource_required', args: { key: 'screenshots' } })
 		expect(templateCatalog.find(t => t.id === 'avenvail.ocr.error-screenshots')!.resources.find(r => r.key === 'screenshots')!.limitsTrigger).toBe(true)
 	})

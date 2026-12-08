@@ -73,6 +73,15 @@ export function triggerResources(template: LibraryTemplate): Set<string> {
 }
 
 export function chosenResources(store: DemoStore, template: LibraryTemplate, chosen: Record<string, unknown>): Record<string, unknown> {
+	const limits = triggerResources(template)
+	const given = (key: string) => {
+		const value = chosen[key] as { id?: string, create?: boolean } | null | undefined
+		return !!(value?.id || value?.create)
+	}
+	const needed = (template.resources ?? []).find(r => r.required !== false && limits.has(r.key) && !given(r.key))
+	if (needed) {
+		throw new Problem(400, 'template_resource_required', `Choose ${needed.type === 'connection' ? '' : 'or create '}a ${needed.type} for “${needed.name}”. The workflow's trigger needs it, so it can't be left empty.`, { key: needed.key })
+	}
 	const bound: Record<string, unknown> = {}
 	for (const resource of template.resources ?? []) {
 		const value = chosen[resource.key] as { id?: string, create?: boolean } | null | undefined
@@ -81,11 +90,6 @@ export function chosenResources(store: DemoStore, template: LibraryTemplate, cho
 			const id = createResource(store, resource)
 			if (id) bound[resource.key] = { id }
 		}
-	}
-	const limits = triggerResources(template)
-	const needed = (template.resources ?? []).find(r => r.required !== false && limits.has(r.key) && !bound[r.key])
-	if (needed) {
-		throw new Problem(400, 'template_resource_required', `Choose ${needed.type === 'connection' ? '' : 'or create '}a ${needed.type} for “${needed.name}”. The workflow's trigger needs it, so it can't be left empty.`, { key: needed.key })
 	}
 	return bound
 }
