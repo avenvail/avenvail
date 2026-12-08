@@ -43,7 +43,8 @@ public sealed partial class FileProcessorJob(
         var run = await db.ProcessorRuns.AsNoTracking().SingleOrDefaultAsync(r => r.FileId == file.Id && r.Processor == processor.Id, ct);
         // Jobs queued before attempts existed carry none, so they only own runs that have never started one.
         var attempt = payloadAttempt;
-        if (run is null || run.Attempt != attempt)
+        // A redelivered job whose attempt already has its outcome has nothing left to do.
+        if (run is null || run.Attempt != attempt || run.State != ProcessorRunState.Queued)
         {
             return;
         }
@@ -111,9 +112,12 @@ public sealed partial class FileProcessorJob(
     /// <summary>The job's claim on an outcome: the file as the job read it, and the attempt it runs for.</summary>
     private sealed record Owner(StoredFile File, IFileProcessor Processor, Guid? Attempt);
 
-    /// <summary>The run, while the attempt is current. Writes through it are a no-op once a newer attempt started.</summary>
+    /// <summary>
+    /// The run, while the attempt is current and has no outcome yet. Writes through it are a no-op once a newer attempt
+    /// started, or once this attempt's outcome is recorded, such as by a job delivered again after losing its lease.
+    /// </summary>
     private IQueryable<ProcessorRun> Owned(Owner o) =>
-        db.ProcessorRuns.Where(r => r.FileId == o.File.Id && r.Processor == o.Processor.Id && r.Attempt == o.Attempt);
+        db.ProcessorRuns.Where(r => r.FileId == o.File.Id && r.Processor == o.Processor.Id && r.Attempt == o.Attempt && r.State == ProcessorRunState.Queued);
 
     /// <summary>The run, while the attempt is current and the file is still in use with the content the job read.</summary>
     private IQueryable<ProcessorRun> OwnedAndCurrent(Owner o)

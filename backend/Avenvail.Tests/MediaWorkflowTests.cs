@@ -61,6 +61,7 @@ public sealed class ReadMediaMetadataOutputsTests
     }
 }
 
+[Collection(FakeMediaConnectionType.Collection)]
 public sealed class MediaWorkflowTests : IDisposable
 {
     private static readonly byte[] Mp4 = [0, 0, 0, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'m', (byte)'p', (byte)'4', (byte)'2', 0, 0, 0, 0, (byte)'i', (byte)'s', (byte)'o', (byte)'m', (byte)'m', (byte)'p', (byte)'4', (byte)'2'];
@@ -297,6 +298,75 @@ public sealed class MediaWorkflowTests : IDisposable
 
         var run = Assert.Single(await RunsAsync(workflow));
         Assert.Equal("false false true 754 portrait h264", await EchoAsync(run.Id));
+    }
+
+    private const string Copy = """
+        { "id": "load", "type": "avenvail.core.load-content@1" },
+        { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.load.content" }, "name": "copy" } }
+        """;
+
+    private const string CopyEdges = """{ "from": "trigger", "to": "load" }, { "from": "load", "to": "save" }""";
+
+    [Fact]
+    public async Task Workflows_that_save_copies_on_processing_completed_cant_start_each_other_in_a_loop()
+    {
+        var a = await PublishAsync(FileProcessedTrigger.TypeId, "{}", Copy, CopyEdges);
+        var b = await PublishAsync(FileProcessedTrigger.TypeId, "{}", Copy, CopyEdges);
+        await UploadAsync([0, 1, 2, 3, 0xFF, 0xFE, 0x80], "data.bin");
+
+        await DrainAsync();
+
+        // Each runs on the upload and on the other's first copy; the copies of copies carry both in their ancestry.
+        Assert.Equal(2, (await RunsAsync(a)).Count);
+        Assert.Equal(2, (await RunsAsync(b)).Count);
+        var copies = await WithDb(db => db.Files.Where(f => f.CreatedByWorkflowId != null).Select(f => new { f.Id, f.CreatedByWorkflowId, f.CreatedByRunId }).ToListAsync());
+        Assert.Equal(4, copies.Count);
+        foreach (var copy in copies)
+        {
+            var payload = JsonNode.Parse(await WithDb(db => db.OutboxEvents.Where(e => e.Type == AvenvailEvents.FileProcessed && e.FileId == copy.Id).Select(e => e.Payload).SingleAsync()))!;
+            Assert.Equal(copy.CreatedByWorkflowId, JsonIds.Read(payload["origin"]?["workflowId"]));
+            Assert.Equal(copy.CreatedByRunId, JsonIds.Read(payload["origin"]?["runId"]));
+        }
+    }
+
+    [Fact]
+    public async Task A_processor_job_delivered_again_after_its_outcome_doesn_t_announce_the_file_twice()
+    {
+        var id = await UploadAsync(ProcessingTests.Png(32, 32), "dot.png");
+        await DrainAsync();
+        Assert.Equal(1, await ProcessedEventsAsync(id));
+        var job = await WithDb(db => db.Jobs.Where(j => j.FileId == id && j.Type.StartsWith(FileProcessorJob.Prefix)).OrderBy(j => j.CreatedAt).FirstAsync());
+        var before = await WithDb(db => db.ProcessorRuns.AsNoTracking().Where(r => r.FileId == id).OrderBy(r => r.Processor).Select(r => new { r.Processor, r.State, r.UpdatedAt }).ToListAsync());
+
+        await WithDb(db => db.Jobs.Where(j => j.Id == job.Id).ExecuteUpdateAsync(s => s
+            .SetProperty(j => j.State, JobState.Queued).SetProperty(j => j.DueAt, DateTime.UtcNow)
+            .SetProperty(j => j.LeaseOwner, (string?)null).SetProperty(j => j.LeaseExpiresAt, (DateTime?)null)));
+        await DrainAsync();
+
+        Assert.Equal(1, await ProcessedEventsAsync(id));
+        Assert.Equal(before, await WithDb(db => db.ProcessorRuns.AsNoTracking().Where(r => r.FileId == id).OrderBy(r => r.Processor).Select(r => new { r.Processor, r.State, r.UpdatedAt }).ToListAsync()));
+    }
+
+    [Fact]
+    public async Task Read_media_metadata_on_a_file_a_test_saved_finds_no_details()
+    {
+        await ConnectAsync();
+        var id = await UploadAsync(Mp4, "clip.mp4");
+        await DrainAsync();
+        var definition = $$"""
+            { "schemaVersion": 1, "kind": "library", "trigger": { "type": "avenvail.core.manual@1" }, "steps": [{{Copy}},
+              { "id": "media", "type": "avenvail.media.read-metadata@1", "settings": { "target": { "ref": "steps.save.file" } } }],
+              "edges": [{{CopyEdges}}, { "from": "save", "to": "media" }] }
+            """;
+        var workflow = (await ApiAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Test", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/test", new { fileId = id });
+        await DrainAsync();
+
+        var run = Assert.Single(await RunsAsync(workflow));
+        var step = await WithDb(db => db.WorkflowStepRuns.AsNoTracking().SingleAsync(s => s.RunId == run.Id && s.StepId == "media"));
+        Assert.True(step.State == StepState.Succeeded, $"{step.State} {step.ErrorCode} {step.ErrorMessage}");
+        Assert.False(JsonNode.Parse(step.Outputs!)!["found"]!.GetValue<bool>());
     }
 
     [Fact]

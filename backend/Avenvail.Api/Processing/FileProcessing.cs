@@ -118,8 +118,17 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     /// When every processor is queued, adds the <see cref="AvenvailEvents.FileProcessed"/> event if none of them has
     /// anything to do. False for imports, which don't start workflows.
     /// </param>
-    public async Task QueueAsync(StoredFile file, IEnumerable<IFileProcessor>? only = null, ProcessingMode mode = ProcessingMode.Automatic, CancellationToken ct = default, bool announce = true)
+    /// <param name="origin">
+    /// For a round every processor takes part in, the workflow origin of the change that started it, or null when a person or
+    /// an upload did. Kept on the file until the next such round, so the completion event carries it.
+    /// </param>
+    public async Task QueueAsync(StoredFile file, IEnumerable<IFileProcessor>? only = null, ProcessingMode mode = ProcessingMode.Automatic, CancellationToken ct = default, bool announce = true,
+        System.Text.Json.Nodes.JsonObject? origin = null)
     {
+        if (only is null)
+        {
+            file.ProcessingOrigin = origin?.ToJsonString();
+        }
         var input = Describe(file);
         foreach (var processor in only ?? processors)
         {
@@ -139,7 +148,7 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
         }
         if (only is null && announce && file.State == FileState.Active)
         {
-            await AnnounceIfDoneAsync(file.Id, file.OwnerId, file.BlobId, ct);
+            await AnnounceIfDoneAsync(file.Id, file.OwnerId, file.BlobId, file.ProcessingOrigin, ct);
         }
     }
 
@@ -152,15 +161,15 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     {
         var file = await db.Files.AsNoTracking()
             .Where(f => f.Id == fileId && f.State == FileState.Active)
-            .Select(f => new { f.OwnerId, f.BlobId })
+            .Select(f => new { f.OwnerId, f.BlobId, f.ProcessingOrigin })
             .SingleOrDefaultAsync(ct);
         if (file is not null)
         {
-            await AnnounceIfDoneAsync(fileId, file.OwnerId, file.BlobId, ct);
+            await AnnounceIfDoneAsync(fileId, file.OwnerId, file.BlobId, file.ProcessingOrigin, ct);
         }
     }
 
-    private async Task AnnounceIfDoneAsync(Guid fileId, Guid ownerId, Guid? blobId, CancellationToken ct)
+    private async Task AnnounceIfDoneAsync(Guid fileId, Guid ownerId, Guid? blobId, string? origin, CancellationToken ct)
     {
         if (await db.ImportedRecords.AnyAsync(r => r.TargetId == fileId && r.Kind == Imports.ImportItemKind.File, ct))
         {
@@ -178,11 +187,12 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
         {
             return;
         }
-        db.OutboxEvents.Add(new OutboxEvent
+        var payload = ProcessedPayload(fileId, ownerId, blobId, runs);
+        if (origin is not null)
         {
-            Type = AvenvailEvents.FileProcessed,
-            Payload = ProcessedPayload(fileId, ownerId, blobId, runs).ToJsonString(),
-        });
+            payload["origin"] = System.Text.Json.Nodes.JsonNode.Parse(origin);
+        }
+        db.OutboxEvents.Add(new OutboxEvent { Type = AvenvailEvents.FileProcessed, Payload = payload.ToJsonString() });
     }
 
     /// <summary>What a <see cref="AvenvailEvents.FileProcessed"/> event says: whether any processor failed, or waits for a connection.</summary>
