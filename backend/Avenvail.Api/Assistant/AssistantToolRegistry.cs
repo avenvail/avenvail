@@ -9,11 +9,13 @@ using Avenvail.Plugins.Assistant;
 namespace Avenvail.Api.Assistant;
 
 /// <summary>A tool class registered with <see cref="AssistantToolServices.AddAssistantTool{T}"/>.</summary>
-public sealed record AssistantToolType(Type Type);
+/// <param name="PluginId">The plugin that registered it, or null for Avenvail's own tools.</param>
+public sealed record AssistantToolType(Type Type, string? PluginId = null);
 
 /// <summary>What Avenvail knows about a tool without running it.</summary>
 public sealed record AssistantToolDescriptor(
-    string Name, string Description, string Scope, ToolEffect Effect, bool ReachesOutside, Type ToolType, Type InputType, JsonElement InputSchema, JsonElement OutputSchema);
+    string Name, string Description, string Scope, ToolEffect Effect, bool ReachesOutside, Type ToolType, Type InputType, JsonElement InputSchema, JsonElement OutputSchema,
+    string? PluginId = null);
 
 /// <summary>Every assistant tool, checked once at startup the way workflow nodes are.</summary>
 public sealed partial class AssistantToolRegistry
@@ -24,7 +26,7 @@ public sealed partial class AssistantToolRegistry
 
     public AssistantToolRegistry(IEnumerable<AssistantToolType> types)
     {
-        var tools = types.Select(t => Describe(t.Type)).OrderBy(t => t.Name, StringComparer.Ordinal).ToList();
+        var tools = types.Select(t => Describe(t.Type, t.PluginId)).OrderBy(t => t.Name, StringComparer.Ordinal).ToList();
         var duplicate = tools.GroupBy(t => t.Name).FirstOrDefault(g => g.Count() > 1);
         if (duplicate is not null)
         {
@@ -45,7 +47,7 @@ public sealed partial class AssistantToolRegistry
     /// <summary>The published tool reference, written to <c>docs-site/public/mcp-tools.json</c>.</summary>
     public JsonObject Catalogue() => new()
     {
-        ["tools"] = new JsonArray([.. Tools.Select(t => (JsonNode)new JsonObject
+        ["tools"] = new JsonArray([.. Tools.Select(t => (JsonNode)WithPlugin(t.PluginId, new JsonObject
         {
             ["name"] = t.Name,
             ["description"] = t.Description,
@@ -54,10 +56,22 @@ public sealed partial class AssistantToolRegistry
             ["reachesOutside"] = t.ReachesOutside,
             ["inputSchema"] = JsonNode.Parse(t.InputSchema.GetRawText()),
             ["outputSchema"] = JsonNode.Parse(t.OutputSchema.GetRawText()),
-        })]),
+        }))]),
     };
 
-    private static AssistantToolDescriptor Describe(Type type)
+    private static JsonObject WithPlugin(string? pluginId, JsonObject tool)
+    {
+        if (pluginId is not null)
+        {
+            tool.Insert(1, "plugin", pluginId);
+        }
+        return tool;
+    }
+
+    /// <summary>The start of every tool name of a plugin: its id with dots and hyphens as underscores, and a trailing underscore.</summary>
+    public static string Prefix(string pluginId) => pluginId.Replace('.', '_').Replace('-', '_') + "_";
+
+    internal static AssistantToolDescriptor Describe(Type type, string? pluginId)
     {
         if (!typeof(IAssistantTool).IsAssignableFrom(type) || type.IsAbstract)
         {
@@ -68,6 +82,10 @@ public sealed partial class AssistantToolRegistry
         if (!NamePattern().IsMatch(tool.Name))
         {
             throw new InvalidOperationException($"Assistant tool {type.Name} has the name '{tool.Name}'; use 3 to 64 lowercase letters, digits and underscores.");
+        }
+        if (pluginId is not null && (!tool.Name.StartsWith(Prefix(pluginId), StringComparison.Ordinal) || tool.Name.Length == Prefix(pluginId).Length))
+        {
+            throw new InvalidOperationException($"Assistant tool '{tool.Name}' of plugin '{pluginId}' must be named {Prefix(pluginId)}something.");
         }
         if (string.IsNullOrWhiteSpace(tool.Description) || tool.Description.Length > 1024)
         {
@@ -82,7 +100,7 @@ public sealed partial class AssistantToolRegistry
             throw new InvalidOperationException($"Assistant tool {tool.Name} has an unknown effect.");
         }
         return new AssistantToolDescriptor(tool.Name, tool.Description, tool.Scope, tool.Effect, tool.ReachesOutside, type, tool.InputType,
-            ObjectSchema(tool.InputType, tool.Name, "input"), ObjectSchema(tool.OutputType, tool.Name, "output"));
+            ObjectSchema(tool.InputType, tool.Name, "input"), ObjectSchema(tool.OutputType, tool.Name, "output"), pluginId);
     }
 
     private static JsonElement ObjectSchema(Type type, string tool, string role)
@@ -115,10 +133,10 @@ public sealed partial class AssistantToolRegistry
 public static class AssistantToolServices
 {
     /// <summary>Registers an assistant tool. It is resolved from the request's services for each call.</summary>
-    public static IServiceCollection AddAssistantTool<T>(this IServiceCollection services) where T : class, IAssistantTool
+    public static IServiceCollection AddAssistantTool<T>(this IServiceCollection services, string? pluginId = null) where T : class, IAssistantTool
     {
         services.AddScoped<T>();
-        services.AddSingleton(new AssistantToolType(typeof(T)));
+        services.AddSingleton(new AssistantToolType(typeof(T), pluginId));
         return services;
     }
 }

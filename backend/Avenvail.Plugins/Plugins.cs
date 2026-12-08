@@ -70,4 +70,11 @@ public interface IAvenvailPluginBuilder
     /// plugin id. It's offered under Start from a template. An invalid template fails at startup.
     /// </summary>
     IAvenvailPluginBuilder AddWorkflowTemplate(string json);
+
+    /// <summary>
+    /// Registers a tool for AI assistants that connect through the MCP server. Its name must start with the plugin id,
+    /// with dots and hyphens as underscores. It's listed to tokens that grant its scope, and only while the server is on.
+    /// </summary>
+    IAvenvailPluginBuilder AddAssistantTool<TTool>()
+        where TTool : class, Assistant.IAssistantTool;
 }
