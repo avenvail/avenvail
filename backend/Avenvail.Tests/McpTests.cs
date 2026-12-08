@@ -335,13 +335,17 @@ public sealed class McpTests : IDisposable
         }
         Assert.Equal(["😀", "a", "😀"], pages);
 
-        var near = await CallAsync(client, "read_file_text", new { fileId = huge, offset = Avenvail.Api.Library.LibraryContent.MaxOffset - 10, length = 10 });
-        Assert.Equal(Avenvail.Api.Library.LibraryContent.MaxOffset, near.GetProperty("nextOffset").GetInt32());
-        Assert.False(near.GetProperty("truncated").GetBoolean());
-        var edge = await CallAsync(client, "read_file_text", new { fileId = huge, offset = Avenvail.Api.Library.LibraryContent.MaxOffset - 5, length = 10 });
-        Assert.Equal(10, edge.GetProperty("text").GetString()!.Length);
-        Assert.Equal(JsonValueKind.Null, edge.GetProperty("nextOffset").ValueKind);
-        Assert.True(edge.GetProperty("truncated").GetBoolean());
+        var before = await CallAsync(client, "read_file_text", new { fileId = huge, offset = Avenvail.Api.Library.LibraryContent.MaxOffset - 20, length = 10 });
+        Assert.Equal(Avenvail.Api.Library.LibraryContent.MaxOffset - 10, before.GetProperty("nextOffset").GetInt32());
+        Assert.False(before.GetProperty("truncated").GetBoolean());
+        foreach (var length in new[] { 10, 30 })
+        {
+            var edge = await CallAsync(client, "read_file_text", new { fileId = huge, offset = Avenvail.Api.Library.LibraryContent.MaxOffset - 5, length });
+            Assert.Equal(5, edge.GetProperty("text").GetString()!.Length);
+            Assert.Equal(JsonValueKind.Null, edge.GetProperty("nextOffset").ValueKind);
+            Assert.True(edge.GetProperty("truncated").GetBoolean());
+        }
+        Assert.StartsWith("offset_invalid", await ErrorAsync(client, "read_file_text", new { fileId = huge, offset = Avenvail.Api.Library.LibraryContent.MaxOffset }));
     }
 
     [Fact]

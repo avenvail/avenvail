@@ -18,7 +18,7 @@ public static class TextSourceKinds
 /// <param name="Source"><see cref="TextSourceKinds"/>.</param>
 /// <param name="Offset">The character the text starts at.</param>
 /// <param name="NextOffset">Where the next page starts, or null at the end.</param>
-/// <param name="Truncated">True when more text follows but lies past <see cref="LibraryContent.MaxOffset"/>, so it can't be read.</param>
+/// <param name="Truncated">True when text goes on past <see cref="LibraryContent.MaxOffset"/>, where reading stops.</param>
 public sealed record TextPage(string Source, Guid? AttachmentId, string? AttachmentName, int Offset, string Text, int? NextOffset, bool Truncated = false);
 
 /// <summary>A small image of a file: its thumbnail, or a small image file itself.</summary>
@@ -45,14 +45,15 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
 
     internal async Task<LibraryResult<TextPage>> ReadTextCoreAsync(LibraryActor actor, Guid fileId, Guid? attachmentId, int offset, int length, CancellationToken ct)
     {
-        if (offset is < 0 or > MaxOffset)
+        if (offset is < 0 or >= MaxOffset)
         {
-            return new LibraryProblem(StatusCodes.Status400BadRequest, "offset_invalid", $"The offset must be between 0 and {MaxOffset}.", new { max = MaxOffset });
+            return new LibraryProblem(StatusCodes.Status400BadRequest, "offset_invalid", $"The offset must be between 0 and {MaxOffset - 1}.", new { max = MaxOffset - 1 });
         }
         if (length is < 1 or > MaxPageLength)
         {
             return new LibraryProblem(StatusCodes.Status400BadRequest, "length_invalid", $"The length must be between 1 and {MaxPageLength}.", new { max = MaxPageLength });
         }
+        length = Math.Min(length, MaxOffset - offset);
         var file = await db.Files.AsNoTracking().Include(f => f.Blob)
             .SingleOrDefaultAsync(f => f.Id == fileId && f.OwnerId == actor.OwnerId && f.State == FileState.Active, ct);
         if (file is null)
@@ -92,7 +93,7 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
     private static TextPage Page(string source, Attachment? attachment, int offset, (string Text, bool More) read)
     {
         var next = offset + read.Text.Length;
-        var truncated = read.More && next > MaxOffset;
+        var truncated = read.More && next >= MaxOffset;
         return new TextPage(source, attachment?.Id, attachment?.Name, offset, read.Text, read.More && !truncated ? next : null, truncated);
     }
 
