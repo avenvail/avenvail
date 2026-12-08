@@ -314,6 +314,12 @@ public sealed class TrustedHeaderTests : IDisposable
         using var client = factory.AnonymousClient();
         var page = await client.SendAsync(Request(HttpMethod.Get, "/s/doesnotexist", AvenvailFactory.AdminUserName));
         Assert.Null(AvenvailFactory.SessionCookie(page));
+
+        var mcp = Request(HttpMethod.Post, "/mcp", AvenvailFactory.AdminUserName);
+        mcp.Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "tools/list" });
+        var assistant = await client.SendAsync(mcp);
+        Assert.NotEqual(HttpStatusCode.OK, assistant.StatusCode);
+        Assert.Null(AvenvailFactory.SessionCookie(assistant));
     }
 
     [Fact]
