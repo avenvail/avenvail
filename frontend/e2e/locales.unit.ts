@@ -113,6 +113,8 @@ test('plural forms come from the parsed message', () => {
 	expect(forms('Keine Dateien |  | {n} Dateien').map(isEmpty)).toEqual([false, true, false])
 	expect(forms('{\'\'} | {n} Datei | {n} Dateien').map(isEmpty)).toEqual([true, false, false])
 	expect(forms('{\' \'}').map(isEmpty)).toEqual([true])
+	expect(forms('{\'\'}').map(isEmpty)).toEqual([true])
+	expect(forms('{\'/\'}').map(isEmpty)).toEqual([false])
 	expect(forms('Ein {\'|\'} Zeichen')).toHaveLength(1)
 	expect(placeholders('{n} {\'{name}\'} von {name} | {count}')).toEqual(['count', 'n', 'name'])
 })
@@ -149,6 +151,7 @@ for (const { code, file } of localeFiles(readdirSync(dir)).filter(l => l.code !=
 				else if (forms(message).some(isEmpty)) problems.push(`${key}: a plural form is empty`)
 			}
 			else if (forms(message).length > 1) problems.push(`${key}: has |, which separates plural forms; write {'|'} for the character`)
+			else if (isEmpty(forms(message)[0]!)) problems.push(`${key}: empty; leave it out to show the English text`)
 		}
 		expect(problems).toEqual([])
 	})
