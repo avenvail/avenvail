@@ -75,6 +75,17 @@ export type AllowAssistantsRequest = {
     allowed: boolean;
 };
 
+export type ApproveConsentRequest = {
+    /**
+     * The authorization request's query string, as the consent page received it.
+     */
+    request: string;
+    /**
+     * The scopes the person ticked.
+     */
+    scopes: Array<string>;
+};
+
 export type ArchiveRequest = {
     /**
      * Files to put at the top of the archive.
@@ -124,6 +135,10 @@ export type AssistantTokenItem = {
     expiresAt: null | string;
     lastUsedAt: null | string;
     revokedAt: null | string;
+    /**
+     * Set for a connected app: the OAuth client ID of the app someone approved. Null for a token created here.
+     */
+    clientId: null | string;
 };
 
 export type AttachmentItem = {
@@ -302,6 +317,44 @@ export type ConnectionItem = {
     createdAt: string;
     updatedAt: string;
     timeoutSeconds: null | number;
+};
+
+export type ConsentApproval = {
+    /**
+     * Send back to the authorization endpoint as consent_ticket. Valid for a few minutes, for this person and request only.
+     */
+    ticket: string;
+};
+
+export type ConsentInfo = {
+    /**
+     * The app's client ID: a URL for apps that publish a metadata document.
+     */
+    clientId: string;
+    /**
+     * The name the app gave itself.
+     */
+    clientName: string;
+    /**
+     * Where the app's document lives, or where approval sends the person back to.
+     */
+    host: null | string;
+    /**
+     * The name comes from a document on the app's own site, rather than a registration anyone could send.
+     */
+    verified: boolean;
+    /**
+     * Where approval sends the person back to.
+     */
+    redirectUri: string;
+    /**
+     * The scopes the app asked for that Avenvail offers.
+     */
+    requested: Array<string>;
+    /**
+     * Every scope an app can be given.
+     */
+    available: Array<string>;
 };
 
 export type Copies = {
@@ -9460,3 +9513,71 @@ export type RevokeAssistantTokenResponses = {
 };
 
 export type RevokeAssistantTokenResponse = RevokeAssistantTokenResponses[keyof RevokeAssistantTokenResponses];
+
+export type GetOAuthConsentData = {
+    body?: never;
+    path?: never;
+    query: {
+        request: string;
+    };
+    url: '/api/v1/oauth/consent';
+};
+
+export type GetOAuthConsentErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetOAuthConsentError = GetOAuthConsentErrors[keyof GetOAuthConsentErrors];
+
+export type GetOAuthConsentResponses = {
+    /**
+     * OK
+     */
+    200: ConsentInfo;
+};
+
+export type GetOAuthConsentResponse = GetOAuthConsentResponses[keyof GetOAuthConsentResponses];
+
+export type ApproveOAuthConsentData = {
+    body: ApproveConsentRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/oauth/consent';
+};
+
+export type ApproveOAuthConsentErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ApproveOAuthConsentError = ApproveOAuthConsentErrors[keyof ApproveOAuthConsentErrors];
+
+export type ApproveOAuthConsentResponses = {
+    /**
+     * OK
+     */
+    200: ConsentApproval;
+};
+
+export type ApproveOAuthConsentResponse = ApproveOAuthConsentResponses[keyof ApproveOAuthConsentResponses];

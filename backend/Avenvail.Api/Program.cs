@@ -31,6 +31,7 @@ using Avenvail.Api.Watching;
 using Avenvail.Api.Workflows;
 using Avenvail.Api.Connections;
 using Avenvail.Api.Assistant;
+using Avenvail.Api.Assistant.OAuth;
 
 if (args is ["healthcheck"])
 {
@@ -93,6 +94,7 @@ builder.Services.AddSingleton<UploadSessionLocks>();
 builder.Services.AddScoped<FileLifecycleService>();
 builder.Services.AddLibrary();
 builder.Services.AddAvenvailMcp();
+builder.Services.AddAvenvailOAuth(avenvail);
 builder.Services.AddScoped<Attachments>();
 builder.Services.AddScoped<StorageReconciler>();
 builder.Services.AddSingleton<ShareIssuer>();
@@ -215,6 +217,7 @@ builder.Services.AddRateLimiter(o =>
     o.AddUploadLinkRateLimit();
     o.AddShortLinkRateLimit();
     o.AddMcpRateLimit(avenvail.Assistants);
+    o.AddOAuthRateLimit();
 });
 
 builder.Services.AddProblemDetails();
@@ -317,6 +320,7 @@ app.MapWatchedFolderEndpoints();
 app.MapLiveEndpoints();
 app.MapAssistantEndpoints();
 app.MapAvenvailMcp();
+app.MapAvenvailOAuth();
 
 // Shares normally stop at the service worker; this only runs when it isn't installed yet.
 app.MapPost("/share-target", () => Results.Redirect("/share-target?error=1")).ExcludeFromDescription();

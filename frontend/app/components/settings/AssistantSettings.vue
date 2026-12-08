@@ -49,34 +49,31 @@
 			</UFormField>
 
 			<template v-if="tokens">
-				<UEmpty v-if="tokens.length === 0 && status.enabled" icon="i-lucide-bot" :description="t('assistants.tokens.empty')" />
-				<ul v-else-if="tokens.length > 0" class="divide-y divide-default border border-default rounded-md" data-testid="assistant-tokens">
-					<li v-for="tk in tokens" :key="tk.id" class="p-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-						<div class="min-w-0 flex-1 space-y-1">
-							<div class="flex items-center gap-2">
-								<span class="font-medium truncate" :class="state(tk) === 'active' ? 'text-highlighted' : 'text-muted'">{{ tk.name }}</span>
-								<code class="text-code text-muted">{{ tk.identifier }}…</code>
-								<UBadge size="sm" variant="subtle" :color="tokenStatus[state(tk)].color" :icon="tokenStatus[state(tk)].icon">
-									{{ t(`common.status.${state(tk)}`) }}
-								</UBadge>
-							</div>
-							<div class="flex flex-wrap gap-1">
-								<UBadge v-for="s in tk.scopes" :key="s" size="sm" color="neutral" variant="outline">
-									{{ t(`assistants.scopes.${assistantScopeKey(s)}.label`) }}
-								</UBadge>
-							</div>
-							<p class="text-meta text-muted tabular-nums">
-								{{ t('tokens.meta', { created: formatDate(tk.createdAt), lastUsed: formatDate(tk.lastUsedAt) }) }}
-								<template v-if="tk.expiresAt">
-									· {{ t('tokens.expires', { date: formatDate(tk.expiresAt) }) }}
-								</template>
-							</p>
-						</div>
-						<UButton v-if="!tk.revokedAt" size="sm" color="error" variant="ghost" icon="i-lucide-ban" @click="revoking = tk">
-							{{ t('common.revoke') }}
-						</UButton>
-					</li>
-				</ul>
+				<div v-if="status.enabled || apps.length > 0" class="space-y-3" data-testid="assistant-apps-section">
+					<div class="space-y-1">
+						<h2 class="font-medium text-highlighted">
+							{{ t('assistants.apps.title') }}
+						</h2>
+						<p class="text-sm text-muted text-pretty">
+							{{ t('assistants.apps.description') }}
+						</p>
+					</div>
+					<p v-if="apps.length === 0" class="text-sm text-muted" data-testid="assistant-apps-empty">
+						{{ t('assistants.apps.empty') }}
+					</p>
+					<ul v-else class="divide-y divide-default border border-default rounded-md" data-testid="assistant-apps">
+						<SettingsAssistantTokenRow v-for="tk in apps" :key="tk.id" :token="tk" @revoke="revoking = $event" />
+					</ul>
+				</div>
+				<div v-if="status.enabled || plainTokens.length > 0" class="space-y-3">
+					<h2 class="font-medium text-highlighted">
+						{{ t('assistants.tokens.title') }}
+					</h2>
+					<UEmpty v-if="plainTokens.length === 0" icon="i-lucide-bot" :description="t('assistants.tokens.empty')" />
+					<ul v-else class="divide-y divide-default border border-default rounded-md" data-testid="assistant-tokens">
+						<SettingsAssistantTokenRow v-for="tk in plainTokens" :key="tk.id" :token="tk" @revoke="revoking = $event" />
+					</ul>
+				</div>
 			</template>
 		</template>
 
@@ -130,8 +127,13 @@
 			</template>
 		</UModal>
 
-		<AppConfirmDialog v-model:open="revokeOpen" :title="t('assistants.tokens.revokeTitle')" :confirm-label="t('common.revoke')" @confirm="revoke">
-			<i18n-t keypath="assistants.tokens.revokeBody" tag="p" class="text-sm">
+		<AppConfirmDialog
+			v-model:open="revokeOpen"
+			:title="t(revoking?.clientId ? 'assistants.apps.disconnectTitle' : 'assistants.tokens.revokeTitle')"
+			:confirm-label="t(revoking?.clientId ? 'assistants.apps.disconnect' : 'common.revoke')"
+			@confirm="revoke"
+		>
+			<i18n-t :keypath="revoking?.clientId ? 'assistants.apps.disconnectBody' : 'assistants.tokens.revokeBody'" tag="p" class="text-sm">
 				<template #name>
 					<strong>{{ revoking?.name }}</strong>
 				</template>
@@ -150,6 +152,9 @@ const identity = useIdentityConfirmation()
 
 const { data: status, error, refresh: refreshStatus } = await useAsyncData('assistant-status', () => Api.getAssistantStatus().then(r => r.data))
 const { data: tokens, refresh: refreshTokens } = await useAsyncData('assistant-tokens', () => Api.listAssistantTokens().then(r => r.data))
+
+const apps = computed(() => (tokens.value ?? []).filter(tk => tk.clientId))
+const plainTokens = computed(() => (tokens.value ?? []).filter(tk => !tk.clientId))
 
 const switching = ref(false)
 
@@ -247,7 +252,7 @@ async function revoke() {
 	if (!token) return
 	try {
 		await Api.revokeAssistantToken({ path: { id: token.id } })
-		toast.add({ title: t('tokens.revoked'), description: token.name, color: 'success', icon: 'i-lucide-check' })
+		toast.add({ title: t(token.clientId ? 'assistants.apps.disconnected' : 'tokens.revoked'), description: token.name, color: 'success', icon: 'i-lucide-check' })
 		await refreshTokens()
 	}
 	catch (e) {
@@ -256,11 +261,5 @@ async function revoke() {
 	finally {
 		revoking.value = null
 	}
-}
-
-function state(token: AssistantToken): LinkState {
-	if (token.revokedAt) return 'revoked'
-	if (token.expiresAt && new Date(token.expiresAt) <= new Date()) return 'expired'
-	return 'active'
 }
 </script>

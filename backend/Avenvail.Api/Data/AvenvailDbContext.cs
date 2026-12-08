@@ -121,7 +121,11 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
             t.Property(x => x.Name).HasMaxLength(100);
             t.Property(x => x.IntakeMode).HasMaxLength(20);
             t.Property(x => x.Kind).HasMaxLength(20).HasDefaultValue(ApiTokenKinds.Api);
+            t.Property(x => x.OAuthClientId).HasMaxLength(500);
+            t.Property(x => x.OAuthAuthorizationId).HasMaxLength(100);
+            t.HasIndex(x => new { x.OwnerId, x.OAuthClientId });
         });
+        model.UseOpenIddict<Guid>();
 
         model.Entity<InstanceSetting>(s =>
         {

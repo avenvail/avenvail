@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Avenvail.Api.Assistant.OAuth;
 using Avenvail.Api.Auth;
 using Avenvail.Api.Common;
 using Avenvail.Api.Configuration;
@@ -20,7 +21,9 @@ public static class AssistantEndpoints
 
     public sealed record SetAssistantsRequest(bool Enabled);
 
-    public sealed record AssistantTokenItem(Guid Id, string Name, string Identifier, string[] Scopes, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? LastUsedAt, DateTime? RevokedAt);
+    /// <param name="ClientId">Set for a connected app: the OAuth client ID of the app someone approved. Null for a token created here.</param>
+    public sealed record AssistantTokenItem(Guid Id, string Name, string Identifier, string[] Scopes, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? LastUsedAt, DateTime? RevokedAt,
+        string? ClientId);
 
     public sealed record CreateAssistantTokenRequest(string Name, string[] Scopes, int? ExpiresInDays);
 
@@ -59,7 +62,7 @@ public static class AssistantEndpoints
         var ownerId = OwnerId(user);
         var rows = await db.ApiTokens.Where(t => t.OwnerId == ownerId && t.Kind == ApiTokenKinds.Assistant).OrderByDescending(t => t.Id).ToListAsync(ct);
         return Results.Ok(rows.Select(t => new AssistantTokenItem(
-            t.Id, t.Name, t.Identifier, [.. ApiTokens.ParseScopes(t.Scopes)], t.CreatedAt, t.ExpiresAt, t.LastUsedAt, t.RevokedAt)));
+            t.Id, t.Name, t.Identifier, [.. ApiTokens.ParseScopes(t.Scopes)], t.CreatedAt, t.ExpiresAt, t.LastUsedAt, t.RevokedAt, t.OAuthClientId)));
     }
 
     private static async Task<IResult> CreateTokenAsync(CreateAssistantTokenRequest request, ClaimsPrincipal user, AvenvailDbContext db, AssistantSettings settings,
@@ -104,13 +107,15 @@ public static class AssistantEndpoints
             new CreatedAssistantToken(token.Id, token.Name, token.Identifier, scopes, token.CreatedAt, token.ExpiresAt, secret));
     }
 
-    private static async Task<IResult> RevokeTokenAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
+    /// <summary>Also revokes a connected app's OAuth access and refresh tokens.</summary>
+    private static async Task<IResult> RevokeTokenAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, HttpContext ctx, CancellationToken ct)
     {
         var ownerId = OwnerId(user);
-        var now = DateTime.UtcNow;
-        var updated = await db.ApiTokens
-            .Where(t => t.Id == id && t.OwnerId == ownerId && t.Kind == ApiTokenKinds.Assistant)
-            .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAt, t => t.RevokedAt ?? now), ct);
-        return updated == 0 ? ApiProblems.NotFound() : Results.NoContent();
+        if (!await db.ApiTokens.AnyAsync(t => t.Id == id && t.OwnerId == ownerId && t.Kind == ApiTokenKinds.Assistant, ct))
+        {
+            return ApiProblems.NotFound();
+        }
+        await OAuthServer.RevokeAsync(db, ctx.RequestServices, t => t.Id == id && t.OwnerId == ownerId, ct);
+        return Results.NoContent();
     }
 }
