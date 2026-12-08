@@ -95,10 +95,10 @@ test('plural forms are the CLDR categories for whole numbers, with an optional l
 })
 
 test('plural forms come from the parsed message', () => {
-	expect(forms("{'/'} | {n} Datei | {n} Dateien").map(isEmpty)).toEqual([false, false, false])
+	expect(forms('{\'/\'} | {n} Datei | {n} Dateien').map(isEmpty)).toEqual([false, false, false])
 	expect(forms('Keine Dateien |  | {n} Dateien').map(isEmpty)).toEqual([false, true, false])
-	expect(forms("Ein {'|'} Zeichen")).toHaveLength(1)
-	expect(placeholders("{n} {'{name}'} von {name} | {count}")).toEqual(['count', 'n', 'name'])
+	expect(forms('Ein {\'|\'} Zeichen')).toHaveLength(1)
+	expect(placeholders('{n} {\'{name}\'} von {name} | {count}')).toEqual(['count', 'n', 'name'])
 })
 
 test('the check rejects broken translations', () => {
