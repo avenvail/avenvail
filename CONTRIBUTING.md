@@ -7,6 +7,7 @@ Thanks for helping. Avenvail is a self-hosted file hosting, sharing and automati
 - **Bugs:** search the [issues](https://github.com/avenvail/avenvail/issues), then open a bug report with the version, steps to reproduce and what you expected.
 - **Questions and ideas:** use [Discussions](https://github.com/avenvail/avenvail/discussions), not issues.
 - **Security issues:** don't open an issue. Follow [`SECURITY.md`](SECURITY.md).
+- **Looking for something to work on?** Issues labelled [`good first issue`](https://github.com/avenvail/avenvail/labels/good%20first%20issue) are small and well described. Say in the issue that you're taking it, so nobody else starts the same work.
 - **Bug fixes, docs fixes and small improvements**, including small UI improvements, can go straight to a pull request.
 - **Significant changes** start as an issue or discussion: new features, and changes to the API, the database schema or the plugin contracts. Wait for a maintainer to agree on the approach before you build it, so your work isn't turned down at review.
 
@@ -18,11 +19,11 @@ These aren't on the roadmap right now. That's a matter of priorities, not a perm
 - Themes
 - PostgreSQL or MySQL as the database
 - SFTP or SMB access
-- New dashboard languages, until a translation platform is set up. The groundwork is already there: every dashboard string goes through i18n in `frontend/i18n/locales/en.json`, API errors carry stable codes, and share pages use `.resx` resources, so adding a language will mostly mean adding translation files.
+- New dashboard languages, until a translation platform is set up. See [Translations](#translations) for how you can help now.
 
 ## Development setup
 
-You need the .NET SDK 10.0.4xx, Node 26, pnpm 11 and Docker. Every command in this guide starts from the repository root. The development servers keep running, so start each in its own terminal:
+You need the .NET SDK 10.0.4xx, Node 26, pnpm 11 and Docker. Node 26 doesn't include Corepack, so install pnpm with `npm install -g pnpm@11.24.0`; the version is in `packageManager` in each `package.json`. Every command in this guide starts from the repository root. The development servers keep running, so start each in its own terminal:
 
 ```bash
 # Terminal 1: API on :5080
@@ -91,7 +92,18 @@ dotnet format Avenvail.slnx --verify-no-changes                  # backend
 
 ### Plugins
 
-New workflow steps, jobs, file processors and connection types go in a plugin under `backend/plugins/`, referencing only `Avenvail.Plugins`. See [Plugin development](https://docs.avenvail.dev/development/plugins). Plugins are compiled into the server and run with its full trust.
+New workflow steps, jobs, file processors and connection types go in a plugin under `backend/plugins/`, referencing only `Avenvail.Plugins`. [Plugin development](https://docs.avenvail.dev/development/plugins) starts with a walkthrough that builds a first step, and says how a plugin reaches users. Plugins are compiled into the server and run with its full trust. A new plugin is a significant change, so start with a discussion.
+
+### Translations
+
+Avenvail is in English only for now. New languages wait until a translation platform is set up, so that translators don't need Git and translations stay in step with the code. That will be announced in [Discussions](https://github.com/avenvail/avenvail/discussions).
+
+You can help before then:
+
+- **Report English text that's hard to translate:** a sentence built from separate pieces, a word whose meaning depends on where it's shown, or text that's hardcoded in a component instead of coming from `en.json`. Open an issue or a pull request.
+- **Keep new text translatable** when you change the dashboard. Write whole sentences with placeholders (`{name}`) rather than joining fragments, use the plural form (`No files | {n} file | {n} files`) for counts, and give each string its own key even when the English happens to match another.
+
+How languages are wired up is in [Local development](https://docs.avenvail.dev/development#translations).
 
 ### Documentation
 
@@ -102,6 +114,8 @@ If your change closes a gap with another tool, update the [comparisons](https://
 ## Pull requests
 
 - Open your pull request as a **draft** while you're working. Drafts don't run CI. Mark it ready for review when it's done and the checks pass locally.
+- On your first pull request, GitHub waits for a maintainer to approve CI before it runs. After that it runs by itself.
+- Your branch must be up to date with `main` before it's merged. If GitHub says it's out of date, use **Update branch** or merge `main` into it.
 - Keep each pull request to one change. Split unrelated fixes into their own.
 - **Title:** an imperative sentence in sentence case that says what the change does for someone using Avenvail, such as "Add a total size limit to upload requests". No `feat:` or `fix:` prefixes. Pull requests are squash-merged, so the title becomes the commit on `main`.
 - **Description:** what changed and why, how you tested it, and screenshots in light and dark mode for anything visible. Link the issue it closes.

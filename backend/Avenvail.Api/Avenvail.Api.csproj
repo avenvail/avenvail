@@ -31,21 +31,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Avenvail.Plugins/Avenvail.Plugins.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.Ai/Avenvail.Plugins.Ai.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.Core/Avenvail.Plugins.Core.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.Chat/Avenvail.Plugins.Chat.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.Discord/Avenvail.Plugins.Discord.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.Documents/Avenvail.Plugins.Documents.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.Email/Avenvail.Plugins.Email.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.Http/Avenvail.Plugins.Http.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.Immich/Avenvail.Plugins.Immich.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.Images/Avenvail.Plugins.Images.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.Media/Avenvail.Plugins.Media.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.Notifications/Avenvail.Plugins.Notifications.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.Ocr/Avenvail.Plugins.Ocr.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.Paperless/Avenvail.Plugins.Paperless.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.S3/Avenvail.Plugins.S3.csproj" />
-    <ProjectReference Include="../plugins/Avenvail.Plugins.WebDav/Avenvail.Plugins.WebDav.csproj" />
+    <ProjectReference Include="../plugins/*/*.csproj" />
   </ItemGroup>
 
   <Target Name="MoveInternalOpenApiDocument" AfterTargets="GenerateOpenApiDocuments" Condition="Exists('$(OpenApiDocumentsDirectory)/openapi_internal.json')">
