@@ -72,7 +72,7 @@ export type PreviewKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'docume
 export function previewKind(mimeType: string): PreviewKind {
 	if (/^image\/(png|jpeg|gif|webp|avif)$/.test(mimeType)) return 'image'
 	if (/^video\/(mp4|webm)$/.test(mimeType)) return 'video'
-	if (mimeType.startsWith('audio/')) return 'audio'
+	if (/^audio\/(mpeg|ogg|wav|flac|mp4|aac)$/.test(mimeType)) return 'audio'
 	if (mimeType === 'application/pdf') return 'pdf'
 	if (readableDocuments.has(baseType(mimeType))) return 'document'
 	if (isText(mimeType)) return 'text'

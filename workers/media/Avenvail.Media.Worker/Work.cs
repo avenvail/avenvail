@@ -34,7 +34,7 @@ internal sealed class Work : IAsyncDisposable
     /// <summary>Cancelled when the caller goes away or the worker's time limit passes.</summary>
     public CancellationToken Token => _deadline.Token;
 
-    public static async Task<Work> StartAsync(HttpContext context, WorkerSettings settings, ScratchBudget scratch, Slots slots, long outputBytes)
+    public static async Task<Work> StartAsync(HttpContext context, WorkerSettings settings, ScratchBudget scratch, ScratchSpace space, Slots slots, long outputBytes)
     {
         var aborted = context.RequestAborted;
         var length = context.Request.ContentLength ?? throw new MediaException(411, "length_required", "Send the file's size as Content-Length.");
@@ -48,8 +48,8 @@ internal sealed class Work : IAsyncDisposable
         }
         var reservation = scratch.Reserve(length + outputBytes);
         var id = Guid.NewGuid().ToString("N");
-        var input = Path.Combine(settings.ScratchDirectory, id + ".in");
-        var output = Path.Combine(settings.ScratchDirectory, id + ".out");
+        var input = space.FileFor(id, ".in");
+        var output = space.FileFor(id, ".out");
         CancellationTokenSource? deadline = null;
         try
         {

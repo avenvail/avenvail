@@ -13,12 +13,13 @@ public static class MediaProcessors
 
     /// <summary>
     /// Runs <paramref name="call"/> with the instance's media connection. A file the worker can't read fails for good;
-    /// a busy or unreachable worker is retried, no sooner than it asked.
+    /// a busy or unreachable worker is retried, no sooner than it asked. Without a usable connection, or when the worker
+    /// refuses the key, the file waits for one.
     /// </summary>
-    public static async Task<T> RunAsync<T>(IProcessorConnections connections, ProcessorFile file, Stream content, Func<IMediaClient, OutboundFile, CancellationToken, Task<T>> call, CancellationToken ct)
+    public static async Task<T> RunAsync<T>(IProcessorConnections connections, string feature, ProcessorFile file, Stream content, Func<IMediaClient, OutboundFile, CancellationToken, Task<T>> call, CancellationToken ct)
     {
-        await using var lease = await connections.GetAsync<IMediaClient>(ct)
-            ?? throw new RetryJobLaterException("There's no media connection. Add one under Connections.", TimeSpan.FromMinutes(10));
+        await using var lease = await connections.GetAsync<IMediaClient>(feature, ct)
+            ?? throw new ProcessorConnectionException("There's no media connection. Add one under Connections.");
         var outbound = new OutboundFile(file.Name, file.MimeType, content.Length, _ =>
         {
             content.Position = 0;
@@ -31,6 +32,10 @@ public static class MediaProcessors
         catch (NodeException e) when (!ct.IsCancellationRequested)
         {
             var message = $"{e.Message} ({lease.ConnectionName})";
+            if (e.Code == "connection_auth_failed")
+            {
+                throw lease.Unusable(message, e);
+            }
             if (!e.Retryable || e.Code == "response_too_large")
             {
                 throw new PermanentJobException(message, e);
@@ -80,7 +85,7 @@ public sealed class MediaPosterProcessor(IProcessorConnections connections) : IF
         MediaPoster poster;
         try
         {
-            poster = await MediaProcessors.RunAsync(connections, file, content, (client, outbound, token) => client.PosterAsync(outbound, MaxSide, token), ct);
+            poster = await MediaProcessors.RunAsync(connections, MediaProcessing.Poster, file, content, (client, outbound, token) => client.PosterAsync(outbound, MaxSide, token), ct);
         }
         catch (PermanentJobException e) when (e.InnerException is NodeException { Code: "media_no_picture" })
         {
@@ -109,7 +114,7 @@ public sealed class MediaFactsProcessor(IProcessorConnections connections) : IFi
 
     public async Task<ProcessorResult> ProcessAsync(ProcessorFile file, Stream content, CancellationToken ct)
     {
-        var facts = await MediaProcessors.RunAsync(connections, file, content, (client, outbound, token) => client.ProbeAsync(outbound, token), ct);
+        var facts = await MediaProcessors.RunAsync(connections, MediaProcessing.Probe, file, content, (client, outbound, token) => client.ProbeAsync(outbound, token), ct);
         return new ProcessorResult { Facts = FactsOf(facts) };
     }
 

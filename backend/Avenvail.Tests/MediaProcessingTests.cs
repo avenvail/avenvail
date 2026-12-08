@@ -6,9 +6,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Avenvail.Api.Data;
+using Avenvail.Api.Files;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Plugins;
 using Avenvail.Api.Processing;
+using Avenvail.Api.Workflows;
 using Avenvail.Plugins;
 using Avenvail.Plugins.Capabilities;
 using Avenvail.Plugins.Connections;
@@ -44,9 +46,12 @@ public sealed class FakeMediaConnectionType : IConnectionType<FakeMediaConnectio
 
     public static List<(string Operation, string Name, long Length)> Calls { get; } = [];
 
+    public static Func<ConnectionTestResult>? Test { get; set; }
+
     public object CreateClient(ConnectionContext<FakeMediaConnection.Settings> connection, Capability capability) => new Client();
 
-    public Task<ConnectionTestResult> TestAsync(ConnectionContext<FakeMediaConnection.Settings> connection, CancellationToken ct) => Task.FromResult(new ConnectionTestResult([]));
+    public Task<ConnectionTestResult> TestAsync(ConnectionContext<FakeMediaConnection.Settings> connection, CancellationToken ct) =>
+        Task.FromResult(Test?.Invoke() ?? new ConnectionTestResult([]));
 
     private sealed class Client : IMediaClient
     {
@@ -108,6 +113,7 @@ public sealed class MediaProcessingTests : IDisposable
     {
         FakeMediaConnectionType.Poster = null;
         FakeMediaConnectionType.Facts = null;
+        FakeMediaConnectionType.Test = null;
         _factory.Dispose();
     }
 
@@ -217,6 +223,132 @@ public sealed class MediaProcessingTests : IDisposable
 
         var list = await (await SendAsync(HttpMethod.Get, "/api/v1/files")).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(12_500, list.GetProperty("items").EnumerateArray().Single(f => f.GetProperty("id").GetGuid() == id).GetProperty("durationMs").GetInt64());
+    }
+
+    private static ConnectionTestResult FailedTest() => new([new ConnectionCheck("auth", "API key", CheckStatus.Failed, "The media worker refused the API key.")]);
+
+    [Fact]
+    public async Task A_connection_that_failed_its_test_is_neither_used_nor_shown_as_connected_until_it_passes()
+    {
+        FakeMediaConnectionType.Test = FailedTest;
+        var connection = await ConnectAsync();
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/v1/connections/{connection}/test")).StatusCode);
+        var id = await UploadAsync(Mp4, "clip.mp4");
+        await RunJobsAsync();
+
+        Assert.Equal(ProcessorSkipReasons.NeedsConnection, (await RunOf(id, Poster)).SkipReason);
+        Assert.Empty(FakeMediaConnectionType.Calls);
+        var settings = await (await SendAsync(HttpMethod.Get, "/api/v1/processing/processors")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(settings.EnumerateArray().Single(p => p.GetProperty("id").GetString() == Poster).GetProperty("connected").GetBoolean());
+
+        FakeMediaConnectionType.Test = null;
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/v1/connections/{connection}/test")).StatusCode);
+        await RunJobsAsync();
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunOf(id, Poster)).State);
+    }
+
+    [Fact]
+    public async Task A_worker_that_refuses_the_key_makes_files_wait_and_fixing_the_connection_processes_them()
+    {
+        var connection = await ConnectAsync();
+        const string refused = "The media worker refused the API key. Use the value of its MEDIA_TOKEN.";
+        FakeMediaConnectionType.Poster = () => throw Outbound.Classified("connection_auth_failed", refused, ExternalOutcome.Rejected);
+        FakeMediaConnectionType.Facts = () => throw Outbound.Classified("connection_auth_failed", refused, ExternalOutcome.Rejected);
+        var id = await UploadAsync(Mp4, "clip.mp4");
+        await RunJobsAsync();
+
+        foreach (var processor in (string[])[Poster, Facts])
+        {
+            var run = await RunOf(id, processor);
+            Assert.Equal((ProcessorRunState.Skipped, ProcessorSkipReasons.NeedsConnection, (string?)null), (run.State, run.SkipReason, run.Error));
+        }
+        var stored = await WithDb(db => db.Set<Avenvail.Api.Connections.Connection>().AsNoTracking().SingleAsync(c => c.Id == connection));
+        Assert.Equal("failed", stored.LastTestStatus);
+        Assert.Contains("MEDIA_TOKEN", stored.LastTest, StringComparison.Ordinal);
+        var settings = await (await SendAsync(HttpMethod.Get, "/api/v1/processing/processors")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(settings.EnumerateArray().Single(p => p.GetProperty("id").GetString() == Poster).GetProperty("connected").GetBoolean());
+
+        FakeMediaConnectionType.Poster = () => new MediaPoster(ProcessingTests.Png(16, 9), "image/png", 16, 9, false);
+        FakeMediaConnectionType.Facts = () => new MediaFacts("mov", TimeSpan.FromSeconds(1), null, null, null, null);
+        var fixedKey = await SendAsync(HttpMethod.Patch, $"/api/v1/connections/{connection}", new { settings = new { label = "fixed" } });
+        Assert.Equal(HttpStatusCode.OK, fixedKey.StatusCode);
+        await RunJobsAsync();
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunOf(id, Poster)).State);
+        Assert.Equal(1_000, (await DetailAsync(id)).GetProperty("media").GetProperty("durationMs").GetInt64());
+    }
+
+    [Theory]
+    [InlineData("RIFF\0\0\0\0AVI LIST", "clip.avi", "video/x-msvideo")]
+    [InlineData("FLV\u0001\u0005", "clip.flv", "video/x-flv")]
+    [InlineData("\0\0\u0001º", "clip.mpg", "video/mpeg")]
+    [InlineData("FORM\0\0\0\0AIFF", "take.aiff", "audio/aiff")]
+    [InlineData("caff\0\u0001", "voice.caf", "audio/x-caf")]
+    [InlineData("#!AMR\n", "memo.amr", "audio/amr")]
+    [InlineData("wvpk", "song.wv", "audio/x-wavpack")]
+    [InlineData("MAC \u0096\u000F", "song.ape", "audio/x-ape")]
+    public void Every_container_the_worker_reads_is_detected_as_video_or_audio(string start, string name, string expected)
+    {
+        var bytes = start.Select(c => (byte)c).ToArray();
+        Assert.Equal(expected, ContentTypes.Detect(bytes, name));
+        Assert.True(MediaProcessors.Accepts(new ProcessorFile(Guid.NewGuid(), name, expected, bytes.Length)));
+    }
+
+    [Fact]
+    public void Other_containers_the_worker_reads_are_detected_too()
+    {
+        var ts = new byte[600];
+        ts[0] = ts[188] = ts[376] = 0x47;
+        ts[1] = 0x40;
+        Assert.Equal("video/mp2t", ContentTypes.Detect(ts, "clip.ts"));
+        byte[] asf = [0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C, 0, 0];
+        Assert.Equal("video/x-ms-asf", ContentTypes.Detect(asf, "clip.wmv"));
+        Assert.Equal("audio/x-ms-wma", ContentTypes.Detect(asf, "song.wma"));
+        Assert.Equal("audio/aac", ContentTypes.Detect([0xFF, 0xF1, 0x50, 0x80, 0x02, 0x1F, 0xFC], "song.aac"));
+        Assert.Equal("audio/mpeg", ContentTypes.Detect([0xFF, 0xFB, 0x90, 0x00], "song.mp3"));
+        Assert.Equal(("audio/aac", true), ContentTypes.ServingPolicy("audio/aac"));
+        Assert.Equal((ContentTypes.OctetStream, false), ContentTypes.ServingPolicy("video/x-msvideo"));
+        Assert.Equal(ContentTypes.PlainText, ContentTypes.Detect(System.Text.Encoding.ASCII.GetBytes(new string('G', 400)), "notes"));
+    }
+
+    [Fact]
+    public async Task An_uploaded_avi_reaches_both_processors()
+    {
+        await ConnectAsync();
+        byte[] avi = [.. "RIFF"u8, 0x24, 0, 0, 0, .. "AVI LIST"u8, 0, 0, 0, 0];
+        var upload = await UploadJsonAsync(avi, "clip.avi");
+        Assert.Equal("video/x-msvideo", upload.GetProperty("mimeType").GetString());
+        await RunJobsAsync();
+
+        var id = upload.GetProperty("id").GetGuid();
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunOf(id, Poster)).State);
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunOf(id, Facts)).State);
+        Assert.Contains(FakeMediaConnectionType.Calls, c => c == ("poster", "clip.avi", avi.Length));
+        Assert.Equal(12_500, (await DetailAsync(id)).GetProperty("media").GetProperty("durationMs").GetInt64());
+    }
+
+    [Fact]
+    public void Replacing_a_file_s_content_forgets_its_duration_and_media_details()
+    {
+        var oldBlob = Guid.NewGuid();
+        const string media = "{\"format\":\"mov\"}";
+        var file = new StoredFile
+        {
+            OwnerId = Guid.NewGuid(),
+            DisplayName = "clip.mp4",
+            OriginalName = "clip.mp4",
+            MimeType = "video/mp4",
+            BlobId = oldBlob,
+            State = FileState.Active,
+            DurationMs = 12_500,
+            Media = media,
+        };
+        var item = new WorkingItem { Path = "x", Name = "notes.pdf", MimeType = "application/pdf", Sha256 = "00", Size = 10 };
+
+        ReservedFiles.Fill(file, new WrittenBlob(oldBlob, "k", 10, []), item, "clip.mp4");
+        Assert.Equal((12_500L, media), (file.DurationMs, file.Media));
+
+        ReservedFiles.Fill(file, new WrittenBlob(Guid.NewGuid(), "k2", 10, []), item, "notes.pdf");
+        Assert.Equal(((long?)null, (string?)null, "application/pdf"), (file.DurationMs, file.Media, file.MimeType));
     }
 
     [Fact]

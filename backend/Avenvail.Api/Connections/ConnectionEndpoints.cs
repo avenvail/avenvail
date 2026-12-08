@@ -246,7 +246,7 @@ public static class ConnectionEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> TestAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, CancellationToken ct)
+    private static async Task<IResult> TestAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, JobQueue queue, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } connection)
         {
@@ -256,7 +256,11 @@ public static class ConnectionEndpoints
         {
             return Unusable(registry, connection);
         }
-        await service.TestAsync(connection, resolved, ct);
+        var result = await service.TestAsync(connection, resolved, ct);
+        if (result.Status != ConnectionTestStatus.Failed)
+        {
+            await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, resolved.Type.Descriptor, AuthPolicies.IsAdmin(user), ct);
+        }
         await db.SaveChangesAsync(ct);
         return Results.Json(await ItemAsync(db, service, registry, connection, ct), WorkflowJson.Options);
     }

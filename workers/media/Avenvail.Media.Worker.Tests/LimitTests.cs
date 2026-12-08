@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Diagnostics;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Avenvail.Media.Worker.Tests;
 
@@ -89,7 +91,7 @@ public sealed class LimitTests(SlowWorkerFactory factory) : IClassFixture<SlowWo
         Assert.Equal("timeout", (await ErrorAsync(timedOut)).Code);
         var pid = Assert.Single(factory.Pids);
         Assert.False(Directory.Exists($"/proc/{pid}"), "ffprobe should have been killed.");
-        Assert.Empty(Directory.EnumerateFiles(factory.Scratch));
+        Assert.Empty(factory.WorkFiles());
 
         // The budget is free again once the slow request ends.
         var budget = factory.Services.GetService(typeof(ScratchBudget)) as ScratchBudget;
@@ -197,6 +199,49 @@ public sealed class UnitTests
         var reason = Ffmpeg.Reason("noise\nfile:/scratch/abc.in: Invalid data found when processing input\n", "/scratch/abc.in", 1);
         Assert.Equal("input: Invalid data found when processing input", reason);
         Assert.Equal("exit code 3", Ffmpeg.Reason("", "/x", 3));
+    }
+
+    [Fact]
+    public async Task A_tool_that_writes_too_much_is_stopped_at_once()
+    {
+        var ffmpeg = new Ffmpeg(Settings with { MaxOutputBytes = 4096 }, NullLogger<Ffmpeg>.Instance);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var clock = Stopwatch.StartNew();
+        var error = await Assert.ThrowsAsync<MediaException>(() => ffmpeg.RunAsync("yes", [], "", deadline.Token));
+        Assert.Equal("output_too_large", error.Code);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"Took {clock.Elapsed}.");
+        Assert.False(deadline.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void Scratch_space_cleans_only_its_own_leftovers_and_is_not_shared()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"avenvail-media-scratch-{Guid.NewGuid():N}");
+        var mine = Path.Combine(root, ScratchSpace.Folder);
+        Directory.CreateDirectory(mine);
+        var unrelated = Path.Combine(root, "holiday.mp4");
+        var lookalike = Path.Combine(mine, "notes.in");
+        var stale = Path.Combine(mine, Guid.NewGuid().ToString("N") + ".in");
+        foreach (var file in new[] { unrelated, lookalike, stale })
+        {
+            File.WriteAllText(file, "x");
+        }
+        try
+        {
+            using (var space = ScratchSpace.Open(root))
+            {
+                Assert.True(File.Exists(unrelated));
+                Assert.True(File.Exists(lookalike));
+                Assert.False(File.Exists(stale));
+                Assert.Equal(mine, space.Path);
+                Assert.Throws<InvalidOperationException>(() => ScratchSpace.Open(root));
+            }
+            ScratchSpace.Open(root).Dispose();
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

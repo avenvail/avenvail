@@ -25,16 +25,13 @@ var settings = WorkerSettings.From(builder.Configuration);
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton<Ffmpeg>();
 builder.Services.AddSingleton<ScratchBudget>();
+builder.Services.AddSingleton(_ => ScratchSpace.Open(settings.ScratchDirectory));
 builder.Services.AddSingleton(new Slots(new SemaphoreSlim(settings.Concurrency), new SemaphoreSlim(settings.MaxUploads)));
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = settings.MaxInputBytes);
 
 var app = builder.Build();
-Directory.CreateDirectory(settings.ScratchDirectory);
-foreach (var stale in Directory.EnumerateFiles(settings.ScratchDirectory))
-{
-    File.Delete(stale);
-}
+app.Services.GetRequiredService<ScratchSpace>();
 await app.Services.GetRequiredService<Ffmpeg>().StartAsync(app.Lifetime.ApplicationStopping);
 if (settings.Token is null)
 {
@@ -80,25 +77,25 @@ app.MapGet("/health", () => "ok");
 app.MapGet("/v1/manifest", (Ffmpeg ffmpeg) => new Manifest(Protocol.Id, version, Protocol.Version, ffmpeg.Engine, Protocol.Operations, Ffmpeg.Formats,
     new ManifestLimits(settings.MaxInputBytes, settings.ScratchBytes, settings.Concurrency, settings.MaxUploads, (int)settings.Timeout.TotalSeconds, settings.MaxPosterSide)));
 
-app.MapPost("/v1/probe", async (HttpContext context, Ffmpeg ffmpeg, ScratchBudget scratch, Slots slots, ILogger<Program> logger) =>
+app.MapPost("/v1/probe", async (HttpContext context, Ffmpeg ffmpeg, ScratchBudget scratch, ScratchSpace space, Slots slots, ILogger<Program> logger) =>
 {
     var stopwatch = Stopwatch.StartNew();
-    await using var work = await Work.StartAsync(context, settings, scratch, slots, outputBytes: 0);
+    await using var work = await Work.StartAsync(context, settings, scratch, space, slots, outputBytes: 0);
     var probe = await ffmpeg.ProbeAsync(work.Input, work.Token);
     logger.LogInformation("Probed {Bytes} bytes as {Format} in {Ms} ms", work.Length, probe.Demuxer, stopwatch.ElapsedMilliseconds);
     return Results.Json(probe.Facts);
 });
 
-app.MapPost("/v1/poster", async (HttpContext context, Ffmpeg ffmpeg, ScratchBudget scratch, Slots slots, ILogger<Program> logger) =>
+app.MapPost("/v1/poster", async (HttpContext context, Ffmpeg ffmpeg, ScratchBudget scratch, ScratchSpace space, Slots slots, ILogger<Program> logger) =>
 {
     var size = context.Request.Query["size"].ToString() switch
     {
         "" => Math.Min(1280, settings.MaxPosterSide),
-        var s when int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n >= 32 && n <= settings.MaxPosterSide => n,
-        _ => throw new MediaException(400, "request_invalid", $"size is a number of pixels from 32 to {settings.MaxPosterSide}."),
+        var s when int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n is >= 32 and <= 16384 => Math.Min(n, settings.MaxPosterSide),
+        _ => throw new MediaException(400, "request_invalid", "size is a number of pixels from 32 to 16384. Sizes over the worker's MEDIA_MAX_POSTER_SIDE are made at that size."),
     };
     var stopwatch = Stopwatch.StartNew();
-    await using var work = await Work.StartAsync(context, settings, scratch, slots, outputBytes: settings.MaxOutputBytes);
+    await using var work = await Work.StartAsync(context, settings, scratch, space, slots, outputBytes: settings.MaxOutputBytes);
     var probe = await ffmpeg.ProbeAsync(work.Input, work.Token);
     var poster = await ffmpeg.PosterAsync(probe, work.Input, work.Output, size, work.Token);
     logger.LogInformation("Made a {Width}×{Height} poster ({Source}) from {Bytes} bytes of {Format} in {Ms} ms",

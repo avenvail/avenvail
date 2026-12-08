@@ -31,6 +31,9 @@ public class WorkerFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(s => s.AddSingleton<ILoggerProvider>(new ListLogger(Logs)));
     }
 
+    public IEnumerable<string> WorkFiles() =>
+        Directory.EnumerateFiles(Path.Combine(Scratch, ScratchSpace.Folder)).Where(f => Path.GetFileName(f) != ".lock");
+
     public HttpClient Authorized()
     {
         var client = CreateClient();
@@ -194,7 +197,7 @@ public sealed class WorkerTests(WorkerFactory factory)
         var error = await FailAsync("/v1/poster", name, HttpStatusCode.UnprocessableEntity);
         Assert.False(error.Retryable);
         Assert.DoesNotContain(factory.Scratch, error.Message);
-        Assert.Empty(Directory.EnumerateFiles(factory.Scratch));
+        Assert.Empty(factory.WorkFiles());
     }
 
     [FfmpegFact]
@@ -216,5 +219,26 @@ public sealed class WorkerTests(WorkerFactory factory)
         await FailAsync("/v1/probe", "truncated.mp4", HttpStatusCode.UnprocessableEntity);
         Assert.NotEmpty(factory.Logs);
         Assert.DoesNotContain(factory.Logs, l => l.Contains(Fixtures.Title, StringComparison.Ordinal) || l.Contains(factory.Scratch, StringComparison.Ordinal));
+    }
+}
+
+public sealed class SmallPosterWorkerFactory : WorkerFactory
+{
+    protected override Dictionary<string, string> Settings => new() { ["MEDIA_MAX_POSTER_SIDE"] = "100" };
+}
+
+public sealed class PosterCapTests(SmallPosterWorkerFactory factory) : IClassFixture<SmallPosterWorkerFactory>
+{
+    [FfmpegFact]
+    public async Task A_larger_size_than_the_worker_allows_is_made_at_its_cap()
+    {
+        var content = new ByteArrayContent(Fixtures.Read("clip.mp4"));
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        var response = await factory.Authorized().PostAsync(new Uri("/v1/poster?size=1280", UriKind.Relative), content);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        Assert.Equal((100, 76), WebpSize.Read(await response.Content.ReadAsByteArrayAsync()));
+
+        var tiny = await factory.Authorized().PostAsync(new Uri("/v1/poster?size=8", UriKind.Relative), new ByteArrayContent([1]));
+        Assert.Equal(HttpStatusCode.BadRequest, tiny.StatusCode);
     }
 }

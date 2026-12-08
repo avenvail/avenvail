@@ -42,24 +42,46 @@ public sealed record ProcessorInfo(string Name, string Description, bool Enabled
 
 /// <summary>
 /// Connections for processors, which run for the whole instance rather than for one user. Avenvail uses the oldest
-/// working connection an administrator owns that provides the capability. Register nothing: inject it.
+/// connection an administrator owns that provides the capability and whose last test didn't fail, the same rule that
+/// decides whether the processor counts as connected. Register nothing: inject it.
 /// </summary>
 public interface IProcessorConnections
 {
-    /// <summary>A client for <typeparamref name="TClient"/>'s capability, or null when no administrator has such a connection. Dispose it when done.</summary>
-    Task<ProcessorClient<TClient>?> GetAsync<TClient>(CancellationToken ct)
+    /// <summary>
+    /// A client for <typeparamref name="TClient"/>'s capability, from a connection that offers <paramref name="feature"/> when one
+    /// is named, or null when no administrator has a usable one. Dispose it when done.
+    /// </summary>
+    Task<ProcessorClient<TClient>?> GetAsync<TClient>(string? feature, CancellationToken ct)
         where TClient : class;
 }
 
 /// <summary>A client borrowed from a connection for one processor run.</summary>
-public sealed class ProcessorClient<TClient>(TClient client, string connectionName, Func<ValueTask> dispose) : IAsyncDisposable
+public sealed class ProcessorClient<TClient>(TClient client, Guid connectionId, int revision, string connectionName, Func<ValueTask> dispose) : IAsyncDisposable
     where TClient : class
 {
     public TClient Client { get; } = client;
 
     public string ConnectionName { get; } = connectionName;
 
+    /// <summary>
+    /// The failure to throw when the service refuses the connection itself, such as a wrong key, rather than the file. The
+    /// connection is marked as failing its test, and the file waits for a working connection instead of failing.
+    /// </summary>
+    public ProcessorConnectionException Unusable(string message, Exception? inner = null) => new(message, connectionId, revision, inner);
+
     public ValueTask DisposeAsync() => dispose();
+}
+
+/// <summary>
+/// The processor couldn't use a connection, or had none. The file is skipped as waiting for a connection, and processed
+/// again once an administrator adds or fixes one. Get one from <see cref="ProcessorClient{TClient}.Unusable"/>, or create
+/// one without a connection when <see cref="IProcessorConnections.GetAsync"/> returned none.
+/// </summary>
+public sealed class ProcessorConnectionException(string message, Guid? connectionId = null, int revision = 0, Exception? inner = null) : Exception(message, inner)
+{
+    public Guid? ConnectionId { get; } = connectionId;
+
+    public int Revision { get; } = revision;
 }
 
 /// <param name="MimeType">Detected by Avenvail from the content, never the client's claim.</param>

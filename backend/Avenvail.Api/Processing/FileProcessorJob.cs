@@ -68,6 +68,21 @@ public sealed partial class FileProcessorJob(
             Validate(result);
             await CommitAsync(owner, result, ct);
         }
+        catch (ProcessorConnectionException e) when (!ct.IsCancellationRequested)
+        {
+            db.ChangeTracker.Clear();
+            if (e.ConnectionId is { } connectionId
+                && await ProcessorConnections.MarkUnusableAsync(db, connectionId, e.Revision, Trim(e.Message), CancellationToken.None))
+            {
+                logger.LogWarning("{Processor} couldn't use connection {ConnectionId}: {Reason}", processor.Id, connectionId, e.Message);
+            }
+            processing.RefreshSettings();
+            if (await processing.ConnectedAsync(processor, ct))
+            {
+                throw new RetryJobLaterException(e.Message, TimeSpan.FromMinutes(1), e);
+            }
+            await RecordSkipAsync(owner, ProcessorSkipReasons.NeedsConnection, stamp, CancellationToken.None);
+        }
         catch (Exception e)
         {
             // A failed commit rolls back the database but not what the context still tracks; recording the failure must not save it.

@@ -219,7 +219,7 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
     /// Runs a tool and returns what it wrote. Its error output is never logged, since it can name the file's metadata,
     /// and the scratch path is taken out of anything returned. The process is killed when the request ends or times out.
     /// </summary>
-    private async Task<string> RunAsync(string tool, IReadOnlyList<string> arguments, string input, CancellationToken ct)
+    internal async Task<string> RunAsync(string tool, IReadOnlyList<string> arguments, string input, CancellationToken ct)
     {
         var start = new ProcessStartInfo(tool)
         {
@@ -239,6 +239,13 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
         {
             var output = ReadAsync(process.StandardOutput, settings.MaxOutputBytes, ct);
             var error = ReadAsync(process.StandardError, 64 * 1024, ct);
+            var readers = new List<Task<string>> { output, error };
+            while (readers.Count > 0)
+            {
+                var done = await Task.WhenAny(readers);
+                readers.Remove(done);
+                await done;
+            }
             await process.WaitForExitAsync(ct);
             var (stdout, stderr) = (await output, await error);
             if (process.ExitCode != 0)
