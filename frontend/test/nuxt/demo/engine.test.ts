@@ -14,6 +14,7 @@ describe('demo templates', () => {
 		expect(render('{{ trigger.file.tags | join: \' + \' }}', values)).toBe('food + drinks')
 		expect(render('{{ trigger.file.missing | default: \'none\' }}', values)).toBe('none')
 		expect(() => render('{{ trigger.file.missing }}', values)).toThrow(/default/)
+		expect(render('{{ trigger.file.missing | optional | date: \'yyyy\' }} receipt', values)).toBe(' receipt')
 	})
 
 	it('evaluates condition rules', () => {

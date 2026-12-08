@@ -248,6 +248,7 @@ public static partial class Templates
             "slug" => Slug(s),
             "truncate" => int.TryParse(args.FirstOrDefault(), NumberStyles.None, CultureInfo.InvariantCulture, out var n) && s.Length > n ? s[..n] : s,
             "replace" => args.Count >= 1 && args[0].Length > 0 ? s.Replace(args[0], args.ElementAtOrDefault(1) ?? "", StringComparison.Ordinal) : s,
+            "date" when s.Length == 0 => s,
             "date" => DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var d)
                 ? TimeZoneInfo.ConvertTime(d, zone).ToString(args.FirstOrDefault() ?? "yyyy-MM-dd", CultureInfo.InvariantCulture)
                 : throw new NodeException("template_value_invalid", $"'{s}' isn't a date."),

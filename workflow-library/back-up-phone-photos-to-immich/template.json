@@ -1,0 +1,127 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.immich.phone-backup",
+  "name": "Back up phone photos to Immich, skipping duplicates",
+  "description": "Sends each new photo or video from your phone to an Immich album and files it by month, and moves copies you already have to the trash.",
+  "icon": "images",
+  "category": "file-organization",
+  "keywords": [
+    "phone",
+    "photos",
+    "videos",
+    "immich",
+    "backup",
+    "duplicates",
+    "watched folder",
+    "syncthing",
+    "camera"
+  ],
+  "overview": [
+    "A photo or video arrives in Phone camera, synced from your phone through a watched folder.",
+    "Avenvail checks whether the same file is already in your library. If it is, the new copy moves to the trash.",
+    "New ones are uploaded to an Immich album.",
+    "Then they move to a folder for the month under Photos."
+  ],
+  "resources": [
+    {
+      "key": "immich",
+      "type": "connection",
+      "name": "Immich connection"
+    },
+    {
+      "key": "camera",
+      "type": "folder",
+      "name": "Phone camera",
+      "description": "Where your phone's photos arrive, such as the folder a watched folder imports into."
+    },
+    {
+      "key": "photos",
+      "type": "folder",
+      "name": "Photos",
+      "description": "Photos move into a folder for their month here."
+    }
+  ],
+  "inputs": [
+    {
+      "key": "album",
+      "type": "text",
+      "name": "Album",
+      "description": "The Immich album photos go into. It's created when it doesn't exist.",
+      "default": "Phone",
+      "required": false
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "image/*",
+          "video/*"
+        ],
+        "folder": {
+          "resource": "camera"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "seen",
+        "type": "avenvail.core.already-in-library@1",
+        "settings": {}
+      },
+      {
+        "id": "trash",
+        "type": "avenvail.core.trash@1",
+        "settings": {}
+      },
+      {
+        "id": "upload",
+        "type": "avenvail.immich.upload@1",
+        "settings": {
+          "connection": {
+            "resource": "immich"
+          },
+          "album": {
+            "input": "album"
+          }
+        }
+      },
+      {
+        "id": "move",
+        "type": "avenvail.core.move-to-folder@1",
+        "settings": {
+          "folder": {
+            "resource": "photos"
+          },
+          "createPath": {
+            "template": "{{ trigger.file.createdAt | date: 'yyyy/MM' }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "seen"
+      },
+      {
+        "from": "seen",
+        "port": "yes",
+        "to": "trash"
+      },
+      {
+        "from": "seen",
+        "port": "no",
+        "to": "upload"
+      },
+      {
+        "from": "upload",
+        "to": "move"
+      }
+    ]
+  }
+}

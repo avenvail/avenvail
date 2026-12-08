@@ -1,0 +1,300 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.ai.bill-reminders",
+  "name": "Remind me when a bill is due",
+  "description": "Reads each bill you add to Bills, saves who it's from, the amount and the due date, tells you about it, and reminds you again on the day it's due.",
+  "icon": "calendar-clock",
+  "category": "notifications",
+  "keywords": [
+    "bills",
+    "invoices",
+    "due date",
+    "reminder",
+    "wait",
+    "payments",
+    "fields",
+    "notify"
+  ],
+  "overview": [
+    "A PDF or other document is added to Bills.",
+    "Avenvail reads its text, and AI picks out who it's from, the amount and the due date.",
+    "They're saved in fields, and you get a notification about the new bill.",
+    "The run waits until the due date, then reminds you. A due date more than 30 days away gets a note to set your own reminder instead."
+  ],
+  "resources": [
+    {
+      "key": "ai",
+      "type": "connection",
+      "name": "AI connection"
+    },
+    {
+      "key": "notify",
+      "type": "connection",
+      "name": "Notification connection"
+    },
+    {
+      "key": "bills",
+      "type": "folder",
+      "name": "Bills",
+      "description": "Bills added here are read, and reminded about."
+    },
+    {
+      "key": "payee",
+      "type": "field",
+      "name": "Payee",
+      "fieldKey": "payee",
+      "fieldType": "text"
+    },
+    {
+      "key": "amount",
+      "type": "field",
+      "name": "Amount due",
+      "fieldKey": "amount-due",
+      "fieldType": "number"
+    },
+    {
+      "key": "due",
+      "type": "field",
+      "name": "Due date",
+      "fieldKey": "due-date",
+      "fieldType": "date"
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "document"
+        ],
+        "folder": {
+          "resource": "bills"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "load",
+        "type": "avenvail.core.load-content@1",
+        "settings": {}
+      },
+      {
+        "id": "read",
+        "type": "avenvail.documents.read-text@1",
+        "settings": {
+          "content": {
+            "ref": "steps.load.content"
+          }
+        }
+      },
+      {
+        "id": "extract",
+        "type": "avenvail.ai.extract@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "text": {
+            "ref": "steps.read.text"
+          },
+          "whenTooLong": "use-start",
+          "fields": [
+            {
+              "key": "payee",
+              "label": "Payee",
+              "type": "text",
+              "description": "Who the bill is from: the company or person to pay."
+            },
+            {
+              "key": "amount",
+              "label": "Amount due",
+              "type": "number",
+              "description": "The amount to pay, without the currency symbol."
+            },
+            {
+              "key": "dueDate",
+              "label": "Due date",
+              "type": "date",
+              "description": "The date payment is due."
+            }
+          ]
+        }
+      },
+      {
+        "id": "set-payee",
+        "type": "avenvail.core.set-field@1",
+        "settings": {
+          "field": {
+            "resource": "payee"
+          },
+          "value": {
+            "ref": "steps.extract.payee"
+          }
+        }
+      },
+      {
+        "id": "set-amount",
+        "type": "avenvail.core.set-field@1",
+        "settings": {
+          "field": {
+            "resource": "amount"
+          },
+          "value": {
+            "ref": "steps.extract.amount"
+          }
+        }
+      },
+      {
+        "id": "set-due",
+        "type": "avenvail.core.set-field@1",
+        "settings": {
+          "field": {
+            "resource": "due"
+          },
+          "value": {
+            "ref": "steps.extract.dueDate"
+          }
+        }
+      },
+      {
+        "id": "tell",
+        "type": "avenvail.core.notify@1",
+        "settings": {
+          "connection": {
+            "resource": "notify"
+          },
+          "title": {
+            "template": "New bill from {{ steps.extract.payee | default: 'someone' }}"
+          },
+          "text": {
+            "template": "{{ steps.extract.amount | default: 'An amount' }} due {{ steps.extract.dueDate | optional | date: 'MMM d, yyyy' }}. You'll get a reminder on the due date."
+          }
+        }
+      },
+      {
+        "id": "has-due",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.extract.dueDate"
+              },
+              "operator": "is-not-empty"
+            }
+          ]
+        }
+      },
+      {
+        "id": "due-at",
+        "type": "avenvail.core.set-values@1",
+        "settings": {
+          "values": [
+            {
+              "name": "dueDate",
+              "value": {
+                "ref": "steps.extract.dueDate"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "wait",
+        "type": "avenvail.core.wait@1",
+        "onError": "route",
+        "settings": {
+          "until": {
+            "ref": "steps.due-at.dueDate"
+          }
+        }
+      },
+      {
+        "id": "remind",
+        "type": "avenvail.core.notify@1",
+        "settings": {
+          "connection": {
+            "resource": "notify"
+          },
+          "title": {
+            "template": "Reminder: {{ steps.extract.payee | default: 'a bill' }} is due {{ steps.extract.dueDate | date: 'MMM d' }}"
+          },
+          "text": {
+            "template": "{{ steps.extract.amount | default: 'The amount' }} is due {{ steps.extract.dueDate | date: 'MMM d, yyyy' }}. The bill is {{ trigger.file.name }} in Avenvail."
+          }
+        }
+      },
+      {
+        "id": "too-far",
+        "type": "avenvail.core.notify@1",
+        "settings": {
+          "connection": {
+            "resource": "notify"
+          },
+          "title": {
+            "template": "Set your own reminder for {{ steps.extract.payee | default: 'this bill' }}"
+          },
+          "text": {
+            "template": "It's due {{ steps.extract.dueDate | optional | date: 'MMM d, yyyy' }}, more than 30 days away, so Avenvail can't wait that long to remind you."
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "load"
+      },
+      {
+        "from": "load",
+        "to": "read"
+      },
+      {
+        "from": "read",
+        "to": "extract"
+      },
+      {
+        "from": "extract",
+        "to": "set-payee"
+      },
+      {
+        "from": "set-payee",
+        "to": "set-amount"
+      },
+      {
+        "from": "set-amount",
+        "to": "set-due"
+      },
+      {
+        "from": "set-due",
+        "to": "tell"
+      },
+      {
+        "from": "tell",
+        "to": "has-due"
+      },
+      {
+        "from": "has-due",
+        "port": "true",
+        "to": "due-at"
+      },
+      {
+        "from": "due-at",
+        "to": "wait"
+      },
+      {
+        "from": "wait",
+        "to": "remind"
+      },
+      {
+        "from": "wait",
+        "port": "error",
+        "to": "too-far"
+      }
+    ]
+  }
+}

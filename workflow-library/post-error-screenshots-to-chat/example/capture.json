@@ -1,0 +1,14 @@
+{
+	"connections": {
+		"ocr": "Avenvail OCR",
+		"chat": "Discord webhook"
+	},
+	"notes": {
+		"OCR engine": "Avenvail OCR"
+	},
+	"input": {
+		"file": "input.png",
+		"name": "WindowsTerminal_Kq3vX8pLm2.png",
+		"type": "image/png"
+	}
+}

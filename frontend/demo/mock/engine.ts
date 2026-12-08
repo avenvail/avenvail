@@ -52,6 +52,7 @@ export function text(value: unknown): string {
 
 /** Formats a date with the .NET custom format letters the server uses (yyyy, MM, dd, HH, mm, ss). */
 export function formatDate(iso: string, format: string) {
+	if (iso === '') return ''
 	const d = new Date(iso)
 	if (Number.isNaN(d.getTime())) throw new StepError('template_value_invalid', `'${iso}' isn't a date.`)
 	const pad = (n: number, w = 2) => String(n).padStart(w, '0')

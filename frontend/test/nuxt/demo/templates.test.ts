@@ -150,6 +150,22 @@ describe('demo runs of library templates', () => {
 		expect(store.liveFolders().find(f => f.id === folder.parentId)!.name).toBe('Documents')
 	})
 
+	it.each([
+		['avenvail.ai.phone-receipts', 'receipt-hearth-bakery.png', { camera: { create: true }, receipts: { create: true }, merchant: { create: true }, date: { create: true }, total: { create: true }, check: { create: true } }],
+		['avenvail.ai.bill-reminders', 'Garden plan 2027.pdf', { bills: { create: true }, payee: { create: true }, amount: { create: true }, due: { create: true } }],
+		['avenvail.immich.phone-backup', 'Dog on the pier.jpg', { camera: { create: true }, photos: { create: true } }],
+		['avenvail.ocr.error-screenshots', 'poster-night-market.png', { error: { create: true } }],
+	])('runs %s on a demo file to the end', async (templateId, name, created) => {
+		const store = demoStore()
+		const of = (type: string) => ({ id: store.state.connections.find(c => c.typeId.startsWith(type))!.id })
+		const resources = { ai: of('avenvail.ai.'), notify: of('avenvail.notifications.'), chat: of('avenvail.notifications.'), ocr: of('avenvail.ocr.'), ...created }
+		const { workflow, definition } = await imported(store, templateId, resources)
+		const file = fileNamed(store, name)
+		const { run, done } = startRunAsync(store, workflow, definition, file, { test: false, delayMs: 0 })
+		await done
+		expect(run.run.state, JSON.stringify(run.history.map(h => [h.stepId, h.errorCode, h.errorMessage]))).toBe('succeeded')
+	})
+
 	it('never offers quarantine alerts for chosen files', async () => {
 		const store = demoStore()
 		const ntfy = store.state.connections.find(c => c.typeId === 'avenvail.notifications.ntfy')!
