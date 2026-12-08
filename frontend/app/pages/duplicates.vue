@@ -9,18 +9,14 @@
 		</template>
 
 		<template #body>
-			<div class="flex flex-col gap-4">
-				<p class="max-w-2xl text-muted">
+			<div class="flex flex-col gap-3">
+				<p class="text-muted">
 					{{ t('duplicates.intro') }}
 				</p>
-
 				<div v-if="totals.groups > 0" class="flex flex-wrap items-center gap-x-6 gap-y-3">
-					<div class="flex flex-wrap gap-x-6 gap-y-2 me-auto" data-testid="duplicates-summary">
-						<p v-for="stat in stats" :key="stat.unit" class="flex items-baseline gap-1.5">
-							<span class="text-lg font-semibold text-highlighted tabular-nums">{{ stat.value }}</span>
-							<span class="text-sm text-muted">{{ stat.unit }}</span>
-						</p>
-					</div>
+					<p class="me-auto text-sm text-highlighted tabular-nums" data-testid="duplicates-summary">
+						{{ summary }}
+					</p>
 					<div class="flex items-center gap-2">
 						<USelect v-model="sort" :items="sortOptions" :aria-label="t('duplicates.sortLabel')" class="w-48" :ui="{ base: 'ring-default' }" data-testid="duplicates-sort" />
 						<div class="flex rounded-md border border-default p-0.5 gap-0.5" role="group" :aria-label="t('files.viewLabel')">
@@ -46,11 +42,12 @@
 			</UAlert>
 
 			<ul v-else-if="loading && items.length === 0" :class="gridClass" :aria-label="t('duplicates.loading')" aria-busy="true" data-testid="duplicates-loading">
-				<li v-for="n in 8" :key="n" class="rounded-xl border border-default p-3">
-					<USkeleton class="aspect-[4/3] mt-2.5 rounded-lg" />
-					<USkeleton class="h-4 w-3/4 mt-3" />
+				<li v-for="n in 8" :key="n" class="p-2">
+					<div class="pe-2 pb-2">
+						<USkeleton class="aspect-[4/3] rounded-lg" />
+					</div>
+					<USkeleton class="h-4 w-3/4 mt-2.5" />
 					<USkeleton class="h-3 w-1/2 mt-2" />
-					<USkeleton class="h-3 w-2/5 mt-1.5" />
 				</li>
 			</ul>
 
@@ -151,15 +148,15 @@ const { ensure } = useFolders()
 ensure().catch(() => {})
 load()
 
-const gridClass = 'grid gap-6 lg:gap-8 grid-cols-1 min-[440px]:grid-cols-2 md:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]'
+const gridClass = '-mx-2 grid gap-x-2 gap-y-4 lg:gap-x-4 lg:gap-y-6 grid-cols-1 min-[440px]:grid-cols-2 md:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]'
 
 const sortOptions = computed(() => duplicateSorts.map(value => ({ value, label: t(`duplicates.sort.${value}`) })))
 
-const stats = computed(() => [
-	{ value: totals.value.groups.toLocaleString(), unit: t('duplicates.stat.groups', totals.value.groups) },
-	{ value: totals.value.extra.toLocaleString(), unit: t('duplicates.stat.extra', totals.value.extra) },
-	{ value: formatBytes(totals.value.wasted), unit: t('duplicates.stat.wasted') },
-])
+const summary = computed(() => [
+	t('duplicates.stat.groups', { n: totals.value.groups.toLocaleString() }, totals.value.groups),
+	t('duplicates.stat.extra', { n: totals.value.extra.toLocaleString() }, totals.value.extra),
+	t('duplicates.recoverable', { size: formatBytes(totals.value.wasted) }),
+].join(' · '))
 
 const selected = ref<Api.DuplicateGroup | null>(null)
 const keepId = ref<string | null>(null)

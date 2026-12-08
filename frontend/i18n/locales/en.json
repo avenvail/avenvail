@@ -1222,15 +1222,14 @@
     "more": "and {n} more | and {n} more"
   },
   "duplicates": {
-    "intro": "Files with exactly the same content, matched by checksum, not by name or how they look. Open a group to choose which copy to keep. Files in the trash don't count.",
+    "intro": "Open a group of identical files to choose which copy to keep.",
     "empty": "No duplicates",
     "emptyHelp": "Every file in your library has different content.",
     "loadError": "Couldn't load duplicates",
     "loading": "Loading duplicates",
     "stat": {
-      "groups": "group of identical files | groups of identical files",
-      "extra": "extra copy | extra copies",
-      "wasted": "recoverable"
+      "groups": "{n} duplicate group | {n} duplicate groups",
+      "extra": "{n} extra copy | {n} extra copies"
     },
     "sortLabel": "Sort duplicates",
     "sort": {
@@ -1274,7 +1273,8 @@
     "trashed": "Moved {n} copy to the trash | Moved {n} copies to the trash",
     "trashedHelp": "You can restore them from the trash.",
     "deleted": "Deleted {n} copy | Deleted {n} copies",
-    "trashError": "Couldn't move the copies to the trash"
+    "trashError": "Couldn't move the copies to the trash",
+    "copies": "{n} copy | {n} copies"
   },
   "folders": {
     "allFiles": "All files",
