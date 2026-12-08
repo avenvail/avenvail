@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
+using Avenvail.Api.Jobs;
 using Avenvail.Api.Storage;
 using Avenvail.Plugins;
 
@@ -11,16 +12,24 @@ namespace Avenvail.Api.Processing;
 /// audio formats, so files uploaded before can reach the processors for them. Queued once by the migration that ships
 /// the new detection; queue it again from a new migration when detection learns more.
 /// </summary>
-public sealed class RedetectFileTypesJob(AvenvailDbContext db, IStorageProvider storage, FileProcessing processing, ILogger<RedetectFileTypesJob> logger) : IJobHandler
+/// <remarks>
+/// Each job works for a few minutes at most. It then queues a continuation that starts after the last file it committed,
+/// in the same transaction, so a retry or a restart never reads the same files again.
+/// </remarks>
+public sealed class RedetectFileTypesJob(AvenvailDbContext db, IStorageProvider storage, FileProcessing processing, JobQueue queue, ILogger<RedetectFileTypesJob> logger) : IJobHandler
 {
     public const string Type = "redetect-file-types";
-    private const int BatchSize = 100;
+    internal static int BatchSize { get; set; } = 100;
     private const int PrefixBytes = 4096;
+
+    /// <summary>How long one job works before it hands the rest to a continuation.</summary>
+    internal static TimeSpan Slice { get; set; } = TimeSpan.FromMinutes(5);
 
     public async Task RunAsync(JobContext job, CancellationToken ct)
     {
-        var after = Guid.Empty;
+        var after = After(job.Payload);
         var changed = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         while (true)
         {
             var files = await db.Files.Include(f => f.Blob)
@@ -45,11 +54,27 @@ public sealed class RedetectFileTypesJob(AvenvailDbContext db, IStorageProvider 
                 }
                 changed++;
             }
-            await db.SaveChangesAsync(ct);
             after = files[^1].Id;
+            var more = files.Count == BatchSize && clock.Elapsed >= Slice;
+            if (more)
+            {
+                queue.Add(Type, new { after });
+            }
+            await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
+            if (more)
+            {
+                logger.LogInformation("Recognized {Count} stored files as video or audio; continuing after {FileId}", changed, after);
+                return;
+            }
         }
         logger.LogInformation("Recognized {Count} stored files as video or audio", changed);
+    }
+
+    private static Guid After(string payload)
+    {
+        using var json = System.Text.Json.JsonDocument.Parse(payload);
+        return json.RootElement.TryGetProperty("after", out var after) && after.TryGetGuid(out var id) ? id : Guid.Empty;
     }
 
     /// <summary>The file's type when it's now recognized as video or audio; other types are left as they were stored.</summary>

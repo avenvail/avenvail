@@ -56,11 +56,18 @@ public sealed class MigrationTests : IDisposable
 
         var jobs = db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.Processing.RedetectFileTypesJob.Type).ToList();
         Assert.Equal(queued ? 1 : 0, jobs.Count);
-        if (queued)
+        if (!queued)
         {
-            Assert.Equal(JobState.Queued, jobs[0].State);
-            Assert.True(jobs[0].DueAt <= DateTime.UtcNow);
+            return;
         }
+        Assert.Equal(JobState.Queued, jobs[0].State);
+        Assert.True(jobs[0].DueAt <= DateTime.UtcNow);
+
+        db.Database.ExecuteSql($"UPDATE Jobs SET State = 'Succeeded' WHERE Id = {jobs[0].Id}");
+        migrator.Migrate("AddMediaFacts");
+        migrator.Migrate();
+        var after = db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.Processing.RedetectFileTypesJob.Type).ToList();
+        Assert.Equal((jobs[0].Id, JobState.Succeeded), (Assert.Single(after).Id, after[0].State));
     }
 
     [Fact]
