@@ -20,6 +20,41 @@ start:
       description: Tag large images and file everything else, in a few minutes.
       icon: i-lucide-workflow
       to: /automations/first-workflow
+explore:
+  title: Explore Avenvail
+  items:
+    - title: File library
+      description: Uploading, folders, sharing, tags, fields and search.
+      icon: i-lucide-folder
+      to: /library/uploading
+    - title: Automations
+      description: Workflows that process uploads and organize your library.
+      icon: i-lucide-workflow
+      to: /automations
+    - title: AI
+      description: Classify files and extract details with a model you choose.
+      icon: i-lucide-sparkles
+      to: /ai
+    - title: Connections
+      description: Webhooks, Discord, Telegram, Slack and AI services, with secrets kept safe.
+      icon: i-lucide-plug
+      to: /connections
+    - title: Self-hosting
+      description: Configuration, reverse proxies, backups and troubleshooting.
+      icon: i-lucide-server
+      to: /self-hosting
+    - title: Step reference
+      description: Every trigger and step, with its settings and outputs.
+      icon: i-lucide-library
+      to: /reference/steps
+    - title: Plugin development
+      description: Add jobs, file processors, steps and connection types.
+      icon: i-lucide-puzzle
+      to: /development/plugins
+    - title: Comparisons
+      description: How Avenvail's features compare with Zipline, XBackBone and other self-hosted tools.
+      icon: i-lucide-scale
+      to: /comparisons
 guides:
   title: Popular guides
   items:
@@ -47,12 +82,9 @@ community:
     - label: Request a feature
       icon: i-lucide-lightbulb
       to: https://github.com/avenvail/avenvail/issues/new
-    - label: Compare with other tools
-      icon: i-lucide-scale
-      to: /comparisons
-    - label: Contribute
+    - label: Local development
       icon: i-lucide-code
-      to: /contribute
+      to: /development
     - label: Writing documentation
       icon: i-lucide-pencil
       to: /development/documentation
