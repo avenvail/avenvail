@@ -27,7 +27,7 @@ services:
         condition: service_healthy
 
   s3:
-    image: chrislusf/seaweedfs:4.55
+    image: chrislusf/seaweedfs:4.56
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
