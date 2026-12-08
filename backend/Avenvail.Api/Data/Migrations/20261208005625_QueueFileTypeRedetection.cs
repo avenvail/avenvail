@@ -23,7 +23,9 @@ namespace Avenvail.Api.Data.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.Sql("DELETE FROM \"Jobs\" WHERE \"Type\" = 'redetect-file-types' AND \"State\" = 'Queued';");
+            // Only a finished scan is kept: the older app has no handler for one that's waiting or was interrupted, and
+            // upgrading again queues it afresh.
+            migrationBuilder.Sql("DELETE FROM \"Jobs\" WHERE \"Type\" = 'redetect-file-types' AND \"State\" <> 'Succeeded';");
         }
     }
 }

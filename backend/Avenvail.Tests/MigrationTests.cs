@@ -70,6 +70,14 @@ public sealed class MigrationTests : IDisposable
         var resumed = Assert.Single(db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.Processing.RedetectFileTypesJob.Type).ToList());
         Assert.Equal((JobState.Queued, "{}"), (resumed.State, resumed.Payload));
 
+        // Rolled back after a crash left it running: upgrading again queues it afresh.
+        db.Database.ExecuteSql($"UPDATE Jobs SET State = 'Running', Attempts = 1, LeaseOwner = 'crashed', LeaseExpiresAt = {DateTime.UtcNow.AddMinutes(5)} WHERE Id = {jobs[0].Id}");
+        migrator.Migrate("AddMediaFacts");
+        Assert.Empty(db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.Processing.RedetectFileTypesJob.Type).ToList());
+        migrator.Migrate();
+        var restarted = Assert.Single(db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.Processing.RedetectFileTypesJob.Type).ToList());
+        Assert.Equal((JobState.Queued, 0, (string?)null), (restarted.State, restarted.Attempts, restarted.LeaseOwner));
+
         // Rolled back after it finished: upgrading again keeps it finished.
         db.Database.ExecuteSql($"UPDATE Jobs SET State = 'Succeeded' WHERE Id = {jobs[0].Id}");
         migrator.Migrate("AddMediaFacts");
