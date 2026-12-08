@@ -1,3 +1,4 @@
+import type * as Api from '~/api/generated'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent } from 'vue'
 
@@ -55,4 +56,16 @@ export function file(id: string, createdAt = '2026-01-01T00:00:00Z', patch: Part
 
 export function page(items: FileItem[], nextCursor: string | null = null, total: number | null = items.length) {
 	return { data: { items, nextCursor, total } }
+}
+
+export function duplicateGroup(sha256: string, ids: string[], size = 10): Api.DuplicateGroup {
+	return {
+		sha256,
+		size,
+		count: ids.length,
+		wasted: size * (ids.length - 1),
+		preview: { id: ids[0]!, name: `${ids[0]}.png`, mimeType: 'image/png', contentUrl: `/c/${ids[0]}`, thumbnailUrl: null, textUrl: null },
+		files: ids.map(id => ({ id, name: `${id}.png`, folderId: null, createdAt: '2026-12-05T00:00:00Z', contentUrl: `/c/${id}`, tags: [], shares: 0, fields: 0, attachments: 0 })),
+		review: `review-${sha256}`,
+	}
 }

@@ -5037,12 +5037,19 @@
         "tags": [
           "Files"
         ],
-        "summary": "Groups of files with the same bytes, the most space taken by extra copies first. Each group lists its files\noldest first, so the first is the one to keep. `cursor` is the `nextCursor` of the previous page.",
-        "description": "Groups of files with the same bytes, the most space taken by extra copies first. Each group lists its files oldest first, so the first is the one to keep. `cursor` is the `nextCursor` of the previous page.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "summary": "Groups of files with the same bytes. `sort` is `wasted` (most space taken by extra copies first, the\ndefault), `count` (most copies first) or `name` (by the oldest copy's name). Each group lists its files\noldest first. `cursor` is the `nextCursor` of the previous page.",
+        "description": "Groups of files with the same bytes. `sort` is `wasted` (most space taken by extra copies first, the default), `count` (most copies first) or `name` (by the oldest copy's name). Each group lists its files oldest first. `cursor` is the `nextCursor` of the previous page.\n\nAPI token with the `files:read` scope, or a dashboard session.",
         "operationId": "ListDuplicates",
         "parameters": [
           {
             "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
             "in": "query",
             "schema": {
               "type": "string"
@@ -5095,6 +5102,180 @@
           {
             "token": [
               "files:read"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/files/duplicates/{sha256}": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "One group of identical files, by the SHA-256 of their bytes. Not found once fewer than two copies are left.",
+        "description": "One group of identical files, by the SHA-256 of their bytes. Not found once fewer than two copies are left.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "operationId": "GetDuplicateGroup",
+        "parameters": [
+          {
+            "name": "sha256",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateGroup"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:read"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/files/duplicates/{sha256}/cleanup": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Trashes copies of a group in one step, or deletes them when trash retention is zero. The group must be as it was\nreviewed (same copies, links, tags, fields and attachments, see `review`), every copy named must still be\nactive and listed in the group read, a copy must stay active, and with `keep` the group must be listed in full and the copies named must be exactly every other copy.\nOtherwise nothing changes and the answer is 409 `duplicates_changed`, so nothing is trashed that the user\ndidn't see as it is, and two cleanups can't together leave no copy.",
+        "description": "Trashes copies of a group in one step, or deletes them when trash retention is zero. The group must be as it was reviewed (same copies, links, tags, fields and attachments, see `review`), every copy named must still be active and listed in the group read, a copy must stay active, and with `keep` the group must be listed in full and the copies named must be exactly every other copy. Otherwise nothing changes and the answer is 409 `duplicates_changed`, so nothing is trashed that the user didn't see as it is, and two cleanups can't together leave no copy.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "CleanUpDuplicates",
+        "parameters": [
+          {
+            "name": "sha256",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CleanupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:write"
             ]
           },
           {
@@ -13514,6 +13695,67 @@
           }
         }
       },
+      "CleanupRequest": {
+        "type": "object",
+        "properties": {
+          "keep": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The copy to keep. When set, `Trash` must name every other active copy.",
+            "format": "uuid"
+          },
+          "trash": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The copies to move to the trash."
+          },
+          "review": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The `review` of the group as the user reviewed it, read with `GET /duplicates/{sha256}`."
+          }
+        }
+      },
+      "CleanupResult": {
+        "required": [
+          "trashed",
+          "deleted",
+          "group"
+        ],
+        "type": "object",
+        "properties": {
+          "trashed": {
+            "type": "integer",
+            "description": "How many copies left the library.",
+            "format": "int32"
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "True when trash retention is zero and the copies were deleted for good."
+          },
+          "group": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The group afterwards, or null when fewer than two copies are left.",
+                "$ref": "#/components/schemas/DuplicateGroup"
+              }
+            ]
+          }
+        }
+      },
       "CodeRequest": {
         "type": "object",
         "properties": {
@@ -14400,13 +14642,74 @@
           }
         }
       },
+      "DuplicateCopy": {
+        "required": [
+          "id",
+          "name",
+          "folderId",
+          "createdAt",
+          "contentUrl",
+          "tags",
+          "shares",
+          "fields",
+          "attachments"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "folderId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "contentUrl": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagRef"
+            },
+            "description": "The copy's tags."
+          },
+          "shares": {
+            "type": "integer",
+            "description": "How many working links share the copy on its own or with other files. Trashing the copy ends them for good.",
+            "format": "int32"
+          },
+          "fields": {
+            "type": "integer",
+            "description": "How many field values the copy has.",
+            "format": "int32"
+          },
+          "attachments": {
+            "type": "integer",
+            "description": "How many attachments the copy has, not counting ones file processing made.",
+            "format": "int32"
+          }
+        }
+      },
       "DuplicateGroup": {
         "required": [
           "sha256",
           "size",
           "count",
           "wasted",
-          "files"
+          "preview",
+          "files",
+          "review"
         ],
         "type": "object",
         "properties": {
@@ -14415,6 +14718,7 @@
           },
           "size": {
             "type": "integer",
+            "description": "The size of one copy.",
             "format": "int64"
           },
           "count": {
@@ -14423,13 +14727,22 @@
           },
           "wasted": {
             "type": "integer",
+            "description": "The space the copies other than one take up.",
             "format": "int64"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/DuplicatePreview"
           },
           "files": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CopyItem"
-            }
+              "$ref": "#/components/schemas/DuplicateCopy"
+            },
+            "description": "The copies, oldest first: at most fifty in the list, at most a thousand when the group is read on its own."
+          },
+          "review": {
+            "type": "string",
+            "description": "Stands for the copies listed with their links, tags, fields and attachments; it changes when any of them do. A cleanup sends back the one from the group read on its own."
           }
         }
       },
@@ -14438,7 +14751,8 @@
           "items",
           "nextCursor",
           "total",
-          "totalWasted"
+          "totalWasted",
+          "totalExtra"
         ],
         "type": "object",
         "properties": {
@@ -14459,6 +14773,7 @@
               "null",
               "integer"
             ],
+            "description": "The number of groups, on the first page only.",
             "format": "int32"
           },
           "totalWasted": {
@@ -14466,9 +14781,58 @@
               "null",
               "integer"
             ],
+            "description": "The space those copies take up, on the first page only.",
             "format": "int64"
+          },
+          "totalExtra": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The number of copies beyond one per group, on the first page only.",
+            "format": "int32"
           }
         }
+      },
+      "DuplicatePreview": {
+        "required": [
+          "id",
+          "name",
+          "mimeType",
+          "contentUrl",
+          "thumbnailUrl",
+          "textUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "contentUrl": {
+            "type": "string"
+          },
+          "thumbnailUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "textUrl": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The text read from the document, when it has one."
+          }
+        },
+        "description": "The oldest copy, whose preview stands for the group."
       },
       "EmptyResult": {
         "required": [
