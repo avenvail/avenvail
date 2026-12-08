@@ -1,5 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from './base'
 
+test.describe.configure({ mode: 'parallel' })
+
 const headers = { 'X-Avenvail-Request': '1', 'Origin': new URL(process.env.AVENVAIL_E2E_URL ?? 'http://localhost:8080').origin }
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAQ0lEQVR42u3PQQkAAAgEsEtnMDMZ0Ap+hcEKLNXzWgQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQErhZfZ9EAhrelRAAAAABJRU5ErkJggg==', 'base64')
 
