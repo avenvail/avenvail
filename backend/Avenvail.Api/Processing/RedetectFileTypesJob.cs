@@ -13,16 +13,17 @@ namespace Avenvail.Api.Processing;
 /// the new detection; queue it again from a new migration when detection learns more.
 /// </summary>
 /// <remarks>
-/// Each job works for a few minutes at most. It then queues a continuation that starts after the last file it committed,
-/// in the same transaction, so a retry or a restart never reads the same files again.
+/// Each batch saves its cursor in the job's own payload in the same transaction as its changes, so a retry or a restart
+/// picks up after the last committed file. After a few minutes the job puts itself back in the queue, as imports do,
+/// so other work gets a turn; it stays one job, so an interrupted hand-over can't split the scan in two.
 /// </remarks>
-public sealed class RedetectFileTypesJob(AvenvailDbContext db, IStorageProvider storage, FileProcessing processing, JobQueue queue, ILogger<RedetectFileTypesJob> logger) : IJobHandler
+public sealed class RedetectFileTypesJob(AvenvailDbContext db, IStorageProvider storage, FileProcessing processing, JobLease lease, JobSignal signal, ILogger<RedetectFileTypesJob> logger) : IJobHandler
 {
     public const string Type = "redetect-file-types";
     internal static int BatchSize { get; set; } = 100;
     private const int PrefixBytes = 4096;
 
-    /// <summary>How long one job works before it hands the rest to a continuation.</summary>
+    /// <summary>How long the job works before it goes back in the queue.</summary>
     internal static TimeSpan Slice { get; set; } = TimeSpan.FromMinutes(5);
 
     public async Task RunAsync(JobContext job, CancellationToken ct)
@@ -55,20 +56,47 @@ public sealed class RedetectFileTypesJob(AvenvailDbContext db, IStorageProvider 
                 changed++;
             }
             after = files[^1].Id;
-            var more = files.Count == BatchSize && clock.Elapsed >= Slice;
-            if (more)
-            {
-                queue.Add(Type, new { after });
-            }
-            await db.SaveChangesAsync(ct);
-            db.ChangeTracker.Clear();
-            if (more)
+            var pause = files.Count == BatchSize && clock.Elapsed >= Slice;
+            await CommitAsync(after, pause, ct);
+            if (pause)
             {
                 logger.LogInformation("Recognized {Count} stored files as video or audio; continuing after {FileId}", changed, after);
                 return;
             }
         }
         logger.LogInformation("Recognized {Count} stored files as video or audio", changed);
+    }
+
+    /// <summary>
+    /// Saves the batch with the cursor after it, and puts the job back in the queue when it pauses, all only while this
+    /// worker still holds the job's lease.
+    /// </summary>
+    private async Task CommitAsync(Guid after, bool pause, CancellationToken ct)
+    {
+        var payload = System.Text.Json.JsonSerializer.Serialize(new { after });
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.SaveChangesAsync(ct);
+        var held = db.Jobs.Where(j => j.Id == lease.JobId && j.LeaseToken == lease.LeaseToken && j.State == JobState.Running);
+        var updated = pause
+            ? await held.ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.Payload, payload)
+                .SetProperty(j => j.State, JobState.Queued)
+                .SetProperty(j => j.DueAt, DateTime.UtcNow)
+                .SetProperty(j => j.Attempts, j => j.Attempts - 1)
+                .SetProperty(j => j.LeaseOwner, (string?)null)
+                .SetProperty(j => j.LeaseExpiresAt, (DateTime?)null), ct)
+            : await held.ExecuteUpdateAsync(s => s.SetProperty(j => j.Payload, payload), ct);
+        if (updated == 0)
+        {
+            throw new Workflows.LeaseLostException();
+        }
+        await tx.CommitAsync(ct);
+        db.ChangeTracker.Clear();
+        if (pause)
+        {
+            lease.Recorded(JobState.Queued);
+            signal.Notify();
+        }
     }
 
     private static Guid After(string payload)

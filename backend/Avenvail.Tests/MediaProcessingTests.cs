@@ -377,7 +377,7 @@ public sealed class MediaProcessingTests : IDisposable
     }
 
     [Fact]
-    public async Task The_type_check_continues_after_the_last_committed_file_instead_of_starting_over()
+    public async Task The_type_check_saves_its_cursor_and_requeues_itself_instead_of_starting_over_or_forking()
     {
         byte[] avi = [.. "RIFF"u8, 0x24, 0, 0, 0, .. "AVI LIST"u8, 0, 0, 0, 0];
         var ids = new List<Guid>();
@@ -396,13 +396,13 @@ public sealed class MediaProcessingTests : IDisposable
                 await scope.ServiceProvider.GetRequiredService<JobQueue>().EnqueueAsync(RedetectFileTypesJob.Type);
             }
             var runner = _factory.Services.GetRequiredService<JobRunner>();
-            var job = await runner.ClaimAsync("test", CancellationToken.None);
-            Assert.Equal(RedetectFileTypesJob.Type, job!.Type);
-            await runner.RunAsync(job, CancellationToken.None);
+            var claimed = await runner.ClaimAsync("test", CancellationToken.None);
+            Assert.Equal(RedetectFileTypesJob.Type, claimed!.Type);
+            await runner.RunAsync(claimed, CancellationToken.None);
 
-            var first = ids.Order().First();
-            var continuation = await WithDb(db => db.Jobs.AsNoTracking().SingleAsync(j => j.Type == RedetectFileTypesJob.Type && j.State == JobState.Queued));
-            Assert.Contains(first.ToString(), continuation.Payload, StringComparison.OrdinalIgnoreCase);
+            var job = await WithDb(db => db.Jobs.AsNoTracking().SingleAsync(j => j.Type == RedetectFileTypesJob.Type));
+            Assert.Equal((claimed.Id, JobState.Queued, 0), (job.Id, job.State, job.Attempts));
+            Assert.Contains(ids.Order().First().ToString(), job.Payload, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(1, await WithDb(db => db.Files.CountAsync(f => ids.Contains(f.Id) && f.MimeType == "video/x-msvideo")));
 
             await RunJobsAsync();
@@ -412,7 +412,7 @@ public sealed class MediaProcessingTests : IDisposable
             (RedetectFileTypesJob.BatchSize, RedetectFileTypesJob.Slice) = (batch, slice);
         }
         Assert.Equal(3, await WithDb(db => db.Files.CountAsync(f => ids.Contains(f.Id) && f.MimeType == "video/x-msvideo")));
-        Assert.Equal(4, await WithDb(db => db.Jobs.CountAsync(j => j.Type == RedetectFileTypesJob.Type)));
+        Assert.Equal(JobState.Succeeded, await WithDb(db => db.Jobs.Where(j => j.Type == RedetectFileTypesJob.Type).Select(j => j.State).SingleAsync()));
     }
 
     [Fact]

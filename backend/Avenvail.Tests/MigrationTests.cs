@@ -63,6 +63,14 @@ public sealed class MigrationTests : IDisposable
         Assert.Equal(JobState.Queued, jobs[0].State);
         Assert.True(jobs[0].DueAt <= DateTime.UtcNow);
 
+        // Rolled back partway, with the job paused at a cursor: upgrading again queues it from the start.
+        db.Database.ExecuteSql($"UPDATE Jobs SET Payload = '{{\"after\":\"01930000-0000-7000-8000-000000000001\"}}' WHERE Id = {jobs[0].Id}");
+        migrator.Migrate("AddMediaFacts");
+        migrator.Migrate();
+        var resumed = Assert.Single(db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.Processing.RedetectFileTypesJob.Type).ToList());
+        Assert.Equal((JobState.Queued, "{}"), (resumed.State, resumed.Payload));
+
+        // Rolled back after it finished: upgrading again keeps it finished.
         db.Database.ExecuteSql($"UPDATE Jobs SET State = 'Succeeded' WHERE Id = {jobs[0].Id}");
         migrator.Migrate("AddMediaFacts");
         migrator.Migrate();
