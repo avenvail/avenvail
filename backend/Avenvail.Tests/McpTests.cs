@@ -321,7 +321,7 @@ public sealed class McpTests : IDisposable
     {
         var token = await ReadyAsync();
         var emoji = await UploadAsync(Encoding.UTF8.GetBytes("😀a😀"), "emoji.txt", "text/plain");
-        var huge = await UploadAsync(Encoding.UTF8.GetBytes(new string('x', Avenvail.Api.Library.LibraryContent.MaxOffset + 20)), "huge.txt", "text/plain");
+        var huge = await UploadAsync(Encoding.UTF8.GetBytes(new string('x', Avenvail.Api.Library.LibraryContent.MaxOffset - 1) + "😀" + new string('x', 20)), "huge.txt", "text/plain");
         await using var client = await ConnectAsync(token);
 
         var pages = new List<string>();
@@ -338,10 +338,10 @@ public sealed class McpTests : IDisposable
         var before = await CallAsync(client, "read_file_text", new { fileId = huge, offset = Avenvail.Api.Library.LibraryContent.MaxOffset - 20, length = 10 });
         Assert.Equal(Avenvail.Api.Library.LibraryContent.MaxOffset - 10, before.GetProperty("nextOffset").GetInt32());
         Assert.False(before.GetProperty("truncated").GetBoolean());
-        foreach (var length in new[] { 10, 30 })
+        foreach (var (start, length) in new[] { (Avenvail.Api.Library.LibraryContent.MaxOffset - 5, 10), (Avenvail.Api.Library.LibraryContent.MaxOffset - 5, 30), (Avenvail.Api.Library.LibraryContent.MaxOffset - 1, 1) })
         {
-            var edge = await CallAsync(client, "read_file_text", new { fileId = huge, offset = Avenvail.Api.Library.LibraryContent.MaxOffset - 5, length });
-            Assert.Equal(5, edge.GetProperty("text").GetString()!.Length);
+            var edge = await CallAsync(client, "read_file_text", new { fileId = huge, offset = start, length });
+            Assert.Equal(new string('x', Avenvail.Api.Library.LibraryContent.MaxOffset - 1 - start), edge.GetProperty("text").GetString());
             Assert.Equal(JsonValueKind.Null, edge.GetProperty("nextOffset").ValueKind);
             Assert.True(edge.GetProperty("truncated").GetBoolean());
         }

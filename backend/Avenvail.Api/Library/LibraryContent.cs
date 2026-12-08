@@ -73,7 +73,7 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
         else if (Sharing.TextPreview.Supports(file.MimeType) && file.Blob is not null)
         {
             return await ReadAsync(file.Blob.ObjectKey, offset, length, ct) is { } text
-                ? Page(TextSourceKinds.File, null, offset, text)
+                ? Page(TextSourceKinds.File, null, offset, length, text)
                 : LibraryProblems.NotFound;
         }
         else
@@ -86,14 +86,14 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
             }
         }
         return await ReadAsync(attachment.Blob.ObjectKey, offset, length, ct) is { } page
-            ? Page(TextSourceKinds.Attachment, attachment, offset, page)
+            ? Page(TextSourceKinds.Attachment, attachment, offset, length, page)
             : LibraryProblems.NotFound;
     }
 
-    private static TextPage Page(string source, Attachment? attachment, int offset, (string Text, bool More) read)
+    private static TextPage Page(string source, Attachment? attachment, int offset, int length, (string Text, bool More) read)
     {
         var next = offset + read.Text.Length;
-        var truncated = read.More && next >= MaxOffset;
+        var truncated = read.More && offset + length >= MaxOffset;
         return new TextPage(source, attachment?.Id, attachment?.Name, offset, read.Text, read.More && !truncated ? next : null, truncated);
     }
 
@@ -171,7 +171,7 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
             var end = Math.Min(read, length);
             if (end < read && char.IsHighSurrogate(buffer[end - 1]))
             {
-                end += end > 1 ? -1 : 1;
+                end += end > 1 || offset + length >= MaxOffset ? -1 : 1;
             }
             return (new string(buffer, 0, end), read > end);
         }
