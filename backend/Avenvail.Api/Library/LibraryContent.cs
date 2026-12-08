@@ -93,7 +93,7 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
     private static TextPage Page(string source, Attachment? attachment, int offset, int length, (string Text, bool More) read)
     {
         var next = offset + read.Text.Length;
-        var truncated = read.More && offset + length >= MaxOffset;
+        var truncated = read.More && Math.Max(offset + length, next) >= MaxOffset;
         return new TextPage(source, attachment?.Id, attachment?.Name, offset, read.Text, read.More && !truncated ? next : null, truncated);
     }
 

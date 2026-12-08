@@ -346,6 +346,12 @@ public sealed class McpTests : IDisposable
             Assert.True(edge.GetProperty("truncated").GetBoolean());
         }
         Assert.StartsWith("offset_invalid", await ErrorAsync(client, "read_file_text", new { fileId = huge, offset = Avenvail.Api.Library.LibraryContent.MaxOffset }));
+
+        var fits = await UploadAsync(Encoding.UTF8.GetBytes(new string('x', Avenvail.Api.Library.LibraryContent.MaxOffset - 2) + "😀" + new string('x', 20)), "fits.txt", "text/plain");
+        var last = await CallAsync(client, "read_file_text", new { fileId = fits, offset = Avenvail.Api.Library.LibraryContent.MaxOffset - 2, length = 1 });
+        Assert.Equal("😀", last.GetProperty("text").GetString());
+        Assert.Equal(JsonValueKind.Null, last.GetProperty("nextOffset").ValueKind);
+        Assert.True(last.GetProperty("truncated").GetBoolean());
     }
 
     [Fact]
