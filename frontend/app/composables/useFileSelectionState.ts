@@ -119,7 +119,9 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 		if (seq !== o.generation()) return
 		extras.value = new Map(kept.map(f => [f.id, f]))
 		const keep = new Set(kept.map(f => f.id))
+		const lone = selection.size.value === 1 ? [...selection.ids.value][0]! : null
 		selection.replace([...selection.ids.value].filter(id => loaded.has(id) || keep.has(id)))
+		if (lone && !selection.size.value && inspectorOpen.value) departed.value = lone
 	}
 
 	const previewId = computed(() => typeof route.query.preview === 'string' ? route.query.preview : null)

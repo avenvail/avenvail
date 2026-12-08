@@ -189,7 +189,8 @@ test('tag matching, All files scope, sorting and view keep filters and selection
 
 	await page.getByRole('checkbox', { name: 'Include subfolders' }).click()
 	await expectFiles(page, s.run, ['screenshot-1.png'])
-	await expect(page.getByTestId('file-detail')).toBeHidden()
+	await expect(page.getByTestId('file-detail').getByTestId('file-name')).toHaveText(`${s.run}-screenshot-3.png`)
+	await expect(page.getByTestId('bulk-bar')).toBeHidden()
 	await page.getByRole('combobox', { name: 'Sort' }).click()
 	await page.getByRole('option', { name: 'Newest uploaded' }).click()
 })

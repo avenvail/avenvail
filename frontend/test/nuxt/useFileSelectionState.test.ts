@@ -118,6 +118,23 @@ describe('useFileSelectionState', () => {
 		expect(state.selectedFiles.value.map(f => f.id).sort()).toEqual(['a', 'far'])
 	})
 
+	it('keeps a lone file that no longer matches open in the inspector, unselected', async () => {
+		const { state, files } = await setup([file('nested'), file('top')])
+		await useRouter().replace({ query: { file: 'nested' } })
+		await vi.waitFor(() => expect(state.selection.has('nested')).toBe(true))
+
+		files.value = [file('top')]
+		await state.prune()
+		expect(state.selection.size.value).toBe(0)
+		expect(state.selectedId.value).toBe('nested')
+		await nextTick()
+		expect(useRoute().query.file).toBe('nested')
+
+		state.selection.toggle('top')
+		await nextTick()
+		expect([...state.selection.ids.value]).toEqual(['top'])
+	})
+
 	it('does not look up unloaded files when the whole view is loaded', async () => {
 		const { state, lookup } = await setup([file('a')])
 		state.selection.replace(['a', 'gone'])
