@@ -28,7 +28,7 @@ public sealed record FileListQuery(
     IReadOnlyList<KeyValuePair<string, string>>? Fields = null);
 
 /// <summary>A person's files: listing and search, details, rename, move and trash.</summary>
-public sealed class LibraryFiles(
+public sealed class LibraryFiles(IServiceScopeFactory scopes,
     AvenvailDbContext db,
     ShareIssuer shares,
     IOptions<AvenvailOptions> options,
@@ -40,10 +40,10 @@ public sealed class LibraryFiles(
 
     private static readonly string[] Sorts = ["newest", "oldest", "name-asc", "name-desc", "size-asc", "size-desc", "best"];
 
-    public Task<LibraryResult<FileListPage>> ListAsync(LibraryActor actor, FileListQuery request, CancellationToken ct) => db.UnitOfWorkAsync(() => ListCoreAsync(actor, request, ct));
+    public Task<LibraryResult<FileListPage>> ListAsync(LibraryActor actor, FileListQuery request, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryFiles s) => s.ListCoreAsync(actor, request, ct));
 
 
-    private async Task<LibraryResult<FileListPage>> ListCoreAsync(LibraryActor actor, FileListQuery request, CancellationToken ct)
+    internal async Task<LibraryResult<FileListPage>> ListCoreAsync(LibraryActor actor, FileListQuery request, CancellationToken ct)
     {
         var sort = request.Sort switch
         {
@@ -218,19 +218,19 @@ public sealed class LibraryFiles(
             total);
     }
 
-    public Task<LibraryResult<FileDetail>> GetAsync(LibraryActor actor, Guid id, CancellationToken ct) => db.UnitOfWorkAsync(() => GetCoreAsync(actor, id, ct));
+    public Task<LibraryResult<FileDetail>> GetAsync(LibraryActor actor, Guid id, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryFiles s) => s.GetCoreAsync(actor, id, ct));
 
 
-    private async Task<LibraryResult<FileDetail>> GetCoreAsync(LibraryActor actor, Guid id, CancellationToken ct)
+    internal async Task<LibraryResult<FileDetail>> GetCoreAsync(LibraryActor actor, Guid id, CancellationToken ct)
     {
         var file = await FindAsync(db, id, actor.OwnerId, ct);
         return file is null ? LibraryProblems.NotFound : await DetailAsync(file, ct);
     }
 
     /// <summary>Renames a file. Share URLs and the object key do not change.</summary>
-    public Task<LibraryResult<FileDetail>> RenameAsync(LibraryActor actor, Guid id, string? name, int? revision, CancellationToken ct) => db.UnitOfWorkAsync(() => RenameCoreAsync(actor, id, name, revision, ct));
+    public Task<LibraryResult<FileDetail>> RenameAsync(LibraryActor actor, Guid id, string? name, int? revision, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryFiles s) => s.RenameCoreAsync(actor, id, name, revision, ct));
 
-    private async Task<LibraryResult<FileDetail>> RenameCoreAsync(LibraryActor actor, Guid id, string? name, int? revision, CancellationToken ct)
+    internal async Task<LibraryResult<FileDetail>> RenameCoreAsync(LibraryActor actor, Guid id, string? name, int? revision, CancellationToken ct)
     {
         if (revision is not { } expected)
         {
@@ -270,9 +270,9 @@ public sealed class LibraryFiles(
     }
 
     /// <summary>Moves the file into a folder, or to the root when <paramref name="folderId"/> is null. Share URLs and the object key do not change.</summary>
-    public Task<LibraryResult<FileDetail>> MoveAsync(LibraryActor actor, Guid id, Guid? folderId, int? revision, CancellationToken ct) => db.UnitOfWorkAsync(() => MoveCoreAsync(actor, id, folderId, revision, ct));
+    public Task<LibraryResult<FileDetail>> MoveAsync(LibraryActor actor, Guid id, Guid? folderId, int? revision, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryFiles s) => s.MoveCoreAsync(actor, id, folderId, revision, ct));
 
-    private async Task<LibraryResult<FileDetail>> MoveCoreAsync(LibraryActor actor, Guid id, Guid? folderId, int? revision, CancellationToken ct)
+    internal async Task<LibraryResult<FileDetail>> MoveCoreAsync(LibraryActor actor, Guid id, Guid? folderId, int? revision, CancellationToken ct)
     {
         if (revision is not { } expected)
         {
@@ -316,9 +316,9 @@ public sealed class LibraryFiles(
     }
 
     /// <summary>Moves the file to Trash, or deletes it for good when trash retention is zero.</summary>
-    public Task<LibraryResult<bool>> TrashAsync(LibraryActor actor, Guid id, CancellationToken ct) => db.UnitOfWorkAsync(() => TrashCoreAsync(actor, id, ct));
+    public Task<LibraryResult<bool>> TrashAsync(LibraryActor actor, Guid id, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryFiles s) => s.TrashCoreAsync(actor, id, ct));
 
-    private async Task<LibraryResult<bool>> TrashCoreAsync(LibraryActor actor, Guid id, CancellationToken ct)
+    internal async Task<LibraryResult<bool>> TrashCoreAsync(LibraryActor actor, Guid id, CancellationToken ct)
     {
         var file = await FindAsync(db, id, actor.OwnerId, ct);
         if (file is null)

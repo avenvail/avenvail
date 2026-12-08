@@ -8,9 +8,11 @@ using static Avenvail.Api.FileData.FieldEndpoints;
 namespace Avenvail.Api.Library;
 
 /// <summary>A person's fields, and the field values on their files.</summary>
-public sealed class LibraryFields(AvenvailDbContext db)
+public sealed class LibraryFields(IServiceScopeFactory scopes, AvenvailDbContext db)
 {
-    public async Task<IReadOnlyList<FieldItem>> ListAsync(LibraryActor actor, CancellationToken ct)
+    public Task<IReadOnlyList<FieldItem>> ListAsync(LibraryActor actor, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryFields s) => s.ListCoreAsync(actor, ct));
+
+    internal async Task<IReadOnlyList<FieldItem>> ListCoreAsync(LibraryActor actor, CancellationToken ct)
     {
         var ownerId = actor.OwnerId;
         var rows = await db.Set<FieldDefinition>().Where(f => f.OwnerId == ownerId)
@@ -24,10 +26,10 @@ public sealed class LibraryFields(AvenvailDbContext db)
         return [.. rows.Select(r => Item(r.Field, r.Count))];
     }
 
-    public Task<LibraryResult<IReadOnlyList<FileFieldItem>>> ForFileAsync(LibraryActor actor, Guid fileId, CancellationToken ct) => db.UnitOfWorkAsync(() => ForFileCoreAsync(actor, fileId, ct));
+    public Task<LibraryResult<IReadOnlyList<FileFieldItem>>> ForFileAsync(LibraryActor actor, Guid fileId, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryFields s) => s.ForFileCoreAsync(actor, fileId, ct));
 
 
-    private async Task<LibraryResult<IReadOnlyList<FileFieldItem>>> ForFileCoreAsync(LibraryActor actor, Guid fileId, CancellationToken ct)
+    internal async Task<LibraryResult<IReadOnlyList<FileFieldItem>>> ForFileCoreAsync(LibraryActor actor, Guid fileId, CancellationToken ct)
     {
         if (!await ActiveFileAsync(fileId, actor.OwnerId, ct))
         {
@@ -37,9 +39,9 @@ public sealed class LibraryFields(AvenvailDbContext db)
     }
 
     /// <summary>Sets the file's value for the field, checked against its type; a null value clears it.</summary>
-    public Task<LibraryResult<IReadOnlyList<FileFieldItem>>> SetAsync(LibraryActor actor, Guid fileId, Guid fieldId, JsonNode? value, CancellationToken ct) => db.UnitOfWorkAsync(() => SetCoreAsync(actor, fileId, fieldId, value, ct));
+    public Task<LibraryResult<IReadOnlyList<FileFieldItem>>> SetAsync(LibraryActor actor, Guid fileId, Guid fieldId, JsonNode? value, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryFields s) => s.SetCoreAsync(actor, fileId, fieldId, value, ct));
 
-    private async Task<LibraryResult<IReadOnlyList<FileFieldItem>>> SetCoreAsync(LibraryActor actor, Guid fileId, Guid fieldId, JsonNode? value, CancellationToken ct)
+    internal async Task<LibraryResult<IReadOnlyList<FileFieldItem>>> SetCoreAsync(LibraryActor actor, Guid fileId, Guid fieldId, JsonNode? value, CancellationToken ct)
     {
         var ownerId = actor.OwnerId;
         await using var tx = await db.Database.BeginTransactionAsync(ct);

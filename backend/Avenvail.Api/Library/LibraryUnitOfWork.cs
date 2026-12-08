@@ -1,33 +1,16 @@
-using Avenvail.Api.Data;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Avenvail.Api.Library;
 
 /// <summary>
-/// Runs each library operation as its own unit of work on a DbContext that callers such as the MCP server may reuse:
-/// it starts from fresh reads and leaves nothing tracked behind when it fails.
+/// Runs each library operation in a scope of its own, so it reads fresh data, leaves nothing tracked behind when it fails
+/// and never touches the caller's DbContext, even when the caller reuses one scope for several calls.
 /// </summary>
 internal static class LibraryUnitOfWork
 {
-    public static async Task<LibraryResult<T>> UnitOfWorkAsync<T>(this AvenvailDbContext db, Func<Task<LibraryResult<T>>> work)
+    public static async Task<T> InOwnScopeAsync<TService, T>(this IServiceScopeFactory scopes, Func<TService, Task<T>> work) where TService : notnull
     {
-        if (db.ChangeTracker.HasChanges())
-        {
-            throw new InvalidOperationException("Save or discard pending changes before calling a library service.");
-        }
-        db.ChangeTracker.Clear();
-        try
-        {
-            var result = await work();
-            if (result.Problem is not null)
-            {
-                db.ChangeTracker.Clear();
-            }
-            return result;
-        }
-        catch
-        {
-            db.ChangeTracker.Clear();
-            throw;
-        }
+        await using var scope = scopes.CreateAsyncScope();
+        return await work(scope.ServiceProvider.GetRequiredService<TService>());
     }
 }

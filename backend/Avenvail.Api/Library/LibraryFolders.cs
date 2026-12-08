@@ -7,9 +7,11 @@ using static Avenvail.Api.Files.FolderEndpoints;
 namespace Avenvail.Api.Library;
 
 /// <summary>A person's folders: listing and creating them.</summary>
-public sealed class LibraryFolders(AvenvailDbContext db)
+public sealed class LibraryFolders(IServiceScopeFactory scopes, AvenvailDbContext db)
 {
-    public async Task<FolderList> ListAsync(LibraryActor actor, CancellationToken ct)
+    public Task<FolderList> ListAsync(LibraryActor actor, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryFolders s) => s.ListCoreAsync(actor, ct));
+
+    internal async Task<FolderList> ListCoreAsync(LibraryActor actor, CancellationToken ct)
     {
         var ownerId = actor.OwnerId;
         var items = await db.Folders
@@ -21,10 +23,10 @@ public sealed class LibraryFolders(AvenvailDbContext db)
         return new FolderList(items);
     }
 
-    public Task<LibraryResult<FolderItem>> CreateAsync(LibraryActor actor, string? name, Guid? parentId, CancellationToken ct) => db.UnitOfWorkAsync(() => CreateCoreAsync(actor, name, parentId, ct));
+    public Task<LibraryResult<FolderItem>> CreateAsync(LibraryActor actor, string? name, Guid? parentId, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryFolders s) => s.CreateCoreAsync(actor, name, parentId, ct));
 
 
-    private async Task<LibraryResult<FolderItem>> CreateCoreAsync(LibraryActor actor, string? name, Guid? parentId, CancellationToken ct)
+    internal async Task<LibraryResult<FolderItem>> CreateCoreAsync(LibraryActor actor, string? name, Guid? parentId, CancellationToken ct)
     {
         if (FolderNames.Clean(name) is not { } clean)
         {

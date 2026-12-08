@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Avenvail.Api.Data;
 using Avenvail.Api.FileData;
@@ -185,35 +186,50 @@ public sealed class LibraryServiceTests : IDisposable
         Assert.Equal(StatusCodes.Status404NotFound, result.Problem?.Status);
     }
 
-    [Fact]
-    public async Task A_failed_operation_leaves_nothing_pending_for_the_next_one()
+    private async Task<Guid> FieldAsync(string label)
     {
-        var db = Service<AvenvailDbContext>();
-        var failed = await db.UnitOfWorkAsync<bool>(() =>
-        {
-            db.OutboxEvents.Add(new OutboxEvent { Type = "file.updated", Payload = "{}" });
-            return Task.FromResult<LibraryResult<bool>>(LibraryProblems.FileConflict);
-        });
-        Assert.Equal("revision_conflict", failed.Problem?.Code);
-        Assert.False(db.ChangeTracker.HasChanges());
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => db.UnitOfWorkAsync<bool>(() =>
-        {
-            db.OutboxEvents.Add(new OutboxEvent { Type = "file.updated", Payload = "{}" });
-            throw new InvalidOperationException();
-        }));
-        Assert.False(db.ChangeTracker.HasChanges());
-
-        var created = await Service<LibraryFolders>().CreateAsync(_owner, "Receipts", null, default);
-        Assert.Null(created.Problem);
+        var fieldId = Guid.NewGuid();
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        context.Add(new FieldDefinition { Id = fieldId, OwnerId = _owner.OwnerId, Key = $"k{fieldId:N}", Label = label, Type = FieldTypes.Number });
+        await context.SaveChangesAsync();
+        return fieldId;
     }
 
     [Fact]
-    public async Task Operations_refuse_to_run_over_unsaved_changes()
+    public async Task Library_calls_leave_the_callers_context_alone()
     {
+        var id = await UploadAsync();
+        var fieldId = await FieldAsync("Amount");
         var db = Service<AvenvailDbContext>();
-        db.OutboxEvents.Add(new OutboxEvent { Type = "file.updated", Payload = "{}" });
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Service<LibraryFolders>().CreateAsync(_owner, "Receipts", null, default));
+        var field = await db.Set<FieldDefinition>().SingleAsync(f => f.Id == fieldId);
+        db.OutboxEvents.Add(new OutboxEvent { Type = "test.pending", Payload = "{}" });
+
+        Assert.Null((await Service<LibraryFiles>().GetAsync(_owner, id, default)).Problem);
+        Assert.NotNull((await Service<LibraryFields>().SetAsync(_owner, id, fieldId, JsonValue.Create("lots"), default)).Problem);
+        Assert.Null((await Service<LibraryFolders>().CreateAsync(_owner, "Receipts", null, default)).Problem);
+
+        field.Label = "Total";
+        Assert.Equal(2, await db.SaveChangesAsync());
+        using var check = _factory.Services.CreateScope();
+        Assert.Equal("Total", (await check.ServiceProvider.GetRequiredService<AvenvailDbContext>().Set<FieldDefinition>().SingleAsync(f => f.Id == fieldId)).Label);
+    }
+
+    [Fact]
+    public async Task A_reused_service_lists_fields_renamed_elsewhere()
+    {
+        var fieldId = await FieldAsync("Amount");
+        var fields = Service<LibraryFields>();
+        Assert.Equal("Amount", Assert.Single(await fields.ListAsync(_owner, default)).Label);
+
+        using (var other = _factory.Services.CreateScope())
+        {
+            var context = other.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            (await context.Set<FieldDefinition>().SingleAsync(f => f.Id == fieldId)).Label = "Total";
+            await context.SaveChangesAsync();
+        }
+
+        Assert.Equal("Total", Assert.Single(await fields.ListAsync(_owner, default)).Label);
     }
 
     [Fact]

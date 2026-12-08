@@ -7,9 +7,11 @@ using static Avenvail.Api.Files.TagEndpoints;
 namespace Avenvail.Api.Library;
 
 /// <summary>A person's tags, and the tags on their files.</summary>
-public sealed class LibraryTags(AvenvailDbContext db)
+public sealed class LibraryTags(IServiceScopeFactory scopes, AvenvailDbContext db)
 {
-    public async Task<TagList> ListAsync(LibraryActor actor, CancellationToken ct)
+    public Task<TagList> ListAsync(LibraryActor actor, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryTags s) => s.ListCoreAsync(actor, ct));
+
+    internal async Task<TagList> ListCoreAsync(LibraryActor actor, CancellationToken ct)
     {
         var ownerId = actor.OwnerId;
         var items = await Items(db, db.Tags.Where(t => t.OwnerId == ownerId).OrderBy(t => t.NormalizedName).ThenBy(t => t.Id)).ToListAsync(ct);
@@ -17,9 +19,9 @@ public sealed class LibraryTags(AvenvailDbContext db)
     }
 
     /// <summary>Tags the file by name, creating the tag when the owner has none by that name. Tagging twice is a no-op.</summary>
-    public Task<LibraryResult<FileTags>> AddToFileAsync(LibraryActor actor, Guid fileId, string? name, CancellationToken ct) => db.UnitOfWorkAsync(() => AddToFileCoreAsync(actor, fileId, name, ct));
+    public Task<LibraryResult<FileTags>> AddToFileAsync(LibraryActor actor, Guid fileId, string? name, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryTags s) => s.AddToFileCoreAsync(actor, fileId, name, ct));
 
-    private async Task<LibraryResult<FileTags>> AddToFileCoreAsync(LibraryActor actor, Guid fileId, string? name, CancellationToken ct)
+    internal async Task<LibraryResult<FileTags>> AddToFileCoreAsync(LibraryActor actor, Guid fileId, string? name, CancellationToken ct)
     {
         if (TagNames.Clean(name) is not { } clean)
         {
@@ -48,10 +50,10 @@ public sealed class LibraryTags(AvenvailDbContext db)
         return new FileTags(await RefsAsync(db, fileId, ct));
     }
 
-    public Task<LibraryResult<FileTags>> RemoveFromFileAsync(LibraryActor actor, Guid fileId, Guid tagId, CancellationToken ct) => db.UnitOfWorkAsync(() => RemoveFromFileCoreAsync(actor, fileId, tagId, ct));
+    public Task<LibraryResult<FileTags>> RemoveFromFileAsync(LibraryActor actor, Guid fileId, Guid tagId, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryTags s) => s.RemoveFromFileCoreAsync(actor, fileId, tagId, ct));
 
 
-    private async Task<LibraryResult<FileTags>> RemoveFromFileCoreAsync(LibraryActor actor, Guid fileId, Guid tagId, CancellationToken ct)
+    internal async Task<LibraryResult<FileTags>> RemoveFromFileCoreAsync(LibraryActor actor, Guid fileId, Guid tagId, CancellationToken ct)
     {
         var ownerId = actor.OwnerId;
         if (!await ActiveFileAsync(fileId, ownerId, ct))
