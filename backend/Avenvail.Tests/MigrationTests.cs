@@ -39,6 +39,53 @@ public sealed class MigrationTests : IDisposable
         Assert.False(db.Database.HasPendingModelChanges(), "The EF model changed without a migration. Run: dotnet ef migrations add <Name> --project backend/Avenvail.Api --output-dir Data/Migrations");
     }
 
+    [Theory]
+    [InlineData("application/octet-stream", true)]
+    [InlineData("video/mp4", false)]
+    public void Upgrading_queues_one_type_check_only_when_files_of_unknown_type_exist(string mimeType, bool queued)
+    {
+        using var db = OpenDb();
+        var migrator = db.GetService<IMigrator>();
+        migrator.Migrate("AddMediaFacts");
+        db.Database.OpenConnection();
+        db.Database.ExecuteSql($"PRAGMA foreign_keys = OFF");
+        var now = DateTime.UtcNow;
+        db.Database.ExecuteSql($"INSERT INTO Files (Id, OwnerId, DisplayName, OriginalName, MimeType, Size, Revision, State, CreatedAt) VALUES ({Guid.CreateVersion7()}, {Guid.CreateVersion7()}, 'clip.avi', 'clip.avi', {mimeType}, 10, 1, 'Active', {now})");
+
+        migrator.Migrate();
+
+        var jobs = db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.Processing.RedetectFileTypesJob.Type).ToList();
+        Assert.Equal(queued ? 1 : 0, jobs.Count);
+        if (!queued)
+        {
+            return;
+        }
+        Assert.Equal(JobState.Queued, jobs[0].State);
+        Assert.True(jobs[0].DueAt <= DateTime.UtcNow);
+
+        // Rolled back partway, with the job paused at a cursor: upgrading again queues it from the start.
+        db.Database.ExecuteSql($"UPDATE Jobs SET Payload = '{{\"after\":\"01930000-0000-7000-8000-000000000001\"}}' WHERE Id = {jobs[0].Id}");
+        migrator.Migrate("AddMediaFacts");
+        migrator.Migrate();
+        var resumed = Assert.Single(db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.Processing.RedetectFileTypesJob.Type).ToList());
+        Assert.Equal((JobState.Queued, "{}"), (resumed.State, resumed.Payload));
+
+        // Rolled back after a crash left it running: upgrading again queues it afresh.
+        db.Database.ExecuteSql($"UPDATE Jobs SET State = 'Running', Attempts = 1, LeaseOwner = 'crashed', LeaseExpiresAt = {DateTime.UtcNow.AddMinutes(5)} WHERE Id = {jobs[0].Id}");
+        migrator.Migrate("AddMediaFacts");
+        Assert.Empty(db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.Processing.RedetectFileTypesJob.Type).ToList());
+        migrator.Migrate();
+        var restarted = Assert.Single(db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.Processing.RedetectFileTypesJob.Type).ToList());
+        Assert.Equal((JobState.Queued, 0, (string?)null), (restarted.State, restarted.Attempts, restarted.LeaseOwner));
+
+        // Rolled back after it finished: upgrading again keeps it finished.
+        db.Database.ExecuteSql($"UPDATE Jobs SET State = 'Succeeded' WHERE Id = {jobs[0].Id}");
+        migrator.Migrate("AddMediaFacts");
+        migrator.Migrate();
+        var after = db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.Processing.RedetectFileTypesJob.Type).ToList();
+        Assert.Equal((jobs[0].Id, JobState.Succeeded), (Assert.Single(after).Id, after[0].State));
+    }
+
     [Fact]
     public void Waiting_outbox_events_and_dispatch_jobs_get_their_owner_and_file()
     {

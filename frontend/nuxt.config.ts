@@ -1,5 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import * as nuxtUiLocales from '@nuxt/ui/locale'
+import { languageName, languageTag, localeFiles, uiLocaleName } from './i18n/locales'
 
 // The dashboard is a client-rendered SPA: `nuxt generate` emits static files that the
 // ASP.NET Core host serves on the same origin as the API (spec §4, docs/adr/0001).
@@ -12,6 +14,10 @@ const templateIcons = readdirSync(fileURLToPath(new URL('../workflow-library', i
 	.map(d => JSON.parse(readFileSync(fileURLToPath(new URL(`../workflow-library/${d.name}/template.json`, import.meta.url)), 'utf8')).icon as string | undefined)
 	.filter(Boolean)
 	.map(icon => `lucide:${icon}`)
+// Every file in i18n/locales is a language, so a translation needs no code change.
+const localeList = localeFiles(readdirSync(fileURLToPath(new URL('./i18n/locales', import.meta.url))))
+const locales = localeList.map(l => l.code)
+const uiLocales = locales.map(code => [code, uiLocaleName(code, Object.keys(nuxtUiLocales))] as const)
 // The public demo build: the same dashboard, with demo/ answering the API in the browser.
 const demo = process.env.AVENVAIL_DEMO === '1'
 
@@ -42,7 +48,7 @@ export default defineNuxtConfig({
 	// Local-first: no font downloads and no runtime icon API calls. Icons are bundled.
 	ui: { fonts: false },
 
-	runtimeConfig: { public: { designSystem, docsUrl, demo } },
+	runtimeConfig: { public: { designSystem, docsUrl, demo, locales } },
 	// Dev server is unauthenticated and exposes source; keep it off the network.
 	devServer: { host: 'localhost' },
 	compatibilityDate: '2026-11-01',
@@ -69,6 +75,17 @@ export default defineNuxtConfig({
 	typescript: { strict: true, tsConfig: { include: ['../demo/**/*'] } },
 
 	hooks: {
+		'app:templates'(app) {
+			const used = [...new Set(uiLocales.map(([, ui]) => ui ?? 'en'))]
+			app.templates.push({
+				filename: 'ui-locales.ts',
+				write: true,
+				getContents: () => [
+					`import { ${used.join(', ')} } from '@nuxt/ui/locale'`,
+					`export const uiLocales = { ${uiLocales.map(([code, ui]) => `${JSON.stringify(code)}: ${ui ?? 'en'}`).join(', ')} }`,
+				].join('\n'),
+			})
+		},
 		'pages:extend'(pages) {
 			if (designSystem) return
 			const i = pages.findIndex(p => p.path === '/design-system')
@@ -81,7 +98,7 @@ export default defineNuxtConfig({
 	i18n: {
 		strategy: 'no_prefix',
 		defaultLocale: 'en',
-		locales: [{ code: 'en', language: 'en-US', name: 'English', file: 'en.json' }],
+		locales: localeList.map(({ code, file }) => ({ code, language: languageTag(code), name: languageName(code), file })),
 		detectBrowserLanguage: { useCookie: true, cookieKey: 'avenvail_locale', fallbackLocale: 'en' },
 	},
 	// Workflow node icons come from the API, so the built-in nodes' icons are listed here.

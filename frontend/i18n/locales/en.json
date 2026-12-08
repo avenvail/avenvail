@@ -110,7 +110,7 @@
     "field_choices_invalid": "A choice field needs 1 to 50 different choices of at most 100 characters.",
     "field_limit": "You can have at most {max} fields.",
     "field_value_invalid": "That value doesn't fit “{label}”.",
-    "field_values_incompatible": "{count} file(s) have values that don't fit. Clear them to continue.",
+    "field_values_incompatible": "1 file has a value that doesn't fit. Clear it to continue. | {count} files have values that don't fit. Clear them to continue.",
     "field_already_set": "“{label}” already has a value.",
     "field_mode_invalid": "Only list fields can be added to.",
     "field_filter_invalid": "A field filter isn't valid.",
@@ -227,8 +227,9 @@
     "watched_folder_overlap": "That folder overlaps the watched folder “{name}”. A folder can only be watched once, and not inside another watched folder.",
     "watched_folder_not_found": "That watched folder no longer exists.",
     "watched_folder_busy": "Avenvail is still importing a file from this folder. Try again in a moment.",
-    "watched_folder_not_restored": "Avenvail couldn't put {count} file(s) back into the folder, so nothing was changed. See the folder's problems.",
-    "user_not_found": "That user doesn't exist."
+    "watched_folder_not_restored": "Avenvail couldn't put {count} file(s) back into the folder, so the change was refused. See the folder's problems.",
+    "user_not_found": "That user doesn't exist.",
+    "duplicates_changed": "The copies in this group changed since you opened it. Review the group again."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -427,8 +428,8 @@
     "undo": "Undo",
     "restoreError": "Could not restore file",
     "count": "No files | {n} file | {n} files",
-    "searchAll": "Search files...",
-    "searchFolder": "Search this folder...",
+    "searchAll": "Search files…",
+    "searchFolder": "Search this folder…",
     "includeSubfolders": "Include subfolders",
     "includingSubfolders": "Including subfolders",
     "searchSubfolders": "Search subfolders",
@@ -532,7 +533,9 @@
     "skipped": {
       "disabled": "{name} is turned off in Processing settings.",
       "too_large": "{name} skipped this file because it is over the size limit.",
-      "removed": "{name} output was deleted."
+      "removed": "{name} output was deleted.",
+      "needs_connection": "{name} is waiting for a connection. An administrator can add one under Connections.",
+      "over_processor_limit": "{name} skipped this file because the file is larger than it can ever handle."
     },
     "errorKind": {
       "permanent": "Retrying won't help unless the file changes.",
@@ -578,7 +581,14 @@
       "label": "Automations",
       "starting": "Starting automations…",
       "view": "View run"
-    }
+    },
+    "duration": "Duration",
+    "frameRate": "Frame rate",
+    "frameRateValue": "{rate} fps",
+    "codecs": "Codecs",
+    "bitrate": "Bitrate",
+    "recorded": "Recorded",
+    "noAudio": "no sound"
   },
   "tokens": {
     "title": "API tokens",
@@ -740,7 +750,8 @@
       "succeeded": "No files processed | {n} file processed | {n} files processed",
       "waiting": "{n} waiting | {n} waiting",
       "failed": "{n} failed | {n} failed",
-      "skipped": "{n} skipped | {n} skipped"
+      "skipped": "{n} skipped | {n} skipped",
+      "waitingForConnection": "{n} waiting for a connection | {n} waiting for a connection"
     },
     "pending": {
       "retryFailed": "Retrying failed files…",
@@ -770,8 +781,18 @@
       "avenvail_documents_text": {
         "name": "Document text",
         "description": "Reads the text inside PDF, Office, OpenDocument, EPUB, RTF, HTML, email and text files so search finds it."
+      },
+      "avenvail_media_poster": {
+        "name": "Video thumbnails",
+        "description": "Makes a thumbnail from a frame of each video, or from a song's cover art."
+      },
+      "avenvail_media_facts": {
+        "name": "Media details",
+        "description": "Reads the duration, size, frame rate, codecs and recording time of video and audio files."
       }
-    }
+    },
+    "needsConnection": "Needs a connection that provides {kind}. Files wait until an administrator adds one.",
+    "addConnection": "Add a connection"
   },
   "password": {
     "title": "Change password",
@@ -1233,26 +1254,66 @@
     "more": "and {n} more | and {n} more"
   },
   "duplicates": {
-    "intro": "Files with exactly the same content, matched by checksum. The oldest copy in each group is listed first. Files in the trash don't count.",
-    "summary": "{n} group of identical files, {size} in extra copies | {n} groups of identical files, {size} in extra copies",
+    "intro": "Open a group of identical files to choose which copy to keep.",
     "empty": "No duplicates",
     "emptyHelp": "Every file in your library has different content.",
     "loadError": "Couldn't load duplicates",
-    "copies": "{n} copy | {n} copies",
+    "loading": "Loading duplicates",
+    "stat": {
+      "groups": "{n} duplicate group | {n} duplicate groups",
+      "extra": "{n} extra copy | {n} extra copies"
+    },
+    "sortLabel": "Sort duplicates",
+    "sort": {
+      "wasted": "Recoverable space",
+      "count": "Copy count",
+      "name": "Name"
+    },
+    "column": {
+      "copies": "Copies",
+      "size": "Size each",
+      "recoverable": "Recoverable"
+    },
+    "review": "Review {n} copy of {name} | Review {n} copies of {name}",
     "each": "{size} each",
-    "wasted": "{size} in extra copies",
+    "recoverable": "{size} recoverable",
+    "panelDescription": "Identical copies of this file",
+    "identical": "{n} identical copy | {n} identical copies",
+    "exactMatch": "These files have exactly the same content, byte for byte. Names, folders, tags and links can differ.",
+    "copiesHeading": "Copies",
+    "keepHelp": "The oldest copy is kept unless you choose another.",
+    "keepThis": "Keep {name}",
+    "keeping": "Keeping",
     "oldest": "Oldest",
-    "moreFiles": "and {n} more not shown | and {n} more not shown",
-    "keepOldest": "Keep oldest, trash the rest",
-    "keepOldestTitle": "Move {n} copy to the trash? | Move {n} copies to the trash?",
-    "keepOldestBody": "{name} stays in your library. The other copies listed here move to the trash.",
+    "sharedLinks": "{n} shared link | {n} shared links",
+    "fields": "{n} field | {n} fields",
+    "attachments": "{n} attachment | {n} attachments",
+    "openFile": "Open {name}",
+    "moreFiles": "This group has more copies than can be listed here. Trash some of them one by one first.",
+    "keepSelected": "Keep selected, trash {n} other | Keep selected, trash {n} others",
+    "keepTitle": "Move {n} copy to the trash? | Move {n} copies to the trash?",
+    "keepTitleDelete": "Delete {n} copy for good? | Delete {n} copies for good?",
+    "keepBody": "{name} stays in your library. The other copies listed move to the trash.",
+    "keepBodyDelete": "{name} stays in your library. The other copies are deleted.",
     "trashFile": "Move {name} to the trash",
     "trashFileTitle": "Move this copy to the trash?",
+    "deleteFileTitle": "Delete this copy for good?",
     "trashFileBody": "{name} moves to the trash. Its other copies stay in your library.",
+    "deleteFileBody": "{name} is deleted. Its other copies stay in your library.",
+    "warnShared": "{n} of these copies has shared links | {n} of these copies have shared links",
+    "warnSharedOne": "This copy has shared links",
+    "warnSharedHelp": "Trashing a file ends its links for good, even if you restore it. Links to several files keep working without it. If people still use those links, keep that copy instead.",
+    "warnSharedHelpDelete": "Deleting a file ends its links. Links to several files keep working without it. If people still use those links, keep that copy instead.",
+    "warnMetadata": "{n} of these copies has tags, fields or attachments | {n} of these copies have tags, fields or attachments",
+    "warnMetadataOne": "This copy has tags, fields or attachments",
+    "warnMetadataHelp": "They aren't moved to the copy you keep. Restoring the file from the trash brings them back.",
+    "warnMetadataHelpDelete": "They aren't moved to the copy you keep, and they're deleted with the file.",
     "trashed": "Moved {n} copy to the trash | Moved {n} copies to the trash",
     "trashedHelp": "You can restore them from the trash.",
+    "noTrash": "This server doesn't keep deleted files in a trash, so they can't be restored.",
     "deleted": "Deleted {n} copy | Deleted {n} copies",
-    "trashError": "Couldn't move the copies to the trash"
+    "trashError": "Couldn't move the copies to the trash",
+    "copies": "{n} copy | {n} copies"
   },
   "folders": {
     "allFiles": "All files",
@@ -5175,6 +5236,7 @@
     "categories": {
       "ai": "AI & language models",
       "ocr": "OCR & document processing",
+      "media": "Video & audio processing",
       "notifications": "Messaging & notifications",
       "email": "Email",
       "storage": "Storage",
@@ -6211,6 +6273,29 @@
             "token": {
               "title": "Bearer token",
               "description": "Sent as Authorization: Bearer. Leave empty if the address is enough. Encrypted, and never shown again."
+            }
+          }
+        }
+      },
+      "media": {
+        "worker": {
+          "name": "Avenvail Media",
+          "description": "Video posters and media details, on your server",
+          "settings": {
+            "url": {
+              "title": "Worker address",
+              "description": "Where Avenvail reaches the media worker. With Docker Compose it's http://avenvail-media:8080."
+            },
+            "apiKey": {
+              "title": "API key",
+              "description": "The worker's MEDIA_TOKEN. Encrypted, and never shown again."
+            }
+          },
+          "presets": {
+            "avenvail-media": {
+              "name": "Avenvail Media",
+              "description": "Video posters and media details, on your server",
+              "setup": "Runs ffmpeg in a container next to Avenvail, so files never leave your server. Start it with docker compose --profile media up -d, then use its AVENVAIL_MEDIA_TOKEN value as the API key. Which media processing runs automatically is chosen under Settings > Processing."
             }
           }
         }

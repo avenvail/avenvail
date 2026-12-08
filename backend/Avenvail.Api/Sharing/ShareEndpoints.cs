@@ -416,12 +416,22 @@ public static class ShareEndpoints
             {
                 meta.Append("<meta name=\"twitter:card\" content=\"summary\">");
             }
-            preview = $"<video src=\"{Enc(rawPath)}\" controls preload=\"metadata\"></video>";
+            var poster = thumbnail is null ? "" : $" poster=\"{Enc($"/s/{token}/thumbnail")}\"";
+            preview = $"<video src=\"{Enc(rawPath)}\" controls preload=\"metadata\"{poster}></video>";
         }
         else if (ContentTypes.IsAudio(file.MimeType))
         {
-            meta.Append($"<meta property=\"og:type\" content=\"website\"><meta property=\"og:audio\" content=\"{Enc(media)}\"><meta property=\"og:audio:type\" content=\"{Enc(file.MimeType)}\"><meta name=\"twitter:card\" content=\"summary\">");
-            preview = $"<div class=\"placeholder\">{FileIcon}<audio src=\"{Enc(rawPath)}\" controls preload=\"metadata\"></audio></div>";
+            meta.Append($"<meta property=\"og:type\" content=\"website\"><meta property=\"og:audio\" content=\"{Enc(media)}\"><meta property=\"og:audio:type\" content=\"{Enc(file.MimeType)}\">");
+            if (thumbnail is not null)
+            {
+                ImageTags(meta, o.Url($"/s/{token}/thumbnail"), thumbnail.ContentType, thumbnail.Width, thumbnail.Height, file.DisplayName);
+                preview = $"<div class=\"placeholder\"><img class=\"cover\" src=\"{Enc($"/s/{token}/thumbnail")}\" alt=\"\"><audio src=\"{Enc(rawPath)}\" controls preload=\"metadata\"></audio></div>";
+            }
+            else
+            {
+                meta.Append("<meta name=\"twitter:card\" content=\"summary\">");
+                preview = $"<div class=\"placeholder\">{FileIcon}<audio src=\"{Enc(rawPath)}\" controls preload=\"metadata\"></audio></div>";
+            }
         }
         else if (thumbnail is not null)
         {
@@ -748,6 +758,7 @@ public static class ShareEndpoints
         ".preview img.page{margin:24px auto;max-width:calc(100% - 48px);border:1px solid var(--border);border-radius:4px}" +
         ".placeholder{display:flex;flex-direction:column;align-items:center;gap:12px;padding:48px 16px;color:var(--dim)}" +
         ".placeholder audio{width:min(480px,100%)}" +
+        ".placeholder img.cover{width:min(320px,100%);height:auto;border-radius:8px}" +
         ".icon{width:48px;height:48px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}" +
         ".bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:16px 20px;border-top:1px solid var(--border)}" +
         ".info{flex:1 1 240px;min-width:0}" +

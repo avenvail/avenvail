@@ -69,7 +69,7 @@ test('folder filters search descendants, honor Include subfolders and never leav
 	await expect(page.getByTestId('folder-list').getByText(`B-${s.run}`)).toBeVisible()
 	await expectFiles(page, s.run, ['document.txt', 'screenshot-1.png'])
 	await expect(page.getByRole('checkbox', { name: 'Include subfolders' })).toBeHidden()
-	await expect(page.getByPlaceholder('Search this folder...')).toBeVisible()
+	await expect(page.getByPlaceholder('Search this folder…')).toBeVisible()
 
 	await page.getByTestId('filters-button').click()
 	const builder = page.getByTestId('filter-builder')

@@ -180,6 +180,33 @@ export type CheckResult = {
     userName: string;
 };
 
+export type CleanupRequest = {
+    /**
+     * The copy to keep. When set, `Trash` must name every other active copy.
+     */
+    keep?: null | string;
+    /**
+     * The copies to move to the trash.
+     */
+    trash?: null | Array<string>;
+    /**
+     * The `review` of the group as the user reviewed it, read with `GET /duplicates/{sha256}`.
+     */
+    review?: null | string;
+};
+
+export type CleanupResult = {
+    /**
+     * How many copies left the library.
+     */
+    trashed: number;
+    /**
+     * True when trash retention is zero and the copies were deleted for good.
+     */
+    deleted: boolean;
+    group: null | DuplicateGroup;
+};
+
 export type CodeRequest = {
     code?: null | string;
 };
@@ -450,19 +477,82 @@ export type DisableRequest = {
     cancelRuns: boolean;
 };
 
+export type DuplicateCopy = {
+    id: string;
+    name: string;
+    folderId: null | string;
+    createdAt: string;
+    contentUrl: string;
+    /**
+     * The copy's tags.
+     */
+    tags: Array<TagRef>;
+    /**
+     * How many working links share the copy on its own or with other files. Trashing the copy ends them for good.
+     */
+    shares: number;
+    /**
+     * How many field values the copy has.
+     */
+    fields: number;
+    /**
+     * How many attachments the copy has, not counting ones file processing made.
+     */
+    attachments: number;
+};
+
 export type DuplicateGroup = {
     sha256: string;
+    /**
+     * The size of one copy.
+     */
     size: number;
     count: number;
+    /**
+     * The space the copies other than one take up.
+     */
     wasted: number;
-    files: Array<CopyItem>;
+    preview: DuplicatePreview;
+    /**
+     * The copies, oldest first: at most fifty in the list, at most a thousand when the group is read on its own.
+     */
+    files: Array<DuplicateCopy>;
+    /**
+     * Stands for the copies listed with their links, tags, fields and attachments; it changes when any of them do. A cleanup sends back the one from the group read on its own.
+     */
+    review: string;
 };
 
 export type DuplicatePage = {
     items: Array<DuplicateGroup>;
     nextCursor: null | string;
+    /**
+     * The number of groups, on the first page only.
+     */
     total: null | number;
+    /**
+     * The space those copies take up, on the first page only.
+     */
     totalWasted: null | number;
+    /**
+     * The number of copies beyond one per group, on the first page only.
+     */
+    totalExtra: null | number;
+};
+
+/**
+ * The oldest copy, whose preview stands for the group.
+ */
+export type DuplicatePreview = {
+    id: string;
+    name: string;
+    mimeType: string;
+    contentUrl: string;
+    thumbnailUrl: null | string;
+    /**
+     * The text read from the document, when it has one.
+     */
+    textUrl: null | string;
 };
 
 export type EmptyResult = {
@@ -543,6 +633,7 @@ export type FileDetail = {
     runs: Array<FileRunItem>;
     copies: null | Copies;
     createdBy: null | CreatedBy;
+    media: null | MediaInfo;
 };
 
 export type FileFieldItem = {
@@ -575,6 +666,7 @@ export type FileListItem = {
      * The text read from the document (its "Document text" attachment), when it has one.
      */
     textUrl: null | string;
+    durationMs: null | number;
 };
 
 export type FileListPage = {
@@ -895,6 +987,31 @@ export type Me = {
     role: 'member' | 'admin';
 };
 
+/**
+ * What a media processor read from a video or audio file.
+ */
+export type MediaInfo = {
+    /**
+     * How long it plays.
+     */
+    durationMs: null | number;
+    format: null | string;
+    videoCodec: null | string;
+    audioCodec: null | string;
+    frameRate: null | number;
+    /**
+     * Bits per second over the whole file.
+     */
+    bitrate: null | number;
+    /**
+     * Clockwise degrees a player turns the picture.
+     */
+    rotation: null | number;
+    hasAudio: null | boolean;
+    audioChannels: null | number;
+    sampleRate: null | number;
+};
+
 export type MergeRequest = {
     into?: null | string;
 };
@@ -1037,9 +1154,9 @@ export type ProcessingItem = {
     error: null | string;
     updatedAt: string;
     /**
-     * Why a skipped processor didn't run: it was off, the file was over its limit, or its output was deleted. It can still be run on this file by hand.
+     * Why a skipped processor didn't run: it was off, the file was over the administrator's limit, its output was deleted, or it waits for a connection; these can still be run on this file by hand. `over_processor_limit` means the file is larger than the processor can ever take.
      */
-    skipReason: 'disabled' | 'too_large' | 'removed' | null;
+    skipReason: 'disabled' | 'too_large' | 'removed' | 'needs_connection' | 'over_processor_limit' | null;
     /**
      * For a failure: `permanent` when the file can't be processed as it is, `transient` when something else failed and retries ran out.
      */
@@ -1064,6 +1181,14 @@ export type ProcessorSettingsItem = {
      * Whether an administrator changed the defaults.
      */
     customized: boolean;
+    /**
+     * The kind of connection the processor needs, such as Media processing, or null when it needs none.
+     */
+    needs: null | string;
+    /**
+     * Whether an administrator has a connection the processor can use. Always true when it needs none.
+     */
+    connected: boolean;
 };
 
 export type ProcessorStatus = {
@@ -1093,6 +1218,10 @@ export type ProcessorStatus = {
      * Bulk actions queued or running for the processor.
      */
     pending: Array<'retry-failed' | 'regenerate' | 'remove-output'>;
+    /**
+     * Files waiting for a connection the processor needs.
+     */
+    waitingForConnection: number;
 };
 
 export type Progress = {
@@ -4744,6 +4873,7 @@ export type ListDuplicatesData = {
     path?: never;
     query?: {
         cursor?: string;
+        sort?: string;
     };
     url: '/api/v1/files/duplicates';
 };
@@ -4773,6 +4903,84 @@ export type ListDuplicatesResponses = {
 };
 
 export type ListDuplicatesResponse = ListDuplicatesResponses[keyof ListDuplicatesResponses];
+
+export type GetDuplicateGroupData = {
+    body?: never;
+    path: {
+        sha256: string;
+    };
+    query?: never;
+    url: '/api/v1/files/duplicates/{sha256}';
+};
+
+export type GetDuplicateGroupErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetDuplicateGroupError = GetDuplicateGroupErrors[keyof GetDuplicateGroupErrors];
+
+export type GetDuplicateGroupResponses = {
+    /**
+     * OK
+     */
+    200: DuplicateGroup;
+};
+
+export type GetDuplicateGroupResponse = GetDuplicateGroupResponses[keyof GetDuplicateGroupResponses];
+
+export type CleanUpDuplicatesData = {
+    body: CleanupRequest;
+    path: {
+        sha256: string;
+    };
+    query?: never;
+    url: '/api/v1/files/duplicates/{sha256}/cleanup';
+};
+
+export type CleanUpDuplicatesErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CleanUpDuplicatesError = CleanUpDuplicatesErrors[keyof CleanUpDuplicatesErrors];
+
+export type CleanUpDuplicatesResponses = {
+    /**
+     * OK
+     */
+    200: CleanupResult;
+};
+
+export type CleanUpDuplicatesResponse = CleanUpDuplicatesResponses[keyof CleanUpDuplicatesResponses];
 
 export type TrashFileData = {
     body?: never;

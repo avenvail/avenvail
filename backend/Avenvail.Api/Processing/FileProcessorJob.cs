@@ -55,7 +55,8 @@ public sealed partial class FileProcessorJob(
         }
         var input = FileProcessing.Describe(file);
         var (setting, stamp) = await processing.SettingAsync(processor, ct);
-        if (FileProcessing.SkipReason(processor, setting, input, run.ManualRequested ? ProcessingMode.Manual : ProcessingMode.Automatic) is { } reason)
+        var mode = run.ManualRequested ? ProcessingMode.Manual : ProcessingMode.Automatic;
+        if (FileProcessing.SkipReason(processor, setting, input, mode, await processing.ConnectedAsync(processor, ct)) is { } reason)
         {
             await RecordSkipAsync(owner, reason, stamp, ct);
             return;
@@ -66,6 +67,26 @@ public sealed partial class FileProcessorJob(
             var result = await ProcessAsync(processor, input, file.Blob!.ObjectKey, ct);
             Validate(result);
             await CommitAsync(owner, result, ct);
+        }
+        catch (ProcessorConnectionException e) when (!ct.IsCancellationRequested)
+        {
+            db.ChangeTracker.Clear();
+            if (e.ConnectionId is { } connectionId
+                && await ProcessorConnections.MarkUnusableAsync(db, connectionId, e.Revision, Trim(e.Message), CancellationToken.None))
+            {
+                logger.LogWarning("{Processor} couldn't use connection {ConnectionId}: {Reason}", processor.Id, connectionId, e.Message);
+            }
+            processing.RefreshSettings();
+            if (await processing.ConnectedAsync(processor, ct))
+            {
+                if (job.IsLastAttempt)
+                {
+                    await RecordFailureAsync(owner, Trim(e.Message), ProcessorErrorKinds.Transient);
+                    return;
+                }
+                throw new RetryJobLaterException(e.Message, TimeSpan.FromMinutes(1), e);
+            }
+            await RecordSkipAsync(owner, ProcessorSkipReasons.NeedsConnection, stamp, CancellationToken.None);
         }
         catch (Exception e)
         {
@@ -127,7 +148,7 @@ public sealed partial class FileProcessorJob(
     private async Task RecordSkipAsync(Owner o, string reason, long stamp, CancellationToken ct)
     {
         var version = o.Processor.Version;
-        var keep = reason != ProcessorSkipReasons.Unsupported;
+        var keep = !ProcessorSkipReasons.Unprocessable(reason);
         var now = DateTime.UtcNow;
         var rows = await Owned(o).ExecuteUpdateAsync(s => s
             .SetProperty(r => r.State, r => keep && r.SucceededVersion == version ? ProcessorRunState.Succeeded : ProcessorRunState.Skipped)
@@ -216,6 +237,10 @@ public sealed partial class FileProcessorJob(
         if (result.Facts is { } facts && (facts.Width is <= 0 || facts.Height is <= 0))
         {
             throw new PermanentJobException("The processor reported an invalid size.");
+        }
+        if (result.Facts?.Duration is { } duration && (duration < TimeSpan.Zero || duration > TimeSpan.FromDays(30)))
+        {
+            throw new PermanentJobException("The processor reported an invalid duration.");
         }
         if (result.Text is { } text && (Attachments.CleanName(text.Name) != text.Name || text.Content is null))
         {
@@ -352,6 +377,16 @@ public sealed partial class FileProcessorJob(
                 {
                     var utc = DateTime.SpecifyKind(takenAt, DateTimeKind.Utc);
                     await files.ExecuteUpdateAsync(s => s.SetProperty(f => f.TakenAt, utc), CancellationToken.None);
+                }
+                if (facts.Duration is { } duration)
+                {
+                    var ms = (long)duration.TotalMilliseconds;
+                    await files.ExecuteUpdateAsync(s => s.SetProperty(f => f.DurationMs, ms), CancellationToken.None);
+                }
+                if (facts.Media is { } media)
+                {
+                    var json = JsonSerializer.Serialize(media, FileEndpoints.MediaJson);
+                    await files.ExecuteUpdateAsync(s => s.SetProperty(f => f.Media, json), CancellationToken.None);
                 }
             }
             if (text is not null)

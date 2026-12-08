@@ -37,6 +37,17 @@ describe('FileDetail with a skipped processor', () => {
 		wrapper.unmount()
 	})
 
+	it('says when a file is too large for the processor and offers no run', async () => {
+		getFile.mockResolvedValue({ data: detail([{ processor: 'avenvail.media.poster', name: 'Video thumbnails', state: 'skipped', error: null, updatedAt: '2026-12-07T00:00:00Z', skipReason: 'over_processor_limit', errorKind: null }]) })
+		const wrapper = await mountSuspended(FileDetail, { props: { id: 'f1' } })
+		await flushPromises()
+
+		const note = wrapper.find('[data-testid="processing-skipped"]')
+		expect(note.text()).toContain('Video thumbnails skipped this file because the file is larger than it can ever handle.')
+		expect(note.find('button').exists()).toBe(false)
+		wrapper.unmount()
+	})
+
 	it('says whether retrying a failed processor can help', async () => {
 		getFile.mockResolvedValue({ data: detail([{ processor: 'avenvail.images.thumbnails', name: 'Image thumbnails', state: 'failed', error: 'The image is damaged.', updatedAt: '2026-12-07T00:00:00Z', skipReason: null, errorKind: 'permanent' }]) })
 		const wrapper = await mountSuspended(FileDetail, { props: { id: 'f1' } })

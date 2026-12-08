@@ -153,6 +153,10 @@ public sealed class StoredFile
     public int? Width { get; set; }
     public int? Height { get; set; }
     public DateTime? TakenAt { get; set; }
+    /// <summary>How long a video or audio file plays, in milliseconds, filled in by a media processor.</summary>
+    public long? DurationMs { get; set; }
+    /// <summary>A video or audio file's details (<see cref="Avenvail.Plugins.MediaDetails"/>) as JSON, filled in by a media processor.</summary>
+    public string? Media { get; set; }
     /// <summary>How the file was made when that matters to workflows, such as <see cref="FileOrigins.Paste"/>; null for ordinary uploads.</summary>
     public string? Origin { get; init; }
     /// <summary>The workflow whose run created the file; that workflow never starts on it automatically.</summary>
@@ -415,6 +419,8 @@ public static class ProcessorSkipReasons
 {
     /// <summary>The processor doesn't handle this kind or size of file.</summary>
     public const string Unsupported = "unsupported";
+    /// <summary>The file is larger than the processor can ever take; unlike <see cref="TooLarge"/>, asking by hand doesn't help.</summary>
+    public const string OverProcessorLimit = "over_processor_limit";
     /// <summary>Automatic processing is turned off for the processor.</summary>
     public const string Disabled = "disabled";
     /// <summary>The file is larger than the automatic limit an administrator set.</summary>
@@ -423,6 +429,11 @@ public static class ProcessorSkipReasons
     public const string Removed = "removed";
     /// <summary>The file was in Trash when its turn came; it's processed when it's restored.</summary>
     public const string Trashed = "trashed";
+    /// <summary>The processor needs a connection no administrator has yet; it's processed when one is added.</summary>
+    public const string NeedsConnection = "needs_connection";
+
+    /// <summary>Whether the processor can't take the file at all, so no earlier outcome is kept and nobody can ask again.</summary>
+    public static bool Unprocessable(string? reason) => reason is Unsupported or OverProcessorLimit;
 }
 
 public static class ProcessorErrorKinds

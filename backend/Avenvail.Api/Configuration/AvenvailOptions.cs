@@ -104,6 +104,10 @@ public sealed class AvenvailOptions
         {
             errors.Add("Avenvail:Jobs:Workers must be between 0 and 16.");
         }
+        if (Jobs.LongWorkers is < 1 or > 8)
+        {
+            errors.Add("Avenvail:Jobs:LongWorkers must be between 1 and 8.");
+        }
         if (Jobs.LeaseDuration < TimeSpan.FromSeconds(10))
         {
             errors.Add("Avenvail:Jobs:LeaseDuration must be at least 10 seconds.");
@@ -260,6 +264,12 @@ public sealed class JobOptions
 {
     /// <summary>How many jobs run at once. Zero stops background processing.</summary>
     public int Workers { get; set; } = 2;
+
+    /// <summary>
+    /// How many long jobs, such as sending a large video to the media worker, run at once. They run only here, so the
+    /// <see cref="Workers"/> stay free for everything else.
+    /// </summary>
+    public int LongWorkers { get; set; } = 1;
 
     /// <summary>How long a claimed job stays reserved without a heartbeat before another worker may take it.</summary>
     public TimeSpan LeaseDuration { get; set; } = TimeSpan.FromMinutes(2);

@@ -89,8 +89,13 @@ public sealed class JobRunner(
         return failed + requeued;
     }
 
-    public async Task<ClaimedJob?> ClaimAsync(string worker, CancellationToken ct)
+    public async Task<ClaimedJob?> ClaimAsync(string worker, CancellationToken ct, JobLane lane = JobLane.Any)
     {
+        var longTypes = registry.LongTypes;
+        if (lane == JobLane.Long && longTypes.Length == 0)
+        {
+            return null;
+        }
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
         var now = DateTime.UtcNow;
@@ -109,6 +114,12 @@ public sealed class JobRunner(
         for (var i = 0; i < 3; i++)
         {
             var due = db.Jobs.Where(j => (j.State == JobState.Queued && j.DueAt <= now) || (j.State == JobState.Running && j.LeaseExpiresAt < now));
+            due = lane switch
+            {
+                JobLane.Standard => due.Where(j => !longTypes.Contains(j.Type)),
+                JobLane.Long => due.Where(j => longTypes.Contains(j.Type)),
+                _ => due,
+            };
             var candidate = await (lowFirst ? due.OrderBy(j => j.Priority) : due.OrderByDescending(j => j.Priority))
                 .ThenBy(j => j.DueAt)
                 .ThenBy(j => j.Id)
@@ -249,7 +260,7 @@ public sealed class JobRunner(
         var message = error switch
         {
             OperationCanceledException when timeout.IsCancellationRequested => $"Timed out after {type.Timeout}.",
-            PermanentJobException => error.Message,
+            PermanentJobException or RetryJobLaterException => error.Message,
             _ => $"{error.GetType().Name}: {error.Message}",
         };
         if (error is PermanentJobException || job.Attempt >= job.MaxAttempts)
@@ -259,6 +270,10 @@ public sealed class JobRunner(
         }
 
         var delay = RetryDelay(job.Attempt);
+        if (error is RetryJobLaterException { RetryAfter: var after } && after > delay)
+        {
+            delay = after > MaxRetryDelay ? MaxRetryDelay : after;
+        }
         logger.LogWarning(error, "Job {JobId} ({Type}) failed on attempt {Attempt}; retrying in {Delay}", job.Id, job.Type, job.Attempt, delay);
         var trimmed = Trim(message);
         return await RecordAsync(job, JobState.Queued, s => s

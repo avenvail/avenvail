@@ -186,6 +186,7 @@ public static class ConnectionCategories
 {
     public const string Ai = "ai";
     public const string Ocr = "ocr";
+    public const string Media = "media";
     public const string Notifications = "notifications";
     public const string Email = "email";
     public const string Storage = "storage";
@@ -729,8 +730,11 @@ public static class Outbound
     public static NodeException Classified(string code, string message, ExternalOutcome outcome, TimeSpan? retryAfter = null, bool retryable = true, DateTimeOffset? retryAt = null, string? detail = null) =>
         new(code, message, retryable && outcome != ExternalOutcome.Rejected) { Outcome = outcome, RetryAfter = retryAfter, RetryAt = retryAt, Detail = detail };
 
-    /// <summary>Counts the bytes actually read; a declared length only refuses early.</summary>
-    private static async Task<byte[]> ReadBytesAsync(HttpResponseMessage response, int maxBytes, CancellationToken ct)
+    /// <summary>
+    /// The response body, reading at most <paramref name="maxBytes"/>. A longer body fails with <c>response_too_large</c>;
+    /// it is never cut. Counts the bytes actually read; a declared length only refuses early.
+    /// </summary>
+    public static async Task<byte[]> ReadBytesAsync(HttpResponseMessage response, int maxBytes, CancellationToken ct)
     {
         try
         {

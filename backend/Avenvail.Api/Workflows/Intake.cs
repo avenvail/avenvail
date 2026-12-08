@@ -44,6 +44,11 @@ public static class ReservedFiles
             file.State = FileState.Active;
             file.Revision++;
         }
+        if (previous != blob.Id)
+        {
+            file.DurationMs = null;
+            file.Media = null;
+        }
         return previous is { } before && before != blob.Id ? before : null;
     }
 

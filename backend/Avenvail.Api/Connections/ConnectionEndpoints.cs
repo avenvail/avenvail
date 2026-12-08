@@ -1,13 +1,17 @@
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
+using Avenvail.Api.Jobs;
+using Avenvail.Api.Processing;
 using Avenvail.Api.Security;
 using Avenvail.Api.Workflows;
+using Avenvail.Plugins;
 using Avenvail.Plugins.Connections;
 using Avenvail.Plugins.Workflows;
 
@@ -102,7 +106,7 @@ public static class ConnectionEndpoints
     private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, CancellationToken ct) =>
         await FindAsync(db, id, user, ct) is { } c ? Results.Json(await ItemAsync(db, service, registry, c, ct), WorkflowJson.Options) : NotFound();
 
-    private static async Task<IResult> CreateAsync(CreateRequest body, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, CancellationToken ct)
+    private static async Task<IResult> CreateAsync(CreateRequest body, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, JobQueue queue, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
     {
         var ownerId = FileEndpoints.OwnerId(user);
         if (body.TypeId is null || registry.Type(body.TypeId) is not { } type)
@@ -152,11 +156,12 @@ public static class ConnectionEndpoints
             return SettingsInvalid(issues);
         }
         db.Add(connection);
+        await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, type.Descriptor, AuthPolicies.IsAdmin(user), ct);
         await db.SaveChangesAsync(ct);
         return Results.Json(await ItemAsync(db, service, registry, connection, ct), WorkflowJson.Options, statusCode: StatusCodes.Status201Created);
     }
 
-    private static async Task<IResult> UpdateAsync(Guid id, UpdateRequest body, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, CancellationToken ct)
+    private static async Task<IResult> UpdateAsync(Guid id, UpdateRequest body, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, JobQueue queue, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } connection)
         {
@@ -210,6 +215,7 @@ public static class ConnectionEndpoints
         }
         connection.Revision++;
         connection.UpdatedAt = DateTime.UtcNow;
+        await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, type.Descriptor, AuthPolicies.IsAdmin(user), ct);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -240,7 +246,7 @@ public static class ConnectionEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> TestAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, CancellationToken ct)
+    private static async Task<IResult> TestAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService service, ConnectionRegistry registry, JobQueue queue, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
     {
         if (await FindAsync(db, id, user, ct) is not { } connection)
         {
@@ -250,7 +256,11 @@ public static class ConnectionEndpoints
         {
             return Unusable(registry, connection);
         }
-        await service.TestAsync(connection, resolved, ct);
+        var result = await service.TestAsync(connection, resolved, ct);
+        if (result.Status != ConnectionTestStatus.Failed)
+        {
+            await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, resolved.Type.Descriptor, AuthPolicies.IsAdmin(user), ct);
+        }
         await db.SaveChangesAsync(ct);
         return Results.Json(await ItemAsync(db, service, registry, connection, ct), WorkflowJson.Options);
     }

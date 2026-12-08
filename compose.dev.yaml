@@ -30,6 +30,26 @@ services:
     environment:
       OCR_TOKEN: ${AVENVAIL_OCR_TOKEN:-}
 
+  # `docker compose -f compose.dev.yaml --profile media up --build`
+  avenvail-media:
+    profiles: [media]
+    build:
+      context: .
+      dockerfile: workers/media/Dockerfile
+    image: avenvail-media:local
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=64m
+    volumes:
+      - avenvail-media-scratch:/scratch
+    environment:
+      MEDIA_TOKEN: ${AVENVAIL_MEDIA_TOKEN:-}
+    mem_limit: 2g
+
   # S3-compatible storage (SeaweedFS). See https://docs.avenvail.dev/development#testing-s3-locally
   s3:
     profiles: [s3]
@@ -69,5 +89,6 @@ volumes:
   avenvail-data:
   avenvail-backups:
   s3-data:
+  avenvail-media-scratch:
   docs-node-modules:
   website-node-modules:

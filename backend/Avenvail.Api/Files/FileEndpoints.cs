@@ -25,6 +25,8 @@ public static class FileEndpoints
         files.MapGet("/search-query", ParseSearchAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("ParseSearchQuery").WithSummary("Parse a search query").Produces<SearchQueryResult>();
         files.MapGet("/automation", AutomationAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("GetFilesAutomation").WithSummary("Get files' automation status").Produces<ItemList<AutomationItem>>();
         files.MapGet("/duplicates", Duplicates.ListAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("ListDuplicates").WithSummary("List groups of identical files").Produces<DuplicatePage>();
+        files.MapGet("/duplicates/{sha256}", Duplicates.GetAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("GetDuplicateGroup").WithSummary("Get a group of identical files").Produces<DuplicateGroup>().ProducesProblem(StatusCodes.Status404NotFound);
+        files.MapPost("/duplicates/{sha256}/cleanup", Duplicates.CleanupAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("CleanUpDuplicates").WithSummary("Trash copies of a group of identical files").Produces<Duplicates.CleanupResult>().ProducesProblem(StatusCodes.Status409Conflict);
         files.MapGet("/{id:guid}", GetAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("GetFile").WithSummary("Get a file").Produces<FileDetail>();
         files.MapPatch("/{id:guid}", UpdateAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("RenameFile").WithSummary("Rename a file").Produces<FileDetail>();
         files.MapPost("/{id:guid}/move", MoveAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("MoveFile").WithSummary("Move a file to a folder").Produces<FileDetail>();
@@ -40,10 +42,10 @@ public static class FileEndpoints
     public sealed record FileListItem(
         Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, IReadOnlyList<TagEndpoints.TagRef> Tags,
         string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt, IReadOnlyList<SearchMatch>? Matches = null, FileAutomationStatus? Automation = null,
-        string? TextUrl = null);
+        string? TextUrl = null, long? DurationMs = null);
 
     /// <param name="Name">The processor's name, as on the Processing settings page.</param>
-    /// <param name="SkipReason">Why a skipped processor didn't run: it was off, the file was over its limit, or its output was deleted. It can still be run on this file by hand.</param>
+    /// <param name="SkipReason">Why a skipped processor didn't run: it was off, the file was over the administrator's limit, its output was deleted, or it waits for a connection; these can still be run on this file by hand. <c>over_processor_limit</c> means the file is larger than the processor can ever take.</param>
     /// <param name="ErrorKind">For a failure: <c>permanent</c> when the file can't be processed as it is, <c>transient</c> when something else failed and retries ran out.</param>
     public sealed record ProcessingItem(
         string Processor,
@@ -51,7 +53,7 @@ public static class FileEndpoints
         [property: ApiValues("queued", "succeeded", "failed", "skipped")] string State,
         string? Error,
         DateTime UpdatedAt,
-        [property: ApiValues(ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed)] string? SkipReason = null,
+        [property: ApiValues(ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed, ProcessorSkipReasons.NeedsConnection, ProcessorSkipReasons.OverProcessorLimit)] string? SkipReason = null,
         [property: ApiValues(ProcessorErrorKinds.Permanent, ProcessorErrorKinds.Transient)] string? ErrorKind = null);
 
     public sealed record FileDetail(
@@ -75,7 +77,14 @@ public static class FileEndpoints
         IReadOnlyList<AttachmentEndpoints.AttachmentItem> Attachments,
         IReadOnlyList<FileRunItem> Runs,
         Copies? Copies,
-        CreatedBy? CreatedBy);
+        CreatedBy? CreatedBy,
+        MediaInfo? Media);
+
+    /// <summary>What a media processor read from a video or audio file.</summary>
+    /// <param name="DurationMs">How long it plays.</param>
+    /// <param name="Bitrate">Bits per second over the whole file.</param>
+    /// <param name="Rotation">Clockwise degrees a player turns the picture.</param>
+    public sealed record MediaInfo(long? DurationMs, string? Format, string? VideoCodec, string? AudioCodec, double? FrameRate, long? Bitrate, int? Rotation, bool? HasAudio, int? AudioChannels, int? SampleRate);
 
     /// <summary>The workflow run that created the file.</summary>
     /// <param name="WorkflowName">Null when the workflow was deleted.</param>
@@ -234,6 +243,7 @@ public static class FileEndpoints
                 f.Width,
                 f.Height,
                 f.TakenAt,
+                f.DurationMs,
                 Thumbnail = f.Derivatives.Where(d => d.Kind == DerivativeKinds.Thumbnail).Select(d => (Guid?)d.BlobId).FirstOrDefault(),
                 Text = db.Set<Attachment>().Where(a => a.FileId == f.Id && a.NormalizedName == textName).Select(a => (Guid?)a.Id).FirstOrDefault(),
                 Tags = f.Tags.OrderBy(ft => ft.Tag.NormalizedName).Select(ft => new TagEndpoints.TagRef(ft.TagId, ft.Tag.Name)).ToList(),
@@ -274,7 +284,8 @@ public static class FileEndpoints
                 r.TakenAt,
                 matches.GetValueOrDefault(r.Id),
                 FileAutomation.Status(runs.GetValueOrDefault(r.Id)),
-                r.Text is { } text ? AttachmentEndpoints.ContentPath(r.Id, text) : null))],
+                r.Text is { } text ? AttachmentEndpoints.ContentPath(r.Id, text) : null,
+                r.DurationMs))],
             next,
             total));
     }
@@ -330,7 +341,7 @@ public static class FileEndpoints
             {
                 return ApiProblems.NotFound();
             }
-            if (!only.Accepts(FileProcessing.Describe(file)))
+            if (!FileProcessing.Handles(only, FileProcessing.Describe(file)))
             {
                 return ApiProblems.Result(StatusCodes.Status400BadRequest, "processor_unsupported", "The processor doesn't handle this file.");
             }
@@ -470,7 +481,7 @@ public static class FileEndpoints
             .AsSplitQuery()
             .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Active, ct);
 
-    private static readonly string[] VisibleSkips = [ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed];
+    private static readonly string[] VisibleSkips = [ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed, ProcessorSkipReasons.NeedsConnection, ProcessorSkipReasons.OverProcessorLimit];
 
     internal static async Task<FileDetail> DetailAsync(AvenvailDbContext db, StoredFile file, ShareIssuer shares, AvenvailOptions options, CancellationToken ct, IEnumerable<IFileProcessor> processors)
     {
@@ -508,8 +519,35 @@ public static class FileEndpoints
             await AttachmentEndpoints.ForFileAsync(db, file.Id, ct),
             (await FileAutomation.RunsAsync(db, file.OwnerId, [file.Id], ct)).GetValueOrDefault(file.Id) ?? [],
             await Duplicates.NoteAsync(db, file.OwnerId, file.Blob?.Sha256 ?? await db.Blobs.Where(b => b.Id == file.BlobId).Select(b => b.Sha256).FirstOrDefaultAsync(ct), file.Id, ct),
-            await CreatedByAsync(db, file, ct));
+            await CreatedByAsync(db, file, ct),
+            MediaOf(file));
     }
+
+    internal static MediaInfo? MediaOf(StoredFile file)
+    {
+        if (file.DurationMs is null && file.Media is null)
+        {
+            return null;
+        }
+        MediaDetails? details = null;
+        if (file.Media is { } json)
+        {
+            try
+            {
+                details = System.Text.Json.JsonSerializer.Deserialize<MediaDetails>(json, MediaJson);
+            }
+            catch (System.Text.Json.JsonException)
+            {
+            }
+        }
+        return new MediaInfo(file.DurationMs, details?.Format, details?.VideoCodec, details?.AudioCodec, details?.FrameRate, details?.Bitrate,
+            details?.Rotation, details?.HasAudio, details?.AudioChannels, details?.SampleRate);
+    }
+
+    internal static readonly System.Text.Json.JsonSerializerOptions MediaJson = new(System.Text.Json.JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
 
     private static async Task<CreatedBy?> CreatedByAsync(AvenvailDbContext db, StoredFile file, CancellationToken ct)
     {

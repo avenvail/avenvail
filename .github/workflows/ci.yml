@@ -32,6 +32,7 @@ jobs:
       dotnet: ${{ steps.run.outputs.dotnet }}
       backend: ${{ steps.run.outputs.backend }}
       ocr: ${{ steps.run.outputs.ocr }}
+      media: ${{ steps.run.outputs.media }}
       frontend: ${{ steps.run.outputs.frontend }}
       docs: ${{ steps.run.outputs.docs }}
       website: ${{ steps.run.outputs.website }}
@@ -81,6 +82,10 @@ jobs:
               - workers/ocr/**
               - global.json
               - Directory.Build.props
+            media:
+              - workers/media/**
+              - global.json
+              - Directory.Build.props
             frontend:
               - frontend/**
               - workflow-library/**
@@ -110,7 +115,7 @@ jobs:
           ALL: ${{ github.event_name != 'pull_request' || steps.filter.outputs.all == 'true' }}
           FILTERS: ${{ toJSON(steps.filter.outputs) }}
         run: |
-          for job in pins compose dotnet backend ocr frontend docs website e2e; do
+          for job in pins compose dotnet backend ocr media frontend docs website e2e; do
             if [ "$DRAFT" = true ]; then value=false
             elif [ "$ALL" = true ]; then value=true
             else value=$(jq -r --arg job "$job" '.[$job] // "false"' <<< "$FILTERS"); fi
@@ -223,6 +228,38 @@ jobs:
             http://localhost:8090/v1/ocr | grep -q 'order 48213'
       - if: failure()
         run: docker logs ocr
+
+  media:
+    name: Media worker image
+    needs: changes
+    if: needs.changes.outputs.media == 'true'
+    runs-on: ubuntu-latest
+    env:
+      MEDIA_TOKEN: ci-media-token-0123456789
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run the worker's tests with the image's ffmpeg
+        run: docker build --target test -f workers/media/Dockerfile .
+      - run: docker build -f workers/media/Dockerfile -t avenvail-media:ci .
+      - name: Start the worker hardened, as Compose does
+        run: >
+          docker run -d --name media -p 8091:8080 --read-only --tmpfs /tmp:size=64m
+          --cap-drop ALL --security-opt no-new-privileges -v media-scratch:/scratch
+          -e MEDIA_TOKEN=$MEDIA_TOKEN avenvail-media:ci
+      - name: Wait until healthy
+        run: timeout 60 bash -c 'until [ "$(docker inspect -f {{.State.Health.Status}} media)" = healthy ]; do sleep 2; done'
+      - name: Refuses requests without the token
+        run: test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8091/v1/manifest)" = 401
+      - name: Reads a video and makes its poster
+        run: |
+          docker run --rm --entrypoint ffmpeg avenvail-media:ci -v error -f lavfi -i testsrc2=size=320x240:duration=2 \
+            -c:v libx264 -pix_fmt yuv420p -f matroska - > clip.mkv
+          curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" http://localhost:8091/v1/manifest | grep -q '"id":"avenvail.media"'
+          curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" --data-binary @clip.mkv http://localhost:8091/v1/probe | grep -q '"width":320'
+          curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" --data-binary @clip.mkv -o poster.webp http://localhost:8091/v1/poster
+          test "$(head -c 4 poster.webp)" = RIFF
+      - if: failure()
+        run: docker logs media
 
   frontend:
     name: Frontend
@@ -418,7 +455,7 @@ jobs:
   passed:
     name: CI passed
     if: ${{ !cancelled() && needs.changes.outputs.draft != 'true' }}
-    needs: [changes, pins, compose, format, backend, ocr, frontend, demo, docs, website, e2e]
+    needs: [changes, pins, compose, format, backend, ocr, media, frontend, demo, docs, website, e2e]
     runs-on: ubuntu-latest
     steps:
       - if: needs.changes.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')

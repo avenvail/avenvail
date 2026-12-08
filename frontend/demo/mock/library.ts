@@ -5,9 +5,15 @@ import * as H from '~/api/generated/msw.gen'
 import { deleteBlob, getBlob, putBlob } from './blobs'
 import { detectType, isInlineImage, plainText, servingHeaders, sniffBytes } from './contentTypes'
 import { pdfThumbnail } from './pdfThumbnails'
+import { videoThumbnail } from './videoThumbnails'
 import { notFound, on, Problem, query } from './http'
 import { parse, search, sortResults } from './search'
 import { automation, fieldItem, fileAttachments, fileDetail, fileFields, fileListItem, folderItem, requireFile, requireFolder, tagItem, touch } from './views'
+
+/** Videos the browser can play get a poster drawn from a frame, like the media worker's. */
+function hasPoster(type: string) {
+	return type === 'video/mp4' || type === 'video/webm'
+}
 
 async function content(store: DemoStore, file: DemoFile, thumbnail: boolean, download: boolean) {
 	let blob: Blob | null = null
@@ -16,6 +22,10 @@ async function content(store: DemoStore, file: DemoFile, thumbnail: boolean, dow
 		blob = await getBlob(file.content.blob)
 		if (blob && thumbnail && type === 'application/pdf') {
 			blob = await pdfThumbnail(file.content.blob, blob)
+			type = 'image/webp'
+		}
+		else if (blob && thumbnail && hasPoster(type)) {
+			blob = await videoThumbnail(file.content.blob, blob)
 			type = 'image/webp'
 		}
 	}
@@ -143,7 +153,7 @@ function addUpload(store: DemoStore, blob: File, id: string, folderId: string | 
 			folderId,
 			tags: [],
 			contentUrl: `/api/v1/files/${id}/content`,
-			thumbnailUrl: isInlineImage(mimeType) || mimeType === 'application/pdf' ? `/api/v1/files/${id}/thumbnail` : null,
+			thumbnailUrl: isInlineImage(mimeType) || mimeType === 'application/pdf' || hasPoster(mimeType) ? `/api/v1/files/${id}/thumbnail` : null,
 			width,
 			height,
 			takenAt: null,
@@ -151,6 +161,7 @@ function addUpload(store: DemoStore, blob: File, id: string, folderId: string | 
 			fields: [],
 			attachments: [],
 			createdBy: null,
+			media: null,
 		},
 		content: { blob: id },
 		text,
@@ -306,7 +317,8 @@ export function libraryHandlers(store: DemoStore): HttpHandler[] {
 				return status ? [{ fileId: id, status }] : []
 			}) }
 		}),
-		on(H.handleListDuplicates, () => ({ items: [], nextCursor: null, total: 0, totalWasted: 0 })),
+		on(H.handleListDuplicates, () => ({ items: [], nextCursor: null, total: 0, totalWasted: 0, totalExtra: 0 })),
+		on(H.handleGetDuplicateGroup, () => { throw notFound('group') }),
 		on(H.handleGetFile, ({ params }) => fileDetail(store, requireFile(store, params.id))),
 		on(H.handleRenameFile, async ({ params, request }) => {
 			const file = requireFile(store, params.id)

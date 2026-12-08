@@ -43,6 +43,19 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
         }
     }
 
+    /// <summary>
+    /// Queues a scan when an administrator adds or changes a connection that a processor needs, so files waiting for it
+    /// are processed. The caller saves.
+    /// </summary>
+    public static async Task QueueForConnectionAsync(AvenvailDbContext db, Jobs.JobQueue queue, IEnumerable<IFileProcessor> processors,
+        Avenvail.Plugins.Connections.ConnectionTypeDescriptor type, bool admin, CancellationToken ct)
+    {
+        if (admin && processors.Any(p => p.Info.Needs is { } needs && Connections.ConnectionRegistry.Provides(type, needs)))
+        {
+            await QueueOnceAsync(db, queue, ct);
+        }
+    }
+
     private async Task ScanAsync(CancellationToken ct)
     {
         var total = 0;
@@ -86,6 +99,7 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
     {
         processing.RefreshSettings();
         var (_, stamp) = await processing.SettingAsync(processor, ct);
+        var connected = await processing.ConnectedAsync(processor, ct);
         var restored = db.ProcessorRuns
             .Where(r => r.Processor == processor.Id && r.State == ProcessorRunState.Skipped && r.SkipReason == ProcessorSkipReasons.Trashed
                 && db.Files.Any(f => f.Id == r.FileId && f.State == FileState.Active))
@@ -98,13 +112,14 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
                 && !db.Jobs.Any(j => j.FileId == r.FileId && j.Type == type && (j.State == JobState.Queued || j.State == JobState.Running)))
             .Select(r => r.FileId);
         restored = restored.Union(orphaned);
-        var ids = await Stale(processor, stamp).Select(r => r.FileId).Union(restored).ToListAsync(ct);
+        var ids = await Stale(processor, stamp, connected).Select(r => r.FileId).Union(restored).ToListAsync(ct);
         var total = 0;
         foreach (var chunk in ids.Chunk(BatchSize))
         {
             processing.RefreshSettings();
             (_, stamp) = await processing.SettingAsync(processor, ct);
-            var still = Stale(processor, stamp).Select(r => r.FileId).Union(restored).Where(id => chunk.Contains(id));
+            connected = await processing.ConnectedAsync(processor, ct);
+            var still = Stale(processor, stamp, connected).Select(r => r.FileId).Union(restored).Where(id => chunk.Contains(id));
             var files = await db.Files.Where(f => still.Contains(f.Id) && f.State == FileState.Active).ToListAsync(ct);
             foreach (var file in files)
             {
@@ -117,12 +132,16 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
         return total;
     }
 
-    /// <summary>Runs skipped for being off or too large under settings other than <paramref name="stamp"/>, with no output of this version.</summary>
-    private IQueryable<ProcessorRun> Stale(IFileProcessor processor, long stamp)
+    /// <summary>
+    /// Runs skipped for being off or too large under settings other than <paramref name="stamp"/>, or for a missing connection
+    /// that is now <paramref name="connected"/>, with no output of this version.
+    /// </summary>
+    private IQueryable<ProcessorRun> Stale(IFileProcessor processor, long stamp, bool connected)
     {
         var version = processor.Version;
-        return db.ProcessorRuns.Where(r => r.Processor == processor.Id && r.State == ProcessorRunState.Skipped && Reconsidered.Contains(r.SkipReason)
-            && (r.SettingsStamp == null || r.SettingsStamp != stamp)
+        return db.ProcessorRuns.Where(r => r.Processor == processor.Id && r.State == ProcessorRunState.Skipped
+            && ((Reconsidered.Contains(r.SkipReason) && (r.SettingsStamp == null || r.SettingsStamp != stamp))
+                || (connected && r.SkipReason == ProcessorSkipReasons.NeedsConnection))
             && (r.SucceededVersion == null || r.SucceededVersion != version));
     }
 }

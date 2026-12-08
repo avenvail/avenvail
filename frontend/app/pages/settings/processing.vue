@@ -25,6 +25,11 @@
 						{{ limitLabel(p) }}
 						<span v-if="!p.enabledByDefault"> · {{ t('processing.offByDefault') }}</span>
 					</p>
+					<p v-if="p.needs && !p.connected" class="flex items-center gap-1.5 text-meta text-warning" data-testid="processor-needs-connection">
+						<UIcon name="i-lucide-plug-zap" class="size-3.5 shrink-0" />
+						<span>{{ t('processing.needsConnection', { kind: p.needs }) }}</span>
+						<NuxtLink to="/automations/connections" class="underline hover:text-highlighted">{{ t('processing.addConnection') }}</NuxtLink>
+					</p>
 					<p v-if="statusOf(p)" class="text-meta text-muted tabular-nums" data-testid="processor-status">
 						{{ statusLabel(statusOf(p)!) }}
 					</p>
@@ -186,6 +191,7 @@ function statusLabel(s: ProcessorStatus) {
 	if (s.waiting) parts.push(t('processing.status.waiting', { n: s.waiting }, s.waiting))
 	if (s.failed) parts.push(t('processing.status.failed', { n: s.failed }, s.failed))
 	if (s.skipped) parts.push(t('processing.status.skipped', { n: s.skipped }, s.skipped))
+	if (s.waitingForConnection) parts.push(t('processing.status.waitingForConnection', { n: s.waitingForConnection }, s.waitingForConnection))
 	if (s.outputBytes) parts.push(formatBytes(s.outputBytes))
 	return parts.join(' · ')
 }
