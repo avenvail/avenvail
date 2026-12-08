@@ -95,12 +95,11 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 		inspectorOpen.value = true
 	})
 
-	/** A new folder: start from the file named in the URL, if any. */
+	/** A new folder: show the file named in the URL, if any, and select it once the new list has loaded it. */
 	function reset() {
 		extras.value = new Map()
-		departed.value = null
 		selection.clear()
-		if (routeFile.value) focus(routeFile.value)
+		departed.value = routeFile.value
 	}
 
 	/** After the view's filters change, keep only selected files that still match, loaded or not. */

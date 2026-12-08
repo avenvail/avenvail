@@ -163,14 +163,36 @@ describe('useFileSelectionState', () => {
 		expect(state.multi.value).toBe(true)
 	})
 
-	it('starts a new folder from the file named in the URL', async () => {
-		const { state } = await setup([file('a'), file('b')])
+	it('starts a new folder from the file named in the URL once the new list has it', async () => {
+		const { state, files } = await setup([file('a'), file('b')])
 		state.selection.replace(['a', 'b'])
 		await useRouter().replace({ query: { file: 'b' } })
 
 		state.reset()
+		expect(state.selection.size.value).toBe(0)
+		expect(state.selectedId.value).toBe('b')
 
+		files.value = [file('b'), file('c')]
+		await nextTick()
 		expect([...state.selection.ids.value]).toEqual(['b'])
 		expect(state.selection.anchor.value).toBe('b')
+	})
+
+	it('does not select a file from the previous folder that the new folder lacks', async () => {
+		const { state, files } = await setup([file('source'), file('made')])
+		state.selection.only('made')
+		await nextTick()
+		await useRouter().replace({ query: { file: 'source' } })
+		await vi.waitFor(() => expect(state.selectedId.value).toBe('source'))
+
+		state.reset()
+		files.value = [file('top')]
+		await nextTick()
+		expect(state.selection.size.value).toBe(0)
+		expect(state.selectedId.value).toBe('source')
+
+		state.selection.toggle('top')
+		await nextTick()
+		expect([...state.selection.ids.value]).toEqual(['top'])
 	})
 })
