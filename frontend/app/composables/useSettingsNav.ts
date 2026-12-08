@@ -48,6 +48,7 @@ export function useSettingsNav() {
 						{ label: t('nav.storage'), icon: 'i-lucide-hard-drive', to: '/settings/storage' },
 						{ label: t('nav.processing'), icon: 'i-lucide-cpu', to: '/settings/processing' },
 						{ label: t('nav.imports'), icon: 'i-lucide-import', to: '/settings/imports' },
+						{ label: t('nav.watchedFolders'), icon: 'i-lucide-folder-sync', to: '/settings/watched-folders' },
 						{ label: t('nav.operations'), icon: 'i-lucide-activity', to: '/settings/operations' },
 					],
 				}]

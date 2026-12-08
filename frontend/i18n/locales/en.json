@@ -218,7 +218,15 @@
     "demo_unavailable": "This isn't available in the demo.",
     "processor_limit_invalid": "The size limit must be more than 0.",
     "processor_limit_too_high": "The limit is higher than this processor can handle.",
-    "processor_unsupported": "This processor doesn't handle this file."
+    "processor_unsupported": "This processor doesn't handle this file.",
+    "watched_folder_root_unknown": "That root isn't in Avenvail:WatchedFolders:Roots.",
+    "watched_folder_root_missing": "The root doesn't exist inside the container. Check the volume mount.",
+    "watched_folder_path_unsafe": "Paths must stay inside the root and can't pass through symbolic links.",
+    "watched_folder_path_missing": "There is no folder at that path.",
+    "watched_folder_path_unwritable": "Avenvail can't create that folder. Check the permissions of the mounted folder.",
+    "watched_folder_overlap": "That folder overlaps the watched folder “{name}”. A folder can only be watched once, and not inside another watched folder.",
+    "watched_folder_not_found": "That watched folder no longer exists.",
+    "user_not_found": "That user doesn't exist."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -252,6 +260,7 @@
     "docs": "Documentation",
     "security": "Sign-in and security",
     "imports": "Imports",
+    "watchedFolders": "Watched folders",
     "library": "Library",
     "sharing": "Sharing",
     "automation": "Automation",
@@ -6649,6 +6658,103 @@
     "revokeSharesTitle": "Revoke the shares this import created?",
     "revokeSharesHelp": "Their links, and old addresses leading to them, stop working. The files stay in the library.",
     "confirmKeep": "Keep them"
+  },
+  "watchedFolders": {
+    "title": "Watched folders",
+    "intro": "Folders on the server whose new files are added to a library. Point Syncthing, a scanner or rclone at one and files arrive on their own.",
+    "add": "Watch a folder",
+    "addTitle": "Watch a folder",
+    "editTitle": "Edit watched folder",
+    "loadError": "Couldn't load watched folders",
+    "noRootsTitle": "Watched folders are off",
+    "noRoots": "Mount a folder into the container and list it in Avenvail__WatchedFolders__Roots__0, then restart Avenvail.",
+    "emptyTitle": "No watched folders yet",
+    "emptyDescription": "Watch a folder to add the files that appear in it to a library.",
+    "paused": "Paused",
+    "needsAttention": "Needs attention",
+    "problemCount": "{n} file couldn't be imported | {n} files couldn't be imported",
+    "into": "Into {user}'s library",
+    "intoFolder": "Into {user}'s library, folder {folder}",
+    "imported": "{n} file imported | {n} files imported",
+    "skipped": "{n} already in the library | {n} already in the library",
+    "lastChecked": "checked {when}",
+    "notCheckedYet": "not checked yet",
+    "timing": "Folders are checked every {interval} seconds. A file is picked up once it has been unchanged for {settle} seconds, so files still being copied are left alone.",
+    "actionsFor": "Actions for {name}",
+    "checkNow": "Check now",
+    "checking": "Checking {name}",
+    "checkFailed": "Couldn't check the folder",
+    "pause": "Pause",
+    "resume": "Resume",
+    "showProblems": "Show problems",
+    "stopWatching": "Stop watching",
+    "saved": "Watched folder saved",
+    "added": "Folder is being watched",
+    "saveFailed": "Couldn't save the watched folder",
+    "deleteTitle": "Stop watching {name}?",
+    "deleteHelp": "Files already imported stay in the library, and files in the folder stay where they are.",
+    "deleteConfirm": "Stop watching",
+    "deleteFailed": "Couldn't stop watching the folder",
+    "problemsTitle": "Problems in {name}",
+    "problemsHelp": "These files are still in the watched folder. Each is tried again when it changes, or now with Try again.",
+    "retry": "Try again",
+    "retrying": "Trying the files again",
+    "fields": {
+      "root": "Root",
+      "path": "Folder",
+      "pathHelp": "Inside the root. Created when missing.",
+      "pathPlaceholder": "phone/camera",
+      "name": "Name",
+      "nameHelp": "Shown in this list. The folder's name when left empty.",
+      "owner": "Library of",
+      "target": "Library folder",
+      "targetHelp": "Created when missing. Empty puts files at the top of the library.",
+      "targetPlaceholder": "Top of the library",
+      "keepSubfolders": "Keep subfolders",
+      "keepSubfoldersHelp": "Files in subfolders go into library folders with the same names.",
+      "afterImport": "After a file is imported",
+      "skipDuplicates": "Skip files already in the library",
+      "skipDuplicatesHelp": "A file with the same bytes as one in the library isn't added again. It's still deleted, moved or kept like an imported file.",
+      "intake": "Intake workflows",
+      "enabled": "Watching"
+    },
+    "after": {
+      "delete": {
+        "label": "Delete it from the folder",
+        "description": "The folder works as an inbox and stays empty.",
+        "short": "deleted after import"
+      },
+      "move": {
+        "label": "Move it to .avenvail-done",
+        "description": "Kept in a hidden folder inside the watched folder, with the same subfolders.",
+        "short": "moved to .avenvail-done"
+      },
+      "keep": {
+        "label": "Leave it where it is",
+        "description": "Avenvail remembers it and imports it again only if it changes.",
+        "short": "left in place"
+      }
+    },
+    "intake": {
+      "automatic": {
+        "label": "Run intake workflows",
+        "description": "Files go through the owner's intake workflows, like any upload."
+      },
+      "bypass": {
+        "label": "Save files directly",
+        "description": "Intake workflows are skipped. Upload workflows still run."
+      }
+    },
+    "reasons": {
+      "too_large": "Larger than this server's upload limit",
+      "type_not_allowed": "This kind of file isn't accepted",
+      "storage_full": "Not enough storage space",
+      "unreadable": "Avenvail can't read the file",
+      "not_removed": "Imported, but Avenvail couldn't delete or move it",
+      "intake_rejected": "The intake workflow doesn't accept this file",
+      "intake_unavailable": "The intake workflow isn't available",
+      "quarantine_full": "Quarantine is full"
+    }
   },
   "fileTypes": {
     "placeholder": "Images, documents or a MIME type such as image/png",

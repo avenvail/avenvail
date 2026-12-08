@@ -12883,6 +12883,458 @@
           }
         ]
       }
+    },
+    "/api/v1/watched-folders": {
+      "get": {
+        "tags": [
+          "Other"
+        ],
+        "summary": "List watched folders",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "ListWatchedFolders",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchedFolderList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Other"
+        ],
+        "summary": "Watch a folder",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "CreateWatchedFolder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchedFolderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchedFolderItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/watched-folders/{id}": {
+      "put": {
+        "tags": [
+          "Other"
+        ],
+        "summary": "Change a watched folder",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "UpdateWatchedFolder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WatchedFolderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchedFolderItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Other"
+        ],
+        "summary": "Stop watching a folder",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "DeleteWatchedFolder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/watched-folders/{id}/check": {
+      "post": {
+        "tags": [
+          "Other"
+        ],
+        "summary": "Check a watched folder now",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "CheckWatchedFolder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/watched-folders/{id}/problems": {
+      "get": {
+        "tags": [
+          "Other"
+        ],
+        "summary": "List files a watched folder couldn't import or remove",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "ListWatchedFolderProblems",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WatchedFolderProblem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/watched-folders/{id}/retry": {
+      "post": {
+        "tags": [
+          "Other"
+        ],
+        "summary": "Try a watched folder's failed files again",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "RetryWatchedFolder",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -20320,6 +20772,277 @@
           }
         }
       },
+      "WatchedFolderItem": {
+        "required": [
+          "id",
+          "name",
+          "root",
+          "path",
+          "ownerId",
+          "ownerName",
+          "targetFolderName",
+          "keepSubfolders",
+          "afterImport",
+          "skipDuplicates",
+          "intakeMode",
+          "enabled",
+          "createdAt",
+          "lastCheckedAt",
+          "lastImportedAt",
+          "importedCount",
+          "skippedCount",
+          "failedCount",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "root": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "targetFolderName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "keepSubfolders": {
+            "type": "boolean"
+          },
+          "afterImport": {
+            "enum": [
+              "delete",
+              "move",
+              "keep"
+            ],
+            "type": "string"
+          },
+          "skipDuplicates": {
+            "type": "boolean"
+          },
+          "intakeMode": {
+            "enum": [
+              "automatic",
+              "bypass"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastCheckedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastImportedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "importedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skippedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "WatchedFolderList": {
+        "required": [
+          "roots",
+          "checkIntervalSeconds",
+          "settleSeconds",
+          "maxUploadBytes",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "roots": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folders inside the container that watched folders may be in (Avenvail:WatchedFolders:Roots). Empty means watched folders are off."
+          },
+          "checkIntervalSeconds": {
+            "type": "integer",
+            "description": "How often each folder is checked.",
+            "format": "int32"
+          },
+          "settleSeconds": {
+            "type": "integer",
+            "description": "How long a file must stay unchanged before it is picked up.",
+            "format": "int32"
+          },
+          "maxUploadBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchedFolderItem"
+            }
+          }
+        }
+      },
+      "WatchedFolderProblem": {
+        "required": [
+          "id",
+          "path",
+          "size",
+          "modifiedAt",
+          "reason",
+          "error",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "modifiedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WatchedFolderRequest": {
+        "required": [
+          "root",
+          "ownerId"
+        ],
+        "type": "object",
+        "properties": {
+          "root": {
+            "type": "string",
+            "description": "One of the configured roots."
+          },
+          "path": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Folder inside the root, created when missing. Empty watches the root itself."
+          },
+          "ownerId": {
+            "type": "string",
+            "description": "The user whose library the files go into.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Shown in the list; the folder's own name when left out."
+          },
+          "targetFolderName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Library folder the files go in, created when missing. Empty puts them at the top of the library."
+          },
+          "keepSubfolders": {
+            "type": "boolean",
+            "description": "Recreate subfolders as library folders.",
+            "default": true
+          },
+          "afterImport": {
+            "enum": [
+              "delete",
+              "move",
+              "keep"
+            ],
+            "type": "string",
+            "description": "What happens to a file once it is in the library.",
+            "default": "delete"
+          },
+          "skipDuplicates": {
+            "type": "boolean",
+            "description": "Skip files whose bytes are already in the owner's library. Skipped files are dealt with as if imported.",
+            "default": true
+          },
+          "intakeMode": {
+            "enum": [
+              "automatic",
+              "bypass"
+            ],
+            "type": "string",
+            "description": "automatic sends files through the owner's intake workflows; bypass saves them directly.",
+            "default": "automatic"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
       "WorkflowConfirmRequest": {
         "type": "object",
         "properties": {
@@ -21054,6 +21777,9 @@
     },
     {
       "name": "Instance"
+    },
+    {
+      "name": "Other"
     }
   ],
   "externalDocs": {

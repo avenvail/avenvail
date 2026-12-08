@@ -15,6 +15,9 @@ services:
       # Optional, for imports: a read-only folder Avenvail may import from. Also set
       # Avenvail__Imports__Roots__0=/import in .env. See https://docs.avenvail.dev/self-hosting/importing
       # - ./import:/import:ro
+      # Optional, for watched folders: a folder whose new files Avenvail adds to a library. Also set
+      # Avenvail__WatchedFolders__Roots__0=/inbox in .env. See https://docs.avenvail.dev/self-hosting/watched-folders
+      # - ./inbox:/inbox
     env_file: .env
 
   # Optional OCR worker: `docker compose --profile ocr up -d`, or set COMPOSE_PROFILES=ocr in .env.

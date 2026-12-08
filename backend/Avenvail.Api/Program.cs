@@ -26,6 +26,7 @@ using Avenvail.Api.Processing;
 using Avenvail.Api.Security;
 using Avenvail.Api.Sharing;
 using Avenvail.Api.Storage;
+using Avenvail.Api.Watching;
 using Avenvail.Api.Workflows;
 using Avenvail.Api.Connections;
 
@@ -116,6 +117,9 @@ builder.Services.AddSingleton<LegacyHosts>();
 builder.Services.AddSingleton<ReservedPaths>();
 builder.Services.AddScoped<LegacyLinkResolver>();
 builder.Services.AddJob<ImportJob>(ImportJob.Type, maxAttempts: 5, timeout: TimeSpan.FromHours(2));
+builder.Services.AddScoped<WatchedFolders>();
+builder.Services.AddJob<WatchedFolderJob>(WatchedFolderJob.Type, maxAttempts: 3, timeout: TimeSpan.FromMinutes(30));
+builder.Services.AddHostedService<WatchedFolderWatcher>();
 builder.Services.AddJob<ProcessBacklogJob>(ProcessBacklogJob.Type, maxAttempts: 3, timeout: TimeSpan.FromMinutes(30));
 builder.Services.AddJob<ProcessBulkJob>(ProcessBulkJob.Type, maxAttempts: 3, timeout: TimeSpan.FromMinutes(30));
 builder.Services.AddRecurringJob(ProcessBacklogJob.Type, TimeSpan.FromHours(1));
@@ -285,6 +289,7 @@ app.MapAiEndpoints();
 app.MapOcrEndpoints();
 app.MapQuarantineEndpoints();
 app.MapImportEndpoints();
+app.MapWatchedFolderEndpoints();
 app.MapLiveEndpoints();
 
 // Shares normally stop at the service worker; this only runs when it isn't installed yet.
