@@ -1,4 +1,4 @@
-import { csrfHeaders } from '~/api/client'
+import { accountHeaders, csrfHeaders, handleResponseError } from '~/api/client'
 import * as Api from '~/api/generated'
 import { formatLocaleFor } from '~~/i18n/locales'
 
@@ -192,7 +192,7 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void, f
 			const xhr = new XMLHttpRequest()
 			current = xhr
 			xhr.open(method, url)
-			for (const [name, value] of Object.entries({ ...csrfHeaders, ...headers })) xhr.setRequestHeader(name, value)
+			for (const [name, value] of Object.entries({ ...csrfHeaders, ...accountHeaders(), ...headers })) xhr.setRequestHeader(name, value)
 			if (progress) xhr.upload.onprogress = e => progress(e.loaded)
 			xhr.onload = () => {
 				let parsed: unknown = null
@@ -200,6 +200,7 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void, f
 					parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null
 				}
 				catch { /* non-JSON body */ }
+				if (xhr.status === 409) void handleResponseError({ status: xhr.status, _data: parsed })
 				resolve({ status: xhr.status, body: parsed })
 			}
 			xhr.onerror = () => resolve({ status: 0, body: null })

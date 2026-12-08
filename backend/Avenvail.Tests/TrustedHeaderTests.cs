@@ -524,7 +524,7 @@ public sealed class TrustedHeaderTests : IDisposable
         write.Content = JsonContent.Create(new { name = "Not yours" });
         var response = await client.SendAsync(write);
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("proxy_identity_changed", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal("account_changed", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
         var daveSession = AvenvailFactory.SessionCookie(response);
         Assert.NotNull(daveSession);
         using (var scope = factory.Services.CreateScope())
@@ -620,5 +620,100 @@ public sealed class TrustedHeaderTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, me.Status);
         Assert.NotEqual(Guid.Empty, winner);
         Assert.Equal(winner, FindUser(factory, "racer").Id);
+    }
+    [Fact]
+    public async Task A_background_read_that_switches_users_is_refused_and_so_are_later_writes()
+    {
+        var factory = Factory();
+        var dave = factory.CreateUser("dave");
+        var adminId = factory.AdminId();
+        var adminSession = await factory.LoginAsync();
+        using var client = factory.AnonymousClient();
+
+        var read = Request(HttpMethod.Get, "/api/v1/folders", "dave", cookie: adminSession);
+        read.Headers.Add(AccountBinding.HeaderName, adminId.ToString());
+        var switched = await client.SendAsync(read);
+        Assert.Equal(HttpStatusCode.Conflict, switched.StatusCode);
+        Assert.Equal(AccountBinding.ChangedCode, (await switched.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        var daveSession = AvenvailFactory.SessionCookie(switched)!;
+
+        var write = Request(HttpMethod.Post, "/api/v1/folders", null, cookie: daveSession);
+        write.Headers.Add(AccountBinding.HeaderName, adminId.ToString());
+        write.Content = JsonContent.Create(new { name = "Meant for admin" });
+        Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(write)).StatusCode);
+        using (var scope = factory.Services.CreateScope())
+        {
+            Assert.False(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().Folders.Any());
+        }
+
+        var bound = Request(HttpMethod.Post, "/api/v1/folders", null, cookie: daveSession);
+        bound.Headers.Add(AccountBinding.HeaderName, dave.ToString());
+        bound.Content = JsonContent.Create(new { name = "Dave's" });
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(bound)).StatusCode);
+
+        var unbound = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/folders", AvenvailFactory.AdminUserName, cookie: daveSession));
+        Assert.Equal(HttpStatusCode.OK, unbound.StatusCode);
+    }
+
+    [Fact]
+    public async Task Another_tab_signing_in_as_someone_else_is_noticed_without_a_proxy()
+    {
+        var plain = new AvenvailFactory();
+        _factories.Add(plain);
+        plain.CreateUser("bob");
+        var bobSession = await plain.LoginAsync("bob");
+        using var client = plain.AnonymousClient();
+        var request = AvenvailFactory.SameOrigin(HttpMethod.Get, "/api/v1/folders", cookie: bobSession);
+        request.Headers.Add(AccountBinding.HeaderName, plain.AdminId().ToString());
+        Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(request)).StatusCode);
+
+        using var token = plain.TokenClient();
+        var tokenRequest = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/me");
+        tokenRequest.Headers.Add(AccountBinding.HeaderName, Guid.NewGuid().ToString());
+        Assert.Equal(HttpStatusCode.OK, (await token.SendAsync(tokenRequest)).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_untrusted_header_ends_a_group_limited_proxy_session()
+    {
+        var factory = Factory(("Avenvail:TrustedHeader:AllowedGroups", "avenvail"));
+        factory.CreateUser("second");
+        var proxied = await MeAsync(factory, AvenvailFactory.AdminUserName, groups: "avenvail");
+        using var client = factory.AnonymousClient();
+        var spoofed = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/auth/me", AvenvailFactory.AdminUserName, Stranger, cookie: proxied.Cookie, groups: "avenvail"));
+        Assert.Equal(HttpStatusCode.Unauthorized, spoofed.StatusCode);
+        Assert.Contains(spoofed.Headers.GetValues("Set-Cookie"), c => c.StartsWith("avenvail_session=;", StringComparison.Ordinal));
+
+        var password = await factory.LoginAsync("second");
+        Assert.Equal(HttpStatusCode.OK, (await MeAsync(factory, "second", Stranger, cookie: password)).Status);
+    }
+
+    [Fact]
+    public async Task A_role_change_keeps_the_session_so_sign_out_still_ends_its_stream()
+    {
+        var factory = Factory(("Avenvail:TrustedHeader:AdminGroups", "admins"));
+        factory.CreateUser("carol");
+        var live = factory.Services.GetRequiredService<LiveEvents>();
+        using var client = factory.AnonymousClient();
+        var carol = await MeAsync(factory, "carol", groups: "users");
+
+        var stream = new HttpRequestMessage(HttpMethod.Get, "/api/v1/events");
+        stream.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("text/event-stream"));
+        stream.Headers.Add("Cookie", carol.Cookie);
+        stream.Headers.Add("Origin", AvenvailFactory.BaseUrl);
+        stream.Headers.Add("Sec-Fetch-Site", "same-origin");
+        using var open = await client.SendAsync(stream, HttpCompletionOption.ResponseHeadersRead);
+        Assert.Equal(HttpStatusCode.OK, open.StatusCode);
+        await WaitForAsync(() => live.Count == 1);
+
+        var promoted = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/auth/me", "carol", cookie: carol.Cookie, groups: "admins"));
+        Assert.Equal("admin", (await promoted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("role").GetString());
+        Assert.Null(AvenvailFactory.SessionCookie(promoted));
+
+        var renewed = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/auth/me", "carol", cookie: carol.Cookie, groups: "admins"));
+        var cookie = AvenvailFactory.SessionCookie(renewed) ?? carol.Cookie!;
+        Assert.Equal(1, live.Count);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(Request(HttpMethod.Post, "/api/v1/auth/logout", "carol", cookie: cookie, groups: "admins"))).StatusCode);
+        await WaitForAsync(() => live.Count == 0);
     }
 }

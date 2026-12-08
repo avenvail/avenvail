@@ -1,19 +1,25 @@
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import LoginPage from '~/pages/login.vue'
 import ConfirmIdentityDialog from '~/components/account/ConfirmIdentityDialog.vue'
 import * as Api from '~/api/generated'
 import { withSetup } from './helpers'
 
+const { reloadNuxtApp } = vi.hoisted(() => ({ reloadNuxtApp: vi.fn() }))
+mockNuxtImport('reloadNuxtApp', () => reloadNuxtApp)
+
 type Mock = ReturnType<typeof vi.fn<(options?: unknown) => Promise<unknown>>>
 const getSignInOptions = vi.mocked(Api.getSignInOptions) as unknown as Mock
 const confirmIdentityWithProxy = vi.mocked(Api.confirmIdentityWithProxy) as unknown as Mock
+const getInstance = vi.mocked(Api.getInstance) as unknown as Mock
 
 afterEach(() => {
 	document.body.innerHTML = ''
 	clearNuxtData()
 	getSignInOptions.mockReset()
 	confirmIdentityWithProxy.mockReset()
+	getInstance.mockReset()
+	vi.unstubAllGlobals()
 })
 
 describe('proxy sign-in', () => {
@@ -47,18 +53,51 @@ describe('proxy sign-in', () => {
 	})
 })
 
-describe('proxy identity changes', () => {
-	it('reloads the page when the proxy switched accounts, and leaves other conflicts alone', async () => {
+describe('account changes', () => {
+	afterEach(() => {
+		reloadNuxtApp.mockReset()
+		vi.unstubAllGlobals()
+	})
+
+	it('reloads the page when the browser now belongs to another account, and leaves other conflicts alone', async () => {
 		const { handleResponseError } = await import('~/api/client')
-		useState('me', () => ({ name: 'admin' }))
-		const reload = vi.fn()
-		await handleResponseError({ status: 409, _data: { code: 'proxy_identity_changed' } }, reload)
-		expect(reload).toHaveBeenCalledOnce()
+		useState('me', () => ({ id: 'a', name: 'admin' }))
+		await handleResponseError({ status: 409, _data: { code: 'account_changed' } })
+		expect(reloadNuxtApp).toHaveBeenCalledOnce()
 		expect(useState('me').value).toBeNull()
 
-		useState('me').value = { name: 'dave' }
-		await handleResponseError({ status: 409, _data: { code: 'name_taken' } }, reload)
-		expect(reload).toHaveBeenCalledOnce()
-		expect(useState('me').value).toEqual({ name: 'dave' })
+		useState('me').value = { id: 'd', name: 'dave' }
+		await handleResponseError({ status: 409, _data: { code: 'name_taken' } })
+		expect(reloadNuxtApp).toHaveBeenCalledOnce()
+		expect(useState('me').value).toEqual({ id: 'd', name: 'dave' })
+	})
+
+	it('names the loaded account on uploads and reloads when the upload is refused', async () => {
+		const sent: Record<string, string>[] = []
+		class FakeXhr {
+			status = 0
+			responseText = ''
+			upload = { onprogress: null }
+			onload: (() => void) | null = null
+			private headers: Record<string, string> = {}
+			open() {}
+			setRequestHeader(name: string, value: string) {
+				this.headers[name] = value
+			}
+
+			send() {
+				sent.push(this.headers)
+				this.status = 409
+				this.responseText = JSON.stringify({ code: 'account_changed' })
+				queueMicrotask(() => this.onload?.())
+			}
+		}
+		vi.stubGlobal('XMLHttpRequest', FakeXhr)
+		getInstance.mockResolvedValue({ data: { uploadChunkBytes: 0 } })
+		useState('me', () => null).value = { id: 'loaded-id', name: 'admin' }
+		const { result } = uploadFile(new File(['x'], 'x.txt'), () => {})
+		await expect(result).rejects.toThrow()
+		expect(sent[0]?.['X-Avenvail-User']).toBe('loaded-id')
+		await vi.waitFor(() => expect(reloadNuxtApp).toHaveBeenCalledOnce())
 	})
 })

@@ -50,22 +50,28 @@ public static class SessionValidation
         }
         if (!ctx.Principal!.IsInRole(user.Role.ToString()))
         {
-            var signIn = ctx.HttpContext.RequestServices.GetRequiredService<SignInManager<User>>();
-            var principal = await signIn.CreateUserPrincipalAsync(user);
-            if (principal.Identity is ClaimsIdentity identity)
-            {
-                if (ctx.Principal.FindFirstValue(LiveEndpoints.SessionClaim) is { } session)
-                {
-                    identity.RemoveClaim(identity.FindFirst(LiveEndpoints.SessionClaim));
-                    identity.AddClaim(new Claim(LiveEndpoints.SessionClaim, session));
-                }
-                if (ctx.Principal.FindFirstValue(ClaimTypes.AuthenticationMethod) is { } method)
-                {
-                    identity.AddClaim(new Claim(ClaimTypes.AuthenticationMethod, method));
-                }
-            }
+            var principal = await RefreshAsync(ctx.HttpContext.RequestServices.GetRequiredService<SignInManager<User>>(), user, ctx.Principal);
             ctx.ReplacePrincipal(principal);
             ctx.ShouldRenew = true;
         }
+    }
+
+    /// <summary>The user's current claims, keeping the session's live-updates id and how it signed in.</summary>
+    public static async Task<ClaimsPrincipal> RefreshAsync(SignInManager<User> signIn, User user, ClaimsPrincipal current)
+    {
+        var principal = await signIn.CreateUserPrincipalAsync(user);
+        if (principal.Identity is ClaimsIdentity identity)
+        {
+            if (current.FindFirstValue(LiveEndpoints.SessionClaim) is { } session)
+            {
+                identity.RemoveClaim(identity.FindFirst(LiveEndpoints.SessionClaim));
+                identity.AddClaim(new Claim(LiveEndpoints.SessionClaim, session));
+            }
+            if (current.FindFirstValue(ClaimTypes.AuthenticationMethod) is { } method)
+            {
+                identity.AddClaim(new Claim(ClaimTypes.AuthenticationMethod, method));
+            }
+        }
+        return principal;
     }
 }

@@ -267,6 +267,7 @@ app.UseMiddleware<LegacyLinkMiddleware>(true);
 app.UseMcpSwitch();
 app.UseAuthentication();
 app.UseMiddleware<TrustedHeaderSignIn>();
+app.UseMiddleware<AccountBinding>();
 app.UseAuthorization();
 app.UseRateLimiter();
 app.UseMcpRevisions();

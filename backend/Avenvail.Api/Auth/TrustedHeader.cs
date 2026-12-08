@@ -125,8 +125,7 @@ public sealed class TrustedHeaderSignIn(RequestDelegate next, IOptions<AvenvailO
         {
             if (!await SignInAsync(ctx, o))
             {
-                await ApiProblems.Write(ctx, StatusCodes.Status409Conflict, "proxy_identity_changed",
-                    "Your sign-in proxy now signs you in as someone else. Reload the page before making changes.");
+                await AccountBinding.WriteChangedAsync(ctx);
                 return;
             }
         }
@@ -143,10 +142,11 @@ public sealed class TrustedHeaderSignIn(RequestDelegate next, IOptions<AvenvailO
     {
         var values = ctx.Request.Headers[o.UserHeader];
         var trusted = o.IsTrusted(TrustedHeader.PeerAddress(ctx));
+        // Group membership can only be checked while a trusted proxy vouches for the person, so a proxy session needs that.
+        var mustVouch = o.AllowedGroupList.Count > 0 && AuthPolicies.IsSession(ctx.User) && ctx.User.FindFirstValue(ClaimTypes.AuthenticationMethod) == TrustedHeader.AuthenticationMethod;
         if (values.Count == 0)
         {
-            // Group membership can only be checked while the proxy vouches for the person, so a proxy session needs the header.
-            if (o.AllowedGroupList.Count > 0 && AuthPolicies.IsSession(ctx.User) && ctx.User.FindFirstValue(ClaimTypes.AuthenticationMethod) == TrustedHeader.AuthenticationMethod)
+            if (mustVouch)
             {
                 await DenyAsync(ctx, "proxy_session_expired");
             }
@@ -155,7 +155,14 @@ public sealed class TrustedHeaderSignIn(RequestDelegate next, IOptions<AvenvailO
         if (!trusted)
         {
             LogUntrusted(TrustedHeader.PeerAddress(ctx));
-            TrustedHeader.SetProblem(ctx, "proxy_untrusted");
+            if (mustVouch)
+            {
+                await DenyAsync(ctx, "proxy_untrusted");
+            }
+            else
+            {
+                TrustedHeader.SetProblem(ctx, "proxy_untrusted");
+            }
             return true;
         }
         if (TrustedHeader.SingleValue(values) is not { } name)
@@ -197,12 +204,14 @@ public sealed class TrustedHeaderSignIn(RequestDelegate next, IOptions<AvenvailO
                 return true;
             }
         }
-        else if (role is { } wanted && wanted != user.Role && await ChangeRoleAsync(db, user, wanted, ctx.RequestAborted))
+        else if (role is { } wanted && wanted != user.Role && await ChangeRoleAsync(db, user, wanted, ctx.RequestAborted) && previous == user.Id)
         {
-            session = false;
+            // The cookie is renewed with the new role on the next request, keeping this session's id.
+            ctx.User = await SessionValidation.RefreshAsync(services.GetRequiredService<SignInManager<User>>(), user, ctx.User);
+            return true;
         }
 
-        if (session && previous == user.Id)
+        if (previous == user.Id)
         {
             return true;
         }
