@@ -392,6 +392,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
+    outputs:
+      artifact-name: e2e-image-attempt-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -406,10 +408,10 @@ jobs:
         run: zstd -T0 -3 --rm /tmp/avenvail-e2e.tar -o /tmp/avenvail-e2e.tar.zst
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-image
+          name: e2e-image-attempt-${{ github.run_attempt }}
           path: /tmp/avenvail-e2e.tar.zst
           compression-level: 0
-          retention-days: 1
+          retention-days: 30
 
   e2e:
     name: End-to-end (${{ matrix.shard }}/4)
@@ -426,7 +428,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: e2e-image
+          name: ${{ needs.e2e-image.outputs.artifact-name }}
           path: /tmp
       - name: Load image
         run: zstd -dc /tmp/avenvail-e2e.tar.zst | docker load && rm -f /tmp/avenvail-e2e.tar.zst
@@ -474,15 +476,24 @@ jobs:
       - if: matrix.shard == 1
         run: pnpm e2e --project=unit
         working-directory: frontend
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-unit
       - run: pnpm e2e --project=e2e --shard=${{ matrix.shard }}/4
         working-directory: frontend
       - if: failure()
         run: docker logs avenvail
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.shard == 1
+        with:
+          name: playwright-report-unit-attempt-${{ github.run_attempt }}
+          path: frontend/playwright-report-unit/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: playwright-report-${{ matrix.shard }}
+          name: playwright-report-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: frontend/playwright-report/
+          if-no-files-found: ignore
 
   passed:
     name: CI passed
