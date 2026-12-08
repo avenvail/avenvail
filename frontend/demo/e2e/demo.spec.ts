@@ -11,9 +11,12 @@ test.beforeEach(async ({ page }) => {
 test('opens the sample library with the demo notice', async ({ page }) => {
 	await page.goto('/')
 	await expect(page.getByText('Avenvail demo')).toBeVisible()
-	await expect(page.getByText('Chateau Frontenac at dusk.jpg')).toBeVisible()
+	await expect(page.getByTestId('folder-list').getByText('Photos', { exact: true })).toBeVisible()
 	await page.getByPlaceholder('Search files…').fill('tag:receipts')
 	await expect(page.getByText('3 matching files')).toBeVisible()
+	await page.getByPlaceholder('Search files…').fill('')
+	await page.getByTestId('folder-list').getByText('Photos', { exact: true }).click()
+	await expect(page.getByText('Dog on the pier.jpg')).toBeVisible()
 })
 
 test('shows simulated steps in workflow runs', async ({ page }) => {
@@ -52,7 +55,7 @@ test('runs a new workflow on an upload and resets', async ({ page }) => {
 
 	await page.getByRole('button', { name: 'Reset demo' }).click()
 	await page.getByRole('dialog').getByRole('button', { name: 'Reset demo' }).click()
-	await expect(page.getByText('Chateau Frontenac at dusk.jpg')).toBeVisible()
+	await expect(page.getByTestId('folder-list').getByText('Photos', { exact: true })).toBeVisible()
 	await expect(page.getByText('hello.txt')).toHaveCount(0)
 })
 
