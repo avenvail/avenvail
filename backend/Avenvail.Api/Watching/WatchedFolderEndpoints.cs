@@ -71,7 +71,7 @@ public static class WatchedFolderEndpoints
         var owners = folders.Select(f => f.OwnerId).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => owners.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.UserName, ct);
         var failed = await db.WatchedFolderEntries.AsNoTracking()
-            .Where(e => ids.Contains(e.WatchedFolderId) && (e.State == WatchedEntryStates.Failed || e.Reason != null))
+            .Where(e => ids.Contains(e.WatchedFolderId) && (e.State == WatchedEntryStates.Failed || e.Problem != null))
             .GroupBy(e => e.WatchedFolderId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
         return [.. folders.Select(f => new WatchedFolderItem(
             f.Id, f.Name, f.Root, f.Path, f.OwnerId, names.GetValueOrDefault(f.OwnerId), f.TargetFolderName, f.KeepSubfolders, f.AfterImport, f.SkipDuplicates,
@@ -108,17 +108,16 @@ public static class WatchedFolderEndpoints
         }
         var moved = !string.Equals(folder.Root, body.Root, StringComparison.Ordinal) || folder.Path != WatchedFolders.CleanPath(body.Path);
         var retarget = folder.TargetFolderName != CleanTarget(body.TargetFolderName) || folder.OwnerId != body.OwnerId;
-        if (moved || folder.AfterImport != body.AfterImport)
-        {
-            if (await watched.ReleaseAllAsync(folder, ct) is { Count: > 0 } stuck)
-            {
-                return Stuck(stuck);
-            }
-        }
-        if (await ApplyAsync(folder, body, db, watched, ct) is { } problem)
+        var proposed = new WatchedFolder { Id = folder.Id, Name = "", Root = "" };
+        if (await ApplyAsync(proposed, body, db, watched, ct) is { } problem)
         {
             return problem;
         }
+        if ((moved || folder.AfterImport != proposed.AfterImport) && await watched.ReleaseAllAsync(folder, ct) is { Count: > 0 } stuck)
+        {
+            return Stuck(stuck);
+        }
+        await ApplyAsync(folder, body, db, watched, ct);
         if (retarget)
         {
             folder.TargetFolderId = null;
@@ -243,9 +242,11 @@ public static class WatchedFolderEndpoints
             return NotFound();
         }
         var problems = await db.WatchedFolderEntries.AsNoTracking()
-            .Where(e => e.WatchedFolderId == id && (e.State == WatchedEntryStates.Failed || e.Reason != null))
+            .Where(e => e.WatchedFolderId == id && (e.State == WatchedEntryStates.Failed || e.Problem != null))
             .OrderByDescending(e => e.At).Take(ProblemLimit)
-            .Select(e => new WatchedFolderProblem(e.Id, e.Path, e.Size, e.ModifiedAt, e.Reason, e.Error, e.At))
+            .Select(e => new WatchedFolderProblem(e.Id, e.Path, e.Size, e.ModifiedAt,
+                e.Problem == null ? e.Reason : e.State == WatchedEntryStates.Finishing ? "not_removed" : "not_restored",
+                e.Problem ?? e.Error, e.At))
             .ToListAsync(ct);
         return Results.Ok(problems);
     }

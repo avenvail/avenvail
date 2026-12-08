@@ -44,8 +44,10 @@ public static class WatchedEntryStates
     public const string Pending = "pending";
     /// <summary>In the library; the claimed copy still has to be deleted or moved.</summary>
     public const string Finishing = "finishing";
+    /// <summary>The claimed copy goes back to the folder. Once it's back, the entry is dropped, or failed with its reason if it has one.</summary>
+    public const string Restoring = "restoring";
 
-    public static readonly string[] Open = [Claimed, Pending, Finishing];
+    public static readonly string[] Open = [Claimed, Pending, Finishing, Restoring];
 }
 
 /// <summary>A folder on the server whose new files are added to one user's library.</summary>
@@ -99,6 +101,8 @@ public sealed class WatchedFolderEntry
     public string? Reason { get; set; }
     public string? Error { get; set; }
     public Guid? FileId { get; set; }
+    /// <summary>Why the claimed copy couldn't be moved, deleted or put back yet. Kept apart from the entry's outcome.</summary>
+    public string? Problem { get; set; }
     public DateTime At { get; set; } = DateTime.UtcNow;
 }
 
@@ -119,6 +123,7 @@ public static class WatchedFolderModel
         {
             e.Property(x => x.State).HasMaxLength(20);
             e.Property(x => x.Reason).HasMaxLength(40);
+            e.Property(x => x.Problem).HasMaxLength(500);
             e.HasOne<WatchedFolder>().WithMany().HasForeignKey(x => x.WatchedFolderId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.WatchedFolderId, x.Path }).IsUnique();
             e.HasIndex(x => new { x.WatchedFolderId, x.State });

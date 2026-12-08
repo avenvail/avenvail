@@ -115,7 +115,7 @@ public sealed class WatchedFolders(
     }
 
     private Task<bool> AnyResolvedAsync(Guid folderId, CancellationToken ct) =>
-        db.WatchedFolderEntries.AnyAsync(e => e.WatchedFolderId == folderId && (e.State == WatchedEntryStates.Claimed || e.State == WatchedEntryStates.Finishing ||
+        db.WatchedFolderEntries.AnyAsync(e => e.WatchedFolderId == folderId && (e.State == WatchedEntryStates.Claimed || e.State == WatchedEntryStates.Finishing || e.State == WatchedEntryStates.Restoring ||
             (e.State == WatchedEntryStates.Pending && !db.IntakeReservations.Any(r => r.FileId == e.FileId &&
                 (r.State == ReservationStates.Pending || r.State == ReservationStates.Quarantined)))), ct);
 
@@ -230,6 +230,9 @@ public sealed class WatchedFolders(
                 case WatchedEntryStates.Claimed:
                     problem = await PutBackAsync(place, entry, null, null, ct) ?? problem;
                     break;
+                case WatchedEntryStates.Restoring:
+                    problem = await PutBackAsync(place, entry, entry.Reason, entry.Error, ct) ?? problem;
+                    break;
                 case WatchedEntryStates.Finishing:
                     problem = Finish(place, entry) ?? problem;
                     break;
@@ -270,10 +273,19 @@ public sealed class WatchedFolders(
         {
             var (parent, name) = Place.Split(file.Path);
             using var source = place.Open(parent, create: false);
+            if (source.Kind(name) != EntryKind.File)
+            {
+                await ForgetAsync(entry, ct);
+                return null;
+            }
             if (place.Claiming)
             {
                 using var claims = place.Claims();
                 source.Move(name, claims, Place.ClaimName(entry));
+                if (claims.Kind(Place.ClaimName(entry)) != EntryKind.File)
+                {
+                    return await PutBackAsync(place, entry, null, null, ct);
+                }
                 content = claims.OpenRead(Place.ClaimName(entry));
             }
             else
@@ -420,51 +432,29 @@ public sealed class WatchedFolders(
         catch (Exception e) when (e is UnauthorizedAccessException or IOException)
         {
             entry.State = WatchedEntryStates.Finishing;
-            entry.Reason = "not_removed";
-            entry.Error = Trim(e.Message);
+            entry.Problem = Trim(e.Message);
             entry.At = DateTime.UtcNow;
             return $"Avenvail imported {entry.Path} but couldn't {(place.Folder.AfterImport == AfterImportActions.Move ? "move" : "delete")} it: {e.Message}";
         }
     }
 
     /// <summary>
-    /// Moves a claimed file back to its path, or next to it when the path is taken, and records the outcome against the
-    /// path it actually went to: a failure with <paramref name="reason"/>, or nothing so it is picked up again. If it can't
-    /// be put back, the entry stays claimed and is tried again on the next run.
+    /// Moves a claimed file back to its path, or next to it when the path is taken, then drops the entry or, with a
+    /// <paramref name="reason"/>, records it as failed against the path it actually went to. The intent is saved first as
+    /// <see cref="WatchedEntryStates.Restoring"/>, so if the move fails the next run tries again with the same outcome.
     /// </summary>
     private async Task<string?> PutBackAsync(Place place, WatchedFolderEntry entry, string? reason, string? error, CancellationToken ct)
     {
-        var path = entry.Path;
-        if (place.Claiming)
+        entry.State = WatchedEntryStates.Restoring;
+        entry.Reason = reason;
+        entry.Error = Trim(error);
+        entry.FileId = null;
+        await db.SaveChangesAsync(CancellationToken.None);
+        var (path, problem) = await MoveBackAsync(place, entry, ct);
+        if (problem is not null)
         {
-            try
-            {
-                using var claims = place.Claims();
-                var claim = Place.ClaimName(entry);
-                if (claims.Exists(claim))
-                {
-                    var (parent, name) = Place.Split(entry.Path);
-                    var open = await OpenPathsAsync(entry.WatchedFolderId, entry.Id, ct);
-                    using var target = place.Open(parent, create: true);
-                    var free = target.FreeName(name, candidate => open.Contains(parent.Length == 0 ? candidate : $"{parent}/{candidate}"));
-                    using (var stat = claims.OpenRead(claim))
-                    {
-                        entry.Size = stat.Length;
-                        entry.ModifiedAt = File.GetLastWriteTimeUtc(stat.SafeFileHandle);
-                    }
-                    claims.Move(claim, target, free);
-                    path = parent.Length == 0 ? free : $"{parent}/{free}";
-                }
-            }
-            catch (Exception e) when (e is UnauthorizedAccessException or IOException)
-            {
-                entry.State = WatchedEntryStates.Claimed;
-                entry.Reason = "not_restored";
-                entry.Error = Trim(e.Message);
-                entry.At = DateTime.UtcNow;
-                await db.SaveChangesAsync(CancellationToken.None);
-                return $"Avenvail couldn't put {entry.Path} back: {e.Message}";
-            }
+            await db.SaveChangesAsync(CancellationToken.None);
+            return problem;
         }
         if (reason is null)
         {
@@ -478,12 +468,50 @@ public sealed class WatchedFolders(
             entry.Path = path;
         }
         entry.State = WatchedEntryStates.Failed;
-        entry.Reason = reason;
-        entry.Error = Trim(error);
-        entry.FileId = null;
         entry.At = DateTime.UtcNow;
         await db.SaveChangesAsync(CancellationToken.None);
         return null;
+    }
+
+    /// <summary>
+    /// Moves the claimed copy back without changing what the entry means. Returns the path it went to, or a problem,
+    /// which is also kept on the entry.
+    /// </summary>
+    private async Task<(string Path, string? Problem)> MoveBackAsync(Place place, WatchedFolderEntry entry, CancellationToken ct)
+    {
+        if (!place.Claiming)
+        {
+            return (entry.Path, null);
+        }
+        try
+        {
+            using var claims = place.Claims();
+            var claim = Place.ClaimName(entry);
+            var path = entry.Path;
+            if (claims.Exists(claim))
+            {
+                var (parent, name) = Place.Split(entry.Path);
+                var open = await OpenPathsAsync(entry.WatchedFolderId, entry.Id, ct);
+                using var target = place.Open(parent, create: true);
+                var free = target.FreeName(name, candidate => open.Contains(parent.Length == 0 ? candidate : $"{parent}/{candidate}"));
+                claims.Move(claim, target, free);
+                path = parent.Length == 0 ? free : $"{parent}/{free}";
+            }
+            entry.Problem = null;
+            return (path, null);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            entry.Problem = Trim(e.Message);
+            entry.At = DateTime.UtcNow;
+            return (entry.Path, $"Avenvail couldn't put {entry.Path} back: {e.Message}");
+        }
+    }
+
+    private async Task ForgetAsync(WatchedFolderEntry entry, CancellationToken ct)
+    {
+        db.WatchedFolderEntries.Remove(entry);
+        await db.SaveChangesAsync(ct);
     }
 
     private async Task<HashSet<string>> OpenPathsAsync(Guid folderId, Guid except, CancellationToken ct) =>
@@ -509,10 +537,21 @@ public sealed class WatchedFolders(
         var stuck = new List<string>();
         foreach (var entry in open)
         {
-            if (root is null || await PutBackAsync(new Place(folder, root), entry, null, null, ct) is not null)
+            if (root is null)
+            {
+                stuck.Add(entry.Path);
+                continue;
+            }
+            var (_, problem) = await MoveBackAsync(new Place(folder, root), entry, ct);
+            if (problem is null)
+            {
+                db.WatchedFolderEntries.Remove(entry);
+            }
+            else
             {
                 stuck.Add(entry.Path);
             }
+            await db.SaveChangesAsync(CancellationToken.None);
         }
         return stuck;
     }

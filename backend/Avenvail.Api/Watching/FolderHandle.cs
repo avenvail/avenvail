@@ -94,15 +94,32 @@ public sealed class FolderHandle : IDisposable
     /// <summary>Whether anything, including a link, has this name in the folder.</summary>
     public bool Exists(string name)
     {
+        return Kind(name) != EntryKind.Missing;
+    }
+
+    /// <summary>What has this name in the folder, without following links. Errors other than "no such entry" throw.</summary>
+    public EntryKind Kind(string name)
+    {
         CheckName(name);
-        if (Native is null)
+        if (Native is not { } flags)
         {
-            return ImportPaths.Kind(System.IO.Path.Combine(Path, name)) != EntryKind.Missing;
+            return ImportPaths.Kind(System.IO.Path.Combine(Path, name));
         }
         var buffer = Marshal.AllocHGlobal(256);
         try
         {
-            return Sys.fstatat(_fd, name, buffer, Flags.SymlinkNoFollow) == 0;
+            if (Sys.fstatat(_fd, name, buffer, Flags.SymlinkNoFollow) != 0)
+            {
+                var errno = Marshal.GetLastPInvokeError();
+                return errno == Errno.NoEntry ? EntryKind.Missing : throw Error(System.IO.Path.Combine(Path, name), errno);
+            }
+            return ((uint)Marshal.ReadInt32(buffer, flags.ModeOffset) & 0xF000) switch
+            {
+                0x8000 => EntryKind.File,
+                0x4000 => EntryKind.Directory,
+                0xA000 => EntryKind.Symlink,
+                _ => EntryKind.Special,
+            };
         }
         finally
         {
@@ -137,7 +154,10 @@ public sealed class FolderHandle : IDisposable
         return new FileStream(handle, FileAccess.Read, 81920);
     }
 
-    /// <summary>Moves a file to another folder without replacing anything already there.</summary>
+    /// <summary>
+    /// Moves an entry to another folder without replacing anything already there. Where the file system can't rename
+    /// without replacing, a regular file is hard-linked and then unlinked, which also never replaces; anything else fails.
+    /// </summary>
     public void Move(string name, FolderHandle target, string targetName)
     {
         CheckName(name);
@@ -146,29 +166,36 @@ public sealed class FolderHandle : IDisposable
         var to = System.IO.Path.Combine(target.Path, targetName);
         if (Native is null)
         {
-            if (ImportPaths.Kind(from) != EntryKind.File)
+            switch (ImportPaths.Kind(from))
             {
-                throw new IOException($"{name} isn't a regular file.");
+                case EntryKind.File:
+                    File.Move(from, to);
+                    return;
+                case EntryKind.Directory:
+                    Directory.Move(from, to);
+                    return;
+                default:
+                    throw new IOException($"{name} isn't a file or folder.");
             }
-            File.Move(from, to);
-            return;
         }
         if (Sys.renameat2(_fd, name, target._fd, targetName, Flags.NoReplace) == 0)
         {
             return;
         }
         var errno = Marshal.GetLastPInvokeError();
-        if (errno is not (Errno.Invalid or Errno.NoSys))
+        if (errno is not (Errno.Invalid or Errno.NoSys) || Kind(name) != EntryKind.File)
         {
             throw Error(from, errno);
         }
-        if (target.Exists(targetName))
+        if (Sys.linkat(_fd, name, target._fd, targetName, 0) < 0)
         {
-            throw new IOException($"{to} already exists.");
+            throw Error(to);
         }
-        if (Sys.renameat(_fd, name, target._fd, targetName) < 0)
+        if (Sys.unlinkat(_fd, name, 0) < 0)
         {
-            throw Error(from);
+            var unlinkErrno = Marshal.GetLastPInvokeError();
+            Sys.unlinkat(target._fd, targetName, 0);
+            throw Error(from, unlinkErrno);
         }
     }
 
@@ -291,7 +318,7 @@ public sealed class FolderHandle : IDisposable
 
         [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-        public static extern int renameat(int olddirfd, string oldpath, int newdirfd, string newpath);
+        public static extern int linkat(int olddirfd, string oldpath, int newdirfd, string newpath, int flags);
 
         [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

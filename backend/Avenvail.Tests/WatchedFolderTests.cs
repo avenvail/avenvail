@@ -568,6 +568,7 @@ public sealed class WatchedFolderTests : IDisposable
             Assert.Empty(Directory.GetFileSystemEntries(outside));
             Assert.Single(Directory.GetFiles(Path.Combine(_root, "inbox", WatchedFolderScanner.ClaimFolder)));
             Assert.Equal("not_restored", Assert.Single((await JsonAsync(HttpMethod.Get, $"/api/v1/watched-folders/{id}/problems")).EnumerateArray()).GetProperty("reason").GetString());
+            Assert.Equal(WatchedEntryStates.Pending, (await WithDb(db => db.WatchedFolderEntries.AsNoTracking().SingleAsync())).State);
 
             File.Delete(sub);
             Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/v1/watched-folders/{id}")).StatusCode);
@@ -629,5 +630,98 @@ public sealed class WatchedFolderTests : IDisposable
         {
             Directory.Delete(outside, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task A_put_back_that_fails_keeps_its_outcome_and_finishes_later()
+    {
+        var outside = Directory.CreateTempSubdirectory("avenvail-watch-outside-").FullName;
+        try
+        {
+            await IntakeWorkflowAsync("discard", fail: true);
+            var id = await WatchThroughIntakeAsync();
+            Write("inbox/sub/scan.txt", "only copy");
+            var sub = Path.Combine(_root, "inbox", "sub");
+            await ObserveAsync();
+            _clock.Now += TimeSpan.FromSeconds(6);
+            using (var scope = _factory.Services.CreateScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<WatchedFolders>().RunAsync(id, CancellationToken.None);
+            }
+            await RunJobsAsync();
+            Directory.Delete(sub);
+            File.CreateSymbolicLink(sub, outside);
+
+            await CheckAsync();
+            await CheckAsync();
+
+            var entry = await WithDb(db => db.WatchedFolderEntries.AsNoTracking().SingleAsync());
+            Assert.Equal(WatchedEntryStates.Restoring, entry.State);
+            Assert.Equal("intake_discarded", entry.Reason);
+            Assert.Equal("not_restored", Assert.Single((await JsonAsync(HttpMethod.Get, $"/api/v1/watched-folders/{id}/problems")).EnumerateArray()).GetProperty("reason").GetString());
+            Assert.Empty(Directory.GetFileSystemEntries(outside));
+
+            File.Delete(sub);
+            await CheckAsync();
+            await CheckAsync();
+
+            Assert.Equal("only copy", File.ReadAllText(Path.Combine(sub, "scan.txt")));
+            Assert.Equal("intake_discarded", Assert.Single((await JsonAsync(HttpMethod.Get, $"/api/v1/watched-folders/{id}/problems")).EnumerateArray()).GetProperty("reason").GetString());
+            Assert.Equal(1, await WithDb(db => db.IntakeReservations.CountAsync()));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_rejected_settings_change_leaves_claimed_files_alone()
+    {
+        await IntakeWorkflowAsync("quarantine", fail: true);
+        var id = await WatchThroughIntakeAsync();
+        Write("inbox/scan.txt", "first");
+        await CheckAsync();
+
+        var rejected = await SendAsync(HttpMethod.Put, $"/api/v1/watched-folders/{id}",
+            new { root = "/nowhere", path = "elsewhere", ownerId = _factory.AdminId(), afterImport = "delete", intakeMode = "automatic" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        Assert.False(File.Exists(Path.Combine(_root, "inbox", "scan.txt")));
+        Assert.Single(Directory.GetFiles(Path.Combine(_root, "inbox", WatchedFolderScanner.ClaimFolder)));
+        Assert.Equal(WatchedEntryStates.Pending, (await WithDb(db => db.WatchedFolderEntries.AsNoTracking().SingleAsync())).State);
+    }
+
+    [Fact]
+    public async Task A_claim_that_turned_out_to_be_a_folder_is_put_back()
+    {
+        var id = await WatchAsync(target: null);
+        var claims = Path.Combine(_root, "inbox", WatchedFolderScanner.ClaimFolder);
+        var entry = new WatchedFolderEntry { WatchedFolderId = id, Path = "album", State = WatchedEntryStates.Claimed };
+        await WithDb(async db =>
+        {
+            db.WatchedFolderEntries.Add(entry);
+            return await db.SaveChangesAsync();
+        });
+        Directory.CreateDirectory(Path.Combine(claims, entry.Id.ToString("N")));
+        File.WriteAllText(Path.Combine(claims, entry.Id.ToString("N"), "inside.txt"), "inside");
+
+        await ObserveAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Post, $"/api/v1/watched-folders/{id}/check")).StatusCode);
+        await RunJobsAsync();
+
+        Assert.Equal("inside", File.ReadAllText(Path.Combine(_root, "inbox", "album", "inside.txt")));
+        Assert.Empty(Directory.GetFileSystemEntries(claims));
+    }
+
+    [Fact]
+    public void Looking_up_a_name_fails_loudly_on_errors_other_than_missing()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "box"));
+        using var root = FolderHandle.OpenRoot(_root);
+        using var box = root.Open("box", create: false);
+
+        Assert.False(box.Exists("missing.txt"));
+        Assert.ThrowsAny<IOException>(() => box.Exists(new string('x', 300)));
     }
 }
