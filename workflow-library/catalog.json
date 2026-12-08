@@ -294,6 +294,94 @@
     "layout": null
   },
   {
+    "id": "avenvail.ai.document-inbox",
+    "slug": "sort-and-tag-documents",
+    "pluginId": "avenvail.ai",
+    "name": "Sort and tag documents from an inbox",
+    "description": "Reads each document that lands in your Inbox folder, files it under Documents by what it is, such as Bills or Contracts, and tags it.",
+    "icon": "inbox",
+    "category": "document-processing",
+    "keywords": [
+      "documents",
+      "inbox",
+      "pdf",
+      "word",
+      "sort",
+      "classify",
+      "tags",
+      "watched folder",
+      "paperwork"
+    ],
+    "capabilities": [
+      "ai"
+    ],
+    "overview": [
+      "A PDF, Word or other document lands in Inbox, uploaded or picked up from a watched folder.",
+      "Avenvail reads the text the document contains. Scans without text stay in Inbox.",
+      "AI decides whether it\u0027s a bill, a statement, a contract, insurance, a manual, a letter or something else.",
+      "The document moves to a folder under Documents named after what it is.",
+      "AI suggests tags from the text, and the document is tagged."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.core.load-content@1",
+      "avenvail.documents.read-text@1",
+      "avenvail.ai.classify@1",
+      "avenvail.core.move-to-folder@1",
+      "avenvail.ai.suggest-tags@1",
+      "avenvail.core.add-tags@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": []
+      },
+      {
+        "key": "inbox",
+        "type": "folder",
+        "name": "Inbox",
+        "description": "Documents uploaded here, or put here by a watched folder, are sorted.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      }
+    ],
+    "inputs": [
+      {
+        "key": "max-tags",
+        "type": "number",
+        "name": "Most tags per document",
+        "description": "AI adds up to this many tags.",
+        "required": true,
+        "default": 3,
+        "options": null,
+        "min": 1,
+        "max": 10,
+        "integer": true,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
     "id": "avenvail.ai.screenshots",
     "slug": "sort-and-tag-screenshots",
     "pluginId": "avenvail.ai",
@@ -889,6 +977,101 @@
         "min": null,
         "max": null,
         "integer": false,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.media.sort-videos",
+    "slug": "sort-videos-by-length",
+    "pluginId": "avenvail.media",
+    "name": "Sort new videos by length",
+    "description": "Files short videos in Clips with the tag \u0022clip\u0022, and longer recordings in Videos, using the length Avenvail reads from each video.",
+    "icon": "clapperboard",
+    "category": "file-organization",
+    "keywords": [
+      "video",
+      "clips",
+      "duration",
+      "length",
+      "phone",
+      "sort",
+      "folders"
+    ],
+    "capabilities": [],
+    "overview": [
+      "Avenvail finishes processing a new video.",
+      "The video\u0027s length, resolution and orientation are read from its media details.",
+      "Videos up to a minute long get the tag \u0022clip\u0022 and move to Clips.",
+      "Longer videos move to Videos."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-processed@1",
+    "stepTypes": [
+      "avenvail.media.read-metadata@1",
+      "avenvail.core.condition@1",
+      "avenvail.core.add-tags@1",
+      "avenvail.core.move-to-folder@1",
+      "avenvail.core.move-to-folder@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "clip",
+        "type": "tag",
+        "name": "clip",
+        "description": "Added to every short video.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      },
+      {
+        "key": "clips",
+        "type": "folder",
+        "name": "Clips",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      },
+      {
+        "key": "videos",
+        "type": "folder",
+        "name": "Videos",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null
+      }
+    ],
+    "inputs": [
+      {
+        "key": "clip-seconds",
+        "type": "number",
+        "name": "Longest clip, in seconds",
+        "description": "Videos up to this long count as clips.",
+        "required": true,
+        "default": 60,
+        "options": null,
+        "min": 1,
+        "max": 3600,
+        "integer": true,
         "maxLength": null
       }
     ],

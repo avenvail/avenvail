@@ -96,6 +96,36 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
+    public async Task The_document_inbox_template_files_and_tags_documents_by_their_text_and_leaves_scans_in_the_inbox()
+    {
+        var id = await ConnectionAsync(defaultModel: "llama3.1:8b");
+        var workflow = await ImportAsync("avenvail.ai.document-inbox", new { ai = new { id }, inbox = new { create = true } });
+        var inbox = await WithDbAsync(db => db.Folders.Where(f => f.Name == "Inbox").Select(f => f.Id).SingleAsync());
+
+        _answers.Enqueue("""{"category":"contracts","confidence":0.9,"reason":"A signed lease."}""");
+        _answers.Enqueue("""{"tags":[],"newTags":["Lease"]}""");
+        var lease = await UploadDocumentAsync(TestDocuments.Word("Residential lease agreement", "Signed by Ada and Brendan"), "lease.docx", inbox);
+        var scan = await UploadDocumentAsync(TestDocuments.Pdf(""), "scan.pdf", inbox);
+        await UploadDocumentAsync(TestDocuments.Word("Elsewhere"), "elsewhere.docx");
+
+        var runs = (await ApiAsync(HttpMethod.Get, $"/api/v1/workflows/{workflow}/runs")).GetProperty("items");
+        Assert.Equal(2, runs.GetArrayLength());
+        foreach (var r in runs.EnumerateArray())
+        {
+            var detail = await ApiAsync(HttpMethod.Get, $"/api/v1/workflow-runs/{r.GetProperty("id").GetGuid()}");
+            Assert.True(r.GetProperty("state").GetString() == "succeeded", detail.ToString());
+        }
+        var filed = await WithDbAsync(db => db.Files.SingleAsync(f => f.Id == lease));
+        var folder = await WithDbAsync(db => db.Folders.SingleAsync(f => f.Id == filed.FolderId));
+        Assert.Equal("Contracts", folder.Name);
+        Assert.Equal("Documents", await WithDbAsync(db => db.Folders.Where(f => f.Id == folder.ParentId).Select(f => f.Name).SingleAsync()));
+        Assert.Equal(["Lease"], await WithDbAsync(db => db.FileTags.Where(t => t.FileId == lease).Select(t => t.Tag.Name).ToListAsync()));
+        Assert.Equal(inbox, await WithDbAsync(db => db.Files.Where(f => f.Id == scan).Select(f => f.FolderId).SingleAsync()));
+        Assert.Equal(2, Chats().Count);
+        Assert.All(Chats(), c => Assert.Contains("Residential lease agreement", c.ToJsonString()));
+    }
+
+    [Fact]
     public async Task The_summary_template_sends_a_summary_through_the_notification_connection()
     {
         var id = await ConnectionAsync(defaultModel: "qwen2.5vl:7b");

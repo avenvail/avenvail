@@ -61,6 +61,10 @@ describe('demo runs', () => {
 		expect(triggerAccepts(store, definition, fileNamed(store, 'Tea with lemon.jpg'), 'file-uploaded')).toBe(true)
 		expect(triggerAccepts(store, definition, fileNamed(store, 'debounce.ts'), 'file-uploaded')).toBe(false)
 		expect(triggerAccepts(store, definition, fileNamed(store, 'Tea with lemon.jpg'), 'tag-added')).toBe(false)
+		const processed = { ...definition, trigger: { type: 'avenvail.core.file-processed@1', settings: { mimeTypes: ['image'] } } }
+		expect(triggerAccepts(store, processed, fileNamed(store, 'Tea with lemon.jpg'), 'file-processed')).toBe(true)
+		expect(triggerAccepts(store, processed, fileNamed(store, 'Tea with lemon.jpg'), 'file-uploaded')).toBe(false)
+		expect(triggerAccepts(store, processed, fileNamed(store, 'debounce.ts'), 'file-processed')).toBe(false)
 	})
 
 	it('gives enabled workflows without history a backdated run per file', async () => {

@@ -112,6 +112,44 @@ describe('demo runs of library templates', () => {
 		stop()
 	})
 
+	it('files a short video in Clips once its media details are read', async () => {
+		const store = demoStore()
+		const { api, workflow } = await imported(store, 'avenvail.media.sort-videos', { clip: { create: true }, clips: { create: true }, videos: { create: true } })
+		await api('POST', `/api/v1/workflows/${workflow.workflow.id}/publish`)
+		await api('POST', `/api/v1/workflows/${workflow.workflow.id}/enable`)
+		const stop = listen(store)
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		file.detail.mimeType = 'video/mp4'
+		file.detail.width = 1080
+		file.detail.height = 1920
+		file.detail.media = { durationMs: 12_000, format: 'mp4', videoCodec: null, audioCodec: null, frameRate: null, bitrate: null, rotation: null, hasAudio: null, audioChannels: null, sampleRate: null }
+		store.emit('file-uploaded', file)
+		expect(store.state.runs.some(r => r.run.workflowId === workflow.workflow.id)).toBe(false)
+		store.emit('file-processed', file)
+		const clips = store.liveFolders().find(f => f.name === 'Clips')!
+		await vi.waitFor(() => expect(file.detail.folderId).toBe(clips.id), { timeout: 5000 })
+		expect(file.detail.tags.map(t => t.name)).toContain('clip')
+		const run = store.state.runs.find(r => r.run.workflowId === workflow.workflow.id)!
+		await vi.waitFor(() => expect(run.run.state).toBe('succeeded'))
+		expect(run.history.find(h => h.stepId === 'media')!.outputs).toMatchObject({ seconds: 12, orientation: 'portrait', hasVideo: true })
+		stop()
+	})
+
+	it('sorts a document from the inbox under Documents by what it is', async () => {
+		const store = demoStore()
+		const ai = store.state.connections.find(c => c.typeId.startsWith('avenvail.ai.'))!
+		const { workflow, definition } = await imported(store, 'avenvail.ai.document-inbox', { ai: { id: ai.id }, inbox: { create: true } })
+		const file = fileNamed(store, 'Dishwasher manual.pdf')
+		const { run, done } = startRunAsync(store, workflow, definition, file, { test: false, delayMs: 0 })
+		await done
+		expect(run.run.state, JSON.stringify(run.history.map(h => [h.stepId, h.errorCode, h.errorMessage]))).toBe('succeeded')
+		expect(run.history.find(h => h.stepId === 'read')!.outputs).toMatchObject({ hasText: true })
+		expect(run.history.find(h => h.stepId === 'classify')!.outputs).toMatchObject({ category: 'manuals', label: 'Manuals' })
+		const folder = store.liveFolders().find(f => f.id === file.detail.folderId)!
+		expect(folder.name).toBe('Manuals')
+		expect(store.liveFolders().find(f => f.id === folder.parentId)!.name).toBe('Documents')
+	})
+
 	it('never offers quarantine alerts for chosen files', async () => {
 		const store = demoStore()
 		const ntfy = store.state.connections.find(c => c.typeId === 'avenvail.notifications.ntfy')!
