@@ -93,6 +93,7 @@ export function fileListItem(store: DemoStore, file: DemoFile, matches: Api.Sear
 		matches,
 		automation: automation(store, d.id),
 		durationMs: d.media?.durationMs ?? null,
+		textUrl: d.attachments.find(a => a.name.toLowerCase() === 'document text')?.contentUrl ?? null,
 	}
 }
 

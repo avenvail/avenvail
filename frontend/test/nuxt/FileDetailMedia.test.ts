@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import FileDetail from '~/components/FileDetail.vue'
 import FileThumb from '~/components/files/FileThumb.vue'
 import * as Api from '~/api/generated'

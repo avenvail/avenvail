@@ -52,7 +52,17 @@
 				</div>
 				<pre v-else-if="kind === 'text' && textPreview !== null" class="w-full max-h-[280px] overflow-auto p-3 text-code whitespace-pre-wrap break-all">{{ textPreview }}<template v-if="file.size > previewBytes">
 …</template></pre>
-				<div v-else-if="kind === 'pdf'" class="py-8 flex flex-col items-center gap-3 text-muted">
+				<button
+					v-else-if="kind === 'document' && textPreview !== null" type="button"
+					class="group relative w-full text-start cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+					:aria-label="t('fileDetail.openPreview')" data-testid="document-text-preview" @click="emit('preview')"
+				>
+					<span class="block max-h-[280px] overflow-hidden p-3 text-sm whitespace-pre-wrap break-words mask-b-from-80%">{{ textPreview }}</span>
+					<span class="absolute top-2 end-2 grid place-items-center size-7 rounded-md bg-default/90 text-default shadow-sm ring ring-default pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-visible:opacity-100 transition-opacity">
+						<UIcon name="i-lucide-maximize-2" class="size-4" />
+					</span>
+				</button>
+				<div v-else-if="kind === 'pdf' || (kind === 'document' && isWordDocument(file.mimeType))" class="py-8 flex flex-col items-center gap-3 text-muted">
 					<UIcon :name="fileIcon(file.mimeType)" class="size-10" />
 					<UButton size="sm" color="neutral" variant="outline" icon="i-lucide-eye" :label="t('preview.open')" @click="emit('preview')" />
 				</div>

@@ -48,6 +48,7 @@ export function file(id: string, createdAt = '2026-01-01T00:00:00Z', patch: Part
 		matches: null,
 		automation: null,
 		durationMs: null,
+		textUrl: null,
 		...patch,
 	}
 }

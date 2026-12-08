@@ -42,6 +42,9 @@
 						<div v-else-if="kind === 'pdf'" class="absolute inset-0">
 							<FilesPdfViewer :key="file.id" :url="file.contentUrl" />
 						</div>
+						<div v-else-if="kind === 'document'" class="absolute inset-0 overflow-auto">
+							<FilesDocumentViewer :key="file.id" :file="file" :text-url="documentTextUrl(file)" />
+						</div>
 						<div v-else-if="kind === 'audio'" class="absolute inset-0 grid place-items-center p-6">
 							<div class="w-full max-w-lg flex flex-col items-center gap-4 text-muted">
 								<img v-if="file.thumbnailUrl" :key="`cover-${file.id}`" :src="file.thumbnailUrl" alt="" class="max-h-[50vh] max-w-full rounded-lg shadow-sm">
@@ -92,7 +95,7 @@
 <script setup lang="ts">
 import * as Api from '~/api/generated'
 
-type PreviewFile = Pick<FileItem, 'id' | 'name' | 'mimeType' | 'size' | 'contentUrl' | 'createdAt'> & { thumbnailUrl?: string | null }
+type PreviewFile = Pick<FileItem, 'id' | 'name' | 'mimeType' | 'size' | 'contentUrl' | 'createdAt'> & Parameters<typeof documentTextUrl>[0] & { thumbnailUrl?: string | null }
 
 const props = defineProps<{ id: string, items: PreviewFile[] }>()
 const emit = defineEmits<{ navigate: [id: string], close: [], details: [id: string] }>()

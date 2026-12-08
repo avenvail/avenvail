@@ -132,6 +132,23 @@ public static class BlobServing
         return true;
     }
 
+    /// <summary>A single satisfiable range from the request's Range header (If-Range ignored), or null to send everything.</summary>
+    public static ReadRange? RequestedRange(HttpRequest request, long size)
+    {
+        var header = request.GetTypedHeaders().Range;
+        if (size <= 0 || header is null || !"bytes".Equals(header.Unit.Value, StringComparison.OrdinalIgnoreCase) || header.Ranges.Count != 1)
+        {
+            return null;
+        }
+        var item = header.Ranges.Single();
+        if (item.From is not { } start || start >= size)
+        {
+            return null;
+        }
+        var end = Math.Min(item.To ?? size - 1, size - 1);
+        return end < start ? null : new ReadRange(start, end - start + 1);
+    }
+
     public static bool WantsDownload(HttpRequest request) =>
         request.Query["download"].ToString() is "1" or "true";
 

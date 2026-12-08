@@ -572,6 +572,10 @@ export type FileListItem = {
     takenAt: null | string;
     matches: null | Array<SearchMatch>;
     automation: null | FileAutomationStatus;
+    /**
+     * The text read from the document (its "Document text" attachment), when it has one.
+     */
+    textUrl: null | string;
     durationMs: null | number;
 };
 

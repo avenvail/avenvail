@@ -23,6 +23,11 @@ public static class AttachmentEndpoints
         group.MapDelete("/{id:guid}", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("DeleteAttachment").WithSummary("Delete an attachment").Produces(StatusCodes.Status204NoContent);
     }
 
+    /// <summary>The attachment that holds the text read from a document, shown as its preview.</summary>
+    public static readonly string DocumentTextName = Attachments.Normalize(Avenvail.Plugins.Documents.DocumentTextProcessor.AttachmentName);
+
+    internal static string ContentPath(Guid fileId, Guid id) => $"/api/v1/files/{fileId}/attachments/{id}/content";
+
     public sealed record AttachmentItem(Guid Id, string Name, [property: ApiValues(typeof(AttachmentKind))] string Kind, long Size, string ContentUrl, DateTime CreatedAt, FieldEndpoints.ProvenanceItem Provenance);
 
     /// <param name="OnConflict"><c>replace</c> (default), <c>keep-existing</c>, <c>rename</c> or <c>fail</c>.</param>
@@ -130,10 +135,11 @@ public static class AttachmentEndpoints
         {
             return ApiProblems.NotFound();
         }
+        var range = BlobServing.RequestedRange(ctx.Request, attachment.Blob.Size);
         Stream stream;
         try
         {
-            stream = await storage.OpenReadAsync(attachment.Blob.ObjectKey, null, ct);
+            stream = await storage.OpenReadAsync(attachment.Blob.ObjectKey, range, ct);
         }
         catch (StorageObjectNotFoundException)
         {
@@ -145,6 +151,7 @@ public static class AttachmentEndpoints
         headers["Cross-Origin-Resource-Policy"] = "same-origin";
         headers["Referrer-Policy"] = "no-referrer";
         headers.CacheControl = "private, no-store";
+        headers.AcceptRanges = "bytes";
         var download = ctx.Request.Query.ContainsKey("download");
         var disposition = new ContentDispositionHeaderValue(download ? "attachment" : "inline");
         disposition.SetHttpFileName(attachment.Name.EndsWith(Attachments.Extension(attachment.Kind), StringComparison.OrdinalIgnoreCase)
@@ -152,7 +159,19 @@ public static class AttachmentEndpoints
             : attachment.Name + Attachments.Extension(attachment.Kind));
         headers.ContentDisposition = disposition.ToString();
         var contentType = download ? Attachments.ContentType(attachment.Kind) : "text/plain; charset=utf-8";
-        return Results.Stream(stream, contentType);
+        if (range is not { } r)
+        {
+            return Results.Stream(stream, contentType);
+        }
+        await using (stream)
+        {
+            ctx.Response.StatusCode = StatusCodes.Status206PartialContent;
+            ctx.Response.ContentType = contentType;
+            headers.ContentRange = $"bytes {r.Offset}-{r.Offset + r.Length - 1}/{attachment.Blob.Size}";
+            ctx.Response.ContentLength = r.Length;
+            await stream.CopyToAsync(ctx.Response.Body, ct);
+        }
+        return Results.Empty;
     }
 
     private static async Task<IResult> DeleteAsync(Guid fileId, Guid id, ClaimsPrincipal user, AvenvailDbContext db, Attachments attachments, CancellationToken ct)
@@ -181,7 +200,7 @@ public static class AttachmentEndpoints
     {
         var rows = await db.Set<Attachment>().AsNoTracking().Where(a => a.FileId == fileId).OrderBy(a => a.NormalizedName).ToListAsync(ct);
         var provenance = await FieldEndpoints.ProvenanceAsync(db, rows.Select(r => (r.Source, r.Provenance, r.CreatedAt)), ct);
-        return [.. rows.Select((a, i) => new AttachmentItem(a.Id, a.Name, a.Kind, a.Size, $"/api/v1/files/{fileId}/attachments/{a.Id}/content", a.CreatedAt, provenance[i]))];
+        return [.. rows.Select((a, i) => new AttachmentItem(a.Id, a.Name, a.Kind, a.Size, ContentPath(fileId, a.Id), a.CreatedAt, provenance[i]))];
     }
 
     private static Task<bool> ActiveFileAsync(AvenvailDbContext db, Guid fileId, Guid ownerId, CancellationToken ct) =>
