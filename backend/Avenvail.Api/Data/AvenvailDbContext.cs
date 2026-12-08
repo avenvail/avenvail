@@ -47,6 +47,8 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
     public DbSet<Imports.ImportItem> ImportItems => Set<Imports.ImportItem>();
     public DbSet<Imports.ImportedRecord> ImportedRecords => Set<Imports.ImportedRecord>();
     public DbSet<Imports.LegacyLink> LegacyLinks => Set<Imports.LegacyLink>();
+    public DbSet<Watching.WatchedFolder> WatchedFolders => Set<Watching.WatchedFolder>();
+    public DbSet<Watching.WatchedFolderEntry> WatchedFolderEntries => Set<Watching.WatchedFolderEntry>();
 
     internal bool SignalJobsOnSave { get; set; }
 
@@ -286,6 +288,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
         Ai.AiModelCatalog.Configure(model);
         FileData.FileDataModel.Configure(model);
         Imports.ImportModel.Configure(model);
+        Watching.WatchedFolderModel.Configure(model);
     }
 
     /// <summary>All timestamps are UTC; SQLite loses DateTimeKind, so restore it on read.</summary>

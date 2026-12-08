@@ -13,6 +13,7 @@ services:
       - avenvail-data:/data
       - avenvail-backups:/backups
       # - ./import:/import:ro
+      # - ./inbox:/inbox
     env_file: .env
 
   # `docker compose -f compose.dev.yaml --profile ocr up --build`

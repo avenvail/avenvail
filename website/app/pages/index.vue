@@ -295,6 +295,7 @@ const integrations = [
 		{ name: 'Your phone\'s share sheet', icon: 'i-lucide-smartphone' },
 		{ name: 'Flameshot, Spectacle and iShare', icon: 'i-lucide-camera' },
 		{ name: 'HTTP API with scoped tokens', icon: 'i-lucide-braces' },
+		{ name: 'Watched folders for Syncthing, scanners and rclone', icon: 'i-lucide-folder-sync' },
 	] },
 	{ title: 'Send files on', items: [
 		{ name: 'Immich', icon: 'i-simple-icons-immich' },

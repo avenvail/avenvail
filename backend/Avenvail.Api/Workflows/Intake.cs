@@ -192,9 +192,15 @@ public sealed class IntakeService(
 {
     private sealed record Assignment(string Mode, Guid? WorkflowId, int WaitSeconds);
 
-    public async Task<IntakeResult> UploadAsync(UploadRequest request, Guid? tokenId, CancellationToken ct)
+    public async Task<IntakeResult> UploadAsync(UploadRequest request, Guid? tokenId, CancellationToken ct) =>
+        await UploadAsync(request, await AssignmentAsync(tokenId, ct), tokenId, new ContentSource(tokenId is null ? "web" : "api", tokenId, null), ct);
+
+    /// <summary>An upload that arrived without a token, such as from a watched folder, with its own intake mode (automatic or bypass).</summary>
+    public Task<IntakeResult> UploadFromAsync(UploadRequest request, string intakeMode, string sourceKind, CancellationToken ct) =>
+        UploadAsync(request, new Assignment(intakeMode == IntakeModes.Bypass ? IntakeModes.Bypass : IntakeModes.Automatic, null, 0), null, new ContentSource(sourceKind, null, null), ct);
+
+    private async Task<IntakeResult> UploadAsync(UploadRequest request, Assignment assignment, Guid? tokenId, ContentSource source, CancellationToken ct)
     {
-        var assignment = await AssignmentAsync(tokenId, ct);
         if (assignment.Mode == IntakeModes.Bypass || (assignment.Mode == IntakeModes.Automatic && !await AnyEnabledAsync(request.OwnerId, ct)))
         {
             return new IntakeResult(await uploads.UploadAsync(request, ct), ReservationStates.Active);
@@ -238,7 +244,6 @@ public sealed class IntakeService(
                 throw new IntakeException(StatusCodes.Status507InsufficientStorage, "quarantine_full", "Quarantine is full. Release or delete quarantined uploads, then try again.");
             }
 
-            var source = new ContentSource(tokenId is null ? "web" : "api", tokenId, null);
             var result = await ReserveAsync(request, workflow, revision, incoming, mime, sha, size, facts, source, onFailure, ct);
             var state = await WaitAsync(result.File.Id, assignment.WaitSeconds, ct);
             if (state == ReservationStates.Active)

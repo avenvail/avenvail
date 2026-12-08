@@ -2030,6 +2030,95 @@ export type ValidationResponse = {
     steps: Array<ShapeItem>;
 };
 
+export type WatchedFolderItem = {
+    id: string;
+    name: string;
+    root: string;
+    path: string;
+    ownerId: string;
+    ownerName: null | string;
+    targetFolderName: null | string;
+    keepSubfolders: boolean;
+    afterImport: 'delete' | 'move' | 'keep';
+    skipDuplicates: boolean;
+    intakeMode: 'automatic' | 'bypass';
+    enabled: boolean;
+    createdAt: string;
+    lastCheckedAt: null | string;
+    lastImportedAt: null | string;
+    importedCount: number;
+    skippedCount: number;
+    failedCount: number;
+    error: null | string;
+};
+
+export type WatchedFolderList = {
+    /**
+     * Folders inside the container that watched folders may be in (Avenvail:WatchedFolders:Roots). Empty means watched folders are off.
+     */
+    roots: Array<string>;
+    /**
+     * How often each folder is checked.
+     */
+    checkIntervalSeconds: number;
+    /**
+     * How long a file must stay unchanged before it is picked up.
+     */
+    settleSeconds: number;
+    maxUploadBytes: number;
+    items: Array<WatchedFolderItem>;
+};
+
+export type WatchedFolderProblem = {
+    id: string;
+    path: string;
+    size: number;
+    modifiedAt: string;
+    reason: null | string;
+    error: null | string;
+    at: string;
+};
+
+export type WatchedFolderRequest = {
+    /**
+     * One of the configured roots.
+     */
+    root: string;
+    /**
+     * Folder inside the root, created when missing. Empty watches the root itself.
+     */
+    path?: null | string;
+    /**
+     * The user whose library the files go into.
+     */
+    ownerId: string;
+    /**
+     * Shown in the list; the folder's own name when left out.
+     */
+    name?: null | string;
+    /**
+     * Library folder the files go in, created when missing. Empty puts them at the top of the library.
+     */
+    targetFolderName?: null | string;
+    /**
+     * Recreate subfolders as library folders.
+     */
+    keepSubfolders?: boolean;
+    /**
+     * What happens to a file once it is in the library.
+     */
+    afterImport?: 'delete' | 'move' | 'keep';
+    /**
+     * Skip files whose bytes are already in the owner's library. Skipped files are dealt with as if imported.
+     */
+    skipDuplicates?: boolean;
+    /**
+     * automatic sends files through the owner's intake workflows; bypass saves them directly.
+     */
+    intakeMode?: 'automatic' | 'bypass';
+    enabled?: boolean;
+};
+
 export type WorkflowConfirmRequest = {
     action?: null | string;
 };
@@ -8762,3 +8851,244 @@ export type RunImportSourceResponses = {
 };
 
 export type RunImportSourceResponse = RunImportSourceResponses[keyof RunImportSourceResponses];
+
+export type ListWatchedFoldersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/watched-folders';
+};
+
+export type ListWatchedFoldersErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ListWatchedFoldersError = ListWatchedFoldersErrors[keyof ListWatchedFoldersErrors];
+
+export type ListWatchedFoldersResponses = {
+    /**
+     * OK
+     */
+    200: WatchedFolderList;
+};
+
+export type ListWatchedFoldersResponse = ListWatchedFoldersResponses[keyof ListWatchedFoldersResponses];
+
+export type CreateWatchedFolderData = {
+    body: WatchedFolderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/watched-folders';
+};
+
+export type CreateWatchedFolderErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CreateWatchedFolderError = CreateWatchedFolderErrors[keyof CreateWatchedFolderErrors];
+
+export type CreateWatchedFolderResponses = {
+    /**
+     * Created
+     */
+    201: WatchedFolderItem;
+};
+
+export type CreateWatchedFolderResponse = CreateWatchedFolderResponses[keyof CreateWatchedFolderResponses];
+
+export type DeleteWatchedFolderData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/watched-folders/{id}';
+};
+
+export type DeleteWatchedFolderErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type DeleteWatchedFolderError = DeleteWatchedFolderErrors[keyof DeleteWatchedFolderErrors];
+
+export type DeleteWatchedFolderResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteWatchedFolderResponse = DeleteWatchedFolderResponses[keyof DeleteWatchedFolderResponses];
+
+export type UpdateWatchedFolderData = {
+    body: WatchedFolderRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/watched-folders/{id}';
+};
+
+export type UpdateWatchedFolderErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type UpdateWatchedFolderError = UpdateWatchedFolderErrors[keyof UpdateWatchedFolderErrors];
+
+export type UpdateWatchedFolderResponses = {
+    /**
+     * OK
+     */
+    200: WatchedFolderItem;
+};
+
+export type UpdateWatchedFolderResponse = UpdateWatchedFolderResponses[keyof UpdateWatchedFolderResponses];
+
+export type CheckWatchedFolderData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/watched-folders/{id}/check';
+};
+
+export type CheckWatchedFolderErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CheckWatchedFolderError = CheckWatchedFolderErrors[keyof CheckWatchedFolderErrors];
+
+export type CheckWatchedFolderResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type CheckWatchedFolderResponse = CheckWatchedFolderResponses[keyof CheckWatchedFolderResponses];
+
+export type ListWatchedFolderProblemsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/watched-folders/{id}/problems';
+};
+
+export type ListWatchedFolderProblemsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ListWatchedFolderProblemsError = ListWatchedFolderProblemsErrors[keyof ListWatchedFolderProblemsErrors];
+
+export type ListWatchedFolderProblemsResponses = {
+    /**
+     * OK
+     */
+    200: Array<WatchedFolderProblem>;
+};
+
+export type ListWatchedFolderProblemsResponse = ListWatchedFolderProblemsResponses[keyof ListWatchedFolderProblemsResponses];
+
+export type RetryWatchedFolderData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/watched-folders/{id}/retry';
+};
+
+export type RetryWatchedFolderErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type RetryWatchedFolderError = RetryWatchedFolderErrors[keyof RetryWatchedFolderErrors];
+
+export type RetryWatchedFolderResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type RetryWatchedFolderResponse = RetryWatchedFolderResponses[keyof RetryWatchedFolderResponses];

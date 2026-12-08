@@ -45,6 +45,8 @@ public sealed class AvenvailOptions
 
     public Imports.ImportOptions Imports { get; set; } = new();
 
+    public Watching.WatchedFolderOptions WatchedFolders { get; set; } = new();
+
     public LiveOptions Live { get; set; } = new();
 
     /// <summary>
@@ -109,6 +111,14 @@ public sealed class AvenvailOptions
         if (Jobs.LeaseDuration < TimeSpan.FromSeconds(10))
         {
             errors.Add("Avenvail:Jobs:LeaseDuration must be at least 10 seconds.");
+        }
+        if (WatchedFolders.CheckInterval < TimeSpan.FromSeconds(5))
+        {
+            errors.Add("Avenvail:WatchedFolders:CheckInterval must be at least five seconds.");
+        }
+        if (WatchedFolders.SettleTime < TimeSpan.Zero)
+        {
+            errors.Add("Avenvail:WatchedFolders:SettleTime can't be negative.");
         }
         if (ResumableUploads.ChunkBytes is < 1024 or > 1L << 30)
         {
