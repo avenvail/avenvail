@@ -1,4 +1,13 @@
 {
+	"back-up-phone-photos-to-immich": {
+		"width": 1340,
+		"height": 248,
+		"vertical": {
+			"width": 596,
+			"height": 536
+		},
+		"template": "sha256-e8b0219a6057d9fcfefb577b8caf52a2adfc80f1b134be0e073fa97e3c44517c"
+	},
 	"back-up-to-s3": {
 		"width": 660,
 		"height": 140,
@@ -34,6 +43,15 @@
 			"height": 404
 		},
 		"template": "sha256-352b3b7e0c18fd2ad15cc5191da2e5cb60d202be5f5607d69b72bd466bec1bef"
+	},
+	"file-phone-receipts": {
+		"width": 3380,
+		"height": 248,
+		"vertical": {
+			"width": 596,
+			"height": 1328
+		},
+		"template": "sha256-f5acb2428759f9d272f42edb856928e569af91e92bd6efef74888c4b54f5dc03"
 	},
 	"make-images-searchable": {
 		"width": 1340,
@@ -71,6 +89,15 @@
 		},
 		"template": "sha256-8a05a89ebf9663818b99eaf7c085b1bcd743896d1254d18a96fb71a594fc445a"
 	},
+	"post-error-screenshots-to-chat": {
+		"width": 2360,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 932
+		},
+		"template": "sha256-dabfeea718281d28b2370f035a0658a55a1a0d2be552ff53013b52528fa01364"
+	},
 	"post-pastes-to-chat": {
 		"width": 660,
 		"height": 140,
@@ -88,6 +115,15 @@
 			"height": 272
 		},
 		"template": "sha256-4264cd49fb8d5ebde5e82f5a49e831785a0550899e15adb1802c6751807ce4fd"
+	},
+	"remind-me-when-bills-are-due": {
+		"width": 4060,
+		"height": 248,
+		"vertical": {
+			"width": 596,
+			"height": 1592
+		},
+		"template": "sha256-ef520861e09c8556bf151f9df02fe0f4b25716363e511192e4bb41ed1c25d7c5"
 	},
 	"send-photos-to-immich": {
 		"width": 660,
