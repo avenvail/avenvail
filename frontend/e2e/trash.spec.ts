@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { expect, test } from './base'
 import { confirmIdentity } from './helpers'
 
@@ -5,7 +6,7 @@ const origin = new URL(process.env.AVENVAIL_E2E_URL ?? 'http://localhost:8080').
 const headers = { 'X-Avenvail-Request': '1', 'Origin': origin }
 
 test('trash, restore with links kept off, delete forever and empty trash', async ({ page: admin, browser, request }) => {
-	const run = Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+	const run = `${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`
 	const name = `e2e-${run}-trash.txt`
 	const other = `e2e-${run}-trash-other.txt`
 
