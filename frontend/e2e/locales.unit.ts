@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { baseCompile } from '@intlify/message-compiler'
+import { baseCompile, createParser } from '@intlify/message-compiler'
 import { expect, test } from '@playwright/test'
 import { languageName, languageTag, localeFiles, pluralCategories, pluralRule, textDirection, uiLocaleName } from '../i18n/locales'
 
@@ -12,9 +12,30 @@ function strings(value: unknown, path = ''): [string, unknown][] {
 	return [[path, value]]
 }
 
-const withoutLiterals = (message: string) => message.replace(/\{'[^']*'\}/g, '')
-const placeholders = (message: string) => [...new Set([...withoutLiterals(message).matchAll(/\{\s*(\w+)\s*\}/g)].map(m => m[1]))].sort()
-const forms = (message: string) => withoutLiterals(message).split('|')
+interface Node {
+	type: number
+	key?: string | number
+	value?: string
+	items?: Node[]
+	cases?: Node[]
+}
+
+const parser = createParser({ onError: () => {} })
+const forms = (message: string) => {
+	const body = parser.parse(message).body as Node
+	return body.cases ?? [body]
+}
+const placeholders = (message: string) => {
+	const keys = new Set<string>()
+	const visit = (node: Node) => {
+		if (node.type === 4 || node.type === 5) keys.add(String(node.key))
+		node.items?.forEach(visit)
+		node.cases?.forEach(visit)
+	}
+	forms(message).forEach(visit)
+	return [...keys].sort()
+}
+const isEmpty = (form: Node) => (form.items ?? []).every(item => item.type === 3 && !item.value?.trim())
 
 function syntaxErrors(message: string) {
 	const errors: string[] = []
@@ -73,6 +94,13 @@ test('plural forms are the CLDR categories for whole numbers, with an optional l
 	expect([0, 1, 5].map(n => ja(n, 2))).toEqual([0, 1, 1])
 })
 
+test('plural forms come from the parsed message', () => {
+	expect(forms("{'/'} | {n} Datei | {n} Dateien").map(isEmpty)).toEqual([false, false, false])
+	expect(forms('Keine Dateien |  | {n} Dateien').map(isEmpty)).toEqual([false, true, false])
+	expect(forms("Ein {'|'} Zeichen")).toHaveLength(1)
+	expect(placeholders("{n} {'{name}'} von {name} | {count}")).toEqual(['count', 'n', 'name'])
+})
+
 test('the check rejects broken translations', () => {
 	expect(syntaxErrors(' | {n} Datei | {n} Dateien')).not.toEqual([])
 	expect(syntaxErrors('Antwort an {name')).not.toEqual([])
@@ -102,7 +130,7 @@ for (const { code, file } of localeFiles(readdirSync(dir)).filter(l => l.code !=
 			if (forms(source).length > 1) {
 				const needed = forms(source).length > englishForms ? ['none', ...categories] : categories
 				if (forms(message).length !== needed.length) problems.push(`${key}: ${forms(message).length} plural forms; ${code} needs ${needed.length}: ${needed.join(', ')}`)
-				else if (forms(message).some(form => !form.trim())) problems.push(`${key}: a plural form is empty`)
+				else if (forms(message).some(isEmpty)) problems.push(`${key}: a plural form is empty`)
 			}
 			else if (forms(message).length > 1) problems.push(`${key}: has |, which separates plural forms; write {'|'} for the character`)
 		}

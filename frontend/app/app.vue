@@ -1,5 +1,5 @@
 <template>
-	<UApp :locale="uiLocale">
+	<UApp :locale="uiLocale" :dir="dir">
 		<NuxtLayout>
 			<NuxtPage />
 		</NuxtLayout>
@@ -14,5 +14,7 @@ import { textDirection } from '~~/i18n/locales'
 const { locale } = useI18n()
 const uiLocale = computed(() => uiLocales[locale.value as keyof typeof uiLocales] ?? en)
 
-useHead({ htmlAttrs: { lang: () => locale.value, dir: () => textDirection(locale.value) } })
+const dir = computed(() => textDirection(locale.value))
+
+useHead({ htmlAttrs: { lang: () => locale.value, dir } })
 </script>
