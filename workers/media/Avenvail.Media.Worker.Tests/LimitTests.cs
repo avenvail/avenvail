@@ -213,6 +213,59 @@ public sealed class UnitTests
         Assert.False(deadline.IsCancellationRequested);
     }
 
+    [Theory]
+    [InlineData("VP8 ", 640, 360)]
+    [InlineData("VP8L", 640, 360)]
+    [InlineData("VP8X", 640, 360)]
+    public void Webp_sizes_are_read_from_each_kind_of_header(string kind, int width, int height)
+    {
+        Assert.Equal((width, height), WebpSize.Read(Webp(kind, width, height)));
+    }
+
+    [Fact]
+    public void Truncated_or_foreign_headers_have_no_webp_size()
+    {
+        var whole = Webp("VP8 ", 640, 360);
+        Assert.Null(WebpSize.Read(whole.AsSpan(0, 29)));
+        Assert.Null(WebpSize.Read([]));
+        var png = (byte[])whole.Clone();
+        "RIFX"u8.CopyTo(png);
+        Assert.Null(WebpSize.Read(png));
+        var unknown = (byte[])whole.Clone();
+        "VP9 "u8.CopyTo(unknown.AsSpan(12));
+        Assert.Null(WebpSize.Read(unknown));
+        var badSync = (byte[])whole.Clone();
+        badSync[23] = 0;
+        Assert.Null(WebpSize.Read(badSync));
+    }
+
+    /// <summary>The first bytes of a WebP file with the given chunk, laid out as the format describes.</summary>
+    private static byte[] Webp(string kind, int width, int height)
+    {
+        var data = new byte[40];
+        "RIFF"u8.CopyTo(data);
+        "WEBP"u8.CopyTo(data.AsSpan(8));
+        System.Text.Encoding.ASCII.GetBytes(kind).CopyTo(data, 12);
+        var body = data.AsSpan(20);
+        switch (kind)
+        {
+            case "VP8 ":
+                body[3] = 0x9D; body[4] = 0x01; body[5] = 0x2A;
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(body[6..], (ushort)width);
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(body[8..], (ushort)height);
+                break;
+            case "VP8L":
+                body[0] = 0x2F;
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(body[1..], (uint)((width - 1) | ((height - 1) << 14)));
+                break;
+            default:
+                body[4] = (byte)(width - 1); body[5] = (byte)((width - 1) >> 8); body[6] = (byte)((width - 1) >> 16);
+                body[7] = (byte)(height - 1); body[8] = (byte)((height - 1) >> 8); body[9] = (byte)((height - 1) >> 16);
+                break;
+        }
+        return data;
+    }
+
     [Fact]
     public void Scratch_space_cleans_only_its_own_leftovers_and_is_not_shared()
     {
@@ -256,6 +309,14 @@ public sealed class UnitTests
         var settings = WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), ("MEDIA_SCRATCH_BYTES", "1000")));
         Assert.Equal(1000, settings.ScratchBytes);
         Assert.Throws<InvalidOperationException>(() => WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), ("MEDIA_THREADS", "-1"))));
+        foreach (var (key, value) in new[] { ("MEDIA_MAX_POSTER_SIDE", "8"), ("MEDIA_MAX_POSTER_SIDE", "99999"), ("MEDIA_TIMEOUT_SECONDS", "86400"),
+            ("MEDIA_CONCURRENCY", "4294967297"), ("MEDIA_THREADS", "two") })
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), (key, value))));
+            Assert.Contains(key, error.Message, StringComparison.Ordinal);
+        }
+        Assert.Throws<InvalidOperationException>(() => WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), ("MEDIA_CONCURRENCY", "8"), ("MEDIA_MAX_UPLOADS", "2"))));
+        Assert.True(WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), ("MEDIA_CONCURRENCY", "8"))).MaxUploads >= 8);
     }
 
     private static string After(IReadOnlyList<string> arguments, string flag) => arguments[arguments.ToList().IndexOf(flag) + 1];

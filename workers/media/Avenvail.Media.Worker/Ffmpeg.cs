@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -307,17 +308,19 @@ internal static class WebpSize
         var chunk = data[12..16];
         if (chunk.SequenceEqual("VP8X"u8))
         {
-            return (1 + (data[24] | data[25] << 8 | data[26] << 16), 1 + (data[27] | data[28] << 8 | data[29] << 16));
+            return (1 + UInt24(data[24..]), 1 + UInt24(data[27..]));
         }
         if (chunk.SequenceEqual("VP8 "u8) && data[23] == 0x9D && data[24] == 0x01 && data[25] == 0x2A)
         {
-            return ((data[26] | data[27] << 8) & 0x3FFF, (data[28] | data[29] << 8) & 0x3FFF);
+            return (BinaryPrimitives.ReadUInt16LittleEndian(data[26..]) & 0x3FFF, BinaryPrimitives.ReadUInt16LittleEndian(data[28..]) & 0x3FFF);
         }
         if (chunk.SequenceEqual("VP8L"u8) && data[20] == 0x2F)
         {
-            var bits = (uint)(data[21] | data[22] << 8 | data[23] << 16 | data[24] << 24);
+            var bits = BinaryPrimitives.ReadUInt32LittleEndian(data[21..]);
             return ((int)(bits & 0x3FFF) + 1, (int)((bits >> 14) & 0x3FFF) + 1);
         }
         return null;
     }
+
+    private static int UInt24(ReadOnlySpan<byte> data) => data[0] | data[1] << 8 | data[2] << 16;
 }

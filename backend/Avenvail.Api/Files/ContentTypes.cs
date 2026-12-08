@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text.Unicode;
 
 namespace Avenvail.Api.Files;
@@ -140,8 +141,8 @@ public static class ContentTypes
         if (prefix.Length >= 12 && prefix.StartsWith("FORM"u8) && (prefix[8..12].SequenceEqual("AIFF"u8) || prefix[8..12].SequenceEqual("AIFC"u8))
             && !LooksLikeText(prefix)) return "audio/aiff";
         if (prefix.StartsWith("caff\0\u0001\0\0"u8)) return "audio/x-caf";
-        if (prefix.Length >= 10 && prefix.StartsWith("wvpk"u8) && (prefix[8] | (prefix[9] << 8)) is >= 0x402 and <= 0x410 && !LooksLikeText(prefix)) return "audio/x-wavpack";
-        if (prefix.Length >= 6 && prefix.StartsWith("MAC "u8) && (prefix[4] | (prefix[5] << 8)) is >= 3800 and <= 4200 && !LooksLikeText(prefix)) return "audio/x-ape";
+        if (prefix.Length >= 10 && prefix.StartsWith("wvpk"u8) && BinaryPrimitives.ReadUInt16LittleEndian(prefix[8..]) is >= 0x402 and <= 0x410 && !LooksLikeText(prefix)) return "audio/x-wavpack";
+        if (prefix.Length >= 6 && prefix.StartsWith("MAC "u8) && BinaryPrimitives.ReadUInt16LittleEndian(prefix[4..]) is >= 3800 and <= 4200 && !LooksLikeText(prefix)) return "audio/x-ape";
         if ((prefix.StartsWith("#!AMR\n"u8) || prefix.StartsWith("#!AMR-WB\n"u8)) && !LooksLikeText(prefix)) return "audio/amr";
         if (prefix.StartsWith(Wave64Header)) return "audio/x-w64";
         if (prefix.StartsWith((ReadOnlySpan<byte>)[0x1F, 0x07, 0x00, 0x3F]) || prefix.StartsWith((ReadOnlySpan<byte>)[0x1F, 0x07, 0x00, 0xBF])) return "video/x-dv";

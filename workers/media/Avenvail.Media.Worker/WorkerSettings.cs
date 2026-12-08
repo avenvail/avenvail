@@ -36,8 +36,8 @@ public sealed record WorkerSettings
             throw new InvalidOperationException("Set MEDIA_TOKEN to a secret of at least 16 characters. Avenvail's media connection uses the same value.");
         }
         var defaults = new WorkerSettings { Token = authOff ? null : token };
-        var concurrency = (int?)Long(config, "MEDIA_CONCURRENCY") ?? defaults.Concurrency;
-        return defaults with
+        var concurrency = Int(config, "MEDIA_CONCURRENCY", 1, 256) ?? defaults.Concurrency;
+        var settings = defaults with
         {
             Ffmpeg = config["MEDIA_FFMPEG"] ?? defaults.Ffmpeg,
             Ffprobe = config["MEDIA_FFPROBE"] ?? defaults.Ffprobe,
@@ -45,13 +45,23 @@ public sealed record WorkerSettings
             ScratchBytes = Long(config, "MEDIA_SCRATCH_BYTES") ?? defaults.ScratchBytes,
             ScratchDirectory = config["MEDIA_SCRATCH_DIRECTORY"] ?? defaults.ScratchDirectory,
             Concurrency = concurrency,
-            MaxUploads = (int?)Long(config, "MEDIA_MAX_UPLOADS") ?? Math.Max(defaults.MaxUploads, concurrency),
-            Threads = (int?)Long(config, "MEDIA_THREADS") ?? defaults.Threads,
-            QueueTimeout = Long(config, "MEDIA_QUEUE_SECONDS") is { } queue ? TimeSpan.FromSeconds(queue) : defaults.QueueTimeout,
-            Timeout = Long(config, "MEDIA_TIMEOUT_SECONDS") is { } timeout ? TimeSpan.FromSeconds(timeout) : defaults.Timeout,
-            MaxPosterSide = (int?)Long(config, "MEDIA_MAX_POSTER_SIDE") ?? defaults.MaxPosterSide,
+            MaxUploads = Int(config, "MEDIA_MAX_UPLOADS", 1, 1024) ?? Math.Max(defaults.MaxUploads, concurrency),
+            Threads = Int(config, "MEDIA_THREADS", 1, 64) ?? defaults.Threads,
+            QueueTimeout = Int(config, "MEDIA_QUEUE_SECONDS", 1, 600) is { } queue ? TimeSpan.FromSeconds(queue) : defaults.QueueTimeout,
+            Timeout = Int(config, "MEDIA_TIMEOUT_SECONDS", 1, 3600) is { } timeout ? TimeSpan.FromSeconds(timeout) : defaults.Timeout,
+            MaxPosterSide = Int(config, "MEDIA_MAX_POSTER_SIDE", 32, 16384) ?? defaults.MaxPosterSide,
         };
+        if (settings.MaxUploads < settings.Concurrency)
+        {
+            throw new InvalidOperationException("MEDIA_MAX_UPLOADS must be at least MEDIA_CONCURRENCY, or files that are waiting to be processed would hold every upload slot.");
+        }
+        return settings;
     }
+
+    private static int? Int(IConfiguration config, string key, int min, int max) =>
+        Long(config, key) is not { } value ? null
+            : value >= min && value <= max ? (int)value
+            : throw new InvalidOperationException($"{key} must be a whole number from {min} to {max}.");
 
     private static long? Long(IConfiguration config, string key) =>
         config[key] is { Length: > 0 } value

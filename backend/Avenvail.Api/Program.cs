@@ -120,6 +120,7 @@ builder.Services.AddScoped<LegacyLinkResolver>();
 builder.Services.AddJob<ImportJob>(ImportJob.Type, maxAttempts: 5, timeout: TimeSpan.FromHours(2));
 builder.Services.AddJob<ProcessBacklogJob>(ProcessBacklogJob.Type, maxAttempts: 3, timeout: TimeSpan.FromMinutes(30));
 builder.Services.AddJob<ProcessBulkJob>(ProcessBulkJob.Type, maxAttempts: 3, timeout: TimeSpan.FromMinutes(30));
+builder.Services.AddJob<RedetectFileTypesJob>(RedetectFileTypesJob.Type, maxAttempts: 3, timeout: TimeSpan.FromHours(1));
 builder.Services.AddRecurringJob(ProcessBacklogJob.Type, TimeSpan.FromHours(1));
 builder.Services.AddWorkflowLibrary(builder.Services.AddAvenvailPlugins(builder.Configuration));
 builder.Services.AddWorkflows();

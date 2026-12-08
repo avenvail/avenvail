@@ -39,6 +39,30 @@ public sealed class MigrationTests : IDisposable
         Assert.False(db.Database.HasPendingModelChanges(), "The EF model changed without a migration. Run: dotnet ef migrations add <Name> --project backend/Avenvail.Api --output-dir Data/Migrations");
     }
 
+    [Theory]
+    [InlineData("application/octet-stream", true)]
+    [InlineData("video/mp4", false)]
+    public void Upgrading_queues_one_type_check_only_when_files_of_unknown_type_exist(string mimeType, bool queued)
+    {
+        using var db = OpenDb();
+        var migrator = db.GetService<IMigrator>();
+        migrator.Migrate("AddMediaFacts");
+        db.Database.OpenConnection();
+        db.Database.ExecuteSql($"PRAGMA foreign_keys = OFF");
+        var now = DateTime.UtcNow;
+        db.Database.ExecuteSql($"INSERT INTO Files (Id, OwnerId, DisplayName, OriginalName, MimeType, Size, Revision, State, CreatedAt) VALUES ({Guid.CreateVersion7()}, {Guid.CreateVersion7()}, 'clip.avi', 'clip.avi', {mimeType}, 10, 1, 'Active', {now})");
+
+        migrator.Migrate();
+
+        var jobs = db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.Processing.RedetectFileTypesJob.Type).ToList();
+        Assert.Equal(queued ? 1 : 0, jobs.Count);
+        if (queued)
+        {
+            Assert.Equal(JobState.Queued, jobs[0].State);
+            Assert.True(jobs[0].DueAt <= DateTime.UtcNow);
+        }
+    }
+
     [Fact]
     public void Waiting_outbox_events_and_dispatch_jobs_get_their_owner_and_file()
     {

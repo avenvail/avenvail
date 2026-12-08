@@ -342,6 +342,41 @@ public sealed class MediaProcessingTests : IDisposable
     }
 
     [Fact]
+    public async Task Files_stored_before_their_type_was_known_are_recognized_once_and_processed()
+    {
+        await ConnectAsync();
+        byte[] avi = [.. "RIFF"u8, 0x24, 0, 0, 0, .. "AVI LIST"u8, 0, 0, 0, 0];
+        var old = await UploadAsync(avi, "clip.avi");
+        var unknown = await UploadAsync([0, 1, 2, 3, 4, 5], "data.bin");
+        await RunJobsAsync();
+        await WithDb(async db =>
+        {
+            await db.Files.Where(f => f.Id == old).ExecuteUpdateAsync(s => s.SetProperty(f => f.MimeType, ContentTypes.OctetStream));
+            return await db.ProcessorRuns.Where(r => r.FileId == old).ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.State, ProcessorRunState.Skipped)
+                .SetProperty(r => r.SkipReason, ProcessorSkipReasons.Unsupported)
+                .SetProperty(r => r.SucceededVersion, (int?)null));
+        });
+        await WithDb(db => db.Derivatives.Where(d => d.FileId == old).ExecuteDeleteAsync());
+        lock (FakeMediaConnectionType.Calls)
+        {
+            FakeMediaConnectionType.Calls.Clear();
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<JobQueue>().EnqueueAsync(RedetectFileTypesJob.Type);
+        }
+        await RunJobsAsync();
+
+        Assert.Equal("video/x-msvideo", await WithDb(db => db.Files.Where(f => f.Id == old).Select(f => f.MimeType).SingleAsync()));
+        Assert.Equal(ContentTypes.OctetStream, await WithDb(db => db.Files.Where(f => f.Id == unknown).Select(f => f.MimeType).SingleAsync()));
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunOf(old, Poster)).State);
+        Assert.Contains(FakeMediaConnectionType.Calls, c => c == ("poster", "clip.avi", avi.Length));
+        Assert.DoesNotContain(FakeMediaConnectionType.Calls, c => c.Name == "data.bin");
+    }
+
+    [Fact]
     public async Task An_uploaded_avi_reaches_both_processors()
     {
         await ConnectAsync();
