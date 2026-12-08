@@ -1127,7 +1127,7 @@
 				"size": 45279,
 				"createdAt": "2026-12-06T22:09:59.0884628Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcce-754b-8974-d82482ee4480",
+				"folderId": null,
 				"tags": [
 					{
 						"id": "01a24d67-d86a-760b-8e77-22d4de160f37",
@@ -1179,7 +1179,7 @@
 				"size": 34586,
 				"createdAt": "2026-12-06T22:09:57.4577644Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcc9-7066-a166-f4e5bb5da3e0",
+				"folderId": null,
 				"tags": [
 					{
 						"id": "01a24d68-04d0-788e-9e8f-11728e207479",
@@ -1358,7 +1358,7 @@
 				"size": 21420,
 				"createdAt": "2026-12-06T22:09:52.4562647Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcc9-7066-a166-f4e5bb5da3e0",
+				"folderId": null,
 				"tags": [
 					{
 						"id": "01a24d68-0b4c-7175-a436-fa017b156b49",

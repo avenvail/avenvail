@@ -12,6 +12,7 @@ test('opens the sample library with the demo notice', async ({ page }) => {
 	await page.goto('/')
 	await expect(page.getByText('Avenvail demo')).toBeVisible()
 	await expect(page.getByTestId('folder-list').getByText('Photos', { exact: true })).toBeVisible()
+	await expect(page.getByText('Garden plan 2027.pdf')).toBeVisible()
 	await page.getByPlaceholder('Search files…').fill('tag:receipts')
 	await expect(page.getByText('3 matching files')).toBeVisible()
 	await page.getByPlaceholder('Search files…').fill('')
