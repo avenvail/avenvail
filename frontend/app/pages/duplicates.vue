@@ -9,15 +9,12 @@
 		</template>
 
 		<template #body>
-			<div class="flex flex-col gap-3">
-				<p class="text-muted">
-					{{ t('duplicates.intro') }}
-				</p>
-				<div v-if="totals.groups > 0" class="flex flex-wrap items-center gap-x-6 gap-y-3">
-					<p class="me-auto text-sm text-highlighted tabular-nums" data-testid="duplicates-summary">
+			<div class="flex flex-col gap-1">
+				<div class="flex flex-wrap items-center gap-x-6 gap-y-3 min-h-9">
+					<p v-if="totals.groups > 0" class="me-auto font-medium text-highlighted tabular-nums" data-testid="duplicates-summary">
 						{{ summary }}
 					</p>
-					<div class="flex items-center gap-2">
+					<div v-if="totals.groups > 0" class="flex items-center gap-2">
 						<USelect v-model="sort" :items="sortOptions" :aria-label="t('duplicates.sortLabel')" class="w-48" :ui="{ base: 'ring-default' }" data-testid="duplicates-sort" />
 						<div class="flex rounded-md border border-default p-0.5 gap-0.5" role="group" :aria-label="t('files.viewLabel')">
 							<AppIconButton
@@ -31,6 +28,9 @@
 						</div>
 					</div>
 				</div>
+				<p class="text-sm text-muted">
+					{{ t('duplicates.intro') }}
+				</p>
 			</div>
 
 			<UAlert v-if="error" color="error" variant="subtle" :title="t('duplicates.loadError')" :description="problemMessage(error)">
