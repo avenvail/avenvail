@@ -19,7 +19,6 @@ These aren't on the roadmap right now. That's a matter of priorities, not a perm
 - Themes
 - PostgreSQL or MySQL as the database
 - SFTP or SMB access
-- New dashboard languages, until a translation platform is set up. See [Translations](#translations) for how you can help now.
 
 ## Development setup
 
@@ -96,12 +95,14 @@ New workflow steps, jobs, file processors and connection types go in a plugin un
 
 ### Translations
 
-Avenvail is in English only for now. New languages wait until a translation platform is set up, so that translators don't need Git and translations stay in step with the code. That will be announced in [Discussions](https://github.com/avenvail/avenvail/discussions).
+Translations are done on [Hosted Weblate](https://hosted.weblate.org/projects/avenvail/), so you don't need Git or a development setup. Sign in, pick a language (or start a new one) and translate in the browser. There are two components: **Dashboard** (the web app) and **Share pages** (what people see when they open a shared link).
 
-You can help before then:
+- Keep placeholders such as `{name}` and `{count}` exactly as they are. Strings with `|` are plurals: write one form for each [plural category](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html) your language uses for whole numbers, in the order zero, one, two, few, many, other, separated by `|` (German: `1 Datei | {count} Dateien`). If the English starts with a form for none (`No files | …`), start with one too. The CI check names the forms a string needs.
+- Weblate opens a pull request with your work. CI checks that keys, placeholders and plural forms match English, and translations that pass are merged. Reviews from other speakers of your language are welcome: use Weblate's suggestions and votes.
+- If an English string is unclear or hard to translate, comment on it in Weblate, or open an issue.
+- Merged translations ship in the next release. To try one sooner, run the dashboard from source and pick the language from the user menu.
 
-- **Report English text that's hard to translate:** a sentence built from separate pieces, a word whose meaning depends on where it's shown, or text that's hardcoded in a component instead of coming from `en.json`. Open an issue or a pull request.
-- **Keep new text translatable** when you change the dashboard. Write whole sentences with placeholders (`{name}`) rather than joining fragments, use the plural form (`No files | {n} file | {n} files`) for counts, and give each string its own key even when the English happens to match another.
+You can also help when you change the dashboard: write whole sentences with placeholders (`{name}`) rather than joining fragments, use the plural form (`No files | {n} file | {n} files`) for counts, write `…` rather than three dots, and give each string its own key even when the English happens to match another. Don't edit translation files other than `en.json` by hand; Weblate owns them.
 
 How languages are wired up is in [Local development](https://docs.avenvail.dev/development#translations).
 
