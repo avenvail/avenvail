@@ -159,7 +159,7 @@ public static class Duplicates
     /// <summary>
     /// Trashes copies of a group in one step, or deletes them when trash retention is zero. The group must be as it was
     /// reviewed (same copies, links, tags, fields and attachments, see <c>review</c>), every copy named must still be
-    /// active, a copy must stay active, and with <c>keep</c> the copies named must be exactly every other copy.
+    /// active and listed in the group read, a copy must stay active, and with <c>keep</c> the group must be listed in full and the copies named must be exactly every other copy.
     /// Otherwise nothing changes and the answer is 409 <c>duplicates_changed</c>, so nothing is trashed that the user
     /// didn't see as it is, and two cleanups can't together leave no copy.
     /// </summary>
@@ -182,14 +182,14 @@ public static class Duplicates
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             var group = await GroupAsync(db, ownerId, hash, MaxCleanupFiles, ct);
-            if (group is null || group.Review != body.Review || group.Files.Count != group.Count)
+            if (group is null || group.Review != body.Review || (body.Keep is not null && group.Files.Count != group.Count))
             {
                 return Changed();
             }
-            var active = group.Files.Select(f => f.Id).ToList();
-            var stays = active.Except(trash).ToList();
-            var changed = trash.Any(id => !active.Contains(id))
-                || stays.Count == 0
+            var reviewed = group.Files.Select(f => f.Id).ToList();
+            var stays = reviewed.Except(trash).ToList();
+            var changed = trash.Any(id => !reviewed.Contains(id))
+                || group.Count - trash.Count < 1
                 || (body.Keep is { } keep && (stays.Count != 1 || stays[0] != keep));
             if (changed)
             {

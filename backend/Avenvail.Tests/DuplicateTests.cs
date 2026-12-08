@@ -349,6 +349,40 @@ public sealed class DuplicateTests : IDisposable
     }
 
     [Fact]
+    public async Task Copies_of_a_group_too_large_to_list_can_still_be_trashed_one_at_a_time()
+    {
+        var (sha, ids) = await GroupOfAsync(2);
+        var extras = new List<Guid>();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Avenvail.Api.Data.AvenvailDbContext>();
+            var first = await db.Files.AsNoTracking().SingleAsync(f => f.Id == ids[0]);
+            for (var i = 0; i < Avenvail.Api.Files.Duplicates.MaxCleanupFiles; i++)
+            {
+                var extra = db.Files.Add(new Avenvail.Api.Data.StoredFile
+                {
+                    OwnerId = first.OwnerId, BlobId = first.BlobId, DisplayName = $"extra-{i}.txt", OriginalName = $"extra-{i}.txt",
+                    MimeType = first.MimeType, Size = first.Size, CreatedAt = first.CreatedAt.AddMinutes(1 + i),
+                }).Entity;
+                extras.Add(extra.Id);
+            }
+            await db.SaveChangesAsync();
+        }
+        var group = await ApiAsync(HttpMethod.Get, $"/api/v1/files/duplicates/{sha}");
+        Assert.Equal(1002, group.GetProperty("count").GetInt32());
+        Assert.Equal(1000, group.GetProperty("files").GetArrayLength());
+        var review = group.GetProperty("review").GetString()!;
+        var listed = group.GetProperty("files").EnumerateArray().Select(Id).ToArray();
+
+        Assert.Equal("duplicates_changed", await Code(await CleanupAsync(sha, listed[0], [.. listed[1..]], review)));
+        Assert.DoesNotContain(extras[^1], listed);
+        Assert.Equal("duplicates_changed", await Code(await CleanupAsync(sha, null, [extras[^1]], review)));
+        var single = await CleanupAsync(sha, null, [listed[0]], review);
+        Assert.Equal(HttpStatusCode.OK, single.StatusCode);
+        Assert.Equal(1001, (await single.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("group").GetProperty("count").GetInt32());
+    }
+
+    [Fact]
     public async Task The_duplicates_list_pages_with_a_cursor()
     {
         for (var i = 0; i < 26; i++)
