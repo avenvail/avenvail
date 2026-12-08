@@ -19,20 +19,7 @@ WORKDIR /src
 COPY global.json Directory.Build.props ./
 COPY backend/Avenvail.Api/Avenvail.Api.csproj backend/Avenvail.Api/
 COPY backend/Avenvail.Plugins/Avenvail.Plugins.csproj backend/Avenvail.Plugins/
-COPY backend/plugins/Avenvail.Plugins.Ai/Avenvail.Plugins.Ai.csproj backend/plugins/Avenvail.Plugins.Ai/
-COPY backend/plugins/Avenvail.Plugins.Core/Avenvail.Plugins.Core.csproj backend/plugins/Avenvail.Plugins.Core/
-COPY backend/plugins/Avenvail.Plugins.Chat/Avenvail.Plugins.Chat.csproj backend/plugins/Avenvail.Plugins.Chat/
-COPY backend/plugins/Avenvail.Plugins.Discord/Avenvail.Plugins.Discord.csproj backend/plugins/Avenvail.Plugins.Discord/
-COPY backend/plugins/Avenvail.Plugins.Documents/Avenvail.Plugins.Documents.csproj backend/plugins/Avenvail.Plugins.Documents/
-COPY backend/plugins/Avenvail.Plugins.Email/Avenvail.Plugins.Email.csproj backend/plugins/Avenvail.Plugins.Email/
-COPY backend/plugins/Avenvail.Plugins.Http/Avenvail.Plugins.Http.csproj backend/plugins/Avenvail.Plugins.Http/
-COPY backend/plugins/Avenvail.Plugins.Immich/Avenvail.Plugins.Immich.csproj backend/plugins/Avenvail.Plugins.Immich/
-COPY backend/plugins/Avenvail.Plugins.Images/Avenvail.Plugins.Images.csproj backend/plugins/Avenvail.Plugins.Images/
-COPY backend/plugins/Avenvail.Plugins.Notifications/Avenvail.Plugins.Notifications.csproj backend/plugins/Avenvail.Plugins.Notifications/
-COPY backend/plugins/Avenvail.Plugins.Ocr/Avenvail.Plugins.Ocr.csproj backend/plugins/Avenvail.Plugins.Ocr/
-COPY backend/plugins/Avenvail.Plugins.Paperless/Avenvail.Plugins.Paperless.csproj backend/plugins/Avenvail.Plugins.Paperless/
-COPY backend/plugins/Avenvail.Plugins.S3/Avenvail.Plugins.S3.csproj backend/plugins/Avenvail.Plugins.S3/
-COPY backend/plugins/Avenvail.Plugins.WebDav/Avenvail.Plugins.WebDav.csproj backend/plugins/Avenvail.Plugins.WebDav/
+COPY --parents backend/plugins/*/*.csproj ./
 RUN dotnet restore backend/Avenvail.Api/Avenvail.Api.csproj
 COPY backend/Avenvail.Api/ backend/Avenvail.Api/
 COPY backend/Avenvail.Plugins/ backend/Avenvail.Plugins/
