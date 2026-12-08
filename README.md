@@ -77,6 +77,10 @@ docker compose -f compose.dev.yaml up --build
 
 Then open http://localhost:8080 and read the setup secret with `docker compose -f compose.dev.yaml exec avenvail cat /data/bootstrap-secret`. `compose.yaml` is the install file and only pulls published images; `compose.dev.yaml` builds from the checkout and has the development services. Checks, migrations, translations and S3 testing are in [Local development](https://docs.avenvail.dev/development). To add background jobs, file processors or workflow steps, see [Plugin development](https://docs.avenvail.dev/development/plugins). The documentation site runs with `docker compose -f compose.dev.yaml up docs` on http://localhost:3001; see [`docs-site/README.md`](docs-site/README.md). Releases are described in [`docs/releasing.md`](docs/releasing.md).
 
+To translate Avenvail into your language, use [Hosted Weblate](https://hosted.weblate.org/projects/avenvail/); no Git needed.
+
+[![Translation status](https://hosted.weblate.org/widget/avenvail/svg-badge.svg)](https://hosted.weblate.org/projects/avenvail/)
+
 To report a security issue, see [`SECURITY.md`](SECURITY.md).
 
 ## License
