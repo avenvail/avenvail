@@ -26,6 +26,7 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
     <PackageReference Include="MySqlConnector" Version="3.0.0" />
   </ItemGroup>
 
@@ -36,6 +37,10 @@
 
   <Target Name="MoveInternalOpenApiDocument" AfterTargets="GenerateOpenApiDocuments" Condition="Exists('$(OpenApiDocumentsDirectory)/openapi_internal.json')">
     <Move SourceFiles="$(OpenApiDocumentsDirectory)/openapi_internal.json" DestinationFiles="$(MSBuildProjectDirectory)/../../frontend/app/api/openapi.json" />
+  </Target>
+
+  <Target Name="WriteMcpToolCatalogue" AfterTargets="Build" Condition="'$(OpenApiGenerateDocuments)' != 'false'">
+    <Exec Command="dotnet &quot;$(TargetPath)&quot; mcp-tools &quot;$(OpenApiDocumentsDirectory)/mcp-tools.json&quot;" />
   </Target>
 
   <ItemGroup>

@@ -174,6 +174,31 @@ public sealed class AvenvailFactory : WebApplicationFactory<Program>
         return secret;
     }
 
+    /// <summary>Issues an assistant token directly in the database, as Settings > AI assistants would.</summary>
+    public string IssueAssistantToken(Guid ownerId, params string[] scopes)
+    {
+        var (secret, identifier) = AssistantTokens.Generate();
+        using var scope = Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        db.ApiTokens.Add(new ApiToken
+        {
+            OwnerId = ownerId,
+            Name = "assistant",
+            Identifier = identifier,
+            SecretHash = SecretTokens.Hash(secret),
+            Scopes = string.Join(' ', scopes),
+            Kind = ApiTokenKinds.Assistant,
+        });
+        db.SaveChanges();
+        return secret;
+    }
+
+    public async Task SetAssistantsAsync(bool enabled)
+    {
+        using var scope = Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<Avenvail.Api.Assistant.AssistantSettings>().SetAsync(enabled, default);
+    }
+
     /// <summary>A ShareX-style token: upload:create + shares:create.</summary>
     public string UploadToken => _uploadToken ??= IssueToken(AvenvailClaims.UploadCreate, AvenvailClaims.SharesCreate);
 

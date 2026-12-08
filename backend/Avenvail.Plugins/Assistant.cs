@@ -1,0 +1,104 @@
+namespace Avenvail.Plugins.Assistant;
+
+// Experimental version 1 of the assistant tool contract (https://docs.avenvail.dev/development/plugins#assistant-tools). It may change before 1.0.
+
+/// <summary>What a tool does to the library. Clients use it to decide whether to ask the person before running the tool.</summary>
+public enum ToolEffect
+{
+    /// <summary>Only reads.</summary>
+    Read,
+
+    /// <summary>Changes the library in a way that can be undone, such as renaming or tagging.</summary>
+    Change,
+
+    /// <summary>Removes something from view, such as moving files to the trash.</summary>
+    Destructive,
+}
+
+/// <summary>The permissions an assistant token can grant. A tool names exactly one.</summary>
+public static class AssistantScopes
+{
+    public const string FilesRead = "files:read";
+
+    public static readonly IReadOnlyList<string> All = [FilesRead];
+}
+
+/// <summary>
+/// A tool that an AI assistant can call through Avenvail's MCP server. Derive from <see cref="AssistantTool{TInput, TOutput}"/>
+/// instead of implementing this directly.
+/// </summary>
+/// <remarks>
+/// The metadata properties must return constants: Avenvail reads them once, without constructing the tool's dependencies,
+/// to build the tool list and the published tool reference.
+/// </remarks>
+public interface IAssistantTool
+{
+    /// <summary>A snake_case name, such as <c>search_files</c>. Plugin tools start with their plugin id.</summary>
+    string Name { get; }
+
+    /// <summary>What the model reads to decide when to call the tool. English, a sentence or two.</summary>
+    string Description { get; }
+
+    /// <summary>The one scope, from <see cref="AssistantScopes"/>, that a token needs to see and call the tool.</summary>
+    string Scope { get; }
+
+    ToolEffect Effect { get; }
+
+    /// <summary>True when the tool can reach beyond the library, such as making a public link or fetching a URL.</summary>
+    bool ReachesOutside { get; }
+
+    Type InputType { get; }
+
+    Type OutputType { get; }
+
+    Task<object> InvokeAsync(object input, AssistantContext context, CancellationToken ct);
+}
+
+/// <summary>
+/// The base class for assistant tools. Input and output are records; their properties, and any
+/// <see cref="System.ComponentModel.DescriptionAttribute"/> on them, become the tool's JSON schemas.
+/// </summary>
+public abstract class AssistantTool<TInput, TOutput> : IAssistantTool
+    where TInput : notnull
+    where TOutput : notnull
+{
+    public abstract string Name { get; }
+
+    public abstract string Description { get; }
+
+    public abstract string Scope { get; }
+
+    public abstract ToolEffect Effect { get; }
+
+    public virtual bool ReachesOutside => false;
+
+    public Type InputType => typeof(TInput);
+
+    public Type OutputType => typeof(TOutput);
+
+    /// <summary>Runs the tool. Throw <see cref="AssistantToolException"/> for a failure the model should read and recover from.</summary>
+    public abstract Task<TOutput> RunAsync(TInput input, AssistantContext context, CancellationToken ct);
+
+    async Task<object> IAssistantTool.InvokeAsync(object input, AssistantContext context, CancellationToken ct) =>
+        await RunAsync((TInput)input, context, ct);
+}
+
+/// <summary>Who is calling: the library's owner, and the assistant token they connected with.</summary>
+/// <param name="ClientName">The name the assistant gave for itself, such as <c>claude-code</c>, when it gave one.</param>
+public sealed record AssistantContext(Guid UserId, Guid TokenId, string? ClientName);
+
+/// <summary>A failure the model sees as the tool's result, so it can explain or try something else.</summary>
+/// <param name="code">A stable snake_case code, such as <c>not_found</c>.</param>
+public sealed class AssistantToolException(string code, string message) : Exception(message)
+{
+    public string Code { get; } = code;
+}
+
+/// <summary>An image a tool returns alongside its structured output, for assistants that can see images.</summary>
+public sealed record AssistantImage(ReadOnlyMemory<byte> Data, string MimeType);
+
+/// <summary>Implemented by an output that carries an image. The image is sent as image content, not inside the structured output.</summary>
+public interface IAssistantImageOutput
+{
+    AssistantImage Image { get; }
+}

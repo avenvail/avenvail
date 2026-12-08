@@ -10,18 +10,21 @@ using Avenvail.Api.Data;
 namespace Avenvail.Api.Security;
 
 /// <summary>
-/// Authenticates issued API tokens. Every request is checked against the database, so a revoked
+/// Authenticates issued tokens of one kind. Every request is checked against the database, so a revoked
 /// token stops working on its next use.
 /// </summary>
-public sealed class ApiTokenAuthenticationHandler(
+public abstract class TokenAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
     AvenvailDbContext db) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
-    public const string SchemeName = "ApiToken";
-
     private static readonly TimeSpan LastUsedResolution = TimeSpan.FromMinutes(1);
+
+    /// <summary>The <see cref="ApiTokenKinds"/> value this scheme accepts. Tokens of any other kind are refused.</summary>
+    protected abstract string Kind { get; }
+
+    protected abstract bool LooksValid(string token);
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -31,7 +34,7 @@ public sealed class ApiTokenAuthenticationHandler(
             return AuthenticateResult.NoResult();
         }
         var presented = header["Bearer ".Length..].Trim();
-        if (!ApiTokens.LooksValid(presented))
+        if (!LooksValid(presented))
         {
             return AuthenticateResult.Fail("Invalid token.");
         }
@@ -39,7 +42,7 @@ public sealed class ApiTokenAuthenticationHandler(
         var hash = SecretTokens.Hash(presented);
         var now = DateTime.UtcNow;
         var match = await db.ApiTokens
-            .Where(t => t.SecretHash == hash && t.RevokedAt == null && (t.ExpiresAt == null || t.ExpiresAt > now)
+            .Where(t => t.SecretHash == hash && t.Kind == Kind && t.RevokedAt == null && (t.ExpiresAt == null || t.ExpiresAt > now)
                 && t.Owner.DisabledAt == null && t.Owner.DeletedAt == null)
             .Select(t => new { t.Id, t.OwnerId, t.Owner.UserName, t.Scopes, t.LinkExpiryDays, t.LastUsedAt })
             .SingleOrDefaultAsync(Context.RequestAborted);
@@ -65,9 +68,23 @@ public sealed class ApiTokenAuthenticationHandler(
             claims.Add(new Claim(AvenvailClaims.LinkExpiryDays, days.ToString(CultureInfo.InvariantCulture)));
         }
         claims.AddRange(ApiTokens.ParseScopes(match.Scopes).Select(s => new Claim(AvenvailClaims.Scope, s)));
-        var identity = new ClaimsIdentity(claims, SchemeName);
-        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
+        var identity = new ClaimsIdentity(claims, Scheme.Name);
+        return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
     }
+}
+
+/// <summary>Authenticates API tokens for the REST API. Assistant tokens are refused.</summary>
+public sealed class ApiTokenAuthenticationHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder,
+    AvenvailDbContext db) : TokenAuthenticationHandler(options, logger, encoder, db)
+{
+    public const string SchemeName = "ApiToken";
+
+    protected override string Kind => ApiTokenKinds.Api;
+
+    protected override bool LooksValid(string token) => ApiTokens.LooksValid(token);
 
     protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
     {
@@ -78,6 +95,46 @@ public sealed class ApiTokenAuthenticationHandler(
 
     protected override Task HandleForbiddenAsync(AuthenticationProperties properties) =>
         ApiProblems.Write(Context, StatusCodes.Status403Forbidden, "token_scope_missing", "This token does not grant the required scope.");
+}
+
+/// <summary>Authenticates assistant tokens at <c>/mcp</c>. API tokens are refused.</summary>
+public sealed class AssistantTokenAuthenticationHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder,
+    AvenvailDbContext db) : TokenAuthenticationHandler(options, logger, encoder, db)
+{
+    public const string SchemeName = "AssistantToken";
+
+    protected override string Kind => ApiTokenKinds.Assistant;
+
+    protected override bool LooksValid(string token) => AssistantTokens.LooksValid(token);
+
+    protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        Response.Headers.WWWAuthenticate = "Bearer";
+        await ApiProblems.Write(Context, StatusCodes.Status401Unauthorized, "token_invalid",
+            "A valid assistant token is required. Create one under Settings > AI assistants and send it as a Bearer token.");
+    }
+
+    protected override Task HandleForbiddenAsync(AuthenticationProperties properties) =>
+        ApiProblems.Write(Context, StatusCodes.Status403Forbidden, "token_scope_missing", "This token does not grant the required scope.");
+}
+
+/// <summary>Assistant tokens have their own prefix, so neither kind of token can pass for the other.</summary>
+public static class AssistantTokens
+{
+    public const string Prefix = "avn_mcp_";
+    private const int IdentifierLength = 8;
+
+    public static (string Token, string Identifier) Generate()
+    {
+        var token = Prefix + SecretTokens.Generate();
+        return (token, token[..(Prefix.Length + IdentifierLength)]);
+    }
+
+    public static bool LooksValid(string token) =>
+        token.Length == Prefix.Length + 43 && token.StartsWith(Prefix, StringComparison.Ordinal);
 }
 
 public static class ApiTokens
