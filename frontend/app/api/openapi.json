@@ -13068,7 +13068,7 @@
     "/api/v1/watched-folders": {
       "get": {
         "tags": [
-          "Other"
+          "Watched folders"
         ],
         "summary": "List watched folders",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
@@ -13123,7 +13123,7 @@
       },
       "post": {
         "tags": [
-          "Other"
+          "Watched folders"
         ],
         "summary": "Watch a folder",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
@@ -13190,7 +13190,7 @@
     "/api/v1/watched-folders/{id}": {
       "put": {
         "tags": [
-          "Other"
+          "Watched folders"
         ],
         "summary": "Change a watched folder",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
@@ -13266,7 +13266,7 @@
       },
       "delete": {
         "tags": [
-          "Other"
+          "Watched folders"
         ],
         "summary": "Stop watching a folder",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
@@ -13327,7 +13327,7 @@
     "/api/v1/watched-folders/{id}/check": {
       "post": {
         "tags": [
-          "Other"
+          "Watched folders"
         ],
         "summary": "Check a watched folder now",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
@@ -13388,7 +13388,7 @@
     "/api/v1/watched-folders/{id}/problems": {
       "get": {
         "tags": [
-          "Other"
+          "Watched folders"
         ],
         "summary": "List files a watched folder couldn't import or remove",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
@@ -13459,7 +13459,7 @@
     "/api/v1/watched-folders/{id}/retry": {
       "post": {
         "tags": [
-          "Other"
+          "Watched folders"
         ],
         "summary": "Try a watched folder's failed files again",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
@@ -22248,6 +22248,9 @@
       "name": "Imports"
     },
     {
+      "name": "Watched folders"
+    },
+    {
       "name": "Live updates"
     },
     {
@@ -22270,9 +22273,6 @@
     },
     {
       "name": "Instance"
-    },
-    {
-      "name": "Other"
     }
   ],
   "externalDocs": {
