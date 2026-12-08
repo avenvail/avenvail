@@ -36,6 +36,7 @@ export function useSettingsNav() {
 			items: [
 				{ label: t('nav.sharex'), icon: 'i-lucide-camera', to: '/settings/clients' },
 				{ label: t('nav.tokens'), icon: 'i-lucide-key-round', to: '/settings/tokens' },
+				{ label: t('nav.assistants'), icon: 'i-lucide-bot', to: '/settings/assistants' },
 			],
 		},
 		...(me.value?.role === 'admin'

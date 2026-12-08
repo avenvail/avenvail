@@ -89,6 +89,36 @@ export type ArchiveTicket = {
     expiresAt: string;
 };
 
+export type AssistantStatus = {
+    /**
+     * Whether an administrator turned the MCP server on. Off until one does.
+     */
+    enabled: boolean;
+    /**
+     * The URL assistants connect to.
+     */
+    endpointUrl: string;
+    /**
+     * Whether the signed-in person is an administrator who can turn it on or off.
+     */
+    canChange: boolean;
+    /**
+     * The permissions an assistant token can be given.
+     */
+    scopes: Array<string>;
+};
+
+export type AssistantTokenItem = {
+    id: string;
+    name: string;
+    identifier: string;
+    scopes: Array<string>;
+    createdAt: string;
+    expiresAt: null | string;
+    lastUsedAt: null | string;
+    revokedAt: null | string;
+};
+
 export type AttachmentItem = {
     id: string;
     name: string;
@@ -285,6 +315,12 @@ export type CopyItem = {
     createdAt: string;
 };
 
+export type CreateAssistantTokenRequest = {
+    name: string;
+    scopes: Array<string>;
+    expiresInDays?: null | number;
+};
+
 export type CreateAttachmentRequest = {
     name?: null | string;
     kind?: null | string;
@@ -320,6 +356,16 @@ export type CreateCollectionShareRequest = {
      * An optional label for telling links apart. Visitors never see it.
      */
     name?: null | string;
+};
+
+export type CreatedAssistantToken = {
+    id: string;
+    name: string;
+    identifier: string;
+    scopes: Array<string>;
+    createdAt: string;
+    expiresAt: null | string;
+    token: string;
 };
 
 /**
@@ -1410,6 +1456,10 @@ export type SecondStepRequest = {
 
 export type SendTestResponse = {
     message: string;
+};
+
+export type SetAssistantsRequest = {
+    enabled: boolean;
 };
 
 export type SetFieldRequest = {
@@ -9092,3 +9142,170 @@ export type RetryWatchedFolderResponses = {
 };
 
 export type RetryWatchedFolderResponse = RetryWatchedFolderResponses[keyof RetryWatchedFolderResponses];
+
+export type GetAssistantStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/assistants';
+};
+
+export type GetAssistantStatusErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetAssistantStatusError = GetAssistantStatusErrors[keyof GetAssistantStatusErrors];
+
+export type GetAssistantStatusResponses = {
+    /**
+     * OK
+     */
+    200: AssistantStatus;
+};
+
+export type GetAssistantStatusResponse = GetAssistantStatusResponses[keyof GetAssistantStatusResponses];
+
+export type SetAssistantStatusData = {
+    body: SetAssistantsRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/assistants';
+};
+
+export type SetAssistantStatusErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type SetAssistantStatusError = SetAssistantStatusErrors[keyof SetAssistantStatusErrors];
+
+export type SetAssistantStatusResponses = {
+    /**
+     * OK
+     */
+    200: AssistantStatus;
+};
+
+export type SetAssistantStatusResponse = SetAssistantStatusResponses[keyof SetAssistantStatusResponses];
+
+export type ListAssistantTokensData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/assistant-tokens';
+};
+
+export type ListAssistantTokensErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ListAssistantTokensError = ListAssistantTokensErrors[keyof ListAssistantTokensErrors];
+
+export type ListAssistantTokensResponses = {
+    /**
+     * OK
+     */
+    200: Array<AssistantTokenItem>;
+};
+
+export type ListAssistantTokensResponse = ListAssistantTokensResponses[keyof ListAssistantTokensResponses];
+
+export type CreateAssistantTokenData = {
+    body: CreateAssistantTokenRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/assistant-tokens';
+};
+
+export type CreateAssistantTokenErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CreateAssistantTokenError = CreateAssistantTokenErrors[keyof CreateAssistantTokenErrors];
+
+export type CreateAssistantTokenResponses = {
+    /**
+     * Created
+     */
+    201: CreatedAssistantToken;
+};
+
+export type CreateAssistantTokenResponse = CreateAssistantTokenResponses[keyof CreateAssistantTokenResponses];
+
+export type RevokeAssistantTokenData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/assistant-tokens/{id}';
+};
+
+export type RevokeAssistantTokenErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type RevokeAssistantTokenError = RevokeAssistantTokenErrors[keyof RevokeAssistantTokenErrors];
+
+export type RevokeAssistantTokenResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type RevokeAssistantTokenResponse = RevokeAssistantTokenResponses[keyof RevokeAssistantTokenResponses];
