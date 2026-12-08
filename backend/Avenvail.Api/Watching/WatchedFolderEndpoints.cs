@@ -103,6 +103,7 @@ public static class WatchedFolderEndpoints
         }
         var moved = !string.Equals(folder.Root, body.Root, StringComparison.Ordinal) || folder.Path != WatchedFolders.CleanPath(body.Path);
         var retarget = folder.TargetFolderName != CleanTarget(body.TargetFolderName) || folder.OwnerId != body.OwnerId;
+        var before = new WatchedFolder { Id = folder.Id, Name = folder.Name, Root = folder.Root, Path = folder.Path, AfterImport = folder.AfterImport };
         if (await ApplyAsync(folder, body, db, watched, ct) is { } problem)
         {
             return problem;
@@ -111,9 +112,13 @@ public static class WatchedFolderEndpoints
         {
             folder.TargetFolderId = null;
         }
+        if (moved || before.AfterImport != folder.AfterImport)
+        {
+            await watched.ReleaseAllAsync(before, ct);
+            await db.WatchedFolderEntries.Where(e => e.WatchedFolderId == id && (moved || WatchedEntryStates.Open.Contains(e.State))).ExecuteDeleteAsync(ct);
+        }
         if (moved)
         {
-            await db.WatchedFolderEntries.Where(e => e.WatchedFolderId == id).ExecuteDeleteAsync(ct);
             folder.Error = null;
         }
         await db.SaveChangesAsync(ct);
@@ -195,8 +200,12 @@ public static class WatchedFolderEndpoints
     internal static bool Overlaps(string a, string b) =>
         a == b || a.StartsWith(b + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal) || b.StartsWith(a + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
-    private static async Task<IResult> DeleteAsync(Guid id, AvenvailDbContext db, CancellationToken ct)
+    private static async Task<IResult> DeleteAsync(Guid id, AvenvailDbContext db, WatchedFolders watched, CancellationToken ct)
     {
+        if (await db.WatchedFolders.AsNoTracking().SingleOrDefaultAsync(w => w.Id == id, ct) is { } folder)
+        {
+            await watched.ReleaseAllAsync(folder, ct);
+        }
         var deleted = await db.WatchedFolders.Where(w => w.Id == id).ExecuteDeleteAsync(ct);
         return deleted == 0 ? NotFound() : Results.NoContent();
     }

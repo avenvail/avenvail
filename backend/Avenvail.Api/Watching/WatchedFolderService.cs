@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,8 @@ public sealed class WatchedFolders(
     AvenvailDbContext db,
     IntakeService intake,
     JobQueue jobs,
+    WatchedFolderObservations observations,
+    TimeProvider time,
     IOptions<AvenvailOptions> options,
     ILogger<WatchedFolders> logger)
 {
@@ -71,25 +74,27 @@ public sealed class WatchedFolders(
     public static string CleanPath(string? path) =>
         string.Join('/', (path ?? "").Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
-    /// <summary>Queues a pickup for each enabled folder with files waiting. Records folders that can't be read.</summary>
-    public async Task<int> CheckAsync(DateTime now, CancellationToken ct)
+    /// <summary>Queues a pickup for each enabled folder with settled files waiting, or imports whose intake has finished. Records folders that can't be read.</summary>
+    public async Task<int> CheckAsync(CancellationToken ct)
     {
         var folders = await db.WatchedFolders
             .Where(w => w.Enabled && db.Users.Any(u => u.Id == w.OwnerId && u.DisabledAt == null && u.DeletedAt == null))
             .ToListAsync(ct);
         var queued = 0;
+        var now = time.GetUtcNow();
         foreach (var folder in folders)
         {
-            folder.LastCheckedAt = now;
+            folder.LastCheckedAt = now.UtcDateTime;
             try
             {
                 var directory = ResolveDirectory(folder.Root, folder.Path);
-                var ready = WatchedFolderScanner.Ready(directory, now, Settings.SettleTime, Settings.MaxDepth);
+                var scan = WatchedFolderScanner.Scan(directory, Settings.MaxDepth);
                 folder.Error = null;
-                await ForgetMissingAsync(folder.Id, ready, ct);
-                if (ready.Count > 0 && await AnyNewAsync(folder.Id, ready, ct))
+                await ForgetMissingAsync(folder.Id, scan, ct);
+                var ready = observations.Stable(folder.Id, scan.Files, now, Settings.SettleTime);
+                if ((ready.Count > 0 && await AnyNewAsync(folder.Id, ready, ct)) || await AnyResolvedAsync(folder.Id, ct))
                 {
-                    await jobs.EnqueueAsync(WatchedFolderJob.Type, new { watchedFolderId = folder.Id }, WatchedFolderJob.DedupKey(folder.Id), ct: ct);
+                    await QueueAsync(folder.Id, ct);
                     queued++;
                 }
             }
@@ -105,8 +110,13 @@ public sealed class WatchedFolders(
     private async Task<bool> AnyNewAsync(Guid folderId, List<WatchedFile> ready, CancellationToken ct)
     {
         var known = await KnownAsync(folderId, ct);
-        return ready.Any(f => !Unchanged(known, f));
+        return ready.Any(f => !Unchanged(known, f) && !Open(known, f));
     }
+
+    private Task<bool> AnyResolvedAsync(Guid folderId, CancellationToken ct) =>
+        db.WatchedFolderEntries.AnyAsync(e => e.WatchedFolderId == folderId && (e.State == WatchedEntryStates.Claimed ||
+            (e.State == WatchedEntryStates.Pending && !db.IntakeReservations.Any(r => r.FileId == e.FileId &&
+                (r.State == ReservationStates.Pending || r.State == ReservationStates.Quarantined)))), ct);
 
     private Task<Dictionary<string, WatchedFolderEntry>> KnownAsync(Guid folderId, CancellationToken ct) =>
         db.WatchedFolderEntries.AsNoTracking().Where(e => e.WatchedFolderId == folderId).ToDictionaryAsync(e => e.Path, StringComparer.Ordinal, ct);
@@ -114,7 +124,11 @@ public sealed class WatchedFolders(
     private static bool Unchanged(Dictionary<string, WatchedFolderEntry> known, WatchedFile file) =>
         known.TryGetValue(file.Path, out var entry) && entry.Size == file.Size && entry.ModifiedAt == file.ModifiedAt;
 
-    /// <summary>Picks up the folder's ready files until they run out or the batch time is used up.</summary>
+    /// <summary>A file whose earlier version is still being imported waits until that import is settled.</summary>
+    private static bool Open(Dictionary<string, WatchedFolderEntry> known, WatchedFile file) =>
+        known.TryGetValue(file.Path, out var entry) && WatchedEntryStates.Open.Contains(entry.State);
+
+    /// <summary>Settles finished imports, then picks up the folder's settled files until they run out or the batch time is used up.</summary>
     public async Task RunAsync(Guid id, CancellationToken ct)
     {
         var folder = await db.WatchedFolders.SingleOrDefaultAsync(w => w.Id == id, ct);
@@ -122,6 +136,7 @@ public sealed class WatchedFolders(
         {
             return;
         }
+        var place = new Place(folder, ImportPaths.FindRoot(Settings.Roots, folder.Root) ?? "");
         string directory;
         try
         {
@@ -133,54 +148,105 @@ public sealed class WatchedFolders(
             await db.SaveChangesAsync(ct);
             return;
         }
+        var problem = await SettleOpenAsync(place, ct);
         var started = DateTime.UtcNow;
-        var ready = WatchedFolderScanner.Ready(directory, started, Settings.SettleTime, Settings.MaxDepth);
-        await ForgetMissingAsync(folder.Id, ready, ct);
+        var scan = WatchedFolderScanner.Scan(directory, Settings.MaxDepth);
+        await ForgetMissingAsync(folder.Id, scan, ct);
+        var ready = observations.Stable(folder.Id, scan.Files, time.GetUtcNow(), Settings.SettleTime);
         var known = await KnownAsync(folder.Id, ct);
         var folders = new Dictionary<string, Guid?>(StringComparer.Ordinal);
-        string? problem = null;
         foreach (var file in ready)
         {
             if (DateTime.UtcNow - started > Settings.BatchTime)
             {
                 break;
             }
-            if (Unchanged(known, file))
+            if (Unchanged(known, file) || Open(known, file))
             {
                 continue;
             }
-            problem = await PickUpAsync(folder, directory, file, known.GetValueOrDefault(file.Path), folders, ct) ?? problem;
+            problem = await PickUpAsync(place, file, known.GetValueOrDefault(file.Path), folders, ct) ?? problem;
         }
         folder.Error = problem;
         await db.SaveChangesAsync(ct);
     }
 
-    /// <summary>Entries for files that are gone are dropped, so a file added again later is picked up.</summary>
-    private Task ForgetMissingAsync(Guid folderId, List<WatchedFile> present, CancellationToken ct)
+    /// <summary>A watched folder with its canonical root, for paths checked at the moment they are used.</summary>
+    private sealed record Place(WatchedFolder Folder, string Root)
     {
-        var paths = present.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
-        return ForgetAsync(folderId, paths, ct);
+        public string Directory(string relative = "") =>
+            WatchedFolderScanner.SafeDirectory(Root, string.IsNullOrEmpty(relative) ? Folder.Path : $"{Folder.Path}/{relative}");
+
+        public string ClaimPath(Guid entryId) => System.IO.Path.Combine(Directory(WatchedFolderScanner.ClaimFolder), entryId.ToString("N"));
+
+        public bool Claims => Folder.AfterImport != AfterImportActions.Keep;
     }
 
-    private async Task ForgetAsync(Guid folderId, HashSet<string> present, CancellationToken ct)
+    /// <summary>Entries for files confirmed gone are dropped, so a file added again later is picked up. Open imports are kept.</summary>
+    private async Task ForgetMissingAsync(Guid folderId, WatchedScan scan, CancellationToken ct)
     {
-        var stale = await db.WatchedFolderEntries.Where(e => e.WatchedFolderId == folderId).Select(e => new { e.Id, e.Path }).ToListAsync(ct);
-        var gone = stale.Where(e => !present.Contains(e.Path)).Select(e => e.Id).ToList();
+        var entries = await db.WatchedFolderEntries
+            .Where(e => e.WatchedFolderId == folderId && !WatchedEntryStates.Open.Contains(e.State))
+            .Select(e => new { e.Id, e.Path }).ToListAsync(ct);
+        var gone = entries.Where(e => scan.Absent(e.Path)).Select(e => e.Id).ToList();
         if (gone.Count > 0)
         {
             await db.WatchedFolderEntries.Where(e => gone.Contains(e.Id)).ExecuteDeleteAsync(ct);
         }
     }
 
-    /// <summary>Imports one file and deals with it as the folder says. Returns a folder-level problem, such as a file it couldn't remove.</summary>
-    private async Task<string?> PickUpAsync(WatchedFolder folder, string directory, WatchedFile file, WatchedFolderEntry? previous, Dictionary<string, Guid?> folders, CancellationToken ct)
+    /// <summary>
+    /// Finishes imports whose intake made the file active, and puts back files whose intake discarded them. Claims left by
+    /// an interrupted pickup are put back to be picked up again.
+    /// </summary>
+    private async Task<string?> SettleOpenAsync(Place place, CancellationToken ct)
     {
-        if (ImportPaths.Kind(file.FullPath) != EntryKind.File)
+        var open = await db.WatchedFolderEntries
+            .Where(e => e.WatchedFolderId == place.Folder.Id && WatchedEntryStates.Open.Contains(e.State))
+            .ToListAsync(ct);
+        string? problem = null;
+        foreach (var entry in open)
         {
-            return null;
+            if (entry.State == WatchedEntryStates.Claimed)
+            {
+                problem = Release(place, entry) ?? problem;
+                if (problem is null)
+                {
+                    db.WatchedFolderEntries.Remove(entry);
+                }
+                continue;
+            }
+            var state = await db.IntakeReservations.AsNoTracking().Where(r => r.FileId == entry.FileId).Select(r => r.State).SingleOrDefaultAsync(ct);
+            if (state is ReservationStates.Pending or ReservationStates.Quarantined)
+            {
+                continue;
+            }
+            if (state == ReservationStates.Active || (state is null && await db.Files.AnyAsync(f => f.Id == entry.FileId && f.State == FileState.Active, ct)))
+            {
+                place.Folder.ImportedCount++;
+                place.Folder.LastImportedAt = DateTime.UtcNow;
+                problem = Finish(place, entry) ?? problem;
+                continue;
+            }
+            var released = Release(place, entry);
+            problem = released ?? problem;
+            if (released is null)
+            {
+                entry.State = WatchedEntryStates.Failed;
+                entry.Reason = "intake_discarded";
+                entry.Error = "Intake workflows didn't save this file, so it was left in the folder.";
+                entry.At = DateTime.UtcNow;
+            }
         }
-        var info = new FileInfo(file.FullPath);
-        if (info.Length != file.Size || info.LastWriteTimeUtc != file.ModifiedAt)
+        await db.SaveChangesAsync(CancellationToken.None);
+        return problem;
+    }
+
+    /// <summary>Imports one file and deals with it as the folder says. Returns a folder-level problem, such as a file it couldn't remove.</summary>
+    private async Task<string?> PickUpAsync(Place place, WatchedFile file, WatchedFolderEntry? previous, Dictionary<string, Guid?> folders, CancellationToken ct)
+    {
+        var folder = place.Folder;
+        if (ImportPaths.Kind(file.FullPath) != EntryKind.File)
         {
             return null;
         }
@@ -190,23 +256,52 @@ public sealed class WatchedFolders(
             return null;
         }
 
+        var entry = await RecordAsync(folder.Id, file, WatchedEntryStates.Claimed, null, null, null, previous, ct);
+        var source = file.FullPath;
+        if (place.Claims)
+        {
+            try
+            {
+                source = place.ClaimPath(entry.Id);
+                if (ImportPaths.Kind(file.FullPath) != EntryKind.File)
+                {
+                    await ForgetAsync(entry, ct);
+                    return null;
+                }
+                File.Move(file.FullPath, source);
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+            {
+                await RecordAsync(folder.Id, file, WatchedEntryStates.Failed, "unreadable", e.Message, null, entry, ct);
+                return null;
+            }
+        }
+
         Guid? fileId = null;
+        var imported = false;
+        var state = ReservationStates.Active;
         try
         {
-            if (folder.SkipDuplicates && await CopyOfAsync(folder.OwnerId, file.FullPath, ct) is { } existing)
+            await using var content = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            if (content.Length != file.Size || File.GetLastWriteTimeUtc(content.SafeFileHandle) != file.ModifiedAt)
+            {
+                await content.DisposeAsync();
+                return await PutBackAsync(place, entry, ct);
+            }
+            if (folder.SkipDuplicates && await CopyOfAsync(folder.OwnerId, content, ct) is { } existing)
             {
                 fileId = existing;
                 folder.SkippedCount++;
             }
             else
             {
+                content.Position = 0;
                 var destination = await DestinationAsync(folder, file.Path, folders, ct);
-                await using var content = new FileStream(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
                 var request = new UploadRequest(folder.OwnerId, UploadService.SanitizeFileName(System.IO.Path.GetFileName(file.Path)), content, UploadVisibility.Private, FolderId: destination);
                 var result = await intake.UploadFromAsync(request, folder.IntakeMode, SourceKind, ct);
                 fileId = result.Upload.File.Id;
-                folder.ImportedCount++;
-                folder.LastImportedAt = DateTime.UtcNow;
+                state = result.State;
+                imported = true;
             }
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -218,39 +313,134 @@ public sealed class WatchedFolders(
             {
                 logger.LogWarning(e, "Watched folder {FolderId} couldn't import {Path}", folder.Id, file.Path);
             }
-            await RecordAsync(folder.Id, file, WatchedEntryStates.Failed, reason, message, null, previous, ct);
-            return null;
-        }
-        finally
-        {
-            await db.SaveChangesAsync(CancellationToken.None);
+            entry = await db.WatchedFolderEntries.SingleAsync(x => x.Id == entry.Id, CancellationToken.None);
+            var released = place.Claims ? Release(place, entry) : null;
+            if (released is null)
+            {
+                await RecordAsync(folder.Id, file, WatchedEntryStates.Failed, reason, message, null, entry, CancellationToken.None);
+            }
+            return released;
         }
 
+        entry.FileId = fileId;
+        if (state != ReservationStates.Active)
+        {
+            entry.State = WatchedEntryStates.Pending;
+            await db.SaveChangesAsync(CancellationToken.None);
+            return null;
+        }
+        if (imported)
+        {
+            folder.ImportedCount++;
+            folder.LastImportedAt = DateTime.UtcNow;
+        }
+        var problem = Finish(place, entry);
+        await db.SaveChangesAsync(CancellationToken.None);
+        return problem;
+    }
+
+    /// <summary>Deletes or moves the claimed copy of an imported file, or marks a kept file imported.</summary>
+    private string? Finish(Place place, WatchedFolderEntry entry)
+    {
+        if (!place.Claims)
+        {
+            entry.State = WatchedEntryStates.Imported;
+            entry.Reason = null;
+            entry.Error = null;
+            entry.At = DateTime.UtcNow;
+            return null;
+        }
         try
         {
-            switch (folder.AfterImport)
+            var claimed = place.ClaimPath(entry.Id);
+            if (ImportPaths.Kind(claimed) == EntryKind.File)
             {
-                case AfterImportActions.Keep:
-                    await RecordAsync(folder.Id, file, WatchedEntryStates.Imported, null, null, fileId, previous, ct);
-                    return null;
-                case AfterImportActions.Move:
-                    var target = WatchedFolderScanner.FreePath(System.IO.Path.Combine(directory, WatchedFolderScanner.DoneFolder), file.Path);
-                    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
-                    File.Move(file.FullPath, target);
-                    break;
-                default:
-                    File.Delete(file.FullPath);
-                    break;
+                if (place.Folder.AfterImport == AfterImportActions.Move)
+                {
+                    var parent = System.IO.Path.GetDirectoryName(entry.Path)?.Replace('\\', '/') ?? "";
+                    var done = place.Directory(string.IsNullOrEmpty(parent) ? WatchedFolderScanner.DoneFolder : $"{WatchedFolderScanner.DoneFolder}/{parent}");
+                    File.Move(claimed, WatchedFolderScanner.FreePath(done, System.IO.Path.GetFileName(entry.Path)));
+                }
+                else
+                {
+                    File.Delete(claimed);
+                }
             }
-            await ForgetAsync(folder.Id, previous, ct);
+            db.WatchedFolderEntries.Remove(entry);
             return null;
         }
         catch (Exception e) when (e is UnauthorizedAccessException or IOException)
         {
-            await RecordAsync(folder.Id, file, WatchedEntryStates.Imported, "not_removed", e.Message, fileId, previous, ct);
-            return $"Avenvail imported {file.Path} but couldn't {(folder.AfterImport == AfterImportActions.Move ? "move" : "delete")} it: {e.Message}";
+            entry.State = WatchedEntryStates.Imported;
+            entry.Reason = "not_removed";
+            entry.Error = Trim(e.Message);
+            entry.At = DateTime.UtcNow;
+            return $"Avenvail imported {entry.Path} but couldn't {(place.Folder.AfterImport == AfterImportActions.Move ? "move" : "delete")} it: {e.Message}";
         }
     }
+
+    /// <summary>Moves a claimed file back to its path, or next to it when the path is taken. Returns a problem if it can't.</summary>
+    private static string? Release(Place place, WatchedFolderEntry entry)
+    {
+        if (!place.Claims)
+        {
+            return null;
+        }
+        try
+        {
+            var claimed = place.ClaimPath(entry.Id);
+            if (ImportPaths.Kind(claimed) != EntryKind.File)
+            {
+                return null;
+            }
+            var parent = System.IO.Path.GetDirectoryName(entry.Path)?.Replace('\\', '/') ?? "";
+            File.Move(claimed, WatchedFolderScanner.FreePath(place.Directory(parent), System.IO.Path.GetFileName(entry.Path)));
+            return null;
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            return $"Avenvail couldn't put {entry.Path} back after it wasn't imported: {e.Message}";
+        }
+    }
+
+    /// <summary>The file changed after it was claimed: put it back and leave it for the next check.</summary>
+    private async Task<string?> PutBackAsync(Place place, WatchedFolderEntry entry, CancellationToken ct)
+    {
+        var problem = Release(place, entry);
+        if (problem is null)
+        {
+            await ForgetAsync(entry, ct);
+        }
+        return problem;
+    }
+
+    private async Task ForgetAsync(WatchedFolderEntry entry, CancellationToken ct)
+    {
+        db.WatchedFolderEntries.Remove(entry);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Puts back every claimed file, for a watched folder that is being removed or moved.</summary>
+    public async Task ReleaseAllAsync(WatchedFolder folder, CancellationToken ct)
+    {
+        var root = ImportPaths.FindRoot(Settings.Roots, folder.Root);
+        if (root is null || folder.AfterImport == AfterImportActions.Keep)
+        {
+            return;
+        }
+        var place = new Place(folder, root);
+        var open = await db.WatchedFolderEntries.AsNoTracking()
+            .Where(e => e.WatchedFolderId == folder.Id && WatchedEntryStates.Open.Contains(e.State)).ToListAsync(ct);
+        foreach (var entry in open)
+        {
+            if (Release(place, entry) is { } problem)
+            {
+                logger.LogWarning("Watched folder {FolderId}: {Problem}", folder.Id, problem);
+            }
+        }
+    }
+
+    private static string? Trim(string? error) => error is { Length: > 500 } ? error[..500] : error;
 
     private static (string Reason, string Message) Failure(Exception e) => e switch
     {
@@ -262,15 +452,7 @@ public sealed class WatchedFolders(
         _ => ("unexpected", "Something went wrong importing this file. The server log has details."),
     };
 
-    private async Task ForgetAsync(Guid folderId, WatchedFolderEntry? previous, CancellationToken ct)
-    {
-        if (previous is not null)
-        {
-            await db.WatchedFolderEntries.Where(e => e.Id == previous.Id).ExecuteDeleteAsync(ct);
-        }
-    }
-
-    private async Task RecordAsync(Guid folderId, WatchedFile file, string state, string? reason, string? error, Guid? fileId, WatchedFolderEntry? previous, CancellationToken ct)
+    private async Task<WatchedFolderEntry> RecordAsync(Guid folderId, WatchedFile file, string state, string? reason, string? error, Guid? fileId, WatchedFolderEntry? previous, CancellationToken ct)
     {
         var entry = previous is null ? null : await db.WatchedFolderEntries.SingleOrDefaultAsync(e => e.Id == previous.Id, ct);
         if (entry is null)
@@ -282,20 +464,17 @@ public sealed class WatchedFolders(
         entry.ModifiedAt = file.ModifiedAt;
         entry.State = state;
         entry.Reason = reason;
-        entry.Error = error is { Length: > 500 } ? error[..500] : error;
+        entry.Error = Trim(error);
         entry.FileId = fileId;
         entry.At = DateTime.UtcNow;
         await db.SaveChangesAsync(CancellationToken.None);
+        return entry;
     }
 
     /// <summary>An active file of the owner's with the same bytes, if any.</summary>
-    private async Task<Guid?> CopyOfAsync(Guid ownerId, string path, CancellationToken ct)
+    private async Task<Guid?> CopyOfAsync(Guid ownerId, Stream content, CancellationToken ct)
     {
-        byte[] hash;
-        await using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan))
-        {
-            hash = await SHA256.HashDataAsync(stream, ct);
-        }
+        var hash = await SHA256.HashDataAsync(content, ct);
         return await Duplicates.Of(db, ownerId, hash, []).OrderBy(f => f.CreatedAt).Select(f => (Guid?)f.Id).FirstOrDefaultAsync(ct);
     }
 
@@ -366,6 +545,38 @@ public sealed class WatchedFolders(
         jobs.EnqueueAsync(WatchedFolderJob.Type, new { watchedFolderId = id }, WatchedFolderJob.DedupKey(id), ct: ct);
 }
 
+/// <summary>When each file was first seen at its current size and modified time, so a file counts as settled only after it has been watched not changing.</summary>
+public sealed class WatchedFolderObservations
+{
+    private readonly ConcurrentDictionary<Guid, Dictionary<string, (long Size, DateTime ModifiedAt, DateTimeOffset Since)>> _folders = new();
+
+    /// <summary>Records <paramref name="files"/> as the folder's current contents and returns those unchanged for at least <paramref name="settle"/>.</summary>
+    public List<WatchedFile> Stable(Guid folderId, List<WatchedFile> files, DateTimeOffset now, TimeSpan settle)
+    {
+        var seen = _folders.GetOrAdd(folderId, _ => new(StringComparer.Ordinal));
+        lock (seen)
+        {
+            var next = new Dictionary<string, (long, DateTime, DateTimeOffset)>(StringComparer.Ordinal);
+            var stable = new List<WatchedFile>();
+            foreach (var file in files)
+            {
+                var since = seen.TryGetValue(file.Path, out var o) && o.Size == file.Size && o.ModifiedAt == file.ModifiedAt ? o.Since : now;
+                next[file.Path] = (file.Size, file.ModifiedAt, since);
+                if (now - since >= settle)
+                {
+                    stable.Add(file);
+                }
+            }
+            seen.Clear();
+            foreach (var (path, observation) in next)
+            {
+                seen[path] = observation;
+            }
+            return stable;
+        }
+    }
+}
+
 public sealed class WatchedFolderJob(WatchedFolders folders) : IJobHandler
 {
     public const string Type = "watched-folder";
@@ -395,7 +606,7 @@ public sealed class WatchedFolderWatcher(IServiceScopeFactory scopes, IOptions<A
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<WatchedFolders>().CheckAsync(DateTime.UtcNow, stoppingToken);
+                await scope.ServiceProvider.GetRequiredService<WatchedFolders>().CheckAsync(stoppingToken);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {

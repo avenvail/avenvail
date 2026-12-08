@@ -6753,7 +6753,8 @@
       "not_removed": "Imported, but Avenvail couldn't delete or move it",
       "intake_rejected": "The intake workflow doesn't accept this file",
       "intake_unavailable": "The intake workflow isn't available",
-      "quarantine_full": "Quarantine is full"
+      "quarantine_full": "Quarantine is full",
+      "intake_discarded": "Intake workflows didn't save it, so it was put back"
     }
   },
   "fileTypes": {

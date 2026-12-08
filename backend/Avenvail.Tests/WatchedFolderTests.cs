@@ -3,16 +3,48 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.Jobs;
+using Avenvail.Api.Plugins;
 using Avenvail.Api.Watching;
+using Avenvail.Api.Workflows;
+using Avenvail.Plugins;
+using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Tests;
+
+public sealed class WatchTestPlugin : IAvenvailPlugin
+{
+    public string Id => "example.watch";
+
+    public void Configure(IAvenvailPluginBuilder plugin) => plugin.AddNode<AlwaysFailNode, AlwaysFailExecutor>();
+}
+
+public sealed class AlwaysFailNode : NodeDescriptor<AlwaysFailNode.Settings>
+{
+    public sealed record Settings([property: Bindable, Required] ContentRef Content);
+
+    public override string Id => "example.watch.fail";
+    public override int Version => 1;
+    public override NodeKind Kind => NodeKind.Content;
+    public override string Name => "Always fail";
+    public override IReadOnlyList<NodeOutput> Outputs => [new("content", WorkflowType.Content)];
+}
+
+public sealed class AlwaysFailExecutor : INodeExecutor<AlwaysFailNode.Settings>
+{
+    public Task<NodeResult> ExecuteAsync(NodeContext<AlwaysFailNode.Settings> step, CancellationToken ct) =>
+        throw new NodeException("broken", "Failed on purpose.");
+}
 
 public sealed class WatchedFolderTests : IDisposable
 {
     private readonly string _root;
     private readonly AvenvailFactory _factory;
+    private readonly ManualTime _clock = new(DateTimeOffset.UtcNow);
     private string? _cookie;
 
     public WatchedFolderTests()
@@ -24,6 +56,13 @@ public sealed class WatchedFolderTests : IDisposable
             {
                 ["Avenvail:WatchedFolders:Roots:0"] = _root,
                 ["Avenvail:WatchedFolders:SettleTime"] = "00:00:05",
+                ["Avenvail:Jobs:RetryDelay"] = "00:00:00",
+                ["Avenvail:Workflows:MinRetryDelay"] = "00:00:00",
+            },
+            ExtraServices = s =>
+            {
+                s.AddSingleton<TimeProvider>(_clock);
+                s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(WatchTestPlugin));
             },
         };
     }
@@ -68,11 +107,19 @@ public sealed class WatchedFolderTests : IDisposable
         return created.GetProperty("id").GetGuid();
     }
 
+    /// <summary>Two checks the settle time apart, so files that didn't change in between are picked up.</summary>
     private async Task CheckAsync()
+    {
+        await ObserveAsync();
+        _clock.Now += TimeSpan.FromSeconds(6);
+        await ObserveAsync();
+    }
+
+    private async Task ObserveAsync()
     {
         using (var scope = _factory.Services.CreateScope())
         {
-            await scope.ServiceProvider.GetRequiredService<WatchedFolders>().CheckAsync(DateTime.UtcNow, CancellationToken.None);
+            await scope.ServiceProvider.GetRequiredService<WatchedFolders>().CheckAsync(CancellationToken.None);
         }
         await RunJobsAsync();
     }
@@ -80,10 +127,20 @@ public sealed class WatchedFolderTests : IDisposable
     private async Task RunJobsAsync()
     {
         var runner = _factory.Services.GetRequiredService<JobRunner>();
-        while (await runner.ClaimAsync("test", CancellationToken.None) is { } job)
+        for (var i = 0; i < 500; i++)
         {
+            await runner.DispatchOutboxAsync(CancellationToken.None);
+            if (await runner.ClaimAsync("test", CancellationToken.None) is not { } job)
+            {
+                if (await runner.DispatchOutboxAsync(CancellationToken.None) == 0)
+                {
+                    return;
+                }
+                continue;
+            }
             await runner.RunAsync(job, CancellationToken.None);
         }
+        Assert.Fail("Jobs kept coming.");
     }
 
     private async Task<T> WithDb<T>(Func<AvenvailDbContext, Task<T>> action)
@@ -139,22 +196,29 @@ public sealed class WatchedFolderTests : IDisposable
     }
 
     [Fact]
-    public async Task Files_still_changing_hidden_files_and_partial_downloads_are_left_alone()
+    public async Task Files_are_picked_up_only_after_staying_unchanged_and_hidden_files_and_partial_downloads_never()
     {
         await WatchAsync();
-        var fresh = Write("inbox/fresh.txt", "fresh", DateTime.UtcNow);
+        var old = Write("inbox/copied-with-old-date.txt", "old date", Settled.AddYears(-3));
         var hidden = Write("inbox/.syncthing.photo.jpg.tmp", "hidden");
         var partial = Write("inbox/video.mp4.part", "partial");
         var inHidden = Write("inbox/.stversions/old.txt", "old");
 
-        await CheckAsync();
-
+        await ObserveAsync();
         Assert.Empty(await FilesAsync());
-        Assert.True(File.Exists(fresh) && File.Exists(hidden) && File.Exists(partial) && File.Exists(inHidden));
 
-        File.SetLastWriteTimeUtc(fresh, Settled);
-        await CheckAsync();
-        Assert.Equal("fresh.txt", Assert.Single(await FilesAsync()).DisplayName);
+        _clock.Now += TimeSpan.FromSeconds(3);
+        File.AppendAllText(old, " and more");
+        File.SetLastWriteTimeUtc(old, Settled.AddYears(-3));
+        await ObserveAsync();
+        _clock.Now += TimeSpan.FromSeconds(3);
+        await ObserveAsync();
+        Assert.Empty(await FilesAsync());
+
+        _clock.Now += TimeSpan.FromSeconds(3);
+        await ObserveAsync();
+        Assert.Equal("copied-with-old-date.txt", Assert.Single(await FilesAsync()).DisplayName);
+        Assert.True(File.Exists(hidden) && File.Exists(partial) && File.Exists(inHidden));
     }
 
     [Fact]
@@ -229,6 +293,8 @@ public sealed class WatchedFolderTests : IDisposable
 
         File.WriteAllText(big, "small now");
         File.SetLastWriteTimeUtc(big, Settled);
+        await ObserveAsync();
+        _clock.Now += TimeSpan.FromSeconds(6);
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Post, $"/api/v1/watched-folders/{id}/retry")).StatusCode);
         await RunJobsAsync();
         Assert.Equal("big.bin", Assert.Single(await FilesAsync()).DisplayName);
@@ -310,5 +376,126 @@ public sealed class WatchedFolderTests : IDisposable
         await CheckAsync();
 
         Assert.Equal(member, Assert.Single(await FilesAsync()).OwnerId);
+    }
+
+    private async Task<Guid> IntakeWorkflowAsync(string onFailure, bool fail)
+    {
+        var steps = fail
+            ? """{ "id": "fail", "type": "example.watch.fail@1", "settings": { "content": { "ref": "trigger.content" } } }, { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.fail.content" }, "primary": true } }"""
+            : """{ "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "trigger.content" }, "primary": true } }""";
+        var edges = fail ? """{ "from": "trigger", "to": "fail" }, { "from": "fail", "to": "save" }""" : """{ "from": "trigger", "to": "save" }""";
+        var definition = $$"""{ "schemaVersion": 1, "kind": "intake", "trigger": { "type": "avenvail.core.file-received@1", "settings": { "mimeTypes": ["text/*"] } }, "steps": [{{steps}}], "edges": [{{edges}}], "options": { "onFailure": "{{onFailure}}" } }""";
+        var created = await JsonAsync(HttpMethod.Post, "/api/v1/workflows", new { name = $"Intake {onFailure}", kind = "intake", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
+        var id = created.GetProperty("id").GetGuid();
+        await JsonAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/publish");
+        await JsonAsync(HttpMethod.Post, $"/api/v1/workflows/{id}/enable");
+        return id;
+    }
+
+    private Task<Guid> WatchThroughIntakeAsync() => JsonAsync(HttpMethod.Post, "/api/v1/watched-folders",
+            new { root = _root, path = "inbox", ownerId = _factory.AdminId(), afterImport = "delete", skipDuplicates = false, intakeMode = "automatic" },
+            HttpStatusCode.Created)
+        .ContinueWith(t => t.Result.GetProperty("id").GetGuid());
+
+    [Fact]
+    public async Task A_file_intake_discards_is_put_back_instead_of_deleted()
+    {
+        await IntakeWorkflowAsync("discard", fail: true);
+        var id = await WatchThroughIntakeAsync();
+        var path = Write("inbox/scan.txt", "only copy");
+
+        await CheckAsync();
+        await ObserveAsync();
+
+        Assert.Empty(await FilesAsync());
+        Assert.Equal("only copy", File.ReadAllText(path));
+        var problem = Assert.Single((await JsonAsync(HttpMethod.Get, $"/api/v1/watched-folders/{id}/problems")).EnumerateArray());
+        Assert.Equal("intake_discarded", problem.GetProperty("reason").GetString());
+
+        await ObserveAsync();
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task The_source_stays_while_intake_holds_the_file_and_goes_once_it_is_saved()
+    {
+        await IntakeWorkflowAsync("quarantine", fail: true);
+        await WatchThroughIntakeAsync();
+        var path = Write("inbox/scan.txt", "first");
+
+        await CheckAsync();
+
+        Assert.False(File.Exists(path));
+        var claimed = Assert.Single(Directory.GetFiles(Path.Combine(_root, "inbox", WatchedFolderScanner.ClaimFolder)));
+        Assert.Equal("first", File.ReadAllText(claimed));
+        var reservation = await WithDb(db => db.IntakeReservations.AsNoTracking().SingleAsync());
+        Assert.Equal(ReservationStates.Quarantined, reservation.State);
+
+        var replacement = Write("inbox/scan.txt", "second");
+        await CheckAsync();
+        Assert.Equal("second", File.ReadAllText(replacement));
+        Assert.True(File.Exists(claimed));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Post, $"/api/v1/quarantine/{reservation.FileId}/release")).StatusCode);
+        await RunJobsAsync();
+        await CheckAsync();
+
+        Assert.False(File.Exists(claimed));
+        Assert.Equal(reservation.FileId, Assert.Single(await FilesAsync()).Id);
+        Assert.Equal(1, (await JsonAsync(HttpMethod.Get, "/api/v1/watched-folders")).GetProperty("items")[0].GetProperty("importedCount").GetInt32());
+
+        Assert.False(File.Exists(replacement));
+        Assert.Equal("second", File.ReadAllText(Assert.Single(Directory.GetFiles(Path.Combine(_root, "inbox", WatchedFolderScanner.ClaimFolder)))));
+    }
+
+    [Fact]
+    public async Task Moves_never_follow_a_link_out_of_the_root()
+    {
+        var outside = Directory.CreateTempSubdirectory("avenvail-watch-outside-").FullName;
+        try
+        {
+            var id = await WatchAsync(afterImport: "move", target: null);
+            File.CreateSymbolicLink(Path.Combine(_root, "inbox", WatchedFolderScanner.DoneFolder), outside);
+            Write("inbox/a.txt", "a");
+
+            await CheckAsync();
+
+            Assert.Single(await FilesAsync());
+            Assert.Empty(Directory.GetFileSystemEntries(outside));
+            var problem = Assert.Single((await JsonAsync(HttpMethod.Get, $"/api/v1/watched-folders/{id}/problems")).EnumerateArray());
+            Assert.Equal("not_removed", problem.GetProperty("reason").GetString());
+            Assert.Single(Directory.GetFiles(Path.Combine(_root, "inbox", WatchedFolderScanner.ClaimFolder)));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Files_in_folders_that_could_not_be_listed_are_not_reported_absent()
+    {
+        Write("deep/a/b/c.txt");
+        Write("deep/top.txt");
+
+        var scan = WatchedFolderScanner.Scan(Path.Combine(_root, "deep"), maxDepth: 1);
+
+        Assert.Equal(["top.txt"], scan.Files.Select(f => f.Path));
+        Assert.False(scan.Absent("a/b/c.txt"));
+        Assert.True(scan.Absent("gone.txt"));
+    }
+
+    [Fact]
+    public async Task Stopping_watching_puts_claimed_files_back()
+    {
+        await IntakeWorkflowAsync("quarantine", fail: true);
+        var id = await WatchThroughIntakeAsync();
+        var path = Write("inbox/scan.txt", "keep me");
+        await CheckAsync();
+        Assert.False(File.Exists(path));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/v1/watched-folders/{id}")).StatusCode);
+
+        Assert.Equal("keep me", File.ReadAllText(path));
     }
 }

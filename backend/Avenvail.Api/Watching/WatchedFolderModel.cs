@@ -38,6 +38,12 @@ public static class WatchedEntryStates
 {
     public const string Imported = "imported";
     public const string Failed = "failed";
+    /// <summary>Moved into the claim folder and being imported.</summary>
+    public const string Claimed = "claimed";
+    /// <summary>Uploaded, waiting for intake workflows to save or discard it. The source stays until the file is active.</summary>
+    public const string Pending = "pending";
+
+    public static readonly string[] Open = [Claimed, Pending];
 }
 
 /// <summary>A folder on the server whose new files are added to one user's library.</summary>
