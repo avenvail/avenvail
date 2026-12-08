@@ -187,6 +187,7 @@ public sealed class DuplicateTests : IDisposable
         var group = (await ApiAsync(HttpMethod.Get, "/api/v1/files/duplicates")).GetProperty("items")[0];
         Assert.Equal(original, Id(group.GetProperty("preview")));
         Assert.Equal($"/api/v1/files/{original}/content", group.GetProperty("preview").GetProperty("contentUrl").GetString());
+        Assert.Equal(JsonValueKind.Null, group.GetProperty("preview").GetProperty("textUrl").ValueKind);
         var copies = group.GetProperty("files").EnumerateArray().ToDictionary(Id);
         var uploadLinks = copies[original].GetProperty("shares").GetInt32();
         Assert.Equal("Receipts", copies[tagged].GetProperty("tags")[0].GetProperty("name").GetString());

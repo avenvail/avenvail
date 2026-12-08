@@ -5890,7 +5890,8 @@
           "name",
           "mimeType",
           "contentUrl",
-          "thumbnailUrl"
+          "thumbnailUrl",
+          "textUrl"
         ],
         "type": "object",
         "properties": {
@@ -5912,6 +5913,13 @@
               "null",
               "string"
             ]
+          },
+          "textUrl": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The text read from the document, when it has one."
           }
         },
         "description": "The oldest copy, whose preview stands for the group."
@@ -6282,7 +6290,8 @@
           "height",
           "takenAt",
           "matches",
-          "automation"
+          "automation",
+          "textUrl"
         ],
         "type": "object",
         "properties": {
@@ -6375,6 +6384,13 @@
                 "$ref": "#/components/schemas/FileAutomationStatus"
               }
             ]
+          },
+          "textUrl": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The text read from the document (its \"Document text\" attachment), when it has one."
           }
         }
       },

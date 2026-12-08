@@ -137,6 +137,50 @@ describe('useFileDetail', () => {
 		expect(getFile).toHaveBeenCalledTimes(2)
 	})
 
+	it('previews a document by the text read from it, once that text is there', async () => {
+		const fetch = vi.fn(async (url: string) => new Response(url === '/t/1' ? 'Lease agreement' : 'Second reading'))
+		vi.stubGlobal('fetch', fetch)
+		const docx = { name: 'lease.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
+		const attachment = (n: number) => ({ id: `t${n}`, name: 'Document text', contentUrl: `/t/${n}` })
+		getFile
+			.mockResolvedValueOnce(detail('a', { ...docx, attachments: [] } as Partial<FileDetail>))
+			.mockResolvedValueOnce(detail('a', { ...docx, attachments: [attachment(1)] } as Partial<FileDetail>))
+			.mockResolvedValueOnce(detail('a', { ...docx, attachments: [attachment(2)] } as Partial<FileDetail>))
+		const { detail: d } = await setup()
+		expect(d.textPreview.value).toBeNull()
+
+		emit('files.changed', ['a'])
+		await vi.waitFor(() => expect(d.textPreview.value).toBe('Lease agreement'))
+
+		emit('files.changed', ['a'])
+		await vi.waitFor(() => expect(d.textPreview.value).toBe('Second reading'))
+		expect(fetch.mock.calls.map(c => c[0])).toEqual(['/t/1', '/t/2'])
+		vi.unstubAllGlobals()
+	})
+
+	it('keeps the newest document text when an older request answers last, or none once it is gone', async () => {
+		let releaseOld!: () => void
+		const old = new Promise<void>((resolve) => { releaseOld = resolve })
+		vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+			if (url === '/race/1') await old
+			return new Response(url === '/race/1' ? 'Old text' : 'New text')
+		}))
+		const docx = { name: 'lease.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
+		const withText = (n: number | null) => detail('a', { ...docx, attachments: n ? [{ id: `t${n}`, name: 'Document text', contentUrl: `/race/${n}` }] : [] } as Partial<FileDetail>)
+		getFile.mockResolvedValueOnce(withText(1)).mockResolvedValueOnce(withText(2)).mockResolvedValueOnce(withText(null))
+		const { detail: d } = await setup()
+
+		emit('files.changed', ['a'])
+		await vi.waitFor(() => expect(d.textPreview.value).toBe('New text'))
+		releaseOld()
+		await new Promise(resolve => setTimeout(resolve, 0))
+		expect(d.textPreview.value).toBe('New text')
+
+		emit('files.changed', ['a'])
+		await vi.waitFor(() => expect(d.textPreview.value).toBeNull())
+		vi.unstubAllGlobals()
+	})
+
 	it('shows that the file was removed elsewhere', async () => {
 		getFile.mockResolvedValueOnce(detail('a'))
 		const { detail: d } = await setup()

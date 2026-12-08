@@ -1449,7 +1449,10 @@
     "previous": "Previous file",
     "next": "Next file",
     "none": "No preview for this file type",
-    "truncated": "Showing the first {size}. Download the file to see all of it."
+    "truncated": "Showing the first {size}. Download the file to see all of it.",
+    "documentText": "Showing the text read from this document. Formatting, images and layout aren't included.",
+    "documentNoText": "No text to show",
+    "documentNoTextHint": "Avenvail hasn't read any text from this document. Download it to open it in its own app."
   },
   "pdf": {
     "page": "Page {n} of {total}",

@@ -23,7 +23,8 @@ public sealed record DuplicateCopy(
     IReadOnlyList<TagEndpoints.TagRef> Tags, int Shares, int Fields, int Attachments);
 
 /// <summary>The oldest copy, whose preview stands for the group.</summary>
-public sealed record DuplicatePreview(Guid Id, string Name, string MimeType, string ContentUrl, string? ThumbnailUrl);
+/// <param name="TextUrl">The text read from the document, when it has one.</param>
+public sealed record DuplicatePreview(Guid Id, string Name, string MimeType, string ContentUrl, string? ThumbnailUrl, string? TextUrl);
 
 /// <param name="Size">The size of one copy.</param>
 /// <param name="Wasted">The space the copies other than one take up.</param>
@@ -149,6 +150,7 @@ public static class Duplicates
             return null;
         }
         var now = DateTime.UtcNow;
+        var textName = AttachmentEndpoints.DocumentTextName;
         var rows = await query.OrderBy(f => f.CreatedAt).ThenBy(f => f.Id).Take(MaxGroupFiles)
             .Select(f => new
             {
@@ -158,6 +160,7 @@ public static class Duplicates
                 f.CreatedAt,
                 f.MimeType,
                 f.Size,
+                Text = db.Set<Attachment>().Where(a => a.FileId == f.Id && a.NormalizedName == textName).Select(a => (Guid?)a.Id).FirstOrDefault(),
                 Thumbnail = f.Derivatives.Where(d => d.Kind == DerivativeKinds.Thumbnail).Select(d => (Guid?)d.BlobId).FirstOrDefault(),
                 Tags = f.Tags.OrderBy(ft => ft.Tag.NormalizedName).Select(ft => new TagEndpoints.TagRef(ft.TagId, ft.Tag.Name)).ToList(),
                 Shares = db.Shares.Count(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now)
@@ -170,7 +173,8 @@ public static class Duplicates
         var size = rows.Max(r => r.Size);
         return new DuplicateGroup(
             Convert.ToHexStringLower(sha256), size, count, size * (count - 1),
-            new DuplicatePreview(first.Id, first.DisplayName, first.MimeType, FileEndpoints.ContentPath(first.Id), FileEndpoints.ThumbnailPath(first.Id, first.Thumbnail)),
+            new DuplicatePreview(first.Id, first.DisplayName, first.MimeType, FileEndpoints.ContentPath(first.Id), FileEndpoints.ThumbnailPath(first.Id, first.Thumbnail),
+                first.Text is { } text ? AttachmentEndpoints.ContentPath(first.Id, text) : null),
             [.. rows.Select(r => new DuplicateCopy(r.Id, r.DisplayName, r.FolderId, r.CreatedAt, FileEndpoints.ContentPath(r.Id), r.Tags, r.Shares, r.Fields, r.Attachments))]);
     }
 }

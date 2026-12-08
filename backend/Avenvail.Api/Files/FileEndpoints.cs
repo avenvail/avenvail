@@ -37,9 +37,11 @@ public static class FileEndpoints
         files.MapPost("/{id:guid}/reprocess", ReprocessAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("ReprocessFile").WithSummary("Process a file again").Produces<FileDetail>();
     }
 
+    /// <param name="TextUrl">The text read from the document (its "Document text" attachment), when it has one.</param>
     public sealed record FileListItem(
         Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, IReadOnlyList<TagEndpoints.TagRef> Tags,
-        string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt, IReadOnlyList<SearchMatch>? Matches = null, FileAutomationStatus? Automation = null);
+        string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt, IReadOnlyList<SearchMatch>? Matches = null, FileAutomationStatus? Automation = null,
+        string? TextUrl = null);
 
     /// <param name="Name">The processor's name, as on the Processing settings page.</param>
     /// <param name="SkipReason">Why a skipped processor didn't run: it was off, the file was over its limit, or its output was deleted. It can still be run on this file by hand.</param>
@@ -219,6 +221,7 @@ public static class FileEndpoints
         }
 
         var now = DateTime.UtcNow;
+        var textName = AttachmentEndpoints.DocumentTextName;
         var rows = await query
             .Select(f => new
             {
@@ -233,6 +236,7 @@ public static class FileEndpoints
                 f.Height,
                 f.TakenAt,
                 Thumbnail = f.Derivatives.Where(d => d.Kind == DerivativeKinds.Thumbnail).Select(d => (Guid?)d.BlobId).FirstOrDefault(),
+                Text = db.Set<Attachment>().Where(a => a.FileId == f.Id && a.NormalizedName == textName).Select(a => (Guid?)a.Id).FirstOrDefault(),
                 Tags = f.Tags.OrderBy(ft => ft.Tag.NormalizedName).Select(ft => new TagEndpoints.TagRef(ft.TagId, ft.Tag.Name)).ToList(),
                 Share = f.Shares
                     .Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now))
@@ -270,7 +274,8 @@ public static class FileEndpoints
                 r.Height,
                 r.TakenAt,
                 matches.GetValueOrDefault(r.Id),
-                FileAutomation.Status(runs.GetValueOrDefault(r.Id))))],
+                FileAutomation.Status(runs.GetValueOrDefault(r.Id)),
+                r.Text is { } text ? AttachmentEndpoints.ContentPath(r.Id, text) : null))],
             next,
             total));
     }
