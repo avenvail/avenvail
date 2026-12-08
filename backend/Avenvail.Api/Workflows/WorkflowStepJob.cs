@@ -72,6 +72,7 @@ public sealed class WorkflowStepJob(
                 return;
             }
             run = found;
+            Assistant.AssistantOrigin.Enter(run.AssistantTokenId);
             revision = await WorkflowEngine.LoadRevisionAsync(db, run.RevisionId, ct);
             if (run.CancelRequestedAt is not null)
             {

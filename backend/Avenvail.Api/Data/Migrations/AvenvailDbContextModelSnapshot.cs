@@ -1862,6 +1862,9 @@ namespace Avenvail.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("AllowAssistants")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -2016,6 +2019,9 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.Property<string>("Ancestry")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("AssistantTokenId")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime?>("CancelRequestedAt")

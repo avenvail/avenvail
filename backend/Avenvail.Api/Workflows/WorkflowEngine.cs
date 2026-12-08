@@ -63,7 +63,8 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<AvenvailOptions> o
         int depth,
         IReadOnlyList<Guid> ancestry,
         bool test = false,
-        TestSwitches? switches = null)
+        TestSwitches? switches = null,
+        Guid? assistantTokenId = null)
     {
         var intake = revision.Definition.Kind == WorkflowKinds.Intake;
         var now = DateTime.UtcNow;
@@ -76,6 +77,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<AvenvailOptions> o
             SubjectFileId = subjectFileId,
             TriggerData = triggerData.ToJsonString(),
             Depth = depth,
+            AssistantTokenId = test ? null : assistantTokenId ?? Assistant.AssistantOrigin.TokenId,
             Ancestry = JsonSerializer.Serialize(ancestry),
             Test = test,
             Intake = intake,

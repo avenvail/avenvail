@@ -10,5 +10,6 @@ public static class LibraryServices
         .AddScoped<LibraryFields>()
         .AddScoped<LibraryShares>()
         .AddScoped<LibraryContent>()
+        .AddScoped<LibraryUploads>()
         .AddScoped<WorkflowRuns>();
 }

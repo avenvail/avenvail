@@ -12,6 +12,8 @@ public sealed class Workflow
     public bool Enabled { get; set; }
     public int Priority { get; set; }
     public Guid? PublishedRevisionId { get; set; }
+    /// <summary>The owner allows AI assistants to run this workflow, directly or through changes they make. Off by default.</summary>
+    public bool AllowAssistants { get; set; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? DeletedAt { get; set; }
@@ -89,6 +91,8 @@ public sealed class WorkflowRun
     public DateTime? CancelRequestedAt { get; set; }
     public required string TriggerData { get; set; }
     public int Depth { get; init; }
+    /// <summary>The assistant token whose action started this run, directly or through an event. Events the run causes carry it on.</summary>
+    public Guid? AssistantTokenId { get; init; }
     /// <summary>Workflow ids that led to this run, JSON array.</summary>
     public string Ancestry { get; init; } = "[]";
     public int StepsExecuted { get; set; }

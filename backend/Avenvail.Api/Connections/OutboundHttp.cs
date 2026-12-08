@@ -27,6 +27,7 @@ public sealed class OutboundOrigins
 /// <param name="Origins">Where requests, redirects and reach checks may go.</param>
 /// <param name="Usage">Counts and limits the requests, for a connection's client.</param>
 /// <param name="BeforeSend">Runs right before each request goes out, after the checks and usage limits.</param>
+/// <param name="PublicOnly">Only public addresses, ignoring the instance's private-network setting and allowed hosts.</param>
 public sealed record OutboundPolicy(
     bool AllowPrivate,
     TimeSpan Timeout,
@@ -35,7 +36,8 @@ public sealed record OutboundPolicy(
     DelegatingHandler? Usage = null,
     Func<CancellationToken, Task>? BeforeSend = null,
     int MaxResponseBytes = OutboundHttp.MaxResponseBytes,
-    long MaxUploadBytes = 0);
+    long MaxUploadBytes = 0,
+    bool PublicOnly = false);
 
 /// <summary>
 /// The only way Avenvail sends requests to addresses users choose: nodes, connection tests and worker manifests all use
@@ -54,6 +56,7 @@ public sealed class OutboundHttp
 
     private readonly SocketsHttpHandler _public;
     private readonly SocketsHttpHandler _private;
+    private readonly SocketsHttpHandler _publicOnly;
     private readonly bool _allowPrivate;
     private readonly HashSet<string> _allowedHosts;
 
@@ -65,11 +68,12 @@ public sealed class OutboundHttp
         _allowedHosts = allowed;
         _public = Primary(false, allowed);
         _private = Primary(true, allowed);
+        _publicOnly = Primary(false, []);
     }
 
     public HttpClient Create(OutboundPolicy policy)
     {
-        HttpMessageHandler inner = new Shared(policy.AllowPrivate || _allowPrivate ? _private : _public);
+        HttpMessageHandler inner = new Shared(policy.PublicOnly ? _publicOnly : policy.AllowPrivate || _allowPrivate ? _private : _public);
         if (policy.BeforeSend is { } before)
         {
             inner = new BeforeSendHandler(before) { InnerHandler = inner };
@@ -94,8 +98,7 @@ public sealed class OutboundHttp
         try
         {
             GuardHandler.Check(address, policy.Origins);
-            var allowPrivate = policy.AllowPrivate || _allowPrivate;
-            await using var stream = await ConnectAsync(address.IdnHost, address.Port, allowPrivate, _allowedHosts, limit.Token);
+            await using var stream = await ConnectAsync(address.IdnHost, address.Port, Private(policy), Hosts(policy), limit.Token);
             if (address.Scheme == Uri.UriSchemeHttps)
             {
                 await using var tls = new System.Net.Security.SslStream(stream);
@@ -127,7 +130,7 @@ public sealed class OutboundHttp
         try
         {
             CheckSocket(host, port, policy.Origins);
-            return await ConnectAsync(host, port, policy.AllowPrivate || _allowPrivate, _allowedHosts, limit.Token);
+            return await ConnectAsync(host, port, Private(policy), Hosts(policy), limit.Token);
         }
         catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
         {
@@ -138,6 +141,10 @@ public sealed class OutboundHttp
             throw new OutboundSendException(false, e);
         }
     }
+
+    private bool Private(OutboundPolicy policy) => !policy.PublicOnly && (policy.AllowPrivate || _allowPrivate);
+
+    private HashSet<string> Hosts(OutboundPolicy policy) => policy.PublicOnly ? [] : _allowedHosts;
 
     private static void CheckSocket(string host, int port, OutboundOrigins origins)
     {

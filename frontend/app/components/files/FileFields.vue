@@ -30,7 +30,7 @@
 			<UTextarea v-else-if="row.type === 'long-text'" :id="`field-input-${row.id}`" :model-value="textOf(row.id)" autoresize :maxrows="10" class="w-full" @update:model-value="drafts[row.id] = $event" @blur="save(row.id)" />
 			<UInput v-else :id="`field-input-${row.id}`" :model-value="textOf(row.id)" :type="row.type === 'link' ? 'url' : 'text'" class="w-full" @update:model-value="drafts[row.id] = $event" @blur="save(row.id)" @keydown.enter.prevent="save(row.id)" />
 			<p v-if="provenance(row.value)" class="text-meta text-muted flex items-center gap-1">
-				<UIcon :name="row.value?.provenance.source === 'workflow' ? 'i-lucide-workflow' : 'i-lucide-key-round'" class="size-3.5 shrink-0" />
+				<UIcon :name="provenanceIcon(row.value)" class="size-3.5 shrink-0" />
 				<span class="truncate">{{ provenance(row.value) }}</span>
 			</p>
 		</div>
@@ -120,7 +120,15 @@ function provenance(value: FileFieldValue | undefined) {
 	if (!p || p.source === 'user') return ''
 	if (p.source === 'workflow') return t('fileDetail.fields.byWorkflow', { name: p.workflowName ?? t('fileDetail.fields.deletedWorkflow'), date: formatDate(p.at) })
 	if (p.source === 'import') return t('fileDetail.fields.byImport', { date: formatDate(p.at) })
+	if (p.source === 'assistant') return t('fileDetail.fields.byAssistant', { date: formatDate(p.at) })
 	return t('fileDetail.fields.byApi', { date: formatDate(p.at) })
+}
+
+function provenanceIcon(value: FileFieldValue | undefined) {
+	const source = value?.provenance.source
+	if (source === 'workflow') return 'i-lucide-workflow'
+	if (source === 'assistant') return 'i-lucide-bot'
+	return 'i-lucide-key-round'
 }
 
 function textOf(id: string) {

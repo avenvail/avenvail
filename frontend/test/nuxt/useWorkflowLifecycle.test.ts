@@ -13,6 +13,7 @@ const discardDraft = vi.mocked(Api.discardWorkflowDraft) as unknown as Fn
 const enableWorkflow = vi.mocked(Api.enableWorkflow) as unknown as Fn
 const deleteWorkflow = vi.mocked(Api.deleteWorkflow) as unknown as Fn
 const exportWorkflow = vi.mocked(Api.exportWorkflow) as unknown as Fn
+const allowAssistants = vi.mocked(Api.allowWorkflowAssistants) as unknown as Fn
 
 function item(patch: Partial<WorkflowItem> = {}): WorkflowItem {
 	return { id: 'w1', name: 'Sort Screenshots!', enabled: false, draftChanged: true, publishedRevision: null, ...patch } as WorkflowItem
@@ -47,7 +48,7 @@ function track(calls: string[], name: string, fn: Fn, value: () => Promise<unkno
 }
 
 beforeEach(() => {
-	for (const fn of [publishWorkflow, discardDraft, enableWorkflow, deleteWorkflow, exportWorkflow, mocks.navigateTo, mocks.downloadJson]) fn.mockReset()
+	for (const fn of [publishWorkflow, discardDraft, enableWorkflow, deleteWorkflow, exportWorkflow, allowAssistants, mocks.navigateTo, mocks.downloadJson]) fn.mockReset()
 })
 
 afterEach(() => {
@@ -123,6 +124,24 @@ describe('useWorkflowLifecycle', () => {
 		await lifecycle.setEnabled(true)
 		expect(workflow.value?.enabled).toBe(true)
 		expect(lifecycle.toggling.value).toBe(false)
+	})
+
+	it('lets assistants run the workflow without saving the draft', async () => {
+		const { lifecycle, workflow, flush } = await setup()
+		allowAssistants.mockResolvedValue({ data: item({ allowAssistants: true }) })
+		await lifecycle.setAllowAssistants(true)
+		expect(allowAssistants).toHaveBeenCalledWith({ path: { id: 'w1' }, body: { allowed: true } })
+		expect(flush).not.toHaveBeenCalled()
+		expect(workflow.value?.allowAssistants).toBe(true)
+		expect(lifecycle.allowing.value).toBe(false)
+	})
+
+	it('keeps the setting when the server refuses the change', async () => {
+		const { lifecycle, workflow } = await setup()
+		allowAssistants.mockRejectedValue(new Error('offline'))
+		await lifecycle.setAllowAssistants(true)
+		expect(workflow.value?.allowAssistants).toBeUndefined()
+		expect(lifecycle.allowing.value).toBe(false)
 	})
 
 	it('saves the draft and names the template after the workflow', async () => {

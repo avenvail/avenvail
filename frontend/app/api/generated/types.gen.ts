@@ -68,6 +68,13 @@ export type AiModelItem = {
 
 export type AiModelKind = 'language' | 'decision' | 'extraction' | 'other';
 
+export type AllowAssistantsRequest = {
+    /**
+     * Whether AI assistants may run the workflow, directly or through changes they make.
+     */
+    allowed: boolean;
+};
+
 export type ArchiveRequest = {
     /**
      * Files to put at the top of the archive.
@@ -1284,7 +1291,7 @@ export type Progress = {
 };
 
 export type ProvenanceItem = {
-    source: 'user' | 'api' | 'workflow' | 'import' | 'processor';
+    source: 'user' | 'api' | 'assistant' | 'workflow' | 'import' | 'processor';
     tokenId: null | string;
     workflowId: null | string;
     workflowName: null | string;
@@ -2244,6 +2251,7 @@ export type WorkflowItem = {
     lastRun: null | LastRun;
     recentFailures: number;
     nextRunAt: null | string;
+    allowAssistants: boolean;
 };
 
 export type WorkflowRunDetail = {
@@ -7258,6 +7266,41 @@ export type DisableWorkflowResponses = {
 };
 
 export type DisableWorkflowResponse = DisableWorkflowResponses[keyof DisableWorkflowResponses];
+
+export type AllowWorkflowAssistantsData = {
+    body: AllowAssistantsRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/workflows/{id}/assistants';
+};
+
+export type AllowWorkflowAssistantsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type AllowWorkflowAssistantsError = AllowWorkflowAssistantsErrors[keyof AllowWorkflowAssistantsErrors];
+
+export type AllowWorkflowAssistantsResponses = {
+    /**
+     * OK
+     */
+    200: WorkflowItem;
+};
+
+export type AllowWorkflowAssistantsResponse = AllowWorkflowAssistantsResponses[keyof AllowWorkflowAssistantsResponses];
 
 export type ListWorkflowRunsData = {
     body?: never;

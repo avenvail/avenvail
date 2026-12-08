@@ -2283,7 +2283,8 @@
 					"updatedAt": "2026-12-06T22:10:14.3964486Z",
 					"lastRun": null,
 					"recentFailures": 0,
-					"nextRunAt": null
+					"nextRunAt": null,
+					"allowAssistants": false
 				},
 				"draft": {
 					"schemaVersion": 1,
@@ -2529,7 +2530,8 @@
 					"updatedAt": "2026-12-06T22:10:14.4074428Z",
 					"lastRun": null,
 					"recentFailures": 0,
-					"nextRunAt": null
+					"nextRunAt": null,
+					"allowAssistants": false
 				},
 				"draft": {
 					"schemaVersion": 1,
@@ -3006,7 +3008,8 @@
 					"updatedAt": "2026-12-06T22:10:14.404463Z",
 					"lastRun": null,
 					"recentFailures": 0,
-					"nextRunAt": null
+					"nextRunAt": null,
+					"allowAssistants": false
 				},
 				"draft": {
 					"schemaVersion": 1,
@@ -3233,7 +3236,8 @@
 						"createdAt": "2026-12-06T22:10:09.1046645Z"
 					},
 					"recentFailures": 0,
-					"nextRunAt": null
+					"nextRunAt": null,
+					"allowAssistants": false
 				},
 				"draft": {
 					"schemaVersion": 1,
@@ -4833,7 +4837,8 @@
 					"updatedAt": "2026-12-06T22:09:34.4173731Z",
 					"lastRun": null,
 					"recentFailures": 0,
-					"nextRunAt": null
+					"nextRunAt": null,
+					"allowAssistants": false
 				},
 				"draft": {
 					"schemaVersion": 1,
@@ -4981,7 +4986,8 @@
 						"createdAt": "2026-12-06T22:09:42.5280163Z"
 					},
 					"recentFailures": 0,
-					"nextRunAt": null
+					"nextRunAt": null,
+					"allowAssistants": false
 				},
 				"draft": {
 					"schemaVersion": 1,

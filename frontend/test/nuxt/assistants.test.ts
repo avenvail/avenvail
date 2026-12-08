@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import en from '~~/i18n/locales/en.json'
 import { assistantScopeKey, assistantSetup } from '~/utils/assistants'
 
 const url = 'https://files.example.com/mcp'
@@ -30,5 +31,17 @@ describe('assistantSetup', () => {
 describe('assistantScopeKey', () => {
 	it('turns a scope into a translation key', () => {
 		expect(assistantScopeKey('files:read')).toBe('filesRead')
+		expect(assistantScopeKey('workflows:run')).toBe('workflowsRun')
+		expect(assistantScopeKey('upload:create')).toBe('uploadCreate')
+	})
+})
+
+describe('assistant scope labels', () => {
+	it('names and explains every scope a token can have', () => {
+		const scopes = en.assistants.scopes as Record<string, { label?: string, description?: string }>
+		for (const scope of ['files:read', 'files:write', 'files:trash', 'shares:create', 'upload:create', 'workflows:run']) {
+			expect(scopes[assistantScopeKey(scope)]?.label, scope).toBeTruthy()
+			expect(scopes[assistantScopeKey(scope)]?.description, scope).toBeTruthy()
+		}
 	})
 })
