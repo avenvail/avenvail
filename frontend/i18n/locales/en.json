@@ -522,7 +522,8 @@
       "disabled": "{name} is turned off in Processing settings.",
       "too_large": "{name} skipped this file because it is over the size limit.",
       "removed": "{name} output was deleted.",
-      "needs_connection": "{name} is waiting for a connection. An administrator can add one under Connections."
+      "needs_connection": "{name} is waiting for a connection. An administrator can add one under Connections.",
+      "over_processor_limit": "{name} skipped this file because the file is larger than it can ever handle."
     },
     "errorKind": {
       "permanent": "Retrying won't help unless the file changes.",

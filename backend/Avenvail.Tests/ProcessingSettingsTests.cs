@@ -489,7 +489,8 @@ public sealed class ProcessingSettingsTests : IDisposable
 
         Assert.Equal(ProcessorSkipReasons.TooLarge, FileProcessing.SkipReason(processor, setting, File(10), ProcessingMode.Automatic));
         Assert.Null(FileProcessing.SkipReason(processor, setting, File(10), ProcessingMode.Manual));
-        Assert.Equal(ProcessorSkipReasons.Unsupported, FileProcessing.SkipReason(processor, setting, File(11), ProcessingMode.Manual));
+        Assert.Equal(ProcessorSkipReasons.OverProcessorLimit, FileProcessing.SkipReason(processor, setting, File(11), ProcessingMode.Manual));
+        Assert.Equal(ProcessorSkipReasons.Unsupported, FileProcessing.SkipReason(new Avenvail.Plugins.Documents.DocumentTextProcessor(), setting, File(long.MaxValue), ProcessingMode.Manual));
         Assert.False(FileProcessing.Handles(processor, File(11)));
 
         static ProcessorFile File(long size) => new(Guid.NewGuid(), "a.bin", "application/octet-stream", size);

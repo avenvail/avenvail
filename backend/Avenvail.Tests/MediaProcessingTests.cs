@@ -451,7 +451,37 @@ public sealed class MediaProcessingTests : IDisposable
 
         Assert.Empty(FakeMediaConnectionType.Calls);
         var run = await RunOf(id, Poster);
-        Assert.Equal((ProcessorRunState.Skipped, ProcessorSkipReasons.Unsupported), (run.State, run.SkipReason));
+        Assert.Equal((ProcessorRunState.Skipped, ProcessorSkipReasons.OverProcessorLimit), (run.State, run.SkipReason));
+        var shown = (await DetailAsync(id)).GetProperty("processing").EnumerateArray().Single(p => p.GetProperty("processor").GetString() == Poster);
+        Assert.Equal("over_processor_limit", shown.GetProperty("skipReason").GetString());
+    }
+
+    [Fact]
+    public async Task Media_jobs_run_only_in_the_long_job_lane_so_other_jobs_keep_their_workers()
+    {
+        await ConnectAsync();
+        byte[] avi = [.. "RIFF"u8, 0x24, 0, 0, 0, .. "AVI LIST"u8, 0, 0, 0, 0];
+        await UploadAsync(avi, "slow.avi");
+        await UploadAsync(ProcessingTests.Png(40, 20), "photo.png");
+        var runner = _factory.Services.GetRequiredService<JobRunner>();
+        string[] media = [FileProcessorJob.TypeFor(Poster), FileProcessorJob.TypeFor(Facts)];
+
+        var standard = new List<string>();
+        while (await runner.ClaimAsync("standard", CancellationToken.None, JobLane.Standard) is { } job)
+        {
+            standard.Add(job.Type);
+            await runner.RunAsync(job, CancellationToken.None);
+        }
+        Assert.Contains(FileProcessorJob.TypeFor("avenvail.images.thumbnails"), standard);
+        Assert.DoesNotContain(standard, media.Contains);
+
+        var longJobs = new List<string>();
+        while (await runner.ClaimAsync("long", CancellationToken.None, JobLane.Long) is { } job)
+        {
+            longJobs.Add(job.Type);
+            await runner.RunAsync(job, CancellationToken.None);
+        }
+        Assert.Equal(media.Order(), longJobs.Order());
     }
 
     [Fact]

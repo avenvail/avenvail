@@ -4,7 +4,19 @@ using Avenvail.Plugins;
 
 namespace Avenvail.Api.Jobs;
 
-public sealed record JobType(string Name, Type Handler, int MaxAttempts, TimeSpan Timeout);
+/// <param name="Long">Runs only in the long-job workers, so it can't hold the slots other jobs need for hours.</param>
+public sealed record JobType(string Name, Type Handler, int MaxAttempts, TimeSpan Timeout, bool Long = false);
+
+/// <summary>Which jobs a worker loop claims.</summary>
+public enum JobLane
+{
+    /// <summary>Every job; tests run jobs this way.</summary>
+    Any,
+    /// <summary>Every job but long ones.</summary>
+    Standard,
+    /// <summary>Only long jobs.</summary>
+    Long,
+}
 
 /// <summary>
 /// Turns each outbox event of <paramref name="EventType"/> into a <paramref name="JobType"/> job carrying the event payload,
@@ -28,8 +40,15 @@ public sealed class JobRegistry(
     IEnumerable<IFileProcessor> processors)
 {
     private readonly Dictionary<string, JobType> _types = types
-        .Concat(processors.Select(p => new JobType(FileProcessorJob.TypeFor(p.Id), typeof(FileProcessorJob), FileProcessorJob.MaxAttempts, p.Info.Timeout ?? FileProcessorJob.Timeout)))
+        .Concat(processors.Select(p => p.Info.Timeout is { } timeout && timeout > FileProcessorJob.Timeout
+            ? new JobType(FileProcessorJob.TypeFor(p.Id), typeof(FileProcessorJob), FileProcessorJob.MaxAttempts, timeout, Long: true)
+            : new JobType(FileProcessorJob.TypeFor(p.Id), typeof(FileProcessorJob), FileProcessorJob.MaxAttempts, FileProcessorJob.Timeout)))
         .ToDictionary(t => t.Name);
+
+    private string[]? _long;
+
+    /// <summary>The names of the job types that run only in the long-job workers.</summary>
+    public string[] LongTypes => _long ??= [.. _types.Values.Where(t => t.Long).Select(t => t.Name)];
 
     public IReadOnlyList<OutboxSubscription> Subscriptions { get; } = [.. subscriptions];
 

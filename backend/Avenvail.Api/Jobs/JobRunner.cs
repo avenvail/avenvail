@@ -89,8 +89,13 @@ public sealed class JobRunner(
         return failed + requeued;
     }
 
-    public async Task<ClaimedJob?> ClaimAsync(string worker, CancellationToken ct)
+    public async Task<ClaimedJob?> ClaimAsync(string worker, CancellationToken ct, JobLane lane = JobLane.Any)
     {
+        var longTypes = registry.LongTypes;
+        if (lane == JobLane.Long && longTypes.Length == 0)
+        {
+            return null;
+        }
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
         var now = DateTime.UtcNow;
@@ -109,6 +114,12 @@ public sealed class JobRunner(
         for (var i = 0; i < 3; i++)
         {
             var due = db.Jobs.Where(j => (j.State == JobState.Queued && j.DueAt <= now) || (j.State == JobState.Running && j.LeaseExpiresAt < now));
+            due = lane switch
+            {
+                JobLane.Standard => due.Where(j => !longTypes.Contains(j.Type)),
+                JobLane.Long => due.Where(j => longTypes.Contains(j.Type)),
+                _ => due,
+            };
             var candidate = await (lowFirst ? due.OrderBy(j => j.Priority) : due.OrderByDescending(j => j.Priority))
                 .ThenBy(j => j.DueAt)
                 .ThenBy(j => j.Id)

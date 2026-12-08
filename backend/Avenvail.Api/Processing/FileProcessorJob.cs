@@ -148,7 +148,7 @@ public sealed partial class FileProcessorJob(
     private async Task RecordSkipAsync(Owner o, string reason, long stamp, CancellationToken ct)
     {
         var version = o.Processor.Version;
-        var keep = reason != ProcessorSkipReasons.Unsupported;
+        var keep = !ProcessorSkipReasons.Unprocessable(reason);
         var now = DateTime.UtcNow;
         var rows = await Owned(o).ExecuteUpdateAsync(s => s
             .SetProperty(r => r.State, r => keep && r.SucceededVersion == version ? ProcessorRunState.Succeeded : ProcessorRunState.Skipped)

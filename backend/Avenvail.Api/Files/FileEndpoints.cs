@@ -43,7 +43,7 @@ public static class FileEndpoints
         string? TextUrl = null, long? DurationMs = null);
 
     /// <param name="Name">The processor's name, as on the Processing settings page.</param>
-    /// <param name="SkipReason">Why a skipped processor didn't run: it was off, the file was over its limit, or its output was deleted. It can still be run on this file by hand.</param>
+    /// <param name="SkipReason">Why a skipped processor didn't run: it was off, the file was over the administrator's limit, its output was deleted, or it waits for a connection; these can still be run on this file by hand. <c>over_processor_limit</c> means the file is larger than the processor can ever take.</param>
     /// <param name="ErrorKind">For a failure: <c>permanent</c> when the file can't be processed as it is, <c>transient</c> when something else failed and retries ran out.</param>
     public sealed record ProcessingItem(
         string Processor,
@@ -51,7 +51,7 @@ public static class FileEndpoints
         [property: ApiValues("queued", "succeeded", "failed", "skipped")] string State,
         string? Error,
         DateTime UpdatedAt,
-        [property: ApiValues(ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed, ProcessorSkipReasons.NeedsConnection)] string? SkipReason = null,
+        [property: ApiValues(ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed, ProcessorSkipReasons.NeedsConnection, ProcessorSkipReasons.OverProcessorLimit)] string? SkipReason = null,
         [property: ApiValues(ProcessorErrorKinds.Permanent, ProcessorErrorKinds.Transient)] string? ErrorKind = null);
 
     public sealed record FileDetail(
@@ -479,7 +479,7 @@ public static class FileEndpoints
             .AsSplitQuery()
             .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Active, ct);
 
-    private static readonly string[] VisibleSkips = [ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed, ProcessorSkipReasons.NeedsConnection];
+    private static readonly string[] VisibleSkips = [ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed, ProcessorSkipReasons.NeedsConnection, ProcessorSkipReasons.OverProcessorLimit];
 
     internal static async Task<FileDetail> DetailAsync(AvenvailDbContext db, StoredFile file, ShareIssuer shares, AvenvailOptions options, CancellationToken ct, IEnumerable<IFileProcessor> processors)
     {

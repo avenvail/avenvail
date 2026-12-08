@@ -57,7 +57,10 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     {
         if (!Handles(processor, file))
         {
-            return ProcessorSkipReasons.Unsupported;
+            // Asking about the file at the largest size the processor takes tells a file of the wrong kind from one that's too big.
+            return processor.Info.MaxInputBytes is { } ceiling && file.Size > ceiling && processor.Accepts(file with { Size = ceiling })
+                ? ProcessorSkipReasons.OverProcessorLimit
+                : ProcessorSkipReasons.Unsupported;
         }
         if (mode == ProcessingMode.Automatic)
         {
@@ -197,7 +200,7 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     public async Task SkipAsync(Guid fileId, IFileProcessor processor, string reason, long stamp, CancellationToken ct)
     {
         var run = await FindRunAsync(fileId, processor, ct);
-        if (reason != ProcessorSkipReasons.Unsupported && run?.SucceededVersion == processor.Version)
+        if (!ProcessorSkipReasons.Unprocessable(reason) && run?.SucceededVersion == processor.Version)
         {
             run.State = ProcessorRunState.Succeeded;
             run.SkipReason = null;
@@ -228,7 +231,7 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
         {
             run.SucceededVersion = processor.Version;
         }
-        if (state is ProcessorRunState.Succeeded or ProcessorRunState.Failed || run.SkipReason == ProcessorSkipReasons.Unsupported)
+        if (state is ProcessorRunState.Succeeded or ProcessorRunState.Failed || ProcessorSkipReasons.Unprocessable(run.SkipReason))
         {
             run.ManualRequested = false;
         }

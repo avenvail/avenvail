@@ -419,6 +419,8 @@ public static class ProcessorSkipReasons
 {
     /// <summary>The processor doesn't handle this kind or size of file.</summary>
     public const string Unsupported = "unsupported";
+    /// <summary>The file is larger than the processor can ever take; unlike <see cref="TooLarge"/>, asking by hand doesn't help.</summary>
+    public const string OverProcessorLimit = "over_processor_limit";
     /// <summary>Automatic processing is turned off for the processor.</summary>
     public const string Disabled = "disabled";
     /// <summary>The file is larger than the automatic limit an administrator set.</summary>
@@ -429,6 +431,9 @@ public static class ProcessorSkipReasons
     public const string Trashed = "trashed";
     /// <summary>The processor needs a connection no administrator has yet; it's processed when one is added.</summary>
     public const string NeedsConnection = "needs_connection";
+
+    /// <summary>Whether the processor can't take the file at all, so no earlier outcome is kept and nobody can ask again.</summary>
+    public static bool Unprocessable(string? reason) => reason is Unsupported or OverProcessorLimit;
 }
 
 public static class ProcessorErrorKinds

@@ -3,7 +3,10 @@ using Avenvail.Api.Configuration;
 
 namespace Avenvail.Api.Jobs;
 
-/// <summary>Runs <see cref="JobOptions.Workers"/> job loops plus one loop that dispatches outbox events and schedules recurring jobs.</summary>
+/// <summary>
+/// Runs <see cref="JobOptions.Workers"/> job loops, <see cref="JobOptions.LongWorkers"/> loops for long jobs only, and one loop
+/// that dispatches outbox events and schedules recurring jobs.
+/// </summary>
 public sealed class JobWorker(JobRunner runner, JobSignal signal, IOptions<AvenvailOptions> options, ILogger<JobWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
@@ -29,7 +32,9 @@ public sealed class JobWorker(JobRunner runner, JobSignal signal, IOptions<Avenv
 
         using var abort = new CancellationTokenSource();
         var loops = Enumerable.Range(0, jobs.Workers)
-            .Select(i => WorkAsync($"{Environment.MachineName}/{Environment.ProcessId}/{i}", stoppingToken, abort.Token))
+            .Select(i => WorkAsync($"{Environment.MachineName}/{Environment.ProcessId}/{i}", JobLane.Standard, stoppingToken, abort.Token))
+            .Concat(Enumerable.Range(0, jobs.LongWorkers)
+                .Select(i => WorkAsync($"{Environment.MachineName}/{Environment.ProcessId}/long-{i}", JobLane.Long, stoppingToken, abort.Token)))
             .Append(DispatchAsync(stoppingToken))
             .ToList();
         try
@@ -43,7 +48,7 @@ public sealed class JobWorker(JobRunner runner, JobSignal signal, IOptions<Avenv
         await Task.WhenAll(loops);
     }
 
-    private async Task WorkAsync(string worker, CancellationToken stopping, CancellationToken abort)
+    private async Task WorkAsync(string worker, JobLane lane, CancellationToken stopping, CancellationToken abort)
     {
         while (!stopping.IsCancellationRequested)
         {
@@ -51,7 +56,7 @@ public sealed class JobWorker(JobRunner runner, JobSignal signal, IOptions<Avenv
             ClaimedJob? job = null;
             try
             {
-                job = await runner.ClaimAsync(worker, CancellationToken.None);
+                job = await runner.ClaimAsync(worker, CancellationToken.None, lane);
             }
             catch (Exception e)
             {
