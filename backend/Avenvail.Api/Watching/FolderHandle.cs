@@ -154,10 +154,7 @@ public sealed class FolderHandle : IDisposable
         return new FileStream(handle, FileAccess.Read, 81920);
     }
 
-    /// <summary>
-    /// Moves an entry to another folder without replacing anything already there. Where the file system can't rename
-    /// without replacing, a regular file is hard-linked and then unlinked, which also never replaces; anything else fails.
-    /// </summary>
+    /// <summary>Moves an entry to another folder without replacing anything already there. Fails on file systems that can't do that atomically.</summary>
     public void Move(string name, FolderHandle target, string targetName)
     {
         CheckName(name);
@@ -183,20 +180,9 @@ public sealed class FolderHandle : IDisposable
             return;
         }
         var errno = Marshal.GetLastPInvokeError();
-        if (errno is not (Errno.Invalid or Errno.NoSys) || Kind(name) != EntryKind.File)
-        {
-            throw Error(from, errno);
-        }
-        if (Sys.linkat(_fd, name, target._fd, targetName, 0) < 0)
-        {
-            throw Error(to);
-        }
-        if (Sys.unlinkat(_fd, name, 0) < 0)
-        {
-            var unlinkErrno = Marshal.GetLastPInvokeError();
-            Sys.unlinkat(target._fd, targetName, 0);
-            throw Error(from, unlinkErrno);
-        }
+        throw errno is Errno.Invalid or Errno.NoSys
+            ? new IOException($"The file system holding {Path} can't move files without risking replacing others, so Avenvail won't move {name}.")
+            : Error(from, errno);
     }
 
     public void Delete(string name)
@@ -315,10 +301,6 @@ public sealed class FolderHandle : IDisposable
         [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
         public static extern int renameat2(int olddirfd, string oldpath, int newdirfd, string newpath, uint flags);
-
-        [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
-        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-        public static extern int linkat(int olddirfd, string oldpath, int newdirfd, string newpath, int flags);
 
         [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

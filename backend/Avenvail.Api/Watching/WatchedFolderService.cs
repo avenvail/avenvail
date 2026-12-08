@@ -115,8 +115,8 @@ public sealed class WatchedFolders(
     }
 
     private Task<bool> AnyResolvedAsync(Guid folderId, CancellationToken ct) =>
-        db.WatchedFolderEntries.AnyAsync(e => e.WatchedFolderId == folderId && (e.State == WatchedEntryStates.Claimed || e.State == WatchedEntryStates.Finishing || e.State == WatchedEntryStates.Restoring ||
-            (e.State == WatchedEntryStates.Pending && !db.IntakeReservations.Any(r => r.FileId == e.FileId &&
+        db.WatchedFolderEntries.AnyAsync(e => e.WatchedFolderId == folderId && (e.State == WatchedEntryStates.Claimed || e.State == WatchedEntryStates.Finishing || e.State == WatchedEntryStates.Restoring || e.RestorePath != null ||
+            ((e.State == WatchedEntryStates.Pending || e.State == WatchedEntryStates.Released) && !db.IntakeReservations.Any(r => r.FileId == e.FileId &&
                 (r.State == ReservationStates.Pending || r.State == ReservationStates.Quarantined)))), ct);
 
     private Task<Dictionary<string, WatchedFolderEntry>> KnownAsync(Guid folderId, CancellationToken ct) =>
@@ -203,13 +203,14 @@ public sealed class WatchedFolders(
     /// <summary>Entries for files confirmed gone are dropped, so a file added again later is picked up. Open imports are kept.</summary>
     private async Task ForgetMissingAsync(Guid folderId, WatchedScan scan, CancellationToken ct)
     {
-        var entries = await db.WatchedFolderEntries
+        var entries = await db.WatchedFolderEntries.AsNoTracking()
             .Where(e => e.WatchedFolderId == folderId && !WatchedEntryStates.Open.Contains(e.State))
-            .Select(e => new { e.Id, e.Path }).ToListAsync(ct);
-        var gone = entries.Where(e => scan.Absent(e.Path)).Select(e => e.Id).ToList();
-        if (gone.Count > 0)
+            .Select(e => new { e.Id, e.Path, e.At }).ToListAsync(ct);
+        foreach (var gone in entries.Where(e => scan.Absent(e.Path)))
         {
-            await db.WatchedFolderEntries.Where(e => gone.Contains(e.Id)).ExecuteDeleteAsync(ct);
+            await db.WatchedFolderEntries
+                .Where(e => e.Id == gone.Id && e.At == gone.At && !WatchedEntryStates.Open.Contains(e.State))
+                .ExecuteDeleteAsync(ct);
         }
     }
 
@@ -233,28 +234,63 @@ public sealed class WatchedFolders(
                 case WatchedEntryStates.Restoring:
                     problem = await PutBackAsync(place, entry, entry.Reason, entry.Error, ct) ?? problem;
                     break;
+                case WatchedEntryStates.Finishing when entry.RestorePath is not null:
+                case WatchedEntryStates.Pending when entry.RestorePath is not null:
+                    problem = await ReleaseAsync(place, entry, finishOnly: true, ct) ?? problem;
+                    break;
                 case WatchedEntryStates.Finishing:
                     problem = Finish(place, entry) ?? problem;
                     break;
+                case WatchedEntryStates.Released:
+                    switch (await IntakeOutcomeAsync(entry, ct))
+                    {
+                        case ReservationStates.Active:
+                            Close(entry, WatchedEntryStates.Imported, null, null);
+                            break;
+                        case ReservationStates.Discarded:
+                            Close(entry, WatchedEntryStates.Failed, "intake_discarded", "Intake workflows didn't save this file.");
+                            break;
+                    }
+                    break;
                 default:
-                    var state = await db.IntakeReservations.AsNoTracking().Where(r => r.FileId == entry.FileId).Select(r => r.State).SingleOrDefaultAsync(ct);
-                    if (state is ReservationStates.Pending or ReservationStates.Quarantined)
+                    switch (await IntakeOutcomeAsync(entry, ct))
                     {
-                        break;
+                        case ReservationStates.Active:
+                            place.Folder.ImportedCount++;
+                            place.Folder.LastImportedAt = DateTime.UtcNow;
+                            problem = Finish(place, entry) ?? problem;
+                            break;
+                        case ReservationStates.Discarded:
+                            problem = await PutBackAsync(place, entry, "intake_discarded", "Intake workflows didn't save this file, so it was put back.", ct) ?? problem;
+                            break;
                     }
-                    if (state == ReservationStates.Active || (state is null && await db.Files.AnyAsync(f => f.Id == entry.FileId && f.State == FileState.Active, ct)))
-                    {
-                        place.Folder.ImportedCount++;
-                        place.Folder.LastImportedAt = DateTime.UtcNow;
-                        problem = Finish(place, entry) ?? problem;
-                        break;
-                    }
-                    problem = await PutBackAsync(place, entry, "intake_discarded", "Intake workflows didn't save this file, so it was put back.", ct) ?? problem;
                     break;
             }
             await db.SaveChangesAsync(CancellationToken.None);
         }
         return problem;
+    }
+
+    /// <summary>Active once intake saved the file, discarded once it ended without saving it, otherwise pending.</summary>
+    private async Task<string> IntakeOutcomeAsync(WatchedFolderEntry entry, CancellationToken ct)
+    {
+        var state = await db.IntakeReservations.AsNoTracking().Where(r => r.FileId == entry.FileId).Select(r => r.State).SingleOrDefaultAsync(ct);
+        if (state is ReservationStates.Pending or ReservationStates.Quarantined)
+        {
+            return ReservationStates.Pending;
+        }
+        return state == ReservationStates.Active || (state is null && await db.Files.AnyAsync(f => f.Id == entry.FileId && f.State == FileState.Active, ct))
+            ? ReservationStates.Active
+            : ReservationStates.Discarded;
+    }
+
+    private static void Close(WatchedFolderEntry entry, string state, string? reason, string? error)
+    {
+        entry.State = state;
+        entry.Reason = reason;
+        entry.Error = error;
+        entry.Problem = null;
+        entry.At = DateTime.UtcNow;
     }
 
     /// <summary>Imports one file and deals with it as the folder says. Returns a folder-level problem, such as a file it couldn't remove.</summary>
@@ -441,71 +477,107 @@ public sealed class WatchedFolders(
     /// <summary>
     /// Moves a claimed file back to its path, or next to it when the path is taken, then drops the entry or, with a
     /// <paramref name="reason"/>, records it as failed against the path it actually went to. The intent is saved first as
-    /// <see cref="WatchedEntryStates.Restoring"/>, so if the move fails the next run tries again with the same outcome.
+    /// <see cref="WatchedEntryStates.Restoring"/>, so if the move fails or is interrupted the next run finishes it with
+    /// the same outcome.
     /// </summary>
     private async Task<string?> PutBackAsync(Place place, WatchedFolderEntry entry, string? reason, string? error, CancellationToken ct)
     {
-        entry.State = WatchedEntryStates.Restoring;
-        entry.Reason = reason;
-        entry.Error = Trim(error);
-        entry.FileId = null;
-        await db.SaveChangesAsync(CancellationToken.None);
-        var (path, problem) = await MoveBackAsync(place, entry, ct);
-        if (problem is not null)
+        if (entry.State != WatchedEntryStates.Restoring)
         {
+            entry.State = WatchedEntryStates.Restoring;
+            entry.Reason = reason;
+            entry.Error = Trim(error);
+            entry.FileId = null;
             await db.SaveChangesAsync(CancellationToken.None);
+        }
+        if (await MoveBackAsync(place, entry, ct) is { } problem)
+        {
             return problem;
         }
         if (reason is null)
         {
             db.WatchedFolderEntries.Remove(entry);
-            await db.SaveChangesAsync(CancellationToken.None);
-            return null;
         }
-        if (path != entry.Path)
+        else
         {
-            await db.WatchedFolderEntries.Where(e => e.WatchedFolderId == entry.WatchedFolderId && e.Path == path && e.Id != entry.Id).ExecuteDeleteAsync(CancellationToken.None);
-            entry.Path = path;
+            Close(entry, WatchedEntryStates.Failed, reason, entry.Error);
         }
-        entry.State = WatchedEntryStates.Failed;
-        entry.At = DateTime.UtcNow;
         await db.SaveChangesAsync(CancellationToken.None);
         return null;
     }
 
     /// <summary>
-    /// Moves the claimed copy back without changing what the entry means. Returns the path it went to, or a problem,
-    /// which is also kept on the entry.
+    /// Moves the claimed copy back without changing what the entry means. The destination is saved in
+    /// <see cref="WatchedFolderEntry.RestorePath"/> before the move; once the claim is gone the entry takes that path.
+    /// Returns a problem, also kept on the entry, when it can't.
     /// </summary>
-    private async Task<(string Path, string? Problem)> MoveBackAsync(Place place, WatchedFolderEntry entry, CancellationToken ct)
+    private async Task<string?> MoveBackAsync(Place place, WatchedFolderEntry entry, CancellationToken ct)
     {
         if (!place.Claiming)
         {
-            return (entry.Path, null);
+            return null;
         }
         try
         {
             using var claims = place.Claims();
             var claim = Place.ClaimName(entry);
-            var path = entry.Path;
             if (claims.Exists(claim))
             {
                 var (parent, name) = Place.Split(entry.Path);
                 var open = await OpenPathsAsync(entry.WatchedFolderId, entry.Id, ct);
                 using var target = place.Open(parent, create: true);
                 var free = target.FreeName(name, candidate => open.Contains(parent.Length == 0 ? candidate : $"{parent}/{candidate}"));
+                entry.RestorePath = parent.Length == 0 ? free : $"{parent}/{free}";
+                await db.SaveChangesAsync(CancellationToken.None);
                 claims.Move(claim, target, free);
-                path = parent.Length == 0 ? free : $"{parent}/{free}";
             }
+            if (entry.RestorePath is { } restored && restored != entry.Path)
+            {
+                await db.WatchedFolderEntries.Where(e => e.WatchedFolderId == entry.WatchedFolderId && e.Path == restored && e.Id != entry.Id).ExecuteDeleteAsync(CancellationToken.None);
+                entry.Path = restored;
+            }
+            entry.RestorePath = null;
             entry.Problem = null;
-            return (path, null);
+            await db.SaveChangesAsync(CancellationToken.None);
+            return null;
         }
         catch (Exception e) when (e is UnauthorizedAccessException or IOException)
         {
             entry.Problem = Trim(e.Message);
             entry.At = DateTime.UtcNow;
-            return (entry.Path, $"Avenvail couldn't put {entry.Path} back: {e.Message}");
+            await db.SaveChangesAsync(CancellationToken.None);
+            return $"Avenvail couldn't put {entry.Path} back: {e.Message}";
         }
+    }
+
+    /// <summary>
+    /// Puts back the claimed copy of a file intake has committed, for a settings change. The entry stays: a pending
+    /// one becomes <see cref="WatchedEntryStates.Released"/> so its intake outcome is still followed, and a finishing one
+    /// is recorded as imported so the copy isn't imported again. With <paramref name="finishOnly"/>, a release cut short
+    /// before the move is undone instead of completed.
+    /// </summary>
+    private async Task<string?> ReleaseAsync(Place place, WatchedFolderEntry entry, bool finishOnly, CancellationToken ct)
+    {
+        if (finishOnly && ClaimExists(place, entry))
+        {
+            entry.RestorePath = null;
+            await db.SaveChangesAsync(CancellationToken.None);
+            return null;
+        }
+        if (await MoveBackAsync(place, entry, ct) is { } problem)
+        {
+            return problem;
+        }
+        if (entry.State == WatchedEntryStates.Finishing)
+        {
+            Close(entry, WatchedEntryStates.Imported, null, null);
+        }
+        else
+        {
+            entry.State = WatchedEntryStates.Released;
+        }
+        await db.SaveChangesAsync(CancellationToken.None);
+        return null;
     }
 
     private async Task ForgetAsync(WatchedFolderEntry entry, CancellationToken ct)
@@ -521,19 +593,14 @@ public sealed class WatchedFolders(
 
     /// <summary>
     /// Puts back every claimed file of a folder that is being removed or changed, after any pickup in progress has
-    /// stopped. Returns the files it couldn't put back; their entries are kept.
+    /// stopped. Each entry is left in a state that is right for the folder as it is, so a change refused because some
+    /// files couldn't be put back leaves a working watch. Returns the files it couldn't put back.
     /// </summary>
     public async Task<List<string>> ReleaseAllAsync(WatchedFolder folder, CancellationToken ct)
     {
         var root = ImportPaths.FindRoot(Settings.Roots, folder.Root);
         var open = await db.WatchedFolderEntries
             .Where(e => e.WatchedFolderId == folder.Id && WatchedEntryStates.Open.Contains(e.State)).ToListAsync(ct);
-        if (folder.AfterImport == AfterImportActions.Keep)
-        {
-            db.WatchedFolderEntries.RemoveRange(open);
-            await db.SaveChangesAsync(ct);
-            return [];
-        }
         var stuck = new List<string>();
         foreach (var entry in open)
         {
@@ -542,16 +609,18 @@ public sealed class WatchedFolders(
                 stuck.Add(entry.Path);
                 continue;
             }
-            var (_, problem) = await MoveBackAsync(new Place(folder, root), entry, ct);
-            if (problem is null)
+            var place = new Place(folder, root);
+            var problem = entry.State switch
             {
-                db.WatchedFolderEntries.Remove(entry);
-            }
-            else
+                WatchedEntryStates.Claimed => await PutBackAsync(place, entry, null, null, ct),
+                WatchedEntryStates.Restoring => await PutBackAsync(place, entry, entry.Reason, entry.Error, ct),
+                WatchedEntryStates.Pending or WatchedEntryStates.Finishing => await ReleaseAsync(place, entry, finishOnly: false, ct),
+                _ => null,
+            };
+            if (problem is not null)
             {
                 stuck.Add(entry.Path);
             }
-            await db.SaveChangesAsync(CancellationToken.None);
         }
         return stuck;
     }

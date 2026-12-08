@@ -66,6 +66,7 @@ namespace Avenvail.Api.Data.Migrations
                     Error = table.Column<string>(type: "TEXT", nullable: true),
                     FileId = table.Column<Guid>(type: "TEXT", nullable: true),
                     Problem = table.Column<string>(type: "TEXT", maxLength: 500, nullable: true),
+                    RestorePath = table.Column<string>(type: "TEXT", nullable: true),
                     At = table.Column<DateTime>(type: "TEXT", nullable: false)
                 },
                 constraints: table =>

@@ -46,8 +46,10 @@ public static class WatchedEntryStates
     public const string Finishing = "finishing";
     /// <summary>The claimed copy goes back to the folder. Once it's back, the entry is dropped, or failed with its reason if it has one.</summary>
     public const string Restoring = "restoring";
+    /// <summary>Put back by a settings change while intake was still working on it. Followed until intake finishes, so it isn't sent again.</summary>
+    public const string Released = "released";
 
-    public static readonly string[] Open = [Claimed, Pending, Finishing, Restoring];
+    public static readonly string[] Open = [Claimed, Pending, Finishing, Restoring, Released];
 }
 
 /// <summary>A folder on the server whose new files are added to one user's library.</summary>
@@ -103,6 +105,8 @@ public sealed class WatchedFolderEntry
     public Guid? FileId { get; set; }
     /// <summary>Why the claimed copy couldn't be moved, deleted or put back yet. Kept apart from the entry's outcome.</summary>
     public string? Problem { get; set; }
+    /// <summary>Where the claimed copy is being put back, saved before the move so an interrupted move can be finished.</summary>
+    public string? RestorePath { get; set; }
     public DateTime At { get; set; } = DateTime.UtcNow;
 }
 

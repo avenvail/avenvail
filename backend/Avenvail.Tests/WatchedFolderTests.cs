@@ -724,4 +724,76 @@ public sealed class WatchedFolderTests : IDisposable
         Assert.False(box.Exists("missing.txt"));
         Assert.ThrowsAny<IOException>(() => box.Exists(new string('x', 300)));
     }
+
+    [Fact]
+    public async Task An_interrupted_put_back_under_another_name_is_finished_where_it_went()
+    {
+        var id = await WatchAsync(target: null);
+        var entry = new WatchedFolderEntry
+        {
+            WatchedFolderId = id,
+            Path = "scan.txt",
+            State = WatchedEntryStates.Restoring,
+            Reason = "intake_discarded",
+            RestorePath = "scan (2).txt",
+            Size = "discarded earlier".Length,
+            ModifiedAt = Settled,
+        };
+        await WithDb(async db =>
+        {
+            db.WatchedFolderEntries.Add(entry);
+            return await db.SaveChangesAsync();
+        });
+        Write("inbox/scan (2).txt", "discarded earlier");
+        Write("inbox/scan.txt", "replacement");
+
+        await CheckAsync();
+        await CheckAsync();
+
+        Assert.Equal("scan.txt", Assert.Single(await FilesAsync()).DisplayName);
+        Assert.Equal("discarded earlier", File.ReadAllText(Path.Combine(_root, "inbox", "scan (2).txt")));
+        var problem = Assert.Single((await JsonAsync(HttpMethod.Get, $"/api/v1/watched-folders/{id}/problems")).EnumerateArray());
+        Assert.Equal("scan (2).txt", problem.GetProperty("path").GetString());
+        Assert.Equal("intake_discarded", problem.GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public async Task A_refused_change_keeps_following_the_intake_of_files_it_did_put_back()
+    {
+        var outside = Directory.CreateTempSubdirectory("avenvail-watch-outside-").FullName;
+        try
+        {
+            await IntakeWorkflowAsync("quarantine", fail: true);
+            var id = await WatchThroughIntakeAsync();
+            Write("inbox/a.txt", "put back");
+            Write("inbox/sub/b.txt", "stuck");
+            await CheckAsync();
+            Assert.Equal(2, await WithDb(db => db.IntakeReservations.CountAsync()));
+            var sub = Path.Combine(_root, "inbox", "sub");
+            Directory.Delete(sub);
+            File.CreateSymbolicLink(sub, outside);
+
+            Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(HttpMethod.Delete, $"/api/v1/watched-folders/{id}")).StatusCode);
+
+            Assert.Equal("put back", File.ReadAllText(Path.Combine(_root, "inbox", "a.txt")));
+            var released = await WithDb(db => db.WatchedFolderEntries.AsNoTracking().SingleAsync(e => e.Path == "a.txt"));
+            Assert.Equal(WatchedEntryStates.Released, released.State);
+
+            await CheckAsync();
+            await CheckAsync();
+            Assert.Equal(2, await WithDb(db => db.IntakeReservations.CountAsync()));
+            Assert.True(File.Exists(Path.Combine(_root, "inbox", "a.txt")));
+
+            Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Post, $"/api/v1/quarantine/{released.FileId}/release")).StatusCode);
+            await RunJobsAsync();
+            await CheckAsync();
+            Assert.Equal(WatchedEntryStates.Imported, (await WithDb(db => db.WatchedFolderEntries.AsNoTracking().SingleAsync(e => e.Path == "a.txt"))).State);
+            await CheckAsync();
+            Assert.Equal(2, await WithDb(db => db.IntakeReservations.CountAsync()));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
 }

@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Avenvail.Api.Data.Migrations
 {
     [DbContext(typeof(AvenvailDbContext))]
-    [Migration("20261208014416_AddWatchedFolders")]
+    [Migration("20261208020210_AddWatchedFolders")]
     partial class AddWatchedFolders
     {
         /// <inheritdoc />
@@ -1716,6 +1716,9 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.Property<string>("Reason")
                         .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RestorePath")
                         .HasColumnType("TEXT");
 
                     b.Property<long>("Size")
