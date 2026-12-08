@@ -292,7 +292,6 @@ watch(selectable, (ids) => {
 	const keep = new Set(ids)
 	if ([...selection.ids.value].some(id => !keep.has(id))) selection.replace([...selection.ids.value].filter(id => keep.has(id)))
 })
-watch(query, () => selection.clear(), { deep: true })
 
 const allState = computed(() => {
 	const n = selection.size.value
@@ -406,6 +405,9 @@ async function revoke() {
 const revokeBatchSize = 500
 const bulkOpen = ref(false)
 const bulkBusy = ref(false)
+watch(selection.size, (n) => {
+	if (!n && !bulkBusy.value) bulkOpen.value = false
+})
 
 async function revokeSelected() {
 	const ids = [...selection.ids.value]

@@ -109,6 +109,7 @@ test('shared links page finds a link and revokes it', async ({ page, request }) 
 
 	await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Shared links' }).click()
 	await page.getByRole('textbox', { name: 'Search shared links' }).fill(name)
+	await expect(page).toHaveURL(/[?&]q=/)
 	const table = page.getByTestId('shared-links')
 	const row = table.getByRole('row').filter({ hasText: name })
 	await expect(table.getByRole('row')).toHaveCount(2)
