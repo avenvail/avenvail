@@ -60,6 +60,49 @@ describe('useFileSelectionState', () => {
 		await vi.waitFor(() => expect(useRouter().currentRoute.value.query).not.toHaveProperty('file'))
 	})
 
+	it('shows a file named in the URL that is not in the view without selecting it', async () => {
+		await useRouter().replace({ query: { file: 'away' } })
+		const { state, files } = await setup([])
+		expect(state.selectedId.value).toBe('away')
+		expect(state.selection.size.value).toBe(0)
+
+		files.value = [file('a'), file('b')]
+		await nextTick()
+		expect(state.selection.size.value).toBe(0)
+		state.selection.toggle('b')
+		await nextTick()
+		expect([...state.selection.ids.value]).toEqual(['b'])
+	})
+
+	it('selects a file named in the URL once the view loads it', async () => {
+		await useRouter().replace({ query: { file: 'a' } })
+		const { state, files } = await setup([])
+		files.value = [file('a'), file('b')]
+		await nextTick()
+		expect([...state.selection.ids.value]).toEqual(['a'])
+		expect(state.selectedId.value).toBe('a')
+	})
+
+	it('closing the preview of a file that left the view does not select it', async () => {
+		const { state, files } = await setup([file('a'), file('b')])
+		state.selection.only('a')
+		await nextTick()
+		files.value = [file('b')]
+		state.forget('a')
+		await nextTick()
+
+		state.openPreview('a')
+		await vi.waitFor(() => expect(state.previewId.value).toBe('a'))
+		state.closePreview()
+		await vi.waitFor(() => expect(state.previewId.value).toBeNull())
+		expect(state.selection.size.value).toBe(0)
+		expect(state.selectedId.value).toBe('a')
+
+		state.selection.toggle('b')
+		await nextTick()
+		expect([...state.selection.ids.value]).toEqual(['b'])
+	})
+
 	it('keeps selected files that still match after a filter change, loaded or not', async () => {
 		const { state, files, lookup } = await setup([file('a'), file('b'), file('c')], {
 			hasMore: true,

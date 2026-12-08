@@ -38,17 +38,27 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 	const extras = ref(new Map<string, FileItem>())
 	const checkMode = ref(false)
 	const inspectorOpen = ref(true)
-	/** A file that left the view while it was the only one selected: the inspector keeps showing it, but it is no longer selected. */
+	/** A file the inspector shows that is not in the view, such as one moved out of it: it is never part of the selection. */
 	const departed = ref<string | null>(null)
 	const routeFile = computed(() => typeof route.query.file === 'string' ? route.query.file : null)
 	const selectedId = computed({
 		get: () => selection.size.value === 1 ? [...selection.ids.value][0]! : departed.value,
 		set: (v) => {
 			departed.value = null
-			if (v) selection.only(v)
+			if (v) focus(v)
 			else selection.clear()
 		},
 	})
+
+	/** Selects one file if it is in the view; otherwise only the inspector shows it. */
+	function focus(id: string) {
+		if (o.files().some(f => f.id === id) || extras.value.has(id)) {
+			selection.only(id)
+			return
+		}
+		selection.clear()
+		departed.value = id
+	}
 	const multi = computed(() => selection.size.value > 1)
 	const selectedFiles = computed(() => {
 		const loaded = new Map(o.files().map(f => [f.id, f]))
@@ -59,9 +69,16 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 		if (writingQuery) return
 		checkMode.value = false
 		inspectorOpen.value = true
-		if (id && !(selection.size.value === 1 && selection.has(id))) selection.only(id)
-		else if (!id && selection.size.value === 1) selection.clear()
+		if (id && !(selection.size.value === 1 && selection.has(id)) && departed.value !== id) focus(id)
+		else if (!id) {
+			departed.value = null
+			if (selection.size.value === 1) selection.clear()
+		}
 	}, { immediate: true })
+	watch(o.files, (files) => {
+		const id = departed.value
+		if (id && !selection.size.value && files.some(f => f.id === id)) selection.only(id)
+	})
 	watch(selection.size, (n) => { if (!n) inspectorOpen.value = true })
 	watch(selectedId, (id) => { if (id !== routeFile.value) patchQuery({ file: id ?? undefined }) })
 
@@ -82,7 +99,8 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 	function reset() {
 		extras.value = new Map()
 		departed.value = null
-		selection.replace(routeFile.value ? [routeFile.value] : [], routeFile.value)
+		selection.clear()
+		if (routeFile.value) focus(routeFile.value)
 	}
 
 	/** After the view's filters change, keep only selected files that still match, loaded or not. */
@@ -116,11 +134,11 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 	}
 	function closePreview() {
 		const id = previewId.value
-		if (id && !multi.value) selection.only(id)
+		if (id && !multi.value) focus(id)
 		patchQuery({ preview: undefined })
 	}
 	function previewDetails(id: string) {
-		selection.only(id)
+		focus(id)
 		inspectorOpen.value = true
 		patchQuery({ preview: undefined })
 	}
