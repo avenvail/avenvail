@@ -80,10 +80,12 @@ jobs:
               - frontend/nuxt.config.ts
             ocr:
               - workers/ocr/**
+              - workers/shared/**
               - global.json
               - Directory.Build.props
             media:
               - workers/media/**
+              - workers/shared/**
               - global.json
               - Directory.Build.props
             frontend:

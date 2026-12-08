@@ -9,7 +9,7 @@ Pushing a tag `vX.Y.Z` that points at a commit on `main` runs the Image workflow
 
 If several tags are pushed at once, GitHub keeps only the newest waiting promote job and cancels the others. Re-run a cancelled run's failed jobs to promote it; the version checks make that safe.
 
-Base images in `Dockerfile` and `workers/ocr/Dockerfile` are pinned by digest. Dependabot's weekly docker update moves the digests when the tags get patched images; merge those before a release.
+Base images in `Dockerfile`, `workers/ocr/Dockerfile` and `workers/media/Dockerfile` are pinned by digest. Dependabot's weekly docker update moves the digests when the tags get patched images; merge those before a release.
 
 A prerelease tag such as `v0.8.0-rc.1` pushes only `0.8.0-rc.1` and creates a prerelease. Pushes to `main` publish the commit SHA and then move `main`, never `latest`.
 

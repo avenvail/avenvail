@@ -1,8 +1,7 @@
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
+using Avenvail.Workers.Shared;
 
 namespace Avenvail.Media.Worker;
 
@@ -222,47 +221,24 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
     /// </summary>
     internal async Task<string> RunAsync(string tool, IReadOnlyList<string> arguments, string input, CancellationToken ct)
     {
-        var start = new ProcessStartInfo(tool)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = false,
-            UseShellExecute = false,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        foreach (var argument in arguments)
-        {
-            start.ArgumentList.Add(argument);
-        }
-        using var process = Process.Start(start) ?? throw new MediaException(500, "engine_failed", $"{Path.GetFileName(tool)} didn't start.");
+        ToolResult result;
         try
         {
-            var output = ReadAsync(process.StandardOutput, settings.MaxOutputBytes, ct);
-            var error = ReadAsync(process.StandardError, 64 * 1024, ct);
-            var readers = new List<Task<string>> { output, error };
-            while (readers.Count > 0)
-            {
-                var done = await Task.WhenAny(readers);
-                readers.Remove(done);
-                await done;
-            }
-            await process.WaitForExitAsync(ct);
-            var (stdout, stderr) = (await output, await error);
-            if (process.ExitCode != 0)
-            {
-                throw new MediaException(422, "media_unreadable", $"{Path.GetFileName(tool)} couldn't read the file: {Reason(stderr, input, process.ExitCode)}");
-            }
-            return stdout;
+            result = await ToolProcess.RunAsync(new ToolCommand(tool, arguments) { MaxOutputChars = settings.MaxOutputBytes }, ct);
         }
-        finally
+        catch (ToolOutputTooLargeException)
         {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync(CancellationToken.None);
-            }
+            throw new MediaException(422, "output_too_large", "ffmpeg's output is larger than the worker's limit.");
         }
+        catch (ToolStartException)
+        {
+            throw new MediaException(500, "engine_failed", $"{Path.GetFileName(tool)} didn't start.");
+        }
+        if (result.ExitCode != 0)
+        {
+            throw new MediaException(422, "media_unreadable", $"{Path.GetFileName(tool)} couldn't read the file: {Reason(result.ErrorTail, input, result.ExitCode)}");
+        }
+        return result.Output;
     }
 
     internal static string Reason(string stderr, string input, int exitCode)
@@ -277,22 +253,6 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
             line = line.Replace("file:" + input, "input", StringComparison.Ordinal).Replace(input, "input", StringComparison.Ordinal);
         }
         return line.Length <= 300 ? line : line[..300];
-    }
-
-    private static async Task<string> ReadAsync(StreamReader reader, int maxChars, CancellationToken ct)
-    {
-        var text = new StringBuilder();
-        var buffer = new char[8192];
-        int read;
-        while ((read = await reader.ReadAsync(buffer, ct)) > 0)
-        {
-            if (text.Length + read > maxChars)
-            {
-                throw new MediaException(422, "output_too_large", "ffmpeg's output is larger than the worker's limit.");
-            }
-            text.Append(buffer, 0, read);
-        }
-        return text.ToString();
     }
 }
 

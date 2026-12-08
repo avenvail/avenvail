@@ -5,9 +5,11 @@ FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:cf3f65c8
 ARG TARGETARCH
 WORKDIR /src
 COPY global.json Directory.Build.props ./
+COPY workers/shared/Avenvail.Workers.Shared/Avenvail.Workers.Shared.csproj workers/shared/Avenvail.Workers.Shared/
 COPY workers/ocr/Avenvail.Ocr.Worker/Avenvail.Ocr.Worker.csproj workers/ocr/Avenvail.Ocr.Worker/
 RUN if [ "$TARGETARCH" = arm64 ]; then echo linux-arm64; else echo linux-x64; fi > /rid \
     && dotnet restore workers/ocr/Avenvail.Ocr.Worker/Avenvail.Ocr.Worker.csproj -r "$(cat /rid)"
+COPY workers/shared/Avenvail.Workers.Shared/ workers/shared/Avenvail.Workers.Shared/
 COPY workers/ocr/Avenvail.Ocr.Worker/ workers/ocr/Avenvail.Ocr.Worker/
 ARG VERSION=0.0.0-dev
 RUN dotnet publish workers/ocr/Avenvail.Ocr.Worker/Avenvail.Ocr.Worker.csproj -c Release -o /app --no-restore \
