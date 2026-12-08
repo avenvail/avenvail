@@ -73,28 +73,36 @@ test('an upload over the size limit fails visibly and leaves no file', async ({ 
 	await expect(page.getByRole('heading', { name: 'No matching files' })).toBeVisible()
 })
 
-test('sidebar navigation, settings routes and sign out', async ({ page }) => {
-	await signIn(page)
-	const nav = page.getByRole('navigation', { name: 'Main' })
-	for (const heading of ['Library', 'Sharing', 'Automation']) await expect(nav.getByText(heading, { exact: true })).toBeVisible()
-	await expect(nav.getByRole('link', { name: 'Settings' })).toHaveCount(0)
-	await page.getByRole('navigation', { name: 'Secondary' }).getByRole('link', { name: 'Settings' }).click()
-	await page.getByRole('navigation', { name: 'Settings' }).first().getByRole('link', { name: 'Storage' }).click()
-	await expect(page).toHaveURL(/\/settings\/storage$/)
-	await expect(page.getByRole('heading', { name: 'Storage' })).toBeVisible()
+test('sidebar navigation, settings routes and sign out', async ({ browser }) => {
+	// Use a dedicated session so signing out does not close live streams for concurrent tests sharing .auth/admin.json.
+	const context = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+	const page = await context.newPage()
+	try {
+		await signIn(page)
+		const nav = page.getByRole('navigation', { name: 'Main' })
+		for (const heading of ['Library', 'Sharing', 'Automation']) await expect(nav.getByText(heading, { exact: true })).toBeVisible()
+		await expect(nav.getByRole('link', { name: 'Settings' })).toHaveCount(0)
+		await page.getByRole('navigation', { name: 'Secondary' }).getByRole('link', { name: 'Settings' }).click()
+		await page.getByRole('navigation', { name: 'Settings' }).first().getByRole('link', { name: 'Storage' }).click()
+		await expect(page).toHaveURL(/\/settings\/storage$/)
+		await expect(page.getByRole('heading', { name: 'Storage' })).toBeVisible()
 
-	await page.goto('/settings?tab=password')
-	await expect(page).toHaveURL(/\/settings\/security$/)
-	await expect(page.getByRole('heading', { name: 'Sign-in and security' })).toBeVisible()
-	await page.goto('/settings/password')
-	await expect(page).toHaveURL(/\/settings\/security$/)
+		await page.goto('/settings?tab=password')
+		await expect(page).toHaveURL(/\/settings\/security$/)
+		await expect(page.getByRole('heading', { name: 'Sign-in and security' })).toBeVisible()
+		await page.goto('/settings/password')
+		await expect(page).toHaveURL(/\/settings\/security$/)
 
-	await nav.getByRole('link', { name: 'Files' }).click()
-	await expect(page.getByRole('button', { name: 'Upload' })).toBeVisible()
+		await nav.getByRole('link', { name: 'Files' }).click()
+		await expect(page.getByRole('button', { name: 'Upload' })).toBeVisible()
 
-	await page.getByRole('button', { name: 'admin' }).click()
-	await page.getByRole('menuitem', { name: 'Sign out' }).click()
-	await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+		await page.getByRole('button', { name: 'admin' }).click()
+		await page.getByRole('menuitem', { name: 'Sign out' }).click()
+		await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+	}
+	finally {
+		await context.close()
+	}
 })
 
 test('shared links page finds a link and revokes it', async ({ page, request }) => {
