@@ -248,7 +248,9 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.HasIndex("OwnerId", "CreatedAt");
 
-                    b.HasIndex("OwnerId", "OAuthClientId");
+                    b.HasIndex("OwnerId", "OAuthClientId")
+                        .IsUnique()
+                        .HasFilter("\"RevokedAt\" IS NULL AND \"OAuthClientId\" IS NOT NULL");
 
                     b.ToTable("ApiTokens");
                 });

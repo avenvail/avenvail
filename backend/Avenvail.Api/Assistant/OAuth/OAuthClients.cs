@@ -17,7 +17,8 @@ public sealed record OAuthClientMetadata(
     [property: JsonPropertyName("redirect_uris")] string[]? RedirectUris,
     [property: JsonPropertyName("grant_types")] string[]? GrantTypes,
     [property: JsonPropertyName("response_types")] string[]? ResponseTypes,
-    [property: JsonPropertyName("token_endpoint_auth_method")] string? TokenEndpointAuthMethod);
+    [property: JsonPropertyName("token_endpoint_auth_method")] string? TokenEndpointAuthMethod,
+    [property: JsonPropertyName("token_endpoint_auth_methods_supported")] string[]? TokenEndpointAuthMethodsSupported = null);
 
 /// <summary>
 /// Every app that connects is a public client: it proves itself with PKCE, never a secret. Apps arrive two ways: a
@@ -60,20 +61,35 @@ public static class OAuthClients
         {
             return $"The redirect address {bad} isn't allowed. Use https, http on localhost, or the app's own scheme.";
         }
-        if (metadata.TokenEndpointAuthMethod is { } method && method != ClientAuthenticationMethods.None && metadata.ClientId is not null)
+        if (metadata.ClientId is not null && !SupportsNone(metadata))
         {
-            return "Apps sign in without a client secret: token_endpoint_auth_method must be none.";
+            return "Apps sign in without a client secret: the document must support token_endpoint_auth_method none.";
         }
-        if (metadata.GrantTypes is { } grants && grants.Any(g => g is not (GrantTypes.AuthorizationCode or GrantTypes.RefreshToken)))
+        if (metadata.GrantTypes is { } grants && !grants.Contains(GrantTypes.AuthorizationCode))
         {
-            return "grant_types may only list authorization_code and refresh_token.";
+            return "grant_types must include authorization_code.";
         }
-        if (metadata.ResponseTypes is { } responses && responses.Any(r => r != ResponseTypes.Code))
+        if (metadata.ResponseTypes is { } responses && !responses.Contains(ResponseTypes.Code))
         {
-            return "response_types may only list code.";
+            return "response_types must include code.";
         }
         return null;
     }
+
+    /// <summary>
+    /// Whether the app can sign in as a public client. ChatGPT's document prefers private_key_jwt in the older single
+    /// field and lists none among the methods it supports; Avenvail advertises only none, so that's what it uses.
+    /// </summary>
+    public static bool SupportsNone(OAuthClientMetadata metadata) =>
+        metadata.TokenEndpointAuthMethodsSupported is { } supported
+            ? supported.Contains(ClientAuthenticationMethods.None)
+            : metadata.TokenEndpointAuthMethod is null or ClientAuthenticationMethods.None;
+
+    /// <summary>The grants Avenvail supports that the app asked for. Others, like a JWT bearer grant, are left out.</summary>
+    public static string[] Grants(OAuthClientMetadata metadata) =>
+        metadata.GrantTypes is { } grants
+            ? [.. new[] { GrantTypes.AuthorizationCode, GrantTypes.RefreshToken }.Where(grants.Contains)]
+            : [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken];
 
     public static string DisplayName(OAuthClientMetadata metadata, string fallback)
     {
@@ -86,7 +102,7 @@ public static class OAuthClients
         return name.Length <= MaxNameLength ? name : name[..MaxNameLength];
     }
 
-    public static OpenIddictApplicationDescriptor Descriptor(string clientId, string displayName, IEnumerable<string> redirectUris, string source)
+    public static OpenIddictApplicationDescriptor Descriptor(string clientId, string displayName, IEnumerable<string> redirectUris, IEnumerable<string> grants, string source)
     {
         var descriptor = new OpenIddictApplicationDescriptor
         {
@@ -98,12 +114,14 @@ public static class OAuthClients
                 Permissions.Endpoints.Authorization,
                 Permissions.Endpoints.Token,
                 Permissions.Endpoints.Revocation,
-                Permissions.GrantTypes.AuthorizationCode,
-                Permissions.GrantTypes.RefreshToken,
                 Permissions.ResponseTypes.Code,
             },
             Requirements = { Requirements.Features.ProofKeyForCodeExchange },
         };
+        foreach (var grant in grants)
+        {
+            descriptor.Permissions.Add(Permissions.Prefixes.GrantType + grant);
+        }
         foreach (var uri in redirectUris)
         {
             descriptor.RedirectUris.Add(new Uri(uri));

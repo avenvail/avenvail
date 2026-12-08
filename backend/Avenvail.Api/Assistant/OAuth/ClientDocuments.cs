@@ -96,7 +96,8 @@ public sealed class ClientDocumentHandler(ClientDocuments documents, IOpenIddict
             return;
         }
 
-        var descriptor = OAuthClients.Descriptor(clientId!, OAuthClients.DisplayName(metadata, url.Host), metadata.RedirectUris!, OAuthClients.DocumentSource);
+        var descriptor = OAuthClients.Descriptor(clientId!, OAuthClients.DisplayName(metadata, url.Host), metadata.RedirectUris!,
+            OAuthClients.Grants(metadata), OAuthClients.DocumentSource);
         if (await applications.FindByClientIdAsync(clientId!, context.CancellationToken) is { } existing)
         {
             await applications.UpdateAsync(existing, descriptor, context.CancellationToken);
@@ -114,51 +115,62 @@ public sealed class ClientDocumentHandler(ClientDocuments documents, IOpenIddict
     }
 }
 
-/// <summary>Apps that registered or were fetched but never approved are removed after an hour.</summary>
+/// <summary>
+/// Apps that were never approved. A fetched document is removed after an hour, since it's fetched again on the next
+/// sign-in. A registration is kept for 30 days, because apps like ChatGPT register once and reuse the client ID.
+/// </summary>
 public static class OAuthClientCleanup
 {
-    public static readonly TimeSpan UnusedLifetime = TimeSpan.FromHours(1);
+    public static readonly TimeSpan DocumentLifetime = TimeSpan.FromHours(1);
+    public static readonly TimeSpan RegistrationLifetime = TimeSpan.FromDays(30);
+    public static readonly TimeSpan PendingWindow = TimeSpan.FromHours(1);
+    private const int MaxScanned = 5000;
+
+    private sealed record Unapproved(Guid Id, string? Source, DateTime? At);
+
+    private static async Task<List<Unapproved>> UnapprovedAsync(AvenvailDbContext db, CancellationToken ct) =>
+        [.. (await db.Set<OpenIddictEntityFrameworkCoreApplication<Guid>>()
+                .Where(a => !a.Authorizations.Any() && a.Properties != null && a.Properties.Contains(OAuthClients.RegisteredProperty))
+                .OrderBy(a => a.Id)
+                .Select(a => new { a.Id, a.Properties })
+                .Take(MaxScanned)
+                .ToListAsync(ct))
+            .Select(a => Read(a.Id, a.Properties))];
 
     public static async Task PruneAsync(AvenvailDbContext db, CancellationToken ct)
     {
-        var candidates = await db.Set<OpenIddictEntityFrameworkCoreApplication<Guid>>()
-            .Where(a => !a.Authorizations.Any() && a.Properties != null && a.Properties.Contains(OAuthClients.RegisteredProperty))
-            .OrderBy(a => a.Id)
-            .Select(a => new { a.Id, a.Properties })
-            .Take(500)
-            .ToListAsync(ct);
-        var cutoff = DateTime.UtcNow - UnusedLifetime;
-        var stale = candidates.Where(a => RegisteredAt(a.Properties) is { } at && at < cutoff).Select(a => a.Id).ToList();
+        var now = DateTime.UtcNow;
+        var stale = (await UnapprovedAsync(db, ct))
+            .Where(a => a.At is { } at && now - at > (a.Source == OAuthClients.DocumentSource ? DocumentLifetime : RegistrationLifetime))
+            .Select(a => a.Id)
+            .ToList();
         if (stale.Count > 0)
         {
             await db.Set<OpenIddictEntityFrameworkCoreApplication<Guid>>().Where(a => stale.Contains(a.Id)).ExecuteDeleteAsync(ct);
         }
     }
 
-    /// <summary>Apps waiting for approval that registered in the last hour.</summary>
+    /// <summary>Apps waiting for approval that registered or were fetched in the last hour.</summary>
     public static async Task<int> PendingAsync(AvenvailDbContext db, CancellationToken ct)
     {
-        var candidates = await db.Set<OpenIddictEntityFrameworkCoreApplication<Guid>>()
-            .Where(a => !a.Authorizations.Any() && a.Properties != null && a.Properties.Contains(OAuthClients.RegisteredProperty))
-            .OrderBy(a => a.Id)
-            .Select(a => a.Properties)
-            .Take(1000)
-            .ToListAsync(ct);
-        var cutoff = DateTime.UtcNow - UnusedLifetime;
-        return candidates.Count(p => RegisteredAt(p) is { } at && at >= cutoff);
+        var cutoff = DateTime.UtcNow - PendingWindow;
+        return (await UnapprovedAsync(db, ct)).Count(a => a.At is { } at && at >= cutoff);
     }
 
-    private static DateTime? RegisteredAt(string? properties)
+    private static Unapproved Read(Guid id, string? properties)
     {
         try
         {
             using var json = JsonDocument.Parse(properties ?? "{}");
-            return json.RootElement.TryGetProperty(OAuthClients.RegisteredProperty, out var value)
-                && DateTime.TryParse(value.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at : null;
+            var root = json.RootElement;
+            var source = root.TryGetProperty(OAuthClients.SourceProperty, out var s) ? s.GetString() : null;
+            DateTime? at = root.TryGetProperty(OAuthClients.RegisteredProperty, out var value)
+                && DateTime.TryParse(value.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed) ? parsed : null;
+            return new Unapproved(id, source, at);
         }
         catch (JsonException)
         {
-            return null;
+            return new Unapproved(id, null, null);
         }
     }
 }

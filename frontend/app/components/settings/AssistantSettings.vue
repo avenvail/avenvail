@@ -3,7 +3,7 @@
 		<AppSectionHeader :title="t('assistants.title')" :description="t('assistants.intro')">
 			<template #description>
 				{{ t('assistants.intro') }}
-				<AppDocsLink path="/library/ai-assistants" class="align-baseline" />
+				<AppDocsLink path="/assistants" class="align-baseline" />
 			</template>
 			<UButton v-if="status?.enabled" icon="i-lucide-plus" data-testid="assistant-token-new" @click="startCreate">
 				{{ t('assistants.tokens.new') }}

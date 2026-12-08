@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Avenvail.Api.Data.Migrations
 {
     [DbContext(typeof(AvenvailDbContext))]
-    [Migration("20261208221335_AddOAuth")]
+    [Migration("20261208232904_AddOAuth")]
     partial class AddOAuth
     {
         /// <inheritdoc />
@@ -251,7 +251,9 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.HasIndex("OwnerId", "CreatedAt");
 
-                    b.HasIndex("OwnerId", "OAuthClientId");
+                    b.HasIndex("OwnerId", "OAuthClientId")
+                        .IsUnique()
+                        .HasFilter("\"RevokedAt\" IS NULL AND \"OAuthClientId\" IS NOT NULL");
 
                     b.ToTable("ApiTokens");
                 });

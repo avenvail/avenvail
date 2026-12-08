@@ -217,7 +217,6 @@ builder.Services.AddRateLimiter(o =>
     o.AddUploadLinkRateLimit();
     o.AddShortLinkRateLimit();
     o.AddMcpRateLimit(avenvail.Assistants);
-    o.AddOAuthRateLimit();
 });
 
 builder.Services.AddProblemDetails();
@@ -269,6 +268,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseMiddleware<LegacyLinkMiddleware>(true);
 app.UseMcpSwitch();
+app.UseOAuthRateLimit();
 app.UseAuthentication();
 app.UseMiddleware<TrustedHeaderSignIn>();
 app.UseMiddleware<AccountBinding>();

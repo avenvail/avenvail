@@ -31,8 +31,11 @@ public abstract class TokenAuthenticationHandler(
 
     protected abstract bool LooksValid(string token);
 
-    /// <summary>The connected app an OAuth access token belongs to, for schemes that accept them.</summary>
-    protected virtual Task<Guid?> ConnectedAppAsync() => Task.FromResult<Guid?>(null);
+    /// <summary>
+    /// The connected app an OAuth access token belongs to and the scopes the token itself carries, for schemes that
+    /// accept them. The token gets only scopes both it and the app's grant have.
+    /// </summary>
+    protected virtual Task<(Guid Id, IReadOnlyCollection<string> Scopes)?> ConnectedAppAsync() => Task.FromResult<(Guid, IReadOnlyCollection<string>)?>(null);
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -43,6 +46,7 @@ public abstract class TokenAuthenticationHandler(
         }
         var presented = header["Bearer ".Length..].Trim();
         Expression<Func<ApiToken, bool>> which;
+        IReadOnlyCollection<string>? tokenScopes = null;
         if (LooksValid(presented))
         {
             var hash = SecretTokens.Hash(presented);
@@ -50,7 +54,8 @@ public abstract class TokenAuthenticationHandler(
         }
         else if (await ConnectedAppAsync() is { } connected)
         {
-            which = t => t.Id == connected && t.OAuthClientId != null;
+            which = t => t.Id == connected.Id && t.OAuthClientId != null;
+            tokenScopes = connected.Scopes;
         }
         else
         {
@@ -85,7 +90,9 @@ public abstract class TokenAuthenticationHandler(
         {
             claims.Add(new Claim(AvenvailClaims.LinkExpiryDays, days.ToString(CultureInfo.InvariantCulture)));
         }
-        claims.AddRange(ApiTokens.ParseScopes(match.Scopes).Select(s => new Claim(AvenvailClaims.Scope, s)));
+        claims.AddRange(ApiTokens.ParseScopes(match.Scopes)
+            .Where(s => tokenScopes is null || tokenScopes.Contains(s))
+            .Select(s => new Claim(AvenvailClaims.Scope, s)));
         var identity = new ClaimsIdentity(claims, Scheme.Name);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
     }
@@ -132,10 +139,12 @@ public sealed class AssistantTokenAuthenticationHandler(
 
     protected override bool LooksValid(string token) => AssistantTokens.LooksValid(token);
 
-    protected override async Task<Guid?> ConnectedAppAsync()
+    protected override async Task<(Guid Id, IReadOnlyCollection<string> Scopes)?> ConnectedAppAsync()
     {
         var result = await Context.AuthenticateAsync(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme);
-        return result.Succeeded && Guid.TryParse(result.Principal.GetClaim(OAuthServer.TokenIdClaim), out var id) ? id : null;
+        return result.Succeeded && Guid.TryParse(result.Principal.GetClaim(OAuthServer.TokenIdClaim), out var id)
+            ? (id, result.Principal.GetScopes())
+            : null;
     }
 
     /// <summary>Points OAuth clients at the protected resource metadata, where they find how to sign in.</summary>

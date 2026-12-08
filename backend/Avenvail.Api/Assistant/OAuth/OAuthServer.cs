@@ -8,7 +8,6 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -45,8 +44,7 @@ public static class OAuthServer
     /// <summary>The web app's page where the person signs in and approves.</summary>
     public const string ConsentPage = "/connect";
     public const string TokenIdClaim = "avenvail_token_id";
-    public const string RateLimit = "oauth";
-    public const int RequestsPerMinute = 30;
+    public const int RequestsPerMinute = 60;
     /// <summary>Apps that registered in the last hour and wait for approval. More are refused until some are approved or expire.</summary>
     public const int MaxPendingClients = 100;
     public const string ConsentTicketParameter = "consent_ticket";
@@ -95,8 +93,17 @@ public static class OAuthServer
                 // The base URL decides https; behind a reverse proxy the request itself may arrive over http.
                 o.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough().DisableTransportSecurityRequirement();
                 o.AddEventHandler(ClientDocumentHandler.Descriptor);
+                // Endpoint addresses come from the base URL like the issuer, never from the request, which may reach
+                // Avenvail over http behind a TLS proxy. Every client is public, so none is the only way to authenticate.
                 o.AddEventHandler<HandleConfigurationRequestContext>(b => b.UseInlineHandler(ctx =>
                 {
+                    ctx.AuthorizationEndpoint = new Uri(avenvail.Url(AuthorizePath));
+                    ctx.TokenEndpoint = new Uri(avenvail.Url(TokenPath));
+                    ctx.RevocationEndpoint = new Uri(avenvail.Url(RevokePath));
+                    ctx.TokenEndpointAuthenticationMethods.Clear();
+                    ctx.TokenEndpointAuthenticationMethods.Add(ClientAuthenticationMethods.None);
+                    ctx.RevocationEndpointAuthenticationMethods.Clear();
+                    ctx.RevocationEndpointAuthenticationMethods.Add(ClientAuthenticationMethods.None);
                     ctx.Metadata["client_id_metadata_document_supported"] = true;
                     ctx.Metadata["registration_endpoint"] = avenvail.Url(RegisterPath);
                     return default;
@@ -109,14 +116,33 @@ public static class OAuthServer
                 o.UseDataProtection();
                 o.UseAspNetCore();
                 o.AddAudiences(Resource(avenvail));
+                // A token the app revoked at /oauth/revoke stops working at once, not when it expires.
+                o.EnableTokenEntryValidation();
+                o.EnableAuthorizationEntryValidation();
             });
         return services;
     }
 
-    public static void AddOAuthRateLimit(this RateLimiterOptions o) =>
-        o.AddPolicy(RateLimit, ctx => RateLimitPartition.GetFixedWindowLimiter(
+    /// <summary>
+    /// Limits <c>/oauth/*</c> per address before OpenIddict sees the request, so refused requests, revocation and
+    /// client document fetches all count. Runs ahead of authentication, where OpenIddict handles them.
+    /// </summary>
+    public static IApplicationBuilder UseOAuthRateLimit(this IApplicationBuilder app)
+    {
+        var limiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx => RateLimitPartition.GetFixedWindowLimiter(
             ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = RequestsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+        return app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/oauth"), branch => branch.Use(async (ctx, next) =>
+        {
+            using var lease = limiter.AttemptAcquire(ctx);
+            if (!lease.IsAcquired)
+            {
+                await ApiProblems.Write(ctx, StatusCodes.Status429TooManyRequests, "rate_limited", "Too many requests. Wait a minute and try again.");
+                return;
+            }
+            await next(ctx);
+        }));
+    }
 
     /// <param name="ClientId">The app's client ID: a URL for apps that publish a metadata document.</param>
     /// <param name="ClientName">The name the app gave itself.</param>
@@ -136,9 +162,9 @@ public static class OAuthServer
 
     public static void MapAvenvailOAuth(this IEndpointRouteBuilder app)
     {
-        app.MapMethods(AuthorizePath, [HttpMethods.Get, HttpMethods.Post], AuthorizeAsync).RequireRateLimiting(RateLimit).DisableAntiforgery().ExcludeFromDescription();
-        app.MapPost(TokenPath, TokenAsync).RequireRateLimiting(RateLimit).DisableAntiforgery().ExcludeFromDescription();
-        app.MapPost(RegisterPath, RegisterAsync).RequireRateLimiting(RateLimit).DisableAntiforgery().ExcludeFromDescription();
+        app.MapMethods(AuthorizePath, [HttpMethods.Get, HttpMethods.Post], AuthorizeAsync).DisableAntiforgery().ExcludeFromDescription();
+        app.MapPost(TokenPath, TokenAsync).DisableAntiforgery().ExcludeFromDescription();
+        app.MapPost(RegisterPath, RegisterAsync).DisableAntiforgery().ExcludeFromDescription();
         app.MapGet(ResourceMetadataPath, ResourceMetadata).ExcludeFromDescription();
         app.MapGet(ResourceMetadataPath + McpServer.Path, ResourceMetadata).ExcludeFromDescription();
 
@@ -156,7 +182,7 @@ public static class OAuthServer
             ["scopes_supported"] = new JsonArray([.. registry.Scopes.Select(s => (JsonNode)s)]),
             ["bearer_methods_supported"] = new JsonArray("header"),
             ["resource_name"] = "Avenvail",
-            ["resource_documentation"] = "https://docs.avenvail.dev/library/ai-assistants",
+            ["resource_documentation"] = "https://docs.avenvail.dev/assistants",
         });
 
     /// <summary>
@@ -187,8 +213,6 @@ public static class OAuthServer
         var clientId = request.ClientId!;
         var application = await applications.FindByClientIdAsync(clientId, ct) ?? throw new InvalidOperationException("The client disappeared.");
         var name = await applications.GetDisplayNameAsync(application, ct) ?? clientId;
-        await RevokeAsync(db, ctx.RequestServices, t => t.OwnerId == user!.Id && t.OAuthClientId == clientId, ct);
-
         var row = new ApiToken
         {
             OwnerId = user!.Id,
@@ -199,7 +223,7 @@ public static class OAuthServer
             Kind = ApiTokenKinds.Assistant,
             OAuthClientId = clientId,
         };
-        db.ApiTokens.Add(row);
+        await ReplaceConnectionAsync(db, ctx.RequestServices, row, ct);
         Audit.Add(db, user.Id, "assistants.app_connected", row.Id, new { client = clientId, scopes });
         await db.SaveChangesAsync(ct);
 
@@ -215,6 +239,46 @@ public static class OAuthServer
         row.OAuthAuthorizationId = authorizationId;
         await db.SaveChangesAsync(ct);
         return Results.SignIn(new ClaimsPrincipal(identity), null, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+
+    /// <summary>
+    /// Revokes the person's earlier connection of the same app and adds the new one in one write transaction. SQLite
+    /// transactions here take the write lock first, so two approvals run one after the other, and a unique index allows
+    /// only one active connection per person and app.
+    /// </summary>
+    private static async Task ReplaceConnectionAsync(AvenvailDbContext db, IServiceProvider services, ApiToken row, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            List<string?> replaced;
+            await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+            {
+                var previous = await db.ApiTokens
+                    .Where(t => t.OwnerId == row.OwnerId && t.OAuthClientId == row.OAuthClientId && t.Kind == ApiTokenKinds.Assistant && t.RevokedAt == null)
+                    .Select(t => new { t.Id, t.OAuthAuthorizationId })
+                    .ToListAsync(ct);
+                var ids = previous.Select(p => p.Id).ToList();
+                var now = DateTime.UtcNow;
+                await db.ApiTokens.Where(t => ids.Contains(t.Id)).ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAt, now), ct);
+                db.ApiTokens.Add(row);
+                try
+                {
+                    await db.SaveChangesAsync(ct);
+                    await transaction.CommitAsync(ct);
+                }
+                catch (DbUpdateException e) when (e.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 } && attempt < 3)
+                {
+                    db.Entry(row).State = EntityState.Detached;
+                    continue;
+                }
+                replaced = [.. previous.Select(p => p.OAuthAuthorizationId)];
+            }
+            foreach (var authorizationId in replaced.OfType<string>())
+            {
+                await RevokeAuthorizationAsync(services, authorizationId, ct);
+            }
+            return;
+        }
     }
 
     /// <summary>Codes and refresh tokens are honoured only while the connected app they belong to is.</summary>
@@ -271,14 +335,15 @@ public static class OAuthServer
 
         var clientId = "avn_app_" + Guid.NewGuid().ToString("N");
         var name = OAuthClients.DisplayName(metadata, OAuthClients.Host(null, metadata.RedirectUris![0]) ?? "App");
-        await applications.CreateAsync(OAuthClients.Descriptor(clientId, name, metadata.RedirectUris, OAuthClients.RegisteredSource), ct);
+        var grants = OAuthClients.Grants(metadata);
+        await applications.CreateAsync(OAuthClients.Descriptor(clientId, name, metadata.RedirectUris, grants, OAuthClients.RegisteredSource), ct);
         return Results.Json(new JsonObject
         {
             ["client_id"] = clientId,
             ["client_id_issued_at"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             ["client_name"] = name,
             ["redirect_uris"] = new JsonArray([.. metadata.RedirectUris.Select(u => (JsonNode)u)]),
-            ["grant_types"] = new JsonArray(GrantTypes.AuthorizationCode, GrantTypes.RefreshToken),
+            ["grant_types"] = new JsonArray([.. grants.Select(g => (JsonNode)g)]),
             ["response_types"] = new JsonArray(ResponseTypes.Code),
             ["token_endpoint_auth_method"] = ClientAuthenticationMethods.None,
         }, statusCode: StatusCodes.Status201Created);

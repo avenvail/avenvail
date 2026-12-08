@@ -360,6 +360,156 @@ public sealed class McpOAuthTests : IDisposable
         Assert.Null(response.Headers.Location);
     }
 
+    [Fact]
+    public async Task ChatGpt_style_documents_sign_in_as_public_clients_without_their_extra_grant()
+    {
+        await _factory.SetAssistantsAsync(true);
+        var cookie = await _factory.ConfirmedLoginAsync();
+        const string clientId = "https://chat.example/oauth/client.json";
+        var documents = _factory.Services.GetRequiredService<ClientDocuments>();
+        documents.Handler = new DocumentHandler(JsonSerializer.Serialize(new
+        {
+            client_id = clientId,
+            client_name = "Chat",
+            redirect_uris = new[] { "https://chat.example/callback" },
+            grant_types = new[] { "authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:jwt-bearer" },
+            response_types = new[] { "code" },
+            token_endpoint_auth_method = "private_key_jwt",
+            token_endpoint_auth_methods_supported = new[] { "private_key_jwt", "none" },
+        }));
+        try
+        {
+            var (access, refresh) = await ConnectAsync(clientId, "https://chat.example/callback", cookie, AvenvailClaims.FilesRead);
+            Assert.Equal(HttpStatusCode.OK, (await ListToolsAsync(access)).StatusCode);
+            await TokenAsync(new() { ["grant_type"] = "refresh_token", ["refresh_token"] = refresh, ["client_id"] = clientId });
+
+            using var scope = _factory.Services.CreateScope();
+            var applications = scope.ServiceProvider.GetRequiredService<OpenIddict.Abstractions.IOpenIddictApplicationManager>();
+            var permissions = await applications.GetPermissionsAsync((await applications.FindByClientIdAsync(clientId))!);
+            Assert.Contains("gt:authorization_code", permissions);
+            Assert.Contains("gt:refresh_token", permissions);
+            Assert.DoesNotContain(permissions, p => p.Contains("jwt-bearer", StringComparison.Ordinal));
+
+            documents.Handler = new DocumentHandler(JsonSerializer.Serialize(new
+            {
+                client_id = clientId,
+                redirect_uris = new[] { "https://chat.example/callback" },
+                token_endpoint_auth_method = "none",
+                token_endpoint_auth_methods_supported = new[] { "private_key_jwt" },
+            }));
+            using var http = _factory.AnonymousClient();
+            Assert.Equal(HttpStatusCode.Unauthorized, (await GetAsync(http, OAuthServer.AuthorizePath + AuthorizeQuery(clientId, "https://chat.example/callback"), cookie)).StatusCode);
+        }
+        finally
+        {
+            documents.Handler = null;
+        }
+    }
+
+    [Fact]
+    public async Task Discovery_uses_the_base_url_whatever_address_the_request_came_in_on()
+    {
+        await _factory.SetAssistantsAsync(true);
+        using var http = _factory.AnonymousClient();
+        var request = new HttpRequestMessage(HttpMethod.Get, OAuthServer.MetadataPath);
+        request.Headers.Host = "internal.local:8080";
+        var server = await (await http.SendAsync(request)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(AvenvailFactory.BaseUrl + "/", server.GetProperty("issuer").GetString());
+        Assert.Equal(AvenvailFactory.BaseUrl + OAuthServer.AuthorizePath, server.GetProperty("authorization_endpoint").GetString());
+        Assert.Equal(AvenvailFactory.BaseUrl + OAuthServer.TokenPath, server.GetProperty("token_endpoint").GetString());
+        Assert.Equal(AvenvailFactory.BaseUrl + OAuthServer.RevokePath, server.GetProperty("revocation_endpoint").GetString());
+        Assert.Equal(["none"], server.GetProperty("token_endpoint_auth_methods_supported").EnumerateArray().Select(m => m.GetString()));
+        Assert.Equal(["none"], server.GetProperty("revocation_endpoint_auth_methods_supported").EnumerateArray().Select(m => m.GetString()));
+    }
+
+    [Fact]
+    public async Task An_access_token_the_app_revoked_or_narrowed_is_honoured_at_mcp()
+    {
+        await _factory.SetAssistantsAsync(true);
+        var cookie = await _factory.ConfirmedLoginAsync();
+        var clientId = await RegisterAsync();
+        var (access, refresh) = await ConnectAsync(clientId, "http://127.0.0.1/callback", cookie, AvenvailClaims.FilesRead, AvenvailClaims.FilesWrite);
+
+        var narrowed = await TokenAsync(new() { ["grant_type"] = "refresh_token", ["refresh_token"] = refresh, ["client_id"] = clientId, ["scope"] = "files:read" });
+        var readOnly = narrowed.GetProperty("access_token").GetString()!;
+        var tools = await (await ListToolsAsync(readOnly)).Content.ReadAsStringAsync();
+        Assert.Contains("search_files", tools);
+        Assert.DoesNotContain("rename_file", tools);
+
+        using var http = _factory.AnonymousClient();
+        var revoked = await http.PostAsync(OAuthServer.RevokePath, new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = access, ["client_id"] = clientId }));
+        Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ListToolsAsync(access)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ListToolsAsync(readOnly)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_one_connection_per_person_and_app_can_be_active()
+    {
+        await _factory.SetAssistantsAsync(true);
+        var owner = _factory.AdminId();
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        ApiToken Row() => new()
+        {
+            OwnerId = owner,
+            Name = "App",
+            Identifier = "app.example",
+            SecretHash = SecretTokens.Hash(SecretTokens.Generate()),
+            Scopes = "files:read",
+            Kind = ApiTokenKinds.Assistant,
+            OAuthClientId = "avn_app_same",
+        };
+        db.ApiTokens.Add(Row());
+        await db.SaveChangesAsync();
+        db.ApiTokens.Add(Row());
+        await Assert.ThrowsAsync<Microsoft.EntityFrameworkCore.DbUpdateException>(() => db.SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task Registered_clients_stay_usable_until_approved_for_30_days()
+    {
+        await _factory.SetAssistantsAsync(true);
+        var cookie = await _factory.ConfirmedLoginAsync();
+        var waiting = await RegisterAsync("https://app.example/callback");
+        var abandoned = await RegisterAsync("https://app.example/callback");
+        await AgeAsync(waiting, TimeSpan.FromDays(2));
+        await AgeAsync(abandoned, TimeSpan.FromDays(31));
+        await RegisterAsync("https://other.example/callback");
+
+        using var http = _factory.AnonymousClient();
+        var stillThere = await GetAsync(http, OAuthServer.AuthorizePath + AuthorizeQuery(waiting, "https://app.example/callback"), cookie);
+        Assert.StartsWith(OAuthServer.ConsentPage, stillThere.Headers.Location!.ToString());
+        var gone = await GetAsync(http, OAuthServer.AuthorizePath + AuthorizeQuery(abandoned, "https://app.example/callback"), cookie);
+        Assert.Equal(HttpStatusCode.BadRequest, gone.StatusCode);
+        Assert.Null(gone.Headers.Location);
+    }
+
+    private async Task AgeAsync(string clientId, TimeSpan age)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var applications = scope.ServiceProvider.GetRequiredService<OpenIddict.Abstractions.IOpenIddictApplicationManager>();
+        var application = (await applications.FindByClientIdAsync(clientId))!;
+        var descriptor = new OpenIddict.Abstractions.OpenIddictApplicationDescriptor();
+        await applications.PopulateAsync(descriptor, application);
+        descriptor.Properties[OAuthClients.RegisteredProperty] = JsonSerializer.SerializeToElement((DateTime.UtcNow - age).ToString("O"));
+        await applications.UpdateAsync(application, descriptor);
+    }
+
+    [Fact]
+    public async Task Oauth_requests_are_limited_before_openiddict_handles_them()
+    {
+        await _factory.SetAssistantsAsync(true);
+        using var http = _factory.AnonymousClient();
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i <= OAuthServer.RequestsPerMinute; i++)
+        {
+            statuses.Add((await http.PostAsync(OAuthServer.RevokePath, new FormUrlEncodedContent(new Dictionary<string, string> { ["token"] = "x", ["client_id"] = "nobody" }))).StatusCode);
+        }
+        Assert.DoesNotContain(HttpStatusCode.TooManyRequests, statuses.Take(OAuthServer.RequestsPerMinute));
+        Assert.Equal(HttpStatusCode.TooManyRequests, statuses[^1]);
+    }
+
     private sealed class DocumentHandler(string body) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>

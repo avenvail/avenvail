@@ -130,7 +130,9 @@ namespace Avenvail.Api.Data.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_ApiTokens_OwnerId_OAuthClientId",
                 table: "ApiTokens",
-                columns: new[] { "OwnerId", "OAuthClientId" });
+                columns: new[] { "OwnerId", "OAuthClientId" },
+                unique: true,
+                filter: "\"RevokedAt\" IS NULL AND \"OAuthClientId\" IS NOT NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_OpenIddictApplications_ClientId",
