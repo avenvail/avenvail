@@ -559,6 +559,7 @@
       "clear": "Clear {name}",
       "byWorkflow": "Set by {name} · {date}",
       "byApi": "Set through the API · {date}",
+      "byAssistant": "Set by an AI assistant · {date}",
       "byImport": "Imported · {date}",
       "deletedWorkflow": "a deleted workflow"
     },
@@ -574,6 +575,7 @@
       "deleteError": "Could not delete the attachment",
       "api": "API",
       "processor": "Read from the document",
+      "assistant": "An AI assistant",
       "kinds": {
         "text": "Text",
         "markdown": "Markdown",
@@ -664,7 +666,7 @@
   },
   "assistants": {
     "title": "AI assistants",
-    "intro": "Let an AI assistant such as Claude Code, Cursor or VS Code search, read and look at your files through MCP. It's off by default, and each assistant only gets the permissions you give its token.",
+    "intro": "Let an AI assistant such as Claude Code, Cursor or VS Code search, read and organise your files through MCP. It's off by default, and each assistant only gets the permissions you give its token.",
     "loadError": "Couldn't load the AI assistant settings",
     "endpoint": "MCP server URL",
     "endpointHelp": "Add this to your assistant as a remote MCP server, with an assistant token as its Bearer token.",
@@ -672,7 +674,7 @@
     "instance": {
       "title": "Allow AI assistants (MCP)",
       "description": "Turns on the MCP server at /mcp for everyone on this instance. Each person still has to create their own assistant token, which they can revoke at any time.",
-      "privacy": "Avenvail doesn't contact an AI service when this is on. An assistant someone connects receives the content it asks for.",
+      "privacy": "Avenvail doesn't contact an AI service when this is on. An assistant someone connects receives the content it asks for, and a workflow its owner allows for assistants may send files through that workflow's connections.",
       "turnedOn": "AI assistants turned on",
       "turnedOff": "AI assistants turned off",
       "error": "Couldn't change the setting"
@@ -694,6 +696,26 @@
       "filesRead": {
         "label": "Read your library",
         "description": "Search, read and look at files, and list folders, tags, fields and share links. It can't change anything or see link URLs."
+      },
+      "filesWrite": {
+        "label": "Organise files",
+        "description": "Rename and move files, add or remove tags, and set field values. It can create folders and tags when asked to."
+      },
+      "filesTrash": {
+        "label": "Move files to the trash",
+        "description": "Move files to the trash, where you can restore them until it's emptied. It can never delete files for good."
+      },
+      "sharesCreate": {
+        "label": "Create share links",
+        "description": "Make share links and see their URLs. Anyone the assistant gives a link to can open those files."
+      },
+      "uploadCreate": {
+        "label": "Add files",
+        "description": "Save text as a note and download files from public web addresses into your library."
+      },
+      "workflowsRun": {
+        "label": "Run workflows",
+        "description": "Run the workflows you allow for assistants, and let its changes start them. Without this, its changes never start a workflow."
       }
     },
     "clients": {
@@ -2240,6 +2262,12 @@
     "settings": {
       "title": "Workflow settings",
       "description": "Name, activation and how runs behave.",
+      "assistants": {
+        "label": "Allow AI assistants to run this workflow",
+        "help": "Lets assistant tokens with the Run workflows permission run it, and lets changes an assistant makes start it. Takes effect right away, without publishing.",
+        "warning": "This workflow can send files through its connections, such as to an AI service or another app. An assistant that runs it can make that happen.",
+        "error": "Couldn't change whether AI assistants can run this workflow"
+      },
       "runOptions": "Run options",
       "runOptionsHelp": "Saved with the draft. They take effect when you publish.",
       "concurrency": "Runs at the same time",

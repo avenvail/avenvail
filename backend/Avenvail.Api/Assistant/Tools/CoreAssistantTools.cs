@@ -11,7 +11,18 @@ public static class CoreAssistantTools
         .AddAssistantTool<ListTagsTool>()
         .AddAssistantTool<ListFieldsTool>()
         .AddAssistantTool<ListSharesTool>()
-        .AddAssistantTool<FindDuplicatesTool>();
+        .AddAssistantTool<FindDuplicatesTool>()
+        .AddAssistantTool<RenameFileTool>()
+        .AddAssistantTool<MoveFilesTool>()
+        .AddAssistantTool<TagFilesTool>()
+        .AddAssistantTool<SetFieldTool>()
+        .AddAssistantTool<TrashFilesTool>()
+        .AddAssistantTool<CreateShareLinkTool>()
+        .AddAssistantTool<SaveTextTool>()
+        .AddAssistantTool<UploadFromUrlTool>()
+        .AddAssistantTool<ListWorkflowsTool>()
+        .AddAssistantTool<RunWorkflowTool>()
+        .AddAssistantTool<GetWorkflowRunTool>();
 
     /// <summary>The core tools' registry without the rest of the app, for writing the published tool reference.</summary>
     public static AssistantToolRegistry Registry()

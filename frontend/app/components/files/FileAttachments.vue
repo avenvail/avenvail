@@ -141,6 +141,7 @@ function source(attachment: AttachmentItem) {
 	const p = attachment.provenance
 	if (p.source === 'workflow') return p.workflowName ?? t('fileDetail.fields.deletedWorkflow')
 	if (p.source === 'processor') return t('fileDetail.attachments.processor')
+	if (p.source === 'assistant') return t('fileDetail.attachments.assistant')
 	return p.source === 'api' ? t('fileDetail.attachments.api') : ''
 }
 </script>

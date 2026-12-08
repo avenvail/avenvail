@@ -9,6 +9,7 @@ using Avenvail.Api.Sharing;
 using Avenvail.Api.Workflows;
 using Avenvail.Plugins;
 using static Avenvail.Api.Files.FileEndpoints;
+using static Avenvail.Api.Files.BulkEndpoints;
 
 namespace Avenvail.Api.Library;
 
@@ -335,6 +336,109 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
         }
         return true;
     }
+
+    /// <summary>
+    /// Moves, tags, untags or trashes up to <see cref="BulkEndpoints.MaxItems"/> files at once. Files that aren't the
+    /// owner's or aren't active are reported as not_found while the rest are changed.
+    /// </summary>
+    public Task<LibraryResult<BulkResult>> BulkAsync(LibraryActor actor, FileBulkRequest body, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryFiles s) => s.BulkCoreAsync(actor, body, ct));
+
+    internal async Task<LibraryResult<BulkResult>> BulkCoreAsync(LibraryActor actor, FileBulkRequest body, CancellationToken ct)
+    {
+        if (body.Action is not ("move" or "tag" or "untag" or "trash"))
+        {
+            return new LibraryProblem(StatusCodes.Status400BadRequest, "bulk_action_invalid", "Action must be move, tag, untag or trash.");
+        }
+        if (BulkEndpoints.Ids(body.Ids) is not { } ids)
+        {
+            return BulkEndpoints.IdsInvalidProblem;
+        }
+        string? tagName = null;
+        if (body.Action == "tag" && (tagName = TagNames.Clean(body.Tag)) is null)
+        {
+            return LibraryTags.NameInvalid;
+        }
+
+        var ownerId = actor.OwnerId;
+        await using var tx = body.Action == "trash" ? null : await db.Database.BeginTransactionAsync(ct);
+        Tag? tag = null;
+        if (body.Action == "move" && body.FolderId is { } folderId && await FolderEndpoints.ActiveAsync(db, folderId, ownerId, ct) is null)
+        {
+            return LibraryProblems.FolderNotFound;
+        }
+        if (body.Action == "untag" && (tag = await db.Tags.SingleOrDefaultAsync(t => t.Id == body.TagId && t.OwnerId == ownerId, ct)) is null)
+        {
+            return LibraryProblems.TagNotFound;
+        }
+
+        var query = db.Files.Where(f => ids.Contains(f.Id) && f.OwnerId == ownerId && f.State == FileState.Active);
+        if (body.Action == "trash")
+        {
+            query = query.Include(f => f.Blob).Include(f => f.Shares).AsSplitQuery();
+        }
+        var files = await query.ToListAsync(ct);
+        bool? trashed = null;
+
+        try
+        {
+            switch (body.Action)
+            {
+                case "move":
+                    foreach (var file in files.Where(f => f.FolderId != body.FolderId))
+                    {
+                        file.FolderId = body.FolderId;
+                        file.Revision++;
+                        BulkEvent("file.moved", new { fileId = file.Id, ownerId, folderId = file.FolderId });
+                    }
+                    await db.SaveChangesAsync(ct);
+                    break;
+                case "tag":
+                    var normalized = TagNames.Normalize(tagName!);
+                    tag = await db.Tags.SingleOrDefaultAsync(t => t.OwnerId == ownerId && t.NormalizedName == normalized, ct);
+                    if (tag is null)
+                    {
+                        tag = new Tag { OwnerId = ownerId, Name = tagName!, NormalizedName = normalized };
+                        db.Tags.Add(tag);
+                    }
+                    var tagged = await db.FileTags.Where(ft => ft.TagId == tag.Id && ids.Contains(ft.FileId)).Select(ft => ft.FileId).ToListAsync(ct);
+                    foreach (var file in files.Where(f => !tagged.Contains(f.Id)))
+                    {
+                        db.FileTags.Add(new FileTag { FileId = file.Id, TagId = tag.Id });
+                        BulkEvent("file.tagged", new { fileId = file.Id, ownerId, tagId = tag.Id });
+                    }
+                    await db.SaveChangesAsync(ct);
+                    break;
+                case "untag":
+                    var fileIds = files.Select(f => f.Id).ToList();
+                    var links = await db.FileTags.Where(ft => ft.TagId == tag!.Id && fileIds.Contains(ft.FileId)).ToListAsync(ct);
+                    db.FileTags.RemoveRange(links);
+                    foreach (var link in links)
+                    {
+                        BulkEvent("file.untagged", new { fileId = link.FileId, ownerId, tagId = tag!.Id });
+                    }
+                    await db.SaveChangesAsync(ct);
+                    break;
+                case "trash":
+                    trashed = await lifecycle.TrashAsync(files, ct);
+                    break;
+            }
+            if (tx is not null)
+            {
+                await tx.CommitAsync(ct);
+            }
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return LibraryProblems.FileConflict;
+        }
+
+        var found = files.Select(f => f.Id).ToHashSet();
+        var items = ids.Select(id => new BulkItem(id, found.Contains(id), found.Contains(id) ? null : "not_found")).ToList();
+        return new BulkResult(items, found.Count, ids.Count - found.Count, trashed, tag is null ? null : new TagEndpoints.TagRef(tag.Id, tag.Name));
+    }
+
+    private void BulkEvent(string type, object payload) =>
+        db.OutboxEvents.Add(new OutboxEvent { Type = type, Payload = JsonSerializer.Serialize(payload) });
 
     private Task<FileDetail> DetailAsync(StoredFile file, CancellationToken ct) => FileEndpoints.DetailAsync(db, file, shares, options.Value, ct, processors);
 

@@ -11,16 +11,26 @@ using ModelContextProtocol.Protocol;
 using Avenvail.Api.Assistant;
 using Avenvail.Api.Assistant.Tools;
 using Avenvail.Api.Data;
+using Avenvail.Api.Plugins;
 using Avenvail.Api.Security;
 
 namespace Avenvail.Tests;
 
-public sealed class McpTests : IDisposable
+public sealed partial class McpTests : IDisposable
 {
     private static readonly byte[] Png = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
 
-    private readonly AvenvailFactory _factory = new() { MaxUploadBytes = 16 * 1024 * 1024 };
+    private readonly AvenvailFactory _factory = new()
+    {
+        MaxUploadBytes = 16 * 1024 * 1024,
+        Settings = new Dictionary<string, string>
+        {
+            ["Avenvail:Outbound:AllowPrivateNetworks"] = "true",
+            ["Avenvail:Outbound:AllowedHosts:0"] = "127.0.0.1",
+        },
+        ExtraServices = s => s.AddAvenvailPlugins(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), typeof(AssistantTestPlugin)),
+    };
 
     public void Dispose() => _factory.Dispose();
 
@@ -248,13 +258,14 @@ public sealed class McpTests : IDisposable
     }
 
     [Fact]
-    public async Task Tokens_without_a_tools_scope_see_no_tools_and_cannot_call_them()
+    public async Task A_token_sees_and_calls_only_the_tools_its_scopes_grant()
     {
         await _factory.SetAssistantsAsync(true);
         var token = _factory.IssueAssistantToken(_factory.AdminId(), AvenvailClaims.FilesWrite);
         await using var client = await ConnectAsync(token);
-        Assert.Empty(await client.ListToolsAsync());
+        Assert.Equal(["move_files", "rename_file", "set_field", "tag_files"], (await client.ListToolsAsync()).Select(t => t.Name).Order());
         Assert.StartsWith("token_scope_missing", await ErrorAsync(client, "list_tags"));
+        Assert.StartsWith("token_scope_missing", await ErrorAsync(client, "trash_files", new { fileIds = new[] { Guid.NewGuid() } }));
         await Assert.ThrowsAsync<McpProtocolException>(async () => await client.CallToolAsync("delete_everything"));
     }
 
@@ -443,7 +454,7 @@ public sealed class McpTests : IDisposable
         using var http = _factory.AnonymousClient();
 
         var invalid = await http.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Post, "/api/v1/assistant-tokens",
-            JsonContent.Create(new { name = "Claude Code", scopes = new[] { "files:write" } }), cookie));
+            JsonContent.Create(new { name = "Claude Code", scopes = new[] { "files:delete" } }), cookie));
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
 
         var created = await http.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Post, "/api/v1/assistant-tokens",
@@ -468,7 +479,7 @@ public sealed class McpTests : IDisposable
     public void Every_tool_is_described_and_the_published_reference_is_current()
     {
         var registry = CoreAssistantTools.Registry();
-        Assert.Equal(9, registry.Tools.Count);
+        Assert.Equal(20, registry.Tools.Count);
         Assert.All(registry.Tools, t =>
         {
             Assert.False(string.IsNullOrWhiteSpace(t.Description));

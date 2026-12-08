@@ -20,7 +20,21 @@ public static class AssistantScopes
 {
     public const string FilesRead = "files:read";
 
-    public static readonly IReadOnlyList<string> All = [FilesRead];
+    /// <summary>Rename, move, tag and set fields.</summary>
+    public const string FilesWrite = "files:write";
+
+    /// <summary>Move files to the trash. Separate from <see cref="FilesWrite"/>, which doesn't imply it.</summary>
+    public const string FilesTrash = "files:trash";
+
+    public const string SharesCreate = "shares:create";
+
+    /// <summary>Add files: save text and fetch URLs.</summary>
+    public const string UploadCreate = "upload:create";
+
+    /// <summary>Run workflows the owner allowed assistants to run.</summary>
+    public const string WorkflowsRun = "workflows:run";
+
+    public static readonly IReadOnlyList<string> All = [FilesRead, FilesWrite, FilesTrash, SharesCreate, UploadCreate, WorkflowsRun];
 }
 
 /// <summary>

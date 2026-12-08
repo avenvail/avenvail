@@ -137,7 +137,7 @@ function changed(store: DemoStore, workflow: Api.WorkflowDetail) {
 function createWorkflow(store: DemoStore, name: string, kind: string, definition: Definition, layout: Api.JsonNode | null = null) {
 	const now = store.now()
 	const workflow: Api.WorkflowDetail = {
-		workflow: { id: store.id(), kind, name, enabled: false, publishedRevision: null, draftChanged: true, triggerType: definition.trigger.type, createdAt: now, updatedAt: now, lastRun: null, recentFailures: 0, nextRunAt: null },
+		workflow: { id: store.id(), kind, name, enabled: false, publishedRevision: null, draftChanged: true, triggerType: definition.trigger.type, createdAt: now, updatedAt: now, lastRun: null, recentFailures: 0, nextRunAt: null, allowAssistants: false },
 		draft: definition as unknown as Api.JsonNode,
 		published: null,
 		issues: [],
