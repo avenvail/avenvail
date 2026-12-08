@@ -3,11 +3,26 @@ using Avenvail.Workers.Shared;
 
 namespace Avenvail.Workers.Shared.Tests;
 
+/// <summary>Runs where the POSIX tools the tests use, <c>/bin/sh</c> and <c>yes</c>, exist; elsewhere, such as Windows, it's skipped.</summary>
+public sealed class PosixFactAttribute : FactAttribute
+{
+    public static readonly bool Available = File.Exists("/bin/sh")
+        && (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Any(d => File.Exists(Path.Combine(d, "yes")));
+
+    public PosixFactAttribute()
+    {
+        if (!Available)
+        {
+            Skip = "Needs /bin/sh and yes.";
+        }
+    }
+}
+
 public sealed class ToolProcessTests
 {
     private static ToolCommand Shell(string script) => new("/bin/sh", ["-c", script]);
 
-    [Fact]
+    [PosixFact]
     public async Task Returns_the_output_exit_code_and_last_error_line()
     {
         var result = await ToolProcess.RunAsync(Shell("printf 'hello'; echo first >&2; echo 'last words' >&2; exit 3"), CancellationToken.None);
@@ -16,7 +31,7 @@ public sealed class ToolProcessTests
         Assert.Equal("last words", result.Reason);
     }
 
-    [Fact]
+    [PosixFact]
     public async Task Passes_arguments_as_they_are_and_the_environment()
     {
         var result = await ToolProcess.RunAsync(
@@ -26,7 +41,7 @@ public sealed class ToolProcessTests
         Assert.Equal("a b; $(rm -rf /)|1", result.Output);
     }
 
-    [Fact]
+    [PosixFact]
     public async Task Stops_a_tool_as_soon_as_its_output_is_too_large()
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -38,7 +53,7 @@ public sealed class ToolProcessTests
         Assert.False(deadline.IsCancellationRequested);
     }
 
-    [Fact]
+    [PosixFact]
     public async Task Keeps_only_the_end_of_a_long_error_output_instead_of_failing()
     {
         var result = await ToolProcess.RunAsync(Shell("yes noise | head -c 2000000 >&2; echo 'the real reason' >&2"), CancellationToken.None);
@@ -48,7 +63,7 @@ public sealed class ToolProcessTests
         Assert.Equal("the real reason", result.Reason);
     }
 
-    [Fact]
+    [PosixFact]
     public async Task Kills_the_tool_and_its_children_when_cancelled()
     {
         var marker = Path.Combine(Path.GetTempPath(), $"tool-{Guid.NewGuid():N}");

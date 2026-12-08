@@ -32,8 +32,9 @@ public sealed class ToolStartException(string tool, Exception? inner = null) : E
 
 /// <summary>
 /// Runs a worker's command-line tool. Output and error output are read at the same time, so neither can fill its pipe
-/// and stall the tool. The tool and its children are killed as soon as its output is too large, the token is cancelled,
-/// or anything else goes wrong, and always before this returns.
+/// and stall the tool. As soon as its output is too large, the token is cancelled, or anything else goes wrong, the tool
+/// is killed before this returns, and so are its descendants as far as they can still be found from it: one that a
+/// wrapper started and left behind after the wrapper itself exited isn't. Run the tools directly, not through a script.
 /// </summary>
 public static class ToolProcess
 {
