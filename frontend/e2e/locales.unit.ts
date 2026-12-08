@@ -1,70 +1,110 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { baseCompile } from '@intlify/message-compiler'
 import { expect, test } from '@playwright/test'
-import { languageName, languageTag, localeCodes, pluralCategories, pluralRule, uiLocaleName } from '../i18n/locales'
+import { languageName, languageTag, localeFiles, pluralCategories, pluralRule, textDirection, uiLocaleName } from '../i18n/locales'
 
 const dir = fileURLToPath(new URL('../i18n/locales', import.meta.url))
-const read = (code: string) => JSON.parse(readFileSync(`${dir}/${code}.json`, 'utf8')) as Record<string, unknown>
+const read = (file: string) => JSON.parse(readFileSync(`${dir}/${file}`, 'utf8')) as Record<string, unknown>
 
-function strings(value: unknown, path = ''): [string, string][] {
-	if (typeof value === 'string') return [[path, value]]
+function strings(value: unknown, path = ''): [string, unknown][] {
 	if (value && typeof value === 'object') return Object.entries(value).flatMap(([k, v]) => strings(v, path ? `${path}.${k}` : k))
-	return [[path, String(value)]]
+	return [[path, value]]
 }
 
 const withoutLiterals = (message: string) => message.replace(/\{'[^']*'\}/g, '')
 const placeholders = (message: string) => [...new Set([...withoutLiterals(message).matchAll(/\{\s*(\w+)\s*\}/g)].map(m => m[1]))].sort()
-const forms = (message: string) => withoutLiterals(message).split('|').length
+const forms = (message: string) => withoutLiterals(message).split('|')
 
-test('languages are the files, English first', () => {
-	expect(localeCodes(['fr.json', 'en.json', 'de.json', 'README.md'])).toEqual(['en', 'de', 'fr'])
-	expect(languageTag('pt_BR')).toBe('pt-BR')
+function syntaxErrors(message: string) {
+	const errors: string[] = []
+	baseCompile(message, { onError: e => errors.push(e.message) })
+	return errors
+}
+
+test('languages are the files, English first, with canonical codes', () => {
+	expect(localeFiles(['fr.json', 'en.json', 'pt_BR.json', 'zh-hans.json', 'README.md'])).toEqual([
+		{ code: 'en', file: 'en.json' },
+		{ code: 'fr', file: 'fr.json' },
+		{ code: 'pt-BR', file: 'pt_BR.json' },
+		{ code: 'zh-Hans', file: 'zh-hans.json' },
+	])
 	expect(languageTag('en')).toBe('en-US')
+	expect(() => new Intl.DateTimeFormat(localeFiles(['pt_BR.json'])[0]!.code)).not.toThrow()
 })
 
 test('each language is named in itself', () => {
+	expect(languageName('en')).toBe('English')
 	expect(languageName('de')).toBe('Deutsch')
 	expect(languageName('fr')).toBe('Français')
 	expect(languageName('pt-BR')).toBe('Português (Brasil)')
 })
 
+test('the page direction follows the language', () => {
+	expect(textDirection('ar')).toBe('rtl')
+	expect(textDirection('he')).toBe('rtl')
+	expect(textDirection('fil')).toBe('ltr')
+	expect(textDirection('pt-BR')).toBe('ltr')
+})
+
 test('the Nuxt UI locale is the exact match, then the base language', () => {
 	const available = ['en', 'de', 'de_ch', 'pt', 'pt_br']
 	expect(uiLocaleName('de-CH', available)).toBe('de_ch')
-	expect(uiLocaleName('pt_BR', available)).toBe('pt_br')
+	expect(uiLocaleName('pt-BR', available)).toBe('pt_br')
 	expect(uiLocaleName('de-AT', available)).toBe('de')
-	expect(uiLocaleName('xx', available)).toBeUndefined()
+	expect(uiLocaleName('fil', available)).toBeUndefined()
 })
 
-test('plural forms follow the language, with an optional leading form for zero', () => {
+test('plural forms are the CLDR categories for whole numbers, with an optional leading form for zero', () => {
 	expect(pluralCategories('pl')).toEqual(['one', 'few', 'many'])
-	expect(pluralCategories('fr')).toEqual(['one', 'other'])
+	expect(pluralCategories('fr')).toEqual(['one', 'many', 'other'])
+	expect(pluralCategories('br')).toEqual(['one', 'two', 'few', 'many', 'other'])
+	expect(pluralCategories('ja')).toEqual(['other'])
 	const pl = pluralRule('pl')
 	expect([1, 3, 5, 22, 25].map(n => pl(n, 3))).toEqual([0, 1, 2, 1, 2])
 	expect([0, 1, 3, 5].map(n => pl(n, 4))).toEqual([0, 1, 2, 3])
 	const fr = pluralRule('fr')
-	expect([0, 1, 2].map(n => fr(n, 2))).toEqual([0, 0, 1])
-	expect([0, 1, 2].map(n => fr(n, 3))).toEqual([0, 1, 2])
+	expect([0, 1, 2, 1e6].map(n => fr(n, 3))).toEqual([0, 0, 2, 1])
+	const br = pluralRule('br')
+	expect([1, 2, 3, 1e6, 5].map(n => br(n, 5))).toEqual([0, 1, 2, 3, 4])
+	expect([0, 1, 1e6].map(n => br(n, 6))).toEqual([0, 1, 4])
 	const ja = pluralRule('ja')
 	expect([0, 1, 5].map(n => ja(n, 1))).toEqual([0, 0, 0])
 	expect([0, 1, 5].map(n => ja(n, 2))).toEqual([0, 1, 1])
 })
 
-const english = new Map(strings(read('en')))
+test('the check rejects broken translations', () => {
+	expect(syntaxErrors(' | {n} Datei | {n} Dateien')).not.toEqual([])
+	expect(syntaxErrors('Antwort an {name')).not.toEqual([])
+	expect(syntaxErrors('Keine Dateien | {n} Datei | {n} Dateien')).toEqual([])
+	expect(syntaxErrors('E-Mail an hilfe{\'@\'}example.com')).toEqual([])
+})
 
-for (const code of localeCodes(readdirSync(dir)).filter(c => c !== 'en')) {
-	test(`${code}.json fits the English strings`, () => {
+const english = new Map(strings(read('en.json')))
+const englishForms = pluralCategories('en').length
+
+for (const { code, file } of localeFiles(readdirSync(dir)).filter(l => l.code !== 'en')) {
+	test(`${file} fits the English strings`, () => {
 		const problems: string[] = []
-		const allowed = [pluralCategories(code).length, pluralCategories(code).length + 1]
-		for (const [key, message] of strings(read(code))) {
+		const categories = pluralCategories(code)
+		for (const [key, message] of strings(read(file))) {
 			const source = english.get(key)
-			if (source === undefined) {
+			if (typeof source !== 'string') {
 				problems.push(`${key}: not in en.json`)
 				continue
 			}
+			if (typeof message !== 'string' || !message.trim()) {
+				problems.push(`${key}: empty; leave it out to show the English text`)
+				continue
+			}
+			for (const error of syntaxErrors(message)) problems.push(`${key}: ${error}`)
 			if (placeholders(message).join() !== placeholders(source).join()) problems.push(`${key}: placeholders ${placeholders(message).join(', ') || 'none'}, English has ${placeholders(source).join(', ') || 'none'}`)
-			if (forms(source) > 1 && !allowed.includes(forms(message))) problems.push(`${key}: ${forms(message)} plural forms; ${code} needs ${allowed.join(' or ')}`)
-			if (forms(source) === 1 && forms(message) > 1) problems.push(`${key}: has |, which separates plural forms; write {'|'} for the character`)
+			if (forms(source).length > 1) {
+				const needed = forms(source).length > englishForms ? ['none', ...categories] : categories
+				if (forms(message).length !== needed.length) problems.push(`${key}: ${forms(message).length} plural forms; ${code} needs ${needed.length}: ${needed.join(', ')}`)
+				else if (forms(message).some(form => !form.trim())) problems.push(`${key}: a plural form is empty`)
+			}
+			else if (forms(message).length > 1) problems.push(`${key}: has |, which separates plural forms; write {'|'} for the character`)
 		}
 		expect(problems).toEqual([])
 	})

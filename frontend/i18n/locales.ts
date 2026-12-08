@@ -1,27 +1,40 @@
 const categoryOrder: Intl.LDMLPluralRule[] = ['zero', 'one', 'two', 'few', 'many', 'other']
+// Whole numbers that reach every integer plural category in CLDR, including the ones for millions.
+const wholeNumbers = [...Array.from({ length: 1001 }, (_, n) => n), ...[4, 5, 6, 7, 8, 9].map(k => 10 ** k), 2e6, 3e6, 5e6, 1e7]
+const rtlScripts = ['Adlm', 'Arab', 'Hebr', 'Mand', 'Nkoo', 'Rohg', 'Samr', 'Syrc', 'Thaa']
 
-export function localeCodes(files: string[]) {
+export interface LocaleFile {
+	code: string
+	file: string
+}
+
+export function localeFiles(files: string[]): LocaleFile[] {
 	return files
 		.filter(f => f.endsWith('.json'))
-		.map(f => f.slice(0, -'.json'.length))
-		.sort((a, b) => a === 'en' ? -1 : b === 'en' ? 1 : a.localeCompare(b))
+		.map((file) => {
+			const name = file.slice(0, -'.json'.length)
+			return { code: name === 'en' ? 'en' : Intl.getCanonicalLocales(name.replaceAll('_', '-'))[0]!, file }
+		})
+		.sort((a, b) => a.code === 'en' ? -1 : b.code === 'en' ? 1 : a.code.localeCompare(b.code))
 }
 
 export function languageTag(code: string) {
-	return code === 'en' ? 'en-US' : code.replace('_', '-')
+	return code === 'en' ? 'en-US' : code
 }
 
 export function languageName(code: string) {
-	const tag = code.replace('_', '-')
-	const name = new Intl.DisplayNames([tag], { type: 'language' }).of(tag) ?? code
-	return name.charAt(0).toLocaleUpperCase(tag) + name.slice(1)
+	const name = new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code
+	return name.charAt(0).toLocaleUpperCase(code) + name.slice(1)
+}
+
+export function textDirection(code: string): 'ltr' | 'rtl' {
+	return rtlScripts.includes(new Intl.Locale(code).maximize().script ?? '') ? 'rtl' : 'ltr'
 }
 
 export function uiLocaleName(code: string, available: string[]) {
-	const tag = languageTag(code).toLowerCase()
-	const exact = tag.replace('-', '_')
+	const exact = code.toLowerCase().replace('-', '_')
 	if (available.includes(exact)) return exact
-	const base = tag.split('-')[0]!
+	const base = exact.split('_')[0]!
 	return available.includes(base) ? base : undefined
 }
 
@@ -32,13 +45,13 @@ function englishRule(choice: number, choicesLength: number) {
 }
 
 export function pluralCategories(code: string) {
-	const rules = new Intl.PluralRules(languageTag(code))
-	const counts = Array.from({ length: 101 }, (_, n) => rules.select(n))
-	return categoryOrder.filter(c => counts.includes(c))
+	const rules = new Intl.PluralRules(code)
+	const used = new Set(wholeNumbers.map(n => rules.select(n)))
+	return categoryOrder.filter(c => used.has(c))
 }
 
 export function pluralRule(code: string) {
-	const rules = new Intl.PluralRules(languageTag(code))
+	const rules = new Intl.PluralRules(code)
 	const categories = pluralCategories(code)
 	return (choice: number, choicesLength: number) => {
 		const found = categories.indexOf(rules.select(Math.abs(choice)))

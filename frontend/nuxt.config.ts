@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import * as nuxtUiLocales from '@nuxt/ui/locale'
-import { languageName, languageTag, localeCodes, uiLocaleName } from './i18n/locales'
+import { languageName, languageTag, localeFiles, uiLocaleName } from './i18n/locales'
 
 // The dashboard is a client-rendered SPA: `nuxt generate` emits static files that the
 // ASP.NET Core host serves on the same origin as the API (spec §4, docs/adr/0001).
@@ -15,7 +15,8 @@ const templateIcons = readdirSync(fileURLToPath(new URL('../workflow-library', i
 	.filter(Boolean)
 	.map(icon => `lucide:${icon}`)
 // Every file in i18n/locales is a language, so a translation needs no code change.
-const locales = localeCodes(readdirSync(fileURLToPath(new URL('./i18n/locales', import.meta.url))))
+const localeList = localeFiles(readdirSync(fileURLToPath(new URL('./i18n/locales', import.meta.url))))
+const locales = localeList.map(l => l.code)
 const uiLocales = locales.map(code => [code, uiLocaleName(code, Object.keys(nuxtUiLocales))] as const)
 // The public demo build: the same dashboard, with demo/ answering the API in the browser.
 const demo = process.env.AVENVAIL_DEMO === '1'
@@ -97,7 +98,7 @@ export default defineNuxtConfig({
 	i18n: {
 		strategy: 'no_prefix',
 		defaultLocale: 'en',
-		locales: locales.map(code => ({ code, language: languageTag(code), name: languageName(code), file: `${code}.json` })),
+		locales: localeList.map(({ code, file }) => ({ code, language: languageTag(code), name: languageName(code), file })),
 		detectBrowserLanguage: { useCookie: true, cookieKey: 'avenvail_locale', fallbackLocale: 'en' },
 	},
 	// Workflow node icons come from the API, so the built-in nodes' icons are listed here.
