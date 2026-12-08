@@ -60,7 +60,8 @@ public sealed class McpToolAdapter(AssistantToolRegistry registry, ILogger<McpTo
             {
                 using (AssistantOrigin.Begin(tokenId))
                 {
-                    output = await instance.InvokeAsync(input, new AssistantContext(userId, tokenId, request.Server.ClientInfo?.Name), ct);
+                    var library = new AssistantLibrary(request.Services!, new Library.LibraryActor(userId, tokenId, Assistant: true), Scopes(user), tool);
+                    output = await instance.InvokeAsync(input, new AssistantContext(userId, tokenId, request.Server.ClientInfo?.Name, library), ct);
                 }
             }
             catch (AssistantToolException e)

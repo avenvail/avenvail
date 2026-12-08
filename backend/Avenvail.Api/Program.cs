@@ -245,6 +245,7 @@ try
 {
     app.Services.GetRequiredService<ConnectionRegistry>().CheckNodes(app.Services.GetRequiredService<NodeRegistry>());
     app.Services.GetRequiredService<WorkflowTemplateRegistry>();
+    app.Services.GetRequiredService<Avenvail.Api.Assistant.AssistantToolRegistry>();
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
     DatabaseMigrator.Migrate(db);

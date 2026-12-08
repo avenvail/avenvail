@@ -33,11 +33,11 @@
 						<UAlert color="error" variant="subtle" :title="t('fileDetail.loadError')" :description="loadError" class="max-w-md" />
 					</div>
 					<template v-else-if="file">
-						<div v-if="kind === 'image'" class="absolute inset-0 grid place-items-center p-4 sm:p-10">
-							<img :key="file.id" :src="file.contentUrl" :alt="file.name" class="max-h-full max-w-full object-contain">
+						<div v-if="kind === 'image'" class="absolute inset-0 flex items-center justify-center p-4 sm:p-10">
+							<img :key="file.id" :src="file.contentUrl" :alt="file.name" class="max-h-full max-w-full min-h-0 min-w-0 object-contain">
 						</div>
-						<div v-else-if="kind === 'video'" class="absolute inset-0 grid place-items-center p-4 sm:p-10">
-							<video :key="file.id" :src="file.contentUrl" :poster="file.thumbnailUrl ?? undefined" controls preload="metadata" class="max-h-full max-w-full" />
+						<div v-else-if="kind === 'video'" class="absolute inset-0 flex items-center justify-center p-4 sm:p-10">
+							<video :key="file.id" :src="file.contentUrl" :poster="file.thumbnailUrl ?? undefined" controls preload="metadata" class="max-h-full max-w-full min-h-0 min-w-0" />
 						</div>
 						<div v-else-if="kind === 'pdf'" class="absolute inset-0">
 							<FilesPdfViewer :key="file.id" :url="file.contentUrl" />

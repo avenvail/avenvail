@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.DependencyModel;
+using Avenvail.Api.Assistant;
 using Avenvail.Api.Connections;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Workflows;
@@ -161,6 +162,14 @@ public static partial class PluginHost
             }
             Own(template.Id ?? "", "Workflow template");
             services.AddSingleton(new WorkflowTemplateRegistration(id, template));
+            return this;
+        }
+
+        public IAvenvailPluginBuilder AddAssistantTool<TTool>()
+            where TTool : class, Avenvail.Plugins.Assistant.IAssistantTool
+        {
+            Avenvail.Api.Assistant.AssistantToolRegistry.Describe(typeof(TTool), id);
+            services.AddAssistantTool<TTool>(id);
             return this;
         }
 
