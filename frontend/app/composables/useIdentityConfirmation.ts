@@ -6,6 +6,7 @@ export interface ConfirmationMethods {
 	code: boolean
 	passkey: boolean
 	sso: string | null
+	proxy?: boolean
 }
 
 interface ConfirmationRequest {

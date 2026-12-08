@@ -11,10 +11,13 @@
 						<UInput v-model="code" autocomplete="one-time-code" required class="w-full" />
 					</UFormField>
 				</form>
-				<p v-if="!methods?.password && !methods?.passkey && !methods?.sso" class="text-muted text-pretty">
+				<p v-if="!methods?.password && !methods?.passkey && !methods?.sso && !methods?.proxy" class="text-muted text-pretty">
 					{{ t('confirmIdentity.signInAgain') }}
 				</p>
-				<div v-if="methods?.passkey || methods?.sso" class="flex flex-wrap gap-2">
+				<div v-if="methods?.passkey || methods?.sso || methods?.proxy" class="flex flex-wrap gap-2">
+					<UButton v-if="methods.proxy" color="neutral" variant="outline" icon="i-lucide-shield-check" :loading="busy === 'proxy'" @click="confirmProxy">
+						{{ t('confirmIdentity.proxy') }}
+					</UButton>
 					<UButton v-if="methods.passkey && passkeys" color="neutral" variant="outline" icon="i-lucide-fingerprint" :loading="busy === 'passkey'" @click="confirmPasskey">
 						{{ t('confirmIdentity.passkey') }}
 					</UButton>
@@ -50,7 +53,7 @@ const ssoUrl = '/api/v1/auth/sso/start?intent=confirm'
 const password = ref('')
 const code = ref('')
 const error = ref<string | null>(null)
-const busy = ref<'password' | 'passkey' | null>(null)
+const busy = ref<'password' | 'passkey' | 'proxy' | null>(null)
 const passkeys = ref(false)
 
 onMounted(() => {
@@ -67,6 +70,21 @@ async function confirmPassword() {
 	busy.value = 'password'
 	try {
 		await Api.confirmIdentity({ body: { password: password.value, code: methods.value?.code ? code.value : null } })
+		settle(true)
+	}
+	catch (e) {
+		error.value = problemMessage(e)
+	}
+	finally {
+		busy.value = null
+	}
+}
+
+async function confirmProxy() {
+	error.value = null
+	busy.value = 'proxy'
+	try {
+		await Api.confirmIdentityWithProxy()
 		settle(true)
 	}
 	catch (e) {

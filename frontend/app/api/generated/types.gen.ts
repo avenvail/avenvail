@@ -1034,6 +1034,13 @@ export type LoginResult = {
     twoFactorRequired: boolean;
 };
 
+export type LogoutResult = {
+    /**
+     * Where to go next, such as the sign-in proxy's logout page.
+     */
+    redirectUrl: null | string;
+};
+
 export type Me = {
     id: string;
     name: string;
@@ -1299,6 +1306,33 @@ export type ProvidedItem = {
     version: number;
     name: string;
     features: Array<string>;
+};
+
+/**
+ * What an administrator needs to set up or check proxy sign-in, plus what this request looked like.
+ */
+export type ProxyConfiguration = {
+    enabled: boolean;
+    /**
+     * Whether this request came from one of the trusted proxy addresses.
+     */
+    fromTrustedProxy: boolean;
+    /**
+     * The address this request's connection came from.
+     */
+    peerAddress: null | string;
+    /**
+     * The user name this request's proxy sent, when it came from a trusted proxy.
+     */
+    headerUser: null | string;
+    userHeader: string;
+    groupsHeader: null | string;
+    trustedProxies: Array<string>;
+    autoCreateUsers: boolean;
+    allowedGroups: Array<string>;
+    adminGroups: Array<string>;
+    logoutUrl: null | string;
+    disablePasswordLogin: boolean;
 };
 
 export type QuarantineItem = {
@@ -1658,6 +1692,10 @@ export type SignInMethods = {
 export type SignInOptions = {
     passwordLogin: boolean;
     sso: null | SsoOption;
+    /**
+     * Why the sign-in proxy's header didn't sign this request in, such as proxy_not_linked.
+     */
+    proxyError: null | string;
 };
 
 export type SingleSignOnSetupRequest = {
@@ -2334,6 +2372,72 @@ export type PrepareAccountSetupSsoResponses = {
 };
 
 export type PrepareAccountSetupSsoResponse = PrepareAccountSetupSsoResponses[keyof PrepareAccountSetupSsoResponses];
+
+export type GetTrustedHeaderConfigurationData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/trusted-header/configuration';
+};
+
+export type GetTrustedHeaderConfigurationErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetTrustedHeaderConfigurationError = GetTrustedHeaderConfigurationErrors[keyof GetTrustedHeaderConfigurationErrors];
+
+export type GetTrustedHeaderConfigurationResponses = {
+    /**
+     * OK
+     */
+    200: ProxyConfiguration;
+};
+
+export type GetTrustedHeaderConfigurationResponse = GetTrustedHeaderConfigurationResponses[keyof GetTrustedHeaderConfigurationResponses];
+
+export type ConfirmIdentityWithProxyData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/account/confirm-identity/proxy';
+};
+
+export type ConfirmIdentityWithProxyErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ConfirmIdentityWithProxyError = ConfirmIdentityWithProxyErrors[keyof ConfirmIdentityWithProxyErrors];
+
+export type ConfirmIdentityWithProxyResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ConfirmIdentityWithProxyResponse = ConfirmIdentityWithProxyResponses[keyof ConfirmIdentityWithProxyResponses];
 
 export type UploadFileData = {
     body: {
@@ -3361,6 +3465,10 @@ export type LogoutErrors = {
 export type LogoutError = LogoutErrors[keyof LogoutErrors];
 
 export type LogoutResponses = {
+    /**
+     * OK
+     */
+    200: LogoutResult;
     /**
      * No Content
      */

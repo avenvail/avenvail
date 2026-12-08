@@ -1,5 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from './base'
 
+const liveStream = (url: URL) => url.pathname === '/api/v1/events'
+
 test.describe.configure({ mode: 'parallel' })
 
 const headers = { 'X-Avenvail-Request': '1', 'Origin': new URL(process.env.AVENVAIL_E2E_URL ?? 'http://localhost:8080').origin }
@@ -144,7 +146,7 @@ test('many files arriving at once cost a few requests, not one each', async ({ p
 
 test('the app works when the live stream is unavailable', async ({ page }) => {
 	test.setTimeout(90_000)
-	await page.route('**/api/v1/events', route => route.fulfill({ status: 503, body: '' }))
+	await page.route(liveStream, route => route.fulfill({ status: 503, body: '' }))
 	const run = unique()
 	const folderId = await folder(page.request, `e2e-${run}-nostream`)
 	await page.goto(`/?folder=${folderId}`)
@@ -157,11 +159,11 @@ test('the app works when the live stream is unavailable', async ({ page }) => {
 })
 
 test('the guard reports a page that was refused a live stream', async ({ page, liveRefusals }) => {
-	await page.route('**/api/v1/events', route => route.fulfill({ status: 429, body: '' }))
+	await page.route(liveStream, route => route.fulfill({ status: 429, body: '' }))
 	await page.goto('/')
 	await expect.poll(() => liveRefusals.length).toBeGreaterThan(0)
 	liveRefusals.length = 0
-	await page.unroute('**/api/v1/events')
+	await page.unroute(liveStream)
 })
 
 test('a run page follows its steps without reloading', async ({ page }) => {

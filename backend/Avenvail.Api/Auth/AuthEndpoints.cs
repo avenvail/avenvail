@@ -28,11 +28,14 @@ public static class AuthEndpoints
 
     public sealed record LoginResult(bool TwoFactorRequired);
 
+    /// <param name="RedirectUrl">Where to go next, such as the sign-in proxy's logout page.</param>
+    public sealed record LogoutResult(string? RedirectUrl);
+
     public static void MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var auth = app.MapGroup("/api/v1/auth");
         auth.MapPost("/login", LoginAsync).RequireRateLimiting(LoginRateLimit).DisableAntiforgery().WithName("Login").WithSummary("Sign in with a password").Produces<LoginResult>().Produces(StatusCodes.Status204NoContent);
-        auth.MapPost("/logout", async (SignInManager<User> signIn, ClaimsPrincipal user, LiveEvents live, HttpContext ctx) =>
+        auth.MapPost("/logout", async (SignInManager<User> signIn, ClaimsPrincipal user, LiveEvents live, HttpContext ctx, IOptions<AvenvailOptions> options) =>
         {
             await signIn.SignOutAsync();
             IdentityConfirmation.Clear(ctx);
@@ -41,8 +44,9 @@ public static class AuthEndpoints
             {
                 live.EndSessions(userId, onlySession: true, user.FindFirstValue(LiveEndpoints.SessionClaim));
             }
-            return Results.NoContent();
-        }).DisableAntiforgery().WithName("Logout").WithSummary("Sign out").Produces(StatusCodes.Status204NoContent);
+            var proxy = options.Value.TrustedHeader;
+            return proxy.Enabled && proxy.LogoutUrl.Length > 0 ? Results.Ok(new LogoutResult(proxy.LogoutUrl)) : Results.NoContent();
+        }).DisableAntiforgery().WithName("Logout").WithSummary("Sign out").Produces<LogoutResult>().Produces(StatusCodes.Status204NoContent);
         auth.MapGet("/me", (ClaimsPrincipal user) =>
             new Me(Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!), user.Identity!.Name ?? "",
                 AuthPolicies.IsAdmin(user) ? UserEndpoints.RoleName(UserRole.Admin) : UserEndpoints.RoleName(UserRole.Member)))
@@ -61,7 +65,7 @@ public static class AuthEndpoints
 
     private static async Task<IResult> LoginAsync(LoginRequest request, SignInManager<User> signIn, AvenvailDbContext db, IOptions<AvenvailOptions> options)
     {
-        if (options.Value.Oidc.DisablePasswordLogin)
+        if (options.Value.PasswordLoginDisabled)
         {
             return PasswordLoginDisabled();
         }
@@ -94,7 +98,7 @@ public static class AuthEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status401Unauthorized, "unauthorized", "Sign in to continue.");
         }
-        if (options.Value.Oidc.DisablePasswordLogin)
+        if (options.Value.PasswordLoginDisabled)
         {
             return PasswordLoginDisabled();
         }
@@ -164,7 +168,7 @@ public static class AuthEndpoints
     }
 
     internal static IResult PasswordLoginDisabled() =>
-        ApiProblems.Result(StatusCodes.Status403Forbidden, "password_login_disabled", "Password sign-in is turned off on this server. Use single sign-on.");
+        ApiProblems.Result(StatusCodes.Status403Forbidden, "password_login_disabled", "Password sign-in is turned off on this server. Sign in another way.");
 
     internal static IResult IdentityRejected(IdentityResult result, IdentityOptions options)
     {

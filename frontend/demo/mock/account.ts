@@ -11,9 +11,23 @@ import { on, origin, problemResponse, unavailable } from './http'
 export function accountHandlers(store: DemoStore): HttpHandler[] {
 	const me = () => store.state.me
 	return [
-		on(H.handleGetSignInOptions, () => ({ passwordLogin: true, sso: null })),
+		on(H.handleGetSignInOptions, () => ({ passwordLogin: true, sso: null, proxyError: null })),
 		on(H.handleGetSignInMethods, () => ({ hasPassword: true, passwordLogin: true, sso: null })),
 		on(H.handleGetSsoConfiguration, () => ({ enabled: false, callbackUrl: `${origin()}/api/v1/auth/sso/callback`, displayName: null, issuer: null })),
+		on(H.handleGetTrustedHeaderConfiguration, () => ({
+			enabled: false,
+			fromTrustedProxy: false,
+			peerAddress: null,
+			headerUser: null,
+			userHeader: 'Remote-User',
+			groupsHeader: null,
+			trustedProxies: [],
+			autoCreateUsers: false,
+			allowedGroups: [],
+			adminGroups: [],
+			logoutUrl: null,
+			disablePasswordLogin: false,
+		})),
 		on(H.handleGetTwoFactorStatus, () => ({ enabled: false, recoveryCodesLeft: 0, available: true })),
 		on(H.handleListPasskeys, () => ({ items: [] })),
 		on(H.handleGetLinkPreviewSettings, () => ({ enabled: true, title: null, description: null, siteName: null, color: null })),

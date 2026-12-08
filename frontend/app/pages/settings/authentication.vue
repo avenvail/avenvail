@@ -1,7 +1,10 @@
 <template>
 	<div class="space-y-6">
 		<AppSectionHeader :title="t('authentication.title')" :description="t('authentication.intro')" />
-		<SettingsSsoOverview v-if="config" :config="config" />
+		<template v-if="config">
+			<SettingsSsoOverview :config="config.sso" />
+			<SettingsTrustedHeaderOverview :config="config.proxy" />
+		</template>
 		<UAlert
 			v-else-if="error"
 			color="error"
@@ -21,5 +24,8 @@ import * as Api from '~/api/generated'
 definePageMeta({ admin: true })
 
 const { t } = useI18n()
-const { data: config, error, status, refresh } = await useAsyncData('sso-configuration', () => Api.getSsoConfiguration().then(r => r.data))
+const { data: config, error, status, refresh } = await useAsyncData('authentication-configuration', async () => {
+	const [sso, proxy] = await Promise.all([Api.getSsoConfiguration(), Api.getTrustedHeaderConfiguration()])
+	return { sso: sso.data, proxy: proxy.data }
+})
 </script>

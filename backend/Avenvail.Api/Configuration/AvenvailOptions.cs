@@ -43,6 +43,8 @@ public sealed class AvenvailOptions
 
     public OidcOptions Oidc { get; set; } = new();
 
+    public TrustedHeaderOptions TrustedHeader { get; set; } = new();
+
     public Imports.ImportOptions Imports { get; set; } = new();
 
     public Watching.WatchedFolderOptions WatchedFolders { get; set; } = new();
@@ -65,6 +67,8 @@ public sealed class AvenvailOptions
     public string BaseOrigin => BaseUri.GetLeftPart(UriPartial.Authority);
 
     public string Url(string relative) => new Uri(BaseUri, relative.TrimStart('/')).AbsoluteUri;
+
+    public bool PasswordLoginDisabled => Oidc.DisablePasswordLogin || TrustedHeader.DisablePasswordLogin;
 
     /// <summary>Validates configuration without echoing secret values.</summary>
     public IReadOnlyList<string> Validate()
@@ -164,6 +168,38 @@ public sealed class AvenvailOptions
         else if (Oidc.DisablePasswordLogin)
         {
             errors.Add("Avenvail:Oidc:DisablePasswordLogin needs single sign-on configured (Avenvail:Oidc:Authority), or nobody could sign in.");
+        }
+        if (TrustedHeader.Enabled)
+        {
+            var header = TrustedHeader;
+            if (header.TrustedProxyList.Count == 0)
+            {
+                errors.Add("Avenvail:TrustedHeader:TrustedProxies is required: list the addresses or CIDR ranges of the reverse proxy that signs people in, e.g. 172.20.0.10.");
+            }
+            else if (header.InvalidProxyEntries().FirstOrDefault() is { } invalid)
+            {
+                errors.Add($"Avenvail:TrustedHeader:TrustedProxies has an entry that is not an IP address or CIDR range: {invalid}.");
+            }
+            else if (header.TrustsEveryone())
+            {
+                errors.Add("Avenvail:TrustedHeader:TrustedProxies can't trust every address. List only your reverse proxy.");
+            }
+            if (!TrustedHeaderOptions.IsHeaderName(header.UserHeader))
+            {
+                errors.Add("Avenvail:TrustedHeader:UserHeader must be a header name, e.g. Remote-User.");
+            }
+            if ((header.AllowedGroupList.Count > 0 || header.AdminGroupList.Count > 0) && !TrustedHeaderOptions.IsHeaderName(header.GroupsHeader))
+            {
+                errors.Add("Avenvail:TrustedHeader:GroupsHeader must be a header name, e.g. Remote-Groups, when AllowedGroups or AdminGroups is set.");
+            }
+            if (header.LogoutUrl.Length > 0 && (!Uri.TryCreate(header.LogoutUrl, UriKind.Absolute, out var logout) || (logout.Scheme != "https" && logout.Scheme != "http")))
+            {
+                errors.Add("Avenvail:TrustedHeader:LogoutUrl must be an absolute http(s) URL, e.g. https://auth.example.com/logout.");
+            }
+        }
+        else if (TrustedHeader.DisablePasswordLogin)
+        {
+            errors.Add("Avenvail:TrustedHeader:DisablePasswordLogin needs Avenvail:TrustedHeader:Enabled, or nobody could sign in.");
         }
         switch (Storage.Provider)
         {
@@ -410,6 +446,84 @@ public sealed class OidcOptions
 
     public string ResolveClientSecret() =>
         ClientSecretFile.Length > 0 ? File.ReadAllText(ClientSecretFile).Trim() : ClientSecret;
+
+    private static string[] Split(string value) =>
+        value.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+}
+
+/// <summary>
+/// Sign-in by a reverse proxy that authenticates people itself (Authelia, Authentik, oauth2-proxy, Cloudflare Access,
+/// Tailscale) and passes the user name in a header. Only requests whose connection comes from <see cref="TrustedProxies"/> count.
+/// </summary>
+public sealed class TrustedHeaderOptions
+{
+    public bool Enabled { get; set; }
+
+    /// <summary>Space- or comma-separated IP addresses or CIDR ranges of the proxy. Required when enabled.</summary>
+    public string TrustedProxies { get; set; } = "";
+
+    /// <summary>The header holding the user name, matched to Avenvail user names without regard to case.</summary>
+    public string UserHeader { get; set; } = "Remote-User";
+
+    /// <summary>The header listing the user's groups, separated by commas or |.</summary>
+    public string GroupsHeader { get; set; } = "Remote-Groups";
+
+    /// <summary>Creates a Member account the first time someone signs in whose user name has no account yet.</summary>
+    public bool AutoCreateUsers { get; set; }
+
+    /// <summary>Space- or comma-separated. When set, only members of one of these groups are signed in.</summary>
+    public string AllowedGroups { get; set; } = "";
+
+    /// <summary>Space- or comma-separated. When set, the groups decide the role at every sign-in: members of these are Admins, everyone else a Member.</summary>
+    public string AdminGroups { get; set; } = "";
+
+    /// <summary>Where Sign out goes, usually the proxy's own logout page, since the proxy would sign the person in again.</summary>
+    public string LogoutUrl { get; set; } = "";
+
+    /// <summary>Hides the password form and refuses password sign-in.</summary>
+    public bool DisablePasswordLogin { get; set; }
+
+    public IReadOnlyList<string> TrustedProxyList => Split(TrustedProxies);
+
+    public IReadOnlyList<string> AllowedGroupList => Split(AllowedGroups);
+
+    public IReadOnlyList<string> AdminGroupList => Split(AdminGroups);
+
+    public IReadOnlyList<System.Net.IPNetwork> TrustedNetworks() =>
+        [.. TrustedProxyList.Select(ParseNetwork).OfType<System.Net.IPNetwork>()];
+
+    public IEnumerable<string> InvalidProxyEntries() => TrustedProxyList.Where(e => ParseNetwork(e) is null);
+
+    public bool TrustsEveryone() => TrustedNetworks().Any(n => n.PrefixLength == 0);
+
+    public bool IsTrusted(System.Net.IPAddress? address)
+    {
+        if (address is null)
+        {
+            return false;
+        }
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+        return TrustedNetworks().Any(n => n.Contains(address));
+    }
+
+    public static bool IsHeaderName(string name) =>
+        name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    private static System.Net.IPNetwork? ParseNetwork(string entry)
+    {
+        if (System.Net.IPAddress.TryParse(entry, out var address) && !entry.Contains('/'))
+        {
+            if (address.IsIPv4MappedToIPv6)
+            {
+                address = address.MapToIPv4();
+            }
+            return new System.Net.IPNetwork(address, address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128);
+        }
+        return System.Net.IPNetwork.TryParse(entry, out var network) ? network : null;
+    }
 
     private static string[] Split(string value) =>
         value.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
