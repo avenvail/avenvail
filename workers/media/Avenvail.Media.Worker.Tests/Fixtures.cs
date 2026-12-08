@@ -1,0 +1,86 @@
+using System.Diagnostics;
+
+namespace Avenvail.Media.Worker.Tests;
+
+/// <summary>Skipped where ffmpeg isn't installed, such as on Windows. CI and the worker's image have it.</summary>
+public static class Installed
+{
+    public static readonly bool Ffmpeg = OperatingSystem.IsLinux()
+        && (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':').Any(dir => File.Exists(Path.Combine(dir, "ffmpeg")) && File.Exists(Path.Combine(dir, "ffprobe")));
+
+    public const string Skip = "ffmpeg isn't installed.";
+}
+
+public sealed class FfmpegFactAttribute : FactAttribute
+{
+    public FfmpegFactAttribute()
+    {
+        if (!Installed.Ffmpeg)
+        {
+            Skip = Installed.Skip;
+        }
+    }
+}
+
+public sealed class FfmpegTheoryAttribute : TheoryAttribute
+{
+    public FfmpegTheoryAttribute()
+    {
+        if (!Installed.Ffmpeg)
+        {
+            Skip = Installed.Skip;
+        }
+    }
+}
+
+/// <summary>Tiny media files made with ffmpeg's own test sources, so none are checked in.</summary>
+public static class Fixtures
+{
+    public const string Title = "Private holiday title";
+
+    private static readonly Lazy<string> Folder = new(Make);
+
+    public static string PathOf(string name) => Path.Combine(Folder.Value, name);
+
+    public static byte[] Read(string name) => File.ReadAllBytes(PathOf(name));
+
+    private static string Make()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"avenvail-media-fixtures-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        void Run(params string[] args)
+        {
+            var start = new ProcessStartInfo("ffmpeg") { WorkingDirectory = dir, RedirectStandardError = true, UseShellExecute = false };
+            foreach (var a in (string[])["-v", "error", "-y", .. args])
+            {
+                start.ArgumentList.Add(a);
+            }
+            using var p = Process.Start(start)!;
+            var error = p.StandardError.ReadToEnd();
+            p.WaitForExit();
+            if (p.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"ffmpeg {string.Join(' ', args)}: {error}");
+            }
+        }
+
+        Run("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=2", "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest",
+            "-metadata", "creation_time=2024-05-06T07:08:09Z", "-metadata", "title=" + Title, "clip.mp4");
+        Run("-display_rotation", "90", "-i", "clip.mp4", "-c", "copy", "rotated.mp4");
+        File.WriteAllText(Path.Combine(dir, "subtitles.srt"), "1\n00:00:00,000 --> 00:00:01,000\nHello\n");
+        Run("-i", "clip.mp4", "-i", "subtitles.srt", "-map", "0", "-map", "1", "-c:v", "libvpx", "-b:v", "200k", "-c:a", "libopus", "-c:s", "srt", "clip.mkv");
+        Run("-f", "lavfi", "-i", "testsrc2=size=256x144:rate=30:duration=1", "-c:v", "libx265", "-x265-params", "log-level=none", "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "clip.mov");
+        Run("-f", "lavfi", "-i", "sine=duration=2", "-c:a", "libmp3lame", "plain.mp3");
+        Run("-i", "plain.mp3", "-f", "lavfi", "-i", "testsrc2=size=300x300:duration=1", "-map", "0:a", "-map", "1:v", "-frames:v", "1",
+            "-c:a", "copy", "-c:v", "mjpeg", "-disposition:v", "attached_pic", "-id3v2_version", "3", "song.mp3");
+        Run("-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "1", "silence.wav");
+
+        var clip = File.ReadAllBytes(Path.Combine(dir, "clip.mp4"));
+        File.WriteAllBytes(Path.Combine(dir, "truncated.mp4"), clip[..(clip.Length / 3)]);
+        File.WriteAllText(Path.Combine(dir, "playlist.m3u8"), "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nhttp://127.0.0.1:9/segment.ts\n#EXT-X-ENDLIST\n");
+        File.WriteAllText(Path.Combine(dir, "list.ffconcat"), "ffconcat version 1.0\nfile /etc/hostname\n");
+        File.WriteAllText(Path.Combine(dir, "notes.txt"), "Not a video at all.\n");
+        return dir;
+    }
+}

@@ -27,7 +27,40 @@ public interface IFileProcessor
 /// <param name="Description">One sentence on what the processor makes.</param>
 /// <param name="EnabledByDefault">Whether it runs automatically on a new instance. Turn it off for slow or costly processors.</param>
 /// <param name="MaxInputBytes">The largest file the processor takes; administrators can set a lower automatic limit. Null when it has none.</param>
-public sealed record ProcessorInfo(string Name, string Description, bool EnabledByDefault = true, long? MaxInputBytes = null);
+public sealed record ProcessorInfo(string Name, string Description, bool EnabledByDefault = true, long? MaxInputBytes = null)
+{
+    /// <summary>
+    /// The capability key (<c>id@version</c>) the processor needs from a connection, such as <c>media@1</c>, or null when it
+    /// needs none. Until an administrator has a connection that provides it, files wait instead of failing, and they're
+    /// processed once one is added. Get the client with <see cref="IProcessorConnections"/>.
+    /// </summary>
+    public string? Needs { get; init; }
+
+    /// <summary>The feature of <see cref="Needs"/> the processor uses, such as <c>poster</c>, when the capability has features.</summary>
+    public string? NeedsFeature { get; init; }
+}
+
+/// <summary>
+/// Connections for processors, which run for the whole instance rather than for one user. Avenvail uses the oldest
+/// working connection an administrator owns that provides the capability. Register nothing: inject it.
+/// </summary>
+public interface IProcessorConnections
+{
+    /// <summary>A client for <typeparamref name="TClient"/>'s capability, or null when no administrator has such a connection. Dispose it when done.</summary>
+    Task<ProcessorClient<TClient>?> GetAsync<TClient>(CancellationToken ct)
+        where TClient : class;
+}
+
+/// <summary>A client borrowed from a connection for one processor run.</summary>
+public sealed class ProcessorClient<TClient>(TClient client, string connectionName, Func<ValueTask> dispose) : IAsyncDisposable
+    where TClient : class
+{
+    public TClient Client { get; } = client;
+
+    public string ConnectionName { get; } = connectionName;
+
+    public ValueTask DisposeAsync() => dispose();
+}
 
 /// <param name="MimeType">Detected by Avenvail from the content, never the client's claim.</param>
 public sealed record ProcessorFile(Guid Id, string Name, string MimeType, long Size);
@@ -63,7 +96,28 @@ public static class DerivativeKinds
 /// <summary>Facts about the original. Null leaves a fact unchanged.</summary>
 /// <param name="Width">Displayed size, after any EXIF rotation.</param>
 /// <param name="TakenAt">The capture time as the camera's clock showed it, with no time zone.</param>
-public sealed record FileFacts(int? Width = null, int? Height = null, DateTime? TakenAt = null);
+public sealed record FileFacts(int? Width = null, int? Height = null, DateTime? TakenAt = null)
+{
+    /// <summary>How long a video or audio file plays.</summary>
+    public TimeSpan? Duration { get; init; }
+
+    /// <summary>A video or audio file's details, replacing earlier ones.</summary>
+    public MediaDetails? Media { get; init; }
+}
+
+/// <param name="Format">The container, such as <c>mov</c> or <c>matroska</c>.</param>
+/// <param name="Bitrate">Bits per second over the whole file.</param>
+/// <param name="Rotation">Clockwise degrees a player turns the picture.</param>
+public sealed record MediaDetails(
+    string? Format = null,
+    string? VideoCodec = null,
+    string? AudioCodec = null,
+    double? FrameRate = null,
+    long? Bitrate = null,
+    int? Rotation = null,
+    bool? HasAudio = null,
+    int? AudioChannels = null,
+    int? SampleRate = null);
 
 /// <summary>
 /// Reads facts (pixel size, date taken) from content that isn't saved yet, such as an upload going through an

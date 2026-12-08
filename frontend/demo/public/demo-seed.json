@@ -287,7 +287,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": null,
 			"thumbnailType": "image/webp",
@@ -348,7 +349,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": null,
 			"thumbnailType": "image/webp",
@@ -391,7 +393,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": null,
 			"thumbnailType": "image/webp",
@@ -434,7 +437,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": null,
 			"thumbnailType": "image/webp",
@@ -477,7 +481,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": null,
 			"thumbnailType": "image/webp",
@@ -520,7 +525,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": null,
 			"thumbnailType": "image/webp",
@@ -567,7 +573,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": null,
 			"thumbnailType": "image/webp",
@@ -610,7 +617,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": null,
 			"thumbnailType": "image/webp",
@@ -653,7 +661,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": null,
 			"thumbnailType": "image/webp",
@@ -700,7 +709,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": null,
 			"thumbnailType": "image/webp",
@@ -743,7 +753,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": null,
 			"thumbnailType": "image/webp",
@@ -790,7 +801,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": null,
 			"thumbnailType": "image/webp",
@@ -855,7 +867,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": null,
 			"thumbnailType": "image/webp",
@@ -893,7 +906,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "Couldn't save “planting-schedule.csv”\nThe disk “Garden backup” is full. Free up space or choose another location, then try again.\nChoose location…\nOK",
 			"thumbnailType": "image/webp",
@@ -931,7 +945,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "Calendar — December 2026\nDecember 2026\nMon\nTue\nWed\nThu\nFri\nSat\nSun\n1\n2\n3\nDentist 9:30\n4\n5\nPlant garlic\n6\n7\n8\n9\nBook club\n10\n11\n12\nPick up tiles\n13\n14\n15\n16\n17\nChoir rehearsal\n18\n19\nMarket\n20\n21\n22\n23\n24\nFamily dinner\n25\n26\n27\n28\n29\n30\n31",
 			"thumbnailType": "image/webp",
@@ -974,7 +989,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "Notes — Kitchen renovation\nKitchen renovation\nUpdated Nov 24\nDecided\nOak open shelving on the north wall\nMatte white subway tile, 75 × 150 mm\nKeep the existing window, replace the sill\nStill open\nSink: single bowl or one and a half?\nPendant lights over the island: two or three\nQuote for moving the outlet by the fridge",
 			"thumbnailType": "image/webp",
@@ -1017,7 +1033,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "Garden log — Harvest by month\nHarvest by month\nKilograms, 2026 season\n1.2\nApr\n3.4\nMay\n7.9\nJun\n12.6\nJul\n14.1\nAug\n9.8\nSep\n4.2\nOct",
 			"thumbnailType": "image/webp",
@@ -1060,7 +1077,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "build — zsh\n~/projects/garden-planner $ pnpm build\nvite v7.1.4 building for production...\n✓ 142 modules transformed.\ndist/index.html 0.46 kB │ gzip: 0.30 kB\ndist/assets/index-4f2a9c.css 18.32 kB │ gzip: 4.10 kB\ndist/assets/index-b81e07.js 212.77 kB │ gzip: 68.94 kB\nwarning src/plots/Bed.vue: unused prop \"season\"\nerror src/plots/Planner.ts(48,9): Type 'string' is not assignable to type 'PlotSize'.\n 46 │ const size = form.size\n 47 │ if (!size) return\n 48 │ plot.size = size\n ~~~~~~~~~\nFound 1 error. Build failed in 2.31s.",
 			"thumbnailType": "image/webp",
@@ -1093,7 +1111,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "QUICK REFERENCE\nModel DW-45 user manual\nDaily use\nScrape plates, load glasses on the top rack, and run Eco for everyday loads.\nFilters\nRinse the coarse filter weekly and the fine filter monthly under warm water.\nError E4\nWater in the base tray. Turn off the supply and check the inlet hose.",
 			"thumbnailType": null,
@@ -1144,7 +1163,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "ALLOTMENT 14\nGarden plan 2027\nBeds\nFour raised beds on a three-year rotation: roots, legumes, brassicas, then a rest year with green manure.\nOrder by January\nSeed potatoes, onion sets, garlic for autumn, and climbing beans for the north fence.\nWater\nTwo new 200 litre butts on the shed. Drip line for the tomatoes on a timer.",
 			"thumbnailType": null,
@@ -1226,7 +1246,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "FRIDAYS · 6 TO 11 PM\nNight\nMarket\nFood stalls, records and a small stage by the river.",
 			"thumbnailType": "image/webp",
@@ -1273,7 +1294,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "SMALL BATCH · NO. 14\nSmoked\nPlum\nJam\nPlums, cane sugar, lemon, a little woodsmoke.\nNet wt 250 g\nBest before 06/2027",
 			"thumbnailType": "image/webp",
@@ -1320,7 +1342,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "TYPE SPECIMEN · SERIF DISPLAY\nAa Gg\nQuiet rooms, slow mornings and the smell of fresh bread.\nABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 — Regular, Italic, Semibold and Bold. Generous apertures and a calm rhythm for long reading.",
 			"thumbnailType": "image/webp",
@@ -1367,7 +1390,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "Deep pine\n#1F3A3D\nLichen\n#3F6F68\nDry grass\n#C9B48A\nLinen\n#E8DCC4\nClay\n#B5553C",
 			"thumbnailType": "image/webp",
@@ -1414,7 +1438,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "AUTUMN ISSUE\nSlow\nliving\nSeven homes built around light, wood and the rooms people actually use.",
 			"thumbnailType": "image/webp",
@@ -1510,7 +1535,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "NORTH STREET MARKET\nSaturday farmers market\n1 Honey 500g\n11.00\n2 Leeks\n5.00\n1 Goat cheese\n9.50\nSubtotal\n25.50\nTax 8.25%\n2.10\nTOTAL\n$27.60\nCASH\n$27.60\n11/14/2026\n10:03\nThank you for visiting",
 			"thumbnailType": "image/webp",
@@ -1606,7 +1632,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "GREENWAY HARDWARE\nStore 31 · 9 Mill Road\n1 Raised bed corner kit\n34.99\n3 Potting mix 40L\n26.97\n1 Hand trowel\n12.49\n2 Twine 100m\n7.98\nSubtotal\n82.43\nTax 8.25%\n6.80\nTOTAL\n$89.23\nDEBIT ****\n$89.23\n11/22/2026\n14:15\nThank you for visiting",
 			"thumbnailType": "image/webp",
@@ -1702,7 +1729,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "HEARTH BAKERY\n214 Linden Ave · Riverton\n1 Sourdough loaf\n7.50\n2 Cardamom bun\n8.00\n1 Oat flat white\n4.75\nSubtotal\n20.25\nTax 8.25%\n1.67\nTOTAL\n$21.92\nVISA ****\n$21.92\n11/27/2026\n08:42\nThank you for visiting",
 			"thumbnailType": "image/webp",
@@ -1752,7 +1780,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "Book club, December 9 at Priya's\n\nReading: \"The Quiet Year\" by an author none of us had heard of before Tomas brought it.\nBring: something sweet, and the borrowed copy back to Hana.\nNext month's pick: vote in the group chat by the 20th.\n",
 			"thumbnailType": null,
@@ -1785,7 +1814,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "services:\n  avenvail:\n    image: ghcr.io/avenvail/avenvail:latest\n    restart: unless-stopped\n    ports:\n      - \"8080:8080\"\n    environment:\n      Avenvail__BaseUrl: https://files.example.com\n    volumes:\n      - avenvail-data:/data\n\nvolumes:\n  avenvail-data:\n",
 			"thumbnailType": null,
@@ -1818,7 +1848,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "export function debounce<T extends (...args: never[]) => void>(fn: T, wait = 250) {\n\tlet timer: ReturnType<typeof setTimeout> | undefined\n\treturn (...args: Parameters<T>) => {\n\t\tclearTimeout(timer)\n\t\ttimer = setTimeout(() => fn(...args), wait)\n\t}\n}\n",
 			"thumbnailType": null,
@@ -1851,7 +1882,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "crop,sow indoors,plant out,harvest\nTomatoes,2027-03-01,2027-05-20,2027-07-15\nLeeks,2027-02-15,2027-05-01,2027-10-01\nClimbing beans,,2027-05-25,2027-07-20\nGarlic,,2026-10-20,2027-07-01\nPotatoes,,2027-04-10,2027-07-10\n",
 			"thumbnailType": null,
@@ -1901,7 +1933,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "# Kitchen renovation quotes\n\n- **Oak & Iron Joinery**: shelving and island top, 4,850. Can start in February.\n- **Bright Spark Electrical**: move the outlet by the fridge, add pendant circuit, 620.\n- **Riverton Tile Co.**: subway tile supply and fit, 1,940. Waiting for a revised quote without the backsplash corner.\n\nNext: ask Bright Spark whether three pendants need a second switch.\n",
 			"thumbnailType": null,
@@ -1934,7 +1967,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "# Weekend sourdough\n\n| When | Step |\n| --- | --- |\n| Fri 21:00 | Feed the starter, 1:5:5 |\n| Sat 09:00 | Mix 450 g bread flour, 50 g rye, 360 g water. Rest 1 hour |\n| Sat 10:00 | Add 100 g starter and 10 g salt |\n| Sat 10:30 to 13:00 | Four sets of stretch and folds, 30 minutes apart |\n| Sat 17:00 | Shape, banneton, fridge overnight |\n| Sun 08:00 | Bake at 250 °C, 20 minutes lid on, 25 minutes lid off |\n\nNotes: the kitchen was cold last time, so the bulk ferment needed an extra hour.\n",
 			"thumbnailType": null,
@@ -1988,7 +2022,8 @@
 				"attachments": [],
 				"runs": [],
 				"copies": null,
-				"createdBy": null
+				"createdBy": null,
+				"media": null
 			},
 			"text": "# Packing list, Quebec in December\n\n## Clothes\n- Wool socks (4 pairs)\n- Thermal layers\n- Waterproof boots, broken in\n- Scarf, hat, the good gloves\n\n## Documents\n- Passport\n- Hotel confirmation for the Old Town\n- Train tickets Montreal to Quebec City\n\n## Don't forget\n- Phone charger and the travel adapter\n- Camera battery, charged the night before\n- French phrasebook for the market\n",
 			"thumbnailType": null,

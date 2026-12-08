@@ -55,7 +55,8 @@ public sealed partial class FileProcessorJob(
         }
         var input = FileProcessing.Describe(file);
         var (setting, stamp) = await processing.SettingAsync(processor, ct);
-        if (FileProcessing.SkipReason(processor, setting, input, run.ManualRequested ? ProcessingMode.Manual : ProcessingMode.Automatic) is { } reason)
+        var mode = run.ManualRequested ? ProcessingMode.Manual : ProcessingMode.Automatic;
+        if (FileProcessing.SkipReason(processor, setting, input, mode, await processing.ConnectedAsync(processor, ct)) is { } reason)
         {
             await RecordSkipAsync(owner, reason, stamp, ct);
             return;
@@ -217,6 +218,10 @@ public sealed partial class FileProcessorJob(
         {
             throw new PermanentJobException("The processor reported an invalid size.");
         }
+        if (result.Facts?.Duration is { } duration && (duration < TimeSpan.Zero || duration > TimeSpan.FromDays(30)))
+        {
+            throw new PermanentJobException("The processor reported an invalid duration.");
+        }
         if (result.Text is { } text && (Attachments.CleanName(text.Name) != text.Name || text.Content is null))
         {
             throw new PermanentJobException("The processor's text has no valid name.");
@@ -352,6 +357,16 @@ public sealed partial class FileProcessorJob(
                 {
                     var utc = DateTime.SpecifyKind(takenAt, DateTimeKind.Utc);
                     await files.ExecuteUpdateAsync(s => s.SetProperty(f => f.TakenAt, utc), CancellationToken.None);
+                }
+                if (facts.Duration is { } duration)
+                {
+                    var ms = (long)duration.TotalMilliseconds;
+                    await files.ExecuteUpdateAsync(s => s.SetProperty(f => f.DurationMs, ms), CancellationToken.None);
+                }
+                if (facts.Media is { } media)
+                {
+                    var json = JsonSerializer.Serialize(media, FileEndpoints.MediaJson);
+                    await files.ExecuteUpdateAsync(s => s.SetProperty(f => f.Media, json), CancellationToken.None);
                 }
             }
             if (text is not null)

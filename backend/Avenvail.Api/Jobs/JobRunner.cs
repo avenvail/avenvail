@@ -249,7 +249,7 @@ public sealed class JobRunner(
         var message = error switch
         {
             OperationCanceledException when timeout.IsCancellationRequested => $"Timed out after {type.Timeout}.",
-            PermanentJobException => error.Message,
+            PermanentJobException or RetryJobLaterException => error.Message,
             _ => $"{error.GetType().Name}: {error.Message}",
         };
         if (error is PermanentJobException || job.Attempt >= job.MaxAttempts)
@@ -259,6 +259,10 @@ public sealed class JobRunner(
         }
 
         var delay = RetryDelay(job.Attempt);
+        if (error is RetryJobLaterException { RetryAfter: var after } && after > delay)
+        {
+            delay = after > MaxRetryDelay ? MaxRetryDelay : after;
+        }
         logger.LogWarning(error, "Job {JobId} ({Type}) failed on attempt {Attempt}; retrying in {Delay}", job.Id, job.Type, job.Attempt, delay);
         var trimmed = Trim(message);
         return await RecordAsync(job, JobState.Queued, s => s

@@ -92,6 +92,7 @@ export function fileListItem(store: DemoStore, file: DemoFile, matches: Api.Sear
 		takenAt: d.takenAt,
 		matches,
 		automation: automation(store, d.id),
+		durationMs: d.media?.durationMs ?? null,
 	}
 }
 

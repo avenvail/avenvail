@@ -153,6 +153,10 @@ public sealed class StoredFile
     public int? Width { get; set; }
     public int? Height { get; set; }
     public DateTime? TakenAt { get; set; }
+    /// <summary>How long a video or audio file plays, in milliseconds, filled in by a media processor.</summary>
+    public long? DurationMs { get; set; }
+    /// <summary>A video or audio file's details (<see cref="Avenvail.Plugins.MediaDetails"/>) as JSON, filled in by a media processor.</summary>
+    public string? Media { get; set; }
     /// <summary>How the file was made when that matters to workflows, such as <see cref="FileOrigins.Paste"/>; null for ordinary uploads.</summary>
     public string? Origin { get; init; }
     /// <summary>The workflow whose run created the file; that workflow never starts on it automatically.</summary>
@@ -423,6 +427,8 @@ public static class ProcessorSkipReasons
     public const string Removed = "removed";
     /// <summary>The file was in Trash when its turn came; it's processed when it's restored.</summary>
     public const string Trashed = "trashed";
+    /// <summary>The processor needs a connection no administrator has yet; it's processed when one is added.</summary>
+    public const string NeedsConnection = "needs_connection";
 }
 
 public static class ProcessorErrorKinds

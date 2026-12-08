@@ -17,9 +17,10 @@ public enum ProcessingMode
 public sealed record EffectiveProcessorSetting(bool Enabled, long? MaxInputBytes);
 
 /// <summary>Queues file processors for a file and tracks each processor's latest outcome per file.</summary>
-public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumerable<IFileProcessor> processors)
+public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumerable<IFileProcessor> processors, ProcessorConnections connections)
 {
     private Dictionary<string, ProcessorSetting>? settings;
+    private readonly Dictionary<string, bool> connected = [];
 
     public IEnumerable<IFileProcessor> Processors => processors;
 
@@ -44,25 +45,48 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     }
 
     /// <summary>Why the processor shouldn't run on the file, or null when it should.</summary>
-    public static string? SkipReason(IFileProcessor processor, EffectiveProcessorSetting setting, ProcessorFile file, ProcessingMode mode)
+    /// <param name="connected">Whether the connection the processor needs, if any, is there.</param>
+    public static string? SkipReason(IFileProcessor processor, EffectiveProcessorSetting setting, ProcessorFile file, ProcessingMode mode, bool connected = true)
     {
         if (!processor.Accepts(file))
         {
             return ProcessorSkipReasons.Unsupported;
         }
-        if (mode == ProcessingMode.Manual)
+        if (mode == ProcessingMode.Automatic)
         {
-            return null;
+            if (!setting.Enabled)
+            {
+                return ProcessorSkipReasons.Disabled;
+            }
+            if (setting.MaxInputBytes is { } max && file.Size > max)
+            {
+                return ProcessorSkipReasons.TooLarge;
+            }
         }
-        if (!setting.Enabled)
-        {
-            return ProcessorSkipReasons.Disabled;
-        }
-        return setting.MaxInputBytes is { } max && file.Size > max ? ProcessorSkipReasons.TooLarge : null;
+        return connected ? null : ProcessorSkipReasons.NeedsConnection;
     }
 
     /// <summary>Reads the settings again on next use. Long jobs call it between batches so they don't act on old settings.</summary>
-    public void RefreshSettings() => settings = null;
+    public void RefreshSettings()
+    {
+        settings = null;
+        connected.Clear();
+    }
+
+    /// <summary>Whether the processor has the connection it needs, or needs none.</summary>
+    public async Task<bool> ConnectedAsync(IFileProcessor processor, CancellationToken ct)
+    {
+        if (processor.Info.Needs is not { } needs)
+        {
+            return true;
+        }
+        if (!connected.TryGetValue(processor.Id, out var available))
+        {
+            available = await connections.AvailableAsync(db, needs, processor.Info.NeedsFeature, ct);
+            connected[processor.Id] = available;
+        }
+        return available;
+    }
 
     public async Task<(EffectiveProcessorSetting Setting, long Stamp)> SettingAsync(IFileProcessor processor, CancellationToken ct)
     {
@@ -86,7 +110,7 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
         foreach (var processor in only ?? processors)
         {
             var (setting, stamp) = await SettingAsync(processor, ct);
-            var reason = SkipReason(processor, setting, input, mode);
+            var reason = SkipReason(processor, setting, input, mode, await ConnectedAsync(processor, ct));
             if (reason is not null)
             {
                 await SkipAsync(file.Id, processor, reason, stamp, ct);

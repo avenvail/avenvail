@@ -14669,7 +14669,8 @@
           "attachments",
           "runs",
           "copies",
-          "createdBy"
+          "createdBy",
+          "media"
         ],
         "type": "object",
         "properties": {
@@ -14790,6 +14791,16 @@
                 "$ref": "#/components/schemas/CreatedBy"
               }
             ]
+          },
+          "media": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MediaInfo"
+              }
+            ]
           }
         }
       },
@@ -14859,7 +14870,8 @@
           "height",
           "takenAt",
           "matches",
-          "automation"
+          "automation",
+          "durationMs"
         ],
         "type": "object",
         "properties": {
@@ -14952,6 +14964,13 @@
                 "$ref": "#/components/schemas/FileAutomationStatus"
               }
             ]
+          },
+          "durationMs": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -16368,6 +16387,93 @@
           }
         }
       },
+      "MediaInfo": {
+        "required": [
+          "durationMs",
+          "format",
+          "videoCodec",
+          "audioCodec",
+          "frameRate",
+          "bitrate",
+          "rotation",
+          "hasAudio",
+          "audioChannels",
+          "sampleRate"
+        ],
+        "type": "object",
+        "properties": {
+          "durationMs": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "How long it plays.",
+            "format": "int64"
+          },
+          "format": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "videoCodec": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "audioCodec": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "frameRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "bitrate": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Bits per second over the whole file.",
+            "format": "int64"
+          },
+          "rotation": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Clockwise degrees a player turns the picture.",
+            "format": "int32"
+          },
+          "hasAudio": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "audioChannels": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sampleRate": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "description": "What a media processor read from a video or audio file."
+      },
       "MergeRequest": {
         "type": "object",
         "properties": {
@@ -17007,6 +17113,7 @@
               "disabled",
               "too_large",
               "removed",
+              "needs_connection",
               null
             ],
             "type": [
@@ -17038,7 +17145,9 @@
           "enabledByDefault",
           "maxInputBytes",
           "maxInputLimit",
-          "customized"
+          "customized",
+          "needs",
+          "connected"
         ],
         "type": "object",
         "properties": {
@@ -17076,6 +17185,18 @@
           "customized": {
             "type": "boolean",
             "description": "Whether an administrator changed the defaults."
+          },
+          "needs": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The kind of connection the processor needs, such as Media processing, or null when it needs none."
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "Whether an administrator has a connection the processor can use. Always true when it needs none.",
+            "default": true
           }
         }
       },
@@ -17088,7 +17209,8 @@
           "skipped",
           "outputFiles",
           "outputBytes",
-          "pending"
+          "pending",
+          "waitingForConnection"
         ],
         "type": "object",
         "properties": {
@@ -17135,6 +17257,12 @@
               "type": "string"
             },
             "description": "Bulk actions queued or running for the processor."
+          },
+          "waitingForConnection": {
+            "type": "integer",
+            "description": "Files waiting for a connection the processor needs.",
+            "format": "int32",
+            "default": 0
           }
         }
       },

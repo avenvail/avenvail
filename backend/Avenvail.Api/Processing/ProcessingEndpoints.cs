@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
+using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Security;
@@ -14,6 +15,8 @@ public static class ProcessingEndpoints
     /// <param name="MaxInputBytes">The automatic limit in effect: the administrator's, or the processor's own when none is set.</param>
     /// <param name="MaxInputLimit">The processor's own limit; an automatic limit can't be higher. Null when it has none.</param>
     /// <param name="Customized">Whether an administrator changed the defaults.</param>
+    /// <param name="Needs">The kind of connection the processor needs, such as Media processing, or null when it needs none.</param>
+    /// <param name="Connected">Whether an administrator has a connection the processor can use. Always true when it needs none.</param>
     public sealed record ProcessorSettingsItem(
         string Id,
         string Name,
@@ -22,7 +25,9 @@ public static class ProcessingEndpoints
         bool EnabledByDefault,
         long? MaxInputBytes,
         long? MaxInputLimit,
-        bool Customized);
+        bool Customized,
+        string? Needs = null,
+        bool Connected = true);
 
     /// <param name="Succeeded">Files whose latest run made output.</param>
     /// <param name="Waiting">Files queued for the processor.</param>
@@ -30,6 +35,7 @@ public static class ProcessingEndpoints
     /// <param name="OutputFiles">Files that have something the processor made.</param>
     /// <param name="OutputBytes">The storage that output takes.</param>
     /// <param name="Pending">Bulk actions queued or running for the processor.</param>
+    /// <param name="WaitingForConnection">Files waiting for a connection the processor needs.</param>
     public sealed record ProcessorStatus(
         string Id,
         int Succeeded,
@@ -38,7 +44,8 @@ public static class ProcessingEndpoints
         int Skipped,
         int OutputFiles,
         long OutputBytes,
-        [property: ApiValues(ProcessBulkJob.Actions.RetryFailed, ProcessBulkJob.Actions.Regenerate, ProcessBulkJob.Actions.RemoveOutput)] IReadOnlyList<string> Pending);
+        [property: ApiValues(ProcessBulkJob.Actions.RetryFailed, ProcessBulkJob.Actions.Regenerate, ProcessBulkJob.Actions.RemoveOutput)] IReadOnlyList<string> Pending,
+        int WaitingForConnection = 0);
 
     /// <param name="MaxInputBytes">Null removes the automatic limit, leaving only the processor's own.</param>
     public sealed record UpdateProcessorSettings(bool Enabled, long? MaxInputBytes);
@@ -56,14 +63,19 @@ public static class ProcessingEndpoints
             .Produces<ProcessorSettingsItem>();
     }
 
-    private static async Task<IReadOnlyList<ProcessorSettingsItem>> ListAsync(AvenvailDbContext db, FileProcessing processing, CancellationToken ct)
+    private static async Task<IReadOnlyList<ProcessorSettingsItem>> ListAsync(AvenvailDbContext db, FileProcessing processing, ConnectionRegistry registry, CancellationToken ct)
     {
         var settings = await db.ProcessorSettings.AsNoTracking().ToDictionaryAsync(s => s.Processor, ct);
-        return [.. processing.Processors.OrderBy(p => p.Info.Name, StringComparer.OrdinalIgnoreCase).Select(p => Item(p, settings.GetValueOrDefault(p.Id)))];
+        var items = new List<ProcessorSettingsItem>();
+        foreach (var p in processing.Processors.OrderBy(p => p.Info.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            items.Add(await ItemAsync(p, settings.GetValueOrDefault(p.Id), processing, registry, ct));
+        }
+        return items;
     }
 
     private static async Task<IResult> UpdateAsync(string id, UpdateProcessorSettings body, AvenvailDbContext db, FileProcessing processing, JobQueue queue,
-        ILoggerFactory loggers, CancellationToken ct)
+        ConnectionRegistry registry, ILoggerFactory loggers, CancellationToken ct)
     {
         var processor = processing.Processors.SingleOrDefault(p => p.Id == id);
         if (processor is null)
@@ -89,7 +101,7 @@ public static class ProcessingEndpoints
         await db.SaveChangesAsync(ct);
         var setting = await db.ProcessorSettings.AsNoTracking().SingleAsync(s => s.Processor == id, ct);
         loggers.CreateLogger(typeof(ProcessingEndpoints)).LogInformation("Processing settings for {Processor} changed: enabled {Enabled}, limit {Limit}", id, setting.Enabled, setting.MaxInputBytes);
-        return Results.Ok(Item(processor, setting));
+        return Results.Ok(await ItemAsync(processor, setting, processing, registry, ct));
     }
 
     private static readonly string[] Skips = [ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed];
@@ -106,6 +118,7 @@ public static class ProcessingEndpoints
                 Waiting = g.Count(r => r.State == ProcessorRunState.Queued),
                 Failed = g.Count(r => r.State == ProcessorRunState.Failed),
                 Skipped = g.Count(r => r.State == ProcessorRunState.Skipped && Skips.Contains(r.SkipReason)),
+                NeedsConnection = g.Count(r => r.State == ProcessorRunState.Skipped && r.SkipReason == ProcessorSkipReasons.NeedsConnection),
             })
             .ToDictionaryAsync(c => c.Processor, ct);
         var usage = await ProcessorOutputs.UsageAsync(db, processing.Processors.Select(p => p.Id), ct);
@@ -117,7 +130,7 @@ public static class ProcessingEndpoints
             var u = usage.GetValueOrDefault(p.Id);
             var actions = new[] { ProcessBulkJob.Actions.RetryFailed, ProcessBulkJob.Actions.Regenerate, ProcessBulkJob.Actions.RemoveOutput }
                 .Where(a => pending.Contains(ProcessBulkJob.DedupKey(p.Id, a))).ToList();
-            return new ProcessorStatus(p.Id, c?.Succeeded ?? 0, c?.Waiting ?? 0, c?.Failed ?? 0, c?.Skipped ?? 0, u?.Files ?? 0, u?.Bytes ?? 0, actions);
+            return new ProcessorStatus(p.Id, c?.Succeeded ?? 0, c?.Waiting ?? 0, c?.Failed ?? 0, c?.Skipped ?? 0, u?.Files ?? 0, u?.Bytes ?? 0, actions, c?.NeedsConnection ?? 0);
         })];
     }
 
@@ -138,7 +151,7 @@ public static class ProcessingEndpoints
         return Results.Accepted(value: status);
     }
 
-    private static async Task<IResult> ResetAsync(string id, AvenvailDbContext db, FileProcessing processing, JobQueue queue, CancellationToken ct)
+    private static async Task<IResult> ResetAsync(string id, AvenvailDbContext db, FileProcessing processing, JobQueue queue, ConnectionRegistry registry, CancellationToken ct)
     {
         var processor = processing.Processors.SingleOrDefault(p => p.Id == id);
         if (processor is null)
@@ -150,14 +163,15 @@ public static class ProcessingEndpoints
             await ProcessBacklogJob.QueueOnceAsync(db, queue, ct);
             await db.SaveChangesAsync(ct);
         }
-        return Results.Ok(Item(processor, null));
+        return Results.Ok(await ItemAsync(processor, null, processing, registry, ct));
     }
 
-    private static ProcessorSettingsItem Item(IFileProcessor processor, ProcessorSetting? setting)
+    private static async Task<ProcessorSettingsItem> ItemAsync(IFileProcessor processor, ProcessorSetting? setting, FileProcessing processing, ConnectionRegistry registry, CancellationToken ct)
     {
         var info = processor.Info;
         var effective = FileProcessing.Effective(processor, setting);
+        var needs = info.Needs is { } key ? registry.Capability(key)?.Name ?? key : null;
         return new ProcessorSettingsItem(processor.Id, info.Name, info.Description, effective.Enabled, info.EnabledByDefault,
-            effective.MaxInputBytes, info.MaxInputBytes, setting is not null);
+            effective.MaxInputBytes, info.MaxInputBytes, setting is not null, needs, await processing.ConnectedAsync(processor, ct));
     }
 }
