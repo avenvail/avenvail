@@ -379,7 +379,7 @@ public static class TwoFactor
 
     /// <summary>Codes only protect password sign-in, so accounts without a usable password don't set them up.</summary>
     private static bool Available(User user, AvenvailOptions options) =>
-        user.PasswordHash is not null && !options.Oidc.DisablePasswordLogin;
+        user.PasswordHash is not null && !options.PasswordLoginDisabled;
 
     internal static async Task<bool> CheckCodeAsync(UserManager<User> users, User user, string? code)
     {

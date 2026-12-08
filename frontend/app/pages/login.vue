@@ -31,6 +31,7 @@
 				</div>
 			</form>
 			<div v-else class="space-y-4">
+				<UAlert v-if="proxyError" color="warning" variant="subtle" :title="proxyError" icon="i-lucide-shield-alert" data-testid="proxy-error" />
 				<UAlert v-if="error && !passwordLogin" color="error" variant="subtle" :title="error" icon="i-lucide-circle-alert" />
 				<div v-if="options?.sso || canUsePasskey" class="space-y-2">
 					<UButton v-if="options?.sso" href="/api/v1/auth/sso/start" external block color="neutral" variant="outline" icon="i-lucide-key-round">
@@ -86,6 +87,7 @@ const canUsePasskey = ref(false)
 const { data: source } = useSourceCode()
 const { data: options } = await useAsyncData('sign-in-options', () => Api.getSignInOptions().then(r => r.data))
 const passwordLogin = computed(() => options.value?.passwordLogin ?? true)
+const proxyError = computed(() => options.value?.proxyError ? translateProblem({ code: options.value.proxyError }) : null)
 
 onMounted(() => {
 	canUsePasskey.value = passkeysSupported()

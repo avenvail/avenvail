@@ -27,10 +27,11 @@ const colorMode = useColorMode()
 const { demo } = useRuntimeConfig().public
 
 async function logout() {
-	await Api.logout()
+	const { data } = await Api.logout()
 	me.value = null
 	if ('caches' in window) await clearAllSharedItems().catch(() => {})
-	await navigateTo('/login')
+	if (data?.redirectUrl) await navigateTo(data.redirectUrl, { external: true })
+	else await navigateTo('/login')
 }
 
 const modes = [

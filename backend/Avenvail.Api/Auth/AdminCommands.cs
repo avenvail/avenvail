@@ -15,6 +15,7 @@ public static class AdminCommands
         Usage:
           admin reset-password <user name> [--revoke-tokens]
           admin make-admin <user name>
+          admin rename-user <user name> <new user name>
           admin backup <file or folder> [--no-blobs] [--keep <count>]
           admin verify-backup <file>
           admin restore <file> [--force]
@@ -33,6 +34,8 @@ public static class AdminCommands
                     return await ResetPasswordAsync(services, userName, flags is ["--revoke-tokens"], output);
                 case ["admin", "make-admin", var userName]:
                     return await MakeAdminAsync(services, userName, output);
+                case ["admin", "rename-user", var userName, var newName]:
+                    return await RenameUserAsync(services, userName, newName, output);
                 case ["admin", "backup", var target, .. var flags] when ParseBackupFlags(flags) is { } parsed:
                     await Backups(services, dataDir, output).CreateAsync(target, parsed.IncludeBlobs, parsed.Keep, CancellationToken.None);
                     return 0;
@@ -169,6 +172,38 @@ public static class AdminCommands
         }
         await db.SaveChangesAsync();
         await output.WriteLineAsync($"'{user.UserName}' is now an active administrator.");
+        return 0;
+    }
+
+    /// <summary>Gives an account the name a sign-in proxy sends for that person, such as their email address.</summary>
+    private static async Task<int> RenameUserAsync(IServiceProvider services, string userName, string newName, TextWriter output)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        DatabaseMigrator.Migrate(db);
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var user = await users.FindByNameAsync(userName);
+        if (user is null || user.DeletedAt is not null)
+        {
+            await output.WriteLineAsync($"No user named '{userName}'.");
+            return 1;
+        }
+        newName = newName.Trim();
+        if (newName.Length is 0 or > UserEndpoints.MaxUserNameLength)
+        {
+            await output.WriteLineAsync($"User names must be 1 to {UserEndpoints.MaxUserNameLength} characters.");
+            return 1;
+        }
+        var oldName = user.UserName;
+        var result = await users.SetUserNameAsync(user, newName);
+        if (!result.Succeeded)
+        {
+            await output.WriteLineAsync(string.Join(" ", result.Errors.Select(e => e.Description)));
+            return 1;
+        }
+        Audit.Add(db, null, "user.renamed", user.Id, new { from = oldName, to = user.UserName, via = "cli" });
+        await db.SaveChangesAsync();
+        await output.WriteLineAsync($"'{oldName}' is now '{user.UserName}'. Their sessions are signed out; API tokens keep working.");
         return 0;
     }
 }

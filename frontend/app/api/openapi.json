@@ -57,6 +57,113 @@
         }
       }
     },
+    "/api/v1/auth/trusted-header/configuration": {
+      "get": {
+        "tags": [
+          "Sign-in"
+        ],
+        "summary": "Get the proxy sign-in configuration",
+        "description": "Dashboard session only, for administrators; API tokens are refused.",
+        "operationId": "GetTrustedHeaderConfiguration",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyConfiguration"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/account/confirm-identity/proxy": {
+      "post": {
+        "tags": [
+          "Two-factor and passkeys"
+        ],
+        "summary": "Confirm your identity with your sign-in proxy",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ConfirmIdentityWithProxy",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/uploads": {
       "post": {
         "tags": [
@@ -2152,6 +2259,16 @@
         "summary": "Sign out",
         "operationId": "Logout",
         "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResult"
+                }
+              }
+            }
+          },
           "204": {
             "description": "No Content"
           },
@@ -17740,6 +17857,21 @@
           }
         }
       },
+      "LogoutResult": {
+        "required": [
+          "redirectUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "redirectUrl": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Where to go next, such as the sign-in proxy's logout page."
+          }
+        }
+      },
       "Me": {
         "required": [
           "id",
@@ -18760,6 +18892,86 @@
             }
           }
         }
+      },
+      "ProxyConfiguration": {
+        "required": [
+          "enabled",
+          "fromTrustedProxy",
+          "peerAddress",
+          "headerUser",
+          "userHeader",
+          "groupsHeader",
+          "trustedProxies",
+          "autoCreateUsers",
+          "allowedGroups",
+          "adminGroups",
+          "logoutUrl",
+          "disablePasswordLogin"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "fromTrustedProxy": {
+            "type": "boolean",
+            "description": "Whether this request came from one of the trusted proxy addresses."
+          },
+          "peerAddress": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address this request's connection came from."
+          },
+          "headerUser": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The user name this request's proxy sent, when it came from a trusted proxy."
+          },
+          "userHeader": {
+            "type": "string"
+          },
+          "groupsHeader": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "trustedProxies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "autoCreateUsers": {
+            "type": "boolean"
+          },
+          "allowedGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "adminGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "logoutUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "disablePasswordLogin": {
+            "type": "boolean"
+          }
+        },
+        "description": "What an administrator needs to set up or check proxy sign-in, plus what this request looked like."
       },
       "QuarantineItem": {
         "required": [
@@ -20071,7 +20283,8 @@
       "SignInOptions": {
         "required": [
           "passwordLogin",
-          "sso"
+          "sso",
+          "proxyError"
         ],
         "type": "object",
         "properties": {
@@ -20087,6 +20300,13 @@
                 "$ref": "#/components/schemas/SsoOption"
               }
             ]
+          },
+          "proxyError": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why the sign-in proxy's header didn't sign this request in, such as proxy_not_linked."
           }
         }
       },

@@ -29,7 +29,7 @@ public static class AccountSetupEndpoints
 
     private static async Task<IResult> CompleteAsync(CompleteRequest body, UserAccounts accounts, UserManager<User> users, SignInManager<User> signIn, AvenvailDbContext db, IOptions<AvenvailOptions> options, CancellationToken ct)
     {
-        if (options.Value.Oidc.DisablePasswordLogin)
+        if (options.Value.PasswordLoginDisabled)
         {
             return AuthEndpoints.PasswordLoginDisabled();
         }
