@@ -306,7 +306,8 @@ export function libraryHandlers(store: DemoStore): HttpHandler[] {
 				return status ? [{ fileId: id, status }] : []
 			}) }
 		}),
-		on(H.handleListDuplicates, () => ({ items: [], nextCursor: null, total: 0, totalWasted: 0 })),
+		on(H.handleListDuplicates, () => ({ items: [], nextCursor: null, total: 0, totalWasted: 0, totalExtra: 0 })),
+		on(H.handleGetDuplicateGroup, () => { throw notFound('group') }),
 		on(H.handleGetFile, ({ params }) => fileDetail(store, requireFile(store, params.id))),
 		on(H.handleRenameFile, async ({ params, request }) => {
 			const file = requireFile(store, params.id)
