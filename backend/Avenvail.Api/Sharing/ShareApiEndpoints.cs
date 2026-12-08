@@ -5,6 +5,7 @@ using Avenvail.Api.Common;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
+using Avenvail.Api.Library;
 using Avenvail.Api.Security;
 using Avenvail.Plugins;
 
@@ -123,80 +124,8 @@ public static class ShareApiEndpoints
     /// <param name="sort">created (newest first), expires (soonest first, links that never expire last) or activity (most recently opened first).</param>
     private static async Task<IResult> ListAllAsync(
         string? state, string? q, string? access, string? expiry, Guid? file, Guid? folder, string? sort, string? cursor, int? limit,
-        ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, CancellationToken ct)
-    {
-        var parsed = ShareListQuery.Parse(state, access, expiry, sort, cursor);
-        if (parsed.Error is { } error)
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, error.Code, error.Message);
-        }
-        var list = parsed.Query!;
-        var take = Math.Clamp(limit ?? 50, 1, 200);
-        var ownerId = FileEndpoints.OwnerId(user);
-        var now = DateTime.UtcNow;
-
-        var owned = Owned(db, ownerId);
-        if (file is { } fileId)
-        {
-            owned = owned.Where(s => s.FileId == fileId || s.Files.Any(f => f.FileId == fileId));
-        }
-        if (folder is { } folderId)
-        {
-            owned = owned.Where(s => s.FolderId == folderId);
-        }
-        var filtered = list.Filter(owned, q, now);
-        var counts = new ShareCounts(
-            await ShareListQuery.InState(filtered, "active", now).CountAsync(ct),
-            await ShareListQuery.InState(filtered, "inactive", now).CountAsync(ct));
-
-        var rows = await list.Page(ShareListQuery.InState(filtered, list.State, now))
-            .Take(take + 1)
-            .Select(s => new
-            {
-                Share = s,
-                File = s.FileId == null ? null : new FileRow(s.File!.Id, s.File.DisplayName, s.File.MimeType, s.File.Size,
-                    s.File.Derivatives.Where(d => d.Kind == DerivativeKinds.Thumbnail).Select(d => (Guid?)d.BlobId).FirstOrDefault()),
-                FolderName = s.FolderId == null ? null : s.Folder!.Name,
-                FileCount = s.Files.Count(f => f.File.State == FileState.Active),
-            })
-            .ToListAsync(ct);
-
-        var page = rows.Take(take).ToList();
-        var collectionIds = page.Where(r => r.Share.FileId is null && r.Share.FolderId is null).Select(r => r.Share.Id).ToList();
-        var previews = (await db.ShareFiles
-            .Where(sf => collectionIds.Contains(sf.ShareId) && sf.File.State == FileState.Active)
-            .Select(sf => new
-            {
-                sf.ShareId,
-                sf.Position,
-                Row = new FileRow(sf.File.Id, sf.File.DisplayName, sf.File.MimeType, sf.File.Size,
-                    sf.File.Derivatives.Where(d => d.Kind == DerivativeKinds.Thumbnail).Select(d => (Guid?)d.BlobId).FirstOrDefault()),
-            })
-            .ToListAsync(ct))
-            .GroupBy(p => p.ShareId)
-            .ToDictionary(g => g.Key, g => g.MinBy(p => p.Position)!.Row);
-        var o = options.Value;
-        return Results.Ok(new ShareListPage(
-            [.. page.Select(r =>
-            {
-                var collection = r.Share.FileId is null && r.Share.FolderId is null;
-                var item = Item(r.Share, shares, o, collection && r.FileCount == 0);
-                return new ShareListItem(item.Id, item.Url, item.RawUrl, item.CreatedAt, item.ExpiresAt, item.RevokedAt, item.Active,
-                    item.HasPassword, item.MaxDownloads, item.Downloads, item.Views, item.LastAccessedAt, item.Name, item.Kind,
-                    r.File?.ToShared(),
-                    r.Share.FolderId is { } folderId ? new SharedFolder(folderId, r.FolderName!) : null,
-                    collection ? r.FileCount : null,
-                    collection && previews.TryGetValue(r.Share.Id, out var preview) ? preview.ToShared() : null,
-                    item.Empty);
-            })],
-            rows.Count > take ? list.CursorAfter(page[^1].Share) : null,
-            counts));
-    }
-
-    private sealed record FileRow(Guid Id, string Name, string MimeType, long Size, Guid? Thumbnail)
-    {
-        public SharedFile ToShared() => new(Id, Name, MimeType, Size, FileEndpoints.ContentPath(Id), FileEndpoints.ThumbnailPath(Id, Thumbnail));
-    }
+        ClaimsPrincipal user, LibraryShares shares, CancellationToken ct) =>
+        (await shares.ListAsync(LibraryActor.From(user), new ShareListQueryRequest(state, q, access, expiry, file, folder, sort, cursor, limit), ct)).ToHttp(Results.Ok);
 
     /// <summary>Revokes several of the owner's links at once. Links already revoked, or not found, are skipped.</summary>
     private static async Task<IResult> RevokeManyAsync(RevokeSharesRequest body, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
@@ -219,98 +148,16 @@ public static class ShareApiEndpoints
         return Results.Ok(new RevokeSharesResult(targets.Count));
     }
 
-    private static async Task<IResult> ListAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, CancellationToken ct)
-    {
-        var file = await FileEndpoints.FindAsync(db, id, FileEndpoints.OwnerId(user), ct);
-        return file is null
-            ? ApiProblems.NotFound()
-            : Results.Ok(file.Shares.OrderBy(s => s.Id).Select(s => Item(s, shares, options.Value)));
-    }
+    private static async Task<IResult> ListAsync(Guid id, ClaimsPrincipal user, LibraryShares shares, CancellationToken ct) =>
+        (await shares.ForFileAsync(LibraryActor.From(user), id, ct)).ToHttp(Results.Ok);
 
-    private static async Task<IResult> CreateAsync(Guid id, CreateShareRequest? body, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, CancellationToken ct)
-    {
-        DateTime? expiresAt = body?.ExpiresAt is { } requested
-            ? (requested.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(requested, DateTimeKind.Utc) : requested.ToUniversalTime())
-            : null;
-        if (expiresAt <= DateTime.UtcNow)
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "expiry_in_past", "The expiry time must be in the future.");
-        }
-        if (ShareAccess.Validate(body?.Password, body?.MaxDownloads) is { } invalid)
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "share_invalid", invalid);
-        }
-        var name = ShareAccess.NormalizeName(body?.Name, out var nameError);
-        if (nameError is not null)
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "share_invalid", nameError);
-        }
-        var file = await FileEndpoints.FindAsync(db, id, FileEndpoints.OwnerId(user), ct);
-        if (file is null)
-        {
-            return ApiProblems.NotFound();
-        }
-        var (share, _) = shares.Add(db, file, expiresAt);
-        share.PasswordHash = body?.Password is { } password ? ShareAccess.HashPassword(password) : null;
-        share.MaxDownloads = body?.MaxDownloads;
-        share.Name = name;
-        await db.SaveChangesAsync(ct);
-        return Results.Json(Item(share, shares, options.Value), statusCode: StatusCodes.Status201Created);
-    }
+    private static async Task<IResult> CreateAsync(Guid id, CreateShareRequest? body, ClaimsPrincipal user, LibraryShares shares, CancellationToken ct) =>
+        (await shares.CreateAsync(LibraryActor.From(user), new NewShare([id], null, body?.ExpiresAt, body?.Password, body?.MaxDownloads, body?.Name), ct)).ToHttp(Created);
 
-    private static async Task<IResult> CreateCollectionAsync(CreateCollectionShareRequest body, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, CancellationToken ct)
-    {
-        if ((body.FileIds is null) == (body.FolderId is null))
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "share_invalid", "Give either fileIds or folderId.");
-        }
-        var fileIds = body.FileIds?.Distinct().ToList();
-        if (fileIds is { Count: 0 or > MaxShareFiles })
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "share_invalid", $"A link can hold 1 to {MaxShareFiles:N0} files. Share a folder for more.");
-        }
-        DateTime? expiresAt = body.ExpiresAt is { } requested
-            ? (requested.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(requested, DateTimeKind.Utc) : requested.ToUniversalTime())
-            : null;
-        if (expiresAt <= DateTime.UtcNow)
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "expiry_in_past", "The expiry time must be in the future.");
-        }
-        if (ShareAccess.Validate(body.Password, body.MaxDownloads) is { } invalid)
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "share_invalid", invalid);
-        }
-        var name = ShareAccess.NormalizeName(body.Name, out var nameError);
-        if (nameError is not null)
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "share_invalid", nameError);
-        }
-        var ownerId = FileEndpoints.OwnerId(user);
-        Share share;
-        if (body.FolderId is { } folderId)
-        {
-            var folder = await db.Folders.SingleOrDefaultAsync(f => f.Id == folderId && f.OwnerId == ownerId && f.State == FolderState.Active, ct);
-            if (folder is null)
-            {
-                return ApiProblems.NotFound();
-            }
-            (share, _) = shares.Add(db, folder, expiresAt);
-        }
-        else
-        {
-            var found = await db.Files.Where(f => fileIds!.Contains(f.Id) && f.OwnerId == ownerId && f.State == FileState.Active).ToListAsync(ct);
-            if (found.Count != fileIds!.Count)
-            {
-                return ApiProblems.NotFound();
-            }
-            (share, _) = found.Count == 1 ? shares.Add(db, found[0], expiresAt) : shares.Add(db, ownerId, fileIds, expiresAt);
-        }
-        share.PasswordHash = body.Password is { } password ? ShareAccess.HashPassword(password) : null;
-        share.MaxDownloads = body.MaxDownloads;
-        share.Name = name;
-        await db.SaveChangesAsync(ct);
-        return Results.Json(Item(share, shares, options.Value), statusCode: StatusCodes.Status201Created);
-    }
+    private static async Task<IResult> CreateCollectionAsync(CreateCollectionShareRequest body, ClaimsPrincipal user, LibraryShares shares, CancellationToken ct) =>
+        (await shares.CreateAsync(LibraryActor.From(user), new NewShare(body.FileIds, body.FolderId, body.ExpiresAt, body.Password, body.MaxDownloads, body.Name), ct)).ToHttp(Created);
+
+    private static IResult Created(ShareItem item) => Results.Json(item, statusCode: StatusCodes.Status201Created);
 
     private static async Task<IResult> UpdateAsync(Guid id, UpdateShareRequest body, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, CancellationToken ct)
     {

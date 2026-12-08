@@ -7,6 +7,7 @@ using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
+using Avenvail.Api.Library;
 using Avenvail.Api.Security;
 using Avenvail.Plugins.Workflows;
 
@@ -44,19 +45,8 @@ public static class FieldEndpoints
 
     public sealed record SetFieldRequest(JsonNode? Value);
 
-    private static async Task<IResult> ListAsync(ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
-    {
-        var ownerId = FileEndpoints.OwnerId(user);
-        var rows = await db.Set<FieldDefinition>().Where(f => f.OwnerId == ownerId)
-            .OrderBy(f => f.Label)
-            .Select(f => new
-            {
-                Field = f,
-                Count = db.Set<FileField>().Count(v => v.FieldId == f.Id && db.Files.Any(x => x.Id == v.FileId && x.State == FileState.Active)),
-            })
-            .ToListAsync(ct);
-        return Results.Ok(rows.Select(r => Item(r.Field, r.Count)).ToList());
-    }
+    private static async Task<IResult> ListAsync(ClaimsPrincipal user, LibraryFields fields, CancellationToken ct) =>
+        Results.Ok(await fields.ListAsync(LibraryActor.From(user), ct));
 
     private static async Task<IResult> CreateAsync(CreateFieldRequest body, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
     {
@@ -213,55 +203,17 @@ public static class FieldEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> FileFieldsAsync(Guid fileId, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
-    {
-        var ownerId = FileEndpoints.OwnerId(user);
-        if (!await db.Files.AnyAsync(f => f.Id == fileId && f.OwnerId == ownerId && f.State == FileState.Active, ct))
-        {
-            return ApiProblems.NotFound();
-        }
-        return Results.Ok(await ForFileAsync(db, fileId, ct));
-    }
+    private static async Task<IResult> FileFieldsAsync(Guid fileId, ClaimsPrincipal user, LibraryFields fields, CancellationToken ct) =>
+        (await fields.ForFileAsync(LibraryActor.From(user), fileId, ct)).ToHttp(Results.Ok);
 
-    private static async Task<IResult> SetAsync(Guid fileId, Guid fieldId, SetFieldRequest body, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct) =>
-        await WriteAsync(fileId, fieldId, body.Value, user, db, ct);
+    private static async Task<IResult> SetAsync(Guid fileId, Guid fieldId, SetFieldRequest body, ClaimsPrincipal user, LibraryFields fields, CancellationToken ct) =>
+        (await fields.SetAsync(LibraryActor.From(user), fileId, fieldId, body.Value, ct)).ToHttp(Results.Ok);
 
-    private static async Task<IResult> ClearAsync(Guid fileId, Guid fieldId, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct) =>
-        await WriteAsync(fileId, fieldId, null, user, db, ct);
-
-    private static async Task<IResult> WriteAsync(Guid fileId, Guid fieldId, JsonNode? value, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
-    {
-        var ownerId = FileEndpoints.OwnerId(user);
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        if (!await db.Files.AnyAsync(f => f.Id == fileId && f.OwnerId == ownerId && f.State == FileState.Active, ct))
-        {
-            return ApiProblems.NotFound();
-        }
-        var field = await db.Set<FieldDefinition>().SingleOrDefaultAsync(f => f.Id == fieldId && f.OwnerId == ownerId, ct);
-        if (field is null)
-        {
-            return FieldNotFound();
-        }
-        var (source, provenance) = SourceOf(user);
-        try
-        {
-            await FieldStore.WriteAsync(db, fileId, ownerId, field, value, FieldWriteMode.Overwrite, source, provenance,
-                payload => db.OutboxEvents.Add(new OutboxEvent { Type = FieldStore.ChangedEvent, Payload = payload.ToJsonString() }), ct);
-        }
-        catch (FieldWriteException e)
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, e.Code, e.Message, new { label = field.Label });
-        }
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-        return Results.Ok(await ForFileAsync(db, fileId, ct));
-    }
+    private static async Task<IResult> ClearAsync(Guid fileId, Guid fieldId, ClaimsPrincipal user, LibraryFields fields, CancellationToken ct) =>
+        (await fields.SetAsync(LibraryActor.From(user), fileId, fieldId, null, ct)).ToHttp(Results.Ok);
 
     /// <summary>Who is writing: a person in the app, or an API token.</summary>
-    public static (string Source, string? Provenance) SourceOf(ClaimsPrincipal user) =>
-        user.FindFirstValue(AvenvailClaims.TokenId) is { } tokenId
-            ? (ProvenanceSources.Api, new JsonObject { ["tokenId"] = tokenId }.ToJsonString())
-            : (ProvenanceSources.User, null);
+    public static (string Source, string? Provenance) SourceOf(ClaimsPrincipal user) => LibraryActor.From(user).Provenance;
 
     public static async Task<IReadOnlyList<FileFieldItem>> ForFileAsync(AvenvailDbContext db, Guid fileId, CancellationToken ct)
     {
@@ -323,8 +275,7 @@ public static class FieldEndpoints
         }
     }
 
-    private static FieldItem Item(FieldDefinition f, int count) =>
-        new(f.Id, f.Key, f.Label, f.Type, FieldTypes.Choices(f.Options), f.ShowOnShares, f.Searchable, f.PluginId, count, f.CreatedAt);
+    private static FieldItem Item(FieldDefinition f, int count) => LibraryFields.Item(f, count);
 
     private static async Task<IResult?> SaveAsync(AvenvailDbContext db, CancellationToken ct)
     {
@@ -339,8 +290,7 @@ public static class FieldEndpoints
         }
     }
 
-    internal static IResult FieldNotFound() =>
-        ApiProblems.Result(StatusCodes.Status404NotFound, "field_not_found", "That field no longer exists.");
+    internal static IResult FieldNotFound() => LibraryProblems.FieldNotFound.ToResult();
 
     private static IResult LabelInvalid() =>
         ApiProblems.Result(StatusCodes.Status400BadRequest, "field_label_invalid", $"Field names must be 1 to {FieldTypes.MaxLabelLength} characters.", new { maxLength = FieldTypes.MaxLabelLength });
