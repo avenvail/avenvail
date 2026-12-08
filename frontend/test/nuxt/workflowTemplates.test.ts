@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 function resource(extra: Partial<TemplateResource> = {}): TemplateResource {
-	return { key: 'ai', type: 'connection', name: 'AI connection', description: null, required: true, fieldKey: null, fieldType: null, fieldOptions: null, capability: 'ai.chat', capabilityVersion: 1, features: [], ...extra }
+	return { key: 'ai', type: 'connection', name: 'AI connection', description: null, required: true, fieldKey: null, fieldType: null, fieldOptions: null, capability: 'ai.chat', capabilityVersion: 1, features: [], limitsTrigger: false, ...extra }
 }
 
 function template(name: string, extra: Partial<TemplateItem> = {}): TemplateItem {

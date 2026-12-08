@@ -50,7 +50,8 @@
         "capabilityVersion": 1,
         "features": [
           "images"
-        ]
+        ],
+        "limitsTrigger": false
       }
     ],
     "inputs": [
@@ -164,7 +165,8 @@
         "capabilityVersion": 1,
         "features": [
           "images"
-        ]
+        ],
+        "limitsTrigger": false
       },
       {
         "key": "merchant",
@@ -177,7 +179,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "date",
@@ -190,7 +193,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "total",
@@ -203,7 +207,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "receipts",
@@ -216,7 +221,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -284,7 +290,8 @@
         "capabilityVersion": 1,
         "features": [
           "images"
-        ]
+        ],
+        "limitsTrigger": false
       },
       {
         "key": "notify",
@@ -297,7 +304,8 @@
         "fieldOptions": null,
         "capability": "notify",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       },
       {
         "key": "camera",
@@ -310,7 +318,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": true
       },
       {
         "key": "receipts",
@@ -323,7 +332,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "merchant",
@@ -336,7 +346,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "date",
@@ -349,7 +360,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "total",
@@ -362,7 +374,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "check",
@@ -375,7 +388,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -407,7 +421,7 @@
     "overview": [
       "A PDF or other document is added to Bills.",
       "Avenvail reads its text, and AI picks out who it\u0027s from, the amount and the due date.",
-      "They\u0027re saved in fields, and you get a notification about the new bill.",
+      "They\u0027re saved in fields, and you get a notification about the new bill. If there\u0027s no due date on it, the notification says so.",
       "The run waits until the due date, then reminds you. A due date more than 30 days away gets a note to set your own reminder instead."
     ],
     "kind": "library",
@@ -419,8 +433,9 @@
       "avenvail.core.set-field@1",
       "avenvail.core.set-field@1",
       "avenvail.core.set-field@1",
-      "avenvail.core.notify@1",
       "avenvail.core.condition@1",
+      "avenvail.core.notify@1",
+      "avenvail.core.notify@1",
       "avenvail.core.set-values@1",
       "avenvail.core.wait@1",
       "avenvail.core.notify@1",
@@ -441,7 +456,8 @@
         "fieldOptions": null,
         "capability": "ai.chat",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       },
       {
         "key": "notify",
@@ -454,7 +470,8 @@
         "fieldOptions": null,
         "capability": "notify",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       },
       {
         "key": "bills",
@@ -467,7 +484,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": true
       },
       {
         "key": "payee",
@@ -480,7 +498,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "amount",
@@ -493,7 +512,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "due",
@@ -506,7 +526,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -563,7 +584,8 @@
         "capabilityVersion": 1,
         "features": [
           "images"
-        ]
+        ],
+        "limitsTrigger": false
       },
       {
         "key": "notify",
@@ -576,7 +598,8 @@
         "fieldOptions": null,
         "capability": "notify",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -637,7 +660,8 @@
         "fieldOptions": null,
         "capability": "ai.chat",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       },
       {
         "key": "inbox",
@@ -650,7 +674,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": true
       }
     ],
     "inputs": [
@@ -725,7 +750,8 @@
         "capabilityVersion": 1,
         "features": [
           "images"
-        ]
+        ],
+        "limitsTrigger": false
       }
     ],
     "inputs": [
@@ -791,7 +817,8 @@
         ],
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": true
       },
       {
         "key": "paid",
@@ -804,7 +831,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -855,7 +883,8 @@
         "fieldOptions": null,
         "capability": "notify",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -909,7 +938,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "videos",
@@ -922,7 +952,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "documents",
@@ -935,7 +966,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "audio",
@@ -948,7 +980,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "archives",
@@ -961,7 +994,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -1015,7 +1049,8 @@
         "capabilityVersion": 1,
         "features": [
           "attachments"
-        ]
+        ],
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -1069,7 +1104,8 @@
         "capabilityVersion": 1,
         "features": [
           "attachments"
-        ]
+        ],
+        "limitsTrigger": false
       },
       {
         "key": "post",
@@ -1082,7 +1118,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": true
       }
     ],
     "inputs": [],
@@ -1134,7 +1171,8 @@
         "fieldOptions": null,
         "capability": "notify",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       },
       {
         "key": "share",
@@ -1147,7 +1185,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": true
       }
     ],
     "inputs": [],
@@ -1246,7 +1285,8 @@
         "fieldOptions": null,
         "capability": "avenvail.immich.photos",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       },
       {
         "key": "camera",
@@ -1259,7 +1299,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": true
       },
       {
         "key": "photos",
@@ -1272,7 +1313,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [
@@ -1337,7 +1379,8 @@
         "fieldOptions": null,
         "capability": "avenvail.immich.photos",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       },
       {
         "key": "link",
@@ -1350,7 +1393,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [
@@ -1419,7 +1463,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "clips",
@@ -1432,7 +1477,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "videos",
@@ -1445,7 +1491,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [
@@ -1511,7 +1558,8 @@
         "fieldOptions": null,
         "capability": "ocr",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -1523,7 +1571,7 @@
     "slug": "post-error-screenshots-to-chat",
     "pluginId": "avenvail.ocr",
     "name": "Post error screenshots to your team chat",
-    "description": "Reads the text in each new screenshot, and when it shows an error, exception or failed build, tags it and posts it to Slack, Discord or Telegram with the text it found.",
+    "description": "Reads the text in each new screenshot in your Screenshots folder, and when it shows an error, exception or failed build, tags it and posts it to Slack, Discord or Telegram with the text it found.",
     "icon": "bug",
     "category": "notifications",
     "keywords": [
@@ -1543,7 +1591,7 @@
       "notification"
     ],
     "overview": [
-      "A PNG, JPEG or WebP screenshot is uploaded, such as from ShareX.",
+      "A PNG, JPEG or WebP screenshot is uploaded to Screenshots, such as from ShareX.",
       "Avenvail reads the text in it and saves it as an OCR text attachment, which search finds.",
       "If the text mentions an error, exception, traceback, failure or crash, the screenshot is tagged error.",
       "It\u0027s posted to your team chat with the first lines of its text. Other screenshots just stay searchable."
@@ -1563,6 +1611,20 @@
     "missing": [],
     "resources": [
       {
+        "key": "screenshots",
+        "type": "folder",
+        "name": "Screenshots",
+        "description": "Only screenshots uploaded here are read and can be posted, such as the folder your ShareX token uploads to.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      },
+      {
         "key": "ocr",
         "type": "connection",
         "name": "OCR connection",
@@ -1573,7 +1635,8 @@
         "fieldOptions": null,
         "capability": "ocr",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       },
       {
         "key": "chat",
@@ -1588,7 +1651,8 @@
         "capabilityVersion": 1,
         "features": [
           "attachments"
-        ]
+        ],
+        "limitsTrigger": false
       },
       {
         "key": "error",
@@ -1601,7 +1665,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -1653,7 +1718,8 @@
         "fieldOptions": null,
         "capability": "avenvail.paperless.documents",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       },
       {
         "key": "scans",
@@ -1666,7 +1732,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": true
       },
       {
         "key": "link",
@@ -1679,7 +1746,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -1733,7 +1801,8 @@
         "fieldOptions": null,
         "capability": "avenvail.s3.objects",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       }
     ],
     "inputs": [],

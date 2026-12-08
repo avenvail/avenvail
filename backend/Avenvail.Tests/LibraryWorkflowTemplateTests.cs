@@ -91,6 +91,27 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
+    public async Task The_bill_template_says_when_it_cant_find_the_due_date()
+    {
+        var id = await ConnectionAsync(defaultModel: "llama3.1:8b");
+        var notify = await NotifyConnectionAsync();
+        var workflow = await ImportAsync("avenvail.ai.bill-reminders", new
+        {
+            ai = new { id }, notify = new { id = notify }, bills = new { create = true },
+            payee = new { create = true }, amount = new { create = true }, due = new { create = true },
+        });
+        var payee = $"Gas {Guid.NewGuid():N}"[..11];
+
+        _answers.Enqueue($$"""{"payee":"{{payee}}","amount":52,"dueDate":null}""");
+        await UploadDocumentAsync(TestDocuments.Word("Gas company", "Amount due 52.00"), "gas.docx", await FolderIdAsync("Bills"));
+        await DrainAsync();
+
+        var sent = RecordingNotifyConnectionType.Sent.Where(s => s.Text.Contains("gas.docx")).Select(s => s.Text).ToList();
+        Assert.Equal(["52 due, but Avenvail couldn't find the due date, so there's no reminder for this one. The bill is gas.docx in Avenvail."], sent);
+        Assert.Equal("succeeded", Assert.Single(await RunsOfAsync(workflow)).GetProperty("state").GetString());
+    }
+
+    [Fact]
     public async Task The_phone_backup_template_uploads_new_photos_to_immich_files_them_and_trashes_copies()
     {
         var immich = await ImmichConnectionAsync();
@@ -109,26 +130,74 @@ public sealed partial class AiWorkflowTests
     }
 
     [Fact]
+    public async Task The_phone_backup_template_keeps_the_oldest_when_copies_arrive_together()
+    {
+        var immich = await ImmichConnectionAsync();
+        await ImportAsync("avenvail.immich.phone-backup", new { immich = new { id = immich }, camera = new { create = true }, photos = new { create = true } });
+        var camera = await FolderIdAsync("Phone camera");
+
+        var first = await UploadDocumentAsync(Pixel, "IMG_0002.png", camera, drain: false);
+        var second = await UploadDocumentAsync(Pixel, "IMG_0002 (1).png", camera, drain: false);
+        var third = await UploadDocumentAsync(Pixel, "IMG_0002 (2).png", camera, drain: false);
+        await DrainAsync();
+
+        Assert.Single(_immichAssets);
+        var copies = await WithDbAsync(db => db.Files.Where(f => f.Id == first || f.Id == second || f.Id == third)
+            .OrderBy(f => f.CreatedAt).ThenBy(f => f.Id).Select(f => new { f.Id, Trashed = f.TrashedAt != null }).ToListAsync());
+        Assert.Equal([false, true, true], copies.Select(c => c.Trashed));
+        Assert.StartsWith("Photos/", await FolderPathAsync(copies[0].Id));
+    }
+
+    [Fact]
     public async Task The_error_screenshot_template_posts_only_screenshots_that_show_an_error()
     {
         var ocr = await OcrConnectionAsync();
         var chat = await NotifyConnectionAsync(attachments: true);
-        var workflow = await ImportAsync("avenvail.ocr.error-screenshots", new { ocr = new { id = ocr }, chat = new { id = chat }, error = new { create = true } });
+        var workflow = await ImportAsync("avenvail.ocr.error-screenshots", new { screenshots = new { create = true }, ocr = new { id = ocr }, chat = new { id = chat }, error = new { create = true } });
+        var screenshots = await FolderIdAsync("Screenshots");
         var marker = Guid.NewGuid().ToString("N");
 
         _ocrText = $"Build {marker}\nUnhandled exception: NullReferenceException";
-        var broken = await UploadAsync(png: true);
+        var broken = await UploadDocumentAsync(Pixel, "pixel.png", screenshots);
+        _ocrText = $"Build log {marker}-late\n{string.Concat(Enumerable.Repeat("Compiling module ok\n", 60))}fatal error: linker failed";
+        var late = await UploadDocumentAsync(Pixel, "late.png", screenshots);
         _ocrText = "Lunch menu\nSoup of the day";
-        var lunch = await UploadAsync(png: true);
+        var lunch = await UploadDocumentAsync(Pixel, "lunch.png", screenshots);
+        _ocrText = $"Private letter {marker}-private\nPayment failed";
+        var elsewhere = await UploadDocumentAsync(Pixel, "letter.png");
 
+        Assert.Equal(3, (await RunsOfAsync(workflow)).Count);
         Assert.All(await RunsOfAsync(workflow), r => Assert.Equal("succeeded", r.GetProperty("state").GetString()));
         Assert.Equal(["error"], await TagNamesAsync(broken));
+        Assert.Equal(["error"], await TagNamesAsync(late));
         Assert.Empty(await TagNamesAsync(lunch));
-        var post = Assert.Single(RecordingNotifyConnectionType.Sent, s => s.Text.Contains(marker));
+        Assert.Empty(await TagNamesAsync(elsewhere));
+        var post = Assert.Single(RecordingNotifyConnectionType.Sent, s => s.Text.Contains(marker) && !s.Text.Contains($"{marker}-"));
         Assert.StartsWith("Error screenshot: pixel.png", post.Text);
         Assert.Contains("Unhandled exception", post.Text);
         Assert.Equal("pixel.png", Assert.Single(post.Files).Name);
-        Assert.DoesNotContain(RecordingNotifyConnectionType.Sent, s => s.Text.Contains("Soup of the day"));
-        Assert.Equal(2, await WithDbAsync(db => db.Set<Attachment>().CountAsync(a => a.Name == "OCR text" && (a.FileId == broken || a.FileId == lunch))));
+        Assert.Single(RecordingNotifyConnectionType.Sent, s => s.Text.Contains($"{marker}-late"));
+        Assert.DoesNotContain(RecordingNotifyConnectionType.Sent, s => s.Text.Contains("Soup of the day") || s.Text.Contains($"{marker}-private"));
+        Assert.Equal(3, await WithDbAsync(db => db.Set<Attachment>().CountAsync(a => a.Name == "OCR text" && (a.FileId == broken || a.FileId == late || a.FileId == lunch))));
+    }
+
+    [Fact]
+    public async Task Templates_refuse_to_leave_out_the_folder_their_trigger_watches()
+    {
+        var ocr = await OcrConnectionAsync();
+        var chat = await NotifyConnectionAsync(attachments: true);
+
+        var item = await ApiAsync(HttpMethod.Get, "/api/v1/workflow-templates/post-error-screenshots-to-chat");
+        var resources = item.GetProperty("resources").EnumerateArray().ToDictionary(r => r.GetProperty("key").GetString()!, r => r.GetProperty("limitsTrigger").GetBoolean());
+        Assert.True(resources["screenshots"]);
+        Assert.False(resources["chat"]);
+
+        var refused = await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import",
+            new { templateId = "avenvail.ocr.error-screenshots", resources = new { ocr = new { id = ocr }, chat = new { id = chat } } }, HttpStatusCode.BadRequest);
+        Assert.Equal("template_resource_required", refused.GetProperty("code").GetString());
+        Assert.Equal("screenshots", refused.GetProperty("args").GetProperty("key").GetString());
+
+        await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import",
+            new { templateId = "avenvail.ocr.error-screenshots", resources = new { screenshots = new { create = true } } }, HttpStatusCode.Created);
     }
 }

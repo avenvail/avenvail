@@ -70,6 +70,15 @@ describe('demo workflow templates', () => {
 		const detail = (await api('GET', `/api/v1/workflows/${created.body.id}`)).body
 		expect(JSON.stringify(detail.draft)).not.toContain('"resource"')
 	})
+
+	it('refuses to leave out the folder the trigger watches, as the server does', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const refused = await api('POST', '/api/v1/workflows/import', { templateId: 'avenvail.ocr.error-screenshots', resources: { error: { create: true } } })
+		expect(refused.status).toBe(400)
+		expect(refused.body).toMatchObject({ code: 'template_resource_required', args: { key: 'screenshots' } })
+		expect(templateCatalog.find(t => t.id === 'avenvail.ocr.error-screenshots')!.resources.find(r => r.key === 'screenshots')!.limitsTrigger).toBe(true)
+	})
 })
 
 describe('demo runs of library templates', () => {
@@ -135,6 +144,21 @@ describe('demo runs of library templates', () => {
 		stop()
 	})
 
+	it('skips a video whose media details could not be read', async () => {
+		const store = demoStore()
+		const { api, workflow } = await imported(store, 'avenvail.media.sort-videos', { clip: { create: true }, clips: { create: true }, videos: { create: true } })
+		await api('POST', `/api/v1/workflows/${workflow.workflow.id}/publish`)
+		await api('POST', `/api/v1/workflows/${workflow.workflow.id}/enable`)
+		const stop = listen(store)
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		file.detail.mimeType = 'video/mp4'
+		const folder = file.detail.folderId
+		store.emit('file-processed', file, undefined, undefined, { failed: true, waiting: false })
+		expect(store.state.runs.some(r => r.run.workflowId === workflow.workflow.id)).toBe(false)
+		expect(file.detail.folderId).toBe(folder)
+		stop()
+	})
+
 	it('sorts a document from the inbox under Documents by what it is', async () => {
 		const store = demoStore()
 		const ai = store.state.connections.find(c => c.typeId.startsWith('avenvail.ai.'))!
@@ -154,7 +178,7 @@ describe('demo runs of library templates', () => {
 		['avenvail.ai.phone-receipts', 'receipt-hearth-bakery.png', { camera: { create: true }, receipts: { create: true }, merchant: { create: true }, date: { create: true }, total: { create: true }, check: { create: true } }],
 		['avenvail.ai.bill-reminders', 'Garden plan 2027.pdf', { bills: { create: true }, payee: { create: true }, amount: { create: true }, due: { create: true } }],
 		['avenvail.immich.phone-backup', 'Dog on the pier.jpg', { camera: { create: true }, photos: { create: true } }],
-		['avenvail.ocr.error-screenshots', 'poster-night-market.png', { error: { create: true } }],
+		['avenvail.ocr.error-screenshots', 'poster-night-market.png', { screenshots: { create: true }, error: { create: true } }],
 	])('runs %s on a demo file to the end', async (templateId, name, created) => {
 		const store = demoStore()
 		const of = (type: string) => ({ id: store.state.connections.find(c => c.typeId.startsWith(type))!.id })

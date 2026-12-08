@@ -7,7 +7,7 @@ related: [send-photos-to-immich, sort-videos-by-length]
 
 Every photo and video your phone syncs in goes to an Immich album and into a folder for its month, and copies you already have go to the trash instead of piling up.
 
-Sync apps re-send files after a reinstall or a new phone. **Already in library** compares the file's bytes, so those repeats never reach Immich or your folders. No AI.
+Sync apps re-send files after a reinstall or a new phone. **Already in library** compares the file's bytes, so those repeats never reach Immich or your folders. When copies arrive together, such as the same photo synced twice, it counts only older copies, so the first one is always kept and backed up. No AI.
 
 ## Make it yours
 

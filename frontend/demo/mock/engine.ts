@@ -486,7 +486,7 @@ function successors(definition: Definition, from: string, port: string) {
 	return definition.edges.filter(e => e.from === from && (e.port ?? 'next') === port).map(e => e.to)
 }
 
-export function triggerAccepts(store: DemoStore, definition: Definition, file: DemoFile | null, event: string, detail?: string) {
+export function triggerAccepts(store: DemoStore, definition: Definition, file: DemoFile | null, event: string, detail?: string, values?: Record<string, unknown>) {
 	const type = definition.trigger.type
 	const settings = definition.trigger.settings ?? {}
 	if (!file) return false
@@ -494,7 +494,10 @@ export function triggerAccepts(store: DemoStore, definition: Definition, file: D
 	const folder = (settings.folder as { id?: string } | undefined)?.id
 	const folderOk = !folder || (file.detail.folderId !== null && store.folderTree(folder).has(file.detail.folderId))
 	if (type.startsWith('avenvail.core.file-uploaded@')) return event === 'file-uploaded' && file.origin !== 'paste' && kindOk && folderOk
-	if (type.startsWith('avenvail.core.file-processed@')) return event === 'file-processed' && kindOk && folderOk
+	if (type.startsWith('avenvail.core.file-processed@')) {
+		const complete = !values?.failed && !values?.waiting
+		return event === 'file-processed' && kindOk && folderOk && (complete || settings.onlyComplete === false)
+	}
 	if (type.startsWith('avenvail.core.paste-saved@')) {
 		const kind = settings.kind as string | undefined
 		const code = !/\.(?:txt|md)$/i.test(file.detail.name)

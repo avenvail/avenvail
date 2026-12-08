@@ -10,7 +10,8 @@ public sealed class AlreadyInLibraryNode : NodeDescriptor<AlreadyInLibraryNode.S
 
     public sealed record Settings(
         [property: Setting("File", Help = "The run's file unless you choose another. Other files with the same bytes count, the file itself doesn't."), Bindable, Group("source")] FileRef? Target = null,
-        [property: Setting("Content", Help = "Checks this content instead of a saved file, such as an upload in an intake workflow."), Bindable, Group("source")] ContentRef? Content = null);
+        [property: Setting("Content", Help = "Checks this content instead of a saved file, such as an upload in an intake workflow."), Bindable, Group("source")] ContentRef? Content = null,
+        [property: Setting("Only older copies", Help = "Counts only copies added before this file. When copies arrive together, the first one continues on No, so one of them is always kept.")] bool OlderOnly = false);
 
     public override string Id => "avenvail.core.already-in-library";
     public override int Version => 1;
@@ -52,7 +53,9 @@ public sealed class AlreadyInLibraryExecutor : INodeExecutor<AlreadyInLibraryNod
         else
         {
             var target = s.Target ?? step.Subject ?? throw new NodeException("target_missing", "This step has no file to check. Choose a file or content.");
-            copies = await step.Files.FindCopiesAsync(target, except, 1, ct);
+            copies = s.OlderOnly
+                ? await step.Files.FindOlderCopiesAsync(target, except, 1, ct)
+                : await step.Files.FindCopiesAsync(target, except, 1, ct);
         }
         var original = copies.Files.FirstOrDefault();
         step.Log(original is null ? "No copies found." : $"{copies.Count} {(copies.Count == 1 ? "copy" : "copies")} found, the oldest is {original.Name}.");

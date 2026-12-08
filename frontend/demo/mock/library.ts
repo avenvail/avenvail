@@ -187,7 +187,8 @@ async function processed(store: DemoStore, file: DemoFile, blob: Blob) {
 		file.detail.height = read.height
 		touch(store, file)
 	}
-	store.emit('file-processed', file)
+	const media = /^(?:video|audio)\//.test(file.detail.mimeType)
+	store.emit('file-processed', file, undefined, undefined, { failed: media && !read, waiting: false })
 }
 
 export function uploadResponse(store: DemoStore, file: DemoFile): Api.UploadResponse {

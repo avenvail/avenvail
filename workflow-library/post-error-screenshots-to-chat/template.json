@@ -3,7 +3,7 @@
   "version": 1,
   "id": "avenvail.ocr.error-screenshots",
   "name": "Post error screenshots to your team chat",
-  "description": "Reads the text in each new screenshot, and when it shows an error, exception or failed build, tags it and posts it to Slack, Discord or Telegram with the text it found.",
+  "description": "Reads the text in each new screenshot in your Screenshots folder, and when it shows an error, exception or failed build, tags it and posts it to Slack, Discord or Telegram with the text it found.",
   "icon": "bug",
   "category": "notifications",
   "keywords": [
@@ -19,12 +19,18 @@
     "support"
   ],
   "overview": [
-    "A PNG, JPEG or WebP screenshot is uploaded, such as from ShareX.",
+    "A PNG, JPEG or WebP screenshot is uploaded to Screenshots, such as from ShareX.",
     "Avenvail reads the text in it and saves it as an OCR text attachment, which search finds.",
     "If the text mentions an error, exception, traceback, failure or crash, the screenshot is tagged error.",
     "It's posted to your team chat with the first lines of its text. Other screenshots just stay searchable."
   ],
   "resources": [
+    {
+      "key": "screenshots",
+      "type": "folder",
+      "name": "Screenshots",
+      "description": "Only screenshots uploaded here are read and can be posted, such as the folder your ShareX token uploads to."
+    },
     {
       "key": "ocr",
       "type": "connection",
@@ -52,7 +58,10 @@
           "image/png",
           "image/jpeg",
           "image/webp"
-        ]
+        ],
+        "folder": {
+          "resource": "screenshots"
+        }
       }
     },
     "steps": [
@@ -92,7 +101,7 @@
           "rules": [
             {
               "value": {
-                "ref": "steps.ocr.preview"
+                "ref": "steps.ocr.text"
               },
               "operator": "matches",
               "operand": "\\b(error|errors|exception|traceback|failed|failure|fatal|crash(ed)?|panic)\\b"

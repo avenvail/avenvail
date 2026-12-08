@@ -655,6 +655,12 @@ public interface IWorkflowFiles
     /// <summary>The owner's other library files with exactly the same bytes as <paramref name="file"/>, oldest first.</summary>
     Task<FileCopies> FindCopiesAsync(FileRef file, IReadOnlyList<FileRef> except, int limit, CancellationToken ct);
 
+    /// <summary>
+    /// Like <see cref="FindCopiesAsync(FileRef, IReadOnlyList{FileRef}, int, CancellationToken)"/>, but only the copies
+    /// that come before <paramref name="file"/> oldest first, so of copies that arrive together exactly one has none.
+    /// </summary>
+    Task<FileCopies> FindOlderCopiesAsync(FileRef file, IReadOnlyList<FileRef> except, int limit, CancellationToken ct);
+
     /// <summary>The owner's library files whose bytes have this SHA-256 (hex), oldest first.</summary>
     Task<FileCopies> FindCopiesAsync(string sha256, IReadOnlyList<FileRef> except, int limit, CancellationToken ct);
 

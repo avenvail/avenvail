@@ -6,7 +6,7 @@ related: [sort-and-tag-documents, file-paid-receipts]
 
 Drop a bill into Bills and Avenvail reads who it's from, how much it is and when it's due, tells you now, and reminds you again on the due date.
 
-The run waits for the due date without holding anything up, for up to 30 days. Bills due later than that get a note to set your own reminder.
+The run waits for the due date without holding anything up, for up to 30 days. Bills due later than that get a note to set your own reminder, and when AI can't find a due date on a bill, the first notification says so instead of promising a reminder.
 
 ## Make it yours
 

@@ -328,6 +328,16 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
             : new FileCopies(0, []);
     }
 
+    public async Task<FileCopies> FindOlderCopiesAsync(FileRef file, IReadOnlyList<FileRef> except, int limit, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        await CurrentAsync(db, file.Id, ct);
+        return await WorkflowFiles.ShaAsync(db, run.OwnerId, file.Id, ct) is { } sha
+            ? await WorkflowFiles.CopiesAsync(db, run.OwnerId, sha, except, limit, ct, olderThan: file.Id)
+            : new FileCopies(0, []);
+    }
+
     public async Task<FileCopies> FindCopiesAsync(string sha256, IReadOnlyList<FileRef> except, int limit, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();

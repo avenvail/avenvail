@@ -10,7 +10,7 @@ namespace Avenvail.Tests;
 /// <summary>The Read document text step.</summary>
 public sealed partial class AiWorkflowTests
 {
-    private async Task<Guid> UploadDocumentAsync(byte[] bytes, string name, Guid? folder = null)
+    private async Task<Guid> UploadDocumentAsync(byte[] bytes, string name, Guid? folder = null, bool drain = true)
     {
         var upload = new MultipartFormDataContent();
         var file = new ByteArrayContent(bytes);
@@ -18,7 +18,10 @@ public sealed partial class AiWorkflowTests
         upload.Add(file, "file", name);
         using var tokenClient = _factory.TokenClient();
         var uploaded = await (await tokenClient.PostAsync(folder is null ? "/api/v1/uploads" : $"/api/v1/uploads?folderId={folder}", upload)).Content.ReadFromJsonAsync<JsonElement>();
-        await DrainAsync();
+        if (drain)
+        {
+            await DrainAsync();
+        }
         return uploaded.GetProperty("id").GetGuid();
     }
 

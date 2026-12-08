@@ -19,7 +19,7 @@
   "overview": [
     "A PDF or other document is added to Bills.",
     "Avenvail reads its text, and AI picks out who it's from, the amount and the due date.",
-    "They're saved in fields, and you get a notification about the new bill.",
+    "They're saved in fields, and you get a notification about the new bill. If there's no due date on it, the notification says so.",
     "The run waits until the due date, then reminds you. A due date more than 30 days away gets a note to set your own reminder instead."
   ],
   "resources": [
@@ -161,6 +161,20 @@
         }
       },
       {
+        "id": "has-due",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.extract.dueDate"
+              },
+              "operator": "is-not-empty"
+            }
+          ]
+        }
+      },
+      {
         "id": "tell",
         "type": "avenvail.core.notify@1",
         "settings": {
@@ -176,17 +190,18 @@
         }
       },
       {
-        "id": "has-due",
-        "type": "avenvail.core.condition@1",
+        "id": "tell-no-due",
+        "type": "avenvail.core.notify@1",
         "settings": {
-          "rules": [
-            {
-              "value": {
-                "ref": "steps.extract.dueDate"
-              },
-              "operator": "is-not-empty"
-            }
-          ]
+          "connection": {
+            "resource": "notify"
+          },
+          "title": {
+            "template": "New bill from {{ steps.extract.payee | default: 'someone' }}"
+          },
+          "text": {
+            "template": "{{ steps.extract.amount | default: 'An amount' }} due, but Avenvail couldn't find the due date, so there's no reminder for this one. The bill is {{ trigger.file.name }} in Avenvail."
+          }
         }
       },
       {
@@ -271,15 +286,20 @@
       },
       {
         "from": "set-due",
-        "to": "tell"
-      },
-      {
-        "from": "tell",
         "to": "has-due"
       },
       {
         "from": "has-due",
         "port": "true",
+        "to": "tell"
+      },
+      {
+        "from": "has-due",
+        "port": "false",
+        "to": "tell-no-due"
+      },
+      {
+        "from": "tell",
         "to": "due-at"
       },
       {

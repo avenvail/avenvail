@@ -71,7 +71,9 @@
       {
         "id": "seen",
         "type": "avenvail.core.already-in-library@1",
-        "settings": {}
+        "settings": {
+          "olderOnly": true
+        }
       },
       {
         "id": "trash",

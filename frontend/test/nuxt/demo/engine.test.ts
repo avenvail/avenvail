@@ -66,6 +66,9 @@ describe('demo runs', () => {
 		expect(triggerAccepts(store, processed, fileNamed(store, 'Tea with lemon.jpg'), 'file-processed')).toBe(true)
 		expect(triggerAccepts(store, processed, fileNamed(store, 'Tea with lemon.jpg'), 'file-uploaded')).toBe(false)
 		expect(triggerAccepts(store, processed, fileNamed(store, 'debounce.ts'), 'file-processed')).toBe(false)
+		expect(triggerAccepts(store, processed, fileNamed(store, 'Tea with lemon.jpg'), 'file-processed', undefined, { failed: true, waiting: false })).toBe(false)
+		const anyOutcome = { ...processed, trigger: { ...processed.trigger, settings: { ...processed.trigger.settings, onlyComplete: false } } }
+		expect(triggerAccepts(store, anyOutcome, fileNamed(store, 'Tea with lemon.jpg'), 'file-processed', undefined, { failed: true, waiting: false })).toBe(true)
 	})
 
 	it('gives enabled workflows without history a backdated run per file', async () => {
