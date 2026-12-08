@@ -13520,7 +13520,7 @@
     "/api/v1/assistants": {
       "get": {
         "tags": [
-          "Other"
+          "AI assistants"
         ],
         "summary": "Get the MCP server's status",
         "description": "Dashboard session only; API tokens are refused.",
@@ -13575,7 +13575,7 @@
       },
       "put": {
         "tags": [
-          "Other"
+          "AI assistants"
         ],
         "summary": "Turn the MCP server on or off",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
@@ -13642,7 +13642,7 @@
     "/api/v1/assistant-tokens": {
       "get": {
         "tags": [
-          "Other"
+          "AI assistants"
         ],
         "summary": "List assistant tokens",
         "description": "Dashboard session only; API tokens are refused.",
@@ -13700,7 +13700,7 @@
       },
       "post": {
         "tags": [
-          "Other"
+          "AI assistants"
         ],
         "summary": "Create an assistant token",
         "description": "Dashboard session only; API tokens are refused.",
@@ -13767,7 +13767,7 @@
     "/api/v1/assistant-tokens/{id}": {
       "delete": {
         "tags": [
-          "Other"
+          "AI assistants"
         ],
         "summary": "Revoke an assistant token",
         "description": "Dashboard session only; API tokens are refused.",
@@ -22743,13 +22743,13 @@
       "name": "API tokens"
     },
     {
+      "name": "AI assistants"
+    },
+    {
       "name": "Users"
     },
     {
       "name": "Instance"
-    },
-    {
-      "name": "Other"
     }
   ],
   "externalDocs": {

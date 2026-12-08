@@ -327,6 +327,7 @@ const integrations = [
 		{ name: 'Google Gemini', icon: 'i-simple-icons-googlegemini' },
 		{ name: 'OpenRouter', icon: 'i-simple-icons-openrouter' },
 		{ name: 'Cloudflare Workers AI', icon: 'i-simple-icons-cloudflareworkers' },
+		{ name: 'Claude Code, Cursor and VS Code over MCP, off by default', icon: 'i-lucide-bot' },
 	] },
 	{ title: 'Text recognition', items: [
 		{ name: 'Avenvail OCR, on your own server', icon: 'i-lucide-scan-text' },
