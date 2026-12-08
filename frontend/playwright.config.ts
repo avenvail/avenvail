@@ -3,6 +3,8 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
 	testDir: './e2e',
 	timeout: 60_000,
+	// Keep under the 8-stream-per-user live-update limit (tests can open 2 tabs under the shared admin session).
+	workers: 3,
 	retries: process.env.CI ? 1 : 0,
 	reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
 	use: {

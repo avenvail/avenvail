@@ -2,6 +2,8 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page, type TestInfo } from './base'
 import { signIn } from './helpers'
 
+test.describe.configure({ mode: 'parallel' })
+
 const png = Buffer.from(
 	'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGMwTpv5H4QZYAwAScgIxZY+l5IAAAAASUVORK5CYII=',
 	'base64',

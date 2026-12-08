@@ -1,6 +1,12 @@
 import { expect, test, type Locator, type Page } from './base'
 import { signIn } from './helpers'
 
+test.describe.configure({ mode: 'parallel' })
+
+function unique() {
+	return Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+}
+
 async function call<T>(page: Page, method: string, path: string, data?: unknown): Promise<T> {
 	const origin = new URL(page.url()).origin
 	const response = await page.request.fetch(path, { method, data, headers: { 'Origin': origin, 'X-Avenvail-Request': '1' } })
@@ -52,7 +58,7 @@ async function press(page: Page, key: string, times = 1) {
 }
 
 test('template editor: tokens delete as a unit with Backspace and Delete', async ({ page }) => {
-	const run = Date.now().toString(36)
+	const run = unique()
 	const { workflow, editor } = await setup(page, 'A {{ subject.name }}{{ subject.size }} B', run)
 	const tokens = editor.getByTestId('merge-field')
 	await expect(tokens).toHaveCount(2)
@@ -73,7 +79,7 @@ test('template editor: tokens delete as a unit with Backspace and Delete', async
 })
 
 test('template editor: one occurrence goes and the others stay', async ({ page }) => {
-	const run = Date.now().toString(36)
+	const run = unique()
 	const { workflow, editor } = await setup(page, '{{ subject.name }} and {{ subject.name }} and {{ subject.name }}', run)
 	const tokens = editor.getByTestId('merge-field')
 	await expect(tokens).toHaveCount(3)
@@ -91,7 +97,7 @@ test('template editor: one occurrence goes and the others stay', async ({ page }
 })
 
 test('template editor: inserting keeps the cursor and replaces a selection', async ({ page }) => {
-	const run = Date.now().toString(36)
+	const run = unique()
 	const { workflow, field, editor } = await setup(page, 'Hello world', run)
 	await focus(editor)
 	await press(page, 'Home')
@@ -112,7 +118,7 @@ test('template editor: inserting keeps the cursor and replaces a selection', asy
 })
 
 test('template editor: typing {{ opens a keyboard picker and }} closes an expression', async ({ page }) => {
-	const run = Date.now().toString(36)
+	const run = unique()
 	const { workflow, editor } = await setup(page, '', run)
 	await focus(editor)
 	await page.keyboard.type('Got {{', { delay: 30 })
@@ -128,7 +134,7 @@ test('template editor: typing {{ opens a keyboard picker and }} closes an expres
 })
 
 test('template editor: a selection with tokens can be replaced, cut, pasted, undone and redone', async ({ page }) => {
-	const run = Date.now().toString(36)
+	const run = unique()
 	const { workflow, editor } = await setup(page, 'one {{ subject.name }} two\nthree', run)
 	await focus(editor)
 	await press(page, `${mod}+Home`)
@@ -160,7 +166,7 @@ test('template editor: a selection with tokens can be replaced, cut, pasted, und
 })
 
 test('template editor: copying keeps expressions and pasting text restores tokens', async ({ page }) => {
-	const run = Date.now().toString(36)
+	const run = unique()
 	const { workflow, editor } = await setup(page, 'x {{ subject.name | upper }} y', run)
 	await focus(editor)
 	await press(page, `${mod}+A`)
@@ -175,7 +181,7 @@ test('template editor: copying keeps expressions and pasting text restores token
 })
 
 test('template editor: opening keeps unknown and broken expressions as they are', async ({ page }) => {
-	const run = Date.now().toString(36)
+	const run = unique()
 	const template = '  {{ steps.gone.label }}\t{{subject.name|lower}} {{ nope here }} {{ subject.name | wat }}  \n\n {{ subject.size | default: \'0\' }}'
 	const { workflow, editor } = await setup(page, template, run)
 	const tokens = editor.getByTestId('merge-field')
@@ -192,7 +198,7 @@ test('template editor: opening keeps unknown and broken expressions as they are'
 })
 
 test('template editor: canvas shortcuts leave the editor alone', async ({ page }) => {
-	const run = Date.now().toString(36)
+	const run = unique()
 	const { workflow, editor } = await setup(page, 'abc', run)
 	await caretAtEnd(editor)
 	await press(page, 'Backspace')
@@ -209,7 +215,7 @@ test('template editor: canvas shortcuts leave the editor alone', async ({ page }
 })
 
 test('template editor: single-line fields stay on one line', async ({ page }) => {
-	const run = Date.now().toString(36)
+	const run = unique()
 	await signIn(page)
 	const workflow = await call<{ id: string }>(page, 'POST', '/api/v1/workflows', { name: `e2e-${run}-single`, kind: 'intake' })
 	await page.goto(`/automations/${workflow.id}`)
