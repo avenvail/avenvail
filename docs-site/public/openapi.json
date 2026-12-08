@@ -2457,6 +2457,98 @@
         ]
       }
     },
+    "/api/v1/files/duplicates/{sha256}/cleanup": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Trashes copies of a group in one step. Every copy named must still be an active copy, a copy must stay active,\nand with `keep` the copies named must be exactly every other active copy. Otherwise nothing changes and the\nanswer is 409 `duplicates_changed`, so a copy is never trashed that wasn't reviewed, and two cleanups can't\ntogether leave no copy.",
+        "description": "Trashes copies of a group in one step. Every copy named must still be an active copy, a copy must stay active, and with `keep` the copies named must be exactly every other active copy. Otherwise nothing changes and the answer is 409 `duplicates_changed`, so a copy is never trashed that wasn't reviewed, and two cleanups can't together leave no copy.\n\nAPI token with the `files:write` scope, or a dashboard session.",
+        "operationId": "CleanUpDuplicates",
+        "parameters": [
+          {
+            "name": "sha256",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CleanupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:write"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/files/{id}": {
       "get": {
         "tags": [
@@ -5335,6 +5427,60 @@
           }
         }
       },
+      "CleanupRequest": {
+        "type": "object",
+        "properties": {
+          "keep": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The copy to keep. When set, `Trash` must name every other active copy.",
+            "format": "uuid"
+          },
+          "trash": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The copies to move to the trash."
+          }
+        }
+      },
+      "CleanupResult": {
+        "required": [
+          "trashed",
+          "deleted",
+          "group"
+        ],
+        "type": "object",
+        "properties": {
+          "trashed": {
+            "type": "integer",
+            "description": "How many copies left the library.",
+            "format": "int32"
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "True when trash retention is zero and the copies were deleted for good."
+          },
+          "group": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The group afterwards, or null when fewer than two copies are left.",
+                "$ref": "#/components/schemas/DuplicateGroup"
+              }
+            ]
+          }
+        }
+      },
       "Copies": {
         "required": [
           "count",
@@ -5832,7 +5978,7 @@
             "items": {
               "$ref": "#/components/schemas/DuplicateCopy"
             },
-            "description": "The copies, oldest first, at most fifty."
+            "description": "The copies, oldest first: at most fifty in the list, at most a thousand when the group is read on its own."
           }
         }
       },

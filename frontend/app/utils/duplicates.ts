@@ -20,12 +20,3 @@ export interface DuplicateTotals {
 	extra: number
 	wasted: number
 }
-
-/** The totals after a group changed: `after` is null when the group no longer has copies. */
-export function adjustTotals(totals: DuplicateTotals, before: Api.DuplicateGroup, after: Api.DuplicateGroup | null): DuplicateTotals {
-	return {
-		groups: totals.groups - (after ? 0 : 1),
-		extra: Math.max(0, totals.extra - (before.count - (after?.count ?? 1))),
-		wasted: Math.max(0, totals.wasted - (before.wasted - (after?.wasted ?? 0))),
-	}
-}

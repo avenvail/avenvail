@@ -180,6 +180,29 @@ export type CheckResult = {
     userName: string;
 };
 
+export type CleanupRequest = {
+    /**
+     * The copy to keep. When set, `Trash` must name every other active copy.
+     */
+    keep?: null | string;
+    /**
+     * The copies to move to the trash.
+     */
+    trash?: null | Array<string>;
+};
+
+export type CleanupResult = {
+    /**
+     * How many copies left the library.
+     */
+    trashed: number;
+    /**
+     * True when trash retention is zero and the copies were deleted for good.
+     */
+    deleted: boolean;
+    group: null | DuplicateGroup;
+};
+
 export type CodeRequest = {
     code?: null | string;
 };
@@ -487,7 +510,7 @@ export type DuplicateGroup = {
     wasted: number;
     preview: DuplicatePreview;
     /**
-     * The copies, oldest first, at most fifty.
+     * The copies, oldest first: at most fifty in the list, at most a thousand when the group is read on its own.
      */
     files: Array<DuplicateCopy>;
 };
@@ -4783,6 +4806,45 @@ export type GetDuplicateGroupResponses = {
 };
 
 export type GetDuplicateGroupResponse = GetDuplicateGroupResponses[keyof GetDuplicateGroupResponses];
+
+export type CleanUpDuplicatesData = {
+    body: CleanupRequest;
+    path: {
+        sha256: string;
+    };
+    query?: never;
+    url: '/api/v1/files/duplicates/{sha256}/cleanup';
+};
+
+export type CleanUpDuplicatesErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CleanUpDuplicatesError = CleanUpDuplicatesErrors[keyof CleanUpDuplicatesErrors];
+
+export type CleanUpDuplicatesResponses = {
+    /**
+     * OK
+     */
+    200: CleanupResult;
+};
+
+export type CleanUpDuplicatesResponse = CleanUpDuplicatesResponses[keyof CleanUpDuplicatesResponses];
 
 export type TrashFileData = {
     body?: never;

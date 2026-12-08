@@ -88,7 +88,7 @@
 						<UButton
 							icon="i-lucide-trash-2" color="neutral"
 							:loading="!!busy"
-							:disabled="!keepId"
+							:disabled="!keepId || selected.files.length < selected.count"
 							data-testid="keep-selected"
 							@click="confirmKeep(selected)"
 						>
@@ -100,19 +100,19 @@
 
 			<AppConfirmDialog
 				v-model:open="confirmOpen"
-				:title="pending?.keep ? t('duplicates.keepTitle', pending.copies.length) : t('duplicates.trashFileTitle')"
-				:confirm-label="t('fileDetail.moveToTrash')"
+				:title="confirmTitle"
+				:confirm-label="retentionDays ? t('fileDetail.moveToTrash') : t('common.delete')"
 				:busy="!!busy"
 				confirm-testid="confirm-trash-copies"
 				@confirm="run"
 			>
 				<div v-if="pending" class="space-y-3 text-sm">
-					<i18n-t v-if="pending.keep" keypath="duplicates.keepBody" tag="p">
+					<i18n-t v-if="pending.keep" :keypath="retentionDays ? 'duplicates.keepBody' : 'duplicates.keepBodyDelete'" tag="p">
 						<template #name>
 							<strong class="break-all">{{ pending.keep.name }}</strong>
 						</template>
 					</i18n-t>
-					<i18n-t v-else keypath="duplicates.trashFileBody" tag="p">
+					<i18n-t v-else :keypath="retentionDays ? 'duplicates.trashFileBody' : 'duplicates.deleteFileBody'" tag="p">
 						<template #name>
 							<strong class="break-all">{{ pending.copies[0]!.name }}</strong>
 						</template>
@@ -120,17 +120,17 @@
 					<UAlert
 						v-if="warnings.shared" color="warning" variant="subtle" icon="i-lucide-link-2-off"
 						:title="pending.copies.length === 1 ? t('duplicates.warnSharedOne') : t('duplicates.warnShared', { n: warnings.shared }, warnings.shared)"
-						:description="t('duplicates.warnSharedHelp')"
+						:description="t(retentionDays ? 'duplicates.warnSharedHelp' : 'duplicates.warnSharedHelpDelete')"
 						data-testid="warn-shared"
 					/>
 					<UAlert
 						v-if="warnings.metadata" color="neutral" variant="subtle" icon="i-lucide-tags"
 						:title="pending.copies.length === 1 ? t('duplicates.warnMetadataOne') : t('duplicates.warnMetadata', { n: warnings.metadata }, warnings.metadata)"
-						:description="t('duplicates.warnMetadataHelp')"
+						:description="t(retentionDays ? 'duplicates.warnMetadataHelp' : 'duplicates.warnMetadataHelpDelete')"
 						data-testid="warn-metadata"
 					/>
-					<p class="text-muted">
-						{{ t('duplicates.trashedHelp') }}
+					<p class="text-muted" data-testid="confirm-recovery">
+						{{ retentionDays ? t('duplicates.trashedHelp') : t('duplicates.noTrash') }}
 					</p>
 				</div>
 			</AppConfirmDialog>
@@ -139,11 +139,11 @@
 </template>
 
 <script setup lang="ts">
-import type * as Api from '~/api/generated'
+import * as Api from '~/api/generated'
 
 const { t } = useI18n()
 
-const { items, nextCursor, loading, loadingMore, error, load, loadMore, totals, sort, view, busy, trash, keepOnly } = useDuplicates()
+const { items, nextCursor, loading, loadingMore, error, load, loadMore, totals, sort, view, busy, readGroup, cleanUp } = useDuplicates()
 const { ensure } = useFolders()
 ensure().catch(() => {})
 load()
@@ -165,9 +165,17 @@ const panelOpen = computed({
 	set: (v) => { if (!v) selected.value = null },
 })
 
-function open(group: Api.DuplicateGroup) {
+const { data: instance } = useAsyncData('instance', () => Api.getInstance().then(r => r.data))
+const retentionDays = computed(() => instance.value?.trashRetentionDays ?? 0)
+
+async function open(group: Api.DuplicateGroup) {
 	keepId.value = group.files[0]?.id ?? null
 	selected.value = group
+	try {
+		const full = await readGroup(group.sha256)
+		if (selected.value?.sha256 === group.sha256) selected.value = full
+	}
+	catch { /* the listed copies stay shown */ }
 }
 
 const pending = ref<{ group: Api.DuplicateGroup, copies: Api.DuplicateCopy[], keep?: Api.DuplicateCopy } | null>(null)
@@ -176,6 +184,12 @@ const confirmOpen = computed({
 	set: (v) => { if (!v) pending.value = null },
 })
 const warnings = computed(() => trashWarnings(pending.value?.copies ?? []))
+const confirmTitle = computed(() => {
+	const p = pending.value
+	if (!p) return ''
+	if (!p.keep) return t(retentionDays.value ? 'duplicates.trashFileTitle' : 'duplicates.deleteFileTitle')
+	return t(retentionDays.value ? 'duplicates.keepTitle' : 'duplicates.keepTitleDelete', p.copies.length)
+})
 
 function confirmTrash(group: Api.DuplicateGroup, copies: Api.DuplicateCopy[]) {
 	pending.value = { group, copies }
@@ -190,7 +204,7 @@ function confirmKeep(group: Api.DuplicateGroup) {
 async function run() {
 	const p = pending.value
 	if (!p) return
-	const after = p.keep ? await keepOnly(p.group, p.keep.id) : await trash(p.group, p.copies.map(c => c.id))
+	const after = await cleanUp(p.group, p.copies.map(c => c.id), p.keep?.id)
 	pending.value = null
 	if (selected.value?.sha256 === p.group.sha256) selected.value = after
 }

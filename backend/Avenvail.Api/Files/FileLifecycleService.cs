@@ -46,10 +46,17 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
 
     /// <summary>Trashes the file whatever the retention; with retention zero the next purge deletes it.</summary>
     /// <param name="file">Loaded with its shares.</param>
-    public async Task MoveToTrashAsync(StoredFile file, CancellationToken ct)
+    public Task MoveToTrashAsync(StoredFile file, CancellationToken ct) => MoveToTrashAsync([file], ct);
+
+    /// <param name="files">Loaded with their shares.</param>
+    public async Task MoveToTrashAsync(IReadOnlyCollection<StoredFile> files, CancellationToken ct)
     {
-        Trash(file, DateTime.UtcNow, null);
-        await LeaveFileSetsAsync([file], ct);
+        var now = DateTime.UtcNow;
+        foreach (var file in files)
+        {
+            Trash(file, now, null);
+        }
+        await LeaveFileSetsAsync(files, ct);
         await db.SaveChangesAsync(ct);
     }
 

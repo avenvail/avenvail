@@ -10,7 +10,7 @@ mockNuxtImport('useToast', () => () => toast)
 type Mock<A> = ReturnType<typeof vi.fn<(options: A) => Promise<unknown>>>
 const listDuplicates = vi.mocked(Api.listDuplicates) as unknown as Mock<{ query: { cursor?: string, sort?: string } }>
 const getDuplicateGroup = vi.mocked(Api.getDuplicateGroup) as unknown as Mock<{ path: { sha256: string } }>
-const bulkFiles = vi.mocked(Api.bulkFiles) as unknown as Mock<{ body: { action: string, ids: string[] } }>
+const cleanUpDuplicates = vi.mocked(Api.cleanUpDuplicates) as unknown as Mock<{ path: { sha256: string }, body: { keep: string | null, trash: string[] } }>
 
 function page(items: Api.DuplicateGroup[], totals = true): { data: Api.DuplicatePage } {
 	return { data: { items, nextCursor: null, ...(totals
@@ -18,7 +18,6 @@ function page(items: Api.DuplicateGroup[], totals = true): { data: Api.Duplicate
 		: { total: null, totalExtra: null, totalWasted: null }) } }
 }
 
-const ok = (succeeded: number) => ({ data: { items: [], succeeded, failed: 0, trashed: true, tag: null } })
 const notFound = Object.assign(new Error('not found'), { statusCode: 404 })
 
 const cleanups: (() => void)[] = []
@@ -28,7 +27,7 @@ beforeEach(() => {
 	toast.add.mockReset()
 	listDuplicates.mockReset()
 	getDuplicateGroup.mockReset()
-	bulkFiles.mockReset()
+	cleanUpDuplicates.mockReset()
 })
 
 afterEach(() => {
@@ -66,42 +65,57 @@ describe('useDuplicates', () => {
 		expect((await setup()).sort.value).toBe('name')
 	})
 
-	it('keeps the chosen copy, trashes the rest and drops the group with its totals', async () => {
+	it('keeps the chosen copy on the server and reloads the loaded pages', async () => {
 		const a = group('a', ['a1', 'a2', 'a3'])
 		const b = group('b', ['b1', 'b2'], 100)
-		listDuplicates.mockResolvedValue(page([b, a]))
-		bulkFiles.mockResolvedValue(ok(2))
-		getDuplicateGroup.mockRejectedValue(notFound)
+		listDuplicates.mockResolvedValueOnce(page([b, a])).mockResolvedValueOnce(page([b]))
+		cleanUpDuplicates.mockResolvedValue({ data: { trashed: 2, deleted: false, group: null } })
 		const d = await setup()
 		await d.load()
-		expect(await d.keepOnly(a, 'a2')).toBeNull()
-		expect(bulkFiles).toHaveBeenCalledWith({ body: { action: 'trash', ids: ['a1', 'a3'] } })
-		expect(getDuplicateGroup).toHaveBeenCalledWith({ path: { sha256: 'a' } })
+		expect(await d.cleanUp(a, ['a1', 'a3'], 'a2')).toBeNull()
+		expect(cleanUpDuplicates).toHaveBeenCalledWith({ path: { sha256: 'a' }, body: { keep: 'a2', trash: ['a1', 'a3'] } })
+		expect(listDuplicates).toHaveBeenCalledTimes(2)
 		expect(d.items.value.map(g => g.sha256)).toEqual(['b'])
 		expect(d.totals.value).toEqual({ groups: 1, extra: 1, wasted: 100 })
-		expect(listDuplicates).toHaveBeenCalledTimes(1)
-		expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({ color: 'success' }))
+		expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({ color: 'success', title: 'Moved 2 copies to the trash' }))
 		expect(d.busy.value).toBeNull()
 	})
 
-	it('updates a group that still has copies after one is trashed', async () => {
+	it('says copies were deleted when the server keeps no trash', async () => {
 		const a = group('a', ['a1', 'a2', 'a3'])
 		const after = group('a', ['a1', 'a3'])
 		listDuplicates.mockResolvedValue(page([a]))
-		bulkFiles.mockResolvedValue(ok(1))
-		getDuplicateGroup.mockResolvedValue({ data: after })
+		cleanUpDuplicates.mockResolvedValue({ data: { trashed: 1, deleted: true, group: after } })
 		const d = await setup()
 		await d.load()
-		expect(await d.trash(a, ['a2'])).toEqual(after)
-		expect(d.items.value).toEqual([after])
-		expect(d.totals.value).toEqual({ groups: 1, extra: 1, wasted: 10 })
+		expect(await d.cleanUp(a, ['a2'])).toEqual(after)
+		expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({ title: 'Deleted 1 copy' }))
+	})
+
+	it('reads the group again when it changed since it was opened', async () => {
+		const a = group('a', ['a1', 'a2', 'a3'])
+		const fresh = group('a', ['a1', 'a3'])
+		listDuplicates.mockResolvedValue(page([a]))
+		cleanUpDuplicates.mockRejectedValue(Object.assign(new Error('changed'), { statusCode: 409, data: { code: 'duplicates_changed' } }))
+		getDuplicateGroup.mockResolvedValue({ data: fresh })
+		const d = await setup()
+		await d.load()
+		expect(await d.cleanUp(a, ['a1', 'a3'], 'a2')).toEqual(fresh)
+		expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
+		expect(listDuplicates).toHaveBeenCalledTimes(2)
+	})
+
+	it('treats a group with fewer than two copies as gone', async () => {
+		getDuplicateGroup.mockRejectedValue(notFound)
+		const d = await setup()
+		expect(await d.readGroup('a')).toBeNull()
 	})
 
 	it('reports a failure and leaves the group as it was', async () => {
 		const a = group('a', ['a1', 'a2'])
-		bulkFiles.mockRejectedValue(new Error('offline'))
+		cleanUpDuplicates.mockRejectedValue(new Error('offline'))
 		const d = await setup()
-		expect(await d.trash(a, ['a1'])).toBe(a)
+		expect(await d.cleanUp(a, ['a1'])).toBe(a)
 		expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({ color: 'error' }))
 		expect(getDuplicateGroup).not.toHaveBeenCalled()
 	})
@@ -116,12 +130,5 @@ describe('duplicates utils', () => {
 		both!.attachments = 1
 		expect(trashWarnings([plain!, shared!, tagged!, both!])).toEqual({ shared: 2, metadata: 2 })
 		expect(hasMetadata(plain!)).toBe(false)
-	})
-
-	it('adjusts the totals when a group shrinks or goes away', () => {
-		const before = group('a', ['1', '2', '3', '4'])
-		const totals = { groups: 3, extra: 6, wasted: 100 }
-		expect(adjustTotals(totals, before, group('a', ['1', '2']))).toEqual({ groups: 3, extra: 4, wasted: 80 })
-		expect(adjustTotals(totals, before, null)).toEqual({ groups: 2, extra: 3, wasted: 70 })
 	})
 })

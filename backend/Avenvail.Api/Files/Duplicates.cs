@@ -28,7 +28,7 @@ public sealed record DuplicatePreview(Guid Id, string Name, string MimeType, str
 
 /// <param name="Size">The size of one copy.</param>
 /// <param name="Wasted">The space the copies other than one take up.</param>
-/// <param name="Files">The copies, oldest first, at most fifty.</param>
+/// <param name="Files">The copies, oldest first: at most fifty in the list, at most a thousand when the group is read on its own.</param>
 public sealed record DuplicateGroup(string Sha256, long Size, int Count, long Wasted, DuplicatePreview Preview, IReadOnlyList<DuplicateCopy> Files);
 
 /// <param name="Total">The number of groups, on the first page only.</param>
@@ -41,6 +41,8 @@ public static class Duplicates
 {
     public const int NoteLimit = 5;
     public const int MaxGroupFiles = 50;
+    /// <summary>The most copies one group lists when read on its own, and so the most one cleanup can trash.</summary>
+    public const int MaxCleanupFiles = 1000;
     public const int PageSize = 25;
 
     public static IQueryable<StoredFile> Of(AvenvailDbContext db, Guid ownerId, byte[] sha256, IReadOnlyCollection<Guid> except) =>
@@ -121,7 +123,7 @@ public static class Duplicates
         var items = new List<DuplicateGroup>(Math.Min(page.Count, PageSize));
         foreach (var sha256 in page.Take(PageSize))
         {
-            if (await GroupAsync(db, ownerId, sha256, ct) is { } group)
+            if (await GroupAsync(db, ownerId, sha256, MaxGroupFiles, ct) is { } group)
             {
                 items.Add(group);
             }
@@ -133,25 +135,83 @@ public static class Duplicates
     /// <summary>One group of identical files, by the SHA-256 of their bytes. Not found once fewer than two copies are left.</summary>
     internal static async Task<IResult> GetAsync(string sha256, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
     {
-        if (sha256.Length != 64 || !sha256.All(char.IsAsciiHexDigit))
+        if (!IsSha256(sha256))
         {
             return ApiProblems.NotFound();
         }
-        var group = await GroupAsync(db, FileEndpoints.OwnerId(user), Convert.FromHexString(sha256), ct);
+        var group = await GroupAsync(db, FileEndpoints.OwnerId(user), Convert.FromHexString(sha256), MaxCleanupFiles, ct);
         return group is null ? ApiProblems.NotFound() : Results.Ok(group);
     }
 
-    private static async Task<DuplicateGroup?> GroupAsync(AvenvailDbContext db, Guid ownerId, byte[] sha256, CancellationToken ct)
+    private static bool IsSha256(string value) => value.Length == 64 && value.All(char.IsAsciiHexDigit);
+
+    /// <param name="Keep">The copy to keep. When set, <c>Trash</c> must name every other active copy.</param>
+    /// <param name="Trash">The copies to move to the trash.</param>
+    public sealed record CleanupRequest(Guid? Keep, Guid[]? Trash);
+
+    /// <param name="Trashed">How many copies left the library.</param>
+    /// <param name="Deleted">True when trash retention is zero and the copies were deleted for good.</param>
+    /// <param name="Group">The group afterwards, or null when fewer than two copies are left.</param>
+    public sealed record CleanupResult(int Trashed, bool Deleted, DuplicateGroup? Group);
+
+    /// <summary>
+    /// Trashes copies of a group in one step. Every copy named must still be an active copy, a copy must stay active,
+    /// and with <c>keep</c> the copies named must be exactly every other active copy. Otherwise nothing changes and the
+    /// answer is 409 <c>duplicates_changed</c>, so a copy is never trashed that wasn't reviewed, and two cleanups can't
+    /// together leave no copy.
+    /// </summary>
+    internal static async Task<IResult> CleanupAsync(string sha256, CleanupRequest body, ClaimsPrincipal user, AvenvailDbContext db, FileLifecycleService lifecycle, CancellationToken ct)
+    {
+        if (!IsSha256(sha256))
+        {
+            return ApiProblems.NotFound();
+        }
+        var trash = (body.Trash ?? []).Distinct().ToList();
+        if (trash.Count == 0 || trash.Count > MaxCleanupFiles || (body.Keep is { } k && trash.Contains(k)))
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "cleanup_invalid", $"Name 1 to {MaxCleanupFiles} copies to trash, not including the one to keep.");
+        }
+        var ownerId = FileEndpoints.OwnerId(user);
+        var hash = Convert.FromHexString(sha256);
+        var deleted = lifecycle.RetentionDays == 0;
+        List<StoredFile> files;
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        {
+            var active = await Of(db, ownerId, hash, []).Select(f => f.Id).ToListAsync(ct);
+            var stays = active.Except(trash).ToList();
+            var changed = trash.Any(id => !active.Contains(id))
+                || stays.Count == 0
+                || (body.Keep is { } keep && (stays.Count != 1 || stays[0] != keep));
+            if (changed)
+            {
+                return Changed();
+            }
+            files = await db.Files.Where(f => trash.Contains(f.Id)).Include(f => f.Blob).Include(f => f.Shares).AsSplitQuery().ToListAsync(ct);
+            try
+            {
+                await lifecycle.MoveToTrashAsync(files, ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Changed();
+            }
+            await tx.CommitAsync(ct);
+        }
+        if (deleted)
+        {
+            await lifecycle.DeleteAsync(files, ct);
+        }
+        return Results.Ok(new CleanupResult(files.Count, deleted, await GroupAsync(db, ownerId, hash, MaxCleanupFiles, ct)));
+
+        static IResult Changed() => ApiProblems.Result(StatusCodes.Status409Conflict, "duplicates_changed", "The copies in this group changed. Review the group again.");
+    }
+
+    private static async Task<DuplicateGroup?> GroupAsync(AvenvailDbContext db, Guid ownerId, byte[] sha256, int limit, CancellationToken ct)
     {
         var query = Of(db, ownerId, sha256, []);
-        var count = await query.CountAsync(ct);
-        if (count < 2)
-        {
-            return null;
-        }
         var now = DateTime.UtcNow;
         var textName = AttachmentEndpoints.DocumentTextName;
-        var rows = await query.OrderBy(f => f.CreatedAt).ThenBy(f => f.Id).Take(MaxGroupFiles)
+        var rows = await query.OrderBy(f => f.CreatedAt).ThenBy(f => f.Id).Take(limit)
             .Select(f => new
             {
                 f.Id,
@@ -169,6 +229,11 @@ public static class Duplicates
                 Attachments = db.Set<Attachment>().Count(a => a.FileId == f.Id && a.Source != ProvenanceSources.Processor),
             })
             .ToListAsync(ct);
+        if (rows.Count < 2)
+        {
+            return null;
+        }
+        var count = rows.Count < limit ? rows.Count : Math.Max(rows.Count, await query.CountAsync(ct));
         var first = rows[0];
         var size = rows.Max(r => r.Size);
         return new DuplicateGroup(
