@@ -89,9 +89,10 @@ public sealed class WatchedFolders(
             try
             {
                 var directory = ResolveDirectory(folder.Root, folder.Path);
+                var scanned = DateTime.UtcNow;
                 var scan = WatchedFolderScanner.Scan(directory, Settings.MaxDepth);
                 folder.Error = null;
-                await ForgetMissingAsync(folder.Id, scan, ct);
+                await ForgetMissingAsync(folder.Id, scan, scanned, ct);
                 var ready = observations.Stable(folder.Id, scan.Files, now, Settings.SettleTime);
                 if ((ready.Count > 0 && await AnyNewAsync(folder.Id, ready, ct)) || await AnyResolvedAsync(folder.Id, ct))
                 {
@@ -156,8 +157,9 @@ public sealed class WatchedFolders(
         var place = new Place(folder, ImportPaths.FindRoot(Settings.Roots, folder.Root)!);
         var problem = await SettleOpenAsync(place, ct);
         var started = DateTime.UtcNow;
+        var scanned = DateTime.UtcNow;
         var scan = WatchedFolderScanner.Scan(directory, Settings.MaxDepth);
-        await ForgetMissingAsync(folder.Id, scan, ct);
+        await ForgetMissingAsync(folder.Id, scan, scanned, ct);
         var ready = observations.Stable(folder.Id, scan.Files, time.GetUtcNow(), Settings.SettleTime);
         var known = await KnownAsync(folder.Id, ct);
         var folders = new Dictionary<string, Guid?>(StringComparer.Ordinal);
@@ -200,11 +202,14 @@ public sealed class WatchedFolders(
         }
     }
 
-    /// <summary>Entries for files confirmed gone are dropped, so a file added again later is picked up. Open imports are kept.</summary>
-    private async Task ForgetMissingAsync(Guid folderId, WatchedScan scan, CancellationToken ct)
+    /// <summary>
+    /// Entries for files confirmed gone are dropped, so a file added again later is picked up. Open imports are kept, and
+    /// so is any entry written since the scan began, which the scan can't speak for.
+    /// </summary>
+    private async Task ForgetMissingAsync(Guid folderId, WatchedScan scan, DateTime scanned, CancellationToken ct)
     {
         var entries = await db.WatchedFolderEntries.AsNoTracking()
-            .Where(e => e.WatchedFolderId == folderId && !WatchedEntryStates.Open.Contains(e.State))
+            .Where(e => e.WatchedFolderId == folderId && !WatchedEntryStates.Open.Contains(e.State) && e.At < scanned)
             .Select(e => new { e.Id, e.Path, e.At }).ToListAsync(ct);
         foreach (var gone in entries.Where(e => scan.Absent(e.Path)))
         {
@@ -538,7 +543,6 @@ public sealed class WatchedFolders(
             }
             entry.RestorePath = null;
             entry.Problem = null;
-            await db.SaveChangesAsync(CancellationToken.None);
             return null;
         }
         catch (Exception e) when (e is UnauthorizedAccessException or IOException)
