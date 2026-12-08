@@ -38,8 +38,14 @@ public sealed partial class AiWorkflowTests
         var notify = await NotifyConnectionAsync();
         var workflow = await ImportAsync("avenvail.ai.phone-receipts", new
         {
-            ai = new { id }, notify = new { id = notify }, camera = new { create = true }, receipts = new { create = true },
-            merchant = new { create = true }, date = new { create = true }, total = new { create = true }, check = new { create = true },
+            ai = new { id },
+            notify = new { id = notify },
+            camera = new { create = true },
+            receipts = new { create = true },
+            merchant = new { create = true },
+            date = new { create = true },
+            total = new { create = true },
+            check = new { create = true },
         });
         var camera = await FolderIdAsync("Phone camera");
         var merchant = $"Bakery {Guid.NewGuid():N}"[..14];
@@ -68,8 +74,12 @@ public sealed partial class AiWorkflowTests
         var notify = await NotifyConnectionAsync();
         var workflow = await ImportAsync("avenvail.ai.bill-reminders", new
         {
-            ai = new { id }, notify = new { id = notify }, bills = new { create = true },
-            payee = new { create = true }, amount = new { create = true }, due = new { create = true },
+            ai = new { id },
+            notify = new { id = notify },
+            bills = new { create = true },
+            payee = new { create = true },
+            amount = new { create = true },
+            due = new { create = true },
         });
         var bills = await FolderIdAsync("Bills");
         var soon = $"Power {Guid.NewGuid():N}"[..13];
@@ -97,8 +107,12 @@ public sealed partial class AiWorkflowTests
         var notify = await NotifyConnectionAsync();
         var workflow = await ImportAsync("avenvail.ai.bill-reminders", new
         {
-            ai = new { id }, notify = new { id = notify }, bills = new { create = true },
-            payee = new { create = true }, amount = new { create = true }, due = new { create = true },
+            ai = new { id },
+            notify = new { id = notify },
+            bills = new { create = true },
+            payee = new { create = true },
+            amount = new { create = true },
+            due = new { create = true },
         });
         var payee = $"Gas {Guid.NewGuid():N}"[..11];
 
