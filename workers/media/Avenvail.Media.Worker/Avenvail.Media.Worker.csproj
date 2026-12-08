@@ -9,5 +9,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Avenvail.Media.Worker.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\shared\Avenvail.Workers.Shared\Avenvail.Workers.Shared.csproj" />
+  </ItemGroup>
 
 </Project>

@@ -57,6 +57,7 @@ frontend/                 Nuxt 4 SPA dashboard (Nuxt UI)
 frontend/demo/            Public demo: the dashboard with the API answered in the browser
 workers/ocr/              Optional OCR worker (Tesseract)
 workers/media/            Optional media worker (ffmpeg): video thumbnails and media details
+workers/shared/           Code both workers share, such as running their command-line tools safely
 deployments/              ShareX template, dev S3 config, DigitalOcean installer
 docs-site/                User documentation site (Nuxt Content)
 website/                  Project website at avenvail.dev, with the workflow template pages

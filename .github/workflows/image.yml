@@ -6,7 +6,7 @@ on:
     tags: ['v*.*.*']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: [Dockerfile, .dockerignore, .github/workflows/image.yml, workers/ocr/**, workers/media/**]
+    paths: [Dockerfile, .dockerignore, .github/workflows/image.yml, workers/ocr/**, workers/media/**, workers/shared/**]
   workflow_dispatch:
 
 permissions:

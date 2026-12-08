@@ -1,7 +1,7 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Avenvail.Workers.Shared;
 
 namespace Avenvail.Ocr.Worker;
 
@@ -161,56 +161,28 @@ public sealed partial class Tesseract(WorkerSettings settings, ILogger<Tesseract
 
     private async Task<string> RunAsync(IReadOnlyList<string> arguments, CancellationToken ct)
     {
-        var start = new ProcessStartInfo(settings.Tesseract)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            StandardOutputEncoding = Encoding.UTF8,
-        };
-        foreach (var argument in arguments)
-        {
-            start.ArgumentList.Add(argument);
-        }
-        start.Environment["OMP_THREAD_LIMIT"] = "1";
-        using var process = Process.Start(start) ?? throw new OcrException(500, "engine_failed", "Tesseract didn't start.");
+        ToolResult result;
         try
         {
-            var output = ReadAsync(process.StandardOutput, settings.MaxOutputBytes, ct);
-            var error = ReadAsync(process.StandardError, 64 * 1024, ct);
-            await process.WaitForExitAsync(ct);
-            var (stdout, stderr) = (await output, await error);
-            if (process.ExitCode != 0)
+            result = await ToolProcess.RunAsync(new ToolCommand(settings.Tesseract, arguments)
             {
-                var reason = stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? $"exit code {process.ExitCode}";
-                throw new OcrException(500, "engine_failed", $"Tesseract failed: {reason}");
-            }
-            return stdout;
+                MaxOutputChars = settings.MaxOutputBytes,
+                Environment = new Dictionary<string, string> { ["OMP_THREAD_LIMIT"] = "1" },
+            }, ct);
         }
-        finally
+        catch (ToolOutputTooLargeException)
         {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync(CancellationToken.None);
-            }
+            throw new OcrException(500, "engine_failed", "Tesseract's output is too large.");
         }
-    }
-
-    private static async Task<string> ReadAsync(StreamReader reader, int maxChars, CancellationToken ct)
-    {
-        var text = new StringBuilder();
-        var buffer = new char[8192];
-        int read;
-        while ((read = await reader.ReadAsync(buffer, ct)) > 0)
+        catch (ToolStartException)
         {
-            if (text.Length + read > maxChars)
-            {
-                throw new OcrException(500, "engine_failed", "Tesseract's output is too large.");
-            }
-            text.Append(buffer, 0, read);
+            throw new OcrException(500, "engine_failed", "Tesseract didn't start.");
         }
-        return text.ToString();
+        if (result.ExitCode != 0)
+        {
+            throw new OcrException(500, "engine_failed", $"Tesseract failed: {result.Reason}");
+        }
+        return result.Output;
     }
 
     [GeneratedRegex("^[a-z]{3}(_[a-z]+)?$")]
