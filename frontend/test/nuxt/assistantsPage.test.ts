@@ -9,6 +9,7 @@ type Fn = ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
 const getStatus = Api.getAssistantStatus as unknown as Fn
 const setStatus = Api.setAssistantStatus as unknown as Fn
 const listTokens = Api.listAssistantTokens as unknown as Fn
+const revokeToken = Api.revokeAssistantToken as unknown as Fn
 
 function status(overrides: Partial<AssistantStatus>): AssistantStatus {
 	return { enabled: false, endpointUrl: 'https://files.example.com/mcp', canChange: false, scopes: ['files:read'], ...overrides }
@@ -24,6 +25,7 @@ afterEach(() => {
 	getStatus.mockReset()
 	setStatus.mockReset()
 	listTokens.mockReset()
+	revokeToken.mockReset()
 	mounted.splice(0).forEach(w => w.unmount())
 	clearNuxtData('assistant-status')
 	clearNuxtData('assistant-tokens')
@@ -39,13 +41,30 @@ async function mountPage() {
 describe('AI assistants settings', () => {
 	it('tells members it is off and offers nothing to create', async () => {
 		getStatus.mockResolvedValue({ data: status({}) })
+		listTokens.mockResolvedValue({ data: [] })
 		const wrapper = await mountPage()
 
 		expect(wrapper.find('[data-testid="assistants-off"]').text()).toContain('Off on this instance')
 		expect(wrapper.find('[data-testid="assistants-instance"]').exists()).toBe(false)
 		expect(wrapper.find('[data-testid="assistant-token-new"]').exists()).toBe(false)
 		expect(wrapper.find('[data-testid="assistants-endpoint"]').exists()).toBe(false)
-		expect(listTokens).not.toHaveBeenCalled()
+		expect(wrapper.find('[data-testid="assistant-tokens"]').exists()).toBe(false)
+	})
+
+	it('still lists and revokes tokens while it is off', async () => {
+		getStatus.mockResolvedValue({ data: status({}) })
+		listTokens.mockResolvedValue({ data: [token({})] })
+		revokeToken.mockResolvedValue({ data: undefined })
+		const wrapper = await mountPage()
+
+		expect(wrapper.find('[data-testid="assistant-token-new"]').exists()).toBe(false)
+		const list = wrapper.find('[data-testid="assistant-tokens"]')
+		expect(list.text()).toContain('Claude Code')
+		await list.find('button').trigger('click')
+		await flushPromises()
+		const confirm = [...document.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Revoke' && !list.element.contains(b))
+		confirm!.click()
+		await vi.waitFor(() => expect(revokeToken).toHaveBeenCalledWith({ path: { id: 't1' } }))
 	})
 
 	it('lets an administrator turn it on, then shows the URL and tokens', async () => {

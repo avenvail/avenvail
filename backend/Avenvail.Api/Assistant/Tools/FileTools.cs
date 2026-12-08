@@ -109,8 +109,9 @@ public sealed record ReadFileTextInput(
     [property: Description("Characters to read, 1 to 50000. Default 20000.")] int? Length = null);
 
 /// <param name="Source">file when the text is the file itself, attachment when it is text read from it, such as document text or OCR.</param>
-/// <param name="NextOffset">Pass this as offset to read on, or null when this is the end.</param>
-public sealed record FileText(Guid FileId, string Source, Guid? AttachmentId, string? AttachmentName, int Offset, string Text, int? NextOffset);
+/// <param name="NextOffset">Pass this as offset to read on, or null when there is nothing more to read.</param>
+/// <param name="Truncated">True when the text goes on past the 10,000,000th character, beyond what can be read.</param>
+public sealed record FileText(Guid FileId, string Source, Guid? AttachmentId, string? AttachmentName, int Offset, string Text, int? NextOffset, bool Truncated);
 
 public sealed class ReadFileTextTool(LibraryContent content) : AssistantTool<ReadFileTextInput, FileText>
 {
@@ -128,7 +129,7 @@ public sealed class ReadFileTextTool(LibraryContent content) : AssistantTool<Rea
     {
         var offset = input.Offset ?? 0;
         var page = await content.ReadTextAsync(context.Actor(), input.FileId, input.AttachmentId, offset, input.Length ?? 20_000, ct).Unwrap();
-        return new FileText(input.FileId, page.Source, page.AttachmentId, page.AttachmentName, page.Offset, page.Text, page.NextOffset);
+        return new FileText(input.FileId, page.Source, page.AttachmentId, page.AttachmentName, page.Offset, page.Text, page.NextOffset, page.Truncated);
     }
 }
 

@@ -76,6 +76,7 @@ jobs:
               - *dotnet
               - deployments/ci/**
               - docs-site/public/openapi.json
+              - docs-site/public/mcp-tools.json
               - docs-site/data/steps.json
               - frontend/nuxt.config.ts
             ocr:
@@ -175,10 +176,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu
       - run: dotnet restore Avenvail.slnx
       - run: dotnet build Avenvail.slnx -c Release --no-restore
-      - name: Check the generated API specs
+      - name: Check the generated API specs and MCP tool list
         run: |
-          if ! git diff --exit-code -- docs-site/public/openapi.json frontend/app/api/openapi.json; then
-            echo "::error::An API spec is out of date. Build backend/Avenvail.Api, run pnpm api:types in frontend/ and commit the results."
+          if ! git diff --exit-code -- docs-site/public/openapi.json frontend/app/api/openapi.json docs-site/public/mcp-tools.json; then
+            echo "::error::A generated API spec or the MCP tool list is out of date. Build backend/Avenvail.Api, run pnpm api:types in frontend/ and commit the results."
             exit 1
           fi
       - name: Start SeaweedFS for the S3 contract tests

@@ -20,7 +20,7 @@ public sealed class McpTests : IDisposable
     private static readonly byte[] Png = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
 
-    private readonly AvenvailFactory _factory = new();
+    private readonly AvenvailFactory _factory = new() { MaxUploadBytes = 16 * 1024 * 1024 };
 
     public void Dispose() => _factory.Dispose();
 
@@ -183,6 +183,39 @@ public sealed class McpTests : IDisposable
     }
 
     [Fact]
+    public async Task Initialize_without_a_params_object_is_a_json_rpc_error()
+    {
+        var token = await ReadyAsync();
+        foreach (var parameters in new[] { "[]", "\"2025-11-25\"", "null" })
+        {
+            var response = await PostAsync($$"""{"jsonrpc":"2.0","id":7,"method":"initialize","params":{{parameters}}}""", token);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(7, body.GetProperty("id").GetInt32());
+            Assert.Equal((int)McpErrorCode.InvalidParams, body.GetProperty("error").GetProperty("code").GetInt32());
+        }
+    }
+
+    [Fact]
+    public async Task Get_and_delete_answer_405_instead_of_the_web_app()
+    {
+        var token = await ReadyAsync();
+        using var http = _factory.AnonymousClient();
+        foreach (var method in new[] { HttpMethod.Get, HttpMethod.Delete })
+        {
+            var request = new HttpRequestMessage(method, McpServer.Path);
+            request.Headers.Accept.ParseAdd("text/event-stream");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Headers.Add("MCP-Protocol-Version", "2025-11-25");
+            var response = await http.SendAsync(request);
+            Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+            Assert.Contains("POST", response.Content.Headers.Allow);
+            Assert.DoesNotContain("<title>", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync(McpServer.Path)).StatusCode);
+    }
+
+    [Fact]
     public async Task Only_assistant_tokens_work_at_mcp_and_only_there()
     {
         var token = await ReadyAsync();
@@ -281,6 +314,34 @@ public sealed class McpTests : IDisposable
         var picture = Assert.Single(view.Content.OfType<ImageContentBlock>());
         Assert.StartsWith("image/", picture.MimeType);
         Assert.False(view.StructuredContent!.Value.TryGetProperty("image", out _));
+    }
+
+    [Fact]
+    public async Task Text_pages_always_advance_and_never_point_past_the_offset_limit()
+    {
+        var token = await ReadyAsync();
+        var emoji = await UploadAsync(Encoding.UTF8.GetBytes("😀a😀"), "emoji.txt", "text/plain");
+        var huge = await UploadAsync(Encoding.UTF8.GetBytes(new string('x', Avenvail.Api.Library.LibraryContent.MaxOffset + 20)), "huge.txt", "text/plain");
+        await using var client = await ConnectAsync(token);
+
+        var pages = new List<string>();
+        int? offset = 0;
+        while (offset is { } at && pages.Count < 10)
+        {
+            var page = await CallAsync(client, "read_file_text", new { fileId = emoji, offset = at, length = 1 });
+            pages.Add(page.GetProperty("text").GetString()!);
+            offset = page.GetProperty("nextOffset").ValueKind == JsonValueKind.Null ? null : page.GetProperty("nextOffset").GetInt32();
+            Assert.True(offset is null || offset > at);
+        }
+        Assert.Equal(["😀", "a", "😀"], pages);
+
+        var near = await CallAsync(client, "read_file_text", new { fileId = huge, offset = Avenvail.Api.Library.LibraryContent.MaxOffset - 10, length = 10 });
+        Assert.Equal(Avenvail.Api.Library.LibraryContent.MaxOffset, near.GetProperty("nextOffset").GetInt32());
+        Assert.False(near.GetProperty("truncated").GetBoolean());
+        var edge = await CallAsync(client, "read_file_text", new { fileId = huge, offset = Avenvail.Api.Library.LibraryContent.MaxOffset - 5, length = 10 });
+        Assert.Equal(10, edge.GetProperty("text").GetString()!.Length);
+        Assert.Equal(JsonValueKind.Null, edge.GetProperty("nextOffset").ValueKind);
+        Assert.True(edge.GetProperty("truncated").GetBoolean());
     }
 
     [Fact]

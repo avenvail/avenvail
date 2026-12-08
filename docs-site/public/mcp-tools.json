@@ -850,6 +850,9 @@
               "integer",
               "null"
             ]
+          },
+          "truncated": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -859,7 +862,8 @@
           "attachmentName",
           "offset",
           "text",
-          "nextOffset"
+          "nextOffset",
+          "truncated"
         ]
       }
     },

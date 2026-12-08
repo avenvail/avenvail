@@ -44,13 +44,13 @@
 				data-testid="assistants-off"
 			/>
 
-			<template v-if="status.enabled">
-				<UFormField :label="t('assistants.endpoint')" :help="t('assistants.endpointHelp')">
-					<AppCopyField :value="status.endpointUrl" :label="t('assistants.endpoint')" :copied-title="t('assistants.endpointCopied')" testid="assistants-endpoint" />
-				</UFormField>
+			<UFormField v-if="status.enabled" :label="t('assistants.endpoint')" :help="t('assistants.endpointHelp')">
+				<AppCopyField :value="status.endpointUrl" :label="t('assistants.endpoint')" :copied-title="t('assistants.endpointCopied')" testid="assistants-endpoint" />
+			</UFormField>
 
-				<UEmpty v-if="tokens && tokens.length === 0" icon="i-lucide-bot" :description="t('assistants.tokens.empty')" />
-				<ul v-else-if="tokens" class="divide-y divide-default border border-default rounded-md" data-testid="assistant-tokens">
+			<template v-if="tokens">
+				<UEmpty v-if="tokens.length === 0 && status.enabled" icon="i-lucide-bot" :description="t('assistants.tokens.empty')" />
+				<ul v-else-if="tokens.length > 0" class="divide-y divide-default border border-default rounded-md" data-testid="assistant-tokens">
 					<li v-for="tk in tokens" :key="tk.id" class="p-3 flex flex-wrap items-center gap-x-4 gap-y-2">
 						<div class="min-w-0 flex-1 space-y-1">
 							<div class="flex items-center gap-2">
@@ -149,9 +149,7 @@ const notifyError = useErrorToast()
 const identity = useIdentityConfirmation()
 
 const { data: status, error, refresh: refreshStatus } = await useAsyncData('assistant-status', () => Api.getAssistantStatus().then(r => r.data))
-const { data: tokens, refresh: refreshTokens } = await useAsyncData('assistant-tokens',
-	() => status.value?.enabled ? Api.listAssistantTokens().then(r => r.data) : Promise.resolve(null),
-	{ watch: [() => status.value?.enabled] })
+const { data: tokens, refresh: refreshTokens } = await useAsyncData('assistant-tokens', () => Api.listAssistantTokens().then(r => r.data))
 
 const switching = ref(false)
 

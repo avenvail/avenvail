@@ -18,7 +18,8 @@ public static class TextSourceKinds
 /// <param name="Source"><see cref="TextSourceKinds"/>.</param>
 /// <param name="Offset">The character the text starts at.</param>
 /// <param name="NextOffset">Where the next page starts, or null at the end.</param>
-public sealed record TextPage(string Source, Guid? AttachmentId, string? AttachmentName, int Offset, string Text, int? NextOffset);
+/// <param name="Truncated">True when more text follows but lies past <see cref="LibraryContent.MaxOffset"/>, so it can't be read.</param>
+public sealed record TextPage(string Source, Guid? AttachmentId, string? AttachmentName, int Offset, string Text, int? NextOffset, bool Truncated = false);
 
 /// <summary>A small image of a file: its thumbnail, or a small image file itself.</summary>
 public sealed record FilePreview(ReadOnlyMemory<byte> Data, string MimeType);
@@ -71,7 +72,7 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
         else if (Sharing.TextPreview.Supports(file.MimeType) && file.Blob is not null)
         {
             return await ReadAsync(file.Blob.ObjectKey, offset, length, ct) is { } text
-                ? new TextPage(TextSourceKinds.File, null, null, offset, text.Text, text.More ? offset + text.Text.Length : null)
+                ? Page(TextSourceKinds.File, null, offset, text)
                 : LibraryProblems.NotFound;
         }
         else
@@ -84,8 +85,15 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
             }
         }
         return await ReadAsync(attachment.Blob.ObjectKey, offset, length, ct) is { } page
-            ? new TextPage(TextSourceKinds.Attachment, attachment.Id, attachment.Name, offset, page.Text, page.More ? offset + page.Text.Length : null)
+            ? Page(TextSourceKinds.Attachment, attachment, offset, page)
             : LibraryProblems.NotFound;
+    }
+
+    private static TextPage Page(string source, Attachment? attachment, int offset, (string Text, bool More) read)
+    {
+        var next = offset + read.Text.Length;
+        var truncated = read.More && next > MaxOffset;
+        return new TextPage(source, attachment?.Id, attachment?.Name, offset, read.Text, read.More && !truncated ? next : null, truncated);
     }
 
     internal async Task<LibraryResult<FilePreview>> PreviewCoreAsync(LibraryActor actor, Guid fileId, CancellationToken ct)
@@ -148,7 +156,7 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
                 }
                 skipped += n;
             }
-            var buffer = new char[length + 1];
+            var buffer = new char[length + 2];
             var read = 0;
             while (read < buffer.Length)
             {
@@ -159,13 +167,12 @@ public sealed class LibraryContent(IServiceScopeFactory scopes, AvenvailDbContex
                 }
                 read += n;
             }
-            var more = read > length;
             var end = Math.Min(read, length);
-            if (more && char.IsHighSurrogate(buffer[end - 1]))
+            if (end < read && char.IsHighSurrogate(buffer[end - 1]))
             {
-                end--;
+                end += end > 1 ? -1 : 1;
             }
-            return (new string(buffer, 0, end), more);
+            return (new string(buffer, 0, end), read > end);
         }
     }
 }

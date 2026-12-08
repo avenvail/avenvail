@@ -108,7 +108,16 @@ public static class McpServer
                 message = null;
             }
             ctx.Request.Body.Position = 0;
-            var requested = message is not null && (message["method"] as JsonValue)?.ToString() == "initialize" ? (message["params"]?["protocolVersion"] as JsonValue)?.ToString() : null;
+            string? requested = null;
+            if (message is not null && (message["method"] as JsonValue)?.ToString() == "initialize")
+            {
+                if (message["params"] is not JsonObject parameters)
+                {
+                    await RefuseAsync(ctx, message["id"], McpErrorCode.InvalidParams, "The initialize request needs a params object.", null);
+                    return;
+                }
+                requested = (parameters["protocolVersion"] as JsonValue)?.ToString();
+            }
             if (requested is null || !Revisions.Contains(requested))
             {
                 await RefuseAsync(ctx, message?["id"], requested);
@@ -117,27 +126,41 @@ public static class McpServer
             await next(ctx);
         }));
 
-    private static Task RefuseAsync(HttpContext ctx, JsonNode? id, string? requested)
+    private static Task RefuseAsync(HttpContext ctx, JsonNode? id, string? requested) =>
+        RefuseAsync(ctx, id, McpErrorCode.UnsupportedProtocolVersion,
+            requested is null
+                ? $"Send the MCP-Protocol-Version header. Supported revisions: {string.Join(", ", Revisions)}."
+                : $"MCP revision {requested} isn't supported. Supported revisions: {string.Join(", ", Revisions)}.",
+            new JsonObject { ["supported"] = new JsonArray([.. Revisions.Select(r => (JsonNode)r)]), ["requested"] = requested });
+
+    private static Task RefuseAsync(HttpContext ctx, JsonNode? id, McpErrorCode code, string message, JsonObject? data)
     {
         ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
-        return ctx.Response.WriteAsJsonAsync(new JsonObject
+        var error = new JsonObject { ["code"] = (int)code, ["message"] = message };
+        if (data is not null)
         {
-            ["jsonrpc"] = "2.0",
-            ["id"] = id?.DeepClone(),
-            ["error"] = new JsonObject
-            {
-                ["code"] = (int)McpErrorCode.UnsupportedProtocolVersion,
-                ["message"] = requested is null
-                    ? $"Send the MCP-Protocol-Version header. Supported revisions: {string.Join(", ", Revisions)}."
-                    : $"MCP revision {requested} isn't supported. Supported revisions: {string.Join(", ", Revisions)}.",
-                ["data"] = new JsonObject { ["supported"] = new JsonArray([.. Revisions.Select(r => (JsonNode)r)]), ["requested"] = requested },
-            },
-        });
+            error["data"] = data;
+        }
+        return ctx.Response.WriteAsJsonAsync(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = id?.DeepClone(), ["error"] = error });
     }
 
-    public static void MapAvenvailMcp(this IEndpointRouteBuilder app) =>
+    /// <summary>
+    /// Stateless servers have no stream to open or session to end, so GET and DELETE answer 405 as the transport
+    /// specification asks, instead of falling through to the web app.
+    /// </summary>
+    public static void MapAvenvailMcp(this IEndpointRouteBuilder app)
+    {
         app.MapMcp(Path)
             .RequireAuthorization(AuthPolicies.Assistant)
             .RequireRateLimiting(RateLimit)
             .ExcludeFromDescription();
+        app.MapMethods(Path, [HttpMethods.Get, HttpMethods.Delete], (HttpContext ctx) =>
+            {
+                ctx.Response.Headers.Allow = HttpMethods.Post;
+                return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
+            })
+            .RequireAuthorization(AuthPolicies.Assistant)
+            .RequireRateLimiting(RateLimit)
+            .ExcludeFromDescription();
+    }
 }
