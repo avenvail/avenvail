@@ -30,7 +30,8 @@ public sealed partial class AssistantToolRegistry
         var duplicate = tools.GroupBy(t => t.Name).FirstOrDefault(g => g.Count() > 1);
         if (duplicate is not null)
         {
-            throw new InvalidOperationException($"Two assistant tools are named {duplicate.Key}.");
+            var owners = duplicate.Select(t => t.PluginId is { } plugin ? $"plugin '{plugin}'" : "Avenvail").Distinct();
+            throw new InvalidOperationException($"Two assistant tools are named {duplicate.Key}, from {string.Join(" and ", owners)}. Rename one of them.");
         }
         Tools = tools;
         _byName = tools.ToDictionary(t => t.Name, StringComparer.Ordinal);

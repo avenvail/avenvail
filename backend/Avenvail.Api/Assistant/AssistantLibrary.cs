@@ -1,5 +1,4 @@
 using Avenvail.Api.Assistant.Tools;
-using Avenvail.Api.Files;
 using Avenvail.Api.Library;
 using Avenvail.Plugins.Assistant;
 
@@ -28,27 +27,18 @@ public sealed class AssistantLibrary(IServiceProvider services, LibraryActor act
     {
         Need(AssistantScopes.FilesRead);
         var page = await Service<LibraryContent>().ReadTextAsync(actor, fileId, null, offset, Math.Clamp(length, 1, LibraryContent.MaxPageLength), ct).Unwrap();
-        return new AssistantText(page.Text, page.NextOffset);
+        return new AssistantText(page.Text, page.NextOffset, page.Truncated);
     }
 
-    public async Task<AssistantFile> AddTagsAsync(Guid fileId, IReadOnlyList<string> names, CancellationToken ct)
+    public async Task<IReadOnlyList<string>> AddTagsAsync(Guid fileId, IReadOnlyList<string> names, CancellationToken ct)
     {
         Need(AssistantScopes.FilesWrite);
         if (tool.Effect == ToolEffect.Read)
         {
             throw new AssistantToolException("tool_read_only", $"{tool.Name} is declared as a read-only tool, so it can't change the library.");
         }
-        var clean = WriteTools.CleanTags(names);
-        var files = Service<LibraryFiles>();
-        foreach (var name in clean)
-        {
-            var result = await files.BulkAsync(actor, new BulkEndpoints.FileBulkRequest("tag", [fileId], null, name, null), ct).Unwrap();
-            if (result.Items.FirstOrDefault(i => i.Id == fileId) is not { Ok: true })
-            {
-                throw new AssistantToolException(result.Items.FirstOrDefault(i => i.Id == fileId)?.Code ?? "not_found", "The file couldn't be tagged.");
-            }
-        }
-        return await FileAsync(fileId, ct);
+        var tags = await Service<LibraryFiles>().AddTagsAsync(actor, fileId, names ?? [], ct).Unwrap();
+        return [.. tags.Select(t => t.Name)];
     }
 
     private async Task<AssistantFile> FileAsync(Guid fileId, CancellationToken ct)

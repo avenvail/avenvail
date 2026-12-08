@@ -437,6 +437,53 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
         return new BulkResult(items, found.Count, ids.Count - found.Count, trashed, tag is null ? null : new TagEndpoints.TagRef(tag.Id, tag.Name));
     }
 
+    /// <summary>
+    /// Adds tags to one active file of the owner, creating tags that don't exist, all or nothing: a missing file or an
+    /// invalid name changes nothing. Returns the tags as stored.
+    /// </summary>
+    public Task<LibraryResult<IReadOnlyList<TagEndpoints.TagRef>>> AddTagsAsync(LibraryActor actor, Guid fileId, IReadOnlyList<string> names, CancellationToken ct) =>
+        scopes.InOwnScopeAsync((LibraryFiles s) => s.AddTagsCoreAsync(actor, fileId, names, ct));
+
+    internal async Task<LibraryResult<IReadOnlyList<TagEndpoints.TagRef>>> AddTagsCoreAsync(LibraryActor actor, Guid fileId, IReadOnlyList<string> names, CancellationToken ct)
+    {
+        var clean = new List<string>();
+        foreach (var name in names)
+        {
+            if (TagNames.Clean(name) is not { } tagName)
+            {
+                return LibraryTags.NameInvalid;
+            }
+            if (!clean.Any(c => TagNames.Normalize(c) == TagNames.Normalize(tagName)))
+            {
+                clean.Add(tagName);
+            }
+        }
+        if (clean.Count == 0)
+        {
+            return new LibraryProblem(StatusCodes.Status400BadRequest, "tags_required", "Give at least one tag name.");
+        }
+        var ownerId = actor.OwnerId;
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (!await db.Files.AnyAsync(f => f.Id == fileId && f.OwnerId == ownerId && f.State == FileState.Active, ct))
+        {
+            return LibraryProblems.NotFound;
+        }
+        var normalized = clean.Select(TagNames.Normalize).ToList();
+        var existing = await db.Tags.Where(t => t.OwnerId == ownerId && normalized.Contains(t.NormalizedName)).ToListAsync(ct);
+        var tags = clean.Select(name => existing.FirstOrDefault(t => t.NormalizedName == TagNames.Normalize(name))
+            ?? db.Tags.Add(new Tag { OwnerId = ownerId, Name = name, NormalizedName = TagNames.Normalize(name) }).Entity).ToList();
+        var tagIds = tags.Select(t => t.Id).ToList();
+        var already = await db.FileTags.Where(ft => ft.FileId == fileId && tagIds.Contains(ft.TagId)).Select(ft => ft.TagId).ToListAsync(ct);
+        foreach (var tag in tags.Where(t => !already.Contains(t.Id)))
+        {
+            db.FileTags.Add(new FileTag { FileId = fileId, TagId = tag.Id });
+            BulkEvent("file.tagged", new { fileId, ownerId, tagId = tag.Id });
+        }
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return tags.Select(t => new TagEndpoints.TagRef(t.Id, t.Name)).ToList();
+    }
+
     private void BulkEvent(string type, object payload) =>
         db.OutboxEvents.Add(new OutboxEvent { Type = type, Payload = JsonSerializer.Serialize(payload) });
 

@@ -110,13 +110,16 @@ public sealed record AssistantFile(Guid Id, string Name, string MimeType, long S
 
 /// <param name="Text">A text file's text, or the document text or OCR read from it.</param>
 /// <param name="NextOffset">Where the next page starts, or null at the end.</param>
-public sealed record AssistantText(string Text, int? NextOffset);
+/// <param name="Truncated">The text goes on past the most Avenvail reads, so the last page isn't the end of it.</param>
+public sealed record AssistantText(string Text, int? NextOffset, bool Truncated);
 
 /// <summary>
 /// The library of the person who connected the assistant, for plugin tools. It follows the same rules as Avenvail's
 /// own tools: reading needs <see cref="AssistantScopes.FilesRead"/> on the token, and changing needs
 /// <see cref="AssistantScopes.FilesWrite"/> and a tool whose <see cref="IAssistantTool.Effect"/> isn't
-/// <see cref="ToolEffect.Read"/>. Failures throw <see cref="AssistantToolException"/>, which the model reads.
+/// <see cref="ToolEffect.Read"/>. Failures throw <see cref="AssistantToolException"/>, which the model reads, and
+/// change nothing. These rules bound what a tool does through this library; a compiled-in plugin runs with the
+/// server's full trust, so only install plugins whose source you have reviewed.
 /// </summary>
 public interface IAssistantLibrary
 {
@@ -128,8 +131,11 @@ public interface IAssistantLibrary
     /// <summary>A page of at most <paramref name="length"/> characters of the file's text.</summary>
     Task<AssistantText> ReadTextAsync(Guid fileId, int offset, int length, CancellationToken ct);
 
-    /// <summary>Adds tags to the file, creating tags that don't exist yet.</summary>
-    Task<AssistantFile> AddTagsAsync(Guid fileId, IReadOnlyList<string> names, CancellationToken ct);
+    /// <summary>
+    /// Adds tags to the file, creating tags that don't exist yet, all or nothing. Returns the tags' names as stored.
+    /// It returns nothing else about the file, since a token can change files without being allowed to read them.
+    /// </summary>
+    Task<IReadOnlyList<string>> AddTagsAsync(Guid fileId, IReadOnlyList<string> names, CancellationToken ct);
 }
 
 /// <summary>A failure the model sees as the tool's result, so it can explain or try something else.</summary>
