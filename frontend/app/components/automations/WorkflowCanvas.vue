@@ -42,7 +42,7 @@
 						:data-testid="`node-${id}`"
 					>
 						<Handle v-if="!data.trigger" type="target" :position="vertical ? Position.Top : Position.Left" :connectable="!readonly" class="workflow-handle" />
-						<div class="flex items-start gap-2" :class="data.branching && !vertical ? 'pe-14' : 'pe-1'">
+						<div class="flex items-start gap-2 pe-1" :style="data.branching && !vertical ? { paddingInlineEnd: portsWidth(data.ports) } : undefined">
 							<UIcon :name="data.icon" class="size-4 shrink-0 mt-0.5 text-muted" />
 							<div class="min-w-0 flex-1">
 								<p class="font-medium text-highlighted truncate text-sm">
@@ -212,6 +212,11 @@ const edges = computed<Edge[]>(() => props.definition.edges.map((e, i) => {
 
 function portLabel(port: string) {
 	return ['true', 'false', 'default', 'error', 'yes', 'no', 'unsure', 'no-text'].includes(port) ? t(`automations.ports.${port}`) : port
+}
+
+/** Room for the port labels on the node's right edge, so the title and summary truncate before them. */
+function portsWidth(ports: string[]) {
+	return `max(3.5rem, ${Math.max(...ports.map(p => portLabel(p).length)) * 0.42 + 1.25}rem)`
 }
 
 let connecting: { from: string, port: string, x: number, y: number, done: boolean } | null = null

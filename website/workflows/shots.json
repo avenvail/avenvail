@@ -125,6 +125,15 @@
 		},
 		"template": "sha256-b3ba6d2cd10589737f2403e3259df84249dd96b358bcb894c8106445a7726006"
 	},
+	"sort-and-tag-documents": {
+		"width": 2360,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 932
+		},
+		"template": "sha256-135eff10e3cbb5f73e99562c45ba809ca8944bf0c6bb24e82ef6ab243946b3f7"
+	},
 	"sort-and-tag-screenshots": {
 		"width": 2700,
 		"height": 140,
@@ -133,5 +142,14 @@
 			"height": 1064
 		},
 		"template": "sha256-a66bee1523052607391051cb97b62b5f2bb53444e05c4a3db15759fe12e9b157"
+	},
+	"sort-videos-by-length": {
+		"width": 1680,
+		"height": 248,
+		"vertical": {
+			"width": 596,
+			"height": 668
+		},
+		"template": "sha256-0c9fae53b0ac5c325c994dbc8e89dc83056e0cf5dd836b29baea5c798a7db589"
 	}
 }
