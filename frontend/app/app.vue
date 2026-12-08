@@ -8,8 +8,7 @@
 
 <script setup lang="ts">
 import { en } from '@nuxt/ui/locale'
-
-const uiLocales = { en }
+import { uiLocales } from '#build/ui-locales'
 
 const { locale } = useI18n()
 const uiLocale = computed(() => uiLocales[locale.value as keyof typeof uiLocales] ?? en)
