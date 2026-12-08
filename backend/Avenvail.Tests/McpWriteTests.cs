@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -10,7 +11,12 @@ using Avenvail.Api.FileData;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Security;
 using Avenvail.Api.Workflows;
+using Avenvail.Api.Assistant.Tools;
+using Avenvail.Api.Connections;
+using Avenvail.Api.Library;
+using Avenvail.Plugins;
 using Avenvail.Plugins.Assistant;
+using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Tests;
 
@@ -268,5 +274,194 @@ public sealed partial class McpTests
         var saved = await CallAsync(client, "save_text", new { text = "hello" });
         Assert.Contains(saved.GetProperty("state").GetString(), new[] { "active", "pending" });
         Assert.NotNull(Assert.Single(await RunsOfAsync(intake)).AssistantTokenId);
+    }
+
+    [Fact]
+    public async Task A_failed_intake_run_an_assistant_started_keeps_it_as_the_origin_of_the_saved_file()
+    {
+        var definition = """
+            { "schemaVersion": 1, "kind": "intake", "trigger": { "type": "avenvail.core.file-received@1", "settings": {} },
+              "steps": [
+                { "id": "fail", "type": "example.assistant.fail@1", "settings": { "content": { "ref": "trigger.content" } } },
+                { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.fail.content" }, "primary": true } }],
+              "edges": [{ "from": "trigger", "to": "fail" }, { "from": "fail", "to": "save" }],
+              "options": { "onFailure": "save-received" } }
+            """;
+        var created = await SessionAsync(HttpMethod.Post, "/api/v1/workflows", new { name = "Keep", kind = "intake", definition = JsonNode.Parse(definition) }, HttpStatusCode.Created);
+        var intake = created.GetProperty("id").GetGuid();
+        await SessionAsync(HttpMethod.Post, $"/api/v1/workflows/{intake}/publish");
+        await SessionAsync(HttpMethod.Post, $"/api/v1/workflows/{intake}/enable");
+        await SessionAsync(HttpMethod.Put, $"/api/v1/workflows/{intake}/assistants", new { allowed = true });
+        var held = await WorkflowAsync("avenvail.core.file-uploaded", AddTag("held"), ToTag, allowAssistants: false);
+        var allowed = await WorkflowAsync("avenvail.core.file-uploaded", AddTag("allowed"), ToTag, allowAssistants: true);
+
+        await using var client = await ConnectAsync(await WriterAsync(AssistantScopes.UploadCreate, AssistantScopes.WorkflowsRun));
+        var saved = await CallAsync(client, "save_text", new { text = "hello" });
+        Assert.Equal("pending", saved.GetProperty("state").GetString());
+        await DrainAsync();
+
+        var id = saved.GetProperty("id").GetGuid();
+        Assert.Equal(FileState.Active, await WithDbAsync(db => db.Files.Where(f => f.Id == id).Select(f => f.State).SingleAsync()));
+        Assert.Equal(RunState.Failed, Assert.Single(await RunsOfAsync(intake)).State);
+        Assert.Empty(await RunsOfAsync(held));
+        Assert.NotNull(Assert.Single(await RunsOfAsync(allowed)).AssistantTokenId);
+    }
+
+    [Fact]
+    public async Task Fetching_ignores_the_private_addresses_and_hosts_an_instance_allows()
+    {
+        await using var server = new FetchServer();
+        using (var outbound = _factory.Services.GetRequiredService<OutboundHttp>().Create())
+        {
+            Assert.Equal("hello from a worker", await outbound.GetStringAsync(server.Url + "note.txt"));
+        }
+        var before = server.Requests;
+
+        await using var client = await ConnectAsync(await WriterAsync(AssistantScopes.UploadCreate));
+        Assert.StartsWith("fetch_failed", await ErrorAsync(client, "upload_from_url", new { url = server.Url + "note.txt" }));
+        Assert.Equal(before, server.Requests);
+        Assert.StartsWith("tag_name_invalid", await ErrorAsync(client, "upload_from_url", new { url = server.Url + "note.txt", tags = new[] { "a,b" } }));
+        Assert.StartsWith("tag_name_invalid", await ErrorAsync(client, "save_text", new { text = "hello", tags = new[] { "fine", "a,b" } }));
+        Assert.False(await WithDbAsync(db => db.Files.AnyAsync()));
+        Assert.False(await WithDbAsync(db => db.Tags.AnyAsync()));
+    }
+
+    [Fact]
+    public async Task Oversized_and_stalled_downloads_are_refused_without_saving_anything()
+    {
+        using var small = new AvenvailFactory { MaxUploadBytes = 1024, Settings = new Dictionary<string, string> { ["Avenvail:Outbound:AllowPrivateNetworks"] = "true" } };
+        await using var server = new FetchServer { BodyBytes = 2048 };
+        using var scope = small.Services.CreateScope();
+        var uploads = ActivatorUtilities.CreateInstance<LibraryUploads>(scope.ServiceProvider);
+        uploads.PublicOnly = false;
+        uploads.Timeout = TimeSpan.FromMilliseconds(500);
+        var actor = new LibraryActor(small.AdminId(), null, Assistant: true);
+
+        async Task<string?> FetchAsync(string path) =>
+            (await uploads.FetchCoreAsync(actor, server.Url + path, null, null, CancellationToken.None)).Problem?.Code;
+
+        Assert.Null(await FetchAsync("note.txt"));
+        Assert.Equal("upload_too_large", await FetchAsync("declared"));
+        Assert.Equal("upload_too_large", await FetchAsync("streamed"));
+        Assert.Equal("fetch_failed", await FetchAsync("stall"));
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        Assert.Equal(1, await db.Files.CountAsync(f => f.State == FileState.Active));
+    }
+}
+
+public sealed class AssistantTestPlugin : IAvenvailPlugin
+{
+    public string Id => "example.assistant";
+
+    public void Configure(IAvenvailPluginBuilder plugin) => plugin.AddNode<FailNode, FailExecutor>();
+}
+
+public sealed class FailNode : NodeDescriptor<FailNode.Settings>
+{
+    public sealed record Settings([property: Bindable, Required] ContentRef Content);
+
+    public override string Id => "example.assistant.fail";
+    public override int Version => 1;
+    public override NodeKind Kind => NodeKind.Content;
+    public override string Name => "Fail";
+    public override IReadOnlyList<NodeOutput> Outputs => [new("content", WorkflowType.Content)];
+}
+
+public sealed class FailExecutor : INodeExecutor<FailNode.Settings>
+{
+    public Task<NodeResult> ExecuteAsync(NodeContext<FailNode.Settings> step, CancellationToken ct) => throw new NodeException("broken", "Failed on purpose.");
+}
+
+/// <summary>A loopback web server for fetch tests: each path answers in its own way.</summary>
+internal sealed class FetchServer : IAsyncDisposable
+{
+    private readonly HttpListener _listener = new();
+    private readonly Task _loop;
+    private readonly CancellationTokenSource _stop = new();
+    private int _requests;
+
+    public FetchServer()
+    {
+        var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        Url = $"http://127.0.0.1:{port}/";
+        _listener.Prefixes.Add(Url);
+        _listener.Start();
+        _loop = Task.Run(LoopAsync);
+    }
+
+    public string Url { get; }
+
+    public int Requests => Volatile.Read(ref _requests);
+
+    public int BodyBytes { get; init; } = 2048;
+
+    private async Task LoopAsync()
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            HttpListenerContext context;
+            try
+            {
+                context = await _listener.GetContextAsync();
+            }
+            catch (Exception) when (_stop.IsCancellationRequested)
+            {
+                return;
+            }
+            Interlocked.Increment(ref _requests);
+            _ = Task.Run(() => AnswerAsync(context));
+        }
+    }
+
+    private async Task AnswerAsync(HttpListenerContext context)
+    {
+        var response = context.Response;
+        try
+        {
+            var body = new byte[BodyBytes];
+            Array.Fill(body, (byte)'a');
+            switch (context.Request.Url!.AbsolutePath)
+            {
+                case "/note.txt":
+                    var note = Encoding.UTF8.GetBytes("hello from a worker");
+                    response.ContentLength64 = note.Length;
+                    await response.OutputStream.WriteAsync(note);
+                    break;
+                case "/declared":
+                    response.ContentLength64 = body.Length;
+                    await response.OutputStream.WriteAsync(body);
+                    break;
+                case "/streamed":
+                    response.SendChunked = true;
+                    for (var i = 0; i < body.Length; i += 256)
+                    {
+                        await response.OutputStream.WriteAsync(body.AsMemory(i, 256));
+                        await response.OutputStream.FlushAsync();
+                    }
+                    break;
+                case "/stall":
+                    response.SendChunked = true;
+                    await response.OutputStream.WriteAsync(body.AsMemory(0, 10));
+                    await response.OutputStream.FlushAsync();
+                    await Task.Delay(TimeSpan.FromSeconds(10), _stop.Token);
+                    break;
+            }
+            response.Close();
+        }
+        catch (Exception)
+        {
+            response.Abort();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _stop.Cancel();
+        _listener.Close();
+        await _loop;
+        _stop.Dispose();
     }
 }

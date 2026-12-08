@@ -19,6 +19,10 @@ public sealed class LibraryUploads(IServiceScopeFactory scopes, AvenvailDbContex
 {
     public static readonly TimeSpan FetchTimeout = TimeSpan.FromSeconds(60);
 
+    internal bool PublicOnly { get; set; } = true;
+
+    internal TimeSpan Timeout { get; set; } = FetchTimeout;
+
     /// <summary>Saves text as a new paste. A name without an extension gets <c>.md</c>.</summary>
     public Task<LibraryResult<SavedFile>> SaveTextAsync(LibraryActor actor, string? name, string? text, Guid? folderId, CancellationToken ct) =>
         scopes.InOwnScopeAsync((LibraryUploads s) => s.SaveTextCoreAsync(actor, name, text, folderId, ct));
@@ -54,7 +58,7 @@ public sealed class LibraryUploads(IServiceScopeFactory scopes, AvenvailDbContex
             return new LibraryProblem(StatusCodes.Status400BadRequest, "url_invalid", "Give an absolute http or https address.");
         }
         var limit = options.Value.MaxUploadBytes;
-        using var client = outbound.Create(new OutboundPolicy(false, FetchTimeout, OutboundOrigins.Any, MaxResponseBytes: (int)Math.Min(limit, int.MaxValue)));
+        using var client = outbound.Create(new OutboundPolicy(false, Timeout, OutboundOrigins.Any, MaxResponseBytes: (int)Math.Min(limit, int.MaxValue), PublicOnly: PublicOnly));
         try
         {
             using var response = await client.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, ct);
@@ -70,10 +74,14 @@ public sealed class LibraryUploads(IServiceScopeFactory scopes, AvenvailDbContex
             await using var content = await response.Content.ReadAsStreamAsync(ct);
             return await SaveAsync(actor, fileName, content, folderId, null, ct);
         }
-        catch (Exception e) when (e is HttpRequestException or OutboundBlockedException or OutboundSendException or IOException
+        catch (Exception e) when (e is OutboundLimitException || e is OutboundSendException { InnerException: OutboundLimitException })
+        {
+            return TooLarge();
+        }
+        catch (Exception e) when (e is HttpRequestException or OutboundBlockedException or OutboundSendException or IOException or TimeoutException
             || (e is TaskCanceledException && !ct.IsCancellationRequested))
         {
-            return FetchFailed(e is OutboundBlockedException ? "That address isn't allowed." : "The address couldn't be fetched.");
+            return FetchFailed(e is OutboundBlockedException or OutboundSendException { InnerException: OutboundBlockedException } ? "That address isn't allowed." : e is TimeoutException or OutboundSendException { InnerException: TimeoutException } ? "The address didn't answer in time." : "The address couldn't be fetched.");
         }
     }
 

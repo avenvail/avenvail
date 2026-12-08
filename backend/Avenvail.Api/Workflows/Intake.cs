@@ -499,6 +499,7 @@ public sealed class WorkflowFinalizeJob(IServiceProvider services, AvenvailDbCon
         {
             return;
         }
+        Assistant.AssistantOrigin.Enter(run.AssistantTokenId);
         var reservation = run.Test ? null : await db.IntakeReservations.AsNoTracking().SingleOrDefaultAsync(r => r.RunId == runId, ct);
         if (reservation is { State: ReservationStates.Pending })
         {

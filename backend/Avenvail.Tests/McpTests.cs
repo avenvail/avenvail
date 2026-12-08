@@ -11,6 +11,7 @@ using ModelContextProtocol.Protocol;
 using Avenvail.Api.Assistant;
 using Avenvail.Api.Assistant.Tools;
 using Avenvail.Api.Data;
+using Avenvail.Api.Plugins;
 using Avenvail.Api.Security;
 
 namespace Avenvail.Tests;
@@ -20,7 +21,16 @@ public sealed partial class McpTests : IDisposable
     private static readonly byte[] Png = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
 
-    private readonly AvenvailFactory _factory = new() { MaxUploadBytes = 16 * 1024 * 1024 };
+    private readonly AvenvailFactory _factory = new()
+    {
+        MaxUploadBytes = 16 * 1024 * 1024,
+        Settings = new Dictionary<string, string>
+        {
+            ["Avenvail:Outbound:AllowPrivateNetworks"] = "true",
+            ["Avenvail:Outbound:AllowedHosts:0"] = "127.0.0.1",
+        },
+        ExtraServices = s => s.AddAvenvailPlugins(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), typeof(AssistantTestPlugin)),
+    };
 
     public void Dispose() => _factory.Dispose();
 

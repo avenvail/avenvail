@@ -254,9 +254,10 @@ public sealed class SaveTextTool(LibraryUploads uploads, LibraryFolders folders,
     public override async Task<SavedFileOutput> RunAsync(SaveTextInput input, AssistantContext context, CancellationToken ct)
     {
         var actor = context.Actor();
+        var tags = WriteTools.CleanTags(input.Tags);
         var folder = await FolderPaths.ResolveAsync(folders, actor, input.FolderId, input.FolderPath, create: false, ct);
         var saved = await uploads.SaveTextAsync(actor, input.Name, input.Text, folder?.Id, ct).Unwrap();
-        return await WriteTools.SavedAsync(files, actor, saved, folder, input.Tags, ct);
+        return await WriteTools.SavedAsync(files, actor, saved, folder, tags, ct);
     }
 }
 
@@ -282,9 +283,10 @@ public sealed class UploadFromUrlTool(LibraryUploads uploads, LibraryFolders fol
     public override async Task<SavedFileOutput> RunAsync(UploadFromUrlInput input, AssistantContext context, CancellationToken ct)
     {
         var actor = context.Actor();
+        var tags = WriteTools.CleanTags(input.Tags);
         var folder = await FolderPaths.ResolveAsync(folders, actor, input.FolderId, input.FolderPath, create: false, ct);
         var saved = await uploads.FetchAsync(actor, input.Url, input.Name, folder?.Id, ct).Unwrap();
-        return await WriteTools.SavedAsync(files, actor, saved, folder, input.Tags, ct);
+        return await WriteTools.SavedAsync(files, actor, saved, folder, tags, ct);
     }
 }
 
@@ -303,15 +305,23 @@ internal static class WriteTools
     public static BulkOutcome Outcome(BulkEndpoints.BulkResult result) =>
         new(result.Succeeded, [.. result.Items.Where(i => !i.Ok).Select(i => new FileFailure(i.Id, i.Code ?? "failed"))]);
 
-    public static async Task<SavedFileOutput> SavedAsync(LibraryFiles files, LibraryActor actor, SavedFile saved, FolderRef? folder, IReadOnlyList<string>? tags, CancellationToken ct)
+    /// <summary>Checks every tag name before anything is saved, so a bad name can't leave a file behind.</summary>
+    public static IReadOnlyList<string> CleanTags(IReadOnlyList<string>? tags) =>
+        [.. (tags ?? []).Select(raw => TagNames.Clean(raw) ?? throw new AssistantToolException("tag_name_invalid", $"'{raw}' isn't a valid tag name. Nothing was saved.")).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    public static async Task<SavedFileOutput> SavedAsync(LibraryFiles files, LibraryActor actor, SavedFile saved, FolderRef? folder, IReadOnlyList<string> tags, CancellationToken ct)
     {
         var added = new List<string>();
         if (saved.State == "active")
         {
-            foreach (var tag in tags ?? [])
+            foreach (var tag in tags)
             {
-                var result = await files.BulkAsync(actor, new BulkEndpoints.FileBulkRequest("tag", [saved.Id], null, tag, null), ct).Unwrap();
-                if (result.Tag is { } applied)
+                var result = await files.BulkAsync(actor, new BulkEndpoints.FileBulkRequest("tag", [saved.Id], null, tag, null), ct);
+                if (result.Problem is { } problem)
+                {
+                    throw new AssistantToolException(problem.Code, $"The file was saved as {saved.Id}, but tagging it failed: {problem.Detail}");
+                }
+                if (result.Value?.Tag is { } applied)
                 {
                     added.Add(applied.Name);
                 }
