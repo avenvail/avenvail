@@ -6752,6 +6752,7 @@
       "type_not_allowed": "This kind of file isn't accepted",
       "storage_full": "Not enough storage space",
       "unreadable": "Avenvail can't read the file",
+      "not_claimed": "Avenvail couldn't move it aside to import it",
       "not_removed": "Imported, but Avenvail couldn't delete or move it",
       "intake_rejected": "The intake workflow doesn't accept this file",
       "intake_unavailable": "The intake workflow isn't available",

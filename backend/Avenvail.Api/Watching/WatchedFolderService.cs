@@ -340,7 +340,7 @@ public sealed class WatchedFolders(
             {
                 return await PutBackAsync(place, entry, "unreadable", e.Message, ct);
             }
-            await RecordAsync(folder.Id, file, WatchedEntryStates.Failed, "unreadable", e.Message, null, entry, ct);
+            await RecordAsync(folder.Id, file, WatchedEntryStates.Failed, place.Claiming ? "not_claimed" : "unreadable", e.Message, null, entry, ct);
             return null;
         }
 

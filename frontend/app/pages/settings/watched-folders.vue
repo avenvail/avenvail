@@ -116,6 +116,9 @@
 						<p class="text-meta text-muted">
 							{{ reasonText(problem) }} · {{ formatBytes(problem.size) }} · {{ formatRelative(problem.at) }}
 						</p>
+						<p v-if="problem.error && problem.error !== reasonText(problem)" class="text-meta text-muted font-mono break-all">
+							{{ problem.error }}
+						</p>
 					</li>
 				</ul>
 			</template>
