@@ -16,9 +16,10 @@ test('trash, restore with links kept off, delete forever and empty trash', async
 	expect(created.status()).toBe(201)
 	const { setupUrl, user } = await created.json()
 
-	const context = await browser.newContext({ storageState: { cookies: [], origins: [] } })
-	const page = await context.newPage()
+	let context: Awaited<ReturnType<typeof browser.newContext>> | undefined
 	try {
+		context = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+		const page = await context.newPage()
 		const memberPassword = 'e2e trash member passphrase'
 		await page.goto(new URL(setupUrl).pathname + new URL(setupUrl).hash)
 		await page.getByLabel('New password', { exact: true }).fill(memberPassword)
@@ -84,8 +85,13 @@ test('trash, restore with links kept off, delete forever and empty trash', async
 		await expect(page.getByText('Trash is empty')).toBeVisible()
 	}
 	finally {
-		await context.close()
-		await confirmIdentity(admin)
-		await admin.request.delete(`/api/v1/users/${user.id}`, { headers })
+		try {
+			await context?.close()
+		}
+		finally {
+			await confirmIdentity(admin)
+			const deleted = await admin.request.delete(`/api/v1/users/${user.id}`, { headers })
+			expect(deleted.ok(), `DELETE /api/v1/users/${user.id}: ${deleted.status()}`).toBeTruthy()
+		}
 	}
 })
