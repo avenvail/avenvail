@@ -121,9 +121,14 @@ public sealed class TrustedHeaderSignIn(RequestDelegate next, IOptions<AvenvailO
     public async Task InvokeAsync(HttpContext ctx)
     {
         var o = options.Value.TrustedHeader;
-        if (o.Enabled && Applies(ctx.Request))
+        if (o.Enabled && Applies(ctx.Request) && !ctx.RequestServices.GetRequiredService<Bootstrap>().Required)
         {
-            await SignInAsync(ctx, o);
+            if (!await SignInAsync(ctx, o))
+            {
+                await ApiProblems.Write(ctx, StatusCodes.Status409Conflict, "proxy_identity_changed",
+                    "Your sign-in proxy now signs you in as someone else. Reload the page before making changes.");
+                return;
+            }
         }
         await next(ctx);
     }
@@ -133,29 +138,36 @@ public sealed class TrustedHeaderSignIn(RequestDelegate next, IOptions<AvenvailO
         !request.Path.StartsWithSegments(Workflows.WebhookEndpoints.Path) &&
         !request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase);
 
-    private async Task SignInAsync(HttpContext ctx, TrustedHeaderOptions o)
+    /// <summary>False when an unsafe request arrived while the proxy switched the browser to another user, so it must not run.</summary>
+    private async Task<bool> SignInAsync(HttpContext ctx, TrustedHeaderOptions o)
     {
         var values = ctx.Request.Headers[o.UserHeader];
+        var trusted = o.IsTrusted(TrustedHeader.PeerAddress(ctx));
         if (values.Count == 0)
         {
-            return;
+            // Group membership can only be checked while the proxy vouches for the person, so a proxy session needs the header.
+            if (o.AllowedGroupList.Count > 0 && AuthPolicies.IsSession(ctx.User) && ctx.User.FindFirstValue(ClaimTypes.AuthenticationMethod) == TrustedHeader.AuthenticationMethod)
+            {
+                await DenyAsync(ctx, "proxy_session_expired");
+            }
+            return true;
         }
-        if (!o.IsTrusted(TrustedHeader.PeerAddress(ctx)))
+        if (!trusted)
         {
             LogUntrusted(TrustedHeader.PeerAddress(ctx));
             TrustedHeader.SetProblem(ctx, "proxy_untrusted");
-            return;
+            return true;
         }
         if (TrustedHeader.SingleValue(values) is not { } name)
         {
             await DenyAsync(ctx, "proxy_user_invalid");
-            return;
+            return true;
         }
         var groups = TrustedHeader.Groups(ctx.Request.Headers[o.GroupsHeader]);
         if (o.AllowedGroupList.Count > 0 && !groups.Any(g => o.AllowedGroupList.Contains(g, StringComparer.Ordinal)))
         {
             await DenyAsync(ctx, "proxy_group_denied");
-            return;
+            return true;
         }
         UserRole? role = o.AdminGroupList.Count == 0 ? null
             : groups.Any(g => o.AdminGroupList.Contains(g, StringComparer.Ordinal)) ? UserRole.Admin : UserRole.Member;
@@ -165,8 +177,9 @@ public sealed class TrustedHeaderSignIn(RequestDelegate next, IOptions<AvenvailO
         var session = AuthPolicies.IsSession(ctx.User);
         if (session && TrustedHeader.SameUser(users, ctx.User.Identity?.Name, name) && (role is null || ctx.User.IsInRole(role.Value.ToString())))
         {
-            return;
+            return true;
         }
+        Guid? previous = session ? Audit.ActorId(ctx.User) : null;
 
         var db = services.GetRequiredService<AvenvailDbContext>();
         var user = await users.FindByNameAsync(name);
@@ -175,13 +188,13 @@ public sealed class TrustedHeaderSignIn(RequestDelegate next, IOptions<AvenvailO
             if (!o.AutoCreateUsers)
             {
                 await DenyAsync(ctx, "proxy_not_linked");
-                return;
+                return true;
             }
             user = await CreateAsync(users, db, name, role ?? UserRole.Member, ctx.RequestAborted);
             if (user is null)
             {
                 await DenyAsync(ctx, "proxy_user_invalid");
-                return;
+                return true;
             }
         }
         else if (role is { } wanted && wanted != user.Role && await ChangeRoleAsync(db, user, wanted, ctx.RequestAborted))
@@ -189,24 +202,38 @@ public sealed class TrustedHeaderSignIn(RequestDelegate next, IOptions<AvenvailO
             session = false;
         }
 
-        if (session && Audit.ActorId(ctx.User) == user.Id)
+        if (session && previous == user.Id)
         {
-            return;
+            return true;
         }
         var signIn = services.GetRequiredService<SignInManager<User>>();
         if (!await signIn.CanSignInAsync(user))
         {
             await DenyAsync(ctx, "account_disabled");
-            return;
+            return true;
         }
         if (await users.IsLockedOutAsync(user))
         {
             await DenyAsync(ctx, "locked_out");
-            return;
+            return true;
+        }
+        var switching = previous is { } old && old != user.Id;
+        if (switching)
+        {
+            EndLiveSession(ctx);
         }
         await signIn.SignInAsync(user, isPersistent: false, TrustedHeader.AuthenticationMethod);
         var now = DateTime.UtcNow;
         await db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.LastSignInAt, now), ctx.RequestAborted);
+        return !switching || HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method) || HttpMethods.IsOptions(ctx.Request.Method);
+    }
+
+    private static void EndLiveSession(HttpContext ctx)
+    {
+        if (Guid.TryParse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            ctx.RequestServices.GetRequiredService<Live.LiveEvents>().EndSessions(userId, onlySession: true, ctx.User.FindFirstValue(Live.LiveEndpoints.SessionClaim));
+        }
     }
 
     /// <summary>The proxy speaks for whoever is at the browser, so a session for anyone else ends.</summary>
@@ -215,6 +242,7 @@ public sealed class TrustedHeaderSignIn(RequestDelegate next, IOptions<AvenvailO
         TrustedHeader.SetProblem(ctx, code);
         if (AuthPolicies.IsSession(ctx.User))
         {
+            EndLiveSession(ctx);
             await ctx.SignOutAsync(IdentityConstants.ApplicationScheme);
             IdentityConfirmation.Clear(ctx);
             ctx.User = new ClaimsPrincipal(new ClaimsIdentity());
@@ -229,7 +257,16 @@ public sealed class TrustedHeaderSignIn(RequestDelegate next, IOptions<AvenvailO
             return null;
         }
         var user = new User { UserName = name, Role = role };
-        var result = await users.CreateAsync(user);
+        IdentityResult result;
+        try
+        {
+            result = await users.CreateAsync(user);
+        }
+        catch (DbUpdateException)
+        {
+            db.Entry(user).State = EntityState.Detached;
+            result = IdentityResult.Failed();
+        }
         if (!result.Succeeded)
         {
             // Another request from the same page load may have created it first.
@@ -245,8 +282,15 @@ public sealed class TrustedHeaderSignIn(RequestDelegate next, IOptions<AvenvailO
         return user;
     }
 
+    /// <summary>In one write transaction, like Settings › Users, so concurrent demotions can't remove every administrator.</summary>
     private async Task<bool> ChangeRoleAsync(AvenvailDbContext db, User user, UserRole role, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Entry(user).ReloadAsync(ct);
+        if (user.Role == role)
+        {
+            return true;
+        }
         if (user.Role == UserRole.Admin && !await db.Users.AnyAsync(u => u.Id != user.Id && u.Role == UserRole.Admin && u.DisabledAt == null && u.DeletedAt == null, ct))
         {
             log.LogWarning("{User} is no longer in an admin group, but stays an administrator because they are the last one.", user.UserName);
@@ -255,6 +299,7 @@ public sealed class TrustedHeaderSignIn(RequestDelegate next, IOptions<AvenvailO
         Audit.Add(db, null, "user.role_changed", user.Id, new { from = UserEndpoints.RoleName(user.Role), to = UserEndpoints.RoleName(role), via = "proxy" });
         user.Role = role;
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return true;
     }
 

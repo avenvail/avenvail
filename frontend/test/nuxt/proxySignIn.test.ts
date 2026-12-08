@@ -46,3 +46,19 @@ describe('proxy sign-in', () => {
 		unmount()
 	})
 })
+
+describe('proxy identity changes', () => {
+	it('reloads the page when the proxy switched accounts, and leaves other conflicts alone', async () => {
+		const { handleResponseError } = await import('~/api/client')
+		useState('me', () => ({ name: 'admin' }))
+		const reload = vi.fn()
+		await handleResponseError({ status: 409, _data: { code: 'proxy_identity_changed' } }, reload)
+		expect(reload).toHaveBeenCalledOnce()
+		expect(useState('me').value).toBeNull()
+
+		useState('me').value = { name: 'dave' }
+		await handleResponseError({ status: 409, _data: { code: 'name_taken' } }, reload)
+		expect(reload).toHaveBeenCalledOnce()
+		expect(useState('me').value).toEqual({ name: 'dave' })
+	})
+})

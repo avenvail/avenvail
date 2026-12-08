@@ -52,10 +52,17 @@ public static class SessionValidation
         {
             var signIn = ctx.HttpContext.RequestServices.GetRequiredService<SignInManager<User>>();
             var principal = await signIn.CreateUserPrincipalAsync(user);
-            if (ctx.Principal.FindFirstValue(LiveEndpoints.SessionClaim) is { } session && principal.Identity is ClaimsIdentity identity)
+            if (principal.Identity is ClaimsIdentity identity)
             {
-                identity.RemoveClaim(identity.FindFirst(LiveEndpoints.SessionClaim));
-                identity.AddClaim(new Claim(LiveEndpoints.SessionClaim, session));
+                if (ctx.Principal.FindFirstValue(LiveEndpoints.SessionClaim) is { } session)
+                {
+                    identity.RemoveClaim(identity.FindFirst(LiveEndpoints.SessionClaim));
+                    identity.AddClaim(new Claim(LiveEndpoints.SessionClaim, session));
+                }
+                if (ctx.Principal.FindFirstValue(ClaimTypes.AuthenticationMethod) is { } method)
+                {
+                    identity.AddClaim(new Claim(ClaimTypes.AuthenticationMethod, method));
+                }
             }
             ctx.ReplacePrincipal(principal);
             ctx.ShouldRenew = true;

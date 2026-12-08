@@ -14,10 +14,24 @@ export const createClientConfig: CreateClientConfig = config => ({
 	headers: { ...csrfHeaders },
 	ignoreResponseError: false,
 	throwOnError: true,
-	async onResponseError({ response }) {
-		if (response.status === 401 && !['/login', '/setup', '/join'].includes(useRoute().path)) {
-			useState<Me | null>('me').value = null
-			await navigateTo('/login')
-		}
-	},
+	onResponseError: ({ response }) => handleResponseError(response),
 })
+
+export const proxyIdentityChanged = 'proxy_identity_changed'
+
+/**
+ * A 401 sends the person to sign in. When the sign-in proxy switched the browser to another account, the write was
+ * refused and the page reloads, so nothing from the previous account stays on screen or in pending shares.
+ */
+export async function handleResponseError(response: { status: number, _data?: unknown }, reload: () => void = () => window.location.reload()) {
+	if (response.status === 409 && (response._data as { code?: string } | undefined)?.code === proxyIdentityChanged) {
+		useState<Me | null>('me').value = null
+		if ('caches' in window) await clearAllSharedItems().catch(() => {})
+		reload()
+		return
+	}
+	if (response.status === 401 && !['/login', '/setup', '/join'].includes(useRoute().path)) {
+		useState<Me | null>('me').value = null
+		await navigateTo('/login')
+	}
+}

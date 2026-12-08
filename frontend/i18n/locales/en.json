@@ -165,6 +165,8 @@
     "proxy_not_linked": "Your sign-in proxy signed you in, but there's no Avenvail account with your user name. Ask your administrator to create one.",
     "proxy_group_denied": "Your sign-in proxy account isn't in a group allowed to use Avenvail.",
     "proxy_user_invalid": "Your sign-in proxy sent a user name Avenvail can't use. Ask your administrator to check the proxy's settings.",
+    "proxy_identity_changed": "Your sign-in proxy now signs you in as someone else. Reload the page before making changes.",
+    "proxy_session_expired": "Your sign-in proxy didn't confirm who you are, so you were signed out. Sign in through the proxy again.",
     "proxy_confirmation_unavailable": "This request didn't come through your sign-in proxy. Confirm another way.",
     "sso_not_configured": "Single sign-on is not set up on this server.",
     "sso_only_account": "Set a password first, so you can still sign in without single sign-on.",

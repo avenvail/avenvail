@@ -4,6 +4,8 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Avenvail.Api.Live;
 using Microsoft.Extensions.DependencyInjection;
 using Avenvail.Api.Auth;
 using Avenvail.Api.Configuration;
@@ -45,7 +47,9 @@ public sealed class TrustedHeaderTests : IDisposable
         };
     }
 
-    private AvenvailFactory Factory(params (string Key, string Value)[] settings)
+    private AvenvailFactory Factory(params (string Key, string Value)[] settings) => Factory(true, null, settings);
+
+    private AvenvailFactory Factory(bool seedAdmin, Action<IServiceCollection>? services, params (string Key, string Value)[] settings)
     {
         var all = new Dictionary<string, string>
         {
@@ -59,7 +63,12 @@ public sealed class TrustedHeaderTests : IDisposable
         var factory = new AvenvailFactory
         {
             Settings = all,
-            ExtraServices = s => s.Insert(0, ServiceDescriptor.Transient<IStartupFilter, TestPeerFilter>()),
+            SeedAdmin = seedAdmin,
+            ExtraServices = s =>
+            {
+                s.Insert(0, ServiceDescriptor.Transient<IStartupFilter, TestPeerFilter>());
+                services?.Invoke(s);
+            },
         };
         _factories.Add(factory);
         return factory;
@@ -441,5 +450,175 @@ public sealed class TrustedHeaderTests : IDisposable
 
         Assert.Equal(1, await AdminCommands.RunAsync(factory.Services, factory.DataDir, ["admin", "rename-user", "nobody", "x"], output));
         Assert.Equal(1, await AdminCommands.RunAsync(factory.Services, factory.DataDir, ["admin", "rename-user", "frank@example.com", AvenvailFactory.AdminUserName], output));
+    }
+    [Fact]
+    public async Task Nothing_is_created_before_first_run_setup()
+    {
+        var factory = Factory(false, null, ("Avenvail:TrustedHeader:AutoCreateUsers", "true"), ("Avenvail:TrustedHeader:AdminGroups", "admins"));
+        using var client = factory.AnonymousClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Request(HttpMethod.Get, "/api/v1/setup", "early", groups: "admins"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await MeAsync(factory, "early", groups: "admins")).Status);
+        using (var scope = factory.Services.CreateScope())
+        {
+            Assert.False(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().Users.Any());
+        }
+
+        var setup = Request(HttpMethod.Post, "/api/v1/setup", "early", groups: "admins");
+        setup.Content = JsonContent.Create(new { bootstrapSecret = AvenvailFactory.TestBootstrapSecret, userName = "owner", password = AvenvailFactory.AdminPassword });
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(setup)).StatusCode);
+        Assert.Equal(UserRole.Admin, FindUser(factory, "owner").Role);
+        Assert.Equal("member", (await MeAsync(factory, "later", groups: "users")).Role);
+    }
+
+    [Fact]
+    public async Task Concurrent_demotions_keep_an_administrator()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var factory = Factory(("Avenvail:TrustedHeader:AdminGroups", "admins"));
+            factory.CreateUser("second", UserRole.Admin);
+            var results = await Task.WhenAll(MeAsync(factory, AvenvailFactory.AdminUserName, groups: "users"), MeAsync(factory, "second", groups: "users"));
+            Assert.All(results, r => Assert.Equal(HttpStatusCode.OK, r.Status));
+            using var scope = factory.Services.CreateScope();
+            Assert.Equal(1, scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().Users.Count(u => u.Role == UserRole.Admin));
+        }
+    }
+
+    [Fact]
+    public async Task Proxy_sessions_need_the_header_while_groups_are_limited()
+    {
+        var factory = Factory(("Avenvail:TrustedHeader:AllowedGroups", "avenvail"));
+        factory.CreateUser("second", UserRole.Admin);
+        var proxied = await MeAsync(factory, AvenvailFactory.AdminUserName, groups: "avenvail");
+        Assert.Equal(HttpStatusCode.OK, proxied.Status);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            db.Users.Single(u => u.UserName == AvenvailFactory.AdminUserName).Role = UserRole.Member;
+            db.SaveChanges();
+        }
+        using var client = factory.AnonymousClient();
+        var renewed = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/auth/me", AvenvailFactory.AdminUserName, cookie: proxied.Cookie, groups: "avenvail"));
+        Assert.Equal("member", (await renewed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("role").GetString());
+        var cookie = AvenvailFactory.SessionCookie(renewed) ?? proxied.Cookie;
+
+        var withoutHeader = await client.SendAsync(Request(HttpMethod.Get, "/api/v1/auth/me", null, cookie: cookie));
+        Assert.Equal(HttpStatusCode.Unauthorized, withoutHeader.StatusCode);
+        Assert.Contains(withoutHeader.Headers.GetValues("Set-Cookie"), c => c.StartsWith("avenvail_session=;", StringComparison.Ordinal));
+
+        var password = await factory.LoginAsync("second");
+        Assert.Equal(HttpStatusCode.OK, (await MeAsync(factory, null, cookie: password)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await MeAsync(factory, null, Stranger, cookie: password)).Status);
+    }
+
+    [Fact]
+    public async Task A_write_is_refused_when_the_proxy_switches_users()
+    {
+        var factory = Factory();
+        factory.CreateUser("dave");
+        var adminSession = await factory.LoginAsync();
+        using var client = factory.AnonymousClient();
+
+        var write = Request(HttpMethod.Post, "/api/v1/folders", "dave", cookie: adminSession);
+        write.Content = JsonContent.Create(new { name = "Not yours" });
+        var response = await client.SendAsync(write);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("proxy_identity_changed", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        var daveSession = AvenvailFactory.SessionCookie(response);
+        Assert.NotNull(daveSession);
+        using (var scope = factory.Services.CreateScope())
+        {
+            Assert.False(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().Folders.Any());
+        }
+
+        var retry = Request(HttpMethod.Post, "/api/v1/folders", "dave", cookie: daveSession);
+        retry.Content = JsonContent.Create(new { name = "Mine" });
+        Assert.Equal(HttpStatusCode.Created, (await client.SendAsync(retry)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Switching_or_ending_a_proxy_session_closes_its_live_stream()
+    {
+        var factory = Factory(("Avenvail:TrustedHeader:AllowedGroups", "avenvail"));
+        factory.CreateUser("dave");
+        var live = factory.Services.GetRequiredService<LiveEvents>();
+        using var client = factory.AnonymousClient();
+
+        async Task<HttpResponseMessage> OpenAsync(string cookie)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/events");
+            request.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("text/event-stream"));
+            request.Headers.Add("Cookie", cookie);
+            request.Headers.Add("Origin", AvenvailFactory.BaseUrl);
+            request.Headers.Add("Sec-Fetch-Site", "same-origin");
+            request.Headers.Add(PeerHeader, Proxy);
+            request.Headers.Add("Remote-User", AvenvailFactory.AdminUserName);
+            request.Headers.Add("Remote-Groups", "avenvail");
+            var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            await WaitForAsync(() => live.Count == 1);
+            return response;
+        }
+
+        var admin = await MeAsync(factory, AvenvailFactory.AdminUserName, groups: "avenvail");
+        using (await OpenAsync(admin.Cookie!))
+        {
+            Assert.Equal("dave", (await MeAsync(factory, "dave", cookie: admin.Cookie, groups: "avenvail")).Name);
+            await WaitForAsync(() => live.Count == 0);
+        }
+
+        admin = await MeAsync(factory, AvenvailFactory.AdminUserName, groups: "avenvail");
+        using (await OpenAsync(admin.Cookie!))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await MeAsync(factory, AvenvailFactory.AdminUserName, cookie: admin.Cookie, groups: "staff")).Status);
+            await WaitForAsync(() => live.Count == 0);
+        }
+    }
+
+    private static async Task WaitForAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 100 && !condition(); i++)
+        {
+            await Task.Delay(50);
+        }
+        Assert.True(condition());
+    }
+
+    /// <summary>Lets another request insert the same user name after validation, as two first requests racing would.</summary>
+    private sealed class RacingInsert : IUserValidator<User>
+    {
+        public static Action? RaceWinner { get; set; }
+
+        public Task<IdentityResult> ValidateAsync(UserManager<User> manager, User user)
+        {
+            if (user.UserName == "racer" && RaceWinner is { } win)
+            {
+                RaceWinner = null;
+                win();
+            }
+            return Task.FromResult(IdentityResult.Success);
+        }
+    }
+
+    [Fact]
+    public async Task A_lost_insert_race_signs_in_the_winning_account()
+    {
+        var factory = Factory(true, s => s.AddScoped<IUserValidator<User>, RacingInsert>(), ("Avenvail:TrustedHeader:AutoCreateUsers", "true"));
+        var winner = Guid.Empty;
+        RacingInsert.RaceWinner = () =>
+        {
+            RacingInsert.RaceWinner = null;
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            var user = new User { UserName = "racer", NormalizedUserName = "RACER" };
+            db.Users.Add(user);
+            db.SaveChanges();
+            winner = user.Id;
+        };
+        var me = await MeAsync(factory, "racer");
+        Assert.Equal(HttpStatusCode.OK, me.Status);
+        Assert.NotEqual(Guid.Empty, winner);
+        Assert.Equal(winner, FindUser(factory, "racer").Id);
     }
 }
