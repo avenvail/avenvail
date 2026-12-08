@@ -154,8 +154,25 @@ public sealed class FolderHandle : IDisposable
         return new FileStream(handle, FileAccess.Read, 81920);
     }
 
-    /// <summary>Moves an entry to another folder without replacing anything already there. Fails on file systems that can't do that atomically.</summary>
-    public void Move(string name, FolderHandle target, string targetName)
+    /// <summary>Who else can touch the names involved in a move, which decides what is safe where rename-without-replace is missing.</summary>
+    public enum MoveKind
+    {
+        /// <summary>Both names may be in use by other programs. Needs rename-without-replace.</summary>
+        Shared,
+        /// <summary>The target is a new, unguessable name in a folder only Avenvail writes to, so a plain rename can't replace anything.</summary>
+        ToFreshName,
+        /// <summary>The source is in a folder only Avenvail writes to, so a hard link then unlink can't remove anyone else's file.</summary>
+        FromPrivate,
+    }
+
+    /// <summary>Set by tests to take the path used on file systems without rename-without-replace.</summary>
+    internal static bool PretendNoReplaceUnsupported { get; set; }
+
+    /// <summary>
+    /// Moves an entry to another folder without replacing anything already there. Where the file system can't rename
+    /// without replacing, as with Docker Desktop and NFS mounts, <paramref name="kind"/> says what is safe instead.
+    /// </summary>
+    public void Move(string name, FolderHandle target, string targetName, MoveKind kind = MoveKind.Shared)
     {
         CheckName(name);
         CheckName(targetName);
@@ -175,15 +192,47 @@ public sealed class FolderHandle : IDisposable
                     throw new IOException($"{name} isn't a file or folder.");
             }
         }
-        if (Sys.renameat2(_fd, name, target._fd, targetName, Flags.NoReplace) == 0)
+        if (!PretendNoReplaceUnsupported && Sys.renameat2(_fd, name, target._fd, targetName, Flags.NoReplace) == 0)
         {
             return;
         }
-        var errno = Marshal.GetLastPInvokeError();
-        throw errno is Errno.Invalid or Errno.NoSys
-            ? new IOException($"The file system holding {Path} can't move files without risking replacing others, so Avenvail won't move {name}.")
-            : Error(from, errno);
+        var errno = PretendNoReplaceUnsupported ? Errno.Invalid : Marshal.GetLastPInvokeError();
+        if (errno is not (Errno.Invalid or Errno.NoSys))
+        {
+            throw Error(from, errno);
+        }
+        switch (kind)
+        {
+            case MoveKind.ToFreshName:
+                if (target.Exists(targetName))
+                {
+                    throw new IOException($"{to} already exists.");
+                }
+                if (Sys.renameat(_fd, name, target._fd, targetName) < 0)
+                {
+                    throw Error(from);
+                }
+                return;
+            case MoveKind.FromPrivate when Kind(name) == EntryKind.File:
+                if (Sys.linkat(_fd, name, target._fd, targetName, 0) < 0)
+                {
+                    var linkErrno = Marshal.GetLastPInvokeError();
+                    throw linkErrno == Errno.Exists ? new IOException($"{to} already exists.") : Unsupported(name, linkErrno);
+                }
+                if (Sys.unlinkat(_fd, name, 0) < 0)
+                {
+                    var unlinkErrno = Marshal.GetLastPInvokeError();
+                    Sys.unlinkat(target._fd, targetName, 0);
+                    throw Error(from, unlinkErrno);
+                }
+                return;
+            default:
+                throw Unsupported(name, errno);
+        }
     }
+
+    private IOException Unsupported(string name, int errno) =>
+        new($"The file system holding {Path} can't move files without risking replacing others ({Marshal.GetPInvokeErrorMessage(errno)}), so Avenvail won't move {name}.");
 
     public void Delete(string name)
     {
@@ -301,6 +350,14 @@ public sealed class FolderHandle : IDisposable
         [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
         public static extern int renameat2(int olddirfd, string oldpath, int newdirfd, string newpath, uint flags);
+
+        [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        public static extern int renameat(int olddirfd, string oldpath, int newdirfd, string newpath);
+
+        [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        public static extern int linkat(int olddirfd, string oldpath, int newdirfd, string newpath, int flags);
 
         [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

@@ -322,7 +322,7 @@ public sealed class WatchedFolders(
             if (place.Claiming)
             {
                 using var claims = place.Claims();
-                source.Move(name, claims, Place.ClaimName(entry));
+                source.Move(name, claims, Place.ClaimName(entry), FolderHandle.MoveKind.ToFreshName);
                 if (claims.Kind(Place.ClaimName(entry)) != EntryKind.File)
                 {
                     return await PutBackAsync(place, entry, null, null, ct);
@@ -460,7 +460,7 @@ public sealed class WatchedFolders(
                 {
                     var (parent, name) = Place.Split(entry.Path);
                     using var done = place.Open(parent.Length == 0 ? WatchedFolderScanner.DoneFolder : $"{WatchedFolderScanner.DoneFolder}/{parent}", create: true);
-                    claims.Move(claim, done, done.FreeName(name));
+                    claims.Move(claim, done, done.FreeName(name), FolderHandle.MoveKind.FromPrivate);
                 }
                 else
                 {
@@ -534,7 +534,7 @@ public sealed class WatchedFolders(
                 var free = target.FreeName(name, candidate => open.Contains(parent.Length == 0 ? candidate : $"{parent}/{candidate}"));
                 entry.RestorePath = parent.Length == 0 ? free : $"{parent}/{free}";
                 await db.SaveChangesAsync(CancellationToken.None);
-                claims.Move(claim, target, free);
+                claims.Move(claim, target, free, FolderHandle.MoveKind.FromPrivate);
             }
             if (entry.RestorePath is { } restored && restored != entry.Path)
             {

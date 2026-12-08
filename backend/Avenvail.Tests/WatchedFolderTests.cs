@@ -796,4 +796,50 @@ public sealed class WatchedFolderTests : IDisposable
             Directory.Delete(outside, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task File_systems_without_rename_without_replace_still_work()
+    {
+        FolderHandle.PretendNoReplaceUnsupported = true;
+        try
+        {
+            await WatchAsync(afterImport: "move", target: null);
+            Write("inbox/a.txt", "first");
+            Write("inbox/.avenvail-done/a.txt", "earlier");
+
+            await CheckAsync();
+
+            Assert.Single(await FilesAsync());
+            Assert.Equal("first", File.ReadAllText(Path.Combine(_root, "inbox/.avenvail-done/a (2).txt")));
+            Assert.Equal("earlier", File.ReadAllText(Path.Combine(_root, "inbox/.avenvail-done/a.txt")));
+            Assert.Empty(Directory.GetFiles(Path.Combine(_root, "inbox", WatchedFolderScanner.ClaimFolder)));
+        }
+        finally
+        {
+            FolderHandle.PretendNoReplaceUnsupported = false;
+        }
+    }
+
+    [Fact]
+    public async Task Without_rename_without_replace_a_put_back_never_replaces_a_new_file()
+    {
+        FolderHandle.PretendNoReplaceUnsupported = true;
+        try
+        {
+            await IntakeWorkflowAsync("discard", fail: true);
+            await WatchThroughIntakeAsync();
+            Write("inbox/scan.txt", "first");
+            await CheckAsync();
+            Write("inbox/scan.txt", "second");
+            await CheckAsync();
+            await CheckAsync();
+
+            var contents = new[] { "scan.txt", "scan (2).txt" }.Select(n => File.ReadAllText(Path.Combine(_root, "inbox", n))).Order();
+            Assert.Equal(["first", "second"], contents);
+        }
+        finally
+        {
+            FolderHandle.PretendNoReplaceUnsupported = false;
+        }
+    }
 }
