@@ -147,6 +147,26 @@ test('Ctrl+K finds files and settings pages', async ({ page }) => {
 	await page.keyboard.press('Escape')
 	await expect(page.getByTestId('file-detail').getByTestId('file-name')).toHaveText(name)
 
+	const headers = { 'X-Avenvail-Request': '1', 'Origin': new URL(page.url()).origin }
+	const folder = await page.request.post('/api/v1/folders', { headers, data: { name: `e2e-${run}-nest`, parentId: null } })
+	const folderId = (await folder.json()).id as string
+	const nested = [`e2e-${run}-nested-1.txt`, `e2e-${run}-nested-2.txt`]
+	for (const n of nested) {
+		const res = await page.request.post(`/api/v1/uploads?folderId=${folderId}`, { headers, multipart: { file: { name: n, mimeType: 'text/plain', buffer: Buffer.from(`${n}\n`) } } })
+		expect(res.status()).toBe(201)
+	}
+	await page.keyboard.press('ControlOrMeta+k')
+	await palette.getByRole('textbox').fill(`${run}-nested-1`)
+	await palette.getByRole('option').filter({ hasText: nested[0] }).click()
+	await expect(page).toHaveURL(new RegExp(`folder=${folderId}.*preview=|preview=.*folder=${folderId}`))
+	const preview = page.getByTestId('file-preview')
+	await expect(preview.getByTestId('preview-name')).toHaveText(nested[0]!)
+	await page.keyboard.press('ArrowLeft')
+	await expect(preview.getByTestId('preview-name')).toHaveText(nested[1]!)
+	await page.keyboard.press('Escape')
+	await expect(page.getByTestId('folder-heading')).toHaveText(`e2e-${run}-nest`)
+	await expect(page.getByTestId('file-list').getByTitle(nested[1]!)).toBeVisible()
+
 	await page.keyboard.press('ControlOrMeta+k')
 	await palette.getByRole('textbox').fill('storage')
 	await palette.getByRole('option').filter({ hasText: 'Storage' }).click()

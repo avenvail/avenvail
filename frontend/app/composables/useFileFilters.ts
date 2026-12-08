@@ -19,9 +19,11 @@ export function useFileFilters(o: FileFiltersOptions) {
 
 	const folderId = computed(() => typeof route.query.folder === 'string' ? route.query.folder : null)
 	const q = computed(() => typeof route.query.q === 'string' ? route.query.q.trim() : '')
-	const includeSubfolders = computed(() => route.query.recursive !== 'false')
-	const filtered = computed(() => !!q.value)
-	const recursive = computed(() => !!folderId.value && filtered.value && includeSubfolders.value)
+	const subfoldersParam = computed(() => route.query.recursive === 'true' ? true : route.query.recursive === 'false' ? false : null)
+	/** A folder lists only its own files; a search, or Include subfolders, reaches into its subfolders too. */
+	const recursive = computed(() => subfoldersParam.value ?? !!q.value)
+	const includeSubfolders = recursive
+	const filtered = computed(() => !!q.value || subfoldersParam.value === true)
 	const words = computed(() => hasSearchWords(q.value))
 
 	const remembered = sortValues.find(v => v === readStored('avenvail.files.sort')) ?? 'newest'
@@ -60,6 +62,7 @@ export function useFileFilters(o: FileFiltersOptions) {
 	})
 	onScopeDispose(() => clearTimeout(searchTimer))
 	watch(q, (v) => {
+		if (!v && route.query.recursive === 'false') setFilters({ recursive: undefined }, true)
 		if (v !== search.value.trim()) {
 			clearTimeout(searchTimer)
 			search.value = v
@@ -86,7 +89,10 @@ export function useFileFilters(o: FileFiltersOptions) {
 
 	const includeSubfoldersFilter = computed({
 		get: () => includeSubfolders.value,
-		set: (v: boolean | 'indeterminate') => setFilters({ recursive: v === false ? 'false' : undefined }),
+		set: (v: boolean | 'indeterminate') => {
+			const on = v !== false
+			setFilters({ recursive: on === !!q.value ? undefined : String(on) })
+		},
 	})
 
 	const parsed = ref<SearchQueryResult & { q: string }>({ q: '', parts: [], problems: [] })
@@ -130,14 +136,15 @@ export function useFileFilters(o: FileFiltersOptions) {
 	const query = computed<FileListQuery>(() => ({
 		q: q.value || undefined,
 		sort: sort.value === 'newest' ? undefined : sort.value,
-		folder: folderId.value ?? undefined,
-		recursive: recursive.value || undefined,
+		folder: folderId.value ?? (recursive.value ? undefined : 'root'),
+		recursive: (folderId.value && recursive.value) || undefined,
 	}))
 	/** Changes when the files matching the view change, but not for a re-sort. */
 	const matchKey = computed(() => JSON.stringify([q.value, recursive.value]))
 
 	return {
 		folderId,
+		searching: computed(() => !!q.value),
 		filtered,
 		recursive,
 		includeSubfolders,
