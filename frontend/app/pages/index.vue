@@ -573,7 +573,7 @@ function onMoved(detail: FileDetail) {
 
 function onDeleted(file: FileDetail, trashed: boolean) {
 	list.remove(file.id)
-	selection.clear()
+	selectedId.value = null
 	refreshFolders().catch(() => {})
 	toast.add({
 		title: t(trashed ? 'files.trashed' : 'files.deleted'),

@@ -13,6 +13,8 @@ export interface LiveListTarget {
 	hasMore: () => boolean
 	reload: () => Promise<void>
 	atTop: () => boolean
+	/** Called with files a refresh found no longer in the view. */
+	leave?: (ids: string[]) => void
 }
 
 const lookupLimit = 200
@@ -114,6 +116,8 @@ export function useLiveFileList(o: LiveListTarget) {
 		}
 		o.apply(shown.length ? [...shown, ...next].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) : next, head.total ?? null)
 		incoming.value = [...new Set([...incoming.value.filter(id => !removed.has(id) && !shown.some(f => f.id === id)), ...waiting])]
+		const left = targets.filter(id => !found.has(id))
+		if (left.length) o.leave?.(left)
 	}
 
 	function changed(change: LiveChange) {

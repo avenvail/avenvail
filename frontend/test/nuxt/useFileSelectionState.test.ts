@@ -23,35 +23,41 @@ async function setup(loaded: FileItem[], o: { hasMore?: boolean, lookup?: (ids: 
 }
 
 describe('useFileSelectionState', () => {
-	it('drops a file that left the view from the selection once another file is added', async () => {
+	it('takes a file that left the view out of the selection but keeps its inspector open', async () => {
 		const { state, files } = await setup([file('a'), file('b'), file('c')])
 		state.selection.only('a')
 		await nextTick()
 
 		files.value = [file('b'), file('c')]
 		state.forget('a')
-		expect([...state.selection.ids.value]).toEqual(['a'])
+		expect(state.selection.size.value).toBe(0)
+		expect(state.selectedId.value).toBe('a')
 
 		state.selection.toggle('b')
 		await nextTick()
 		expect([...state.selection.ids.value]).toEqual(['b'])
+		expect(state.selectedId.value).toBe('b')
 
 		state.selection.toggle('c')
-		await nextTick()
 		files.value = [file('c')]
 		state.forget('b')
 		expect([...state.selection.ids.value]).toEqual(['c'])
 	})
 
-	it('keeps a file that left the view and came back', async () => {
+	it('closing the inspector of a file that left the view selects nothing', async () => {
 		const { state, files } = await setup([file('a'), file('b')])
 		state.selection.only('a')
+		await nextTick()
 		files.value = [file('b')]
 		state.forget('a')
-		files.value = [file('a'), file('b')]
-		state.selection.toggle('b')
 		await nextTick()
-		expect([...state.selection.ids.value].sort()).toEqual(['a', 'b'])
+
+		state.inspectorOpen.value = false
+		await nextTick()
+		expect(state.selectedId.value).toBeNull()
+		expect(state.selection.size.value).toBe(0)
+		expect(state.inspectorOpen.value).toBe(true)
+		await vi.waitFor(() => expect(useRouter().currentRoute.value.query).not.toHaveProperty('file'))
 	})
 
 	it('keeps selected files that still match after a filter change, loaded or not', async () => {

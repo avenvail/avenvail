@@ -38,10 +38,16 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 	const extras = ref(new Map<string, FileItem>())
 	const checkMode = ref(false)
 	const inspectorOpen = ref(true)
+	/** A file that left the view while it was the only one selected: the inspector keeps showing it, but it is no longer selected. */
+	const departed = ref<string | null>(null)
 	const routeFile = computed(() => typeof route.query.file === 'string' ? route.query.file : null)
 	const selectedId = computed({
-		get: () => selection.size.value === 1 ? [...selection.ids.value][0]! : null,
-		set: (v) => { if (v) selection.only(v); else selection.clear() },
+		get: () => selection.size.value === 1 ? [...selection.ids.value][0]! : departed.value,
+		set: (v) => {
+			departed.value = null
+			if (v) selection.only(v)
+			else selection.clear()
+		},
 	})
 	const multi = computed(() => selection.size.value > 1)
 	const selectedFiles = computed(() => {
@@ -59,29 +65,23 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 	watch(selection.size, (n) => { if (!n) inspectorOpen.value = true })
 	watch(selectedId, (id) => { if (id !== routeFile.value) patchQuery({ file: id ?? undefined }) })
 
-	/** Files that left the view while selected alone, so the inspector stays open; they drop out once more are selected. */
-	const gone = new Set<string>()
 	function forget(id: string) {
 		if (extras.value.delete(id)) extras.value = new Map(extras.value)
 		if (!selection.has(id)) return
-		if (multi.value) selection.replace([...selection.ids.value].filter(x => x !== id))
-		else gone.add(id)
+		if (selection.size.value === 1 && inspectorOpen.value) departed.value = id
+		selection.replace([...selection.ids.value].filter(x => x !== id))
 	}
-	watch(selection.ids, (ids) => {
-		if (ids.size < 2 || !gone.size) return
-		const loaded = new Set(o.files().map(f => f.id))
-		const stale = [...ids].filter(id => gone.has(id) && !loaded.has(id))
-		for (const id of ids) if (!stale.includes(id)) gone.delete(id)
-		if (stale.length) {
-			stale.forEach(id => gone.delete(id))
-			selection.replace([...ids].filter(id => !stale.includes(id)))
-		}
+	watch(selection.ids, (ids) => { if (ids.size) departed.value = null })
+	watch(inspectorOpen, (open) => {
+		if (open || !departed.value) return
+		departed.value = null
+		inspectorOpen.value = true
 	})
 
 	/** A new folder: start from the file named in the URL, if any. */
 	function reset() {
 		extras.value = new Map()
-		gone.clear()
+		departed.value = null
 		selection.replace(routeFile.value ? [routeFile.value] : [], routeFile.value)
 	}
 

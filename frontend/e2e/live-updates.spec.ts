@@ -57,6 +57,36 @@ test('uploads, renames, moves, tags and trash elsewhere show up without a reload
 	await expect(card(page, `renamed-${run}.txt`)).toHaveCount(0, { timeout: 5000 })
 })
 
+test('a selected file moved elsewhere leaves the selection, and closing its details selects nothing', async ({ page }) => {
+	const run = unique()
+	const folderId = await folder(page.request, `e2e-${run}-live`)
+	const other = await folder(page.request, `e2e-${run}-elsewhere`)
+	const first = await upload(page.request, folderId, `first-${run}.txt`)
+	const second = await upload(page.request, folderId, `second-${run}.txt`)
+	await openLive(page, folderId)
+
+	await card(page, `first-${run}.txt`).click()
+	await expect(page.getByTestId('file-detail').getByTestId('file-name')).toHaveText(`first-${run}.txt`)
+	const detail = await (await page.request.get(`/api/v1/files/${first}`)).json()
+	await page.request.post(`/api/v1/files/${first}/move`, { headers, data: { folderId: other, revision: detail.revision } })
+	await expect(card(page, `first-${run}.txt`)).toHaveCount(0, { timeout: 5000 })
+	await expect(page.getByTestId('file-detail').getByTestId('file-name')).toHaveText(`first-${run}.txt`)
+	await expect(page.getByTestId('bulk-bar')).toBeHidden()
+
+	await card(page, `second-${run}.txt`).click({ modifiers: ['ControlOrMeta'] })
+	await expect(page.getByTestId('bulk-bar')).toContainText('1 selected')
+	await page.getByTestId('bulk-clear').click()
+
+	await card(page, `second-${run}.txt`).click()
+	const moved = await (await page.request.get(`/api/v1/files/${second}`)).json()
+	await page.request.post(`/api/v1/files/${second}/move`, { headers, data: { folderId: other, revision: moved.revision } })
+	await expect(card(page, `second-${run}.txt`)).toHaveCount(0, { timeout: 5000 })
+	await page.getByRole('button', { name: 'Close details' }).first().click()
+	await expect(page.getByTestId('file-detail')).toBeHidden()
+	await expect(page.getByTestId('bulk-bar')).toBeHidden()
+	await expect(page).not.toHaveURL(/[?&]file=/)
+})
+
 test('a processed preview appears on its own', async ({ page }) => {
 	const run = unique()
 	const folderId = await folder(page.request, `e2e-${run}-preview`)

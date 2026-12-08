@@ -133,6 +133,7 @@ export function useFileList(o: FileListOptions) {
 		hasMore: () => !!nextCursor.value,
 		reload: load,
 		atTop: o.atTop,
+		leave: ids => ids.forEach(id => o.onLeave?.(id)),
 	})
 
 	return {
