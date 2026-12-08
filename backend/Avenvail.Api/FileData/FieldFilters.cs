@@ -1,7 +1,7 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
-using Avenvail.Api.Common;
 using Avenvail.Api.Data;
+using Avenvail.Api.Library;
 
 namespace Avenvail.Api.FileData;
 
@@ -11,9 +11,9 @@ public static class FieldFilters
     public const string Prefix = "field.";
     public const int MaxFilters = 10;
 
-    public sealed record Result(IQueryable<StoredFile> Query, IResult? Problem);
+    public sealed record Result(IQueryable<StoredFile> Query, LibraryProblem? Problem);
 
-    public static async Task<Result> ApplyAsync(AvenvailDbContext db, IQueryable<StoredFile> query, IQueryCollection parameters, Guid ownerId, CancellationToken ct)
+    public static async Task<Result> ApplyAsync(AvenvailDbContext db, IQueryable<StoredFile> query, IEnumerable<KeyValuePair<string, string>> parameters, Guid ownerId, CancellationToken ct)
     {
         var filters = new List<(Guid Id, string Value)>();
         foreach (var (key, given) in parameters)
@@ -26,7 +26,7 @@ public static class FieldFilters
             {
                 return new Result(query, Invalid($"'{key}' doesn't name a field id."));
             }
-            filters.Add((id, given.ToString().Trim()));
+            filters.Add((id, given.Trim()));
         }
         if (filters.Count == 0)
         {
@@ -40,7 +40,7 @@ public static class FieldFilters
         var fields = await db.Set<FieldDefinition>().AsNoTracking().Where(f => ids.Contains(f.Id) && f.OwnerId == ownerId).ToDictionaryAsync(f => f.Id, ct);
         if (fields.Count != ids.Count)
         {
-            return new Result(query, FieldEndpoints.FieldNotFound());
+            return new Result(query, LibraryProblems.FieldNotFound);
         }
         var values = db.Set<FileField>();
         foreach (var (id, raw) in filters)
@@ -85,6 +85,6 @@ public static class FieldFilters
         return new Result(query, null);
     }
 
-    private static IResult Invalid(string detail) =>
-        ApiProblems.Result(StatusCodes.Status400BadRequest, "field_filter_invalid", detail);
+    private static LibraryProblem Invalid(string detail) =>
+        new(StatusCodes.Status400BadRequest, "field_filter_invalid", detail);
 }

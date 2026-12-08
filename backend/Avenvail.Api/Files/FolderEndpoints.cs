@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Common;
 using Avenvail.Api.Data;
+using Avenvail.Api.Library;
 using Avenvail.Api.Security;
 
 namespace Avenvail.Api.Files;
@@ -30,44 +31,11 @@ public static class FolderEndpoints
 
     public sealed record MoveRequest(Guid? FolderId, int? Revision);
 
-    private static async Task<IResult> ListAsync(ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
-    {
-        var ownerId = FileEndpoints.OwnerId(user);
-        var items = await db.Folders
-            .Where(f => f.OwnerId == ownerId && f.State == FolderState.Active)
-            .OrderBy(f => f.NormalizedName).ThenBy(f => f.Id)
-            .Select(f => new FolderItem(f.Id, f.ParentId, f.Name, f.CreatedAt, f.Revision,
-                db.Files.Count(file => file.FolderId == f.Id && file.State == FileState.Active)))
-            .ToListAsync(ct);
-        return Results.Ok(new FolderList(items));
-    }
+    private static async Task<IResult> ListAsync(ClaimsPrincipal user, LibraryFolders folders, CancellationToken ct) =>
+        Results.Ok(await folders.ListAsync(LibraryActor.From(user), ct));
 
-    private static async Task<IResult> CreateAsync(CreateFolderRequest body, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
-    {
-        if (FolderNames.Clean(body.Name) is not { } name)
-        {
-            return NameInvalid();
-        }
-        var ownerId = FileEndpoints.OwnerId(user);
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        if (body.ParentId is { } parentId && await ActiveAsync(db, parentId, ownerId, ct) is null)
-        {
-            return FolderNotFound();
-        }
-        if (await FolderNames.TakenAsync(db, ownerId, body.ParentId, name, null, ct))
-        {
-            return NameTaken();
-        }
-        var folder = new Folder { OwnerId = ownerId, ParentId = body.ParentId, Name = name, NormalizedName = FolderNames.Normalize(name) };
-        db.Folders.Add(folder);
-        Event(db, folder, "folder.created");
-        if (await SaveAsync(db, ct) is { } failed)
-        {
-            return failed;
-        }
-        await tx.CommitAsync(ct);
-        return Results.Created($"/api/v1/folders/{folder.Id}", Item(folder));
-    }
+    private static async Task<IResult> CreateAsync(CreateFolderRequest body, ClaimsPrincipal user, LibraryFolders folders, CancellationToken ct) =>
+        (await folders.CreateAsync(LibraryActor.From(user), body.Name, body.ParentId, ct)).ToHttp(item => Results.Created($"/api/v1/folders/{item.Id}", item));
 
     private static async Task<IResult> RenameAsync(Guid id, RenameFolderRequest body, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
     {
@@ -189,8 +157,7 @@ public static class FolderEndpoints
             SELECT "Id" AS "Value" FROM tree
             """).ToListAsync(ct);
 
-    internal static IResult FolderNotFound() =>
-        ApiProblems.Result(StatusCodes.Status404NotFound, "folder_not_found", "That folder no longer exists.");
+    internal static IResult FolderNotFound() => LibraryProblems.FolderNotFound.ToResult();
 
     private static async Task<IResult?> SaveAsync(AvenvailDbContext db, CancellationToken ct)
     {
@@ -217,13 +184,9 @@ public static class FolderEndpoints
         Payload = JsonSerializer.Serialize(new { folderId = folder.Id, ownerId = folder.OwnerId, parentId = folder.ParentId }),
     });
 
-    private static IResult NameInvalid() =>
-        ApiProblems.Result(StatusCodes.Status400BadRequest, "folder_name_invalid",
-            $"Folder names must be 1 to {FolderNames.MaxLength} characters without / or \\.", new { maxLength = FolderNames.MaxLength });
+    private static IResult NameInvalid() => LibraryFolders.NameInvalid.ToResult();
 
-    private static IResult NameTaken() =>
-        ApiProblems.Result(StatusCodes.Status409Conflict, "folder_name_taken", "A folder with that name already exists here.");
+    private static IResult NameTaken() => LibraryFolders.NameTaken.ToResult();
 
-    private static IResult Conflict() =>
-        ApiProblems.Result(StatusCodes.Status409Conflict, "revision_conflict", "The folder changed since you loaded it. Reload and try again.");
+    private static IResult Conflict() => LibraryProblems.FolderConflict.ToResult();
 }

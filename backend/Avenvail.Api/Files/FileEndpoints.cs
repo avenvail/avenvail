@@ -8,6 +8,7 @@ using Avenvail.Api.Common;
 using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.FileData;
+using Avenvail.Api.Library;
 using Avenvail.Api.Processing;
 using Avenvail.Api.Security;
 using Avenvail.Api.Sharing;
@@ -99,10 +100,6 @@ public static class FileEndpoints
     /// <param name="Total">How many files match the filters; only on the first page.</param>
     public sealed record FileListPage(IReadOnlyList<FileListItem> Items, string? NextCursor, int? Total = null);
 
-    private const int MatchesPerFile = 3;
-
-    private static readonly string[] Sorts = ["newest", "oldest", "name-asc", "name-desc", "size-asc", "size-desc", "best"];
-
     /// <summary>
     /// Owner-scoped listing with filename search, type and tag filters and keyset pagination. <c>folder</c> is a
     /// folder ID or <c>root</c>; without it the whole library is listed. <c>recursive</c> widens a folder ID to its
@@ -115,179 +112,14 @@ public static class FileEndpoints
     /// </summary>
     private static async Task<IResult> ListAsync(
         string? q, string? sort, [FromQuery] string[]? type, string? folder, bool? recursive, [FromQuery] Guid[]? tag, string? match, [FromQuery] Guid[]? id, string? cursor, int? limit,
-        HttpRequest request, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, Workflows.NodeRegistry nodes, CancellationToken ct)
+        HttpRequest request, ClaimsPrincipal user, LibraryFiles files, CancellationToken ct)
     {
-        sort = sort switch
-        {
-            null => "newest",
-            "name" => "name-asc",
-            "size" => "size-desc",
-            _ => sort,
-        };
-        if (!Sorts.Contains(sort))
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_sort", "Sort must be newest, oldest, name-asc, name-desc, size-asc, size-desc or best.");
-        }
-        var types = type ?? [];
-        if (types.Any(t => !FileCategories.All.Contains(t)))
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_type", "Type must be image, video, audio, document, text, archive or other.");
-        }
-        if (match is not null and not "all" and not "any")
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_match", "Tag matching must be all or any.");
-        }
-        FileCursor? after = null;
-        if (cursor is not null && (after = FileCursor.Parse(cursor, sort)) is null)
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "invalid_cursor", "The page cursor is not valid. Reload the list.");
-        }
-        var take = Math.Clamp(limit ?? 60, 1, 200);
-
-        var ownerId = OwnerId(user);
-        var search = await SearchFilters.ParseAsync(db, q, ownerId, ct);
-        if (!search.IsValid)
-        {
-            return InvalidSearch(search);
-        }
-        var query = db.Files.Where(f => f.OwnerId == ownerId && f.State == FileState.Active);
-        if (folder == "root")
-        {
-            query = query.Where(f => f.FolderId == null);
-        }
-        else if (folder is not null)
-        {
-            if (!Guid.TryParse(folder, out var folderId) || await FolderEndpoints.ActiveAsync(db, folderId, ownerId, ct) is null)
-            {
-                return FolderEndpoints.FolderNotFound();
-            }
-            if (recursive == true)
-            {
-                var scope = await FolderEndpoints.SubtreeAsync(db, folderId, ownerId, ct);
-                query = query.Where(f => f.FolderId != null && scope.Contains(f.FolderId.Value));
-            }
-            else
-            {
-                query = query.Where(f => f.FolderId == folderId);
-            }
-        }
-        if (id is { Length: > 0 })
-        {
-            var ids = id.Distinct().Take(200).ToList();
-            query = query.Where(f => ids.Contains(f.Id));
-        }
-        var tagIds = (tag ?? []).Distinct().ToList();
-        if (tagIds.Count > 0)
-        {
-            if (await db.Tags.CountAsync(t => t.OwnerId == ownerId && tagIds.Contains(t.Id), ct) != tagIds.Count)
-            {
-                return TagEndpoints.TagNotFound();
-            }
-            if (match == "any")
-            {
-                query = query.Where(f => f.Tags.Any(ft => tagIds.Contains(ft.TagId)));
-            }
-            else
-            {
-                foreach (var tagId in tagIds)
-                {
-                    query = query.Where(f => f.Tags.Any(ft => ft.TagId == tagId));
-                }
-            }
-        }
-        var fieldFilter = await FieldFilters.ApplyAsync(db, query, request.Query, ownerId, ct);
-        if (fieldFilter.Problem is { } problem)
-        {
-            return problem;
-        }
-        query = SearchFilters.Apply(db, fieldFilter.Query, search, ownerId);
-        if (!search.Text.IsEmpty)
-        {
-            query = db.Search.Filter(db, query, search.Text, ownerId);
-        }
-        if (types.Length > 0)
-        {
-            query = query.Where(FileCategories.Any(types));
-        }
-        int? total = after is null ? await query.CountAsync(ct) : null;
-        List<(Guid Id, int Score)>? ranked = null;
-        if (sort == "best" && !search.Text.IsEmpty)
-        {
-            var scored = query.Join(db.Search.Scores(db, search.Text, ownerId), f => f.Id, s => s.FileId, (f, s) => new { f.Id, s.Score });
-            if (after is not null)
-            {
-                var score = (int)after.Size;
-                scored = scored.Where(x => x.Score < score || (x.Score == score && x.Id.CompareTo(after.Id) < 0));
-            }
-            ranked = [.. (await scored.OrderByDescending(x => x.Score).ThenByDescending(x => x.Id).Take(take + 1).ToListAsync(ct)).Select(x => (x.Id, x.Score))];
-            var rankedIds = ranked.Select(r => r.Id).ToList();
-            query = query.Where(f => rankedIds.Contains(f.Id));
-        }
-        else
-        {
-            query = FileCursor.Apply(query, sort, after).Take(take + 1);
-        }
-
-        var now = DateTime.UtcNow;
-        var textName = AttachmentEndpoints.DocumentTextName;
-        var rows = await query
-            .Select(f => new
-            {
-                f.Id,
-                f.DisplayName,
-                f.MimeType,
-                f.Size,
-                f.CreatedAt,
-                f.Revision,
-                f.FolderId,
-                f.Width,
-                f.Height,
-                f.TakenAt,
-                f.DurationMs,
-                Thumbnail = f.Derivatives.Where(d => d.Kind == DerivativeKinds.Thumbnail).Select(d => (Guid?)d.BlobId).FirstOrDefault(),
-                Text = db.Set<Attachment>().Where(a => a.FileId == f.Id && a.NormalizedName == textName).Select(a => (Guid?)a.Id).FirstOrDefault(),
-                Tags = f.Tags.OrderBy(ft => ft.Tag.NormalizedName).Select(ft => new TagEndpoints.TagRef(ft.TagId, ft.Tag.Name)).ToList(),
-                Share = f.Shares
-                    .Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now))
-                    .OrderBy(s => s.Id)
-                    .Select(s => s.ProtectedToken)
-                    .FirstOrDefault(),
-            })
-            .ToListAsync(ct);
-
-        if (ranked is not null)
-        {
-            var order = ranked.Select((r, i) => (r.Id, i)).ToDictionary(x => x.Id, x => x.i);
-            rows = [.. rows.OrderBy(r => order[r.Id])];
-        }
-        var o = options.Value;
-        var page = rows.Take(take).ToList();
-        var matches = await db.Search.MatchesAsync(db, search.Highlight, ownerId, [.. page.Select(r => r.Id)], MatchesPerFile, ct);
-        foreach (var (fileId, list) in matches)
-        {
-            matches[fileId] = [.. list.Select(m => m.From is { } from && nodes.LatestVersion(from) is { } version && nodes.Find(from, version) is { } node
-                ? m with { FromName = node.Descriptor.Name, FromIcon = node.Descriptor.Icon }
-                : m)];
-        }
-        var runs = await FileAutomation.RunsAsync(db, ownerId, [.. page.Select(r => r.Id)], ct);
-        var next = rows.Count <= take ? null
-            : ranked is not null ? FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, ranked[take - 1].Score)
-            : FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, page[^1].Size);
-        return Results.Ok(new FileListPage(
-            [.. page.Select(r => new FileListItem(
-                r.Id, r.DisplayName, r.MimeType, r.Size, r.CreatedAt, r.Revision, r.FolderId, r.Tags,
-                ContentPath(r.Id),
-                r.Share is null ? null : o.Url($"/s/{shares.Unprotect(r.Share)}"),
-                ThumbnailPath(r.Id, r.Thumbnail),
-                r.Width,
-                r.Height,
-                r.TakenAt,
-                matches.GetValueOrDefault(r.Id),
-                FileAutomation.Status(runs.GetValueOrDefault(r.Id)),
-                r.Text is { } text ? AttachmentEndpoints.ContentPath(r.Id, text) : null,
-                r.DurationMs))],
-            next,
-            total));
+        var fields = request.Query
+            .Where(p => p.Key.StartsWith(FieldFilters.Prefix, StringComparison.Ordinal))
+            .Select(p => KeyValuePair.Create(p.Key, p.Value.ToString()))
+            .ToList();
+        var result = await files.ListAsync(LibraryActor.From(user), new FileListQuery(q, sort, type, folder, recursive, tag, match, id, cursor, limit, fields), ct);
+        return result.ToHttp(Results.Ok);
     }
 
 
@@ -300,11 +132,8 @@ public static class FileEndpoints
         return Results.Ok(new SearchQueryResult(search.Parts, search.Problems));
     }
 
-    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
-    {
-        var file = await FindAsync(db, id, OwnerId(user), ct);
-        return file is null ? ApiProblems.NotFound() : Results.Ok(await DetailAsync(db, file, shares, options.Value, ct, processors));
-    }
+    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, LibraryFiles files, CancellationToken ct) =>
+        (await files.GetAsync(LibraryActor.From(user), id, ct)).ToHttp(Results.Ok);
 
     private static async Task<IResult> ThumbnailAsync(Guid id, HttpContext ctx, AvenvailDbContext db, IStorageProvider storage, ILogger<StoredFile> logger, CancellationToken ct)
     {
@@ -355,107 +184,16 @@ public static class FileEndpoints
     }
 
     /// <summary>Renames a file. Share URLs and the object key do not change.</summary>
-    private static async Task<IResult> UpdateAsync(Guid id, UpdateFileRequest body, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
-    {
-        if (body.Revision is not { } revision)
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "revision_required", "Send the file's current revision with the change.");
-        }
-        if (string.IsNullOrWhiteSpace(body.Name))
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "name_required", "A file name is required.");
-        }
-        var file = await FindAsync(db, id, OwnerId(user), ct);
-        if (file is null)
-        {
-            return ApiProblems.NotFound();
-        }
-        if (file.Revision != revision)
-        {
-            return Conflict();
-        }
-
-        file.DisplayName = UploadService.SanitizeFileName(body.Name);
-        db.Entry(file).Property(f => f.Revision).OriginalValue = revision;
-        file.Revision = revision + 1;
-        db.OutboxEvents.Add(new OutboxEvent
-        {
-            Type = "file.updated",
-            Payload = JsonSerializer.Serialize(new { fileId = file.Id, ownerId = file.OwnerId, revision = file.Revision }),
-        });
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Conflict();
-        }
-        return Results.Ok(await DetailAsync(db, file, shares, options.Value, ct, processors));
-    }
+    private static async Task<IResult> UpdateAsync(Guid id, UpdateFileRequest body, ClaimsPrincipal user, LibraryFiles files, CancellationToken ct) =>
+        (await files.RenameAsync(LibraryActor.From(user), id, body.Name, body.Revision, ct)).ToHttp(Results.Ok);
 
     /// <summary>Moves the file into a folder, or to the root when folderId is null. Share URLs and the object key do not change.</summary>
-    private static async Task<IResult> MoveAsync(Guid id, FolderEndpoints.MoveRequest body, ClaimsPrincipal user, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options, [FromServices] IEnumerable<IFileProcessor> processors, CancellationToken ct)
-    {
-        if (body.Revision is not { } revision)
-        {
-            return ApiProblems.Result(StatusCodes.Status400BadRequest, "revision_required", "Send the file's current revision with the change.");
-        }
-        var ownerId = OwnerId(user);
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var file = await FindAsync(db, id, ownerId, ct);
-        if (file is null)
-        {
-            return ApiProblems.NotFound();
-        }
-        if (file.Revision != revision)
-        {
-            return Conflict();
-        }
-        if (body.FolderId is { } folderId && await FolderEndpoints.ActiveAsync(db, folderId, ownerId, ct) is null)
-        {
-            return FolderEndpoints.FolderNotFound();
-        }
-        if (file.FolderId != body.FolderId)
-        {
-            file.FolderId = body.FolderId;
-            file.Revision++;
-            db.OutboxEvents.Add(new OutboxEvent
-            {
-                Type = "file.moved",
-                Payload = JsonSerializer.Serialize(new { fileId = file.Id, ownerId = file.OwnerId, folderId = file.FolderId }),
-            });
-            try
-            {
-                await db.SaveChangesAsync(ct);
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                return Conflict();
-            }
-            await tx.CommitAsync(ct);
-        }
-        return Results.Ok(await DetailAsync(db, file, shares, options.Value, ct, processors));
-    }
+    private static async Task<IResult> MoveAsync(Guid id, FolderEndpoints.MoveRequest body, ClaimsPrincipal user, LibraryFiles files, CancellationToken ct) =>
+        (await files.MoveAsync(LibraryActor.From(user), id, body.FolderId, body.Revision, ct)).ToHttp(Results.Ok);
 
     /// <summary>Moves the file to Trash, or deletes it for good when trash retention is zero.</summary>
-    private static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, FileLifecycleService lifecycle, CancellationToken ct)
-    {
-        var file = await FindAsync(db, id, OwnerId(user), ct);
-        if (file is null)
-        {
-            return ApiProblems.NotFound();
-        }
-        try
-        {
-            await lifecycle.TrashAsync(file, ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Conflict();
-        }
-        return Results.NoContent();
-    }
+    private static async Task<IResult> DeleteAsync(Guid id, ClaimsPrincipal user, LibraryFiles files, CancellationToken ct) =>
+        (await files.TrashAsync(LibraryActor.From(user), id, ct)).ToHttp(_ => Results.NoContent());
 
     private static async Task<IResult> ContentAsync(Guid id, HttpContext ctx, AvenvailDbContext db, IStorageProvider storage, IOptions<AvenvailOptions> options, ILogger<StoredFile> logger, CancellationToken ct)
     {
@@ -585,16 +323,7 @@ public static class FileEndpoints
 
     internal static string ContentPath(Guid id) => $"/api/v1/files/{id}/content";
 
-    /// <summary>A search with filters that can't run, such as an unknown field key; never run in part.</summary>
-    internal static IResult InvalidSearch(ParsedSearch search)
-    {
-        var problems = search.AllProblems.ToList();
-        return ApiProblems.Result(StatusCodes.Status400BadRequest, "search_invalid", string.Join(" ", problems.Select(p => p.Message)),
-            new { problems = problems.Select(p => new { p.Code, p.Message, p.Args }) });
-    }
-
-    internal static IResult Conflict() =>
-        ApiProblems.Result(StatusCodes.Status409Conflict, "revision_conflict", "The file changed since you loaded it. Reload it and try again.");
+    internal static IResult Conflict() => LibraryProblems.FileConflict.ToResult();
 
     internal static Guid OwnerId(ClaimsPrincipal user) => Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier)!);
 }
