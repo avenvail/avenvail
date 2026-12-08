@@ -11812,6 +11812,122 @@
 				"runsOnFiles": false
 			},
 			{
+				"type": "avenvail.documents.read-text@1",
+				"id": "avenvail.documents.read-text",
+				"version": 1,
+				"kind": "transform",
+				"category": "ai-and-text",
+				"name": "Read document text",
+				"description": "Reads the text a PDF, Office file, e-book, email or web page already contains, without OCR.",
+				"icon": "i-lucide-file-text",
+				"pluginId": "avenvail.documents",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "text",
+						"type": "working-attachment",
+						"sensitive": true,
+						"label": "Text",
+						"description": "The document's text, for Add attachment or an AI step. Empty when the document has no text, such as a scanned PDF.",
+						"mayBeEmpty": true,
+						"example": null
+					},
+					{
+						"name": "preview",
+						"type": "string",
+						"sensitive": true,
+						"label": "Preview",
+						"description": "The first 500 characters of the text, for conditions and templates.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "hasText",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Has text",
+						"description": "Whether the document has any text.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "document",
+						"type": "object",
+						"sensitive": false,
+						"label": "Document details",
+						"description": "The format, the number of pages, slides, sheets or chapters where known, whether the text was cut short, and how many PDF pages could not be read.",
+						"mayBeEmpty": false,
+						"example": null
+					}
+				],
+				"ports": [
+					"next",
+					"no-text"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Document",
+							"x-nullable": false,
+							"x-bindable": true,
+							"x-advanced": false
+						}
+					},
+					"required": [
+						"content"
+					]
+				},
+				"internalMutation": false,
+				"externalProcessing": false,
+				"dataTransmitted": "none",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "cpu",
+				"adminOnly": false,
+				"timeoutSeconds": 300,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Extract document text",
+					"PDF text",
+					"Document to text"
+				],
+				"keywords": [
+					"pdf",
+					"docx",
+					"word",
+					"excel",
+					"xlsx",
+					"powerpoint",
+					"pptx",
+					"odt",
+					"rtf",
+					"epub",
+					"html",
+					"email",
+					"eml",
+					"text"
+				],
+				"groups": [],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
 				"type": "avenvail.core.upload-quarantined@1",
 				"id": "avenvail.core.upload-quarantined",
 				"version": 1,

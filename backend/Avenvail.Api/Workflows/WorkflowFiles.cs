@@ -596,6 +596,14 @@ public sealed class WorkflowFiles(
         return await CopiesAsync(db, run.OwnerId, sha, [file, .. except], limit, ct);
     }
 
+    public async Task<FileCopies> FindOlderCopiesAsync(FileRef file, IReadOnlyList<FileRef> except, int limit, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        var sha = await ShaAsync(db, run.OwnerId, file.Id, ct) ?? throw Unavailable("file");
+        return await CopiesAsync(db, run.OwnerId, sha, except, limit, ct, olderThan: file.Id);
+    }
+
     public async Task<FileCopies> FindCopiesAsync(string sha256, IReadOnlyList<FileRef> except, int limit, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -608,10 +616,24 @@ public sealed class WorkflowFiles(
     internal static byte[] Sha(string sha256) =>
         sha256.Length == 64 && sha256.All(char.IsAsciiHexDigit) ? Convert.FromHexString(sha256) : throw new NodeException("input_invalid", "The checksum isn't a SHA-256 in hex.");
 
-    internal static async Task<FileCopies> CopiesAsync(AvenvailDbContext db, Guid ownerId, byte[] sha, IReadOnlyList<FileRef> except, int limit, CancellationToken ct)
+    /// <param name="olderThan">Only copies ordered before this file, which is itself never counted.</param>
+    internal static async Task<FileCopies> CopiesAsync(AvenvailDbContext db, Guid ownerId, byte[] sha, IReadOnlyList<FileRef> except, int limit, CancellationToken ct, Guid? olderThan = null)
     {
-        var query = Duplicates.Of(db, ownerId, sha, except.Select(f => f.Id).ToList());
+        var query = Duplicates.Of(db, ownerId, sha, except.Select(f => f.Id).Where(id => id != olderThan).ToList());
+        if (olderThan is { } self)
+        {
+            // Ordered in the database, the same way for every copy's run, so exactly one copy comes first.
+            var order = await query.OrderBy(f => f.CreatedAt).ThenBy(f => f.Id).Select(f => f.Id).ToListAsync(ct);
+            var older = order.TakeWhile(id => id != self).ToList();
+            return await LoadCopiesAsync(db, ownerId, older.Take(Math.Clamp(limit, 0, 100)).ToList(), older.Count, ct);
+        }
         var ids = await query.OrderBy(f => f.CreatedAt).ThenBy(f => f.Id).Select(f => f.Id).Take(Math.Clamp(limit, 0, 100)).ToListAsync(ct);
+        var count = ids.Count < limit ? ids.Count : await query.CountAsync(ct);
+        return await LoadCopiesAsync(db, ownerId, ids, count, ct);
+    }
+
+    private static async Task<FileCopies> LoadCopiesAsync(AvenvailDbContext db, Guid ownerId, IReadOnlyList<Guid> ids, int count, CancellationToken ct)
+    {
         var files = new List<WorkflowFile>(ids.Count);
         foreach (var id in ids)
         {
@@ -620,7 +642,6 @@ public sealed class WorkflowFiles(
                 files.Add(value.Deserialize<WorkflowFile>(WorkflowJson.Options)!);
             }
         }
-        var count = ids.Count < limit ? ids.Count : await query.CountAsync(ct);
         return new FileCopies(count, files);
     }
 

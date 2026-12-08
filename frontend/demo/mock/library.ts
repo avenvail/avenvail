@@ -5,7 +5,7 @@ import * as H from '~/api/generated/msw.gen'
 import { deleteBlob, getBlob, putBlob } from './blobs'
 import { detectType, isInlineImage, plainText, servingHeaders, sniffBytes } from './contentTypes'
 import { pdfThumbnail } from './pdfThumbnails'
-import { videoThumbnail } from './videoThumbnails'
+import { readMedia, videoThumbnail } from './videoThumbnails'
 import { notFound, on, Problem, query } from './http'
 import { parse, search, sortResults } from './search'
 import { automation, fieldItem, fileAttachments, fileDetail, fileFields, fileListItem, folderItem, requireFile, requireFolder, tagItem, touch } from './views'
@@ -172,7 +172,23 @@ function addUpload(store: DemoStore, blob: File, id: string, folderId: string | 
 	store.state.files.push(file)
 	store.changed('files.changed', { fileIds: [id], reasons: ['uploaded'] })
 	store.emit('file-uploaded', file)
+	void processed(store, file, blob)
 	return file
+}
+
+/** Reads a video's or song's media details, as the media worker does after an upload, then starts File processing completed workflows. */
+async function processed(store: DemoStore, file: DemoFile, blob: Blob) {
+	const generation = store.generation
+	const read = await readMedia(blob, file.detail.mimeType)
+	if (store.generation !== generation || file.trashedAt) return
+	if (read) {
+		file.detail.media = read.media
+		file.detail.width = read.width
+		file.detail.height = read.height
+		touch(store, file)
+	}
+	const media = /^(?:video|audio)\//.test(file.detail.mimeType)
+	store.emit('file-processed', file, undefined, undefined, { failed: media && !read, waiting: false })
 }
 
 export function uploadResponse(store: DemoStore, file: DemoFile): Api.UploadResponse {

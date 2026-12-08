@@ -68,7 +68,7 @@ try {
 		await tab.waitForURL(/\/automations\/(?!templates)[^/]+$/)
 		const canvas = tab.getByTestId('workflow-canvas')
 		await canvas.waitFor()
-		await tab.setViewportSize({ width: 3600, height: 1000 })
+		await tab.setViewportSize({ width: 6000, height: 1000 })
 		await tab.waitForTimeout(500)
 		await canvas.getByTestId('canvas-fit').click()
 		await tab.waitForTimeout(500)

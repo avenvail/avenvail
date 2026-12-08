@@ -1,0 +1,276 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.ai.phone-receipts",
+  "name": "File receipts you photograph with your phone",
+  "description": "Spots receipts among the photos your phone syncs in, fills in the merchant, date and total, names and files them by year, and tells you what it filed.",
+  "icon": "receipt",
+  "category": "document-processing",
+  "keywords": [
+    "receipts",
+    "phone",
+    "camera",
+    "watched folder",
+    "syncthing",
+    "expenses",
+    "fields",
+    "rename",
+    "notify"
+  ],
+  "overview": [
+    "A photo arrives in Phone camera, synced from your phone through a watched folder.",
+    "AI decides whether it's a receipt. Other photos are left alone, and ones it isn't sure about are tagged check-receipt.",
+    "AI reads the merchant, date and total, and saves them in fields.",
+    "The photo is renamed after its date and merchant, and moves to a folder for its year under Receipts.",
+    "You get a notification saying what was filed."
+  ],
+  "resources": [
+    {
+      "key": "ai",
+      "type": "connection",
+      "name": "AI connection"
+    },
+    {
+      "key": "notify",
+      "type": "connection",
+      "name": "Notification connection"
+    },
+    {
+      "key": "camera",
+      "type": "folder",
+      "name": "Phone camera",
+      "description": "Where your phone's photos arrive, such as the folder a watched folder imports into."
+    },
+    {
+      "key": "receipts",
+      "type": "folder",
+      "name": "Receipts",
+      "description": "Receipts move into a folder for their year here."
+    },
+    {
+      "key": "merchant",
+      "type": "field",
+      "name": "Merchant",
+      "fieldKey": "merchant",
+      "fieldType": "text"
+    },
+    {
+      "key": "date",
+      "type": "field",
+      "name": "Receipt date",
+      "fieldKey": "receipt-date",
+      "fieldType": "date"
+    },
+    {
+      "key": "total",
+      "type": "field",
+      "name": "Total",
+      "fieldKey": "total",
+      "fieldType": "number"
+    },
+    {
+      "key": "check",
+      "type": "tag",
+      "name": "check-receipt",
+      "description": "Added to photos AI isn't sure are receipts."
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "image/jpeg",
+          "image/png",
+          "image/webp"
+        ],
+        "folder": {
+          "resource": "camera"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "load",
+        "type": "avenvail.core.load-content@1",
+        "settings": {}
+      },
+      {
+        "id": "detect",
+        "type": "avenvail.ai.detect@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "question": "Is this a photo of a receipt, invoice or order confirmation?",
+          "image": {
+            "ref": "steps.load.content"
+          }
+        }
+      },
+      {
+        "id": "extract",
+        "type": "avenvail.ai.extract@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "image": {
+            "ref": "steps.load.content"
+          },
+          "fields": [
+            {
+              "key": "merchant",
+              "label": "Merchant",
+              "type": "text",
+              "description": "The store or business name."
+            },
+            {
+              "key": "date",
+              "label": "Date",
+              "type": "date",
+              "description": "The date of the purchase."
+            },
+            {
+              "key": "total",
+              "label": "Total",
+              "type": "number",
+              "description": "The total paid, without the currency symbol."
+            }
+          ]
+        }
+      },
+      {
+        "id": "set-merchant",
+        "type": "avenvail.core.set-field@1",
+        "settings": {
+          "field": {
+            "resource": "merchant"
+          },
+          "value": {
+            "ref": "steps.extract.merchant"
+          }
+        }
+      },
+      {
+        "id": "set-date",
+        "type": "avenvail.core.set-field@1",
+        "settings": {
+          "field": {
+            "resource": "date"
+          },
+          "value": {
+            "ref": "steps.extract.date"
+          }
+        }
+      },
+      {
+        "id": "set-total",
+        "type": "avenvail.core.set-field@1",
+        "settings": {
+          "field": {
+            "resource": "total"
+          },
+          "value": {
+            "ref": "steps.extract.total"
+          }
+        }
+      },
+      {
+        "id": "rename",
+        "type": "avenvail.core.rename@1",
+        "settings": {
+          "name": {
+            "template": "{{ steps.extract.date | optional | date: 'yyyy-MM-dd' }} {{ steps.extract.merchant | optional }} receipt"
+          }
+        }
+      },
+      {
+        "id": "move",
+        "type": "avenvail.core.move-to-folder@1",
+        "settings": {
+          "folder": {
+            "resource": "receipts"
+          },
+          "createPath": {
+            "template": "{{ steps.extract.date | optional | date: 'yyyy' }}"
+          }
+        }
+      },
+      {
+        "id": "notify",
+        "type": "avenvail.core.notify@1",
+        "settings": {
+          "connection": {
+            "resource": "notify"
+          },
+          "title": {
+            "template": "Filed a receipt from {{ steps.extract.merchant | default: 'a store' }}"
+          },
+          "text": {
+            "template": "Total {{ steps.extract.total | default: 'unknown' }}, {{ steps.extract.date | optional | date: 'MMM d, yyyy' }}. Saved as {{ steps.rename.name }} in {{ steps.move.folder.path }}."
+          }
+        }
+      },
+      {
+        "id": "tag-check",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "tags": [
+            {
+              "resource": "check"
+            }
+          ]
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "load"
+      },
+      {
+        "from": "load",
+        "to": "detect"
+      },
+      {
+        "from": "detect",
+        "port": "yes",
+        "to": "extract"
+      },
+      {
+        "from": "extract",
+        "to": "set-merchant"
+      },
+      {
+        "from": "set-merchant",
+        "to": "set-date"
+      },
+      {
+        "from": "set-date",
+        "to": "set-total"
+      },
+      {
+        "from": "set-total",
+        "to": "rename"
+      },
+      {
+        "from": "rename",
+        "to": "move"
+      },
+      {
+        "from": "move",
+        "to": "notify"
+      },
+      {
+        "from": "detect",
+        "port": "unsure",
+        "to": "tag-check"
+      }
+    ]
+  }
+}

@@ -1,0 +1,61 @@
+{
+	"avenvail": "0.12.0-preview.7b5279f",
+	"date": "2026-12-08",
+	"configuration": [
+		{
+			"label": "AI connection",
+			"value": "OpenRouter"
+		},
+		{
+			"label": "Model",
+			"value": "qwen/qwen4-35b-a3b"
+		},
+		{
+			"label": "Notification connection",
+			"value": "ntfy"
+		},
+		{
+			"label": "ntfy",
+			"value": "2.38.3 (self-hosted)"
+		}
+	],
+	"input": {
+		"file": "input.jpg",
+		"name": "IMG_20261207_181204.jpg",
+		"type": "image/jpeg",
+		"folder": "Phone camera"
+	},
+	"output": {
+		"name": "2023-10-16 Target receipt.jpg",
+		"folder": "Receipts/2023",
+		"fields": [
+			{
+				"name": "Merchant",
+				"value": "Target"
+			},
+			{
+				"name": "Receipt date",
+				"value": "2023-10-16"
+			},
+			{
+				"name": "Total",
+				"value": "56.26"
+			}
+		],
+		"messages": [
+			{
+				"to": "ntfy",
+				"text": "Filed a receipt from Target\nTotal 56.26, Oct 16, 2023. Saved as 2023-10-16 Target receipt.jpg in Receipts/2023."
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-f5acb2428759f9d272f42edb856928e569af91e92bd6efef74888c4b54f5dc03",
+		"input": "sha256-f366b4a294368a42601c57971c0895e8a9eb30edb63aabe32e5fa9981f8e1c51",
+		"screenshots": {
+			"after-dark.webp": "sha256-26ef3dad406e77ab4264f6c913a0b2107872c39bab722fac30cf9f8b4b269b91",
+			"after.webp": "sha256-6b3ab0218437d1be6afa57246dea17b7227f8b446a71c75b7a27409ba6afdf74"
+		}
+	}
+}

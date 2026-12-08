@@ -1,0 +1,16 @@
+{
+	"connections": {
+		"ai": "OpenRouter",
+		"notify": "ntfy"
+	},
+	"notes": {
+		"Model": "qwen/qwen4-35b-a3b",
+		"ntfy": "ntfy"
+	},
+	"input": {
+		"file": "input.jpg",
+		"name": "IMG_20261207_181204.jpg",
+		"type": "image/jpeg",
+		"folder": "Phone camera"
+	}
+}

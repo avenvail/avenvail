@@ -956,6 +956,24 @@ public sealed partial class WorkflowTemplate
         return o;
     }
 
+    /// <summary>
+    /// The resources the trigger's settings use, such as the folder it watches. Left out, the trigger would start on
+    /// more files than the template means, so a required one has to be chosen when the template is added.
+    /// </summary>
+    public HashSet<string> TriggerResources(NodeRegistry registry)
+    {
+        var keys = new HashSet<string>();
+        Rewrite(registry, (JsonObject)Definition.DeepClone(), [], (_, value, stepId, _) =>
+        {
+            if (stepId == WorkflowDefinition.TriggerId && Placeholder(value) is { } key)
+            {
+                keys.Add(key);
+            }
+            return value;
+        });
+        return keys;
+    }
+
     public static string? Placeholder(JsonNode? value) =>
         value is JsonObject { Count: 1 } o && Str(o["resource"]) is { } key ? key : null;
 

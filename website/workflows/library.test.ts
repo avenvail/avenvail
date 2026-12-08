@@ -119,6 +119,9 @@ describe('loadLibrary', () => {
 		const summaries = pages.find(p => p.slug === 'send-upload-summaries')!
 		assert.equal(summaries.ai, 'required')
 		assert.deepEqual(summaries.integrations.sort(), ['ai', 'notify'])
+		assert.deepEqual(summaries.workers, [])
+		const videos = pages.find(p => p.slug === 'sort-videos-by-length')!
+		assert.deepEqual(videos.workers.map(w => w.label), ['Avenvail Media worker'])
 	})
 })
 

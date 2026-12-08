@@ -50,7 +50,8 @@
         "capabilityVersion": 1,
         "features": [
           "images"
-        ]
+        ],
+        "limitsTrigger": false
       }
     ],
     "inputs": [
@@ -164,7 +165,8 @@
         "capabilityVersion": 1,
         "features": [
           "images"
-        ]
+        ],
+        "limitsTrigger": false
       },
       {
         "key": "merchant",
@@ -177,7 +179,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "date",
@@ -190,7 +193,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "total",
@@ -203,7 +207,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "receipts",
@@ -216,7 +221,313 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.ai.phone-receipts",
+    "slug": "file-phone-receipts",
+    "pluginId": "avenvail.ai",
+    "name": "File receipts you photograph with your phone",
+    "description": "Spots receipts among the photos your phone syncs in, fills in the merchant, date and total, names and files them by year, and tells you what it filed.",
+    "icon": "receipt",
+    "category": "document-processing",
+    "keywords": [
+      "receipts",
+      "phone",
+      "camera",
+      "watched folder",
+      "syncthing",
+      "expenses",
+      "fields",
+      "rename",
+      "notify"
+    ],
+    "capabilities": [
+      "ai",
+      "notification"
+    ],
+    "overview": [
+      "A photo arrives in Phone camera, synced from your phone through a watched folder.",
+      "AI decides whether it\u0027s a receipt. Other photos are left alone, and ones it isn\u0027t sure about are tagged check-receipt.",
+      "AI reads the merchant, date and total, and saves them in fields.",
+      "The photo is renamed after its date and merchant, and moves to a folder for its year under Receipts.",
+      "You get a notification saying what was filed."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.core.load-content@1",
+      "avenvail.ai.detect@1",
+      "avenvail.ai.extract@1",
+      "avenvail.core.set-field@1",
+      "avenvail.core.set-field@1",
+      "avenvail.core.set-field@1",
+      "avenvail.core.rename@1",
+      "avenvail.core.move-to-folder@1",
+      "avenvail.core.notify@1",
+      "avenvail.core.add-tags@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [
+          "images"
+        ],
+        "limitsTrigger": false
+      },
+      {
+        "key": "notify",
+        "type": "connection",
+        "name": "Notification connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "notify",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "camera",
+        "type": "folder",
+        "name": "Phone camera",
+        "description": "Where your phone\u0027s photos arrive, such as the folder a watched folder imports into.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      },
+      {
+        "key": "receipts",
+        "type": "folder",
+        "name": "Receipts",
+        "description": "Receipts move into a folder for their year here.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      },
+      {
+        "key": "merchant",
+        "type": "field",
+        "name": "Merchant",
+        "description": null,
+        "required": true,
+        "fieldKey": "merchant",
+        "fieldType": "text",
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      },
+      {
+        "key": "date",
+        "type": "field",
+        "name": "Receipt date",
+        "description": null,
+        "required": true,
+        "fieldKey": "receipt-date",
+        "fieldType": "date",
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      },
+      {
+        "key": "total",
+        "type": "field",
+        "name": "Total",
+        "description": null,
+        "required": true,
+        "fieldKey": "total",
+        "fieldType": "number",
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      },
+      {
+        "key": "check",
+        "type": "tag",
+        "name": "check-receipt",
+        "description": "Added to photos AI isn\u0027t sure are receipts.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.ai.bill-reminders",
+    "slug": "remind-me-when-bills-are-due",
+    "pluginId": "avenvail.ai",
+    "name": "Remind me when a bill is due",
+    "description": "Reads each bill you add to Bills, saves who it\u0027s from, the amount and the due date, tells you about it, and reminds you again on the day it\u0027s due.",
+    "icon": "calendar-clock",
+    "category": "notifications",
+    "keywords": [
+      "bills",
+      "invoices",
+      "due date",
+      "reminder",
+      "wait",
+      "payments",
+      "fields",
+      "notify"
+    ],
+    "capabilities": [
+      "ai",
+      "notification"
+    ],
+    "overview": [
+      "A PDF or other document is added to Bills.",
+      "Avenvail reads its text, and AI picks out who it\u0027s from, the amount and the due date.",
+      "They\u0027re saved in fields, and you get a notification about the new bill. If there\u0027s no due date on it, the notification says so.",
+      "The run waits until the due date, then reminds you. A due date more than 30 days away gets a note to set your own reminder instead."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.core.load-content@1",
+      "avenvail.documents.read-text@1",
+      "avenvail.ai.extract@1",
+      "avenvail.core.set-field@1",
+      "avenvail.core.set-field@1",
+      "avenvail.core.set-field@1",
+      "avenvail.core.condition@1",
+      "avenvail.core.notify@1",
+      "avenvail.core.notify@1",
+      "avenvail.core.set-values@1",
+      "avenvail.core.wait@1",
+      "avenvail.core.notify@1",
+      "avenvail.core.notify@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "notify",
+        "type": "connection",
+        "name": "Notification connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "notify",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "bills",
+        "type": "folder",
+        "name": "Bills",
+        "description": "Bills added here are read, and reminded about.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      },
+      {
+        "key": "payee",
+        "type": "field",
+        "name": "Payee",
+        "description": null,
+        "required": true,
+        "fieldKey": "payee",
+        "fieldType": "text",
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      },
+      {
+        "key": "amount",
+        "type": "field",
+        "name": "Amount due",
+        "description": null,
+        "required": true,
+        "fieldKey": "amount-due",
+        "fieldType": "number",
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      },
+      {
+        "key": "due",
+        "type": "field",
+        "name": "Due date",
+        "description": null,
+        "required": true,
+        "fieldKey": "due-date",
+        "fieldType": "date",
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -273,7 +584,8 @@
         "capabilityVersion": 1,
         "features": [
           "images"
-        ]
+        ],
+        "limitsTrigger": false
       },
       {
         "key": "notify",
@@ -286,10 +598,101 @@
         "fieldOptions": null,
         "capability": "notify",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.ai.document-inbox",
+    "slug": "sort-and-tag-documents",
+    "pluginId": "avenvail.ai",
+    "name": "Sort and tag documents from an inbox",
+    "description": "Reads each document that lands in your Inbox folder, files it under Documents by what it is, such as Bills or Contracts, and tags it.",
+    "icon": "inbox",
+    "category": "document-processing",
+    "keywords": [
+      "documents",
+      "inbox",
+      "pdf",
+      "word",
+      "sort",
+      "classify",
+      "tags",
+      "watched folder",
+      "paperwork"
+    ],
+    "capabilities": [
+      "ai"
+    ],
+    "overview": [
+      "A PDF, Word or other document lands in Inbox, uploaded or picked up from a watched folder.",
+      "Avenvail reads the text the document contains. Scans without text stay in Inbox.",
+      "AI decides whether it\u0027s a bill, a statement, a contract, insurance, a manual, a letter or something else.",
+      "The document moves to a folder under Documents named after what it is.",
+      "AI suggests tags from the text, and the document is tagged."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.core.load-content@1",
+      "avenvail.documents.read-text@1",
+      "avenvail.ai.classify@1",
+      "avenvail.core.move-to-folder@1",
+      "avenvail.ai.suggest-tags@1",
+      "avenvail.core.add-tags@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "inbox",
+        "type": "folder",
+        "name": "Inbox",
+        "description": "Documents uploaded here, or put here by a watched folder, are sorted.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      }
+    ],
+    "inputs": [
+      {
+        "key": "max-tags",
+        "type": "number",
+        "name": "Most tags per document",
+        "description": "AI adds up to this many tags.",
+        "required": true,
+        "default": 3,
+        "options": null,
+        "min": 1,
+        "max": 10,
+        "integer": true,
+        "maxLength": null
+      }
+    ],
     "definition": null,
     "layout": null
   },
@@ -347,7 +750,8 @@
         "capabilityVersion": 1,
         "features": [
           "images"
-        ]
+        ],
+        "limitsTrigger": false
       }
     ],
     "inputs": [
@@ -413,7 +817,8 @@
         ],
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": true
       },
       {
         "key": "paid",
@@ -426,7 +831,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -477,7 +883,8 @@
         "fieldOptions": null,
         "capability": "notify",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -531,7 +938,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "videos",
@@ -544,7 +952,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "documents",
@@ -557,7 +966,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "audio",
@@ -570,7 +980,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       },
       {
         "key": "archives",
@@ -583,7 +994,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -637,7 +1049,8 @@
         "capabilityVersion": 1,
         "features": [
           "attachments"
-        ]
+        ],
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -691,7 +1104,8 @@
         "capabilityVersion": 1,
         "features": [
           "attachments"
-        ]
+        ],
+        "limitsTrigger": false
       },
       {
         "key": "post",
@@ -704,7 +1118,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": true
       }
     ],
     "inputs": [],
@@ -756,7 +1171,8 @@
         "fieldOptions": null,
         "capability": "notify",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       },
       {
         "key": "share",
@@ -769,7 +1185,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": true
       }
     ],
     "inputs": [],
@@ -818,6 +1235,107 @@
     "layout": null
   },
   {
+    "id": "avenvail.immich.phone-backup",
+    "slug": "back-up-phone-photos-to-immich",
+    "pluginId": "avenvail.immich",
+    "name": "Back up phone photos to Immich, skipping duplicates",
+    "description": "Sends each new photo or video from your phone to an Immich album and files it by month, and moves copies you already have to the trash.",
+    "icon": "images",
+    "category": "file-organization",
+    "keywords": [
+      "phone",
+      "photos",
+      "videos",
+      "immich",
+      "backup",
+      "duplicates",
+      "watched folder",
+      "syncthing",
+      "camera"
+    ],
+    "capabilities": [
+      "avenvail.immich.photos"
+    ],
+    "overview": [
+      "A photo or video arrives in Phone camera, synced from your phone through a watched folder.",
+      "Avenvail checks whether the same file is already in your library. If it is, the new copy moves to the trash.",
+      "New ones are uploaded to an Immich album.",
+      "Then they move to a folder for the month under Photos."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.core.already-in-library@1",
+      "avenvail.core.trash@1",
+      "avenvail.immich.upload@1",
+      "avenvail.core.move-to-folder@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "immich",
+        "type": "connection",
+        "name": "Immich connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "avenvail.immich.photos",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "camera",
+        "type": "folder",
+        "name": "Phone camera",
+        "description": "Where your phone\u0027s photos arrive, such as the folder a watched folder imports into.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      },
+      {
+        "key": "photos",
+        "type": "folder",
+        "name": "Photos",
+        "description": "Photos move into a folder for their month here.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [
+      {
+        "key": "album",
+        "type": "text",
+        "name": "Album",
+        "description": "The Immich album photos go into. It\u0027s created when it doesn\u0027t exist.",
+        "required": false,
+        "default": "Phone",
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
     "id": "avenvail.immich.photos",
     "slug": "send-photos-to-immich",
     "pluginId": "avenvail.immich",
@@ -861,7 +1379,8 @@
         "fieldOptions": null,
         "capability": "avenvail.immich.photos",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       },
       {
         "key": "link",
@@ -874,7 +1393,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [
@@ -889,6 +1409,104 @@
         "min": null,
         "max": null,
         "integer": false,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.media.sort-videos",
+    "slug": "sort-videos-by-length",
+    "pluginId": "avenvail.media",
+    "name": "Sort new videos by length",
+    "description": "Files short videos in Clips with the tag \u0022clip\u0022, and longer recordings in Videos, using the length Avenvail reads from each video.",
+    "icon": "clapperboard",
+    "category": "file-organization",
+    "keywords": [
+      "video",
+      "clips",
+      "duration",
+      "length",
+      "phone",
+      "sort",
+      "folders"
+    ],
+    "capabilities": [],
+    "overview": [
+      "Avenvail finishes processing a new video.",
+      "The video\u0027s length, resolution and orientation are read from its media details.",
+      "Videos up to a minute long get the tag \u0022clip\u0022 and move to Clips.",
+      "Longer videos move to Videos."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-processed@1",
+    "stepTypes": [
+      "avenvail.media.read-metadata@1",
+      "avenvail.core.condition@1",
+      "avenvail.core.add-tags@1",
+      "avenvail.core.move-to-folder@1",
+      "avenvail.core.move-to-folder@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "clip",
+        "type": "tag",
+        "name": "clip",
+        "description": "Added to every short video.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      },
+      {
+        "key": "clips",
+        "type": "folder",
+        "name": "Clips",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      },
+      {
+        "key": "videos",
+        "type": "folder",
+        "name": "Videos",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [
+      {
+        "key": "clip-seconds",
+        "type": "number",
+        "name": "Longest clip, in seconds",
+        "description": "Videos up to this long count as clips.",
+        "required": true,
+        "default": 60,
+        "options": null,
+        "min": 1,
+        "max": 3600,
+        "integer": true,
         "maxLength": null
       }
     ],
@@ -940,7 +1558,115 @@
         "fieldOptions": null,
         "capability": "ocr",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
+      }
+    ],
+    "inputs": [],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.ocr.error-screenshots",
+    "slug": "post-error-screenshots-to-chat",
+    "pluginId": "avenvail.ocr",
+    "name": "Post error screenshots to your team chat",
+    "description": "Reads the text in each new screenshot in your Screenshots folder, and when it shows an error, exception or failed build, tags it and posts it to Slack, Discord or Telegram with the text it found.",
+    "icon": "bug",
+    "category": "notifications",
+    "keywords": [
+      "screenshots",
+      "errors",
+      "bugs",
+      "ocr",
+      "sharex",
+      "slack",
+      "discord",
+      "telegram",
+      "team",
+      "support"
+    ],
+    "capabilities": [
+      "ocr",
+      "notification"
+    ],
+    "overview": [
+      "A PNG, JPEG or WebP screenshot is uploaded to Screenshots, such as from ShareX.",
+      "Avenvail reads the text in it and saves it as an OCR text attachment, which search finds.",
+      "If the text mentions an error, exception, traceback, failure or crash, the screenshot is tagged error.",
+      "It\u0027s posted to your team chat with the first lines of its text. Other screenshots just stay searchable."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.core.load-content@1",
+      "avenvail.ocr.extract-text@1",
+      "avenvail.core.add-attachment@1",
+      "avenvail.core.condition@1",
+      "avenvail.core.add-tags@1",
+      "avenvail.core.post-file@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "screenshots",
+        "type": "folder",
+        "name": "Screenshots",
+        "description": "Only screenshots uploaded here are read and can be posted, such as the folder your ShareX token uploads to.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      },
+      {
+        "key": "ocr",
+        "type": "connection",
+        "name": "OCR connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ocr",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "chat",
+        "type": "connection",
+        "name": "Chat connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "notify",
+        "capabilityVersion": 1,
+        "features": [
+          "attachments"
+        ],
+        "limitsTrigger": false
+      },
+      {
+        "key": "error",
+        "type": "tag",
+        "name": "error",
+        "description": "Added to screenshots that show an error.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -992,7 +1718,8 @@
         "fieldOptions": null,
         "capability": "avenvail.paperless.documents",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       },
       {
         "key": "scans",
@@ -1005,7 +1732,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": true
       },
       {
         "key": "link",
@@ -1018,7 +1746,8 @@
         "fieldOptions": null,
         "capability": null,
         "capabilityVersion": null,
-        "features": null
+        "features": null,
+        "limitsTrigger": false
       }
     ],
     "inputs": [],
@@ -1072,7 +1801,8 @@
         "fieldOptions": null,
         "capability": "avenvail.s3.objects",
         "capabilityVersion": 1,
-        "features": []
+        "features": [],
+        "limitsTrigger": false
       }
     ],
     "inputs": [],

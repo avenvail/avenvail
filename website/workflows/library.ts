@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { lexer } from 'marked'
 import type { Token, Tokens } from 'marked'
 import { parse as parseYaml } from 'yaml'
-import { categories, integrations } from './labels.ts'
+import { categories, integrations, workers } from './labels.ts'
 
 export interface Inline { text: string, strong?: boolean, em?: boolean, code?: boolean, href?: string }
 export type Block = { type: 'p', content: Inline[] } | { type: 'ul' | 'ol', items: Inline[][] }
@@ -75,6 +75,8 @@ export interface WorkflowPage {
 	ai: 'none' | 'optional' | 'required'
 	overview: string[]
 	connections: Connection[]
+	/** Workers it needs that no connection setting names, such as Avenvail Media. */
+	workers: { label: string, description: string, icon: string, docs: string }[]
 	settings: Setting[]
 	creates: Resource[]
 	intro: Block[]
@@ -352,6 +354,7 @@ interface CatalogItem {
 	capabilities: string[]
 	overview: string[]
 	triggerType: string
+	stepTypes: string[]
 	resources: { key: string, type: string, name: string, description: string | null, required: boolean, capability: string | null, features: string[] | null }[]
 	inputs: { key: string, type: string, name: string, description: string | null, default: unknown, options: { value: string, label: string }[] | null }[]
 }
@@ -420,6 +423,7 @@ export function loadLibrary(root: string, steps: Record<string, { name: string }
 			ai: aiNeeds.some(r => r.required) || (item.capabilities.includes('ai') && !aiNeeds.length) ? 'required' : aiNeeds.length ? 'optional' : 'none',
 			overview: item.overview,
 			connections: connections.map(r => ({ key: r.key, name: r.name, description: r.description, required: r.required, integration: integrationOf(r.capability!), requirement: requirementOf(r.capability!, r.features ?? []) })),
+			workers: item.stepTypes.filter(t => workers[t]).map(t => workers[t]!),
 			settings: item.inputs.map(i => ({ name: i.name, description: i.description, value: settingValue(i) })),
 			creates: item.resources.filter(r => r.type !== 'connection').map(r => ({ type: r.type as Resource['type'], name: r.name, description: r.description })),
 			intro: page.intro,

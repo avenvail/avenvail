@@ -70,6 +70,17 @@ describe('demo workflow templates', () => {
 		const detail = (await api('GET', `/api/v1/workflows/${created.body.id}`)).body
 		expect(JSON.stringify(detail.draft)).not.toContain('"resource"')
 	})
+
+	it('refuses to leave out the folder the trigger watches, as the server does', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const tags = store.state.tags.length
+		const refused = await api('POST', '/api/v1/workflows/import', { templateId: 'avenvail.ocr.error-screenshots', resources: { error: { create: true } } })
+		expect(refused.status).toBe(400)
+		expect(store.state.tags.length).toBe(tags)
+		expect(refused.body).toMatchObject({ code: 'template_resource_required', args: { key: 'screenshots' } })
+		expect(templateCatalog.find(t => t.id === 'avenvail.ocr.error-screenshots')!.resources.find(r => r.key === 'screenshots')!.limitsTrigger).toBe(true)
+	})
 })
 
 describe('demo runs of library templates', () => {
@@ -110,6 +121,75 @@ describe('demo runs of library templates', () => {
 		await vi.waitFor(() => expect(run.run.state).toBe('succeeded'))
 		expect(run.history.find(h => h.stepId === 'is-paid')!.port).toBe('true')
 		stop()
+	})
+
+	it('files a short video in Clips once its media details are read', async () => {
+		const store = demoStore()
+		const { api, workflow } = await imported(store, 'avenvail.media.sort-videos', { clip: { create: true }, clips: { create: true }, videos: { create: true } })
+		await api('POST', `/api/v1/workflows/${workflow.workflow.id}/publish`)
+		await api('POST', `/api/v1/workflows/${workflow.workflow.id}/enable`)
+		const stop = listen(store)
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		file.detail.mimeType = 'video/mp4'
+		file.detail.width = 1080
+		file.detail.height = 1920
+		file.detail.media = { durationMs: 12_000, format: 'mp4', videoCodec: null, audioCodec: null, frameRate: null, bitrate: null, rotation: null, hasAudio: null, audioChannels: null, sampleRate: null }
+		store.emit('file-uploaded', file)
+		expect(store.state.runs.some(r => r.run.workflowId === workflow.workflow.id)).toBe(false)
+		store.emit('file-processed', file)
+		const clips = store.liveFolders().find(f => f.name === 'Clips')!
+		await vi.waitFor(() => expect(file.detail.folderId).toBe(clips.id), { timeout: 5000 })
+		expect(file.detail.tags.map(t => t.name)).toContain('clip')
+		const run = store.state.runs.find(r => r.run.workflowId === workflow.workflow.id)!
+		await vi.waitFor(() => expect(run.run.state).toBe('succeeded'))
+		expect(run.history.find(h => h.stepId === 'media')!.outputs).toMatchObject({ seconds: 12, orientation: 'portrait', hasVideo: true })
+		stop()
+	})
+
+	it('skips a video whose media details could not be read', async () => {
+		const store = demoStore()
+		const { api, workflow } = await imported(store, 'avenvail.media.sort-videos', { clip: { create: true }, clips: { create: true }, videos: { create: true } })
+		await api('POST', `/api/v1/workflows/${workflow.workflow.id}/publish`)
+		await api('POST', `/api/v1/workflows/${workflow.workflow.id}/enable`)
+		const stop = listen(store)
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		file.detail.mimeType = 'video/mp4'
+		const folder = file.detail.folderId
+		store.emit('file-processed', file, undefined, undefined, { failed: true, waiting: false })
+		expect(store.state.runs.some(r => r.run.workflowId === workflow.workflow.id)).toBe(false)
+		expect(file.detail.folderId).toBe(folder)
+		stop()
+	})
+
+	it('sorts a document from the inbox under Documents by what it is', async () => {
+		const store = demoStore()
+		const ai = store.state.connections.find(c => c.typeId.startsWith('avenvail.ai.'))!
+		const { workflow, definition } = await imported(store, 'avenvail.ai.document-inbox', { ai: { id: ai.id }, inbox: { create: true } })
+		const file = fileNamed(store, 'Dishwasher manual.pdf')
+		const { run, done } = startRunAsync(store, workflow, definition, file, { test: false, delayMs: 0 })
+		await done
+		expect(run.run.state, JSON.stringify(run.history.map(h => [h.stepId, h.errorCode, h.errorMessage]))).toBe('succeeded')
+		expect(run.history.find(h => h.stepId === 'read')!.outputs).toMatchObject({ hasText: true })
+		expect(run.history.find(h => h.stepId === 'classify')!.outputs).toMatchObject({ category: 'manuals', label: 'Manuals' })
+		const folder = store.liveFolders().find(f => f.id === file.detail.folderId)!
+		expect(folder.name).toBe('Manuals')
+		expect(store.liveFolders().find(f => f.id === folder.parentId)!.name).toBe('Documents')
+	})
+
+	it.each([
+		['avenvail.ai.phone-receipts', 'receipt-hearth-bakery.png', { camera: { create: true }, receipts: { create: true }, merchant: { create: true }, date: { create: true }, total: { create: true }, check: { create: true } }],
+		['avenvail.ai.bill-reminders', 'Garden plan 2027.pdf', { bills: { create: true }, payee: { create: true }, amount: { create: true }, due: { create: true } }],
+		['avenvail.immich.phone-backup', 'Dog on the pier.jpg', { camera: { create: true }, photos: { create: true } }],
+		['avenvail.ocr.error-screenshots', 'poster-night-market.png', { screenshots: { create: true }, error: { create: true } }],
+	])('runs %s on a demo file to the end', async (templateId, name, created) => {
+		const store = demoStore()
+		const of = (type: string) => ({ id: store.state.connections.find(c => c.typeId.startsWith(type))!.id })
+		const resources = { ai: of('avenvail.ai.'), notify: of('avenvail.notifications.'), chat: of('avenvail.notifications.'), ocr: of('avenvail.ocr.'), ...created }
+		const { workflow, definition } = await imported(store, templateId, resources)
+		const file = fileNamed(store, name)
+		const { run, done } = startRunAsync(store, workflow, definition, file, { test: false, delayMs: 0 })
+		await done
+		expect(run.run.state, JSON.stringify(run.history.map(h => [h.stepId, h.errorCode, h.errorMessage]))).toBe('succeeded')
 	})
 
 	it('never offers quarantine alerts for chosen files', async () => {

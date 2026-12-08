@@ -1,0 +1,34 @@
+{
+	"avenvail": "0.12.0-preview.5d2f815",
+	"date": "2026-12-08",
+	"configuration": [
+		{
+			"label": "Longest clip, in seconds",
+			"value": "60"
+		},
+		{
+			"label": "Media worker",
+			"value": "Avenvail Media, ffmpeg 6.1.1-3ubuntu5"
+		}
+	],
+	"input": {
+		"file": "input.mp4",
+		"name": "VID_20261207_183512.mp4",
+		"type": "video/mp4"
+	},
+	"output": {
+		"folder": "Clips",
+		"tags": [
+			"clip"
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-0c9fae53b0ac5c325c994dbc8e89dc83056e0cf5dd836b29baea5c798a7db589",
+		"input": "sha256-248c3b7e54f3bb2a9e2e1ad77bedd251a71542f3e0cfef66531c12df0f2a71fd",
+		"screenshots": {
+			"after-dark.webp": "sha256-2ff9247bf5368fda3246049a2d82820e372cedc0492951756945cba8bd3c8ab1",
+			"after.webp": "sha256-bd766bf5e83eecc8fecbed0d94d43d424a36c3d6cc0ff28cab249b8ba81cd11a"
+		}
+	}
+}
