@@ -390,10 +390,11 @@ async function shoot(browser, data, theme) {
 	await phone.waitForLoadState('networkidle')
 	await phone.waitForTimeout(400)
 	await save('mobile-library', theme, await phone.screenshot())
-	await phone.goto('/')
+	await phone.goto('/?recursive=true')
 	await phone.waitForLoadState('networkidle')
 	await phone.evaluate(() => {
 		const label = [...document.querySelectorAll('h3')].find(el => el.textContent.trim() === 'Files')
+		if (!label) return
 		let scroller = label?.parentElement
 		while (scroller && !(scroller.scrollHeight > scroller.clientHeight && getComputedStyle(scroller).overflowY !== 'visible')) scroller = scroller.parentElement
 		;(scroller ?? document.scrollingElement).scrollTop += label.getBoundingClientRect().top - 72
