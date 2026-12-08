@@ -71,6 +71,9 @@ public static class Fixtures
         File.WriteAllText(Path.Combine(dir, "subtitles.srt"), "1\n00:00:00,000 --> 00:00:01,000\nHello\n");
         Run("-i", "clip.mp4", "-i", "subtitles.srt", "-map", "0", "-map", "1", "-c:v", "libvpx", "-b:v", "200k", "-c:a", "libopus", "-c:s", "srt", "clip.mkv");
         Run("-f", "lavfi", "-i", "testsrc2=size=256x144:rate=30:duration=1", "-c:v", "libx265", "-x265-params", "log-level=none", "-pix_fmt", "yuv420p", "-tag:v", "hvc1", "clip.mov");
+        Run("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=1", "-c:v", "mpeg2video", "-f", "mpeg2video", "clip.m2v");
+        Run("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=1", "-f", "lavfi", "-i", "sine=duration=1",
+            "-c:v", "mpeg1video", "-c:a", "mp2", "-f", "mpeg", "clip.mpg");
         Run("-f", "lavfi", "-i", "sine=duration=2", "-c:a", "libmp3lame", "plain.mp3");
         Run("-i", "plain.mp3", "-f", "lavfi", "-i", "testsrc2=size=300x300:duration=1", "-map", "0:a", "-map", "1:v", "-frames:v", "1",
             "-c:a", "copy", "-c:v", "mjpeg", "-disposition:v", "attached_pic", "-id3v2_version", "3", "song.mp3");

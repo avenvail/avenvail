@@ -317,6 +317,9 @@ public sealed class UnitTests
         }
         Assert.Throws<InvalidOperationException>(() => WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), ("MEDIA_CONCURRENCY", "8"), ("MEDIA_MAX_UPLOADS", "2"))));
         Assert.True(WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), ("MEDIA_CONCURRENCY", "8"))).MaxUploads >= 8);
+        Assert.Equal(TimeSpan.FromSeconds(240), WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), ("MEDIA_TIMEOUT_SECONDS", "240"))).Timeout);
+        var late = Assert.Throws<InvalidOperationException>(() => WorkerSettings.From(Config(("MEDIA_TOKEN", "0123456789abcdef"), ("MEDIA_TIMEOUT_SECONDS", "240"), ("MEDIA_QUEUE_SECONDS", "60"))));
+        Assert.Contains("MEDIA_QUEUE_SECONDS", late.Message, StringComparison.Ordinal);
     }
 
     private static string After(IReadOnlyList<string> arguments, string flag) => arguments[arguments.ToList().IndexOf(flag) + 1];

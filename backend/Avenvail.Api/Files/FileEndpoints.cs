@@ -339,7 +339,7 @@ public static class FileEndpoints
             {
                 return ApiProblems.NotFound();
             }
-            if (!only.Accepts(FileProcessing.Describe(file)))
+            if (!FileProcessing.Handles(only, FileProcessing.Describe(file)))
             {
                 return ApiProblems.Result(StatusCodes.Status400BadRequest, "processor_unsupported", "The processor doesn't handle this file.");
             }

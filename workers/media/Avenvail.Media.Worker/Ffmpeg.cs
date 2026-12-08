@@ -23,7 +23,7 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
     /// </summary>
     public static readonly IReadOnlyList<string> Formats =
     [
-        "mov", "matroska", "webm", "avi", "flv", "mpegts", "mpeg", "asf", "ogg", "wav", "w64", "mp3", "flac", "aac", "aiff", "caf", "wv", "ape", "amr", "dv",
+        "mov", "matroska", "webm", "avi", "flv", "mpegts", "mpeg", "mpegvideo", "asf", "ogg", "wav", "w64", "mp3", "flac", "aac", "aiff", "caf", "wv", "ape", "amr", "dv",
     ];
 
     private static readonly string FormatList = string.Join(',', Formats);

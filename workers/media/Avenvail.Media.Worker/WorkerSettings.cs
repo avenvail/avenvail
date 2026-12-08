@@ -47,16 +47,23 @@ public sealed record WorkerSettings
             Concurrency = concurrency,
             MaxUploads = Int(config, "MEDIA_MAX_UPLOADS", 1, 1024) ?? Math.Max(defaults.MaxUploads, concurrency),
             Threads = Int(config, "MEDIA_THREADS", 1, 64) ?? defaults.Threads,
-            QueueTimeout = Int(config, "MEDIA_QUEUE_SECONDS", 1, 600) is { } queue ? TimeSpan.FromSeconds(queue) : defaults.QueueTimeout,
-            Timeout = Int(config, "MEDIA_TIMEOUT_SECONDS", 1, 3600) is { } timeout ? TimeSpan.FromSeconds(timeout) : defaults.Timeout,
+            QueueTimeout = Int(config, "MEDIA_QUEUE_SECONDS", 1, 120) is { } queue ? TimeSpan.FromSeconds(queue) : defaults.QueueTimeout,
+            Timeout = Int(config, "MEDIA_TIMEOUT_SECONDS", 1, 240) is { } timeout ? TimeSpan.FromSeconds(timeout) : defaults.Timeout,
             MaxPosterSide = Int(config, "MEDIA_MAX_POSTER_SIDE", 32, 16384) ?? defaults.MaxPosterSide,
         };
         if (settings.MaxUploads < settings.Concurrency)
         {
             throw new InvalidOperationException("MEDIA_MAX_UPLOADS must be at least MEDIA_CONCURRENCY, or files that are waiting to be processed would hold every upload slot.");
         }
+        if (settings.QueueTimeout + settings.Timeout > AnswerDeadline)
+        {
+            throw new InvalidOperationException($"MEDIA_QUEUE_SECONDS and MEDIA_TIMEOUT_SECONDS together must be at most {AnswerDeadline.TotalSeconds:0}, so the worker answers before Avenvail stops waiting.");
+        }
         return settings;
     }
+
+    /// <summary>How long a file may wait and be worked on in all, within the five minutes Avenvail waits for an answer.</summary>
+    public static readonly TimeSpan AnswerDeadline = TimeSpan.FromSeconds(270);
 
     private static int? Int(IConfiguration config, string key, int min, int max) =>
         Long(config, key) is not { } value ? null

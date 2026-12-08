@@ -24,7 +24,7 @@ public sealed class AvenvailMediaConnection : ConnectionTypeDescriptor<AvenvailM
     public override string? SetupUrl => "https://docs.avenvail.dev/media";
     public override IReadOnlyList<string> Keywords => ["media", "video", "audio", "ffmpeg", "thumbnails", "posters"];
     public override IReadOnlyList<ProvidedCapability> Provides => [new(MediaProcessing.CapabilityId, MediaProcessing.CapabilityVersion, [MediaProcessing.Probe, MediaProcessing.Poster])];
-    public override TimeSpan Timeout => TimeSpan.FromMinutes(3);
+    public override TimeSpan Timeout => TimeSpan.FromMinutes(5);
     public override int MaxResponseBytes => AvenvailMediaConnectionType.MaxPosterBytes;
     public override long MaxUploadBytes => MediaProcessors.MaxInputBytes;
 

@@ -131,6 +131,8 @@ public sealed class WorkerTests(WorkerFactory factory)
     [FfmpegTheory]
     [InlineData("clip.mkv", "matroska", "vp8", "opus")]
     [InlineData("clip.mov", "mov", "hevc", null)]
+    [InlineData("clip.m2v", "mpegvideo", "mpeg2video", null)]
+    [InlineData("clip.mpg", "mpeg", "mpeg1video", "mp2")]
     [InlineData("song.mp3", "mp3", "mjpeg", "mp3")]
     [InlineData("silence.wav", "wav", null, "pcm_s16le")]
     public async Task Probe_reads_other_containers(string name, string format, string? video, string? audio)
@@ -165,6 +167,8 @@ public sealed class WorkerTests(WorkerFactory factory)
     [FfmpegTheory]
     [InlineData("clip.mkv")]
     [InlineData("clip.mov")]
+    [InlineData("clip.m2v")]
+    [InlineData("clip.mpg")]
     public async Task Poster_reads_other_containers(string name)
     {
         var response = await factory.Authorized().PostAsync(new Uri("/v1/poster", UriKind.Relative), Media(name));

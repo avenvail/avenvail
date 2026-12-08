@@ -44,11 +44,18 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
         return new(setting.Enabled, max);
     }
 
+    /// <summary>
+    /// Whether the processor can take the file at all. Its own largest size holds even when someone asks for it; only the
+    /// administrator's lower limit can be overridden.
+    /// </summary>
+    public static bool Handles(IFileProcessor processor, ProcessorFile file) =>
+        processor.Accepts(file) && (processor.Info.MaxInputBytes is not { } ceiling || file.Size <= ceiling);
+
     /// <summary>Why the processor shouldn't run on the file, or null when it should.</summary>
     /// <param name="connected">Whether the connection the processor needs, if any, is there.</param>
     public static string? SkipReason(IFileProcessor processor, EffectiveProcessorSetting setting, ProcessorFile file, ProcessingMode mode, bool connected = true)
     {
-        if (!processor.Accepts(file))
+        if (!Handles(processor, file))
         {
             return ProcessorSkipReasons.Unsupported;
         }

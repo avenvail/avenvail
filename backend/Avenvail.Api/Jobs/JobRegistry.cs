@@ -28,7 +28,7 @@ public sealed class JobRegistry(
     IEnumerable<IFileProcessor> processors)
 {
     private readonly Dictionary<string, JobType> _types = types
-        .Concat(processors.Select(p => new JobType(FileProcessorJob.TypeFor(p.Id), typeof(FileProcessorJob), FileProcessorJob.MaxAttempts, FileProcessorJob.Timeout)))
+        .Concat(processors.Select(p => new JobType(FileProcessorJob.TypeFor(p.Id), typeof(FileProcessorJob), FileProcessorJob.MaxAttempts, p.Info.Timeout ?? FileProcessorJob.Timeout)))
         .ToDictionary(t => t.Name);
 
     public IReadOnlyList<OutboxSubscription> Subscriptions { get; } = [.. subscriptions];

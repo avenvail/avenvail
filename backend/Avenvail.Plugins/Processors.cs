@@ -38,6 +38,12 @@ public sealed record ProcessorInfo(string Name, string Description, bool Enabled
 
     /// <summary>The feature of <see cref="Needs"/> the processor uses, such as <c>poster</c>, when the capability has features.</summary>
     public string? NeedsFeature { get; init; }
+
+    /// <summary>
+    /// The longest one file may take, reading the original included, or null for the default of five minutes. Raise it for
+    /// processors that send large files to a service.
+    /// </summary>
+    public TimeSpan? Timeout { get; init; }
 }
 
 /// <summary>

@@ -432,6 +432,44 @@ public sealed class MediaProcessingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_video_over_the_worker_s_limit_isn_t_sent_even_when_asked_for()
+    {
+        await ConnectAsync();
+        byte[] avi = [.. "RIFF"u8, 0x24, 0, 0, 0, .. "AVI LIST"u8, 0, 0, 0, 0];
+        var id = await UploadAsync(avi, "huge.avi");
+        await RunJobsAsync();
+        await WithDb(db => db.Files.Where(f => f.Id == id).ExecuteUpdateAsync(s => s.SetProperty(f => f.Size, MediaProcessors.MaxInputBytes + 1)));
+        lock (FakeMediaConnectionType.Calls)
+        {
+            FakeMediaConnectionType.Calls.Clear();
+        }
+
+        var manual = await SendAsync(HttpMethod.Post, $"/api/v1/files/{id}/reprocess?processor={Poster}");
+        Assert.Equal(HttpStatusCode.BadRequest, manual.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await SendAsync(HttpMethod.Post, $"/api/v1/processing/processors/{Poster}/actions/regenerate")).StatusCode);
+        await RunJobsAsync();
+
+        Assert.Empty(FakeMediaConnectionType.Calls);
+        var run = await RunOf(id, Poster);
+        Assert.Equal((ProcessorRunState.Skipped, ProcessorSkipReasons.Unsupported), (run.State, run.SkipReason));
+    }
+
+    [Fact]
+    public async Task Media_jobs_have_time_to_send_the_largest_file_and_hear_back_from_the_worker()
+    {
+        var registry = _factory.Services.GetRequiredService<JobRegistry>();
+        var sending = TimeSpan.FromSeconds(MediaProcessors.MaxInputBytes / Outbound.MinUploadBytesPerSecond);
+        var connection = new AvenvailMediaConnection();
+
+        Assert.Equal(TimeSpan.FromMinutes(5), connection.Timeout);
+        foreach (var processor in new[] { Poster, Facts })
+        {
+            Assert.True(registry.Get(FileProcessorJob.TypeFor(processor)).Timeout > sending + connection.Timeout);
+        }
+        Assert.Equal(FileProcessorJob.Timeout, registry.Get(FileProcessorJob.TypeFor("avenvail.images.thumbnails")).Timeout);
+    }
+
+    [Fact]
     public void Replacing_a_file_s_content_forgets_its_duration_and_media_details()
     {
         var oldBlob = Guid.NewGuid();

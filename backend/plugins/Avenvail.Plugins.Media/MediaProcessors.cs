@@ -1,4 +1,5 @@
 using Avenvail.Plugins.Capabilities;
+using Avenvail.Plugins.Connections;
 using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Plugins.Media;
@@ -8,8 +9,14 @@ public static class MediaProcessors
 {
     public const long MaxInputBytes = 4L * 1024 * 1024 * 1024;
 
+    /// <summary>
+    /// Everything for one file: reading the original, sending the largest file at the slowest rate the connection allows,
+    /// and the connection's five minutes for the worker's answer.
+    /// </summary>
+    public static readonly TimeSpan JobTimeout = TimeSpan.FromSeconds(MaxInputBytes / Outbound.MinUploadBytesPerSecond) + TimeSpan.FromHours(1);
+
     public static bool Accepts(ProcessorFile file) =>
-        file.Size > 0 && (file.MimeType.StartsWith("video/", StringComparison.Ordinal) || file.MimeType.StartsWith("audio/", StringComparison.Ordinal));
+        file.Size is > 0 and <= MaxInputBytes && (file.MimeType.StartsWith("video/", StringComparison.Ordinal) || file.MimeType.StartsWith("audio/", StringComparison.Ordinal));
 
     /// <summary>
     /// Runs <paramref name="call"/> with the instance's media connection. A file the worker can't read fails for good;
@@ -75,6 +82,7 @@ public sealed class MediaPosterProcessor(IProcessorConnections connections) : IF
     {
         Needs = MediaProcessing.CapabilityKey,
         NeedsFeature = MediaProcessing.Poster,
+        Timeout = MediaProcessors.JobTimeout,
     };
 
     public bool Accepts(ProcessorFile file) => MediaProcessors.Accepts(file);
@@ -108,6 +116,7 @@ public sealed class MediaFactsProcessor(IProcessorConnections connections) : IFi
     {
         Needs = MediaProcessing.CapabilityKey,
         NeedsFeature = MediaProcessing.Probe,
+        Timeout = MediaProcessors.JobTimeout,
     };
 
     public bool Accepts(ProcessorFile file) => MediaProcessors.Accepts(file);
