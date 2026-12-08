@@ -226,6 +226,8 @@
     "watched_folder_path_unwritable": "Avenvail can't create that folder. Check the permissions of the mounted folder.",
     "watched_folder_overlap": "That folder overlaps the watched folder “{name}”. A folder can only be watched once, and not inside another watched folder.",
     "watched_folder_not_found": "That watched folder no longer exists.",
+    "watched_folder_busy": "Avenvail is still importing a file from this folder. Try again in a moment.",
+    "watched_folder_not_restored": "Avenvail couldn't put {count} file(s) back into the folder, so nothing was changed. See the folder's problems.",
     "user_not_found": "That user doesn't exist."
   },
   "size": {
@@ -6754,7 +6756,8 @@
       "intake_rejected": "The intake workflow doesn't accept this file",
       "intake_unavailable": "The intake workflow isn't available",
       "quarantine_full": "Quarantine is full",
-      "intake_discarded": "Intake workflows didn't save it, so it was put back"
+      "intake_discarded": "Intake workflows didn't save it, so it was put back",
+      "not_restored": "Avenvail couldn't put it back in the folder and will try again"
     }
   },
   "fileTypes": {

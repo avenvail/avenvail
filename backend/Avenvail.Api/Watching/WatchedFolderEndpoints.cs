@@ -71,7 +71,7 @@ public static class WatchedFolderEndpoints
         var owners = folders.Select(f => f.OwnerId).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => owners.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.UserName, ct);
         var failed = await db.WatchedFolderEntries.AsNoTracking()
-            .Where(e => ids.Contains(e.WatchedFolderId) && (e.State == WatchedEntryStates.Failed || e.Reason == "not_removed"))
+            .Where(e => ids.Contains(e.WatchedFolderId) && (e.State == WatchedEntryStates.Failed || e.Reason != null))
             .GroupBy(e => e.WatchedFolderId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
         return [.. folders.Select(f => new WatchedFolderItem(
             f.Id, f.Name, f.Root, f.Path, f.OwnerId, names.GetValueOrDefault(f.OwnerId), f.TargetFolderName, f.KeepSubfolders, f.AfterImport, f.SkipDuplicates,
@@ -94,8 +94,13 @@ public static class WatchedFolderEndpoints
         return Results.Created($"/api/v1/watched-folders/{folder.Id}", (await ItemsAsync(db, [folder], ct))[0]);
     }
 
-    private static async Task<IResult> UpdateAsync(Guid id, WatchedFolderRequest body, AvenvailDbContext db, WatchedFolders watched, CancellationToken ct)
+    private static async Task<IResult> UpdateAsync(Guid id, WatchedFolderRequest body, AvenvailDbContext db, WatchedFolders watched, WatchedFolderLocks locks, CancellationToken ct)
     {
+        using var held = await locks.EnterForChangeAsync(id, ChangeWait, ct);
+        if (held is null)
+        {
+            return Busy();
+        }
         var folder = await db.WatchedFolders.SingleOrDefaultAsync(w => w.Id == id, ct);
         if (folder is null)
         {
@@ -103,7 +108,13 @@ public static class WatchedFolderEndpoints
         }
         var moved = !string.Equals(folder.Root, body.Root, StringComparison.Ordinal) || folder.Path != WatchedFolders.CleanPath(body.Path);
         var retarget = folder.TargetFolderName != CleanTarget(body.TargetFolderName) || folder.OwnerId != body.OwnerId;
-        var before = new WatchedFolder { Id = folder.Id, Name = folder.Name, Root = folder.Root, Path = folder.Path, AfterImport = folder.AfterImport };
+        if (moved || folder.AfterImport != body.AfterImport)
+        {
+            if (await watched.ReleaseAllAsync(folder, ct) is { Count: > 0 } stuck)
+            {
+                return Stuck(stuck);
+            }
+        }
         if (await ApplyAsync(folder, body, db, watched, ct) is { } problem)
         {
             return problem;
@@ -112,10 +123,9 @@ public static class WatchedFolderEndpoints
         {
             folder.TargetFolderId = null;
         }
-        if (moved || before.AfterImport != folder.AfterImport)
+        if (moved)
         {
-            await watched.ReleaseAllAsync(before, ct);
-            await db.WatchedFolderEntries.Where(e => e.WatchedFolderId == id && (moved || WatchedEntryStates.Open.Contains(e.State))).ExecuteDeleteAsync(ct);
+            await db.WatchedFolderEntries.Where(e => e.WatchedFolderId == id).ExecuteDeleteAsync(ct);
         }
         if (moved)
         {
@@ -200,11 +210,17 @@ public static class WatchedFolderEndpoints
     internal static bool Overlaps(string a, string b) =>
         a == b || a.StartsWith(b + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal) || b.StartsWith(a + System.IO.Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
-    private static async Task<IResult> DeleteAsync(Guid id, AvenvailDbContext db, WatchedFolders watched, CancellationToken ct)
+    private static async Task<IResult> DeleteAsync(Guid id, AvenvailDbContext db, WatchedFolders watched, WatchedFolderLocks locks, CancellationToken ct)
     {
-        if (await db.WatchedFolders.AsNoTracking().SingleOrDefaultAsync(w => w.Id == id, ct) is { } folder)
+        using var held = await locks.EnterForChangeAsync(id, ChangeWait, ct);
+        if (held is null)
         {
-            await watched.ReleaseAllAsync(folder, ct);
+            return Busy();
+        }
+        if (await db.WatchedFolders.AsNoTracking().SingleOrDefaultAsync(w => w.Id == id, ct) is { } folder &&
+            await watched.ReleaseAllAsync(folder, ct) is { Count: > 0 } stuck)
+        {
+            return Stuck(stuck);
         }
         var deleted = await db.WatchedFolders.Where(w => w.Id == id).ExecuteDeleteAsync(ct);
         return deleted == 0 ? NotFound() : Results.NoContent();
@@ -227,7 +243,7 @@ public static class WatchedFolderEndpoints
             return NotFound();
         }
         var problems = await db.WatchedFolderEntries.AsNoTracking()
-            .Where(e => e.WatchedFolderId == id && (e.State == WatchedEntryStates.Failed || e.Reason == "not_removed"))
+            .Where(e => e.WatchedFolderId == id && (e.State == WatchedEntryStates.Failed || e.Reason != null))
             .OrderByDescending(e => e.At).Take(ProblemLimit)
             .Select(e => new WatchedFolderProblem(e.Id, e.Path, e.Size, e.ModifiedAt, e.Reason, e.Error, e.At))
             .ToListAsync(ct);
@@ -244,6 +260,14 @@ public static class WatchedFolderEndpoints
         await watched.QueueAsync(id, ct);
         return Results.NoContent();
     }
+
+    private static readonly TimeSpan ChangeWait = TimeSpan.FromSeconds(30);
+
+    private static IResult Busy() => ApiProblems.Result(StatusCodes.Status409Conflict, "watched_folder_busy",
+        "Avenvail is still importing a file from this folder. Try again in a moment.");
+
+    private static IResult Stuck(List<string> paths) => ApiProblems.Result(StatusCodes.Status409Conflict, "watched_folder_not_restored",
+        $"Avenvail couldn't put {paths.Count} file(s) back into the folder, so nothing was changed. They are listed under the folder's problems.", new { count = paths.Count });
 
     private static IResult Invalid(string message) => ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed", message);
 

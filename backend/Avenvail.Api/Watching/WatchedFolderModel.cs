@@ -42,8 +42,10 @@ public static class WatchedEntryStates
     public const string Claimed = "claimed";
     /// <summary>Uploaded, waiting for intake workflows to save or discard it. The source stays until the file is active.</summary>
     public const string Pending = "pending";
+    /// <summary>In the library; the claimed copy still has to be deleted or moved.</summary>
+    public const string Finishing = "finishing";
 
-    public static readonly string[] Open = [Claimed, Pending];
+    public static readonly string[] Open = [Claimed, Pending, Finishing];
 }
 
 /// <summary>A folder on the server whose new files are added to one user's library.</summary>
@@ -90,7 +92,7 @@ public sealed class WatchedFolderEntry
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public Guid WatchedFolderId { get; init; }
-    public required string Path { get; init; }
+    public required string Path { get; set; }
     public long Size { get; set; }
     public DateTime ModifiedAt { get; set; }
     public required string State { get; set; }

@@ -1,0 +1,314 @@
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+using Avenvail.Api.Imports;
+
+namespace Avenvail.Api.Watching;
+
+/// <summary>
+/// A folder inside a watched root, opened step by step without following links. On Linux every operation goes through
+/// directory handles, so swapping a folder for a link after it was opened can't send a file outside the root. Elsewhere
+/// each step is checked by path just before use.
+/// </summary>
+public sealed class FolderHandle : IDisposable
+{
+    private readonly int _fd;
+
+    /// <summary>The folder's path, for messages and for platforms without directory handles.</summary>
+    public string Path { get; }
+
+    private FolderHandle(int fd, string path)
+    {
+        _fd = fd;
+        Path = path;
+    }
+
+    private static readonly Flags? Native = Flags.ForPlatform();
+
+    /// <summary>Opens the configured root. The root itself may be a link; the administrator chose it.</summary>
+    public static FolderHandle OpenRoot(string root)
+    {
+        if (Native is not { } flags)
+        {
+            return new FolderHandle(-1, root);
+        }
+        var fd = Sys.open(root, flags.Directory | Flags.CloseOnExec, 0);
+        return fd < 0 ? throw Error(root) : new FolderHandle(fd, root);
+    }
+
+    /// <summary>The folder at <paramref name="relative"/> (forward slashes), created one level at a time when <paramref name="create"/> is set.</summary>
+    public FolderHandle Open(string relative, bool create)
+    {
+        var current = this;
+        try
+        {
+            foreach (var part in relative.Split('/', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var next = current.Child(part, create);
+                if (!ReferenceEquals(current, this))
+                {
+                    current.Dispose();
+                }
+                current = next;
+            }
+            return ReferenceEquals(current, this) ? current.Child(".", false) : current;
+        }
+        catch
+        {
+            if (!ReferenceEquals(current, this))
+            {
+                current.Dispose();
+            }
+            throw;
+        }
+    }
+
+    private FolderHandle Child(string name, bool create)
+    {
+        CheckName(name, allowDot: true);
+        var path = System.IO.Path.Combine(Path, name);
+        if (Native is not { } flags)
+        {
+            if (create && ImportPaths.Kind(path) == EntryKind.Missing)
+            {
+                Directory.CreateDirectory(path);
+            }
+            return ImportPaths.Kind(path) == EntryKind.Directory || name == "." ? new FolderHandle(-1, System.IO.Path.GetFullPath(path)) : throw NotPlain(name, path);
+        }
+        var fd = Sys.openat(_fd, name, flags.Directory | flags.NoFollow | Flags.CloseOnExec, 0);
+        if (fd < 0 && Marshal.GetLastPInvokeError() == Errno.NoEntry && create)
+        {
+            if (Sys.mkdirat(_fd, name, 0b111_111_111) < 0 && Marshal.GetLastPInvokeError() != Errno.Exists)
+            {
+                throw Error(path);
+            }
+            fd = Sys.openat(_fd, name, flags.Directory | flags.NoFollow | Flags.CloseOnExec, 0);
+        }
+        if (fd < 0)
+        {
+            var errno = Marshal.GetLastPInvokeError();
+            throw errno is Errno.Loop or Errno.NotDirectory ? NotPlain(name, path) : Error(path, errno);
+        }
+        return new FolderHandle(fd, name == "." ? Path : path);
+    }
+
+    /// <summary>Whether anything, including a link, has this name in the folder.</summary>
+    public bool Exists(string name)
+    {
+        CheckName(name);
+        if (Native is null)
+        {
+            return ImportPaths.Kind(System.IO.Path.Combine(Path, name)) != EntryKind.Missing;
+        }
+        var buffer = Marshal.AllocHGlobal(256);
+        try
+        {
+            return Sys.fstatat(_fd, name, buffer, Flags.SymlinkNoFollow) == 0;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    /// <summary>Opens a regular file for reading. Links, folders and special files are refused.</summary>
+    public FileStream OpenRead(string name)
+    {
+        CheckName(name);
+        var path = System.IO.Path.Combine(Path, name);
+        if (Native is not { } flags)
+        {
+            if (ImportPaths.Kind(path) != EntryKind.File)
+            {
+                throw new IOException($"{name} isn't a regular file.");
+            }
+            return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        }
+        var fd = Sys.openat(_fd, name, flags.NoFollow | Flags.NonBlocking | Flags.CloseOnExec, 0);
+        if (fd < 0)
+        {
+            throw Error(path);
+        }
+        var handle = new SafeFileHandle(fd, ownsHandle: true);
+        if (!IsRegular(fd))
+        {
+            handle.Dispose();
+            throw new IOException($"{name} isn't a regular file.");
+        }
+        return new FileStream(handle, FileAccess.Read, 81920);
+    }
+
+    /// <summary>Moves a file to another folder without replacing anything already there.</summary>
+    public void Move(string name, FolderHandle target, string targetName)
+    {
+        CheckName(name);
+        CheckName(targetName);
+        var from = System.IO.Path.Combine(Path, name);
+        var to = System.IO.Path.Combine(target.Path, targetName);
+        if (Native is null)
+        {
+            if (ImportPaths.Kind(from) != EntryKind.File)
+            {
+                throw new IOException($"{name} isn't a regular file.");
+            }
+            File.Move(from, to);
+            return;
+        }
+        if (Sys.renameat2(_fd, name, target._fd, targetName, Flags.NoReplace) == 0)
+        {
+            return;
+        }
+        var errno = Marshal.GetLastPInvokeError();
+        if (errno is not (Errno.Invalid or Errno.NoSys))
+        {
+            throw Error(from, errno);
+        }
+        if (target.Exists(targetName))
+        {
+            throw new IOException($"{to} already exists.");
+        }
+        if (Sys.renameat(_fd, name, target._fd, targetName) < 0)
+        {
+            throw Error(from);
+        }
+    }
+
+    public void Delete(string name)
+    {
+        CheckName(name);
+        var path = System.IO.Path.Combine(Path, name);
+        if (Native is null)
+        {
+            if (ImportPaths.Kind(path) == EntryKind.File)
+            {
+                File.Delete(path);
+            }
+            return;
+        }
+        if (Sys.unlinkat(_fd, name, 0) < 0 && Marshal.GetLastPInvokeError() != Errno.NoEntry)
+        {
+            throw Error(path);
+        }
+    }
+
+    /// <summary><paramref name="name"/>, or with " (2)" and so on before the extension when that name is taken here or by <paramref name="taken"/>.</summary>
+    public string FreeName(string name, Func<string, bool>? taken = null)
+    {
+        var stem = System.IO.Path.GetFileNameWithoutExtension(name);
+        var extension = System.IO.Path.GetExtension(name);
+        var candidate = name;
+        for (var n = 2; Exists(candidate) || taken?.Invoke(candidate) == true; n++)
+        {
+            candidate = $"{stem} ({n}){extension}";
+        }
+        return candidate;
+    }
+
+    public void Dispose()
+    {
+        if (_fd >= 0)
+        {
+            Sys.close(_fd);
+        }
+    }
+
+    private static void CheckName(string name, bool allowDot = false)
+    {
+        if (name.Length == 0 || name.Contains('/') || name.Contains('\0') || name == ".." || (name == "." && !allowDot))
+        {
+            throw new IOException($"\"{name}\" isn't a valid name.");
+        }
+    }
+
+    private static IOException NotPlain(string name, string path) =>
+        new($"{name} isn't a plain folder, so Avenvail won't use it ({path}).");
+
+    private static IOException Error(string path, int? errno = null)
+    {
+        var code = errno ?? Marshal.GetLastPInvokeError();
+        return code == Errno.Access
+            ? new IOException($"Permission denied: {path}", new UnauthorizedAccessException())
+            : new IOException($"{Marshal.GetPInvokeErrorMessage(code)}: {path}");
+    }
+
+    private static bool IsRegular(int fd)
+    {
+        var buffer = Marshal.AllocHGlobal(256);
+        try
+        {
+            return Sys.fstat(fd, buffer) == 0 && ((uint)Marshal.ReadInt32(buffer, Native!.ModeOffset) & 0xF000) == 0x8000;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    private static class Errno
+    {
+        public const int NoEntry = 2;
+        public const int Access = 13;
+        public const int Exists = 17;
+        public const int NotDirectory = 20;
+        public const int Invalid = 22;
+        public const int NoSys = 38;
+        public const int Loop = 40;
+    }
+
+    private sealed record Flags(int Directory, int NoFollow, int ModeOffset)
+    {
+        public const int CloseOnExec = 0x80000;
+        public const int NonBlocking = 0x800;
+        public const int SymlinkNoFollow = 0x100;
+        public const uint NoReplace = 1;
+
+        public static Flags? ForPlatform() => !OperatingSystem.IsLinux() ? null : RuntimeInformation.ProcessArchitecture switch
+        {
+            Architecture.X64 => new Flags(0x10000, 0x20000, 24),
+            Architecture.Arm64 => new Flags(0x4000, 0x8000, 16),
+            _ => null,
+        };
+    }
+
+#pragma warning disable SYSLIB1054 // LibraryImport needs unsafe code, which the project doesn't allow.
+#pragma warning disable IDE1006
+    private static class Sys
+    {
+        [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        public static extern int open(string path, int flags, int mode);
+
+        [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        public static extern int openat(int dirfd, string path, int flags, int mode);
+
+        [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        public static extern int mkdirat(int dirfd, string path, int mode);
+
+        [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        public static extern int renameat2(int olddirfd, string oldpath, int newdirfd, string newpath, uint flags);
+
+        [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        public static extern int renameat(int olddirfd, string oldpath, int newdirfd, string newpath);
+
+        [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        public static extern int unlinkat(int dirfd, string path, int flags);
+
+        [DllImport("libc", SetLastError = true, CharSet = CharSet.Ansi, BestFitMapping = false, ThrowOnUnmappableChar = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        public static extern int fstatat(int dirfd, string path, IntPtr buffer, int flags);
+
+        [DllImport("libc", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        public static extern int fstat(int fd, IntPtr buffer);
+
+        [DllImport("libc")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        public static extern int close(int fd);
+    }
+#pragma warning restore IDE1006
+#pragma warning restore SYSLIB1054
+}

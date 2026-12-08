@@ -465,6 +465,18 @@ public sealed class WatchedFolderTests : IDisposable
             var problem = Assert.Single((await JsonAsync(HttpMethod.Get, $"/api/v1/watched-folders/{id}/problems")).EnumerateArray());
             Assert.Equal("not_removed", problem.GetProperty("reason").GetString());
             Assert.Single(Directory.GetFiles(Path.Combine(_root, "inbox", WatchedFolderScanner.ClaimFolder)));
+
+            await CheckAsync();
+            Assert.Single((await JsonAsync(HttpMethod.Get, $"/api/v1/watched-folders/{id}/problems")).EnumerateArray());
+
+            File.Delete(Path.Combine(_root, "inbox", WatchedFolderScanner.DoneFolder));
+            await CheckAsync();
+
+            Assert.Empty((await JsonAsync(HttpMethod.Get, $"/api/v1/watched-folders/{id}/problems")).EnumerateArray());
+            Assert.Empty(Directory.GetFiles(Path.Combine(_root, "inbox", WatchedFolderScanner.ClaimFolder)));
+            Assert.Equal("a", File.ReadAllText(Path.Combine(_root, "inbox", WatchedFolderScanner.DoneFolder, "a.txt")));
+            Assert.Single(await FilesAsync());
+            Assert.Empty(Directory.GetFileSystemEntries(outside));
         }
         finally
         {
@@ -497,5 +509,125 @@ public sealed class WatchedFolderTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/v1/watched-folders/{id}")).StatusCode);
 
         Assert.Equal("keep me", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task The_upload_and_the_pending_record_commit_together()
+    {
+        await IntakeWorkflowAsync("quarantine", fail: true);
+        await WatchThroughIntakeAsync();
+        Write("inbox/scan.txt", "first");
+
+        await CheckAsync();
+
+        var reservation = await WithDb(db => db.IntakeReservations.AsNoTracking().SingleAsync());
+        var entry = await WithDb(db => db.WatchedFolderEntries.AsNoTracking().SingleAsync());
+        Assert.Equal(WatchedEntryStates.Pending, entry.State);
+        Assert.Equal(reservation.FileId, entry.FileId);
+    }
+
+    [Fact]
+    public async Task A_discarded_file_put_back_under_another_name_is_not_sent_to_intake_again()
+    {
+        await IntakeWorkflowAsync("discard", fail: true);
+        var id = await WatchThroughIntakeAsync();
+        Write("inbox/scan.txt", "first");
+        await CheckAsync();
+        Write("inbox/scan.txt", "second");
+
+        for (var i = 0; i < 4; i++)
+        {
+            await CheckAsync();
+        }
+
+        Assert.Equal(2, await WithDb(db => db.IntakeReservations.CountAsync()));
+        var contents = new[] { "scan.txt", "scan (2).txt" }.Select(n => File.ReadAllText(Path.Combine(_root, "inbox", n))).Order();
+        Assert.Equal(["first", "second"], contents);
+        var problems = (await JsonAsync(HttpMethod.Get, $"/api/v1/watched-folders/{id}/problems")).EnumerateArray().Select(p => p.GetProperty("path").GetString()).Order();
+        Assert.Equal(["scan (2).txt", "scan.txt"], problems);
+    }
+
+    [Fact]
+    public async Task Stopping_watching_is_refused_while_a_claimed_file_cannot_be_put_back()
+    {
+        var outside = Directory.CreateTempSubdirectory("avenvail-watch-outside-").FullName;
+        try
+        {
+            await IntakeWorkflowAsync("quarantine", fail: true);
+            var id = await WatchThroughIntakeAsync();
+            Write("inbox/sub/scan.txt", "only copy");
+            await CheckAsync();
+            var sub = Path.Combine(_root, "inbox", "sub");
+            Directory.Delete(sub);
+            File.CreateSymbolicLink(sub, outside);
+
+            var refused = await SendAsync(HttpMethod.Delete, $"/api/v1/watched-folders/{id}");
+
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Contains("watched_folder_not_restored", await refused.Content.ReadAsStringAsync());
+            Assert.Empty(Directory.GetFileSystemEntries(outside));
+            Assert.Single(Directory.GetFiles(Path.Combine(_root, "inbox", WatchedFolderScanner.ClaimFolder)));
+            Assert.Equal("not_restored", Assert.Single((await JsonAsync(HttpMethod.Get, $"/api/v1/watched-folders/{id}/problems")).EnumerateArray()).GetProperty("reason").GetString());
+
+            File.Delete(sub);
+            Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/v1/watched-folders/{id}")).StatusCode);
+            Assert.Equal("only copy", File.ReadAllText(Path.Combine(sub, "scan.txt")));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_settings_change_waits_for_the_pickup_and_asks_it_to_stop()
+    {
+        var locks = new WatchedFolderLocks();
+        var id = Guid.NewGuid();
+        var run = locks.TryEnter(id)!;
+
+        var change = locks.EnterForChangeAsync(id, TimeSpan.FromSeconds(5), CancellationToken.None);
+        Assert.True(run.StopRequested);
+        Assert.False(change.IsCompleted);
+        Assert.Null(locks.TryEnter(id));
+
+        run.Dispose();
+        using (var held = await change)
+        {
+            Assert.NotNull(held);
+            Assert.Null(locks.TryEnter(id));
+        }
+        using var next = locks.TryEnter(id);
+        Assert.NotNull(next);
+        Assert.False(next.StopRequested);
+    }
+
+    [Fact]
+    public void Moves_go_through_the_folder_that_was_opened_even_if_it_is_swapped_for_a_link()
+    {
+        var outside = Directory.CreateTempSubdirectory("avenvail-watch-outside-").FullName;
+        try
+        {
+            Write("box/a.txt", "a");
+            Directory.CreateDirectory(Path.Combine(_root, "done"));
+            using var root = FolderHandle.OpenRoot(_root);
+            using var box = root.Open("box", create: false);
+            using var done = root.Open("done", create: false);
+            Directory.Move(Path.Combine(_root, "done"), Path.Combine(_root, "done-real"));
+            File.CreateSymbolicLink(Path.Combine(_root, "done"), outside);
+
+            box.Move("a.txt", done, "a.txt");
+
+            Assert.Empty(Directory.GetFileSystemEntries(outside));
+            Assert.Equal("a", File.ReadAllText(Path.Combine(_root, "done-real", "a.txt")));
+            Assert.Throws<IOException>(() => root.Open("done/x", create: true));
+            Assert.Empty(Directory.GetFileSystemEntries(outside));
+            File.CreateSymbolicLink(Path.Combine(_root, "box", "link.txt"), Path.Combine(outside, "secret"));
+            Assert.ThrowsAny<IOException>(() => box.OpenRead("link.txt"));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
     }
 }
