@@ -1,0 +1,63 @@
+{
+	"avenvail": "0.12.0-preview.7b5279f",
+	"date": "2026-12-08",
+	"configuration": [
+		{
+			"label": "AI connection",
+			"value": "OpenRouter"
+		},
+		{
+			"label": "Model",
+			"value": "qwen/qwen4-35b-a3b"
+		},
+		{
+			"label": "Notification connection",
+			"value": "ntfy"
+		},
+		{
+			"label": "ntfy",
+			"value": "2.38.3 (self-hosted)"
+		}
+	],
+	"input": {
+		"file": "input.pdf",
+		"name": "northside-power-2026-11.pdf",
+		"type": "application/pdf",
+		"folder": "Bills"
+	},
+	"output": {
+		"fields": [
+			{
+				"name": "Amount due",
+				"value": "84.2"
+			},
+			{
+				"name": "Due date",
+				"value": "2026-12-05"
+			},
+			{
+				"name": "Payee",
+				"value": "Northside Power"
+			}
+		],
+		"messages": [
+			{
+				"to": "ntfy",
+				"text": "New bill from Northside Power\n84.2 due Dec 5, 2026. You'll get a reminder on the due date."
+			},
+			{
+				"to": "ntfy",
+				"text": "Reminder: Northside Power is due Dec 5\n84.2 is due Dec 5, 2026. The bill is northside-power-2026-11.pdf in Avenvail."
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-6d920aa9a156acda2784e1bd3c956169630327ef040775ebf633fc91b9c90330",
+		"input": "sha256-f9805bae7fbd473993801d60bee07ea22484297e63661f3b0a966bfcfd1f120b",
+		"screenshots": {
+			"after-dark.webp": "sha256-6c50eebd45348fea0e8811617c8949ee2db5095b0ffb9deb30bd88b41d1900f3",
+			"after.webp": "sha256-c1f430ff8a6c909e2add66a69014bef0343620e530b2bd4202a3c3cb204cb9f8"
+		}
+	}
+}

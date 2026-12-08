@@ -1,0 +1,40 @@
+{
+	"avenvail": "0.12.0-preview.7b5279f",
+	"date": "2026-12-08",
+	"configuration": [
+		{
+			"label": "AI connection",
+			"value": "OpenRouter"
+		},
+		{
+			"label": "Model",
+			"value": "qwen/qwen4-35b-a3b"
+		},
+		{
+			"label": "Most tags per document",
+			"value": "3"
+		}
+	],
+	"input": {
+		"file": "input.pdf",
+		"name": "HM-4471-2209 renewal.pdf",
+		"type": "application/pdf",
+		"folder": "Inbox"
+	},
+	"output": {
+		"folder": "Documents/Insurance",
+		"tags": [
+			"insurance-renewal",
+			"policy-notice"
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-135eff10e3cbb5f73e99562c45ba809ca8944bf0c6bb24e82ef6ab243946b3f7",
+		"input": "sha256-92531e4a5304fc9f594dcc45d2d2945cfa9ca294b1a615a8349be97306aa0a56",
+		"screenshots": {
+			"after-dark.webp": "sha256-a31e12232515e18538a285fafcc8d330d92b856ae35f45f58c6e8257bb233937",
+			"after.webp": "sha256-ee726740d024d2eb866f960e764bb4b1598c744f85df6cf0f6afe4c16b9ea311"
+		}
+	}
+}

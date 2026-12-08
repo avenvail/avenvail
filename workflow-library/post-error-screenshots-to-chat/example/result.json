@@ -1,0 +1,51 @@
+{
+	"avenvail": "0.12.0-preview.7b5279f",
+	"date": "2026-12-08",
+	"configuration": [
+		{
+			"label": "OCR connection",
+			"value": "Avenvail OCR"
+		},
+		{
+			"label": "Chat connection",
+			"value": "Discord webhook"
+		},
+		{
+			"label": "OCR engine",
+			"value": "Tesseract 5.3.4, English"
+		}
+	],
+	"input": {
+		"file": "input.png",
+		"name": "WindowsTerminal_Kq3vX8pLm2.png",
+		"type": "image/png",
+		"folder": "Screenshots"
+	},
+	"output": {
+		"tags": [
+			"error"
+		],
+		"attachments": [
+			{
+				"name": "OCR text",
+				"text": "@ @ @ maya@build-01: ~/src/invoicing\n\n$ dotnet run --project Invoicing.Api\ninfo: Microsoft.Hosting.Lifetime[14]\nNow listening on: http://localhost:5080\ninfo: Invoicing.Api.Jobs.MonthlyRun[0]\nGenerating invoices for 2026-11 (148 customers)\nfail: Invoicing.Api.Jobs.MonthlyRun[0]\nUnhandled exception while generating invoice 2026-11-0412\nSystem.NullReferenceException: Object reference not set to an instance of an object.\nat Invoicing.Api.Billing.TaxCalculator.RateFor(Address address) in TaxCalculator.cs:line 41\nat Invoicing.Api.Billing.InvoiceBuilder.AddLines(Customer customer) in InvoiceBuilder.cs:line 88\nat Invoicing.Api.Jobs.MonthlyRun.ExecuteAsync(CancellationToken ct) in MonthlyRun.cs:line 57\ncrit: Invoicing.Api.Jobs.MonthlyRun[0]\nMonthly run failed after 37 of 148 invoices.\n\n$i"
+			}
+		],
+		"messages": [
+			{
+				"to": "Discord webhook",
+				"text": "Error screenshot: WindowsTerminal_Kq3vX8pLm2.png\n\n@ @ @ maya@build-01: ~/src/invoicing\n\n$ dotnet run --project Invoicing.Api\ninfo: Microsoft.Hosting.Lifetime[14]\nNow listening on: http://localhost:5080\ninfo: Invoicing.Api.Jobs.MonthlyRun[0]\nGenerating invoices for 2026-11 (148 customers)\nfail: Invoicing.Api.Jobs.MonthlyRun[0]\nUnhandled exception while generating invoice 2026-11-0412\nSystem.NullReferenceException: Object reference not set to an instance of an object.\nat Invoicing.Api.Billing.TaxCalculator.RateFor(Address address) in TaxCalculato",
+				"attachment": "WindowsTerminal_Kq3vX8pLm2.png"
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-c0e4aeaa4d6e066b3c6af2f53ee1bbb1e48cdc65c7066747d274e90b0906393c",
+		"input": "sha256-f76735aee4875695c5920808e68a26f92ee2fd3168e3c14fe8697088073e57a4",
+		"screenshots": {
+			"after-dark.webp": "sha256-39d14e15509928f1ff0a06bb9f371251d279670ac13e2acc0a593e148fbc42a7",
+			"after.webp": "sha256-cf4fa0bdd48ddb8a4edf8795dafd4fab002458da7166c720e0e49b04211cd487"
+		}
+	}
+}
