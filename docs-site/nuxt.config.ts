@@ -3,6 +3,8 @@ import { umamiScript } from '../scripts/umami.ts'
 import { redirects } from './redirects'
 import { sitemapUrls } from './sitemap'
 
+const contentDir = fileURLToPath(new URL('./content', import.meta.url))
+
 export default defineNuxtConfig({
 	modules: ['@nuxt/eslint', '@nuxt/ui', '@nuxt/content', '@nuxtjs/robots', '@nuxtjs/sitemap'],
 	devtools: { enabled: false },
@@ -46,7 +48,7 @@ export default defineNuxtConfig({
 
 	nitro: {
 		preset: 'static',
-		prerender: { routes: ['/', '/api', '/_redirects', ...Object.keys(redirects)], crawlLinks: true },
+		prerender: { routes: ['/', '/api', '/_redirects', ...Object.keys(redirects), ...sitemapUrls(contentDir).map(url => url.loc)], crawlLinks: true },
 	},
 	typescript: { strict: true },
 	eslint: { config: { stylistic: { indent: 'tab' }, formatters: { css: true } } },
@@ -54,12 +56,12 @@ export default defineNuxtConfig({
 		provider: 'none',
 		clientBundle: {
 			scan: { globInclude: ['**/*.{vue,ts,md,yml}'] },
-			icons: ['lucide:rocket', 'lucide:folder', 'lucide:workflow', 'lucide:plug', 'lucide:sparkles', 'lucide:server', 'lucide:book-open', 'lucide:library', 'lucide:scale', 'lucide:braces'],
+			icons: ['lucide:rocket', 'lucide:folder', 'lucide:workflow', 'lucide:plug', 'lucide:sparkles', 'lucide:server', 'lucide:book-open', 'lucide:library', 'lucide:scale', 'lucide:braces', 'lucide:code', 'lucide:layout-grid', 'lucide:chevrons-up-down'],
 		},
 	},
 	sitemap: {
 		credits: false,
 		excludeAppSources: true,
-		urls: sitemapUrls(fileURLToPath(new URL('./content', import.meta.url)), ['/api']),
+		urls: sitemapUrls(contentDir, ['/api']),
 	},
 })

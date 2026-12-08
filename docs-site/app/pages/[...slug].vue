@@ -47,8 +47,7 @@ const path = computed(() => route.path.replace(/\/$/, '') || '/')
 const { data: page } = await useAsyncData(path.value, () => queryCollection('docs').path(path.value).first())
 if (!page.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 
-const { data: surround } = await useAsyncData(`${path.value}-surround`, () =>
-	queryCollectionItemSurroundings('docs', path.value, { fields: ['description'] }))
+const surround = computed(() => surroundOf(path.value, navigation?.value as NavItem[] | undefined))
 
 useSeoMeta({ title: page.value.title, description: page.value.description })
 

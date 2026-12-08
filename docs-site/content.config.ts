@@ -16,7 +16,6 @@ export default defineContentConfig({
 			source: 'index.md',
 			schema: z.object({
 				start: section,
-				explore: section,
 				guides: section,
 				community: z.object({
 					title: z.string(),

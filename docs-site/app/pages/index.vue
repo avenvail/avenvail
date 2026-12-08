@@ -28,10 +28,10 @@
 
 		<section class="pt-12" aria-labelledby="explore-title">
 			<h2 id="explore-title" class="text-xl font-semibold text-highlighted mb-4">
-				{{ page.explore.title }}
+				Explore the docs
 			</h2>
-			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-				<HomeCard v-for="item in page.explore.items" :key="item.to" v-bind="item" compact />
+			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+				<HomeCard v-for="item in docsSections" :key="item.id" :title="item.title" :description="item.description" :icon="item.icon" :to="item.to" compact />
 			</div>
 		</section>
 
