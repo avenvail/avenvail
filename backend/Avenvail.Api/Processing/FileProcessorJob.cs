@@ -79,6 +79,11 @@ public sealed partial class FileProcessorJob(
             processing.RefreshSettings();
             if (await processing.ConnectedAsync(processor, ct))
             {
+                if (job.IsLastAttempt)
+                {
+                    await RecordFailureAsync(owner, Trim(e.Message), ProcessorErrorKinds.Transient);
+                    return;
+                }
                 throw new RetryJobLaterException(e.Message, TimeSpan.FromMinutes(1), e);
             }
             await RecordSkipAsync(owner, ProcessorSkipReasons.NeedsConnection, stamp, CancellationToken.None);

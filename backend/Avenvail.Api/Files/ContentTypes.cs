@@ -122,22 +122,27 @@ public static class ContentTypes
     private static readonly byte[] AsfHeader = [0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C];
     private static readonly byte[] Wave64Header = [(byte)'r', (byte)'i', (byte)'f', (byte)'f', 0x2E, 0x91, 0xCF, 0x11, 0xA5, 0xD6, 0x28, 0xDB, 0x04, 0xC1, 0x00, 0x00];
 
-    /// <summary>The other video and audio containers the media worker reads, so their files reach it.</summary>
+    /// <summary>
+    /// The other video and audio containers the media worker reads, so their files reach it. Signatures made of printable
+    /// characters also check the header's binary fields and that the start isn't text, so a note that begins
+    /// "MAC address" stays text.
+    /// </summary>
     private static string? MediaType(ReadOnlySpan<byte> prefix, string fileName)
     {
-        if (IsRiff(prefix, "AVI "u8)) return "video/x-msvideo";
-        if (prefix.StartsWith("FLV\u0001"u8)) return "video/x-flv";
+        if (IsRiff(prefix, "AVI "u8) && !LooksLikeText(prefix)) return "video/x-msvideo";
+        if (prefix.Length >= 9 && prefix.StartsWith("FLV\u0001"u8) && (prefix[4] & 0xFA) == 0 && prefix[5..9].SequenceEqual((ReadOnlySpan<byte>)[0, 0, 0, 9])) return "video/x-flv";
         if (prefix.StartsWith(AsfHeader))
         {
             return Path.GetExtension(fileName).Equals(".wma", StringComparison.OrdinalIgnoreCase) ? "audio/x-ms-wma" : "video/x-ms-asf";
         }
         if (prefix.StartsWith((ReadOnlySpan<byte>)[0x00, 0x00, 0x01, 0xBA]) || prefix.StartsWith((ReadOnlySpan<byte>)[0x00, 0x00, 0x01, 0xB3])) return "video/mpeg";
         if (prefix.Length > 376 && prefix[0] == 0x47 && prefix[188] == 0x47 && prefix[376] == 0x47 && !LooksLikeText(prefix)) return "video/mp2t";
-        if (prefix.Length >= 12 && prefix.StartsWith("FORM"u8) && (prefix[8..12].SequenceEqual("AIFF"u8) || prefix[8..12].SequenceEqual("AIFC"u8))) return "audio/aiff";
-        if (prefix.StartsWith("caff"u8)) return "audio/x-caf";
-        if (prefix.StartsWith("wvpk"u8)) return "audio/x-wavpack";
-        if (prefix.StartsWith("MAC "u8)) return "audio/x-ape";
-        if (prefix.StartsWith("#!AMR"u8)) return "audio/amr";
+        if (prefix.Length >= 12 && prefix.StartsWith("FORM"u8) && (prefix[8..12].SequenceEqual("AIFF"u8) || prefix[8..12].SequenceEqual("AIFC"u8))
+            && !LooksLikeText(prefix)) return "audio/aiff";
+        if (prefix.StartsWith("caff\0\u0001\0\0"u8)) return "audio/x-caf";
+        if (prefix.Length >= 10 && prefix.StartsWith("wvpk"u8) && (prefix[8] | (prefix[9] << 8)) is >= 0x402 and <= 0x410 && !LooksLikeText(prefix)) return "audio/x-wavpack";
+        if (prefix.Length >= 6 && prefix.StartsWith("MAC "u8) && (prefix[4] | (prefix[5] << 8)) is >= 3800 and <= 4200 && !LooksLikeText(prefix)) return "audio/x-ape";
+        if ((prefix.StartsWith("#!AMR\n"u8) || prefix.StartsWith("#!AMR-WB\n"u8)) && !LooksLikeText(prefix)) return "audio/amr";
         if (prefix.StartsWith(Wave64Header)) return "audio/x-w64";
         if (prefix.StartsWith((ReadOnlySpan<byte>)[0x1F, 0x07, 0x00, 0x3F]) || prefix.StartsWith((ReadOnlySpan<byte>)[0x1F, 0x07, 0x00, 0xBF])) return "video/x-dv";
         return null;

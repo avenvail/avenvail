@@ -277,20 +277,51 @@ public sealed class MediaProcessingTests : IDisposable
         Assert.Equal(1_000, (await DetailAsync(id)).GetProperty("media").GetProperty("durationMs").GetInt64());
     }
 
+    [Fact]
+    public async Task Failing_over_on_the_last_attempt_records_the_failure_instead_of_leaving_the_file_queued()
+    {
+        for (var i = 0; i <= FileProcessorJob.MaxAttempts; i++)
+        {
+            await ConnectAsync();
+        }
+        FakeMediaConnectionType.Poster = () => throw Outbound.Classified("connection_auth_failed", "The media worker refused the API key. Use the value of its MEDIA_TOKEN.", ExternalOutcome.Rejected);
+        var id = await UploadAsync(Mp4, "clip.mp4");
+        await RunJobsAsync();
+
+        var run = await RunOf(id, Poster);
+        Assert.Equal((ProcessorRunState.Failed, ProcessorErrorKinds.Transient), (run.State, run.ErrorKind));
+        Assert.Contains("MEDIA_TOKEN", run.Error, StringComparison.Ordinal);
+        Assert.Equal(FileProcessorJob.MaxAttempts, FakeMediaConnectionType.Calls.Count(c => c.Operation == "poster"));
+        Assert.Equal(1, await WithDb(db => db.Set<Avenvail.Api.Connections.Connection>().CountAsync(c => c.LastTestStatus != "failed")));
+    }
+
     [Theory]
     [InlineData("RIFF\0\0\0\0AVI LIST", "clip.avi", "video/x-msvideo")]
-    [InlineData("FLV\u0001\u0005", "clip.flv", "video/x-flv")]
+    [InlineData("FLV\u0001\u0005\0\0\0\t", "clip.flv", "video/x-flv")]
     [InlineData("\0\0\u0001º", "clip.mpg", "video/mpeg")]
     [InlineData("FORM\0\0\0\0AIFF", "take.aiff", "audio/aiff")]
-    [InlineData("caff\0\u0001", "voice.caf", "audio/x-caf")]
-    [InlineData("#!AMR\n", "memo.amr", "audio/amr")]
-    [InlineData("wvpk", "song.wv", "audio/x-wavpack")]
-    [InlineData("MAC \u0096\u000F", "song.ape", "audio/x-ape")]
+    [InlineData("caff\0\u0001\0\0desc", "voice.caf", "audio/x-caf")]
+    [InlineData("#!AMR\n\u003C\u0091\u0017\u00F3\u00C2\u0091\u0017\u00F3\u00C2", "memo.amr", "audio/amr")]
+    [InlineData("wvpk\u0010\0\0\0\u0007\u0004", "song.wv", "audio/x-wavpack")]
+    [InlineData("MAC \u0096\u000F\u0034\0", "song.ape", "audio/x-ape")]
     public void Every_container_the_worker_reads_is_detected_as_video_or_audio(string start, string name, string expected)
     {
         var bytes = start.Select(c => (byte)c).ToArray();
         Assert.Equal(expected, ContentTypes.Detect(bytes, name));
         Assert.True(MediaProcessors.Accepts(new ProcessorFile(Guid.NewGuid(), name, expected, bytes.Length)));
+    }
+
+    [Theory]
+    [InlineData("MAC address: 00:1A:2B:3C:4D:5E")]
+    [InlineData("wvpk notes for the recording session")]
+    [InlineData("#!AMR\nthis is a script, not audio")]
+    [InlineData("FLV\u0001 is the version byte")]
+    [InlineData("caff is what CAF files start with")]
+    [InlineData("FORM 123AIFF sounds like a file header")]
+    [InlineData("RIFF1234AVI list of things")]
+    public void Text_that_starts_like_a_media_header_stays_text(string text)
+    {
+        Assert.Equal(ContentTypes.PlainText, ContentTypes.Detect(System.Text.Encoding.UTF8.GetBytes(text), "notes.txt"));
     }
 
     [Fact]
