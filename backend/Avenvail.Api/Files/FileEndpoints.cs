@@ -159,6 +159,8 @@ public static class FileEndpoints
         {
             return ApiProblems.NotFound();
         }
+        // Queuing decides whether the file is already done, so it holds the write lock like the jobs that finish processing.
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (processor is null)
         {
             await processing.QueueAsync(file, ct: ct);
@@ -177,6 +179,7 @@ public static class FileEndpoints
             await processing.QueueAsync(file, [only], ProcessingMode.Manual, ct);
         }
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Results.Ok(await DetailAsync(db, file, shares, options.Value, ct, processors));
     }
 
@@ -267,19 +270,25 @@ public static class FileEndpoints
         {
             return null;
         }
-        MediaDetails? details = null;
-        if (file.Media is { } json)
-        {
-            try
-            {
-                details = System.Text.Json.JsonSerializer.Deserialize<MediaDetails>(json, MediaJson);
-            }
-            catch (System.Text.Json.JsonException)
-            {
-            }
-        }
+        var details = MediaDetailsOf(file.Media);
         return new MediaInfo(file.DurationMs, details?.Format, details?.VideoCodec, details?.AudioCodec, details?.FrameRate, details?.Bitrate,
             details?.Rotation, details?.HasAudio, details?.AudioChannels, details?.SampleRate);
+    }
+
+    internal static MediaDetails? MediaDetailsOf(string? json)
+    {
+        if (json is null)
+        {
+            return null;
+        }
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<MediaDetails>(json, MediaJson);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 
     internal static readonly System.Text.Json.JsonSerializerOptions MediaJson = new(System.Text.Json.JsonSerializerDefaults.Web)

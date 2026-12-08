@@ -607,7 +607,6 @@ public sealed class WorkflowStepJob(
             return Task.FromResult(Handover(db, run, revision, steps));
         });
 
-    /// <summary>A limit or the service asked to wait. The step waits without using an attempt.</summary>
     /// <summary>A time the service or a limit asked for, no sooner than the shortest retry delay.</summary>
     private DateTime Later(DateTime retryAt)
     {
@@ -616,6 +615,7 @@ public sealed class WorkflowStepJob(
         return retryAt < earliest ? earliest : retryAt;
     }
 
+    /// <summary>A limit or the service asked to wait. The step waits without using an attempt or counting toward the run's steps.</summary>
     private Task ThrottledAsync(Guid runId, string stepId, string code, string message, DateTime retryAt, JsonObject? settings, string? log) =>
         BookkeepAsync(runId, async (db, run, steps) =>
         {
@@ -623,6 +623,11 @@ public sealed class WorkflowStepJob(
             if (s.Attempts > 0)
             {
                 s.Attempts--;
+            }
+            // Waiting isn't executing: a step that checks back often mustn't use up the run's step limit, which stops loops.
+            if (run.StepsExecuted > 0)
+            {
+                run.StepsExecuted--;
             }
             s.State = StepState.Waiting;
             s.ContinuationReason = "throttled";

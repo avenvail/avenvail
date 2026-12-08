@@ -322,6 +322,33 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 	}
 }
 
+/** What Read media metadata reads from the file's media details, as the server does. */
+export function mediaOutputs(file: DemoFile): Record<string, unknown> {
+	const media = file.detail.media ?? null
+	const seconds = media?.durationMs != null ? media.durationMs / 1000 : null
+	const hasVideo = media?.videoCodec != null
+	const width = hasVideo ? file.detail.width ?? null : null
+	const height = hasVideo ? file.detail.height ?? null : null
+	return {
+		found: media != null,
+		duration: seconds != null ? `PT${seconds}S` : null,
+		seconds,
+		width,
+		height,
+		orientation: width != null && height != null ? (width > height ? 'landscape' : width < height ? 'portrait' : 'square') : null,
+		hasVideo,
+		hasAudio: media?.hasAudio ?? media?.audioCodec != null,
+		format: media?.format ?? null,
+		videoCodec: media?.videoCodec ?? null,
+		audioCodec: media?.audioCodec ?? null,
+		frameRate: media?.frameRate ?? null,
+		bitrate: media?.bitrate ?? null,
+		rotation: media?.rotation ?? null,
+		audioChannels: media?.audioChannels ?? null,
+		sampleRate: media?.sampleRate ?? null,
+	}
+}
+
 function placeholder(type: string, file: DemoFile | null): unknown {
 	switch (type) {
 		case 'string': return 'sample'
@@ -393,6 +420,7 @@ function triggerValues(store: DemoStore, definition: Definition, file: DemoFile 
 		const ext = file?.detail.name.split('.').pop()?.toLowerCase() ?? ''
 		return { language: ext && !['txt', 'md'].includes(ext) ? ext : null }
 	}
+	if (type.startsWith('avenvail.core.file-processed@')) return { failed: false, waiting: false, ...options.trigger }
 	if (type.startsWith('avenvail.core.schedule@')) return { scheduledAt: now }
 	if (type.startsWith('avenvail.core.webhook@')) return { body: null, query: {}, headers: {}, method: 'POST', receivedAt: now, ...options.trigger }
 	if (type.startsWith('avenvail.core.upload-quarantined@')) {
@@ -810,6 +838,8 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 			const f = requireSubject(file)
 			return { port: 'next', outputs: { content: { type: 'content', name: f.detail.name, mimeType: f.detail.mimeType, size: f.detail.size } } }
 		}
+		case 'avenvail.media.read-metadata':
+			return { port: 'next', outputs: mediaOutputs(requireSubject(file)) }
 		default:
 			return { ...sampleOutputs(store, node, s, file), log: simulatedLog }
 	}

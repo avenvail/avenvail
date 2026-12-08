@@ -21,6 +21,8 @@ const secret = process.env.DEMO_BOOTSTRAP_SECRET ?? 'demo-snapshot-bootstrap-sec
 // The instance's base URL, which share and upload links are made from: the demo's own address.
 const origin = 'https://demo.avenvail.dev'
 const user = { userName: 'maya', password: 'demo snapshot password' }
+// Samples left out of folders, so All files shows some files and not only folders.
+const loose = new Set(['Garden plan 2027.pdf', 'poster-night-market.png', 'palette-pine-and-clay.png'])
 const photos = JSON.parse(readFileSync(join(repo, 'website', 'screenshots', 'photos.json'), 'utf8'))
 
 async function photo(entry) {
@@ -219,7 +221,7 @@ async function seed(browser, a) {
 			organizing = true
 		}
 		const { buffer, text } = await render(browser, sample)
-		const file = await a.upload(sample.folder ? folders[sample.folder] : null, sample.name, sample.pdf ? 'application/pdf' : 'image/png', buffer)
+		const file = await a.upload(sample.folder && !loose.has(sample.name) ? folders[sample.folder] : null, sample.name, sample.pdf ? 'application/pdf' : 'image/png', buffer)
 		await settled(a)
 		files[sample.name] = file
 		texts[file.id] = text

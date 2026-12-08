@@ -5,6 +5,8 @@ interface FileListOptions {
 	sort: () => string
 	/** Whether the user is looking at the top of the list, where live additions may slot in. */
 	atTop: () => boolean
+	/** Called when a re-check takes a loaded file out of the view. */
+	onLeave?: (id: string) => void
 }
 
 const lookupLimit = 200
@@ -91,6 +93,7 @@ export function useFileList(o: FileListOptions) {
 			else {
 				files.value.splice(index, 1)
 				if (total.value) total.value--
+				o.onLeave?.(id)
 			}
 		}
 		catch { /* the next full load corrects the list */ }
@@ -130,6 +133,7 @@ export function useFileList(o: FileListOptions) {
 		hasMore: () => !!nextCursor.value,
 		reload: load,
 		atTop: o.atTop,
+		leave: ids => ids.forEach(id => o.onLeave?.(id)),
 	})
 
 	return {

@@ -20,6 +20,7 @@ export const demoRealSteps: ReadonlySet<string> = new Set([
 	'avenvail.core.trash',
 	'avenvail.core.stop',
 	'avenvail.core.load-content',
+	'avenvail.media.read-metadata',
 ])
 
 /** Triggers that fire by themselves in the demo. The rest (schedules, webhooks, intake) only run when tested or run by hand. */

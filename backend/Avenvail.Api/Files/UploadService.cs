@@ -142,7 +142,7 @@ public sealed class UploadService(
             {
                 (_, shareToken) = shares.Add(db, file, expiresAt: request.LinkLifetime is { } life ? DateTime.UtcNow.Add(life) : null);
             }
-            await processing.QueueAsync(file, ct: CancellationToken.None);
+            await processing.QueueAsync(file, ct: CancellationToken.None, announce: request.RaiseUploadedEvent);
             if (request.RaiseUploadedEvent)
             {
                 db.OutboxEvents.Add(new OutboxEvent

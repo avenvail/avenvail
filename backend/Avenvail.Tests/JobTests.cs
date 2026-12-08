@@ -297,7 +297,9 @@ public sealed class JobTests : IDisposable
         Assert.Equal(HttpStatusCode.Created, await Upload());
         var fileId = await WithDb(db => db.Files.Select(f => f.Id).SingleAsync());
 
-        Assert.Equal(1, await Runner.DispatchOutboxAsync(CancellationToken.None));
+        var events = await WithDb(db => db.OutboxEvents.Select(e => e.Type).ToListAsync());
+        Assert.Contains(AvenvailEvents.FileUploaded, events);
+        Assert.Equal(events.Count, await Runner.DispatchOutboxAsync(CancellationToken.None));
         Assert.Equal(0, await Runner.DispatchOutboxAsync(CancellationToken.None));
 
         var job = await WithDb(db => db.Jobs.SingleAsync());

@@ -132,6 +132,27 @@ describe('shared links page', () => {
 		expect(document.body.querySelector('[data-testid="shares-selection"]')).toBeNull()
 	})
 
+	it('keeps selected links that a new search still lists, and closes the revoke dialog when none are left', async () => {
+		listShares
+			.mockResolvedValueOnce(page([link('a'), link('b')]))
+			.mockResolvedValueOnce(page([link('a')]))
+			.mockResolvedValue(page([link('b')]))
+		await mount()
+
+		;(rows()[0]!.querySelector('[role="checkbox"]') as HTMLElement).click()
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="shares-selection"]')?.textContent).toContain('1 selected'))
+		await useRouter().replace({ query: { q: 'a' } })
+		await vi.waitFor(() => expect(rows()).toHaveLength(1))
+		expect(document.body.querySelector('[data-testid="shares-selection"]')?.textContent).toContain('1 selected')
+
+		;[...document.body.querySelectorAll('[data-testid="shares-selection"] button')].find(b => b.textContent?.trim() === 'Revoke')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+		await vi.waitFor(() => expect(document.body.textContent).toContain('Revoke 1 link?'))
+		await useRouter().replace({ query: { q: 'b' } })
+		await vi.waitFor(() => expect(rows()[0]?.textContent).toContain('b.png'))
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="bulk-revoke-confirm"]')).toBeNull())
+		expect(document.body.querySelector('[data-testid="shares-selection"]')).toBeNull()
+	})
+
 	it('filters to one file from the URL with a chip that clears it', async () => {
 		await useRouter().replace({ query: { file: 'f-x', state: 'all' } })
 		listShares.mockResolvedValue(page([]))
