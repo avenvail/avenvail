@@ -5,9 +5,11 @@ FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:cf3f65c8
 ARG TARGETARCH
 WORKDIR /src
 COPY global.json Directory.Build.props ./
+COPY workers/shared/Avenvail.Workers.Shared/Avenvail.Workers.Shared.csproj workers/shared/Avenvail.Workers.Shared/
 COPY workers/media/Avenvail.Media.Worker/Avenvail.Media.Worker.csproj workers/media/Avenvail.Media.Worker/
 RUN if [ "$TARGETARCH" = arm64 ]; then echo linux-arm64; else echo linux-x64; fi > /rid \
     && dotnet restore workers/media/Avenvail.Media.Worker/Avenvail.Media.Worker.csproj -r "$(cat /rid)"
+COPY workers/shared/Avenvail.Workers.Shared/ workers/shared/Avenvail.Workers.Shared/
 COPY workers/media/Avenvail.Media.Worker/ workers/media/Avenvail.Media.Worker/
 ARG VERSION=0.0.0-dev
 RUN dotnet publish workers/media/Avenvail.Media.Worker/Avenvail.Media.Worker.csproj -c Release -o /app --no-restore \
@@ -18,6 +20,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:cf3f65c82e25016f002204a1940137934f
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY global.json Directory.Build.props ./
+COPY workers/shared/ workers/shared/
 COPY workers/media/ workers/media/
 RUN dotnet test workers/media/Avenvail.Media.Worker.Tests -c Release
 
