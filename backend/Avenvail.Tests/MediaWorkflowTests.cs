@@ -330,6 +330,23 @@ public sealed class MediaWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task Running_one_processor_by_hand_drops_the_workflow_ancestry_of_the_last_round()
+    {
+        var workflow = await ProcessedWorkflowAsync();
+        var id = await UploadAsync(ProcessingTests.Png(32, 32), "dot.png");
+        await DrainAsync();
+        Assert.Single(await RunsAsync(workflow));
+        var origin = new JsonObject { ["workflowId"] = Guid.NewGuid(), ["runId"] = Guid.NewGuid(), ["depth"] = 0, ["ancestry"] = new JsonArray(workflow.ToString()) };
+        await WithDb(db => db.Files.Where(f => f.Id == id).ExecuteUpdateAsync(s => s.SetProperty(f => f.ProcessingOrigin, origin.ToJsonString())));
+
+        await ApiAsync(HttpMethod.Post, $"/api/v1/files/{id}/reprocess?processor=avenvail.images.thumbnails");
+        await DrainAsync();
+
+        Assert.Null(await WithDb(db => db.Files.Where(f => f.Id == id).Select(f => f.ProcessingOrigin).SingleAsync()));
+        Assert.Equal(2, (await RunsAsync(workflow)).Count);
+    }
+
+    [Fact]
     public async Task A_processor_job_delivered_again_after_its_outcome_doesn_t_announce_the_file_twice()
     {
         var id = await UploadAsync(ProcessingTests.Png(32, 32), "dot.png");

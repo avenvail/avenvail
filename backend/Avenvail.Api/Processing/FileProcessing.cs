@@ -120,12 +120,13 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     /// </param>
     /// <param name="origin">
     /// For a round every processor takes part in, the workflow origin of the change that started it, or null when a person or
-    /// an upload did. Kept on the file until the next such round, so the completion event carries it.
+    /// an upload did. Kept on the file until the next such round, so the completion event carries it. A manual request, even
+    /// for one processor, is a person's and starts afresh.
     /// </param>
     public async Task QueueAsync(StoredFile file, IEnumerable<IFileProcessor>? only = null, ProcessingMode mode = ProcessingMode.Automatic, CancellationToken ct = default, bool announce = true,
         System.Text.Json.Nodes.JsonObject? origin = null)
     {
-        if (only is null)
+        if (only is null || mode == ProcessingMode.Manual)
         {
             file.ProcessingOrigin = origin?.ToJsonString();
         }
