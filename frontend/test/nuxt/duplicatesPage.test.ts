@@ -38,6 +38,27 @@ async function openKeepConfirmation(retentionDays: number) {
 }
 
 describe('duplicates page', () => {
+	it('allows cleanup only once the group has been read again', async () => {
+		const group = duplicateGroup('a', ['a1', 'a2'])
+		listDuplicates.mockResolvedValue({ data: { items: [group], nextCursor: null, total: 1, totalExtra: 1, totalWasted: 10 } })
+		let resolve!: (value: unknown) => void
+		getDuplicateGroup.mockReturnValue(new Promise((r) => { resolve = r }))
+		getInstance.mockResolvedValue({ data: { trashRetentionDays: 30 } })
+		const wrapper = await mountSuspended(DuplicatesPage, { attachTo: document.body })
+		mounted.push(wrapper)
+		await flushPromises()
+		await wrapper.find('[data-testid="duplicate-card"]').trigger('click')
+		await flushPromises()
+		const keep = () => document.body.querySelector('[data-testid="keep-selected"]') as HTMLButtonElement
+		const trash = () => document.body.querySelector('[data-testid="trash-copy"]') as HTMLButtonElement
+		expect(keep().disabled).toBe(true)
+		expect(trash().disabled).toBe(true)
+		resolve({ data: { ...group, review: 'fresh' } })
+		await flushPromises()
+		expect(keep().disabled).toBe(false)
+		expect(trash().disabled).toBe(false)
+	})
+
 	it('promises recovery from the trash when the server keeps one', async () => {
 		const text = await openKeepConfirmation(30)
 		expect(text).toContain('Move 2 copies to the trash?')

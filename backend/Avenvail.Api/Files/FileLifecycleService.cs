@@ -83,7 +83,16 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
     }
 
     /// <param name="files">Loaded with their blobs and shares.</param>
-    public async Task DeleteAsync(IReadOnlyCollection<StoredFile> files, CancellationToken ct)
+    public async Task DeleteAsync(IReadOnlyCollection<StoredFile> files, CancellationToken ct) =>
+        await PurgeAsync(await MarkDeletedAsync(files, ct));
+
+    /// <summary>
+    /// Records the files as deleted and their blobs, derivatives and attachments as pending deletion, without touching
+    /// storage, so it can run inside a caller's transaction. Pass the result to <see cref="PurgeAsync"/> after commit;
+    /// whatever that misses, the reconciler deletes later.
+    /// </summary>
+    /// <param name="files">Loaded with their blobs and shares.</param>
+    public async Task<IReadOnlyList<Guid>> MarkDeletedAsync(IReadOnlyCollection<StoredFile> files, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
         foreach (var file in files)
@@ -112,8 +121,13 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
         db.RemoveRange(attachments);
         await LeaveFileSetsAsync(files, ct);
         await db.SaveChangesAsync(ct);
+        return [.. files.Where(f => f.BlobId is not null).Select(f => f.BlobId!.Value).Concat(derivatives.Select(d => d.BlobId)).Concat(attachments.Select(a => a.BlobId))];
+    }
 
-        foreach (var blobId in files.Where(f => f.BlobId is not null).Select(f => f.BlobId!.Value).Concat(derivatives.Select(d => d.BlobId)).Concat(attachments.Select(a => a.BlobId)))
+    /// <summary>Deletes the objects of blobs marked pending deletion. Failures are left to the reconciler.</summary>
+    public async Task PurgeAsync(IEnumerable<Guid> blobIds)
+    {
+        foreach (var blobId in blobIds)
         {
             await reconciler.TryPurgeAsync(blobId, CancellationToken.None);
         }

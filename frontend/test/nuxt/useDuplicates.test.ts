@@ -73,7 +73,7 @@ describe('useDuplicates', () => {
 		const d = await setup()
 		await d.load()
 		expect(await d.cleanUp(a, ['a1', 'a3'], 'a2')).toBeNull()
-		expect(cleanUpDuplicates).toHaveBeenCalledWith({ path: { sha256: 'a' }, body: { keep: 'a2', trash: ['a1', 'a3'] } })
+		expect(cleanUpDuplicates).toHaveBeenCalledWith({ path: { sha256: 'a' }, body: { keep: 'a2', trash: ['a1', 'a3'], review: 'review-a' } })
 		expect(listDuplicates).toHaveBeenCalledTimes(2)
 		expect(d.items.value.map(g => g.sha256)).toEqual(['b'])
 		expect(d.totals.value).toEqual({ groups: 1, extra: 1, wasted: 100 })

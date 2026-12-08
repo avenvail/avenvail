@@ -42,14 +42,15 @@ export function useDuplicates() {
 	}
 
 	/**
-	 * Trashes the given copies; with `keep`, they must be every other copy. Returns the group as it is afterwards,
+	 * Trashes the given copies; with `keep`, they must be every other copy. `group` must be the one read with readGroup,
+	 * since the server refuses when the copies or their links and metadata changed since. Returns the group as it is afterwards,
 	 * or null once it has no other copies. The loaded pages are read again, so order, totals and cursor agree.
 	 */
 	async function cleanUp(group: Api.DuplicateGroup, trash: string[], keep?: string): Promise<Api.DuplicateGroup | null> {
 		if (!trash.length) return group
 		busy.value = group.sha256
 		try {
-			const { data: result } = await Api.cleanUpDuplicates({ path: { sha256: group.sha256 }, body: { keep: keep ?? null, trash } })
+			const { data: result } = await Api.cleanUpDuplicates({ path: { sha256: group.sha256 }, body: { keep: keep ?? null, trash, review: group.review } })
 			toast.add({
 				title: t(result.deleted ? 'duplicates.deleted' : 'duplicates.trashed', { n: result.trashed }, result.trashed),
 				description: result.deleted ? undefined : t('duplicates.trashedHelp'),

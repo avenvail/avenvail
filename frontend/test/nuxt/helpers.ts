@@ -65,5 +65,6 @@ export function duplicateGroup(sha256: string, ids: string[], size = 10): Api.Du
 		wasted: size * (ids.length - 1),
 		preview: { id: ids[0]!, name: `${ids[0]}.png`, mimeType: 'image/png', contentUrl: `/c/${ids[0]}`, thumbnailUrl: null, textUrl: null },
 		files: ids.map(id => ({ id, name: `${id}.png`, folderId: null, createdAt: '2026-12-05T00:00:00Z', contentUrl: `/c/${id}`, tags: [], shares: 0, fields: 0, attachments: 0 })),
+		review: `review-${sha256}`,
 	}
 }

@@ -81,14 +81,14 @@
 				:ui="{ content: 'max-w-lg', title: 'truncate' }"
 			>
 				<template #body>
-					<DuplicatesGroupPanel v-if="selected" v-model:keep="keepId" :group="selected" :busy="!!busy" @trash="confirmTrash(selected, $event)" />
+					<DuplicatesGroupPanel v-if="selected" v-model:keep="keepId" :group="selected" :busy="!!busy || !reviewed" @trash="confirmTrash(selected, $event)" />
 				</template>
 				<template #footer>
 					<div v-if="selected" class="flex w-full justify-end">
 						<UButton
 							icon="i-lucide-trash-2" color="neutral"
-							:loading="!!busy"
-							:disabled="!keepId || selected.files.length < selected.count"
+							:loading="!!busy || !reviewed"
+							:disabled="!keepId || !reviewed || selected.files.length < selected.count"
 							data-testid="keep-selected"
 							@click="confirmKeep(selected)"
 						>
@@ -143,7 +143,7 @@ import * as Api from '~/api/generated'
 
 const { t } = useI18n()
 
-const { items, nextCursor, loading, loadingMore, error, load, loadMore, totals, sort, view, busy, readGroup, cleanUp } = useDuplicates()
+const { items, nextCursor, loading, loadingMore, error, load, reload, loadMore, totals, sort, view, busy, readGroup, cleanUp } = useDuplicates()
 const { ensure } = useFolders()
 ensure().catch(() => {})
 load()
@@ -168,14 +168,24 @@ const panelOpen = computed({
 const { data: instance } = useAsyncData('instance', () => Api.getInstance().then(r => r.data))
 const retentionDays = computed(() => instance.value?.trashRetentionDays ?? 0)
 
+const notifyError = useErrorToast()
+const reviewed = ref(false)
+
+/** Shows the listed copies at once, and allows cleanup only once every copy has been read fresh. */
 async function open(group: Api.DuplicateGroup) {
 	keepId.value = group.files[0]?.id ?? null
 	selected.value = group
+	reviewed.value = false
 	try {
 		const full = await readGroup(group.sha256)
-		if (selected.value?.sha256 === group.sha256) selected.value = full
+		if (selected.value?.sha256 !== group.sha256) return
+		selected.value = full
+		reviewed.value = !!full
+		if (!full) reload()
 	}
-	catch { /* the listed copies stay shown */ }
+	catch (e) {
+		notifyError(t('duplicates.loadError'), e)
+	}
 }
 
 const pending = ref<{ group: Api.DuplicateGroup, copies: Api.DuplicateCopy[], keep?: Api.DuplicateCopy } | null>(null)

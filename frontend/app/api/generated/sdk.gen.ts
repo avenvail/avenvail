@@ -1293,12 +1293,13 @@ export const getDuplicateGroup = <ThrowOnError extends boolean = true>(options: 
 });
 
 /**
- * Trashes copies of a group in one step. Every copy named must still be an active copy, a copy must stay active,
- * and with `keep` the copies named must be exactly every other active copy. Otherwise nothing changes and the
- * answer is 409 `duplicates_changed`, so a copy is never trashed that wasn't reviewed, and two cleanups can't
- * together leave no copy.
+ * Trashes copies of a group in one step, or deletes them when trash retention is zero. The group must be as it was
+ * reviewed (same copies, links, tags, fields and attachments, see `review`), every copy named must still be
+ * active, a copy must stay active, and with `keep` the copies named must be exactly every other copy.
+ * Otherwise nothing changes and the answer is 409 `duplicates_changed`, so nothing is trashed that the user
+ * didn't see as it is, and two cleanups can't together leave no copy.
  *
- * Trashes copies of a group in one step. Every copy named must still be an active copy, a copy must stay active, and with `keep` the copies named must be exactly every other active copy. Otherwise nothing changes and the answer is 409 `duplicates_changed`, so a copy is never trashed that wasn't reviewed, and two cleanups can't together leave no copy.
+ * Trashes copies of a group in one step, or deletes them when trash retention is zero. The group must be as it was reviewed (same copies, links, tags, fields and attachments, see `review`), every copy named must still be active, a copy must stay active, and with `keep` the copies named must be exactly every other copy. Otherwise nothing changes and the answer is 409 `duplicates_changed`, so nothing is trashed that the user didn't see as it is, and two cleanups can't together leave no copy.
  *
  * API token with the `files:write` scope, or a dashboard session.
  */

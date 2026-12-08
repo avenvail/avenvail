@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Security;
@@ -207,7 +208,19 @@ public sealed class DuplicateTests : IDisposable
         Assert.Empty((await ApiAsync(HttpMethod.Get, "/api/v1/files/duplicates")).GetProperty("items").EnumerateArray());
     }
 
-    private Task<HttpResponseMessage> CleanupAsync(string sha, object body) => SendAsync(HttpMethod.Post, $"/api/v1/files/duplicates/{sha}/cleanup", body);
+    private async Task<HttpResponseMessage> CleanupAsync(string sha, Guid? keep, Guid[] trash, string? review = null)
+    {
+        review ??= await ReviewAsync(sha);
+        return await SendAsync(HttpMethod.Post, $"/api/v1/files/duplicates/{sha}/cleanup", new { keep, trash, review });
+    }
+
+    private async Task<string> ReviewAsync(string sha)
+    {
+        _cookie ??= await _factory.LoginAsync();
+        using var client = _factory.AnonymousClient();
+        var response = await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Get, $"/api/v1/files/duplicates/{sha}", null, _cookie));
+        return response.IsSuccessStatusCode ? (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("review").GetString()! : "gone";
+    }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object body)
     {
@@ -253,7 +266,7 @@ public sealed class DuplicateTests : IDisposable
     public async Task Keeping_a_copy_trashes_exactly_the_other_copies()
     {
         var (sha, ids) = await GroupOfAsync(3);
-        var response = await CleanupAsync(sha, new { keep = ids[1], trash = new[] { ids[0], ids[2] } });
+        var response = await CleanupAsync(sha, ids[1], new[] { ids[0], ids[2] });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(2, result.GetProperty("trashed").GetInt32());
@@ -267,17 +280,33 @@ public sealed class DuplicateTests : IDisposable
     public async Task A_cleanup_that_no_longer_matches_the_group_changes_nothing()
     {
         var (sha, ids) = await GroupOfAsync(3);
-        Assert.Equal("duplicates_changed", await Code(await CleanupAsync(sha, new { keep = ids[0], trash = new[] { ids[1] } })));
-        Assert.Equal("duplicates_changed", await Code(await CleanupAsync(sha, new { trash = ids })));
-        Assert.Equal(HttpStatusCode.BadRequest, (await CleanupAsync(sha, new { keep = ids[0], trash = new[] { ids[0], ids[1] } })).StatusCode);
+        Assert.Equal("duplicates_changed", await Code(await CleanupAsync(sha, ids[0], new[] { ids[1] })));
+        Assert.Equal("duplicates_changed", await Code(await CleanupAsync(sha, null, ids)));
+        Assert.Equal(HttpStatusCode.BadRequest, (await CleanupAsync(sha, ids[0], new[] { ids[0], ids[1] })).StatusCode);
 
-        var single = await CleanupAsync(sha, new { trash = new[] { ids[2] } });
+        var single = await CleanupAsync(sha, null, new[] { ids[2] });
         Assert.Equal(HttpStatusCode.OK, single.StatusCode);
         Assert.Equal(2, (await single.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("group").GetProperty("count").GetInt32());
 
-        Assert.Equal("duplicates_changed", await Code(await CleanupAsync(sha, new { keep = ids[0], trash = new[] { ids[1], ids[2] } })));
-        Assert.Equal("duplicates_changed", await Code(await CleanupAsync(sha, new { keep = ids[1], trash = new[] { ids[0], ids[2] } })));
+        Assert.Equal("duplicates_changed", await Code(await CleanupAsync(sha, ids[0], new[] { ids[1], ids[2] })));
+        Assert.Equal("duplicates_changed", await Code(await CleanupAsync(sha, ids[1], new[] { ids[0], ids[2] })));
         Assert.Equal(2, (await ActiveAsync(ids)).Count);
+    }
+
+    [Fact]
+    public async Task A_link_or_tag_added_after_review_stops_the_cleanup()
+    {
+        var (sha, ids) = await GroupOfAsync(3);
+        var review = await ReviewAsync(sha);
+        await ApiAsync(HttpMethod.Post, "/api/v1/shares", new { fileIds = new[] { ids[1] } }, HttpStatusCode.Created);
+        Assert.Equal("duplicates_changed", await Code(await CleanupAsync(sha, ids[0], [ids[1], ids[2]], review)));
+
+        review = await ReviewAsync(sha);
+        await ApiAsync(HttpMethod.Post, $"/api/v1/files/{ids[2]}/tags", new { name = "Keepers" });
+        Assert.Equal("duplicates_changed", await Code(await CleanupAsync(sha, ids[0], [ids[1], ids[2]], review)));
+        Assert.Equal("duplicates_changed", await Code(await CleanupAsync(sha, ids[0], [ids[1], ids[2]], "")));
+
+        Assert.Equal(HttpStatusCode.OK, (await CleanupAsync(sha, ids[0], [ids[1], ids[2]])).StatusCode);
     }
 
     [Fact]
@@ -285,9 +314,10 @@ public sealed class DuplicateTests : IDisposable
     {
         var (sha, ids) = await GroupOfAsync(2);
         _cookie ??= await _factory.LoginAsync();
+        var review = await ReviewAsync(sha);
         var responses = await Task.WhenAll(
-            CleanupAsync(sha, new { keep = ids[0], trash = new[] { ids[1] } }),
-            CleanupAsync(sha, new { keep = ids[1], trash = new[] { ids[0] } }));
+            CleanupAsync(sha, ids[0], [ids[1]], review),
+            CleanupAsync(sha, ids[1], [ids[0]], review));
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], responses.Select(r => r.StatusCode).Order());
         Assert.Single(await ActiveAsync(ids));
     }
@@ -297,10 +327,15 @@ public sealed class DuplicateTests : IDisposable
     {
         using var test = new DuplicateTests(new AvenvailFactory { Settings = new Dictionary<string, string> { ["Avenvail:TrashRetentionDays"] = "0" } });
         var (sha, ids) = await test.GroupOfAsync(2);
-        var response = await test.CleanupAsync(sha, new { keep = ids[0], trash = new[] { ids[1] } });
+        var response = await test.CleanupAsync(sha, ids[0], [ids[1]]);
         Assert.True((await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("deleted").GetBoolean());
         Assert.Equal([ids[0]], await test.ActiveAsync(ids));
         Assert.Equal(0, (await test.ApiAsync(HttpMethod.Get, "/api/v1/trash")).GetProperty("count").GetInt32());
+        using var scope = test._factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<Avenvail.Api.Data.AvenvailDbContext>();
+        var gone = await db.Files.Include(f => f.Blob).SingleAsync(f => f.Id == ids[1]);
+        Assert.Equal(Avenvail.Api.Data.FileState.Deleted, gone.State);
+        Assert.Equal(Avenvail.Api.Data.BlobState.Deleted, gone.Blob!.State);
     }
 
     [Fact]

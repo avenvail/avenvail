@@ -29,7 +29,8 @@ public sealed record DuplicatePreview(Guid Id, string Name, string MimeType, str
 /// <param name="Size">The size of one copy.</param>
 /// <param name="Wasted">The space the copies other than one take up.</param>
 /// <param name="Files">The copies, oldest first: at most fifty in the list, at most a thousand when the group is read on its own.</param>
-public sealed record DuplicateGroup(string Sha256, long Size, int Count, long Wasted, DuplicatePreview Preview, IReadOnlyList<DuplicateCopy> Files);
+/// <param name="Review">Stands for the copies listed with their links, tags, fields and attachments; it changes when any of them do. A cleanup sends back the one from the group read on its own.</param>
+public sealed record DuplicateGroup(string Sha256, long Size, int Count, long Wasted, DuplicatePreview Preview, IReadOnlyList<DuplicateCopy> Files, string Review);
 
 /// <param name="Total">The number of groups, on the first page only.</param>
 /// <param name="TotalExtra">The number of copies beyond one per group, on the first page only.</param>
@@ -147,7 +148,8 @@ public static class Duplicates
 
     /// <param name="Keep">The copy to keep. When set, <c>Trash</c> must name every other active copy.</param>
     /// <param name="Trash">The copies to move to the trash.</param>
-    public sealed record CleanupRequest(Guid? Keep, Guid[]? Trash);
+    /// <param name="Review">The <c>review</c> of the group as the user reviewed it, read with <c>GET /duplicates/{sha256}</c>.</param>
+    public sealed record CleanupRequest(Guid? Keep, Guid[]? Trash, string? Review);
 
     /// <param name="Trashed">How many copies left the library.</param>
     /// <param name="Deleted">True when trash retention is zero and the copies were deleted for good.</param>
@@ -155,10 +157,11 @@ public static class Duplicates
     public sealed record CleanupResult(int Trashed, bool Deleted, DuplicateGroup? Group);
 
     /// <summary>
-    /// Trashes copies of a group in one step. Every copy named must still be an active copy, a copy must stay active,
-    /// and with <c>keep</c> the copies named must be exactly every other active copy. Otherwise nothing changes and the
-    /// answer is 409 <c>duplicates_changed</c>, so a copy is never trashed that wasn't reviewed, and two cleanups can't
-    /// together leave no copy.
+    /// Trashes copies of a group in one step, or deletes them when trash retention is zero. The group must be as it was
+    /// reviewed (same copies, links, tags, fields and attachments, see <c>review</c>), every copy named must still be
+    /// active, a copy must stay active, and with <c>keep</c> the copies named must be exactly every other copy.
+    /// Otherwise nothing changes and the answer is 409 <c>duplicates_changed</c>, so nothing is trashed that the user
+    /// didn't see as it is, and two cleanups can't together leave no copy.
     /// </summary>
     internal static async Task<IResult> CleanupAsync(string sha256, CleanupRequest body, ClaimsPrincipal user, AvenvailDbContext db, FileLifecycleService lifecycle, CancellationToken ct)
     {
@@ -175,9 +178,15 @@ public static class Duplicates
         var hash = Convert.FromHexString(sha256);
         var deleted = lifecycle.RetentionDays == 0;
         List<StoredFile> files;
+        IReadOnlyList<Guid> purge = [];
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
-            var active = await Of(db, ownerId, hash, []).Select(f => f.Id).ToListAsync(ct);
+            var group = await GroupAsync(db, ownerId, hash, MaxCleanupFiles, ct);
+            if (group is null || group.Review != body.Review || group.Files.Count != group.Count)
+            {
+                return Changed();
+            }
+            var active = group.Files.Select(f => f.Id).ToList();
             var stays = active.Except(trash).ToList();
             var changed = trash.Any(id => !active.Contains(id))
                 || stays.Count == 0
@@ -189,7 +198,14 @@ public static class Duplicates
             files = await db.Files.Where(f => trash.Contains(f.Id)).Include(f => f.Blob).Include(f => f.Shares).AsSplitQuery().ToListAsync(ct);
             try
             {
-                await lifecycle.MoveToTrashAsync(files, ct);
+                if (deleted)
+                {
+                    purge = await lifecycle.MarkDeletedAsync(files, ct);
+                }
+                else
+                {
+                    await lifecycle.MoveToTrashAsync(files, ct);
+                }
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -197,11 +213,8 @@ public static class Duplicates
             }
             await tx.CommitAsync(ct);
         }
-        if (deleted)
-        {
-            await lifecycle.DeleteAsync(files, ct);
-        }
-        return Results.Ok(new CleanupResult(files.Count, deleted, await GroupAsync(db, ownerId, hash, MaxCleanupFiles, ct)));
+        await lifecycle.PurgeAsync(purge);
+        return Results.Ok(new CleanupResult(files.Count, deleted, await GroupAsync(db, ownerId, hash, MaxCleanupFiles, CancellationToken.None)));
 
         static IResult Changed() => ApiProblems.Result(StatusCodes.Status409Conflict, "duplicates_changed", "The copies in this group changed. Review the group again.");
     }
@@ -236,10 +249,12 @@ public static class Duplicates
         var count = rows.Count < limit ? rows.Count : Math.Max(rows.Count, await query.CountAsync(ct));
         var first = rows[0];
         var size = rows.Max(r => r.Size);
+        var review = string.Join('\n', rows.Select(r => $"{r.Id:N} {r.Shares} {r.Fields} {r.Attachments} {string.Join(',', r.Tags.Select(t => t.Id.ToString("N")))}"));
         return new DuplicateGroup(
             Convert.ToHexStringLower(sha256), size, count, size * (count - 1),
             new DuplicatePreview(first.Id, first.DisplayName, first.MimeType, FileEndpoints.ContentPath(first.Id), FileEndpoints.ThumbnailPath(first.Id, first.Thumbnail),
                 first.Text is { } text ? AttachmentEndpoints.ContentPath(first.Id, text) : null),
-            [.. rows.Select(r => new DuplicateCopy(r.Id, r.DisplayName, r.FolderId, r.CreatedAt, FileEndpoints.ContentPath(r.Id), r.Tags, r.Shares, r.Fields, r.Attachments))]);
+            [.. rows.Select(r => new DuplicateCopy(r.Id, r.DisplayName, r.FolderId, r.CreatedAt, FileEndpoints.ContentPath(r.Id), r.Tags, r.Shares, r.Fields, r.Attachments))],
+            Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{count}\n{review}")))[..32]);
     }
 }

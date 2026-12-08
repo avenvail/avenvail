@@ -189,6 +189,10 @@ export type CleanupRequest = {
      * The copies to move to the trash.
      */
     trash?: null | Array<string>;
+    /**
+     * The `review` of the group as the user reviewed it, read with `GET /duplicates/{sha256}`.
+     */
+    review?: null | string;
 };
 
 export type CleanupResult = {
@@ -513,6 +517,10 @@ export type DuplicateGroup = {
      * The copies, oldest first: at most fifty in the list, at most a thousand when the group is read on its own.
      */
     files: Array<DuplicateCopy>;
+    /**
+     * Stands for the copies listed with their links, tags, fields and attachments; it changes when any of them do. A cleanup sends back the one from the group read on its own.
+     */
+    review: string;
 };
 
 export type DuplicatePage = {
