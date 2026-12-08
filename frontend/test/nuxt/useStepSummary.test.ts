@@ -12,6 +12,7 @@ const nodes = [
 	{ id: 'avenvail.core.add-tags', type: 'avenvail.core.add-tags@1', name: 'Add tags' },
 	{ id: 'avenvail.core.set-field', type: 'avenvail.core.set-field@1', name: 'Set field' },
 	{ id: 'avenvail.core.file-uploaded', type: 'avenvail.core.file-uploaded@1', name: 'File uploaded' },
+	{ id: 'avenvail.core.file-processed', type: 'avenvail.core.file-processed@1', name: 'File processing completed' },
 	{ id: 'avenvail.core.paste-saved', type: 'avenvail.core.paste-saved@1', name: 'Paste saved' },
 	{ id: 'avenvail.core.tag-added', type: 'avenvail.core.tag-added@1', name: 'Tag added' },
 ]
@@ -94,6 +95,16 @@ describe('useStepSummary', () => {
 		expect(summarize(uploaded)).toContain('Receipts')
 		expect(summarize(pasted)).toContain('Receipts')
 		expect(summarize(tagged)).toBe('receipt')
+	})
+
+	it('summarizes File processing completed like File uploaded', async () => {
+		api.listFolders!.mockImplementation(async () => ({ data: { items: [{ id: 'f1', name: 'Clips', parentId: null }] } }))
+		const summarize = await setup()
+		const processed = step('avenvail.core.file-processed@1', { folder: { id: 'f1' } })
+		summarize(processed)
+		await flushPromises()
+		expect(summarize(processed)).toBe(summarize(step('avenvail.core.file-uploaded@1', { folder: { id: 'f1' } })))
+		expect(summarize(processed)).toContain('Clips')
 	})
 
 	it('says "Any tag" only when no tag is chosen', async () => {

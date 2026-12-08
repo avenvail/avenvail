@@ -334,5 +334,13 @@ public sealed class TestWorkflowFiles(IServiceScopeFactory scopes, JobLease leas
         return await WorkflowFiles.CopiesAsync(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>(), run.OwnerId, WorkflowFiles.Sha(sha256), except, limit, ct);
     }
 
+    public async Task<FileMedia> GetMediaAsync(FileRef file, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        await CurrentAsync(db, file.Id, ct);
+        return await WorkflowFiles.MediaAsync(db, run.OwnerId, file.Id, ct) ?? throw Unavailable("file");
+    }
+
     private static NodeException Unavailable(string what) => new("resource_unavailable", $"The {what} isn't available: it was deleted, trashed or belongs to someone else.");
 }

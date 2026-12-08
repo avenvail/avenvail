@@ -38,5 +38,7 @@ public static class AvenvailEvents
     public const string FileFieldChanged = "file.field-changed";
     public const string FileAttachmentAdded = "file.attachment-added";
     public const string FileAttachmentRemoved = "file.attachment-removed";
+    /// <summary>Every processor queued for the file has finished with its current content.</summary>
+    public const string FileProcessed = "file.processed";
     public const string UploadQuarantined = "upload.quarantined";
 }

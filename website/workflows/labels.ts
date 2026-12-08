@@ -29,6 +29,7 @@ export const triggerIcons: Record<string, string> = {
 	'avenvail.core.schedule@1': 'i-lucide-clock',
 	'avenvail.core.webhook@1': 'i-lucide-webhook',
 	'avenvail.core.manual@1': 'i-lucide-play',
+	'avenvail.core.file-processed@1': 'i-lucide-list-checks',
 }
 
 export const aiLabels = {

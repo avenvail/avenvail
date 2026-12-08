@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Description>The Avenvail Media connection, and the processors that make video posters and read media details through it.</Description>
+    <Description>The Avenvail Media connection, the processors that make video posters and read media details through it, and the Read media metadata step.</Description>
   </PropertyGroup>
 
   <ItemGroup>

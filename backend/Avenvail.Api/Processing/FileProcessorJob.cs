@@ -150,6 +150,7 @@ public sealed partial class FileProcessorJob(
         var version = o.Processor.Version;
         var keep = !ProcessorSkipReasons.Unprocessable(reason);
         var now = DateTime.UtcNow;
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         var rows = await Owned(o).ExecuteUpdateAsync(s => s
             .SetProperty(r => r.State, r => keep && r.SucceededVersion == version ? ProcessorRunState.Succeeded : ProcessorRunState.Skipped)
             .SetProperty(r => r.SkipReason, r => keep && r.SucceededVersion == version ? null : reason)
@@ -161,8 +162,10 @@ public sealed partial class FileProcessorJob(
             .SetProperty(r => r.UpdatedAt, now), ct);
         if (rows > 0)
         {
+            await processing.AnnounceIfDoneAsync(o.File.Id, CancellationToken.None);
             await NotifyAsync(o);
         }
+        await tx.CommitAsync(CancellationToken.None);
     }
 
     /// <summary>A failure counts only for the content it happened on; a file trashed meanwhile is recorded as trashed.</summary>
@@ -171,6 +174,7 @@ public sealed partial class FileProcessorJob(
         var version = o.Processor.Version;
         var blobId = o.File.BlobId;
         var now = DateTime.UtcNow;
+        await using var tx = await db.Database.BeginTransactionAsync(CancellationToken.None);
         var rows = await OwnedAndCurrent(o).ExecuteUpdateAsync(s => s
             .SetProperty(r => r.State, ProcessorRunState.Failed)
             .SetProperty(r => r.SkipReason, (string?)null)
@@ -182,12 +186,13 @@ public sealed partial class FileProcessorJob(
             .SetProperty(r => r.UpdatedAt, now), CancellationToken.None);
         if (rows > 0)
         {
+            await processing.AnnounceIfDoneAsync(o.File.Id, CancellationToken.None);
             await NotifyAsync(o);
+            await tx.CommitAsync(CancellationToken.None);
+            return;
         }
-        else
-        {
-            await RecordTrashedAsync(o);
-        }
+        await tx.CommitAsync(CancellationToken.None);
+        await RecordTrashedAsync(o);
     }
 
     private async Task NotifyAsync(Owner o)
@@ -393,6 +398,7 @@ public sealed partial class FileProcessorJob(
             {
                 textUsed = await CommitTextAsync(file, processor, text, textBlob, replaced);
             }
+            await processing.AnnounceIfDoneAsync(fileId, CancellationToken.None);
             db.Invalidate(Processed(file));
             await db.SaveChangesAsync(CancellationToken.None);
             await tx.CommitAsync(CancellationToken.None);

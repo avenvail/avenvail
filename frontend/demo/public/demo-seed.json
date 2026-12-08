@@ -8902,6 +8902,132 @@
 				"runsOnFiles": true
 			},
 			{
+				"type": "avenvail.core.file-processed@1",
+				"id": "avenvail.core.file-processed",
+				"version": 1,
+				"kind": "trigger",
+				"category": "triggers",
+				"name": "File processing completed",
+				"description": "Runs once a file's thumbnail, media details and other processing are done.",
+				"icon": "i-lucide-list-checks",
+				"pluginId": "avenvail.core",
+				"pluginRelease": "0.11.0-preview.4f6e794+4f6e794ae41187cbbb6f0fc7f002398b6714a5d8",
+				"outputs": [
+					{
+						"name": "file",
+						"type": "file",
+						"sensitive": false,
+						"label": null,
+						"description": null,
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "failed",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Something failed",
+						"description": "A processor couldn't process the file, such as a damaged video.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "waiting",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Waiting for a connection",
+						"description": "A processor needs a connection nobody has added, such as Avenvail Media for videos.",
+						"mayBeEmpty": false,
+						"example": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"mimeTypes": {
+							"x-type": "string-list",
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"maxItems": 20,
+							"title": "File types",
+							"description": "Kinds of files such as images or documents, or MIME types such as image/png or image/*. Empty means every file.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-editor": "file-types"
+						},
+						"folder": {
+							"x-type": "folder",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Folder",
+							"description": "Only files in this folder.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false
+						},
+						"onlyComplete": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": true,
+							"title": "Only when complete",
+							"description": "Don't run when processing failed or waits for a connection. A file that waits runs once it's processed.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": false,
+				"dataTransmitted": "none",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": "library",
+				"eventType": "file.processed",
+				"latest": true,
+				"workflowKinds": [
+					"library"
+				],
+				"aliases": [
+					"Processing finished",
+					"Thumbnail ready",
+					"Media details ready"
+				],
+				"keywords": [
+					"processed",
+					"processing",
+					"thumbnail",
+					"media",
+					"video",
+					"audio",
+					"duration",
+					"ready",
+					"done"
+				],
+				"groups": [],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": true
+			},
+			{
 				"type": "avenvail.core.file-received@1",
 				"id": "avenvail.core.file-received",
 				"version": 1,
@@ -12793,6 +12919,235 @@
 					}
 				],
 				"surface": "both",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.media.read-metadata@1",
+				"id": "avenvail.media.read-metadata",
+				"version": 1,
+				"kind": "transform",
+				"category": "data",
+				"name": "Read media metadata",
+				"description": "Reads a video or audio file's duration, resolution and codecs, so later steps can branch on them.",
+				"icon": "i-lucide-clapperboard",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "found",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Has details",
+						"description": "Whether processing read details from the file. False for files that aren't video or audio, or when there's no media connection.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "duration",
+						"type": "duration",
+						"sensitive": false,
+						"label": null,
+						"description": "How long it plays.",
+						"mayBeEmpty": true,
+						"example": "PT1M32.5S"
+					},
+					{
+						"name": "seconds",
+						"type": "number",
+						"sensitive": false,
+						"label": "Duration in seconds",
+						"description": null,
+						"mayBeEmpty": true,
+						"example": "92.5"
+					},
+					{
+						"name": "width",
+						"type": "number",
+						"sensitive": false,
+						"label": null,
+						"description": "Displayed width in pixels, after rotation.",
+						"mayBeEmpty": true,
+						"example": "1920"
+					},
+					{
+						"name": "height",
+						"type": "number",
+						"sensitive": false,
+						"label": null,
+						"description": "Displayed height in pixels, after rotation.",
+						"mayBeEmpty": true,
+						"example": "1080"
+					},
+					{
+						"name": "orientation",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "landscape, portrait or square.",
+						"mayBeEmpty": true,
+						"example": "portrait"
+					},
+					{
+						"name": "hasVideo",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Has video",
+						"description": "False for audio, including songs with cover art.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "hasAudio",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Has audio",
+						"description": null,
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "format",
+						"type": "string",
+						"sensitive": false,
+						"label": "Container",
+						"description": null,
+						"mayBeEmpty": true,
+						"example": "mov"
+					},
+					{
+						"name": "videoCodec",
+						"type": "string",
+						"sensitive": false,
+						"label": "Video codec",
+						"description": null,
+						"mayBeEmpty": true,
+						"example": "h264"
+					},
+					{
+						"name": "audioCodec",
+						"type": "string",
+						"sensitive": false,
+						"label": "Audio codec",
+						"description": null,
+						"mayBeEmpty": true,
+						"example": "aac"
+					},
+					{
+						"name": "frameRate",
+						"type": "number",
+						"sensitive": false,
+						"label": "Frame rate",
+						"description": "Frames per second.",
+						"mayBeEmpty": true,
+						"example": "29.97"
+					},
+					{
+						"name": "bitrate",
+						"type": "number",
+						"sensitive": false,
+						"label": null,
+						"description": "Bits per second over the whole file.",
+						"mayBeEmpty": true,
+						"example": "8000000"
+					},
+					{
+						"name": "rotation",
+						"type": "number",
+						"sensitive": false,
+						"label": null,
+						"description": "Clockwise degrees a player turns the picture: 0, 90, 180 or 270.",
+						"mayBeEmpty": true,
+						"example": null
+					},
+					{
+						"name": "audioChannels",
+						"type": "number",
+						"sensitive": false,
+						"label": "Audio channels",
+						"description": null,
+						"mayBeEmpty": true,
+						"example": "2"
+					},
+					{
+						"name": "sampleRate",
+						"type": "number",
+						"sensitive": false,
+						"label": "Sample rate",
+						"description": "Audio samples per second.",
+						"mayBeEmpty": true,
+						"example": "48000"
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "File",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true
+						},
+						"wait": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": true,
+							"title": "Wait for processing",
+							"description": "While the file is still being processed, wait for its details instead of going on without them.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": false,
+				"dataTransmitted": "none",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Media details",
+					"Video details",
+					"Get duration"
+				],
+				"keywords": [
+					"video",
+					"audio",
+					"duration",
+					"length",
+					"resolution",
+					"codec",
+					"frame rate",
+					"fps",
+					"bitrate",
+					"ffprobe",
+					"metadata"
+				],
+				"groups": [],
+				"surface": "inline",
 				"initialSettings": null,
 				"runsOnFiles": null
 			},

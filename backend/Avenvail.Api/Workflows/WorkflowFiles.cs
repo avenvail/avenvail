@@ -87,6 +87,26 @@ public sealed class WorkflowFiles(
         return await ListTagsAsync(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>(), run.OwnerId, only, limit, ct);
     }
 
+    public async Task<FileMedia> GetMediaAsync(FileRef file, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await MediaAsync(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>(), run.OwnerId, file.Id, ct) ?? throw Unavailable("file");
+    }
+
+    internal static async Task<FileMedia?> MediaAsync(AvenvailDbContext db, Guid ownerId, Guid fileId, CancellationToken ct)
+    {
+        var file = await db.Files.AsNoTracking()
+            .Where(f => f.Id == fileId && f.OwnerId == ownerId && f.State == FileState.Active)
+            .Select(f => new { f.DurationMs, f.Width, f.Height, f.Media })
+            .SingleOrDefaultAsync(ct);
+        if (file is null)
+        {
+            return null;
+        }
+        var processing = await db.ProcessorRuns.AnyAsync(r => r.FileId == fileId && r.State == ProcessorRunState.Queued, ct);
+        return new FileMedia(processing, file.DurationMs is { } ms ? TimeSpan.FromMilliseconds(ms) : null, file.Width, file.Height, FileEndpoints.MediaDetailsOf(file.Media));
+    }
+
     internal static async Task<IReadOnlyList<TagValue>> ListTagsAsync(AvenvailDbContext db, Guid ownerId, IReadOnlyList<TagRef>? only, int limit, CancellationToken ct)
     {
         var tags = db.Tags.AsNoTracking().Where(t => t.OwnerId == ownerId);

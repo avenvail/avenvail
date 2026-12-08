@@ -1,6 +1,6 @@
 import type { Definition } from '../../../demo/mock/engine'
 import { describe, expect, it } from 'vitest'
-import { evaluateRule, render, startRunAsync, triggerAccepts } from '../../../demo/mock/engine'
+import { evaluateRule, mediaOutputs, render, startRunAsync, triggerAccepts } from '../../../demo/mock/engine'
 import { stateFromSnapshot, withOrigin } from '../../../demo/mock/store'
 import { backfill, parseDefinition, validate } from '../../../demo/mock/workflows'
 import { demoStore, fileNamed, snapshot } from './helpers'
@@ -73,6 +73,32 @@ describe('demo runs', () => {
 		const file = store.state.files.find(f => f.detail.id === runs[0]!.run.subjectFileId)!
 		expect(Date.parse(runs[0]!.run.startedAt!)).toBeGreaterThanOrEqual(Date.parse(file.detail.createdAt))
 		expect(Date.parse(runs[0]!.run.startedAt!) - Date.parse(file.detail.createdAt)).toBeLessThan(60_000)
+	})
+
+	it('reads media metadata from the file like the server', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		expect(mediaOutputs(file)).toMatchObject({ found: false, seconds: null, hasVideo: false, orientation: null })
+		file.detail.width = 1080
+		file.detail.height = 1920
+		file.detail.media = { durationMs: 92500, format: 'mov', videoCodec: 'h264', audioCodec: 'aac', frameRate: 29.97, bitrate: 8000000, rotation: 90, hasAudio: true, audioChannels: 2, sampleRate: 48000 }
+		const read: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.file-processed@1', settings: {} },
+			steps: [
+				{ id: 'media', type: 'avenvail.media.read-metadata@1', settings: {} },
+				{ id: 'values', type: 'avenvail.core.set-values@1', settings: { values: [{ name: 'outcome', value: { template: '{{ trigger.failed }} {{ trigger.waiting }}' } }] } },
+			],
+			edges: [{ from: 'trigger', to: 'media' }, { from: 'media', to: 'values' }],
+		}
+		const { run, done } = startRunAsync(store, store.state.workflows[0]!, read, file, { test: false, delayMs: 0 })
+		await done
+		expect(run.run.state).toBe('succeeded')
+		const step = run.history.find(h => h.stepId === 'media')!
+		expect(step.log ?? '').not.toMatch(/Simulated/)
+		expect(step.outputs).toMatchObject({ found: true, duration: 'PT92.5S', seconds: 92.5, orientation: 'portrait', hasVideo: true, videoCodec: 'h264' })
+		expect(run.history.find(h => h.stepId === 'values')?.outputs).toMatchObject({ outcome: 'false false' })
 	})
 
 	it('validates drafts with the catalog', () => {

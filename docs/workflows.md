@@ -294,7 +294,7 @@ A library workflow's subject is the file in its trigger event (or the file the u
 | --- | --- | --- | --- |
 | File received | intake | An upload resolves to this workflow (see above); filters on MIME type, size, and in `automatic` mode tokens | `content`, `source` |
 | Manual | library | The user runs it on files from Files, the inspector or Ctrl+K | `file` |
-| File ready | library | A saved file's processing reaches a final state, or 2 minutes pass | `file`, `processing` |
+| File processing completed | library | No processor is queued for an active, non-imported file any more | `file`, `failed`, `waiting` |
 | File uploaded | library | A file is saved, before processing | `file` |
 | Tag added | library | A tag is added to a file | `file`, `tag` |
 | Field changed | library | A field value is set or changed | `file`, `field`, `previous` |
@@ -302,8 +302,7 @@ A library workflow's subject is the file in its trigger event (or the file the u
 | Schedule | library | A scheduled time comes (daily time, interval of at least 5 minutes, or cron, in a time zone) | `scheduledAt`, and `file` when it runs on files |
 | Webhook | library | A `POST` to the workflow's secret URL | `body`, `query`, `headers`, `method`, `receivedAt`, and `file` when it runs on files |
 
-- **File ready reports how processing went.** `trigger.processing.status` is `succeeded` (every processor succeeded), `partial` (some failed), `failed` (all failed), `timed_out` (still running after 2 minutes) or `none` (no processor accepted the file), with `processors[]` giving each processor's id, version and status. Workflows that need dimensions should check it. It needs a new `file.processed` event.
-- **One File ready per processing generation.** A file's processing generation starts at upload and again whenever processing is re-queued (retry from the inspector, a processor version backfill). Each generation produces exactly one `file.processed` event, deduplicated by `{fileId}:{generation}`: either when every processor reaches a final state or at the 2 minute timeout, whichever comes first. A processor that finishes after the timeout updates the file's facts but produces no second event for that generation. Retrying processing starts a new generation, which can trigger File ready again.
+- **File processing completed** listens for `file.processed`. The event is added in the transaction that records a processor's outcome (or queues the file, when no processor has anything to do), after the outcome is written. SQLite transactions take the write lock when they begin, so of two processors finishing at once only the later one sees nothing queued, and each round of processing produces one event. The payload carries `blobId`, `failed` (a run failed) and `waiting` (a run waits for a connection), computed over the processors that are installed. A run starts only if the file still has that blob, so content replaced meanwhile waits for its own round; with *Only when complete* (the default) it also needs `failed` and `waiting` false, so a video that waited for a media connection starts it once processed. There is no timeout: media processors may take an hour. Processing again (Run now, regenerate, new content, a backlog after a setting or connection change) is a new round. Imports pass `announce: false`, and later rounds skip files with an `ImportedRecord`. Sending files computes `failed` and `waiting` from the file's runs.
 - Trigger filters reference resources by id (folders, tags, fields, tokens).
 - **Schedules and webhooks run on nothing, a named file or a search.** With *Each file a search finds*, one time or request starts one run per matching active file (at most 500, oldest first, skipping files with an unfinished run of the workflow), all under the same event id, so a retry of the `workflow.trigger` job starts nothing twice. A webhook can instead name a file with `fileId`.
 - **Schedules** live in `WorkflowSchedules` (next and last time, the revision and the interval anchor), kept in step with enabled schedule workflows by `WorkflowScheduler`, which a hosted service ticks every 30 seconds. A due time queues a `workflow.trigger` job keyed by an event id derived from the workflow and the time. A new revision or re-enabling counts from then; a time missed while the server was down runs once.
@@ -468,7 +467,7 @@ Core nodes are in a `avenvail.core` plugin, image nodes extend `avenvail.images`
 
 | Node | Kind | Settings → outputs | Delivery step |
 | --- | --- | --- | --- |
-| Manual, file ready, file uploaded, tag added, field changed, moved into folder | trigger | Filters → `file` | 2 |
+| Manual, file processing completed, file uploaded, tag added, field changed, moved into folder | trigger | Filters → `file` | 2 |
 | Condition | condition | Rules (`all`/`any`, one level of groups) → `true`, `false` | 3 |
 | Switch | condition | Value, ordered cases → one port per case, `default` | 3 |
 | Already in library | condition | Target or content → `yes`/`no`, `duplicate`, `count`, `original`; compares Blob SHA-256 with the owner's active files, never the run's own file | — |

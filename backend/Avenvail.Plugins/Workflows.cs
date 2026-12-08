@@ -657,7 +657,15 @@ public interface IWorkflowFiles
 
     /// <summary>The owner's library files whose bytes have this SHA-256 (hex), oldest first.</summary>
     Task<FileCopies> FindCopiesAsync(string sha256, IReadOnlyList<FileRef> except, int limit, CancellationToken ct);
+
+    /// <summary>What processing has read from the file's video or audio so far, and whether it's still at work.</summary>
+    Task<FileMedia> GetMediaAsync(FileRef file, CancellationToken ct);
 }
+
+/// <param name="Processing">A processor is still queued for the file, so details may still arrive.</param>
+/// <param name="Width">Displayed size, after rotation.</param>
+/// <param name="Details">Null until a processor reads them.</param>
+public sealed record FileMedia(bool Processing, TimeSpan? Duration, int? Width, int? Height, MediaDetails? Details);
 
 /// <param name="Count">How many files match; <paramref name="Files"/> holds at most the limit asked for.</param>
 public sealed record FileCopies(int Count, IReadOnlyList<WorkflowFile> Files);
