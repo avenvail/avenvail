@@ -32,10 +32,22 @@ export function textDirection(code: string): 'ltr' | 'rtl' {
 }
 
 export function uiLocaleName(code: string, available: string[]) {
-	const exact = code.toLowerCase().replace('-', '_')
+	const exact = code.toLowerCase().replaceAll('-', '_')
 	if (available.includes(exact)) return exact
-	const base = exact.split('_')[0]!
-	return available.includes(base) ? base : undefined
+	const wanted = new Intl.Locale(code).maximize()
+	const sameScript = available
+		.map(name => ({ name, locale: new Intl.Locale(name.replaceAll('_', '-')).maximize() }))
+		.filter(c => c.locale.language === wanted.language && c.locale.script === wanted.script)
+	return (sameScript.find(c => c.locale.region === wanted.region)
+		?? sameScript.find(c => c.name === wanted.language)
+		?? sameScript[0])?.name
+}
+
+/** The selected language when it names a script or region; otherwise the browser's regional variant of it (en-GB dates for en). */
+export function formatLocaleFor(selected: string, preferred: readonly string[]) {
+	const locale = new Intl.Locale(selected)
+	if (locale.script || locale.region) return selected
+	return preferred.find(l => new Intl.Locale(l).language === locale.language) ?? selected
 }
 
 function englishRule(choice: number, choicesLength: number) {

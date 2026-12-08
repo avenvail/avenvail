@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { baseCompile, createParser } from '@intlify/message-compiler'
 import { expect, test } from '@playwright/test'
-import { languageName, languageTag, localeFiles, pluralCategories, pluralRule, textDirection, uiLocaleName } from '../i18n/locales'
+import { formatLocaleFor, languageName, languageTag, localeFiles, pluralCategories, pluralRule, textDirection, uiLocaleName } from '../i18n/locales'
 
 const dir = fileURLToPath(new URL('../i18n/locales', import.meta.url))
 const read = (file: string) => JSON.parse(readFileSync(`${dir}/${file}`, 'utf8')) as Record<string, unknown>
@@ -35,7 +35,7 @@ const placeholders = (message: string) => {
 	forms(message).forEach(visit)
 	return [...keys].sort()
 }
-const isEmpty = (form: Node) => (form.items ?? []).every(item => item.type === 3 && !item.value?.trim())
+const isEmpty = (form: Node) => (form.items ?? []).every(item => (item.type === 3 || item.type === 9) && !item.value?.trim())
 
 function syntaxErrors(message: string) {
 	const errors: string[] = []
@@ -68,12 +68,26 @@ test('the page direction follows the language', () => {
 	expect(textDirection('pt-BR')).toBe('ltr')
 })
 
-test('the Nuxt UI locale is the exact match, then the base language', () => {
-	const available = ['en', 'de', 'de_ch', 'pt', 'pt_br']
+test('the Nuxt UI locale is the exact match, then one in the same script', () => {
+	const available = ['en', 'de', 'de_ch', 'fa_ir', 'nb_no', 'pt', 'pt_br', 'sr', 'sr_latn', 'zh_cn', 'zh_tw']
 	expect(uiLocaleName('de-CH', available)).toBe('de_ch')
 	expect(uiLocaleName('pt-BR', available)).toBe('pt_br')
 	expect(uiLocaleName('de-AT', available)).toBe('de')
+	expect(uiLocaleName('fa', available)).toBe('fa_ir')
+	expect(uiLocaleName('nb', available)).toBe('nb_no')
+	expect(uiLocaleName('zh-Hans', available)).toBe('zh_cn')
+	expect(uiLocaleName('zh-Hant', available)).toBe('zh_tw')
+	expect(uiLocaleName('zh-HK', available)).toBe('zh_tw')
+	expect(uiLocaleName('sr-Latn-RS', available)).toBe('sr_latn')
+	expect(uiLocaleName('sr', available)).toBe('sr')
 	expect(uiLocaleName('fil', available)).toBeUndefined()
+})
+
+test('dates use the selected script or region, or the browser\'s variant of a bare language', () => {
+	expect(formatLocaleFor('sr-Latn', ['sr-Cyrl', 'en'])).toBe('sr-Latn')
+	expect(formatLocaleFor('pt-BR', ['pt-PT'])).toBe('pt-BR')
+	expect(formatLocaleFor('en', ['de', 'en-GB'])).toBe('en-GB')
+	expect(formatLocaleFor('en', ['de'])).toBe('en')
 })
 
 test('plural forms are the CLDR categories for whole numbers, with an optional leading form for zero', () => {
@@ -97,6 +111,8 @@ test('plural forms are the CLDR categories for whole numbers, with an optional l
 test('plural forms come from the parsed message', () => {
 	expect(forms('{\'/\'} | {n} Datei | {n} Dateien').map(isEmpty)).toEqual([false, false, false])
 	expect(forms('Keine Dateien |  | {n} Dateien').map(isEmpty)).toEqual([false, true, false])
+	expect(forms('{\'\'} | {n} Datei | {n} Dateien').map(isEmpty)).toEqual([true, false, false])
+	expect(forms('{\' \'}').map(isEmpty)).toEqual([true])
 	expect(forms('Ein {\'|\'} Zeichen')).toHaveLength(1)
 	expect(placeholders('{n} {\'{name}\'} von {name} | {count}')).toEqual(['count', 'n', 'name'])
 })

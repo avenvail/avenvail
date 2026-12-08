@@ -1,5 +1,6 @@
 import { csrfHeaders } from '~/api/client'
 import * as Api from '~/api/generated'
+import { formatLocaleFor } from '~~/i18n/locales'
 
 /** Replaces properties the API describes loosely, such as JSON values, with the shape the app relies on. */
 export type Refine<T, U extends { [K in keyof U]: K extends keyof T ? unknown : never }> = Omit<T, keyof U> & U
@@ -331,11 +332,9 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void, f
 	return { result, abort }
 }
 
-/** The browser's regional variant when it matches the UI language (en-GB dates for en), else the UI language. */
+/** The locale for dates and numbers: the UI language, or the browser's regional variant of it (en-GB dates for en). */
 export function formatLocale(): string {
-	const language = i18n().locale.value
-	const base = language.split('-')[0]
-	return navigator.languages.find(l => l.split('-')[0] === base) ?? language
+	return formatLocaleFor(i18n().locale.value, navigator.languages)
 }
 
 export function formatDate(iso: string | null): string {
