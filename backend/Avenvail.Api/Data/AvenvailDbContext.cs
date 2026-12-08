@@ -30,6 +30,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
     public DbSet<Derivative> Derivatives => Set<Derivative>();
     public DbSet<ProcessorRun> ProcessorRuns => Set<ProcessorRun>();
     public DbSet<ProcessorSetting> ProcessorSettings => Set<ProcessorSetting>();
+    public DbSet<InstanceSetting> InstanceSettings => Set<InstanceSetting>();
     public DbSet<UploadSession> UploadSessions => Set<UploadSession>();
     public DbSet<Workflow> Workflows => Set<Workflow>();
     public DbSet<WorkflowDraft> WorkflowDrafts => Set<WorkflowDraft>();
@@ -117,6 +118,14 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
             t.HasIndex(x => new { x.OwnerId, x.CreatedAt });
             t.Property(x => x.Name).HasMaxLength(100);
             t.Property(x => x.IntakeMode).HasMaxLength(20);
+            t.Property(x => x.Kind).HasMaxLength(20).HasDefaultValue(ApiTokenKinds.Api);
+        });
+
+        model.Entity<InstanceSetting>(s =>
+        {
+            s.HasKey(x => x.Key);
+            s.Property(x => x.Key).HasMaxLength(100);
+            s.Property(x => x.Value).HasMaxLength(1000);
         });
 
         model.Entity<UploadSession>(u =>

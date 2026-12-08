@@ -30,10 +30,16 @@ using Avenvail.Api.Storage;
 using Avenvail.Api.Watching;
 using Avenvail.Api.Workflows;
 using Avenvail.Api.Connections;
+using Avenvail.Api.Assistant;
 
 if (args is ["healthcheck"])
 {
     return await HealthProbe.RunAsync();
+}
+if (args is ["mcp-tools", var catalogue])
+{
+    await File.WriteAllTextAsync(catalogue, AssistantCatalogue.Write(Avenvail.Api.Assistant.Tools.CoreAssistantTools.Registry()));
+    return 0;
 }
 
 var builder = WebApplication.CreateBuilder(args);
@@ -85,6 +91,7 @@ builder.Services.AddSingleton<IUploadStaging>(_ => new DiskUploadStaging(Path.Co
 builder.Services.AddSingleton<UploadSessionLocks>();
 builder.Services.AddScoped<FileLifecycleService>();
 builder.Services.AddLibrary();
+builder.Services.AddAvenvailMcp();
 builder.Services.AddScoped<Attachments>();
 builder.Services.AddScoped<StorageReconciler>();
 builder.Services.AddSingleton<ShareIssuer>();
@@ -165,11 +172,12 @@ builder.Services.Configure<IdentityPasskeyOptions>(o =>
 // Key ring persists in /data/keys so sessions and protected share tokens survive restarts.
 builder.Services.AddDataProtection().SetApplicationName("Avenvail").PersistKeysToFileSystem(new DirectoryInfo(keysDir));
 
-// Bearer requests authenticate only as API tokens, everything else only as browser sessions.
+// /mcp authenticates only assistant tokens. Elsewhere, bearer requests authenticate only as API tokens, everything else only as browser sessions.
 builder.Services
     .AddAuthentication("Avenvail")
     .AddPolicyScheme("Avenvail", "Bearer token or session cookie", o => o.ForwardDefaultSelector = ctx =>
-        ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+        McpServer.Handles(ctx.Request.Path) ? AssistantTokenAuthenticationHandler.SchemeName
+        : ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
             ? ApiTokenAuthenticationHandler.SchemeName
             : IdentityConstants.ApplicationScheme)
     .AddCookie(IdentityConstants.ApplicationScheme, o =>
@@ -187,6 +195,7 @@ builder.Services
         o.Events.OnRedirectToAccessDenied = ctx => ApiProblems.Write(ctx.HttpContext, StatusCodes.Status403Forbidden, "forbidden", "You do not have access to this resource.");
     })
     .AddScheme<AuthenticationSchemeOptions, ApiTokenAuthenticationHandler>(ApiTokenAuthenticationHandler.SchemeName, null)
+    .AddScheme<AuthenticationSchemeOptions, AssistantTokenAuthenticationHandler>(AssistantTokenAuthenticationHandler.SchemeName, null)
     .AddAvenvailSingleSignOn(avenvail)
     .AddAvenvailTwoFactor(avenvail);
 builder.Services.AddAuthorization(o => o.AddAvenvailPolicies());
@@ -204,6 +213,7 @@ builder.Services.AddRateLimiter(o =>
     o.AddShareUnlockRateLimit();
     o.AddUploadLinkRateLimit();
     o.AddShortLinkRateLimit();
+    o.AddMcpRateLimit(avenvail.Assistants);
 });
 
 builder.Services.AddProblemDetails();
@@ -253,9 +263,11 @@ app.UseMiddleware<CsrfOriginCheck>();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseMiddleware<LegacyLinkMiddleware>(true);
+app.UseMcpSwitch();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+app.UseMcpRevisions();
 app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/s") || ctx.Request.Path.StartsWithSegments("/d") || ctx.Request.Path.StartsWithSegments("/u"),
     share => share.UseRequestLocalization(SharePageStrings.Options()));
 
@@ -298,6 +310,8 @@ app.MapQuarantineEndpoints();
 app.MapImportEndpoints();
 app.MapWatchedFolderEndpoints();
 app.MapLiveEndpoints();
+app.MapAssistantEndpoints();
+app.MapAvenvailMcp();
 
 // Shares normally stop at the service worker; this only runs when it isn't installed yet.
 app.MapPost("/share-target", () => Results.Redirect("/share-target?error=1")).ExcludeFromDescription();

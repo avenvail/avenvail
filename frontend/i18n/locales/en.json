@@ -229,7 +229,8 @@
     "watched_folder_busy": "Avenvail is still importing a file from this folder. Try again in a moment.",
     "watched_folder_not_restored": "Avenvail couldn't put every file back into the folder, so the change was refused. See the folder's problems.",
     "user_not_found": "That user doesn't exist.",
-    "duplicates_changed": "The copies in this group changed since you opened it. Review the group again."
+    "duplicates_changed": "The copies in this group changed since you opened it. Review the group again.",
+    "assistants_disabled": "An administrator hasn't turned on AI assistants (MCP) for this instance."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -272,7 +273,8 @@
     "about": "About",
     "authentication": "Authentication",
     "processing": "Processing",
-    "linkPreviews": "Link previews"
+    "linkPreviews": "Link previews",
+    "assistants": "AI assistants"
   },
   "docs": {
     "learnMore": "Learn more",
@@ -658,6 +660,55 @@
         "automatic": "Automatic",
         "bypass": "No workflow"
       }
+    }
+  },
+  "assistants": {
+    "title": "AI assistants",
+    "intro": "Let an AI assistant such as Claude Code, Cursor or VS Code search, read and look at your files through MCP. It's off by default, and each assistant only gets the permissions you give its token.",
+    "loadError": "Couldn't load the AI assistant settings",
+    "endpoint": "MCP server URL",
+    "endpointHelp": "Add this to your assistant as a remote MCP server, with an assistant token as its Bearer token.",
+    "endpointCopied": "URL copied",
+    "instance": {
+      "title": "Allow AI assistants (MCP)",
+      "description": "Turns on the MCP server at /mcp for everyone on this instance. Each person still has to create their own assistant token, which they can revoke at any time.",
+      "privacy": "Avenvail doesn't contact an AI service when this is on. An assistant someone connects receives the content it asks for.",
+      "turnedOn": "AI assistants turned on",
+      "turnedOff": "AI assistants turned off",
+      "error": "Couldn't change the setting"
+    },
+    "off": {
+      "title": "Off on this instance",
+      "description": "An administrator can turn on AI assistants in this page's instance setting. Until then, no assistant can reach your library."
+    },
+    "tokens": {
+      "new": "New assistant token",
+      "newTitle": "New assistant token",
+      "createdTitle": "Assistant token created",
+      "empty": "No assistant tokens yet. Create one to connect an assistant.",
+      "nameHelp": "The assistant or computer that uses it, like Claude Code on your laptop.",
+      "revokeTitle": "Revoke assistant token?",
+      "revokeBody": "{name} stops working on the assistant's next request."
+    },
+    "scopes": {
+      "filesRead": {
+        "label": "Read your library",
+        "description": "Search, read and look at files, and list folders, tags, fields and share links. It can't change anything or see link URLs."
+      }
+    },
+    "clients": {
+      "claudeCode": "Claude Code",
+      "cursor": "Cursor",
+      "vscode": "VS Code",
+      "other": "Another assistant"
+    },
+    "setup": {
+      "client": "Set up",
+      "command": "Run this in a terminal:",
+      "json": "Add this to {file}:",
+      "header": "Add {url} as a remote MCP server (Streamable HTTP) and send this header:",
+      "copy": "Copy setup",
+      "copied": "Setup copied"
     }
   },
   "linkPreviews": {

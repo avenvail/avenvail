@@ -136,6 +136,7 @@ public static partial class ApiReference
         ("/api/v1/account-setup", "Sign-in"),
         ("/api/v1/setup", "Sign-in"),
         ("/api/v1/tokens", "API tokens"),
+        ("/api/v1/assistant", "AI assistants"),
         ("/api/v1/users", "Users"),
         ("/api/v1/instance", "Instance"),
         ("/api/v1/processing", "Instance"),
@@ -146,7 +147,7 @@ public static partial class ApiReference
     private static readonly string[] TagOrder =
     [
         "Uploads", "Files", "Folders", "Tags", "Fields", "Attachments", "Shares", "Trash", "Workflows", "Workflow runs", "Quarantine",
-        "Connections", "Imports", "Watched folders", "Live updates", "Account", "Sign-in", "Two-factor and passkeys", "Single sign-on", "API tokens", "Users", "Instance", "Other",
+        "Connections", "Imports", "Watched folders", "Live updates", "Account", "Sign-in", "Two-factor and passkeys", "Single sign-on", "API tokens", "AI assistants", "Users", "Instance", "Other",
     ];
 
     /// <summary>Endpoints for the dashboard only, kept documented for the app and its tests but never published.</summary>

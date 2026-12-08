@@ -201,6 +201,13 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<Guid?>("IntakeWorkflowId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("api");
+
                     b.Property<DateTime?>("LastUsedAt")
                         .HasColumnType("TEXT");
 
@@ -433,6 +440,25 @@ namespace Avenvail.Api.Data.Migrations
                         .HasFilter("\"State\" = 'Active'");
 
                     b.ToTable("Folders");
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Data.InstanceSetting", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("InstanceSettings");
                 });
 
             modelBuilder.Entity("Avenvail.Api.Data.Job", b =>

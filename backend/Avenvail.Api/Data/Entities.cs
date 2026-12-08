@@ -71,6 +71,14 @@ public sealed class ApiToken
     public Guid? IntakeWorkflowId { get; set; }
     /// <summary>How long an upload waits for its intake workflow to save it before responding, 0 to 60.</summary>
     public int IntakeWaitSeconds { get; set; }
+    /// <summary><see cref="ApiTokenKinds"/>: an API token for the REST API, or an assistant token that works only at <c>/mcp</c>.</summary>
+    public string Kind { get; init; } = ApiTokenKinds.Api;
+}
+
+public static class ApiTokenKinds
+{
+    public const string Api = "api";
+    public const string Assistant = "assistant";
 }
 
 public static class IntakeModes
@@ -451,6 +459,14 @@ public static class ProcessorErrorKinds
 }
 
 /// <summary>An administrator's choice for one processor. A processor with no row runs with its defaults.</summary>
+/// <summary>An instance-wide setting an administrator changed in the dashboard. A missing row means it was never set.</summary>
+public sealed class InstanceSetting
+{
+    public required string Key { get; init; }
+    public required string Value { get; set; }
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+}
+
 public sealed class ProcessorSetting
 {
     public required string Processor { get; init; }

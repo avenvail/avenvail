@@ -33,7 +33,7 @@ public static class TokenEndpoints
     private static async Task<IResult> ListAsync(ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
     {
         var ownerId = OwnerId(user);
-        var rows = await db.ApiTokens.Where(t => t.OwnerId == ownerId).OrderByDescending(t => t.Id).ToListAsync(ct);
+        var rows = await db.ApiTokens.Where(t => t.OwnerId == ownerId && t.Kind == ApiTokenKinds.Api).OrderByDescending(t => t.Id).ToListAsync(ct);
         return Results.Ok(rows.Select(t => new TokenItem(
             t.Id, t.Name, t.Identifier, [.. ApiTokens.ParseScopes(t.Scopes)], t.CreatedAt, t.ExpiresAt, t.LinkExpiryDays, t.LastUsedAt, t.RevokedAt, Intake(t))));
     }
@@ -90,7 +90,7 @@ public static class TokenEndpoints
     private static async Task<IResult> SetIntakeAsync(Guid id, TokenIntake request, ClaimsPrincipal user, AvenvailDbContext db, CancellationToken ct)
     {
         var ownerId = OwnerId(user);
-        var token = await db.ApiTokens.SingleOrDefaultAsync(t => t.Id == id && t.OwnerId == ownerId, ct);
+        var token = await db.ApiTokens.SingleOrDefaultAsync(t => t.Id == id && t.OwnerId == ownerId && t.Kind == ApiTokenKinds.Api, ct);
         if (token is null)
         {
             return ApiProblems.NotFound();
@@ -125,7 +125,7 @@ public static class TokenEndpoints
         var ownerId = OwnerId(user);
         var now = DateTime.UtcNow;
         var updated = await db.ApiTokens
-            .Where(t => t.Id == id && t.OwnerId == ownerId)
+            .Where(t => t.Id == id && t.OwnerId == ownerId && t.Kind == ApiTokenKinds.Api)
             .ExecuteUpdateAsync(u => u.SetProperty(t => t.RevokedAt, t => t.RevokedAt ?? now), ct);
         return updated == 0 ? ApiProblems.NotFound() : Results.NoContent();
     }

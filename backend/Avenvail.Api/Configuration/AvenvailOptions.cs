@@ -49,6 +49,8 @@ public sealed class AvenvailOptions
 
     public LiveOptions Live { get; set; } = new();
 
+    public AssistantOptions Assistants { get; set; } = new();
+
     /// <summary>
     /// One-time secret required to create the administrator on first run. When neither this nor
     /// <see cref="BootstrapSecretFile"/> is set, one is generated into the data directory.
@@ -83,6 +85,10 @@ public sealed class AvenvailOptions
         if (SignInsPerMinute < 1)
         {
             errors.Add("Avenvail:SignInsPerMinute must be at least 1.");
+        }
+        if (Assistants.RequestsPerMinute < 1)
+        {
+            errors.Add("Avenvail:Assistants:RequestsPerMinute must be at least 1.");
         }
         if (TrashRetentionDays < 0)
         {
@@ -234,6 +240,12 @@ public sealed class ResumableUploadOptions
 
     /// <summary>How long an unfinished upload is kept after its last chunk before its staged bytes are removed.</summary>
     public TimeSpan SessionLifetime { get; set; } = TimeSpan.FromHours(24);
+}
+
+public sealed class AssistantOptions
+{
+    /// <summary>Requests each assistant token may make to <c>/mcp</c> per minute.</summary>
+    public int RequestsPerMinute { get; set; } = 120;
 }
 
 public sealed class LiveOptions

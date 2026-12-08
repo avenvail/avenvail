@@ -62,6 +62,9 @@ export type Folder = Api.FolderItem
 export type ApiToken = Api.TokenItem
 export type TokenIntake = Api.TokenIntake
 export type CreatedToken = Api.CreatedToken
+export type AssistantStatus = Api.AssistantStatus
+export type AssistantToken = Api.AssistantTokenItem
+export type CreatedAssistantToken = Api.CreatedAssistantToken
 
 export type UploadResponse = Api.UploadResponse
 export type UploadState = Api.UploadState
