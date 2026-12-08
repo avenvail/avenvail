@@ -59,9 +59,29 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 	watch(selection.size, (n) => { if (!n) inspectorOpen.value = true })
 	watch(selectedId, (id) => { if (id !== routeFile.value) patchQuery({ file: id ?? undefined }) })
 
+	/** Files that left the view while selected alone, so the inspector stays open; they drop out once more are selected. */
+	const gone = new Set<string>()
+	function forget(id: string) {
+		if (extras.value.delete(id)) extras.value = new Map(extras.value)
+		if (!selection.has(id)) return
+		if (multi.value) selection.replace([...selection.ids.value].filter(x => x !== id))
+		else gone.add(id)
+	}
+	watch(selection.ids, (ids) => {
+		if (ids.size < 2 || !gone.size) return
+		const loaded = new Set(o.files().map(f => f.id))
+		const stale = [...ids].filter(id => gone.has(id) && !loaded.has(id))
+		for (const id of ids) if (!stale.includes(id)) gone.delete(id)
+		if (stale.length) {
+			stale.forEach(id => gone.delete(id))
+			selection.replace([...ids].filter(id => !stale.includes(id)))
+		}
+	})
+
 	/** A new folder: start from the file named in the URL, if any. */
 	function reset() {
 		extras.value = new Map()
+		gone.clear()
 		selection.replace(routeFile.value ? [routeFile.value] : [], routeFile.value)
 	}
 
@@ -114,6 +134,7 @@ export function useFileSelectionState(o: FileSelectionOptions) {
 		inspectorOpen,
 		reset,
 		prune,
+		forget,
 		previewId,
 		previewItems,
 		openPreview,

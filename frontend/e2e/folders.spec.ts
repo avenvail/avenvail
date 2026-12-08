@@ -107,15 +107,22 @@ test('folders page: drag files and folders onto the tree', async ({ page }) => {
 		await page.getByRole('dialog', { name: 'New folder' }).getByRole('button', { name: 'Create' }).click()
 		await expect(page.getByTestId('folder-list').getByRole('link', { name })).toBeVisible()
 	}
-	await page.getByTestId('file-input').setInputFiles({ name: file, mimeType: 'text/plain', buffer: Buffer.from('drag me\n') })
+	const other = `e2e-${run}-stays.txt`
+	await page.getByTestId('file-input').setInputFiles({ name: other, mimeType: 'text/plain', buffer: Buffer.from('stay here\n') })
 	const list = page.getByTestId('file-list')
+	await expect(list.getByText(other)).toBeVisible()
+	await page.getByTestId('file-input').setInputFiles({ name: file, mimeType: 'text/plain', buffer: Buffer.from('drag me\n') })
 	await expect(list.getByText(file)).toBeVisible()
+	await list.getByRole('button', { name: file }).click()
 
 	const panel = page.getByTestId('folder-tree-panel')
 	const tree = panel.getByRole('tree', { name: 'Folders' })
 	await list.getByText(file).dragTo(tree.getByRole('treeitem', { name: target }))
 	await expect(page.getByText(`Moved to ${target}`, { exact: true })).toBeVisible()
 	await expect(list.getByText(file)).toBeHidden()
+	await list.getByRole('button', { name: other }).click({ modifiers: ['ControlOrMeta'] })
+	await expect(page.getByTestId('bulk-bar')).toContainText('1 selected')
+	await page.getByTestId('bulk-clear').click()
 
 	await tree.getByRole('treeitem', { name: inner }).dragTo(tree.getByRole('treeitem', { name: target }))
 	await expect(page.getByTestId('folder-list').getByRole('link', { name: inner })).toBeHidden()

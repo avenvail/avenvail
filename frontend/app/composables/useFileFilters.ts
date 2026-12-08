@@ -62,6 +62,7 @@ export function useFileFilters(o: FileFiltersOptions) {
 	})
 	onScopeDispose(() => clearTimeout(searchTimer))
 	watch(q, (v) => {
+		if (!v && route.query.recursive === 'false') setFilters({ recursive: undefined }, true)
 		if (v !== search.value.trim()) {
 			clearTimeout(searchTimer)
 			search.value = v

@@ -23,6 +23,37 @@ async function setup(loaded: FileItem[], o: { hasMore?: boolean, lookup?: (ids: 
 }
 
 describe('useFileSelectionState', () => {
+	it('drops a file that left the view from the selection once another file is added', async () => {
+		const { state, files } = await setup([file('a'), file('b'), file('c')])
+		state.selection.only('a')
+		await nextTick()
+
+		files.value = [file('b'), file('c')]
+		state.forget('a')
+		expect([...state.selection.ids.value]).toEqual(['a'])
+
+		state.selection.toggle('b')
+		await nextTick()
+		expect([...state.selection.ids.value]).toEqual(['b'])
+
+		state.selection.toggle('c')
+		await nextTick()
+		files.value = [file('c')]
+		state.forget('b')
+		expect([...state.selection.ids.value]).toEqual(['c'])
+	})
+
+	it('keeps a file that left the view and came back', async () => {
+		const { state, files } = await setup([file('a'), file('b')])
+		state.selection.only('a')
+		files.value = [file('b')]
+		state.forget('a')
+		files.value = [file('a'), file('b')]
+		state.selection.toggle('b')
+		await nextTick()
+		expect([...state.selection.ids.value].sort()).toEqual(['a', 'b'])
+	})
+
 	it('keeps selected files that still match after a filter change, loaded or not', async () => {
 		const { state, files, lookup } = await setup([file('a'), file('b'), file('c')], {
 			hasMore: true,

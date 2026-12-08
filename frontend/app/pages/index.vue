@@ -439,6 +439,7 @@ const list = useFileList({
 	query: () => filters.query.value,
 	sort: () => sort.value,
 	atTop: () => (workspace.value?.scrollTop ?? 0) < 80,
+	onLeave: id => selected.forget(id),
 })
 const { files, total, nextCursor, loading, loadingMore, error, incoming, load, loadMore } = list
 

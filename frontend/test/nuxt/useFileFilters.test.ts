@@ -118,6 +118,30 @@ describe('useFileFilters', () => {
 		await vi.waitFor(() => expect(useRouter().currentRoute.value.query).toEqual({ folder: 'f1' }))
 	})
 
+	it('drops a turned-off Include subfolders once the search is emptied', async () => {
+		const { filters } = await setup()
+		await useRouter().replace({ query: { q: 'report', recursive: 'false' } })
+		expect(filters.query.value).toMatchObject({ folder: 'root' })
+
+		filters.search.value = ''
+		await vi.waitFor(() => expect(useRouter().currentRoute.value.query).toEqual({}))
+
+		filters.search.value = 'invoice'
+		await vi.waitFor(() => expect(useRouter().currentRoute.value.query.q).toBe('invoice'))
+		expect(filters.query.value).toMatchObject({ q: 'invoice', folder: undefined })
+	})
+
+	it('drops a turned-off Include subfolders when the last filter chip is removed', async () => {
+		const { filters } = await setup()
+		await useRouter().replace({ query: { folder: 'f1', q: 'type:image', recursive: 'false' } })
+		const part = { kind: 'filter', property: 'type', key: 'type', op: ':', negated: false, values: ['image'], start: 0, length: 10 } as SearchPart
+		filters.parsed.value = { q: 'type:image', parts: [part], problems: [] }
+
+		filters.removePart(part)
+		await vi.waitFor(() => expect(useRouter().currentRoute.value.query).toEqual({ folder: 'f1' }))
+		expect(filters.includeSubfolders.value).toBe(false)
+	})
+
 	it('turns an old tag and type link into search filters once tags have loaded', async () => {
 		await useRouter().replace({ query: { tag: ['t1', 't2'], match: 'any', type: 'image', q: 'report' } })
 		const { tags } = await setup({ t1: 'work', t2: 'personal' }, false)
