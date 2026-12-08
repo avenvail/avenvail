@@ -94,7 +94,7 @@ describe('account changes', () => {
 		}
 		vi.stubGlobal('XMLHttpRequest', FakeXhr)
 		getInstance.mockResolvedValue({ data: { uploadChunkBytes: 0 } })
-		useState('me', () => null).value = { id: 'loaded-id', name: 'admin' }
+		useState<{ id: string, name: string } | null>('me', () => null).value = { id: 'loaded-id', name: 'admin' }
 		const { result } = uploadFile(new File(['x'], 'x.txt'), () => {})
 		await expect(result).rejects.toThrow()
 		expect(sent[0]?.['X-Avenvail-User']).toBe('loaded-id')
