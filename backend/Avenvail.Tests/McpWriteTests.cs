@@ -320,6 +320,7 @@ public sealed partial class McpTests
             WriteTools.SavedAsync(files, new LibraryActor(_factory.AdminId(), null, Assistant: true), saved, null, ["Later"], CancellationToken.None));
         Assert.Equal("not_found", error.Code);
         Assert.Contains(file.ToString(), error.Message);
+        Assert.False(await WithDbAsync(db => db.Tags.AnyAsync(t => t.Name == "Later")));
     }
 
     [Fact]

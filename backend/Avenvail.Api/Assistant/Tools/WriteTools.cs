@@ -311,26 +311,15 @@ internal static class WriteTools
 
     public static async Task<SavedFileOutput> SavedAsync(LibraryFiles files, LibraryActor actor, SavedFile saved, FolderRef? folder, IReadOnlyList<string> tags, CancellationToken ct)
     {
-        var added = new List<string>();
-        if (saved.State == "active")
+        IReadOnlyList<string> added = [];
+        if (saved.State == "active" && tags.Count > 0)
         {
-            foreach (var tag in tags)
+            var result = await files.AddTagsAsync(actor, saved.Id, tags, ct);
+            if (result.Problem is { } problem)
             {
-                var result = await files.BulkAsync(actor, new BulkEndpoints.FileBulkRequest("tag", [saved.Id], null, tag, null), ct);
-                if (result.Problem is { } problem)
-                {
-                    throw new AssistantToolException(problem.Code, $"The file was saved as {saved.Id}, but tagging it failed: {problem.Detail}");
-                }
-                if (result.Value!.Items.FirstOrDefault(i => i.Id == saved.Id) is not { Ok: true } item)
-                {
-                    var code = result.Value.Items.FirstOrDefault(i => i.Id == saved.Id)?.Code ?? "tag_failed";
-                    throw new AssistantToolException(code, $"The file was saved as {saved.Id}, but tagging it failed ({code}). Tags added before it: {(added.Count == 0 ? "none" : string.Join(", ", added))}.");
-                }
-                if (result.Value.Tag is { } applied)
-                {
-                    added.Add(applied.Name);
-                }
+                throw new AssistantToolException(problem.Code, $"The file was saved as {saved.Id}, but tagging it failed, so it has none of the tags: {problem.Detail}");
             }
+            added = [.. result.Value!.Select(t => t.Name)];
         }
         return new SavedFileOutput(saved.Id, saved.Name, saved.MimeType, saved.Size, saved.State, folder, added);
     }
