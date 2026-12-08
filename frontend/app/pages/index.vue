@@ -140,6 +140,9 @@
 							</UButton>
 							<template #content>
 								<FilesFilterBuilder ref="builder" :q="parsed.q" :parts="parsed.parts" @change="search = $event" />
+								<div v-if="!filtered" class="border-t border-default px-3 py-2.5">
+									<UCheckbox v-model="includeSubfoldersFilter" size="sm" :label="t('files.includeSubfolders')" :description="t('files.includeSubfoldersHint')" data-testid="include-subfolders-option" />
+								</div>
 							</template>
 						</UPopover>
 						<USelect v-model="sort" :items="sortOptions" :aria-label="t('files.sortLabel')" class="w-44 sm:ms-auto" :ui="{ base: 'ring-default' }" />
@@ -169,7 +172,7 @@
 								data-testid="filter-chip-remove" @click="removePart(part)"
 							/>
 						</UFieldGroup>
-						<UCheckbox v-if="folderId" v-model="includeSubfoldersFilter" size="sm" :label="t('files.includeSubfolders')" class="px-1" data-testid="include-subfolders" />
+						<UCheckbox v-model="includeSubfoldersFilter" size="sm" :label="t('files.includeSubfolders')" class="px-1" data-testid="include-subfolders" />
 						<UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" @click="clearFilters">
 							{{ t('files.clearFilters') }}
 						</UButton>
@@ -412,7 +415,7 @@ const { loaded: tagsLoaded, byId: tagsById, refresh: refreshTags } = useTags()
 const { loaded: fieldsLoaded, refresh: refreshFields } = useFields()
 
 const filters = useFileFilters({ tags: { loaded: tagsLoaded, byId: tagsById } })
-const { folderId, filtered, recursive, includeSubfolders, includeSubfoldersFilter, sort, sortOptions, search, parsed, filterParts, problemText, chipLabel, removePart, clearFilters, setFilters } = filters
+const { folderId, searching, filtered, recursive, includeSubfolders, includeSubfoldersFilter, sort, sortOptions, search, parsed, filterParts, problemText, chipLabel, removePart, clearFilters, setFilters } = filters
 const currentFolder = computed(() => folderId.value ? byId.value.get(folderId.value) ?? null : null)
 const breadcrumb = computed(() => [
 	{ label: t('files.title'), icon: 'i-lucide-files', to: { path: '/' } },
@@ -482,7 +485,7 @@ const showLocation = computed(() => [...locations.value.values()].some(Boolean))
 const countLine = computed(() => {
 	if (filtered.value) {
 		if (!total.value) return ''
-		const matches = t('files.matching', { n: total.value }, total.value)
+		const matches = searching.value ? t('files.matching', { n: total.value }, total.value) : t('files.count', { n: total.value }, total.value)
 		return recursive.value ? `${matches} · ${t('files.includingSubfolders')}` : matches
 	}
 	return [

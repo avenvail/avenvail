@@ -431,6 +431,7 @@
     "searchAll": "Search files…",
     "searchFolder": "Search this folder…",
     "includeSubfolders": "Include subfolders",
+    "includeSubfoldersHint": "Also list files from the folders inside this one",
     "includingSubfolders": "Including subfolders",
     "searchSubfolders": "Search subfolders",
     "matching": "No matching files | {n} matching file | {n} matching files",

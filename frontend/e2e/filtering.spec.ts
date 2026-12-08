@@ -128,6 +128,37 @@ test('folder filters search descendants, honor Include subfolders and never leav
 	await expect(page.getByTestId('filter-bar')).toBeHidden()
 })
 
+test('All files lists the top level until a search or Include subfolders reaches into folders', async ({ page }) => {
+	await signIn(page)
+	const s = await seed(page)
+	await upload(page.request, `${s.run}-top.txt`, null, [s.lol], Buffer.from('top\n'))
+
+	await page.goto('/')
+	await expect(page.getByTestId('folder-heading')).toHaveText('All files')
+	await expect(page.getByTestId('folder-list').getByText(`A-${s.run}`)).toBeVisible()
+	await expectFiles(page, s.run, ['top.txt'])
+	await expect(page.getByTestId('filter-bar')).toBeHidden()
+
+	await page.getByTestId('filters-button').click()
+	await page.getByTestId('include-subfolders-option').click()
+	await page.keyboard.press('Escape')
+	await expect(page).toHaveURL(/recursive=true/)
+	await expectFiles(page, s.run, ['document.txt', 'screenshot-1.png', 'screenshot-2.png', 'screenshot-3.png', 'screenshot-4.png', 'top.txt'])
+	await expect(page.getByTestId('folder-list')).toBeHidden()
+	await expect(page.getByTestId('file-list').getByTestId('file-location').filter({ hasText: `A-${s.run} / B-${s.run} / C-${s.run}` })).toBeVisible()
+
+	await page.getByTestId('filter-bar').getByRole('checkbox', { name: 'Include subfolders' }).click()
+	await expect(page).not.toHaveURL(/recursive/)
+	await expectFiles(page, s.run, ['top.txt'])
+	await expect(page.getByTestId('folder-list')).toBeVisible()
+
+	await page.getByTestId('file-search').fill(`tag:${s.lol}`)
+	await expectFiles(page, s.run, ['screenshot-1.png', 'screenshot-2.png', 'screenshot-3.png', 'screenshot-4.png', 'top.txt'])
+	await page.getByTestId('filter-bar').getByRole('checkbox', { name: 'Include subfolders' }).click()
+	await expect(page).toHaveURL(/recursive=false/)
+	await expectFiles(page, s.run, ['top.txt'])
+})
+
 test('tag matching, All files scope, sorting and view keep filters and selection', async ({ page }) => {
 	await signIn(page)
 	const s = await seed(page)

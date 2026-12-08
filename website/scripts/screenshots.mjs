@@ -278,7 +278,7 @@ async function shoot(browser, data, theme) {
 	}
 	const receipt = data.files['receipt-greenway-hardware.png']
 
-	await page.goto(`/?file=${receipt.id}`)
+	await page.goto(`/?recursive=true&file=${receipt.id}`)
 	await settle()
 	await page.getByRole('button', { name: 'Hide folders' }).first().click()
 	await settle()

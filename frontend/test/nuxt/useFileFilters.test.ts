@@ -79,6 +79,45 @@ describe('useFileFilters', () => {
 		expect(filters.matchKey.value).not.toBe(key)
 	})
 
+	it('lists only top-level files in All files until a search or Include subfolders widens it', async () => {
+		const { filters } = await setup()
+		await useRouter().replace({ query: {} })
+		expect(filters.query.value).toMatchObject({ folder: 'root', recursive: undefined })
+		expect(filters.filtered.value).toBe(false)
+
+		await useRouter().replace({ query: { q: 'report' } })
+		expect(filters.query.value).toMatchObject({ q: 'report', folder: undefined })
+
+		await useRouter().replace({ query: { q: 'report', recursive: 'false' } })
+		expect(filters.query.value).toMatchObject({ q: 'report', folder: 'root' })
+
+		await useRouter().replace({ query: { recursive: 'true' } })
+		expect(filters.query.value).toMatchObject({ folder: undefined, recursive: undefined })
+		expect(filters.filtered.value).toBe(true)
+		expect(filters.searching.value).toBe(false)
+	})
+
+	it('keeps Include subfolders in the address only when it differs from the default', async () => {
+		const { filters } = await setup()
+		await useRouter().replace({ query: { folder: 'f1' } })
+		expect(filters.includeSubfoldersFilter.value).toBe(false)
+
+		filters.includeSubfoldersFilter.value = true
+		await vi.waitFor(() => expect(useRouter().currentRoute.value.query.recursive).toBe('true'))
+		expect(filters.query.value).toMatchObject({ folder: 'f1', recursive: true })
+
+		filters.includeSubfoldersFilter.value = false
+		await vi.waitFor(() => expect(useRouter().currentRoute.value.query).not.toHaveProperty('recursive'))
+
+		await useRouter().replace({ query: { folder: 'f1', q: 'report' } })
+		expect(filters.includeSubfoldersFilter.value).toBe(true)
+		filters.includeSubfoldersFilter.value = false
+		await vi.waitFor(() => expect(useRouter().currentRoute.value.query.recursive).toBe('false'))
+
+		filters.clearFilters()
+		await vi.waitFor(() => expect(useRouter().currentRoute.value.query).toEqual({ folder: 'f1' }))
+	})
+
 	it('turns an old tag and type link into search filters once tags have loaded', async () => {
 		await useRouter().replace({ query: { tag: ['t1', 't2'], match: 'any', type: 'image', q: 'report' } })
 		const { tags } = await setup({ t1: 'work', t2: 'personal' }, false)

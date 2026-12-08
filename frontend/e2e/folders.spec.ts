@@ -115,7 +115,7 @@ test('folders page: drag files and folders onto the tree', async ({ page }) => {
 	const tree = panel.getByRole('tree', { name: 'Folders' })
 	await list.getByText(file).dragTo(tree.getByRole('treeitem', { name: target }))
 	await expect(page.getByText(`Moved to ${target}`, { exact: true })).toBeVisible()
-	await expect(list.getByTestId('file-location').filter({ hasText: target })).toBeVisible()
+	await expect(list.getByText(file)).toBeHidden()
 
 	await tree.getByRole('treeitem', { name: inner }).dragTo(tree.getByRole('treeitem', { name: target }))
 	await expect(page.getByTestId('folder-list').getByRole('link', { name: inner })).toBeHidden()
