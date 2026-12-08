@@ -15,7 +15,7 @@ public sealed class AccountBinding(RequestDelegate next)
 
     public async Task InvokeAsync(HttpContext ctx)
     {
-        if (ctx.Request.Headers[HeaderName].ToString() is { Length: > 0 } expected &&
+        if (Expected(ctx.Request) is { Length: > 0 } expected &&
             AuthPolicies.IsSession(ctx.User) &&
             (!Guid.TryParse(expected, out var expectedId) || Audit.ActorId(ctx.User) != expectedId))
         {
@@ -24,6 +24,12 @@ public sealed class AccountBinding(RequestDelegate next)
         }
         await next(ctx);
     }
+
+    // EventSource can't send headers, so the live stream names the account in its query.
+    private static string Expected(HttpRequest request) =>
+        request.Headers[HeaderName].ToString() is { Length: > 0 } header ? header
+        : request.Path.Equals("/api/v1/events", StringComparison.OrdinalIgnoreCase) ? request.Query["account"].ToString()
+        : "";
 
     public static Task WriteChangedAsync(HttpContext ctx) =>
         ApiProblems.Write(ctx, StatusCodes.Status409Conflict, ChangedCode,

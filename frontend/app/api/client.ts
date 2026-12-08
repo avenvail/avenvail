@@ -10,10 +10,25 @@ export const csrfHeaders = { 'X-Avenvail-Request': '1' } as const
 export const accountHeaderName = 'X-Avenvail-User'
 export const accountChanged = 'account_changed'
 
+/** The account this page loaded. After the server reports a change it stays bound to that account until the reload. */
+export function loadedAccount(): string | null {
+	return useState<string | null>('lost-account', () => null).value ?? useState<Me | null>('me').value?.id ?? null
+}
+
 /** Names the account this page loaded, so the server refuses requests once the browser's session belongs to someone else. */
 export function accountHeaders(): Record<string, string> {
-	const id = useState<Me | null>('me').value?.id
+	const id = loadedAccount()
 	return id ? { [accountHeaderName]: id } : {}
+}
+
+/** Adds the loaded account to a URL for requests that can't send headers, such as the live stream. */
+export function withAccount(url: string): string {
+	const id = loadedAccount()
+	return id ? `${url}${url.includes('?') ? '&' : '?'}account=${encodeURIComponent(id)}` : url
+}
+
+export function isAccountChanged(response: { status: number, _data?: unknown }): boolean {
+	return response.status === 409 && (response._data as { code?: string } | null | undefined)?.code === accountChanged
 }
 
 export const createClientConfig: CreateClientConfig = config => ({
@@ -35,7 +50,8 @@ export const createClientConfig: CreateClientConfig = config => ({
  * or in pending shares.
  */
 export async function handleResponseError(response: { status: number, _data?: unknown }) {
-	if (response.status === 409 && (response._data as { code?: string } | undefined)?.code === accountChanged) {
+	if (isAccountChanged(response)) {
+		useState<string | null>('lost-account', () => null).value = loadedAccount() ?? 'signed-out'
 		useState<Me | null>('me').value = null
 		if ('caches' in window) await clearAllSharedItems().catch(() => {})
 		reloadNuxtApp({ force: true, persistState: false })

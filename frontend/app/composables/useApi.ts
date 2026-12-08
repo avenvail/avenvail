@@ -1,4 +1,4 @@
-import { accountHeaders, csrfHeaders, handleResponseError } from '~/api/client'
+import { accountHeaders, csrfHeaders, handleResponseError, isAccountChanged } from '~/api/client'
 import * as Api from '~/api/generated'
 import { formatLocaleFor } from '~~/i18n/locales'
 
@@ -200,8 +200,12 @@ export function uploadFile(file: File, onProgress: (fraction: number) => void, f
 					parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null
 				}
 				catch { /* non-JSON body */ }
-				if (xhr.status === 409) void handleResponseError({ status: xhr.status, _data: parsed })
-				resolve({ status: xhr.status, body: parsed })
+				const result = { status: xhr.status, body: parsed }
+				if (isAccountChanged({ status: xhr.status, _data: parsed })) {
+					void handleResponseError({ status: xhr.status, _data: parsed })
+					return reject(uploadError(result))
+				}
+				resolve(result)
 			}
 			xhr.onerror = () => resolve({ status: 0, body: null })
 			xhr.onabort = () => reject(new DOMException(i18n().t('errors.uploadCanceled'), 'AbortError'))

@@ -57,7 +57,38 @@ describe('account changes', () => {
 	afterEach(() => {
 		reloadNuxtApp.mockReset()
 		vi.unstubAllGlobals()
+		clearNuxtState(['me', 'lost-account'])
+		localStorage.clear()
 	})
+
+	function refuseEverything() {
+		const sent: { method: string, url: string, headers: Record<string, string> }[] = []
+		class FakeXhr {
+			status = 0
+			responseText = ''
+			upload = { onprogress: null }
+			onload: (() => void) | null = null
+			private request = { method: '', url: '', headers: {} as Record<string, string> }
+			open(method: string, url: string) {
+				this.request.method = method
+				this.request.url = url
+			}
+
+			setRequestHeader(name: string, value: string) {
+				this.request.headers[name] = value
+			}
+
+			send() {
+				sent.push(this.request)
+				this.status = 409
+				this.responseText = JSON.stringify({ code: 'account_changed' })
+				queueMicrotask(() => this.onload?.())
+			}
+		}
+		vi.stubGlobal('XMLHttpRequest', FakeXhr)
+		getInstance.mockResolvedValue({ data: { uploadChunkBytes: 1 } })
+		return sent
+	}
 
 	it('reloads the page when the browser now belongs to another account, and leaves other conflicts alone', async () => {
 		const { handleResponseError } = await import('~/api/client')
@@ -73,31 +104,34 @@ describe('account changes', () => {
 	})
 
 	it('names the loaded account on uploads and reloads when the upload is refused', async () => {
-		const sent: Record<string, string>[] = []
-		class FakeXhr {
-			status = 0
-			responseText = ''
-			upload = { onprogress: null }
-			onload: (() => void) | null = null
-			private headers: Record<string, string> = {}
-			open() {}
-			setRequestHeader(name: string, value: string) {
-				this.headers[name] = value
-			}
-
-			send() {
-				sent.push(this.headers)
-				this.status = 409
-				this.responseText = JSON.stringify({ code: 'account_changed' })
-				queueMicrotask(() => this.onload?.())
-			}
-		}
-		vi.stubGlobal('XMLHttpRequest', FakeXhr)
-		getInstance.mockResolvedValue({ data: { uploadChunkBytes: 0 } })
+		const sent = refuseEverything()
 		useState<{ id: string, name: string } | null>('me', () => null).value = { id: 'loaded-id', name: 'admin' }
 		const { result } = uploadFile(new File(['x'], 'x.txt'), () => {})
 		await expect(result).rejects.toThrow()
-		expect(sent[0]?.['X-Avenvail-User']).toBe('loaded-id')
+		expect(sent[0]?.headers['X-Avenvail-User']).toBe('loaded-id')
 		await vi.waitFor(() => expect(reloadNuxtApp).toHaveBeenCalledOnce())
+	})
+
+	it('stops a resumed upload instead of starting a new one, and stays bound to the loaded account until the reload', async () => {
+		const sent = refuseEverything()
+		useState<{ id: string, name: string } | null>('me', () => null).value = { id: 'loaded-id', name: 'admin' }
+		const file = new File(['abc'], 'big.bin')
+		localStorage.setItem(uploadSessionKey(file, null, null), 'saved-session')
+		const { result } = uploadFile(file, () => {})
+		await expect(result).rejects.toThrow()
+		expect(sent.map(r => `${r.method} ${r.url}`)).toEqual(['GET /api/v1/upload-sessions/saved-session'])
+		await vi.waitFor(() => expect(reloadNuxtApp).toHaveBeenCalledOnce())
+
+		const { accountHeaders, withAccount } = await import('~/api/client')
+		expect(useState('me').value).toBeNull()
+		expect(accountHeaders()).toEqual({ 'X-Avenvail-User': 'loaded-id' })
+		expect(withAccount('/api/v1/events')).toBe('/api/v1/events?account=loaded-id')
+	})
+
+	it('names the loaded account on the live stream', async () => {
+		const { withAccount } = await import('~/api/client')
+		expect(withAccount('/api/v1/events')).toBe('/api/v1/events')
+		useState<{ id: string, name: string } | null>('me', () => null).value = { id: 'a b', name: 'admin' }
+		expect(withAccount('/api/v1/events')).toBe('/api/v1/events?account=a%20b')
 	})
 })

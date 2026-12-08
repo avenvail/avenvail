@@ -674,6 +674,32 @@ public sealed class TrustedHeaderTests : IDisposable
     }
 
     [Fact]
+    public async Task The_live_stream_opens_only_for_the_account_the_page_loaded()
+    {
+        var plain = new AvenvailFactory();
+        _factories.Add(plain);
+        var bob = plain.CreateUser("bob");
+        var bobSession = await plain.LoginAsync("bob");
+        var live = plain.Services.GetRequiredService<LiveEvents>();
+        using var client = plain.AnonymousClient();
+
+        HttpRequestMessage Stream(Guid account)
+        {
+            var request = AvenvailFactory.SameOrigin(HttpMethod.Get, $"/api/v1/events?account={account}", cookie: bobSession);
+            request.Headers.Add("Sec-Fetch-Site", "same-origin");
+            return request;
+        }
+
+        var stale = await client.SendAsync(Stream(plain.AdminId()), HttpCompletionOption.ResponseHeadersRead);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal(AccountBinding.ChangedCode, (await stale.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        Assert.Equal(0, live.Count);
+
+        using var current = await client.SendAsync(Stream(bob), HttpCompletionOption.ResponseHeadersRead);
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+    }
+
+    [Fact]
     public async Task An_untrusted_header_ends_a_group_limited_proxy_session()
     {
         var factory = Factory(("Avenvail:TrustedHeader:AllowedGroups", "avenvail"));
