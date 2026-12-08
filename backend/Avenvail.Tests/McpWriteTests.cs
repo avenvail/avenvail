@@ -308,6 +308,21 @@ public sealed partial class McpTests
     }
 
     [Fact]
+    public async Task Tagging_a_saved_file_that_was_trashed_meanwhile_reports_the_file_and_the_failure()
+    {
+        var file = await UploadAsync(Encoding.UTF8.GetBytes("gone"), "gone.txt", "text/plain");
+        await SessionAsync(HttpMethod.Delete, $"/api/v1/files/{file}", expected: HttpStatusCode.NoContent);
+        using var scope = _factory.Services.CreateScope();
+        var files = scope.ServiceProvider.GetRequiredService<LibraryFiles>();
+        var saved = new Avenvail.Api.Library.SavedFile(file, "gone.txt", "text/plain", 4, "active");
+
+        var error = await Assert.ThrowsAsync<Avenvail.Plugins.Assistant.AssistantToolException>(() =>
+            WriteTools.SavedAsync(files, new LibraryActor(_factory.AdminId(), null, Assistant: true), saved, null, ["Later"], CancellationToken.None));
+        Assert.Equal("not_found", error.Code);
+        Assert.Contains(file.ToString(), error.Message);
+    }
+
+    [Fact]
     public async Task Fetching_ignores_the_private_addresses_and_hosts_an_instance_allows()
     {
         await using var server = new FetchServer();

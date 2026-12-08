@@ -321,7 +321,12 @@ internal static class WriteTools
                 {
                     throw new AssistantToolException(problem.Code, $"The file was saved as {saved.Id}, but tagging it failed: {problem.Detail}");
                 }
-                if (result.Value?.Tag is { } applied)
+                if (result.Value!.Items.FirstOrDefault(i => i.Id == saved.Id) is not { Ok: true } item)
+                {
+                    var code = result.Value.Items.FirstOrDefault(i => i.Id == saved.Id)?.Code ?? "tag_failed";
+                    throw new AssistantToolException(code, $"The file was saved as {saved.Id}, but tagging it failed ({code}). Tags added before it: {(added.Count == 0 ? "none" : string.Join(", ", added))}.");
+                }
+                if (result.Value.Tag is { } applied)
                 {
                     added.Add(applied.Name);
                 }
