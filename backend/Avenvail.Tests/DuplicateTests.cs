@@ -361,8 +361,13 @@ public sealed class DuplicateTests : IDisposable
             {
                 var extra = db.Files.Add(new Avenvail.Api.Data.StoredFile
                 {
-                    OwnerId = first.OwnerId, BlobId = first.BlobId, DisplayName = $"extra-{i}.txt", OriginalName = $"extra-{i}.txt",
-                    MimeType = first.MimeType, Size = first.Size, CreatedAt = first.CreatedAt.AddMinutes(1 + i),
+                    OwnerId = first.OwnerId,
+                    BlobId = first.BlobId,
+                    DisplayName = $"extra-{i}.txt",
+                    OriginalName = $"extra-{i}.txt",
+                    MimeType = first.MimeType,
+                    Size = first.Size,
+                    CreatedAt = first.CreatedAt.AddMinutes(1 + i),
                 }).Entity;
                 extras.Add(extra.Id);
             }
