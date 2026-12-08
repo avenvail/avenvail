@@ -227,7 +227,7 @@
     "watched_folder_overlap": "That folder overlaps the watched folder “{name}”. A folder can only be watched once, and not inside another watched folder.",
     "watched_folder_not_found": "That watched folder no longer exists.",
     "watched_folder_busy": "Avenvail is still importing a file from this folder. Try again in a moment.",
-    "watched_folder_not_restored": "Avenvail couldn't put {count} file(s) back into the folder, so the change was refused. See the folder's problems.",
+    "watched_folder_not_restored": "Avenvail couldn't put every file back into the folder, so the change was refused. See the folder's problems.",
     "user_not_found": "That user doesn't exist.",
     "duplicates_changed": "The copies in this group changed since you opened it. Review the group again."
   },

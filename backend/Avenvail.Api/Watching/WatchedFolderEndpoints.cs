@@ -268,7 +268,7 @@ public static class WatchedFolderEndpoints
         "Avenvail is still importing a file from this folder. Try again in a moment.");
 
     private static IResult Stuck(List<string> paths) => ApiProblems.Result(StatusCodes.Status409Conflict, "watched_folder_not_restored",
-        $"Avenvail couldn't put {paths.Count} file(s) back into the folder, so the change was refused. They are listed under the folder's problems.", new { count = paths.Count });
+        "Avenvail couldn't put every file back into the folder, so the change was refused. They are listed under the folder's problems.", new { count = paths.Count });
 
     private static IResult Invalid(string message) => ApiProblems.Result(StatusCodes.Status400BadRequest, "validation_failed", message);
 
