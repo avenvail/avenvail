@@ -3,3 +3,4 @@ frontend/app/api/openapi.json text eol=lf linguist-generated=true
 frontend/app/api/generated/** text eol=lf linguist-generated=true
 *.pdf binary
 workflow-library/*/example/** -text
+*.sh text eol=lf
