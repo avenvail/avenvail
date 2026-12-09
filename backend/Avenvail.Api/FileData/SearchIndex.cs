@@ -138,6 +138,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
     private const int PassageBits = 16;
     private const int PassageBatch = 100;
     private const int SplitBatch = 20;
+    private const int BatchBytes = 512 * 1024;
 
     /// <summary>
     /// A condition on <c>"SearchEntries" e</c>: one of its passages matches the FTS5 query in <paramref name="parameter"/>.
@@ -232,6 +233,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
 
     public IQueryable<Guid> FieldMatches(AvenvailDbContext db, Guid fieldId, IReadOnlyList<SearchTerm> terms, Guid ownerId, int slot)
     {
+        ArgumentOutOfRangeException.ThrowIfZero(terms.Count);
         var match = string.Join(" OR ", terms.Select(t => "(" + t.Fts + ")"));
         var sql = $"""
             SELECT e."FileId" AS "Value" FROM "SearchEntries" e
@@ -306,6 +308,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
         {
             return [];
         }
+        // With a single min(), SQLite takes the other columns from the row that has it: "Passage" is the best-ranked one.
         var rows = await db.Database.SqlQueryRaw<MatchRow>(
             $"""
             SELECT e."FileId", e."Source", e."SourceId", m."Rank", m."Passage"
@@ -523,20 +526,47 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
         return new SearchRepair(files.Count, removed, added, await SplitWholeAttachmentsAsync(db, ct));
     }
 
+    /// <summary>
+    /// Batches of at most <paramref name="count"/> items holding at most <see cref="BatchBytes"/> of text, or one item
+    /// that is larger, so a transaction of long texts doesn't keep other writers waiting.
+    /// </summary>
+    internal static IEnumerable<List<T>> Batches<T>(IEnumerable<T> items, int count, Func<T, long> size)
+    {
+        var batch = new List<T>();
+        var bytes = 0L;
+        foreach (var item in items)
+        {
+            if (batch.Count == count || (batch.Count > 0 && bytes + size(item) > BatchBytes))
+            {
+                yield return batch;
+                batch = [];
+                bytes = 0;
+            }
+            batch.Add(item);
+            bytes += size(item);
+        }
+        if (batch.Count > 0)
+        {
+            yield return batch;
+        }
+    }
+
+    private sealed record WholeEntry(long Id, long Size);
+
     /// <summary>Splits attachment text that is indexed as one passage, as all of it was before passages.</summary>
     private static async Task<int> SplitWholeAttachmentsAsync(AvenvailDbContext db, CancellationToken ct)
     {
-        var whole = await db.Database.SqlQueryRaw<long>($"""
-            SELECT e."Id" AS "Value" FROM "SearchEntries" e JOIN "Attachments" a ON a."Id" = e."SourceId"
+        var whole = await db.Database.SqlQueryRaw<WholeEntry>($"""
+            SELECT e."Id", a."Size" FROM "SearchEntries" e JOIN "Attachments" a ON a."Id" = e."SourceId"
             WHERE e."Source" = 'attachment' AND a."Size" > {Passages.MaxLength}
               AND NOT EXISTS (SELECT 1 FROM "SearchPassages" WHERE "rowid" = (e."Id" << {PassageBits}) + 1)
               AND (SELECT length("Body") FROM "SearchPassages" WHERE "rowid" = e."Id" << {PassageBits}) > {Passages.MaxLength}
             """).ToListAsync(ct);
         var split = 0;
-        foreach (var batch in whole.Chunk(SplitBatch))
+        foreach (var batch in Batches(whole, SplitBatch, w => w.Size))
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);
-            foreach (var entry in batch)
+            foreach (var entry in batch.Select(w => w.Id))
             {
                 var first = entry << PassageBits;
                 var text = await db.Database.SqlQuery<string>($"""SELECT "Body" AS "Value" FROM "SearchPassages" WHERE "rowid" = {first}""").SingleOrDefaultAsync(ct);
@@ -569,7 +599,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             .OrderBy(a => a.Id)
             .ToListAsync(ct);
         var added = 0;
-        foreach (var batch in missing.Chunk(AttachmentBatch))
+        foreach (var batch in Batches(missing, AttachmentBatch, a => a.Size))
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             foreach (var attachment in batch)

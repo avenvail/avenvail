@@ -14,8 +14,8 @@ public static class Passages
     public const int Overlap = 160;
 
     /// <summary>
-    /// Passages of at most <see cref="MaxLength"/> characters, cut at a line break or between words where there is one.
-    /// Text that fits is returned whole.
+    /// Passages of at most <see cref="MaxLength"/> characters, cut at a line break or between words where there is one,
+    /// each starting up to <see cref="Overlap"/> characters before the last one ended. Text that fits is returned whole.
     /// </summary>
     public static List<string> Split(string text)
     {
@@ -57,7 +57,7 @@ public static class Passages
                 return i;
             }
         }
-        return end;
+        return char.IsLowSurrogate(text[from]) ? from + 1 : from;
     }
 
     private static bool BetweenWords(string text, int i) => !(InWord(text[i - 1]) && InWord(text[i]));

@@ -52,7 +52,12 @@ namespace Avenvail.Api.Data.Migrations
             migrationBuilder.Sql("""DROP VIEW "SearchEntryTexts";""");
             migrationBuilder.Sql("""DROP TRIGGER "SearchEntries_Delete";""");
 
-            // Passages overlap, so split text can't be joined again here: the older version's reconcile reads those attachments back from storage.
+            // Passages overlap, so split text can't be joined again here: the older version's reconcile, made due, reads those attachments back from storage.
+            migrationBuilder.Sql("""
+                UPDATE "Jobs" SET "DueAt" = '2026-12-09 00:00:00'
+                WHERE "Type" = 'search.reconcile' AND "State" = 'Queued'
+                  AND EXISTS (SELECT 1 FROM "SearchPassages" WHERE "rowid" & 65535 = 1);
+                """);
             migrationBuilder.Sql("""
                 DELETE FROM "SearchEntries"
                 WHERE EXISTS (SELECT 1 FROM "SearchPassages" WHERE "rowid" = ("SearchEntries"."Id" << 16) + 1);

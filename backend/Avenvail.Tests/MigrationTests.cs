@@ -120,8 +120,10 @@ public sealed class MigrationTests : IDisposable
         Assert.Equal((0, 0, 0, 1), (repair.FilesRefreshed, repair.AttachmentsRemoved, repair.AttachmentsAdded, repair.AttachmentsSplit));
         Assert.True(Count($"""SELECT count(*) AS "Value" FROM "SearchPassages" """) > 5);
         Assert.Equal(3, Count($"""SELECT count(*) AS "Value" FROM "SearchEntries" """));
+        db.Database.ExecuteSql($"UPDATE Jobs SET DueAt = {now.AddHours(5)}");
 
         migrator.Migrate("AddOAuth");
+        Assert.True(db.Jobs.AsNoTracking().Single().DueAt <= DateTime.UtcNow);
         Assert.Equal(["short pangolin note", "report.pdf"], db.Database.SqlQuery<string>($"""SELECT "Body" AS "Value" FROM "SearchEntries" ORDER BY "Id" """).ToList());
         Assert.Equal(1, Count($"""SELECT count(*) AS "Value" FROM "SearchEntriesFts" WHERE "SearchEntriesFts" MATCH 'pang*'"""));
 
