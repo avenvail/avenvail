@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Data;
+using Avenvail.Api.Files;
 using Avenvail.Api.Storage;
 using Avenvail.Plugins;
 
@@ -225,11 +226,11 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
         for (var i = 0; i < query.Include.Count; i++)
         {
             parameters.Add(new SqliteParameter($"@bt{i}", query.Include[i].Fts));
-            parameters.Add(new SqliteParameter($"@bw{i}", query.Include[i].Text));
+            parameters.Add(new SqliteParameter($"@bn{i}", TagNames.Normalize(query.Include[i].Text)));
             joins.Append(System.Globalization.CultureInfo.InvariantCulture, $"""
                  LEFT JOIN (
                     SELECT e."FileId", MAX(CASE e."Source" WHEN 'name' THEN {NameWeight}
-                        WHEN 'tag' THEN CASE WHEN lower(e."Body") = lower(@bw{i}) THEN {ExactTagWeight} ELSE {TagWeight} END
+                        WHEN 'tag' THEN CASE WHEN e."SourceId" IN (SELECT "Id" FROM "Tags" WHERE "OwnerId" = @bo AND "NormalizedName" = @bn{i}) THEN {ExactTagWeight} ELSE {TagWeight} END
                         WHEN 'field' THEN {FieldWeight} ELSE {AttachmentWeight} END) AS "W"
                     FROM "SearchEntriesFts" JOIN "SearchEntries" e ON e."Id" = "SearchEntriesFts"."rowid"
                     WHERE "SearchEntriesFts" MATCH @bt{i} AND e."OwnerId" = @bo
@@ -279,7 +280,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             FROM "SearchEntriesFts" JOIN "SearchEntries" e ON e."Id" = "SearchEntriesFts"."rowid"
             WHERE "SearchEntriesFts" MATCH @match AND e."OwnerId" = @owner
               AND e."FileId" IN (SELECT "value" FROM json_each(@ids))
-            ORDER BY "SearchEntriesFts"."rank"
+            ORDER BY bm25("SearchEntriesFts")
             """,
             new SqliteParameter("@match", any), new SqliteParameter("@owner", Key(ownerId)), new SqliteParameter("@ids", Ids(fileIds)))
             .ToListAsync(ct);

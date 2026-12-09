@@ -17,8 +17,8 @@ namespace Avenvail.Tests;
 /// <summary>
 /// Measures the search migration, index maintenance and queries on a seeded library with plenty of metadata and OCR
 /// text. Skipped unless AVENVAIL_SEARCH_BENCH is set to a file count, for example
-/// <c>AVENVAIL_SEARCH_BENCH=100000 dotnet test --filter SearchBenchmarks</c>. AVENVAIL_SEARCH_BENCH_OUT appends a
-/// Markdown report to that file.
+/// <c>AVENVAIL_SEARCH_BENCH=100000 dotnet test --filter SearchBenchmarks</c>. AVENVAIL_SEARCH_BENCH_LARGE gives that
+/// many of the files about 1 MB of extracted text each. AVENVAIL_SEARCH_BENCH_OUT appends a Markdown report to that file.
 /// </summary>
 public sealed class SearchBenchmarks(ITestOutputHelper output)
 {
@@ -27,14 +27,19 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
     private const int TagsPerFile = 3;
     private const double OcrShare = 0.5;
     private const int OcrWords = 320;
+    private const int LargeChars = 1_000_000;
+    private const int ParagraphWords = 300;
+    private const string LargeMarker = "largemarker";
 
     private readonly StringBuilder _report = new();
     private readonly string[] _vocab = Vocabulary(20_000);
+    private string[] _paragraphs = [];
 
     [BenchFact]
     public async Task Search_at_scale()
     {
         var count = int.Parse(Environment.GetEnvironmentVariable("AVENVAIL_SEARCH_BENCH")!, CultureInfo.InvariantCulture);
+        var large = int.Parse(Environment.GetEnvironmentVariable("AVENVAIL_SEARCH_BENCH_LARGE") ?? "0", CultureInfo.InvariantCulture);
         var dir = Directory.CreateTempSubdirectory("avenvail-bench-");
         var path = Path.Combine(dir.FullName, "avenvail.db");
         try
@@ -45,10 +50,10 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
             await db.GetService<IMigrator>().MigrateAsync(PreviousMigration);
 
             var sw = Stopwatch.StartNew();
-            var seed = Seed(path, count);
-            Line($"## {count:N0} files");
+            var seed = Seed(path, count, large);
+            Line(large > 0 ? $"## {count:N0} files, {large:N0} with large text" : $"## {count:N0} files");
             Line();
-            Line($"Seeded in {sw.Elapsed.TotalSeconds:N1} s: {count * TagsPerFile:N0} tag links, {count * 4:N0} field values, {seed.Attachments:N0} OCR attachments ({seed.OcrBytes / 1024 / 1024:N0} MB of text). Database {Size(path)} before the migration.");
+            Line($"Seeded in {sw.Elapsed.TotalSeconds:N1} s: {count * TagsPerFile:N0} tag links, {count * 4:N0} field values, {seed.Attachments:N0} text attachments ({seed.OcrBytes / 1024 / 1024:N0} MB of text). Database {Size(path)} before the migration.");
             Line();
             Line("| Operation | Time |");
             Line("| --- | --- |");
@@ -93,6 +98,24 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
             {
                 var (time, total) = await QueryAsync(db, owner, text, label.StartsWith("Best", StringComparison.Ordinal));
                 Row($"Search: {label} (`{text}`, {total:N0} matches; count, first page and reasons)", time);
+            }
+
+            if (seed.LargeWord is not null)
+            {
+                var largeText = new[]
+                {
+                    ("Large text: word, newest first", seed.LargeWord, false),
+                    ("Large text: a page of large documents, newest first", LargeMarker, false),
+                    ("Large text: Best match, word", seed.LargeWord, true),
+                    ("Large text: Best match, a page of large documents", LargeMarker, true),
+                    ("Large text: Best match, two words", $"{seed.LargeWord} {LargeMarker}", true),
+                    ("Large text: phrase", $"\"{seed.LargePhrase}\"", true),
+                };
+                foreach (var (label, text, best) in largeText)
+                {
+                    var (time, total) = await QueryAsync(db, owner, text, best);
+                    Row($"Search: {label} (`{text}`, {total:N0} matches; count, first page and reasons)", time);
+                }
             }
 
             var someFiles = await db.Files.OrderBy(f => f.Id).Take(6).Select(f => f.Id).ToListAsync();
@@ -202,15 +225,27 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
 
     private static string Size(string path) => $"{new FileInfo(path).Length / 1024.0 / 1024.0:N0} MB";
 
-    private sealed record Seeded(Guid OwnerId, Guid BusyTagId, Guid SpareTagId, Guid AltFieldId, string TagName, string AltWord, string OcrWord, string Phrase, int Attachments, long OcrBytes);
+    private sealed record Seeded(Guid OwnerId, Guid BusyTagId, Guid SpareTagId, Guid AltFieldId, string TagName, string AltWord, string OcrWord, string Phrase, int Attachments, long OcrBytes)
+    {
+        public string? LargeWord { get; init; }
+
+        public string? LargePhrase { get; init; }
+    }
 
     private static string Key(Guid id) => id.ToString().ToUpperInvariant();
 
     private static string Date(DateTime d) => d.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
 
     /// <summary>Fills the database at the previous migration with raw SQL, so seeding doesn't depend on the current model.</summary>
-    private Seeded Seed(string path, int count)
+    private Seeded Seed(string path, int count, int large)
     {
+        if (large > 0)
+        {
+            var pool = new Random(11);
+            _paragraphs = [.. Enumerable.Range(0, 10_000).Select(_ => Words(pool, ParagraphWords))];
+        }
+        var largeEvery = large > 0 ? Math.Max(count / large, 1) : 0;
+        string? largeWord = null, largePhrase = null;
         using var connection = new SqliteConnection($"Data Source={path};Pooling=False");
         connection.Open();
         using var tx = connection.BeginTransaction();
@@ -284,12 +319,13 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
             Value(labels, labelItems, "\n" + string.Join('\n', labelItems).ToLowerInvariant() + "\n");
             Value(note, noteText, noteText.ToLowerInvariant());
             Value(amount, i % 1000, null, i % 1000);
-            if (random.NextDouble() < OcrShare)
+            var isLarge = largeEvery > 0 && i % largeEvery == 0 && i / largeEvery < large;
+            if (isLarge || random.NextDouble() < OcrShare)
             {
-                var text = Ocr(i);
+                var text = isLarge ? Large(i) : Ocr(i);
                 var blobId = Guid.CreateVersion7();
                 var attachmentId = Guid.CreateVersion7();
-                blobs(new() { ["Id"] = Key(blobId), ["ProviderId"] = "bench", ["ObjectKey"] = $"ocr/{i}", ["Size"] = text.Length, ["State"] = "Active", ["CreatedAt"] = Date(now) });
+                blobs(new() { ["Id"] = Key(blobId), ["ProviderId"] = "bench", ["ObjectKey"] = $"{(isLarge ? "big" : "ocr")}/{i}", ["Size"] = text.Length, ["State"] = "Active", ["CreatedAt"] = Date(now) });
                 attachments(new()
                 {
                     ["Id"] = Key(attachmentId),
@@ -314,10 +350,20 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
                     altWord = altText.Split(' ')[3];
                     tagName = _vocab[fileTags[0] * 37 % 2000];
                 }
+                if (isLarge && largeWord is null)
+                {
+                    var words = text.Split(' ');
+                    largeWord = words[50];
+                    largePhrase = $"{words[100]} {words[101]}";
+                }
             }
         }
         tx.Commit();
-        return new Seeded(owner, tagIds[1], tagIds[0], alt, tagName!, altWord!, ocrWord!, phrase!, attachmentCount, ocrBytes);
+        return new Seeded(owner, tagIds[1], tagIds[0], alt, tagName!, altWord!, ocrWord!, phrase!, attachmentCount, ocrBytes)
+        {
+            LargeWord = largeWord,
+            LargePhrase = largePhrase,
+        };
     }
 
     private static Action<Dictionary<string, object?>> Insert(SqliteConnection connection, SqliteTransaction tx, string table)
@@ -367,6 +413,25 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
     /// <summary>The OCR text of attachment <paramref name="i"/>, generated again on read so storage needs no files.</summary>
     private string Ocr(int i) => Words(new Random(i * 7919 + 1), OcrWords);
 
+    /// <summary>
+    /// About 1 MB of text for file <paramref name="i"/>, drawn from a shared pool of paragraphs so documents share phrases.
+    /// <see cref="LargeMarker"/> appears only in these documents.
+    /// </summary>
+    private string Large(int i)
+    {
+        var random = new Random(i * 104729 + 3);
+        var text = new StringBuilder(LargeChars + 4096);
+        for (var n = 0; text.Length < LargeChars; n++)
+        {
+            text.Append(text.Length > 0 ? " " : "").Append(_paragraphs[random.Next(_paragraphs.Length)]);
+            if (n % 100 == 50)
+            {
+                text.Append(' ').Append(LargeMarker);
+            }
+        }
+        return text.ToString(0, LargeChars);
+    }
+
     private static string[] Vocabulary(int size)
     {
         var random = new Random(7);
@@ -384,7 +449,9 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
         public string Id => "bench";
 
         public Task<Stream> OpenReadAsync(string key, ReadRange? range, CancellationToken ct) =>
-            Task.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes(bench.Ocr(int.Parse(key["ocr/".Length..], CultureInfo.InvariantCulture)))));
+            Task.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes(key.StartsWith("big/", StringComparison.Ordinal)
+                ? bench.Large(int.Parse(key["big/".Length..], CultureInfo.InvariantCulture))
+                : bench.Ocr(int.Parse(key["ocr/".Length..], CultureInfo.InvariantCulture)))));
 
         public Task<StoredObject> PutAsync(string key, Stream content, CancellationToken ct) => throw new NotSupportedException();
 
