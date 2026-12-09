@@ -64,6 +64,10 @@ jobs:
               - compose.dev.yaml
               - .env.example
               - scripts/check-compose.sh
+              - scripts/check-platform-templates.sh
+              - deployments/unraid/**
+              - deployments/casaos/**
+              - deployments/cosmos/**
             dotnet: &dotnet
               - backend/**
               - workflow-library/**
@@ -114,6 +118,8 @@ jobs:
               - frontend/**
               - Dockerfile
               - .dockerignore
+              - deployments/image/**
+              - scripts/check-image-start.sh
               - global.json
               - Directory.Build.props
       - id: run
@@ -150,6 +156,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash scripts/check-compose.sh
+      - run: bash scripts/check-platform-templates.sh
 
   format:
     name: Backend format
@@ -416,6 +423,8 @@ jobs:
           outputs: type=docker,dest=/tmp/avenvail-e2e.tar
           cache-from: type=gha,scope=e2e
           cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=e2e' || '' }}
+      - name: Start the image as Compose, Unraid and CasaOS do
+        run: docker load -i /tmp/avenvail-e2e.tar && bash scripts/check-image-start.sh avenvail:e2e
       - name: Compress image
         run: zstd -T0 -3 --rm /tmp/avenvail-e2e.tar -o /tmp/avenvail-e2e.tar.zst
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
