@@ -139,7 +139,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
     /// hundreds of passages costs one lookup.
     /// </summary>
     internal static string EntryMatches(string parameter) =>
-        $"""e."Id" IN (SELECT "rowid" >> 16 FROM "SearchPassages" WHERE "SearchPassages" MATCH {parameter})""";
+        $"""e."Id" IN (SELECT "rowid" >> {PassageBits} FROM "SearchPassages" WHERE "SearchPassages" MATCH {parameter})""";
     private const string MetadataSources = "('name', 'tag', 'field')";
 
     private const string NameTemplate = """
@@ -290,12 +290,12 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             return [];
         }
         var rows = await db.Database.SqlQueryRaw<MatchRow>(
-            """
+            $"""
             SELECT e."FileId", e."Source", e."SourceId", m."Rank", m."Passage"
             FROM (
-                SELECT "rowid" >> 16 AS "Entry", min("rank") AS "Rank", "rowid" AS "Passage"
+                SELECT "rowid" >> {PassageBits} AS "Entry", min("rank") AS "Rank", "rowid" AS "Passage"
                 FROM "SearchPassages"
-                WHERE "SearchPassages" MATCH @match AND ("rowid" >> 16) IN (
+                WHERE "SearchPassages" MATCH @match AND ("rowid" >> {PassageBits}) IN (
                     SELECT "Id" FROM "SearchEntries" WHERE "OwnerId" = @owner AND "FileId" IN (SELECT "value" FROM json_each(@ids)))
                 GROUP BY 1
             ) m JOIN "SearchEntries" e ON e."Id" = m."Entry"
@@ -512,7 +512,8 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
         var whole = await db.Database.SqlQueryRaw<long>($"""
             SELECT e."Id" AS "Value" FROM "SearchEntries" e JOIN "Attachments" a ON a."Id" = e."SourceId"
             WHERE e."Source" = 'attachment' AND a."Size" > {Passages.MaxLength}
-              AND NOT EXISTS (SELECT 1 FROM "SearchPassages" WHERE "rowid" = (e."Id" << 16) + 1)
+              AND NOT EXISTS (SELECT 1 FROM "SearchPassages" WHERE "rowid" = (e."Id" << {PassageBits}) + 1)
+              AND (SELECT length("Body") FROM "SearchPassages" WHERE "rowid" = e."Id" << {PassageBits}) > {Passages.MaxLength}
             """).ToListAsync(ct);
         var split = 0;
         foreach (var batch in whole.Chunk(SplitBatch))
