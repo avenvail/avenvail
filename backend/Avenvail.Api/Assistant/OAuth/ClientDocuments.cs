@@ -124,53 +124,30 @@ public static class OAuthClientCleanup
     public static readonly TimeSpan DocumentLifetime = TimeSpan.FromHours(1);
     public static readonly TimeSpan RegistrationLifetime = TimeSpan.FromDays(30);
     public static readonly TimeSpan PendingWindow = TimeSpan.FromHours(1);
-    private const int MaxScanned = 5000;
 
-    private sealed record Unapproved(Guid Id, string? Source, DateTime? At);
+    private const string Unapproved = """
+        FROM "OpenIddictApplications" AS a
+        WHERE NOT EXISTS (SELECT 1 FROM "OpenIddictAuthorizations" AS z WHERE z."ApplicationId" = a."Id")
+          AND json_valid(a."Properties")
+        """;
+    private const string Source = $"json_extract(a.\"Properties\", '$.{OAuthClients.SourceProperty}')";
+    private const string Registered = $"json_extract(a.\"Properties\", '$.{OAuthClients.RegisteredProperty}')";
 
-    private static async Task<List<Unapproved>> UnapprovedAsync(AvenvailDbContext db, CancellationToken ct) =>
-        [.. (await db.Set<OpenIddictEntityFrameworkCoreApplication<Guid>>()
-                .Where(a => !a.Authorizations.Any() && a.Properties != null && a.Properties.Contains(OAuthClients.RegisteredProperty))
-                .OrderBy(a => a.Id)
-                .Select(a => new { a.Id, a.Properties })
-                .Take(MaxScanned)
-                .ToListAsync(ct))
-            .Select(a => Read(a.Id, a.Properties))];
+    /// <summary>Registration times are stored in round-trip format, so they compare as text.</summary>
+    private static string Stamp(DateTime at) => at.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
-    public static async Task PruneAsync(AvenvailDbContext db, CancellationToken ct)
+    public static Task PruneAsync(AvenvailDbContext db, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        var stale = (await UnapprovedAsync(db, ct))
-            .Where(a => a.At is { } at && now - at > (a.Source == OAuthClients.DocumentSource ? DocumentLifetime : RegistrationLifetime))
-            .Select(a => a.Id)
-            .ToList();
-        if (stale.Count > 0)
-        {
-            await db.Set<OpenIddictEntityFrameworkCoreApplication<Guid>>().Where(a => stale.Contains(a.Id)).ExecuteDeleteAsync(ct);
-        }
+        return db.Database.ExecuteSqlRawAsync($$"""
+            DELETE FROM "OpenIddictApplications" WHERE "Id" IN (SELECT a."Id" {{Unapproved}}
+              AND {{Registered}} IS NOT NULL
+              AND {{Registered}} < CASE WHEN {{Source}} = {0} THEN {1} ELSE {2} END)
+            """, [OAuthClients.DocumentSource, Stamp(now - DocumentLifetime), Stamp(now - RegistrationLifetime)], ct);
     }
 
     /// <summary>Apps waiting for approval that registered or were fetched in the last hour.</summary>
-    public static async Task<int> PendingAsync(AvenvailDbContext db, CancellationToken ct)
-    {
-        var cutoff = DateTime.UtcNow - PendingWindow;
-        return (await UnapprovedAsync(db, ct)).Count(a => a.At is { } at && at >= cutoff);
-    }
-
-    private static Unapproved Read(Guid id, string? properties)
-    {
-        try
-        {
-            using var json = JsonDocument.Parse(properties ?? "{}");
-            var root = json.RootElement;
-            var source = root.TryGetProperty(OAuthClients.SourceProperty, out var s) ? s.GetString() : null;
-            DateTime? at = root.TryGetProperty(OAuthClients.RegisteredProperty, out var value)
-                && DateTime.TryParse(value.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed) ? parsed : null;
-            return new Unapproved(id, source, at);
-        }
-        catch (JsonException)
-        {
-            return new Unapproved(id, null, null);
-        }
-    }
+    public static Task<int> PendingAsync(AvenvailDbContext db, CancellationToken ct) =>
+        db.Database.SqlQueryRaw<int>($$"""SELECT COUNT(*) AS "Value" {{Unapproved}} AND {{Registered}} >= {0}""",
+            Stamp(DateTime.UtcNow - PendingWindow)).SingleAsync(ct);
 }

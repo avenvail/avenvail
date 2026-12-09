@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -483,6 +484,73 @@ public sealed class McpOAuthTests : IDisposable
         var gone = await GetAsync(http, OAuthServer.AuthorizePath + AuthorizeQuery(abandoned, "https://app.example/callback"), cookie);
         Assert.Equal(HttpStatusCode.BadRequest, gone.StatusCode);
         Assert.Null(gone.Headers.Location);
+    }
+
+    [Fact]
+    public async Task Cleanup_finds_registrations_by_age_however_many_are_waiting()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        var pendingBefore = await OAuthClientCleanup.PendingAsync(db, default);
+        OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication<Guid> App(TimeSpan age) => new()
+        {
+            ClientId = "avn_bulk_" + Guid.NewGuid().ToString("N"),
+            ClientType = "public",
+            Properties = JsonSerializer.Serialize(new Dictionary<string, string>
+            {
+                [OAuthClients.SourceProperty] = OAuthClients.RegisteredSource,
+                [OAuthClients.RegisteredProperty] = (DateTime.UtcNow - age).ToString("O"),
+            }),
+        };
+        var waiting = Enumerable.Range(0, 5100).Select(_ => App(TimeSpan.FromDays(10))).ToList();
+        var expired = Enumerable.Range(0, 3).Select(_ => App(TimeSpan.FromDays(40))).ToList();
+        var recent = Enumerable.Range(0, 2).Select(_ => App(TimeSpan.FromMinutes(10))).ToList();
+        var set = db.Set<OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication<Guid>>();
+        set.AddRange([.. waiting, .. expired, .. recent]);
+        await db.SaveChangesAsync();
+        try
+        {
+            Assert.Equal(pendingBefore + 2, await OAuthClientCleanup.PendingAsync(db, default));
+            await OAuthClientCleanup.PruneAsync(db, default);
+            var expiredIds = expired.Select(a => a.Id).ToList();
+            var keptIds = waiting.Select(a => a.Id).Concat(recent.Select(a => a.Id)).ToList();
+            Assert.False(await set.AnyAsync(a => expiredIds.Contains(a.Id)));
+            Assert.Equal(keptIds.Count, await set.CountAsync(a => keptIds.Contains(a.Id)));
+        }
+        finally
+        {
+            await set.Where(a => a.ClientId!.StartsWith("avn_bulk_")).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Apps_registered_without_refresh_tokens_get_none()
+    {
+        await _factory.SetAssistantsAsync(true);
+        var cookie = await _factory.ConfirmedLoginAsync();
+        using var http = _factory.AnonymousClient();
+        var registered = await http.PostAsJsonAsync(OAuthServer.RegisterPath, new
+        {
+            client_name = "Code only",
+            redirect_uris = new[] { "http://127.0.0.1/callback" },
+            grant_types = new[] { "authorization_code" },
+        });
+        var body = await registered.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(["authorization_code"], body.GetProperty("grant_types").EnumerateArray().Select(g => g.GetString()));
+        var clientId = body.GetProperty("client_id").GetString()!;
+
+        var back = await ApproveAsync(AuthorizeQuery(clientId, "http://127.0.0.1/callback"), cookie, AvenvailClaims.FilesRead);
+        var tokens = await TokenAsync(new()
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = QueryHelpers.ParseQuery(back.Query)["code"].ToString(),
+            ["redirect_uri"] = "http://127.0.0.1/callback",
+            ["client_id"] = clientId,
+            ["code_verifier"] = Verifier,
+            ["resource"] = Resource,
+        });
+        Assert.False(tokens.TryGetProperty("refresh_token", out _));
+        Assert.Equal(HttpStatusCode.OK, (await ListToolsAsync(tokens.GetProperty("access_token").GetString()!)).StatusCode);
     }
 
     private async Task AgeAsync(string clientId, TimeSpan age)

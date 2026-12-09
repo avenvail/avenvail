@@ -223,30 +223,31 @@ public static class OAuthServer
             Kind = ApiTokenKinds.Assistant,
             OAuthClientId = clientId,
         };
-        await ReplaceConnectionAsync(db, ctx.RequestServices, row, ct);
-        Audit.Add(db, user.Id, "assistants.app_connected", row.Id, new { client = clientId, scopes });
-        await db.SaveChangesAsync(ct);
-
         var identity = new ClaimsIdentity(TokenValidationParameters.DefaultAuthenticationType, Claims.Name, Claims.Role);
-        identity.SetClaim(Claims.Subject, user.Id.ToString()).SetClaim(TokenIdClaim, row.Id.ToString());
-        identity.SetScopes([.. scopes, Scopes.OfflineAccess]);
+        identity.SetClaim(Claims.Subject, user.Id.ToString());
+        identity.SetScopes(await applications.HasPermissionAsync(application, Permissions.GrantTypes.RefreshToken, ct) ? [.. scopes, Scopes.OfflineAccess] : scopes);
         identity.SetResources(Resource(options.Value));
-        var authorization = await authorizations.CreateAsync(identity, user.Id.ToString(), (await applications.GetIdAsync(application, ct))!,
-            AuthorizationTypes.Permanent, identity.GetScopes(), ct);
-        var authorizationId = await authorizations.GetIdAsync(authorization, ct);
-        identity.SetAuthorizationId(authorizationId);
+        var applicationId = (await applications.GetIdAsync(application, ct))!;
+        await ReplaceConnectionAsync(db, ctx.RequestServices, row, async () =>
+        {
+            identity.SetClaim(TokenIdClaim, row.Id.ToString());
+            var authorization = await authorizations.CreateAsync(identity, user.Id.ToString(), applicationId,
+                AuthorizationTypes.Permanent, identity.GetScopes(), ct);
+            row.OAuthAuthorizationId = await authorizations.GetIdAsync(authorization, ct);
+            identity.SetAuthorizationId(row.OAuthAuthorizationId);
+            Audit.Add(db, user.Id, "assistants.app_connected", row.Id, new { client = clientId, scopes });
+        }, ct);
         identity.SetDestinations(_ => [Destinations.AccessToken]);
-        row.OAuthAuthorizationId = authorizationId;
-        await db.SaveChangesAsync(ct);
         return Results.SignIn(new ClaimsPrincipal(identity), null, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
     /// <summary>
-    /// Revokes the person's earlier connection of the same app and adds the new one in one write transaction. SQLite
-    /// transactions here take the write lock first, so two approvals run one after the other, and a unique index allows
-    /// only one active connection per person and app.
+    /// Revokes the person's earlier connection of the same app and adds the new one, with its authorization, in one write
+    /// transaction, so a failure part way leaves the earlier connection working. SQLite transactions here take the write
+    /// lock first, so two approvals run one after the other, and a unique index allows only one active connection per
+    /// person and app.
     /// </summary>
-    private static async Task ReplaceConnectionAsync(AvenvailDbContext db, IServiceProvider services, ApiToken row, CancellationToken ct)
+    private static async Task ReplaceConnectionAsync(AvenvailDbContext db, IServiceProvider services, ApiToken row, Func<Task> authorize, CancellationToken ct)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -264,13 +265,15 @@ public static class OAuthServer
                 try
                 {
                     await db.SaveChangesAsync(ct);
-                    await transaction.CommitAsync(ct);
                 }
                 catch (DbUpdateException e) when (e.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 } && attempt < 3)
                 {
                     db.Entry(row).State = EntityState.Detached;
                     continue;
                 }
+                await authorize();
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
                 replaced = [.. previous.Select(p => p.OAuthAuthorizationId)];
             }
             foreach (var authorizationId in replaced.OfType<string>())
