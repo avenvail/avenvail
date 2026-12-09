@@ -327,8 +327,8 @@ public static class SearchFilters
     {
         var match = string.Join(" OR ", part.Values.Select((v, i) => "(" + SearchQuery.Fts(v, part.Quoted[i]) + ")"));
         var sql = $"""
-            SELECT e."FileId" AS "Value" FROM "SearchEntriesFts" JOIN "SearchEntries" e ON e."Id" = "SearchEntriesFts"."rowid"
-            WHERE "SearchEntriesFts" MATCH @fm{n} AND e."OwnerId" = @fo{n} AND e."Source" = 'field' AND e."SourceId" = @ff{n}
+            SELECT e."FileId" AS "Value" FROM "SearchEntries" e
+            WHERE {SqliteSearchIndex.EntryMatches($"@fm{n}")} AND e."OwnerId" = @fo{n} AND e."Source" = 'field' AND e."SourceId" = @ff{n}
             """;
         return db.Database.SqlQueryRaw<Guid>(sql,
             new SqliteParameter($"@fm{n}", match), new SqliteParameter($"@fo{n}", Key(ownerId)), new SqliteParameter($"@ff{n}", Key(part.FieldId!.Value)));

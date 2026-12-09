@@ -1543,7 +1543,7 @@ public sealed class WorkflowTests : IDisposable
         var steps = $$$"""{ "id": "set", "type": "avenvail.core.set-field@1", "settings": { "field": { "id": "{{{field}}}" }, "value": "a heron standing in reeds" } }""";
         const string edges = """{ "from": "trigger", "to": "set" }""";
         Task<List<string>> EntriesAsync() => WithDb(db => db.Database
-            .SqlQuery<string>($"""SELECT "Source" || ':' || "Body" AS "Value" FROM "SearchEntries" WHERE "FileId" = {file} ORDER BY "Id" """).ToListAsync());
+            .SqlQuery<string>($"""SELECT "Source" || ':' || "Body" AS "Value" FROM "SearchEntryTexts" WHERE "FileId" = {file} ORDER BY "Id" """).ToListAsync());
         var before = await EntriesAsync();
 
         var test = await StartTestAsync(await DraftAsync(Manual(steps, edges)), file);

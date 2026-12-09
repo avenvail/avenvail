@@ -6,8 +6,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Avenvail.Api.Data;
 using Avenvail.Api.Security;
+using Avenvail.Api.Storage;
 
 namespace Avenvail.Tests;
 
@@ -84,6 +86,60 @@ public sealed class MigrationTests : IDisposable
         migrator.Migrate();
         var after = db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.Processing.RedetectFileTypesJob.Type).ToList();
         Assert.Equal((jobs[0].Id, JobState.Succeeded), (Assert.Single(after).Id, after[0].State));
+    }
+
+    [Fact]
+    public async Task Search_entries_move_into_passages_and_back()
+    {
+        using var db = OpenDb();
+        var migrator = db.GetService<IMigrator>();
+        migrator.Migrate("AddOAuth");
+        db.Database.OpenConnection();
+        db.Database.ExecuteSql($"PRAGMA foreign_keys = OFF");
+        var (owner, file, note, book) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        var now = DateTime.UtcNow;
+        var longText = string.Join(' ', Enumerable.Range(0, 2000).Select(i => $"w{i}"));
+        db.Database.ExecuteSql($"INSERT INTO Files (Id, OwnerId, DisplayName, OriginalName, MimeType, Size, Revision, State, CreatedAt) VALUES ({file}, {owner}, 'report.pdf', 'report.pdf', 'application/pdf', 10, 1, 'Active', {now})");
+        foreach (var (id, name, text) in new[] { (note, "Note", "short pangolin note"), (book, "Text", longText) })
+        {
+            db.Database.ExecuteSql($"INSERT INTO Attachments (Id, FileId, OwnerId, Name, NormalizedName, Kind, BlobId, Size, Source, CreatedAt) VALUES ({id}, {file}, {owner}, {name}, {name.ToLowerInvariant()}, 'text', {Guid.CreateVersion7()}, {text.Length}, 'api', {now})");
+            db.Database.ExecuteSql($"INSERT INTO SearchEntries (FileId, OwnerId, Source, SourceId, Body) VALUES ({file}, {owner}, 'attachment', {id}, {text})");
+        }
+        db.Database.ExecuteSql($"INSERT INTO SearchEntries (FileId, OwnerId, Source, SourceId, Body) VALUES ({file}, {owner}, 'name', NULL, 'report.pdf')");
+        db.Database.ExecuteSql($"INSERT INTO Jobs (Id, Type, Payload, State, Attempts, MaxAttempts, DueAt, CreatedAt, LeaseToken, Priority, DedupKey) VALUES ({Guid.CreateVersion7()}, 'search.reconcile', '{{}}', 'Queued', 0, 3, {now.AddHours(5)}, {now}, 0, 0, 'recurring:search.reconcile')");
+
+        migrator.Migrate();
+
+        int Count(FormattableString sql) => db.Database.SqlQuery<int>(sql).Single();
+        Assert.Equal(3, Count($"""SELECT count(*) AS "Value" FROM "SearchPassages" """));
+        Assert.Equal(1, Count($"""SELECT count(*) AS "Value" FROM "SearchPassages" WHERE "SearchPassages" MATCH 'pang*'"""));
+        Assert.Equal(["report.pdf"], db.Database.SqlQuery<string>($"""SELECT "Body" AS "Value" FROM "SearchEntryTexts" WHERE "Source" = 'name'""").ToList());
+        Assert.True(db.Jobs.AsNoTracking().Single().DueAt <= DateTime.UtcNow);
+
+        var repair = await db.Search.ReconcileAsync(db, new NoStorage(), NullLogger.Instance, CancellationToken.None);
+        Assert.Equal((0, 0, 0, 1), (repair.FilesRefreshed, repair.AttachmentsRemoved, repair.AttachmentsAdded, repair.AttachmentsSplit));
+        Assert.True(Count($"""SELECT count(*) AS "Value" FROM "SearchPassages" """) > 5);
+        Assert.Equal(3, Count($"""SELECT count(*) AS "Value" FROM "SearchEntries" """));
+
+        migrator.Migrate("AddOAuth");
+        Assert.Equal(["short pangolin note", "report.pdf"], db.Database.SqlQuery<string>($"""SELECT "Body" AS "Value" FROM "SearchEntries" ORDER BY "Id" """).ToList());
+        Assert.Equal(1, Count($"""SELECT count(*) AS "Value" FROM "SearchEntriesFts" WHERE "SearchEntriesFts" MATCH 'pang*'"""));
+
+        migrator.Migrate();
+        Assert.Equal(2, Count($"""SELECT count(*) AS "Value" FROM "SearchPassages" """));
+    }
+
+    private sealed class NoStorage : IStorageProvider
+    {
+        public string Id => "none";
+
+        public Task<Stream> OpenReadAsync(string key, ReadRange? range, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<StoredObject> PutAsync(string key, Stream content, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<ObjectMetadata> StatAsync(string key, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task DeleteAsync(string key, CancellationToken ct) => throw new NotSupportedException();
     }
 
     [Fact]

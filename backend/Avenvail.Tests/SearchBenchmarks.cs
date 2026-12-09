@@ -23,6 +23,7 @@ namespace Avenvail.Tests;
 public sealed class SearchBenchmarks(ITestOutputHelper output)
 {
     private const string PreviousMigration = "20261202070000_AddOpenRouterImages";
+    private const string EntriesMigration = "20261202233230_AddSearchEntries";
     private const int Tags = 200;
     private const int TagsPerFile = 3;
     private const double OcrShare = 0.5;
@@ -59,12 +60,20 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
             Line("| --- | --- |");
 
             sw.Restart();
+            await db.GetService<IMigrator>().MigrateAsync(EntriesMigration);
+            Row("Migration: search entries (copy attachment entries, index names, tags and fields)", sw.Elapsed);
+            sw.Restart();
             await db.GetService<IMigrator>().MigrateAsync();
-            Row("Migration (copy attachment entries, index names, tags and fields)", sw.Elapsed);
+            Row("Migration: passages (index every entry again, with prefixes)", sw.Elapsed);
             var entries = await db.Database.SqlQuery<int>($"""SELECT count(*) AS "Value" FROM "SearchEntries" """).SingleAsync();
 
             var owner = seed.OwnerId;
             var storage = new GeneratedStorage(this);
+            var migrated = Size(path);
+            sw.Restart();
+            var split = await db.Search.ReconcileAsync(db, storage, NullLogger.Instance, CancellationToken.None);
+            Row($"Reconcile after the migration: split {split.AttachmentsSplit:N0} long texts into passages", sw.Elapsed);
+            var passages = await db.Database.SqlQuery<int>($"""SELECT count(*) AS "Value" FROM "SearchPassages" """).SingleAsync();
             var q = new[]
             {
                 ("Common word", _vocab[1]),
@@ -145,7 +154,8 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
             Row("Reconcile with nothing to fix", await TimeAsync(() => db.Search.ReconcileAsync(db, storage, NullLogger.Instance, CancellationToken.None)));
             Row("Rebuild from scratch (attachments read back from storage)", await TimeAsync(() => db.Search.RebuildAsync(db, storage, NullLogger.Instance, CancellationToken.None)));
             Line();
-            Line($"{entries:N0} index entries. Database {Size(path)} after the migration.");
+            var free = await db.Database.SqlQuery<long>($"""SELECT "freelist_count" * (SELECT "page_size" FROM pragma_page_size) AS "Value" FROM pragma_freelist_count""").SingleAsync();
+            Line($"{entries:N0} index entries in {passages:N0} passages. Database {migrated} after the migrations and {Size(path)} at the end, {free / 1024 / 1024:N0} MB of it free pages.");
             Line();
         }
         finally
