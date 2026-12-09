@@ -287,7 +287,7 @@ public sealed class FileDataTests : IDisposable
         var fileId = Guid.Parse(file);
         await WithDb(async db =>
         {
-            await db.Database.ExecuteSqlAsync($"""DELETE FROM "SearchEntries" WHERE "Body" = 'giraffe'""");
+            await db.Database.ExecuteSqlAsync($"""DELETE FROM "SearchEntries" WHERE "Id" IN (SELECT "Id" FROM "SearchEntryTexts" WHERE "Body" = 'giraffe')""");
             await db.Search.AddAttachmentAsync(db, Guid.NewGuid(), fileId, "ghost", CancellationToken.None);
             return 0;
         });

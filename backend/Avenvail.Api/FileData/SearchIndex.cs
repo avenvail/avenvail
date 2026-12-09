@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Data;
+using Avenvail.Api.Files;
 using Avenvail.Api.Storage;
 using Avenvail.Plugins;
 
@@ -37,9 +38,9 @@ public sealed record SearchMatch([property: ApiValues(typeof(SearchSources))] st
 public sealed record FileScore(Guid FileId, int Score);
 
 /// <summary>What a reconcile or rebuild changed.</summary>
-public sealed record SearchRepair(int FilesRefreshed, int AttachmentsRemoved, int AttachmentsAdded)
+public sealed record SearchRepair(int FilesRefreshed, int AttachmentsRemoved, int AttachmentsAdded, int AttachmentsSplit = 0)
 {
-    public int Total => FilesRefreshed + AttachmentsRemoved + AttachmentsAdded;
+    public int Total => FilesRefreshed + AttachmentsRemoved + AttachmentsAdded + AttachmentsSplit;
 }
 
 /// <summary>
@@ -51,6 +52,12 @@ public interface ISearchIndex
 {
     /// <summary>Narrows <paramref name="files"/> to those matching <paramref name="query"/>. The caller scopes files to their owner.</summary>
     IQueryable<StoredFile> Filter(AvenvailDbContext db, IQueryable<StoredFile> files, SearchQuery query, Guid ownerId);
+
+    /// <summary>
+    /// Ids of the owner's files whose entry for a field matches any of <paramref name="terms"/>.
+    /// <paramref name="slot"/> tells apart several of these in one query.
+    /// </summary>
+    IQueryable<Guid> FieldMatches(AvenvailDbContext db, Guid fieldId, IReadOnlyList<SearchTerm> terms, Guid ownerId, int slot);
 
     /// <summary>
     /// A Best match score for every file of the owner matching <paramref name="query"/> by word or name: per word its best
@@ -70,7 +77,7 @@ public interface ISearchIndex
 
     Task RemoveAttachmentAsync(AvenvailDbContext db, Guid attachmentId, CancellationToken ct);
 
-    /// <summary>Finds and fixes missing, stale, duplicate and orphaned entries.</summary>
+    /// <summary>Finds and fixes missing, stale, duplicate and orphaned entries, and splits attachment text indexed in one piece.</summary>
     Task<SearchRepair> ReconcileAsync(AvenvailDbContext db, IStorageProvider storage, ILogger logger, CancellationToken ct);
 
     /// <summary>Empties the index and fills it again from the database and storage.</summary>
@@ -113,8 +120,11 @@ public static class SearchIndex
 }
 
 /// <summary>
-/// <see cref="ISearchIndex"/> on SQLite: the table <c>SearchEntries</c> holds the entries and the FTS5 table
-/// <c>SearchEntriesFts</c> indexes their text as external content, kept in step by triggers.
+/// <see cref="ISearchIndex"/> on SQLite (ADR 0013 and 0021): the table <c>SearchEntries</c> holds the entries and the
+/// FTS5 table <c>SearchPassages</c> holds their text, long text as several passages. A passage's rowid is its entry's
+/// id shifted left by <see cref="PassageBits"/> plus its position in the entry, so matching passages give their
+/// entries without a lookup. A trigger deletes an entry's passages with it. The view <c>SearchEntryTexts</c> shows
+/// each entry with its first passage, and inserting into it adds an entry with that text.
 /// </summary>
 public sealed partial class SqliteSearchIndex : ISearchIndex
 {
@@ -125,6 +135,18 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
     private const char HitEnd = '\u0002';
 
     private const int AttachmentBatch = 200;
+    private const int PassageBits = 16;
+    private const int PassageBatch = 100;
+    private const int SplitBatch = 20;
+    private const int BatchBytes = 512 * 1024;
+
+    /// <summary>
+    /// A condition on <c>"SearchEntries" e</c>: one of its passages matches the FTS5 query in <paramref name="parameter"/>.
+    /// The matching passages are reduced to their entries before any entry is read, so a document matching in
+    /// hundreds of passages costs one lookup.
+    /// </summary>
+    private static string EntryMatches(string parameter) =>
+        $"""e."Id" IN (SELECT "rowid" >> {PassageBits} FROM "SearchPassages" WHERE "SearchPassages" MATCH {parameter})""";
     private const string MetadataSources = "('name', 'tag', 'field')";
 
     private const string NameTemplate = """
@@ -154,7 +176,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
     private const string FileInIds = """f."Id" IN (SELECT "value" FROM json_each(@ids))""";
     private const string TagInIds = """t."Id" IN (SELECT "value" FROM json_each(@ids))""";
     private const string FieldInIds = """d."Id" IN (SELECT "value" FROM json_each(@ids))""";
-    private const string Insert = """INSERT INTO "SearchEntries" ("FileId", "OwnerId", "Source", "SourceId", "Body") """;
+    private const string Insert = """INSERT INTO "SearchEntryTexts" ("FileId", "OwnerId", "Source", "SourceId", "Body") """;
 
     private static string Format(string template, string condition) => string.Format(System.Globalization.CultureInfo.InvariantCulture, template, condition);
 
@@ -201,12 +223,24 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             parameters.Add(new SqliteParameter(term, terms[i].Fts));
             parameters.Add(new SqliteParameter(owner, Key(ownerId)));
             selects.Add($"""
-                SELECT e."FileId" FROM "SearchEntriesFts" JOIN "SearchEntries" e ON e."Id" = "SearchEntriesFts"."rowid"
-                WHERE "SearchEntriesFts" MATCH {term} AND e."OwnerId" = {owner}
+                SELECT e."FileId" FROM "SearchEntries" e
+                WHERE {EntryMatches(term)} AND e."OwnerId" = {owner}
                 """);
         }
         var sql = $"""SELECT "FileId" AS "Value" FROM ({string.Join(all ? " INTERSECT " : " UNION ", selects)})""";
         return db.Database.SqlQueryRaw<Guid>(sql, [.. parameters]);
+    }
+
+    public IQueryable<Guid> FieldMatches(AvenvailDbContext db, Guid fieldId, IReadOnlyList<SearchTerm> terms, Guid ownerId, int slot)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(terms.Count);
+        var match = string.Join(" OR ", terms.Select(t => "(" + t.Fts + ")"));
+        var sql = $"""
+            SELECT e."FileId" AS "Value" FROM "SearchEntries" e
+            WHERE {EntryMatches($"@fm{slot}")} AND e."OwnerId" = @fo{slot} AND e."Source" = 'field' AND e."SourceId" = @ff{slot}
+            """;
+        return db.Database.SqlQueryRaw<Guid>(sql,
+            new SqliteParameter($"@fm{slot}", match), new SqliteParameter($"@fo{slot}", Key(ownerId)), new SqliteParameter($"@ff{slot}", Key(fieldId)));
     }
 
     public IQueryable<FileScore> Scores(AvenvailDbContext db, SearchQuery query, Guid ownerId)
@@ -225,14 +259,14 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
         for (var i = 0; i < query.Include.Count; i++)
         {
             parameters.Add(new SqliteParameter($"@bt{i}", query.Include[i].Fts));
-            parameters.Add(new SqliteParameter($"@bw{i}", query.Include[i].Text));
+            parameters.Add(new SqliteParameter($"@bn{i}", TagNames.Normalize(query.Include[i].Text)));
             joins.Append(System.Globalization.CultureInfo.InvariantCulture, $"""
                  LEFT JOIN (
                     SELECT e."FileId", MAX(CASE e."Source" WHEN 'name' THEN {NameWeight}
-                        WHEN 'tag' THEN CASE WHEN lower(e."Body") = lower(@bw{i}) THEN {ExactTagWeight} ELSE {TagWeight} END
+                        WHEN 'tag' THEN CASE WHEN e."SourceId" IN (SELECT "Id" FROM "Tags" WHERE "OwnerId" = @bo AND "NormalizedName" = @bn{i}) THEN {ExactTagWeight} ELSE {TagWeight} END
                         WHEN 'field' THEN {FieldWeight} ELSE {AttachmentWeight} END) AS "W"
-                    FROM "SearchEntriesFts" JOIN "SearchEntries" e ON e."Id" = "SearchEntriesFts"."rowid"
-                    WHERE "SearchEntriesFts" MATCH @bt{i} AND e."OwnerId" = @bo
+                    FROM "SearchEntries" e
+                    WHERE {EntryMatches($"@bt{i}")} AND e."OwnerId" = @bo
                     GROUP BY e."FileId"
                 ) t{i} ON t{i}."FileId" = f."Id"
                 """);
@@ -264,7 +298,9 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
     public const int FieldWeight = 20;
     public const int AttachmentWeight = 10;
 
-    private sealed record MatchRow(Guid FileId, string Source, Guid? SourceId, string Snippet);
+    private sealed record MatchRow(Guid FileId, string Source, Guid? SourceId, double Rank, long Passage);
+
+    private sealed record SnippetRow(long Passage, string Snippet);
 
     public async Task<Dictionary<Guid, IReadOnlyList<SearchMatch>>> MatchesAsync(AvenvailDbContext db, SearchQuery query, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct)
     {
@@ -272,21 +308,37 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
         {
             return [];
         }
+        // With a single min(), SQLite takes the other columns from the row that has it: "Passage" is the best-ranked one.
         var rows = await db.Database.SqlQueryRaw<MatchRow>(
-            """
-            SELECT e."FileId", e."Source", e."SourceId",
-                snippet("SearchEntriesFts", 0, char(1), char(2), '…', 10) AS "Snippet"
-            FROM "SearchEntriesFts" JOIN "SearchEntries" e ON e."Id" = "SearchEntriesFts"."rowid"
-            WHERE "SearchEntriesFts" MATCH @match AND e."OwnerId" = @owner
-              AND e."FileId" IN (SELECT "value" FROM json_each(@ids))
-            ORDER BY "SearchEntriesFts"."rank"
+            $"""
+            SELECT e."FileId", e."Source", e."SourceId", m."Rank", m."Passage"
+            FROM (
+                SELECT "rowid" >> {PassageBits} AS "Entry", min("rank") AS "Rank", "rowid" AS "Passage"
+                FROM "SearchPassages"
+                WHERE "SearchPassages" MATCH @match AND ("rowid" >> {PassageBits}) IN (
+                    SELECT "Id" FROM "SearchEntries" WHERE "OwnerId" = @owner AND "FileId" IN (SELECT "value" FROM json_each(@ids)))
+                GROUP BY 1
+            ) m JOIN "SearchEntries" e ON e."Id" = m."Entry"
             """,
             new SqliteParameter("@match", any), new SqliteParameter("@owner", Key(ownerId)), new SqliteParameter("@ids", Ids(fileIds)))
             .ToListAsync(ct);
         var chosen = rows
             .GroupBy(r => r.FileId)
-            .SelectMany(g => g.DistinctBy(r => (r.Source, r.SourceId)).Take(perFile))
+            .SelectMany(g => g.OrderBy(r => r.Rank).DistinctBy(r => (r.Source, r.SourceId)).Take(perFile))
             .ToList();
+        if (chosen.Count == 0)
+        {
+            return [];
+        }
+        // The + keeps SQLite from running the match once for each passage.
+        var snippets = await db.Database.SqlQueryRaw<SnippetRow>(
+            """
+            SELECT "SearchPassages"."rowid" AS "Passage", snippet("SearchPassages", 0, char(1), char(2), '…', 10) AS "Snippet"
+            FROM "SearchPassages"
+            WHERE "SearchPassages" MATCH @match AND +"SearchPassages"."rowid" IN (SELECT "value" FROM json_each(@passages))
+            """,
+            new SqliteParameter("@match", any), new SqliteParameter("@passages", JsonSerializer.Serialize(chosen.Select(r => r.Passage))))
+            .ToDictionaryAsync(s => s.Passage, s => s.Snippet, ct);
         var sourceIds = chosen.Where(r => r.SourceId is not null).Select(r => r.SourceId!.Value).Distinct().ToList();
         var tags = await db.Tags.AsNoTracking().Where(t => t.OwnerId == ownerId && sourceIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
         var fields = await db.Set<FieldDefinition>().AsNoTracking().Where(f => f.OwnerId == ownerId && sourceIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.Label, ct);
@@ -300,7 +352,11 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             var matches = new List<SearchMatch>();
             foreach (var row in group)
             {
-                var parts = Parts(row.Snippet);
+                if (!snippets.TryGetValue(row.Passage, out var snippet))
+                {
+                    continue;
+                }
+                var parts = Parts(snippet);
                 var match = row.Source switch
                 {
                     SearchSources.Name => new SearchMatch(row.Source, null, null, parts),
@@ -406,10 +462,37 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
 
     public async Task AddAttachmentAsync(AvenvailDbContext db, Guid attachmentId, Guid fileId, string text, CancellationToken ct)
     {
-        await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO "SearchEntries" ("FileId", "OwnerId", "Source", "SourceId", "Body")
-            SELECT "Id", "OwnerId", 'attachment', {attachmentId}, {text} FROM "Files" WHERE "Id" = {fileId}
-            """, ct);
+        await using var own = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        var entries = await db.Database.SqlQuery<long>($"""
+            INSERT INTO "SearchEntries" ("FileId", "OwnerId", "Source", "SourceId")
+            SELECT "Id", "OwnerId", 'attachment', {attachmentId} FROM "Files" WHERE "Id" = {fileId}
+            RETURNING "Id" AS "Value"
+            """).ToListAsync(ct);
+        if (entries.Count > 0)
+        {
+            await AddPassagesAsync(db, entries[0], Passages.Split(text), ct);
+        }
+        if (own is not null)
+        {
+            await own.CommitAsync(ct);
+        }
+    }
+
+    private static async Task AddPassagesAsync(AvenvailDbContext db, long entry, List<string> passages, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(passages.Count, 1 << PassageBits);
+        for (var first = 0; first < passages.Count; first += PassageBatch)
+        {
+            var count = Math.Min(PassageBatch, passages.Count - first);
+            var values = string.Join(", ", Enumerable.Range(0, count).Select(i => $"(@r{i}, @b{i})"));
+            var parameters = Enumerable.Range(0, count).SelectMany(i => new object[]
+            {
+                new SqliteParameter($"@r{i}", (entry << PassageBits) + first + i),
+                new SqliteParameter($"@b{i}", passages[first + i]),
+            });
+            var sql = $"""INSERT INTO "SearchPassages" ("rowid", "Body") VALUES {values}""";
+            await db.Database.ExecuteSqlRawAsync(sql, parameters, ct);
+        }
     }
 
     public async Task RemoveAttachmentAsync(AvenvailDbContext db, Guid attachmentId, CancellationToken ct)
@@ -423,7 +506,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
     {
         await db.Database.ExecuteSqlRawAsync($"""DELETE FROM "SearchEntries" WHERE "Source" NOT IN {MetadataSources} AND "Source" <> 'attachment'""", ct);
         var expected = Expected("1 = 1");
-        const string actual = """SELECT "FileId", "OwnerId", "Source", "SourceId", "Body" FROM "SearchEntries" WHERE "Source" IN ('name', 'tag', 'field')""";
+        const string actual = """SELECT "FileId", "OwnerId", "Source", "SourceId", "Body" FROM "SearchEntryTexts" WHERE "Source" IN ('name', 'tag', 'field')""";
         var missingSql = $"""SELECT DISTINCT "FileId" AS "Value" FROM ({expected} EXCEPT {actual})""";
         var staleSql = $"""SELECT DISTINCT "FileId" AS "Value" FROM ({actual} EXCEPT {expected})""";
         var missing = await db.Database.SqlQueryRaw<Guid>(missingSql).ToListAsync(ct);
@@ -440,7 +523,64 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             await tx.CommitAsync(ct);
         }
         var (removed, added) = await ReconcileAttachmentsAsync(db, storage, logger, ct);
-        return new SearchRepair(files.Count, removed, added);
+        return new SearchRepair(files.Count, removed, added, await SplitWholeAttachmentsAsync(db, ct));
+    }
+
+    /// <summary>
+    /// Batches of at most <paramref name="count"/> items holding at most <see cref="BatchBytes"/> of text, or one item
+    /// that is larger, so a transaction of long texts doesn't keep other writers waiting.
+    /// </summary>
+    internal static IEnumerable<List<T>> Batches<T>(IEnumerable<T> items, int count, Func<T, long> size)
+    {
+        var batch = new List<T>();
+        var bytes = 0L;
+        foreach (var item in items)
+        {
+            if (batch.Count == count || (batch.Count > 0 && bytes + size(item) > BatchBytes))
+            {
+                yield return batch;
+                batch = [];
+                bytes = 0;
+            }
+            batch.Add(item);
+            bytes += size(item);
+        }
+        if (batch.Count > 0)
+        {
+            yield return batch;
+        }
+    }
+
+    private sealed record WholeEntry(long Id, long Size);
+
+    /// <summary>Splits attachment text that is indexed as one passage, as all of it was before passages.</summary>
+    private static async Task<int> SplitWholeAttachmentsAsync(AvenvailDbContext db, CancellationToken ct)
+    {
+        var whole = await db.Database.SqlQueryRaw<WholeEntry>($"""
+            SELECT e."Id", a."Size" FROM "SearchEntries" e JOIN "Attachments" a ON a."Id" = e."SourceId"
+            WHERE e."Source" = 'attachment' AND a."Size" > {Passages.MaxLength}
+              AND NOT EXISTS (SELECT 1 FROM "SearchPassages" WHERE "rowid" = (e."Id" << {PassageBits}) + 1)
+              AND (SELECT length("Body") FROM "SearchPassages" WHERE "rowid" = e."Id" << {PassageBits}) > {Passages.MaxLength}
+            """).ToListAsync(ct);
+        var split = 0;
+        foreach (var batch in Batches(whole, SplitBatch, w => w.Size))
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            foreach (var entry in batch.Select(w => w.Id))
+            {
+                var first = entry << PassageBits;
+                var text = await db.Database.SqlQuery<string>($"""SELECT "Body" AS "Value" FROM "SearchPassages" WHERE "rowid" = {first}""").SingleOrDefaultAsync(ct);
+                if (text is null || Passages.Split(text) is not { Count: > 1 } passages)
+                {
+                    continue;
+                }
+                await db.Database.ExecuteSqlAsync($"""DELETE FROM "SearchPassages" WHERE "rowid" = {first}""", ct);
+                await AddPassagesAsync(db, entry, passages, ct);
+                split++;
+            }
+            await tx.CommitAsync(ct);
+        }
+        return split;
     }
 
     private static async Task<(int Removed, int Added)> ReconcileAttachmentsAsync(AvenvailDbContext db, IStorageProvider storage, ILogger logger, CancellationToken ct)
@@ -459,7 +599,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             .OrderBy(a => a.Id)
             .ToListAsync(ct);
         var added = 0;
-        foreach (var batch in missing.Chunk(AttachmentBatch))
+        foreach (var batch in Batches(missing, AttachmentBatch, a => a.Size))
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             foreach (var attachment in batch)
@@ -494,10 +634,13 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
         int files;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
+            // Deleting an FTS5 table's rows indexes all of their text once more, so the table is made again instead.
+            var passages = await db.Database.SqlQueryRaw<string>("""SELECT "sql" AS "Value" FROM "sqlite_master" WHERE "type" = 'table' AND "name" = 'SearchPassages'""").SingleAsync(ct);
+            await db.Database.ExecuteSqlRawAsync("""DROP TABLE "SearchPassages" """, ct);
+            await db.Database.ExecuteSqlRawAsync(passages, ct);
             await db.Database.ExecuteSqlRawAsync("""DELETE FROM "SearchEntries" """, ct);
             var fill = Insert + Expected("1 = 1");
             await db.Database.ExecuteSqlRawAsync(fill, ct);
-            await db.Database.ExecuteSqlRawAsync("""INSERT INTO "SearchEntriesFts" ("SearchEntriesFts") VALUES ('rebuild')""", ct);
             files = await db.Database.SqlQueryRaw<int>("""SELECT count(DISTINCT "FileId") AS "Value" FROM "SearchEntries" """).SingleAsync(ct);
             await tx.CommitAsync(ct);
         }
@@ -515,8 +658,8 @@ public sealed class SearchReconcileJob(AvenvailDbContext db, IStorageProvider st
         var repair = await db.Search.ReconcileAsync(db, storage, logger, ct);
         if (repair.Total > 0)
         {
-            logger.LogInformation("Search index reconciled: {Files} files refreshed, {Removed} stale attachment entries removed, {Added} attachments indexed",
-                repair.FilesRefreshed, repair.AttachmentsRemoved, repair.AttachmentsAdded);
+            logger.LogInformation("Search index reconciled: {Files} files refreshed, {Removed} stale attachment entries removed, {Added} attachments indexed, {Split} split into passages",
+                repair.FilesRefreshed, repair.AttachmentsRemoved, repair.AttachmentsAdded, repair.AttachmentsSplit);
         }
     }
 }

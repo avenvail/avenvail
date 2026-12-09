@@ -150,7 +150,7 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
             }
             ranked = [.. (await scored.OrderByDescending(x => x.Score).ThenByDescending(x => x.Id).Take(take + 1).ToListAsync(ct)).Select(x => (x.Id, x.Score))];
             var rankedIds = ranked.Select(r => r.Id).ToList();
-            query = query.Where(f => rankedIds.Contains(f.Id));
+            query = db.Files.Where(f => f.OwnerId == ownerId && f.State == FileState.Active && rankedIds.Contains(f.Id));
         }
         else
         {

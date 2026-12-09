@@ -88,6 +88,13 @@ public sealed class SearchTests : IDisposable
     private Task<int> EntryCountAsync(string fileId) =>
         WithDb(db => db.Database.SqlQuery<int>($"""SELECT COUNT(*) AS "Value" FROM "SearchEntries" WHERE "FileId" = {Guid.Parse(fileId)}""").SingleAsync());
 
+    private Task<int> PassageCountAsync(string fileId) =>
+        WithDb(db => db.Database.SqlQuery<int>($"""
+            SELECT COUNT(*) AS "Value" FROM "SearchPassages" p JOIN "SearchEntries" e ON e."Id" = p."rowid" >> 16 WHERE e."FileId" = {Guid.Parse(fileId)}
+            """).SingleAsync());
+
+    private static string LongText() => string.Join(' ', Enumerable.Range(0, 3000).Select(i => $"w{i}"));
+
     private static async Task<JsonElement> Json(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>();
 
     private async Task<int> RevisionAsync(string fileId) => (await Json(await _client.GetAsync($"/api/v1/files/{fileId}"))).GetProperty("revision").GetInt32();
@@ -171,6 +178,56 @@ public sealed class SearchTests : IDisposable
         var shown = string.Concat(match.GetProperty("parts").EnumerateArray().Select(p => p.GetProperty("text").GetString()));
         Assert.Contains("needle", shown, StringComparison.Ordinal);
         Assert.True(shown.Length <= SqliteSearchIndex.MaxSnippetLength + 1);
+    }
+
+    [Fact]
+    public async Task Long_attachment_text_is_indexed_in_passages_and_still_matches_as_one_source()
+    {
+        var file = await UploadAsync("manual.pdf");
+        var text = LongText();
+        var cut = int.Parse(Passages.Split(text)[0].TrimEnd().Split(' ')[^1][1..], System.Globalization.CultureInfo.InvariantCulture);
+        await AttachAsync(file, "Document text", text);
+
+        Assert.Equal(2, await EntryCountAsync(file));
+        Assert.Equal(1 + Passages.Split(text).Count, await PassageCountAsync(file));
+        Assert.Equal(["manual.pdf"], await NamesAsync($"\"w{cut} w{cut + 1}\""));
+        Assert.Equal(["manual.pdf"], await NamesAsync("w5 w2995"));
+        Assert.Empty(await NamesAsync("\"w5 w2995\""));
+        Assert.Equal(["manual.pdf"], await NamesAsync("w2"));
+
+        var page = await PageAsync(_client, $"w{cut}", "&sort=best");
+        Assert.Equal(1, page.GetProperty("total").GetInt32());
+        var match = Assert.Single(Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("matches").EnumerateArray());
+        Assert.Equal("Document text", match.GetProperty("sourceName").GetString());
+        Assert.Contains(match.GetProperty("parts").EnumerateArray(), p => p.GetProperty("hit").GetBoolean() && p.GetProperty("text").GetString() == $"w{cut}");
+
+        await AttachAsync(file, "Document text", "short now");
+        Assert.Equal(2, await PassageCountAsync(file));
+        Assert.Empty(await NamesAsync("w2995"));
+    }
+
+    [Fact]
+    public async Task Reconcile_splits_attachment_text_indexed_in_one_piece()
+    {
+        var file = await UploadAsync("book.txt");
+        var text = LongText();
+        await AttachAsync(file, "Text", text);
+        var split = await PassageCountAsync(file);
+        await WithDb(async db =>
+        {
+            var entry = await db.Database.SqlQuery<long>($"""SELECT "Id" AS "Value" FROM "SearchEntries" WHERE "FileId" = {Guid.Parse(file)} AND "Source" = 'attachment'""").SingleAsync();
+            await db.Database.ExecuteSqlAsync($"""DELETE FROM "SearchPassages" WHERE "rowid" >> 16 = {entry}""");
+            await db.Database.ExecuteSqlAsync($"""INSERT INTO "SearchPassages" ("rowid", "Body") VALUES ({entry << 16}, {text})""");
+            return 0;
+        });
+        Assert.Equal(2, await PassageCountAsync(file));
+        Assert.Equal(["book.txt"], await NamesAsync("w2995"));
+
+        var repair = await ReconcileAsync();
+        Assert.Equal((0, 0, 0, 1), (repair.FilesRefreshed, repair.AttachmentsRemoved, repair.AttachmentsAdded, repair.AttachmentsSplit));
+        Assert.Equal(split, await PassageCountAsync(file));
+        Assert.Equal(["book.txt"], await NamesAsync("w2995"));
+        Assert.Equal(0, (await ReconcileAsync()).Total);
     }
 
     [Fact]
@@ -355,7 +412,7 @@ public sealed class SearchTests : IDisposable
         using var otherClient = _factory.TokenClient(_factory.IssueToken(other, [.. AvenvailClaims.AllScopes]));
         var otherId = other.ToString().ToUpperInvariant();
         await WithDb(db => db.Database.ExecuteSqlAsync($"""
-            INSERT INTO "SearchEntries" ("FileId", "OwnerId", "Source", "SourceId", "Body")
+            INSERT INTO "SearchEntryTexts" ("FileId", "OwnerId", "Source", "SourceId", "Body")
             VALUES ({Guid.Parse(mine)}, {otherId}, 'attachment', {Guid.NewGuid()}, 'planted secret')
             """));
 
@@ -377,11 +434,11 @@ public sealed class SearchTests : IDisposable
         var orphan = Guid.NewGuid();
         await WithDb(async db =>
         {
-            await db.Database.ExecuteSqlAsync($"""DELETE FROM "SearchEntries" WHERE "Body" = 'kiwi'""");
-            await db.Database.ExecuteSqlAsync($"""UPDATE "SearchEntries" SET "Body" = 'stale' WHERE "Body" = 'mango'""");
-            await db.Database.ExecuteSqlAsync($"""INSERT INTO "SearchEntries" ("FileId", "OwnerId", "Source", "SourceId", "Body") SELECT "FileId", "OwnerId", "Source", "SourceId", "Body" FROM "SearchEntries" WHERE "Body" = 'papaya'""");
-            await db.Database.ExecuteSqlAsync($"""INSERT INTO "SearchEntries" ("FileId", "OwnerId", "Source", "SourceId", "Body") SELECT "FileId", "OwnerId", 'tag', {orphan}, 'ghost' FROM "SearchEntries" WHERE "Body" = 'alpha.txt'""");
-            await db.Database.ExecuteSqlAsync($"""INSERT INTO "SearchEntries" ("FileId", "OwnerId", "Source", "SourceId", "Body") VALUES ({orphan}, {orphan}, 'name', NULL, 'nofile')""");
+            await db.Database.ExecuteSqlAsync($"""DELETE FROM "SearchEntries" WHERE "Id" IN (SELECT "Id" FROM "SearchEntryTexts" WHERE "Body" = 'kiwi')""");
+            await db.Database.ExecuteSqlAsync($"""UPDATE "SearchPassages" SET "Body" = 'stale' WHERE "Body" = 'mango'""");
+            await db.Database.ExecuteSqlAsync($"""INSERT INTO "SearchEntryTexts" ("FileId", "OwnerId", "Source", "SourceId", "Body") SELECT "FileId", "OwnerId", "Source", "SourceId", "Body" FROM "SearchEntryTexts" WHERE "Body" = 'papaya'""");
+            await db.Database.ExecuteSqlAsync($"""INSERT INTO "SearchEntryTexts" ("FileId", "OwnerId", "Source", "SourceId", "Body") SELECT "FileId", "OwnerId", 'tag', {orphan}, 'ghost' FROM "SearchEntryTexts" WHERE "Body" = 'alpha.txt'""");
+            await db.Database.ExecuteSqlAsync($"""INSERT INTO "SearchEntryTexts" ("FileId", "OwnerId", "Source", "SourceId", "Body") VALUES ({orphan}, {orphan}, 'name', NULL, 'nofile')""");
             return 0;
         });
         Assert.Empty(await NamesAsync("kiwi"));
