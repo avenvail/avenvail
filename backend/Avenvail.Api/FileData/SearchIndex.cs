@@ -38,8 +38,9 @@ public sealed record SearchMatch([property: ApiValues(typeof(SearchSources))] st
 }
 
 /// <summary>
-/// <paramref name="Score"/> sums the source weights; <paramref name="Relevance"/> (higher is better) sums FTS5's bm25 rank
-/// of each word's best entry and only orders files with the same score.
+/// <paramref name="Score"/> sums the source weights; <paramref name="Relevance"/> (higher is better) sums, per word, one
+/// over the length of the shortest matching entry, and only orders files with the same score. Both come from the owner's
+/// own entries alone, unlike bm25, whose statistics change with everyone's uploads and would move a paging cursor.
 /// </summary>
 public sealed record FileScore(Guid FileId, int Score, double Relevance);
 
@@ -244,14 +245,14 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
                     SELECT e."FileId", MAX(CASE e."Source" WHEN 'name' THEN {NameWeight}
                         WHEN 'tag' THEN CASE WHEN lower(e."Body") = lower(@bw{i}) THEN {ExactTagWeight} ELSE {TagWeight} END
                         WHEN 'field' THEN {FieldWeight} ELSE {AttachmentWeight} END) AS "W",
-                        MIN("SearchEntriesFts"."rank") AS "R"
+                        MAX(1.0 / max(length(e."Body"), 1)) AS "D"
                     FROM "SearchEntriesFts" JOIN "SearchEntries" e ON e."Id" = "SearchEntriesFts"."rowid"
                     WHERE "SearchEntriesFts" MATCH @bt{i} AND e."OwnerId" = @bo
                     GROUP BY e."FileId"
                 ) t{i} ON t{i}."FileId" = f."Id"
                 """);
             sum.Append(System.Globalization.CultureInfo.InvariantCulture, $" + COALESCE(t{i}.\"W\", 0)");
-            relevance.Append(System.Globalization.CultureInfo.InvariantCulture, $" - COALESCE(t{i}.\"R\", 0)");
+            relevance.Append(System.Globalization.CultureInfo.InvariantCulture, $" + COALESCE(t{i}.\"D\", 0)");
         }
         var name = query.NameText.Length == 0
             ? "0"

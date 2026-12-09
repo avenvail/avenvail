@@ -215,6 +215,48 @@ public sealed class SearchTests : IDisposable
     }
 
     [Fact]
+    public async Task A_phrase_across_a_page_ending_in_a_punctuated_list_is_found()
+    {
+        var file = await UploadAsync("annual.pdf");
+        var list = string.Join(',', Enumerable.Range(0, 200).Select(i => "item" + i));
+        await ProcessorAttachAsync(file, "Document text", Page("intro", 100) + " annual\n\f\nreport," + list + "\n\f");
+
+        Assert.Equal(1, PageOf(await MatchAsync("\"annual report\"")));
+    }
+
+    [Fact]
+    public async Task A_one_page_document_says_page_one()
+    {
+        var file = await UploadAsync("letter.pdf");
+        await ProcessorAttachAsync(file, "Document text", "Dear tenant, the boiler is fixed.\n\f");
+
+        Assert.Equal(1, PageOf(await MatchAsync("boiler")));
+    }
+
+    [Fact]
+    public async Task Best_match_paging_is_not_moved_by_another_users_uploads()
+    {
+        var other = _factory.CreateUser("other");
+        using var otherClient = _factory.TokenClient(_factory.IssueToken(other, [.. AvenvailClaims.AllScopes]));
+        await AttachAsync(await UploadAsync("first.bin"), "Text", "walrus walrus tusk");
+        await AttachAsync(await UploadAsync("second.bin"), "Text", "walrus " + Page("ice", 30));
+
+        var page1 = await Json(await _client.GetAsync("/api/v1/files?sort=best&q=walrus&limit=1"));
+        Assert.Equal("first.bin", page1.GetProperty("items")[0].GetProperty("name").GetString());
+        var cursor = page1.GetProperty("nextCursor").GetString();
+
+        for (var i = 0; i < 6; i++)
+        {
+            var theirs = await UploadAsync(otherClient, $"theirs-{i}.bin");
+            var added = await otherClient.PostAsJsonAsync($"/api/v1/files/{theirs}/attachments", new { name = "Text", kind = "text", text = "walrus " + Page("noise", 5 + i) });
+            Assert.True(added.IsSuccessStatusCode);
+        }
+
+        var page2 = await Json(await _client.GetAsync($"/api/v1/files?sort=best&q=walrus&limit=1&cursor={cursor}"));
+        Assert.Equal("second.bin", Assert.Single(page2.GetProperty("items").EnumerateArray()).GetProperty("name").GetString());
+    }
+
+    [Fact]
     public async Task Form_feeds_in_other_attachments_are_not_pages()
     {
         var file = await UploadAsync("notes.txt");

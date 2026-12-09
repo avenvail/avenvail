@@ -35,6 +35,34 @@ public sealed class SearchChunksTests
     }
 
     [Fact]
+    public void Trusted_text_ending_each_page_with_a_form_feed_has_page_one_even_alone()
+    {
+        Assert.Equal([new SearchChunk(0, 1, "only page")], SearchChunks.Split("only page\n\f", pages: true));
+        var pages = SearchChunks.Split("one\n\f\ntwo\n\f", pages: true).Where(c => !c.Bridge);
+        Assert.Equal([(1, "one"), (2, "two")], pages.Select(c => (c.Page!.Value, c.Body)));
+        Assert.Equal([new SearchChunk(0, null, "only page")], SearchChunks.Split("only page\n\f", pages: false));
+    }
+
+    [Fact]
+    public void Bridges_cut_at_punctuation_like_the_tokenizer()
+    {
+        var list = string.Join(',', Enumerable.Range(0, 200).Select(i => "item" + i));
+        var chunks = SearchChunks.Split(Words("intro", 100) + " annual\n\f\nreport," + list + "\n\f", pages: true);
+        var bridge = Assert.Single(chunks, c => c.Bridge);
+        Assert.Contains("annual\nreport,", bridge.Body, StringComparison.Ordinal);
+        Assert.True(bridge.Body.Length <= (2 * SearchChunks.OverlapChars) + 1);
+    }
+
+    [Fact]
+    public void A_long_run_without_spaces_is_cut_at_punctuation()
+    {
+        var text = string.Join(',', Enumerable.Range(0, 2000).Select(i => "v" + i));
+        var pieces = SearchChunks.Split(text, pages: false).Where(c => !c.Bridge).ToList();
+        Assert.True(pieces.Count > 1);
+        Assert.Equal(text.Split(','), string.Join(',', pieces.Select(c => c.Body)).Split(',', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    [Fact]
     public void Form_feeds_from_untrusted_text_are_not_pages()
     {
         var text = string.Concat(Enumerable.Repeat("a\f", SearchChunks.MaxIndexedChars / 2));

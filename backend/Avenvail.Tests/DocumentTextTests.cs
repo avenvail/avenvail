@@ -43,8 +43,9 @@ public sealed class DocumentTextTests
         Assert.Contains("Second page about invoices", result.Text);
         Assert.True(result.Text.IndexOf("Quarterly", StringComparison.Ordinal) < result.Text.IndexOf("Second", StringComparison.Ordinal));
         Assert.False(result.Truncated);
+        Assert.EndsWith("\f", result.Text, StringComparison.Ordinal);
         var pages = result.Text.Split('\f');
-        Assert.Equal(2, pages.Length);
+        Assert.Equal(3, pages.Length);
         Assert.Contains("Revenue grew", pages[0], StringComparison.Ordinal);
         Assert.Contains("Second page", pages[1], StringComparison.Ordinal);
     }
@@ -55,8 +56,20 @@ public sealed class DocumentTextTests
         var result = Extract(TestDocuments.Pdf("", "Second page text"), "application/pdf", "report.pdf");
 
         Assert.StartsWith("\f", result.Text, StringComparison.Ordinal);
-        Assert.Equal(["", "Second page text"], result.Text.Split('\f').Select(p => p.Trim()));
+        Assert.Equal(["", "Second page text", ""], result.Text.Split('\f').Select(p => p.Trim()));
     }
+
+    [Fact]
+    public void A_one_page_pdf_still_marks_its_page()
+    {
+        var result = Extract(TestDocuments.Pdf("Only page"), "application/pdf", "single.pdf");
+
+        Assert.Equal("Only page\n\f", result.Text);
+        Assert.Equal(1, Assert.Single(SearchChunksPages(result.Text)));
+    }
+
+    private static IEnumerable<int?> SearchChunksPages(string text) =>
+        Avenvail.Api.FileData.SearchChunks.Split(text, pages: true).Select(c => c.Page);
 
     [Fact]
     public void A_pdf_without_a_text_layer_has_no_text()

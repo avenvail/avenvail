@@ -45,14 +45,18 @@ public static class SearchChunks
 
     /// <summary>
     /// The entries for <paramref name="text"/>: at least one, even for empty text. With <paramref name="pages"/>, the
-    /// text comes from a processor that marks pages with form feeds, and pieces never span pages. Text from anywhere else
-    /// is split by size only.
+    /// text comes from a processor that ends each page with a form feed (so one page is "text\f"), and pieces never span
+    /// pages. Text from anywhere else is split by size only.
     /// </summary>
     public static IReadOnlyList<SearchChunk> Split(string text, bool pages)
     {
         text = Cap(text);
         var parts = pages ? text.Split(PageBreak) : [text];
-        var paged = parts.Length > 1 && parts.Length <= MaxPages;
+        if (parts.Length > 1 && parts[^1].Trim().Length == 0)
+        {
+            parts = parts[..^1];
+        }
+        var paged = pages && text.Contains(PageBreak) && parts.Length <= MaxPages;
         if (!paged)
         {
             parts = [text];
@@ -94,7 +98,17 @@ public static class SearchChunks
         return chunks;
     }
 
-    private static readonly char[] Spaces = [' ', '\n', '\t', '\r', PageBreak];
+    /// <summary>Characters FTS5's unicode61 tokenizer keeps in words; everything else separates them.</summary>
+    private static bool IsToken(char c) => char.IsSurrogate(c) || char.GetUnicodeCategory(c) switch
+    {
+        System.Globalization.UnicodeCategory.UppercaseLetter or System.Globalization.UnicodeCategory.LowercaseLetter
+            or System.Globalization.UnicodeCategory.TitlecaseLetter or System.Globalization.UnicodeCategory.ModifierLetter
+            or System.Globalization.UnicodeCategory.OtherLetter or System.Globalization.UnicodeCategory.DecimalDigitNumber
+            or System.Globalization.UnicodeCategory.LetterNumber or System.Globalization.UnicodeCategory.OtherNumber
+            or System.Globalization.UnicodeCategory.PrivateUse or System.Globalization.UnicodeCategory.NonSpacingMark
+            or System.Globalization.UnicodeCategory.SpacingCombiningMark => true,
+        _ => false,
+    };
 
     private static int Break(string page, int pos)
     {
@@ -108,6 +122,13 @@ public static class SearchChunks
                 return at + separator.Length;
             }
         }
+        for (var at = limit - 1; at > floor; at--)
+        {
+            if (!IsToken(page[at]))
+            {
+                return at + 1;
+            }
+        }
         return char.IsHighSurrogate(page[limit - 1]) ? limit - 1 : limit;
     }
 
@@ -118,8 +139,14 @@ public static class SearchChunks
         {
             return body;
         }
-        var space = body.IndexOfAny(Spaces, body.Length - OverlapChars);
-        return space < 0 ? "" : body[(space + 1)..].Trim();
+        for (var at = body.Length - OverlapChars; at < body.Length; at++)
+        {
+            if (!IsToken(body[at]))
+            {
+                return body[(at + 1)..].Trim();
+            }
+        }
+        return "";
     }
 
     /// <summary>The first whole words of <paramref name="body"/>, up to <see cref="OverlapChars"/>.</summary>
@@ -129,7 +156,13 @@ public static class SearchChunks
         {
             return body;
         }
-        var space = body.LastIndexOfAny(Spaces, OverlapChars);
-        return space < 0 ? "" : body[..space].Trim();
+        for (var at = OverlapChars; at >= 0; at--)
+        {
+            if (!IsToken(body[at]))
+            {
+                return body[..at].Trim();
+            }
+        }
+        return "";
     }
 }

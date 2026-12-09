@@ -49,10 +49,7 @@ internal static class PdfText
                     text = "";
                 }
                 output.Append(text);
-                if (number < pages)
-                {
-                    output.PageBreak();
-                }
+                output.PageBreak();
             }
             if (pages > 0 && output.UnreadPages == pages)
             {

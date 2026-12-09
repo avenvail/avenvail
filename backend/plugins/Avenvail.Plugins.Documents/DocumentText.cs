@@ -205,7 +205,10 @@ internal sealed class TextBuilder
         }
     }
 
-    /// <summary>Ends the page with a form feed on its own line, which search uses to tell which page a match is on.</summary>
+    /// <summary>
+    /// Ends the page with a form feed on its own line, after every page including the last, which search uses to tell
+    /// which page a match is on (a one-page PDF's text ends with one too).
+    /// </summary>
     public void PageBreak()
     {
         Line();
