@@ -179,7 +179,7 @@ export function listen(store: DemoStore) {
 		for (const workflow of store.state.workflows) {
 			if (!workflow.workflow.enabled || !workflow.published || !mayStart(workflow.workflow.id, cause)) continue
 			const definition = parseDefinition(workflow.published)
-			if (triggerAccepts(store, definition, file, event, detail)) startRun(store, workflow, definition, file, { test: false, cause, trigger: values })
+			if (triggerAccepts(store, definition, file, event, detail, values)) startRun(store, workflow, definition, file, { test: false, cause, trigger: values })
 		}
 	})
 }

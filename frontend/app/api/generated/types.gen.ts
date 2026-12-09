@@ -1454,6 +1454,11 @@ export type ResourceItem = {
     capability: null | string;
     capabilityVersion: null | number;
     features: null | Array<string>;
+    /**
+     * The trigger uses it, such as the folder it watches. A required one can't be left out when the template is
+     * added, because the workflow would then start on every file.
+     */
+    limitsTrigger: boolean;
 };
 
 export type RestoreResult = {

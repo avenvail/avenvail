@@ -35,7 +35,7 @@
 				<p v-else class="text-sm text-muted">
 					{{ t('automations.templates.connectionUnavailable') }}
 				</p>
-				<p v-if="resource.capability && !choices[resource.key]" class="text-meta text-muted mt-1.5" :data-testid="`template-later-${resource.key}`">
+				<p v-if="resource.capability && !choices[resource.key] && !mustChoose(resource)" class="text-meta text-muted mt-1.5" :data-testid="`template-later-${resource.key}`">
 					{{ t('automations.templates.chooseLater') }}
 				</p>
 			</UFormField>
@@ -149,6 +149,7 @@
 				:key="resource.key"
 				:label="resource.name"
 				:description="resource.description ?? undefined"
+				:help="mustChoose(resource) ? t('automations.templates.triggerNeeds') : undefined"
 				:required="resource.required"
 				:name="resource.key"
 			>
@@ -234,9 +235,14 @@ function options(resource: TemplateResource) {
 	const fits = existing(resource) !== undefined
 	return [
 		...(fits ? [] : [{ value: TEMPLATE_CREATE, label: resource.type === 'field' ? t('automations.templates.destination.create') : t(`automations.templates.create.${resource.type}`, { name: resource.name }), icon: 'i-lucide-plus' }]),
-		{ value: TEMPLATE_NONE, label: t('automations.templates.leaveEmpty'), icon: 'i-lucide-circle-dashed' },
+		...(mustChoose(resource) ? [] : [{ value: TEMPLATE_NONE, label: t('automations.templates.leaveEmpty'), icon: 'i-lucide-circle-dashed' }]),
 		...list,
 	]
+}
+
+/** The trigger uses it, so leaving it empty would start the workflow on every file. */
+function mustChoose(resource: TemplateResource) {
+	return resource.required && resource.limitsTrigger
 }
 
 function connectionHelp(resource: TemplateResource) {

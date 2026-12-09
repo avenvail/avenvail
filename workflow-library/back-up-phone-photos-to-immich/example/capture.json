@@ -1,0 +1,14 @@
+{
+	"connections": {
+		"immich": "Immich"
+	},
+	"notes": {
+		"Immich": "Immich"
+	},
+	"input": {
+		"file": "input.jpg",
+		"name": "IMG_20261206_142233.jpg",
+		"type": "image/jpeg",
+		"folder": "Phone camera"
+	}
+}

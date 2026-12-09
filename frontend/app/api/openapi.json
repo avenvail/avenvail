@@ -19446,7 +19446,8 @@
           "fieldOptions",
           "capability",
           "capabilityVersion",
-          "features"
+          "features",
+          "limitsTrigger"
         ],
         "type": "object",
         "properties": {
@@ -19516,6 +19517,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "limitsTrigger": {
+            "type": "boolean",
+            "description": "The trigger uses it, such as the folder it watches. A required one can't be left out when the template is\nadded, because the workflow would then start on every file."
           }
         }
       },

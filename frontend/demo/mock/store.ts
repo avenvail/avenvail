@@ -145,7 +145,7 @@ export function stateFromSnapshot(snapshot: Snapshot, now = Date.now()): DemoSta
 
 type Listener = (event: string, change: Record<string, unknown>) => void
 /** Library events that can start workflows. */
-export type LibraryEvent = 'file-uploaded' | 'tag-added' | 'field-changed'
+export type LibraryEvent = 'file-uploaded' | 'file-processed' | 'tag-added' | 'field-changed'
 /** The run whose step caused an event, so workflows can't start each other in a loop. */
 export interface EventOrigin { workflowId: string, runId: string, depth: number, ancestry: string[] }
 type Hook = (event: LibraryEvent, file: DemoFile, detail?: string, origin?: EventOrigin, values?: Record<string, unknown>) => void

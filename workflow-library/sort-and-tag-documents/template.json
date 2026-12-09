@@ -1,0 +1,200 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.ai.document-inbox",
+  "name": "Sort and tag documents from an inbox",
+  "description": "Reads each document that lands in your Inbox folder, files it under Documents by what it is, such as Bills or Contracts, and tags it.",
+  "icon": "inbox",
+  "category": "document-processing",
+  "keywords": [
+    "documents",
+    "inbox",
+    "pdf",
+    "word",
+    "sort",
+    "classify",
+    "tags",
+    "watched folder",
+    "paperwork"
+  ],
+  "overview": [
+    "A PDF, Word or other document lands in Inbox, uploaded or picked up from a watched folder.",
+    "Avenvail reads the text the document contains. Scans without text stay in Inbox.",
+    "AI decides whether it's a bill, a statement, a contract, insurance, a manual, a letter or something else.",
+    "The document moves to a folder under Documents named after what it is.",
+    "AI suggests tags from the text, and the document is tagged."
+  ],
+  "resources": [
+    {
+      "key": "ai",
+      "type": "connection",
+      "name": "AI connection"
+    },
+    {
+      "key": "inbox",
+      "type": "folder",
+      "name": "Inbox",
+      "description": "Documents uploaded here, or put here by a watched folder, are sorted."
+    }
+  ],
+  "inputs": [
+    {
+      "key": "max-tags",
+      "type": "number",
+      "name": "Most tags per document",
+      "description": "AI adds up to this many tags.",
+      "default": 3,
+      "min": 1,
+      "max": 10,
+      "integer": true
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "document"
+        ],
+        "folder": {
+          "resource": "inbox"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "load",
+        "type": "avenvail.core.load-content@1",
+        "settings": {}
+      },
+      {
+        "id": "read",
+        "type": "avenvail.documents.read-text@1",
+        "settings": {
+          "content": {
+            "ref": "steps.load.content"
+          }
+        }
+      },
+      {
+        "id": "classify",
+        "type": "avenvail.ai.classify@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "text": {
+            "ref": "steps.read.text"
+          },
+          "allowNoMatch": false,
+          "categories": [
+            {
+              "id": "bills",
+              "label": "Bills",
+              "description": "Bills, invoices, receipts and payment reminders."
+            },
+            {
+              "id": "statements",
+              "label": "Statements",
+              "description": "Bank and card statements, payslips, pension and tax documents."
+            },
+            {
+              "id": "contracts",
+              "label": "Contracts",
+              "description": "Contracts, leases, agreements and terms you signed."
+            },
+            {
+              "id": "insurance",
+              "label": "Insurance",
+              "description": "Insurance policies, claims and renewal notices."
+            },
+            {
+              "id": "manuals",
+              "label": "Manuals",
+              "description": "Manuals, warranties and product guides."
+            },
+            {
+              "id": "letters",
+              "label": "Letters",
+              "description": "Letters and notices from people, companies or government."
+            },
+            {
+              "id": "other",
+              "label": "Other",
+              "description": "Anything else."
+            }
+          ],
+          "whenTooLong": "use-start"
+        }
+      },
+      {
+        "id": "move",
+        "type": "avenvail.core.move-to-folder@1",
+        "settings": {
+          "createPath": {
+            "template": "Documents/{{ steps.classify.label }}"
+          }
+        }
+      },
+      {
+        "id": "suggest",
+        "type": "avenvail.ai.suggest-tags@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "text": {
+            "ref": "steps.read.text"
+          },
+          "maxTags": {
+            "input": "max-tags"
+          },
+          "whenNoTagFits": "suggest-new",
+          "whenTooLong": "use-start"
+        }
+      },
+      {
+        "id": "tag",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "tags": {
+            "ref": "steps.suggest.tags"
+          },
+          "names": {
+            "ref": "steps.suggest.newTags"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "load"
+      },
+      {
+        "from": "load",
+        "to": "read"
+      },
+      {
+        "from": "read",
+        "to": "classify"
+      },
+      {
+        "from": "classify",
+        "to": "move"
+      },
+      {
+        "from": "move",
+        "to": "suggest"
+      },
+      {
+        "from": "suggest",
+        "to": "tag"
+      }
+    ]
+  }
+}

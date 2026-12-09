@@ -64,17 +64,32 @@ public sealed class ConditionNode : NodeDescriptor<ConditionNode.Settings>
 
 public sealed class ConditionExecutor : INodeExecutor<ConditionNode.Settings>
 {
-    public Task<NodeResult> ExecuteAsync(NodeContext<ConditionNode.Settings> step, CancellationToken ct)
+    /// <summary>How much of an attachment's text a rule reads, the most OCR keeps.</summary>
+    public const int MaxAttachmentCharacters = 1_000_000;
+
+    private static readonly Operator[] TextOperators = [Operator.Contains, Operator.NotContains, Operator.StartsWith, Operator.EndsWith, Operator.Matches];
+
+    public async Task<NodeResult> ExecuteAsync(NodeContext<ConditionNode.Settings> step, CancellationToken ct)
     {
-        var results = step.Settings.Rules.Select((r, i) =>
+        var results = new List<bool>();
+        foreach (var (rule, i) in step.Settings.Rules.Select((r, i) => (r, i)))
         {
+            var r = TextOperators.Contains(rule.Operator) && AttachmentText(rule.Value) is { } input
+                ? rule with { Value = JsonSerializer.SerializeToElement((await step.Content.ReadTextAsync(input, MaxAttachmentCharacters, ct)).Text) }
+                : rule;
             var result = Rules.Evaluate(r);
             step.Log($"Rule {i + 1}: {r.Operator} → {result.Matched}{(result.Note is { } note ? $" ({note})" : "")}");
-            return result.Matched;
-        }).ToList();
+            results.Add(result.Matched);
+        }
         var matched = step.Settings.Match == Match.All ? results.All(x => x) : results.Any(x => x);
-        return Task.FromResult(NodeResult.ToPort(matched ? ConditionNode.TruePort : ConditionNode.FalsePort, new { result = matched }));
+        return NodeResult.ToPort(matched ? ConditionNode.TruePort : ConditionNode.FalsePort, new { result = matched });
     }
+
+    /// <summary>A text attachment, such as OCR text, which text rules compare by its whole text.</summary>
+    private static TextInput? AttachmentText(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Object && value.TryGetProperty("type", out var type) && type.GetString() is "attachment" or "working-attachment"
+            ? value.Deserialize<TextInput>(WorkflowJson.Options)
+            : null;
 }
 
 public sealed record Case(

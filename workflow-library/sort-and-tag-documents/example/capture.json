@@ -1,0 +1,14 @@
+{
+	"connections": {
+		"ai": "OpenRouter"
+	},
+	"notes": {
+		"Model": "qwen/qwen4-35b-a3b"
+	},
+	"input": {
+		"file": "input.pdf",
+		"name": "HM-4471-2209 renewal.pdf",
+		"type": "application/pdf",
+		"folder": "Inbox"
+	}
+}

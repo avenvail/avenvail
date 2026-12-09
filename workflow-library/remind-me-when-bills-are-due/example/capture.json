@@ -1,0 +1,16 @@
+{
+	"connections": {
+		"ai": "OpenRouter",
+		"notify": "ntfy"
+	},
+	"notes": {
+		"Model": "qwen/qwen4-35b-a3b",
+		"ntfy": "ntfy"
+	},
+	"input": {
+		"file": "input.pdf",
+		"name": "northside-power-2026-11.pdf",
+		"type": "application/pdf",
+		"folder": "Bills"
+	}
+}

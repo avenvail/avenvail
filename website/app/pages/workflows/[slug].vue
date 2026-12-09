@@ -238,7 +238,7 @@
 						<h3 class="font-semibold text-highlighted">
 							What you'll need
 						</h3>
-						<ul v-if="required.length" class="mt-3 space-y-4">
+						<ul v-if="required.length || page.workers.length" class="mt-3 space-y-4">
 							<li v-for="c in required" :key="c.key" class="flex gap-3">
 								<UIcon :name="integrations[c.integration]?.icon ?? 'i-lucide-plug'" class="mt-1 size-5 shrink-0 text-toned" />
 								<div>
@@ -248,6 +248,18 @@
 									<p class="mt-0.5 leading-relaxed text-toned">
 										{{ c.description ?? connectionHelp(c.integration) }}
 										<a :href="`${links.docs}${integrations[c.integration]?.docs ?? '/connections'}`" class="font-medium text-primary hover:underline">Set one up</a>
+									</p>
+								</div>
+							</li>
+							<li v-for="w in page.workers" :key="w.label" class="flex gap-3">
+								<UIcon :name="w.icon" class="mt-1 size-5 shrink-0 text-toned" />
+								<div>
+									<p class="font-medium text-highlighted">
+										{{ w.label }}
+									</p>
+									<p class="mt-0.5 leading-relaxed text-toned">
+										{{ w.description }}
+										<a :href="`${links.docs}${w.docs}`" class="font-medium text-primary hover:underline">Set it up</a>
 									</p>
 								</div>
 							</li>

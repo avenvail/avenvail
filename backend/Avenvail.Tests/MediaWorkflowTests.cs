@@ -300,6 +300,39 @@ public sealed class MediaWorkflowTests : IDisposable
         Assert.Equal("false false true 754 portrait h264", await EchoAsync(run.Id));
     }
 
+    [Fact]
+    public async Task The_video_template_tags_and_files_clips_and_moves_longer_videos()
+    {
+        await ConnectAsync();
+        var imported = await ApiAsync(HttpMethod.Post, "/api/v1/workflows/import", new
+        {
+            templateId = "avenvail.media.sort-videos",
+            resources = new { clip = new { create = true }, clips = new { create = true }, videos = new { create = true } },
+            inputs = new Dictionary<string, object> { ["clip-seconds"] = 30 },
+        }, HttpStatusCode.Created);
+        var workflow = imported.GetProperty("id").GetGuid();
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/publish");
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/enable");
+
+        var recording = await UploadAsync(Mp4, "recording.mp4");
+        await DrainAsync();
+        FakeMediaConnectionType.Facts = () => new MediaFacts("mov", TimeSpan.FromSeconds(12), 800_000, null,
+            new MediaVideo("h264", 1080, 1920, 29.97, 90, false), new MediaAudio("aac", 2, 48000));
+        var clip = await UploadAsync(Mp4, "clip.mp4");
+        await DrainAsync();
+
+        Assert.All(await RunsAsync(workflow), r => Assert.Equal(RunState.Succeeded, r.State));
+        async Task<(string? Folder, List<string> Tags)> PlaceAsync(Guid id) => await WithDb(async db => (
+            await db.Files.Where(f => f.Id == id).Select(f => db.Folders.Where(d => d.Id == f.FolderId).Select(d => d.Name).SingleOrDefault()).SingleAsync(),
+            await db.FileTags.Where(t => t.FileId == id).Select(t => t.Tag.Name).ToListAsync()));
+        var (folder, tags) = await PlaceAsync(recording);
+        Assert.Equal("Videos", folder);
+        Assert.Empty(tags);
+        (folder, tags) = await PlaceAsync(clip);
+        Assert.Equal("Clips", folder);
+        Assert.Equal(["clip"], tags);
+    }
+
     private const string Copy = """
         { "id": "load", "type": "avenvail.core.load-content@1" },
         { "id": "save", "type": "avenvail.core.save-file@1", "settings": { "content": { "ref": "steps.load.content" }, "name": "copy" } }

@@ -92,3 +92,28 @@ test('explains share pages instead of showing a broken link', async ({ page }) =
 	await page.goto('/s/some-share')
 	await expect(page.getByTestId('demo-public-page')).toBeVisible()
 })
+
+for (const viewport of [{ width: 1280, height: 720 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+	test(`fits a tall image inside the preview at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+		await page.setViewportSize(viewport)
+		await page.goto('/')
+		await page.getByPlaceholder('Search files…').fill('receipt-greenway')
+		const name = page.getByText('receipt-greenway-hardware.png').first()
+		if (viewport.width < 640 || viewport.height < 640) {
+			await name.click()
+			await page.getByRole('button', { name: 'Open full-screen preview' }).click()
+		}
+		else {
+			await name.dblclick()
+		}
+		const image = page.getByTestId('file-preview').getByRole('img', { name: 'receipt-greenway-hardware.png' })
+		await expect(image).toBeVisible()
+		await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalHeight)).toBeGreaterThan(0)
+		const box = (await image.boundingBox())!
+		const header = (await page.getByTestId('file-preview').locator('header').boundingBox())!
+		expect(box.y).toBeGreaterThanOrEqual(header.y + header.height)
+		expect(box.y + box.height).toBeLessThanOrEqual(viewport.height)
+		expect(box.x).toBeGreaterThanOrEqual(0)
+		expect(box.x + box.width).toBeLessThanOrEqual(viewport.width)
+	})
+}

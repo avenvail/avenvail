@@ -11,6 +11,11 @@ export const integrations: Record<string, { label: string, icon: string, docs: s
 	'http': { label: 'HTTP', icon: 'i-lucide-globe', docs: '/connections' },
 }
 
+/** Workers a template needs although it names no connection, by the step that reads what they found. */
+export const workers: Record<string, { label: string, description: string, icon: string, docs: string }> = {
+	'avenvail.media.read-metadata@1': { label: 'Avenvail Media worker', description: 'Reads each video\'s length and size, on your server.', icon: 'i-lucide-clapperboard', docs: '/media/setup' },
+}
+
 export const categories: Record<string, string> = {
 	'file-organization': 'File organization',
 	'document-processing': 'Document processing',

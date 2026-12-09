@@ -1,0 +1,42 @@
+{
+	"avenvail": "0.12.0-preview.c86288f",
+	"date": "2026-12-08",
+	"configuration": [
+		{
+			"label": "Immich connection",
+			"value": "Immich"
+		},
+		{
+			"label": "Album",
+			"value": "Phone"
+		},
+		{
+			"label": "Immich",
+			"value": "3.4.2"
+		}
+	],
+	"input": {
+		"file": "input.jpg",
+		"name": "IMG_20261206_142233.jpg",
+		"type": "image/jpeg",
+		"folder": "Phone camera"
+	},
+	"output": {
+		"folder": "Photos/2026/12",
+		"sent": [
+			{
+				"to": "Immich",
+				"where": "Album “Phone”"
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"hashes": {
+		"template": "sha256-671fbea5b18612c7b0abe494d4076498bf974885d1a711d4ef9d12448bae0523",
+		"input": "sha256-7698a5425ae4f7418ffe195eca08b2f2c72dd02a8375bac93366e0b746b29f5e",
+		"screenshots": {
+			"after-dark.webp": "sha256-95fd953f7f47b5b9980b0e78f4192f7ca324922d97c888f53f441722d2c9d09b",
+			"after.webp": "sha256-9be7599c04699e1a524d3a9368a0b79308a9c084f2aeaed6492d10577165d7d8"
+		}
+	}
+}

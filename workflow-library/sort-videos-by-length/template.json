@@ -1,0 +1,143 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.media.sort-videos",
+  "name": "Sort new videos by length",
+  "description": "Files short videos in Clips with the tag \"clip\", and longer recordings in Videos, using the length Avenvail reads from each video.",
+  "icon": "clapperboard",
+  "category": "file-organization",
+  "keywords": [
+    "video",
+    "clips",
+    "duration",
+    "length",
+    "phone",
+    "sort",
+    "folders"
+  ],
+  "overview": [
+    "Avenvail finishes processing a new video.",
+    "The video's length, resolution and orientation are read from its media details.",
+    "Videos up to a minute long get the tag \"clip\" and move to Clips.",
+    "Longer videos move to Videos."
+  ],
+  "resources": [
+    {
+      "key": "clip",
+      "type": "tag",
+      "name": "clip",
+      "description": "Added to every short video."
+    },
+    {
+      "key": "clips",
+      "type": "folder",
+      "name": "Clips"
+    },
+    {
+      "key": "videos",
+      "type": "folder",
+      "name": "Videos"
+    }
+  ],
+  "inputs": [
+    {
+      "key": "clip-seconds",
+      "type": "number",
+      "name": "Longest clip, in seconds",
+      "description": "Videos up to this long count as clips.",
+      "default": 60,
+      "min": 1,
+      "max": 3600,
+      "integer": true
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-processed@1",
+      "settings": {
+        "mimeTypes": [
+          "video"
+        ]
+      }
+    },
+    "steps": [
+      {
+        "id": "media",
+        "type": "avenvail.media.read-metadata@1",
+        "settings": {}
+      },
+      {
+        "id": "is-clip",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.media.seconds"
+              },
+              "operator": "lte",
+              "operand": {
+                "input": "clip-seconds"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "tag-clip",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "tags": [
+            {
+              "resource": "clip"
+            }
+          ]
+        }
+      },
+      {
+        "id": "move-clip",
+        "type": "avenvail.core.move-to-folder@1",
+        "settings": {
+          "folder": {
+            "resource": "clips"
+          }
+        }
+      },
+      {
+        "id": "move-video",
+        "type": "avenvail.core.move-to-folder@1",
+        "settings": {
+          "folder": {
+            "resource": "videos"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "media"
+      },
+      {
+        "from": "media",
+        "to": "is-clip"
+      },
+      {
+        "from": "is-clip",
+        "port": "true",
+        "to": "tag-clip"
+      },
+      {
+        "from": "tag-clip",
+        "to": "move-clip"
+      },
+      {
+        "from": "is-clip",
+        "port": "false",
+        "to": "move-video"
+      }
+    ]
+  }
+}

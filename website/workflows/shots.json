@@ -1,4 +1,13 @@
 {
+	"back-up-phone-photos-to-immich": {
+		"width": 1340,
+		"height": 248,
+		"vertical": {
+			"width": 596,
+			"height": 536
+		},
+		"template": "sha256-671fbea5b18612c7b0abe494d4076498bf974885d1a711d4ef9d12448bae0523"
+	},
 	"back-up-to-s3": {
 		"width": 660,
 		"height": 140,
@@ -34,6 +43,15 @@
 			"height": 404
 		},
 		"template": "sha256-352b3b7e0c18fd2ad15cc5191da2e5cb60d202be5f5607d69b72bd466bec1bef"
+	},
+	"file-phone-receipts": {
+		"width": 3380,
+		"height": 248,
+		"vertical": {
+			"width": 596,
+			"height": 1328
+		},
+		"template": "sha256-f5acb2428759f9d272f42edb856928e569af91e92bd6efef74888c4b54f5dc03"
 	},
 	"make-images-searchable": {
 		"width": 1340,
@@ -71,6 +89,15 @@
 		},
 		"template": "sha256-8a05a89ebf9663818b99eaf7c085b1bcd743896d1254d18a96fb71a594fc445a"
 	},
+	"post-error-screenshots-to-chat": {
+		"width": 2360,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 932
+		},
+		"template": "sha256-c0e4aeaa4d6e066b3c6af2f53ee1bbb1e48cdc65c7066747d274e90b0906393c"
+	},
 	"post-pastes-to-chat": {
 		"width": 660,
 		"height": 140,
@@ -88,6 +115,15 @@
 			"height": 272
 		},
 		"template": "sha256-4264cd49fb8d5ebde5e82f5a49e831785a0550899e15adb1802c6751807ce4fd"
+	},
+	"remind-me-when-bills-are-due": {
+		"width": 4060,
+		"height": 248,
+		"vertical": {
+			"width": 596,
+			"height": 1592
+		},
+		"template": "sha256-6d920aa9a156acda2784e1bd3c956169630327ef040775ebf633fc91b9c90330"
 	},
 	"send-photos-to-immich": {
 		"width": 660,
@@ -125,6 +161,15 @@
 		},
 		"template": "sha256-b3ba6d2cd10589737f2403e3259df84249dd96b358bcb894c8106445a7726006"
 	},
+	"sort-and-tag-documents": {
+		"width": 2360,
+		"height": 140,
+		"vertical": {
+			"width": 320,
+			"height": 932
+		},
+		"template": "sha256-135eff10e3cbb5f73e99562c45ba809ca8944bf0c6bb24e82ef6ab243946b3f7"
+	},
 	"sort-and-tag-screenshots": {
 		"width": 2700,
 		"height": 140,
@@ -133,5 +178,14 @@
 			"height": 1064
 		},
 		"template": "sha256-a66bee1523052607391051cb97b62b5f2bb53444e05c4a3db15759fe12e9b157"
+	},
+	"sort-videos-by-length": {
+		"width": 1680,
+		"height": 248,
+		"vertical": {
+			"width": 596,
+			"height": 668
+		},
+		"template": "sha256-0c9fae53b0ac5c325c994dbc8e89dc83056e0cf5dd836b29baea5c798a7db589"
 	}
 }

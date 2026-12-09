@@ -14,10 +14,14 @@ namespace Avenvail.Api.Workflows;
 
 public static class WorkflowTemplateEndpoints
 {
+    /// <param name="LimitsTrigger">
+    /// The trigger uses it, such as the folder it watches. A required one can't be left out when the template is
+    /// added, because the workflow would then start on every file.
+    /// </param>
     public sealed record ResourceItem(
         string Key, [property: ApiValues("connection", "folder", "tag", "field")] string Type, string Name, string? Description, bool Required,
         string? FieldKey, string? FieldType, IReadOnlyList<string>? FieldOptions,
-        string? Capability, int? CapabilityVersion, IReadOnlyList<string>? Features);
+        string? Capability, int? CapabilityVersion, IReadOnlyList<string>? Features, bool LimitsTrigger);
 
     public sealed record InputOptionItem(string Value, string Label);
 
@@ -142,6 +146,12 @@ public static class WorkflowTemplateEndpoints
             }
             chosen[key] = id.Value;
         }
+        var limits = template.TriggerResources(nodes);
+        if (template.Resources.FirstOrDefault(r => r.Required && limits.Contains(r.Key) && !chosen.ContainsKey(r.Key)) is { } needed)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "template_resource_required",
+                $"Choose {(needed.Type == TemplateResourceTypes.Connection ? "" : "or create ")}a {needed.Type} for “{needed.Name}”. The workflow's trigger needs it, so it can't be left empty.", new { key = needed.Key });
+        }
 
         var definition = WorkflowEndpoints.Canonical(template.Instantiate(nodes, chosen, inputs));
         if (definition is null)
@@ -243,6 +253,7 @@ public static class WorkflowTemplateEndpoints
     {
         var template = source.Localized(locale);
         var needs = template.ConnectionNeeds(nodes);
+        var limits = template.TriggerResources(nodes);
         var steps = template.Definition["steps"] as JsonArray ?? [];
         var unavailable = WorkflowTemplateRegistry.Unavailable(pluginEnabled, missing);
         return new TemplateItem(
@@ -255,7 +266,7 @@ public static class WorkflowTemplateEndpoints
             [.. template.Resources.Select(r =>
             {
                 var need = needs.GetValueOrDefault(r.Key);
-                return new ResourceItem(r.Key, r.Type, r.Name, r.Description, r.Required, r.FieldKey, r.FieldType, r.FieldOptions, need?.Capability, need?.Version, need?.Features);
+                return new ResourceItem(r.Key, r.Type, r.Name, r.Description, r.Required, r.FieldKey, r.FieldType, r.FieldOptions, need?.Capability, need?.Version, need?.Features, limits.Contains(r.Key));
             })],
             [.. template.Inputs.Select(i => new InputItem(i.Key, i.Type, i.Name, i.Description, i.Required, i.Default?.DeepClone(),
                 i.Options?.Select(o => new InputOptionItem(o.Value, o.Label)).ToList(), i.Min, i.Max, i.Integer, i.MaxLength))],

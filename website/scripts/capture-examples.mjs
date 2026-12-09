@@ -4,10 +4,10 @@
 // An example is out of date when its template or input changed, or it predates dark screenshots or screenshot hashes;
 // --all captures every example, slugs pick some. Each runs again with the file name, search, settings, notes and models
 // in its result.json. AI examples need OPENROUTER_API_KEY, Discord ones DISCORD_WEBHOOK_URL; OCR, ntfy, S3 (SeaweedFS),
-// Paperless-ngx and Immich ones get a local server. --search <slug>=<word> searches for another word, when an AI run worded things differently.
-// Needs Docker. --image and --ocr-image skip the builds and use those images; --keep leaves the instance running.
+// Paperless-ngx and Immich ones get a local server, and ones noting a "Media worker" get Avenvail Media. --search <slug>=<word> searches for another word, when an AI run worded things differently.
+// Needs Docker. --image, --ocr-image and --media-image skip the builds and use those images; --keep leaves the instance running.
 // A template's first example is captured by hand with pnpm capture-example, which this then repeats, or from
-// example/capture.json ({ connections: { <resource key>: <service> }, input: { file, name, type, paste?, tag?, ... } }).
+// example/capture.json ({ connections: { <resource key>: <service> }, notes?: { <label>: <value> }, input: { file, name, type, paste?, tag?, ... } }).
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -18,7 +18,7 @@ import { captureArgs, fileHash, screenshotsMatch, templateHash } from '../workfl
 
 const { values: args, positionals } = parseArgs({
 	allowPositionals: true,
-	options: { 'all': { type: 'boolean' }, 'image': { type: 'string' }, 'ocr-image': { type: 'string' }, 'keep': { type: 'boolean' }, 'search': { type: 'string', multiple: true, default: [] } },
+	options: { 'all': { type: 'boolean' }, 'image': { type: 'string' }, 'ocr-image': { type: 'string' }, 'media-image': { type: 'string' }, 'keep': { type: 'boolean' }, 'search': { type: 'string', multiple: true, default: [] } },
 })
 const searches = Object.fromEntries(args.search.map(s => [s.slice(0, s.indexOf('=')), s.slice(s.indexOf('=') + 1)]))
 const repo = resolve(import.meta.dirname, '../..')
@@ -54,7 +54,8 @@ function firstCapture(template, spec) {
 		if (!resource) throw new Error(`capture.json names connection "${key}", which the template doesn't have.`)
 		return { label: resource.name, value: service }
 	})
-	return { configuration, input: spec.input }
+	const notes = Object.entries(spec.notes ?? {}).map(([label, value]) => ({ label, value }))
+	return { configuration: [...configuration, ...notes], input: spec.input }
 }
 
 const exampleFile = (slug, f) => join(library, slug, 'example', f)
@@ -95,6 +96,7 @@ if (!plan.length) {
 for (const p of plan) console.log(`${p.slug}: ${p.reason}`)
 const needs = service => plan.some(p => Object.values(p.capture.services).includes(service))
 const needsOcr = needs('Avenvail OCR')
+const needsMedia = plan.some(p => 'Media worker' in p.capture.notes)
 const templateSlugs = Object.fromEntries(readdirSync(library).filter(d => existsSync(join(library, d, 'template.json')))
 	.map(d => [JSON.parse(readFileSync(join(library, d, 'template.json'), 'utf8')).name, d]))
 
@@ -144,6 +146,7 @@ const containers = []
 const secret = randomBytes(24).toString('base64url')
 const password = randomBytes(18).toString('base64url')
 const ocrToken = randomBytes(24).toString('base64url')
+const mediaToken = randomBytes(24).toString('base64url')
 let failed = 0
 try {
 	docker('network', 'create', network)
@@ -158,6 +161,19 @@ try {
 		containers.push(docker('run', '-d', '--rm', '--network', network, '--network-alias', 'avenvail-ocr', '-p', `127.0.0.1:${ocrPort}:8080`, '-e', `OCR_TOKEN=${ocrToken}`, ocrImage))
 		const manifest = await (await waitFor(`http://127.0.0.1:${ocrPort}/v1/manifest`, { Authorization: `Bearer ${ocrToken}` })).json()
 		ocrNote = `${manifest.engine.replace(/^tesseract/, 'Tesseract')}, English`
+	}
+
+	let mediaNote
+	if (needsMedia) {
+		const mediaImage = args['media-image'] ?? 'avenvail-media-examples'
+		if (!args['media-image']) {
+			console.log('Building the media worker...')
+			if (spawnSync('docker', ['build', '-f', 'workers/media/Dockerfile', '-t', mediaImage, '.'], { cwd: repo, stdio: 'inherit' }).status !== 0) throw new Error('The media worker didn\'t build.')
+		}
+		const mediaPort = await freePort()
+		containers.push(docker('run', '-d', '--rm', '--network', network, '--network-alias', 'avenvail-media', '-p', `127.0.0.1:${mediaPort}:8080`, '-e', `MEDIA_TOKEN=${mediaToken}`, mediaImage))
+		const manifest = await (await waitFor(`http://127.0.0.1:${mediaPort}/v1/manifest`, { Authorization: `Bearer ${mediaToken}` })).json()
+		mediaNote = `Avenvail Media, ${manifest.engine}`
 	}
 
 	/** Starts a container on the network under an alias, publishing one port on localhost when given. */
@@ -228,6 +244,10 @@ try {
 	await call('/api/v1/auth/login', { userName: 'maya', password })
 	const types = await (await fetch(`${base}/api/v1/connection-types`, { headers: { 'X-Avenvail-Request': '1', 'Cookie': cookie } })).json()
 	const preset = (typeId, presetId) => types.items.find(t => t.id === typeId)?.presets?.find(p => p.id === presetId)?.settings ?? {}
+	if (needsMedia) {
+		const typeId = 'avenvail.media.worker'
+		await call('/api/v1/connections/', { typeId, presetId: 'avenvail-media', name: 'Avenvail Media', allowPrivateNetwork: true, settings: { ...preset(typeId, 'avenvail-media'), apiKey: mediaToken } })
+	}
 
 	for (const { slug, result, capture } of plan) {
 		const connections = []
@@ -266,7 +286,7 @@ try {
 			}
 			connections.push('--connection', `${key}=${name}`)
 		}
-		const notes = { ...capture.notes, ...(ocrNote && 'OCR engine' in capture.notes && { 'OCR engine': ocrNote }) }
+		const notes = { ...capture.notes, ...(ocrNote && 'OCR engine' in capture.notes && { 'OCR engine': ocrNote }), ...(mediaNote && 'Media worker' in capture.notes && { 'Media worker': mediaNote }) }
 		for (const [label, service] of [['ntfy', local.ntfy], ['S3 server', local.s3], ['Paperless-ngx', local.paperless], ['Immich', local.immich]]) {
 			if (service && label in notes) notes[label] = service.note
 		}

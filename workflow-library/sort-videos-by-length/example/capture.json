@@ -1,0 +1,11 @@
+{
+	"connections": {},
+	"notes": {
+		"Media worker": "Avenvail Media"
+	},
+	"input": {
+		"file": "input.mp4",
+		"name": "VID_20261207_183512.mp4",
+		"type": "video/mp4"
+	}
+}

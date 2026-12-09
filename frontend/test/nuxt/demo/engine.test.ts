@@ -14,6 +14,7 @@ describe('demo templates', () => {
 		expect(render('{{ trigger.file.tags | join: \' + \' }}', values)).toBe('food + drinks')
 		expect(render('{{ trigger.file.missing | default: \'none\' }}', values)).toBe('none')
 		expect(() => render('{{ trigger.file.missing }}', values)).toThrow(/default/)
+		expect(render('{{ trigger.file.missing | optional | date: \'yyyy\' }} receipt', values)).toBe(' receipt')
 	})
 
 	it('evaluates condition rules', () => {
@@ -61,6 +62,13 @@ describe('demo runs', () => {
 		expect(triggerAccepts(store, definition, fileNamed(store, 'Tea with lemon.jpg'), 'file-uploaded')).toBe(true)
 		expect(triggerAccepts(store, definition, fileNamed(store, 'debounce.ts'), 'file-uploaded')).toBe(false)
 		expect(triggerAccepts(store, definition, fileNamed(store, 'Tea with lemon.jpg'), 'tag-added')).toBe(false)
+		const processed = { ...definition, trigger: { type: 'avenvail.core.file-processed@1', settings: { mimeTypes: ['image'] } } }
+		expect(triggerAccepts(store, processed, fileNamed(store, 'Tea with lemon.jpg'), 'file-processed')).toBe(true)
+		expect(triggerAccepts(store, processed, fileNamed(store, 'Tea with lemon.jpg'), 'file-uploaded')).toBe(false)
+		expect(triggerAccepts(store, processed, fileNamed(store, 'debounce.ts'), 'file-processed')).toBe(false)
+		expect(triggerAccepts(store, processed, fileNamed(store, 'Tea with lemon.jpg'), 'file-processed', undefined, { failed: true, waiting: false })).toBe(false)
+		const anyOutcome = { ...processed, trigger: { ...processed.trigger, settings: { ...processed.trigger.settings, onlyComplete: false } } }
+		expect(triggerAccepts(store, anyOutcome, fileNamed(store, 'Tea with lemon.jpg'), 'file-processed', undefined, { failed: true, waiting: false })).toBe(true)
 	})
 
 	it('gives enabled workflows without history a backdated run per file', async () => {

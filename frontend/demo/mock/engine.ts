@@ -52,6 +52,7 @@ export function text(value: unknown): string {
 
 /** Formats a date with the .NET custom format letters the server uses (yyyy, MM, dd, HH, mm, ss). */
 export function formatDate(iso: string, format: string) {
+	if (iso === '') return ''
 	const d = new Date(iso)
 	if (Number.isNaN(d.getTime())) throw new StepError('template_value_invalid', `'${iso}' isn't a date.`)
 	const pad = (n: number, w = 2) => String(n).padStart(w, '0')
@@ -283,11 +284,11 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 			return { port: 'next', outputs }
 		}
 		case 'avenvail.ai.classify': {
-			const categories = (settings.categories as { key?: string, label?: string, name?: string }[] | undefined) ?? []
+			const categories = (settings.categories as { id?: string, key?: string, label?: string, name?: string }[] | undefined) ?? []
 			const have = words(source)
-			const pick = categories.find(c => words(`${c.key ?? ''} ${c.label ?? c.name ?? ''}`).some(w => have.some(h => h.startsWith(w.slice(0, 5))))) ?? categories[0]
-			const key = pick?.key ?? pick?.label ?? 'other'
-			return { port: 'next', outputs: { category: key, label: pick?.label ?? key, matched: !!pick, confidence: 0.8, probabilities: Object.fromEntries(categories.map(c => [c.key ?? c.label, c === pick ? 0.8 : 0.2 / Math.max(1, categories.length - 1)])), reason: 'Sample classification from the file name and text.', ai } }
+			const pick = categories.find(c => words(`${c.id ?? c.key ?? ''} ${c.label ?? c.name ?? ''}`).some(w => have.some(h => h.startsWith(w.slice(0, 5))))) ?? categories[0]
+			const key = pick?.id ?? pick?.key ?? pick?.label ?? 'other'
+			return { port: 'next', outputs: { category: key, label: pick?.label ?? key, matched: !!pick, confidence: 0.8, probabilities: Object.fromEntries(categories.map(c => [c.id ?? c.key ?? c.label, c === pick ? 0.8 : 0.2 / Math.max(1, categories.length - 1)])), reason: 'Sample classification from the file name and text.', ai } }
 		}
 		case 'avenvail.ai.suggest-tags': {
 			const names = keywords(source, Number(settings.maxTags ?? 3) || 3)
@@ -312,6 +313,10 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 				? { port: 'next', outputs: { text: found, preview: found.slice(0, 200), hasText: true, confidence: 0.94, words: words(found).length, ocr } }
 				: { port: 'no-text', outputs: { text: '', preview: '', hasText: false, confidence: 0, words: 0, ocr } }
 		}
+		case 'avenvail.documents.read-text': {
+			const found = file?.text?.trim() || `Sample text of ${file?.detail.name ?? 'the document'}. In a real run Avenvail reads the text the document contains.`
+			return { port: 'next', outputs: { text: found, preview: found.slice(0, 500), hasText: true, document: { simulated: true } } }
+		}
 		case 'avenvail.core.already-in-library':
 			return { port: 'no', outputs: { duplicate: false, count: 0, original: null } }
 		default: {
@@ -326,7 +331,7 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 export function mediaOutputs(file: DemoFile): Record<string, unknown> {
 	const media = file.detail.media ?? null
 	const seconds = media?.durationMs != null ? media.durationMs / 1000 : null
-	const hasVideo = media?.videoCodec != null
+	const hasVideo = media?.videoCodec != null || (media != null && file.detail.mimeType.startsWith('video/') && file.detail.width != null)
 	const width = hasVideo ? file.detail.width ?? null : null
 	const height = hasVideo ? file.detail.height ?? null : null
 	return {
@@ -481,7 +486,7 @@ function successors(definition: Definition, from: string, port: string) {
 	return definition.edges.filter(e => e.from === from && (e.port ?? 'next') === port).map(e => e.to)
 }
 
-export function triggerAccepts(store: DemoStore, definition: Definition, file: DemoFile | null, event: string, detail?: string) {
+export function triggerAccepts(store: DemoStore, definition: Definition, file: DemoFile | null, event: string, detail?: string, values?: Record<string, unknown>) {
 	const type = definition.trigger.type
 	const settings = definition.trigger.settings ?? {}
 	if (!file) return false
@@ -489,6 +494,10 @@ export function triggerAccepts(store: DemoStore, definition: Definition, file: D
 	const folder = (settings.folder as { id?: string } | undefined)?.id
 	const folderOk = !folder || (file.detail.folderId !== null && store.folderTree(folder).has(file.detail.folderId))
 	if (type.startsWith('avenvail.core.file-uploaded@')) return event === 'file-uploaded' && file.origin !== 'paste' && kindOk && folderOk
+	if (type.startsWith('avenvail.core.file-processed@')) {
+		const complete = !values?.failed && !values?.waiting
+		return event === 'file-processed' && kindOk && folderOk && (complete || settings.onlyComplete === false)
+	}
 	if (type.startsWith('avenvail.core.paste-saved@')) {
 		const kind = settings.kind as string | undefined
 		const code = !/\.(?:txt|md)$/i.test(file.detail.name)
@@ -768,7 +777,9 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 		}
 		case 'avenvail.core.add-tags': {
 			const f = requireSubject(file)
-			const names = ((s.names as unknown[] | undefined) ?? []).map(text).filter(Boolean)
+			const chosen = ((s.tags as { id?: string, name?: string }[] | undefined) ?? [])
+				.map(t => store.state.tags.find(x => x.id === t.id)?.name ?? t.name ?? '')
+			const names = [...new Set([...chosen, ...((s.names as unknown[] | undefined) ?? []).map(text)].filter(Boolean))]
 			const tags = names.map((name) => {
 				if (test) {
 					const existing = store.state.tags.find(t => t.name.toLowerCase() === name.toLowerCase())

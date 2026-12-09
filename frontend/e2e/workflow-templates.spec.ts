@@ -20,7 +20,7 @@ test('workflow templates: find one in the gallery, add it as a draft, download i
 	await expect(page).toHaveURL(/\/automations\/templates$/)
 	const grid = page.getByTestId('template-grid')
 	await expect(grid).toContainText('Sort, name and tag screenshots')
-	await page.getByTestId('template-search').fill('receipt merchant')
+	await page.getByTestId('template-search').fill('receipt merchant image')
 	await expect(grid.locator('a')).toHaveCount(1)
 	await page.getByTestId('template-card-extract-receipt-details').click()
 

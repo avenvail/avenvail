@@ -2677,6 +2677,7 @@
       "importError": "Couldn't import the template",
       "notJson": "That file isn't a workflow template.",
       "leaveEmpty": "Leave empty and choose later",
+      "triggerNeeds": "The workflow's trigger uses it, so it can't be left empty.",
       "create": {
         "folder": "Create the folder “{name}”",
         "tag": "Create the tag “{name}”",
