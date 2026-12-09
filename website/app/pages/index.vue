@@ -94,7 +94,7 @@
 						Files arrive. Workflows take it from there.
 					</h2>
 					<p class="text-lg leading-relaxed text-default lg:col-span-4 lg:col-start-9 lg:self-end">
-						Build workflows from steps on a canvas. They run when a file is uploaded, when a tag or field changes, or when you start them.
+						Build workflows from steps on a canvas. They run when a file is uploaded or finishes processing, when a tag or field changes, on a schedule, from a webhook, or when you start them.
 					</p>
 				</div>
 
