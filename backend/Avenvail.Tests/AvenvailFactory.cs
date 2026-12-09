@@ -174,7 +174,7 @@ public sealed class AvenvailFactory : WebApplicationFactory<Program>
         return secret;
     }
 
-    /// <summary>Issues an assistant token directly in the database, as Settings > AI assistants would.</summary>
+    /// <summary>Issues an assistant token directly in the database, as Settings > AI assistants (MCP server) would.</summary>
     public string IssueAssistantToken(Guid ownerId, params string[] scopes)
     {
         var (secret, identifier) = AssistantTokens.Generate();
