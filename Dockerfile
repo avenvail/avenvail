@@ -47,6 +47,7 @@ WORKDIR /app
 COPY LICENSE ./
 COPY --from=natives /app ./
 COPY --from=frontend /src/frontend/.output/public ./wwwroot
+COPY --chmod=755 deployments/image/entrypoint.sh /usr/local/bin/avenvail-entrypoint
 RUN mkdir -p /data /backups && chown "$APP_UID" /data /backups
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     Avenvail__DataDirectory=/data \
@@ -56,4 +57,4 @@ VOLUME /data
 EXPOSE 8080
 USER $APP_UID
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 CMD ["dotnet", "Avenvail.Api.dll", "healthcheck"]
-ENTRYPOINT ["dotnet", "Avenvail.Api.dll"]
+ENTRYPOINT ["/usr/local/bin/avenvail-entrypoint"]
