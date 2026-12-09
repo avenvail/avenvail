@@ -69,6 +69,44 @@ public sealed class PdfThumbnailTests : IDisposable
     }
 
     [Fact]
+    public void The_pdf_is_read_into_one_buffer_sized_to_the_file()
+    {
+        using var seekable = new MemoryStream(new byte[5000]) { Position = 1000 };
+        Assert.Equal(4000, PdfThumbnailProcessor.BufferSize(seekable, 9999));
+
+        Assert.Equal(1234, PdfThumbnailProcessor.BufferSize(new NonSeekable(), 1234));
+        Assert.Equal((int)DocumentText.MaxInputBytes, PdfThumbnailProcessor.BufferSize(new NonSeekable(), long.MaxValue));
+    }
+
+    [Fact]
+    public async Task A_cancelled_call_stops_before_reading_the_pdf()
+    {
+        var content = new NonSeekable();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            new PdfThumbnailProcessor().ProcessAsync(Pdf(new byte[16]), content, new CancellationToken(canceled: true)));
+        Assert.Equal(0, content.Reads);
+    }
+
+    private sealed class NonSeekable : MemoryStream
+    {
+        public int Reads { get; private set; }
+
+        public override bool CanSeek => false;
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            Reads++;
+            return base.Read(buffer, offset, count);
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Reads++;
+            return base.ReadAsync(buffer, cancellationToken);
+        }
+    }
+
+    [Fact]
     public async Task A_password_protected_pdf_gets_no_thumbnail_and_no_failure()
     {
         var result = await ProcessAsync(PasswordProtectedPdf());
