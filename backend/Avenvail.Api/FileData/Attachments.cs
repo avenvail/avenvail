@@ -164,7 +164,7 @@ public sealed class Attachments(BlobWriter writer, StorageReconciler reconciler)
         await db.SaveChangesAsync(ct);
         if (Searchable(kind))
         {
-            await db.Search.AddAttachmentAsync(db, attachment.Id, fileId, text, ct, previous);
+            await db.Search.AddAttachmentAsync(db, attachment.Id, fileId, text, SqliteSearchIndex.TrustsPages(source), ct, previous);
         }
         else if (previous is { } id)
         {

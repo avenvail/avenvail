@@ -9,15 +9,19 @@ namespace Avenvail.Api.Files;
 /// <summary>Opaque keyset cursor: the last row's sort key plus its id as a unique tie-breaker.</summary>
 public sealed record FileCursor(Guid Id, string? Name, long Size)
 {
+    /// <summary>For <c>best</c>, the relevance that orders files with the same score.</summary>
+    public double Relevance { get; init; } = double.PositiveInfinity;
+
     private const string NoCase = "NOCASE";
 
-    /// <summary>For <c>best</c>, <paramref name="size"/> carries the score.</summary>
-    public static string Encode(string sort, Guid id, string name, long size)
+    /// <summary>For <c>best</c>, <paramref name="size"/> carries the score and <paramref name="relevance"/> its tie-breaker.</summary>
+    public static string Encode(string sort, Guid id, string name, long size, double relevance = 0)
     {
         var key = sort switch
         {
             "name-asc" or "name-desc" => name,
-            "size-asc" or "size-desc" or "best" => size.ToString(CultureInfo.InvariantCulture),
+            "size-asc" or "size-desc" => size.ToString(CultureInfo.InvariantCulture),
+            "best" => string.Create(CultureInfo.InvariantCulture, $"{size} {relevance:R}"),
             _ => "",
         };
         return WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes($"{sort}\n{id}\n{key}"));
@@ -39,7 +43,18 @@ public sealed record FileCursor(Guid Id, string? Name, long Size)
             return null;
         }
         long size = 0;
-        if ((sort.StartsWith("size", StringComparison.Ordinal) || sort == "best") && !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out size))
+        if (sort == "best")
+        {
+            var key = parts[2].Split(' ');
+            var relevance = double.PositiveInfinity;
+            if (key.Length > 2 || !long.TryParse(key[0], NumberStyles.None, CultureInfo.InvariantCulture, out size)
+                || (key.Length == 2 && (!double.TryParse(key[1], NumberStyles.Float, CultureInfo.InvariantCulture, out relevance) || !double.IsFinite(relevance))))
+            {
+                return null;
+            }
+            return new FileCursor(id, parts[2], size) { Relevance = relevance };
+        }
+        if (sort.StartsWith("size", StringComparison.Ordinal) && !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out size))
         {
             return null;
         }

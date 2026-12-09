@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Avenvail.Api.Data.Migrations
 {
     /// <summary>
-    /// Attachment text is indexed in page-sized entries (Part, Page) with a hash of the text. Short entries are marked
+    /// Attachment text is indexed in page-sized entries (Part, Page) with bridge entries across their boundaries
+    /// (Bridge) and a hash of the text. Short entries are marked
     /// as already split; longer ones are split by a search reconcile queued here, from the text in the index.
     /// </summary>
     public partial class ChunkSearchEntries : Migration
@@ -15,6 +16,7 @@ namespace Avenvail.Api.Data.Migrations
         {
             migrationBuilder.Sql("""ALTER TABLE "SearchEntries" ADD COLUMN "Part" INTEGER NOT NULL DEFAULT 0;""");
             migrationBuilder.Sql("""ALTER TABLE "SearchEntries" ADD COLUMN "Page" INTEGER NULL;""");
+            migrationBuilder.Sql("""ALTER TABLE "SearchEntries" ADD COLUMN "Bridge" INTEGER NOT NULL DEFAULT 0;""");
             migrationBuilder.Sql("""ALTER TABLE "SearchEntries" ADD COLUMN "Hash" TEXT NULL;""");
             migrationBuilder.Sql("""DROP TRIGGER "SearchEntries_Update";""");
             migrationBuilder.Sql("""
@@ -39,14 +41,18 @@ namespace Avenvail.Api.Data.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("""DELETE FROM "Jobs" WHERE "Id" = '01930000-0000-7000-8000-0000000C4C4E' AND "State" <> 'Succeeded';""");
+            // Bridges only repeat the text around a boundary, so joining the other entries in order gives back the text.
+            migrationBuilder.Sql("""DELETE FROM "SearchEntries" WHERE "Source" = 'attachment' AND "Bridge" = 1;""");
             migrationBuilder.Sql("""
                 CREATE TEMP TABLE "SearchEntriesJoined" AS
-                SELECT min("Id") AS "Id", group_concat("Body", char(10)) AS "Body" FROM (
-                    SELECT "Id", "SourceId", "Body" FROM "SearchEntries" WHERE "Source" = 'attachment' ORDER BY "SourceId", "Part")
-                GROUP BY "SourceId";
+                SELECT min("Id") AS "Id", group_concat("Body", char(10) ORDER BY "Part") AS "Body"
+                FROM "SearchEntries" WHERE "Source" = 'attachment'
+                GROUP BY "SourceId" HAVING count(*) > 1;
                 """);
             migrationBuilder.Sql("""
-                DELETE FROM "SearchEntries" WHERE "Source" = 'attachment' AND "Id" NOT IN (SELECT "Id" FROM "SearchEntriesJoined");
+                DELETE FROM "SearchEntries" WHERE "Source" = 'attachment' AND "SourceId" IN (
+                    SELECT e."SourceId" FROM "SearchEntries" e JOIN "SearchEntriesJoined" j ON j."Id" = e."Id")
+                  AND "Id" NOT IN (SELECT "Id" FROM "SearchEntriesJoined");
                 """);
             migrationBuilder.Sql("""
                 UPDATE "SearchEntries" SET "Body" = (SELECT j."Body" FROM "SearchEntriesJoined" j WHERE j."Id" = "SearchEntries"."Id")
@@ -61,6 +67,7 @@ namespace Avenvail.Api.Data.Migrations
                 END;
                 """);
             migrationBuilder.Sql("""ALTER TABLE "SearchEntries" DROP COLUMN "Hash";""");
+            migrationBuilder.Sql("""ALTER TABLE "SearchEntries" DROP COLUMN "Bridge";""");
             migrationBuilder.Sql("""ALTER TABLE "SearchEntries" DROP COLUMN "Page";""");
             migrationBuilder.Sql("""ALTER TABLE "SearchEntries" DROP COLUMN "Part";""");
         }

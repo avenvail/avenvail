@@ -147,6 +147,33 @@ public sealed class MigrationTests : IDisposable
     }
 
     [Fact]
+    public void Downgrading_joins_split_entries_back_without_repeating_text()
+    {
+        using var db = OpenDb();
+        var migrator = db.GetService<IMigrator>();
+        migrator.Migrate();
+        var file = Guid.CreateVersion7();
+        var owner = Guid.CreateVersion7();
+        var attachment = Guid.CreateVersion7();
+        var text = string.Join(' ', Enumerable.Range(0, 3000).Select(i => "w" + i));
+        var chunks = Avenvail.Api.FileData.SearchChunks.Split(text, pages: false);
+        Assert.Contains(chunks, c => c.Bridge);
+        foreach (var c in chunks)
+        {
+            db.Database.ExecuteSql($"INSERT INTO SearchEntries (FileId, OwnerId, Source, SourceId, Part, Page, Bridge, Hash, Body) VALUES ({file}, {owner}, 'attachment', {attachment}, {c.Part}, {c.Page}, {(c.Bridge ? 1 : 0)}, 'h', {c.Body})");
+        }
+
+        migrator.Migrate("AddOAuth");
+
+        var body = db.Database.SqlQuery<string>($"SELECT Body AS Value FROM SearchEntries WHERE SourceId = {attachment}").AsEnumerable().Single();
+        Assert.Equal(text.Split(' '), body.Split([' ', '\n'], StringSplitOptions.RemoveEmptyEntries));
+        var last = chunks.First(c => c.Bridge).Body.Split('\n')[0].Split(' ')[^1];
+        var repeated = $"\"{last} {last}\"";
+        Assert.Empty(db.Database.SqlQuery<long>($"SELECT rowid AS Value FROM SearchEntriesFts WHERE SearchEntriesFts MATCH {repeated}").AsEnumerable().ToList());
+        Assert.Single(db.Database.SqlQuery<long>($"SELECT rowid AS Value FROM SearchEntriesFts WHERE SearchEntriesFts MATCH 'w2999'").AsEnumerable().ToList());
+    }
+
+    [Fact]
     public async Task Empty_database_is_migrated_to_latest()
     {
         using (var factory = new AvenvailFactory(_dataDir) { KeepData = true })

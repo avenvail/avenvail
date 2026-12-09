@@ -178,20 +178,86 @@ public sealed class SearchTests : IDisposable
     private Task<long[]> AttachmentEntryIdsAsync(string attachmentId) =>
         WithDb(async db => (await db.Database.SqlQuery<long>($"""SELECT "Id" AS "Value" FROM "SearchEntries" WHERE "Source" = 'attachment' AND "SourceId" = {Guid.Parse(attachmentId)} ORDER BY "Id" """).ToListAsync()).ToArray());
 
+    /// <summary>An attachment as the document text processor stores it: only processors are trusted to mark pages.</summary>
+    private async Task<string> ProcessorAttachAsync(string fileId, string name, string text)
+    {
+        var id = await AttachAsync(fileId, name, text);
+        await WithDb(async db =>
+        {
+            await db.Database.ExecuteSqlAsync($"""UPDATE "Attachments" SET "Source" = 'processor' WHERE "Id" = {Guid.Parse(id)}""");
+            await db.Search.RemoveAttachmentAsync(db, Guid.Parse(id), CancellationToken.None);
+            await db.Search.AddAttachmentAsync(db, Guid.Parse(id), Guid.Parse(fileId), text, true, CancellationToken.None);
+            return 0;
+        });
+        return id;
+    }
+
+    private async Task<JsonElement> MatchAsync(string q) =>
+        Assert.Single(Assert.Single((await PageAsync(_client, q)).GetProperty("items").EnumerateArray()).GetProperty("matches").EnumerateArray());
+
+    private static int? PageOf(JsonElement match) =>
+        match.TryGetProperty("page", out var page) && page.ValueKind == JsonValueKind.Number ? page.GetInt32() : null;
+
     [Fact]
     public async Task Paged_text_is_indexed_per_page_and_matches_say_which_page()
     {
         var file = await UploadAsync("manual.pdf");
         var pages = Enumerable.Range(1, 40).Select(i => i == 27 ? Page("filler", 300) + " the torque wrench settings " + Page("filler", 300) : Page("filler", 700));
-        var attachment = await AttachAsync(file, "Document text", string.Join("\n\f\n", pages));
+        var attachment = await ProcessorAttachAsync(file, "Document text", string.Join("\n\f\n", pages));
 
         Assert.True((await AttachmentEntryIdsAsync(attachment)).Length >= 40);
         var item = Assert.Single((await PageAsync(_client, "torque")).GetProperty("items").EnumerateArray());
         var match = Assert.Single(item.GetProperty("matches").EnumerateArray());
-        Assert.Equal(27, match.GetProperty("page").GetInt32());
+        Assert.Equal(27, PageOf(match));
         var shown = string.Concat(match.GetProperty("parts").EnumerateArray().Select(p => p.GetProperty("text").GetString()));
         Assert.Contains("torque", shown, StringComparison.Ordinal);
         Assert.Equal(["manual.pdf"], await NamesAsync("\"torque wrench settings\" filler"));
+    }
+
+    [Fact]
+    public async Task Form_feeds_in_other_attachments_are_not_pages()
+    {
+        var file = await UploadAsync("notes.txt");
+        await AttachAsync(file, "Notes", "first\f\nsecond page heron");
+        Assert.Null(PageOf(await MatchAsync("heron")));
+    }
+
+    [Fact]
+    public async Task A_word_near_the_end_of_a_page_is_attributed_to_that_page_not_the_next()
+    {
+        var file = await UploadAsync("guide.pdf");
+        await ProcessorAttachAsync(file, "Document text", Page("intro", 600) + " zebra crossing\n\f\nshort second page");
+
+        Assert.Equal(1, PageOf(await MatchAsync("zebra")));
+        Assert.Equal(1, PageOf(await MatchAsync("\"crossing short second\"")));
+        Assert.Equal(2, PageOf(await MatchAsync("second")));
+    }
+
+    [Fact]
+    public async Task Best_match_tells_apart_files_by_relevance_even_for_a_word_on_most_entries()
+    {
+        for (var i = 0; i < 12; i++)
+        {
+            await AttachAsync(await UploadAsync($"other-{i}.bin"), "Text", "common word here " + Page("pad", 40 + i));
+        }
+        var dense = await UploadAsync("dense.bin");
+        await AttachAsync(dense, "Text", "common common common common");
+        var sparse = await UploadAsync("sparse.bin");
+        await AttachAsync(sparse, "Text", "common " + Page("pad", 400));
+
+        var seen = new List<string>();
+        string? cursor = null;
+        do
+        {
+            var page = await Json(await _client.GetAsync($"/api/v1/files?sort=best&q=common&limit=5{(cursor is null ? "" : $"&cursor={cursor}")}"));
+            seen.AddRange(page.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("name").GetString()!));
+            cursor = page.GetProperty("nextCursor").GetString();
+        }
+        while (cursor is not null);
+        Assert.Equal(14, seen.Count);
+        Assert.Equal(14, seen.Distinct().Count());
+        Assert.Equal("dense.bin", seen[0]);
+        Assert.Equal("sparse.bin", seen[^1]);
     }
 
     [Fact]
@@ -201,9 +267,7 @@ public sealed class SearchTests : IDisposable
         var text = Page("lorem", 664) + " quarterly revenue forecast " + Page("ipsum", 2000);
         await AttachAsync(file, "Text", text);
 
-        var item = Assert.Single((await PageAsync(_client, "\"quarterly revenue forecast\"")).GetProperty("items").EnumerateArray());
-        Assert.Single(item.GetProperty("matches").EnumerateArray());
-        Assert.False(item.GetProperty("matches")[0].TryGetProperty("page", out var page) && page.ValueKind != JsonValueKind.Null);
+        Assert.Null(PageOf(await MatchAsync("\"quarterly revenue forecast\"")));
         Assert.Equal(["long.txt"], await NamesAsync("lorem ipsum"));
     }
 
@@ -233,7 +297,7 @@ public sealed class SearchTests : IDisposable
     {
         var file = await UploadAsync("legacy.pdf");
         var text = string.Join("\n\f\n", Page("old", 1500), Page("older", 1500) + " pomegranate");
-        var attachment = await AttachAsync(file, "Document text", text);
+        var attachment = await ProcessorAttachAsync(file, "Document text", text);
         await WithDb(db => db.Database.ExecuteSqlAsync($"""
             DELETE FROM "SearchEntries" WHERE "SourceId" = {Guid.Parse(attachment)};
             INSERT INTO "SearchEntries" ("FileId", "OwnerId", "Source", "SourceId", "Body")
@@ -245,8 +309,7 @@ public sealed class SearchTests : IDisposable
         var repair = await ReconcileAsync();
         Assert.Equal(1, repair.AttachmentsSplit);
         Assert.True((await AttachmentEntryIdsAsync(attachment)).Length >= 2);
-        var match = Assert.Single((await PageAsync(_client, "pomegranate")).GetProperty("items")[0].GetProperty("matches").EnumerateArray());
-        Assert.Equal(2, match.GetProperty("page").GetInt32());
+        Assert.Equal(2, PageOf(await MatchAsync("pomegranate")));
         Assert.Equal(0, (await ReconcileAsync()).Total);
     }
 

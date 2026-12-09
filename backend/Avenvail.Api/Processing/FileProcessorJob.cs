@@ -298,7 +298,7 @@ public sealed partial class FileProcessorJob(
             }
         }
 
-        var text = result.Text is { } read ? read with { Content = TextLimits.CutUtf8(read.Content.Trim(), Attachments.MaxBytes) } : null;
+        var text = result.Text is { } read ? read with { Content = TextLimits.CutUtf8(TextLimits.TrimKeepingPages(read.Content), Attachments.MaxBytes) } : null;
         WrittenBlob? textBlob = null;
         if (text is { Content.Length: > 0 })
         {

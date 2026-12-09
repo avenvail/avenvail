@@ -50,6 +50,15 @@ public sealed class DocumentTextTests
     }
 
     [Fact]
+    public void A_blank_first_pdf_page_keeps_its_page_break()
+    {
+        var result = Extract(TestDocuments.Pdf("", "Second page text"), "application/pdf", "report.pdf");
+
+        Assert.StartsWith("\f", result.Text, StringComparison.Ordinal);
+        Assert.Equal(["", "Second page text"], result.Text.Split('\f').Select(p => p.Trim()));
+    }
+
+    [Fact]
     public void A_pdf_without_a_text_layer_has_no_text()
     {
         var result = Extract(TestDocuments.Pdf(""), "application/pdf", "scan.pdf");

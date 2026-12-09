@@ -240,5 +240,5 @@ internal sealed class TextBuilder
         Tick();
     }
 
-    public override string ToString() => _text.ToString().Trim();
+    public override string ToString() => TextLimits.TrimKeepingPages(_text.ToString());
 }

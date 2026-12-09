@@ -288,7 +288,7 @@ public sealed class FileDataTests : IDisposable
         await WithDb(async db =>
         {
             await db.Database.ExecuteSqlAsync($"""DELETE FROM "SearchEntries" WHERE "Body" = 'giraffe'""");
-            await db.Search.AddAttachmentAsync(db, Guid.NewGuid(), fileId, "ghost", CancellationToken.None);
+            await db.Search.AddAttachmentAsync(db, Guid.NewGuid(), fileId, "ghost", false, CancellationToken.None);
             return 0;
         });
         Assert.Empty(await NamesAsync("q=giraffe"));

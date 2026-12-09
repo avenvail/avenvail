@@ -5,6 +5,16 @@ namespace Avenvail.Plugins;
 /// <summary>Cuts text to a limit without splitting a character.</summary>
 public static class TextLimits
 {
+    /// <summary>
+    /// Trims whitespace but keeps form feeds, which mark pages (a blank first page included), unless the text has nothing
+    /// else, in which case it's empty.
+    /// </summary>
+    public static string TrimKeepingPages(string text)
+    {
+        var trimmed = text.Trim(' ', '\n', '\r', '\t');
+        return trimmed.AsSpan().ContainsAnyExcept(" \n\r\t\f") ? trimmed : "";
+    }
+
     /// <summary>At most <paramref name="maxBytes"/> bytes of UTF-8, such as an attachment's size limit.</summary>
     public static string CutUtf8(string text, int maxBytes)
     {

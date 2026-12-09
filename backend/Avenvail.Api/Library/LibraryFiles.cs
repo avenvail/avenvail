@@ -139,16 +139,18 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
             query = query.Where(FileCategories.Any(types));
         }
         int? total = after is null ? await query.CountAsync(ct) : null;
-        List<(Guid Id, int Score)>? ranked = null;
+        List<(Guid Id, int Score, double Relevance)>? ranked = null;
         if (sort == "best" && !search.Text.IsEmpty)
         {
-            var scored = query.Join(db.Search.Scores(db, search.Text, ownerId), f => f.Id, s => s.FileId, (f, s) => new { f.Id, s.Score });
+            var scored = query.Join(db.Search.Scores(db, search.Text, ownerId), f => f.Id, s => s.FileId, (f, s) => new { f.Id, s.Score, s.Relevance });
             if (after is not null)
             {
                 var score = (int)after.Size;
-                scored = scored.Where(x => x.Score < score || (x.Score == score && x.Id.CompareTo(after.Id) < 0));
+                var relevance = after.Relevance;
+                scored = scored.Where(x => x.Score < score
+                    || (x.Score == score && (x.Relevance < relevance || (x.Relevance == relevance && x.Id.CompareTo(after.Id) < 0))));
             }
-            ranked = [.. (await scored.OrderByDescending(x => x.Score).ThenByDescending(x => x.Id).Take(take + 1).ToListAsync(ct)).Select(x => (x.Id, x.Score))];
+            ranked = [.. (await scored.OrderByDescending(x => x.Score).ThenByDescending(x => x.Relevance).ThenByDescending(x => x.Id).Take(take + 1).ToListAsync(ct)).Select(x => (x.Id, x.Score, x.Relevance))];
             var rankedIds = ranked.Select(r => r.Id).ToList();
             query = query.Where(f => rankedIds.Contains(f.Id));
         }
@@ -200,7 +202,7 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
         }
         var runs = await FileAutomation.RunsAsync(db, ownerId, [.. page.Select(r => r.Id)], ct);
         var next = rows.Count <= take ? null
-            : ranked is not null ? FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, ranked[take - 1].Score)
+            : ranked is not null ? FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, ranked[take - 1].Score, ranked[take - 1].Relevance)
             : FileCursor.Encode(sort, page[^1].Id, page[^1].DisplayName, page[^1].Size);
         return new FileListPage(
             [.. page.Select(r => new FileListItem(
