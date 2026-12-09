@@ -21,7 +21,7 @@ public sealed class PdfThumbnailProcessor : IFileProcessor
 
     public async Task<ProcessorResult> ProcessAsync(ProcessorFile file, Stream content, CancellationToken ct)
     {
-        using var copy = new MemoryStream();
+        using var copy = new MemoryStream(BufferSize(content, file.Size));
         await content.CopyToAsync(copy, ct);
         var bytes = copy.GetBuffer().AsSpan(0, (int)copy.Length);
         PdfPageImage page;
@@ -58,5 +58,12 @@ public sealed class PdfThumbnailProcessor : IFileProcessor
         {
             handle.Free();
         }
+    }
+
+    /// <summary>The whole PDF in one allocation, so a large file doesn't also leave the halves a growing buffer copies through.</summary>
+    internal static int BufferSize(Stream content, long size)
+    {
+        var length = content.CanSeek ? content.Length - content.Position : size;
+        return (int)Math.Clamp(length, 0, DocumentText.MaxInputBytes);
     }
 }

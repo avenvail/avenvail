@@ -69,6 +69,21 @@ public sealed class PdfThumbnailTests : IDisposable
     }
 
     [Fact]
+    public void The_pdf_is_read_into_one_buffer_sized_to_the_file()
+    {
+        using var seekable = new MemoryStream(new byte[5000]) { Position = 1000 };
+        Assert.Equal(4000, PdfThumbnailProcessor.BufferSize(seekable, 9999));
+
+        Assert.Equal(1234, PdfThumbnailProcessor.BufferSize(new NonSeekable(), 1234));
+        Assert.Equal((int)DocumentText.MaxInputBytes, PdfThumbnailProcessor.BufferSize(new NonSeekable(), long.MaxValue));
+    }
+
+    private sealed class NonSeekable : MemoryStream
+    {
+        public override bool CanSeek => false;
+    }
+
+    [Fact]
     public async Task A_password_protected_pdf_gets_no_thumbnail_and_no_failure()
     {
         var result = await ProcessAsync(PasswordProtectedPdf());
