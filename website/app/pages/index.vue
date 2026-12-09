@@ -94,7 +94,7 @@
 						Files arrive. Workflows take it from there.
 					</h2>
 					<p class="text-lg leading-relaxed text-default lg:col-span-4 lg:col-start-9 lg:self-end">
-						Build workflows from steps on a canvas. They run when a file is uploaded, when a tag or field changes, or when you start them.
+						Build workflows from steps on a canvas. They run when a file is uploaded or finishes processing, when a tag or field changes, on a schedule, from a webhook, or when you start them.
 					</p>
 				</div>
 
@@ -327,7 +327,7 @@ const integrations = [
 		{ name: 'Google Gemini', icon: 'i-simple-icons-googlegemini' },
 		{ name: 'OpenRouter', icon: 'i-simple-icons-openrouter' },
 		{ name: 'Cloudflare Workers AI', icon: 'i-simple-icons-cloudflareworkers' },
-		{ name: 'Claude Code, Cursor and VS Code over MCP, off by default', icon: 'i-lucide-bot' },
+		{ name: 'Claude, ChatGPT, Cursor and VS Code over MCP, off by default', icon: 'i-lucide-bot' },
 	] },
 	{ title: 'Text recognition', items: [
 		{ name: 'Avenvail OCR, on your own server', icon: 'i-lucide-scan-text' },

@@ -152,7 +152,7 @@ public sealed class AssistantTokenAuthenticationHandler(
     {
         Response.Headers.WWWAuthenticate = $"Bearer resource_metadata=\"{OAuthServer.ResourceMetadataUrl(avenvail.Value)}\"";
         await ApiProblems.Write(Context, StatusCodes.Status401Unauthorized, "token_invalid",
-            "A valid assistant token is required. Create one under Settings > AI assistants (MCP server) and send it as a Bearer token, or connect the app with OAuth.");
+            "A valid assistant token is required. Create one under Settings > AI assistants and send it as a Bearer token, or connect the app with OAuth.");
     }
 
     protected override Task HandleForbiddenAsync(AuthenticationProperties properties) =>

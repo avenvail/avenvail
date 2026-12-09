@@ -283,7 +283,7 @@
     "authentication": "Authentication",
     "processing": "Processing",
     "linkPreviews": "Link previews",
-    "assistants": "AI assistants (MCP server)"
+    "assistants": "AI assistants"
   },
   "docs": {
     "learnMore": "Learn more",
@@ -674,7 +674,7 @@
     }
   },
   "assistants": {
-    "title": "AI assistants (MCP server)",
+    "title": "AI assistants",
     "intro": "Let an AI assistant such as Claude Code, Cursor or VS Code search, read and organise your files through MCP. It's off by default, and each assistant only gets the permissions you give its token.",
     "loadError": "Couldn't load the AI assistant settings",
     "endpoint": "MCP server URL",

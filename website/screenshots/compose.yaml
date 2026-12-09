@@ -3,7 +3,7 @@ name: avenvail-website-shots
 
 services:
   avenvail:
-    image: ghcr.io/avenvail/avenvail:279e2a3735dbe45f06b4f10bf7772b61bea05e4a
+    image: ghcr.io/avenvail/avenvail:ab591b9092f2288b2df687ca14aeba2354419f9e
     ports:
       - "127.0.0.1:8090:8080"
     environment:
@@ -15,7 +15,7 @@ services:
       - /data:uid=1654,gid=1654
 
   avenvail-ocr:
-    image: ghcr.io/avenvail/avenvail-ocr:279e2a3735dbe45f06b4f10bf7772b61bea05e4a
+    image: ghcr.io/avenvail/avenvail-ocr:ab591b9092f2288b2df687ca14aeba2354419f9e
     read_only: true
     tmpfs:
       - /tmp:size=256m

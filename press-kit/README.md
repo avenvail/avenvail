@@ -7,7 +7,7 @@ Logos, screenshots and copy for directory listings, articles and anything else t
 - Name: **Avenvail** (the wordmark is lowercase: avenvail)
 - Tagline: Your files. Your infrastructure. Your workflows.
 - Short description: Capture, organize, share and automate your files with a self-hosted library that belongs to you.
-- Longer description: Avenvail is an open-source, self-hosted file hosting, sharing and automation platform, with ShareX as a first-class client. It runs as one container with one data volume, keeps files on local disk or in an S3-compatible bucket, and needs no external database, cache or queue.
+- Longer description: Avenvail is an open-source, self-hosted file library for uploading, finding, sharing and automating your files. Upload from the browser, your phone, a watched folder or the API, and it works great as a ShareX server too. It runs as one container with one data volume, keeps files on local disk or in an S3-compatible bucket, and needs no external database, cache or queue.
 - License: AGPL-3.0-or-later
 - Website: https://avenvail.dev
 - Documentation: https://docs.avenvail.dev
