@@ -7,6 +7,7 @@ Avenvail is an open-source, self-hosted file library for uploading, organizing, 
 It runs in a single Docker container with no external database, cache or queue server, and uses about 150 MB of RAM at idle. The setup wizard generates your ShareX configuration for you.
 
 **From Docker to ShareX uploads in under a minute.**
+[Watch a complete installation in 57 seconds.](https://avenvail.dev/#install-video)
 
 - **Upload and share.** ShareX, Flameshot, your phone or any HTTP client. Share links with passwords, expiry and download limits, upload requests, pastes and more.
 - **Organize and find.** Folders, tags and custom fields, with search that reads the text inside PDFs and Office files.

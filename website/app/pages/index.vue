@@ -6,7 +6,7 @@
 					<BrandMark class="size-7" />
 					<span class="font-medium text-highlighted">Avenvail</span>
 					<span class="h-4 w-px bg-(--ui-border-accented)" aria-hidden="true" />
-					<span>Self-hosted file library</span>
+					<span>Open-source, self-hosted file library</span>
 				</p>
 				<div class="mt-8 grid gap-8 lg:grid-cols-12 lg:items-end lg:gap-10">
 					<h1 class="text-[2.75rem] leading-[0.98] font-semibold tracking-[-0.045em] text-balance text-highlighted sm:text-6xl lg:col-span-8 lg:text-[4.5rem] xl:text-[5rem]">
@@ -220,7 +220,7 @@
 				</h2>
 				<div class="lg:col-span-5 lg:col-start-8 lg:pt-1">
 					<p class="text-lg leading-relaxed text-toned">
-						<a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">AI connections</a>, the <a :href="`${links.docs}/ocr`" class="font-medium text-primary hover:underline">OCR</a> and <a :href="`${links.docs}/media`" class="font-medium text-primary hover:underline">media</a> workers, and <a :href="`${links.docs}/assistants`" class="font-medium text-primary hover:underline">assistant access through MCP</a> are opt-in. Run only what you need.
+						Uploading, sharing, organizing, searching and rule-based workflows work out of the box. <a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">AI connections</a>, the <a :href="`${links.docs}/ocr`" class="font-medium text-primary hover:underline">OCR</a> and <a :href="`${links.docs}/media`" class="font-medium text-primary hover:underline">media</a> workers, and <a :href="`${links.docs}/assistants`" class="font-medium text-primary hover:underline">assistant access through MCP</a> are opt-in. Run only what you need.
 					</p>
 				</div>
 			</div>
@@ -292,10 +292,10 @@
 				</div>
 				<figure id="install-video" class="scroll-mt-20 lg:col-span-12">
 					<ShotFrame>
-						<video src="/media/install-under-a-minute.mp4" poster="/media/install-under-a-minute.webp" width="1920" height="1080" controls muted playsinline preload="none" class="block h-auto w-full" aria-label="Screen recording: an empty folder, the two curl commands, docker compose up, the setup wizard, importing the ShareX config and a first upload, with a stopwatch reaching 56 seconds." />
+						<video src="/media/install-under-a-minute.mp4" poster="/media/install-under-a-minute.webp" width="1920" height="1080" controls muted playsinline preload="none" class="block h-auto w-full" aria-label="Screen recording: an empty folder, the two curl commands, docker compose up, the setup wizard, importing the ShareX config and a first upload, with a stopwatch reaching 57 seconds." />
 					</ShotFrame>
 					<figcaption class="mt-3 text-toned">
-						One unedited take on Windows with Docker Desktop: from an empty folder, including the image download, to a ShareX screenshot opened from its link in 57 seconds.
+						One unedited take on Windows with Docker Desktop: from an empty folder, including the image download, to a successful local ShareX upload in 57 seconds.
 					</figcaption>
 				</figure>
 				<dl class="grid gap-x-10 gap-y-6 sm:grid-cols-2 lg:col-span-12 lg:grid-cols-3">
