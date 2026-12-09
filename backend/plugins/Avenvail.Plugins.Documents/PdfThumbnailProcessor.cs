@@ -21,6 +21,7 @@ public sealed class PdfThumbnailProcessor : IFileProcessor
 
     public async Task<ProcessorResult> ProcessAsync(ProcessorFile file, Stream content, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         using var copy = new MemoryStream(BufferSize(content, file.Size));
         await content.CopyToAsync(copy, ct);
         var bytes = copy.GetBuffer().AsSpan(0, (int)copy.Length);
