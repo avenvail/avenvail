@@ -67,7 +67,6 @@ jobs:
               - scripts/check-platform-templates.sh
               - deployments/unraid/**
               - deployments/casaos/**
-              - deployments/cosmos/**
             dotnet: &dotnet
               - backend/**
               - workflow-library/**

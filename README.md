@@ -58,7 +58,7 @@ docker compose exec avenvail cat /data/bootstrap-secret
 
 To update: back up, read the [release notes](https://github.com/avenvail/avenvail/releases) (`latest` can move to a new minor version, which may migrate the database), then `docker compose pull && docker compose up -d`. See [Upgrades](https://docs.avenvail.dev/getting-started/updating).
 
-Open your base URL, enter the secret and create the administrator. Before exposing it, put Avenvail behind a reverse proxy that terminates HTTPS, such as Caddy or nginx: see [Reverse proxies and HTTPS](https://docs.avenvail.dev/self-hosting/reverse-proxy). [Installation](https://docs.avenvail.dev/getting-started/installation) covers image tags, updates, backups and what lives in `/data`, and [ShareX](https://docs.avenvail.dev/getting-started/sharex) connects your first client. Guides and templates for [Unraid](https://docs.avenvail.dev/self-hosting/unraid), [CasaOS and ZimaOS](https://docs.avenvail.dev/self-hosting/casaos), [Cosmos](https://docs.avenvail.dev/self-hosting/cosmos), [Proxmox VE](https://docs.avenvail.dev/self-hosting/proxmox), [TrueNAS](https://docs.avenvail.dev/self-hosting/truenas) and a [DigitalOcean installer script](https://docs.avenvail.dev/self-hosting/digitalocean) are also available.
+Open your base URL, enter the secret and create the administrator. Before exposing it, put Avenvail behind a reverse proxy that terminates HTTPS, such as Caddy or nginx: see [Reverse proxies and HTTPS](https://docs.avenvail.dev/self-hosting/reverse-proxy). [Installation](https://docs.avenvail.dev/getting-started/installation) covers image tags, updates, backups and what lives in `/data`, and [ShareX](https://docs.avenvail.dev/getting-started/sharex) connects your first client. Guides and templates for [Unraid](https://docs.avenvail.dev/self-hosting/unraid), [CasaOS and ZimaOS](https://docs.avenvail.dev/self-hosting/casaos) and a [DigitalOcean installer script](https://docs.avenvail.dev/self-hosting/digitalocean) are also available.
 
 ## Layout
 
@@ -72,7 +72,7 @@ frontend/demo/            Public demo: the dashboard with the API answered in th
 workers/ocr/              Optional OCR worker (Tesseract)
 workers/media/            Optional media worker (ffmpeg): video thumbnails and media details
 workers/shared/           Code both workers share, such as running their command-line tools safely
-deployments/              ShareX template, Unraid/CasaOS/Cosmos templates, image entrypoint, DigitalOcean installer, dev S3 config
+deployments/              ShareX template, Unraid/CasaOS templates, image entrypoint, DigitalOcean installer, dev S3 config
 docs-site/                User documentation site (Nuxt Content)
 website/                  Project website at avenvail.dev, with the workflow template pages
 workflow-library/         Official workflow templates, shared by the server, the demo and the website
