@@ -1501,6 +1501,10 @@ export type SearchMatch = {
      */
     from: null | string;
     /**
+     * For an attachment whose text marks its pages, such as a PDF's document text, the page the snippet is on.
+     */
+    page: null | number;
+    /**
      * The step's name, such as Extract text, when string? SearchMatch.From is a known step.
      */
     fromName: null | string;

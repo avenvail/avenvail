@@ -205,6 +205,16 @@ internal sealed class TextBuilder
         }
     }
 
+    /// <summary>Ends the page with a form feed on its own line, which search uses to tell which page a match is on.</summary>
+    public void PageBreak()
+    {
+        Line();
+        _space = false;
+        Put('\f');
+        Put('\n');
+        _newlines = 2;
+    }
+
     /// <summary>Ends the current line and leaves one blank line.</summary>
     public void Paragraph()
     {

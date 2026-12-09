@@ -117,6 +117,7 @@ public sealed class Attachments(BlobWriter writer, StorageReconciler reconciler)
         var normalized = Normalize(name);
         var existing = await db.Set<Attachment>().Where(a => a.FileId == fileId).ToListAsync(ct);
         var replaced = new List<Guid>();
+        Guid? previous = null;
         var same = existing.FirstOrDefault(a => a.NormalizedName == normalized);
         if (same is not null)
         {
@@ -131,7 +132,7 @@ public sealed class Attachments(BlobWriter writer, StorageReconciler reconciler)
                     normalized = Normalize(name);
                     break;
                 default:
-                    await db.Search.RemoveAttachmentAsync(db, same.Id, ct);
+                    previous = same.Id;
                     db.Remove(same);
                     await db.Blobs.Where(b => b.Id == same.BlobId).ExecuteUpdateAsync(u => u.SetProperty(b => b.State, BlobState.PendingDelete), ct);
                     replaced.Add(same.BlobId);
@@ -163,7 +164,11 @@ public sealed class Attachments(BlobWriter writer, StorageReconciler reconciler)
         await db.SaveChangesAsync(ct);
         if (Searchable(kind))
         {
-            await db.Search.AddAttachmentAsync(db, attachment.Id, fileId, text, ct);
+            await db.Search.AddAttachmentAsync(db, attachment.Id, fileId, text, ct, previous);
+        }
+        else if (previous is { } id)
+        {
+            await db.Search.RemoveAttachmentAsync(db, id, ct);
         }
         return new AttachmentCommit(attachment, true, replaced);
     }

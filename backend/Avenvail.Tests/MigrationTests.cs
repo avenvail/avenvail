@@ -117,6 +117,36 @@ public sealed class MigrationTests : IDisposable
     }
 
     [Fact]
+    public void Upgrading_marks_short_attachment_entries_split_and_queues_a_reconcile_for_long_ones()
+    {
+        using var db = OpenDb();
+        var migrator = db.GetService<IMigrator>();
+        migrator.Migrate("AddOAuth");
+        var file = Guid.CreateVersion7();
+        var owner = Guid.CreateVersion7();
+        var shortId = Guid.CreateVersion7();
+        var longId = Guid.CreateVersion7();
+        var longText = string.Join(' ', Enumerable.Repeat("paragraph", 2000));
+        db.Database.ExecuteSql($"INSERT INTO SearchEntries (FileId, OwnerId, Source, SourceId, Body) VALUES ({file}, {owner}, 'attachment', {shortId}, 'short note')");
+        db.Database.ExecuteSql($"INSERT INTO SearchEntries (FileId, OwnerId, Source, SourceId, Body) VALUES ({file}, {owner}, 'attachment', {longId}, {longText})");
+        db.Database.ExecuteSql($"INSERT INTO SearchEntries (FileId, OwnerId, Source, SourceId, Body) VALUES ({file}, {owner}, 'name', NULL, 'report.pdf')");
+
+        migrator.Migrate();
+
+        string? HashOf(Guid id) => db.Database.SqlQuery<string?>($"SELECT Hash AS Value FROM SearchEntries WHERE SourceId = {id}").AsEnumerable().Single();
+        Assert.Equal("", HashOf(shortId));
+        Assert.Null(HashOf(longId));
+        var job = Assert.Single(db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.FileData.SearchReconcileJob.Type).ToList());
+        Assert.Equal(JobState.Queued, job.State);
+        var match = db.Database.SqlQuery<long>($"SELECT rowid AS Value FROM SearchEntriesFts WHERE SearchEntriesFts MATCH 'note'").AsEnumerable().ToList();
+        Assert.Single(match);
+
+        migrator.Migrate("AddOAuth");
+        Assert.Empty(db.Jobs.AsNoTracking().Where(j => j.Type == Avenvail.Api.FileData.SearchReconcileJob.Type).ToList());
+        Assert.Equal(2, db.Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM SearchEntries WHERE Source = 'attachment'").AsEnumerable().Single());
+    }
+
+    [Fact]
     public async Task Empty_database_is_migrated_to_latest()
     {
         using (var factory = new AvenvailFactory(_dataDir) { KeepData = true })

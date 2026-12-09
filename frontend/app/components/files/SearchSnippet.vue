@@ -2,7 +2,7 @@
 	<p v-if="match" class="text-meta text-muted truncate" :title="title" data-testid="search-snippet" :data-kind="match.kind" :data-from="match.from ?? undefined">
 		<UIcon :name="icon(match)" class="size-3 align-[-1px] me-0.5" aria-hidden="true" />
 		<span class="sr-only">{{ label(match) }}: </span>
-		<span class="text-dimmed" aria-hidden="true">{{ match.sourceName }}: </span>
+		<span class="text-dimmed" aria-hidden="true">{{ source(match) }}: </span>
 		<template v-for="(part, i) in match.parts" :key="i">
 			<mark v-if="part.hit" class="bg-transparent text-highlighted font-medium">{{ part.text }}</mark>
 			<template v-else>
@@ -20,8 +20,12 @@ const { t, te } = useI18n()
 const shown = computed(() => props.matches.filter(m => m.kind !== 'name'))
 const match = computed(() => shown.value[0])
 
+function source(m: SearchMatch) {
+	return m.page ? t('files.matchPage', { name: m.sourceName ?? '', page: m.page }) : m.sourceName
+}
+
 function label(m: SearchMatch) {
-	const name = m.sourceName ?? ''
+	const name = source(m) ?? ''
 	if (m.kind === 'tag') return t('files.matchTag', { name })
 	if (m.kind === 'field') return t('files.matchField', { name })
 	const key = m.from ? `automationNodes.${m.from}.name` : null

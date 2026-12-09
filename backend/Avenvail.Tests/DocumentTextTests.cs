@@ -43,6 +43,10 @@ public sealed class DocumentTextTests
         Assert.Contains("Second page about invoices", result.Text);
         Assert.True(result.Text.IndexOf("Quarterly", StringComparison.Ordinal) < result.Text.IndexOf("Second", StringComparison.Ordinal));
         Assert.False(result.Truncated);
+        var pages = result.Text.Split('\f');
+        Assert.Equal(2, pages.Length);
+        Assert.Contains("Revenue grew", pages[0], StringComparison.Ordinal);
+        Assert.Contains("Second page", pages[1], StringComparison.Ordinal);
     }
 
     [Fact]

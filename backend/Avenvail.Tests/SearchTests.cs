@@ -173,6 +173,97 @@ public sealed class SearchTests : IDisposable
         Assert.True(shown.Length <= SqliteSearchIndex.MaxSnippetLength + 1);
     }
 
+    private static string Page(string word, int words) => string.Join(' ', Enumerable.Repeat(word, words));
+
+    private Task<long[]> AttachmentEntryIdsAsync(string attachmentId) =>
+        WithDb(async db => (await db.Database.SqlQuery<long>($"""SELECT "Id" AS "Value" FROM "SearchEntries" WHERE "Source" = 'attachment' AND "SourceId" = {Guid.Parse(attachmentId)} ORDER BY "Id" """).ToListAsync()).ToArray());
+
+    [Fact]
+    public async Task Paged_text_is_indexed_per_page_and_matches_say_which_page()
+    {
+        var file = await UploadAsync("manual.pdf");
+        var pages = Enumerable.Range(1, 40).Select(i => i == 27 ? Page("filler", 300) + " the torque wrench settings " + Page("filler", 300) : Page("filler", 700));
+        var attachment = await AttachAsync(file, "Document text", string.Join("\n\f\n", pages));
+
+        Assert.True((await AttachmentEntryIdsAsync(attachment)).Length >= 40);
+        var item = Assert.Single((await PageAsync(_client, "torque")).GetProperty("items").EnumerateArray());
+        var match = Assert.Single(item.GetProperty("matches").EnumerateArray());
+        Assert.Equal(27, match.GetProperty("page").GetInt32());
+        var shown = string.Concat(match.GetProperty("parts").EnumerateArray().Select(p => p.GetProperty("text").GetString()));
+        Assert.Contains("torque", shown, StringComparison.Ordinal);
+        Assert.Equal(["manual.pdf"], await NamesAsync("\"torque wrench settings\" filler"));
+    }
+
+    [Fact]
+    public async Task A_phrase_across_a_split_is_still_found_and_a_file_is_listed_once()
+    {
+        var file = await UploadAsync("long.txt");
+        var text = Page("lorem", 664) + " quarterly revenue forecast " + Page("ipsum", 2000);
+        await AttachAsync(file, "Text", text);
+
+        var item = Assert.Single((await PageAsync(_client, "\"quarterly revenue forecast\"")).GetProperty("items").EnumerateArray());
+        Assert.Single(item.GetProperty("matches").EnumerateArray());
+        Assert.False(item.GetProperty("matches")[0].TryGetProperty("page", out var page) && page.ValueKind != JsonValueKind.Null);
+        Assert.Equal(["long.txt"], await NamesAsync("lorem ipsum"));
+    }
+
+    [Fact]
+    public async Task Replacing_an_attachment_with_the_same_text_keeps_its_index_entries()
+    {
+        var file = await UploadAsync("scan.pdf");
+        var text = Page("receipt", 2000) + " kumquat";
+        var first = await AttachAsync(file, "Document text", text);
+        var before = await AttachmentEntryIdsAsync(first);
+
+        var second = await AttachAsync(file, "Document text", text);
+        Assert.NotEqual(first, second);
+        Assert.Equal(before, await AttachmentEntryIdsAsync(second));
+        Assert.Empty(await AttachmentEntryIdsAsync(first));
+
+        var third = await AttachAsync(file, "Document text", "rewritten durian");
+        Assert.Empty(await AttachmentEntryIdsAsync(second));
+        Assert.Single(await AttachmentEntryIdsAsync(third));
+        Assert.Empty(await NamesAsync("kumquat"));
+        Assert.Equal(["scan.pdf"], await NamesAsync("durian"));
+        Assert.Equal(0, (await ReconcileAsync()).Total);
+    }
+
+    [Fact]
+    public async Task Reconcile_splits_entries_indexed_whole_before_chunking()
+    {
+        var file = await UploadAsync("legacy.pdf");
+        var text = string.Join("\n\f\n", Page("old", 1500), Page("older", 1500) + " pomegranate");
+        var attachment = await AttachAsync(file, "Document text", text);
+        await WithDb(db => db.Database.ExecuteSqlAsync($"""
+            DELETE FROM "SearchEntries" WHERE "SourceId" = {Guid.Parse(attachment)};
+            INSERT INTO "SearchEntries" ("FileId", "OwnerId", "Source", "SourceId", "Body")
+            SELECT "Id", "OwnerId", 'attachment', {Guid.Parse(attachment)}, {text} FROM "Files" WHERE "Id" = {Guid.Parse(file)};
+            """));
+        Assert.Single(await AttachmentEntryIdsAsync(attachment));
+        Assert.Equal(["legacy.pdf"], await NamesAsync("pomegranate"));
+
+        var repair = await ReconcileAsync();
+        Assert.Equal(1, repair.AttachmentsSplit);
+        Assert.True((await AttachmentEntryIdsAsync(attachment)).Length >= 2);
+        var match = Assert.Single((await PageAsync(_client, "pomegranate")).GetProperty("items")[0].GetProperty("matches").EnumerateArray());
+        Assert.Equal(2, match.GetProperty("page").GetInt32());
+        Assert.Equal(0, (await ReconcileAsync()).Total);
+    }
+
+    [Fact]
+    public async Task Best_match_puts_a_note_about_the_topic_above_a_long_document_mentioning_it_once()
+    {
+        var book = await UploadAsync("book.txt");
+        await AttachAsync(book, "Text", Page("chapter", 3000) + " roofing " + Page("chapter", 3000));
+        var note = await UploadAsync("note.txt");
+        await AttachAsync(note, "Text", "roofing quote: roofing repair, roofing materials");
+        await UploadAsync("roofing.txt");
+
+        var response = await Json(await _client.GetAsync("/api/v1/files?sort=best&q=roofing"));
+        var order = response.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("name").GetString()!).ToArray();
+        Assert.Equal(["roofing.txt", "note.txt", "book.txt"], order);
+    }
+
     [Fact]
     public async Task Text_choice_and_list_fields_are_searchable_but_links_and_numbers_are_not_by_default()
     {

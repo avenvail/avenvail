@@ -448,6 +448,7 @@
     "matching": "No matching files | {n} matching file | {n} matching files",
     "openFolder": "Open containing folder",
     "matchIn": "Found in {name}",
+    "matchPage": "{name}, page {page}",
     "matchFrom": "Found in {name}, made by the {step} step",
     "matchTag": "Tagged {name}",
     "matchField": "Found in the {name} field",

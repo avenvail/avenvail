@@ -19631,6 +19631,7 @@
           "sourceName",
           "parts",
           "from",
+          "page",
           "fromName",
           "fromIcon"
         ],
@@ -19670,6 +19671,14 @@
               "string"
             ],
             "description": "For an attachment a workflow stored, the step type whose output it holds, such as `avenvail.ocr.extract-text`."
+          },
+          "page": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "For an attachment whose text marks its pages, such as a PDF's document text, the page the snippet is on.",
+            "format": "int32"
           },
           "fromName": {
             "type": [

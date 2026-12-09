@@ -46,6 +46,10 @@ internal static class ToolResults
     {
         var text = string.Concat(match.Parts.Select(p => p.Hit ? $"**{p.Text}**" : p.Text));
         var where = match.SourceName is { } name ? $"{match.Kind} {name}" : match.Kind;
+        if (match.Page is { } page)
+        {
+            where += $", page {page}";
+        }
         return $"{where}: {text}";
     }
 }
