@@ -54,6 +54,12 @@ public interface ISearchIndex
     IQueryable<StoredFile> Filter(AvenvailDbContext db, IQueryable<StoredFile> files, SearchQuery query, Guid ownerId);
 
     /// <summary>
+    /// Ids of the owner's files whose entry for a field matches any of <paramref name="terms"/>.
+    /// <paramref name="slot"/> tells apart several of these in one query.
+    /// </summary>
+    IQueryable<Guid> FieldMatches(AvenvailDbContext db, Guid fieldId, IReadOnlyList<SearchTerm> terms, Guid ownerId, int slot);
+
+    /// <summary>
     /// A Best match score for every file of the owner matching <paramref name="query"/> by word or name: per word its best
     /// single match (name, exact tag, tag, field, attachment), summed, plus how closely the whole query matches the name.
     /// </summary>
@@ -138,7 +144,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
     /// The matching passages are reduced to their entries before any entry is read, so a document matching in
     /// hundreds of passages costs one lookup.
     /// </summary>
-    internal static string EntryMatches(string parameter) =>
+    private static string EntryMatches(string parameter) =>
         $"""e."Id" IN (SELECT "rowid" >> {PassageBits} FROM "SearchPassages" WHERE "SearchPassages" MATCH {parameter})""";
     private const string MetadataSources = "('name', 'tag', 'field')";
 
@@ -222,6 +228,17 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
         }
         var sql = $"""SELECT "FileId" AS "Value" FROM ({string.Join(all ? " INTERSECT " : " UNION ", selects)})""";
         return db.Database.SqlQueryRaw<Guid>(sql, [.. parameters]);
+    }
+
+    public IQueryable<Guid> FieldMatches(AvenvailDbContext db, Guid fieldId, IReadOnlyList<SearchTerm> terms, Guid ownerId, int slot)
+    {
+        var match = string.Join(" OR ", terms.Select(t => "(" + t.Fts + ")"));
+        var sql = $"""
+            SELECT e."FileId" AS "Value" FROM "SearchEntries" e
+            WHERE {EntryMatches($"@fm{slot}")} AND e."OwnerId" = @fo{slot} AND e."Source" = 'field' AND e."SourceId" = @ff{slot}
+            """;
+        return db.Database.SqlQueryRaw<Guid>(sql,
+            new SqliteParameter($"@fm{slot}", match), new SqliteParameter($"@fo{slot}", Key(ownerId)), new SqliteParameter($"@ff{slot}", Key(fieldId)));
     }
 
     public IQueryable<FileScore> Scores(AvenvailDbContext db, SearchQuery query, Guid ownerId)

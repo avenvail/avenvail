@@ -49,8 +49,7 @@ public sealed record ParsedSearch(SearchQuery Text, IReadOnlyList<SearchPart> Pa
     {
         Include = [.. Text.Include, .. Filters
             .Where(p => !p.Negated && p.Indexed && p.FieldType is FieldTypes.Text or FieldTypes.LongText or FieldTypes.Link)
-            .SelectMany(p => p.Values.Select((v, i) => SearchQuery.Fts(v, p.Quoted[i]) is { } fts ? new SearchTerm(fts, v) : null))
-            .OfType<SearchTerm>()],
+            .SelectMany(SearchFilters.Terms)],
     };
 }
 
@@ -317,22 +316,14 @@ public static class SearchFilters
                 }
                 return any!;
             default:
-                var ids = part.Indexed ? Words(db, part, ownerId, n) : Substring(db, part, ownerId, n);
+                var ids = part.Indexed ? db.Search.FieldMatches(db, part.FieldId!.Value, Terms(part), ownerId, n) : Substring(db, part, ownerId, n);
                 return f => ids.Contains(f.Id);
         }
     }
 
-    /// <summary>Files whose entry for the field matches any value, each value's words as prefixes or its phrase.</summary>
-    private static IQueryable<Guid> Words(AvenvailDbContext db, SearchPart part, Guid ownerId, int n)
-    {
-        var match = string.Join(" OR ", part.Values.Select((v, i) => "(" + SearchQuery.Fts(v, part.Quoted[i]) + ")"));
-        var sql = $"""
-            SELECT e."FileId" AS "Value" FROM "SearchEntries" e
-            WHERE {SqliteSearchIndex.EntryMatches($"@fm{n}")} AND e."OwnerId" = @fo{n} AND e."Source" = 'field' AND e."SourceId" = @ff{n}
-            """;
-        return db.Database.SqlQueryRaw<Guid>(sql,
-            new SqliteParameter($"@fm{n}", match), new SqliteParameter($"@fo{n}", Key(ownerId)), new SqliteParameter($"@ff{n}", Key(part.FieldId!.Value)));
-    }
+    /// <summary>Each value of the filter as a term: its words as prefixes, or its phrase.</summary>
+    internal static List<SearchTerm> Terms(SearchPart part) =>
+        [.. part.Values.Select((v, i) => SearchQuery.Fts(v, part.Quoted[i]) is { } fts ? new SearchTerm(fts, v) : null).OfType<SearchTerm>()];
 
     private static IQueryable<Guid> Substring(AvenvailDbContext db, SearchPart part, Guid ownerId, int n)
     {
