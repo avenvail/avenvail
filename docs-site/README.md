@@ -15,7 +15,7 @@ pnpm dev
 
 ## Moving a page
 
-Folders and numeric prefixes in `content/` set the sidebar order; URLs drop the prefixes. When a page moves, add its old URL to `redirects.ts`. The build turns each entry into a `_redirects` rule for Cloudflare and a fallback page at the old address, and `pnpm check` fails if a page still links to an old URL. Update links to the page from the app too (`docs(...)` and `AppDocsLink` in `frontend/`, `DocsPath` in connection presets).
+Folders and numeric prefixes in `content/` set the sidebar order; URLs drop the prefixes. A `section:` in a page's frontmatter groups consecutive pages under that heading in the sidebar without changing their URLs. When a page moves, add its old URL to `redirects.ts`. The build turns each entry into a `_redirects` rule for Cloudflare and a fallback page at the old address, and `pnpm check` fails if a page still links to an old URL. Update links to the page from the app too (`docs(...)` and `AppDocsLink` in `frontend/`, `DocsPath` in connection presets).
 
 Write links to other sites as plain Markdown. The build opens them in a new tab with `rel="noopener noreferrer"`; links within the docs stay in the same tab. Components that link out need `target="_blank"` themselves.
 

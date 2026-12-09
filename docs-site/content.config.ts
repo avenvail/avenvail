@@ -24,6 +24,10 @@ export default defineContentConfig({
 				}),
 			}),
 		}),
-		docs: defineCollection({ type: 'page', source: { include: '**', exclude: ['index.md'] } }),
+		docs: defineCollection({
+			type: 'page',
+			source: { include: '**', exclude: ['index.md'] },
+			schema: z.object({ section: z.string().optional() }),
+		}),
 	},
 })
