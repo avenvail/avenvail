@@ -64,6 +64,10 @@ jobs:
               - compose.dev.yaml
               - .env.example
               - scripts/check-compose.sh
+              - scripts/check-platform-templates.sh
+              - deployments/unraid/**
+              - deployments/casaos/**
+              - deployments/cosmos/**
             dotnet: &dotnet
               - backend/**
               - workflow-library/**
@@ -152,6 +156,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: bash scripts/check-compose.sh
+      - run: bash scripts/check-platform-templates.sh
 
   format:
     name: Backend format

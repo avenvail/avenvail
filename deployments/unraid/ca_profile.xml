@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<CommunityApplications>
+  <Profile>Templates for Avenvail, an open-source, self-hosted file library. Use it as a simple file uploader, a searchable library, or a powerful automation platform. Templates are maintained in the Avenvail repository (deployments/unraid). For help, use GitHub Discussions; for bugs, GitHub Issues.</Profile>
+  <Icon>https://raw.githubusercontent.com/avenvail/avenvail/main/press-kit/logo/avenvail-icon-on-dark-512.png</Icon>
+  <WebPage>https://avenvail.dev</WebPage>
+  <Forum>https://github.com/avenvail/avenvail/discussions</Forum>
+</CommunityApplications>

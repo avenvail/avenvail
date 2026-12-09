@@ -1,0 +1,9 @@
+{
+  "name": "Avenvail",
+  "description": "Self-hosted file library, sharing and automation.",
+  "longDescription": "<p>Open-source, self-hosted file library. Use it as a simple file uploader, a searchable library, or a powerful automation platform.</p><p>Upload from ShareX, your phone or the browser, organize files with folders, tags and fields, find them with full-text search that reads inside documents, and share them with links, passwords and upload requests. Visual workflows can sort, rename, tag and send files on for you. AI, OCR and the media worker are opt-in.</p><p>Documentation: <a href=\"https://docs.avenvail.dev/self-hosting/cosmos\">docs.avenvail.dev</a></p>",
+  "tags": ["files", "file-sharing", "sharex", "uploader", "documents", "search", "automation", "productivity"],
+  "repository": "https://github.com/avenvail/avenvail",
+  "image": "ghcr.io/avenvail/avenvail:latest",
+  "supported_architectures": ["amd64", "arm64"]
+}

@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Avenvail</Name>
+  <Repository>ghcr.io/avenvail/avenvail:latest</Repository>
+  <Registry>https://github.com/avenvail/avenvail/pkgs/container/avenvail</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Shell>bash</Shell>
+  <Support>https://github.com/avenvail/avenvail/discussions</Support>
+  <Project>https://avenvail.dev</Project>
+  <ReadMe>https://docs.avenvail.dev/self-hosting/unraid</ReadMe>
+  <License>AGPL-3.0-or-later</License>
+  <Overview>Open-source, self-hosted file library. Use it as a simple file uploader, a searchable library, or a powerful automation platform.&#xD;
+&#xD;
+Upload from ShareX, your phone or the browser, organize files with folders, tags and fields, find them with full-text search that reads inside documents, and share them with links, passwords and upload requests. Visual workflows can sort, rename, tag and send files on for you. AI, OCR and the media worker are opt-in.&#xD;
+&#xD;
+Set Base URL to the address you will open Avenvail at, then read the one-time setup secret from bootstrap-secret in the data folder (or run cat /data/bootstrap-secret in the container console) to create the administrator.</Overview>
+  <Category>Cloud: Productivity: Tools:Utilities</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/avenvail/unraid-templates/main/templates/avenvail.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/avenvail/avenvail/main/press-kit/logo/avenvail-icon-on-dark-512.png</Icon>
+  <ExtraParams>--user 0:0</ExtraParams>
+  <PostArgs/>
+  <Requires>Base URL must be exactly the address you open Avenvail at, such as http://192.168.1.10:8080 or https://files.example.com. Sign-in is refused from any other address.</Requires>
+  <ExtraSearchTerms>sharex uploader file sharing file hosting document library paperless zipline xbackbone screenshots workflows</ExtraSearchTerms>
+  <Screenshot>https://raw.githubusercontent.com/avenvail/avenvail/main/press-kit/screenshots/library-dark.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/avenvail/avenvail/main/press-kit/screenshots/search-dark.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/avenvail/avenvail/main/press-kit/screenshots/share-page-dark.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/avenvail/avenvail/main/press-kit/screenshots/editor-dark.png</Screenshot>
+  <Config Name="Web UI port" Target="8080" Default="8080" Mode="tcp" Description="Port for the web interface, the API and share links." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="Base URL" Target="Avenvail__BaseUrl" Default="" Mode="" Description="The address you open Avenvail at, such as http://192.168.1.10:8080, or https://files.example.com behind a reverse proxy. Every link Avenvail makes starts with it, and sign-in only works from it." Type="Variable" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/avenvail" Mode="rw" Description="Database, keys and, with local storage, your files. Keep it on a local disk or cache pool, not on a network share." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/avenvail</Config>
+  <Config Name="Backups" Target="/backups" Default="/mnt/user/appdata/avenvail-backups" Mode="rw" Description="Where the admin backup command writes backups." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/avenvail-backups</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User Avenvail runs as and gives the Data and Backups folders to. 99 is Unraid's nobody user." Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group Avenvail runs as. 100 is Unraid's users group." Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
+  <Config Name="Behind a reverse proxy" Target="ASPNETCORE_FORWARDEDHEADERS_ENABLED" Default="false" Mode="" Description="Set to true when Avenvail is only reached through a reverse proxy (SWAG, Nginx Proxy Manager, Traefik), so sign-in limits see each visitor's address." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+</Container>

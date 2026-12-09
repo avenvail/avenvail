@@ -270,6 +270,9 @@
 					</p>
 					<ul class="mt-6 space-y-3 text-toned">
 						<li>
+							On a home server? Install on <a :href="`${links.docs}/self-hosting/unraid`" class="font-medium text-primary hover:underline">Unraid</a>, <a :href="`${links.docs}/self-hosting/casaos`" class="font-medium text-primary hover:underline">CasaOS</a>, <a :href="`${links.docs}/self-hosting/cosmos`" class="font-medium text-primary hover:underline">Cosmos</a>, <a :href="`${links.docs}/self-hosting/proxmox`" class="font-medium text-primary hover:underline">Proxmox</a> or <a :href="`${links.docs}/self-hosting/truenas`" class="font-medium text-primary hover:underline">TrueNAS</a>
+						</li>
+						<li>
 							Choosing a ShareX server? <a :href="links.comparisons" class="font-medium text-primary hover:underline">Compare Avenvail with Zipline, XBackBone and others</a>
 						</li>
 					</ul>
