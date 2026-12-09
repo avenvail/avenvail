@@ -6,24 +6,35 @@
 					<BrandMark class="size-7" />
 					<span class="font-medium text-highlighted">Avenvail</span>
 					<span class="h-4 w-px bg-(--ui-border-accented)" aria-hidden="true" />
-					<span>Self-hosted file library</span>
+					<span>Open-source, self-hosted file library</span>
 				</p>
 				<div class="mt-8 grid gap-8 lg:grid-cols-12 lg:items-end lg:gap-10">
 					<h1 class="text-[2.75rem] leading-[0.98] font-semibold tracking-[-0.045em] text-balance text-highlighted sm:text-6xl lg:col-span-8 lg:text-[4.5rem] xl:text-[5rem]">
-						A place for everything you keep.
+						Simple to start. Powerful by choice.
 					</h1>
 					<div class="lg:col-span-4 lg:pb-1">
 						<p class="text-xl leading-snug text-highlighted sm:text-[1.375rem]">
-							Capture, organize, share and automate your files with a self-hosted library that belongs to you.
+							Upload, organize, share and automate your files in one lightweight, self-hosted app. Use it as a simple file uploader, a searchable library, or a powerful automation platform.
 						</p>
 						<div class="mt-7 flex flex-wrap items-center gap-3">
 							<UButton href="#install" label="Install Avenvail" size="xl" class="px-5 font-semibold" />
-							<UButton :href="links.github" label="View on GitHub" icon="i-simple-icons-github" color="neutral" variant="outline" size="xl" />
+							<UButton :href="links.demo" label="Try the live demo" color="neutral" variant="outline" size="xl" />
 						</div>
 					</div>
 				</div>
 
-				<div class="mt-10 sm:mt-14">
+				<div class="mt-10 flex flex-col gap-4 border-t border-(--ui-border-accented) pt-5 sm:mt-12 lg:flex-row lg:items-baseline lg:justify-between">
+					<ul class="flex flex-wrap gap-x-6 gap-y-2 text-toned">
+						<li v-for="fact in facts" :key="fact" class="inline-flex items-center gap-2">
+							<UIcon name="i-lucide-check" class="size-4 shrink-0 text-primary" />{{ fact }}
+						</li>
+					</ul>
+					<p class="font-medium text-highlighted">
+						From Docker to ShareX uploads in under a minute. <a href="#install-video" class="text-primary hover:underline">Watch it</a>
+					</p>
+				</div>
+
+				<div class="mt-6 sm:mt-8">
 					<ShotFrame class="shadow-[0_16px_40px_-28px_rgb(0_0_0/0.3)] dark:shadow-none">
 						<ProductShot name="library" alt="All files in the Avenvail library: screenshots, receipts, photos, posters and a PDF, with a hardware receipt selected and its tags, Merchant, Receipt date and Total fields in the inspector." :width="1440" :height="900" sizes="(min-width: 85rem) 85rem, 100vw" :small="{ name: 'library-small', width: 390, height: 640 }" eager />
 					</ShotFrame>
@@ -36,10 +47,68 @@
 			</div>
 		</section>
 
-		<section aria-labelledby="library" class="px-4 pt-20 pb-20 sm:px-6 lg:pt-28 lg:pb-24">
+		<section aria-labelledby="uses" class="border-t border-default px-4 pt-16 pb-4 sm:px-6 lg:pt-20">
 			<div class="mx-auto max-w-(--site-width)">
-				<SectionLabel index="01">
-					Library
+				<h2 id="uses" class="text-3xl font-semibold tracking-tight text-highlighted sm:text-[2.75rem] sm:leading-[1.08]">
+					Use it for one thing, or all of it.
+				</h2>
+				<dl class="mt-10 border-b border-default">
+					<div v-for="use in uses" :key="use.title" class="grid gap-2 border-t border-default py-6 sm:grid-cols-[16rem_1fr_auto] sm:items-baseline sm:gap-8">
+						<dt class="text-lg font-medium text-highlighted">
+							{{ use.title }}
+						</dt>
+						<dd class="leading-relaxed text-toned">
+							{{ use.text }}
+						</dd>
+						<dd>
+							<a :href="use.href" class="font-medium whitespace-nowrap text-primary hover:underline">{{ use.link }}</a>
+						</dd>
+					</div>
+				</dl>
+			</div>
+		</section>
+
+		<section id="share" aria-labelledby="sharing" class="scroll-mt-16 px-4 pt-20 pb-20 sm:px-6 lg:pt-28 lg:pb-24">
+			<div class="mx-auto grid max-w-(--site-width) gap-12 lg:grid-cols-12 lg:items-center lg:gap-10">
+				<div class="lg:col-span-4">
+					<SectionLabel index="01">
+						Upload and share
+					</SectionLabel>
+					<h2 id="sharing" class="mt-5 text-3xl font-semibold tracking-tight text-highlighted sm:text-[2.75rem] sm:leading-[1.08]">
+						Share a link, not an account.
+					</h2>
+					<p class="mt-5 text-lg leading-relaxed text-toned">
+						Upload from <a :href="links.sharex" class="font-medium text-primary hover:underline">ShareX</a>, Flameshot, your phone, the browser or the API. Large uploads resume where they left off.
+					</p>
+					<p class="mt-4 text-lg leading-relaxed text-toned">
+						Any file can have unlisted links that open a clean preview page, and unfurl in Discord or Slack with your own title, description and colour. Set an expiry date, a password or a download limit, and revoke a link when you're done. Pasted code gets a highlighted page, long addresses get short links, and upload requests let people without an account send files to you.
+					</p>
+				</div>
+				<div class="relative sm:pe-24 lg:col-span-8 lg:pe-28">
+					<figure>
+						<figcaption class="mb-2 flex items-center gap-2 text-sm text-muted">
+							<UIcon name="i-lucide-globe" class="size-4" />What the recipient sees
+						</figcaption>
+						<ShotFrame>
+							<ProductShot name="share-page" alt="A public share page showing the Night Market poster with its name, size and a Download button." :width="shareSize.width" :height="shareSize.height" sizes="(min-width: 75rem) 46rem, 100vw" />
+						</ShotFrame>
+					</figure>
+					<figure class="absolute top-16 right-0 hidden w-36 sm:block lg:w-40">
+						<ShotFrame class="ring-[6px] ring-(--ui-bg) shadow-[0_12px_32px_-16px_rgb(0_0_0/0.35)]">
+							<ProductShot name="mobile-library" alt="The owner's Design inspiration folder on a phone." :width="390" :height="844" sizes="10rem" />
+						</ShotFrame>
+						<figcaption class="mt-2 flex items-center gap-2 text-sm text-muted">
+							<UIcon name="i-lucide-lock" class="size-4" />Your library
+						</figcaption>
+					</figure>
+				</div>
+			</div>
+		</section>
+
+		<section id="organize" aria-labelledby="library" class="scroll-mt-16 px-4 pt-20 pb-20 sm:px-6 lg:pt-28 lg:pb-24">
+			<div class="mx-auto max-w-(--site-width)">
+				<SectionLabel index="02">
+					Organize and find
 				</SectionLabel>
 				<div class="mt-5 grid gap-6 lg:grid-cols-12 lg:gap-10">
 					<h2 id="library" class="text-3xl font-semibold tracking-tight text-balance text-highlighted sm:text-[2.75rem] sm:leading-[1.08] lg:col-span-6">
@@ -84,10 +153,10 @@
 			</div>
 		</section>
 
-		<section aria-labelledby="workflows" class="dark bg-muted px-4 py-20 text-default sm:px-6 lg:py-28 border-y border-default">
+		<section id="automate" aria-labelledby="workflows" class="scroll-mt-16 dark bg-muted px-4 py-20 text-default sm:px-6 lg:py-28 border-y border-default">
 			<div class="mx-auto max-w-(--site-wide)">
-				<SectionLabel index="02">
-					Workflows
+				<SectionLabel index="03">
+					Automate
 				</SectionLabel>
 				<div class="mt-5 grid gap-6 lg:grid-cols-12 lg:gap-10">
 					<h2 id="workflows" class="text-4xl leading-[1.04] font-semibold tracking-[-0.035em] text-balance text-highlighted sm:text-5xl lg:col-span-7 lg:text-[3.5rem]">
@@ -144,39 +213,15 @@
 			</div>
 		</section>
 
-		<section aria-labelledby="sharing" class="px-4 pt-20 pb-20 sm:px-6 lg:pt-28 lg:pb-24">
-			<div class="mx-auto grid max-w-(--site-width) gap-12 lg:grid-cols-12 lg:items-center lg:gap-10">
-				<div class="lg:col-span-4">
-					<SectionLabel index="03">
-						Sharing
-					</SectionLabel>
-					<h2 id="sharing" class="mt-5 text-3xl font-semibold tracking-tight text-highlighted sm:text-[2.75rem] sm:leading-[1.08]">
-						Share a link, not an account.
-					</h2>
-					<p class="mt-5 text-lg leading-relaxed text-toned">
-						Any file can have unlisted links that open a clean preview page, and unfurl in Discord or Slack with your own title, description and colour. Set an expiry date, a password or a download limit, and revoke a link when you're done. Pasted code gets a highlighted page, long addresses get short links, and upload requests let people without an account send files to you.
+		<section aria-labelledby="moving-parts" class="px-4 pt-20 sm:px-6 lg:pt-28">
+			<div class="mx-auto grid max-w-(--site-width) gap-6 lg:grid-cols-12 lg:gap-10">
+				<h2 id="moving-parts" class="text-3xl font-semibold tracking-tight text-balance text-highlighted sm:text-[2.75rem] sm:leading-[1.08] lg:col-span-6">
+					No unnecessary moving parts.
+				</h2>
+				<div class="lg:col-span-5 lg:col-start-8 lg:pt-1">
+					<p class="text-lg leading-relaxed text-toned">
+						Uploading, sharing, organizing, searching and rule-based workflows work out of the box. <a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">AI connections</a>, the <a :href="`${links.docs}/ocr`" class="font-medium text-primary hover:underline">OCR</a> and <a :href="`${links.docs}/media`" class="font-medium text-primary hover:underline">media</a> workers, and <a :href="`${links.docs}/assistants`" class="font-medium text-primary hover:underline">assistant access through MCP</a> are opt-in. Run only what you need.
 					</p>
-					<p class="mt-4 text-lg leading-relaxed text-toned">
-						Upload from <a :href="links.sharex" class="font-medium text-primary hover:underline">ShareX</a>, the browser or the API. Large uploads resume where they left off.
-					</p>
-				</div>
-				<div class="relative sm:pe-24 lg:col-span-8 lg:pe-28">
-					<figure>
-						<figcaption class="mb-2 flex items-center gap-2 text-sm text-muted">
-							<UIcon name="i-lucide-globe" class="size-4" />What the recipient sees
-						</figcaption>
-						<ShotFrame>
-							<ProductShot name="share-page" alt="A public share page showing the Night Market poster with its name, size and a Download button." :width="shareSize.width" :height="shareSize.height" sizes="(min-width: 75rem) 46rem, 100vw" />
-						</ShotFrame>
-					</figure>
-					<figure class="absolute top-16 right-0 hidden w-36 sm:block lg:w-40">
-						<ShotFrame class="ring-[6px] ring-(--ui-bg) shadow-[0_12px_32px_-16px_rgb(0_0_0/0.35)]">
-							<ProductShot name="mobile-library" alt="The owner's Design inspiration folder on a phone." :width="390" :height="844" sizes="10rem" />
-						</ShotFrame>
-						<figcaption class="mt-2 flex items-center gap-2 text-sm text-muted">
-							<UIcon name="i-lucide-lock" class="size-4" />Your library
-						</figcaption>
-					</figure>
 				</div>
 			</div>
 		</section>
@@ -223,15 +268,15 @@
 						Install Avenvail
 					</h2>
 					<p class="mt-5 text-lg leading-relaxed text-toned">
-						One container and one data volume, on any server with Docker Engine and Docker Compose. The guide takes you from these two files to your first sign-in, then HTTPS behind a reverse proxy.
+						One container and one data volume, on any server with Docker Engine and Docker Compose. Free and open source under the <a :href="links.license" class="font-medium text-primary hover:underline">AGPL-3.0</a>. The guide takes you from these two files to your first sign-in, then HTTPS behind a reverse proxy.
 					</p>
 					<div class="mt-8 flex flex-wrap items-center gap-3">
 						<UButton :href="links.install" label="Read the installation guide" trailing-icon="i-lucide-arrow-right" size="xl" class="px-5 font-semibold" />
 					</div>
-					<ul class="mt-8 space-y-3 text-toned">
-						<li>
-							Coming from Zipline or XBackBone? <a :href="links.importing" class="font-medium text-primary hover:underline">Import your files and keep old links working</a>
-						</li>
+					<p class="mt-8 rounded-lg border border-default bg-default px-4 py-3 text-highlighted">
+						Coming from Zipline or XBackBone? <a :href="links.importing" class="font-medium text-primary hover:underline">Import your files and keep your existing links working</a>
+					</p>
+					<ul class="mt-6 space-y-3 text-toned">
 						<li>
 							Choosing a ShareX server? <a :href="links.comparisons" class="font-medium text-primary hover:underline">Compare Avenvail with Zipline, XBackBone and others</a>
 						</li>
@@ -245,6 +290,14 @@
 					<CodeBlock filename="compose.yaml" :code="compose" />
 					<CodeBlock filename=".env" :code="env" class="mt-3" />
 				</div>
+				<figure id="install-video" class="scroll-mt-20 lg:col-span-12">
+					<ShotFrame>
+						<video src="/media/install-under-a-minute.mp4" poster="/media/install-under-a-minute.webp" width="1920" height="1080" controls muted playsinline preload="none" class="block h-auto w-full" aria-label="Screen recording: an empty folder, the two curl commands, docker compose up, the setup wizard, importing the ShareX config and a first upload, with a stopwatch reaching 57 seconds." />
+					</ShotFrame>
+					<figcaption class="mt-3 text-toned">
+						One unedited take on Windows with Docker Desktop: from an empty folder, including the image download, to a successful local ShareX upload in 57 seconds.
+					</figcaption>
+				</figure>
 				<dl class="grid gap-x-10 gap-y-6 sm:grid-cols-2 lg:col-span-12 lg:grid-cols-3">
 					<div v-for="row in spec" :key="row.label" class="border-t border-(--ui-border-accented) pt-4">
 						<dt class="text-sm text-muted">
@@ -264,6 +317,14 @@
 import workflows from '#workflow-library'
 
 const { links } = useAppConfig()
+
+const facts = ['One Docker container', 'No external database', 'About 150 MB idle RAM']
+
+const uses = [
+	{ title: 'Upload and share', text: 'A straightforward file uploader for screenshots, videos and documents, with ShareX support, share links and upload requests.', link: 'Uploading and sharing', href: '#share' },
+	{ title: 'Find anything you\'ve kept', text: 'Organize files with folders, tags and custom fields, and search the contents of your files.', link: 'The library', href: '#organize' },
+	{ title: 'Put your files to work', text: 'Build visual workflows that automatically rename, organize, tag and route files.', link: 'Workflows', href: '#automate' },
+]
 
 const anatomy = [
 	{ label: 'Navigation', text: 'Library, sharing and automation' },

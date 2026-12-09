@@ -10,8 +10,8 @@ const workflowRoutes = workflows.pages.length ? ['/workflows', ...workflows.page
 
 const site = {
 	url: 'https://avenvail.dev',
-	title: 'Avenvail: a self-hosted file library with workflows',
-	description: 'Capture, organize, share and automate your files with a self-hosted library that belongs to you.',
+	title: 'Avenvail | Self-hosted file library, sharing and automation',
+	description: 'Avenvail is an open-source, self-hosted file library with ShareX support, file sharing, full-text search and visual workflows. One Docker container.',
 }
 
 export default defineNuxtConfig({
