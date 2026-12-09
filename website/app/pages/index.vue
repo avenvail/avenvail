@@ -2,10 +2,10 @@
 	<main id="content">
 		<section class="px-4 pt-12 sm:px-6 sm:pt-16 lg:pt-20">
 			<div class="mx-auto max-w-(--site-wide)">
-				<p class="text-sm font-medium text-muted">
+				<p class="mb-8 text-sm font-medium text-muted xl:hidden">
 					Open-source, self-hosted file library
 				</p>
-				<div class="mt-8 grid gap-8 lg:grid-cols-12 lg:items-end lg:gap-10">
+				<div class="grid gap-8 lg:grid-cols-12 lg:items-end lg:gap-10">
 					<h1 class="text-[2.75rem] leading-[0.98] font-semibold tracking-[-0.045em] text-balance text-highlighted sm:text-6xl lg:col-span-8 lg:text-[4.5rem] xl:text-[5rem]">
 						Simple to start. Powerful by choice.
 					</h1>
