@@ -26,10 +26,13 @@ export default defineNuxtRouteMiddleware(async (to) => {
 	}
 	if (!me.value && !publicPages.includes(to.path)) {
 		if (to.path === '/share-target' && import.meta.client) markSharePending(to.query)
+		if (import.meta.client) rememberReturnPath(to.fullPath)
 		return navigateTo('/login')
 	}
 	if (me.value && to.path === '/login') return navigateTo('/')
 	if (me.value && to.path === '/' && import.meta.client) {
+		const returnPath = takeReturnPath()
+		if (returnPath) return navigateTo(returnPath)
 		const pendingShare = consumeSharePending()
 		if (pendingShare) return navigateTo(pendingShare)
 	}

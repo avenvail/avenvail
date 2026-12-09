@@ -52,6 +52,8 @@
     "token_scope_missing": "This token does not have the permission needed for that.",
     "token_name_invalid": "The token name must be 1 to {maxLength} characters.",
     "token_scopes_invalid": "Choose at least one permission.",
+    "oauth_client_unknown": "This app isn't known. Start connecting from the app again.",
+    "oauth_redirect_invalid": "The app's return address doesn't match what it registered. Start connecting from the app again.",
     "token_expiry_invalid": "Token expiry must be between {min} and {max} days.",
     "token_link_expiry_invalid": "Link expiry must be between {min} and {max} days.",
     "token_link_expiry_requires_shares": "Link expiry needs the permission to create share links.",
@@ -281,7 +283,7 @@
     "authentication": "Authentication",
     "processing": "Processing",
     "linkPreviews": "Link previews",
-    "assistants": "AI assistants"
+    "assistants": "AI assistants (MCP server)"
   },
   "docs": {
     "learnMore": "Learn more",
@@ -672,11 +674,11 @@
     }
   },
   "assistants": {
-    "title": "AI assistants",
+    "title": "AI assistants (MCP server)",
     "intro": "Let an AI assistant such as Claude Code, Cursor or VS Code search, read and organise your files through MCP. It's off by default, and each assistant only gets the permissions you give its token.",
     "loadError": "Couldn't load the AI assistant settings",
     "endpoint": "MCP server URL",
-    "endpointHelp": "Add this to your assistant as a remote MCP server, with an assistant token as its Bearer token.",
+    "endpointHelp": "Add this to your assistant as a remote MCP server. Apps that sign in with OAuth ask you to approve them in Avenvail; others send an assistant token as their Bearer token.",
     "endpointCopied": "URL copied",
     "instance": {
       "title": "Allow AI assistants (MCP)",
@@ -697,7 +699,18 @@
       "empty": "No assistant tokens yet. Create one to connect an assistant.",
       "nameHelp": "The assistant or computer that uses it, like Claude Code on your laptop.",
       "revokeTitle": "Revoke assistant token?",
-      "revokeBody": "{name} stops working on the assistant's next request."
+      "revokeBody": "{name} stops working on the assistant's next request.",
+      "title": "Assistant tokens"
+    },
+    "apps": {
+      "title": "Connected apps",
+      "description": "Apps that signed in with OAuth after you approved them. Each has only the permissions you ticked, and stops working on its next request when you disconnect it.",
+      "empty": "No connected apps.",
+      "meta": "Connected {created} · Last used {lastUsed}",
+      "disconnect": "Disconnect",
+      "disconnectTitle": "Disconnect app?",
+      "disconnectBody": "{name} loses access on its next request. To use it again, connect it again from the app.",
+      "disconnected": "App disconnected"
     },
     "scopes": {
       "filesRead": {
@@ -739,6 +752,20 @@
       "copy": "Copy setup",
       "copied": "Setup copied"
     }
+  },
+  "connect": {
+    "title": "Connect {name} to Avenvail?",
+    "fallbackTitle": "Connect an app",
+    "intro": "This app asks to reach your library through Avenvail's MCP server. It can do only what you tick below, as you.",
+    "from": "Requested by",
+    "verified": "Name from the app's site",
+    "unverified": "This app registered itself, so its name isn't checked. Approve it only if you just started connecting from an app you trust that uses {host}.",
+    "permissions": "Permissions",
+    "permissionsHelp": "You can disconnect the app at any time under Settings > AI assistants.",
+    "approve": "Approve",
+    "deny": "Deny",
+    "loadError": "Can't connect this app",
+    "revokeHint": "After you approve, you'll go back to the app."
   },
   "linkPreviews": {
     "title": "Link previews",

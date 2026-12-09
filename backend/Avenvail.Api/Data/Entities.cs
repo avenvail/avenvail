@@ -73,6 +73,10 @@ public sealed class ApiToken
     public int IntakeWaitSeconds { get; set; }
     /// <summary><see cref="ApiTokenKinds"/>: an API token for the REST API, or an assistant token that works only at <c>/mcp</c>.</summary>
     public string Kind { get; init; } = ApiTokenKinds.Api;
+    /// <summary>Set on an assistant token created when someone approved an app through OAuth: the app's client id.</summary>
+    public string? OAuthClientId { get; init; }
+    /// <summary>The OAuth authorization this connected app's access and refresh tokens belong to.</summary>
+    public string? OAuthAuthorizationId { get; set; }
 }
 
 public static class ApiTokenKinds

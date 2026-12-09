@@ -1,10 +1,15 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using OpenIddict.Abstractions;
+using OpenIddict.Validation.AspNetCore;
+using Avenvail.Api.Assistant.OAuth;
 using Avenvail.Api.Common;
+using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 
 namespace Avenvail.Api.Security;
@@ -26,6 +31,12 @@ public abstract class TokenAuthenticationHandler(
 
     protected abstract bool LooksValid(string token);
 
+    /// <summary>
+    /// The connected app an OAuth access token belongs to and the scopes the token itself carries, for schemes that
+    /// accept them. The token gets only scopes both it and the app's grant have.
+    /// </summary>
+    protected virtual Task<(Guid Id, IReadOnlyCollection<string> Scopes)?> ConnectedAppAsync() => Task.FromResult<(Guid, IReadOnlyCollection<string>)?>(null);
+
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         var header = Request.Headers.Authorization.ToString();
@@ -34,15 +45,27 @@ public abstract class TokenAuthenticationHandler(
             return AuthenticateResult.NoResult();
         }
         var presented = header["Bearer ".Length..].Trim();
-        if (!LooksValid(presented))
+        Expression<Func<ApiToken, bool>> which;
+        IReadOnlyCollection<string>? tokenScopes = null;
+        if (LooksValid(presented))
+        {
+            var hash = SecretTokens.Hash(presented);
+            which = t => t.SecretHash == hash;
+        }
+        else if (await ConnectedAppAsync() is { } connected)
+        {
+            which = t => t.Id == connected.Id && t.OAuthClientId != null;
+            tokenScopes = connected.Scopes;
+        }
+        else
         {
             return AuthenticateResult.Fail("Invalid token.");
         }
 
-        var hash = SecretTokens.Hash(presented);
         var now = DateTime.UtcNow;
         var match = await db.ApiTokens
-            .Where(t => t.SecretHash == hash && t.Kind == Kind && t.RevokedAt == null && (t.ExpiresAt == null || t.ExpiresAt > now)
+            .Where(which)
+            .Where(t => t.Kind == Kind && t.RevokedAt == null && (t.ExpiresAt == null || t.ExpiresAt > now)
                 && t.Owner.DisabledAt == null && t.Owner.DeletedAt == null)
             .Select(t => new { t.Id, t.OwnerId, t.Owner.UserName, t.Scopes, t.LinkExpiryDays, t.LastUsedAt })
             .SingleOrDefaultAsync(Context.RequestAborted);
@@ -67,7 +90,9 @@ public abstract class TokenAuthenticationHandler(
         {
             claims.Add(new Claim(AvenvailClaims.LinkExpiryDays, days.ToString(CultureInfo.InvariantCulture)));
         }
-        claims.AddRange(ApiTokens.ParseScopes(match.Scopes).Select(s => new Claim(AvenvailClaims.Scope, s)));
+        claims.AddRange(ApiTokens.ParseScopes(match.Scopes)
+            .Where(s => tokenScopes is null || tokenScopes.Contains(s))
+            .Select(s => new Claim(AvenvailClaims.Scope, s)));
         var identity = new ClaimsIdentity(claims, Scheme.Name);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
     }
@@ -97,12 +122,16 @@ public sealed class ApiTokenAuthenticationHandler(
         ApiProblems.Write(Context, StatusCodes.Status403Forbidden, "token_scope_missing", "This token does not grant the required scope.");
 }
 
-/// <summary>Authenticates assistant tokens at <c>/mcp</c>. API tokens are refused.</summary>
+/// <summary>
+/// Authenticates assistant tokens at <c>/mcp</c>, and OAuth access tokens issued for <c>/mcp</c> to a connected app that
+/// is still active. API tokens are refused.
+/// </summary>
 public sealed class AssistantTokenAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    AvenvailDbContext db) : TokenAuthenticationHandler(options, logger, encoder, db)
+    AvenvailDbContext db,
+    IOptions<AvenvailOptions> avenvail) : TokenAuthenticationHandler(options, logger, encoder, db)
 {
     public const string SchemeName = "AssistantToken";
 
@@ -110,11 +139,20 @@ public sealed class AssistantTokenAuthenticationHandler(
 
     protected override bool LooksValid(string token) => AssistantTokens.LooksValid(token);
 
+    protected override async Task<(Guid Id, IReadOnlyCollection<string> Scopes)?> ConnectedAppAsync()
+    {
+        var result = await Context.AuthenticateAsync(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme);
+        return result.Succeeded && Guid.TryParse(result.Principal.GetClaim(OAuthServer.TokenIdClaim), out var id)
+            ? (id, result.Principal.GetScopes())
+            : null;
+    }
+
+    /// <summary>Points OAuth clients at the protected resource metadata, where they find how to sign in.</summary>
     protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
     {
-        Response.Headers.WWWAuthenticate = "Bearer";
+        Response.Headers.WWWAuthenticate = $"Bearer resource_metadata=\"{OAuthServer.ResourceMetadataUrl(avenvail.Value)}\"";
         await ApiProblems.Write(Context, StatusCodes.Status401Unauthorized, "token_invalid",
-            "A valid assistant token is required. Create one under Settings > AI assistants and send it as a Bearer token.");
+            "A valid assistant token is required. Create one under Settings > AI assistants (MCP server) and send it as a Bearer token, or connect the app with OAuth.");
     }
 
     protected override Task HandleForbiddenAsync(AuthenticationProperties properties) =>

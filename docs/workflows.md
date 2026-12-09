@@ -840,7 +840,7 @@ Library nodes available from step 2 on: manual and file triggers, set values, re
 
 **Later, on the same contracts:** external worker execution (tier 2, serving the same descriptors), human review steps, file versions with Replace content, and the community plugin index. No distributed workers, extra infrastructure or scripting runtime.
 
-**Docs:** the Automations guide in the docs site (`docs-site/content/04.automations`), this document kept in step with what's built, and the plugin development page (`docs-site/content/11.development/2.plugins.md`) extended with "Writing a node" and "Writing a connection type".
+**Docs:** the Automations guide in the docs site (`docs-site/content/04.automations`), this document kept in step with what's built, and the plugin development page (`docs-site/content/12.development/2.plugins.md`) extended with "Writing a node" and "Writing a connection type".
 
 ## Required tests
 

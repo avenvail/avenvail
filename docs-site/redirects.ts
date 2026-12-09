@@ -6,4 +6,5 @@ export const redirects: Record<string, string> = {
 	'/automations/guides/compress-uploads': '/guides/compress-uploads',
 	'/automations/reference/steps': '/reference/steps',
 	'/automations/reference/limits': '/reference/limits',
+	'/library/ai-assistants': '/assistants',
 }

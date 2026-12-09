@@ -59,15 +59,20 @@ public static class McpServer
             _ => new FixedWindowRateLimiterOptions { PermitLimit = assistants.RequestsPerMinute, Window = TimeSpan.FromMinutes(1) }));
 
     /// <summary>
-    /// While the server is off, <c>/mcp</c> answers 404 before anything else runs. Requests from a browser page on
+    /// While the server is off, <c>/mcp</c> and the OAuth endpoints answer 404 before anything else runs. Requests from a browser page on
     /// another origin are refused, as the MCP specification requires against DNS rebinding.
     /// </summary>
     public static IApplicationBuilder UseMcpSwitch(this IApplicationBuilder app) =>
-        app.UseWhen(ctx => Handles(ctx.Request.Path), branch => branch.Use(async (ctx, next) =>
+        app.UseWhen(ctx => Handles(ctx.Request.Path) || OAuth.OAuthServer.Handles(ctx.Request.Path), branch => branch.Use(async (ctx, next) =>
         {
             if (!await ctx.RequestServices.GetRequiredService<AssistantSettings>().IsEnabledAsync(ctx.RequestAborted))
             {
                 await ApiProblems.NotFound().ExecuteAsync(ctx);
+                return;
+            }
+            if (!Handles(ctx.Request.Path))
+            {
+                await next(ctx);
                 return;
             }
             var origin = ctx.Request.Headers.Origin.ToString();

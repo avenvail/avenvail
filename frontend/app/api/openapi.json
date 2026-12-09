@@ -13965,7 +13965,7 @@
           "AI assistants"
         ],
         "summary": "Revoke an assistant token",
-        "description": "Dashboard session only; API tokens are refused.",
+        "description": "Also revokes a connected app's OAuth access and refresh tokens.\n\nDashboard session only; API tokens are refused.",
         "operationId": "RevokeAssistantToken",
         "parameters": [
           {
@@ -13981,6 +13981,138 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/oauth/consent": {
+      "get": {
+        "tags": [
+          "AI assistants"
+        ],
+        "summary": "Describe an app that asks to connect",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "GetOAuthConsent",
+        "parameters": [
+          {
+            "name": "request",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "AI assistants"
+        ],
+        "summary": "Approve an app with the chosen scopes",
+        "description": "Dashboard session only; API tokens are refused.",
+        "operationId": "ApproveOAuthConsent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveConsentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentApproval"
+                }
+              }
+            }
           },
           "401": {
             "description": "Not signed in, or the token is missing or revoked.",
@@ -14275,6 +14407,26 @@
           }
         }
       },
+      "ApproveConsentRequest": {
+        "required": [
+          "request",
+          "scopes"
+        ],
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "string",
+            "description": "The authorization request's query string, as the consent page received it."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The scopes the person ticked."
+          }
+        }
+      },
       "ArchiveRequest": {
         "type": "object",
         "properties": {
@@ -14368,7 +14520,8 @@
           "createdAt",
           "expiresAt",
           "lastUsedAt",
-          "revokedAt"
+          "revokedAt",
+          "clientId"
         ],
         "type": "object",
         "properties": {
@@ -14412,6 +14565,13 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "clientId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Set for a connected app: the OAuth client ID of the app someone approved. Null for a token created here."
           }
         }
       },
@@ -15078,6 +15238,69 @@
               "integer"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "ConsentApproval": {
+        "required": [
+          "ticket"
+        ],
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "description": "Send back to the authorization endpoint as consent_ticket. Valid for a few minutes, for this person and request only."
+          }
+        }
+      },
+      "ConsentInfo": {
+        "required": [
+          "clientId",
+          "clientName",
+          "host",
+          "verified",
+          "redirectUri",
+          "requested",
+          "available"
+        ],
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string",
+            "description": "The app's client ID: a URL for apps that publish a metadata document."
+          },
+          "clientName": {
+            "type": "string",
+            "description": "The name the app gave itself."
+          },
+          "host": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Where the app's document lives, or where approval sends the person back to."
+          },
+          "verified": {
+            "type": "boolean",
+            "description": "The name comes from a document on the app's own site, rather than a registration anyone could send."
+          },
+          "redirectUri": {
+            "type": "string",
+            "description": "Where approval sends the person back to."
+          },
+          "requested": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The scopes the app asked for that Avenvail offers."
+          },
+          "available": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every scope an app can be given."
           }
         }
       },

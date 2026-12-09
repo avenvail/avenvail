@@ -510,6 +510,9 @@ public sealed class UploadLinkTests
         var reserved = factory.Services.GetRequiredService<ReservedPaths>();
         Assert.True(reserved.IsReserved("/u/anything"));
         Assert.True(reserved.IsReserved("/upload-requests"));
+        Assert.True(reserved.IsReserved("/mcp"));
+        Assert.True(reserved.IsReserved("/oauth/authorize"));
+        Assert.True(reserved.IsReserved("/.well-known/oauth-protected-resource/mcp"));
     }
 
     [Fact]

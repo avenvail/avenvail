@@ -137,6 +137,7 @@ public static partial class ApiReference
         ("/api/v1/setup", "Sign-in"),
         ("/api/v1/tokens", "API tokens"),
         ("/api/v1/assistant", "AI assistants"),
+        ("/api/v1/oauth", "AI assistants"),
         ("/api/v1/users", "Users"),
         ("/api/v1/instance", "Instance"),
         ("/api/v1/processing", "Instance"),

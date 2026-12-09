@@ -232,7 +232,7 @@ public sealed partial class McpTests : IDisposable
 
         var anonymous = await PostAsync(Initialize("2025-11-25"), null);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
-        Assert.Equal("Bearer", anonymous.Headers.WwwAuthenticate.ToString());
+        Assert.Equal($"Bearer resource_metadata=\"{AvenvailFactory.BaseUrl}/.well-known/oauth-protected-resource/mcp\"", anonymous.Headers.WwwAuthenticate.ToString());
 
         var apiToken = _factory.IssueToken(AvenvailClaims.FilesRead, AvenvailClaims.FilesWrite);
         Assert.Equal(HttpStatusCode.Unauthorized, (await PostAsync(Initialize("2025-11-25"), apiToken)).StatusCode);
