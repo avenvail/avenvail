@@ -1,6 +1,6 @@
 ---
 title: Avenvail documentation
-description: Everything you need to install, configure and automate your self-hosted file library.
+description: Install in minutes, connect ShareX during setup, and use as much of the library and automation as you need.
 start:
   title: Get started
   items:
@@ -16,7 +16,7 @@ start:
       description: Keep files on local disk or in an S3-compatible bucket such as R2.
       icon: i-lucide-hard-drive
       to: /self-hosting/configuration#storage
-    - title: Create your first workflow
+    - title: Automate when you're ready
       description: Tag large images and file everything else, in a few minutes.
       icon: i-lucide-workflow
       to: /automations/first-workflow
@@ -31,14 +31,14 @@ explore:
       description: Workflows that process uploads and organize your library.
       icon: i-lucide-workflow
       to: /automations
-    - title: AI
-      description: Classify files and extract details with a model you choose.
-      icon: i-lucide-sparkles
-      to: /ai
     - title: Connections
       description: Webhooks, Discord, Telegram, Slack and AI services, with secrets kept safe.
       icon: i-lucide-plug
       to: /connections
+    - title: AI
+      description: Optional. Classify files and extract details with a local or hosted model.
+      icon: i-lucide-scan-text
+      to: /ai
     - title: Self-hosting
       description: Configuration, reverse proxies, backups and troubleshooting.
       icon: i-lucide-server
