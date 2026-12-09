@@ -19,8 +19,21 @@ function flatten(items: NavItem[] | undefined): NavItem[] {
 	return (items ?? []).flatMap(item => item.children?.length ? flatten(item.children) : [item])
 }
 
+function sectioned(group: NavItem): NavItem {
+	if (!group.children?.some(item => item.section)) return group
+	const children: NavItem[] = []
+	for (const item of group.children) {
+		const section = typeof item.section === 'string' ? item.section : undefined
+		const last = children.at(-1)
+		if (!section) children.push(item)
+		else if (last?.sectionGroup && last.title === section) last.children!.push(item)
+		else children.push({ title: section, path: `${group.path}#${section.toLowerCase().replaceAll(/\W+/g, '-')}`, sectionGroup: true, children: [item] })
+	}
+	return { ...group, children }
+}
+
 export function sidebarNavigation(navigation: NavItem[] | undefined): NavItem[] {
-	return (navigation ?? []).filter(item => !hiddenGroups.includes(item.path))
+	return (navigation ?? []).filter(item => !hiddenGroups.includes(item.path)).map(sectioned)
 }
 
 export function groupOf(path: string, navigation: NavItem[] | undefined): NavItem | undefined {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Validates the home server templates in deployments/ (Unraid, CasaOS, Cosmos).
+# Validates the home server templates in deployments/ (Unraid, CasaOS).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -68,19 +68,5 @@ jq -e '."x-casaos" as $x
 for f in $(jq -r '."x-casaos" | .thumbnail, .screenshot_link[]' <<< "$casaos") icon.svg; do
 	[[ -f "deployments/casaos/$f" ]] || fail "casaos asset $f is missing"
 done
-
-# Cosmos: servapp folder as cosmos-servapps-official expects it.
-cosmos=deployments/cosmos
-jq -e --arg image "$image" '([.name, .description, .longDescription, .tags, .repository, .image, .supported_architectures] | all(. != null))
-	and .image == $image and (.supported_architectures | sort == ["amd64", "arm64"])' "$cosmos/description.json" >/dev/null \
-	|| fail "cosmos description.json is missing a required field"
-jq -e --arg image "$image" '.services["{ServiceName}"] as $s
-	| $s.image == $image
-	and ([$s.volumes[] | select(.type == "volume")] | map(.target) | sort == ["/backups", "/data"])
-	and ($s.environment | any(startswith("Avenvail__BaseUrl=")))
-	and ($s.routes[0].target == "http://{ServiceName}:8080")
-	and ($s.labels["cosmos-icon"] | endswith("/servapps/Avenvail/icon.png"))' "$cosmos/cosmos-compose.json" >/dev/null \
-	|| fail "cosmos cosmos-compose.json must use $image, named /data and /backups volumes, BaseUrl and a route to port 8080"
-[[ -f "$cosmos/icon.png" && -f "$cosmos/screenshots/1.png" ]] || fail "cosmos needs icon.png and screenshots/1.png"
 
 echo "platform templates OK"

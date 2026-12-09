@@ -17,7 +17,7 @@ defineProps<{ error: NuxtError }>()
 
 useSeoMeta({ title: 'Page not found' })
 
-const { data: navigation } = await useAsyncData('navigation', () => queryCollectionNavigation('docs'))
+const { data: navigation } = await useAsyncData('navigation', () => queryCollectionNavigation('docs', ['section']))
 const { data: files } = useLazyAsyncData('search', () => queryCollectionSearchSections('docs'), { server: false })
 
 provide('navigation', navigation)

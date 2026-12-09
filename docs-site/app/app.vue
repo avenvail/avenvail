@@ -15,7 +15,7 @@
 </template>
 
 <script setup lang="ts">
-const { data: navigation } = await useAsyncData('navigation', () => queryCollectionNavigation('docs'))
+const { data: navigation } = await useAsyncData('navigation', () => queryCollectionNavigation('docs', ['section']))
 const { data: files } = useLazyAsyncData('search', () => queryCollectionSearchSections('docs'), { server: false })
 
 const route = useRoute()
