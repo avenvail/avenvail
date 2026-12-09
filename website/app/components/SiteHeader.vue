@@ -4,6 +4,9 @@
 			<NuxtLink to="/" aria-label="Avenvail home" class="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
 				<AppLogo />
 			</NuxtLink>
+			<span class="hidden items-center gap-3 text-sm text-muted xl:flex">
+				<span class="h-4 w-px bg-(--ui-border-accented)" aria-hidden="true" />Open-source, self-hosted file library
+			</span>
 			<nav aria-label="Main" class="ms-auto hidden items-center gap-1 text-sm lg:flex">
 				<a v-for="link in links" :key="link.label" :href="link.href" class="rounded-md px-3 py-1.5 text-muted transition-colors hover:text-highlighted focus-visible:outline-2 focus-visible:outline-primary">{{ link.label }}</a>
 			</nav>
