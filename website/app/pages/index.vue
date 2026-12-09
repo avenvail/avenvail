@@ -2,13 +2,10 @@
 	<main id="content">
 		<section class="px-4 pt-12 sm:px-6 sm:pt-16 lg:pt-20">
 			<div class="mx-auto max-w-(--site-wide)">
-				<p class="flex items-center gap-3 text-sm text-muted">
-					<BrandMark class="size-7" />
-					<span class="font-medium text-highlighted">Avenvail</span>
-					<span class="h-4 w-px bg-(--ui-border-accented)" aria-hidden="true" />
-					<span>Open-source, self-hosted file library</span>
+				<p class="mb-8 text-sm font-medium text-muted xl:hidden">
+					Open-source, self-hosted file library
 				</p>
-				<div class="mt-8 grid gap-8 lg:grid-cols-12 lg:items-end lg:gap-10">
+				<div class="grid gap-8 lg:grid-cols-12 lg:items-end lg:gap-10">
 					<h1 class="text-[2.75rem] leading-[0.98] font-semibold tracking-[-0.045em] text-balance text-highlighted sm:text-6xl lg:col-span-8 lg:text-[4.5rem] xl:text-[5rem]">
 						Simple to start. Powerful by choice.
 					</h1>
@@ -38,11 +35,6 @@
 					<ShotFrame class="shadow-[0_16px_40px_-28px_rgb(0_0_0/0.3)] dark:shadow-none">
 						<ProductShot name="library" alt="All files in the Avenvail library: screenshots, receipts, photos, posters and a PDF, with a hardware receipt selected and its tags, Merchant, Receipt date and Total fields in the inspector." :width="1440" :height="900" sizes="(min-width: 85rem) 85rem, 100vw" :small="{ name: 'library-small', width: 390, height: 640 }" eager />
 					</ShotFrame>
-					<div class="mt-3 hidden grid-cols-[15.6fr_59.4fr_25fr] text-sm text-muted lg:grid" aria-hidden="true">
-						<div v-for="part in anatomy" :key="part.label" class="border-t border-(--ui-border-accented) pt-2 pe-4">
-							<span class="font-medium text-toned">{{ part.label }}</span> {{ part.text }}
-						</div>
-					</div>
 				</div>
 			</div>
 		</section>
@@ -119,12 +111,12 @@
 					</p>
 				</div>
 
-				<div class="mt-12 grid gap-10 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:gap-8">
+				<p class="mt-12 inline-flex max-w-full items-center gap-2.5 rounded-lg border border-(--ui-border-accented) bg-default px-4 py-2.5 font-mono text-base text-highlighted shadow-xs">
+					<UIcon name="i-lucide-search" class="size-[1.125rem] shrink-0 text-toned" />tag:receipts total&gt;25
+				</p>
+				<div class="mt-3 grid gap-10 lg:grid-cols-[minmax(0,1fr)_22.5rem] lg:items-start lg:gap-8">
 					<figure class="min-w-0">
-						<p class="inline-flex max-w-full items-center gap-2.5 rounded-lg border border-(--ui-border-accented) bg-default px-4 py-2.5 font-mono text-base text-highlighted shadow-xs">
-							<UIcon name="i-lucide-search" class="size-[1.125rem] shrink-0 text-toned" />tag:receipts total&gt;25
-						</p>
-						<ShotFrame class="mt-3">
+						<ShotFrame>
 							<ProductShot name="search" alt="Search results for tag:receipts total>25: the query becomes two filter chips, Tag: receipts and Total > 25, and two receipts match." :width="searchSize.width" :height="searchSize.height" sizes="(min-width: 75rem) 51rem, 100vw" />
 						</ShotFrame>
 						<figcaption class="mt-3 text-toned">
@@ -327,12 +319,6 @@ const uses = [
 	{ title: 'Upload and share', text: 'A straightforward file uploader for screenshots, videos and documents, with ShareX support, share links and upload requests.', link: 'Uploading and sharing', href: '#share' },
 	{ title: 'Find anything you\'ve kept', text: 'Organize files with folders, tags and custom fields, and search the contents of your files.', link: 'The library', href: '#organize' },
 	{ title: 'Put your files to work', text: 'Build visual workflows that automatically rename, organize, tag and route files.', link: 'Workflows', href: '#automate' },
-]
-
-const anatomy = [
-	{ label: 'Navigation', text: 'Library, sharing and automation' },
-	{ label: 'All files', text: 'Screenshots, receipts, photos and documents, newest first' },
-	{ label: 'Inspector', text: 'Details, share links, tags, your own fields and attachments' },
 ]
 
 const library = [

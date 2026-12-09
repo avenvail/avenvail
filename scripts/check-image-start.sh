@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the Avenvail image the ways the home server templates do and checks who owns /data.
+# Starts the Avenvail image as its own user and as root with PUID/PGID, and checks who owns /data.
 # Usage: scripts/check-image-start.sh <image>
 set -euo pipefail
 image=${1:?usage: check-image-start.sh <image>}
@@ -39,7 +39,7 @@ docker volume create "$run_id-data" >/dev/null && volumes+=("$run_id-data")
 start default -v "$run_id-data:/data"
 [[ $(process_ids default) == 1654:1654 ]] || fail "default start should run as 1654:1654"
 
-# Unraid and CasaOS: started as root with a host folder Docker created as root.
+# Started as root with host folders Docker created as root (as on Unraid or CasaOS).
 sudo install -d -o root -g root "$work/data" "$work/backups"
 start puid --user 0:0 -e PUID=99 -e PGID=100 -v "$work/data:/data" -v "$work/backups:/backups"
 [[ $(process_ids puid) == 99:100 ]] || fail "PUID=99 PGID=100 should run as 99:100"

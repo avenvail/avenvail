@@ -423,7 +423,7 @@ jobs:
           outputs: type=docker,dest=/tmp/avenvail-e2e.tar
           cache-from: type=gha,scope=e2e
           cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=e2e' || '' }}
-      - name: Start the image as Compose, Unraid and CasaOS do
+      - name: Start the image as a normal user and as root with PUID
         run: docker load -i /tmp/avenvail-e2e.tar && bash scripts/check-image-start.sh avenvail:e2e
       - name: Compress image
         run: zstd -T0 -3 --rm /tmp/avenvail-e2e.tar -o /tmp/avenvail-e2e.tar.zst
