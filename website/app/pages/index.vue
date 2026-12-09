@@ -30,7 +30,7 @@
 						</li>
 					</ul>
 					<p class="font-medium text-highlighted">
-						From Docker to ShareX uploads in under a minute.
+						From Docker to ShareX uploads in under a minute. <a href="#install-video" class="text-primary hover:underline">Watch it</a>
 					</p>
 				</div>
 
@@ -290,6 +290,14 @@
 					<CodeBlock filename="compose.yaml" :code="compose" />
 					<CodeBlock filename=".env" :code="env" class="mt-3" />
 				</div>
+				<figure id="install-video" class="scroll-mt-20 lg:col-span-12">
+					<ShotFrame>
+						<video src="/media/install-under-a-minute.mp4" poster="/media/install-under-a-minute.webp" width="1920" height="1080" controls muted playsinline preload="none" class="block h-auto w-full" aria-label="Screen recording: an empty folder, the two curl commands, docker compose up, the setup wizard, importing the ShareX config and a first upload, with a stopwatch reaching 56 seconds." />
+					</ShotFrame>
+					<figcaption class="mt-3 text-toned">
+						One unedited take on Windows with Docker Desktop: from an empty folder, including the image download, to a ShareX screenshot opened from its link in 57 seconds.
+					</figcaption>
+				</figure>
 				<dl class="grid gap-x-10 gap-y-6 sm:grid-cols-2 lg:col-span-12 lg:grid-cols-3">
 					<div v-for="row in spec" :key="row.label" class="border-t border-(--ui-border-accented) pt-4">
 						<dt class="text-sm text-muted">
