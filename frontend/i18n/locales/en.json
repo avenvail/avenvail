@@ -1747,6 +1747,10 @@
       "prune-upload-sessions": {
         "name": "Unfinished upload cleanup",
         "description": "Removes uploads that stopped partway and were not resumed within a day."
+      },
+      "analyze-database": {
+        "name": "Database statistics",
+        "description": "Refreshes the statistics the database uses to pick fast queries, so large libraries stay quick."
       }
     },
     "processorJob": "File processing ({id})"
