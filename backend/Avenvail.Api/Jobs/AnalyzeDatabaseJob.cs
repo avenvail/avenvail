@@ -5,6 +5,9 @@ using Avenvail.Plugins;
 
 namespace Avenvail.Api.Jobs;
 
+/// <summary>
+/// Refreshes the statistics SQLite's query planner reads; without them it scans instead of using indexes in large libraries.
+/// </summary>
 public sealed class AnalyzeDatabaseJob(AvenvailDbContext db) : IJobHandler
 {
     public const string Type = "analyze-database";
