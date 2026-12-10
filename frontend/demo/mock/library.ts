@@ -5,6 +5,7 @@ import * as H from '~/api/generated/msw.gen'
 import { deleteBlob, getBlob, putBlob } from './blobs'
 import { detectType, isInlineImage, plainText, servingHeaders, sniffBytes } from './contentTypes'
 import { pdfThumbnail } from './pdfThumbnails'
+import { attachDocumentText, docx, docxText, pdfText, processingItem, readsText } from './documents'
 import { readMedia, videoThumbnail } from './videoThumbnails'
 import { notFound, on, Problem, query } from './http'
 import { parse, search, sortResults } from './search'
@@ -30,11 +31,16 @@ async function content(store: DemoStore, file: DemoFile, thumbnail: boolean, dow
 		}
 	}
 	else {
-		const path = thumbnail ? file.content.thumbnail : file.content.asset
+		const drawn = thumbnail && !file.content.thumbnail && type === 'application/pdf'
+		const path = thumbnail && !drawn ? file.content.thumbnail : file.content.asset
 		if (thumbnail && file.content.thumbnailType) type = file.content.thumbnailType
 		if (path) {
 			const res = await fetch(path)
 			if (res.ok) blob = await res.blob()
+		}
+		if (blob && drawn) {
+			blob = await pdfThumbnail(file.detail.id, blob)
+			type = 'image/webp'
 		}
 	}
 	if (!blob || (thumbnail && !isInlineImage(type))) return new Response(null, { status: 404 })
@@ -176,17 +182,25 @@ function addUpload(store: DemoStore, blob: File, id: string, folderId: string | 
 	return file
 }
 
-/** Reads a video's or song's media details, as the media worker does after an upload, then starts File processing completed workflows. */
+/** Reads a video's or song's media details and a document's text, as the workers and processors do after an upload, then starts File processing completed workflows. */
 async function processed(store: DemoStore, file: DemoFile, blob: Blob) {
 	const generation = store.generation
-	const read = await readMedia(blob, file.detail.mimeType)
+	const type = file.detail.mimeType
+	const read = await readMedia(blob, type)
+	const text = type === 'application/pdf' ? await pdfText(blob) : type === docx ? await docxText(blob) : file.text
 	if (store.generation !== generation || file.trashedAt) return
 	if (read) {
 		file.detail.media = read.media
 		file.detail.width = read.width
 		file.detail.height = read.height
-		touch(store, file)
 	}
+	if (type === 'application/pdf') file.detail.processing.push(processingItem('avenvail.documents.pdf-thumbnail', 'PDF thumbnails', store.now()))
+	if (readsText(type)) {
+		file.text = text
+		if (text === null && !type.startsWith('text/')) file.detail.processing.push(processingItem('avenvail.documents.text', 'Document text', store.now(), true))
+		else attachDocumentText(file, store.id(), text ?? '', store.now())
+	}
+	if (read || readsText(type) || type === 'application/pdf') touch(store, file)
 	const media = /^(?:video|audio)\//.test(file.detail.mimeType)
 	store.emit('file-processed', file, undefined, undefined, { failed: media && !read, waiting: false })
 }

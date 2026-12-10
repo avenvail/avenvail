@@ -1,5 +1,6 @@
 import type * as Api from '~/api/generated'
 import { demoStorageEvent } from '~/utils/demo'
+import { attachDocumentText, documentTextName, processingItem, readsText } from './documents'
 
 /** What `demo/scripts/snapshot.mjs` saved from a real instance. `public/demo-seed.json` is checked against the API contract. */
 export interface Snapshot {
@@ -51,7 +52,7 @@ export interface DemoState {
 	recentNodes: string[]
 }
 
-export const stateVersion = 1
+export const stateVersion = 2
 const storageKey = 'avenvail-demo:state'
 const isoDateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
 
@@ -125,7 +126,7 @@ export function stateFromSnapshot(snapshot: Snapshot, now = Date.now()): DemoSta
 		folders: s.folders.map(({ fileCount: _, ...folder }) => ({ ...folder, trashedAt: null })),
 		tags: s.tags.map(({ fileCount: _, ...tag }) => tag),
 		fields: s.fields.map(({ fileCount: _, ...field }) => field),
-		files: s.files.map(({ detail: { shares: _s, runs: _r, copies: _c, ...detail }, text, thumbnailType, origin }) => ({
+		files: s.files.map(({ detail: { shares: _s, runs: _r, copies: _c, ...detail }, text, thumbnailType, origin }) => processSeeded({
 			detail,
 			content: { asset: `/demo-files/${detail.id}`, thumbnail: detail.thumbnailUrl ? `/demo-files/${detail.id}.thumbnail` : null, thumbnailType },
 			text,
@@ -141,6 +142,19 @@ export function stateFromSnapshot(snapshot: Snapshot, now = Date.now()): DemoSta
 		connections: s.connections.map(c => c.detail),
 		recentNodes: [],
 	}
+}
+
+/** Fills in what the server's PDF thumbnail and Document text processors make, for files captured without it. */
+function processSeeded(file: DemoFile): DemoFile {
+	const d = file.detail
+	if (d.mimeType === 'application/pdf' && !d.thumbnailUrl) {
+		d.thumbnailUrl = `/api/v1/files/${d.id}/thumbnail`
+		d.processing = [...d.processing, processingItem('avenvail.documents.pdf-thumbnail', 'PDF thumbnails', d.createdAt)]
+	}
+	if (file.text && readsText(d.mimeType) && !d.attachments.some(a => a.name === documentTextName)) {
+		attachDocumentText(file, crypto.randomUUID(), file.text, d.createdAt)
+	}
+	return file
 }
 
 type Listener = (event: string, change: Record<string, unknown>) => void

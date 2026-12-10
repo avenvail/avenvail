@@ -1,7 +1,7 @@
 import type { Definition } from '../../../demo/mock/engine'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { startRunAsync } from '../../../demo/mock/engine'
-import { demoApi, demoStore, fileNamed } from './helpers'
+import { demoApi, demoResponse, demoStore, fileNamed } from './helpers'
 
 describe('demo API', () => {
 	it('lists the seeded library', async () => {
@@ -31,6 +31,32 @@ describe('demo API', () => {
 		const upload = await api('POST', '/api/v1/uploads', form)
 		expect(upload.status).toBe(201)
 		expect(store.state.files.some(f => f.detail.name === 'hello.txt')).toBe(true)
+	})
+
+	it('gives seeded PDFs a thumbnail and their text as a searchable Document text attachment', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const pdf = fileNamed(store, 'Garden plan 2027.pdf')
+		const detail = (await api('GET', `/api/v1/files/${pdf.detail.id}`)).body
+		expect(detail.thumbnailUrl).toBe(`/api/v1/files/${pdf.detail.id}/thumbnail`)
+		const text = detail.attachments.find((a: { name: string }) => a.name === 'Document text')
+		expect(text.provenance.source).toBe('processor')
+		expect(detail.processing.map((p: { processor: string }) => p.processor)).toEqual(expect.arrayContaining(['avenvail.documents.text', 'avenvail.documents.pdf-thumbnail']))
+		const content = await demoResponse(store, `http://localhost${text.contentUrl}`)
+		expect(await content!.text()).toContain('Four raised beds')
+		const listed = (await api('GET', '/api/v1/files?recursive=true&limit=100')).body.items.find((f: { id: string }) => f.id === pdf.detail.id)
+		expect(listed.textUrl).toBe(text.contentUrl)
+		const found = (await api('GET', `/api/v1/files?q=${encodeURIComponent('raised beds')}&recursive=true&limit=100`)).body.items
+		expect(found.map((f: { id: string }) => f.id)).toEqual([pdf.detail.id])
+	})
+
+	it('stores an uploaded text file\'s text as Document text', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const form = new FormData()
+		form.append('file', new File(['a note about lanterns'], 'lanterns.txt', { type: 'text/plain' }))
+		const upload = await api('POST', '/api/v1/uploads', form)
+		await vi.waitFor(() => expect(store.file(upload.body.id)!.detail.attachments.map(a => a.name)).toContain('Document text'))
 	})
 
 	it('answers account and admin routes with "not available"', async () => {
