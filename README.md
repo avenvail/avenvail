@@ -2,18 +2,14 @@
 
 **Simple to start. Powerful by choice.**
 
-Avenvail is an open-source, self-hosted file library for uploading, organizing, sharing and automating your files. Use it as a lightweight ShareX uploader, a searchable personal file library, an automated file processing platform, or all three.
+Avenvail is an open-source, self-hosted file library. Some people only want a ShareX server, some want a place to keep and search their documents, and some want files sorted automatically as they arrive. It handles each of those on its own, so use as much of it as you like.
 
-It runs in a single Docker container with no external database, cache or queue server, and uses about 150 MB of RAM at idle. The setup wizard generates your ShareX configuration for you.
+It runs in a single Docker container with SQLite, so there's no database server to set up, and it sits at about 150 MB of RAM when idle. The setup wizard writes your ShareX config for you.
 
 **From Docker to ShareX uploads in under a minute.**
 [Watch a complete installation in 57 seconds.](https://avenvail.dev/#install-video)
 
-- **Upload and share.** ShareX, Flameshot, your phone or any HTTP client. Share links with passwords, expiry and download limits, upload requests, pastes and more.
-- **Organize and find.** Folders, tags and custom fields, with search that reads the text inside PDFs and Office files.
-- **Automate.** Visual workflows that rename, tag, organize and route files, or send them to Paperless, Immich, S3 or Discord. Get started with built-in workflow templates.
-
-AI providers, OCR and media workers, and the MCP server are opt-in. Use what you need and leave the rest off.
+AI providers, the OCR and media workers, and the MCP server are opt-in. Nothing else needs them.
 
 **[Website](https://avenvail.dev)** · **[Documentation](https://docs.avenvail.dev)** · **[Install](https://docs.avenvail.dev/getting-started/installation)** · **[Demo](https://demo.avenvail.dev)** · **[Compare](https://docs.avenvail.dev/comparisons)** · **[Press kit](press-kit)**
 
@@ -23,12 +19,12 @@ AI providers, OCR and media workers, and the MCP server are opt-in. Use what you
 
 ## Features
 
-- Upload from ShareX, the web app, your phone's share sheet or the API with scoped tokens. Large browser uploads resume after a dropped connection. Watched folders pick up whatever Syncthing, a scanner or rclone drops on the server.
-- Organize files with folders, tags and typed fields, find them with full-text search and filters, including the text inside PDFs, Office files, e-books and emails, and spot exact duplicates. Preview photos, PDFs, Word documents, video, audio and text in the browser, with thumbnails for images and PDFs, text previews for Office files, e-books and emails, and video thumbnails with the optional media worker, which also reads durations, codecs and frame rates.
-- Share files with unlisted links that can expire, need a password or stop after a number of downloads, and see their views and downloads on one page. Choose the title, description, site name and accent colour your links show when pasted into Discord, Slack or Telegram. Share folders and selections as ZIP downloads, paste text and code onto highlighted share pages, and shorten links at `/l/`. Collect files from people without an account through upload requests.
-- Automate with workflows that process uploads before they're saved, or act on files already in the library and on pastes: image steps, AI classification and extraction, OCR for images and scanned PDFs, notifications and webhooks, files posted to Telegram, Slack or Discord, and copies to WebDAV, S3, Immich and Paperless-ngx. Run them on upload, on a schedule or from an inbound webhook, and start from a gallery of ready-made templates, also browsable at [avenvail.dev/workflows](https://avenvail.dev/workflows).
-- Connect an AI assistant such as Claude, ChatGPT, Cursor or a local model through the optional MCP server, off by default, to search, read and organise your library and run the workflows you allow, with only the permissions you give its token.
-- Multiple users, single sign-on with Pocket ID, Authentik, Authelia, Keycloak or any OpenID Connect provider, sign-in through a proxy such as Authelia, Authentik, Cloudflare Access or Tailscale, two-factor codes and passkeys, backups and restore, and importers for Zipline, XBackBone and plain folders.
+- **Uploading.** ShareX, the web app, your phone's share sheet and the API all work. Large browser uploads resume after a dropped connection, and a watched folder picks up whatever Syncthing, a scanner or rclone leaves on the server.
+- **Finding things.** Use folders, tags and your own typed fields. Search reads the text inside PDFs, Office files, e-books and emails, and duplicates are flagged. Most files, including photos, PDFs, Word documents and video, open in the browser.
+- **Sharing.** Links are unlisted and can expire, need a password or stop after a set number of downloads. You choose how they look when pasted into Discord or Slack. Folders download as ZIPs, and upload requests let people without an account send you files. Pastes and short links are built in.
+- **Workflows.** Build them on a visual canvas and run them on upload, on a schedule or from a webhook. Steps cover image edits, AI classification and extraction, OCR, notifications, and copies to Paperless-ngx, Immich, WebDAV or S3. Start from one of the [ready-made templates](https://avenvail.dev/workflows) if you'd rather not begin with a blank canvas.
+- **AI assistants.** An optional MCP server, off by default, lets Claude, ChatGPT, Cursor or a local model search your library and run the workflows you allow. Its token only gets the permissions you give it.
+- **Accounts and moving in.** Multiple users, single sign-on through any OpenID Connect provider or your reverse proxy, passkeys and two-factor codes. Backups and restore are built in, and you can import from Zipline, XBackBone or a plain folder.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/avenvail/avenvail/main/website/public/screenshots/editor-light@2x.webp" alt="The workflow editor: File uploaded, then a Condition on the file name. True goes to Rename and Move to folder, false goes to Add tags." width="900">

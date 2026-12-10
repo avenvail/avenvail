@@ -11,7 +11,7 @@
 					</h1>
 				</div>
 				<p class="text-lg leading-relaxed text-toned lg:col-span-4 lg:self-end">
-					Ready-made workflows for Avenvail. Each one shows what it does, what it needs and a real run, and imports as a draft you can change.
+					Ready-made workflows for Avenvail. Each page shows a real run and what you'll need to set it up, and importing one gives you a draft you can change.
 				</p>
 			</header>
 

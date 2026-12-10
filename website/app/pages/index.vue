@@ -67,13 +67,16 @@
 						Upload and share
 					</SectionLabel>
 					<h2 id="sharing" class="mt-5 text-3xl font-semibold tracking-tight text-highlighted sm:text-[2.75rem] sm:leading-[1.08]">
-						Share a link, not an account.
+						Links anyone can open.
 					</h2>
 					<p class="mt-5 text-lg leading-relaxed text-toned">
-						Upload from <a :href="links.sharex" class="font-medium text-primary hover:underline">ShareX</a>, Flameshot, your phone, the browser or the API. Large uploads resume where they left off.
+						Press your <a :href="links.sharex" class="font-medium text-primary hover:underline">ShareX</a> hotkey and a link lands on your clipboard a moment later. Uploading from your phone or the browser works too, and a big upload picks up where it stopped if your connection drops.
 					</p>
 					<p class="mt-4 text-lg leading-relaxed text-toned">
-						Any file can have unlisted links that open a clean preview page, and unfurl in Discord or Slack with your own title, description and colour. Set an expiry date, a password or a download limit, and revoke a link when you're done. Pasted code gets a highlighted page, long addresses get short links, and upload requests let people without an account send files to you.
+						Links are unlisted and open on a clean preview page. Paste one into Discord and the embed shows your own title and colour instead of a bare file name. You can put a password or an expiry date on a link, and switch it off when you're done with it.
+					</p>
+					<p class="mt-4 text-lg leading-relaxed text-toned">
+						If someone needs to send you a file, give them an upload request. They get a page to drop it on and never need an account.
 					</p>
 				</div>
 				<div class="relative sm:pe-24 lg:col-span-8 lg:pe-28">
@@ -104,10 +107,10 @@
 				</SectionLabel>
 				<div class="mt-5 grid gap-6 lg:grid-cols-12 lg:gap-10">
 					<h2 id="library" class="text-3xl font-semibold tracking-tight text-balance text-highlighted sm:text-[2.75rem] sm:leading-[1.08] lg:col-span-6">
-						Organized the way you think about it.
+						Find that screenshot from March.
 					</h2>
 					<p class="text-lg leading-relaxed text-toned lg:col-span-5 lg:col-start-8 lg:pt-1">
-						Folders for where things belong, tags for what they are, and your own typed fields for the details that matter: a merchant, a due date, a rating.
+						Folders and tags work the way you'd expect. When you need more, add your own fields, like the total on a receipt or the renewal date on a contract, and search on them.
 					</p>
 				</div>
 
@@ -120,7 +123,7 @@
 							<ProductShot name="search" alt="Search results for tag:receipts total>25: the query becomes two filter chips, Tag: receipts and Total > 25, and two receipts match." :width="searchSize.width" :height="searchSize.height" sizes="(min-width: 75rem) 51rem, 100vw" />
 						</ShotFrame>
 						<figcaption class="mt-3 text-toned">
-							Search understands words, tags, folders, file types, your own fields and the text inside your documents, and turns them into filters you can adjust.
+							Search looks inside your documents as well as at names and tags. Whatever you type becomes filters you can adjust.
 						</figcaption>
 					</figure>
 					<figure>
@@ -128,7 +131,7 @@
 							<ProductShot name="inspector" alt="The inspector for a receipt image: the tags garden and receipts, the fields Merchant, Receipt date and Total, and an OCR text attachment." :width="360" :height="503" sizes="22.5rem" />
 						</ShotFrame>
 						<figcaption class="mx-auto mt-3 max-w-[22.5rem] text-toned">
-							The receipt it found: tags, fields with the merchant, date and total, and the text read from the image.
+							The receipt it found, with its fields filled in and the text read from the photo.
 						</figcaption>
 					</figure>
 				</div>
@@ -152,10 +155,10 @@
 				</SectionLabel>
 				<div class="mt-5 grid gap-6 lg:grid-cols-12 lg:gap-10">
 					<h2 id="workflows" class="text-4xl leading-[1.04] font-semibold tracking-[-0.035em] text-balance text-highlighted sm:text-5xl lg:col-span-7 lg:text-[3.5rem]">
-						Files arrive. Workflows take it from there.
+						Let new files sort themselves out.
 					</h2>
 					<p class="text-lg leading-relaxed text-default lg:col-span-4 lg:col-start-9 lg:self-end">
-						Build workflows from steps on a canvas. They run when a file is uploaded or finishes processing, when a tag or field changes, on a schedule, from a webhook, or when you start them.
+						A workflow is a few steps connected on a canvas. Most run whenever a file is uploaded, but a schedule or a webhook can start one too.
 					</p>
 				</div>
 
@@ -169,7 +172,7 @@
 							See a workflow in action.
 						</h3>
 						<p class="text-toned">
-							Four examples built from Avenvail's own steps, as the guides build them. Or <a :href="links.demo" class="font-medium text-primary hover:underline">build one in the demo</a>, right in your browser.
+							These four are built the same way the guides build them. You can also <a :href="links.demo" class="font-medium text-primary hover:underline">build one in the demo</a> without installing anything.
 						</p>
 						<p v-if="workflows.length" class="text-toned">
 							<NuxtLink to="/workflows" class="font-medium text-primary hover:underline">Browse workflow templates</NuxtLink>
@@ -181,20 +184,16 @@
 				<div class="mt-16 grid gap-10 lg:mt-20 lg:grid-cols-12 lg:gap-8">
 					<div class="lg:col-span-4">
 						<h3 class="text-2xl font-semibold tracking-tight text-highlighted">
-							Know what happened.
+							Try it before it touches your files.
 						</h3>
-						<dl class="mt-6 space-y-5">
-							<div v-for="fact in runFacts" :key="fact.title">
-								<dt class="font-medium text-highlighted">
-									{{ fact.title }}
-								</dt>
-								<dd class="mt-1 leading-relaxed text-toned">
-									{{ fact.text }}
-								</dd>
-							</div>
-						</dl>
+						<p class="mt-6 leading-relaxed text-toned">
+							Run a draft against a real file and look at what each step did with it. Once a workflow is live, every run is kept with its timings and outputs, so you can see why a file ended up where it did.
+						</p>
+						<p class="mt-4 leading-relaxed text-toned">
+							Intake workflows go one step earlier and check an upload before it's saved. Anything that fails waits in Quarantine for you.
+						</p>
 						<p class="mt-8 border-t border-default pt-6 leading-relaxed text-toned">
-							AI steps are optional. Classify, extract, describe and tag with a provider you choose, including local models, or never connect one.
+							AI steps are optional. They can read a receipt or suggest tags with a provider you pick, including a local model through Ollama. If you'd rather not, never connect one.
 							<a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">About AI steps</a>
 						</p>
 					</div>
@@ -212,7 +211,7 @@
 				</h2>
 				<div class="lg:col-span-5 lg:col-start-8 lg:pt-1">
 					<p class="text-lg leading-relaxed text-toned">
-						Uploading, sharing, organizing, searching and rule-based workflows work out of the box. <a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">AI connections</a>, the <a :href="`${links.docs}/ocr`" class="font-medium text-primary hover:underline">OCR</a> and <a :href="`${links.docs}/media`" class="font-medium text-primary hover:underline">media</a> workers, and <a :href="`${links.docs}/assistants`" class="font-medium text-primary hover:underline">assistant access through MCP</a> are opt-in. Run only what you need.
+						Everything above runs in the one container, workflows included. <a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">AI connections</a>, the <a :href="`${links.docs}/ocr`" class="font-medium text-primary hover:underline">OCR</a> and <a :href="`${links.docs}/media`" class="font-medium text-primary hover:underline">media</a> workers, and <a :href="`${links.docs}/assistants`" class="font-medium text-primary hover:underline">assistant access through MCP</a> are opt-in, and nothing starts until you turn it on.
 					</p>
 				</div>
 			</div>
@@ -316,27 +315,21 @@ const { links } = useAppConfig()
 const facts = ['One Docker container', 'No external database', 'About 150 MB idle RAM']
 
 const uses = [
-	{ title: 'Upload and share', text: 'A straightforward file uploader for screenshots, videos and documents, with ShareX support, share links and upload requests.', link: 'Uploading and sharing', href: '#share' },
-	{ title: 'Find anything you\'ve kept', text: 'Organize files with folders, tags and custom fields, and search the contents of your files.', link: 'The library', href: '#organize' },
-	{ title: 'Put your files to work', text: 'Build visual workflows that automatically rename, organize, tag and route files.', link: 'Workflows', href: '#automate' },
+	{ title: 'Upload and share', text: 'Point ShareX at it and get links back. Anything you upload can be shared, and people can send files to you.', link: 'Uploading and sharing', href: '#share' },
+	{ title: 'Find anything you\'ve kept', text: 'Sort things into folders and tags. Search reads the text inside PDFs and documents too.', link: 'The library', href: '#organize' },
+	{ title: 'Put your files to work', text: 'Set up workflows once, and new files get named and filed without you touching them.', link: 'Workflows', href: '#automate' },
 ]
 
 const library = [
-	{ title: 'Folders and tags', text: 'Nest folders, tag files, select many to move or tag at once, and restore from Trash for 30 days.' },
-	{ title: 'Your own fields', text: 'Text, numbers, dates, choices, lists, links and yes or no, all searchable.' },
-	{ title: 'Attachments', text: 'Keep notes and text with a file: OCR results, and the text of PDFs and Office files, read on upload.' },
-	{ title: 'Previews', text: 'Thumbnails for images, PDFs and videos, text previews for documents, durations and codecs for video and audio, and a full-screen viewer for photos, PDFs, Word documents, video, audio and text.' },
+	{ title: 'Folders and tags', text: 'Select a pile of files and move or tag them all at once. Deleted files stay in Trash for 30 days.' },
+	{ title: 'Your own fields', text: 'Fields have types, so a date sorts like a date and you can search for total>25.' },
+	{ title: 'Attachments', text: 'When you upload a PDF or Office file, its text is read and kept with it. OCR results end up there as well.' },
+	{ title: 'Previews', text: 'Photos, PDFs, Word files and video open in the browser, so you rarely need to download anything to look at it.' },
 ]
 
 const searchSize = { width: 623, height: 421 }
 const runSize = { width: 960, height: 674 }
 const shareSize = { width: 1104, height: 775 }
-
-const runFacts = [
-	{ title: 'Test before you publish', text: 'Run a draft against a real file and see each step\'s output.' },
-	{ title: 'Every run is recorded', text: 'Status, timings, settings and outputs for each step.' },
-	{ title: 'Check uploads before they land', text: 'Intake workflows run before a file is saved. Files that fail wait in Quarantine.' },
-]
 
 const integrations = [
 	{ title: 'Capture', items: [
@@ -414,10 +407,10 @@ const integrations = [
 
 const spec = [
 	{ label: 'Runs as', value: 'One Docker container, amd64 or arm64' },
-	{ label: 'Database', value: 'SQLite in the data volume. No separate database, cache or queue.' },
+	{ label: 'Database', value: 'SQLite, stored in the data volume. There is no separate database server to run.' },
 	{ label: 'File storage', value: 'Local disk or an S3-compatible bucket' },
 	{ label: 'Backups', value: 'Built-in backup and restore commands' },
-	{ label: 'Accounts', value: 'Multiple users with admin and member roles, single sign-on with Pocket ID, Authentik, Authelia or Keycloak, or sign-in through a proxy such as Cloudflare Access or Tailscale' },
+	{ label: 'Accounts', value: 'Multiple users, with single sign-on or sign-in through your reverse proxy' },
 	{ label: 'API', value: 'Documented REST API with an OpenAPI spec' },
 ]
 
