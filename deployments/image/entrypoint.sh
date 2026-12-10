@@ -1,4 +1,5 @@
-#!/bin/sh
+#!/bin/bash
+# bash, not dash: dash drops variables whose names contain a dot, such as Logging__LogLevel__Microsoft.AspNetCore.
 # Started as root (--user 0:0): give /data and /backups to PUID:PGID
 # (default the image's app user), then run Avenvail as that user. Otherwise run as the current user.
 set -eu
