@@ -8,7 +8,7 @@
 				<slot name="description">
 					{{ description }}
 				</slot>
-				<AppDocsLink v-if="docs" :path="docs" :label="docsLabel" class="align-baseline" />
+				<AppDocsLink v-if="docs" :path="docs" :label="docsLabel" class="ms-1 align-baseline" />
 			</p>
 		</div>
 		<slot />
