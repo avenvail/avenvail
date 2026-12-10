@@ -183,6 +183,26 @@ public sealed class SearchTests : IDisposable
     }
 
     [Fact]
+    public async Task Only_contents_keeps_files_whose_words_matched_only_in_attachment_text()
+    {
+        var named = await UploadAsync("invoice-march.pdf");
+        await AttachAsync(named, "OCR text", "invoice total");
+        var tagged = await UploadAsync("a.png");
+        await TagAsync(tagged, "invoice archive");
+        await AttachAsync(tagged, "OCR text", "invoice");
+        var scan = await UploadAsync("scan.png");
+        await AttachAsync(scan, "OCR text", "invoice from the plumber");
+        var other = await UploadAsync("b.png");
+        await AttachAsync(other, "OCR text", "plumber");
+
+        Assert.Equal(["scan.png"], await NamesAsync("invoice", "&only=contents"));
+        Assert.Equal(["scan.png"], await NamesAsync("invoice plumber", "&only=contents"));
+        Assert.Empty(await NamesAsync("march", "&only=contents"));
+        var invalid = await _client.GetAsync("/api/v1/files?q=invoice&only=names");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
+    [Fact]
     public async Task Long_attachments_return_a_bounded_snippet_not_the_whole_text()
     {
         var file = await UploadAsync("book.txt");

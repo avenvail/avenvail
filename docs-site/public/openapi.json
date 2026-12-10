@@ -2011,7 +2011,7 @@
           "Files"
         ],
         "summary": "List files",
-        "description": "Owner-scoped listing with filename search, type and tag filters and keyset pagination. `folder` is a folder ID or `root`; without it the whole library is listed. `recursive` widens a folder ID to its descendants. `tag` keeps files with every given tag, or any of them when `match` is `any`. `id` limits the result to the given files, so a client can check whether they still match. `q` matches names containing it, and files where each of its words starts a word somewhere on the file: its name, a tag, a searchable field or a text attachment. A quoted phrase must appear within one of those, and a word or phrase after `-` leaves out files that have it anywhere. `field.{id}` keeps files whose field has that value; an empty value keeps files where the field has any value.\n\nAPI token with the `files:read` scope, or a dashboard session.",
+        "description": "Owner-scoped listing with filename search, type and tag filters and keyset pagination. `folder` is a folder ID or `root`; without it the whole library is listed. `recursive` widens a folder ID to its descendants. `tag` keeps files with every given tag, or any of them when `match` is `any`. `id` limits the result to the given files, so a client can check whether they still match. `q` matches names containing it, and files where each of its words starts a word somewhere on the file: its name, a tag, a searchable field or a text attachment. A quoted phrase must appear within one of those, and a word or phrase after `-` leaves out files that have it anywhere. `field.{id}` keeps files whose field has that value; an empty value keeps files where the field has any value. `only=contents` keeps files whose words matched only in attachment text: not in the name, a tag or a field.\n\nAPI token with the `files:read` scope, or a dashboard session.",
         "operationId": "ListFiles",
         "parameters": [
           {
@@ -2094,6 +2094,13 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "only",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],

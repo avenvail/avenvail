@@ -57,6 +57,12 @@ public interface ISearchIndex
     IQueryable<StoredFile> Filter(AvenvailDbContext db, IQueryable<StoredFile> files, SearchQuery query, Guid ownerId);
 
     /// <summary>
+    /// Narrows <paramref name="files"/> to those no word of <paramref name="query"/> matches in the name, a tag or a field,
+    /// so what matched was attachment text. Without words, none are left.
+    /// </summary>
+    IQueryable<StoredFile> OnlyInContents(AvenvailDbContext db, IQueryable<StoredFile> files, SearchQuery query, Guid ownerId);
+
+    /// <summary>
     /// Ids of the owner's files whose entry for a field matches any of <paramref name="terms"/>.
     /// <paramref name="slot"/> tells apart several of these in one query.
     /// </summary>
@@ -214,8 +220,24 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
         return files;
     }
 
-    /// <summary>Files with an entry matching each term (<paramref name="all"/>) or any term.</summary>
-    private static IQueryable<Guid> Matching(AvenvailDbContext db, IReadOnlyList<SearchTerm> terms, Guid ownerId, bool all, string prefix)
+    public IQueryable<StoredFile> OnlyInContents(AvenvailDbContext db, IQueryable<StoredFile> files, SearchQuery query, Guid ownerId)
+    {
+        if (query.Include.Count == 0)
+        {
+            return files.Where(f => false);
+        }
+        var metadata = Matching(db, query.Include, ownerId, all: false, "sc", $"e.\"Source\" IN {MetadataSources}");
+        files = files.Where(f => !metadata.Contains(f.Id));
+        foreach (var term in query.Include)
+        {
+            var pattern = "%" + SearchIndex.EscapeLike(term.Text) + "%";
+            files = files.Where(f => !EF.Functions.Like(f.DisplayName, pattern, "\\"));
+        }
+        return files;
+    }
+
+    /// <summary>Files with an entry matching each term (<paramref name="all"/>) or any term, and <paramref name="where"/> when given.</summary>
+    private static IQueryable<Guid> Matching(AvenvailDbContext db, IReadOnlyList<SearchTerm> terms, Guid ownerId, bool all, string prefix, string? where = null)
     {
         var parameters = new List<object>();
         var selects = new List<string>();
@@ -227,7 +249,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             parameters.Add(new SqliteParameter(owner, Key(ownerId)));
             selects.Add($"""
                 SELECT e."FileId" FROM "SearchEntries" e
-                WHERE {EntryMatches(term)} AND e."OwnerId" = {owner}
+                WHERE {EntryMatches(term)} AND e."OwnerId" = {owner}{(where is null ? "" : " AND " + where)}
                 """);
         }
         var sql = $"""SELECT "FileId" AS "Value" FROM ({string.Join(all ? " INTERSECT " : " UNION ", selects)})""";

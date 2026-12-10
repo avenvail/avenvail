@@ -315,6 +315,7 @@ export function libraryHandlers(store: DemoStore): HttpHandler[] {
 			if (tags.length) {
 				results = results.filter(r => p.get('match') === 'any' ? tags.some(t => r.file.detail.tags.some(x => x.id === t)) : tags.every(t => r.file.detail.tags.some(x => x.id === t)))
 			}
+			if (p.get('only') === 'contents') results = results.filter(r => r.matchedIn?.length && r.matchedIn.every(k => k === 'attachment'))
 			const sorted = sortResults(results, ({ name: 'name-asc', size: 'size-desc' } as Record<string, string>)[p.get('sort') ?? ''] ?? p.get('sort') ?? 'newest')
 			const limit = Math.min(Math.max(Number(p.get('limit') ?? 60), 1), 200)
 			const start = Number(p.get('cursor') ?? 0)

@@ -110,16 +110,17 @@ public static class FileEndpoints
     /// its name, a tag, a searchable field or a text attachment. A quoted phrase must appear within one of those, and
     /// a word or phrase after <c>-</c> leaves out files that have it anywhere. <c>field.{id}</c>
     /// keeps files whose field has that value; an empty value keeps files where the field has any value.
+    /// <c>only=contents</c> keeps files whose words matched only in attachment text: not in the name, a tag or a field.
     /// </summary>
     private static async Task<IResult> ListAsync(
-        string? q, string? sort, [FromQuery] string[]? type, string? folder, bool? recursive, [FromQuery] Guid[]? tag, string? match, [FromQuery] Guid[]? id, string? cursor, int? limit,
+        string? q, string? sort, [FromQuery] string[]? type, string? folder, bool? recursive, [FromQuery] Guid[]? tag, string? match, [FromQuery] Guid[]? id, string? cursor, int? limit, string? only,
         HttpRequest request, ClaimsPrincipal user, LibraryFiles files, CancellationToken ct)
     {
         var fields = request.Query
             .Where(p => p.Key.StartsWith(FieldFilters.Prefix, StringComparison.Ordinal))
             .Select(p => KeyValuePair.Create(p.Key, p.Value.ToString()))
             .ToList();
-        var result = await files.ListAsync(LibraryActor.From(user), new FileListQuery(q, sort, type, folder, recursive, tag, match, id, cursor, limit, fields), ct);
+        var result = await files.ListAsync(LibraryActor.From(user), new FileListQuery(q, sort, type, folder, recursive, tag, match, id, cursor, limit, fields, only), ct);
         return result.ToHttp(Results.Ok);
     }
 

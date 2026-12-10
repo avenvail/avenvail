@@ -26,7 +26,8 @@ public sealed record FileListQuery(
     IReadOnlyList<Guid>? Ids = null,
     string? Cursor = null,
     int? Limit = null,
-    IReadOnlyList<KeyValuePair<string, string>>? Fields = null);
+    IReadOnlyList<KeyValuePair<string, string>>? Fields = null,
+    string? Only = null);
 
 /// <summary>A person's files: listing and search, details, rename, move and trash.</summary>
 public sealed class LibraryFiles(IServiceScopeFactory scopes,
@@ -65,6 +66,10 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
         if (request.Match is not null and not "all" and not "any")
         {
             return new LibraryProblem(StatusCodes.Status400BadRequest, "invalid_match", "Tag matching must be all or any.");
+        }
+        if (request.Only is not null and not "contents")
+        {
+            return new LibraryProblem(StatusCodes.Status400BadRequest, "invalid_only", "Only must be contents.");
         }
         FileCursor? after = null;
         if (request.Cursor is not null && (after = FileCursor.Parse(request.Cursor, sort)) is null)
@@ -133,6 +138,10 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
         if (!search.Text.IsEmpty)
         {
             query = db.Search.Filter(db, query, search.Text, ownerId);
+        }
+        if (request.Only == "contents")
+        {
+            query = db.Search.OnlyInContents(db, query, search.Text, ownerId);
         }
         if (types.Count > 0)
         {

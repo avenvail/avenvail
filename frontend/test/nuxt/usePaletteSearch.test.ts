@@ -59,7 +59,7 @@ describe('usePaletteSearch', () => {
 
 	it('finds each kind of named item by name', async () => {
 		respond('listShares', { items: [{ id: 's1', name: 'Receipts for Sam', active: true, url: 'https://x/s/1', file: { id: 'x', name: 'a.pdf' } }], nextCursor: null })
-		respond('listFiles', { items: [file('receipt-1')], total: 1 })
+		listFiles.mockImplementation(async options => ({ data: options?.query?.only ? { items: [], total: 0 } : { items: [file('receipt-1')], total: 1 } }))
 		const { term, found } = await setup()
 		term.value = 'receipt'
 		await flushPromises()
@@ -123,20 +123,25 @@ describe('usePaletteSearch', () => {
 		expect(found.files.value).toEqual([])
 	})
 
-	it('puts files found only in their text under their own group, after three characters', async () => {
+	it('asks for files found only in their text apart, after three characters', async () => {
 		const inText = (id: string) => file(id, undefined, { matchedIn: ['attachment'], matches: [match('attachment', 'Document text', [{ text: 'the ', hit: false }, { text: 'invoice', hit: true }])] })
-		respond('listFiles', { items: [file('invoice-1'), inText('scan'), file('tagged', undefined, { matchedIn: ['tag'], matches: [match('tag', 'invoice')] })], total: 3 })
+		listFiles.mockImplementation(async options => options?.query?.only === 'contents'
+			? { data: { items: [inText('scan'), inText('deep')], total: 2 } }
+			: { data: { items: [file('invoice-1'), inText('scan'), file('tagged', undefined, { matchedIn: ['tag'], matches: [match('tag', 'invoice')] })], total: 4 } })
 		const { term, found } = await setup()
 		term.value = 'invoice'
 		await flushPromises()
 		expect(found.files.value.map(f => f.id)).toEqual(['invoice-1', 'tagged'])
-		expect(found.contents.value.map(f => f.id)).toEqual(['scan'])
+		expect(found.contents.value.map(f => f.id)).toEqual(['scan', 'deep'])
 		expect(snippetText(found.contents.value[0]!, m => m.sourceName!)).toBe('Document text: the invoice')
 		expect(snippetMatch(found.contents.value[0]!)?.parts.filter(p => p.hit).map(p => p.text)).toEqual(['invoice'])
-		expect(listFiles).toHaveBeenLastCalledWith(expect.objectContaining({ query: { q: 'invoice', sort: 'best', limit: 16 } }))
+		expect(listFiles).toHaveBeenCalledWith(expect.objectContaining({ query: { q: 'invoice', sort: 'best', limit: 16 } }))
+		expect(listFiles).toHaveBeenCalledWith(expect.objectContaining({ query: { q: 'invoice', sort: 'best', only: 'contents', limit: 6 } }))
+		listFiles.mockClear()
 		term.value = 'in'
 		await flushPromises()
 		expect(found.contents.value).toEqual([])
+		expect(listFiles).toHaveBeenCalledTimes(1)
 	})
 
 	it('keeps a file whose name has the word with the files', () => {
@@ -155,7 +160,7 @@ describe('usePaletteSearch', () => {
 		await flushPromises()
 		term.value = 'invo'
 		await flushPromises()
-		expect(signals.map(s => s.aborted)).toEqual([true, false])
+		expect(signals.map(s => s.aborted)).toEqual([true, true, false, false])
 	})
 
 	it('keeps files found in their text with the files below three characters', async () => {

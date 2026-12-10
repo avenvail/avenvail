@@ -4996,6 +4996,7 @@ export type ListFilesData = {
         id?: Array<string>;
         cursor?: string;
         limit?: number;
+        only?: string;
     };
     url: '/api/v1/files';
 };

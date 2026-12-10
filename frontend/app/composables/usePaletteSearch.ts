@@ -60,13 +60,16 @@ export function usePaletteSearch(term: Ref<string>) {
 	const uploadLinks = useSharedCache('palette-upload-links', async () => (await Api.listUploadLinks({ query: { limit: 200 } })).data.items, (): UploadLink[] => [])
 
 	const found = ref<FileItem[]>([])
+	const inContents = ref<FileItem[]>([])
 	const total = ref(0)
 	const invalid = ref<string | null>(null)
 	const loading = ref(false)
 	const shares = ref<Api.ShareListItem[]>([])
 	let fileSeq = 0
+	let contentSeq = 0
 	let shareSeq = 0
 	let fileRequest: AbortController | undefined
+	let contentRequest: AbortController | undefined
 	let shareRequest: AbortController | undefined
 
 	function quiet(load: () => Promise<void>) {
@@ -106,6 +109,24 @@ export function usePaletteSearch(term: Ref<string>) {
 		}
 	}
 
+	/** Files whose words matched only in their text, asked for apart so that many name matches can't crowd them out. */
+	async function searchContents(q: string) {
+		const mine = ++contentSeq
+		contentRequest?.abort()
+		if (q.length < contentsMinLength) {
+			inContents.value = []
+			return
+		}
+		const controller = contentRequest = new AbortController()
+		try {
+			const { data: page } = await Api.listFiles({ query: { q, sort: 'best', only: 'contents', limit: contentsShown }, signal: controller.signal })
+			if (mine === contentSeq) inContents.value = page.items
+		}
+		catch {
+			if (mine === contentSeq) inContents.value = []
+		}
+	}
+
 	async function searchShares(q: string) {
 		const mine = ++shareSeq
 		shareRequest?.abort()
@@ -122,10 +143,13 @@ export function usePaletteSearch(term: Ref<string>) {
 	watch(term, (q, previous) => {
 		if (!q) {
 			fileSeq++
+			contentSeq++
 			shareSeq++
 			fileRequest?.abort()
+			contentRequest?.abort()
 			shareRequest?.abort()
 			found.value = []
+			inContents.value = []
 			shares.value = []
 			invalid.value = null
 			loading.value = false
@@ -133,19 +157,25 @@ export function usePaletteSearch(term: Ref<string>) {
 		}
 		if (!previous) prepare()
 		searchFiles(q)
+		searchContents(q)
 		searchShares(q)
 	})
 
 	onScopeDispose(() => {
 		fileRequest?.abort()
+		contentRequest?.abort()
 		shareRequest?.abort()
 	})
 
 	const q = computed(() => term.value)
 	const splitContents = computed(() => q.value.length >= contentsMinLength)
 	return {
-		files: computed(() => splitContents.value ? found.value.filter(f => !foundInContents(f, q.value)).slice(0, filesShown) : found.value.slice(0, filesShown)),
-		contents: computed(() => splitContents.value ? found.value.filter(f => foundInContents(f, q.value)).slice(0, contentsShown) : []),
+		files: computed(() => {
+			if (!splitContents.value) return found.value.slice(0, filesShown)
+			const apart = new Set(inContents.value.map(f => f.id))
+			return found.value.filter(f => !apart.has(f.id) && !foundInContents(f, q.value)).slice(0, filesShown)
+		}),
+		contents: computed(() => splitContents.value ? inContents.value : []),
 		total,
 		invalid,
 		loading,
