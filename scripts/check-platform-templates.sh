@@ -47,6 +47,19 @@ for el in [root.find("Icon"), *root.findall("Screenshot"), profile.find("Icon")]
     url = (el.text or "").strip()
     if url.startswith(prefix) and not os.path.isfile(url[len(prefix):]):
         errors.append(f"{url} points at a file that is not in the repository")
+for name, worker_image, port, token in (("avenvail-ocr", "ghcr.io/avenvail/avenvail-ocr:latest", "8457", "OCR_TOKEN"),
+                                       ("avenvail-media", "ghcr.io/avenvail/avenvail-media:latest", "8458", "MEDIA_TOKEN")):
+    w = ET.parse(f"deployments/unraid/templates/{name}.xml").getroot()
+    wconfigs = {c.get("Target"): c for c in w.findall("Config")}
+    if (w.findtext("Repository") or "").strip() != worker_image: errors.append(f"{name}: <Repository> must be {worker_image}")
+    if (w.findtext("TemplateURL") or "").strip() != f"https://raw.githubusercontent.com/avenvail/unraid-templates/main/templates/{name}.xml":
+        errors.append(f"{name}: <TemplateURL> must point at its copy in avenvail/unraid-templates")
+    if "--read-only" not in (w.findtext("ExtraParams") or ""): errors.append(f"{name}: <ExtraParams> must include --read-only")
+    if w.find("WebUI") is not None: errors.append(f"{name}: workers have no web interface, so no <WebUI>")
+    p = wconfigs.get("8080")
+    if p is None or p.get("Type") != "Port" or p.get("Default") != port or (p.text or "") != port: errors.append(f"{name}: container port 8080 must default to host port {port}")
+    t = wconfigs.get(token)
+    if t is None or t.get("Required") != "true" or t.get("Mask") != "true" or (t.text or ""): errors.append(f"{name}: {token} must be required, masked and empty")
 for e in errors: print("unraid:", e, file=sys.stderr)
 sys.exit(1 if errors else 0)
 PY
