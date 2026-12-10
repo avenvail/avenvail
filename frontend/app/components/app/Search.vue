@@ -66,6 +66,13 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
 					: []),
 			]
 		: []),
+	...group('contents', t('search.contents'), found.contents.value.map(f => ({
+		label: f.name,
+		description: contentsSnippet(f),
+		suffix: formatBytes(f.size),
+		icon: fileIcon(f.mimeType),
+		to: withPreview(fileLocation(f), f.id),
+	}))),
 	...group('workflows', t('search.workflows'), found.workflows.value.map(w => ({
 		label: w.name,
 		suffix: [t(`automations.kind.${w.kind}`), w.enabled ? null : t('search.off')].filter(Boolean).join(' · '),

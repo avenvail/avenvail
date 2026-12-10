@@ -18,6 +18,10 @@ function respond(name: string, data: unknown) {
 	api[name]!.mockImplementation(async () => ({ data }))
 }
 
+function match(kind: SearchMatch['kind'], sourceName: string, parts: SearchMatch['parts'] = []): SearchMatch {
+	return { kind, sourceId: 's', sourceName, parts, from: null, fromName: null, fromIcon: null }
+}
+
 const cleanups: (() => void)[] = []
 
 beforeEach(() => {
@@ -67,7 +71,7 @@ describe('usePaletteSearch', () => {
 		expect(found.connections.value.map(c => c.id)).toEqual(['c2'])
 		expect(found.uploadRequests.value.map(l => l.id)).toEqual(['u1'])
 		expect(found.fields.value.map(f => f.id)).toEqual(['fd1'])
-		expect(listShares).toHaveBeenCalledWith({ query: { q: 'receipt', state: 'all', limit: 5 } })
+		expect(listShares).toHaveBeenCalledWith(expect.objectContaining({ query: { q: 'receipt', state: 'all', limit: 5 } }))
 	})
 
 	it('shows files without waiting for shared links', async () => {
@@ -117,5 +121,39 @@ describe('usePaletteSearch', () => {
 		await flushPromises()
 		expect(found.invalid.value).toBe('Unknown filter.')
 		expect(found.files.value).toEqual([])
+	})
+
+	it('puts files found only in their text under their own group, after three characters', async () => {
+		const inText = (id: string) => file(id, undefined, { matches: [match('attachment', 'Document text', [{ text: 'the ', hit: false }, { text: 'invoice', hit: true }])] })
+		respond('listFiles', { items: [file('invoice-1'), inText('scan'), file('tagged', undefined, { matches: [match('tag', 'invoice')] })], total: 3 })
+		const { term, found } = await setup()
+		term.value = 'invoice'
+		await flushPromises()
+		expect(found.files.value.map(f => f.id)).toEqual(['invoice-1', 'tagged'])
+		expect(found.contents.value.map(f => f.id)).toEqual(['scan'])
+		expect(contentsSnippet(found.contents.value[0]!)).toBe('Document text: the invoice')
+		expect(listFiles).toHaveBeenLastCalledWith(expect.objectContaining({ query: { q: 'invoice', sort: 'best', limit: 16 } }))
+		term.value = 'in'
+		await flushPromises()
+		expect(found.contents.value).toEqual([])
+	})
+
+	it('keeps a file whose name has the word with the files', () => {
+		const f = file('invoice', undefined, { matches: [match('attachment', 'Document text', [{ text: 'invoice', hit: true }])] })
+		expect(foundInContents(f, 'invoice')).toBe(false)
+	})
+
+	it('cancels the previous request when the term changes', async () => {
+		const signals: AbortSignal[] = []
+		listFiles.mockImplementation((options) => {
+			signals.push((options as { signal: AbortSignal }).signal)
+			return new Promise(() => {})
+		})
+		const { term } = await setup()
+		term.value = 'inv'
+		await flushPromises()
+		term.value = 'invo'
+		await flushPromises()
+		expect(signals.map(s => s.aborted)).toEqual([true, false])
 	})
 })

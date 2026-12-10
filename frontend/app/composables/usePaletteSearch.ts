@@ -2,6 +2,28 @@ import type { Ref } from 'vue'
 import * as Api from '~/api/generated'
 
 const perGroup = 5
+const filesShown = 8
+const contentsShown = 6
+const filesAsked = 16
+const contentsMinLength = 3
+const spaces = /\s+/g
+
+/** Whether a file was found only by its attachment text, such as a document's text or OCR, not by its name, tags or fields. */
+export function foundInContents(f: FileItem, term: string) {
+	const matches = f.matches ?? []
+	if (!matches.some(m => m.kind === 'attachment')) return false
+	if (matches.some(m => m.kind !== 'attachment')) return false
+	const name = normalizeText(f.name)
+	return !textWords(term).some(w => name.includes(w))
+}
+
+/** The best attachment match of a file as one line, such as "Document text: …the invoice total…". */
+export function contentsSnippet(f: FileItem) {
+	const match = f.matches?.find(m => m.kind === 'attachment')
+	if (!match) return undefined
+	const text = match.parts.map(p => p.text).join('').replace(spaces, ' ').trim()
+	return match.sourceName ? `${match.sourceName}: ${text}` : text
+}
 
 /**
  * What the search palette finds for a term: files and shared links from the server, and the person's folders, tags,
@@ -17,13 +39,15 @@ export function usePaletteSearch(term: Ref<string>) {
 	const workflows = useSharedCache('palette-workflows', async () => (await Api.listWorkflows()).data.items, (): WorkflowItem[] => [])
 	const uploadLinks = useSharedCache('palette-upload-links', async () => (await Api.listUploadLinks({ query: { limit: 200 } })).data.items, (): UploadLink[] => [])
 
-	const files = ref<FileItem[]>([])
+	const found = ref<FileItem[]>([])
 	const total = ref(0)
 	const invalid = ref<string | null>(null)
 	const loading = ref(false)
 	const shares = ref<Api.ShareListItem[]>([])
 	let fileSeq = 0
 	let shareSeq = 0
+	let fileRequest: AbortController | undefined
+	let shareRequest: AbortController | undefined
 
 	function quiet(load: () => Promise<void>) {
 		load().catch(() => {})
@@ -41,17 +65,19 @@ export function usePaletteSearch(term: Ref<string>) {
 
 	async function searchFiles(q: string) {
 		const mine = ++fileSeq
+		fileRequest?.abort()
+		const controller = fileRequest = new AbortController()
 		loading.value = true
 		try {
-			const { data: page } = await Api.listFiles({ query: { q, sort: 'best', limit: 8 } })
+			const { data: page } = await Api.listFiles({ query: { q, sort: 'best', limit: filesAsked }, signal: controller.signal })
 			if (mine !== fileSeq) return
-			files.value = page.items
+			found.value = page.items
 			total.value = page.total ?? page.items.length
 			invalid.value = null
 		}
 		catch (e) {
 			if (mine !== fileSeq) return
-			files.value = []
+			found.value = []
 			const problems = (e as { data?: Problem })?.data?.args?.problems as SearchProblem[] | undefined
 			invalid.value = problems?.length ? problems.map(p => te(`searchErrors.${p.code}`) ? t(`searchErrors.${p.code}`, p.args) : p.message).join(' ') : null
 		}
@@ -62,8 +88,10 @@ export function usePaletteSearch(term: Ref<string>) {
 
 	async function searchShares(q: string) {
 		const mine = ++shareSeq
+		shareRequest?.abort()
+		const controller = shareRequest = new AbortController()
 		try {
-			const { data: page } = await Api.listShares({ query: { q, state: 'all', limit: perGroup } })
+			const { data: page } = await Api.listShares({ query: { q, state: 'all', limit: perGroup }, signal: controller.signal })
 			if (mine === shareSeq) shares.value = page.items
 		}
 		catch {
@@ -75,7 +103,9 @@ export function usePaletteSearch(term: Ref<string>) {
 		if (!q) {
 			fileSeq++
 			shareSeq++
-			files.value = []
+			fileRequest?.abort()
+			shareRequest?.abort()
+			found.value = []
 			shares.value = []
 			invalid.value = null
 			loading.value = false
@@ -86,9 +116,15 @@ export function usePaletteSearch(term: Ref<string>) {
 		searchShares(q)
 	})
 
+	onScopeDispose(() => {
+		fileRequest?.abort()
+		shareRequest?.abort()
+	})
+
 	const q = computed(() => term.value)
 	return {
-		files,
+		files: computed(() => found.value.filter(f => !foundInContents(f, q.value)).slice(0, filesShown)),
+		contents: computed(() => q.value.length < contentsMinLength ? [] : found.value.filter(f => foundInContents(f, q.value)).slice(0, contentsShown)),
 		total,
 		invalid,
 		loading,
