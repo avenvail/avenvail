@@ -19,7 +19,7 @@ fail() { echo "image start: $*" >&2; exit 1; }
 # start <name> [docker run args...]: starts $run_id-<name>, records it, waits until healthy.
 start() {
 	local name=$run_id-$1; shift
-	docker run -d --name "$name" -e Avenvail__BaseUrl=http://localhost:8080 "$@" "$image" >/dev/null || fail "could not start $name"
+	docker run -d --name "$name" -e Avenvail__BaseUrl=http://localhost:8080 -e "$dotted_env" "$@" "$image" >/dev/null || fail "could not start $name"
 	containers+=("$name")
 	for _ in $(seq 60); do
 		case $(docker inspect -f '{{.State.Health.Status}}' "$name") in
@@ -34,15 +34,23 @@ start() {
 
 process_ids() { docker exec "$run_id-$1" sh -c 'stat -c %u:%g /proc/1'; }
 
+dotted_env=Logging__LogLevel__Microsoft.AspNetCore=Warning
+keeps_dotted_env() {
+	docker exec --user "$(process_ids "$1")" "$run_id-$1" cat /proc/1/environ | tr '\0' '\n' | grep -qxF "$dotted_env" \
+		|| fail "$1 start dropped $dotted_env"
+}
+
 # Default: the image's own user, with a named volume as compose.yaml uses.
 docker volume create "$run_id-data" >/dev/null && volumes+=("$run_id-data")
 start default -v "$run_id-data:/data"
 [[ $(process_ids default) == 1654:1654 ]] || fail "default start should run as 1654:1654"
+keeps_dotted_env default
 
 # Started as root with host folders Docker created as root (as on Unraid or CasaOS).
 sudo install -d -o root -g root "$work/data" "$work/backups"
 start puid --user 0:0 -e PUID=99 -e PGID=100 -v "$work/data:/data" -v "$work/backups:/backups"
 [[ $(process_ids puid) == 99:100 ]] || fail "PUID=99 PGID=100 should run as 99:100"
+keeps_dotted_env puid
 [[ -z $(sudo find "$work" -mindepth 1 \( ! -user 99 -o ! -group 100 \)) ]] || fail "/data and /backups should belong to 99:100"
 docker rm -f "$run_id-puid" >/dev/null
 
