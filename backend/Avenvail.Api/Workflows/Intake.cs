@@ -76,9 +76,14 @@ public static class ReservedFiles
         }
         var writer = sp.GetRequiredService<BlobWriter>();
         WrittenBlob blob;
-        await using (var input = sp.GetRequiredService<WorkingStorage>().OpenRead(item.Path))
+        try
         {
+            await using var input = sp.GetRequiredService<WorkingStorage>().OpenRead(item.Path);
             blob = await writer.WriteAsync(input, item.Size, ct);
+        }
+        catch (NodeException e) when (e.Code == "resource_unavailable")
+        {
+            return false;
         }
         try
         {

@@ -570,6 +570,24 @@ public sealed class IntakeTests : IDisposable
         Assert.Equal(("upload.bin", "application/octet-stream"), UploadQuarantinedTrigger.TestUpload(["not a type"]));
 
     [Fact]
+    public async Task Release_after_a_delete_removed_the_content_is_a_conflict()
+    {
+        var workflow = await PublishAsync(Intake(BreakThenSave, BreakEdges));
+        var (_, secret) = await TokenAsync(IntakeModes.Workflow, workflow);
+        BreakNode.FailuresLeft = 10;
+        var upload = await UploadAsync(Screenshot(30, 30, 0), "a.png", secret);
+        await DrainAsync();
+        var fileId = upload.GetProperty("id").GetGuid();
+        var reservation = (await ReservationAsync(fileId))!;
+        var path = await WithDb(db => db.WorkingItems.AsNoTracking().Where(i => i.Id == reservation.ReceivedItemId).Select(i => i.Path).SingleAsync());
+        File.Delete(_factory.Services.GetRequiredService<WorkingStorage>().Full(path));
+
+        var response = await ApiAsync(HttpMethod.Post, $"/api/v1/quarantine/{fileId}/release");
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(ReservationStates.Quarantined, (await ReservationAsync(fileId))!.State);
+    }
+
+    [Fact]
     public async Task Release_and_delete_resolve_quarantine_once()
     {
         var workflow = await PublishAsync(Intake(BreakThenSave, BreakEdges));
