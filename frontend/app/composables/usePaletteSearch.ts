@@ -37,11 +37,6 @@ export function snippetMatch(f: FileItem): SearchMatch | undefined {
 	return { ...match, parts }
 }
 
-/** A match as plain text, such as "Document text: …the invoice total…". */
-export function snippetText(match: SearchMatch, label: (m: SearchMatch) => string) {
-	return `${label(match)}: ${match.parts.map(p => p.text).join('').trim()}`
-}
-
 /**
  * What the search palette finds for a term: files and shared links from the server, and the person's folders, tags,
  * workflows, connections, upload requests and fields matched by name from shared lists. Every list is the signed-in

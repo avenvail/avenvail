@@ -40,7 +40,7 @@ public static class FileEndpoints
     }
 
     /// <param name="TextUrl">The text read from the document (its "Document text" attachment), when it has one.</param>
-    /// <param name="MatchedIn">For a search, the kinds of every source one of its words matched in (name, tag, field, attachment), including those beyond the snippets in <paramref name="Matches"/>. Filter values don't count.</param>
+    /// <param name="MatchedIn">For a search, the kinds of every source one of its words matched in (name, tag, field, attachment), including those beyond the snippets in <paramref name="Matches"/>. Filter values don't count: null outside a search, and for a search of filters only.</param>
     public sealed record FileListItem(
         Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, IReadOnlyList<TagEndpoints.TagRef> Tags,
         string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt, IReadOnlyList<SearchMatch>? Matches = null, FileAutomationStatus? Automation = null,
@@ -98,7 +98,7 @@ public static class FileEndpoints
 
     public sealed record UpdateFileRequest(string? Name, int? Revision);
 
-    /// <param name="Total">How many files match the filters; only on the first page.</param>
+    /// <param name="Total">How many files match the filters; only on the first page. With <c>only</c>, how many are on that side of the split.</param>
     public sealed record FileListPage(IReadOnlyList<FileListItem> Items, string? NextCursor, int? Total = null);
 
     /// <summary>

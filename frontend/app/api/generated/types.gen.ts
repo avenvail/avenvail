@@ -774,7 +774,7 @@ export type FileListItem = {
     textUrl: null | string;
     durationMs: null | number;
     /**
-     * For a search, the kinds of every source one of its words matched in (name, tag, field, attachment), including those beyond the snippets in Matches. Filter values don't count.
+     * For a search, the kinds of every source one of its words matched in (name, tag, field, attachment), including those beyond the snippets in Matches. Filter values don't count: null outside a search, and for a search of filters only.
      */
     matchedIn: null | Array<'name' | 'tag' | 'field' | 'attachment'>;
 };
@@ -783,7 +783,7 @@ export type FileListPage = {
     items: Array<FileListItem>;
     nextCursor: null | string;
     /**
-     * How many files match the filters; only on the first page.
+     * How many files match the filters; only on the first page. With `only`, how many are on that side of the split.
      */
     total: null | number;
 };

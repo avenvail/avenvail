@@ -9,15 +9,7 @@
 		:fuse="{ resultLimit: 12 }"
 	>
 		<template #file-description="{ item }">
-			<span v-if="item.match" class="truncate" :title="item.description" data-testid="palette-snippet" :data-kind="item.match.kind">
-				<span class="text-dimmed">{{ matchLabel(item.match) }}: </span>
-				<template v-for="(part, i) in item.match.parts" :key="i">
-					<mark v-if="part.hit" class="bg-transparent text-highlighted font-medium">{{ part.text }}</mark>
-					<template v-else>
-						{{ part.text }}
-					</template>
-				</template>
-			</span>
+			<FilesSearchSnippet as="span" :matches="item.snippet" data-testid="palette-snippet" />
 		</template>
 		<template #empty="{ searchTerm: q }">
 			{{ loading ? t('search.searching') : invalid ? t('search.invalid', { problem: invalid }) : t('search.empty', { q }) }}
@@ -47,18 +39,17 @@ function group(id: string, label: string, items: CommandPaletteItem[]): CommandP
 	return items.length ? [{ id, label, ignoreFilter: true, items: items.map(i => ({ ...i, active: false })) }] : []
 }
 
-function matchLabel(m: SearchMatch) {
-	return m.kind === 'tag' ? t('search.matchTag') : m.sourceName ?? ''
-}
+const { title } = useMatchLabels()
 
 function fileItem(f: FileItem): CommandPaletteItem {
 	const match = snippetMatch(f)
+	const snippet = match ? [match, ...(f.matches ?? []).filter(m => m.kind !== 'name').slice(1)] : []
 	return {
 		label: f.name,
 		suffix: formatBytes(f.size),
 		icon: fileIcon(f.mimeType),
 		to: withPreview(fileLocation(f), f.id),
-		...(match ? { description: snippetText(match, matchLabel), match, slot: 'file' } : {}),
+		...(match ? { description: title(snippet), snippet, slot: 'file' } : {}),
 	}
 }
 

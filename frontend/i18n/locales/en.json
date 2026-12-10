@@ -1254,7 +1254,6 @@
     "placeholder": "Search files, workflows, settings…",
     "files": "Files",
     "contents": "In file contents",
-    "matchTag": "Tag",
     "incomplete": "Some results couldn't load",
     "pages": "Pages",
     "description": "Find files, folders, tags, workflows, connections, shared links and more, or jump to a page.",

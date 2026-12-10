@@ -280,6 +280,7 @@ public sealed class SearchTests : IDisposable
 
         var withPresence = Assert.Single((await PageAsync(_client, "vendor:acme notes:")).GetProperty("items").EnumerateArray());
         Assert.Equal(vendor, withPresence.GetProperty("matches")[0].GetProperty("sourceId").GetString());
+        Assert.Equal(JsonValueKind.Null, withPresence.GetProperty("matchedIn").ValueKind);
     }
 
     [Fact]

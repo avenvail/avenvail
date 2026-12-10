@@ -242,7 +242,7 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
             .Any(t => t.Length > 0 && SearchIndex.LikeContains(name, t));
         if (!inName || kinds?.Contains(SearchSources.Name) == true)
         {
-            return kinds;
+            return kinds is { Count: > 0 } ? kinds : null;
         }
         return [.. (kinds ?? []).Append(SearchSources.Name).Order(StringComparer.Ordinal)];
     }
