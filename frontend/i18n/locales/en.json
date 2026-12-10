@@ -834,7 +834,10 @@
       "read": "Read back",
       "delete": "Delete"
     },
-    "configHint": "Storage is set in the server configuration. See the README to switch between local disk and S3."
+    "configHint": "Storage is set in the server configuration.",
+    "configDocs": "Storage settings",
+    "switchHint": "Switching between local disk and S3 doesn't move existing files.",
+    "switchDocs": "How to move them"
   },
   "processing": {
     "title": "Processing",

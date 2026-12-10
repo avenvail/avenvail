@@ -1,6 +1,6 @@
 <template>
 	<section class="space-y-6">
-		<AppSectionHeader :title="t('clients.title')" :description="t('clients.intro')" />
+		<AppSectionHeader :title="t('clients.title')" :description="t('clients.intro')" docs="/getting-started/other-clients" />
 
 		<div v-if="created" class="space-y-4">
 			<TokenSecret :created="created" :info="info ?? null" :initial-client="client" :initial-link="access === 'page' ? 'page' : 'file'" />

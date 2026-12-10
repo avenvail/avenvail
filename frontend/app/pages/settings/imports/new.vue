@@ -12,7 +12,12 @@
 
 		<template v-else-if="step === 'source'">
 			<URadioGroup v-model="kind" :items="sourceItems" variant="card" data-testid="import-source" />
-			<UAlert v-if="capabilities && capabilities.roots.length === 0 && kind === 'folder'" color="neutral" variant="subtle" icon="i-lucide-info" :description="t('imports.noRoots')" />
+			<UAlert v-if="capabilities && capabilities.roots.length === 0 && kind === 'folder'" color="neutral" variant="subtle" icon="i-lucide-info" :description="t('imports.noRoots')" data-testid="import-no-roots">
+				<template #description>
+					{{ t('imports.noRoots') }}
+					<AppDocsLink path="/self-hosting/importing#make-a-folder-available" class="align-baseline" />
+				</template>
+			</UAlert>
 			<div class="flex justify-end">
 				<UButton trailing-icon="i-lucide-arrow-right" :disabled="!kind" @click="step = 'configure'">
 					{{ t('imports.next') }}

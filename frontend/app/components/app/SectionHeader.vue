@@ -8,6 +8,7 @@
 				<slot name="description">
 					{{ description }}
 				</slot>
+				<AppDocsLink v-if="docs" :path="docs" :label="docsLabel" class="align-baseline" />
 			</p>
 		</div>
 		<slot />
@@ -15,5 +16,5 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ title: string, description?: string }>()
+defineProps<{ title: string, description?: string, docs?: string, docsLabel?: string }>()
 </script>
