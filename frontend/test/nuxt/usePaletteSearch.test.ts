@@ -156,4 +156,20 @@ describe('usePaletteSearch', () => {
 		await flushPromises()
 		expect(signals.map(s => s.aborted)).toEqual([true, false])
 	})
+
+	it('keeps files found in their text with the files below three characters', async () => {
+		const inText = file('scan', undefined, { matches: [match('attachment', 'OCR text', [{ text: 'in', hit: true }])] })
+		respond('listFiles', { items: [inText], total: 1 })
+		const { term, found } = await setup()
+		term.value = 'in'
+		await flushPromises()
+		expect(found.files.value.map(f => f.id)).toEqual(['scan'])
+		expect(found.contents.value).toEqual([])
+	})
+
+	it('checks the name against search words only, not filter values', () => {
+		const f = file('image-01', undefined, { name: 'image-01.png', matches: [match('attachment', 'OCR text', [{ text: 'invoice', hit: true }])] })
+		expect(foundInContents(f, 'invoice type:image')).toBe(true)
+		expect(foundInContents(f, 'image')).toBe(false)
+	})
 })

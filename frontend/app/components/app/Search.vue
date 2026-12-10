@@ -31,9 +31,28 @@ const found = usePaletteSearch(term)
 const { loading, invalid } = found
 const { path } = useFolders()
 
+/** Results never show as the current page, even when they link to the page that's open. */
 function group(id: string, label: string, items: CommandPaletteItem[]): CommandPaletteGroup<CommandPaletteItem>[] {
-	return items.length ? [{ id, label, ignoreFilter: true, items }] : []
+	return items.length ? [{ id, label, ignoreFilter: true, items: items.map(i => ({ ...i, active: false })) }] : []
 }
+
+function fileItem(f: FileItem): CommandPaletteItem {
+	return {
+		label: f.name,
+		suffix: formatBytes(f.size),
+		icon: fileIcon(f.mimeType),
+		to: withPreview(fileLocation(f), f.id),
+	}
+}
+
+const viewAll = computed<CommandPaletteItem[]>(() => term.value && (found.files.value.length || found.contents.value.length)
+	? [{
+			label: t('search.viewAll', { q: term.value }),
+			suffix: t('files.matching', { n: found.total.value }, found.total.value),
+			icon: 'i-lucide-search',
+			to: { path: '/', query: { q: term.value } },
+		}]
+	: [])
 
 const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
 	...group('folders', t('search.folders'), found.folders.value.map(f => ({
@@ -48,31 +67,14 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
 		icon: 'i-lucide-tag',
 		to: { path: '/', query: { q: `tag:${quoteSearchValue(tag.name)}` } },
 	}))),
-	...group('files', t('search.files'), term.value
-		? [
-				...found.files.value.map(f => ({
-					label: f.name,
-					suffix: formatBytes(f.size),
-					icon: fileIcon(f.mimeType),
-					to: withPreview(fileLocation(f), f.id),
-				})),
-				...(found.files.value.length
-					? [{
-							label: t('search.viewAll', { q: term.value }),
-							suffix: t('files.matching', { n: found.total.value }, found.total.value),
-							icon: 'i-lucide-search',
-							to: { path: '/', query: { q: term.value } },
-						}]
-					: []),
-			]
-		: []),
-	...group('contents', t('search.contents'), found.contents.value.map(f => ({
-		label: f.name,
-		description: contentsSnippet(f),
-		suffix: formatBytes(f.size),
-		icon: fileIcon(f.mimeType),
-		to: withPreview(fileLocation(f), f.id),
-	}))),
+	...group('files', t('search.files'), [
+		...found.files.value.map(fileItem),
+		...(found.contents.value.length ? [] : viewAll.value),
+	]),
+	...group('contents', t('search.contents'), [
+		...found.contents.value.map(f => ({ ...fileItem(f), description: contentsSnippet(f) })),
+		...(found.contents.value.length ? viewAll.value : []),
+	]),
 	...group('workflows', t('search.workflows'), found.workflows.value.map(w => ({
 		label: w.name,
 		suffix: [t(`automations.kind.${w.kind}`), w.enabled ? null : t('search.off')].filter(Boolean).join(' · '),

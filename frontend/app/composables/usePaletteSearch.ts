@@ -14,7 +14,7 @@ export function foundInContents(f: FileItem, term: string) {
 	if (!matches.some(m => m.kind === 'attachment')) return false
 	if (matches.some(m => m.kind !== 'attachment')) return false
 	const name = normalizeText(f.name)
-	return !textWords(term).some(w => name.includes(w))
+	return !searchWords(term).flatMap(textWords).some(w => name.includes(w))
 }
 
 /** The best attachment match of a file as one line, such as "Document text: …the invoice total…". */
@@ -122,9 +122,10 @@ export function usePaletteSearch(term: Ref<string>) {
 	})
 
 	const q = computed(() => term.value)
+	const splitContents = computed(() => q.value.length >= contentsMinLength)
 	return {
-		files: computed(() => found.value.filter(f => !foundInContents(f, q.value)).slice(0, filesShown)),
-		contents: computed(() => q.value.length < contentsMinLength ? [] : found.value.filter(f => foundInContents(f, q.value)).slice(0, contentsShown)),
+		files: computed(() => splitContents.value ? found.value.filter(f => !foundInContents(f, q.value)).slice(0, filesShown) : found.value.slice(0, filesShown)),
+		contents: computed(() => splitContents.value ? found.value.filter(f => foundInContents(f, q.value)).slice(0, contentsShown) : []),
 		total,
 		invalid,
 		loading,
