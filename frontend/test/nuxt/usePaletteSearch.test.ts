@@ -132,6 +132,7 @@ describe('usePaletteSearch', () => {
 		expect(found.files.value.map(f => f.id)).toEqual(['invoice-1', 'tagged'])
 		expect(found.contents.value.map(f => f.id)).toEqual(['scan'])
 		expect(contentsSnippet(found.contents.value[0]!)).toBe('Document text: the invoice')
+		expect(contentsMatch(found.contents.value[0]!)?.parts.filter(p => p.hit).map(p => p.text)).toEqual(['invoice'])
 		expect(listFiles).toHaveBeenLastCalledWith(expect.objectContaining({ query: { q: 'invoice', sort: 'best', limit: 16 } }))
 		term.value = 'in'
 		await flushPromises()
@@ -171,5 +172,10 @@ describe('usePaletteSearch', () => {
 		const f = file('image-01', undefined, { name: 'image-01.png', matches: [match('attachment', 'OCR text', [{ text: 'invoice', hit: true }])] })
 		expect(foundInContents(f, 'invoice type:image')).toBe(true)
 		expect(foundInContents(f, 'image')).toBe(false)
+	})
+
+	it('shortens the text before the first matched word', () => {
+		const f = file('scan', undefined, { matches: [match('attachment', 'OCR text', [{ text: 'NORTH STREET MARKET Saturday farmers market 1 Honey 500g 11.00 Sub', hit: false }, { text: 'total', hit: true }, { text: ' 25.50', hit: false }])] })
+		expect(contentsMatch(f)?.parts).toEqual([{ text: '…farmers market 1 Honey 500g 11.00 Sub', hit: false }, { text: 'total', hit: true }, { text: ' 25.50', hit: false }])
 	})
 })

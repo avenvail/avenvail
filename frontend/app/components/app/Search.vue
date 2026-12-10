@@ -8,6 +8,17 @@
 		:placeholder="t('search.placeholder')"
 		:fuse="{ resultLimit: 12 }"
 	>
+		<template #contents-description="{ item }">
+			<span v-if="item.match" class="truncate" data-testid="palette-snippet">
+				<span class="text-dimmed">{{ item.match.sourceName }}: </span>
+				<template v-for="(part, i) in item.match.parts" :key="i">
+					<mark v-if="part.hit" class="bg-transparent text-highlighted font-medium">{{ part.text }}</mark>
+					<template v-else>
+						{{ part.text }}
+					</template>
+				</template>
+			</span>
+		</template>
 		<template #empty="{ searchTerm: q }">
 			{{ loading ? t('search.searching') : invalid ? t('search.invalid', { problem: invalid }) : t('search.empty', { q }) }}
 		</template>
@@ -72,7 +83,7 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
 		...(found.contents.value.length ? [] : viewAll.value),
 	]),
 	...group('contents', t('search.contents'), [
-		...found.contents.value.map(f => ({ ...fileItem(f), description: contentsSnippet(f) })),
+		...found.contents.value.map(f => ({ ...fileItem(f), description: contentsSnippet(f), match: contentsMatch(f), slot: 'contents' })),
 		...(found.contents.value.length ? viewAll.value : []),
 	]),
 	...group('workflows', t('search.workflows'), found.workflows.value.map(w => ({

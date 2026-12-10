@@ -7,6 +7,7 @@ const contentsShown = 6
 const filesAsked = 16
 const contentsMinLength = 3
 const spaces = /\s+/g
+const leadLength = 40
 
 /** Whether a file was found only by its attachment text, such as a document's text or OCR, not by its name, tags or fields. */
 export function foundInContents(f: FileItem, term: string) {
@@ -17,11 +18,28 @@ export function foundInContents(f: FileItem, term: string) {
 	return !searchWords(term).flatMap(textWords).some(w => name.includes(w))
 }
 
-/** The best attachment match of a file as one line, such as "Document text: …the invoice total…". */
-export function contentsSnippet(f: FileItem) {
+/** The best attachment match of a file, on one line, with at most a few words before the first matched one so it stays in view. */
+export function contentsMatch(f: FileItem): SearchMatch | undefined {
 	const match = f.matches?.find(m => m.kind === 'attachment')
 	if (!match) return undefined
-	const text = match.parts.map(p => p.text).join('').replace(spaces, ' ').trim()
+	const parts = match.parts.map(p => ({ ...p, text: p.text.replace(spaces, ' ') }))
+	const first = parts.findIndex(p => p.hit)
+	if (first > 0) {
+		const before = parts.slice(0, first).map(p => p.text).join('')
+		if (before.length > leadLength) {
+			const cut = before.slice(-leadLength)
+			const space = cut.indexOf(' ')
+			parts.splice(0, first, { text: `…${space >= 0 ? cut.slice(space + 1) : cut}`, hit: false })
+		}
+	}
+	return { ...match, parts }
+}
+
+/** The best attachment match of a file as plain text, such as "Document text: …the invoice total…". */
+export function contentsSnippet(f: FileItem) {
+	const match = contentsMatch(f)
+	if (!match) return undefined
+	const text = match.parts.map(p => p.text).join('').trim()
 	return match.sourceName ? `${match.sourceName}: ${text}` : text
 }
 
