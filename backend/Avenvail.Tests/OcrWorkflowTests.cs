@@ -225,6 +225,7 @@ public sealed partial class AiWorkflowTests
         Assert.True(outputs.GetProperty("hasText").GetBoolean());
         Assert.Equal(0.93, outputs.GetProperty("confidence").GetDouble());
         Assert.Equal(6, outputs.GetProperty("words").GetArrayLength());
+        Assert.True(outputs.GetProperty("ocr").GetProperty("wordBoxes").GetBoolean());
         Assert.Equal(["eng", "deu"], outputs.GetProperty("ocr").GetProperty("languages").EnumerateArray().Select(l => l.GetString()));
 
         var request = _ocr!.Requests.Single(r => r.Path.StartsWith("/v1/ocr", StringComparison.Ordinal));
@@ -246,7 +247,15 @@ public sealed partial class AiWorkflowTests
         var run = await OcrRunAsync(await OcrConnectionAsync());
         Assert.Equal(6, Outputs(run).GetProperty("ocr").GetProperty("wordCount").GetInt32());
         Assert.Empty(Outputs(run).GetProperty("words").EnumerateArray());
+        Assert.False(Outputs(run).GetProperty("ocr").GetProperty("wordBoxes").GetBoolean());
     }
+
+    [Theory]
+    [InlineData("|  Link previews  |   |\n| --- | --- |\n|  How your share links look  |", 7)]
+    [InlineData("# Total\n\n- $12.50\n---\n**Paid**", 3)]
+    [InlineData("", 0)]
+    public void Words_counted_from_text_skip_markdown_punctuation(string text, int expected) =>
+        Assert.Equal(expected, Avenvail.Plugins.Ocr.ExtractTextNode.CountWords(text));
 
     [Fact]
     public async Task Text_longer_than_an_attachment_holds_is_cut_and_reported()
