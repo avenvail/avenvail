@@ -73,13 +73,17 @@ public sealed class ExtractTextNode : NodeDescriptor<ExtractTextNode.Settings>
             Help: "Overrides how the preset prepares the image. Leave these alone unless text is being missed."),
     ];
 
+    /// <summary>Words in text that came without word boxes, skipping Markdown such as table pipes and rules.</summary>
+    internal static int CountWords(string text) =>
+        text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(t => t.Any(char.IsLetterOrDigit));
+
     public override IReadOnlyList<NodeOutput> Outputs =>
     [
         new("text", WorkflowType.WorkingAttachment, Sensitive: true, Label: "Text", Description: "The recognized text, line by line, for Add attachment or an AI step, cut at 1 MiB. Empty when the file has no text.", MayBeEmpty: true),
         new("preview", WorkflowType.String, Sensitive: true, Label: "Preview", Description: $"The first {PreviewCharacters} characters of the text, for conditions and templates."),
         new("hasText", WorkflowType.Boolean, Label: "Has text", Description: "Whether any text was found."),
         new("confidence", WorkflowType.Number, Label: "Confidence", Description: "How sure the engine is of the text, from 0 to 1, weighted by word length.", MayBeEmpty: true, Example: "0.92"),
-        new("words", WorkflowType.List, Sensitive: true, Label: "Words", Description: $"Each word with its confidence and position in the image, up to {MaxWords}. Empty for documents."),
+        new("words", WorkflowType.List, Sensitive: true, Label: "Words", Description: $"Each word with its confidence and position in the image, up to {MaxWords}. Empty for documents, and for engines that return text without word positions, such as Mistral OCR, LlamaParse and AI vision models."),
         new("ocr", WorkflowType.Object, Label: "OCR details", Description: "The languages, preset, image size or page count, and how long it took."),
     ];
 
@@ -152,7 +156,7 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
             : null);
         var read = result.Text.Trim();
         var text = TextLimits.CutUtf8(read, ExtractTextNode.MaxTextBytes);
-        var wordCount = result.Words.Count > 0 ? result.Words.Count : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        var wordCount = result.Words.Count > 0 ? result.Words.Count : ExtractTextNode.CountWords(text);
         var details = new JsonObject
         {
             ["languages"] = new JsonArray([.. result.Languages.Select(l => JsonValue.Create(l))]),
@@ -167,6 +171,7 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
             ["durationMs"] = (long)result.Duration.TotalMilliseconds,
             ["wordCount"] = wordCount,
             ["wordsTruncated"] = result.Words.Count > ExtractTextNode.MaxWords,
+            ["wordBoxes"] = result.Words.Count > 0,
         };
         var words = new JsonArray([.. result.Words.Take(ExtractTextNode.MaxWords).Select(w => (JsonNode)new JsonObject
         {
@@ -189,6 +194,10 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
         else if (document && (result.Pages is null || pageCount is null))
         {
             step.Log("The engine doesn't say whether it read every page.");
+        }
+        if (!document && text.Length > 0 && result.Words.Count == 0)
+        {
+            step.Log("This engine returns text without word positions, so Words is empty and the word count comes from the text.");
         }
         if (text.Length == 0)
         {
