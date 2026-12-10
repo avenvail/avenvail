@@ -12,12 +12,7 @@
 
 		<template v-else-if="step === 'source'">
 			<URadioGroup v-model="kind" :items="sourceItems" variant="card" data-testid="import-source" />
-			<UAlert v-if="capabilities && capabilities.roots.length === 0 && kind === 'folder'" color="neutral" variant="subtle" icon="i-lucide-info" :description="t('imports.noRoots')" data-testid="import-no-roots">
-				<template #description>
-					{{ t('imports.noRoots') }}
-					<AppDocsLink path="/self-hosting/importing#make-a-folder-available" class="align-baseline" />
-				</template>
-			</UAlert>
+			<UAlert v-if="capabilities && capabilities.roots.length === 0 && kind === 'folder'" color="neutral" variant="subtle" icon="i-lucide-info" :description="t('imports.noRoots')" :actions="[{ label: t('docs.addFolder'), trailingIcon: 'i-lucide-arrow-up-right', color: 'neutral', variant: 'outline', to: docs('/self-hosting/importing#make-a-folder-available'), target: '_blank' }]" data-testid="import-no-roots" />
 			<div class="flex justify-end">
 				<UButton trailing-icon="i-lucide-arrow-right" :disabled="!kind" @click="step = 'configure'">
 					{{ t('imports.next') }}
@@ -69,6 +64,7 @@ import * as Api from '~/api/generated'
 definePageMeta({ admin: true })
 
 const { t } = useI18n()
+const docs = useDocs()
 const me = useState<Me | null>('me')
 
 const capabilities = ref<ImportCapabilities | null>(null)
