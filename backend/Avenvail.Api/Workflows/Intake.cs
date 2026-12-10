@@ -600,7 +600,14 @@ public sealed class QuarantineService(IServiceProvider services, AvenvailDbConte
         {
             return "reservation_changed";
         }
-        if (!await ReservedFiles.CommitReceivedAsync(services, db, reservation, ReservationStates.Quarantined, null, ct))
+        try
+        {
+            if (!await ReservedFiles.CommitReceivedAsync(services, db, reservation, ReservationStates.Quarantined, null, ct))
+            {
+                return "reservation_changed";
+            }
+        }
+        catch (NodeException e) when (e.Code == "resource_unavailable")
         {
             return "reservation_changed";
         }
