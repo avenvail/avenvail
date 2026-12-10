@@ -251,7 +251,7 @@ public sealed partial class AiWorkflowTests
     }
 
     [Theory]
-    [InlineData("|  Link previews  |   |\n| --- | --- |\n|  How your share links look  |", 6)]
+    [InlineData("|  Link previews  |   |\n| --- | --- |\n|  How your share links look  |", 7)]
     [InlineData("# Total\n\n- $12.50\n---\n**Paid**", 3)]
     [InlineData("", 0)]
     public void Words_counted_from_text_skip_markdown_punctuation(string text, int expected) =>
