@@ -38,7 +38,7 @@ export const examples: Example[] = [
 	{
 		id: 'photos',
 		label: 'Back up photos',
-		summary: 'Compresses new photos, strips location and camera metadata, and saves a copy to a WebDAV server like Nextcloud or a NAS.',
+		summary: 'Saves a smaller copy of each new photo, with camera and location data removed, to a WebDAV server like Nextcloud or a NAS.',
 		ai: false,
 		incoming: { name: 'IMG_4021.jpg', detail: 'Uploaded to Photos, with camera and GPS metadata', icon: 'i-lucide-image' },
 		steps: [

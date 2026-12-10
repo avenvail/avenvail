@@ -1,14 +1,14 @@
 # Avenvail
 
-Avenvail is an open-source, self-hosted file library for uploading, organizing, sharing, and automating your files. Use it just as a ShareX uploader, turn it into a searchable personal library, or wire up workflows to process and route files automatically.
+Avenvail is an open-source, self-hosted file library for uploading, organizing, sharing, and automating your files. Use it as a ShareX uploader, a searchable personal library, a way to automate your files, or all three.
 
-Everything runs in a single Docker container with no external database, cache, or queue server, using about 150 MB of RAM at idle. The setup wizard even generates your ShareX configuration for you.
+Avenvail runs in a single Docker container with no external database, cache, or queue server, and uses about 150 MB of RAM at idle. The setup wizard generates your ShareX configuration for you.
 
 **[Watch a full install from Docker to ShareX uploads in 57 seconds](https://avenvail.dev/#install-video)**
 
 - **Upload and share:** Send files from ShareX, Flameshot, your phone, the browser, or any HTTP client. Share unlisted links with passwords, expiry dates, and download limits, or use upload requests, code pastes, and short links.
 - **Organize and search:** Keep things sorted with folders, tags, and custom fields, and search the text inside PDFs and Office files.
-- **Automate:** Build visual workflows to rename, tag, organize, and route files, or send copies to Paperless-ngx, Immich, S3, or Discord. Built-in templates help you get started fast.
+- **Automate:** Build visual workflows to rename, tag, organize, and route files, or send copies to Paperless-ngx, Immich, S3, or Discord. There are ready-made templates to start from.
 
 AI providers, OCR and media workers, and the MCP server are all opt-in and stay off unless you enable them.
 

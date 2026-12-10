@@ -76,7 +76,7 @@
 						Every file can have an unlisted share link with a preview page, plus your own title, description, and accent color for Discord or Slack embeds. Lock a link with a password, cap the download count, set an expiry date, or revoke it whenever you're done.
 					</p>
 					<p class="mt-4 text-lg leading-relaxed text-toned">
-						It also covers a few handy extras: paste code onto a syntax-highlighted page, shorten long URLs, or create an upload request when someone without an account needs to send you files.
+						Pasted code gets a highlighted page, long URLs get short links, and upload requests let people without an account send you files.
 					</p>
 				</div>
 				<div class="relative sm:pe-24 lg:col-span-8 lg:pe-28">
@@ -155,7 +155,7 @@
 				</SectionLabel>
 				<div class="mt-5 grid gap-6 lg:grid-cols-12 lg:gap-10">
 					<h2 id="workflows" class="text-4xl leading-[1.04] font-semibold tracking-[-0.035em] text-balance text-highlighted sm:text-5xl lg:col-span-7 lg:text-[3.5rem]">
-						Automate how your files get handled
+						Let workflows handle the busywork
 					</h2>
 					<p class="text-lg leading-relaxed text-default lg:col-span-4 lg:col-start-9 lg:self-end">
 						Wire up steps in a visual editor to handle routine cleanup and routing. Workflows can run on upload, after processing finishes, when a tag or field changes, on a schedule, from an inbound webhook, or whenever you trigger them manually.
@@ -197,7 +197,7 @@
 							</div>
 						</dl>
 						<p class="mt-8 border-t border-default pt-6 leading-relaxed text-toned">
-							AI steps are completely optional. Connect a hosted provider or a local model to classify, extract, describe, and tag files, or leave AI unconnected.
+							AI steps are optional. Connect a hosted provider or a local model to classify, extract, describe, and tag files, or leave AI unconnected.
 							<a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">About AI steps</a>
 						</p>
 					</div>
@@ -215,7 +215,7 @@
 				</h2>
 				<div class="lg:col-span-5 lg:col-start-8 lg:pt-1">
 					<p class="text-lg leading-relaxed text-toned">
-						Out of the box, you get uploading, sharing, folders, tags, search, and rule-based workflows. Everything else is opt-in: <a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">AI connections</a>, the <a :href="`${links.docs}/ocr`" class="font-medium text-primary hover:underline">OCR</a> and <a :href="`${links.docs}/media`" class="font-medium text-primary hover:underline">media</a> workers, and <a :href="`${links.docs}/assistants`" class="font-medium text-primary hover:underline">assistant access through MCP</a> all stay off unless you enable them.
+						Out of the box, you get uploading, sharing, folders, tags, search, and rule-based workflows. <a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">AI connections</a>, the <a :href="`${links.docs}/ocr`" class="font-medium text-primary hover:underline">OCR</a> and <a :href="`${links.docs}/media`" class="font-medium text-primary hover:underline">media</a> workers, and <a :href="`${links.docs}/assistants`" class="font-medium text-primary hover:underline">assistant access through MCP</a> are opt-in and stay off until you enable them.
 					</p>
 				</div>
 			</div>
