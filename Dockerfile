@@ -52,7 +52,8 @@ RUN mkdir -p /data /backups && chown "$APP_UID" /data /backups
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     Avenvail__DataDirectory=/data \
     Avenvail__SourceRevision=$REVISION \
-    DOTNET_CLI_TELEMETRY_OPTOUT=1
+    DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+    MALLOC_ARENA_MAX=2
 VOLUME /data
 EXPOSE 8080
 USER $APP_UID
