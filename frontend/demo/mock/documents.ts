@@ -16,9 +16,16 @@ export function processingItem(processor: string, name: string, at: string, fail
 	return { processor, name, state: failed ? 'failed' : 'succeeded', error: failed ? 'The file could not be read.' : null, updatedAt: at, skipReason: null, errorKind: failed ? 'permanent' : null }
 }
 
-/** Stores text as the file's "Document text" attachment, as the server's processor does, so search, previews and grid cards find it. */
+/** The text the demo knows a file holds: its Document text attachment, or text from the seed. */
+export function textOf(file: DemoFile): string | null {
+	const attachment = file.detail.attachments.find(a => a.name === documentTextName)
+	return (attachment && file.attachmentTexts[attachment.id]?.text) ?? file.text
+}
+
+/** Stores text as the file's "Document text" attachment, as the server's processor does, so search, previews and grid cards find it. The attachment becomes the only copy kept in session storage. */
 export function attachDocumentText(file: DemoFile, id: string, text: string, at: string) {
 	const trimmed = boundedText(text).trim()
+	file.text = null
 	file.detail.attachments = file.detail.attachments.filter(a => a.name !== documentTextName)
 	file.detail.processing = [...file.detail.processing.filter(p => p.processor !== 'avenvail.documents.text'), processingItem('avenvail.documents.text', 'Document text', at)]
 	if (!trimmed) return

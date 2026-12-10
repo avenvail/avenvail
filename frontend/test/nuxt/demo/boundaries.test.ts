@@ -4,7 +4,7 @@ import type { DemoStore } from '../../../demo/mock/store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { demoRealSteps, demoSettingsAccessFor, demoStorageEvent, simulatedInDemo, triggerLiveInDemo } from '~/utils/demo'
 import { maxConcurrentRuns, maxRetainedRuns, startRunAsync } from '../../../demo/mock/engine'
-import { maxTextBytes } from '../../../demo/mock/documents'
+import { maxTextBytes, textOf } from '../../../demo/mock/documents'
 import { demoUploadAllowance, resumeProcessing, storeUpload } from '../../../demo/mock/library'
 import { listen } from '../../../demo/mock/workflows'
 import { demoApi, demoResponse, demoStore, fileNamed, snapshot, upload } from './helpers'
@@ -67,7 +67,51 @@ describe('demo file serving', () => {
 		const attachment = file.detail.attachments.find(a => a.name === 'Document text')!
 		expect(file.attachmentTexts[attachment.id]!.text.startsWith('lighthouse keeper')).toBe(true)
 		expect(attachment.size).toBeLessThanOrEqual(maxTextBytes)
-		expect(new Blob([file.text!]).size).toBeLessThanOrEqual(maxTextBytes)
+		expect(file.text).toBeNull()
+		expect(textOf(file)!.startsWith('lighthouse keeper')).toBe(true)
+	})
+
+	it('keeps extracted text once, as the Document text attachment', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const { body } = await upload(api, new File(['tide tables for the bay'], 'tides.txt', { type: 'text/plain' }))
+		await vi.waitFor(() => expect(store.file(body.id)!.detail.attachments).toHaveLength(1))
+		const saved = JSON.stringify(store.state.files.find(f => f.detail.id === body.id))
+		expect(saved.split('tide tables for the bay')).toHaveLength(2)
+		expect(fileNamed(store, 'Garden plan 2027.pdf').text).toBeNull()
+	})
+
+	it('finishes processing a file in the trash without starting workflows, so restoring it shows its text', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const { body } = await upload(api, new File(['canal boat hire'], 'boat.txt', { type: 'text/plain' }))
+		await vi.waitFor(() => expect(store.file(body.id)!.detail.attachments).toHaveLength(1))
+		const file = store.state.files.find(f => f.detail.id === body.id)!
+		file.detail.attachments = []
+		file.detail.processing = []
+		file.text = 'canal boat hire'
+		file.trashedAt = store.now()
+		const events: string[] = []
+		store.onLibraryEvent(event => events.push(event))
+		await resumeProcessing(store)
+		await vi.waitFor(() => expect(file.detail.attachments.map(a => a.name)).toEqual(['Document text']))
+		expect(events).toEqual([])
+	})
+
+	it('drops resumed processing when the demo is reset while the upload is read', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const { body } = await upload(api, new File(['ferry to the islands'], 'islands.txt', { type: 'text/plain' }))
+		await vi.waitFor(() => expect(store.file(body.id)!.detail.attachments).toHaveLength(1))
+		const file = store.file(body.id)!
+		file.detail.processing = []
+		const events: string[] = []
+		store.onLibraryEvent(event => events.push(event))
+		const resumed = resumeProcessing(store)
+		store.reset()
+		await resumed
+		await new Promise(resolve => setTimeout(resolve, 50))
+		expect(events).toEqual([])
 	})
 
 	it('finishes document processing that a reload cut short', async () => {
@@ -78,6 +122,7 @@ describe('demo file serving', () => {
 		const file = store.file(body.id)!
 		file.detail.attachments = []
 		file.detail.processing = []
+		file.text = 'harbour ferry times'
 		await resumeProcessing(store)
 		await vi.waitFor(() => expect(file.detail.attachments.map(a => a.name)).toEqual(['Document text']))
 	})
