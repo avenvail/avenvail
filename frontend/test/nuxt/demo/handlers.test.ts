@@ -1,7 +1,8 @@
 import type { Definition } from '../../../demo/mock/engine'
 import { describe, expect, it, vi } from 'vitest'
 import { startRunAsync } from '../../../demo/mock/engine'
-import { demoApi, demoResponse, demoStore, fileNamed } from './helpers'
+import { DemoStore } from '../../../demo/mock/store'
+import { demoApi, demoResponse, demoStore, fileNamed, snapshot } from './helpers'
 
 describe('demo API', () => {
 	it('lists the seeded library', async () => {
@@ -48,6 +49,20 @@ describe('demo API', () => {
 		expect(listed.textUrl).toBe(text.contentUrl)
 		const found = (await api('GET', `/api/v1/files?q=${encodeURIComponent('raised beds')}&recursive=true&limit=100`)).body.items
 		expect(found.map((f: { id: string }) => f.id)).toEqual([pdf.detail.id])
+	})
+
+	it('fills a captured Document text attachment from the seed text, keeping its id and provenance', async () => {
+		const seeded = structuredClone(snapshot)
+		const entry = seeded.files.find(f => f.detail.name === 'Garden plan 2027.pdf')!
+		const provenance = { source: 'processor' as const, tokenId: null, workflowId: null, workflowName: null, runId: null, stepId: null, at: entry.detail.createdAt }
+		entry.detail.attachments = [{ id: 'captured-text', name: 'Document text', kind: 'text', size: 300, contentUrl: `/api/v1/files/${entry.detail.id}/attachments/captured-text/content`, createdAt: entry.detail.createdAt, provenance }]
+		const store = new DemoStore(seeded, null)
+		const api = demoApi(store)
+		const detail = (await api('GET', `/api/v1/files/${entry.detail.id}`)).body
+		expect(detail.attachments).toEqual([expect.objectContaining({ id: 'captured-text', provenance: expect.objectContaining({ source: 'processor' }) })])
+		expect(await (await demoResponse(store, `http://localhost${detail.attachments[0].contentUrl}`))!.text()).toContain('Four raised beds')
+		const found = (await api('GET', `/api/v1/files?q=${encodeURIComponent('raised beds')}&recursive=true&limit=100`)).body.items
+		expect(found.map((f: { id: string }) => f.id)).toEqual([entry.detail.id])
 	})
 
 	it('stores an uploaded text file\'s text as Document text', async () => {

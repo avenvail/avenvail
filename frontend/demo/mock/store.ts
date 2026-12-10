@@ -1,6 +1,6 @@
 import type * as Api from '~/api/generated'
 import { demoStorageEvent } from '~/utils/demo'
-import { attachDocumentText, documentTextName, processingItem, readsText } from './documents'
+import { attachDocumentText, boundedText, documentTextName, processingItem, readsText } from './documents'
 
 /** What `demo/scripts/snapshot.mjs` saved from a real instance. `public/demo-seed.json` is checked against the API contract. */
 export interface Snapshot {
@@ -151,8 +151,15 @@ function processSeeded(file: DemoFile): DemoFile {
 		d.thumbnailUrl = `/api/v1/files/${d.id}/thumbnail`
 		d.processing = [...d.processing, processingItem('avenvail.documents.pdf-thumbnail', 'PDF thumbnails', d.createdAt)]
 	}
-	if (file.text && readsText(d.mimeType) && !d.attachments.some(a => a.name === documentTextName)) {
-		attachDocumentText(file, crypto.randomUUID(), file.text, d.createdAt)
+	if (file.text && readsText(d.mimeType)) {
+		const captured = d.attachments.find(a => a.name === documentTextName)
+		if (!captured) {
+			attachDocumentText(file, crypto.randomUUID(), file.text, d.createdAt)
+		}
+		else {
+			file.attachmentTexts[captured.id] ??= { text: boundedText(file.text).trim(), from: null }
+			file.text = null
+		}
 	}
 	return file
 }
