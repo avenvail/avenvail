@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Avenvail-Media</Name>
+  <Repository>ghcr.io/avenvail/avenvail-media:latest</Repository>
+  <Registry>https://github.com/avenvail/avenvail/pkgs/container/avenvail-media</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Shell>bash</Shell>
+  <Support>https://github.com/avenvail/avenvail/discussions</Support>
+  <Project>https://avenvail.dev</Project>
+  <ReadMe>https://docs.avenvail.dev/self-hosting/unraid#ocr-and-media-workers</ReadMe>
+  <License>AGPL-3.0-or-later</License>
+  <Overview>Optional media worker for Avenvail. It uses ffmpeg to make video thumbnails and read video and audio details such as duration, resolution and codecs. Install Avenvail first.&#xD;
+&#xD;
+Set API key to a long random value, then in Avenvail add an Avenvail Media connection as an administrator, with the address http://YOUR-SERVER-IP:8458 and the same key.</Overview>
+  <Category>MediaServer:Video Productivity: Tools:Utilities</Category>
+  <TemplateURL>https://raw.githubusercontent.com/avenvail/unraid-templates/main/templates/avenvail-media.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/avenvail/avenvail/main/press-kit/logo/avenvail-icon-on-dark-512.png</Icon>
+  <ExtraParams>--read-only --tmpfs /tmp:size=64m --cap-drop ALL --security-opt no-new-privileges --memory 2g --cpus 2 --pids-limit 256 --mount type=volume,src=avenvail-media-scratch,dst=/scratch</ExtraParams>
+  <PostArgs/>
+  <Requires>Avenvail. The worker has no web interface: add it in Avenvail under Automation, Connections.</Requires>
+  <ExtraSearchTerms>avenvail ffmpeg video thumbnails media</ExtraSearchTerms>
+  <Config Name="Worker port" Target="8080" Default="8458" Mode="tcp" Description="Port Avenvail reaches the worker on. Use http://YOUR-SERVER-IP:8458 as the connection's Worker address." Type="Port" Display="always" Required="true" Mask="false">8458</Config>
+  <Config Name="API key" Target="MEDIA_TOKEN" Default="" Mode="" Description="A long random value, at least 16 characters, such as the output of openssl rand -hex 32. Paste the same key into the connection in Avenvail." Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="Scratch budget" Target="MEDIA_SCRATCH_BYTES" Default="4294967296" Mode="" Description="Bytes of files the worker may hold at once while it works on them (4 GiB). Larger files are refused. The scratch volume lives in your Docker image or directory, so keep this below its free space." Type="Variable" Display="advanced" Required="true" Mask="false">4294967296</Config>
+  <Config Name="Concurrency" Target="MEDIA_CONCURRENCY" Default="2" Mode="" Description="Files ffmpeg works on at once." Type="Variable" Display="advanced" Required="true" Mask="false">2</Config>
+</Container>
