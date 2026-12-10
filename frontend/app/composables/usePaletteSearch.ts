@@ -18,12 +18,11 @@ export function searchesContents(term: string) {
 
 /**
  * The best match of a file beyond its name (a tag, field or attachment text), on one line, with at most a few words
- * before the first matched one so it stays in view. For a search of filters only, a field match comes first: it's
- * what a text field filter matched.
+ * before the first matched one so it stays in view. For a search of filters only, the server puts the field a filter
+ * matched first.
  */
-export function snippetMatch(f: FileItem, term = ''): SearchMatch | undefined {
-	const filterOnly = term !== '' && !searchQueryWords(term).length
-	const match = (filterOnly ? f.matches?.find(m => m.kind === 'field') : undefined) ?? f.matches?.find(m => m.kind !== 'name')
+export function snippetMatch(f: FileItem): SearchMatch | undefined {
+	const match = f.matches?.find(m => m.kind !== 'name')
 	if (!match) return undefined
 	const parts = match.parts.map(p => ({ ...p, text: p.text.replace(spaces, ' ') }))
 	const first = parts.findIndex(p => p.hit)
@@ -63,6 +62,7 @@ export function usePaletteSearch(term: Ref<string>) {
 	const invalid = ref<string | null>(null)
 	const loading = ref(false)
 	const contentsLoading = ref(false)
+	const failed = ref<{ id: number, files: boolean, contents: boolean }>({ id: 0, files: false, contents: false })
 	const shares = ref<Api.ShareListItem[]>([])
 	let searchId = 0
 	let fileSeq = 0
@@ -102,6 +102,7 @@ export function usePaletteSearch(term: Ref<string>) {
 			found.value = { id, q, items: [], total: null }
 			const problems = (e as { data?: Problem })?.data?.args?.problems as SearchProblem[] | undefined
 			invalid.value = problems?.length ? problems.map(p => te(`searchErrors.${p.code}`) ? t(`searchErrors.${p.code}`, p.args) : p.message).join(' ') : null
+			if (!invalid.value) failed.value = { ...failed.value, id, files: true }
 		}
 		finally {
 			if (mine === fileSeq) loading.value = false
@@ -118,7 +119,10 @@ export function usePaletteSearch(term: Ref<string>) {
 			if (mine === contentSeq) inContents.value = { id, items: page.items, total: page.total ?? page.items.length }
 		}
 		catch {
-			if (mine === contentSeq) inContents.value = { id, items: null, total: null }
+			if (mine === contentSeq) {
+				inContents.value = { id, items: null, total: null }
+				failed.value = { ...failed.value, id, contents: true }
+			}
 		}
 		finally {
 			if (mine === contentSeq) contentsLoading.value = false
@@ -145,6 +149,7 @@ export function usePaletteSearch(term: Ref<string>) {
 		contentRequest?.abort()
 		contentsLoading.value = false
 		const id = ++searchId
+		failed.value = { id, files: false, contents: false }
 		if (!q) {
 			shareSeq++
 			shareRequest?.abort()
@@ -181,8 +186,13 @@ export function usePaletteSearch(term: Ref<string>) {
 			const contents = apart.value?.total
 			return other === null || contents === null || contents === undefined ? null : other + contents
 		}),
-		/** The search has more to show than the groups say: its contents request failed or hasn't answered. */
-		partial: computed(() => split.value && !apart.value?.items),
+		/**
+		 * The search may have more than the groups show: a request failed, or the contents request hasn't answered. Not
+		 * for a search the server can't run, which shows why instead.
+		 */
+		partial: computed(() => !invalid.value && ((failed.value.id === found.value.id && failed.value.files) || (split.value && !apart.value?.items))),
+		/** A request failed for a reason other than the search itself, such as the connection. */
+		failed: computed(() => failed.value.id === found.value.id && (failed.value.files || failed.value.contents)),
 		invalid,
 		loading: computed(() => loading.value || (contentsLoading.value && !found.value.items.length)),
 		shares,

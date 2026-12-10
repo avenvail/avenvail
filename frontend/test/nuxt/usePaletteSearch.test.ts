@@ -242,9 +242,31 @@ describe('usePaletteSearch', () => {
 		expect(snippetMatch(file('plain'))).toBeUndefined()
 	})
 
-	it('explains a search of filters only with the field it matched', () => {
-		const f = file('a', undefined, { matches: [match('attachment', 'OCR text', [{ text: 'acme', hit: true }]), match('field', 'Vendor', [{ text: 'The ', hit: false }, { text: 'Acme', hit: true }])] })
-		expect(snippetMatch(f, 'vendor:acme')?.kind).toBe('field')
-		expect(snippetMatch(f, 'acme')?.kind).toBe('attachment')
+	it('shows why a search can\'t run instead of offering partial results', async () => {
+		listFiles.mockImplementation(async () => {
+			throw { data: { args: { problems: [{ code: 'nope', message: 'Unknown filter madeup.' }] } } }
+		})
+		const { term, found } = await setup()
+		term.value = 'invoice madeup:acme'
+		await flushPromises()
+		expect(found.invalid.value).toBe('Unknown filter madeup.')
+		expect(found.partial.value).toBe(false)
+	})
+
+	it('offers the full results when the files request fails and contents are empty', async () => {
+		listFiles.mockImplementation(async (options) => {
+			if (options?.query?.only === 'other') throw new Error('offline')
+			return { data: { items: [], total: 0 } }
+		})
+		const { term, found } = await setup()
+		term.value = 'invoice'
+		await flushPromises()
+		expect(found.invalid.value).toBeNull()
+		expect(found.partial.value).toBe(true)
+		expect(found.failed.value).toBe(true)
+		term.value = 'invoices'
+		listFiles.mockImplementation(async () => ({ data: { items: [], total: 0 } }))
+		await flushPromises()
+		expect(found.failed.value).toBe(false)
 	})
 })

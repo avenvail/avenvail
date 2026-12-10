@@ -233,31 +233,45 @@ function sourceHas(source: Source, term: { kind: string, values: string[] }) {
 	return found
 }
 
-function snippet(source: Source, terms: Api.SearchPart[]): Api.SnippetPart[] {
-	const first = Math.min(...terms.map(t => fold(source.text).indexOf(fold(t.values[0] ?? ''))).filter(at => at >= 0))
-	const start = Number.isFinite(first) && first > 100 ? first - 60 : 0
-	const text = source.text.slice(start, start + 160)
-	const folded = fold(text)
+/** The text folded for matching, with the position in the original text of each folded character. */
+function foldWithOffsets(text: string) {
+	let folded = ''
+	const offsets: number[] = []
+	for (let i = 0; i < text.length; i++) {
+		const f = fold(text[i]!)
+		folded += f
+		for (let j = 0; j < f.length; j++) offsets.push(i)
+	}
+	return { folded, offsets }
+}
+
+export function snippet(source: Pick<Source, 'text'>, terms: Pick<Api.SearchPart, 'values'>[]): Api.SnippetPart[] {
+	const { folded, offsets } = foldWithOffsets(source.text)
 	const hits: [number, number][] = []
 	for (const term of terms) {
-		const needle = fold(term.values[0]!)
+		const needle = fold(term.values[0] ?? '')
 		if (!needle) continue
 		let at = folded.indexOf(needle)
 		while (at >= 0) {
-			hits.push([at, at + needle.length])
+			let to = offsets[at + needle.length - 1]! + 1
+			while (to < source.text.length && !fold(source.text[to]!)) to++
+			hits.push([offsets[at]!, to])
 			at = folded.indexOf(needle, at + needle.length)
 		}
 	}
 	hits.sort((a, b) => a[0] - b[0])
+	const first = hits[0]?.[0] ?? 0
+	const start = first > 100 ? first - 60 : 0
+	const end = start + 160
 	const parts: Api.SnippetPart[] = start ? [{ text: '…', hit: false }] : []
-	let i = 0
+	let i = start
 	for (const [from, to] of hits) {
-		if (from < i) continue
-		if (from > i) parts.push({ text: text.slice(i, from), hit: false })
-		parts.push({ text: text.slice(from, to), hit: true })
-		i = to
+		if (from < i || from >= end) continue
+		if (from > i) parts.push({ text: source.text.slice(i, from), hit: false })
+		parts.push({ text: source.text.slice(from, Math.min(to, end)), hit: true })
+		i = Math.min(to, end)
 	}
-	if (i < text.length) parts.push({ text: text.slice(i), hit: false })
+	if (i < Math.min(end, source.text.length)) parts.push({ text: source.text.slice(i, end), hit: false })
 	return parts
 }
 

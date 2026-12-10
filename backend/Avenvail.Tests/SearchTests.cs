@@ -253,6 +253,24 @@ public sealed class SearchTests : IDisposable
         }
         Assert.Equal(["scan.png"], await NamesAsync("invoice total", "&only=contents"));
         Assert.Equal(["myinvoice.pdf"], await NamesAsync("paid", "&only=contents"));
+        var named = (await PageAsync(_client, "invoice", "&only=other")).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("name").GetString() == "myinvoice.pdf");
+        Assert.Equal(["attachment", "name"], named.GetProperty("matchedIn").EnumerateArray().Select(k => k.GetString()).ToList());
+    }
+
+    [Fact]
+    public async Task A_search_of_filters_only_explains_with_the_field_the_filter_matched()
+    {
+        var file = await UploadAsync("scan.png");
+        var vendor = await FieldAsync("Vendor", "text", "vendor");
+        var notes = await FieldAsync("Notes", "text", "notes");
+        await SetAsync(file, vendor, "The Acme Group of companies");
+        await SetAsync(file, notes, "acme");
+        await AttachAsync(file, "OCR text", "acme");
+
+        var item = Assert.Single((await PageAsync(_client, "vendor:acme")).GetProperty("items").EnumerateArray());
+        var first = item.GetProperty("matches")[0];
+        Assert.Equal("field", first.GetProperty("kind").GetString());
+        Assert.Equal(vendor, first.GetProperty("sourceId").GetString());
     }
 
     [Fact]

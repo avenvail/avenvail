@@ -200,7 +200,10 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
         }
         var o = options.Value;
         var page = rows.Take(take).ToList();
-        var matches = await db.Search.MatchesAsync(db, request.Only == "contents" ? search.Text : search.Highlight, search.Text, ownerId, [.. page.Select(r => r.Id)], MatchesPerFile, ct);
+        IReadOnlyCollection<Guid>? filterFields = search.Text.Include.Count == 0
+            ? [.. search.Filters.Where(p => !p.Negated && p.FieldId is not null).Select(p => p.FieldId!.Value)]
+            : null;
+        var matches = await db.Search.MatchesAsync(db, request.Only == "contents" ? search.Text : search.Highlight, search.Text, ownerId, [.. page.Select(r => r.Id)], MatchesPerFile, ct, filterFields);
         foreach (var (fileId, found) in matches)
         {
             matches[fileId] = found with
@@ -227,9 +230,21 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
                 FileAutomation.Status(runs.GetValueOrDefault(r.Id)),
                 r.Text is { } text ? AttachmentEndpoints.ContentPath(r.Id, text) : null,
                 r.DurationMs,
-                matches.GetValueOrDefault(r.Id)?.Kinds))],
+                MatchedIn(matches.GetValueOrDefault(r.Id)?.Kinds, r.DisplayName, search.Text)))],
             next,
             total);
+    }
+
+    /// <summary>The kinds of sources the search's words matched, with the name when it contains a word or the search text, as the name filter does.</summary>
+    private static IReadOnlyList<string>? MatchedIn(IReadOnlyList<string>? kinds, string name, SearchQuery words)
+    {
+        var inName = words.Include.Select(t => t.Text).Append(words.NameText)
+            .Any(t => t.Length > 0 && name.Contains(t, StringComparison.OrdinalIgnoreCase));
+        if (!inName || kinds?.Contains(SearchSources.Name) == true)
+        {
+            return kinds;
+        }
+        return [.. (kinds ?? []).Append(SearchSources.Name).Order(StringComparer.Ordinal)];
     }
 
     public Task<LibraryResult<FileDetail>> GetAsync(LibraryActor actor, Guid id, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryFiles s) => s.GetCoreAsync(actor, id, ct));

@@ -78,8 +78,9 @@ public interface ISearchIndex
     /// <summary>
     /// Up to <paramref name="perFile"/> sources matching <paramref name="query"/> for each of the given files, best first,
     /// and the kinds of every source matching <paramref name="words"/>: the search's own words, without filter values.
+    /// Sources in <paramref name="first"/>, such as the fields a filter matched, come before the others.
     /// </summary>
-    Task<Dictionary<Guid, FileMatches>> MatchesAsync(AvenvailDbContext db, SearchQuery query, SearchQuery words, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct);
+    Task<Dictionary<Guid, FileMatches>> MatchesAsync(AvenvailDbContext db, SearchQuery query, SearchQuery words, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct, IReadOnlyCollection<Guid>? first = null);
 
     /// <summary>Rewrites the entries a save changed from the database, in the caller's transaction.</summary>
     Task RefreshAsync(AvenvailDbContext db, SearchRefresh refresh, CancellationToken ct);
@@ -333,7 +334,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
 
     private sealed record SnippetRow(long Passage, string Snippet);
 
-    public async Task<Dictionary<Guid, FileMatches>> MatchesAsync(AvenvailDbContext db, SearchQuery query, SearchQuery words, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct)
+    public async Task<Dictionary<Guid, FileMatches>> MatchesAsync(AvenvailDbContext db, SearchQuery query, SearchQuery words, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct, IReadOnlyCollection<Guid>? first = null)
     {
         if (fileIds.Count == 0 || query.AnyInclude is not { } any)
         {
@@ -361,7 +362,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)[.. g.Select(r => r.Source).Distinct().Order(StringComparer.Ordinal)]);
         var chosen = rows
             .GroupBy(r => r.FileId)
-            .SelectMany(g => g.OrderBy(r => r.Rank).DistinctBy(r => (r.Source, r.SourceId)).Take(perFile))
+            .SelectMany(g => g.OrderBy(r => r.SourceId is { } id && first?.Contains(id) == true ? 0 : 1).ThenBy(r => r.Rank).DistinctBy(r => (r.Source, r.SourceId)).Take(perFile))
             .ToList();
         if (chosen.Count == 0)
         {
