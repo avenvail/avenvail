@@ -32,4 +32,9 @@ describe('demo search', () => {
 		const accented = snippet({ text: 'Le cafe\u0301 du coin' }, [{ values: ['café'] }])
 		expect(accented.filter(p => p.hit).map(p => p.text)).toEqual(['cafe\u0301'])
 	})
+
+	it('highlights words whose case folding depends on the whole word', () => {
+		const parts = snippet({ text: 'ΟΔΟΣ ΑΘΗΝΑΣ 12' }, [{ values: ['οδος'] }])
+		expect(parts.filter(p => p.hit).map(p => p.text)).toEqual(['ΟΔΟΣ'])
+	})
 })

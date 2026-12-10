@@ -129,6 +129,19 @@ public static class SearchIndex
         }
     }
 
+    /// <summary>Whether <paramref name="name"/> contains <paramref name="text"/> as SQLite's LIKE sees it: case-insensitive for ASCII letters only.</summary>
+    public static bool LikeContains(string name, string text) =>
+        AsciiLower(name).Contains(AsciiLower(text), StringComparison.Ordinal);
+
+    private static string AsciiLower(string value) =>
+        string.Create(value.Length, value, (span, source) =>
+        {
+            for (var i = 0; i < source.Length; i++)
+            {
+                span[i] = source[i] is >= 'A' and <= 'Z' ? (char)(source[i] + 32) : source[i];
+            }
+        });
+
     public static string EscapeLike(string value) =>
         value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 }

@@ -235,14 +235,15 @@ function sourceHas(source: Source, term: { kind: string, values: string[] }) {
 
 /** The text folded for matching, with the position in the original text of each folded character. */
 function foldWithOffsets(text: string) {
-	let folded = ''
+	let byChar = ''
 	const offsets: number[] = []
 	for (let i = 0; i < text.length; i++) {
 		const f = fold(text[i]!)
-		folded += f
+		byChar += f
 		for (let j = 0; j < f.length; j++) offsets.push(i)
 	}
-	return { folded, offsets }
+	const whole = fold(text)
+	return { folded: whole.length === byChar.length ? whole : byChar, offsets }
 }
 
 export function snippet(source: Pick<Source, 'text'>, terms: Pick<Api.SearchPart, 'values'>[]): Api.SnippetPart[] {

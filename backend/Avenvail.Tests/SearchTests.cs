@@ -255,6 +255,12 @@ public sealed class SearchTests : IDisposable
         Assert.Equal(["myinvoice.pdf"], await NamesAsync("paid", "&only=contents"));
         var named = (await PageAsync(_client, "invoice", "&only=other")).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("name").GetString() == "myinvoice.pdf");
         Assert.Equal(["attachment", "name"], named.GetProperty("matchedIn").EnumerateArray().Select(k => k.GetString()).ToList());
+
+        var accented = await UploadAsync("myÉclair.pdf");
+        await AttachAsync(accented, "OCR text", "éclair");
+        var inContents = Assert.Single((await PageAsync(_client, "éclair", "&only=contents")).GetProperty("items").EnumerateArray());
+        Assert.Equal("myÉclair.pdf", inContents.GetProperty("name").GetString());
+        Assert.Equal(["attachment"], inContents.GetProperty("matchedIn").EnumerateArray().Select(k => k.GetString()).ToList());
     }
 
     [Fact]
@@ -271,6 +277,9 @@ public sealed class SearchTests : IDisposable
         var first = item.GetProperty("matches")[0];
         Assert.Equal("field", first.GetProperty("kind").GetString());
         Assert.Equal(vendor, first.GetProperty("sourceId").GetString());
+
+        var withPresence = Assert.Single((await PageAsync(_client, "vendor:acme notes:")).GetProperty("items").EnumerateArray());
+        Assert.Equal(vendor, withPresence.GetProperty("matches")[0].GetProperty("sourceId").GetString());
     }
 
     [Fact]
