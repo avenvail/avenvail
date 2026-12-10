@@ -9,6 +9,9 @@ on:
       - frontend/**
       - docs-site/**
       - website/**
+      - scripts/**
+      - Avenvail.slnx
+      - Directory.Build.props
       - .github/workflows/**
       - .github/codeql/**
   pull_request:
@@ -19,6 +22,9 @@ on:
       - frontend/**
       - docs-site/**
       - website/**
+      - scripts/**
+      - Avenvail.slnx
+      - Directory.Build.props
       - .github/workflows/**
       - .github/codeql/**
   schedule:
@@ -33,9 +39,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Changes
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      languages: ${{ steps.run.outputs.languages }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            all:
+              - .github/workflows/codeql.yml
+              - .github/codeql/**
+            actions:
+              - .github/workflows/**
+            csharp:
+              - backend/**
+              - workers/**
+              - Avenvail.slnx
+              - Directory.Build.props
+            javascript-typescript:
+              - frontend/**
+              - docs-site/**
+              - website/**
+              - scripts/**
+      - id: run
+        env:
+          ALL: ${{ github.event_name != 'pull_request' || steps.filter.outputs.all == 'true' }}
+          FILTERS: ${{ toJSON(steps.filter.outputs) }}
+        run: |
+          languages=()
+          for language in actions csharp javascript-typescript; do
+            if [ "$ALL" = true ] || [ "$(jq -r --arg l "$language" '.[$l] // "false"' <<< "$FILTERS")" = true ]; then
+              languages+=("$language")
+            fi
+          done
+          echo "languages=$(jq -cn '$ARGS.positional' --args "${languages[@]}")" >> "$GITHUB_OUTPUT"
+
   analyze:
     name: Analyze ${{ matrix.language }}
-    if: github.event.pull_request.draft != true
+    needs: changes
+    if: needs.changes.outputs.languages != '[]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -43,7 +93,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [actions, csharp, javascript-typescript]
+        language: ${{ fromJSON(needs.changes.outputs.languages) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
