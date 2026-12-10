@@ -52,7 +52,7 @@ function matchLabel(m: SearchMatch) {
 }
 
 function fileItem(f: FileItem): CommandPaletteItem {
-	const match = snippetMatch(f)
+	const match = snippetMatch(f, found.searched.value)
 	return {
 		label: f.name,
 		suffix: formatBytes(f.size),
@@ -62,7 +62,7 @@ function fileItem(f: FileItem): CommandPaletteItem {
 	}
 }
 
-const viewAll = computed<CommandPaletteItem[]>(() => found.searched.value && (found.files.value.length || found.contents.value.length)
+const viewAll = computed<CommandPaletteItem[]>(() => found.searched.value && (found.files.value.length || found.contents.value.length || found.partial.value)
 	? [{
 			label: t('search.viewAll', { q: found.searched.value }),
 			suffix: found.total.value === null ? undefined : t('files.matching', { n: found.total.value }, found.total.value),

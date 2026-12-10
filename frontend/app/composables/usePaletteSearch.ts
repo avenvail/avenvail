@@ -4,34 +4,26 @@ import * as Api from '~/api/generated'
 const perGroup = 5
 const filesShown = 8
 const contentsShown = 6
-const filesAsked = 16
 const contentsMinLength = 3
 const spaces = /\s+/g
 const leadLength = 40
 
-/** Whether the search words of a query are long enough to look for files by their text apart. */
-export function searchesContents(term: string) {
-	return searchQueryWords(term).join(' ').length >= contentsMinLength
-}
-
 /**
- * Whether a file was found only by its attachment text, such as a document's text or OCR, not by its name, tags or
- * fields. Like the server, a quoted phrase only counts in the name as a whole.
+ * Whether a query has a search word of three letters or digits, enough to look for files found only by their text
+ * apart. Filters, left-out words and punctuation don't count.
  */
-export function foundInContents(f: FileItem, term: string) {
-	const kinds = f.matchedIn ?? []
-	if (!kinds.includes('attachment') || kinds.some(k => k !== 'attachment')) return false
-	if (!f.matches?.some(m => m.kind === 'attachment')) return false
-	const name = normalizeText(f.name)
-	return !searchQueryWords(term).flatMap(w => w.includes(' ') ? [normalizeText(w)] : textWords(w)).some(w => name.includes(w))
+export function searchesContents(term: string) {
+	return searchQueryWords(term).flatMap(textWords).some(w => w.length >= contentsMinLength)
 }
 
 /**
  * The best match of a file beyond its name (a tag, field or attachment text), on one line, with at most a few words
- * before the first matched one so it stays in view.
+ * before the first matched one so it stays in view. For a search of filters only, a field match comes first: it's
+ * what a text field filter matched.
  */
-export function snippetMatch(f: FileItem): SearchMatch | undefined {
-	const match = f.matches?.find(m => m.kind !== 'name')
+export function snippetMatch(f: FileItem, term = ''): SearchMatch | undefined {
+	const filterOnly = term !== '' && !searchQueryWords(term).length
+	const match = (filterOnly ? f.matches?.find(m => m.kind === 'field') : undefined) ?? f.matches?.find(m => m.kind !== 'name')
 	if (!match) return undefined
 	const parts = match.parts.map(p => ({ ...p, text: p.text.replace(spaces, ' ') }))
 	const first = parts.findIndex(p => p.hit)
@@ -54,7 +46,8 @@ export function snippetText(match: SearchMatch, label: (m: SearchMatch) => strin
 /**
  * What the search palette finds for a term: files and shared links from the server, and the person's folders, tags,
  * workflows, connections, upload requests and fields matched by name from shared lists. Every list is the signed-in
- * person's own, as the API returns it.
+ * person's own, as the API returns it. Once the search has a word of three characters, files come in two requests
+ * the server splits without overlap: those found only by their text (In file contents), and the rest.
  */
 export function usePaletteSearch(term: Ref<string>) {
 	const { t, te } = useI18n()
@@ -65,15 +58,13 @@ export function usePaletteSearch(term: Ref<string>) {
 	const workflows = useSharedCache('palette-workflows', async () => (await Api.listWorkflows()).data.items, (): WorkflowItem[] => [])
 	const uploadLinks = useSharedCache('palette-upload-links', async () => (await Api.listUploadLinks({ query: { limit: 200 } })).data.items, (): UploadLink[] => [])
 
-	const found = ref<FileItem[]>([])
-	const foundFor = ref({ id: 0, q: '' })
-	const inContents = ref<{ id: number, items: FileItem[] | null }>({ id: 0, items: null })
-	const contentsLoading = ref(false)
-	let searchId = 0
-	const total = ref<number | null>(null)
+	const found = ref<{ id: number, q: string, items: FileItem[], total: number | null }>({ id: 0, q: '', items: [], total: null })
+	const inContents = ref<{ id: number, items: FileItem[] | null, total: number | null }>({ id: 0, items: null, total: null })
 	const invalid = ref<string | null>(null)
 	const loading = ref(false)
+	const contentsLoading = ref(false)
 	const shares = ref<Api.ShareListItem[]>([])
+	let searchId = 0
 	let fileSeq = 0
 	let contentSeq = 0
 	let shareSeq = 0
@@ -95,24 +86,20 @@ export function usePaletteSearch(term: Ref<string>) {
 		quiet(uploadLinks.refresh)
 	}
 
-	async function searchFiles(q: string, id: number) {
+	async function searchFiles(q: string, id: number, split: boolean) {
 		const mine = ++fileSeq
 		fileRequest?.abort()
 		const controller = fileRequest = new AbortController()
 		loading.value = true
 		try {
-			const { data: page } = await Api.listFiles({ query: { q, sort: 'best', limit: filesAsked }, signal: controller.signal })
+			const { data: page } = await Api.listFiles({ query: { q, sort: 'best', ...(split ? { only: 'other' } : {}), limit: filesShown }, signal: controller.signal })
 			if (mine !== fileSeq) return
-			found.value = page.items
-			foundFor.value = { id, q }
-			total.value = page.total ?? page.items.length
+			found.value = { id, q, items: page.items, total: page.total ?? page.items.length }
 			invalid.value = null
 		}
 		catch (e) {
 			if (mine !== fileSeq) return
-			found.value = []
-			foundFor.value = { id, q }
-			total.value = null
+			found.value = { id, q, items: [], total: null }
 			const problems = (e as { data?: Problem })?.data?.args?.problems as SearchProblem[] | undefined
 			invalid.value = problems?.length ? problems.map(p => te(`searchErrors.${p.code}`) ? t(`searchErrors.${p.code}`, p.args) : p.message).join(' ') : null
 		}
@@ -121,22 +108,17 @@ export function usePaletteSearch(term: Ref<string>) {
 		}
 	}
 
-	/** Files whose words matched only in their text, asked for apart so that many name matches can't crowd them out. */
 	async function searchContents(q: string, id: number) {
 		const mine = ++contentSeq
 		contentRequest?.abort()
-		if (!searchesContents(q)) {
-			contentsLoading.value = false
-			return
-		}
 		const controller = contentRequest = new AbortController()
 		contentsLoading.value = true
 		try {
 			const { data: page } = await Api.listFiles({ query: { q, sort: 'newest', only: 'contents', limit: contentsShown }, signal: controller.signal })
-			if (mine === contentSeq) inContents.value = { id, items: page.items }
+			if (mine === contentSeq) inContents.value = { id, items: page.items, total: page.total ?? page.items.length }
 		}
 		catch {
-			if (mine === contentSeq) inContents.value = { id, items: null }
+			if (mine === contentSeq) inContents.value = { id, items: null, total: null }
 		}
 		finally {
 			if (mine === contentSeq) contentsLoading.value = false
@@ -157,27 +139,25 @@ export function usePaletteSearch(term: Ref<string>) {
 	}
 
 	watch(term, (q, previous) => {
+		fileSeq++
+		contentSeq++
+		fileRequest?.abort()
+		contentRequest?.abort()
+		contentsLoading.value = false
+		const id = ++searchId
 		if (!q) {
-			fileSeq++
-			contentSeq++
 			shareSeq++
-			fileRequest?.abort()
-			contentRequest?.abort()
 			shareRequest?.abort()
-			found.value = []
-			foundFor.value = { id: ++searchId, q: '' }
-			total.value = null
-			inContents.value = { id: 0, items: null }
-			contentsLoading.value = false
+			found.value = { id, q: '', items: [], total: null }
 			shares.value = []
 			invalid.value = null
 			loading.value = false
 			return
 		}
 		if (!previous) prepare()
-		const id = ++searchId
-		searchFiles(q, id)
-		searchContents(q, id)
+		const split = searchesContents(q)
+		searchFiles(q, id, split)
+		if (split) searchContents(q, id)
 		searchShares(q)
 	})
 
@@ -188,28 +168,23 @@ export function usePaletteSearch(term: Ref<string>) {
 	})
 
 	const q = computed(() => term.value)
-	/**
-	 * Both file groups show the results of one query: the one the regular page answered. Until the contents request for
-	 * that query answers, or if it fails, the page's own content-only files stand in.
-	 */
-	const contents = computed(() => {
-		const shown = foundFor.value
-		if (!searchesContents(shown.q)) return []
-		const apart = inContents.value
-		return apart.id === shown.id && apart.items ? apart.items : found.value.filter(f => foundInContents(f, shown.q)).slice(0, contentsShown)
-	})
+	const split = computed(() => searchesContents(found.value.q))
+	/** The contents answer for the search the files show, if it came; both groups always show the same search. */
+	const apart = computed(() => split.value && inContents.value.id === found.value.id ? inContents.value : null)
 	return {
-		files: computed(() => {
-			const shown = foundFor.value.q
-			if (!searchesContents(shown)) return found.value.slice(0, filesShown)
-			const apart = new Set(contents.value.map(f => f.id))
-			return found.value.filter(f => !apart.has(f.id) && !foundInContents(f, shown)).slice(0, filesShown)
+		files: computed(() => found.value.items),
+		contents: computed(() => apart.value?.items ?? []),
+		searched: computed(() => found.value.q),
+		total: computed(() => {
+			if (!split.value) return found.value.total
+			const other = found.value.total
+			const contents = apart.value?.total
+			return other === null || contents === null || contents === undefined ? null : other + contents
 		}),
-		contents,
-		searched: computed(() => foundFor.value.q),
-		total,
+		/** The search has more to show than the groups say: its contents request failed or hasn't answered. */
+		partial: computed(() => split.value && !apart.value?.items),
 		invalid,
-		loading: computed(() => loading.value || (contentsLoading.value && !found.value.length)),
+		loading: computed(() => loading.value || (contentsLoading.value && !found.value.items.length)),
 		shares,
 		folders: computed(() => matchByName(folders.folders.value, q.value, f => f.name, perGroup)),
 		tags: computed(() => matchByName(tags.tags.value, q.value, tag => tag.name, perGroup)),

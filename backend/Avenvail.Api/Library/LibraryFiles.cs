@@ -67,9 +67,9 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
         {
             return new LibraryProblem(StatusCodes.Status400BadRequest, "invalid_match", "Tag matching must be all or any.");
         }
-        if (request.Only is not null and not "contents")
+        if (request.Only is not null and not "contents" and not "other")
         {
-            return new LibraryProblem(StatusCodes.Status400BadRequest, "invalid_only", "Only must be contents.");
+            return new LibraryProblem(StatusCodes.Status400BadRequest, "invalid_only", "Only must be contents or other.");
         }
         FileCursor? after = null;
         if (request.Cursor is not null && (after = FileCursor.Parse(request.Cursor, sort)) is null)
@@ -139,9 +139,9 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
         {
             query = db.Search.Filter(db, query, search.Text, ownerId);
         }
-        if (request.Only == "contents")
+        if (request.Only is { } only)
         {
-            query = db.Search.OnlyInContents(db, query, search.Text, ownerId);
+            query = db.Search.SplitByContents(db, query, search.Text, ownerId, contents: only == "contents");
         }
         if (types.Count > 0)
         {

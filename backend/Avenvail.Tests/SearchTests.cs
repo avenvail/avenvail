@@ -229,6 +229,33 @@ public sealed class SearchTests : IDisposable
     }
 
     [Fact]
+    public async Task Only_contents_and_only_other_split_a_search_without_overlap()
+    {
+        var byName = await UploadAsync("invoice-total.pdf");
+        var mixed = await UploadAsync("receipt.png");
+        await TagAsync(mixed, "invoice");
+        await AttachAsync(mixed, "OCR text", "total");
+        var inText = await UploadAsync("scan.png");
+        await AttachAsync(inText, "OCR text", "invoice total due");
+        var midWord = await UploadAsync("myinvoice.pdf");
+        await AttachAsync(midWord, "OCR text", "invoice paid");
+
+        Assert.Equal(["invoice-total.pdf"], await NamesAsync("\"voice-total\""));
+        Assert.Empty(await NamesAsync("\"voice-total\"", "&only=contents"));
+        Assert.Equal(["invoice-total.pdf"], await NamesAsync("\"voice-total\"", "&only=other"));
+        foreach (var q in new[] { "invoice", "invoice total", "total", "type:image" })
+        {
+            var all = await NamesAsync(q);
+            var contents = await NamesAsync(q, "&only=contents");
+            var other = await NamesAsync(q, "&only=other");
+            Assert.Empty(contents.Intersect(other));
+            Assert.Equal(all, contents.Concat(other).Order().ToArray());
+        }
+        Assert.Equal(["scan.png"], await NamesAsync("invoice total", "&only=contents"));
+        Assert.Equal(["myinvoice.pdf"], await NamesAsync("paid", "&only=contents"));
+    }
+
+    [Fact]
     public async Task Long_attachments_return_a_bounded_snippet_not_the_whole_text()
     {
         var file = await UploadAsync("book.txt");

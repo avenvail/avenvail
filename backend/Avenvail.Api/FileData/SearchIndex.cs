@@ -57,10 +57,11 @@ public interface ISearchIndex
     IQueryable<StoredFile> Filter(AvenvailDbContext db, IQueryable<StoredFile> files, SearchQuery query, Guid ownerId);
 
     /// <summary>
-    /// Narrows <paramref name="files"/> to those no word of <paramref name="query"/> matches in the name, a tag or a field,
-    /// so what matched was attachment text. Without words, none are left.
+    /// Splits search results in two. With <paramref name="contents"/>, keeps the files where every word of
+    /// <paramref name="query"/> matched attachment text and none matched the name, a tag or a field: they were found only
+    /// by their text. Without it, keeps the rest. Without words, every file is in the rest.
     /// </summary>
-    IQueryable<StoredFile> OnlyInContents(AvenvailDbContext db, IQueryable<StoredFile> files, SearchQuery query, Guid ownerId);
+    IQueryable<StoredFile> SplitByContents(AvenvailDbContext db, IQueryable<StoredFile> files, SearchQuery query, Guid ownerId, bool contents);
 
     /// <summary>
     /// Ids of the owner's files whose entry for a field matches any of <paramref name="terms"/>.
@@ -223,20 +224,22 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
         return files;
     }
 
-    public IQueryable<StoredFile> OnlyInContents(AvenvailDbContext db, IQueryable<StoredFile> files, SearchQuery query, Guid ownerId)
+    public IQueryable<StoredFile> SplitByContents(AvenvailDbContext db, IQueryable<StoredFile> files, SearchQuery query, Guid ownerId, bool contents)
     {
         if (query.Include.Count == 0)
         {
-            return files.Where(f => false);
+            return contents ? files.Where(f => false) : files;
         }
-        var metadata = Matching(db, query.Include, ownerId, all: false, "sc", $"e.\"Source\" IN {MetadataSources}");
-        files = files.Where(f => !metadata.Contains(f.Id));
-        foreach (var term in query.Include)
+        var inText = Matching(db, query.Include, ownerId, all: true, "sa", "e.\"Source\" = 'attachment'");
+        var metadata = Matching(db, query.Include, ownerId, all: false, "sm", $"e.\"Source\" IN {MetadataSources}");
+        var onlyInText = db.Files.Where(f => f.OwnerId == ownerId && inText.Contains(f.Id) && !metadata.Contains(f.Id));
+        foreach (var text in query.Include.Select(t => t.Text).Append(query.NameText).Where(t => t.Length > 0).Distinct())
         {
-            var pattern = "%" + SearchIndex.EscapeLike(term.Text) + "%";
-            files = files.Where(f => !EF.Functions.Like(f.DisplayName, pattern, "\\"));
+            var pattern = "%" + SearchIndex.EscapeLike(text) + "%";
+            onlyInText = onlyInText.Where(f => !EF.Functions.Like(f.DisplayName, pattern, "\\"));
         }
-        return files;
+        var ids = onlyInText.Select(f => f.Id);
+        return contents ? files.Where(f => ids.Contains(f.Id)) : files.Where(f => !ids.Contains(f.Id));
     }
 
     /// <summary>Files with an entry matching each term (<paramref name="all"/>) or any term, and <paramref name="where"/> when given.</summary>

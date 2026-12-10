@@ -110,7 +110,8 @@ public static class FileEndpoints
     /// its name, a tag, a searchable field or a text attachment. A quoted phrase must appear within one of those, and
     /// a word or phrase after <c>-</c> leaves out files that have it anywhere. <c>field.{id}</c>
     /// keeps files whose field has that value; an empty value keeps files where the field has any value.
-    /// <c>only=contents</c> keeps files whose words matched only in attachment text: not in the name, a tag or a field.
+    /// <c>only=contents</c> keeps files found only by their text: every word of <c>q</c> matched attachment text and none
+    /// matched the name, a tag or a field. <c>only=other</c> keeps the rest, so the two split one search without overlap.
     /// </summary>
     private static async Task<IResult> ListAsync(
         string? q, string? sort, [FromQuery] string[]? type, string? folder, bool? recursive, [FromQuery] Guid[]? tag, string? match, [FromQuery] Guid[]? id, string? cursor, int? limit, string? only,

@@ -234,7 +234,9 @@ function sourceHas(source: Source, term: { kind: string, values: string[] }) {
 }
 
 function snippet(source: Source, terms: Api.SearchPart[]): Api.SnippetPart[] {
-	const text = source.text.length > 160 ? source.text.slice(0, 160) : source.text
+	const first = Math.min(...terms.map(t => fold(source.text).indexOf(fold(t.values[0] ?? ''))).filter(at => at >= 0))
+	const start = Number.isFinite(first) && first > 100 ? first - 60 : 0
+	const text = source.text.slice(start, start + 160)
 	const folded = fold(text)
 	const hits: [number, number][] = []
 	for (const term of terms) {
@@ -247,7 +249,7 @@ function snippet(source: Source, terms: Api.SearchPart[]): Api.SnippetPart[] {
 		}
 	}
 	hits.sort((a, b) => a[0] - b[0])
-	const parts: Api.SnippetPart[] = []
+	const parts: Api.SnippetPart[] = start ? [{ text: '…', hit: false }] : []
 	let i = 0
 	for (const [from, to] of hits) {
 		if (from < i) continue
@@ -285,7 +287,6 @@ export function search(store: DemoStore, files: DemoFile[], q: string): SearchRe
 		const list = sources(store, file)
 		if (terms.some(t => t.negated && list.some(s => sourceHas(s, t)))) continue
 		let score = 0
-		const matched: Source[] = []
 		let ok = true
 		for (const term of positive) {
 			const hit = list.filter(s => sourceHas(s, term)).sort((a, b) => b.score - a.score)[0]
@@ -294,7 +295,6 @@ export function search(store: DemoStore, files: DemoFile[], q: string): SearchRe
 				break
 			}
 			score += hit.kind === 'tag' && fold(hit.text) === fold(term.values[0]!) ? 35 : hit.score
-			if (!matched.includes(hit)) matched.push(hit)
 		}
 		if (!ok) continue
 		if (whole && positive.length) {
@@ -303,7 +303,7 @@ export function search(store: DemoStore, files: DemoFile[], q: string): SearchRe
 			score += name === whole || bare === whole ? 300 : name.startsWith(whole) ? 200 : name.includes(whole) ? 100 : 0
 		}
 		const matches = positive.length
-			? matched.filter(s => s.kind !== 'name').map(s => ({ kind: s.kind, sourceId: s.id, sourceName: s.name, parts: snippet(s, positive), from: s.from ?? null, fromName: s.fromName ?? null, fromIcon: s.fromIcon ?? null }))
+			? list.filter(s => s.kind !== 'name' && positive.some(t => sourceHas(s, t))).sort((a, b) => b.score - a.score).slice(0, 3).map(s => ({ kind: s.kind, sourceId: s.id, sourceName: s.name, parts: snippet(s, positive), from: s.from ?? null, fromName: s.fromName ?? null, fromIcon: s.fromIcon ?? null }))
 			: null
 		const matchedIn = positive.length ? [...new Set(list.filter(s => positive.some(t => sourceHas(s, t))).map(s => s.kind))].sort() : null
 		results.push({ file, score, matches, matchedIn })
