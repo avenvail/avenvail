@@ -19,7 +19,6 @@ public sealed class AnalyzeDatabaseJob(AvenvailDbContext db) : IJobHandler
             var sql = "ANALYZE \"" + table.Replace("\"", "\"\"") + "\"";
             await db.Database.ExecuteSqlRawAsync(sql, ct);
         }
-        // Pooled connections keep their old plans.
         SqliteConnection.ClearPool((SqliteConnection)db.Database.GetDbConnection());
     }
 }
