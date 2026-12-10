@@ -1,19 +1,16 @@
 # Avenvail
 
-**Simple to start. Powerful by choice.**
+Avenvail is an open-source, self-hosted file library for uploading, organizing, sharing, and automating your files. Use it as a ShareX uploader, a searchable personal library, a way to automate your files, or all three.
 
-Avenvail is an open-source, self-hosted file library for uploading, organizing, sharing and automating your files. Use it as a lightweight ShareX uploader, a searchable personal file library, an automated file processing platform, or all three.
+Avenvail runs in a single Docker container with no external database, cache, or queue server, and uses about 150 MB of RAM at idle. The setup wizard generates your ShareX configuration for you.
 
-It runs in a single Docker container with no external database, cache or queue server, and uses about 150 MB of RAM at idle. The setup wizard generates your ShareX configuration for you.
+**[Watch a full install from Docker to ShareX uploads in 57 seconds](https://avenvail.dev/#install-video)**
 
-**From Docker to ShareX uploads in under a minute.**
-[Watch a complete installation in 57 seconds.](https://avenvail.dev/#install-video)
+- **Upload and share:** Send files from ShareX, Flameshot, your phone, the browser, or any HTTP client. Share unlisted links with passwords, expiry dates, and download limits, or use upload requests, code pastes, and short links.
+- **Organize and search:** Keep things sorted with folders, tags, and custom fields, and search the text inside PDFs and Office files.
+- **Automate:** Build visual workflows to rename, tag, organize, and route files, or send copies to Paperless-ngx, Immich, S3, or Discord. There are ready-made templates to start from.
 
-- **Upload and share.** ShareX, Flameshot, your phone or any HTTP client. Share links with passwords, expiry and download limits, upload requests, pastes and more.
-- **Organize and find.** Folders, tags and custom fields, with search that reads the text inside PDFs and Office files.
-- **Automate.** Visual workflows that rename, tag, organize and route files, or send them to Paperless, Immich, S3 or Discord. Get started with built-in workflow templates.
-
-AI providers, OCR and media workers, and the MCP server are opt-in. Use what you need and leave the rest off.
+AI providers, OCR and media workers, and the MCP server are all opt-in and stay off unless you enable them.
 
 **[Website](https://avenvail.dev)** · **[Documentation](https://docs.avenvail.dev)** · **[Install](https://docs.avenvail.dev/getting-started/installation)** · **[Demo](https://demo.avenvail.dev)** · **[Compare](https://docs.avenvail.dev/comparisons)** · **[Press kit](press-kit)**
 
@@ -23,12 +20,12 @@ AI providers, OCR and media workers, and the MCP server are opt-in. Use what you
 
 ## Features
 
-- Upload from ShareX, the web app, your phone's share sheet or the API with scoped tokens. Large browser uploads resume after a dropped connection. Watched folders pick up whatever Syncthing, a scanner or rclone drops on the server.
-- Organize files with folders, tags and typed fields, find them with full-text search and filters, including the text inside PDFs, Office files, e-books and emails, and spot exact duplicates. Preview photos, PDFs, Word documents, video, audio and text in the browser, with thumbnails for images and PDFs, text previews for Office files, e-books and emails, and video thumbnails with the optional media worker, which also reads durations, codecs and frame rates.
-- Share files with unlisted links that can expire, need a password or stop after a number of downloads, and see their views and downloads on one page. Choose the title, description, site name and accent colour your links show when pasted into Discord, Slack or Telegram. Share folders and selections as ZIP downloads, paste text and code onto highlighted share pages, and shorten links at `/l/`. Collect files from people without an account through upload requests.
-- Automate with workflows that process uploads before they're saved, or act on files already in the library and on pastes: image steps, AI classification and extraction, OCR for images and scanned PDFs, notifications and webhooks, files posted to Telegram, Slack or Discord, and copies to WebDAV, S3, Immich and Paperless-ngx. Run them on upload, on a schedule or from an inbound webhook, and start from a gallery of ready-made templates, also browsable at [avenvail.dev/workflows](https://avenvail.dev/workflows).
-- Connect an AI assistant such as Claude, ChatGPT, Cursor or a local model through the optional MCP server, off by default, to search, read and organise your library and run the workflows you allow, with only the permissions you give its token.
-- Multiple users, single sign-on with Pocket ID, Authentik, Authelia, Keycloak or any OpenID Connect provider, sign-in through a proxy such as Authelia, Authentik, Cloudflare Access or Tailscale, two-factor codes and passkeys, backups and restore, and importers for Zipline, XBackBone and plain folders.
+- **Uploading:** Upload from ShareX, Flameshot, the web app, your phone's share sheet, or the HTTP API with scoped tokens. Large browser uploads resume automatically after a dropped connection, and watched folders pick up files dropped on the server by Syncthing, a scanner, or rclone.
+- **Organizing, search, and previews:** Organize files with folders, tags, and typed custom fields, and spot exact duplicates. Full-text search and filters cover filenames, metadata, and the text inside PDFs, Office files, e-books, and emails. Preview photos, PDFs, Word documents, video, audio, and text in the browser, with thumbnails for images and PDFs and text previews for Office files, e-books, and emails. Adding the optional media worker generates video thumbnails and reads durations, codecs, and frame rates.
+- **Sharing and link tools:** Create unlisted share links with optional passwords, expiry dates, or download limits, and see views and downloads on one page. Set the title, description, site name, and accent color shown when links are pasted into Discord, Slack, or Telegram. Share folders and multi-file selections as ZIP downloads, paste text or code onto syntax-highlighted pages, shorten URLs under `/l/`, and collect files from people without an account through upload requests.
+- **Workflows and automation:** Process uploads before they're saved, or run workflows on existing library files and pastes. Steps cover image processing, AI classification and extraction, OCR for images and scanned PDFs, notifications and webhooks, posting files to Telegram, Slack, or Discord, and copying to WebDAV, S3, Immich, and Paperless-ngx. Trigger workflows on upload, on a schedule, or from an inbound webhook, and start from ready-made templates in the app or at [avenvail.dev/workflows](https://avenvail.dev/workflows).
+- **AI assistants (MCP):** Connect Claude, ChatGPT, Cursor, or a local model through the optional MCP server (off by default) to search, read, and organize your library and run workflows you allow, limited to the permissions you give its token.
+- **Accounts, auth, and migration:** Supports multiple users, single sign-on with Pocket ID, Authentik, Authelia, Keycloak, or any OpenID Connect provider, and proxy auth with Authelia, Authentik, Cloudflare Access, or Tailscale. Includes two-factor codes, passkeys, built-in backup and restore, and importers for Zipline, XBackBone, and plain folders.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/avenvail/avenvail/main/website/public/screenshots/editor-light@2x.webp" alt="The workflow editor: File uploaded, then a Condition on the file name. True goes to Rename and Move to folder, false goes to Add tags." width="900">
@@ -43,22 +40,24 @@ curl -fsSLO https://raw.githubusercontent.com/avenvail/avenvail/main/compose.yam
 curl -fsSL https://raw.githubusercontent.com/avenvail/avenvail/main/.env.example -o .env
 ```
 
-In `.env`, set the address people will use to reach it:
+In `.env`, set the URL you'll use to access Avenvail:
 
 ```dotenv
 Avenvail__BaseUrl=https://files.example.com
 ```
 
-Then start it and read the one-time setup secret:
+Start the container and read the one-time setup secret:
 
 ```bash
 docker compose up -d
 docker compose exec avenvail cat /data/bootstrap-secret
 ```
 
-To update: back up, read the [release notes](https://github.com/avenvail/avenvail/releases) (`latest` can move to a new minor version, which may migrate the database), then `docker compose pull && docker compose up -d`. See [Upgrades](https://docs.avenvail.dev/getting-started/updating).
+Open your base URL, enter the secret, and create your admin account. Before exposing Avenvail publicly, put it behind a reverse proxy that handles HTTPS (such as Caddy or nginx); see [Reverse proxies and HTTPS](https://docs.avenvail.dev/self-hosting/reverse-proxy).
 
-Open your base URL, enter the secret and create the administrator. Before exposing it, put Avenvail behind a reverse proxy that terminates HTTPS, such as Caddy or nginx: see [Reverse proxies and HTTPS](https://docs.avenvail.dev/self-hosting/reverse-proxy). [Installation](https://docs.avenvail.dev/getting-started/installation) covers image tags, updates, backups and what lives in `/data`, and [ShareX](https://docs.avenvail.dev/getting-started/sharex) connects your first client. Guides and templates for [Unraid](https://docs.avenvail.dev/self-hosting/unraid), [CasaOS and ZimaOS](https://docs.avenvail.dev/self-hosting/casaos) and a [DigitalOcean installer script](https://docs.avenvail.dev/self-hosting/digitalocean) are also available.
+From there, the [Installation guide](https://docs.avenvail.dev/getting-started/installation) covers image tags, backups, and what lives in `/data`, and the [ShareX guide](https://docs.avenvail.dev/getting-started/sharex) walks through connecting your first client. There are also guides and templates for [Unraid](https://docs.avenvail.dev/self-hosting/unraid), [CasaOS and ZimaOS](https://docs.avenvail.dev/self-hosting/casaos), and a [DigitalOcean installer script](https://docs.avenvail.dev/self-hosting/digitalocean).
+
+**Updating:** Back up first, check the [release notes](https://github.com/avenvail/avenvail/releases) (`latest` can move to a new minor version and run database migrations), then run `docker compose pull && docker compose up -d`. See [Upgrades](https://docs.avenvail.dev/getting-started/updating).
 
 ## Layout
 
@@ -89,7 +88,12 @@ cp .env.example .env      # set Avenvail__BaseUrl
 docker compose -f compose.dev.yaml up --build
 ```
 
-Then open http://localhost:8080 and read the setup secret with `docker compose -f compose.dev.yaml exec avenvail cat /data/bootstrap-secret`. `compose.yaml` is the install file and only pulls published images; `compose.dev.yaml` builds from the checkout and has the development services. Checks, migrations, translations and S3 testing are in [Local development](https://docs.avenvail.dev/development). To add background jobs, file processors or workflow steps, see [Plugin development](https://docs.avenvail.dev/development/plugins). The documentation site runs with `docker compose -f compose.dev.yaml up docs` on http://localhost:3001; see [`docs-site/README.md`](docs-site/README.md). Releases are described in [`docs/releasing.md`](docs/releasing.md).
+Open http://localhost:8080 and read the setup secret with `docker compose -f compose.dev.yaml exec avenvail cat /data/bootstrap-secret`. `compose.yaml` is for installs and pulls published images, while `compose.dev.yaml` builds from your checkout and includes the dev services.
+
+- **Local setup, checks, migrations, translations, and S3 testing:** [Local development](https://docs.avenvail.dev/development)
+- **Background jobs, file processors, and workflow steps:** [Plugin development](https://docs.avenvail.dev/development/plugins)
+- **Documentation site:** runs on http://localhost:3001 with `docker compose -f compose.dev.yaml up docs` (see [`docs-site/README.md`](docs-site/README.md))
+- **Releases:** [`docs/releasing.md`](docs/releasing.md)
 
 To translate Avenvail into your language, use [Hosted Weblate](https://hosted.weblate.org/projects/avenvail/); no Git needed.
 

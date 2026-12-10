@@ -1,10 +1,6 @@
 <template>
 	<section class="space-y-4">
-		<AppSectionHeader :title="t('tokens.title')" :description="t('tokens.intro')">
-			<template #description>
-				{{ t('tokens.intro') }}
-				<AppDocsLink path="/reference/api" :label="t('docs.api')" class="align-baseline" />
-			</template>
+		<AppSectionHeader :title="t('tokens.title')" :description="t('tokens.intro')" docs="/reference/api" :docs-label="t('docs.api')">
 			<UButton icon="i-lucide-plus" @click="startCreate">
 				{{ t('tokens.new') }}
 			</UButton>

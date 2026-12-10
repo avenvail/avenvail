@@ -5,7 +5,7 @@ import { accountHandlers } from './account'
 import { clearBlobs, keepOnly, startBlobSession } from './blobs'
 import { connectionHandlers } from './connections'
 import { origin, scopeHandlersTo } from './http'
-import { libraryHandlers } from './library'
+import { libraryHandlers, resumeProcessing } from './library'
 import { sharingHandlers } from './sharing'
 import { DemoStore, withOrigin } from './store'
 import { backfill, workflowHandlers } from './workflows'
@@ -62,6 +62,7 @@ export async function createStore(storage: Storage | null) {
 	const uploads = () => store.state.files.flatMap(f => 'blob' in f.content ? [f.content.blob] : [])
 	await startBlobSession(storage, uploads)
 	await keepOnly(uploads())
+	void resumeProcessing(store)
 	if (store.fresh) await backfill(store)
 	return store
 }

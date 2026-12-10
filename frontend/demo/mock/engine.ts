@@ -3,6 +3,7 @@ import type { DemoFile, DemoStore, EventOrigin } from './store'
 import { addTag, setField } from './library'
 import { fold, typeOf, words } from './search'
 import { simulatedInDemo } from '~/utils/demo'
+import { textOf } from './documents'
 import { imageDescriptions } from './samples'
 import { randomCode, touch } from './views'
 
@@ -221,7 +222,7 @@ export function evaluateRule(rule: { value?: unknown, operator?: string, operand
 
 function sourceText(file: DemoFile | null, settings: Record<string, unknown>) {
 	const given = typeof settings.text === 'string' ? settings.text : ''
-	return [given, file?.text ?? '', file?.detail.name ?? '', ...(file?.detail.tags.map(t => t.name) ?? [])].join('\n')
+	return [given, (file ? textOf(file) : null) ?? '', file?.detail.name ?? '', ...(file?.detail.tags.map(t => t.name) ?? [])].join('\n')
 }
 
 function aiDetails(store: DemoStore, settings: Record<string, unknown>) {
@@ -277,7 +278,7 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 			const fields = (settings.fields as { key: string, type?: string }[] | undefined) ?? []
 			const outputs: Record<string, unknown> = { missing: [], confidence: {}, ai }
 			for (const field of fields) {
-				const value = extractValue(file?.text ?? source, field.type ?? 'text', field.key)
+				const value = extractValue((file ? textOf(file) : null) ?? source, field.type ?? 'text', field.key)
 				outputs[field.key] = value
 				if (value === null) (outputs.missing as string[]).push(field.key)
 			}
@@ -296,25 +297,25 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 		}
 		case 'avenvail.ai.describe-image': {
 			const canned = file ? imageDescriptions[file.detail.name] : undefined
-			const firstLine = file?.text?.split('\n').map(l => l.trim()).find(Boolean)
+			const firstLine = (file ? textOf(file) : null)?.split('\n').map(l => l.trim()).find(Boolean)
 			const subject = file ? file.detail.name.replace(/\.[^.]+$/, '') : 'the image'
 			return { port: 'next', outputs: { description: canned ?? (firstLine ? `An image with the text "${firstLine}".` : `An image titled ${subject}.`), ai } }
 		}
 		case 'avenvail.ai.summarize': {
-			const body = (file?.text ?? source).replace(/\s+/g, ' ').trim()
+			const body = ((file ? textOf(file) : null) ?? source).replace(/\s+/g, ' ').trim()
 			return { port: 'next', outputs: { summary: body.length > 220 ? `${body.slice(0, 217)}...` : body, ai } }
 		}
 		case 'avenvail.ai.generate-text':
 			return { port: 'next', outputs: { text: `Sample text for "${file?.detail.name ?? 'this run'}". In a real run your AI model writes this.`, ai } }
 		case 'avenvail.ocr.extract-text': {
-			const found = file?.text?.trim() ?? ''
+			const found = (file ? textOf(file) : null)?.trim() ?? ''
 			const ocr = { simulated: true, engine: 'sample' }
 			return found
 				? { port: 'next', outputs: { text: found, preview: found.slice(0, 200), hasText: true, confidence: 0.94, words: words(found).length, ocr } }
 				: { port: 'no-text', outputs: { text: '', preview: '', hasText: false, confidence: 0, words: 0, ocr } }
 		}
 		case 'avenvail.documents.read-text': {
-			const found = file?.text?.trim() || `Sample text of ${file?.detail.name ?? 'the document'}. In a real run Avenvail reads the text the document contains.`
+			const found = (file ? textOf(file) : null)?.trim() || `Sample text of ${file?.detail.name ?? 'the document'}. In a real run Avenvail reads the text the document contains.`
 			return { port: 'next', outputs: { text: found, preview: found.slice(0, 500), hasText: true, document: { simulated: true } } }
 		}
 		case 'avenvail.core.already-in-library':

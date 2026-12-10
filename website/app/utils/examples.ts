@@ -19,7 +19,7 @@ export const examples: Example[] = [
 	{
 		id: 'screenshots',
 		label: 'Sort screenshots',
-		summary: 'Screenshots from ShareX get a readable name and land in a folder for the month. Anything else gets a “to sort” tag.',
+		summary: 'ShareX screenshots get a cleaner name and move into a folder for the month. Other PNGs stay put with a “to sort” tag.',
 		ai: false,
 		incoming: { name: 'Screenshot 2026-12-02 at 16.21.40.png', detail: 'Uploaded from ShareX', icon: 'i-lucide-image' },
 		steps: [
@@ -38,7 +38,7 @@ export const examples: Example[] = [
 	{
 		id: 'photos',
 		label: 'Back up photos',
-		summary: 'New photos get a compressed copy without location data on a WebDAV server, such as Nextcloud or a NAS.',
+		summary: 'Saves a smaller copy of each new photo, with camera and location data removed, to a WebDAV server like Nextcloud or a NAS.',
 		ai: false,
 		incoming: { name: 'IMG_4021.jpg', detail: 'Uploaded to Photos, with camera and GPS metadata', icon: 'i-lucide-image' },
 		steps: [
@@ -58,7 +58,7 @@ export const examples: Example[] = [
 	{
 		id: 'ocr',
 		label: 'Search text in images',
-		summary: 'Text inside every new image is read on your own server and becomes searchable.',
+		summary: 'Reads text from every new image locally on your server so it shows up in search.',
 		ai: false,
 		incoming: { name: 'label-smoked-plum-jam.png', detail: 'A photo of a jar label', icon: 'i-lucide-image' },
 		steps: [
@@ -76,7 +76,7 @@ export const examples: Example[] = [
 	{
 		id: 'receipts',
 		label: 'Read receipts',
-		summary: 'Receipts are recognized, their merchant, date and total become fields, and they move to Receipts.',
+		summary: 'Spots receipts automatically, pulls out the merchant, date, and total into custom fields, and moves them to your Receipts folder.',
 		ai: 'Needs an AI connection: a hosted provider, or a local model through Ollama or LM Studio.',
 		incoming: { name: 'receipt-greenway-hardware.png', detail: 'A photo of a paper receipt', icon: 'i-lucide-receipt' },
 		steps: [

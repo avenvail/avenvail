@@ -21,14 +21,14 @@ Set Base URL to the address you will open Avenvail at, then read the one-time se
   <Icon>https://raw.githubusercontent.com/avenvail/avenvail/main/press-kit/logo/avenvail-icon-on-dark-512.png</Icon>
   <ExtraParams>--user 0:0</ExtraParams>
   <PostArgs/>
-  <Requires>Base URL must be exactly the address you open Avenvail at, such as http://192.168.1.10:8080 or https://files.example.com. Sign-in is refused from any other address.</Requires>
+  <Requires>Base URL must be exactly the address you open Avenvail at, such as http://192.168.1.10:8456 or https://files.example.com. Sign-in is refused from any other address.</Requires>
   <ExtraSearchTerms>sharex uploader file sharing file hosting document library paperless zipline xbackbone screenshots workflows</ExtraSearchTerms>
   <Screenshot>https://raw.githubusercontent.com/avenvail/avenvail/main/press-kit/screenshots/library-dark.png</Screenshot>
   <Screenshot>https://raw.githubusercontent.com/avenvail/avenvail/main/press-kit/screenshots/search-dark.png</Screenshot>
   <Screenshot>https://raw.githubusercontent.com/avenvail/avenvail/main/press-kit/screenshots/share-page-dark.png</Screenshot>
   <Screenshot>https://raw.githubusercontent.com/avenvail/avenvail/main/press-kit/screenshots/editor-dark.png</Screenshot>
-  <Config Name="Web UI port" Target="8080" Default="8080" Mode="tcp" Description="Port for the web interface, the API and share links." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
-  <Config Name="Base URL" Target="Avenvail__BaseUrl" Default="" Mode="" Description="The address you open Avenvail at, such as http://192.168.1.10:8080, or https://files.example.com behind a reverse proxy. Every link Avenvail makes starts with it, and sign-in only works from it." Type="Variable" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="Web UI port" Target="8080" Default="8456" Mode="tcp" Description="Port for the web interface, the API and share links." Type="Port" Display="always" Required="true" Mask="false">8456</Config>
+  <Config Name="Base URL" Target="Avenvail__BaseUrl" Default="" Mode="" Description="The address you open Avenvail at, such as http://192.168.1.10:8456, or https://files.example.com behind a reverse proxy. Every link Avenvail makes starts with it, and sign-in only works from it." Type="Variable" Display="always" Required="true" Mask="false"></Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/avenvail" Mode="rw" Description="Database, keys and, with local storage, your files. Keep it on a local disk or cache pool, not on a network share." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/avenvail</Config>
   <Config Name="Backups" Target="/backups" Default="/mnt/user/appdata/avenvail-backups" Mode="rw" Description="Where the admin backup command writes backups." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/avenvail-backups</Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User Avenvail runs as and gives the Data and Backups folders to. 99 is Unraid's nobody user." Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>

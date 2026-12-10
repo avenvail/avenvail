@@ -1,6 +1,6 @@
 <template>
 	<section class="space-y-4">
-		<AppSectionHeader :title="t('processing.title')" :description="t('processing.intro')" />
+		<AppSectionHeader :title="t('processing.title')" :description="t('processing.intro')" docs="/self-hosting/processing" />
 
 		<UAlert
 			v-if="error"
