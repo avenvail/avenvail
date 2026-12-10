@@ -435,6 +435,67 @@ public sealed class JobTests : IDisposable
         Assert.Equal([recent], left);
     }
 
+    [Fact]
+    public async Task Database_statistics_cover_tables_but_not_search_shadow_tables()
+    {
+        await Enqueue(AnalyzeDatabaseJob.Type);
+        await RunNext();
+
+        var analyzed = await WithDb(db => db.Database.SqlQueryRaw<string>("SELECT DISTINCT tbl AS Value FROM sqlite_stat1").ToListAsync());
+        Assert.Contains("Jobs", analyzed);
+        Assert.DoesNotContain(analyzed, t => t.StartsWith("SearchPassages", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Refreshed_statistics_reach_pooled_connections()
+    {
+        const string query = "EXPLAIN QUERY PLAN SELECT * FROM StatsProbe WHERE a = 1 AND b BETWEEN 5 AND 6";
+        await WithDb(db => db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE StatsProbe (a, b);
+            CREATE INDEX StatsProbe_a ON StatsProbe (a);
+            CREATE INDEX StatsProbe_b ON StatsProbe (b);
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500) INSERT INTO StatsProbe SELECT 1, i FROM n;
+            """));
+        Assert.All(await PlansAsync(query), plan => Assert.Contains("StatsProbe_a", plan, StringComparison.Ordinal));
+
+        await Enqueue(AnalyzeDatabaseJob.Type);
+        await RunNext();
+
+        Assert.All(await PlansAsync(query), plan => Assert.Contains("StatsProbe_b", plan, StringComparison.Ordinal));
+    }
+
+    /// <summary>The query plan on each of several connections held open at once, so most come from the pool.</summary>
+    private async Task<List<string>> PlansAsync(string query, int connections = 4)
+    {
+        var scopes = Enumerable.Range(0, connections).Select(_ => _factory.Services.CreateScope()).ToList();
+        try
+        {
+            var plans = new List<string>();
+            foreach (var scope in scopes)
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+                await db.Database.OpenConnectionAsync();
+                await using var command = db.Database.GetDbConnection().CreateCommand();
+                command.CommandText = query;
+                await using var reader = await command.ExecuteReaderAsync();
+                var detail = new List<string>();
+                while (await reader.ReadAsync())
+                {
+                    detail.Add(reader.GetString(3));
+                }
+                plans.Add(string.Join("; ", detail));
+            }
+            return plans;
+        }
+        finally
+        {
+            foreach (var scope in scopes)
+            {
+                scope.Dispose();
+            }
+        }
+    }
+
     private async Task<Job> WaitFor(Guid id, JobState state, AvenvailFactory factory)
     {
         var deadline = DateTime.UtcNow.AddSeconds(10);

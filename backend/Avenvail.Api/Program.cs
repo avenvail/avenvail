@@ -112,6 +112,8 @@ builder.Services.AddJob<PruneUploadSessionsJob>(PruneUploadSessionsJob.Type, max
 builder.Services.AddRecurringJob(PruneUploadSessionsJob.Type, TimeSpan.FromHours(1));
 builder.Services.AddJob<SearchReconcileJob>(SearchReconcileJob.Type, maxAttempts: 3, timeout: TimeSpan.FromHours(1));
 builder.Services.AddRecurringJob(SearchReconcileJob.Type, TimeSpan.FromHours(6));
+builder.Services.AddJob<AnalyzeDatabaseJob>(AnalyzeDatabaseJob.Type, maxAttempts: 3);
+builder.Services.AddRecurringJob(AnalyzeDatabaseJob.Type, TimeSpan.FromHours(6));
 builder.Services.AddScoped<FileProcessing>();
 builder.Services.AddSingleton<ProcessorConnections>();
 builder.Services.AddSingleton<Avenvail.Plugins.IProcessorConnections>(sp => sp.GetRequiredService<ProcessorConnections>());
