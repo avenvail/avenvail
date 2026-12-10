@@ -7,7 +7,6 @@ namespace Avenvail.Api.Jobs;
 
 /// <summary>
 /// Refreshes the statistics SQLite's query planner reads; without them it scans instead of using indexes in large libraries.
-/// One table at a time keeps each write lock short. Full-text shadow tables are skipped: they hold most of the bytes and nothing filters on them.
 /// </summary>
 public sealed class AnalyzeDatabaseJob(AvenvailDbContext db) : IJobHandler
 {
@@ -23,7 +22,6 @@ public sealed class AnalyzeDatabaseJob(AvenvailDbContext db) : IJobHandler
             var sql = "ANALYZE \"" + table.Replace("\"", "\"\"") + "\"";
             await db.Database.ExecuteSqlRawAsync(sql, ct);
         }
-        // Open connections keep the plans they made before; only new ones read the new statistics.
         SqliteConnection.ClearPool((SqliteConnection)db.Database.GetDbConnection());
     }
 }

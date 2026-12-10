@@ -464,7 +464,6 @@ public sealed class JobTests : IDisposable
         Assert.All(await PlansAsync(query), plan => Assert.Contains("StatsProbe_b", plan, StringComparison.Ordinal));
     }
 
-    /// <summary>The query plan on each of several connections held open at once, so most come from the pool.</summary>
     private async Task<List<string>> PlansAsync(string query, int connections = 4)
     {
         var scopes = Enumerable.Range(0, connections).Select(_ => _factory.Services.CreateScope()).ToList();
