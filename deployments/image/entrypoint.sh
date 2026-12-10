@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Started as root (--user 0:0): give /data and /backups to PUID:PGID
 # (default the image's app user), then run Avenvail as that user. Otherwise run as the current user.
 set -eu
