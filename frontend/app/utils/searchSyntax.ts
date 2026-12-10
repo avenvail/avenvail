@@ -62,7 +62,7 @@ function skipQuoted(q: string, i: number) {
  * The words and phrases of the query that a file must have, without filters and left-out (`-`) terms. Mirrors the
  * server's tokenizer closely enough to use at once, without waiting for the parsed query.
  */
-export function searchWords(q: string) {
+export function searchQueryWords(q: string) {
 	const words: string[] = []
 	let i = 0
 	while (i < q.length) {
@@ -95,5 +95,5 @@ export function searchWords(q: string) {
 
 /** Whether the query has words or phrases to rank by. */
 export function hasSearchWords(q: string) {
-	return searchWords(q).length > 0
+	return searchQueryWords(q).length > 0
 }

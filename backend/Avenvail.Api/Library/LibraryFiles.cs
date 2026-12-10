@@ -192,11 +192,14 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
         var o = options.Value;
         var page = rows.Take(take).ToList();
         var matches = await db.Search.MatchesAsync(db, search.Highlight, ownerId, [.. page.Select(r => r.Id)], MatchesPerFile, ct);
-        foreach (var (fileId, list) in matches)
+        foreach (var (fileId, found) in matches)
         {
-            matches[fileId] = [.. list.Select(m => m.From is { } from && nodes.LatestVersion(from) is { } version && nodes.Find(from, version) is { } node
-                ? m with { FromName = node.Descriptor.Name, FromIcon = node.Descriptor.Icon }
-                : m)];
+            matches[fileId] = found with
+            {
+                Top = [.. found.Top.Select(m => m.From is { } from && nodes.LatestVersion(from) is { } version && nodes.Find(from, version) is { } node
+                    ? m with { FromName = node.Descriptor.Name, FromIcon = node.Descriptor.Icon }
+                    : m)],
+            };
         }
         var runs = await FileAutomation.RunsAsync(db, ownerId, [.. page.Select(r => r.Id)], ct);
         var next = rows.Count <= take ? null
@@ -211,10 +214,11 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
                 r.Width,
                 r.Height,
                 r.TakenAt,
-                matches.GetValueOrDefault(r.Id),
+                matches.GetValueOrDefault(r.Id)?.Top,
                 FileAutomation.Status(runs.GetValueOrDefault(r.Id)),
                 r.Text is { } text ? AttachmentEndpoints.ContentPath(r.Id, text) : null,
-                r.DurationMs))],
+                r.DurationMs,
+                matches.GetValueOrDefault(r.Id)?.Kinds))],
             next,
             total);
     }

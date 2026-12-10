@@ -16581,7 +16581,8 @@
           "matches",
           "automation",
           "textUrl",
-          "durationMs"
+          "durationMs",
+          "matchedIn"
         ],
         "type": "object",
         "properties": {
@@ -16688,6 +16689,16 @@
               "integer"
             ],
             "format": "int64"
+          },
+          "matchedIn": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "For a search, the kinds of every source a word matched in (name, tag, field, attachment), including those beyond the snippets in Matches."
           }
         }
       },

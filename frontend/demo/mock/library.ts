@@ -320,7 +320,7 @@ export function libraryHandlers(store: DemoStore): HttpHandler[] {
 			const start = Number(p.get('cursor') ?? 0)
 			const page = sorted.slice(start, start + limit)
 			return {
-				items: page.map(r => fileListItem(store, r.file, r.matches)),
+				items: page.map(r => fileListItem(store, r.file, r.matches, r.matchedIn)),
 				nextCursor: start + limit < sorted.length ? String(start + limit) : null,
 				total: start === 0 ? sorted.length : null,
 			}

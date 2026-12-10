@@ -40,10 +40,11 @@ public static class FileEndpoints
     }
 
     /// <param name="TextUrl">The text read from the document (its "Document text" attachment), when it has one.</param>
+    /// <param name="MatchedIn">For a search, the kinds of every source a word matched in (name, tag, field, attachment), including those beyond the snippets in <paramref name="Matches"/>.</param>
     public sealed record FileListItem(
         Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, IReadOnlyList<TagEndpoints.TagRef> Tags,
         string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt, IReadOnlyList<SearchMatch>? Matches = null, FileAutomationStatus? Automation = null,
-        string? TextUrl = null, long? DurationMs = null);
+        string? TextUrl = null, long? DurationMs = null, IReadOnlyList<string>? MatchedIn = null);
 
     /// <param name="Name">The processor's name, as on the Processing settings page.</param>
     /// <param name="SkipReason">Why a skipped processor didn't run: it was off, the file was over the administrator's limit, its output was deleted, or it waits for a connection; these can still be run on this file by hand. <c>over_processor_limit</c> means the file is larger than the processor can ever take.</param>

@@ -259,7 +259,7 @@ function snippet(source: Source, terms: Api.SearchPart[]): Api.SnippetPart[] {
 	return parts
 }
 
-export interface SearchResult { file: DemoFile, score: number, matches: Api.SearchMatch[] | null }
+export interface SearchResult { file: DemoFile, score: number, matches: Api.SearchMatch[] | null, matchedIn: string[] | null }
 
 const filterName = /^[\w-]+/
 const filterOperators = new Set([':', '<', '>'])
@@ -305,7 +305,8 @@ export function search(store: DemoStore, files: DemoFile[], q: string): SearchRe
 		const matches = positive.length
 			? matched.filter(s => s.kind !== 'name').map(s => ({ kind: s.kind, sourceId: s.id, sourceName: s.name, parts: snippet(s, positive), from: s.from ?? null, fromName: s.fromName ?? null, fromIcon: s.fromIcon ?? null }))
 			: null
-		results.push({ file, score, matches })
+		const matchedIn = positive.length ? [...new Set(list.filter(s => positive.some(t => sourceHas(s, t))).map(s => s.kind))].sort() : null
+		results.push({ file, score, matches, matchedIn })
 	}
 	return results
 }

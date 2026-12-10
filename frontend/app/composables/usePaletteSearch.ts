@@ -11,11 +11,11 @@ const leadLength = 40
 
 /** Whether a file was found only by its attachment text, such as a document's text or OCR, not by its name, tags or fields. */
 export function foundInContents(f: FileItem, term: string) {
-	const matches = f.matches ?? []
-	if (!matches.some(m => m.kind === 'attachment')) return false
-	if (matches.some(m => m.kind !== 'attachment')) return false
+	const kinds = f.matchedIn ?? []
+	if (!kinds.includes('attachment') || kinds.some(k => k !== 'attachment')) return false
+	if (!f.matches?.some(m => m.kind === 'attachment')) return false
 	const name = normalizeText(f.name)
-	return !searchWords(term).flatMap(textWords).some(w => name.includes(w))
+	return !searchQueryWords(term).flatMap(textWords).some(w => name.includes(w))
 }
 
 /** The best attachment match of a file, on one line, with at most a few words before the first matched one so it stays in view. */

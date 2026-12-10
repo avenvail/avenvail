@@ -773,6 +773,10 @@ export type FileListItem = {
      */
     textUrl: null | string;
     durationMs: null | number;
+    /**
+     * For a search, the kinds of every source a word matched in (name, tag, field, attachment), including those beyond the snippets in Matches.
+     */
+    matchedIn: null | Array<string>;
 };
 
 export type FileListPage = {

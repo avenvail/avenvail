@@ -37,6 +37,9 @@ public sealed record SearchMatch([property: ApiValues(typeof(SearchSources))] st
 
 public sealed record FileScore(Guid FileId, int Score);
 
+/// <summary>A file's best matched sources with snippets, and the kinds of every source that matched, before the limit.</summary>
+public sealed record FileMatches(IReadOnlyList<SearchMatch> Top, IReadOnlyList<string> Kinds);
+
 /// <summary>What a reconcile or rebuild changed.</summary>
 public sealed record SearchRepair(int FilesRefreshed, int AttachmentsRemoved, int AttachmentsAdded, int AttachmentsSplit = 0)
 {
@@ -65,8 +68,8 @@ public interface ISearchIndex
     /// </summary>
     IQueryable<FileScore> Scores(AvenvailDbContext db, SearchQuery query, Guid ownerId);
 
-    /// <summary>Up to <paramref name="perFile"/> matched sources for each of the given files, best first.</summary>
-    Task<Dictionary<Guid, IReadOnlyList<SearchMatch>>> MatchesAsync(AvenvailDbContext db, SearchQuery query, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct);
+    /// <summary>Up to <paramref name="perFile"/> matched sources for each of the given files, best first, and the kinds of all of them.</summary>
+    Task<Dictionary<Guid, FileMatches>> MatchesAsync(AvenvailDbContext db, SearchQuery query, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct);
 
     /// <summary>Rewrites the entries a save changed from the database, in the caller's transaction.</summary>
     Task RefreshAsync(AvenvailDbContext db, SearchRefresh refresh, CancellationToken ct);
@@ -302,7 +305,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
 
     private sealed record SnippetRow(long Passage, string Snippet);
 
-    public async Task<Dictionary<Guid, IReadOnlyList<SearchMatch>>> MatchesAsync(AvenvailDbContext db, SearchQuery query, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct)
+    public async Task<Dictionary<Guid, FileMatches>> MatchesAsync(AvenvailDbContext db, SearchQuery query, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct)
     {
         if (fileIds.Count == 0 || query.AnyInclude is not { } any)
         {
@@ -322,6 +325,9 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             """,
             new SqliteParameter("@match", any), new SqliteParameter("@owner", Key(ownerId)), new SqliteParameter("@ids", Ids(fileIds)))
             .ToListAsync(ct);
+        var kinds = rows
+            .GroupBy(r => r.FileId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)[.. g.Select(r => r.Source).Distinct().Order(StringComparer.Ordinal)]);
         var chosen = rows
             .GroupBy(r => r.FileId)
             .SelectMany(g => g.OrderBy(r => r.Rank).DistinctBy(r => (r.Source, r.SourceId)).Take(perFile))
@@ -346,7 +352,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
         var attachments = await db.Set<Attachment>().AsNoTracking()
             .Where(a => a.OwnerId == ownerId && ids.Contains(a.FileId) && sourceIds.Contains(a.Id))
             .ToDictionaryAsync(a => a.Id, a => new { a.FileId, a.Name, a.Provenance }, ct);
-        var result = new Dictionary<Guid, IReadOnlyList<SearchMatch>>();
+        var result = new Dictionary<Guid, FileMatches>();
         foreach (var group in chosen.GroupBy(r => r.FileId))
         {
             var matches = new List<SearchMatch>();
@@ -373,7 +379,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             }
             if (matches.Count > 0)
             {
-                result[group.Key] = matches;
+                result[group.Key] = new FileMatches(matches, kinds[group.Key]);
             }
         }
         return result;

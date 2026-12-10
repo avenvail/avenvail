@@ -160,11 +160,26 @@ public sealed class SearchTests : IDisposable
             Assert.Contains(match.GetProperty("parts").EnumerateArray(), p => p.GetProperty("hit").GetBoolean());
             Assert.True(match.GetProperty("parts").EnumerateArray().Sum(p => p.GetProperty("text").GetString()!.Length) <= SqliteSearchIndex.MaxSnippetLength + 1);
         }
+        Assert.Equal(["attachment", "field", "name", "tag"], item.GetProperty("matchedIn").EnumerateArray().Select(k => k.GetString()).ToList());
         var field = await PageAsync(_client, "kitchen");
         var reason = Assert.Single(Assert.Single(field.GetProperty("items").EnumerateArray()).GetProperty("matches").EnumerateArray());
         Assert.Equal("field", reason.GetProperty("kind").GetString());
         Assert.Equal(note, reason.GetProperty("sourceId").GetString());
         Assert.Equal("Note", reason.GetProperty("sourceName").GetString());
+    }
+
+    [Fact]
+    public async Task Matched_in_lists_a_tag_that_ranks_below_the_snippets()
+    {
+        var file = await UploadAsync("scan.png");
+        await TagAsync(file, "invoice archive");
+        await AttachAsync(file, "OCR text", "invoice");
+        await AttachAsync(file, "Summary", "invoice");
+        await AttachAsync(file, "Notes", "invoice");
+
+        var item = Assert.Single((await PageAsync(_client, "invoice")).GetProperty("items").EnumerateArray());
+        Assert.All(item.GetProperty("matches").EnumerateArray(), m => Assert.Equal("attachment", m.GetProperty("kind").GetString()));
+        Assert.Equal(["attachment", "tag"], item.GetProperty("matchedIn").EnumerateArray().Select(k => k.GetString()).ToList());
     }
 
     [Fact]

@@ -124,8 +124,8 @@ describe('usePaletteSearch', () => {
 	})
 
 	it('puts files found only in their text under their own group, after three characters', async () => {
-		const inText = (id: string) => file(id, undefined, { matches: [match('attachment', 'Document text', [{ text: 'the ', hit: false }, { text: 'invoice', hit: true }])] })
-		respond('listFiles', { items: [file('invoice-1'), inText('scan'), file('tagged', undefined, { matches: [match('tag', 'invoice')] })], total: 3 })
+		const inText = (id: string) => file(id, undefined, { matchedIn: ['attachment'], matches: [match('attachment', 'Document text', [{ text: 'the ', hit: false }, { text: 'invoice', hit: true }])] })
+		respond('listFiles', { items: [file('invoice-1'), inText('scan'), file('tagged', undefined, { matchedIn: ['tag'], matches: [match('tag', 'invoice')] })], total: 3 })
 		const { term, found } = await setup()
 		term.value = 'invoice'
 		await flushPromises()
@@ -140,7 +140,7 @@ describe('usePaletteSearch', () => {
 	})
 
 	it('keeps a file whose name has the word with the files', () => {
-		const f = file('invoice', undefined, { matches: [match('attachment', 'Document text', [{ text: 'invoice', hit: true }])] })
+		const f = file('invoice', undefined, { matchedIn: ['attachment'], matches: [match('attachment', 'Document text', [{ text: 'invoice', hit: true }])] })
 		expect(foundInContents(f, 'invoice')).toBe(false)
 	})
 
@@ -159,7 +159,7 @@ describe('usePaletteSearch', () => {
 	})
 
 	it('keeps files found in their text with the files below three characters', async () => {
-		const inText = file('scan', undefined, { matches: [match('attachment', 'OCR text', [{ text: 'in', hit: true }])] })
+		const inText = file('scan', undefined, { matchedIn: ['attachment'], matches: [match('attachment', 'OCR text', [{ text: 'in', hit: true }])] })
 		respond('listFiles', { items: [inText], total: 1 })
 		const { term, found } = await setup()
 		term.value = 'in'
@@ -169,13 +169,18 @@ describe('usePaletteSearch', () => {
 	})
 
 	it('checks the name against search words only, not filter values', () => {
-		const f = file('image-01', undefined, { name: 'image-01.png', matches: [match('attachment', 'OCR text', [{ text: 'invoice', hit: true }])] })
+		const f = file('image-01', undefined, { name: 'image-01.png', matchedIn: ['attachment'], matches: [match('attachment', 'OCR text', [{ text: 'invoice', hit: true }])] })
 		expect(foundInContents(f, 'invoice type:image')).toBe(true)
 		expect(foundInContents(f, 'image')).toBe(false)
 	})
 
 	it('shortens the text before the first matched word', () => {
-		const f = file('scan', undefined, { matches: [match('attachment', 'OCR text', [{ text: 'NORTH STREET MARKET Saturday farmers market 1 Honey 500g 11.00 Sub', hit: false }, { text: 'total', hit: true }, { text: ' 25.50', hit: false }])] })
+		const f = file('scan', undefined, { matchedIn: ['attachment'], matches: [match('attachment', 'OCR text', [{ text: 'NORTH STREET MARKET Saturday farmers market 1 Honey 500g 11.00 Sub', hit: false }, { text: 'total', hit: true }, { text: ' 25.50', hit: false }])] })
 		expect(contentsMatch(f)?.parts).toEqual([{ text: '…farmers market 1 Honey 500g 11.00 Sub', hit: false }, { text: 'total', hit: true }, { text: ' 25.50', hit: false }])
+	})
+
+	it('keeps a file with the files when a tag matched beyond the snippets', () => {
+		const f = file('scan', undefined, { matchedIn: ['attachment', 'tag'], matches: [match('attachment', 'OCR text', [{ text: 'invoice', hit: true }])] })
+		expect(foundInContents(f, 'invoice')).toBe(false)
 	})
 })
