@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
 using Avenvail.Plugins;
@@ -22,5 +23,7 @@ public sealed class AnalyzeDatabaseJob(AvenvailDbContext db) : IJobHandler
             var sql = "ANALYZE \"" + table.Replace("\"", "\"\"") + "\"";
             await db.Database.ExecuteSqlRawAsync(sql, ct);
         }
+        // Open connections keep the plans they made before; only new ones read the new statistics.
+        SqliteConnection.ClearPool((SqliteConnection)db.Database.GetDbConnection());
     }
 }
