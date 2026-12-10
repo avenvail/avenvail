@@ -8,9 +8,9 @@
 		:placeholder="t('search.placeholder')"
 		:fuse="{ resultLimit: 12 }"
 	>
-		<template #contents-description="{ item }">
-			<span v-if="item.match" class="truncate" data-testid="palette-snippet">
-				<span class="text-dimmed">{{ item.match.sourceName }}: </span>
+		<template #file-description="{ item }">
+			<span v-if="item.match" class="truncate" data-testid="palette-snippet" :data-kind="item.match.kind">
+				<span class="text-dimmed">{{ matchLabel(item.match) }}: </span>
 				<template v-for="(part, i) in item.match.parts" :key="i">
 					<mark v-if="part.hit" class="bg-transparent text-highlighted font-medium">{{ part.text }}</mark>
 					<template v-else>
@@ -47,12 +47,18 @@ function group(id: string, label: string, items: CommandPaletteItem[]): CommandP
 	return items.length ? [{ id, label, ignoreFilter: true, items: items.map(i => ({ ...i, active: false })) }] : []
 }
 
+function matchLabel(m: SearchMatch) {
+	return m.kind === 'tag' ? t('search.matchTag') : m.sourceName ?? ''
+}
+
 function fileItem(f: FileItem): CommandPaletteItem {
+	const match = snippetMatch(f)
 	return {
 		label: f.name,
 		suffix: formatBytes(f.size),
 		icon: fileIcon(f.mimeType),
 		to: withPreview(fileLocation(f), f.id),
+		...(match ? { description: snippetText(f, matchLabel), match, slot: 'file' } : {}),
 	}
 }
 
@@ -83,7 +89,7 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
 		...(found.contents.value.length ? [] : viewAll.value),
 	]),
 	...group('contents', t('search.contents'), [
-		...found.contents.value.map(f => ({ ...fileItem(f), description: contentsSnippet(f), match: contentsMatch(f), slot: 'contents' })),
+		...found.contents.value.map(fileItem),
 		...(found.contents.value.length ? viewAll.value : []),
 	]),
 	...group('workflows', t('search.workflows'), found.workflows.value.map(w => ({

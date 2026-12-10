@@ -131,8 +131,8 @@ describe('usePaletteSearch', () => {
 		await flushPromises()
 		expect(found.files.value.map(f => f.id)).toEqual(['invoice-1', 'tagged'])
 		expect(found.contents.value.map(f => f.id)).toEqual(['scan'])
-		expect(contentsSnippet(found.contents.value[0]!)).toBe('Document text: the invoice')
-		expect(contentsMatch(found.contents.value[0]!)?.parts.filter(p => p.hit).map(p => p.text)).toEqual(['invoice'])
+		expect(snippetText(found.contents.value[0]!, m => m.sourceName!)).toBe('Document text: the invoice')
+		expect(snippetMatch(found.contents.value[0]!)?.parts.filter(p => p.hit).map(p => p.text)).toEqual(['invoice'])
 		expect(listFiles).toHaveBeenLastCalledWith(expect.objectContaining({ query: { q: 'invoice', sort: 'best', limit: 16 } }))
 		term.value = 'in'
 		await flushPromises()
@@ -176,11 +176,17 @@ describe('usePaletteSearch', () => {
 
 	it('shortens the text before the first matched word', () => {
 		const f = file('scan', undefined, { matchedIn: ['attachment'], matches: [match('attachment', 'OCR text', [{ text: 'NORTH STREET MARKET Saturday farmers market 1 Honey 500g 11.00 Sub', hit: false }, { text: 'total', hit: true }, { text: ' 25.50', hit: false }])] })
-		expect(contentsMatch(f)?.parts).toEqual([{ text: '…farmers market 1 Honey 500g 11.00 Sub', hit: false }, { text: 'total', hit: true }, { text: ' 25.50', hit: false }])
+		expect(snippetMatch(f)?.parts).toEqual([{ text: '…farmers market 1 Honey 500g 11.00 Sub', hit: false }, { text: 'total', hit: true }, { text: ' 25.50', hit: false }])
 	})
 
 	it('keeps a file with the files when a tag matched beyond the snippets', () => {
 		const f = file('scan', undefined, { matchedIn: ['attachment', 'tag'], matches: [match('attachment', 'OCR text', [{ text: 'invoice', hit: true }])] })
 		expect(foundInContents(f, 'invoice')).toBe(false)
+	})
+
+	it('shows a tag or field match for files found by more than their name', () => {
+		const f = file('readme', undefined, { matchedIn: ['tag'], matches: [match('name', '', [{ text: 'readme', hit: true }]), match('tag', 'tester', [{ text: 'tester', hit: true }])] })
+		expect(snippetMatch(f)?.kind).toBe('tag')
+		expect(snippetMatch(file('plain'))).toBeUndefined()
 	})
 })

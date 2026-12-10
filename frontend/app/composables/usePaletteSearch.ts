@@ -18,9 +18,12 @@ export function foundInContents(f: FileItem, term: string) {
 	return !searchQueryWords(term).flatMap(textWords).some(w => name.includes(w))
 }
 
-/** The best attachment match of a file, on one line, with at most a few words before the first matched one so it stays in view. */
-export function contentsMatch(f: FileItem): SearchMatch | undefined {
-	const match = f.matches?.find(m => m.kind === 'attachment')
+/**
+ * The best match of a file beyond its name (a tag, field or attachment text), on one line, with at most a few words
+ * before the first matched one so it stays in view.
+ */
+export function snippetMatch(f: FileItem): SearchMatch | undefined {
+	const match = f.matches?.find(m => m.kind !== 'name')
 	if (!match) return undefined
 	const parts = match.parts.map(p => ({ ...p, text: p.text.replace(spaces, ' ') }))
 	const first = parts.findIndex(p => p.hit)
@@ -35,12 +38,11 @@ export function contentsMatch(f: FileItem): SearchMatch | undefined {
 	return { ...match, parts }
 }
 
-/** The best attachment match of a file as plain text, such as "Document text: …the invoice total…". */
-export function contentsSnippet(f: FileItem) {
-	const match = contentsMatch(f)
+/** The best match of a file beyond its name as plain text, such as "Document text: …the invoice total…". */
+export function snippetText(f: FileItem, label: (m: SearchMatch) => string) {
+	const match = snippetMatch(f)
 	if (!match) return undefined
-	const text = match.parts.map(p => p.text).join('').trim()
-	return match.sourceName ? `${match.sourceName}: ${text}` : text
+	return `${label(match)}: ${match.parts.map(p => p.text).join('').trim()}`
 }
 
 /**
