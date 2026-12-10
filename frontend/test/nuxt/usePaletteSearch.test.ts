@@ -194,4 +194,33 @@ describe('usePaletteSearch', () => {
 		expect(snippetMatch(f)?.kind).toBe('tag')
 		expect(snippetMatch(file('plain'))).toBeUndefined()
 	})
+
+	it('shows both file groups for the same query while the contents request is pending', async () => {
+		const ocr = (id: string) => file(id, undefined, { matchedIn: ['attachment'], matches: [match('attachment', 'OCR text', [{ text: id, hit: true }])] })
+		const pending = deferred<unknown>()
+		listFiles.mockImplementation(async options => ({ data: options?.query?.only ? { items: [ocr('scan-a')], total: 1 } : { items: [], total: 1 } }))
+		const { term, found } = await setup()
+		term.value = 'invoice'
+		await flushPromises()
+		expect(found.contents.value.map(f => f.id)).toEqual(['scan-a'])
+		listFiles.mockImplementation(options => options?.query?.only ? pending.promise : Promise.resolve({ data: { items: [file('payroll'), ocr('scan-b')], total: 2 } }))
+		term.value = 'payroll'
+		await flushPromises()
+		expect(found.searched.value).toBe('payroll')
+		expect(found.files.value.map(f => f.id)).toEqual(['payroll'])
+		expect(found.contents.value.map(f => f.id)).toEqual(['scan-b'])
+	})
+
+	it('falls back to the regular page when the contents request fails', async () => {
+		const scan = file('scan', undefined, { matchedIn: ['attachment'], matches: [match('attachment', 'OCR text', [{ text: 'invoice', hit: true }])] })
+		listFiles.mockImplementation(async (options) => {
+			if (options?.query?.only) throw new Error('offline')
+			return { data: { items: [scan], total: 1 } }
+		})
+		const { term, found } = await setup()
+		term.value = 'invoice'
+		await flushPromises()
+		expect(found.contents.value.map(f => f.id)).toEqual(['scan'])
+		expect(found.total.value).toBe(1)
+	})
 })

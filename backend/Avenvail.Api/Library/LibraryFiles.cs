@@ -200,7 +200,7 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
         }
         var o = options.Value;
         var page = rows.Take(take).ToList();
-        var matches = await db.Search.MatchesAsync(db, search.Highlight, ownerId, [.. page.Select(r => r.Id)], MatchesPerFile, ct);
+        var matches = await db.Search.MatchesAsync(db, request.Only == "contents" ? search.Text : search.Highlight, ownerId, [.. page.Select(r => r.Id)], MatchesPerFile, ct);
         foreach (var (fileId, found) in matches)
         {
             matches[fileId] = found with

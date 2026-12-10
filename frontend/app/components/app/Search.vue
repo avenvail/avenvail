@@ -62,12 +62,12 @@ function fileItem(f: FileItem): CommandPaletteItem {
 	}
 }
 
-const viewAll = computed<CommandPaletteItem[]>(() => term.value && (found.files.value.length || found.contents.value.length)
+const viewAll = computed<CommandPaletteItem[]>(() => found.searched.value && (found.files.value.length || found.contents.value.length)
 	? [{
-			label: t('search.viewAll', { q: term.value }),
+			label: t('search.viewAll', { q: found.searched.value }),
 			suffix: t('files.matching', { n: found.total.value }, found.total.value),
 			icon: 'i-lucide-search',
-			to: { path: '/', query: { q: term.value } },
+			to: { path: '/', query: { q: found.searched.value } },
 		}]
 	: [])
 

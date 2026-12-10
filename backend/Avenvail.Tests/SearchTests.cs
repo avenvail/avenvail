@@ -198,6 +198,10 @@ public sealed class SearchTests : IDisposable
         Assert.Equal(["scan.png"], await NamesAsync("invoice", "&only=contents"));
         Assert.Equal(["scan.png"], await NamesAsync("invoice plumber", "&only=contents"));
         Assert.Empty(await NamesAsync("march", "&only=contents"));
+        var vendor = await FieldAsync("Vendor", "text", "vendor");
+        await SetAsync(scan, vendor, "acme");
+        var item = Assert.Single((await PageAsync(_client, "invoice vendor:acme", "&only=contents")).GetProperty("items").EnumerateArray());
+        Assert.All(item.GetProperty("matches").EnumerateArray(), m => Assert.Equal("attachment", m.GetProperty("kind").GetString()));
         var invalid = await _client.GetAsync("/api/v1/files?q=invoice&only=names");
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
     }

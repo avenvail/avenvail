@@ -60,7 +60,8 @@ export function usePaletteSearch(term: Ref<string>) {
 	const uploadLinks = useSharedCache('palette-upload-links', async () => (await Api.listUploadLinks({ query: { limit: 200 } })).data.items, (): UploadLink[] => [])
 
 	const found = ref<FileItem[]>([])
-	const inContents = ref<FileItem[]>([])
+	const foundFor = ref('')
+	const inContents = ref<{ q: string, items: FileItem[] | null }>({ q: '', items: null })
 	const total = ref(0)
 	const invalid = ref<string | null>(null)
 	const loading = ref(false)
@@ -95,12 +96,14 @@ export function usePaletteSearch(term: Ref<string>) {
 			const { data: page } = await Api.listFiles({ query: { q, sort: 'best', limit: filesAsked }, signal: controller.signal })
 			if (mine !== fileSeq) return
 			found.value = page.items
+			foundFor.value = q
 			total.value = page.total ?? page.items.length
 			invalid.value = null
 		}
 		catch (e) {
 			if (mine !== fileSeq) return
 			found.value = []
+			foundFor.value = q
 			const problems = (e as { data?: Problem })?.data?.args?.problems as SearchProblem[] | undefined
 			invalid.value = problems?.length ? problems.map(p => te(`searchErrors.${p.code}`) ? t(`searchErrors.${p.code}`, p.args) : p.message).join(' ') : null
 		}
@@ -113,17 +116,14 @@ export function usePaletteSearch(term: Ref<string>) {
 	async function searchContents(q: string) {
 		const mine = ++contentSeq
 		contentRequest?.abort()
-		if (q.length < contentsMinLength) {
-			inContents.value = []
-			return
-		}
+		if (q.length < contentsMinLength) return
 		const controller = contentRequest = new AbortController()
 		try {
 			const { data: page } = await Api.listFiles({ query: { q, sort: 'best', only: 'contents', limit: contentsShown }, signal: controller.signal })
-			if (mine === contentSeq) inContents.value = page.items
+			if (mine === contentSeq) inContents.value = { q, items: page.items }
 		}
 		catch {
-			if (mine === contentSeq) inContents.value = []
+			if (mine === contentSeq) inContents.value = { q, items: null }
 		}
 	}
 
@@ -149,7 +149,8 @@ export function usePaletteSearch(term: Ref<string>) {
 			contentRequest?.abort()
 			shareRequest?.abort()
 			found.value = []
-			inContents.value = []
+			foundFor.value = ''
+			inContents.value = { q: '', items: null }
 			shares.value = []
 			invalid.value = null
 			loading.value = false
@@ -168,14 +169,25 @@ export function usePaletteSearch(term: Ref<string>) {
 	})
 
 	const q = computed(() => term.value)
-	const splitContents = computed(() => q.value.length >= contentsMinLength)
+	/**
+	 * Both file groups show the results of one query: the one the regular page answered. Until the contents request for
+	 * that query answers, or if it fails, the page's own content-only files stand in.
+	 */
+	const contents = computed(() => {
+		const shown = foundFor.value
+		if (shown.length < contentsMinLength) return []
+		const apart = inContents.value
+		return apart.q === shown && apart.items ? apart.items : found.value.filter(f => foundInContents(f, shown)).slice(0, contentsShown)
+	})
 	return {
 		files: computed(() => {
-			if (!splitContents.value) return found.value.slice(0, filesShown)
-			const apart = new Set(inContents.value.map(f => f.id))
-			return found.value.filter(f => !apart.has(f.id) && !foundInContents(f, q.value)).slice(0, filesShown)
+			const shown = foundFor.value
+			if (shown.length < contentsMinLength) return found.value.slice(0, filesShown)
+			const apart = new Set(contents.value.map(f => f.id))
+			return found.value.filter(f => !apart.has(f.id) && !foundInContents(f, shown)).slice(0, filesShown)
 		}),
-		contents: computed(() => splitContents.value ? inContents.value : []),
+		contents,
+		searched: foundFor,
 		total,
 		invalid,
 		loading,
