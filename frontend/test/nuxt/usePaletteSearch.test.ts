@@ -133,10 +133,10 @@ describe('usePaletteSearch', () => {
 		await flushPromises()
 		expect(found.files.value.map(f => f.id)).toEqual(['invoice-1', 'tagged'])
 		expect(found.contents.value.map(f => f.id)).toEqual(['scan', 'deep'])
-		expect(snippetText(found.contents.value[0]!, m => m.sourceName!)).toBe('Document text: the invoice')
+		expect(snippetText(snippetMatch(found.contents.value[0]!)!, m => m.sourceName!)).toBe('Document text: the invoice')
 		expect(snippetMatch(found.contents.value[0]!)?.parts.filter(p => p.hit).map(p => p.text)).toEqual(['invoice'])
 		expect(listFiles).toHaveBeenCalledWith(expect.objectContaining({ query: { q: 'invoice', sort: 'best', limit: 16 } }))
-		expect(listFiles).toHaveBeenCalledWith(expect.objectContaining({ query: { q: 'invoice', sort: 'best', only: 'contents', limit: 6 } }))
+		expect(listFiles).toHaveBeenCalledWith(expect.objectContaining({ query: { q: 'invoice', sort: 'newest', only: 'contents', limit: 6 } }))
 		listFiles.mockClear()
 		term.value = 'in'
 		await flushPromises()
@@ -238,5 +238,43 @@ describe('usePaletteSearch', () => {
 		await flushPromises()
 		expect(found.contents.value.map(f => f.id)).toEqual(['scan'])
 		expect(found.total.value).toBeNull()
+	})
+
+	it('looks for files by their text only when the search words are long enough', async () => {
+		const { term } = await setup()
+		for (const q of ['type:image', '-draft', 'a type:image']) {
+			listFiles.mockClear()
+			term.value = q
+			await flushPromises()
+			expect(listFiles).toHaveBeenCalledTimes(1)
+		}
+		expect(searchesContents('inv type:image')).toBe(true)
+	})
+
+	it('checks a quoted phrase against the name as a whole', () => {
+		const f = file('n', undefined, { name: 'north-2026.pdf', matchedIn: ['attachment'], matches: [match('attachment', 'OCR text', [{ text: 'north street', hit: true }])] })
+		expect(foundInContents(f, '"north street"')).toBe(true)
+		expect(foundInContents(f, 'north street')).toBe(false)
+	})
+
+	it('doesn\'t reuse the contents of an earlier search for the same words', async () => {
+		const ocr = (id: string) => file(id, undefined, { matchedIn: ['attachment'], matches: [match('attachment', 'OCR text', [{ text: 'x', hit: true }])] })
+		listFiles.mockImplementation(async options => ({ data: options?.query?.only ? { items: [ocr('old')], total: 1 } : { items: [], total: 0 } }))
+		const { term, found } = await setup()
+		term.value = 'invoice'
+		await flushPromises()
+		expect(found.contents.value.map(f => f.id)).toEqual(['old'])
+		term.value = 'in'
+		await flushPromises()
+		const pending = deferred<unknown>()
+		listFiles.mockImplementation(options => options?.query?.only ? pending.promise : Promise.resolve({ data: { items: [ocr('fresh')], total: 1 } }))
+		term.value = 'invoice'
+		await flushPromises()
+		expect(found.contents.value.map(f => f.id)).toEqual(['fresh'])
+	})
+
+	it('keeps the words before the match when a long token ends right before it', () => {
+		const f = file('u', undefined, { matches: [match('attachment', 'OCR text', [{ text: 'see https://example.com/a/very/long/path/to/some/file.pdf ', hit: false }, { text: 'invoice', hit: true }])] })
+		expect(snippetMatch(f)?.parts[0]?.text).toBe('…e.com/a/very/long/path/to/some/file.pdf ')
 	})
 })

@@ -13,4 +13,8 @@ describe('searchQueryWords', () => {
 	it('reads escaped quotes in a phrase', () => {
 		expect(searchQueryWords('"say \\"hi\\""')).toEqual(['say "hi"'])
 	})
+
+	it('keeps an escaped quote at the end of an unclosed phrase', () => {
+		expect(searchQueryWords('"hello\\"')).toEqual(['hello"'])
+	})
 })

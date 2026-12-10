@@ -73,9 +73,19 @@ export function searchQueryWords(q: string) {
 		const negated = q[i] === '-'
 		if (negated) i++
 		if (q[i] === '"') {
-			const start = i
-			i = skipQuoted(q, i)
-			const phrase = q.slice(start + 1, q[i - 1] === '"' && i - 1 > start ? i - 1 : i).replace(/\\(["\\])/g, '$1')
+			let phrase = ''
+			i++
+			while (i < q.length) {
+				if (q[i] === '\\' && (q[i + 1] === '"' || q[i + 1] === '\\')) {
+					phrase += q[i + 1]
+					i += 2
+				}
+				else if (q[i] === '"') {
+					i++
+					break
+				}
+				else phrase += q[i++]
+			}
 			if (!negated && /[\p{L}\p{N}]/u.test(phrase)) words.push(phrase)
 			continue
 		}

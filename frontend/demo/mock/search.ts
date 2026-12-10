@@ -259,7 +259,7 @@ function snippet(source: Source, terms: Api.SearchPart[]): Api.SnippetPart[] {
 	return parts
 }
 
-export interface SearchResult { file: DemoFile, score: number, matches: Api.SearchMatch[] | null, matchedIn: string[] | null }
+export interface SearchResult { file: DemoFile, score: number, matches: Api.SearchMatch[] | null, matchedIn: Api.FileListItem['matchedIn'] }
 
 const filterName = /^[\w-]+/
 const filterOperators = new Set([':', '<', '>'])

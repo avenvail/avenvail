@@ -202,8 +202,30 @@ public sealed class SearchTests : IDisposable
         await SetAsync(scan, vendor, "acme");
         var item = Assert.Single((await PageAsync(_client, "invoice vendor:acme", "&only=contents")).GetProperty("items").EnumerateArray());
         Assert.All(item.GetProperty("matches").EnumerateArray(), m => Assert.Equal("attachment", m.GetProperty("kind").GetString()));
+        var regular = Assert.Single((await PageAsync(_client, "invoice vendor:acme")).GetProperty("items").EnumerateArray());
+        Assert.Equal(["attachment"], regular.GetProperty("matchedIn").EnumerateArray().Select(k => k.GetString()).ToList());
         var invalid = await _client.GetAsync("/api/v1/files?q=invoice&only=names");
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_contents_needs_search_words_and_checks_names_fields_and_phrases()
+    {
+        var midWord = await UploadAsync("myinvoice.pdf");
+        await AttachAsync(midWord, "OCR text", "invoice");
+        var inField = await UploadAsync("c.png");
+        var note = await FieldAsync("Note", "text");
+        await SetAsync(inField, note, "invoice paid");
+        await AttachAsync(inField, "OCR text", "invoice");
+        var phrase = await UploadAsync("north-2026.pdf");
+        await AttachAsync(phrase, "OCR text", "north street market");
+
+        Assert.Empty(await NamesAsync("invoice", "&only=contents"));
+        Assert.Equal(["north-2026.pdf"], await NamesAsync("\"north street\"", "&only=contents"));
+        Assert.Empty(await NamesAsync("north street", "&only=contents"));
+        Assert.Empty(await NamesAsync("", "&only=contents"));
+        Assert.Empty(await NamesAsync("type:document", "&only=contents"));
+        Assert.Empty(await NamesAsync("-draft", "&only=contents"));
     }
 
     [Fact]

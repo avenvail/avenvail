@@ -9,7 +9,7 @@
 		:fuse="{ resultLimit: 12 }"
 	>
 		<template #file-description="{ item }">
-			<span v-if="item.match" class="truncate" data-testid="palette-snippet" :data-kind="item.match.kind">
+			<span v-if="item.match" class="truncate" :title="item.description" data-testid="palette-snippet" :data-kind="item.match.kind">
 				<span class="text-dimmed">{{ matchLabel(item.match) }}: </span>
 				<template v-for="(part, i) in item.match.parts" :key="i">
 					<mark v-if="part.hit" class="bg-transparent text-highlighted font-medium">{{ part.text }}</mark>
@@ -58,7 +58,7 @@ function fileItem(f: FileItem): CommandPaletteItem {
 		suffix: formatBytes(f.size),
 		icon: fileIcon(f.mimeType),
 		to: withPreview(fileLocation(f), f.id),
-		...(match ? { description: snippetText(f, matchLabel), match, slot: 'file' } : {}),
+		...(match ? { description: snippetText(match, matchLabel), match, slot: 'file' } : {}),
 	}
 }
 

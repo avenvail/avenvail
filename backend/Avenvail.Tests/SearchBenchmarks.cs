@@ -204,7 +204,7 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
                 ? await query.Join(db.Search.Scores(db, search.Text, owner), f => f.Id, s => s.FileId, (f, s) => new { f.Id, s.Score })
                     .OrderByDescending(x => x.Score).ThenByDescending(x => x.Id).Take(61).Select(x => x.Id).ToListAsync()
                 : await query.OrderByDescending(f => f.CreatedAt).ThenByDescending(f => f.Id).Take(61).Select(f => f.Id).ToListAsync();
-            await db.Search.MatchesAsync(db, search.Highlight, owner, page, 3, CancellationToken.None);
+            await db.Search.MatchesAsync(db, search.Highlight, search.Text, owner, page, 3, CancellationToken.None);
             times.Add(sw.Elapsed);
         }
         return (times.Order().ElementAt(times.Count / 2), total);

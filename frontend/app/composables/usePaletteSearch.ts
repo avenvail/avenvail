@@ -9,13 +9,21 @@ const contentsMinLength = 3
 const spaces = /\s+/g
 const leadLength = 40
 
-/** Whether a file was found only by its attachment text, such as a document's text or OCR, not by its name, tags or fields. */
+/** Whether the search words of a query are long enough to look for files by their text apart. */
+export function searchesContents(term: string) {
+	return searchQueryWords(term).join(' ').length >= contentsMinLength
+}
+
+/**
+ * Whether a file was found only by its attachment text, such as a document's text or OCR, not by its name, tags or
+ * fields. Like the server, a quoted phrase only counts in the name as a whole.
+ */
 export function foundInContents(f: FileItem, term: string) {
 	const kinds = f.matchedIn ?? []
 	if (!kinds.includes('attachment') || kinds.some(k => k !== 'attachment')) return false
 	if (!f.matches?.some(m => m.kind === 'attachment')) return false
 	const name = normalizeText(f.name)
-	return !searchQueryWords(term).flatMap(textWords).some(w => name.includes(w))
+	return !searchQueryWords(term).flatMap(w => w.includes(' ') ? [normalizeText(w)] : textWords(w)).some(w => name.includes(w))
 }
 
 /**
@@ -31,17 +39,15 @@ export function snippetMatch(f: FileItem): SearchMatch | undefined {
 		const before = parts.slice(0, first).map(p => p.text).join('')
 		if (before.length > leadLength) {
 			const cut = before.slice(-leadLength)
-			const space = cut.indexOf(' ')
+			const space = cut.trimEnd().indexOf(' ')
 			parts.splice(0, first, { text: `…${space >= 0 ? cut.slice(space + 1) : cut}`, hit: false })
 		}
 	}
 	return { ...match, parts }
 }
 
-/** The best match of a file beyond its name as plain text, such as "Document text: …the invoice total…". */
-export function snippetText(f: FileItem, label: (m: SearchMatch) => string) {
-	const match = snippetMatch(f)
-	if (!match) return undefined
+/** A match as plain text, such as "Document text: …the invoice total…". */
+export function snippetText(match: SearchMatch, label: (m: SearchMatch) => string) {
 	return `${label(match)}: ${match.parts.map(p => p.text).join('').trim()}`
 }
 
@@ -60,8 +66,10 @@ export function usePaletteSearch(term: Ref<string>) {
 	const uploadLinks = useSharedCache('palette-upload-links', async () => (await Api.listUploadLinks({ query: { limit: 200 } })).data.items, (): UploadLink[] => [])
 
 	const found = ref<FileItem[]>([])
-	const foundFor = ref('')
-	const inContents = ref<{ q: string, items: FileItem[] | null }>({ q: '', items: null })
+	const foundFor = ref({ id: 0, q: '' })
+	const inContents = ref<{ id: number, items: FileItem[] | null }>({ id: 0, items: null })
+	const contentsLoading = ref(false)
+	let searchId = 0
 	const total = ref<number | null>(null)
 	const invalid = ref<string | null>(null)
 	const loading = ref(false)
@@ -87,7 +95,7 @@ export function usePaletteSearch(term: Ref<string>) {
 		quiet(uploadLinks.refresh)
 	}
 
-	async function searchFiles(q: string) {
+	async function searchFiles(q: string, id: number) {
 		const mine = ++fileSeq
 		fileRequest?.abort()
 		const controller = fileRequest = new AbortController()
@@ -96,14 +104,14 @@ export function usePaletteSearch(term: Ref<string>) {
 			const { data: page } = await Api.listFiles({ query: { q, sort: 'best', limit: filesAsked }, signal: controller.signal })
 			if (mine !== fileSeq) return
 			found.value = page.items
-			foundFor.value = q
+			foundFor.value = { id, q }
 			total.value = page.total ?? page.items.length
 			invalid.value = null
 		}
 		catch (e) {
 			if (mine !== fileSeq) return
 			found.value = []
-			foundFor.value = q
+			foundFor.value = { id, q }
 			total.value = null
 			const problems = (e as { data?: Problem })?.data?.args?.problems as SearchProblem[] | undefined
 			invalid.value = problems?.length ? problems.map(p => te(`searchErrors.${p.code}`) ? t(`searchErrors.${p.code}`, p.args) : p.message).join(' ') : null
@@ -114,17 +122,24 @@ export function usePaletteSearch(term: Ref<string>) {
 	}
 
 	/** Files whose words matched only in their text, asked for apart so that many name matches can't crowd them out. */
-	async function searchContents(q: string) {
+	async function searchContents(q: string, id: number) {
 		const mine = ++contentSeq
 		contentRequest?.abort()
-		if (q.length < contentsMinLength) return
+		if (!searchesContents(q)) {
+			contentsLoading.value = false
+			return
+		}
 		const controller = contentRequest = new AbortController()
+		contentsLoading.value = true
 		try {
-			const { data: page } = await Api.listFiles({ query: { q, sort: 'best', only: 'contents', limit: contentsShown }, signal: controller.signal })
-			if (mine === contentSeq) inContents.value = { q, items: page.items }
+			const { data: page } = await Api.listFiles({ query: { q, sort: 'newest', only: 'contents', limit: contentsShown }, signal: controller.signal })
+			if (mine === contentSeq) inContents.value = { id, items: page.items }
 		}
 		catch {
-			if (mine === contentSeq) inContents.value = { q, items: null }
+			if (mine === contentSeq) inContents.value = { id, items: null }
+		}
+		finally {
+			if (mine === contentSeq) contentsLoading.value = false
 		}
 	}
 
@@ -150,17 +165,19 @@ export function usePaletteSearch(term: Ref<string>) {
 			contentRequest?.abort()
 			shareRequest?.abort()
 			found.value = []
-			foundFor.value = ''
+			foundFor.value = { id: ++searchId, q: '' }
 			total.value = null
-			inContents.value = { q: '', items: null }
+			inContents.value = { id: 0, items: null }
+			contentsLoading.value = false
 			shares.value = []
 			invalid.value = null
 			loading.value = false
 			return
 		}
 		if (!previous) prepare()
-		searchFiles(q)
-		searchContents(q)
+		const id = ++searchId
+		searchFiles(q, id)
+		searchContents(q, id)
 		searchShares(q)
 	})
 
@@ -177,22 +194,22 @@ export function usePaletteSearch(term: Ref<string>) {
 	 */
 	const contents = computed(() => {
 		const shown = foundFor.value
-		if (shown.length < contentsMinLength) return []
+		if (!searchesContents(shown.q)) return []
 		const apart = inContents.value
-		return apart.q === shown && apart.items ? apart.items : found.value.filter(f => foundInContents(f, shown)).slice(0, contentsShown)
+		return apart.id === shown.id && apart.items ? apart.items : found.value.filter(f => foundInContents(f, shown.q)).slice(0, contentsShown)
 	})
 	return {
 		files: computed(() => {
-			const shown = foundFor.value
-			if (shown.length < contentsMinLength) return found.value.slice(0, filesShown)
+			const shown = foundFor.value.q
+			if (!searchesContents(shown)) return found.value.slice(0, filesShown)
 			const apart = new Set(contents.value.map(f => f.id))
 			return found.value.filter(f => !apart.has(f.id) && !foundInContents(f, shown)).slice(0, filesShown)
 		}),
 		contents,
-		searched: foundFor,
+		searched: computed(() => foundFor.value.q),
 		total,
 		invalid,
-		loading,
+		loading: computed(() => loading.value || (contentsLoading.value && !found.value.length)),
 		shares,
 		folders: computed(() => matchByName(folders.folders.value, q.value, f => f.name, perGroup)),
 		tags: computed(() => matchByName(tags.tags.value, q.value, tag => tag.name, perGroup)),

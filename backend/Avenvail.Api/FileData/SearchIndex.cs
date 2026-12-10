@@ -74,8 +74,11 @@ public interface ISearchIndex
     /// </summary>
     IQueryable<FileScore> Scores(AvenvailDbContext db, SearchQuery query, Guid ownerId);
 
-    /// <summary>Up to <paramref name="perFile"/> matched sources for each of the given files, best first, and the kinds of all of them.</summary>
-    Task<Dictionary<Guid, FileMatches>> MatchesAsync(AvenvailDbContext db, SearchQuery query, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct);
+    /// <summary>
+    /// Up to <paramref name="perFile"/> sources matching <paramref name="query"/> for each of the given files, best first,
+    /// and the kinds of every source matching <paramref name="words"/>: the search's own words, without filter values.
+    /// </summary>
+    Task<Dictionary<Guid, FileMatches>> MatchesAsync(AvenvailDbContext db, SearchQuery query, SearchQuery words, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct);
 
     /// <summary>Rewrites the entries a save changed from the database, in the caller's transaction.</summary>
     Task RefreshAsync(AvenvailDbContext db, SearchRefresh refresh, CancellationToken ct);
@@ -327,7 +330,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
 
     private sealed record SnippetRow(long Passage, string Snippet);
 
-    public async Task<Dictionary<Guid, FileMatches>> MatchesAsync(AvenvailDbContext db, SearchQuery query, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct)
+    public async Task<Dictionary<Guid, FileMatches>> MatchesAsync(AvenvailDbContext db, SearchQuery query, SearchQuery words, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct)
     {
         if (fileIds.Count == 0 || query.AnyInclude is not { } any)
         {
@@ -347,7 +350,10 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             """,
             new SqliteParameter("@match", any), new SqliteParameter("@owner", Key(ownerId)), new SqliteParameter("@ids", Ids(fileIds)))
             .ToListAsync(ct);
-        var kinds = rows
+        var kinds = words.AnyInclude == any
+            ? rows.Select(r => (r.FileId, r.Source)).ToList()
+            : await KindsAsync(db, words, ownerId, fileIds, ct);
+        var kindsByFile = kinds
             .GroupBy(r => r.FileId)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)[.. g.Select(r => r.Source).Distinct().Order(StringComparer.Ordinal)]);
         var chosen = rows
@@ -401,11 +407,29 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             }
             if (matches.Count > 0)
             {
-                result[group.Key] = new FileMatches(matches, kinds[group.Key]);
+                result[group.Key] = new FileMatches(matches, kindsByFile.GetValueOrDefault(group.Key) ?? []);
             }
         }
         return result;
     }
+
+    private static async Task<List<(Guid FileId, string Source)>> KindsAsync(AvenvailDbContext db, SearchQuery words, Guid ownerId, IReadOnlyCollection<Guid> fileIds, CancellationToken ct)
+    {
+        if (words.AnyInclude is not { } any)
+        {
+            return [];
+        }
+        var sql = $"""
+            SELECT DISTINCT e."FileId", e."Source" FROM "SearchEntries" e
+            WHERE {EntryMatches("@kmatch")} AND e."OwnerId" = @kowner AND e."FileId" IN (SELECT "value" FROM json_each(@kids))
+            """;
+        var rows = await db.Database.SqlQueryRaw<KindRow>(sql,
+            new SqliteParameter("@kmatch", any), new SqliteParameter("@kowner", Key(ownerId)), new SqliteParameter("@kids", Ids(fileIds)))
+            .ToListAsync(ct);
+        return [.. rows.Select(r => (r.FileId, r.Source))];
+    }
+
+    private sealed record KindRow(Guid FileId, string Source);
 
     private static List<SnippetPart> Parts(string snippet)
     {

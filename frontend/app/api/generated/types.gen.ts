@@ -774,9 +774,9 @@ export type FileListItem = {
     textUrl: null | string;
     durationMs: null | number;
     /**
-     * For a search, the kinds of every source a word matched in (name, tag, field, attachment), including those beyond the snippets in Matches.
+     * For a search, the kinds of every source one of its words matched in (name, tag, field, attachment), including those beyond the snippets in Matches. Filter values don't count.
      */
-    matchedIn: null | Array<string>;
+    matchedIn: null | Array<'name' | 'tag' | 'field' | 'attachment'>;
 };
 
 export type FileListPage = {

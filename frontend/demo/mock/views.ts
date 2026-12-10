@@ -72,7 +72,7 @@ export function fileDetail(store: DemoStore, file: DemoFile): Api.FileDetail {
 	}
 }
 
-export function fileListItem(store: DemoStore, file: DemoFile, matches: Api.SearchMatch[] | null = null, matchedIn: string[] | null = null): Api.FileListItem {
+export function fileListItem(store: DemoStore, file: DemoFile, matches: Api.SearchMatch[] | null = null, matchedIn: Api.FileListItem['matchedIn'] = null): Api.FileListItem {
 	const d = file.detail
 	const share = fileShares(store, d.id).filter(s => activeShare(s)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]
 	return {
