@@ -1,6 +1,6 @@
 <template>
 	<section class="space-y-6">
-		<AppSectionHeader :title="t('linkPreviews.title')" :description="t('linkPreviews.intro')" />
+		<AppSectionHeader :title="t('linkPreviews.title')" :description="t('linkPreviews.intro')" docs="/library/link-previews" />
 
 		<UAlert
 			v-if="loadError"

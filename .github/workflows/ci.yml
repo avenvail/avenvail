@@ -99,8 +99,10 @@ jobs:
             frontend:
               - frontend/**
               - workflow-library/**
+              - scripts/check-docs-links.mjs
             docs:
               - docs-site/**
+              - scripts/check-docs-links.mjs
               - scripts/check-seo.mjs
               - scripts/umami.ts
             website:
@@ -311,6 +313,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Check docs links from the app
+        run: node ../scripts/check-docs-links.mjs
       - run: pnpm generate
       - name: Check the production build leaves the demo out
         run: node demo/scripts/check-production.mjs
@@ -370,6 +374,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: docs-site/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: Check docs links from the app
+        run: node ../scripts/check-docs-links.mjs
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test

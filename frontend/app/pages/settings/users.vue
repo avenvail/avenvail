@@ -1,6 +1,6 @@
 <template>
 	<section class="space-y-4">
-		<AppSectionHeader :title="t('users.title')" :description="t('users.intro')">
+		<AppSectionHeader :title="t('users.title')" :description="t('users.intro')" docs="/self-hosting/users">
 			<UButton icon="i-lucide-user-plus" @click="startAdd">
 				{{ t('users.add') }}
 			</UButton>

@@ -1,6 +1,6 @@
 <template>
 	<section class="space-y-8">
-		<AppSectionHeader :title="t('imports.title')" :description="t('imports.intro')">
+		<AppSectionHeader :title="t('imports.title')" :description="t('imports.intro')" docs="/self-hosting/importing">
 			<UButton icon="i-lucide-plus" to="/settings/imports/new" data-testid="new-import">
 				{{ t('imports.newImport') }}
 			</UButton>

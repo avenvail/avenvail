@@ -1,6 +1,6 @@
 <template>
 	<section class="space-y-4">
-		<AppSectionHeader :title="t('tags.title')" :description="t('tags.intro')" />
+		<AppSectionHeader :title="t('tags.title')" :description="t('tags.intro')" docs="/library/tags#managing-tags" />
 
 		<UAlert v-if="loadError" color="error" variant="subtle" :title="t('tags.loadError')" :description="problemMessage(loadError)" />
 		<UEmpty v-else-if="loaded && tags.length === 0" icon="i-lucide-tags" :title="t('tags.emptyTitle')" :description="t('tags.emptyDescription')" />
