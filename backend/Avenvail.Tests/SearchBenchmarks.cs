@@ -114,7 +114,7 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
                 ("Common word", _vocab[1]),
                 ("Mid-frequency word", _vocab[400]),
                 ("Three words across sources", $"{seed.TagName} {seed.AltWord} {seed.OcrWord}"),
-                ("Word only in attachment text", seed.OcrWord),
+                ("Word from OCR text", seed.OcrWord),
             };
             foreach (var (label, text) in palette)
             {
