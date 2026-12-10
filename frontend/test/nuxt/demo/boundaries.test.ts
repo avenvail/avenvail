@@ -4,7 +4,8 @@ import type { DemoStore } from '../../../demo/mock/store'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { demoRealSteps, demoSettingsAccessFor, demoStorageEvent, simulatedInDemo, triggerLiveInDemo } from '~/utils/demo'
 import { maxConcurrentRuns, maxRetainedRuns, startRunAsync } from '../../../demo/mock/engine'
-import { demoUploadAllowance, storeUpload } from '../../../demo/mock/library'
+import { maxTextBytes } from '../../../demo/mock/documents'
+import { demoUploadAllowance, resumeProcessing, storeUpload } from '../../../demo/mock/library'
 import { listen } from '../../../demo/mock/workflows'
 import { demoApi, demoResponse, demoStore, fileNamed, snapshot, upload } from './helpers'
 
@@ -40,6 +41,45 @@ describe('demo file serving', () => {
 		expect(body.mimeType).toBe('application/pdf')
 		expect(store.file(body.id)!.detail.thumbnailUrl).toBe(`/api/v1/files/${body.id}/thumbnail`)
 		expect((await api('GET', `/api/v1/files/${body.id}/thumbnail`)).status).toBe(404)
+	})
+
+	it('reports a PDF that cannot be read as failed processing, so complete-only workflows skip it', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const events: { failed: unknown }[] = []
+		store.onLibraryEvent((event, _file, _detail, _origin, values) => {
+			if (event === 'file-processed') events.push({ failed: values?.failed })
+		})
+		const { body } = await upload(api, new File(['%PDF-1.7\nnot really'], 'broken.pdf', { type: 'application/pdf' }))
+		await vi.waitFor(() => expect(events).toEqual([{ failed: true }]))
+		const file = store.file(body.id)!
+		expect(file.detail.thumbnailUrl).toBeNull()
+		expect(file.detail.processing.map(p => [p.processor, p.state])).toEqual(expect.arrayContaining([['avenvail.documents.pdf-thumbnail', 'failed'], ['avenvail.documents.text', 'failed']]))
+		expect(file.detail.attachments).toEqual([])
+	})
+
+	it('keeps the start of a large text upload as its Document text, within the 1 MiB limit', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const { body } = await upload(api, new File([`lighthouse keeper ${'x'.repeat(2 * maxTextBytes)}`], 'big.txt', { type: 'text/plain' }))
+		await vi.waitFor(() => expect(store.file(body.id)!.detail.attachments.map(a => a.name)).toContain('Document text'))
+		const file = store.file(body.id)!
+		const attachment = file.detail.attachments.find(a => a.name === 'Document text')!
+		expect(file.attachmentTexts[attachment.id]!.text.startsWith('lighthouse keeper')).toBe(true)
+		expect(attachment.size).toBeLessThanOrEqual(maxTextBytes)
+		expect(new Blob([file.text!]).size).toBeLessThanOrEqual(maxTextBytes)
+	})
+
+	it('finishes document processing that a reload cut short', async () => {
+		const store = demoStore()
+		const api = demoApi(store)
+		const { body } = await upload(api, new File(['harbour ferry times'], 'ferry.txt', { type: 'text/plain' }))
+		await vi.waitFor(() => expect(store.file(body.id)!.detail.attachments).toHaveLength(1))
+		const file = store.file(body.id)!
+		file.detail.attachments = []
+		file.detail.processing = []
+		await resumeProcessing(store)
+		await vi.waitFor(() => expect(file.detail.attachments.map(a => a.name)).toEqual(['Document text']))
 	})
 
 	it('detects images from their bytes and shows them inline', async () => {

@@ -5,7 +5,7 @@ import { loadPdfjs, pdfAssets } from '~/utils/pdf'
 export const documentTextName = 'Document text'
 export const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const maxPages = 50
-const maxTextBytes = 1024 * 1024
+export const maxTextBytes = 1024 * 1024
 
 /** The types the demo reads text from, like the server's Document text processor does for these. */
 export function readsText(mimeType: string) {
@@ -18,7 +18,7 @@ export function processingItem(processor: string, name: string, at: string, fail
 
 /** Stores text as the file's "Document text" attachment, as the server's processor does, so search, previews and grid cards find it. */
 export function attachDocumentText(file: DemoFile, id: string, text: string, at: string) {
-	const trimmed = cut(text.trim())
+	const trimmed = boundedText(text).trim()
 	file.detail.attachments = file.detail.attachments.filter(a => a.name !== documentTextName)
 	file.detail.processing = [...file.detail.processing.filter(p => p.processor !== 'avenvail.documents.text'), processingItem('avenvail.documents.text', 'Document text', at)]
 	if (!trimmed) return
@@ -68,7 +68,8 @@ export async function docxText(blob: Blob): Promise<string | null> {
 	}
 }
 
-function cut(text: string) {
+/** Text kept for a file, cut to the server's 1 MiB limit at a character boundary. */
+export function boundedText(text: string) {
 	const bytes = new TextEncoder().encode(text)
 	if (bytes.length <= maxTextBytes) return text
 	return new TextDecoder().decode(bytes.slice(0, maxTextBytes)).replace(/�$/, '')

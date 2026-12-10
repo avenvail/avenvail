@@ -5,7 +5,7 @@ import * as H from '~/api/generated/msw.gen'
 import { deleteBlob, getBlob, putBlob } from './blobs'
 import { detectType, isInlineImage, plainText, servingHeaders, sniffBytes } from './contentTypes'
 import { pdfThumbnail } from './pdfThumbnails'
-import { attachDocumentText, docx, docxText, pdfText, processingItem, readsText } from './documents'
+import { attachDocumentText, boundedText, docx, docxText, maxTextBytes, pdfText, processingItem, readsText } from './documents'
 import { readMedia, videoThumbnail } from './videoThumbnails'
 import { notFound, on, Problem, query } from './http'
 import { parse, search, sortResults } from './search'
@@ -133,7 +133,7 @@ export async function storeUpload(store: DemoStore, blob: File, folderId: string
 		const mimeType = detectType(new Uint8Array(await blob.slice(0, sniffBytes).arrayBuffer()), blob.name)
 		await putBlob(id, blob)
 		const [width, height] = await imageSize(blob, mimeType)
-		const text = mimeType === plainText && blob.size < 512 * 1024 ? await blob.text() : null
+		const text = mimeType === plainText ? boundedText(await blob.slice(0, maxTextBytes + 4).text()) : null
 		if (store.generation !== generation) {
 			await deleteBlob(id)
 			throw new Problem(409, 'demo_reset', 'The demo was reset while this file was uploading.')
@@ -182,27 +182,45 @@ function addUpload(store: DemoStore, blob: File, id: string, folderId: string | 
 	return file
 }
 
-/** Reads a video's or song's media details and a document's text, as the workers and processors do after an upload, then starts File processing completed workflows. */
+/** Reads a video's or song's media details, a document's text and a PDF's thumbnail, as the workers and processors do after an upload, then starts File processing completed workflows with their outcome. */
 async function processed(store: DemoStore, file: DemoFile, blob: Blob) {
 	const generation = store.generation
 	const type = file.detail.mimeType
 	const read = await readMedia(blob, type)
-	const text = type === 'application/pdf' ? await pdfText(blob) : type === docx ? await docxText(blob) : file.text
+	const extracted = type === 'application/pdf' ? await pdfText(blob) : type === docx ? await docxText(blob) : file.text ?? ''
+	const thumbnail = type === 'application/pdf' && 'blob' in file.content ? await pdfThumbnail(file.content.blob, blob) : null
 	if (store.generation !== generation || file.trashedAt) return
 	if (read) {
 		file.detail.media = read.media
 		file.detail.width = read.width
 		file.detail.height = read.height
 	}
-	if (type === 'application/pdf') file.detail.processing.push(processingItem('avenvail.documents.pdf-thumbnail', 'PDF thumbnails', store.now()))
+	const textFailed = readsText(type) && extracted === null
+	if (type === 'application/pdf') {
+		if (!thumbnail) file.detail.thumbnailUrl = null
+		file.detail.processing.push(processingItem('avenvail.documents.pdf-thumbnail', 'PDF thumbnails', store.now(), !thumbnail))
+	}
 	if (readsText(type)) {
-		file.text = text
-		if (text === null && !type.startsWith('text/')) file.detail.processing.push(processingItem('avenvail.documents.text', 'Document text', store.now(), true))
-		else attachDocumentText(file, store.id(), text ?? '', store.now())
+		file.text = extracted === null ? null : boundedText(extracted)
+		if (textFailed) file.detail.processing.push(processingItem('avenvail.documents.text', 'Document text', store.now(), true))
+		else attachDocumentText(file, store.id(), file.text ?? '', store.now())
 	}
 	if (read || readsText(type) || type === 'application/pdf') touch(store, file)
-	const media = /^(?:video|audio)\//.test(file.detail.mimeType)
-	store.emit('file-processed', file, undefined, undefined, { failed: media && !read, waiting: false })
+	const media = /^(?:video|audio)\//.test(type)
+	const failed = (media && !read) || textFailed || (type === 'application/pdf' && !thumbnail)
+	store.emit('file-processed', file, undefined, undefined, { failed, waiting: false })
+}
+
+/** Finishes processing that a reload cut short: uploads without their PDF thumbnail or Document text outcome yet. */
+export async function resumeProcessing(store: DemoStore) {
+	for (const file of store.liveFiles()) {
+		if (!('blob' in file.content)) continue
+		const done = (processor: string) => file.detail.processing.some(p => p.processor === processor)
+		const type = file.detail.mimeType
+		if (!(type === 'application/pdf' && !done('avenvail.documents.pdf-thumbnail')) && !(readsText(type) && !done('avenvail.documents.text'))) continue
+		const blob = await getBlob(file.content.blob)
+		if (blob) void processed(store, file, blob)
+	}
 }
 
 export function uploadResponse(store: DemoStore, file: DemoFile): Api.UploadResponse {
