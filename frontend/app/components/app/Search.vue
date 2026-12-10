@@ -65,7 +65,7 @@ function fileItem(f: FileItem): CommandPaletteItem {
 const viewAll = computed<CommandPaletteItem[]>(() => found.searched.value && (found.files.value.length || found.contents.value.length)
 	? [{
 			label: t('search.viewAll', { q: found.searched.value }),
-			suffix: t('files.matching', { n: found.total.value }, found.total.value),
+			suffix: found.total.value === null ? undefined : t('files.matching', { n: found.total.value }, found.total.value),
 			icon: 'i-lucide-search',
 			to: { path: '/', query: { q: found.searched.value } },
 		}]

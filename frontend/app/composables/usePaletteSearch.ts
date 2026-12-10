@@ -62,7 +62,7 @@ export function usePaletteSearch(term: Ref<string>) {
 	const found = ref<FileItem[]>([])
 	const foundFor = ref('')
 	const inContents = ref<{ q: string, items: FileItem[] | null }>({ q: '', items: null })
-	const total = ref(0)
+	const total = ref<number | null>(null)
 	const invalid = ref<string | null>(null)
 	const loading = ref(false)
 	const shares = ref<Api.ShareListItem[]>([])
@@ -104,6 +104,7 @@ export function usePaletteSearch(term: Ref<string>) {
 			if (mine !== fileSeq) return
 			found.value = []
 			foundFor.value = q
+			total.value = null
 			const problems = (e as { data?: Problem })?.data?.args?.problems as SearchProblem[] | undefined
 			invalid.value = problems?.length ? problems.map(p => te(`searchErrors.${p.code}`) ? t(`searchErrors.${p.code}`, p.args) : p.message).join(' ') : null
 		}
@@ -150,6 +151,7 @@ export function usePaletteSearch(term: Ref<string>) {
 			shareRequest?.abort()
 			found.value = []
 			foundFor.value = ''
+			total.value = null
 			inContents.value = { q: '', items: null }
 			shares.value = []
 			invalid.value = null

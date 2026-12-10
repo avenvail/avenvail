@@ -223,4 +223,20 @@ describe('usePaletteSearch', () => {
 		expect(found.contents.value.map(f => f.id)).toEqual(['scan'])
 		expect(found.total.value).toBe(1)
 	})
+
+	it('forgets the previous count when the regular request fails', async () => {
+		respond('listFiles', { items: [file('invoice')], total: 73 })
+		const { term, found } = await setup()
+		term.value = 'invoice'
+		await flushPromises()
+		expect(found.total.value).toBe(73)
+		listFiles.mockImplementation(async (options) => {
+			if (!options?.query?.only) throw new Error('offline')
+			return { data: { items: [file('scan', undefined, { matchedIn: ['attachment'], matches: [match('attachment', 'OCR text', [{ text: 'payroll', hit: true }])] })], total: 1 } }
+		})
+		term.value = 'payroll'
+		await flushPromises()
+		expect(found.contents.value.map(f => f.id)).toEqual(['scan'])
+		expect(found.total.value).toBeNull()
+	})
 })
