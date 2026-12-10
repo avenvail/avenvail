@@ -197,7 +197,7 @@ public sealed class ExtractTextExecutor : INodeExecutor<ExtractTextNode.Settings
         }
         if (!document && text.Length > 0 && result.Words.Count == 0)
         {
-            step.Log("This engine returns text without word positions, so Words is empty and the word count comes from the text.");
+            step.Log("No word positions were returned for this image. Words is empty, and the word count comes from the recognized text.");
         }
         if (text.Length == 0)
         {
