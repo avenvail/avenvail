@@ -435,6 +435,17 @@ public sealed class JobTests : IDisposable
         Assert.Equal([recent], left);
     }
 
+    [Fact]
+    public async Task Database_statistics_cover_tables_but_not_search_shadow_tables()
+    {
+        await Enqueue(AnalyzeDatabaseJob.Type);
+        await RunNext();
+
+        var analyzed = await WithDb(db => db.Database.SqlQueryRaw<string>("SELECT DISTINCT tbl AS Value FROM sqlite_stat1").ToListAsync());
+        Assert.Contains("Jobs", analyzed);
+        Assert.DoesNotContain(analyzed, t => t.StartsWith("SearchPassages", StringComparison.Ordinal));
+    }
+
     private async Task<Job> WaitFor(Guid id, JobState state, AvenvailFactory factory)
     {
         var deadline = DateTime.UtcNow.AddSeconds(10);

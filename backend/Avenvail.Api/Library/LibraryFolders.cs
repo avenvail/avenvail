@@ -18,7 +18,7 @@ public sealed class LibraryFolders(IServiceScopeFactory scopes, AvenvailDbContex
             .Where(f => f.OwnerId == ownerId && f.State == FolderState.Active)
             .OrderBy(f => f.NormalizedName).ThenBy(f => f.Id)
             .Select(f => new FolderItem(f.Id, f.ParentId, f.Name, f.CreatedAt, f.Revision,
-                db.Files.Count(file => file.FolderId == f.Id && file.State == FileState.Active)))
+                db.Files.Count(file => file.OwnerId == ownerId && file.FolderId == f.Id && file.State == FileState.Active)))
             .ToListAsync(ct);
         return new FolderList(items);
     }
