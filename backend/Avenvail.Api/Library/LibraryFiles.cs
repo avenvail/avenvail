@@ -26,7 +26,8 @@ public sealed record FileListQuery(
     IReadOnlyList<Guid>? Ids = null,
     string? Cursor = null,
     int? Limit = null,
-    IReadOnlyList<KeyValuePair<string, string>>? Fields = null);
+    IReadOnlyList<KeyValuePair<string, string>>? Fields = null,
+    string? Only = null);
 
 /// <summary>A person's files: listing and search, details, rename, move and trash.</summary>
 public sealed class LibraryFiles(IServiceScopeFactory scopes,
@@ -65,6 +66,10 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
         if (request.Match is not null and not "all" and not "any")
         {
             return new LibraryProblem(StatusCodes.Status400BadRequest, "invalid_match", "Tag matching must be all or any.");
+        }
+        if (request.Only is not null and not "contents" and not "other")
+        {
+            return new LibraryProblem(StatusCodes.Status400BadRequest, "invalid_only", "Only must be contents or other.");
         }
         FileCursor? after = null;
         if (request.Cursor is not null && (after = FileCursor.Parse(request.Cursor, sort)) is null)
@@ -134,6 +139,10 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
         {
             query = db.Search.Filter(db, query, search.Text, ownerId);
         }
+        if (request.Only is { } only)
+        {
+            query = db.Search.SplitByContents(db, query, search.Text, ownerId, contents: only == "contents");
+        }
         if (types.Count > 0)
         {
             query = query.Where(FileCategories.Any(types));
@@ -191,12 +200,18 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
         }
         var o = options.Value;
         var page = rows.Take(take).ToList();
-        var matches = await db.Search.MatchesAsync(db, search.Highlight, ownerId, [.. page.Select(r => r.Id)], MatchesPerFile, ct);
-        foreach (var (fileId, list) in matches)
+        IReadOnlyCollection<Guid>? filterFields = search.Text.Include.Count == 0
+            ? [.. search.HighlightFilters.Select(p => p.FieldId!.Value)]
+            : null;
+        var matches = await db.Search.MatchesAsync(db, request.Only == "contents" ? search.Text : search.Highlight, search.Text, ownerId, [.. page.Select(r => r.Id)], MatchesPerFile, ct, filterFields);
+        foreach (var (fileId, found) in matches)
         {
-            matches[fileId] = [.. list.Select(m => m.From is { } from && nodes.LatestVersion(from) is { } version && nodes.Find(from, version) is { } node
-                ? m with { FromName = node.Descriptor.Name, FromIcon = node.Descriptor.Icon }
-                : m)];
+            matches[fileId] = found with
+            {
+                Top = [.. found.Top.Select(m => m.From is { } from && nodes.LatestVersion(from) is { } version && nodes.Find(from, version) is { } node
+                    ? m with { FromName = node.Descriptor.Name, FromIcon = node.Descriptor.Icon }
+                    : m)],
+            };
         }
         var runs = await FileAutomation.RunsAsync(db, ownerId, [.. page.Select(r => r.Id)], ct);
         var next = rows.Count <= take ? null
@@ -211,12 +226,25 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
                 r.Width,
                 r.Height,
                 r.TakenAt,
-                matches.GetValueOrDefault(r.Id),
+                matches.GetValueOrDefault(r.Id)?.Top,
                 FileAutomation.Status(runs.GetValueOrDefault(r.Id)),
                 r.Text is { } text ? AttachmentEndpoints.ContentPath(r.Id, text) : null,
-                r.DurationMs))],
+                r.DurationMs,
+                MatchedIn(matches.GetValueOrDefault(r.Id)?.Kinds, r.DisplayName, search.Text)))],
             next,
             total);
+    }
+
+    /// <summary>The kinds of sources the search's words matched, with the name when it contains a word or the search text, compared as the name filter and the contents split compare it.</summary>
+    private static IReadOnlyList<string>? MatchedIn(IReadOnlyList<string>? kinds, string name, SearchQuery words)
+    {
+        var inName = words.Include.Select(t => t.Text).Append(words.NameText)
+            .Any(t => t.Length > 0 && SearchIndex.LikeContains(name, t));
+        if (!inName || kinds?.Contains(SearchSources.Name) == true)
+        {
+            return kinds is { Count: > 0 } ? kinds : null;
+        }
+        return [.. (kinds ?? []).Append(SearchSources.Name).Order(StringComparer.Ordinal)];
     }
 
     public Task<LibraryResult<FileDetail>> GetAsync(LibraryActor actor, Guid id, CancellationToken ct) => scopes.InOwnScopeAsync((LibraryFiles s) => s.GetCoreAsync(actor, id, ct));

@@ -160,11 +160,127 @@ public sealed class SearchTests : IDisposable
             Assert.Contains(match.GetProperty("parts").EnumerateArray(), p => p.GetProperty("hit").GetBoolean());
             Assert.True(match.GetProperty("parts").EnumerateArray().Sum(p => p.GetProperty("text").GetString()!.Length) <= SqliteSearchIndex.MaxSnippetLength + 1);
         }
+        Assert.Equal(["attachment", "field", "name", "tag"], item.GetProperty("matchedIn").EnumerateArray().Select(k => k.GetString()).ToList());
         var field = await PageAsync(_client, "kitchen");
         var reason = Assert.Single(Assert.Single(field.GetProperty("items").EnumerateArray()).GetProperty("matches").EnumerateArray());
         Assert.Equal("field", reason.GetProperty("kind").GetString());
         Assert.Equal(note, reason.GetProperty("sourceId").GetString());
         Assert.Equal("Note", reason.GetProperty("sourceName").GetString());
+    }
+
+    [Fact]
+    public async Task Matched_in_lists_a_tag_that_ranks_below_the_snippets()
+    {
+        var file = await UploadAsync("scan.png");
+        await TagAsync(file, "invoice archive");
+        await AttachAsync(file, "OCR text", "invoice");
+        await AttachAsync(file, "Summary", "invoice");
+        await AttachAsync(file, "Notes", "invoice");
+
+        var item = Assert.Single((await PageAsync(_client, "invoice")).GetProperty("items").EnumerateArray());
+        Assert.All(item.GetProperty("matches").EnumerateArray(), m => Assert.Equal("attachment", m.GetProperty("kind").GetString()));
+        Assert.Equal(["attachment", "tag"], item.GetProperty("matchedIn").EnumerateArray().Select(k => k.GetString()).ToList());
+    }
+
+    [Fact]
+    public async Task Only_contents_keeps_files_whose_words_matched_only_in_attachment_text()
+    {
+        var named = await UploadAsync("invoice-march.pdf");
+        await AttachAsync(named, "OCR text", "invoice total");
+        var tagged = await UploadAsync("a.png");
+        await TagAsync(tagged, "invoice archive");
+        await AttachAsync(tagged, "OCR text", "invoice");
+        var scan = await UploadAsync("scan.png");
+        await AttachAsync(scan, "OCR text", "invoice from the plumber");
+        var other = await UploadAsync("b.png");
+        await AttachAsync(other, "OCR text", "plumber");
+
+        Assert.Equal(["scan.png"], await NamesAsync("invoice", "&only=contents"));
+        Assert.Equal(["scan.png"], await NamesAsync("invoice plumber", "&only=contents"));
+        Assert.Empty(await NamesAsync("march", "&only=contents"));
+        var vendor = await FieldAsync("Vendor", "text", "vendor");
+        await SetAsync(scan, vendor, "acme");
+        var item = Assert.Single((await PageAsync(_client, "invoice vendor:acme", "&only=contents")).GetProperty("items").EnumerateArray());
+        Assert.All(item.GetProperty("matches").EnumerateArray(), m => Assert.Equal("attachment", m.GetProperty("kind").GetString()));
+        var regular = Assert.Single((await PageAsync(_client, "invoice vendor:acme")).GetProperty("items").EnumerateArray());
+        Assert.Equal(["attachment"], regular.GetProperty("matchedIn").EnumerateArray().Select(k => k.GetString()).ToList());
+        var invalid = await _client.GetAsync("/api/v1/files?q=invoice&only=names");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_contents_needs_search_words_and_checks_names_fields_and_phrases()
+    {
+        var midWord = await UploadAsync("myinvoice.pdf");
+        await AttachAsync(midWord, "OCR text", "invoice");
+        var inField = await UploadAsync("c.png");
+        var note = await FieldAsync("Note", "text");
+        await SetAsync(inField, note, "invoice paid");
+        await AttachAsync(inField, "OCR text", "invoice");
+        var phrase = await UploadAsync("north-2026.pdf");
+        await AttachAsync(phrase, "OCR text", "north street market");
+
+        Assert.Empty(await NamesAsync("invoice", "&only=contents"));
+        Assert.Equal(["north-2026.pdf"], await NamesAsync("\"north street\"", "&only=contents"));
+        Assert.Empty(await NamesAsync("north street", "&only=contents"));
+        Assert.Empty(await NamesAsync("", "&only=contents"));
+        Assert.Empty(await NamesAsync("type:document", "&only=contents"));
+        Assert.Empty(await NamesAsync("-draft", "&only=contents"));
+    }
+
+    [Fact]
+    public async Task Only_contents_and_only_other_split_a_search_without_overlap()
+    {
+        var byName = await UploadAsync("invoice-total.pdf");
+        var mixed = await UploadAsync("receipt.png");
+        await TagAsync(mixed, "invoice");
+        await AttachAsync(mixed, "OCR text", "total");
+        var inText = await UploadAsync("scan.png");
+        await AttachAsync(inText, "OCR text", "invoice total due");
+        var midWord = await UploadAsync("myinvoice.pdf");
+        await AttachAsync(midWord, "OCR text", "invoice paid");
+
+        Assert.Equal(["invoice-total.pdf"], await NamesAsync("\"voice-total\""));
+        Assert.Empty(await NamesAsync("\"voice-total\"", "&only=contents"));
+        Assert.Equal(["invoice-total.pdf"], await NamesAsync("\"voice-total\"", "&only=other"));
+        foreach (var q in new[] { "invoice", "invoice total", "total", "type:image" })
+        {
+            var all = await NamesAsync(q);
+            var contents = await NamesAsync(q, "&only=contents");
+            var other = await NamesAsync(q, "&only=other");
+            Assert.Empty(contents.Intersect(other));
+            Assert.Equal(all, contents.Concat(other).Order().ToArray());
+        }
+        Assert.Equal(["scan.png"], await NamesAsync("invoice total", "&only=contents"));
+        Assert.Equal(["myinvoice.pdf"], await NamesAsync("paid", "&only=contents"));
+        var named = (await PageAsync(_client, "invoice", "&only=other")).GetProperty("items").EnumerateArray().Single(i => i.GetProperty("name").GetString() == "myinvoice.pdf");
+        Assert.Equal(["attachment", "name"], named.GetProperty("matchedIn").EnumerateArray().Select(k => k.GetString()).ToList());
+
+        var accented = await UploadAsync("myÉclair.pdf");
+        await AttachAsync(accented, "OCR text", "éclair");
+        var inContents = Assert.Single((await PageAsync(_client, "éclair", "&only=contents")).GetProperty("items").EnumerateArray());
+        Assert.Equal("myÉclair.pdf", inContents.GetProperty("name").GetString());
+        Assert.Equal(["attachment"], inContents.GetProperty("matchedIn").EnumerateArray().Select(k => k.GetString()).ToList());
+    }
+
+    [Fact]
+    public async Task A_search_of_filters_only_explains_with_the_field_the_filter_matched()
+    {
+        var file = await UploadAsync("scan.png");
+        var vendor = await FieldAsync("Vendor", "text", "vendor");
+        var notes = await FieldAsync("Notes", "text", "notes");
+        await SetAsync(file, vendor, "The Acme Group of companies");
+        await SetAsync(file, notes, "acme");
+        await AttachAsync(file, "OCR text", "acme");
+
+        var item = Assert.Single((await PageAsync(_client, "vendor:acme")).GetProperty("items").EnumerateArray());
+        var first = item.GetProperty("matches")[0];
+        Assert.Equal("field", first.GetProperty("kind").GetString());
+        Assert.Equal(vendor, first.GetProperty("sourceId").GetString());
+
+        var withPresence = Assert.Single((await PageAsync(_client, "vendor:acme notes:")).GetProperty("items").EnumerateArray());
+        Assert.Equal(vendor, withPresence.GetProperty("matches")[0].GetProperty("sourceId").GetString());
+        Assert.Equal(JsonValueKind.Null, withPresence.GetProperty("matchedIn").ValueKind);
     }
 
     [Fact]

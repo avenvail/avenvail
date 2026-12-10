@@ -59,10 +59,11 @@ function skipQuoted(q: string, i: number) {
 }
 
 /**
- * Whether the query has words or phrases to rank by. Mirrors the server's tokenizer closely enough to switch the sort
- * at once, without waiting for the parsed query.
+ * The words and phrases of the query that a file must have, without filters and left-out (`-`) terms. Mirrors the
+ * server's tokenizer closely enough to use at once, without waiting for the parsed query.
  */
-export function hasSearchWords(q: string) {
+export function searchQueryWords(q: string) {
+	const words: string[] = []
 	let i = 0
 	while (i < q.length) {
 		if (/\s/.test(q[i]!)) {
@@ -72,9 +73,20 @@ export function hasSearchWords(q: string) {
 		const negated = q[i] === '-'
 		if (negated) i++
 		if (q[i] === '"') {
-			const start = i
-			i = skipQuoted(q, i)
-			if (!negated && /[\p{L}\p{N}]/u.test(q.slice(start, i))) return true
+			let phrase = ''
+			i++
+			while (i < q.length) {
+				if (q[i] === '\\' && (q[i + 1] === '"' || q[i + 1] === '\\')) {
+					phrase += q[i + 1]
+					i += 2
+				}
+				else if (q[i] === '"') {
+					i++
+					break
+				}
+				else phrase += q[i++]
+			}
+			if (!negated && /[\p{L}\p{N}]/u.test(phrase)) words.push(phrase)
 			continue
 		}
 		const key = /^[a-z0-9][a-z0-9_-]{0,39}(:|>=|<=|>|<)/i.exec(q.slice(i))
@@ -85,7 +97,13 @@ export function hasSearchWords(q: string) {
 		}
 		const start = i
 		while (i < q.length && !/\s/.test(q[i]!) && q[i] !== '"') i++
-		if (!negated && /[\p{L}\p{N}]/u.test(q.slice(start, i))) return true
+		const word = q.slice(start, i)
+		if (!negated && /[\p{L}\p{N}]/u.test(word)) words.push(word)
 	}
-	return false
+	return words
+}
+
+/** Whether the query has words or phrases to rank by. */
+export function hasSearchWords(q: string) {
+	return searchQueryWords(q).length > 0
 }

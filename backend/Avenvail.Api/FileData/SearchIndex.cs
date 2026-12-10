@@ -37,6 +37,9 @@ public sealed record SearchMatch([property: ApiValues(typeof(SearchSources))] st
 
 public sealed record FileScore(Guid FileId, int Score);
 
+/// <summary>A file's best matched sources with snippets, and the kinds of every source that matched, before the limit.</summary>
+public sealed record FileMatches(IReadOnlyList<SearchMatch> Top, IReadOnlyList<string> Kinds);
+
 /// <summary>What a reconcile or rebuild changed.</summary>
 public sealed record SearchRepair(int FilesRefreshed, int AttachmentsRemoved, int AttachmentsAdded, int AttachmentsSplit = 0)
 {
@@ -54,6 +57,13 @@ public interface ISearchIndex
     IQueryable<StoredFile> Filter(AvenvailDbContext db, IQueryable<StoredFile> files, SearchQuery query, Guid ownerId);
 
     /// <summary>
+    /// Splits search results in two. With <paramref name="contents"/>, keeps the files where every word of
+    /// <paramref name="query"/> matched attachment text and none matched the name, a tag or a field: they were found only
+    /// by their text. Without it, keeps the rest. Without words, every file is in the rest.
+    /// </summary>
+    IQueryable<StoredFile> SplitByContents(AvenvailDbContext db, IQueryable<StoredFile> files, SearchQuery query, Guid ownerId, bool contents);
+
+    /// <summary>
     /// Ids of the owner's files whose entry for a field matches any of <paramref name="terms"/>.
     /// <paramref name="slot"/> tells apart several of these in one query.
     /// </summary>
@@ -65,8 +75,12 @@ public interface ISearchIndex
     /// </summary>
     IQueryable<FileScore> Scores(AvenvailDbContext db, SearchQuery query, Guid ownerId);
 
-    /// <summary>Up to <paramref name="perFile"/> matched sources for each of the given files, best first.</summary>
-    Task<Dictionary<Guid, IReadOnlyList<SearchMatch>>> MatchesAsync(AvenvailDbContext db, SearchQuery query, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct);
+    /// <summary>
+    /// Up to <paramref name="perFile"/> sources matching <paramref name="query"/> for each of the given files, best first,
+    /// and the kinds of every source matching <paramref name="words"/>: the search's own words, without filter values.
+    /// Sources in <paramref name="first"/>, such as the fields a filter matched, come before the others.
+    /// </summary>
+    Task<Dictionary<Guid, FileMatches>> MatchesAsync(AvenvailDbContext db, SearchQuery query, SearchQuery words, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct, IReadOnlyCollection<Guid>? first = null);
 
     /// <summary>Rewrites the entries a save changed from the database, in the caller's transaction.</summary>
     Task RefreshAsync(AvenvailDbContext db, SearchRefresh refresh, CancellationToken ct);
@@ -114,6 +128,19 @@ public static class SearchIndex
             return null;
         }
     }
+
+    /// <summary>Whether <paramref name="name"/> contains <paramref name="text"/> as SQLite's LIKE sees it: case-insensitive for ASCII letters only.</summary>
+    public static bool LikeContains(string name, string text) =>
+        AsciiLower(name).Contains(AsciiLower(text), StringComparison.Ordinal);
+
+    private static string AsciiLower(string value) =>
+        string.Create(value.Length, value, (span, source) =>
+        {
+            for (var i = 0; i < source.Length; i++)
+            {
+                span[i] = source[i] is >= 'A' and <= 'Z' ? (char)(source[i] + 32) : source[i];
+            }
+        });
 
     public static string EscapeLike(string value) =>
         value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
@@ -211,8 +238,26 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
         return files;
     }
 
-    /// <summary>Files with an entry matching each term (<paramref name="all"/>) or any term.</summary>
-    private static IQueryable<Guid> Matching(AvenvailDbContext db, IReadOnlyList<SearchTerm> terms, Guid ownerId, bool all, string prefix)
+    public IQueryable<StoredFile> SplitByContents(AvenvailDbContext db, IQueryable<StoredFile> files, SearchQuery query, Guid ownerId, bool contents)
+    {
+        if (query.Include.Count == 0)
+        {
+            return contents ? files.Where(f => false) : files;
+        }
+        var inText = Matching(db, query.Include, ownerId, all: true, "sa", "e.\"Source\" = 'attachment'");
+        var metadata = Matching(db, query.Include, ownerId, all: false, "sm", $"e.\"Source\" IN {MetadataSources}");
+        var onlyInText = db.Files.Where(f => f.OwnerId == ownerId && inText.Contains(f.Id) && !metadata.Contains(f.Id));
+        foreach (var text in query.Include.Select(t => t.Text).Append(query.NameText).Where(t => t.Length > 0).Distinct())
+        {
+            var pattern = "%" + SearchIndex.EscapeLike(text) + "%";
+            onlyInText = onlyInText.Where(f => !EF.Functions.Like(f.DisplayName, pattern, "\\"));
+        }
+        var ids = onlyInText.Select(f => f.Id);
+        return contents ? files.Where(f => ids.Contains(f.Id)) : files.Where(f => !ids.Contains(f.Id));
+    }
+
+    /// <summary>Files with an entry matching each term (<paramref name="all"/>) or any term, and <paramref name="where"/> when given.</summary>
+    private static IQueryable<Guid> Matching(AvenvailDbContext db, IReadOnlyList<SearchTerm> terms, Guid ownerId, bool all, string prefix, string? where = null)
     {
         var parameters = new List<object>();
         var selects = new List<string>();
@@ -224,7 +269,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             parameters.Add(new SqliteParameter(owner, Key(ownerId)));
             selects.Add($"""
                 SELECT e."FileId" FROM "SearchEntries" e
-                WHERE {EntryMatches(term)} AND e."OwnerId" = {owner}
+                WHERE {EntryMatches(term)} AND e."OwnerId" = {owner}{(where is null ? "" : " AND " + where)}
                 """);
         }
         var sql = $"""SELECT "FileId" AS "Value" FROM ({string.Join(all ? " INTERSECT " : " UNION ", selects)})""";
@@ -302,7 +347,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
 
     private sealed record SnippetRow(long Passage, string Snippet);
 
-    public async Task<Dictionary<Guid, IReadOnlyList<SearchMatch>>> MatchesAsync(AvenvailDbContext db, SearchQuery query, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct)
+    public async Task<Dictionary<Guid, FileMatches>> MatchesAsync(AvenvailDbContext db, SearchQuery query, SearchQuery words, Guid ownerId, IReadOnlyCollection<Guid> fileIds, int perFile, CancellationToken ct, IReadOnlyCollection<Guid>? first = null)
     {
         if (fileIds.Count == 0 || query.AnyInclude is not { } any)
         {
@@ -322,9 +367,15 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             """,
             new SqliteParameter("@match", any), new SqliteParameter("@owner", Key(ownerId)), new SqliteParameter("@ids", Ids(fileIds)))
             .ToListAsync(ct);
+        var kinds = words.AnyInclude == any
+            ? rows.Select(r => (r.FileId, r.Source)).ToList()
+            : await KindsAsync(db, words, ownerId, fileIds, ct);
+        var kindsByFile = kinds
+            .GroupBy(r => r.FileId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<string>)[.. g.Select(r => r.Source).Distinct().Order(StringComparer.Ordinal)]);
         var chosen = rows
             .GroupBy(r => r.FileId)
-            .SelectMany(g => g.OrderBy(r => r.Rank).DistinctBy(r => (r.Source, r.SourceId)).Take(perFile))
+            .SelectMany(g => g.OrderBy(r => r.SourceId is { } id && first?.Contains(id) == true ? 0 : 1).ThenBy(r => r.Rank).DistinctBy(r => (r.Source, r.SourceId)).Take(perFile))
             .ToList();
         if (chosen.Count == 0)
         {
@@ -346,7 +397,7 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
         var attachments = await db.Set<Attachment>().AsNoTracking()
             .Where(a => a.OwnerId == ownerId && ids.Contains(a.FileId) && sourceIds.Contains(a.Id))
             .ToDictionaryAsync(a => a.Id, a => new { a.FileId, a.Name, a.Provenance }, ct);
-        var result = new Dictionary<Guid, IReadOnlyList<SearchMatch>>();
+        var result = new Dictionary<Guid, FileMatches>();
         foreach (var group in chosen.GroupBy(r => r.FileId))
         {
             var matches = new List<SearchMatch>();
@@ -373,11 +424,29 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
             }
             if (matches.Count > 0)
             {
-                result[group.Key] = matches;
+                result[group.Key] = new FileMatches(matches, kindsByFile.GetValueOrDefault(group.Key) ?? []);
             }
         }
         return result;
     }
+
+    private static async Task<List<(Guid FileId, string Source)>> KindsAsync(AvenvailDbContext db, SearchQuery words, Guid ownerId, IReadOnlyCollection<Guid> fileIds, CancellationToken ct)
+    {
+        if (words.AnyInclude is not { } any)
+        {
+            return [];
+        }
+        var sql = $"""
+            SELECT DISTINCT e."FileId", e."Source" FROM "SearchEntries" e
+            WHERE {EntryMatches("@kmatch")} AND e."OwnerId" = @kowner AND e."FileId" IN (SELECT "value" FROM json_each(@kids))
+            """;
+        var rows = await db.Database.SqlQueryRaw<KindRow>(sql,
+            new SqliteParameter("@kmatch", any), new SqliteParameter("@kowner", Key(ownerId)), new SqliteParameter("@kids", Ids(fileIds)))
+            .ToListAsync(ct);
+        return [.. rows.Select(r => (r.FileId, r.Source))];
+    }
+
+    private sealed record KindRow(Guid FileId, string Source);
 
     private static List<SnippetPart> Parts(string snippet)
     {

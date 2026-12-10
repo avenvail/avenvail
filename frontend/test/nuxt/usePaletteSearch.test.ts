@@ -18,6 +18,14 @@ function respond(name: string, data: unknown) {
 	api[name]!.mockImplementation(async () => ({ data }))
 }
 
+function match(kind: SearchMatch['kind'], sourceName: string, parts: SearchMatch['parts'] = []): SearchMatch {
+	return { kind, sourceId: 's', sourceName, parts, from: null, fromName: null, fromIcon: null }
+}
+
+function ocr(id: string) {
+	return file(id, undefined, { matchedIn: ['attachment'], matches: [match('attachment', 'OCR text', [{ text: 'invoice', hit: true }])] })
+}
+
 const cleanups: (() => void)[] = []
 
 beforeEach(() => {
@@ -55,7 +63,7 @@ describe('usePaletteSearch', () => {
 
 	it('finds each kind of named item by name', async () => {
 		respond('listShares', { items: [{ id: 's1', name: 'Receipts for Sam', active: true, url: 'https://x/s/1', file: { id: 'x', name: 'a.pdf' } }], nextCursor: null })
-		respond('listFiles', { items: [file('receipt-1')], total: 1 })
+		listFiles.mockImplementation(async options => ({ data: options?.query?.only === 'contents' ? { items: [], total: 0 } : { items: [file('receipt-1')], total: 1 } }))
 		const { term, found } = await setup()
 		term.value = 'receipt'
 		await flushPromises()
@@ -67,7 +75,7 @@ describe('usePaletteSearch', () => {
 		expect(found.connections.value.map(c => c.id)).toEqual(['c2'])
 		expect(found.uploadRequests.value.map(l => l.id)).toEqual(['u1'])
 		expect(found.fields.value.map(f => f.id)).toEqual(['fd1'])
-		expect(listShares).toHaveBeenCalledWith({ query: { q: 'receipt', state: 'all', limit: 5 } })
+		expect(listShares).toHaveBeenCalledWith(expect.objectContaining({ query: { q: 'receipt', state: 'all', limit: 5 } }))
 	})
 
 	it('shows files without waiting for shared links', async () => {
@@ -117,5 +125,148 @@ describe('usePaletteSearch', () => {
 		await flushPromises()
 		expect(found.invalid.value).toBe('Unknown filter.')
 		expect(found.files.value).toEqual([])
+	})
+
+	it('splits files between two requests the server partitions, after a three-character word', async () => {
+		listFiles.mockImplementation(async options => ({ data: options?.query?.only === 'contents'
+			? { items: [ocr('scan'), ocr('deep')], total: 9 }
+			: { items: [file('invoice-1'), file('tagged')], total: 4 } }))
+		const { term, found } = await setup()
+		term.value = 'invoice'
+		await flushPromises()
+		expect(listFiles).toHaveBeenCalledWith(expect.objectContaining({ query: { q: 'invoice', sort: 'best', only: 'other', limit: 8 } }))
+		expect(listFiles).toHaveBeenCalledWith(expect.objectContaining({ query: { q: 'invoice', sort: 'newest', only: 'contents', limit: 6 } }))
+		expect(found.files.value.map(f => f.id)).toEqual(['invoice-1', 'tagged'])
+		expect(found.contents.value.map(f => f.id)).toEqual(['scan', 'deep'])
+		expect(found.total.value).toBe(13)
+		listFiles.mockClear()
+		term.value = 'in'
+		await flushPromises()
+		expect(listFiles).toHaveBeenCalledTimes(1)
+		expect(listFiles).toHaveBeenCalledWith(expect.objectContaining({ query: { q: 'in', sort: 'best', limit: 8 } }))
+		expect(found.contents.value).toEqual([])
+		expect(found.total.value).toBe(4)
+	})
+
+	it('cancels the previous request when the term changes', async () => {
+		const signals: AbortSignal[] = []
+		listFiles.mockImplementation((options) => {
+			signals.push((options as { signal: AbortSignal }).signal)
+			return new Promise(() => {})
+		})
+		const { term } = await setup()
+		term.value = 'inv'
+		await flushPromises()
+		term.value = 'invo'
+		await flushPromises()
+		expect(signals.map(s => s.aborted)).toEqual([true, true, false, false])
+	})
+
+	it('shows both groups for one search only', async () => {
+		listFiles.mockImplementation(async options => ({ data: options?.query?.only === 'contents' ? { items: [ocr('old')], total: 1 } : { items: [], total: 0 } }))
+		const { term, found } = await setup()
+		term.value = 'invoice'
+		await flushPromises()
+		expect(found.contents.value.map(f => f.id)).toEqual(['old'])
+		const pending = deferred<unknown>()
+		listFiles.mockImplementation(options => options?.query?.only === 'contents' ? pending.promise : Promise.resolve({ data: { items: [file('payroll')], total: 1 } }))
+		term.value = 'payroll'
+		await flushPromises()
+		expect(found.searched.value).toBe('payroll')
+		expect(found.files.value.map(f => f.id)).toEqual(['payroll'])
+		expect(found.contents.value).toEqual([])
+		expect(found.total.value).toBeNull()
+		expect(found.partial.value).toBe(true)
+	})
+
+	it('doesn\'t reuse the contents of an earlier search for the same words', async () => {
+		listFiles.mockImplementation(async options => ({ data: options?.query?.only === 'contents' ? { items: [ocr('old')], total: 1 } : { items: [], total: 0 } }))
+		const { term, found } = await setup()
+		term.value = 'invoice'
+		await flushPromises()
+		term.value = 'in'
+		await flushPromises()
+		const pending = deferred<unknown>()
+		listFiles.mockImplementation(options => options?.query?.only === 'contents' ? pending.promise : Promise.resolve({ data: { items: [file('fresh')], total: 1 } }))
+		term.value = 'invoice'
+		await flushPromises()
+		expect(found.contents.value).toEqual([])
+	})
+
+	it('keeps the files when the contents request fails, and leaves the count out', async () => {
+		listFiles.mockImplementation(async (options) => {
+			if (options?.query?.only === 'contents') throw new Error('offline')
+			return { data: { items: [file('invoice-1')], total: 1 } }
+		})
+		const { term, found } = await setup()
+		term.value = 'invoice'
+		await flushPromises()
+		expect(found.files.value.map(f => f.id)).toEqual(['invoice-1'])
+		expect(found.total.value).toBeNull()
+		expect(found.partial.value).toBe(true)
+	})
+
+	it('forgets the previous count when the files request fails', async () => {
+		respond('listFiles', { items: [file('invoice')], total: 73 })
+		const { term, found } = await setup()
+		term.value = 'in'
+		await flushPromises()
+		expect(found.total.value).toBe(73)
+		listFiles.mockImplementation(async () => {
+			throw new Error('offline')
+		})
+		term.value = 'pa'
+		await flushPromises()
+		expect(found.total.value).toBeNull()
+	})
+
+	it('counts only letters and digits of search words toward three characters', () => {
+		expect(searchesContents('inv')).toBe(true)
+		expect(searchesContents('inv type:image')).toBe(true)
+		for (const q of ['p..', 'ab cd', 'type:image', '-draft', 'a type:image', '"a b"']) expect(searchesContents(q)).toBe(false)
+	})
+
+	it('shortens the text before the first matched word', () => {
+		const f = file('scan', undefined, { matches: [match('attachment', 'OCR text', [{ text: 'NORTH STREET MARKET Saturday farmers market 1 Honey 500g 11.00 Sub', hit: false }, { text: 'total', hit: true }, { text: ' 25.50', hit: false }])] })
+		expect(snippetMatch(f)?.parts).toEqual([{ text: '…farmers market 1 Honey 500g 11.00 Sub', hit: false }, { text: 'total', hit: true }, { text: ' 25.50', hit: false }])
+	})
+
+	it('keeps the words before the match when a long token ends right before it', () => {
+		const f = file('u', undefined, { matches: [match('attachment', 'OCR text', [{ text: 'see https://example.com/a/very/long/path/to/some/file.pdf ', hit: false }, { text: 'invoice', hit: true }])] })
+		expect(snippetMatch(f)?.parts[0]?.text).toBe('…e.com/a/very/long/path/to/some/file.pdf ')
+	})
+
+	it('shows a tag or field match for files found by more than their name', () => {
+		const f = file('readme', undefined, { matches: [match('name', '', [{ text: 'readme', hit: true }]), match('tag', 'tester', [{ text: 'tester', hit: true }])] })
+		expect(snippetMatch(f)?.kind).toBe('tag')
+		expect(snippetMatch(file('plain'))).toBeUndefined()
+	})
+
+	it('shows why a search can\'t run instead of offering partial results', async () => {
+		listFiles.mockImplementation(async () => {
+			throw { data: { args: { problems: [{ code: 'nope', message: 'Unknown filter madeup.' }] } } }
+		})
+		const { term, found } = await setup()
+		term.value = 'invoice madeup:acme'
+		await flushPromises()
+		expect(found.invalid.value).toBe('Unknown filter madeup.')
+		expect(found.partial.value).toBe(false)
+	})
+
+	it('offers the full results when the files request fails and contents are empty', async () => {
+		listFiles.mockImplementation(async (options) => {
+			if (options?.query?.only === 'other') throw new Error('offline')
+			return { data: { items: [], total: 0 } }
+		})
+		const { term, found } = await setup()
+		term.value = 'invoice'
+		await flushPromises()
+		expect(found.invalid.value).toBeNull()
+		expect(found.partial.value).toBe(true)
+		expect(found.failed.value).toBe(true)
+		term.value = 'invoices'
+		listFiles.mockImplementation(async () => ({ data: { items: [], total: 0 } }))
+		await flushPromises()
+		expect(found.failed.value).toBe(false)
 	})
 })

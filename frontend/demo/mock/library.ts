@@ -8,7 +8,7 @@ import { pdfThumbnail } from './pdfThumbnails'
 import { attachDocumentText, boundedText, docx, docxText, maxTextBytes, pdfText, processingItem, readsText } from './documents'
 import { readMedia, videoThumbnail } from './videoThumbnails'
 import { notFound, on, Problem, query } from './http'
-import { parse, search, sortResults } from './search'
+import { parse, search, sortResults, type SearchResult } from './search'
 import { automation, fieldItem, fileAttachments, fileDetail, fileFields, fileListItem, folderItem, requireFile, requireFolder, tagItem, touch } from './views'
 
 /** Videos the browser can play get a poster drawn from a frame, like the media worker's. */
@@ -348,12 +348,15 @@ export function libraryHandlers(store: DemoStore): HttpHandler[] {
 			if (tags.length) {
 				results = results.filter(r => p.get('match') === 'any' ? tags.some(t => r.file.detail.tags.some(x => x.id === t)) : tags.every(t => r.file.detail.tags.some(x => x.id === t)))
 			}
+			const onlyInText = (r: SearchResult) => !!r.matchedIn?.length && r.matchedIn.every(k => k === 'attachment')
+			if (p.get('only') === 'contents') results = results.filter(onlyInText)
+			if (p.get('only') === 'other') results = results.filter(r => !onlyInText(r))
 			const sorted = sortResults(results, ({ name: 'name-asc', size: 'size-desc' } as Record<string, string>)[p.get('sort') ?? ''] ?? p.get('sort') ?? 'newest')
 			const limit = Math.min(Math.max(Number(p.get('limit') ?? 60), 1), 200)
 			const start = Number(p.get('cursor') ?? 0)
 			const page = sorted.slice(start, start + limit)
 			return {
-				items: page.map(r => fileListItem(store, r.file, r.matches)),
+				items: page.map(r => fileListItem(store, r.file, r.matches, r.matchedIn)),
 				nextCursor: start + limit < sorted.length ? String(start + limit) : null,
 				total: start === 0 ? sorted.length : null,
 			}

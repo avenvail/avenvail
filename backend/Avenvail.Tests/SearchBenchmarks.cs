@@ -109,6 +109,21 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
                 Row($"Search: {label} (`{text}`, {total:N0} matches; count, first page and reasons)", time);
             }
 
+            var palette = new[]
+            {
+                ("Common word", _vocab[1]),
+                ("Mid-frequency word", _vocab[400]),
+                ("Three words across sources", $"{seed.TagName} {seed.AltWord} {seed.OcrWord}"),
+                ("Word from OCR text", seed.OcrWord),
+            };
+            foreach (var (label, text) in palette)
+            {
+                var (other, otherTotal) = await QueryAsync(db, owner, text, best: true, only: "other");
+                var (contents, contentsTotal) = await QueryAsync(db, owner, text, only: "contents");
+                Row($"Ctrl K: {label} (`{text}`, only=other Best match, {otherTotal:N0} matches)", other);
+                Row($"Ctrl K: {label} (`{text}`, only=contents newest first, {contentsTotal:N0} matches)", contents);
+            }
+
             if (seed.LargeWord is not null)
             {
                 var largeText = new[]
@@ -185,7 +200,7 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
         db.ChangeTracker.Clear();
     }
 
-    private static async Task<(TimeSpan, int)> QueryAsync(AvenvailDbContext db, Guid owner, string text, bool best = false)
+    private static async Task<(TimeSpan, int)> QueryAsync(AvenvailDbContext db, Guid owner, string text, bool best = false, string? only = null)
     {
         var times = new List<TimeSpan>();
         var total = 0;
@@ -199,12 +214,16 @@ public sealed class SearchBenchmarks(ITestOutputHelper output)
             {
                 query = db.Search.Filter(db, query, search.Text, owner);
             }
+            if (only is not null)
+            {
+                query = db.Search.SplitByContents(db, query, search.Text, owner, contents: only == "contents");
+            }
             total = await query.CountAsync();
             var page = best
                 ? await query.Join(db.Search.Scores(db, search.Text, owner), f => f.Id, s => s.FileId, (f, s) => new { f.Id, s.Score })
                     .OrderByDescending(x => x.Score).ThenByDescending(x => x.Id).Take(61).Select(x => x.Id).ToListAsync()
                 : await query.OrderByDescending(f => f.CreatedAt).ThenByDescending(f => f.Id).Take(61).Select(f => f.Id).ToListAsync();
-            await db.Search.MatchesAsync(db, search.Highlight, owner, page, 3, CancellationToken.None);
+            await db.Search.MatchesAsync(db, only == "contents" ? search.Text : search.Highlight, search.Text, owner, page, 3, CancellationToken.None);
             times.Add(sw.Elapsed);
         }
         return (times.Order().ElementAt(times.Count / 2), total);

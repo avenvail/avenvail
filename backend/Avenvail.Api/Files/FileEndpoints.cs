@@ -40,10 +40,11 @@ public static class FileEndpoints
     }
 
     /// <param name="TextUrl">The text read from the document (its "Document text" attachment), when it has one.</param>
+    /// <param name="MatchedIn">For a search, the kinds of every source one of its words matched in (name, tag, field, attachment), including those beyond the snippets in <paramref name="Matches"/>. Filter values don't count: null outside a search, and for a search of filters only.</param>
     public sealed record FileListItem(
         Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, IReadOnlyList<TagEndpoints.TagRef> Tags,
         string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt, IReadOnlyList<SearchMatch>? Matches = null, FileAutomationStatus? Automation = null,
-        string? TextUrl = null, long? DurationMs = null);
+        string? TextUrl = null, long? DurationMs = null, [property: ApiValues(typeof(SearchSources))] IReadOnlyList<string>? MatchedIn = null);
 
     /// <param name="Name">The processor's name, as on the Processing settings page.</param>
     /// <param name="SkipReason">Why a skipped processor didn't run: it was off, the file was over the administrator's limit, its output was deleted, or it waits for a connection; these can still be run on this file by hand. <c>over_processor_limit</c> means the file is larger than the processor can ever take.</param>
@@ -97,7 +98,7 @@ public static class FileEndpoints
 
     public sealed record UpdateFileRequest(string? Name, int? Revision);
 
-    /// <param name="Total">How many files match the filters; only on the first page.</param>
+    /// <param name="Total">How many files match the filters; only on the first page. With <c>only</c>, how many are on that side of the split.</param>
     public sealed record FileListPage(IReadOnlyList<FileListItem> Items, string? NextCursor, int? Total = null);
 
     /// <summary>
@@ -109,16 +110,18 @@ public static class FileEndpoints
     /// its name, a tag, a searchable field or a text attachment. A quoted phrase must appear within one of those, and
     /// a word or phrase after <c>-</c> leaves out files that have it anywhere. <c>field.{id}</c>
     /// keeps files whose field has that value; an empty value keeps files where the field has any value.
+    /// <c>only=contents</c> keeps files found only by their text: every word of <c>q</c> matched attachment text and none
+    /// matched the name, a tag or a field. <c>only=other</c> keeps the rest, so the two split one search without overlap.
     /// </summary>
     private static async Task<IResult> ListAsync(
-        string? q, string? sort, [FromQuery] string[]? type, string? folder, bool? recursive, [FromQuery] Guid[]? tag, string? match, [FromQuery] Guid[]? id, string? cursor, int? limit,
+        string? q, string? sort, [FromQuery] string[]? type, string? folder, bool? recursive, [FromQuery] Guid[]? tag, string? match, [FromQuery] Guid[]? id, string? cursor, int? limit, string? only,
         HttpRequest request, ClaimsPrincipal user, LibraryFiles files, CancellationToken ct)
     {
         var fields = request.Query
             .Where(p => p.Key.StartsWith(FieldFilters.Prefix, StringComparison.Ordinal))
             .Select(p => KeyValuePair.Create(p.Key, p.Value.ToString()))
             .ToList();
-        var result = await files.ListAsync(LibraryActor.From(user), new FileListQuery(q, sort, type, folder, recursive, tag, match, id, cursor, limit, fields), ct);
+        var result = await files.ListAsync(LibraryActor.From(user), new FileListQuery(q, sort, type, folder, recursive, tag, match, id, cursor, limit, fields, only), ct);
         return result.ToHttp(Results.Ok);
     }
 

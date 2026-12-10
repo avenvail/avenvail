@@ -44,12 +44,14 @@ public sealed record ParsedSearch(SearchQuery Text, IReadOnlyList<SearchPart> Pa
 
     public IEnumerable<SearchPart> Filters => Parts.Where(p => p.Kind == SearchPartKinds.Filter);
 
+    /// <summary>The text field filters whose values are highlighted in match details; presence filters such as <c>notes:</c> have none.</summary>
+    public IEnumerable<SearchPart> HighlightFilters => Filters
+        .Where(p => !p.Negated && p.Indexed && p.FieldType is FieldTypes.Text or FieldTypes.LongText or FieldTypes.Link && SearchFilters.Terms(p).Count > 0);
+
     /// <summary>The words to highlight in match details: the search's own, plus those of text field filters.</summary>
     public SearchQuery Highlight => Text with
     {
-        Include = [.. Text.Include, .. Filters
-            .Where(p => !p.Negated && p.Indexed && p.FieldType is FieldTypes.Text or FieldTypes.LongText or FieldTypes.Link)
-            .SelectMany(SearchFilters.Terms)],
+        Include = [.. Text.Include, .. HighlightFilters.SelectMany(SearchFilters.Terms)],
     };
 }
 

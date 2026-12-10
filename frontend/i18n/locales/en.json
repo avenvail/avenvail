@@ -1253,6 +1253,8 @@
     "button": "Search",
     "placeholder": "Search files, workflows, settings…",
     "files": "Files",
+    "contents": "In file contents",
+    "incomplete": "Some results couldn't load",
     "pages": "Pages",
     "description": "Find files, folders, tags, workflows, connections, shared links and more, or jump to a page.",
     "searching": "Searching…",

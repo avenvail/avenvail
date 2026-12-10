@@ -8,6 +8,9 @@
 		:placeholder="t('search.placeholder')"
 		:fuse="{ resultLimit: 12 }"
 	>
+		<template #file-description="{ item }">
+			<FilesSearchSnippet as="span" :matches="item.snippet" data-testid="palette-snippet" />
+		</template>
 		<template #empty="{ searchTerm: q }">
 			{{ loading ? t('search.searching') : invalid ? t('search.invalid', { problem: invalid }) : t('search.empty', { q }) }}
 		</template>
@@ -31,9 +34,33 @@ const found = usePaletteSearch(term)
 const { loading, invalid } = found
 const { path } = useFolders()
 
+/** Results never show as the current page, even when they link to the page that's open. */
 function group(id: string, label: string, items: CommandPaletteItem[]): CommandPaletteGroup<CommandPaletteItem>[] {
-	return items.length ? [{ id, label, ignoreFilter: true, items }] : []
+	return items.length ? [{ id, label, ignoreFilter: true, items: items.map(i => ({ ...i, active: false })) }] : []
 }
+
+const { title } = useMatchLabels()
+
+function fileItem(f: FileItem): CommandPaletteItem {
+	const match = snippetMatch(f)
+	const snippet = match ? [match, ...(f.matches ?? []).filter(m => m.kind !== 'name').slice(1)] : []
+	return {
+		label: f.name,
+		suffix: formatBytes(f.size),
+		icon: fileIcon(f.mimeType),
+		to: withPreview(fileLocation(f), f.id),
+		...(match ? { description: title(snippet), snippet, slot: 'file' } : {}),
+	}
+}
+
+const viewAll = computed<CommandPaletteItem[]>(() => found.searched.value && !found.invalid.value && (found.files.value.length || found.contents.value.length || found.partial.value)
+	? [{
+			label: t('search.viewAll', { q: found.searched.value }),
+			suffix: found.failed.value ? t('search.incomplete') : found.total.value === null ? undefined : t('files.matching', { n: found.total.value }, found.total.value),
+			icon: 'i-lucide-search',
+			to: { path: '/', query: { q: found.searched.value } },
+		}]
+	: [])
 
 const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
 	...group('folders', t('search.folders'), found.folders.value.map(f => ({
@@ -48,24 +75,14 @@ const groups = computed<CommandPaletteGroup<CommandPaletteItem>[]>(() => [
 		icon: 'i-lucide-tag',
 		to: { path: '/', query: { q: `tag:${quoteSearchValue(tag.name)}` } },
 	}))),
-	...group('files', t('search.files'), term.value
-		? [
-				...found.files.value.map(f => ({
-					label: f.name,
-					suffix: formatBytes(f.size),
-					icon: fileIcon(f.mimeType),
-					to: withPreview(fileLocation(f), f.id),
-				})),
-				...(found.files.value.length
-					? [{
-							label: t('search.viewAll', { q: term.value }),
-							suffix: t('files.matching', { n: found.total.value }, found.total.value),
-							icon: 'i-lucide-search',
-							to: { path: '/', query: { q: term.value } },
-						}]
-					: []),
-			]
-		: []),
+	...group('files', t('search.files'), [
+		...found.files.value.map(fileItem),
+		...(found.contents.value.length ? [] : viewAll.value),
+	]),
+	...group('contents', t('search.contents'), [
+		...found.contents.value.map(fileItem),
+		...(found.contents.value.length ? viewAll.value : []),
+	]),
 	...group('workflows', t('search.workflows'), found.workflows.value.map(w => ({
 		label: w.name,
 		suffix: [t(`automations.kind.${w.kind}`), w.enabled ? null : t('search.off')].filter(Boolean).join(' · '),
