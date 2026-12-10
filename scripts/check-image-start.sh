@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Starts the Avenvail image as its own user and as root with PUID/PGID, and checks who owns /data
-# and that variables with a dot in the name reach Avenvail.
+# Starts the Avenvail image as its own user and as root with PUID/PGID, and checks who owns /data.
 # Usage: scripts/check-image-start.sh <image>
 set -euo pipefail
 image=${1:?usage: check-image-start.sh <image>}
