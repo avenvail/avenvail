@@ -146,10 +146,6 @@ export async function pruneAbandoned(now = Date.now()) {
 /**
  * Picks this tab's session: the one sessionStorage remembers, unless another open tab already holds it
  * (a duplicated tab copies sessionStorage), in which case the tab starts its own and copies the bytes it refers to.
- */
-/**
- * Picks this tab's session: the one sessionStorage remembers, unless another open tab already holds it
- * (a duplicated tab copies sessionStorage), in which case the tab starts its own and copies the bytes it refers to.
  * If the browser can't confirm the lock, the tab works alone in memory so it can never touch another tab's uploads.
  */
 export async function startBlobSession(storage: Storage | null, refersTo: () => string[]) {

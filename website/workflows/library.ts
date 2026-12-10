@@ -84,7 +84,6 @@ export interface WorkflowPage {
 	setup: Block[]
 	guide: string | null
 	related: string[]
-	/** Listed first in the library. */
 	/** Position in the Featured row (1 to 3); 0 when not featured. */
 	featured: number
 	example: Example | null
@@ -448,7 +447,6 @@ export function loadLibrary(root: string, steps: Record<string, { name: string }
 	return { pages, problems }
 }
 
-/** Up to three other pages: the ones page.md names first, then the same category, then shared keywords. */
 /**
  * Up to three pages for the same use case: the ones page.md names first, then the same category, shared keywords,
  * the same connections and the same kinds of folders, tags or fields. A page that shares only a connection isn't related.

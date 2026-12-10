@@ -293,7 +293,6 @@ export class WorkflowGraph {
 	}
 }
 
-/** Left-to-right layered positions. */
 /** Step positions by layer: left to right, or top to bottom when vertical. */
 export function layoutGraph(graph: WorkflowGraph, size = { width: 240, height: 72, gapX: 100, gapY: 36 }, vertical = false) {
 	const layers = graph.layers()
