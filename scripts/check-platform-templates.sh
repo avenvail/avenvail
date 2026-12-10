@@ -31,7 +31,8 @@ def need(target, kind, value=None, required="true"):
     if value is not None and (c.text or "") != value: errors.append(f"{target} value must be {value!r}")
     for attr in ("Name", "Default", "Mode", "Description", "Display", "Mask"):
         if c.get(attr) is None: errors.append(f"{target} lacks the {attr} attribute")
-need("8080", "Port", "8080")
+need("8080", "Port", "8456")
+if configs.get("8080") is not None and configs["8080"].get("Default") != "8456": errors.append("8080 Default must be 8456")
 need("Avenvail__BaseUrl", "Variable", "")
 need("/data", "Path", "/mnt/user/appdata/avenvail")
 need("/backups", "Path")
@@ -55,6 +56,8 @@ casaos=$(cd deployments/casaos && PUID=1000 PGID=1000 docker compose -f docker-c
 jq -e --arg image "$image" '.services.avenvail.image == $image' <<< "$casaos" >/dev/null || fail "casaos image must be $image"
 jq -e '.services.avenvail.user == "0:0" and .services.avenvail.environment.PUID == "1000" and .services.avenvail.environment.PGID == "1000"' <<< "$casaos" >/dev/null \
 	|| fail "casaos must start as 0:0 with PUID: \$PUID and PGID: \$PGID"
+jq -e '.services.avenvail.ports == [{"mode": "ingress", "target": 8080, "published": "8456", "protocol": "tcp"}] and ."x-casaos".port_map == "8456"' <<< "$casaos" >/dev/null \
+	|| fail "casaos must publish container port 8080 on host port 8456 and set port_map to match"
 jq -e '[.services.avenvail.volumes[] | select(.type == "bind" and (.source | startswith("/DATA/AppData/avenvail/")))] | map(.target) | sort == ["/backups", "/data"]' <<< "$casaos" >/dev/null \
 	|| fail "casaos must bind /data and /backups under /DATA/AppData/avenvail/"
 jq -e '."x-casaos" as $x
