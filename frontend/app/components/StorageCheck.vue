@@ -50,9 +50,16 @@
 				<span v-else class="text-error break-words min-w-0">{{ s.error }}</span>
 			</li>
 		</ul>
-		<p class="text-meta text-muted">
-			{{ t('storage.configHint') }}
-		</p>
+		<div class="text-meta text-muted space-y-1" data-testid="storage-config-hint">
+			<p>
+				{{ t('storage.configHint') }}
+				<AppDocsLink path="/self-hosting/configuration#storage" :label="t('storage.configDocs')" class="align-baseline" />
+			</p>
+			<p>
+				{{ t('storage.switchHint') }}
+				<AppDocsLink path="/self-hosting/backups#moving-between-local-and-s3-storage" :label="t('storage.switchDocs')" class="align-baseline" />
+			</p>
+		</div>
 	</div>
 </template>
 

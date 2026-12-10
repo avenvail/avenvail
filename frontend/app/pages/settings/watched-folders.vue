@@ -1,17 +1,13 @@
 <template>
 	<section class="space-y-6">
-		<AppSectionHeader :title="t('watchedFolders.title')" :description="t('watchedFolders.intro')">
-			<template #description>
-				{{ t('watchedFolders.intro') }}
-				<AppDocsLink path="/self-hosting/watched-folders" class="align-baseline" />
-			</template>
+		<AppSectionHeader :title="t('watchedFolders.title')" :description="t('watchedFolders.intro')" docs="/self-hosting/watched-folders">
 			<UButton icon="i-lucide-plus" :disabled="!list || list.roots.length === 0" data-testid="new-watched-folder" @click="openForm(null)">
 				{{ t('watchedFolders.add') }}
 			</UButton>
 		</AppSectionHeader>
 
 		<UAlert v-if="loadError" color="error" variant="subtle" :title="t('watchedFolders.loadError')" :description="problemMessage(loadError)" />
-		<UAlert v-else-if="list && list.roots.length === 0" color="neutral" variant="subtle" icon="i-lucide-info" :title="t('watchedFolders.noRootsTitle')" :description="t('watchedFolders.noRoots')" data-testid="watched-no-roots" />
+		<UAlert v-else-if="list && list.roots.length === 0" color="neutral" variant="subtle" icon="i-lucide-info" :title="t('watchedFolders.noRootsTitle')" :description="t('watchedFolders.noRoots')" :actions="[{ label: t('docs.addFolder'), trailingIcon: 'i-lucide-arrow-up-right', color: 'neutral', variant: 'outline', to: docs('/self-hosting/watched-folders#make-a-folder-available'), target: '_blank' }]" data-testid="watched-no-roots" />
 
 		<template v-if="list && !loadError">
 			<UEmpty v-if="list.items.length === 0 && list.roots.length > 0" icon="i-lucide-folder-sync" :title="t('watchedFolders.emptyTitle')" :description="t('watchedFolders.emptyDescription')" />
@@ -155,6 +151,7 @@ type Problem = Api.WatchedFolderProblem
 type Form = { [K in keyof Api.WatchedFolderRequest]-?: NonNullable<Api.WatchedFolderRequest[K]> }
 
 const { t, te } = useI18n()
+const docs = useDocs()
 const toast = useToast()
 const showError = useErrorToast()
 const me = useState<Me | null>('me')

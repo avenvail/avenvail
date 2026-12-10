@@ -1,6 +1,6 @@
 <template>
 	<section class="space-y-8">
-		<AppSectionHeader :title="t('operations.title')" :description="t('operations.intro')">
+		<AppSectionHeader :title="t('operations.title')" :description="t('operations.intro')" docs="/self-hosting/configuration#background-jobs">
 			<UButton icon="i-lucide-refresh-cw" color="neutral" variant="outline" :loading="refreshing" @click="load">
 				{{ t('operations.refresh') }}
 			</UButton>

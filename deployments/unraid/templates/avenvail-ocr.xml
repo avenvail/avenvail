@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Avenvail-OCR</Name>
+  <Repository>ghcr.io/avenvail/avenvail-ocr:latest</Repository>
+  <Registry>https://github.com/avenvail/avenvail/pkgs/container/avenvail-ocr</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Shell>bash</Shell>
+  <Support>https://github.com/avenvail/avenvail/discussions</Support>
+  <Project>https://avenvail.dev</Project>
+  <ReadMe>https://docs.avenvail.dev/self-hosting/unraid#ocr-and-media-workers</ReadMe>
+  <License>AGPL-3.0-or-later</License>
+  <Overview>Optional OCR worker for Avenvail. It reads text in screenshots, photos and scanned documents with Tesseract, so Avenvail can search it and use it in workflows. Install Avenvail first.&#xD;
+&#xD;
+Set API key to a long random value, then in Avenvail add an Avenvail OCR connection with the address http://YOUR-SERVER-IP:8457 and the same key.</Overview>
+  <Category>Productivity: Tools:Utilities</Category>
+  <TemplateURL>https://raw.githubusercontent.com/avenvail/unraid-templates/main/templates/avenvail-ocr.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/avenvail/avenvail/main/press-kit/logo/avenvail-icon-on-dark-512.png</Icon>
+  <ExtraParams>--read-only --tmpfs /tmp:size=256m</ExtraParams>
+  <PostArgs/>
+  <Requires>Avenvail. The worker has no web interface: add it in Avenvail under Automation, Connections.</Requires>
+  <ExtraSearchTerms>avenvail ocr tesseract text recognition</ExtraSearchTerms>
+  <Config Name="Worker port" Target="8080" Default="8457" Mode="tcp" Description="Port Avenvail reaches the worker on. Use http://YOUR-SERVER-IP:8457 as the connection's Worker address." Type="Port" Display="always" Required="true" Mask="false">8457</Config>
+  <Config Name="API key" Target="OCR_TOKEN" Default="" Mode="" Description="A long random value, at least 16 characters, such as the output of openssl rand -hex 32. Paste the same key into the connection in Avenvail." Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="Concurrency" Target="OCR_CONCURRENCY" Default="" Mode="" Description="Images read at once. Empty means half the processor cores." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+</Container>

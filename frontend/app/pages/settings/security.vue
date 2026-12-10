@@ -1,6 +1,6 @@
 <template>
 	<div class="space-y-6">
-		<AppSectionHeader :title="t('security.title')" :description="t('security.intro')" />
+		<AppSectionHeader :title="t('security.title')" :description="t('security.intro')" docs="/self-hosting/two-factor-and-passkeys" />
 
 		<ul class="divide-y divide-default border border-default rounded-md" data-testid="sign-in-methods">
 			<AccountMethodRow
