@@ -67,13 +67,16 @@
 						Upload and share
 					</SectionLabel>
 					<h2 id="sharing" class="mt-5 text-3xl font-semibold tracking-tight text-highlighted sm:text-[2.75rem] sm:leading-[1.08]">
-						Share a link, not an account.
+						Fast uploads, links you control
 					</h2>
 					<p class="mt-5 text-lg leading-relaxed text-toned">
-						Upload from <a :href="links.sharex" class="font-medium text-primary hover:underline">ShareX</a>, Flameshot, your phone, the browser or the API. Large uploads resume where they left off.
+						Send files from <a :href="links.sharex" class="font-medium text-primary hover:underline">ShareX</a>, Flameshot, your phone, the browser, or the API. If a large upload drops halfway through, it picks up where it left off.
 					</p>
 					<p class="mt-4 text-lg leading-relaxed text-toned">
-						Any file can have unlisted links that open a clean preview page, and unfurl in Discord or Slack with your own title, description and colour. Set an expiry date, a password or a download limit, and revoke a link when you're done. Pasted code gets a highlighted page, long addresses get short links, and upload requests let people without an account send files to you.
+						Every file can have an unlisted share link with a preview page, plus your own title, description, and accent color for Discord or Slack embeds. Lock a link with a password, cap the download count, set an expiry date, or revoke it whenever you're done.
+					</p>
+					<p class="mt-4 text-lg leading-relaxed text-toned">
+						It also covers a few handy extras: paste code onto a syntax-highlighted page, shorten long URLs, or create an upload request when someone without an account needs to send you files.
 					</p>
 				</div>
 				<div class="relative sm:pe-24 lg:col-span-8 lg:pe-28">
@@ -104,10 +107,10 @@
 				</SectionLabel>
 				<div class="mt-5 grid gap-6 lg:grid-cols-12 lg:gap-10">
 					<h2 id="library" class="text-3xl font-semibold tracking-tight text-balance text-highlighted sm:text-[2.75rem] sm:leading-[1.08] lg:col-span-6">
-						Organized the way you think about it.
+						Keep your library sorted and searchable
 					</h2>
 					<p class="text-lg leading-relaxed text-toned lg:col-span-5 lg:col-start-8 lg:pt-1">
-						Folders for where things belong, tags for what they are, and your own typed fields for the details that matter: a merchant, a due date, a rating.
+						Use folders and tags for structure, then add custom typed fields when you want to track specifics like a merchant name, a due date, or a rating.
 					</p>
 				</div>
 
@@ -120,7 +123,7 @@
 							<ProductShot name="search" alt="Search results for tag:receipts total>25: the query becomes two filter chips, Tag: receipts and Total > 25, and two receipts match." :width="searchSize.width" :height="searchSize.height" sizes="(min-width: 75rem) 51rem, 100vw" />
 						</ShotFrame>
 						<figcaption class="mt-3 text-toned">
-							Search understands words, tags, folders, file types, your own fields and the text inside your documents, and turns them into filters you can adjust.
+							Search across filenames, tags, folders, file types, custom fields, and text inside your documents. Query terms turn into filter chips you can adjust right in the bar.
 						</figcaption>
 					</figure>
 					<figure>
@@ -128,7 +131,7 @@
 							<ProductShot name="inspector" alt="The inspector for a receipt image: the tags garden and receipts, the fields Merchant, Receipt date and Total, and an OCR text attachment." :width="360" :height="503" sizes="22.5rem" />
 						</ShotFrame>
 						<figcaption class="mx-auto mt-3 max-w-[22.5rem] text-toned">
-							The receipt it found: tags, fields with the merchant, date and total, and the text read from the image.
+							Opening a matching receipt shows its tags, its merchant, date, and total fields, and the OCR text read from the image.
 						</figcaption>
 					</figure>
 				</div>
@@ -152,10 +155,10 @@
 				</SectionLabel>
 				<div class="mt-5 grid gap-6 lg:grid-cols-12 lg:gap-10">
 					<h2 id="workflows" class="text-4xl leading-[1.04] font-semibold tracking-[-0.035em] text-balance text-highlighted sm:text-5xl lg:col-span-7 lg:text-[3.5rem]">
-						Files arrive. Workflows take it from there.
+						Automate how your files get handled
 					</h2>
 					<p class="text-lg leading-relaxed text-default lg:col-span-4 lg:col-start-9 lg:self-end">
-						Build workflows from steps on a canvas. They run when a file is uploaded or finishes processing, when a tag or field changes, on a schedule, from a webhook, or when you start them.
+						Wire up steps in a visual editor to handle routine cleanup and routing. Workflows can run on upload, after processing finishes, when a tag or field changes, on a schedule, from an inbound webhook, or whenever you trigger them manually.
 					</p>
 				</div>
 
@@ -166,10 +169,10 @@
 				<div class="mt-16 lg:mt-20">
 					<div class="mb-6 flex flex-col gap-2 lg:mb-8 lg:flex-row lg:items-baseline lg:gap-8">
 						<h3 class="text-2xl font-semibold tracking-tight text-highlighted">
-							See a workflow in action.
+							A few real examples
 						</h3>
 						<p class="text-toned">
-							Four examples built from Avenvail's own steps, as the guides build them. Or <a :href="links.demo" class="font-medium text-primary hover:underline">build one in the demo</a>, right in your browser.
+							Each one uses Avenvail's built-in steps, matching the guides in the docs. You can also <a :href="links.demo" class="font-medium text-primary hover:underline">build one in the demo</a> right in your browser.
 						</p>
 						<p v-if="workflows.length" class="text-toned">
 							<NuxtLink to="/workflows" class="font-medium text-primary hover:underline">Browse workflow templates</NuxtLink>
@@ -181,7 +184,7 @@
 				<div class="mt-16 grid gap-10 lg:mt-20 lg:grid-cols-12 lg:gap-8">
 					<div class="lg:col-span-4">
 						<h3 class="text-2xl font-semibold tracking-tight text-highlighted">
-							Know what happened.
+							Test first, inspect every run
 						</h3>
 						<dl class="mt-6 space-y-5">
 							<div v-for="fact in runFacts" :key="fact.title">
@@ -194,7 +197,7 @@
 							</div>
 						</dl>
 						<p class="mt-8 border-t border-default pt-6 leading-relaxed text-toned">
-							AI steps are optional. Classify, extract, describe and tag with a provider you choose, including local models, or never connect one.
+							AI steps are completely optional. Connect a hosted provider or a local model to classify, extract, describe, and tag files, or leave AI unconnected.
 							<a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">About AI steps</a>
 						</p>
 					</div>
@@ -208,11 +211,11 @@
 		<section aria-labelledby="moving-parts" class="px-4 pt-20 sm:px-6 lg:pt-28">
 			<div class="mx-auto grid max-w-(--site-width) gap-6 lg:grid-cols-12 lg:gap-10">
 				<h2 id="moving-parts" class="text-3xl font-semibold tracking-tight text-balance text-highlighted sm:text-[2.75rem] sm:leading-[1.08] lg:col-span-6">
-					No unnecessary moving parts.
+					Turn on extras only when you need them
 				</h2>
 				<div class="lg:col-span-5 lg:col-start-8 lg:pt-1">
 					<p class="text-lg leading-relaxed text-toned">
-						Uploading, sharing, organizing, searching and rule-based workflows work out of the box. <a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">AI connections</a>, the <a :href="`${links.docs}/ocr`" class="font-medium text-primary hover:underline">OCR</a> and <a :href="`${links.docs}/media`" class="font-medium text-primary hover:underline">media</a> workers, and <a :href="`${links.docs}/assistants`" class="font-medium text-primary hover:underline">assistant access through MCP</a> are opt-in. Run only what you need.
+						Out of the box, you get uploading, sharing, folders, tags, search, and rule-based workflows. Everything else is opt-in: <a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">AI connections</a>, the <a :href="`${links.docs}/ocr`" class="font-medium text-primary hover:underline">OCR</a> and <a :href="`${links.docs}/media`" class="font-medium text-primary hover:underline">media</a> workers, and <a :href="`${links.docs}/assistants`" class="font-medium text-primary hover:underline">assistant access through MCP</a> all stay off unless you enable them.
 					</p>
 				</div>
 			</div>
@@ -226,11 +229,11 @@
 							Integrations
 						</SectionLabel>
 						<h2 id="integrations" class="mt-5 text-3xl font-semibold tracking-tight text-highlighted sm:text-[2.75rem] sm:leading-[1.08]">
-							Works with what you already run.
+							Works with what you already run
 						</h2>
 					</div>
 					<p class="text-toned lg:col-span-4 lg:col-start-9">
-						Connections keep each service's address and secrets in one place, encrypted. <a :href="`${links.docs}/connections`" class="font-medium text-primary hover:underline">See every connection</a>
+						Service URLs and secrets live in one place and are stored encrypted. <a :href="`${links.docs}/connections`" class="font-medium text-primary hover:underline">See every connection</a>
 					</p>
 				</div>
 				<dl class="mt-10 border-b border-default lg:mt-12">
@@ -260,7 +263,7 @@
 						Install Avenvail
 					</h2>
 					<p class="mt-5 text-lg leading-relaxed text-toned">
-						One container and one data volume, on any server with Docker Engine and Docker Compose. Free and open source under the <a :href="links.license" class="font-medium text-primary hover:underline">AGPL-3.0</a>. The guide takes you from these two files to your first sign-in, then HTTPS behind a reverse proxy.
+						All you need is a server with Docker Engine and Docker Compose: one container and one data volume. Avenvail is free and open source under the <a :href="links.license" class="font-medium text-primary hover:underline">AGPL-3.0</a> license. The install guide walks from these two files to your first login and HTTPS behind a reverse proxy.
 					</p>
 					<div class="mt-8 flex flex-wrap items-center gap-3">
 						<UButton :href="links.install" label="Read the installation guide" trailing-icon="i-lucide-arrow-right" size="xl" class="px-5 font-semibold" />
@@ -277,8 +280,8 @@
 						</li>
 					</ul>
 					<p class="mt-10 max-w-[30rem] border-t border-(--ui-border-accented) pt-6 text-sm leading-relaxed text-muted">
-						Avenvail is in active development, and minor versions can change things.
-						Read the <a :href="links.releases" class="underline underline-offset-4 hover:text-highlighted">release notes</a> and <a :href="links.upgrades" class="underline underline-offset-4 hover:text-highlighted">upgrade guide</a> before you update.
+						Avenvail is in active development, so minor releases can change things.
+						Check the <a :href="links.releases" class="underline underline-offset-4 hover:text-highlighted">release notes</a> and <a :href="links.upgrades" class="underline underline-offset-4 hover:text-highlighted">upgrade guide</a> before updating.
 					</p>
 				</div>
 				<div class="min-w-0 lg:col-span-6 lg:col-start-7">
@@ -316,16 +319,16 @@ const { links } = useAppConfig()
 const facts = ['One Docker container', 'No external database', 'About 150 MB idle RAM']
 
 const uses = [
-	{ title: 'Upload and share', text: 'A straightforward file uploader for screenshots, videos and documents, with ShareX support, share links and upload requests.', link: 'Uploading and sharing', href: '#share' },
-	{ title: 'Find anything you\'ve kept', text: 'Organize files with folders, tags and custom fields, and search the contents of your files.', link: 'The library', href: '#organize' },
-	{ title: 'Put your files to work', text: 'Build visual workflows that automatically rename, organize, tag and route files.', link: 'Workflows', href: '#automate' },
+	{ title: 'Upload and share', text: 'Host screenshots, videos, and documents with ShareX support, share links, and upload requests.', link: 'Uploading and sharing', href: '#share' },
+	{ title: 'Organize and search', text: 'Sort files with folders, tags, and custom fields, and search the text inside them.', link: 'The library', href: '#organize' },
+	{ title: 'Automate routine steps', text: 'Build visual workflows that rename, tag, organize, and route files automatically.', link: 'Workflows', href: '#automate' },
 ]
 
 const library = [
-	{ title: 'Folders and tags', text: 'Nest folders, tag files, select many to move or tag at once, and restore from Trash for 30 days.' },
-	{ title: 'Your own fields', text: 'Text, numbers, dates, choices, lists, links and yes or no, all searchable.' },
-	{ title: 'Attachments', text: 'Keep notes and text with a file: OCR results, and the text of PDFs and Office files, read on upload.' },
-	{ title: 'Previews', text: 'Thumbnails for images, PDFs and videos, text previews for documents, durations and codecs for video and audio, and a full-screen viewer for photos, PDFs, Word documents, video, audio and text.' },
+	{ title: 'Folders and tags', text: 'Nest folders, tag files, bulk-select items to move or tag at once, and recover deleted files from Trash for 30 days.' },
+	{ title: 'Custom fields', text: 'Add text, number, date, choice, list, link, or yes/no fields to your files. Every field is searchable.' },
+	{ title: 'Attachments', text: 'Store notes and extracted text alongside a file, including OCR output and text read from PDFs and Office files on upload.' },
+	{ title: 'Previews', text: 'Generates thumbnails for images, PDFs, and videos, text previews for documents, and duration and codec info for video and audio. Open photos, PDFs, Word docs, video, audio, and text in a full-screen viewer.' },
 ]
 
 const searchSize = { width: 623, height: 421 }
@@ -333,13 +336,13 @@ const runSize = { width: 960, height: 674 }
 const shareSize = { width: 1104, height: 775 }
 
 const runFacts = [
-	{ title: 'Test before you publish', text: 'Run a draft against a real file and see each step\'s output.' },
-	{ title: 'Every run is recorded', text: 'Status, timings, settings and outputs for each step.' },
-	{ title: 'Check uploads before they land', text: 'Intake workflows run before a file is saved. Files that fail wait in Quarantine.' },
+	{ title: 'Test before you publish', text: 'Run a draft against a real file first to check what each step outputs.' },
+	{ title: 'Every run is logged', text: 'Inspect status, timings, settings, and outputs for every step.' },
+	{ title: 'Process uploads before saving', text: 'Intake workflows run before a file enters your library. Anything that fails waits in Quarantine.' },
 ]
 
 const integrations = [
-	{ title: 'Capture', items: [
+	{ title: 'Uploading', items: [
 		{ name: 'ShareX', icon: 'i-simple-icons-sharex' },
 		{ name: 'Any browser', icon: 'i-lucide-globe' },
 		{ name: 'Your phone\'s share sheet', icon: 'i-lucide-smartphone' },
@@ -347,7 +350,7 @@ const integrations = [
 		{ name: 'HTTP API with scoped tokens', icon: 'i-lucide-braces' },
 		{ name: 'Watched folders for Syncthing, scanners and rclone', icon: 'i-lucide-folder-sync' },
 	] },
-	{ title: 'Send files on', items: [
+	{ title: 'Send files to', items: [
 		{ name: 'Immich', icon: 'i-simple-icons-immich' },
 		{ name: 'Paperless-ngx', icon: 'i-simple-icons-paperlessngx' },
 		{ name: 'Nextcloud', icon: 'i-simple-icons-nextcloud' },
@@ -369,7 +372,7 @@ const integrations = [
 		{ name: 'Apprise', icon: 'i-lucide-megaphone' },
 		{ name: 'Email over SMTP, Resend, SendGrid, Mailgun and more', icon: 'i-lucide-mail' },
 	] },
-	{ title: 'AI, if you want it', items: [
+	{ title: 'AI (optional)', items: [
 		{ name: 'Ollama', icon: 'i-simple-icons-ollama' },
 		{ name: 'LM Studio', icon: 'i-simple-icons-lmstudio' },
 		{ name: 'OpenAI', icon: 'i-simple-icons-openai' },
@@ -405,7 +408,7 @@ const integrations = [
 		{ name: 'Passkeys', icon: 'i-lucide-key-round' },
 		{ name: 'Two-factor codes', icon: 'i-lucide-smartphone' },
 	] },
-	{ title: 'Move in from', items: [
+	{ title: 'Import from', items: [
 		{ name: 'Zipline', icon: 'i-lucide-server' },
 		{ name: 'XBackBone', icon: 'i-lucide-server' },
 		{ name: 'A folder of files', icon: 'i-lucide-folder-open' },
@@ -414,10 +417,10 @@ const integrations = [
 
 const spec = [
 	{ label: 'Runs as', value: 'One Docker container, amd64 or arm64' },
-	{ label: 'Database', value: 'SQLite in the data volume. No separate database, cache or queue.' },
+	{ label: 'Database', value: 'SQLite in the data volume. No separate database, cache, or queue.' },
 	{ label: 'File storage', value: 'Local disk or an S3-compatible bucket' },
 	{ label: 'Backups', value: 'Built-in backup and restore commands' },
-	{ label: 'Accounts', value: 'Multiple users with admin and member roles, single sign-on with Pocket ID, Authentik, Authelia or Keycloak, or sign-in through a proxy such as Cloudflare Access or Tailscale' },
+	{ label: 'Accounts', value: 'Multiple users with admin and member roles, SSO with Pocket ID, Authentik, Authelia, or Keycloak, or proxy sign-in through Cloudflare Access or Tailscale' },
 	{ label: 'API', value: 'Documented REST API with an OpenAPI spec' },
 ]
 
