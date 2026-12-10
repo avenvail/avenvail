@@ -462,7 +462,6 @@ public static class ProcessorErrorKinds
     public const string Transient = "transient";
 }
 
-/// <summary>An administrator's choice for one processor. A processor with no row runs with its defaults.</summary>
 /// <summary>An instance-wide setting an administrator changed in the dashboard. A missing row means it was never set.</summary>
 public sealed class InstanceSetting
 {
@@ -471,6 +470,7 @@ public sealed class InstanceSetting
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 
+/// <summary>An administrator's choice for one processor. A processor with no row runs with its defaults.</summary>
 public sealed class ProcessorSetting
 {
     public required string Processor { get; init; }
