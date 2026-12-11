@@ -23,11 +23,11 @@ public abstract class AiConnectionDescriptor<TSettings> : ConnectionTypeDescript
 {
     public const string ModelHelp = "Used by steps that don't choose a model. Changing it changes those steps.";
     public const string TemperatureHelp = "How varied answers are, from 0 to 2. Steps can set their own.";
-    public const string MaxOutputHelp = "The longest answer a step may ask for, in tokens. Steps can set their own.";
+    public const string MaxOutputHelp = "The longest answer a step may ask for, in tokens. Empty leaves it to the provider. Steps can set their own.";
     public const string MaxInputHelp = "The most characters of text a step may send.";
     public const string ModelPlaceholder = "No default model";
     public const string TemperaturePlaceholder = "Model default";
-    public const string MaxOutputPlaceholder = "Server default";
+    public const string MaxOutputPlaceholder = "Provider default";
     public const string MaxInputPlaceholder = "Server limit";
 
     public override string Icon => "i-lucide-sparkles";

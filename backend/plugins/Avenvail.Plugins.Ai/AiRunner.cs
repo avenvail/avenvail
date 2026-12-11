@@ -13,24 +13,25 @@ namespace Avenvail.Plugins.Ai;
 /// </summary>
 public sealed record AiLimits
 {
-    public int MaxOutputTokens { get; init; } = 4_096;
+    /// <summary>The most output tokens any request may ask for. Null leaves it to each model's own limit.</summary>
+    public int? MaxOutputTokens { get; init; }
 
     public int MaxInputCharacters { get; init; } = 16_000;
 
     public int MaxImageBytes { get; init; } = 10 * 1024 * 1024;
 
-    /// <summary>The output limit for steps and connections that don't set one.</summary>
-    public int DefaultOutputTokens { get; init; } = 1_024;
+    /// <summary>The output limit for steps and connections that don't set one. Null uses the model's own limit.</summary>
+    public int? DefaultOutputTokens { get; init; }
 
     public static AiLimits From(IConfiguration configuration)
     {
         var defaults = new AiLimits();
         var limits = new AiLimits
         {
-            MaxOutputTokens = configuration.GetValue("MaxOutputTokens", defaults.MaxOutputTokens),
+            MaxOutputTokens = configuration.GetValue<int?>("MaxOutputTokens"),
             MaxInputCharacters = configuration.GetValue("MaxInputCharacters", defaults.MaxInputCharacters),
             MaxImageBytes = configuration.GetValue("MaxImageBytes", defaults.MaxImageBytes),
-            DefaultOutputTokens = configuration.GetValue("DefaultOutputTokens", defaults.DefaultOutputTokens),
+            DefaultOutputTokens = configuration.GetValue<int?>("DefaultOutputTokens"),
         };
         if (limits.MaxOutputTokens < 1 || limits.MaxInputCharacters < 1 || limits.MaxImageBytes < 1 || limits.DefaultOutputTokens < 1)
         {
@@ -38,6 +39,66 @@ public sealed record AiLimits
         }
         return limits;
     }
+
+    /// <summary>The output limit sent and reserved on connections with a daily token budget when nothing else sets one.</summary>
+    public const int BudgetOutputTokens = 1_024;
+
+    /// <summary>
+    /// The output limit a request sends: the step's, then the connection's, then the server default. Without one, the
+    /// limit is left to the provider, except on connections with a daily token budget (<see cref="BudgetOutputTokens"/>,
+    /// so the reservation matches what is sent) and for providers that require one (the model's own limit, else the
+    /// connection type's fallback). A value above the model's limit is lowered to it, since the provider would refuse
+    /// it; one the step or connection chose above <see cref="MaxOutputTokens"/> fails, and anything else is lowered to it.
+    /// </summary>
+    /// <param name="modelLimit">The model's own limit from its connection's model list, when known.</param>
+    /// <param name="budgetTokens">The limit for budgeted connections, when the caller needs more than <see cref="BudgetOutputTokens"/>.</param>
+    public AiOutputLimit OutputLimit(int? step, AiDefaults defaults, string model, int? modelLimit, Action<string> log, int budgetTokens = BudgetOutputTokens)
+    {
+        var (tokens, source) = step is { } s ? (s, "step")
+            : defaults.MaxOutputTokens is { } c ? (c, "connection")
+            : DefaultOutputTokens is { } d ? (d, "server")
+            : defaults.TokenBudget ? (budgetTokens, "budget")
+            : defaults.FallbackOutputTokens is { } f ? (modelLimit ?? f, modelLimit is null ? "connection type" : "model")
+            : ((int?)null, "provider");
+        if (source is "step" or "connection" && tokens > MaxOutputTokens)
+        {
+            throw new NodeException("ai_limit_exceeded", string.Create(CultureInfo.InvariantCulture,
+                $"The step asks for answers of up to {tokens:N0} tokens, but this server allows {MaxOutputTokens:N0}. Lower Max output tokens on the step or its connection."));
+        }
+        if (tokens is { } chosen && modelLimit is { } limit && chosen > limit)
+        {
+            if (source is "step" or "connection" or "server")
+            {
+                log(string.Create(CultureInfo.InvariantCulture, $"“{model}” answers with at most {limit:N0} tokens, so Avenvail asked for {limit:N0} instead of {chosen:N0}."));
+            }
+            (tokens, source) = (limit, "model");
+        }
+        if (MaxOutputTokens is { } cap && (tokens is null || tokens > cap))
+        {
+            (tokens, source) = modelLimit < cap ? (modelLimit, "model") : (cap, "server limit");
+        }
+        return new AiOutputLimit(tokens, source);
+    }
+}
+
+/// <summary>The output limit a request sends, or null to leave it to the provider, and where it came from.</summary>
+/// <param name="Source">
+/// <c>step</c>, <c>connection</c>, <c>server</c> (default), <c>server limit</c>, <c>budget</c>, <c>model</c>,
+/// <c>connection type</c> or <c>provider</c> (not sent).
+/// </param>
+public sealed record AiOutputLimit(int? Tokens, string Source)
+{
+    /// <summary>Why an answer was cut off, and what would let it finish.</summary>
+    /// <param name="answer">What was cut off, such as “The answer”.</param>
+    /// <param name="raise">Where Max output tokens can be raised, such as “on the step or its connection”.</param>
+    public string Truncated(string answer, string raise) => Source switch
+    {
+        "model" or "provider" => FormattableString.Invariant($"{answer} reached the model's output limit{(Tokens is { } t ? FormattableString.Invariant($" of {t:N0} tokens") : "")} before it was finished. Ask for a shorter answer, or choose a model that can write more."),
+        "server limit" => FormattableString.Invariant($"{answer} reached this server's limit of {Tokens:N0} output tokens before it was finished. An administrator can raise MaxOutputTokens."),
+        "server" => FormattableString.Invariant($"{answer} reached the server's default of {Tokens:N0} output tokens before it was finished. Set Max output tokens {raise}."),
+        "budget" => FormattableString.Invariant($"{answer} reached {Tokens:N0} tokens, the limit used on connections with a daily token budget, before it was finished. Set Max output tokens {raise}."),
+        _ => FormattableString.Invariant($"{answer} reached the {Tokens:N0}-token limit before it was finished. Raise Max output tokens {raise}."),
+    };
 }
 
 public enum OversizedInput
@@ -109,11 +170,7 @@ public sealed class AiRunner(IAiModels models, AiLimits limits)
             step.Log($"The connection's model list doesn't include “{model}”. Avenvail sends it as chosen; refresh the list if the model is new.");
         }
 
-        var maxOutput = settings.MaxOutputTokens ?? defaults.MaxOutputTokens ?? Math.Min(limits.DefaultOutputTokens, limits.MaxOutputTokens);
-        if (maxOutput > limits.MaxOutputTokens)
-        {
-            throw new NodeException("ai_limit_exceeded", Format($"The step asks for answers of up to {maxOutput:N0} tokens, but this server allows {limits.MaxOutputTokens:N0}. Lower Max output tokens on the step or its connection."));
-        }
+        var maxOutput = limits.OutputLimit(settings.MaxOutputTokens, defaults, model, catalog?.Model?.MaxOutputTokens, step.Log);
         var maxInput = settings.MaxInputCharacters ?? defaults.MaxInputCharacters ?? limits.MaxInputCharacters;
         if (maxInput > limits.MaxInputCharacters)
         {
@@ -425,16 +482,16 @@ public sealed class AiSession : AiStepSession
 
     internal AiSession(
         Action<string> log, IAiChatClient client, AiLimits limits, IAiStepSettings settings, string model, string modelSource, int revision,
-        IReadOnlyDictionary<string, AiFeatureState> features, int maxOutputTokens, int maxInputCharacters, double? temperature)
+        IReadOnlyDictionary<string, AiFeatureState> features, AiOutputLimit maxOutput, int maxInputCharacters, double? temperature)
         : base(log, limits, settings, model, modelSource, revision, features, maxInputCharacters)
     {
         _client = client;
         _settings = settings;
-        MaxOutputTokens = maxOutputTokens;
+        MaxOutput = maxOutput;
         Temperature = temperature;
     }
 
-    public int MaxOutputTokens { get; }
+    public AiOutputLimit MaxOutput { get; }
 
     public double? Temperature { get; }
 
@@ -492,7 +549,8 @@ public sealed class AiSession : AiStepSession
             _ => "prompted",
         } : _text ? "text" : null;
         record["temperature"] = Temperature;
-        record["maxOutputTokens"] = MaxOutputTokens;
+        record["maxOutputTokens"] = MaxOutput.Tokens;
+        record["maxOutputSource"] = MaxOutput.Source;
         return record;
     }
 
@@ -517,7 +575,7 @@ public sealed class AiSession : AiStepSession
         return Features[AiChat.JsonMode].Supported == true ? AiOutputMode.JsonMode : AiOutputMode.Prompted;
     }
 
-    private AiGeneration Generation() => new(MaxOutputTokens, Temperature);
+    private AiGeneration Generation() => new(MaxOutput.Tokens, Temperature);
 
     private async Task<AiChatResponse> SendAsync(AiChatRequest request, CancellationToken ct)
     {
@@ -526,8 +584,7 @@ public sealed class AiSession : AiStepSession
         return response.Finish switch
         {
             AiFinish.Complete => response,
-            AiFinish.Length => throw new NodeException("ai_output_truncated", string.Create(CultureInfo.InvariantCulture,
-                $"The answer reached the {MaxOutputTokens:N0}-token limit before it was finished. Raise Max output tokens.")),
+            AiFinish.Length => throw new NodeException("ai_output_truncated", MaxOutput.Truncated("The answer", "on the step or its connection")),
             AiFinish.Refused => throw new NodeException("ai_refused", "The model declined to answer.") { Detail = response.Refusal },
             AiFinish.Filtered => throw new NodeException("ai_refused", "The provider's safety filters stopped the answer.") { Detail = response.Refusal },
             _ when response.Text.Length > 0 => response,

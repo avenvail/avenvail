@@ -20,7 +20,11 @@ internal sealed class GeminiClient(ConnectionContext<GeminiConnection.Settings> 
 
     private GeminiConnection.Settings Settings => connection.Settings;
 
-    public AiDefaults Defaults => new(string.IsNullOrWhiteSpace(Settings.DefaultModel) ? null : Id(Settings.DefaultModel), Settings.Temperature, Settings.MaxOutputTokens, Settings.MaxInputCharacters) { Revision = connection.Revision };
+    public AiDefaults Defaults => new(string.IsNullOrWhiteSpace(Settings.DefaultModel) ? null : Id(Settings.DefaultModel), Settings.Temperature, Settings.MaxOutputTokens, Settings.MaxInputCharacters)
+    {
+        Revision = connection.Revision,
+        TokenBudget = connection.Usage.TokenBudget is not null,
+    };
 
     public IReadOnlyList<AiModelFeature> Infer(string model) => AiInference.Gemini(Id(model));
 
@@ -76,7 +80,11 @@ internal sealed class GeminiClient(ConnectionContext<GeminiConnection.Settings> 
                 _ => throw new ArgumentOutOfRangeException(nameof(request)),
             });
         }
-        var generation = new JsonObject { ["maxOutputTokens"] = request.Generation.MaxOutputTokens };
+        var generation = new JsonObject();
+        if (request.Generation.MaxOutputTokens is { } maxOutput)
+        {
+            generation["maxOutputTokens"] = maxOutput;
+        }
         if (request.Generation.Temperature is { } temperature)
         {
             generation["temperature"] = temperature;

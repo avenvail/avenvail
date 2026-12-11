@@ -360,6 +360,9 @@ public interface IConnectionUsage
     /// <see cref="ExternalOutcome.Uncertain"/>, stays charged at the estimate.
     /// </summary>
     Task<ITokenReservation> ReserveTokensAsync(int estimate, CancellationToken ct);
+
+    /// <summary>The connection's daily token budget, or null when it has none.</summary>
+    long? TokenBudget { get; }
 }
 
 /// <summary>Settles to the day it was reserved on, whenever it is settled.</summary>

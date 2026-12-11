@@ -30,14 +30,14 @@ internal static class AiHttp
         where TSettings : class =>
         PostAsync(connection, create, body, chat.Model, chat.Input, chat.Generation.MaxOutputTokens, usage, ct);
 
-    /// <summary>Sends any model request the same way, reserving <paramref name="maxOutputTokens"/> for the answer.</summary>
+    /// <summary>Sends any model request the same way, reserving tokens for the answer as <see cref="AiTokens.Estimate"/> says.</summary>
     public static async Task<JsonObject> PostAsync<TSettings>(
         ConnectionContext<TSettings> connection,
         Func<HttpRequestMessage> create,
         JsonObject body,
         string model,
         IReadOnlyList<AiPart> input,
-        int maxOutputTokens,
+        int? maxOutputTokens,
         Func<JsonObject, AiUsage> usage,
         CancellationToken ct)
         where TSettings : class
