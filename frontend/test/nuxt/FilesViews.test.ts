@@ -121,6 +121,8 @@ describe('FilesFileTable', () => {
 	})
 
 	it('reveals a row that is not rendered yet', async () => {
+		vi.spyOn(HTMLTableRowElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 1000, height: 48 }))
+		vi.spyOn(HTMLTableRowElement.prototype, 'offsetHeight', 'get').mockReturnValue(48)
 		const many = Array.from({ length: 300 }, (_, i) => file(`f${i}`))
 		const wrapper = await mount(FilesFileTable, { ...common, files: many, isSelected: () => false, selectedCount: 0, showLocation: false, folderId: null })
 		const table = wrapper.vm as unknown as FileItemsView
