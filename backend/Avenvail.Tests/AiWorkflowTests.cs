@@ -44,6 +44,11 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
     /// <summary>Probabilities for yes-or-no decision questions, in the order they are asked.</summary>
     private readonly ConcurrentQueue<double> _predicates = new();
 
+    /// <summary>When set, model lists wait for it, after completing <see cref="_modelsListing"/>.</summary>
+    private TaskCompletionSource? _modelsGate;
+
+    private TaskCompletionSource _modelsListing = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     private JsonObject _models = new() { ["data"] = new JsonArray(new JsonObject { ["id"] = "llama3.2:latest" }, new JsonObject { ["id"] = "qwen2.5vl:7b" }) };
 
     public async Task InitializeAsync()
@@ -65,7 +70,13 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
                     ctx.Response.StatusCode = 500;
                     return;
                 case "/v1/models":
-                    await ctx.Response.WriteAsJsonAsync(_models);
+                    var listed = _models;
+                    if (_modelsGate is { } gate)
+                    {
+                        _modelsListing.TrySetResult();
+                        await gate.Task;
+                    }
+                    await ctx.Response.WriteAsJsonAsync(listed);
                     return;
                 case "/v1/decisions" when JsonNode.Parse(_provider.Requests.Last().Body)!["questions"]![0]!["type"]!.GetValue<string>() == "predicate":
                     var predicates = JsonNode.Parse(_provider.Requests.Last().Body)!["questions"]!.AsArray();
@@ -386,6 +397,19 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
         var catalog = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{id}/models");
         Assert.Equal(0, catalog.GetProperty("models").GetArrayLength());
         Assert.Equal(JsonValueKind.Null, catalog.GetProperty("fetchedAt").ValueKind);
+
+        _modelsGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refresh = ApiAsync(HttpMethod.Post, $"/api/v1/connections/{id}/models/refresh");
+        await _modelsListing.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await ApiAsync(HttpMethod.Patch, $"/api/v1/connections/{id}", new { settings = new { baseUrl = BaseUrl } });
+        _modelsGate.SetResult();
+        await refresh;
+        _modelsGate = null;
+        catalog = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{id}/models");
+        Assert.Equal(0, catalog.GetProperty("models").GetArrayLength());
+
+        catalog = await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{id}/models/refresh");
+        Assert.Equal(8_192, Model(catalog, "llama3.2:latest").GetProperty("maxOutputTokens").GetInt32());
     }
 
     [Fact]

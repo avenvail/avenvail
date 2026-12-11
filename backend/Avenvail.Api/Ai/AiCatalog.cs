@@ -158,9 +158,35 @@ public sealed class AiCatalogService(AvenvailDbContext db, ConnectionService con
     /// </summary>
     public async Task RefreshAsync(ResolvedConnection connection, CancellationToken ct)
     {
-        var catalog = await TrackedAsync(connection.Entity.Id, ct);
-        await ListAsync(connection, catalog, ct);
+        var listed = new AiModelCatalog { ConnectionId = connection.Entity.Id };
+        await ListAsync(connection, listed, ct);
+        await SaveAsync(connection, catalog =>
+        {
+            if (listed.FetchedAt is not null)
+            {
+                catalog.Models = listed.Models;
+                catalog.FetchedAt = listed.FetchedAt;
+            }
+            catalog.Error = listed.Error;
+            catalog.ErrorAt = listed.ErrorAt;
+        }, ct);
+    }
+
+    /// <summary>
+    /// Stores what the provider answered, unless the connection's address changed while it was asked: then the answer
+    /// describes another server, and is dropped. The check and the write share one write transaction.
+    /// </summary>
+    private async Task SaveAsync(ResolvedConnection connection, Action<AiModelCatalog> apply, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var stored = await db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == connection.Entity.Id, ct);
+        if (stored is null || connections.EndpointOf(stored, connection.Type) != connection.Endpoint)
+        {
+            return;
+        }
+        apply(await TrackedAsync(connection.Entity.Id, ct));
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
     private async Task ListAsync(ResolvedConnection connection, AiModelCatalog catalog, CancellationToken ct)
@@ -290,19 +316,20 @@ public sealed class AiCatalogService(AvenvailDbContext db, ConnectionService con
                 }
             }
         }
-        var catalog = await TrackedAsync(connection.Entity.Id, ct);
-        var tested = States(catalog.Tested);
-        var current = tested.GetValueOrDefault(model) ?? [];
-        foreach (var r in results.Where(r => r.Supported is not null))
+        await SaveAsync(connection, catalog =>
         {
-            current[r.Feature] = new TestedState(r.Supported!.Value, time.GetUtcNow().UtcDateTime);
-        }
-        if (current.Count > 0)
-        {
-            tested[model] = current;
-        }
-        catalog.Tested = JsonSerializer.Serialize(tested);
-        await db.SaveChangesAsync(ct);
+            var tested = States(catalog.Tested);
+            var current = tested.GetValueOrDefault(model) ?? [];
+            foreach (var r in results.Where(r => r.Supported is not null))
+            {
+                current[r.Feature] = new TestedState(r.Supported!.Value, time.GetUtcNow().UtcDateTime);
+            }
+            if (current.Count > 0)
+            {
+                tested[model] = current;
+            }
+            catalog.Tested = JsonSerializer.Serialize(tested);
+        }, ct);
         return results;
     }
 
