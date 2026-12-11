@@ -89,7 +89,8 @@ public static class OAuthServer
                 // Tokens are protected with the instance's data protection keys in /data/keys. No JSON web tokens are
                 // issued, so the signing and encryption keys OpenIddict insists on are never used.
                 o.UseDataProtection();
-                o.AddEphemeralEncryptionKey().AddEphemeralSigningKey();
+                o.AddEncryptionKey(new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(32)))
+                    .AddSigningKey(new ECDsaSecurityKey(ECDsa.Create(ECCurve.NamedCurves.nistP256)));
                 // The base URL decides https; behind a reverse proxy the request itself may arrive over http.
                 o.UseAspNetCore().EnableAuthorizationEndpointPassthrough().EnableTokenEndpointPassthrough().DisableTransportSecurityRequirement();
                 o.AddEventHandler(ClientDocumentHandler.Descriptor);
