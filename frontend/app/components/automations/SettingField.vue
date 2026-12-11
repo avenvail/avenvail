@@ -141,7 +141,7 @@
 						{{ choiceItems[0]!.label }}
 					</p>
 					<USelect v-else-if="schema.enum" :id="fieldId" :model-value="(model as string | undefined) ?? (schema.default as string | undefined)" :items="enumItems" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" @update:model-value="set" />
-					<UFieldGroup v-else-if="type === 'boolean' && labeled" :id="fieldId" :size="size" :aria-describedby="describedby" data-testid="boolean-choice">
+					<UFieldGroup v-else-if="type === 'boolean' && labeled" :id="fieldId" role="group" :aria-label="label" :size="size" :aria-describedby="describedby" data-testid="boolean-choice">
 						<UButton
 							v-for="option in [true, false]"
 							:key="String(option)"
@@ -194,7 +194,7 @@
 							@update:model-value="updateObject(key, $event)"
 						/>
 					</div>
-					<UInput v-else-if="type === 'any'" :id="fieldId" v-model="anyText" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
+					<UInput v-else-if="type === 'any'" :id="fieldId" v-model="anyText" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" @blur="typeAnyText" />
 					<UTextarea v-else-if="schema['x-multiline']" :id="fieldId" v-model="literalText" :maxlength="schema.maxLength" :placeholder="placeholder" autoresize :disabled="ctx.readonly" :size="size" class="w-full" />
 					<UInput v-else :id="fieldId" v-model="literalText" :maxlength="schema.maxLength" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
 				</template>
@@ -210,6 +210,8 @@
 <script setup lang="ts">
 import type { ValueMode } from './ValueModeMenu.vue'
 import * as Api from '~/api/generated'
+
+const numberText = /^-?\d+(\.\d+)?$/
 
 export interface FieldContext {
 	node: NodeItem | undefined
@@ -336,6 +338,7 @@ const refPath = computed({
 	get: () => isRefBinding(model.value) ? model.value.ref : '',
 	set: (v: string) => {
 		ctx.value.unsuggest(props.path)
+		if (!v) chosenMode.value = 'ref'
 		model.value = v ? { ref: v } : undefined
 	},
 })
@@ -406,13 +409,16 @@ const literalText = computed({
 
 const anyText = computed({
 	get: () => model.value === undefined || model.value === null ? '' : typeof model.value === 'object' ? JSON.stringify(model.value) : String(model.value),
-	set: (v: string) => {
-		const trimmed = v.trim()
-		if (trimmed !== '' && /^-?\d+(\.\d+)?$/.test(trimmed)) set(Number(trimmed))
-		else if (trimmed === 'true' || trimmed === 'false') set(trimmed === 'true')
-		else set(v)
-	},
+	set: (v: string) => set(v),
 })
+
+/** Typed numbers and true or false become those values once the person leaves the field, not while they type. */
+function typeAnyText() {
+	if (typeof model.value !== 'string') return
+	const trimmed = model.value.trim()
+	if (numberText.test(trimmed)) set(Number(trimmed))
+	else if (trimmed === 'true' || trimmed === 'false') set(trimmed === 'true')
+}
 
 const numberValue = computed({
 	get: () => typeof model.value === 'number' ? model.value : undefined,

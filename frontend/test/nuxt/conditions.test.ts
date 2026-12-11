@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { conditionProblems, conditionValueType, matchCaseApplies, needsOperand, operandType, operatorChoices, operatorFits, shownOperator, withOperator } from '~/utils/conditions'
+import { conditionProblems, conditionValueType, matchCaseApplies, needsOperand, operandType, operatorChoices, operatorFits, shownOperator, withOperator, withoutStaleMatchCase } from '~/utils/conditions'
 import type { ValueChoice } from '~/utils/workflow'
 
 const supported = ['equals', 'not-equals', 'contains', 'not-contains', 'starts-with', 'ends-with', 'matches', 'gt', 'gte', 'lt', 'lte', 'exists', 'not-exists', 'is-null', 'is-not-null', 'is-empty', 'is-not-empty']
 const choice = (path: string, type: ValueChoice['type']): ValueChoice => ({ path, type, source: 'step', label: path.split('.').pop()!, mayBeMissing: false })
-const choices = [choice('steps.ocr.hasText', 'boolean'), choice('trigger.file.width', 'number'), choice('trigger.file.name', 'string'), choice('trigger.file.takenAt', 'date-time'), choice('trigger.file.tags', 'list')]
+const choices = [choice('steps.ocr.hasText', 'boolean'), choice('trigger.file.width', 'number'), choice('trigger.file.height', 'number'), choice('steps.media.duration', 'duration'), choice('trigger.file.name', 'string'), choice('trigger.file.takenAt', 'date-time'), choice('trigger.file.tags', 'list')]
 
 describe('condition operators', () => {
 	it('shows equals true and false as Is true and Is false, without changing what is stored', () => {
@@ -94,5 +94,23 @@ describe('condition problems', () => {
 
 	it('accepts another workflow value as the comparison value', () => {
 		expect(problems({ value: { ref: 'trigger.file.width' }, operator: 'gt', operand: { ref: 'trigger.file.height' } })).toEqual([])
+	})
+
+	it('flags a comparison value from a removed step and a missing operator', () => {
+		expect(problems({ value: { ref: 'trigger.file.width' }, operator: 'gt', operand: { ref: 'steps.gone.width' } })).toEqual(['operand-unavailable'])
+		expect(problems({ value: { ref: 'trigger.file.width' } })).toEqual(['operator-missing'])
+	})
+
+	it('only offers equality for durations, which the step cannot order', () => {
+		const offered = operatorChoices({ value: { ref: 'steps.media.duration' } }, 'duration', supported)
+		expect(offered).toContain('equals')
+		expect(offered).not.toContain('gt')
+	})
+
+	it('drops Match case once it no longer changes anything', () => {
+		expect(withoutStaleMatchCase({ value: 'a', operator: 'equals', operand: true, caseSensitive: true }, 'boolean')).toEqual({ value: 'a', operator: 'equals', operand: true })
+		expect(withoutStaleMatchCase({ value: 'a', operator: 'gt', operand: 1, caseSensitive: true }, 'number')).toEqual({ value: 'a', operator: 'gt', operand: 1 })
+		const kept = { value: 'a', operator: 'contains', operand: 'b', caseSensitive: true }
+		expect(withoutStaleMatchCase(kept, 'string')).toBe(kept)
 	})
 })
