@@ -2890,7 +2890,9 @@
         "value-unavailable": "This value is no longer available: the step it came from was removed or changed. Choose another.",
         "value-number": "Enter a number. Text is compared as text, not as a number.",
         "value-boolean": "Choose True or False. Text such as “true” never equals a yes-or-no value.",
-        "value-unreachable": "Case {n} already matches this value, so this case never runs."
+        "value-unreachable": "Case {n} already matches this value, so this case never runs.",
+        "value-date": "Enter a date.",
+        "evaluate-missing": "Choose a value to evaluate."
       },
       "test": {
         "title": "Latest test",
@@ -2901,10 +2903,14 @@
         "notEvaluated": "Not evaluated",
         "selected": "Branch selected",
         "fallbackUsed": "No case matched, so the Otherwise branch ran.",
-        "failed": "The switch couldn't be evaluated: {message}",
+        "failed": "The switch couldn't be evaluated, so no branch ran.",
         "notRun": "This step didn't run in the latest test.",
-        "stale": "The cases changed after this test. Test again to see current results."
-      }
+        "stale": "The switch changed after this test. Test again to see current results.",
+        "noDetails": "This test didn't record which case matched. Test again to see it.",
+        "noValue": "no value",
+        "noBranch": "an unnamed branch"
+      },
+      "previewNever": "Never runs: an earlier case matches its values first."
     }
   },
   "automationNodes": {
@@ -3013,7 +3019,7 @@
               }
             },
             "caseSensitive": {
-              "title": "Case-sensitive"
+              "title": "Match case"
             }
           },
           "keywords": "case route branch match equals",

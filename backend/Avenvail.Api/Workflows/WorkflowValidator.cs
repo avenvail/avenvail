@@ -49,6 +49,10 @@ public sealed class WorkflowValidator(NodeRegistry registry, AvenvailDbContext d
         {
             if (nodes.TryGetValue(step.Id, out var node))
             {
+                foreach (var problem in node.Descriptor.Check(step.Settings))
+                {
+                    issues.Add(ValidationIssue.Error(problem.Code, problem.Message, step.Id, problem.Path));
+                }
                 var declared = node.Descriptor.PortsFor(step.Settings);
                 ports[step.Id] = step.OnError == "route" ? [.. declared, NodeDescriptor.ErrorPort] : declared;
                 shapes.Add(new StepShape(step.Id, ports[step.Id], node.Descriptor.OutputsFor(step.Settings)));

@@ -108,7 +108,7 @@ watch(() => rows.value.length, (n) => {
 
 const valueProblem = computed(() => {
 	if (ctx.value.issues.some(i => i.path === '/value')) return undefined
-	if (value.value === undefined) return ctx.value.strict ? t('automations.conditions.problems.value-missing') : undefined
+	if (value.value === undefined) return ctx.value.strict ? t('automations.switch.problems.evaluate-missing') : undefined
 	return isRefBinding(value.value) && !findChoice(ctx.value.choices, value.value.ref) ? t('automations.conditions.problems.value-unavailable') : undefined
 })
 
@@ -122,6 +122,7 @@ const branches = computed<BranchLine[]>(() => {
 		const values = indexes
 			.filter(i => shadowedBy(rows.value, i, caseSensitive.value) === undefined)
 			.map(i => literal(rows.value[i]!.value, ctx.value.sourceLabel, input, ctx.value.choices))
+		if (!values.length) return { port, invalid: true, icon: 'i-lucide-triangle-alert', text: t('automations.switch.previewNever') }
 		return { port, text: t('automations.switch.previewWhen', { values: values.join(` ${t('automations.switch.or')} `) }) }
 	})
 	list.push({ port: 'default', icon: 'i-lucide-corner-down-right', text: t('automations.switch.fallback') })

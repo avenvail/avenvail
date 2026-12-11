@@ -24,6 +24,7 @@ const choices: ValueChoice[] = [
 	{ path: 'steps.ocr.hasText', type: 'boolean', source: 'ocr', label: 'hasText', title: 'Has text', mayBeMissing: false },
 	{ path: 'trigger.file', type: 'file', source: 'trigger', label: 'file', mayBeMissing: false, children: [
 		{ path: 'trigger.file.width', type: 'number', source: 'trigger', label: 'width', mayBeMissing: false },
+		{ path: 'trigger.file.takenAt', type: 'date-time', source: 'trigger', label: 'takenAt', mayBeMissing: true },
 	] },
 ]
 
@@ -128,6 +129,33 @@ describe('SwitchBuilder', () => {
 		const quiet = await mountBuilder([{}])
 		expect(text(quiet.wrapper, 'control-problem')).toEqual([])
 		const strict = await mountBuilder([{}], undefined, { strict: true })
-		expect(text(strict.wrapper, 'control-problem')).toEqual(['Choose a value to check.', 'Enter the value to match.', 'Enter a branch name.'])
+		expect(text(strict.wrapper, 'control-problem')).toEqual(['Choose a value to evaluate.', 'Enter the value to match.', 'Enter a branch name.'])
+	})
+
+	it('marks a branch that never runs because an earlier case matches its values first', async () => {
+		const { wrapper } = await mountBuilder([{ port: 'images', value: 'png' }, { port: 'photos', value: 'PNG' }], category)
+		expect(wrapper.get('[data-testid="branch-photos"]').attributes('data-invalid')).toBe('true')
+		expect(wrapper.get('[data-testid="branch-text-photos"]').text()).toBe('Never runs: an earlier case matches its values first.')
+	})
+
+	it('warns about a reserved name while it is typed and does not call it shared', async () => {
+		const { wrapper } = await mountBuilder([{ port: 'default', value: 'a' }, {}], category)
+		const input = wrapper.findAll('input[data-testid="case-branch"]')[1]!
+		await input.setValue('default')
+		expect(text(wrapper, 'control-problem')).toContain('“default” is used by the step itself. Choose another name.')
+		expect(text(wrapper, 'case-shared')).toEqual([])
+	})
+
+	it('keeps a branch name typed but not yet confirmed when the editor closes', async () => {
+		const { wrapper, cases, renames } = await mountBuilder([{ port: 'receipt', value: 'a' }], category)
+		await wrapper.get('input[data-testid="case-branch"]').setValue('receipts')
+		wrapper.unmount()
+		expect(cases.value).toEqual([{ port: 'receipts', value: 'a' }])
+		expect(renames).toEqual([['receipt', 'receipts', false]])
+	})
+
+	it('asks for a date when the value to evaluate is a date', async () => {
+		const { wrapper } = await mountBuilder([{ port: 'old', value: 'png' }], { ref: 'trigger.file.takenAt' })
+		expect(text(wrapper, 'control-problem')).toContain('Enter a date.')
 	})
 })

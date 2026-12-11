@@ -110,7 +110,7 @@ public sealed class SwitchNode : NodeDescriptor<SwitchNode.Settings>
     public sealed record Settings(
         [property: Setting("Value to evaluate"), Bindable] JsonElement Value,
         [property: Setting("Cases"), Required, MaxLength(20)] IReadOnlyList<Case> Cases,
-        [property: Setting("Case-sensitive"), Advanced] bool CaseSensitive = false);
+        [property: Setting("Match case"), Advanced] bool CaseSensitive = false);
 
     public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
 
@@ -142,6 +142,22 @@ public sealed class SwitchNode : NodeDescriptor<SwitchNode.Settings>
         }
         ports.Add(DefaultPort);
         return ports;
+    }
+
+    public override IReadOnlyList<SettingProblem> Check(JsonObject settings)
+    {
+        var problems = new List<SettingProblem>();
+        if (settings["cases"] is JsonArray cases)
+        {
+            for (var i = 0; i < cases.Count; i++)
+            {
+                if (cases[i]?["port"] is JsonValue v && v.TryGetValue<string>(out var port) && port is DefaultPort or NodeDescriptor.ErrorPort)
+                {
+                    problems.Add(new($"/cases/{i}/port", "switch_branch_reserved", $"'{port}' is used by the step itself. Choose another branch name."));
+                }
+            }
+        }
+        return problems;
     }
 }
 

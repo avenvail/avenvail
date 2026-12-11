@@ -555,6 +555,17 @@ public sealed class WorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task Switch_rejects_branch_names_the_step_keeps_for_itself()
+    {
+        var issues = await IssuesAsync(Manual(
+            """{ "id": "sw", "type": "avenvail.core.switch@1", "settings": { "value": "a", "cases": [{ "port": "fine", "value": "a" }, { "port": "error", "value": "b" }, { "port": "default", "value": "c" }] } }""",
+            """{ "from": "trigger", "to": "sw" }"""));
+        var reserved = issues.Where(i => i.GetProperty("code").GetString() == "switch_branch_reserved").ToList();
+        Assert.Equal(["/cases/1/port", "/cases/2/port"], reserved.Select(i => i.GetProperty("path").GetString()));
+        Assert.All(reserved, i => Assert.Equal("error", i.GetProperty("severity").GetString()));
+    }
+
+    [Fact]
     public async Task Switch_reports_the_matched_case_number_and_runs_default_when_none_match()
     {
         var file = await UploadAsync(ProcessingTests.Png(100, 50), "small.png");

@@ -4,7 +4,7 @@
 			<p class="flex-1 min-w-0 text-sm font-medium text-highlighted" data-testid="case-label">
 				{{ t('automations.switch.numbered', { n: index + 1 }) }}
 			</p>
-			<AppIconButton icon="i-lucide-trash-2" size="xs" class="-me-1 -mt-0.5 text-muted" :label="t('automations.switch.remove', { n: index + 1 })" :disabled="ctx.readonly" data-testid="case-remove" @click="emit('remove')" />
+			<AppIconButton icon="i-lucide-trash-2" size="xs" class="-me-1 -mt-0.5 text-muted" :label="t('automations.switch.remove', { n: index + 1 })" :disabled="ctx.readonly" data-testid="case-remove" @click="remove" />
 		</div>
 		<div class="grid gap-3 @md:grid-cols-2">
 			<div>
@@ -87,7 +87,7 @@ function at(key: string) {
 	return pointer(pointer(props.path, props.index), key)
 }
 
-const started = computed(() => ctx.value.strict || item.value.port !== undefined || item.value.value !== undefined)
+const started = computed(() => ctx.value.strict || item.value.port !== undefined || item.value.value !== undefined || branch.value !== '')
 const problems = computed(() => started.value ? caseProblems(draftCases.value, props.index, props.type, props.caseSensitive, ctx.value.choices) : [])
 const portError = computed(() => ctx.value.issues.find(x => x.path === at('port') && x.severity === 'error')?.message)
 
@@ -100,7 +100,7 @@ function problemText(key: 'port' | 'value') {
 
 const shared = computed(() => {
 	const port = draftPort.value
-	if (!port) return undefined
+	if (!port || reservedBranches.includes(port)) return undefined
 	const first = props.cases.findIndex((c, i) => i < props.index && c.port === port)
 	return first < 0 ? undefined : first + 1
 })
@@ -133,4 +133,14 @@ function commit() {
 	}
 	set('port', port || undefined)
 }
+
+let removed = false
+function remove() {
+	removed = true
+	emit('remove')
+}
+
+onBeforeUnmount(() => {
+	if (!removed) commit()
+})
 </script>

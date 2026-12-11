@@ -183,7 +183,16 @@ public abstract class NodeDescriptor
     /// attachments when a file is attached. Checked when the workflow is validated and again when the step runs.
     /// </summary>
     public virtual IReadOnlyList<string> ConnectionFeaturesFor(string setting, JsonObject settings) => [];
+
+    /// <summary>
+    /// Problems with these settings that their types and attributes can't express, such as a name the node keeps for
+    /// itself. Each one blocks publishing like any other invalid setting.
+    /// </summary>
+    public virtual IReadOnlyList<SettingProblem> Check(JsonObject settings) => [];
 }
+
+/// <summary>A problem <see cref="NodeDescriptor.Check"/> found, at a JSON pointer into the step's settings such as /cases/0/port.</summary>
+public sealed record SettingProblem(string Path, string Code, string Message);
 
 public abstract class NodeDescriptor<TSettings> : NodeDescriptor
     where TSettings : class

@@ -7,7 +7,13 @@
 			{{ t('automations.switch.test.notRun') }}
 		</p>
 		<template v-else>
-			<UAlert v-if="latest.state === 'failed'" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="t('automations.switch.test.failed', { message: latest.errorMessage ?? latest.errorCode ?? '' })" data-testid="switch-test-error" />
+			<p v-if="latest.state === 'failed'" class="flex items-start gap-1.5 text-sm text-error" data-testid="switch-test-error">
+				<UIcon name="i-lucide-circle-alert" class="size-4 shrink-0 mt-0.5" />
+				{{ t('automations.switch.test.failed') }}
+			</p>
+			<p v-else-if="!recorded" class="text-sm text-muted" data-testid="switch-test-no-details">
+				{{ t('automations.switch.test.noDetails') }}
+			</p>
 			<template v-else>
 				<p v-if="stale" class="text-sm text-warning flex items-start gap-1.5">
 					<UIcon name="i-lucide-triangle-alert" class="size-4 shrink-0 mt-0.5" />
@@ -68,31 +74,40 @@ const display = useTestValue()
 
 const latest = computed(() => props.testHistory.at(-1))
 const draft = computed(() => (Array.isArray(props.step.settings.cases) ? props.step.settings.cases : []) as SwitchCase[])
-const resolved = computed(() => (latest.value?.settings ?? {}) as { value?: unknown, cases?: SwitchCase[] })
+const resolved = computed(() => (latest.value?.settings ?? {}) as { value?: unknown, cases?: SwitchCase[], caseSensitive?: boolean })
 const ran = computed(() => Array.isArray(resolved.value.cases) ? resolved.value.cases : draft.value)
 const outputs = computed(() => (latest.value?.outputs ?? {}) as { case?: string, caseNumber?: number | null })
+const recorded = computed(() => 'caseNumber' in outputs.value)
 const matched = computed(() => typeof outputs.value.caseNumber === 'number' ? outputs.value.caseNumber : undefined)
-const fallback = computed(() => latest.value?.state === 'succeeded' && latest.value.port === 'default')
-const stale = computed(() => JSON.stringify(ran.value.map(c => [c.port, c.value])) !== JSON.stringify(draft.value.map(c => [c.port, c.value])))
+const fallback = computed(() => latest.value?.state === 'succeeded' && recorded.value && matched.value === undefined)
+const draftValue = computed(() => props.step.settings.value)
+
+const stale = computed(() => {
+	const sameCases = JSON.stringify(ran.value.map(c => [c.port, c.value])) === JSON.stringify(draft.value.map(c => [c.port, c.value]))
+	const sameValue = isRefBinding(draftValue.value) || isTemplate(draftValue.value) || JSON.stringify(draftValue.value ?? null) === JSON.stringify(resolved.value.value ?? null)
+	return !sameCases || !sameValue || !!props.step.settings.caseSensitive !== !!resolved.value.caseSensitive
+})
 
 const evaluated = computed(() => display(resolved.value.value))
 const evaluatedType = computed<ValueType>(() => {
+	const declared = conditionValueType(draftValue.value, props.choices)
+	if (declared !== 'any' && declared !== 'string') return declared
 	const v = resolved.value.value
 	if (typeof v === 'number') return 'number'
 	if (typeof v === 'boolean') return 'boolean'
-	if (typeof v === 'string') return 'string'
 	if (Array.isArray(v)) return 'list'
-	return conditionValueType(props.step.settings.value, props.choices)
+	return declared === 'string' || typeof v === 'string' ? 'string' : 'any'
 })
 
 const rows = computed(() => {
-	const type = caseInputType(conditionValueType(props.step.settings.value, props.choices))
+	const type = caseInputType(conditionValueType(draftValue.value, props.choices))
 	return ran.value.map((c, i) => {
 		const n = i + 1
 		const state = matched.value === undefined ? 'notMatched' : n < matched.value ? 'notMatched' : n === matched.value ? 'matched' : 'notEvaluated'
+		const match = c.value === undefined || c.value === null ? t('automations.switch.test.noValue') : literal(c.value, props.sourceLabel, type, props.choices)
 		return {
 			n,
-			text: t('automations.switch.routesAny', { branch: c.port ?? '', match: literal(c.value, props.sourceLabel, type, props.choices) }),
+			text: t('automations.switch.routesAny', { branch: c.port || t('automations.switch.test.noBranch'), match }),
 			outcome: t(`automations.switch.test.${state}`),
 			icon: state === 'matched' ? 'i-lucide-circle-check' : state === 'notMatched' ? 'i-lucide-circle-x' : 'i-lucide-circle-dashed',
 			tone: state === 'matched' ? 'text-success' : state === 'notMatched' ? 'text-muted' : 'text-dimmed',

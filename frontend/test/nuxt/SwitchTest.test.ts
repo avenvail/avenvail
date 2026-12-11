@@ -46,8 +46,38 @@ describe('SwitchTest', () => {
 
 	it('tells a failed evaluation apart, and warns when the cases changed after the test', async () => {
 		const failed = await mount(history({ state: 'failed', port: null, errorMessage: 'Boom' }))
-		expect(failed.get('[data-testid="switch-test-error"]').text()).toContain('Boom')
+		expect(failed.get('[data-testid="switch-test-error"]').text()).toBe('The switch couldn\'t be evaluated, so no branch ran.')
 		const changed = await mount(history({}), { ...step, settings: { ...step.settings, cases: [...cases, { port: 'x', value: 1 }] } })
-		expect(changed.text()).toContain('The cases changed after this test.')
+		expect(changed.text()).toContain('The switch changed after this test.')
+	})
+
+	it('only reports the fallback when no case matched, even for a case named default', async () => {
+		const wrapper = await mount(history({ port: 'default', outputs: { case: 'default', caseNumber: 1 } }))
+		expect(outcomes(wrapper)).toEqual(['Matched', 'Not evaluated', 'Not evaluated'])
+		expect(wrapper.find('[data-testid="switch-fallback-used"]').exists()).toBe(false)
+	})
+
+	it('asks for a new test when the run did not record which case matched', async () => {
+		const wrapper = await mount(history({ outputs: { case: 'small' } }))
+		expect(wrapper.get('[data-testid="switch-test-no-details"]').text()).toContain('didn\'t record which case matched')
+		expect(wrapper.find('[data-testid="case-outcome"]').exists()).toBe(false)
+		expect(wrapper.get('[data-testid="switch-test-branch"]').text()).toBe('small')
+	})
+
+	it('notices a changed fixed value or Match case, and names the type the value is declared as', async () => {
+		const fixed = await mount(history({}), { ...step, settings: { ...step.settings, value: 200 } })
+		expect(fixed.text()).toContain('The switch changed after this test.')
+		const strict = await mount(history({}), { ...step, settings: { ...step.settings, caseSensitive: true } })
+		expect(strict.text()).toContain('The switch changed after this test.')
+		const dated = await mountSuspended(AutomationsControlSwitchTest, {
+			props: {
+				step: { ...step, settings: { value: { ref: 'trigger.file.takenAt' }, cases: [{ port: 'old', value: '2020-01-01T00:00:00Z' }] } },
+				testStep,
+				testHistory: [history({ settings: { value: '2026-12-11T00:00:00Z', cases: [{ port: 'old', value: '2020-01-01T00:00:00Z' }] }, port: 'default', outputs: { case: 'default', caseNumber: null } })],
+				choices: [{ path: 'trigger.file.takenAt', type: 'date-time', source: 'trigger', label: 'takenAt', mayBeMissing: true }],
+				sourceLabel: (s: string) => s,
+			},
+		})
+		expect(dated.get('[data-testid="switch-evaluated-type"]').text()).toBe('Date')
 	})
 })

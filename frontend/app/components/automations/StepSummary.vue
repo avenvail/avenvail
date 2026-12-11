@@ -139,11 +139,12 @@ const blocks = computed<Block[]>(() => {
 	}
 	const caseKey = form.caseKey.value
 	if (caseKey) {
-		const on = summaries.value(settings.value.value, props.sourceLabel)
+		const choices = form.ctx.value.choices
+		const on = summaries.value(settings.value.value, props.sourceLabel, choices)
 		const cases = (Array.isArray(settings.value[caseKey]) ? settings.value[caseKey] : []) as SwitchCase[]
-		const type = caseInputType(conditionValueType(settings.value.value, form.ctx.value.choices))
+		const type = caseInputType(conditionValueType(settings.value.value, choices))
 		const lines: Line[] = [on ? { label: t('automations.switch.valueTitle'), text: on } : { label: t('automations.switch.valueTitle'), text: t('automations.configure.notSet'), tone: 'warning' }]
-		const shown = cases.slice(0, 4).map(c => ({ label: c.port || t('automations.configure.notSet'), text: c.value === undefined ? t('automations.configure.notSet') : summaries.literal(c.value, props.sourceLabel, type) }))
+		const shown = cases.slice(0, 4).map(c => ({ label: c.port || t('automations.configure.notSet'), text: c.value === undefined || c.value === null ? t('automations.configure.notSet') : summaries.literal(c.value, props.sourceLabel, type, choices) }))
 		lines.push(...(cases.length ? shown : [{ text: t('automations.switch.empty'), tone: 'warning' as const }]))
 		if (cases.length > 4) lines.push({ text: t('automations.summary.moreCases', { n: cases.length - 4 }), tone: 'muted' })
 		list.push({ id: 'cases', title: t('automations.inspector.sections.cases'), lines, errors: form.fieldIssues([[caseKey, form.properties.value[caseKey]!], ['value', form.properties.value.value!]]) })

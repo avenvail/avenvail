@@ -165,6 +165,12 @@ describe('demo runs', () => {
 		const tagOnly = { ...definition, steps: [definition.steps[1]!], edges: [{ from: 'trigger', to: 'tag' }] }
 		expect(validate(store, parseDefinition(tagOnly), 'library').filter(i => i.severity === 'error')).toEqual([])
 	})
+
+	it('rejects Switch branch names the step keeps for itself, like the backend', () => {
+		const store = demoStore()
+		const route = parseDefinition({ ...definition, steps: [{ id: 'route', type: 'avenvail.core.switch@1', settings: { value: 'a', cases: [{ port: 'fine', value: 'a' }, { port: 'error', value: 'b' }] } }], edges: [{ from: 'trigger', to: 'route' }] })
+		expect(validate(store, route, 'library').filter(i => i.code === 'switch_branch_reserved').map(i => i.path)).toEqual(['/cases/1/port'])
+	})
 })
 
 describe('demo dates', () => {

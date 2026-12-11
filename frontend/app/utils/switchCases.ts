@@ -5,7 +5,7 @@ export interface SwitchCase {
 	[key: string]: unknown
 }
 
-export type CaseProblem = 'branch-missing' | 'branch-invalid' | 'branch-reserved' | 'value-missing' | 'value-unavailable' | 'value-number' | 'value-boolean' | 'value-unreachable'
+export type CaseProblem = 'branch-missing' | 'branch-invalid' | 'branch-reserved' | 'value-missing' | 'value-unavailable' | 'value-number' | 'value-boolean' | 'value-date' | 'value-unreachable'
 
 /** Branch names the Switch step keeps for itself. */
 export const reservedBranches = ['default', 'error']
@@ -71,6 +71,7 @@ export function caseProblems(cases: SwitchCase[], index: number, type: ValueType
 	}
 	if (type === 'number' && typeof value !== 'number') problems.push({ key: 'value', problem: 'value-number' })
 	if (type === 'boolean' && typeof value !== 'boolean') problems.push({ key: 'value', problem: 'value-boolean' })
+	if (type === 'date-time' && (typeof value !== 'string' || Number.isNaN(Date.parse(value)))) problems.push({ key: 'value', problem: 'value-date' })
 	const n = shadowedBy(cases, index, caseSensitive)
 	if (n !== undefined) problems.push({ key: 'value', problem: 'value-unreachable', n })
 	return problems
