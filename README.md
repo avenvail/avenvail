@@ -4,13 +4,15 @@ Avenvail is an open-source, self-hosted file library for uploading, organizing, 
 
 Avenvail runs in a single Docker container with no external database, cache, or queue server, and uses about 150 MB of RAM at idle. The setup wizard generates your ShareX configuration for you.
 
-**[Watch a full install from Docker to ShareX uploads in 57 seconds](https://avenvail.dev/#install-video)**
-
 **[Website](https://avenvail.dev)** · **[Documentation](https://docs.avenvail.dev)** · **[Install](https://docs.avenvail.dev/getting-started/installation)** · **[Demo](https://demo.avenvail.dev)** · **[Compare](https://docs.avenvail.dev/comparisons)** · **[Press kit](press-kit)**
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/avenvail/avenvail/main/website/public/screenshots/library-light@2x.webp" alt="The Avenvail library: screenshots, receipts, photos and documents in folders, with a receipt selected and its tags, fields and OCR text in the inspector." width="900">
-</p>
+</p> 
+
+
+**[Watch a full install from Docker to ShareX uploads in 57 seconds](https://avenvail.dev/#install-video)**  
+
 
 ## Features
 
