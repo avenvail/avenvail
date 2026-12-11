@@ -6,12 +6,6 @@ Avenvail runs in a single Docker container with no external database, cache, or 
 
 **[Watch a full install from Docker to ShareX uploads in 57 seconds](https://avenvail.dev/#install-video)**
 
-- **Upload and share:** Send files from ShareX, Flameshot, your phone, the browser, or any HTTP client. Share unlisted links with passwords, expiry dates, and download limits, or use upload requests, code pastes, and short links.
-- **Organize and search:** Keep things sorted with folders, tags, and custom fields, and search the text inside PDFs and Office files.
-- **Automate:** Build visual workflows to rename, tag, organize, and route files, or send copies to Paperless-ngx, Immich, S3, or Discord. There are ready-made templates to start from.
-
-AI providers, OCR and media workers, and the MCP server are all opt-in and stay off unless you enable them.
-
 **[Website](https://avenvail.dev)** · **[Documentation](https://docs.avenvail.dev)** · **[Install](https://docs.avenvail.dev/getting-started/installation)** · **[Demo](https://demo.avenvail.dev)** · **[Compare](https://docs.avenvail.dev/comparisons)** · **[Press kit](press-kit)**
 
 <p align="center">
