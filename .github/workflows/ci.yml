@@ -313,6 +313,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+        env:
+          TZ: Pacific/Pago_Pago
       - name: Check docs links from the app
         run: node ../scripts/check-docs-links.mjs
       - run: pnpm generate
