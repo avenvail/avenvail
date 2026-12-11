@@ -1,6 +1,6 @@
 # Avenvail
 
-Avenvail is an open-source, self-hosted file library for uploading, organizing, sharing, and automating your files. Use it as a ShareX uploader, a searchable personal library, a way to automate your files, or all three.
+Avenvail is an open-source, self-hosted file library for uploading, organizing, sharing, and automating your files. Use it as a ShareX uploader, a searchable personal library, a way to automate your files, or all three. Al, workers and MCP stay off unless you enable them.
 
 Avenvail runs in a single Docker container with no external database, cache, or queue server, and uses about 150 MB of RAM at idle. The setup wizard generates your ShareX configuration for you.
 
@@ -8,7 +8,11 @@ Avenvail runs in a single Docker container with no external database, cache, or 
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/avenvail/avenvail/main/website/public/screenshots/library-light@2x.webp" alt="The Avenvail library: screenshots, receipts, photos and documents in folders, with a receipt selected and its tags, fields and OCR text in the inspector." width="900">
-</p> 
+</p>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/avenvail/avenvail/main/website/public/screenshots/editor-light@2x.webp" alt="The workflow editor: File uploaded, then a Condition on the file name. True goes to Rename and Move to folder, false goes to Add tags." width="900">
+</p>
 
 
 **[Watch a full install from Docker to ShareX uploads in 57 seconds](https://avenvail.dev/#install-video)**  
@@ -23,9 +27,6 @@ Avenvail runs in a single Docker container with no external database, cache, or 
 - **AI assistants (MCP):** Connect Claude, ChatGPT, Cursor, or a local model through the optional MCP server (off by default) to search, read, and organize your library and run workflows you allow, limited to the permissions you give its token.
 - **Accounts, auth, and migration:** Supports multiple users, single sign-on with Pocket ID, Authentik, Authelia, Keycloak, or any OpenID Connect provider, and proxy auth with Authelia, Authentik, Cloudflare Access, or Tailscale. Includes two-factor codes, passkeys, built-in backup and restore, and importers for Zipline, XBackBone, and plain folders.
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/avenvail/avenvail/main/website/public/screenshots/editor-light@2x.webp" alt="The workflow editor: File uploaded, then a Condition on the file name. True goes to Rename and Move to folder, false goes to Add tags." width="900">
-</p>
 
 ## Quick start
 
