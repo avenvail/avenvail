@@ -8,6 +8,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+using OpenIddict.Server;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Avenvail.Api.Assistant;
@@ -119,6 +122,15 @@ public sealed class McpOAuthTests : IDisposable
         request.Headers.Add("Mcp-Method", "tools/list");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return await http.SendAsync(request);
+    }
+
+    [Fact]
+    public void The_unused_token_keys_are_quick_to_create_so_the_first_request_after_start_is_not_held_up()
+    {
+        var options = _factory.Services.GetRequiredService<IOptionsMonitor<OpenIddictServerOptions>>().CurrentValue;
+        var keys = options.SigningCredentials.Select(c => c.Key).Concat(options.EncryptionCredentials.Select(c => c.Key)).ToList();
+        Assert.NotEmpty(keys);
+        Assert.DoesNotContain(keys, k => k is RsaSecurityKey or X509SecurityKey);
     }
 
     [Fact]
