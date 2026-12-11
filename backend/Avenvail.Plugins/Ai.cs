@@ -87,6 +87,9 @@ public sealed record AiDefaults(string? Model, double? Temperature = null, int? 
     /// require a limit. Null lets the provider use its default.
     /// </summary>
     public int? FallbackOutputTokens { get; init; }
+
+    /// <summary>The connection has a daily token budget, so every request needs an output limit to reserve.</summary>
+    public bool TokenBudget { get; init; }
 }
 
 /// <param name="Instructions">Sent as the system prompt.</param>
@@ -236,15 +239,10 @@ public static class AiTokens
     /// <summary>A conservative allowance for one image. Providers count images differently, from about 250 to 1,600 tokens.</summary>
     public const int PerImage = 1_600;
 
-    /// <summary>
-    /// The most output tokens reserved for one request. Models' own limits run to tens of thousands of tokens and most
-    /// answers are far shorter, so reserving the whole limit would refuse requests that fit a daily budget.
-    /// </summary>
-    public const int OutputAllowance = 4_096;
 
     /// <summary>
     /// The tokens a request may use: about one token per three characters of everything sent, apart from image data,
-    /// plus <see cref="PerImage"/> for each image and the output limit, up to <see cref="OutputAllowance"/>. It errs high for English and low for
+    /// plus <see cref="PerImage"/> for each image and the whole output limit sent, if any. It errs high for English and low for
     /// some scripts, so a budget is approximate until the provider reports its counts.
     /// </summary>
     /// <param name="body">The request body as sent.</param>
@@ -258,7 +256,7 @@ public static class AiTokens
             images++;
             characters -= (image.Data.Length + 2) / 3 * 4;
         }
-        var tokens = (Math.Max(0, characters) + 2) / 3 + (long)images * PerImage + Math.Min(maxOutputTokens ?? OutputAllowance, OutputAllowance);
+        var tokens = (Math.Max(0, characters) + 2) / 3 + (long)images * PerImage + (maxOutputTokens ?? 0);
         return (int)Math.Min(int.MaxValue, tokens);
     }
 }

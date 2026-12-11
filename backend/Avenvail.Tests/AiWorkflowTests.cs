@@ -25,7 +25,6 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
         {
             ["Avenvail:Outbound:AllowedHosts:0"] = "127.0.0.1",
             ["Avenvail:Plugins:avenvail.ai:MaxInputCharacters"] = "2000",
-            ["Avenvail:Plugins:avenvail.ai:MaxOutputTokens"] = "32000",
         },
         ExtraServices = s => s.AddAvenvailPlugins(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), typeof(TestConnectionsPlugin)),
     };
@@ -357,7 +356,7 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Steps_ask_for_the_models_own_output_limit_and_lower_larger_values_to_it()
+    public async Task Steps_lower_output_limits_to_the_models_and_forget_them_when_the_address_changes()
     {
         _models = new JsonObject { ["data"] = new JsonArray(new JsonObject { ["id"] = "llama3.2:latest", ["top_provider"] = new JsonObject { ["max_completion_tokens"] = 8_192 } }) };
         var id = await ConnectionAsync(defaultModel: "llama3.2:latest");
@@ -365,21 +364,43 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
 
         _answers.Enqueue("""{"category":"a","confidence":1,"reason":"Only one."}""");
         var run = await RunAsync(id, new { connection = new { id }, text = "Hi", categories }, "avenvail.ai.classify@1");
-        Assert.Equal(32_000, Assert.Single(Chats())["max_tokens"]!.GetValue<int>());
-        Assert.Equal("server", Outputs(run).GetProperty("ai").GetProperty("maxOutputSource").GetString());
+        Assert.Null(Assert.Single(Chats())["max_tokens"]);
+        Assert.Equal("provider", Outputs(run).GetProperty("ai").GetProperty("maxOutputSource").GetString());
 
         await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{id}/models/refresh");
         _answers.Enqueue("""{"category":"a","confidence":1,"reason":"Only one."}""");
-        run = await RunAsync(id, new { connection = new { id }, text = "Hi", categories }, "avenvail.ai.classify@1");
+        await RunAsync(id, new { connection = new { id }, text = "Hi", categories }, "avenvail.ai.classify@1");
+        Assert.Null(Chats().Last()["max_tokens"]);
+
+        _answers.Enqueue("""{"category":"a","confidence":1,"reason":"Only one."}""");
+        run = await RunAsync(id, new { connection = new { id }, text = "Hi", maxOutputTokens = 20_000, categories }, "avenvail.ai.classify@1");
         Assert.Equal(8_192, Chats().Last()["max_tokens"]!.GetValue<int>());
         var ai = Outputs(run).GetProperty("ai");
         Assert.Equal(8_192, ai.GetProperty("maxOutputTokens").GetInt32());
         Assert.Equal("model", ai.GetProperty("maxOutputSource").GetString());
 
+        await ApiAsync(HttpMethod.Patch, $"/api/v1/connections/{id}", new { settings = new { temperature = 0.5 } });
+        Assert.Equal(8_192, Model(await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{id}/models"), "llama3.2:latest").GetProperty("maxOutputTokens").GetInt32());
+
+        await ApiAsync(HttpMethod.Patch, $"/api/v1/connections/{id}", new { settings = new { baseUrl = BaseUrl + "/" } });
+        var catalog = await ApiAsync(HttpMethod.Get, $"/api/v1/connections/{id}/models");
+        Assert.Equal(0, catalog.GetProperty("models").GetArrayLength());
+        Assert.Equal(JsonValueKind.Null, catalog.GetProperty("fetchedAt").ValueKind);
+    }
+
+    [Fact]
+    public async Task Connections_with_a_daily_token_budget_send_and_reserve_a_bounded_output_limit()
+    {
+        var id = await ConnectionAsync(defaultModel: "llama3.2:latest");
+        await ApiAsync(HttpMethod.Patch, $"/api/v1/connections/{id}", new { limits = new { tokensPerDay = 5_000 } });
+        var categories = new[] { new { id = "a", label = "A" } };
+
         _answers.Enqueue("""{"category":"a","confidence":1,"reason":"Only one."}""");
-        run = await RunAsync(id, new { connection = new { id }, text = "Hi", maxOutputTokens = 20_000, categories }, "avenvail.ai.classify@1");
+        var run = await RunAsync(id, new { connection = new { id }, text = "Hi", categories }, "avenvail.ai.classify@1");
+
         Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
-        Assert.Equal(8_192, Chats().Last()["max_tokens"]!.GetValue<int>());
+        Assert.Equal(AiLimits.BudgetOutputTokens, Assert.Single(Chats())["max_tokens"]!.GetValue<int>());
+        Assert.Equal("budget", Outputs(run).GetProperty("ai").GetProperty("maxOutputSource").GetString());
     }
 
     [Fact]
@@ -705,16 +726,13 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Limits_features_and_unavailable_models_fail_before_or_without_substitution()
+    public async Task Missing_features_and_unavailable_models_fail_before_or_without_substitution()
     {
         var id = await ConnectionAsync(anySchema: false, defaultModel: "llama3.2:latest");
         var categories = new[] { new { id = "a", label = "A" } };
 
-        var run = await RunAsync(id, new { connection = new { id }, text = "Hi", maxOutputTokens = 50_000, categories }, "avenvail.ai.classify@1");
-        Assert.Equal("ai_limit_exceeded", Step(run).GetProperty("errorCode").GetString());
-
         await ApiAsync(HttpMethod.Put, $"/api/v1/connections/{id}/models/features", new { model = "llama3.2:latest", features = new Dictionary<string, bool?> { ["structured-output"] = false } });
-        run = await RunAsync(id, new { connection = new { id }, text = "Hi", requireStructuredOutput = true, categories }, "avenvail.ai.classify@1");
+        var run = await RunAsync(id, new { connection = new { id }, text = "Hi", requireStructuredOutput = true, categories }, "avenvail.ai.classify@1");
         Assert.Equal("ai_model_missing_feature", Step(run).GetProperty("errorCode").GetString());
         Assert.Empty(Chats());
 

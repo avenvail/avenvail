@@ -25,7 +25,11 @@ internal sealed class OpenAiCompatibleClient(ConnectionContext<OpenAiCompatibleC
 {
     private OpenAiCompatibleConnection.Settings Settings => connection.Settings;
 
-    public AiDefaults Defaults => new(Blank(Settings.DefaultModel), Settings.Temperature, Settings.MaxOutputTokens, Settings.MaxInputCharacters) { Revision = connection.Revision };
+    public AiDefaults Defaults => new(Blank(Settings.DefaultModel), Settings.Temperature, Settings.MaxOutputTokens, Settings.MaxInputCharacters)
+    {
+        Revision = connection.Revision,
+        TokenBudget = connection.Usage.TokenBudget is not null,
+    };
 
     public IReadOnlyList<AiModelFeature> Infer(string model) => AiInference.OpenAiCompatible(model, Settings.AnyModelStructuredOutput);
 

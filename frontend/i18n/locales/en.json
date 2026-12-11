@@ -5618,8 +5618,8 @@
             },
             "maxOutputTokens": {
               "title": "Max output tokens",
-              "description": "The longest answer a step may ask for, in tokens. Empty uses the model's own limit. Steps can set their own.",
-              "placeholder": "Model's limit"
+              "description": "The longest answer a step may ask for, in tokens. Empty leaves it to the provider. Steps can set their own.",
+              "placeholder": "Provider default"
             },
             "maxInputCharacters": {
               "title": "Max input characters",
@@ -5744,8 +5744,8 @@
             },
             "maxOutputTokens": {
               "title": "Max output tokens",
-              "description": "The longest answer a step may ask for, in tokens. Empty uses the model's own limit. Steps can set their own.",
-              "placeholder": "Model's limit"
+              "description": "The longest answer a step may ask for, in tokens. Empty leaves it to the provider. Steps can set their own.",
+              "placeholder": "Provider default"
             },
             "maxInputCharacters": {
               "title": "Max input characters",
@@ -5784,8 +5784,8 @@
             },
             "maxOutputTokens": {
               "title": "Max output tokens",
-              "description": "The longest answer a step may ask for, in tokens. Empty uses the model's own limit. Steps can set their own.",
-              "placeholder": "Model's limit"
+              "description": "The longest answer a step may ask for, in tokens. Empty leaves it to the provider. Steps can set their own.",
+              "placeholder": "Provider default"
             },
             "maxInputCharacters": {
               "title": "Max input characters",

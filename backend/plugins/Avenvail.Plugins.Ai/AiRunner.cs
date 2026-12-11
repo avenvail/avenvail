@@ -40,10 +40,15 @@ public sealed record AiLimits
         return limits;
     }
 
+    /// <summary>The output limit sent and reserved on connections with a daily token budget when nothing else sets one.</summary>
+    public const int BudgetOutputTokens = 1_024;
+
     /// <summary>
-    /// The output limit a request sends: the step's, then the connection's, then the server default, then the model's
-    /// own limit, then the connection type's fallback. A value above the model's limit is lowered to it, since the
-    /// provider would refuse it; one the step or connection chose above <see cref="MaxOutputTokens"/> fails.
+    /// The output limit a request sends: the step's, then the connection's, then the server default. Without one, the
+    /// limit is left to the provider, except on connections with a daily token budget (<see cref="BudgetOutputTokens"/>,
+    /// so the reservation matches what is sent) and for providers that require one (the model's own limit, else the
+    /// connection type's fallback). A value above the model's limit is lowered to it, since the provider would refuse
+    /// it; one the step or connection chose above <see cref="MaxOutputTokens"/> fails, and anything else is lowered to it.
     /// </summary>
     /// <param name="modelLimit">The model's own limit from its connection's model list, when known.</param>
     public AiOutputLimit OutputLimit(int? step, AiDefaults defaults, string model, int? modelLimit, Action<string> log)
@@ -51,7 +56,9 @@ public sealed record AiLimits
         var (tokens, source) = step is { } s ? (s, "step")
             : defaults.MaxOutputTokens is { } c ? (c, "connection")
             : DefaultOutputTokens is { } d ? (d, "server")
-            : ((int?)null, (string?)null);
+            : defaults.TokenBudget ? (BudgetOutputTokens, "budget")
+            : defaults.FallbackOutputTokens is { } f ? (modelLimit ?? f, modelLimit is null ? "connection type" : "model")
+            : ((int?)null, "provider");
         if (source is "step" or "connection" && tokens > MaxOutputTokens)
         {
             throw new NodeException("ai_limit_exceeded", string.Create(CultureInfo.InvariantCulture,
@@ -59,24 +66,39 @@ public sealed record AiLimits
         }
         if (tokens is { } chosen && modelLimit is { } limit && chosen > limit)
         {
-            log(string.Create(CultureInfo.InvariantCulture, $"“{model}” answers with at most {limit:N0} tokens, so Avenvail asked for {limit:N0} instead of {chosen:N0}."));
+            if (source is "step" or "connection" or "server")
+            {
+                log(string.Create(CultureInfo.InvariantCulture, $"“{model}” answers with at most {limit:N0} tokens, so Avenvail asked for {limit:N0} instead of {chosen:N0}."));
+            }
             (tokens, source) = (limit, "model");
         }
-        (tokens, source) = tokens is not null ? (tokens, source!)
-            : modelLimit is { } m ? (m, "model")
-            : defaults.FallbackOutputTokens is { } f ? (f, "connection type")
-            : (null, "provider");
         if (MaxOutputTokens is { } cap && (tokens is null || tokens > cap))
         {
-            (tokens, source) = (cap, "server");
+            (tokens, source) = modelLimit < cap ? (modelLimit, "model") : (cap, "server limit");
         }
         return new AiOutputLimit(tokens, source);
     }
 }
 
 /// <summary>The output limit a request sends, or null to leave it to the provider, and where it came from.</summary>
-/// <param name="Source"><c>step</c>, <c>connection</c>, <c>server</c>, <c>model</c>, <c>connection type</c> or <c>provider</c>.</param>
-public sealed record AiOutputLimit(int? Tokens, string Source);
+/// <param name="Source">
+/// <c>step</c>, <c>connection</c>, <c>server</c> (default), <c>server limit</c>, <c>budget</c>, <c>model</c>,
+/// <c>connection type</c> or <c>provider</c> (not sent).
+/// </param>
+public sealed record AiOutputLimit(int? Tokens, string Source)
+{
+    /// <summary>Why an answer was cut off, and what would let it finish.</summary>
+    /// <param name="answer">What was cut off, such as “The answer”.</param>
+    /// <param name="raise">Where Max output tokens can be raised, such as “on the step or its connection”.</param>
+    public string Truncated(string answer, string raise) => Source switch
+    {
+        "model" or "provider" => FormattableString.Invariant($"{answer} reached the model's output limit{(Tokens is { } t ? FormattableString.Invariant($" of {t:N0} tokens") : "")} before it was finished. Ask for a shorter answer, or choose a model that can write more."),
+        "server limit" => FormattableString.Invariant($"{answer} reached this server's limit of {Tokens:N0} output tokens before it was finished. An administrator can raise MaxOutputTokens."),
+        "server" => FormattableString.Invariant($"{answer} reached the server's default of {Tokens:N0} output tokens before it was finished. Set Max output tokens {raise}."),
+        "budget" => FormattableString.Invariant($"{answer} reached {Tokens:N0} tokens, the limit used on connections with a daily token budget, before it was finished. Set Max output tokens {raise}."),
+        _ => FormattableString.Invariant($"{answer} reached the {Tokens:N0}-token limit before it was finished. Raise Max output tokens {raise}."),
+    };
+}
 
 public enum OversizedInput
 {
@@ -561,13 +583,7 @@ public sealed class AiSession : AiStepSession
         return response.Finish switch
         {
             AiFinish.Complete => response,
-            AiFinish.Length => throw new NodeException("ai_output_truncated", MaxOutput switch
-            {
-                { Source: "model" or "provider", Tokens: var tokens } => string.Create(CultureInfo.InvariantCulture,
-                    $"The answer reached the model's output limit{(tokens is { } t ? $" of {t:N0} tokens" : "")} before it was finished. Ask for a shorter answer, or choose a model that can write more."),
-                { Tokens: var tokens } => string.Create(CultureInfo.InvariantCulture,
-                    $"The answer reached the {tokens:N0}-token limit before it was finished. Raise Max output tokens."),
-            }),
+            AiFinish.Length => throw new NodeException("ai_output_truncated", MaxOutput.Truncated("The answer", "on the step or its connection")),
             AiFinish.Refused => throw new NodeException("ai_refused", "The model declined to answer.") { Detail = response.Refusal },
             AiFinish.Filtered => throw new NodeException("ai_refused", "The provider's safety filters stopped the answer.") { Detail = response.Refusal },
             _ when response.Text.Length > 0 => response,

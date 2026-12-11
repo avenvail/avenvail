@@ -191,6 +191,22 @@ public sealed class AiCatalogService(AvenvailDbContext db, ConnectionService con
         }
     }
 
+    /// <summary>
+    /// Drops the listed models and feature checks, which came from the connection's previous address, so their limits
+    /// and features aren't applied to another server. The user's own feature settings stay.
+    /// </summary>
+    public static async Task ForgetListAsync(AvenvailDbContext db, Guid connectionId, CancellationToken ct)
+    {
+        if (await db.Set<AiModelCatalog>().SingleOrDefaultAsync(c => c.ConnectionId == connectionId, ct) is { } catalog)
+        {
+            catalog.Models = "[]";
+            catalog.Tested = "{}";
+            catalog.FetchedAt = null;
+            catalog.Error = null;
+            catalog.ErrorAt = null;
+        }
+    }
+
     /// <summary>Sets or clears (null) the user's word on a model's features.</summary>
     public async Task SetFeaturesAsync(Guid connectionId, string model, IReadOnlyDictionary<string, bool?> features, CancellationToken ct)
     {

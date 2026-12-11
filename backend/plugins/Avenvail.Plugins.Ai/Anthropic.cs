@@ -28,6 +28,7 @@ internal sealed class AnthropicClient(ConnectionContext<AnthropicConnection.Sett
     {
         Revision = connection.Revision,
         FallbackOutputTokens = FallbackOutputTokens,
+        TokenBudget = connection.Usage.TokenBudget is not null,
     };
 
     public IReadOnlyList<AiModelFeature> Infer(string model) => AiInference.Anthropic(model);
