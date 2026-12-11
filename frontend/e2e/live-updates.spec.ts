@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from './base'
+import { loadedFileNames } from './helpers'
 
 const liveStream = (url: URL) => url.pathname === '/api/v1/events'
 
@@ -140,7 +141,8 @@ test('many files arriving at once cost a few requests, not one each', async ({ p
 	page.on('request', (r) => { if (r.url().includes('/api/v1/files?') || r.url().endsWith('/api/v1/files')) listRequests++ })
 
 	await Promise.all(Array.from({ length: 30 }, (_, i) => upload(page.request, folderId, `burst-${run}-${i}.txt`)))
-	await expect(page.getByTestId('file-card')).toHaveCount(30, { timeout: 15_000 })
+	await expect(page.getByTestId('result-count')).toHaveText('30 files', { timeout: 15_000 })
+	expect(await loadedFileNames(page)).toHaveLength(30)
 	expect(listRequests).toBeLessThanOrEqual(12)
 })
 

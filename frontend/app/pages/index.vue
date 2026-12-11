@@ -234,6 +234,8 @@
 
 				<FilesFileGrid
 					v-else-if="view === 'grid' && (files.length || processing.length)"
+					ref="fileGrid"
+					:scroller="workspace"
 					:files="files"
 					:processing="processing"
 					:is-selected="selection.has"
@@ -248,6 +250,8 @@
 
 				<FilesFileTable
 					v-else-if="files.length"
+					ref="fileTable"
+					:scroller="workspace"
 					:files="files"
 					:is-selected="selection.has"
 					:selected-count="selection.size.value"
@@ -262,7 +266,7 @@
 					@toggle-all="files.every(f => selection.has(f.id)) ? selection.clear() : selection.selectAll()"
 				/>
 
-				<div v-if="nextCursor && !error" class="flex justify-center">
+				<div v-if="nextCursor && !error" class="flex justify-center" data-testid="load-more">
 					<UButton color="neutral" variant="outline" :loading="loadingMore" @click="loadMore">
 						{{ t('files.loadMore') }}
 					</UButton>
@@ -400,6 +404,7 @@
 
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
+import { useInfiniteScroll } from '@vueuse/core'
 import * as Api from '~/api/generated'
 
 const router = useRouter()
@@ -442,6 +447,10 @@ const list = useFileList({
 	onLeave: id => selected.forget(id),
 })
 const { files, total, nextCursor, loading, loadingMore, error, incoming, load, loadMore } = list
+useInfiniteScroll(workspace, loadMore, {
+	distance: 800,
+	canLoadMore: () => !!nextCursor.value && !error.value && !loading.value && !loadingMore.value,
+})
 
 const invalidSearch = computed(() => {
 	const data = (error.value as { data?: Problem } | null)?.data
@@ -639,9 +648,11 @@ const bulk = useBulkActions({
 const sendTo = useSendToWorkflow(ids => automation.markRunning(ids))
 const { busy: bulkBusy, commonFolder, tagSearch, tagMenuOpen, tagGroups, shares: bulkShares, trashOpen: bulkTrashOpen, trash: bulkTrash } = bulk
 
+const fileGrid = ref<FileItemsView>()
+const fileTable = ref<FileItemsView>()
 const { onItemClick, onDoubleClick, onCheck, checkShift } = useFileGridKeys({
 	workspace,
-	view,
+	items: () => view.value === 'grid' ? fileGrid.value : fileTable.value,
 	selection,
 	checkMode,
 	inspectorOpen,

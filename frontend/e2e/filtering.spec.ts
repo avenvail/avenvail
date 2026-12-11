@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from './base'
-import { signIn } from './helpers'
+import { loadedFileNames, signIn } from './helpers'
 
 const headers = { 'X-Avenvail-Request': '1', 'Origin': new URL(process.env.AVENVAIL_E2E_URL ?? 'http://localhost:8080').origin }
 const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex')
@@ -52,7 +52,7 @@ async function moveTo(page: Page, name: string) {
 	await expect(dialog).toBeHidden()
 }
 
-const names = (page: Page) => page.getByTestId('file-list').locator('li p[title], tbody td span[title]').allTextContents()
+const names = loadedFileNames
 
 async function expectFiles(page: Page, run: string, expected: string[]) {
 	await expect.poll(async () => (await names(page)).map(n => n.trim()).filter(n => n.startsWith(run)).sort())

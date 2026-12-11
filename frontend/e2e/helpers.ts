@@ -35,3 +35,28 @@ export async function confirmIdentity(page: Page) {
 	const response = await page.request.post('/api/v1/account/confirm-identity', { data: { password: password }, headers: { 'Origin': origin, 'X-Avenvail-Request': '1' } })
 	expect(response.status()).toBe(204)
 }
+
+/** Names of every loaded file in the Files grid or list, in order. The views only render rows near the viewport, so this scrolls through them and back. */
+export async function loadedFileNames(page: Page) {
+	return page.getByTestId('file-list').evaluate(async (list) => {
+		let scroller = list.parentElement
+		while (scroller && !['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
+		if (!scroller) return []
+		const start = scroller.scrollTop
+		const seen = new Map<number, string>()
+		const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+		scroller.scrollTop = 0
+		for (;;) {
+			await frame()
+			for (const el of list.querySelectorAll<HTMLElement>('[data-index]')) {
+				const name = el.querySelector('[data-file-id] [title]')?.getAttribute('title')
+				if (name) seen.set(Number(el.dataset.index), name)
+			}
+			if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1) break
+			scroller.scrollTop += scroller.clientHeight / 2
+		}
+		scroller.scrollTop = start
+		await frame()
+		return [...seen].sort((a, b) => a[0] - b[0]).map(([, name]) => name)
+	})
+}
