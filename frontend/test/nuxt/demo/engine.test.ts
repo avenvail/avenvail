@@ -70,6 +70,24 @@ describe('demo runs', () => {
 		expect((step.outputs as { conditions: unknown[] }).conditions).toEqual([{ met: true }, { met: false, reason: 'no-operand' }])
 	})
 
+	it('reports the matched case number like the backend', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const route = (cases: { port: string, value: unknown }[]): Definition => ({
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.file-uploaded@1', settings: {} },
+			steps: [{ id: 'route', type: 'avenvail.core.switch@1', settings: { value: { ref: 'trigger.file.name' }, cases } }],
+			edges: [{ from: 'trigger', to: 'route' }],
+		})
+		const matched = startRunAsync(store, store.state.workflows[0]!, route([{ port: 'other', value: 'x' }, { port: 'tea', value: 'TEA WITH LEMON.JPG' }]), file, { test: true, delayMs: 0 })
+		await matched.done
+		expect(matched.run.history.find(h => h.stepId === 'route')).toMatchObject({ port: 'tea', outputs: { case: 'tea', caseNumber: 2 } })
+		const none = startRunAsync(store, store.state.workflows[0]!, route([{ port: 'other', value: 'x' }]), file, { test: true, delayMs: 0 })
+		await none.done
+		expect(none.run.history.find(h => h.stepId === 'route')).toMatchObject({ port: 'default', outputs: { case: 'default', caseNumber: null } })
+	})
+
 	it('compares like the backend: only numbers and dates are ordered, and true never equals text', () => {
 		expect(ruleResult({ value: 'a', operator: 'gt', operand: 1 })).toEqual({ met: false, reason: 'incomparable' })
 		expect(ruleResult({ value: 'cat', operator: 'gt', operand: 'bat' })).toEqual({ met: false, reason: 'incomparable' })
@@ -147,6 +165,12 @@ describe('demo runs', () => {
 		expect(validate(store, broken, 'library').map(i => i.code)).toContain('node_unknown')
 		const tagOnly = { ...definition, steps: [definition.steps[1]!], edges: [{ from: 'trigger', to: 'tag' }] }
 		expect(validate(store, parseDefinition(tagOnly), 'library').filter(i => i.severity === 'error')).toEqual([])
+	})
+
+	it('rejects Switch branch names the step keeps for itself, like the backend', () => {
+		const store = demoStore()
+		const route = parseDefinition({ ...definition, steps: [{ id: 'route', type: 'avenvail.core.switch@1', settings: { value: 'a', cases: [{ port: 'fine', value: 'a' }, { port: 'error', value: 'b' }] } }], edges: [{ from: 'trigger', to: 'route' }] })
+		expect(validate(store, route, 'library').filter(i => i.code === 'switch_branch_reserved').map(i => i.path)).toEqual(['/cases/1/port'])
 	})
 })
 

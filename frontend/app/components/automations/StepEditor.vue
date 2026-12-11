@@ -89,6 +89,18 @@
 									@update:match="form.update('match', $event)"
 								/>
 							</section>
+							<section v-if="caseKey && node" :id="anchor('cases')" class="py-6 border-b border-default last:border-b-0 scroll-mt-2" data-testid="section-cases">
+								<AutomationsControlSwitchBuilder
+									:cases="step.settings[caseKey] as SwitchCase[] | undefined"
+									:value="step.settings.value"
+									:schema="properties[caseKey]!"
+									:value-schema="properties.value!"
+									:path="`/${caseKey}`"
+									:names="[caseKey]"
+									@update:cases="form.update(caseKey!, $event)"
+									@update:value="form.update('value', $event)"
+								/>
+							</section>
 							<section
 								v-for="section in main"
 								:id="anchor(section.id)"
@@ -107,7 +119,7 @@
 								</div>
 								<AutomationsStepFields :section="section" wide />
 							</section>
-							<p v-if="!main.length && !ruleKey" class="py-6 text-sm text-muted">
+							<p v-if="!main.length && !ruleKey && !caseKey" class="py-6 text-sm text-muted">
 								{{ t('automations.configure.nothingHere') }}
 							</p>
 						</div>
@@ -179,6 +191,7 @@
 							</p>
 							<AutomationsStepTest :node="node" :test-step="testStep" :test-history="testHistory" :readonly="readonly" @test="emit('test')" />
 							<AutomationsControlConditionTest v-if="node?.id === 'avenvail.core.condition'" :step="step" :test-step="testStep" :test-history="testHistory" :choices="choices" :source-label="sourceLabel" />
+							<AutomationsControlSwitchTest v-else-if="node?.id === 'avenvail.core.switch'" :step="step" :test-step="testStep" :test-history="testHistory" :choices="choices" :source-label="sourceLabel" />
 						</div>
 					</template>
 				</UTabs>
@@ -226,6 +239,7 @@ const props = defineProps<{
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
 	usages?: (output: string, value: string) => string[]
+	renameBranch?: (from: string, to: string, stillUsed: boolean) => void
 	focus?: string | null
 }>()
 const emit = defineEmits<{
@@ -247,7 +261,7 @@ const form = useStepForm(props, {
 	touch: path => emit('touch', path),
 })
 provide('workflow-step-form', form)
-const { sections, visible, ruleKey, matchSchema, properties, fieldIssues, sectionName, isAdvanced, sectionOf, stepIssues, external } = form
+const { sections, visible, ruleKey, caseKey, matchSchema, properties, fieldIssues, sectionName, isAdvanced, sectionOf, stepIssues, external } = form
 
 const main = computed(() => sections.value.filter(s => !isAdvanced(s) && visible(s.fields).length))
 const advanced = computed(() => sections.value.filter(s => isAdvanced(s) && s.kind !== 'advanced' && visible(s.fields).length))
@@ -268,7 +282,7 @@ const warnings = computed(() => props.issues.filter(i => i.severity === 'warning
 
 function tabOf(path: string | null | undefined): Tab {
 	const id = sectionOf(path)
-	if (!id || id === 'rules') return 'configuration'
+	if (!id || id === 'rules' || id === 'cases') return 'configuration'
 	if (id === 'advanced') return 'advanced'
 	const section = sections.value.find(s => s.id === id)
 	return section && isAdvanced(section) ? 'advanced' : 'configuration'

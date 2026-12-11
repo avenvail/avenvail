@@ -763,9 +763,9 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 		}
 		case 'avenvail.core.switch': {
 			const cases = (s.cases as { value?: unknown, port: string }[] | undefined) ?? []
-			const hit = cases.find(c => evaluateRule({ value: s.value, operator: 'equals', operand: c.value, caseSensitive: !!s.caseSensitive }))
-			const port = hit?.port ?? 'default'
-			return { port, outputs: { case: port } }
+			const index = cases.findIndex(c => evaluateRule({ value: s.value, operator: 'equals', operand: c.value, caseSensitive: !!s.caseSensitive }))
+			const port = cases[index]?.port ?? 'default'
+			return { port, outputs: { case: port, caseNumber: index < 0 ? null : index + 1 } }
 		}
 		case 'avenvail.core.set-values': {
 			const values = (s.values as { name: string, value: unknown }[] | undefined) ?? []

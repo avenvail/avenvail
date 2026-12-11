@@ -555,6 +555,47 @@ public sealed class WorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task Switch_rejects_branch_names_the_step_keeps_for_itself()
+    {
+        var issues = await IssuesAsync(Manual(
+            """{ "id": "sw", "type": "avenvail.core.switch@1", "settings": { "value": "a", "cases": [{ "port": "fine", "value": "a" }, { "port": "error", "value": "b" }, { "port": "default", "value": "c" }] } }""",
+            """{ "from": "trigger", "to": "sw" }"""));
+        var reserved = issues.Where(i => i.GetProperty("code").GetString() == "switch_branch_reserved").ToList();
+        Assert.Equal(["/cases/1/port", "/cases/2/port"], reserved.Select(i => i.GetProperty("path").GetString()));
+        Assert.All(reserved, i => Assert.Equal("error", i.GetProperty("severity").GetString()));
+
+        var malformed = await IssuesAsync(Manual(
+            """{ "id": "sw", "type": "avenvail.core.switch@1", "settings": { "value": "a", "cases": ["bad", null] } }""",
+            """{ "from": "trigger", "to": "sw" }"""));
+        Assert.DoesNotContain(malformed, i => i.GetProperty("code").GetString() == "switch_branch_reserved");
+        Assert.NotEmpty(malformed);
+    }
+
+    [Fact]
+    public async Task Switch_reports_the_matched_case_number_and_runs_default_when_none_match()
+    {
+        var file = await UploadAsync(ProcessingTests.Png(100, 50), "small.png");
+        await DrainAsync();
+        var workflow = await PublishAsync(Manual(
+            """
+            { "id": "a", "type": "avenvail.core.switch@1", "settings": { "value": { "ref": "trigger.file.width" }, "cases": [{ "port": "big", "value": 2000 }, { "port": "small", "value": 100 }, { "port": "also", "value": "100" }] } },
+            { "id": "b", "type": "avenvail.core.switch@1", "settings": { "value": { "ref": "trigger.file.missing" }, "cases": [{ "port": "yes", "value": true }] } }
+            """,
+            """{ "from": "trigger", "to": "a" }, { "from": "trigger", "to": "b" }"""));
+        var id = await RunOnAsync(workflow, file);
+        await DrainAsync();
+
+        var history = (await RunAsync(id)).GetProperty("history").EnumerateArray().ToList();
+        var a = history.Single(h => h.GetProperty("stepId").GetString() == "a");
+        Assert.Equal("small", a.GetProperty("port").GetString());
+        Assert.Equal(2, a.GetProperty("outputs").GetProperty("caseNumber").GetInt32());
+        var b = history.Single(h => h.GetProperty("stepId").GetString() == "b");
+        Assert.Equal("default", b.GetProperty("port").GetString());
+        Assert.Equal("default", b.GetProperty("outputs").GetProperty("case").GetString());
+        Assert.True(!b.GetProperty("outputs").TryGetProperty("caseNumber", out var none) || none.ValueKind == JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task Files_can_be_sent_to_workflows_with_event_triggers()
     {
         var png = await UploadAsync(ProcessingTests.Png(10, 10), "a.png");

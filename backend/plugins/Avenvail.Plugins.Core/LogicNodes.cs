@@ -100,17 +100,17 @@ public sealed class ConditionExecutor : INodeExecutor<ConditionNode.Settings>
 }
 
 public sealed record Case(
-    [property: Setting("Output"), Required, RegularExpression("^[a-z0-9][a-z0-9-]{0,39}$"), MaxLength(40)] string Port,
-    [property: Setting("Equals")] JsonElement Value);
+    [property: Setting("Branch name"), Required, RegularExpression("^[a-z0-9][a-z0-9-]{0,39}$"), MaxLength(40)] string Port,
+    [property: Setting("When value equals")] JsonElement Value);
 
 public sealed class SwitchNode : NodeDescriptor<SwitchNode.Settings>
 {
     public const string DefaultPort = "default";
 
     public sealed record Settings(
-        [property: Setting("Value"), Bindable] JsonElement Value,
+        [property: Setting("Value to evaluate"), Bindable] JsonElement Value,
         [property: Setting("Cases"), Required, MaxLength(20)] IReadOnlyList<Case> Cases,
-        [property: Setting("Case-sensitive"), Advanced] bool CaseSensitive = false);
+        [property: Setting("Match case"), Advanced] bool CaseSensitive = false);
 
     public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
 
@@ -119,9 +119,13 @@ public sealed class SwitchNode : NodeDescriptor<SwitchNode.Settings>
     public override NodeKind Kind => NodeKind.Condition;
     public override NodeCategory Category => NodeCategory.Logic;
     public override string Name => "Switch";
-    public override string Description => "Continues on the first case the value equals, or on default.";
+    public override string Description => "Route your workflow based on the value of an input.";
     public override string Icon => "i-lucide-git-fork";
-    public override IReadOnlyList<NodeOutput> Outputs => [new("case", WorkflowType.String)];
+    public override IReadOnlyList<NodeOutput> Outputs =>
+    [
+        new("case", WorkflowType.String, Label: "Branch", Description: "The branch that ran, or default when no case matched."),
+        new("caseNumber", WorkflowType.Number, Label: "Matched case", Description: "The number of the case that matched, starting at 1.", MayBeEmpty: true),
+    ];
 
     public override IReadOnlyList<string> PortsFor(JsonObject settings)
     {
@@ -130,7 +134,7 @@ public sealed class SwitchNode : NodeDescriptor<SwitchNode.Settings>
         {
             foreach (var c in cases)
             {
-                if (c?["port"] is JsonValue v && v.TryGetValue<string>(out var port) && port is not (DefaultPort or NodeDescriptor.ErrorPort) && !ports.Contains(port))
+                if (c is JsonObject item && item["port"] is JsonValue v && v.TryGetValue<string>(out var port) && port is not (DefaultPort or NodeDescriptor.ErrorPort) && !ports.Contains(port))
                 {
                     ports.Add(port);
                 }
@@ -139,6 +143,22 @@ public sealed class SwitchNode : NodeDescriptor<SwitchNode.Settings>
         ports.Add(DefaultPort);
         return ports;
     }
+
+    public override IReadOnlyList<SettingProblem> Check(JsonObject settings)
+    {
+        var problems = new List<SettingProblem>();
+        if (settings["cases"] is JsonArray cases)
+        {
+            for (var i = 0; i < cases.Count; i++)
+            {
+                if (cases[i] is JsonObject item && item["port"] is JsonValue v && v.TryGetValue<string>(out var port) && port is DefaultPort or NodeDescriptor.ErrorPort)
+                {
+                    problems.Add(new($"/cases/{i}/port", "switch_branch_reserved", $"'{port}' is used by the step itself. Choose another branch name."));
+                }
+            }
+        }
+        return problems;
+    }
 }
 
 public sealed class SwitchExecutor : INodeExecutor<SwitchNode.Settings>
@@ -146,14 +166,15 @@ public sealed class SwitchExecutor : INodeExecutor<SwitchNode.Settings>
     public Task<NodeResult> ExecuteAsync(NodeContext<SwitchNode.Settings> step, CancellationToken ct)
     {
         var s = step.Settings;
-        foreach (var c in s.Cases)
+        for (var i = 0; i < s.Cases.Count; i++)
         {
+            var c = s.Cases[i];
             if (Rules.Evaluate(new Rule(s.Value, Operator.Equals, c.Value, s.CaseSensitive)).Matched)
             {
-                return Task.FromResult(NodeResult.ToPort(c.Port, new { @case = c.Port }));
+                return Task.FromResult(NodeResult.ToPort(c.Port, new { @case = c.Port, caseNumber = (int?)(i + 1) }));
             }
         }
-        return Task.FromResult(NodeResult.ToPort(SwitchNode.DefaultPort, new { @case = SwitchNode.DefaultPort }));
+        return Task.FromResult(NodeResult.ToPort(SwitchNode.DefaultPort, new { @case = SwitchNode.DefaultPort, caseNumber = (int?)null }));
     }
 }
 

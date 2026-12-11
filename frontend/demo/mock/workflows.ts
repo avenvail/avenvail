@@ -76,6 +76,11 @@ export function validate(store: DemoStore, definition: Definition, kind: string)
 			const missing = !store.state.connections.some(c => c.id === id) && !store.folder(id) && !store.state.tags.some(t => t.id === id) && !store.state.fields.some(f => f.id === id)
 			if (missing) issue('resource_missing', 'This no longer exists. Choose another.', step.id, `/${key}`)
 		}
+		if (node.id === 'avenvail.core.switch' && Array.isArray(step.settings?.cases)) {
+			(step.settings.cases as { port?: unknown }[]).forEach((c, i) => {
+				if (c?.port === 'default' || c?.port === 'error') issue('switch_branch_reserved', `'${c.port}' is used by the step itself. Choose another branch name.`, step.id, `/cases/${i}/port`)
+			})
+		}
 	}
 	definition.edges.forEach((e, i) => {
 		if (!all.some(s => s.id === e.from) || !all.some(s => s.id === e.to)) issue('edge_unknown_step', `The edge from '${e.from}' to '${e.to}' names a step that doesn't exist.`, null, `/edges/${i}`)

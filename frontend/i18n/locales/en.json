@@ -2224,7 +2224,8 @@
       "allowsNoMatch": "Allows no match",
       "alwaysMatch": "Always picks a category",
       "nothingAdded": "Nothing added",
-      "editSection": "Edit {section}"
+      "editSection": "Edit {section}",
+      "moreCases": "and {n} more"
     },
     "undo": "Undo",
     "redo": "Redo",
@@ -2384,7 +2385,8 @@
       "sections": {
         "input": "Input",
         "main": "Settings",
-        "rules": "Conditions"
+        "rules": "Conditions",
+        "cases": "Cases"
       },
       "sectionErrors": "{n} problem | {n} problems",
       "summary": {
@@ -2857,7 +2859,59 @@
       "loadError": "Couldn't load the webhook URL",
       "inactive": "Calls are refused until the workflow is published and turned on."
     },
-    "newOptions": "More ways to create a workflow"
+    "newOptions": "More ways to create a workflow",
+    "switch": {
+      "valueTitle": "Value to evaluate",
+      "valueHelp": "Choose the value that determines which branch runs.",
+      "casesTitle": "Cases",
+      "casesHelp": "Define a branch for each matching value.",
+      "empty": "No cases configured. Add a case to route matching values to a workflow branch.",
+      "add": "Add case",
+      "remove": "Remove case {n}",
+      "numbered": "Case {n}",
+      "equals": "When value equals",
+      "branch": "Branch name",
+      "branchPlaceholder": "receipts",
+      "routes": "Routes to {branch} when {value} equals {match}.",
+      "routesAny": "Routes to {branch} when the value equals {match}.",
+      "shared": "Shares the {branch} branch with case {n}.",
+      "fallbackTitle": "Fallback behavior",
+      "fallback": "Runs when none of the cases match.",
+      "firstMatch": "Cases are checked from top to bottom. Only the first case that matches runs.",
+      "previewTitle": "Branch preview",
+      "previewWhen": "When the value equals {values}.",
+      "previewIncomplete": "Finish the cases above to see each branch.",
+      "or": "or",
+      "problems": {
+        "branch-missing": "Enter a branch name.",
+        "branch-invalid": "Use lowercase letters, numbers and dashes, starting with a letter or number.",
+        "branch-reserved": "“{branch}” is used by the step itself. Choose another name.",
+        "value-missing": "Enter the value to match.",
+        "value-unavailable": "This value is no longer available: the step it came from was removed or changed. Choose another.",
+        "value-number": "Enter a number.",
+        "value-boolean": "Choose True or False. Text such as “true” never equals a yes-or-no value.",
+        "value-unreachable": "Case {n} already matches this value, so this case never runs.",
+        "value-date": "Enter a date.",
+        "evaluate-missing": "Choose a value to evaluate."
+      },
+      "test": {
+        "title": "Latest test",
+        "evaluated": "Evaluated value",
+        "type": "Type",
+        "matched": "Matched",
+        "notMatched": "Not matched",
+        "notEvaluated": "Not evaluated",
+        "selected": "Branch selected",
+        "fallbackUsed": "No case matched, so the Otherwise branch ran.",
+        "failed": "The switch couldn't be evaluated, so no branch ran.",
+        "notRun": "This step didn't run in the latest test.",
+        "stale": "The switch changed after this test. Test again to see current results.",
+        "noDetails": "This test didn't record which case matched. Test again to see it.",
+        "noValue": "no value",
+        "noBranch": "an unnamed branch"
+      },
+      "previewNever": "Never runs: an earlier case matches its values first."
+    }
   },
   "automationNodes": {
     "avenvail": {
@@ -2950,26 +3004,36 @@
         },
         "switch": {
           "name": "Switch",
-          "description": "Branches on which case a value equals.",
+          "description": "Route your workflow based on the value of an input.",
           "settings": {
             "value": {
-              "title": "Value"
+              "title": "Value to evaluate"
             },
             "cases": {
               "title": "Cases",
               "port": {
-                "title": "Output"
+                "title": "Branch name"
               },
               "value": {
-                "title": "Equals"
+                "title": "When value equals"
               }
             },
             "caseSensitive": {
-              "title": "Case-sensitive"
+              "title": "Match case"
             }
           },
           "keywords": "case route branch match equals",
-          "aliases": "Route, Branch"
+          "aliases": "Route, Branch",
+          "outputs": {
+            "case": {
+              "label": "Branch",
+              "description": "The branch that ran, or default when no case matched."
+            },
+            "caseNumber": {
+              "label": "Matched case",
+              "description": "The number of the case that matched, starting at 1."
+            }
+          }
         },
         "set-values": {
           "name": "Set values",
