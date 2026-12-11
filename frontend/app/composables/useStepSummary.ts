@@ -139,7 +139,8 @@ export function useStepSummary() {
 	/** A condition as a sentence, such as "Extract text › Has text is true", or '' until it's complete. */
 	function condition(r: ConditionRule, sourceLabel: (source: string) => string, type?: ValueType, choices?: ValueChoice[]): string {
 		const operator = shownOperator(r)
-		const left = value(r.value, sourceLabel, choices)
+		const blank = r.value === '' || (isTemplate(r.value) && r.value.template === '')
+		const left = blank ? t('automations.conditions.emptyText') : value(r.value, sourceLabel, choices)
 		if (!left || !operator) return ''
 		const dates = type === 'date-time' || (type === undefined && typeof r.operand === 'string' && isoDate.test(r.operand))
 		const phraseKey = dates && te(`automations.conditions.datePhrases.${operator}`) ? `automations.conditions.datePhrases.${operator}` : `automations.conditions.phrases.${operator}`

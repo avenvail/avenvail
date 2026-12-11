@@ -1,6 +1,6 @@
 import type { Definition } from '../../../demo/mock/engine'
 import { describe, expect, it } from 'vitest'
-import { evaluateRule, mediaOutputs, render, startRunAsync, triggerAccepts } from '../../../demo/mock/engine'
+import { evaluateRule, mediaOutputs, ruleResult, render, startRunAsync, triggerAccepts } from '../../../demo/mock/engine'
 import { stateFromSnapshot, withOrigin } from '../../../demo/mock/store'
 import { backfill, parseDefinition, validate } from '../../../demo/mock/workflows'
 import { demoStore, fileNamed, snapshot } from './helpers'
@@ -86,6 +86,17 @@ describe('demo runs', () => {
 		const none = startRunAsync(store, store.state.workflows[0]!, route([{ port: 'other', value: 'x' }]), file, { test: true, delayMs: 0 })
 		await none.done
 		expect(none.run.history.find(h => h.stepId === 'route')).toMatchObject({ port: 'default', outputs: { case: 'default', caseNumber: null } })
+	})
+
+	it('compares like the backend: only numbers and dates are ordered, and true never equals text', () => {
+		expect(ruleResult({ value: 'a', operator: 'gt', operand: 1 })).toEqual({ met: false, reason: 'incomparable' })
+		expect(ruleResult({ value: 'cat', operator: 'gt', operand: 'bat' })).toEqual({ met: false, reason: 'incomparable' })
+		expect(ruleResult({ value: '2026-12-11', operator: 'gt', operand: '2026-01-01' })).toEqual({ met: true })
+		expect(ruleResult({ value: true, operator: 'equals', operand: 'true' })).toEqual({ met: false })
+		expect(ruleResult({ value: 100, operator: 'equals', operand: '100' })).toEqual({ met: true })
+		expect(ruleResult({ value: 'PDF', operator: 'equals', operand: 'pdf' })).toEqual({ met: true })
+		expect(ruleResult({ operator: 'is-empty' })).toEqual({ met: false })
+		expect(ruleResult({ value: null, operator: 'is-null' })).toEqual({ met: true })
 	})
 
 	it('leaves the library alone in a test run', async () => {

@@ -7,7 +7,10 @@
 			{{ t('automations.conditions.test.notRun') }}
 		</p>
 		<template v-else>
-			<UAlert v-if="latest.state === 'failed'" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="t('automations.conditions.test.failed', { message: latest.errorMessage ?? latest.errorCode ?? '' })" data-testid="condition-test-error" />
+			<p v-if="latest.state === 'failed'" class="flex items-start gap-1.5 text-sm text-error" data-testid="condition-test-error">
+				<UIcon name="i-lucide-circle-alert" class="size-4 shrink-0 mt-0.5" />
+				{{ t('automations.conditions.test.failed') }}
+			</p>
 			<p v-else-if="!results" class="text-sm text-muted">
 				{{ t('automations.conditions.test.noDetails') }}
 			</p>
@@ -53,12 +56,12 @@
 				</ol>
 			</template>
 			<dl class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-				<template v-if="ruleCount > 1">
+				<template v-if="rows.length > 1">
 					<dt class="text-muted">
 						{{ t('automations.conditions.test.matchMode') }}
 					</dt>
 					<dd class="text-default">
-						{{ step.settings.match === 'any' ? t('automations.conditions.matchAny') : t('automations.conditions.matchAll') }}
+						{{ ranMatch === 'any' ? t('automations.conditions.matchAny') : t('automations.conditions.matchAll') }}
 					</dd>
 				</template>
 				<template v-if="latest.port">
@@ -82,16 +85,32 @@ const display = useTestValue()
 
 const latest = computed(() => props.testHistory.at(-1))
 const draft = computed(() => (Array.isArray(props.step.settings.rules) ? props.step.settings.rules : []) as ConditionRule[])
-const ruleCount = computed(() => draft.value.length)
 const outputs = computed(() => (latest.value?.outputs ?? {}) as { conditions?: { met: boolean, reason?: string }[] })
 const results = computed(() => Array.isArray(outputs.value.conditions) ? outputs.value.conditions : null)
-const resolved = computed(() => ((latest.value?.settings as { rules?: Record<string, unknown>[] } | null)?.rules ?? []))
-const stale = computed(() => !!results.value && results.value.length !== draft.value.length)
+const ranSettings = computed(() => (latest.value?.settings ?? {}) as { rules?: ConditionRule[], match?: string })
+const resolved = computed(() => ranSettings.value.rules ?? [])
+const ranMatch = computed(() => ranSettings.value.match ?? 'all')
+
+/** Whether a setting the test resolved still matches the draft. Values from the run can't be compared, only fixed ones. */
+function same(draftValue: unknown, ranValue: unknown) {
+	if (isRefBinding(draftValue) || isTemplate(draftValue)) return true
+	return JSON.stringify(draftValue ?? null) === JSON.stringify(ranValue ?? null)
+}
+
+function unchanged(rule: ConditionRule | undefined, ran: ConditionRule | undefined) {
+	if (!rule || !ran) return false
+	return rule.operator === ran.operator && !!rule.caseSensitive === !!ran.caseSensitive && same(rule.value, ran.value) && same(rule.operand, ran.operand)
+}
+
+const stale = computed(() => !!results.value && (
+	results.value.length !== draft.value.length
+	|| (props.step.settings.match ?? 'all') !== ranMatch.value
+	|| results.value.some((_, i) => !unchanged(draft.value[i], resolved.value[i]))))
 
 const rows = computed(() => (results.value ?? []).map((result, i) => {
-	const rule = draft.value[i] ?? {}
 	const ran = resolved.value[i]
-	const operator = shownOperator(rule)
+	const rule = !stale.value ? draft.value[i] ?? {} : ran ?? {}
+	const operator = shownOperator(ran ?? rule)
 	const text = condition(rule, props.sourceLabel, conditionValueType(rule.value, props.choices), props.choices) || t('automations.conditions.numbered', { n: i + 1 })
 	const reason = result.reason && !result.met ? t(`automations.conditions.test.reasons.${result.reason}`) : undefined
 	return {

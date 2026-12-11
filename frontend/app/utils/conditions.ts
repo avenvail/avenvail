@@ -7,7 +7,7 @@ export interface ConditionRule {
 	[key: string]: unknown
 }
 
-export type ConditionProblem = 'value-missing' | 'value-unavailable' | 'operator-incompatible' | 'operand-missing' | 'operand-number' | 'operand-boolean' | 'operand-date'
+export type ConditionProblem = 'value-missing' | 'value-unavailable' | 'operator-missing' | 'operator-incompatible' | 'operand-missing' | 'operand-unavailable' | 'operand-number' | 'operand-boolean' | 'operand-date'
 
 /** Operators that compare the value with nothing else. */
 export const unaryOperators = ['exists', 'not-exists', 'is-null', 'is-not-null', 'is-empty', 'is-not-empty'] as const
@@ -31,7 +31,7 @@ export const operatorsByType: Partial<Record<ValueType, string[]>> = {
 	'working-attachment': [...textReading, ...presence],
 	'number': ['equals', 'not-equals', ...ordered, ...presence],
 	'date-time': ['lt', 'gt', 'lte', 'gte', 'equals', 'not-equals', ...presence],
-	'duration': [...ordered, 'equals', 'not-equals', ...presence],
+	'duration': ['equals', 'not-equals', ...presence],
 	'string-list': ['contains', 'not-contains', 'is-empty', 'is-not-empty', ...presence],
 	'list': ['contains', 'not-contains', 'is-empty', 'is-not-empty', ...presence],
 	'object': presence,
@@ -104,6 +104,13 @@ export function operandType(type: ValueType, operator: string | undefined): Valu
 	return ['number', 'boolean', 'date-time', 'duration', 'string'].includes(type) ? type : 'any'
 }
 
+/** The condition without a "Match case" setting that no longer changes anything. */
+export function withoutStaleMatchCase(rule: ConditionRule, type: ValueType): ConditionRule {
+	if (rule.caseSensitive === undefined || matchCaseApplies(rule, type)) return rule
+	const { caseSensitive: _, ...rest } = rule
+	return rest
+}
+
 /** Whether "Match case" changes anything for this condition. */
 export function matchCaseApplies(rule: ConditionRule, type: ValueType) {
 	const operator = shownOperator(rule) ?? ''
@@ -116,7 +123,10 @@ export function conditionProblems(rule: ConditionRule, type: ValueType, choices:
 	if (rule.value === undefined) problems.push({ key: 'value', problem: 'value-missing' })
 	else if (isRefBinding(rule.value) && !findChoice(choices, rule.value.ref)) problems.push({ key: 'value', problem: 'value-unavailable' })
 	const operator = shownOperator(rule)
-	if (!operator) return problems
+	if (!operator) {
+		problems.push({ key: 'operator', problem: 'operator-missing' })
+		return problems
+	}
 	if (!operatorFits(operator, type)) problems.push({ key: 'operator', problem: 'operator-incompatible' })
 	if (!needsOperand(operator)) return problems
 	const operand = rule.operand
@@ -124,7 +134,11 @@ export function conditionProblems(rule: ConditionRule, type: ValueType, choices:
 		problems.push({ key: 'operand', problem: 'operand-missing' })
 		return problems
 	}
-	if (isRefBinding(operand) || isTemplate(operand)) return problems
+	if (isRefBinding(operand)) {
+		if (!findChoice(choices, operand.ref)) problems.push({ key: 'operand', problem: 'operand-unavailable' })
+		return problems
+	}
+	if (isTemplate(operand)) return problems
 	const want = operandType(type, operator)
 	if (want === 'number' && typeof operand !== 'number') problems.push({ key: 'operand', problem: 'operand-number' })
 	if (want === 'boolean' && typeof operand !== 'boolean') problems.push({ key: 'operand', problem: 'operand-boolean' })

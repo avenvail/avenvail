@@ -25,6 +25,7 @@ const matchSchema: SettingSchema = { 'x-type': 'string', 'enum': ['all', 'any'] 
 const choices: ValueChoice[] = [
 	{ path: 'steps.ocr.hasText', type: 'boolean', source: 'ocr', label: 'hasText', title: 'Has text', mayBeMissing: false },
 	{ path: 'steps.ocr.text', type: 'string', source: 'ocr', label: 'text', title: 'Text', mayBeMissing: false },
+	{ path: 'steps.set.code', type: 'any', source: 'set', label: 'code', title: 'Code', mayBeMissing: false },
 	{ path: 'trigger.file', type: 'file', source: 'trigger', label: 'file', mayBeMissing: false, children: [
 		{ path: 'trigger.file.width', type: 'number', source: 'trigger', label: 'width', mayBeMissing: false },
 		{ path: 'trigger.file.mimeType', type: 'string', source: 'trigger', label: 'mimeType', mayBeMissing: false },
@@ -47,7 +48,7 @@ async function mountBuilder(initial: ConditionRule[] | undefined, match?: string
 				settings: { rules: rules.value, match: matchValue.value },
 				workflowKind: 'library',
 				strict: options.strict ?? false,
-				sourceLabel: (s: string) => s === 'ocr' ? 'Extract text' : s === 'trigger' ? 'Trigger' : s,
+				sourceLabel: (s: string) => s === 'ocr' ? 'Extract text' : s === 'trigger' ? 'Trigger' : s === 'set' ? 'Set' : s,
 				sourceIcon: () => undefined,
 				unsuggest: () => {},
 				touch: () => {},
@@ -170,9 +171,36 @@ describe('ConditionBuilder', () => {
 		expect(text(wrapper, 'branches-notice')).toEqual(['Add a condition to choose which branch runs.'])
 	})
 
+	it('keeps a typed comparison value as text while typing, and reads true or false once the field is left', async () => {
+		const { wrapper, rules } = await mountBuilder([{ value: { ref: 'steps.set.code' }, operator: 'equals' }])
+		const input = () => wrapper.get('[data-testid="setting-/rules/0/operand"] input')
+		await input().setValue('true')
+		expect(rules.value![0]!.operand).toBe('true')
+		await input().setValue('true_positive')
+		expect(rules.value![0]!.operand).toBe('true_positive')
+		await input().setValue('true')
+		await input().trigger('blur')
+		expect(rules.value![0]).toEqual({ value: { ref: 'steps.set.code' }, operator: 'equals', operand: true })
+		expect(text(wrapper, 'rule-label')).toEqual(['Set › Code is true'])
+	})
+
+	it('names empty text in the summary and branch behavior', async () => {
+		const { wrapper } = await mountBuilder([{ value: '', operator: 'is-empty' }])
+		expect(text(wrapper, 'rule-label')).toEqual(['empty text is empty'])
+		expect(text(wrapper, 'branch-text-true')).toEqual(['Runs when empty text is empty.'])
+	})
+
+	it('stays on Workflow value when a picked comparison value is cleared', async () => {
+		const { wrapper, rules } = await mountBuilder([{ value: { ref: 'trigger.file.width' }, operator: 'gt', operand: { ref: 'trigger.file.width' } }])
+		const operand = wrapper.get('[data-testid="setting-/rules/0/operand"]')
+		await operand.get('[data-testid="value-ref-clear"]').trigger('click')
+		expect(rules.value![0]!.operand).toBeUndefined()
+		expect(operand.get('[data-testid="value-mode-ref"]').attributes('aria-pressed')).toBe('true')
+	})
+
 	it('shows what is missing on an untouched condition only after a publish or test attempt', async () => {
 		const { wrapper } = await mountBuilder([{}], undefined, { strict: true })
-		expect(text(wrapper, 'control-problem')).toEqual(['Choose a value to check.'])
+		expect(text(wrapper, 'control-problem')).toEqual(['Choose a value to check.', 'Choose an operator.'])
 	})
 
 	it('treats false, 0 and empty text as set', async () => {

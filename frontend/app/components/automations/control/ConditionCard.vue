@@ -101,7 +101,7 @@ function at(key: string) {
 const operatorError = computed(() => ctx.value.issues.find(x => x.path === at('operator') && x.severity === 'error')?.message)
 
 /** Problems show once the condition is started, or after a publish or test attempt, not on a new empty condition. */
-const started = computed(() => ctx.value.strict || props.rule.operator !== undefined)
+const started = computed(() => ctx.value.strict || props.rule.operator !== undefined || props.rule.value !== undefined)
 const problems = computed(() => started.value ? conditionProblems(props.rule, type.value, ctx.value.choices) : [])
 
 function problemText(key: 'value' | 'operator' | 'operand') {
@@ -115,12 +115,12 @@ function set(key: string, value: unknown) {
 	const next = { ...props.rule }
 	if (value === undefined) delete next[key]
 	else next[key] = value
-	emit('update', next)
+	emit('update', withoutStaleMatchCase(next, conditionValueType(next.value, ctx.value.choices)))
 	ctx.value.touch(at(key))
 }
 
 function setOperator(value: string) {
-	emit('update', withOperator(props.rule, value))
+	emit('update', withoutStaleMatchCase(withOperator(props.rule, value), type.value))
 	ctx.value.touch(at('operator'))
 }
 </script>

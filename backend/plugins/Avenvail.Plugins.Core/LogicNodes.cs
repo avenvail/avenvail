@@ -38,7 +38,7 @@ public sealed record Rule(
     [property: Setting("Value to check"), Bindable] JsonElement Value,
     [property: Setting("Operator"), Required] Operator Operator,
     [property: Setting("Comparison value"), Bindable] JsonElement Operand = default,
-    [property: Setting("Case-sensitive"), Advanced] bool CaseSensitive = false);
+    [property: Setting("Match case"), Advanced] bool CaseSensitive = false);
 
 public sealed class ConditionNode : NodeDescriptor<ConditionNode.Settings>
 {

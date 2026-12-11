@@ -52,7 +52,7 @@ describe('ConditionTest', () => {
 
 	it('tells an evaluation error apart from a condition that was not met', async () => {
 		const wrapper = await mount(history({ state: 'failed', port: null, outputs: null, errorCode: 'regex_invalid', errorMessage: 'The pattern isn\'t valid.' }))
-		expect(wrapper.get('[data-testid="condition-test-error"]').text()).toContain('couldn\'t be evaluated: The pattern isn\'t valid.')
+		expect(wrapper.get('[data-testid="condition-test-error"]').text()).toBe('The condition couldn\'t be evaluated, so no branch ran.')
 		expect(wrapper.find('[data-testid="condition-result-0"]').exists()).toBe(false)
 	})
 
@@ -60,5 +60,15 @@ describe('ConditionTest', () => {
 		const edited = { ...step, settings: { rules: [step.settings.rules as unknown[]][0]!.slice(0, 1) } } as StepDefinition
 		expect((await mount(history({}), edited)).text()).toContain('The conditions changed after this test')
 		expect((await mount(undefined)).text()).toContain('didn\'t run in the latest test')
+	})
+
+	it('notices a condition edited in place and shows each one as it ran, with the match mode it ran with', async () => {
+		const rules = step.settings.rules as Record<string, unknown>[]
+		const edited = { ...step, settings: { match: 'all', rules: [{ ...rules[0], operator: 'lt' }, ...rules.slice(1)] } } as StepDefinition
+		const wrapper = await mount(history({}), edited)
+		expect(wrapper.text()).toContain('The conditions changed after this test')
+		expect(wrapper.get('[data-testid="condition-result-0"]').text()).toContain('1200 is greater than 1000')
+		expect(wrapper.get('[data-testid="condition-result-0"]').get('[data-testid="condition-outcome"]').text()).toBe('Met')
+		expect(wrapper.text()).toContain('Any condition (OR)')
 	})
 })
