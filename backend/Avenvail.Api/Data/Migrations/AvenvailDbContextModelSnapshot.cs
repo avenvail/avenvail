@@ -15,7 +15,7 @@ namespace Avenvail.Api.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Avenvail.Api.Ai.AiModelCatalog", b =>
                 {
@@ -891,9 +891,9 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.HasIndex("State", "TrashedAt");
 
-                    b.HasIndex("OwnerId", "FolderId", "State");
-
                     b.HasIndex("OwnerId", "State", "CreatedAt");
+
+                    b.HasIndex("OwnerId", "FolderId", "State", "Id");
 
                     b.ToTable("Files", (string)null);
                 });
