@@ -30,7 +30,7 @@ Avenvail runs in a single Docker container with no external database, cache, or 
 
 ## Quick start
 
-You need a Linux server (`amd64` or `arm64`) with Docker Compose. In an empty folder, download [`compose.yaml`](compose.yaml) and the example settings:
+You need Docker with Compose on an `amd64` or `arm64` machine. A Linux server or NAS works, and so does Docker Desktop on Windows or macOS. In an empty folder, download [`compose.yaml`](compose.yaml) and the example settings:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/avenvail/avenvail/main/compose.yaml
