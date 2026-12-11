@@ -144,7 +144,10 @@ internal sealed class OpenAiCompatibleClient(ConnectionContext<OpenAiCompatibleC
                 new JsonObject { ["role"] = "system", ["content"] = request.Instructions },
                 new JsonObject { ["role"] = "user", ["content"] = content }),
         };
-        body[UsesCompletionTokens() ? "max_completion_tokens" : "max_tokens"] = request.Generation.MaxOutputTokens;
+        if (request.Generation.MaxOutputTokens is { } maxOutput)
+        {
+            body[UsesCompletionTokens() ? "max_completion_tokens" : "max_tokens"] = maxOutput;
+        }
         if (request.Generation.Temperature is { } temperature)
         {
             body["temperature"] = temperature;

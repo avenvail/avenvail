@@ -76,7 +76,11 @@ internal sealed class GeminiClient(ConnectionContext<GeminiConnection.Settings> 
                 _ => throw new ArgumentOutOfRangeException(nameof(request)),
             });
         }
-        var generation = new JsonObject { ["maxOutputTokens"] = request.Generation.MaxOutputTokens };
+        var generation = new JsonObject();
+        if (request.Generation.MaxOutputTokens is { } maxOutput)
+        {
+            generation["maxOutputTokens"] = maxOutput;
+        }
         if (request.Generation.Temperature is { } temperature)
         {
             generation["temperature"] = temperature;

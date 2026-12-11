@@ -152,6 +152,18 @@ public sealed class AiAdapterTests
     }
 
     [Fact]
+    public void Requests_without_an_output_limit_leave_it_to_the_provider_except_anthropic()
+    {
+        var request = Request("model", AiOutputMode.Prompted) with { Generation = new AiGeneration(null) };
+        var openAi = new OpenAiCompatibleClient(Context(new OpenAiCompatibleConnection.Settings("https://api.openai.com/v1", "key")));
+
+        Assert.False(openAi.Body(request with { Model = "gpt-4.1-mini" }).ContainsKey("max_completion_tokens"));
+        Assert.False(openAi.Body(request).ContainsKey("max_tokens"));
+        Assert.False(GeminiClient.Body(request)["generationConfig"]!.AsObject().ContainsKey("maxOutputTokens"));
+        Assert.Equal(AnthropicClient.FallbackOutputTokens, AnthropicClient.Body(request)["max_tokens"]!.GetValue<int>());
+    }
+
+    [Fact]
     public void Gemini_native_request_uses_response_json_schema()
     {
         Same(Fixture("gemini/request-native.json"), GeminiClient.Body(Request("gemini-2.5-flash", AiOutputMode.Native)));

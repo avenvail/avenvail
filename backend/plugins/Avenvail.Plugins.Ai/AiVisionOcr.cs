@@ -37,7 +37,7 @@ internal sealed class AiVisionOcrClient(IAiChatClient chat, IReadOnlyDictionary<
     {
         var model = chat.Defaults.Model
             ?? throw new NodeException("ai_model_missing", "Set a default model on this connection. Extract text reads images with it.");
-        var maxOutput = Math.Min(chat.Defaults.MaxOutputTokens ?? limits.MaxOutputTokens, limits.MaxOutputTokens);
+        var maxOutput = limits.OutputLimit(null, chat.Defaults, model, null, _ => { }).Tokens;
         var temperature = features.TryGetValue(AiChat.CapabilityKey, out var f) && f.Contains(AiChat.Temperature) ? 0 : (double?)null;
         return OcrMediaTypes.IsImage(request.MediaType)
             ? new AiChatRequest(model, Instructions, [new AiPart.Image(request.MediaType, image)], new AiGeneration(maxOutput, temperature))
@@ -57,7 +57,9 @@ internal sealed class AiVisionOcrClient(IAiChatClient chat, IReadOnlyDictionary<
         var response = await chat.CompleteAsync(Request(request, buffer.ToArray()), ct);
         var text = response.Finish switch
         {
-            AiFinish.Length => throw new NodeException("ai_output_truncated", "The transcription reached the connection's output token limit before it was finished. Raise Max output tokens on the connection."),
+            AiFinish.Length => throw new NodeException("ai_output_truncated", chat.Defaults.MaxOutputTokens is null && limits.MaxOutputTokens is null
+                ? "The transcription reached the model's output limit before it was finished. Split the document, or choose a model that can write more."
+                : "The transcription reached the connection's output token limit before it was finished. Raise Max output tokens on the connection."),
             AiFinish.Refused => throw new NodeException("ai_refused", "The model declined to read the file.") { Detail = response.Refusal },
             AiFinish.Filtered => throw new NodeException("ai_refused", "The provider's safety filters stopped the answer.") { Detail = response.Refusal },
             _ => Clean(response.Text),

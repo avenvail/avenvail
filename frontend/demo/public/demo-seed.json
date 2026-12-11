@@ -14951,11 +14951,11 @@
 								"minimum": 1,
 								"maximum": 1000000,
 								"title": "Max output tokens",
-								"description": "The longest answer a step may ask for, in tokens. Steps can set their own.",
+								"description": "The longest answer a step may ask for, in tokens. Empty uses the model's own limit. Steps can set their own.",
 								"x-nullable": true,
 								"x-bindable": false,
 								"x-advanced": true,
-								"x-placeholder": "Server default"
+								"x-placeholder": "Model's limit"
 							},
 							"maxInputCharacters": {
 								"x-type": "number",
@@ -15753,11 +15753,11 @@
 								"minimum": 1,
 								"maximum": 1000000,
 								"title": "Max output tokens",
-								"description": "The longest answer a step may ask for, in tokens. Steps can set their own.",
+								"description": "The longest answer a step may ask for, in tokens. Empty uses the model's own limit. Steps can set their own.",
 								"x-nullable": true,
 								"x-bindable": false,
 								"x-advanced": true,
-								"x-placeholder": "Server default"
+								"x-placeholder": "Model's limit"
 							},
 							"maxInputCharacters": {
 								"x-type": "number",
@@ -16463,11 +16463,11 @@
 								"minimum": 1,
 								"maximum": 1000000,
 								"title": "Max output tokens",
-								"description": "The longest answer a step may ask for, in tokens. Steps can set their own.",
+								"description": "The longest answer a step may ask for, in tokens. Empty uses the model's own limit. Steps can set their own.",
 								"x-nullable": true,
 								"x-bindable": false,
 								"x-advanced": true,
-								"x-placeholder": "Server default"
+								"x-placeholder": "Model's limit"
 							},
 							"maxInputCharacters": {
 								"x-type": "number",

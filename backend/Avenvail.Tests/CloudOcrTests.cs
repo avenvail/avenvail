@@ -515,8 +515,10 @@ public sealed class CloudOcrTests
 
         Assert.Equal("Total 12.50", result.Text);
         Assert.Equal("vision-model", chat.Sent!.Model);
-        Assert.Equal(4_096, chat.Sent.Generation.MaxOutputTokens);
+        Assert.Equal(8_000, chat.Sent.Generation.MaxOutputTokens);
         Assert.Null(chat.Sent.Generation.Temperature);
+        var capped = new AiVisionOcrClient(chat, new Dictionary<string, IReadOnlyList<string>>(), new AiLimits { MaxOutputTokens = 4_096 });
+        Assert.Equal("ai_limit_exceeded", Assert.Throws<NodeException>(() => capped.Request(Image(), [1])).Code);
         Assert.IsType<AiPart.Image>(Assert.Single(chat.Sent.Input));
         Assert.Equal("", AiVisionOcrClient.Clean(" [No text] "));
 

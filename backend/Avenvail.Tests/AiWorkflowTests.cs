@@ -25,6 +25,7 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
         {
             ["Avenvail:Outbound:AllowedHosts:0"] = "127.0.0.1",
             ["Avenvail:Plugins:avenvail.ai:MaxInputCharacters"] = "2000",
+            ["Avenvail:Plugins:avenvail.ai:MaxOutputTokens"] = "32000",
         },
         ExtraServices = s => s.AddAvenvailPlugins(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), typeof(TestConnectionsPlugin)),
     };
@@ -353,6 +354,32 @@ public sealed partial class AiWorkflowTests : IAsyncLifetime
         var usage = await WithDbAsync(db => db.Set<ConnectionUsage>().SingleAsync(u => u.ConnectionId == id));
         Assert.Equal(100, usage.InputTokens);
         Assert.Equal(110, usage.ChargedTokens);
+    }
+
+    [Fact]
+    public async Task Steps_ask_for_the_models_own_output_limit_and_lower_larger_values_to_it()
+    {
+        _models = new JsonObject { ["data"] = new JsonArray(new JsonObject { ["id"] = "llama3.2:latest", ["top_provider"] = new JsonObject { ["max_completion_tokens"] = 8_192 } }) };
+        var id = await ConnectionAsync(defaultModel: "llama3.2:latest");
+        var categories = new[] { new { id = "a", label = "A" } };
+
+        _answers.Enqueue("""{"category":"a","confidence":1,"reason":"Only one."}""");
+        var run = await RunAsync(id, new { connection = new { id }, text = "Hi", categories }, "avenvail.ai.classify@1");
+        Assert.Equal(32_000, Assert.Single(Chats())["max_tokens"]!.GetValue<int>());
+        Assert.Equal("server", Outputs(run).GetProperty("ai").GetProperty("maxOutputSource").GetString());
+
+        await ApiAsync(HttpMethod.Post, $"/api/v1/connections/{id}/models/refresh");
+        _answers.Enqueue("""{"category":"a","confidence":1,"reason":"Only one."}""");
+        run = await RunAsync(id, new { connection = new { id }, text = "Hi", categories }, "avenvail.ai.classify@1");
+        Assert.Equal(8_192, Chats().Last()["max_tokens"]!.GetValue<int>());
+        var ai = Outputs(run).GetProperty("ai");
+        Assert.Equal(8_192, ai.GetProperty("maxOutputTokens").GetInt32());
+        Assert.Equal("model", ai.GetProperty("maxOutputSource").GetString());
+
+        _answers.Enqueue("""{"category":"a","confidence":1,"reason":"Only one."}""");
+        run = await RunAsync(id, new { connection = new { id }, text = "Hi", maxOutputTokens = 20_000, categories }, "avenvail.ai.classify@1");
+        Assert.Equal("succeeded", run.GetProperty("run").GetProperty("state").GetString());
+        Assert.Equal(8_192, Chats().Last()["max_tokens"]!.GetValue<int>());
     }
 
     [Fact]
