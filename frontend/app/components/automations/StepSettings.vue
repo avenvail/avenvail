@@ -110,7 +110,7 @@
 
 				<template v-if="node">
 					<AutomationsInspectorSection v-if="ruleKey">
-						<AutomationsConditionRules
+						<AutomationsControlConditionBuilder
 							:rules="step.settings[ruleKey] as Record<string, unknown>[] | undefined"
 							:match="step.settings.match as string | undefined"
 							:schema="properties[ruleKey]!"

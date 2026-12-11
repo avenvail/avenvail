@@ -191,6 +191,7 @@ export function evaluateRule(rule: { value?: unknown, operator?: string, operand
 		if (!Number.isNaN(nx) && !Number.isNaN(ny)) return nx - ny
 		return text(x).localeCompare(text(y))
 	}
+	if (unreadReason(rule)) return false
 	switch (rule.operator) {
 		case 'equals': return Array.isArray(a) ? a.some(i => fix(i) === fix(b)) : fix(a) === fix(b)
 		case 'not-equals': return Array.isArray(a) ? !a.some(i => fix(i) === fix(b)) : fix(a) !== fix(b)
@@ -216,6 +217,15 @@ export function evaluateRule(rule: { value?: unknown, operator?: string, operand
 		case 'is-not-empty': return !empty(a)
 		default: return false
 	}
+}
+
+/** Why a rule couldn't compare its value, as the backend reports it. */
+function unreadReason(rule: { value?: unknown, operator?: string, operand?: unknown }) {
+	if (!rule.operator || ['exists', 'not-exists', 'is-null', 'is-not-null', 'is-empty', 'is-not-empty'].includes(rule.operator)) return undefined
+	if (rule.value === undefined) return 'missing'
+	if (rule.value === null) return 'null'
+	if (rule.operand === undefined || rule.operand === null) return 'no-operand'
+	return undefined
 }
 
 // Sample outputs for simulated steps --------------------------------------------------------------------------------
@@ -728,7 +738,11 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 			const rules = (s.rules as Parameters<typeof evaluateRule>[0][] | undefined) ?? []
 			const results = rules.map(evaluateRule)
 			const result = s.match === 'any' ? results.some(Boolean) : results.every(Boolean)
-			return { port: result ? 'true' : 'false', outputs: { result }, log: results.map((r, i) => `Rule ${i + 1}: ${rules[i]?.operator} → ${r ? 'True' : 'False'}`).join('\n') }
+			const conditions = rules.map((r, i) => {
+				const reason = unreadReason(r)
+				return reason && !results[i] ? { met: false, reason } : { met: results[i] }
+			})
+			return { port: result ? 'true' : 'false', outputs: { result, conditions }, log: results.map((r, i) => `Rule ${i + 1}: ${rules[i]?.operator} → ${r ? 'True' : 'False'}`).join('\n') }
 		}
 		case 'avenvail.core.switch': {
 			const cases = (s.cases as { value?: unknown, port: string }[] | undefined) ?? []

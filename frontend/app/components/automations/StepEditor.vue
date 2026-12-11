@@ -70,10 +70,15 @@
 								/>
 							</div>
 							<section v-if="ruleKey && node" :id="anchor('rules')" class="py-6 border-b border-default last:border-b-0 space-y-4 scroll-mt-2" data-testid="section-rules">
-								<h3 class="text-sm font-semibold text-highlighted">
-									{{ t('automations.inspector.sections.rules') }}
-								</h3>
-								<AutomationsConditionRules
+								<div class="space-y-1">
+									<h3 class="text-sm font-semibold text-highlighted">
+										{{ t('automations.conditions.title') }}
+									</h3>
+									<p class="text-sm text-muted max-w-prose">
+										{{ t('automations.conditions.help') }}
+									</p>
+								</div>
+								<AutomationsControlConditionBuilder
 									:rules="step.settings[ruleKey] as Record<string, unknown>[] | undefined"
 									:match="step.settings.match as string | undefined"
 									:schema="properties[ruleKey]!"
@@ -173,6 +178,7 @@
 								{{ t('automations.configure.testHelp') }}
 							</p>
 							<AutomationsStepTest :node="node" :test-step="testStep" :test-history="testHistory" :readonly="readonly" @test="emit('test')" />
+							<AutomationsControlConditionTest v-if="node?.id === 'avenvail.core.condition'" :step="step" :test-step="testStep" :test-history="testHistory" :choices="choices" :source-label="sourceLabel" />
 						</div>
 					</template>
 				</UTabs>

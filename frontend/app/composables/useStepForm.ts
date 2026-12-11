@@ -12,6 +12,7 @@ export interface StepFormProps {
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
 	usages?: (output: string, value: string) => string[]
+	strict?: boolean
 }
 
 export interface StepFormEvents {
@@ -60,6 +61,7 @@ export function useStepForm(props: StepFormProps, events: StepFormEvents) {
 		sourceLabel: props.sourceLabel,
 		sourceIcon: props.sourceIcon,
 		usages: props.usages,
+		strict: !!props.strict,
 		unsuggest: events.unsuggest,
 		touch: events.touch,
 		update,

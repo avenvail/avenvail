@@ -1,9 +1,14 @@
-const unary = new Set(['exists', 'not-exists', 'is-null', 'is-not-null', 'is-empty', 'is-not-empty'])
+const isoDate = /^\d{4}-\d{2}-\d{2}T/
 
 /** "purchaseDate" as "Purchase date". */
 export function humanizeKey(key: string) {
 	const words = key.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim().toLowerCase()
 	return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/** An output key such as "hasText" as "Has text"; names that aren't keys, such as field ids, stay as they are. */
+export function friendlyKey(name: string) {
+	return /^[a-z][\w-]*$/i.test(name) && !/^[\da-f]{8}-/i.test(name) ? humanizeKey(name) : name
 }
 
 /** What a list item calls itself: its label or name, or its key made readable. */
@@ -17,7 +22,7 @@ export function itemLabel(item: unknown) {
 }
 
 export function useStepSummary() {
-	const { t, te } = useI18n()
+	const { t, te, locale } = useI18n()
 	const catalogue = useWorkflowNodes()
 	const { byId: tagsById, loaded: tagsLoaded, ensure: ensureTags } = useTags()
 	const { path: folderPath, loaded: foldersLoaded, ensure: ensureFolders } = useFolders()
@@ -37,34 +42,48 @@ export function useStepSummary() {
 
 	function field(name: string) {
 		const key = `automations.fields.${name}`
-		return te(key) ? t(key) : name
+		return te(key) ? t(key) : friendlyKey(name)
 	}
 
-	function refText(path: string, sourceLabel: (source: string) => string) {
+	/** A value's own name: its translated key, an output's label, a field's label, or its key made readable. */
+	function choiceName(choice: ValueChoice) {
+		const key = `automations.fields.${choice.label}`
+		if (te(key)) return t(key)
+		return choice.title || (choice.path.startsWith('subject.fields.') ? choice.label : friendlyKey(choice.label))
+	}
+
+	function names(path: string, from: number, choices?: ValueChoice[]) {
 		const parts = path.split('.')
-		if (parts[0] === 'steps') return [sourceLabel(parts[1] ?? ''), ...parts.slice(2).map(field)].join(' › ')
-		if (parts[0] === 'subject' || parts[0] === 'trigger') return parts.slice(1).map(field).join(' › ')
-		return parts.map(field).join(' › ')
+		return parts.slice(from).map((part, i) => {
+			const choice = choices && findChoice(choices, parts.slice(0, from + i + 1).join('.'))
+			return choice ? choiceName(choice) : field(part)
+		})
+	}
+
+	function refText(path: string, sourceLabel: (source: string) => string, choices?: ValueChoice[]) {
+		const parts = path.split('.')
+		if (parts[0] === 'steps') return [sourceLabel(parts[1] ?? ''), ...names(path, 2, choices)].join(' › ')
+		if (parts[0] === 'subject' || parts[0] === 'trigger') return names(path, 1, choices).join(' › ')
+		return names(path, 0, choices).join(' › ')
 	}
 
 	/** A reference with its source, such as "Resize › Content" or "Trigger › File › Width". */
-	function refLabel(path: string, sourceLabel: (source: string) => string) {
+	function refLabel(path: string, sourceLabel: (source: string) => string, choices?: ValueChoice[]) {
 		const parts = path.split('.')
-		if (parts[0] === 'steps') return [sourceLabel(parts[1] ?? ''), ...parts.slice(2).map(field)].join(' › ')
-		if (parts[0] === 'trigger') return [sourceLabel('trigger'), ...parts.slice(1).map(field)].join(' › ')
-		if (parts[0] === 'subject') return [sourceLabel('subject'), ...parts.slice(1).map(field)].join(' › ')
-		return [sourceLabel(parts[0] ?? ''), ...parts.slice(1).map(field)].join(' › ')
+		if (parts[0] === 'steps') return [sourceLabel(parts[1] ?? ''), ...names(path, 2, choices)].join(' › ')
+		if (parts[0] === 'trigger' || parts[0] === 'subject') return [sourceLabel(parts[0]), ...names(path, 1, choices)].join(' › ')
+		return [sourceLabel(parts[0] ?? ''), ...names(path, 1, choices)].join(' › ')
 	}
 
 	function templateText(template: string) {
 		return template.replace(/\{\{\s*([\w.]+)[^}]*\}\}/g, (_, path: string) => `{${field(path.split('.').pop() ?? path)}}`)
 	}
 
-	function value(v: unknown, sourceLabel: (source: string) => string): string {
+	function value(v: unknown, sourceLabel: (source: string) => string, choices?: ValueChoice[]): string {
 		if (v === undefined || v === null || v === '') return ''
-		if (isRefBinding(v)) return refText(v.ref, sourceLabel)
+		if (isRefBinding(v)) return refText(v.ref, sourceLabel, choices)
 		if (isTemplate(v)) return templateText(v.template)
-		if (Array.isArray(v)) return v.map(x => value(x, sourceLabel)).filter(Boolean).join(', ')
+		if (Array.isArray(v)) return v.map(x => value(x, sourceLabel, choices)).filter(Boolean).join(', ')
 		if (typeof v === 'object') return ''
 		return typeof v === 'string' && v.includes('{{') ? templateText(v) : String(v)
 	}
@@ -105,11 +124,29 @@ export function useStepSummary() {
 		return t('automations.summary.more', { items: items.slice(0, max).join(', '), n: items.length - max })
 	}
 
-	function rule(r: Record<string, unknown>, node: NodeItem | undefined, sourceLabel: (source: string) => string) {
-		const operator = typeof r.operator === 'string' ? catalogue.enumLabel(node, ['rules', 'operator'], r.operator) : ''
-		const left = value(r.value, sourceLabel)
+	/** A fixed value as a summary quotes it: text in quotes, dates formatted, other values as they are. */
+	function literal(v: unknown, sourceLabel: (source: string) => string, type?: ValueType, choices?: ValueChoice[]): string {
+		if (isRefBinding(v) || isTemplate(v)) return value(v, sourceLabel, choices)
+		if (typeof v === 'string') {
+			if ((type === 'date-time' || isoDate.test(v)) && !Number.isNaN(Date.parse(v))) return new Date(v).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' })
+			return t('automations.conditions.quoted', { value: v })
+		}
+		if (typeof v === 'boolean') return t(`automations.conditions.${v}`)
+		if (Array.isArray(v)) return v.map(x => literal(x, sourceLabel)).join(', ')
+		return value(v, sourceLabel)
+	}
+
+	/** A condition as a sentence, such as "Extract text › Has text is true", or '' until it's complete. */
+	function condition(r: ConditionRule, sourceLabel: (source: string) => string, type?: ValueType, choices?: ValueChoice[]): string {
+		const operator = shownOperator(r)
+		const left = value(r.value, sourceLabel, choices)
 		if (!left || !operator) return ''
-		return unary.has(String(r.operator)) ? `${left} ${operator}` : `${left} ${operator} ${value(r.operand, sourceLabel) || '…'}`
+		const dates = type === 'date-time' || (type === undefined && typeof r.operand === 'string' && isoDate.test(r.operand))
+		const phraseKey = dates && te(`automations.conditions.datePhrases.${operator}`) ? `automations.conditions.datePhrases.${operator}` : `automations.conditions.phrases.${operator}`
+		const phrase = te(phraseKey) ? t(phraseKey) : operator
+		if (!needsOperand(operator)) return `${left} ${phrase}`
+		if (r.operand === undefined || r.operand === null || r.operand === '') return r.operand === '' ? `${left} ${phrase} ${t('automations.conditions.emptyText')}` : ''
+		return `${left} ${phrase} ${literal(r.operand, sourceLabel, type, choices)}`
 	}
 
 	/** A short, human summary of what a step is set to do, or '' when there's nothing useful to say. */
@@ -139,7 +176,7 @@ export function useStepSummary() {
 			case 'avenvail.core.upload-quarantined':
 				return Array.isArray(s.mimeTypes) && s.mimeTypes.length ? joined((s.mimeTypes as string[]).map(v => fileTypeLabel(t, v))) : t('automations.summary.anyUpload')
 			case 'avenvail.core.condition': {
-				const rules = Array.isArray(s.rules) ? (s.rules as Record<string, unknown>[]).map(r => rule(r, node, sourceLabel)).filter(Boolean) : []
+				const rules = Array.isArray(s.rules) ? (s.rules as ConditionRule[]).map(r => condition(r, sourceLabel)).filter(Boolean) : []
 				if (!rules.length) return ''
 				const glue = s.match === 'any' ? t('automations.summary.or') : t('automations.summary.and')
 				return rules.length > 2 ? t('automations.summary.more', { items: rules[0], n: rules.length - 1 }) : rules.join(` ${glue} `)
@@ -254,5 +291,5 @@ export function useStepSummary() {
 		return joined(parts.filter(Boolean))
 	}
 
-	return { summarize, sectionSummary, refText, refLabel, value, duration, tags, folder, joined, field }
+	return { summarize, sectionSummary, refText, refLabel, choiceName, value, literal, condition, duration, tags, folder, joined, field }
 }

@@ -50,6 +50,26 @@ describe('demo runs', () => {
 		expect((describe.outputs as { description: string }).description).toMatch(/tea/i)
 	})
 
+	it('reports each condition like the backend', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const check: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.file-uploaded@1', settings: {} },
+			steps: [{ id: 'check', type: 'avenvail.core.condition@1', settings: { match: 'any', rules: [
+				{ value: { ref: 'trigger.file.name' }, operator: 'contains', operand: 'tea' },
+				{ value: { ref: 'trigger.file.name' }, operator: 'gt' },
+			] } }],
+			edges: [{ from: 'trigger', to: 'check' }],
+		}
+		const { run, done } = startRunAsync(store, store.state.workflows[0]!, check, file, { test: true, delayMs: 0 })
+		await done
+		const step = run.history.find(h => h.stepId === 'check')!
+		expect([step.state, step.errorMessage, step.port]).toEqual(['succeeded', null, 'true'])
+		expect((step.outputs as { conditions: unknown[] }).conditions).toEqual([{ met: true }, { met: false, reason: 'no-operand' }])
+	})
+
 	it('leaves the library alone in a test run', async () => {
 		const store = demoStore()
 		const file = fileNamed(store, 'Tea with lemon.jpg')
