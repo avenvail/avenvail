@@ -226,6 +226,8 @@ export interface FieldContext {
 	usages?: (output: string, value: string) => string[]
 	/** True once the person tried to publish or test, so unfinished settings show as problems. */
 	strict?: boolean
+	/** Moves the step's connections from one branch name to another. */
+	renameBranch?: (from: string, to: string, stillUsed: boolean) => void
 	unsuggest: (path: string) => void
 	touch: (path: string) => void
 	update: (key: string, value: unknown) => void

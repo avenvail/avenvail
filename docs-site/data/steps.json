@@ -845,6 +845,11 @@
         "name": "case",
         "type": "string",
         "mayBeEmpty": false
+      },
+      {
+        "name": "caseNumber",
+        "type": "number",
+        "mayBeEmpty": true
       }
     ]
   },

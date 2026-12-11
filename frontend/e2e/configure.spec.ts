@@ -134,3 +134,70 @@ test('configure: a new extract step keys its first value from what you type', as
 	expect(saved.draft.steps.find(s => s.type.startsWith('avenvail.ai.extract'))!.settings.fields).toEqual([{ key: 'total', label: 'total', type: 'text', description: 'The total paid' }])
 	await expect(dialog.getByTestId('value-error')).toHaveCount(0)
 })
+
+test('configure: Switch cases route by value, renaming a branch keeps its connection, and the Test tab shows the match', async ({ page }) => {
+	test.setTimeout(120_000)
+	const run = Date.now().toString(36)
+	const notes = `e2e-${run}-notes.txt`
+	await signIn(page)
+	await page.getByTestId('file-input').setInputFiles({ name: notes, mimeType: 'text/plain', buffer: Buffer.from('hello') })
+	await expect(page.getByTestId('file-list').getByRole('button', { name: notes })).toBeVisible()
+
+	const workflow = await call<{ id: string }>(page, 'POST', '/api/v1/workflows', { name: `e2e-${run}-switch` })
+	const draft = (await call<Detail>(page, 'GET', `/api/v1/workflows/${workflow.id}`)).draft
+	draft.steps = [
+		{ id: 'route', type: 'avenvail.core.switch@1', settings: { value: { ref: 'trigger.file.extension' }, cases: [{ port: 'images', value: 'png' }, { port: 'notes', value: 'txt' }] } },
+		...['p', 'n', 'd'].map((id, i) => ({ id, type: 'avenvail.core.set-values@1', settings: { values: [{ name: 'x', value: i }] } })),
+	]
+	draft.edges = [
+		{ from: 'trigger', to: 'route' },
+		{ from: 'route', port: 'images', to: 'p' },
+		{ from: 'route', port: 'notes', to: 'n' },
+		{ from: 'route', port: 'default', to: 'd' },
+	]
+	await call(page, 'PUT', `/api/v1/workflows/${workflow.id}/draft`, { definition: draft })
+
+	await page.goto(`/automations/${workflow.id}`)
+	await page.getByTestId('node-route').click()
+	const inspector = page.getByTestId('inspector')
+	await expect(inspector.getByTestId('summary-cases')).toContainText('images')
+	await inspector.getByTestId('step-configure').click()
+	const dialog = page.getByTestId('step-configure-dialog')
+	await expect(dialog.getByTestId('step-description')).toHaveText('Route your workflow based on the value of an input.')
+	await expect(dialog.getByTestId('switch-value')).toContainText('Choose the value that determines which branch runs.')
+	await expect(dialog.getByTestId('case-explanation').first()).toContainText('Routes to images when')
+	await expect(dialog.getByTestId('case-explanation').first()).toContainText('equals “png”.')
+	await expect(dialog.getByTestId('branch-text-default')).toHaveText('Runs when none of the cases match.')
+
+	await dialog.getByTestId('case-branch').first().fill('Pictures')
+	await expect(dialog.getByTestId('case-explanation').first()).toContainText('Routes to pictures when')
+	await page.keyboard.press('Tab')
+	await expect(page.getByTestId('save-state')).toHaveText('Draft saved')
+	await expect.poll(async () => (await call<Detail>(page, 'GET', `/api/v1/workflows/${workflow.id}`)).draft.edges).toContainEqual({ from: 'route', port: 'pictures', to: 'p' })
+	await expect(dialog.getByTestId('branch-text-pictures')).toHaveText('When the value equals “png”.')
+
+	await dialog.getByTestId('add-case').click()
+	await dialog.getByTestId('case-branch').nth(2).fill('default')
+	await page.keyboard.press('Tab')
+	await expect(dialog.getByTestId('row-/cases-2')).toContainText('“default” is used by the step itself.')
+	const a11y = await new AxeBuilder({ page }).include('[data-testid="step-configure-dialog"]').analyze()
+	expect(a11y.violations.map(v => v.id)).toEqual([])
+	await dialog.getByTestId('case-remove').nth(2).click()
+	await expect(dialog.getByTestId('case-label')).toHaveCount(2)
+	await dialog.getByTestId('configure-done').click()
+	await expect(dialog).toBeHidden()
+	await page.keyboard.press('Escape')
+
+	await page.getByTestId('workflow-test').click()
+	await page.getByTestId('test-file').click()
+	await page.getByRole('combobox').last().fill(notes)
+	await page.getByRole('option', { name: notes }).click()
+	await page.getByTestId('test-start').click()
+	await expect(page.getByTestId('test-status')).toContainText('Succeeded', { timeout: 20_000 })
+	await page.getByTestId('node-route').click()
+	await inspector.getByTestId('step-configure').click()
+	await dialog.getByRole('tab', { name: 'Test' }).click()
+	await expect(dialog.getByTestId('switch-evaluated')).toHaveText('“txt”')
+	await expect(dialog.getByTestId('case-outcome')).toHaveText(['Not matched', 'Matched'])
+	await expect(dialog.getByTestId('switch-test-branch')).toHaveText('notes')
+})

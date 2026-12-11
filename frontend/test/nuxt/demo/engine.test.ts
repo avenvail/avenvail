@@ -70,6 +70,24 @@ describe('demo runs', () => {
 		expect((step.outputs as { conditions: unknown[] }).conditions).toEqual([{ met: true }, { met: false, reason: 'no-operand' }])
 	})
 
+	it('reports the matched case number like the backend', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const route = (cases: { port: string, value: unknown }[]): Definition => ({
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.file-uploaded@1', settings: {} },
+			steps: [{ id: 'route', type: 'avenvail.core.switch@1', settings: { value: { ref: 'trigger.file.name' }, cases } }],
+			edges: [{ from: 'trigger', to: 'route' }],
+		})
+		const matched = startRunAsync(store, store.state.workflows[0]!, route([{ port: 'other', value: 'x' }, { port: 'tea', value: 'TEA WITH LEMON.JPG' }]), file, { test: true, delayMs: 0 })
+		await matched.done
+		expect(matched.run.history.find(h => h.stepId === 'route')).toMatchObject({ port: 'tea', outputs: { case: 'tea', caseNumber: 2 } })
+		const none = startRunAsync(store, store.state.workflows[0]!, route([{ port: 'other', value: 'x' }]), file, { test: true, delayMs: 0 })
+		await none.done
+		expect(none.run.history.find(h => h.stepId === 'route')).toMatchObject({ port: 'default', outputs: { case: 'default', caseNumber: null } })
+	})
+
 	it('leaves the library alone in a test run', async () => {
 		const store = demoStore()
 		const file = fileNamed(store, 'Tea with lemon.jpg')
