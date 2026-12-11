@@ -18,7 +18,15 @@ async function mount<T>(component: T, props: Record<string, unknown>) {
 
 const files = [file('a'), file('b', undefined, { folderId: 'sub', shareUrl: 'https://example.test/s/b' })]
 const locations = new Map<string, FileLocation | null>([['a', null], ['b', { label: 'Sub', full: 'Files / Sub' }]])
-const common = { files, locations, selectedId: null, fileMenu: () => [] }
+function scroller() {
+	const el = document.createElement('div')
+	el.style.overflowY = 'auto'
+	Object.defineProperties(el, { clientHeight: { value: 800 }, clientWidth: { value: 1000 } })
+	document.body.appendChild(el)
+	return el
+}
+
+const common = { files, locations, selectedId: null, fileMenu: () => [], get scroller() { return scroller() } }
 
 describe('FilesFileGrid', () => {
 	it('shows uploads in progress before the files, and marks selected files', async () => {
@@ -44,7 +52,46 @@ describe('FilesFileGrid', () => {
 	})
 })
 
+describe('FilesFileGrid in a large library', () => {
+	it('renders only the cards near the viewport and moves keyboard focus through the whole list', async () => {
+		const many = Array.from({ length: 300 }, (_, i) => file(`f${i}`))
+		const wrapper = await mount(FilesFileGrid, { ...common, files: many, processing: [], isSelected: () => false, multi: false })
+		const rendered = wrapper.findAll('[data-testid="file-card"]').length
+		expect(rendered).toBeGreaterThan(0)
+		expect(rendered).toBeLessThan(60)
+
+		const grid = wrapper.vm as unknown as FileItemsView
+		expect(grid.step('f0', 'ArrowUp')).toBeNull()
+		expect(grid.step('f0', 'ArrowRight')).toBe('f1')
+		expect(grid.step('f299', 'ArrowRight')).toBeNull()
+		expect(grid.find('f0')?.dataset.fileId).toBe('f0')
+		expect(grid.find('f299')).toBeNull()
+	})
+
+	it('steps over uploads in progress, which sit before the files', async () => {
+		const job = { id: 'j1', name: 'big.mov', size: 2048, progress: 0.5 } as unknown as UploadJob
+		const wrapper = await mount(FilesFileGrid, { ...common, processing: [job], isSelected: () => false, multi: false })
+		const grid = wrapper.vm as unknown as FileItemsView
+		expect(grid.step('a', 'ArrowLeft')).toBeNull()
+		expect(grid.step('a', 'ArrowRight')).toBe('b')
+	})
+})
+
 describe('FilesFileTable', () => {
+	it('renders only the rows near the viewport of a long list', async () => {
+		const many = Array.from({ length: 300 }, (_, i) => file(`f${i}`))
+		const wrapper = await mount(FilesFileTable, { ...common, files: many, isSelected: () => false, selectedCount: 0, showLocation: false, folderId: null })
+		const rows = wrapper.findAll('tbody tr[data-index]').length
+		expect(rows).toBeGreaterThan(10)
+		expect(rows).toBeLessThan(60)
+		const table = wrapper.vm as unknown as FileItemsView
+		expect(table.step('f10', 'ArrowDown')).toBe('f11')
+		expect(table.step('f10', 'ArrowUp')).toBe('f9')
+		expect(table.step('f299', 'ArrowDown')).toBeNull()
+		expect(table.find('f0')?.dataset.fileId).toBe('f0')
+		expect(table.find('f299')).toBeNull()
+	})
+
 	it('shows the select-all box as checked, partly checked or empty', async () => {
 		const none = await mount(FilesFileTable, { ...common, isSelected: () => false, selectedCount: 0, showLocation: false, folderId: null })
 		expect(none.find('button[data-testid="select-all"]').attributes('aria-checked')).toBe('false')

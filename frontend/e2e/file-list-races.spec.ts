@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from './base'
+import { loadedFileNames } from './helpers'
 
 const headers = { 'X-Avenvail-Request': '1', 'Origin': new URL(process.env.AVENVAIL_E2E_URL ?? 'http://localhost:8080').origin }
 
@@ -39,7 +40,8 @@ async function openLive(page: Page, path: string) {
 
 const cards = (page: Page) => page.getByTestId('file-card')
 const card = (page: Page, name: string) => cards(page).filter({ hasText: name })
-const names = (page: Page) => cards(page).locator('p[title]').evaluateAll(els => els.map(el => el.getAttribute('title')!))
+const names = loadedFileNames
+const loadedCount = async (page: Page) => (await names(page)).length
 
 async function scrollToTop(page: Page) {
 	await page.locator('[data-file-id]').first().evaluate((el) => {
@@ -59,7 +61,7 @@ test('a slow response for an earlier search never replaces a later one', async (
 	await upload(page.request, folderId, `apple-${run}.txt`)
 	await upload(page.request, folderId, `banana-${run}.txt`)
 	await openLive(page, `/?folder=${folderId}`)
-	await expect(cards(page)).toHaveCount(2)
+	await expect.poll(() => loadedCount(page)).toBe(2)
 
 	await page.route(url => url.pathname === '/api/v1/files' && url.searchParams.get('q') === 'apple', async (route) => {
 		await delay(2000)
@@ -72,7 +74,7 @@ test('a slow response for an earlier search never replaces a later one', async (
 	await expect(page).toHaveURL(/q=banana/)
 	await expect(card(page, `banana-${run}.txt`)).toBeVisible()
 	await delay(2500)
-	await expect(cards(page)).toHaveCount(1)
+	await expect.poll(() => loadedCount(page)).toBe(1)
 	await expect(card(page, `banana-${run}.txt`)).toBeVisible()
 	await expect(search).toHaveValue('banana')
 	await expect(page.getByTestId('result-count')).toHaveText(/^1 matching file/)
@@ -84,9 +86,9 @@ test('newest first: load more, then live uploads, renames and trash keep every f
 	const folderId = await folder(page.request, `e2e-${run}-pages`)
 	const ids = await uploadMany(page.request, folderId, Array.from({ length: 62 }, (_, i) => `p-${String(i).padStart(3, '0')}-${run}.txt`))
 	await openLive(page, `/?folder=${folderId}`)
-	await expect(cards(page)).toHaveCount(60)
+	await expect.poll(() => loadedCount(page)).toBe(60)
 	await page.getByRole('button', { name: 'Load more' }).click()
-	await expect(cards(page)).toHaveCount(62)
+	await expect.poll(() => loadedCount(page)).toBe(62)
 	await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0)
 
 	await rename(page.request, ids[0]!, `renamed-${run}.txt`)
@@ -115,9 +117,9 @@ test('size order: load more, then live uploads and trash keep the order and the 
 	await openLive(page, `/?folder=${folderId}`)
 	await page.getByRole('combobox', { name: 'Sort' }).click()
 	await page.getByRole('option', { name: 'Smallest first' }).click()
-	await expect(cards(page)).toHaveCount(60)
+	await expect.poll(() => loadedCount(page)).toBe(60)
 	await page.getByRole('button', { name: 'Load more' }).click()
-	await expect(cards(page)).toHaveCount(62)
+	await expect.poll(() => loadedCount(page)).toBe(62)
 	expect(await names(page)).toEqual(fileNames)
 
 	await page.request.delete(`/api/v1/files/${ids[61]}`, { headers })
@@ -157,14 +159,14 @@ test('a selection beyond the loaded page survives a re-sort and a bulk action, t
 	await uploadMany(page.request, folderId, Array.from({ length: 62 }, (_, i) => `q-${String(i).padStart(3, '0')}-${run}.txt`))
 	await openLive(page, `/?folder=${folderId}`)
 	await page.getByRole('button', { name: 'Load more' }).click()
-	await expect(cards(page)).toHaveCount(62)
+	await expect.poll(() => loadedCount(page)).toBe(62)
 	await cards(page).first().click()
 	await page.keyboard.press('ControlOrMeta+a')
 	await expect(page.getByTestId('bulk-count')).toHaveText('62 selected')
 
 	await page.getByRole('combobox', { name: 'Sort' }).click()
 	await page.getByRole('option', { name: 'Oldest uploaded' }).click()
-	await expect(cards(page)).toHaveCount(60)
+	await expect.poll(() => loadedCount(page)).toBe(60)
 	await expect(page.getByTestId('bulk-count')).toHaveText('62 selected')
 
 	await page.getByTestId('bulk-tag').click()
@@ -181,7 +183,7 @@ test('a selection beyond the loaded page survives a re-sort and a bulk action, t
 	await expect(page.getByTestId('bulk-bar')).toHaveCount(0)
 	await expect(cards(page)).toHaveCount(0)
 	await page.getByRole('button', { name: 'Undo' }).click()
-	await expect(cards(page)).toHaveCount(60)
+	await expect.poll(() => loadedCount(page)).toBe(60)
 	await expect(page.getByTestId('result-count')).toHaveText('62 files')
 	await expect(page.getByTestId('bulk-bar')).toHaveCount(0)
 })

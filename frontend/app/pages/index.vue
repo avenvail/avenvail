@@ -234,6 +234,8 @@
 
 				<FilesFileGrid
 					v-else-if="view === 'grid' && (files.length || processing.length)"
+					ref="fileGrid"
+					:scroller="workspace"
 					:files="files"
 					:processing="processing"
 					:is-selected="selection.has"
@@ -248,6 +250,8 @@
 
 				<FilesFileTable
 					v-else-if="files.length"
+					ref="fileTable"
+					:scroller="workspace"
 					:files="files"
 					:is-selected="selection.has"
 					:selected-count="selection.size.value"
@@ -639,9 +643,11 @@ const bulk = useBulkActions({
 const sendTo = useSendToWorkflow(ids => automation.markRunning(ids))
 const { busy: bulkBusy, commonFolder, tagSearch, tagMenuOpen, tagGroups, shares: bulkShares, trashOpen: bulkTrashOpen, trash: bulkTrash } = bulk
 
+const fileGrid = ref<FileItemsView>()
+const fileTable = ref<FileItemsView>()
 const { onItemClick, onDoubleClick, onCheck, checkShift } = useFileGridKeys({
 	workspace,
-	view,
+	items: () => view.value === 'grid' ? fileGrid.value : fileTable.value,
 	selection,
 	checkMode,
 	inspectorOpen,
