@@ -170,6 +170,8 @@ public sealed class UsageHandler(ConnectionLimiter limiter, ConnectionLimits lim
 public sealed class ConnectionUsageReporter(ConnectionLimiter limiter, Guid connectionId, long? tokenBudget) : IConnectionUsage
 {
     public Task<ITokenReservation> ReserveTokensAsync(int estimate, CancellationToken ct) => limiter.ReserveTokensAsync(connectionId, tokenBudget, estimate, ct);
+
+    public long? TokenBudget => tokenBudget;
 }
 
 /// <summary>Usage for a connection that isn't stored yet: nothing to charge.</summary>
@@ -178,6 +180,8 @@ public sealed class UnmeteredUsage : IConnectionUsage
     public static readonly UnmeteredUsage Instance = new();
 
     public Task<ITokenReservation> ReserveTokensAsync(int estimate, CancellationToken ct) => Task.FromResult<ITokenReservation>(Reservation.Instance);
+
+    public long? TokenBudget => null;
 
     private sealed class Reservation : ITokenReservation
     {

@@ -42,5 +42,7 @@ public static class ConnectionFakes
     private sealed class NoUsage : IConnectionUsage
     {
         public Task<ITokenReservation> ReserveTokensAsync(int estimate, CancellationToken ct) => throw new NotSupportedException();
+
+        public long? TokenBudget => null;
     }
 }
