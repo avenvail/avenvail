@@ -1,6 +1,36 @@
+export interface FileItemsView {
+	step: (id: string, key: string) => string | null
+	find: (id: string) => HTMLElement | null
+	reveal: (id: string) => Promise<HTMLElement | null>
+}
+
+/** The index an arrow key moves to in a grid of `count` items laid out in `columns` columns, or null at an edge. */
+export function gridStep(index: number, key: string, columns: number, count: number) {
+	if (index < 0 || index >= count) return null
+	let next: number
+	if (key === 'ArrowLeft') next = index - 1
+	else if (key === 'ArrowRight') next = index + 1
+	else if (key === 'ArrowUp') next = index - columns
+	else if (key === 'ArrowDown') {
+		if (Math.floor(index / columns) === Math.floor((count - 1) / columns)) return null
+		next = Math.min(index + columns, count - 1)
+	}
+	else return null
+	return next >= 0 && next < count ? next : null
+}
+
+/** Resolves with the element once `find` returns it, checking each frame for up to `frames` frames, or null. */
+export async function waitForElement(find: () => HTMLElement | null, frames = 10) {
+	for (let i = 0; ; i++) {
+		const el = find()
+		if (el || i >= frames) return el
+		await new Promise(resolve => requestAnimationFrame(resolve))
+	}
+}
+
 interface FileGridKeysOptions {
 	workspace: Ref<HTMLElement | undefined>
-	view: Ref<'grid' | 'list'>
+	items: () => FileItemsView | null | undefined
 	selection: ReturnType<typeof useFileSelection>
 	checkMode: Ref<boolean>
 	inspectorOpen: Ref<boolean>
@@ -14,12 +44,16 @@ export function useFileGridKeys(o: FileGridKeysOptions) {
 	const { selection } = o
 	let spaceDown = false
 	let lastClick: { id: string, at: number } | null = null
+	let focusing = 0
+	let current: string | null = null
 
 	function onItemClick(e: MouseEvent, f: FileItem) {
 		if (spaceDown || e.detail > 1) return
 		o.checkMode.value = false
 		if (!e.shiftKey && !e.ctrlKey && !e.metaKey) o.inspectorOpen.value = true
 		lastClick = { id: f.id, at: e.timeStamp }
+		current = f.id
+		focusing++
 		selection.click(e, f.id)
 	}
 
@@ -36,28 +70,9 @@ export function useFileGridKeys(o: FileGridKeysOptions) {
 		checkShift.value = false
 	}
 
-	function neighbour(from: HTMLElement, key: string) {
-		const items = [...(o.workspace.value?.querySelectorAll<HTMLElement>('[data-file-id]') ?? [])]
-		const i = items.indexOf(from)
-		if (i < 0) return null
-		if (o.view.value === 'list' || key === 'ArrowLeft' || key === 'ArrowRight') {
-			return items[i + (key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1)] ?? null
-		}
-		const box = from.getBoundingClientRect()
-		const down = key === 'ArrowDown'
-		const rows = items.filter((el) => {
-			const top = el.getBoundingClientRect().top
-			return down ? top > box.top + 4 : top < box.top - 4
-		})
-		if (!rows.length) return null
-		const rowTop = rows.map(el => el.getBoundingClientRect().top).reduce((a, b) => down ? Math.min(a, b) : Math.max(a, b))
-		const centre = box.left + box.width / 2
-		return rows
-			.filter(el => Math.abs(el.getBoundingClientRect().top - rowTop) < 4)
-			.reduce((best, el) => {
-				const d = (r: DOMRect) => Math.abs(r.left + r.width / 2 - centre)
-				return d(el.getBoundingClientRect()) < d(best.getBoundingClientRect()) ? el : best
-			})
+	function focusItem(el: HTMLElement | null) {
+		el?.focus({ preventScroll: true })
+		el?.scrollIntoView({ block: 'nearest' })
 	}
 
 	function onKeydown(e: KeyboardEvent) {
@@ -70,15 +85,17 @@ export function useFileGridKeys(o: FileGridKeysOptions) {
 			selection.selectAll()
 		}
 		else if (e.key === 'Escape' && selection.size.value) {
+			focusing++
 			selection.clear()
 		}
 		else if (e.key === 'Delete' && selection.size.value) {
 			o.confirmTrash()
 		}
 		else {
-			const item = target.closest<HTMLElement>('[data-file-id]')
-			const id = item?.dataset.fileId
-			if (!item || !id) return
+			const id = target.closest<HTMLElement>('[data-file-id]')?.dataset.fileId
+				?? (target === document.body && e.key.startsWith('Arrow') && current && selection.has(current) ? current : null)
+			if (!id) return
+			current = id
 			if (e.key === 'Enter') {
 				o.openPreview(id)
 			}
@@ -88,11 +105,16 @@ export function useFileGridKeys(o: FileGridKeysOptions) {
 				else selection.toggle(id)
 			}
 			else if (e.key.startsWith('Arrow')) {
-				const next = neighbour(item, e.key)
-				const nextId = next?.dataset.fileId
-				if (!next || !nextId) return
-				next.focus()
-				next.scrollIntoView({ block: 'nearest' })
+				const items = o.items()
+				const nextId = items?.step(id, e.key)
+				if (!items || !nextId) return
+				current = nextId
+				const ticket = ++focusing
+				const shown = items.find(nextId)
+				if (shown) focusItem(shown)
+				else void items.reveal(nextId).then((el) => {
+					if (ticket === focusing) focusItem(el)
+				})
 				if (e.shiftKey) selection.range(nextId, mod)
 				else if (!mod) {
 					selection.only(nextId)
