@@ -518,6 +518,40 @@ public sealed class WorkflowTests : IDisposable
         Assert.False(Eval(J("null"), Operator.NotEquals, J("1")).Matched);
         Assert.True(Eval(J("\"Image.PNG\""), Operator.EndsWith, J("\".png\"")).Matched);
         Assert.True(Eval(J("[{\"id\":\"1\",\"name\":\"Work\"}]"), Operator.Contains, J("\"work\"")).Matched);
+        Assert.Equal("missing", Eval(missing, Operator.Equals, J("true")).Reason);
+        Assert.Equal("null", Eval(J("null"), Operator.Gt, J("1")).Reason);
+        Assert.Equal("no-operand", Eval(J("1"), Operator.Gt).Reason);
+        Assert.Equal("incomparable", Eval(J("\"a\""), Operator.Gt, J("1")).Reason);
+        Assert.Null(Eval(J("false"), Operator.Equals, J("true")).Reason);
+    }
+
+    [Fact]
+    public async Task Condition_reports_each_condition_and_its_reason()
+    {
+        var file = await UploadAsync(ProcessingTests.Png(100, 50), "small.png");
+        await DrainAsync();
+        var workflow = await PublishAsync(Manual(
+            """
+            { "id": "check", "type": "avenvail.core.condition@1", "settings": { "match": "any", "rules": [
+                { "value": { "ref": "trigger.file.width" }, "operator": "gt", "operand": 1000 },
+                { "value": { "ref": "trigger.file.missing" }, "operator": "equals", "operand": true },
+                { "value": { "ref": "trigger.file.height" }, "operator": "equals", "operand": 50 }
+            ] } }
+            """,
+            """{ "from": "trigger", "to": "check" }"""));
+        var id = await RunOnAsync(workflow, file);
+        await DrainAsync();
+
+        var run = await RunAsync(id);
+        var step = run.GetProperty("history").EnumerateArray().Single(h => h.GetProperty("stepId").GetString() == "check");
+        Assert.Equal("true", step.GetProperty("port").GetString());
+        var conditions = step.GetProperty("outputs").GetProperty("conditions").EnumerateArray().ToList();
+        Assert.Equal([false, false, true], conditions.Select(c => c.GetProperty("met").GetBoolean()));
+        Assert.False(conditions[0].TryGetProperty("reason", out _));
+        Assert.Equal("missing", conditions[1].GetProperty("reason").GetString());
+        Assert.Equal(1000, step.GetProperty("settings").GetProperty("rules")[0].GetProperty("operand").GetInt32());
+        Assert.Equal(100, step.GetProperty("settings").GetProperty("rules")[0].GetProperty("value").GetInt32());
+        Assert.False(step.GetProperty("settings").GetProperty("rules")[1].TryGetProperty("value", out _));
     }
 
     [Fact]

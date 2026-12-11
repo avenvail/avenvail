@@ -8567,7 +8567,7 @@
 				"kind": "condition",
 				"category": "logic",
 				"name": "Condition",
-				"description": "Continues on true or false depending on rules.",
+				"description": "Control which path your workflow takes based on conditions.",
 				"icon": "i-lucide-split",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -8578,6 +8578,15 @@
 						"sensitive": false,
 						"label": null,
 						"description": null,
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "conditions",
+						"type": "list",
+						"sensitive": false,
+						"label": "Condition results",
+						"description": "Whether each condition was met, in order, and why one couldn't be compared.",
 						"mayBeEmpty": false,
 						"example": null
 					}
@@ -8599,7 +8608,7 @@
 								"properties": {
 									"value": {
 										"x-type": "any",
-										"title": "Value",
+										"title": "Value to check",
 										"x-nullable": true,
 										"x-bindable": true,
 										"x-advanced": false
@@ -8633,7 +8642,7 @@
 									},
 									"operand": {
 										"x-type": "any",
-										"title": "Compare with",
+										"title": "Comparison value",
 										"x-nullable": true,
 										"x-bindable": true,
 										"x-advanced": false
@@ -8642,7 +8651,7 @@
 										"x-type": "boolean",
 										"type": "boolean",
 										"default": false,
-										"title": "Case-sensitive",
+										"title": "Match case",
 										"x-nullable": false,
 										"x-bindable": false,
 										"x-advanced": true
@@ -8653,7 +8662,7 @@
 								]
 							},
 							"maxItems": 20,
-							"title": "Rules",
+							"title": "Conditions",
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": false

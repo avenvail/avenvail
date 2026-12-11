@@ -165,6 +165,13 @@ export const ownerFields: [string, ValueType][] = [['id', 'string'], ['username'
 
 export type Binding = { ref: string } | { template: string }
 
+const namedPorts = ['true', 'false', 'default', 'error', 'yes', 'no', 'unsure', 'no-text']
+
+/** What the canvas calls a port: built-in ports by their translated name, others, such as Switch branches, as they are. */
+export function portName(t: (key: string) => string, port: string) {
+	return namedPorts.includes(port) ? t(`automations.ports.${port}`) : port
+}
+
 export function isRefBinding(value: unknown): value is { ref: string } {
 	return !!value && typeof value === 'object' && !Array.isArray(value) && typeof (value as { ref?: unknown }).ref === 'string' && Object.keys(value).length === 1
 }

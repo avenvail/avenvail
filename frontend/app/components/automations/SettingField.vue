@@ -16,14 +16,24 @@
 				<UIcon name="i-lucide-circle-help" class="size-3.5 text-dimmed" />
 			</UTooltip>
 		</template>
-		<template v-if="suggested || headerControls" #hint>
+		<template v-if="suggested || headerControls || labeledModes" #hint>
 			<span class="inline-flex items-center gap-0.5">
+				<AutomationsValueModeTabs
+					v-if="labeledModes"
+					:modes="modes"
+					:mode="mode"
+					:raw="raw"
+					:name="label"
+					:literal-label="literalLabel"
+					@select="setMode"
+					@raw="setRaw"
+				/>
 				<UBadge v-if="suggested" color="neutral" variant="subtle" size="sm" icon="i-lucide-sparkles" class="me-1">
 					{{ t('automations.values.suggested') }}
 				</UBadge>
 				<template v-if="headerControls">
 					<AutomationsValueModeMenu
-						v-if="modes.length > 1 && !ctx.readonly"
+						v-if="modes.length > 1 && !ctx.readonly && !labeledModes"
 						:modes="modes"
 						:mode="mode"
 						:raw="raw"
@@ -60,7 +70,7 @@
 
 		<div class="flex items-start gap-1.5">
 			<AutomationsValueModeMenu
-				v-if="modes.length > 1 && !ctx.readonly && !headerControls"
+				v-if="modes.length > 1 && !ctx.readonly && !headerControls && !labeledModes"
 				:modes="modes"
 				:mode="mode"
 				:raw="raw"
@@ -94,6 +104,7 @@
 					:size="size"
 					:placeholder="placeholder"
 					:describedby="describedby"
+					:detailed="labeled"
 				/>
 
 				<AutomationsTemplateField
@@ -130,6 +141,20 @@
 						{{ choiceItems[0]!.label }}
 					</p>
 					<USelect v-else-if="schema.enum" :id="fieldId" :model-value="(model as string | undefined) ?? (schema.default as string | undefined)" :items="enumItems" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" @update:model-value="set" />
+					<UFieldGroup v-else-if="type === 'boolean' && labeled" :id="fieldId" role="group" :aria-label="label" :size="size" :aria-describedby="describedby" data-testid="boolean-choice">
+						<UButton
+							v-for="option in [true, false]"
+							:key="String(option)"
+							:label="t(`automations.conditions.${option}Label`)"
+							color="neutral"
+							:variant="model === option ? 'soft' : 'outline'"
+							:class="model === option ? 'text-highlighted' : 'text-muted'"
+							:aria-pressed="model === option"
+							:disabled="ctx.readonly"
+							:data-testid="`boolean-${option}`"
+							@click="set(option)"
+						/>
+					</UFieldGroup>
 					<USwitch v-else-if="type === 'boolean'" :id="fieldId" v-model="boolValue" :disabled="ctx.readonly" :size="size" :aria-describedby="describedby" class="py-1" />
 					<UInputNumber v-else-if="type === 'number'" :id="fieldId" v-model="numberValue" :min="schema.minimum" :max="schema.maximum" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
 					<UInput v-else-if="type === 'date-time'" :id="fieldId" v-model="dateValue" type="datetime-local" :disabled="ctx.readonly" :size="size" class="w-full" />
@@ -169,7 +194,7 @@
 							@update:model-value="updateObject(key, $event)"
 						/>
 					</div>
-					<UInput v-else-if="type === 'any'" :id="fieldId" v-model="anyText" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
+					<UInput v-else-if="type === 'any'" :id="fieldId" v-model="anyText" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" @blur="typeAnyText" />
 					<UTextarea v-else-if="schema['x-multiline']" :id="fieldId" v-model="literalText" :maxlength="schema.maxLength" :placeholder="placeholder" autoresize :disabled="ctx.readonly" :size="size" class="w-full" />
 					<UInput v-else :id="fieldId" v-model="literalText" :maxlength="schema.maxLength" :placeholder="placeholder" :disabled="ctx.readonly" :size="size" class="w-full" />
 				</template>
@@ -186,6 +211,8 @@
 import type { ValueMode } from './ValueModeMenu.vue'
 import * as Api from '~/api/generated'
 
+const numberText = /^-?\d+(\.\d+)?$/
+
 export interface FieldContext {
 	node: NodeItem | undefined
 	stepId: string
@@ -199,12 +226,30 @@ export interface FieldContext {
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
 	usages?: (output: string, value: string) => string[]
+	/** True once the person tried to publish or test, so unfinished settings show as problems. */
+	strict?: boolean
 	unsuggest: (path: string) => void
 	touch: (path: string) => void
 	update: (key: string, value: unknown) => void
 }
 
-const props = defineProps<{ schema: SettingSchema, name: string, names: string[], path: string, required?: boolean, compact?: boolean, label?: string, preferReference?: boolean, autoOpen?: boolean, hideLabel?: boolean, siblings?: Record<string, unknown> }>()
+const props = defineProps<{
+	schema: SettingSchema
+	name: string
+	names: string[]
+	path: string
+	required?: boolean
+	compact?: boolean
+	label?: string
+	preferReference?: boolean
+	autoOpen?: boolean
+	hideLabel?: boolean
+	siblings?: Record<string, unknown>
+	/** Shows how the value is set as labeled buttons instead of an icon menu, and a picked value's type. */
+	labeled?: boolean
+	/** Overrides the schema's type, for settings whose type depends on another, such as a condition's comparison value. */
+	valueType?: ValueType
+}>()
 const model = defineModel<unknown>()
 const ctx = inject<ComputedRef<FieldContext>>('workflow-field')!
 
@@ -215,7 +260,7 @@ const { tags, ensure: ensureTags } = useTags()
 const rawPreference = useRawExpressions()
 const connections = useConnections()
 
-const type = computed(() => props.schema['x-type'])
+const type = computed(() => props.valueType ?? props.schema['x-type'])
 const editor = computed(() => props.schema['x-editor'])
 const bindable = computed(() => ctx.value.bindable && !!props.schema['x-bindable'])
 const refOnly = computed(() => type.value === 'content' || type.value === 'attachment' || type.value === 'working-attachment')
@@ -250,6 +295,7 @@ const modes = computed<ValueMode[]>(() => {
 	return ['literal', 'ref', ...(type.value === 'string' || type.value === 'any' || type.value === 'text' ? ['template' as const] : [])]
 })
 
+const labeledModes = computed(() => !!props.labeled && modes.value.length > 1 && !ctx.value.readonly)
 const literalLabel = computed(() => type.value === 'file' ? t('automations.values.runFile') : undefined)
 
 if (type.value === 'field') ensureFields().catch(() => {})
@@ -292,6 +338,7 @@ const refPath = computed({
 	get: () => isRefBinding(model.value) ? model.value.ref : '',
 	set: (v: string) => {
 		ctx.value.unsuggest(props.path)
+		if (!v) chosenMode.value = 'ref'
 		model.value = v ? { ref: v } : undefined
 	},
 })
@@ -362,13 +409,16 @@ const literalText = computed({
 
 const anyText = computed({
 	get: () => model.value === undefined || model.value === null ? '' : typeof model.value === 'object' ? JSON.stringify(model.value) : String(model.value),
-	set: (v: string) => {
-		const trimmed = v.trim()
-		if (trimmed !== '' && /^-?\d+(\.\d+)?$/.test(trimmed)) set(Number(trimmed))
-		else if (trimmed === 'true' || trimmed === 'false') set(trimmed === 'true')
-		else set(v)
-	},
+	set: (v: string) => set(v),
 })
+
+/** Typed numbers and true or false become those values once the person leaves the field, not while they type. */
+function typeAnyText() {
+	if (typeof model.value !== 'string') return
+	const trimmed = model.value.trim()
+	if (numberText.test(trimmed)) set(Number(trimmed))
+	else if (trimmed === 'true' || trimmed === 'false') set(trimmed === 'true')
+}
 
 const numberValue = computed({
 	get: () => typeof model.value === 'number' ? model.value : undefined,
