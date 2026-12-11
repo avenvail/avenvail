@@ -43,8 +43,12 @@ public sealed class FileQueryPlanTests : IDisposable
         {
             db.Files.Add(new StoredFile
             {
-                OwnerId = owner.Id, DisplayName = $"{i}.png", OriginalName = $"{i}.png", MimeType = "image/png",
-                FolderId = i % 4 == 0 ? null : folders[i % folders.Count].Id, DeletionTokenHash = Guid.NewGuid().ToByteArray(),
+                OwnerId = owner.Id,
+                DisplayName = $"{i}.png",
+                OriginalName = $"{i}.png",
+                MimeType = "image/png",
+                FolderId = i % 4 == 0 ? null : folders[i % folders.Count].Id,
+                DeletionTokenHash = Guid.NewGuid().ToByteArray(),
             });
         }
         db.SaveChanges();
