@@ -45,4 +45,18 @@ describe('SettingField choices', () => {
 		await radios(wrapper)[0]!.trigger('click')
 		expect(value.value).toEqual({ kind: 'a' })
 	})
+	it('keeps radio ids stable when a restricted choice drops out', async () => {
+		const { wrapper, value } = await mountChoices({ 'x-type': 'string', 'x-choices': [{ value: 'old', label: 'Old', workflowKind: 'paste' }, { value: 'move', label: 'Move' }, { value: 'copy', label: 'Copy' }] }, 'old')
+		const idsByLabel = () => Object.fromEntries(wrapper.findAll('[data-testid="setting-choices"] label[for]').map(l => [l.text(), l.attributes('for')]))
+		const before = idsByLabel()
+		expect(Object.keys(before)).toEqual(['Old', 'Move', 'Copy'])
+
+		await radios(wrapper)[2]!.trigger('click')
+		await new Promise(resolve => setTimeout(resolve, 0))
+
+		expect(value.value).toBe('copy')
+		expect(idsByLabel()).toEqual({ Move: before.Move, Copy: before.Copy })
+		expect(radios(wrapper).map(r => r.attributes('id'))).toEqual([before.Move, before.Copy])
+		expect(radios(wrapper).map(r => r.attributes('aria-checked'))).toEqual(['false', 'true'])
+	})
 })
