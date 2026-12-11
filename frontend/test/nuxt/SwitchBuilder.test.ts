@@ -120,7 +120,7 @@ describe('SwitchBuilder', () => {
 		const { wrapper } = await mountBuilder([{ port: 'default', value: 1 }, { port: 'small', value: '100' }, { port: 'same', value: 1 }], { ref: 'trigger.file.width' })
 		const problems = text(wrapper, 'control-problem')
 		expect(problems).toContain('“default” is used by the step itself. Choose another name.')
-		expect(problems).toContain('Enter a number. Text is compared as text, not as a number.')
+		expect(problems).toContain('Enter a number.')
 		expect(problems).toContain('Case 1 already matches this value, so this case never runs.')
 		expect(wrapper.get('[data-testid="branches-notice"]').text()).toBe('Finish the cases above to see each branch.')
 	})

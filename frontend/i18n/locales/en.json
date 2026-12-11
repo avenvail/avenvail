@@ -2888,7 +2888,7 @@
         "branch-reserved": "“{branch}” is used by the step itself. Choose another name.",
         "value-missing": "Enter the value to match.",
         "value-unavailable": "This value is no longer available: the step it came from was removed or changed. Choose another.",
-        "value-number": "Enter a number. Text is compared as text, not as a number.",
+        "value-number": "Enter a number.",
         "value-boolean": "Choose True or False. Text such as “true” never equals a yes-or-no value.",
         "value-unreachable": "Case {n} already matches this value, so this case never runs.",
         "value-date": "Enter a date.",
