@@ -51,12 +51,13 @@ public sealed record AiLimits
     /// it; one the step or connection chose above <see cref="MaxOutputTokens"/> fails, and anything else is lowered to it.
     /// </summary>
     /// <param name="modelLimit">The model's own limit from its connection's model list, when known.</param>
-    public AiOutputLimit OutputLimit(int? step, AiDefaults defaults, string model, int? modelLimit, Action<string> log)
+    /// <param name="budgetTokens">The limit for budgeted connections, when the caller needs more than <see cref="BudgetOutputTokens"/>.</param>
+    public AiOutputLimit OutputLimit(int? step, AiDefaults defaults, string model, int? modelLimit, Action<string> log, int budgetTokens = BudgetOutputTokens)
     {
         var (tokens, source) = step is { } s ? (s, "step")
             : defaults.MaxOutputTokens is { } c ? (c, "connection")
             : DefaultOutputTokens is { } d ? (d, "server")
-            : defaults.TokenBudget ? (BudgetOutputTokens, "budget")
+            : defaults.TokenBudget ? (budgetTokens, "budget")
             : defaults.FallbackOutputTokens is { } f ? (modelLimit ?? f, modelLimit is null ? "connection type" : "model")
             : ((int?)null, "provider");
         if (source is "step" or "connection" && tokens > MaxOutputTokens)

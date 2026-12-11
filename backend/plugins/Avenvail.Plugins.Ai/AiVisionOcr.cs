@@ -44,7 +44,10 @@ internal sealed class AiVisionOcrClient(IAiChatClient chat, IReadOnlyDictionary<
             : new AiChatRequest(model, DocumentInstructions, [new AiPart.Document(request.MediaType, image)], new AiGeneration(maxOutput, temperature));
     }
 
-    private AiOutputLimit OutputLimit(string model) => limits.OutputLimit(null, chat.Defaults, model, null, _ => { });
+    /// <summary>Transcriptions run longer than step answers, so budgeted connections send and reserve this many.</summary>
+    public const int BudgetOutputTokens = 4_096;
+
+    private AiOutputLimit OutputLimit(string model) => limits.OutputLimit(null, chat.Defaults, model, null, _ => { }, BudgetOutputTokens);
 
     public async Task<OcrResult> RecognizeAsync(OcrRequest request, CancellationToken ct)
     {
