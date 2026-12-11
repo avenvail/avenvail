@@ -134,7 +134,7 @@ public sealed class SwitchNode : NodeDescriptor<SwitchNode.Settings>
         {
             foreach (var c in cases)
             {
-                if (c?["port"] is JsonValue v && v.TryGetValue<string>(out var port) && port is not (DefaultPort or NodeDescriptor.ErrorPort) && !ports.Contains(port))
+                if (c is JsonObject item && item["port"] is JsonValue v && v.TryGetValue<string>(out var port) && port is not (DefaultPort or NodeDescriptor.ErrorPort) && !ports.Contains(port))
                 {
                     ports.Add(port);
                 }
@@ -151,7 +151,7 @@ public sealed class SwitchNode : NodeDescriptor<SwitchNode.Settings>
         {
             for (var i = 0; i < cases.Count; i++)
             {
-                if (cases[i]?["port"] is JsonValue v && v.TryGetValue<string>(out var port) && port is DefaultPort or NodeDescriptor.ErrorPort)
+                if (cases[i] is JsonObject item && item["port"] is JsonValue v && v.TryGetValue<string>(out var port) && port is DefaultPort or NodeDescriptor.ErrorPort)
                 {
                     problems.Add(new($"/cases/{i}/port", "switch_branch_reserved", $"'{port}' is used by the step itself. Choose another branch name."));
                 }

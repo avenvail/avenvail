@@ -141,6 +141,6 @@ function remove() {
 }
 
 onBeforeUnmount(() => {
-	if (!removed) commit()
+	if (!removed && !ctx.value.readonly) commit()
 })
 </script>

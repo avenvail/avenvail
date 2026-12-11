@@ -563,6 +563,12 @@ public sealed class WorkflowTests : IDisposable
         var reserved = issues.Where(i => i.GetProperty("code").GetString() == "switch_branch_reserved").ToList();
         Assert.Equal(["/cases/1/port", "/cases/2/port"], reserved.Select(i => i.GetProperty("path").GetString()));
         Assert.All(reserved, i => Assert.Equal("error", i.GetProperty("severity").GetString()));
+
+        var malformed = await IssuesAsync(Manual(
+            """{ "id": "sw", "type": "avenvail.core.switch@1", "settings": { "value": "a", "cases": ["bad", null] } }""",
+            """{ "from": "trigger", "to": "sw" }"""));
+        Assert.DoesNotContain(malformed, i => i.GetProperty("code").GetString() == "switch_branch_reserved");
+        Assert.NotEmpty(malformed);
     }
 
     [Fact]
