@@ -266,7 +266,7 @@
 					@toggle-all="files.every(f => selection.has(f.id)) ? selection.clear() : selection.selectAll()"
 				/>
 
-				<div v-if="nextCursor && !error" class="flex justify-center">
+				<div v-if="nextCursor && !error" class="flex justify-center" data-testid="load-more">
 					<UButton color="neutral" variant="outline" :loading="loadingMore" @click="loadMore">
 						{{ t('files.loadMore') }}
 					</UButton>
@@ -404,6 +404,7 @@
 
 <script setup lang="ts">
 import type { ContextMenuItem } from '@nuxt/ui'
+import { useInfiniteScroll } from '@vueuse/core'
 import * as Api from '~/api/generated'
 
 const router = useRouter()
@@ -446,6 +447,10 @@ const list = useFileList({
 	onLeave: id => selected.forget(id),
 })
 const { files, total, nextCursor, loading, loadingMore, error, incoming, load, loadMore } = list
+useInfiniteScroll(workspace, loadMore, {
+	distance: 800,
+	canLoadMore: () => !!nextCursor.value && !error.value && !loading.value && !loadingMore.value,
+})
 
 const invalidSearch = computed(() => {
 	const data = (error.value as { data?: Problem } | null)?.data

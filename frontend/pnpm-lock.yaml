@@ -68,6 +68,9 @@ importers:
       '@vue-flow/core':
         specifier: 1.48.2
         version: 1.48.2(vue@3.5.47(typescript@5.9.3))
+      '@vueuse/core':
+        specifier: 14.4.0
+        version: 14.4.0(vue@3.5.47(typescript@5.9.3))
       dompurify:
         specifier: 3.5.1
         version: 3.5.1

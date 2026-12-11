@@ -43,12 +43,19 @@ const card = (page: Page, name: string) => cards(page).filter({ hasText: name })
 const names = loadedFileNames
 const loadedCount = async (page: Page) => (await names(page)).length
 
-async function scrollToTop(page: Page) {
-	await page.locator('[data-file-id]').first().evaluate((el) => {
+async function scrollTo(page: Page, where: 'top' | 'bottom') {
+	await page.locator('[data-file-id]').first().evaluate((el, where) => {
 		let node: HTMLElement | null = el
 		while (node && node.scrollHeight <= node.clientHeight) node = node.parentElement
-		node?.scrollTo({ top: 0 })
-	})
+		node?.scrollTo({ top: where === 'top' ? 0 : node.scrollHeight })
+	}, where)
+}
+
+const scrollToTop = (page: Page) => scrollTo(page, 'top')
+
+function isPage(href: string, sort?: string) {
+	const url = new URL(href)
+	return url.pathname === '/api/v1/files' && !url.searchParams.has('cursor') && !url.searchParams.has('limit') && url.searchParams.get('sort') === (sort ?? null)
 }
 
 function delay(ms: number) {
@@ -85,11 +92,13 @@ test('newest first: load more, then live uploads, renames and trash keep every f
 	const run = unique()
 	const folderId = await folder(page.request, `e2e-${run}-pages`)
 	const ids = await uploadMany(page.request, folderId, Array.from({ length: 62 }, (_, i) => `p-${String(i).padStart(3, '0')}-${run}.txt`))
+	const firstPage = page.waitForResponse(r => isPage(r.url()))
 	await openLive(page, `/?folder=${folderId}`)
-	await expect.poll(() => loadedCount(page)).toBe(60)
-	await page.getByRole('button', { name: 'Load more' }).click()
+	expect((await (await firstPage).json()).items).toHaveLength(60)
+	await expect(page.getByTestId('load-more')).toBeAttached()
+	await scrollTo(page, 'bottom')
+	await expect(page.getByTestId('load-more')).toHaveCount(0)
 	await expect.poll(() => loadedCount(page)).toBe(62)
-	await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0)
 
 	await rename(page.request, ids[0]!, `renamed-${run}.txt`)
 	await expect(card(page, `renamed-${run}.txt`)).toBeVisible({ timeout: 5000 })
@@ -117,8 +126,7 @@ test('size order: load more, then live uploads and trash keep the order and the 
 	await openLive(page, `/?folder=${folderId}`)
 	await page.getByRole('combobox', { name: 'Sort' }).click()
 	await page.getByRole('option', { name: 'Smallest first' }).click()
-	await expect.poll(() => loadedCount(page)).toBe(60)
-	await page.getByRole('button', { name: 'Load more' }).click()
+	await scrollTo(page, 'bottom')
 	await expect.poll(() => loadedCount(page)).toBe(62)
 	expect(await names(page)).toEqual(fileNames)
 
@@ -159,14 +167,16 @@ test('a selection beyond the loaded page survives a re-sort and a bulk action, t
 	await uploadMany(page.request, folderId, Array.from({ length: 62 }, (_, i) => `q-${String(i).padStart(3, '0')}-${run}.txt`))
 	await openLive(page, `/?folder=${folderId}`)
 	await page.getByRole('button', { name: 'Load more' }).click()
-	await expect.poll(() => loadedCount(page)).toBe(62)
+	await expect(page.getByTestId('load-more')).toHaveCount(0)
+	await scrollToTop(page)
 	await cards(page).first().click()
 	await page.keyboard.press('ControlOrMeta+a')
 	await expect(page.getByTestId('bulk-count')).toHaveText('62 selected')
 
 	await page.getByRole('combobox', { name: 'Sort' }).click()
+	const resorted = page.waitForResponse(r => isPage(r.url(), 'oldest'))
 	await page.getByRole('option', { name: 'Oldest uploaded' }).click()
-	await expect.poll(() => loadedCount(page)).toBe(60)
+	expect((await (await resorted).json()).items).toHaveLength(60)
 	await expect(page.getByTestId('bulk-count')).toHaveText('62 selected')
 
 	await page.getByTestId('bulk-tag').click()
@@ -183,7 +193,7 @@ test('a selection beyond the loaded page survives a re-sort and a bulk action, t
 	await expect(page.getByTestId('bulk-bar')).toHaveCount(0)
 	await expect(cards(page)).toHaveCount(0)
 	await page.getByRole('button', { name: 'Undo' }).click()
-	await expect.poll(() => loadedCount(page)).toBe(60)
+	await expect.poll(() => loadedCount(page)).toBe(62)
 	await expect(page.getByTestId('result-count')).toHaveText('62 files')
 	await expect(page.getByTestId('bulk-bar')).toHaveCount(0)
 })
