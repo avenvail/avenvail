@@ -35,10 +35,10 @@ public enum Match
 }
 
 public sealed record Rule(
-    [property: Setting("Value"), Bindable] JsonElement Value,
+    [property: Setting("Value to check"), Bindable] JsonElement Value,
     [property: Setting("Operator"), Required] Operator Operator,
-    [property: Setting("Compare with"), Bindable] JsonElement Operand = default,
-    [property: Setting("Case-sensitive"), Advanced] bool CaseSensitive = false);
+    [property: Setting("Comparison value"), Bindable] JsonElement Operand = default,
+    [property: Setting("Match case"), Advanced] bool CaseSensitive = false);
 
 public sealed class ConditionNode : NodeDescriptor<ConditionNode.Settings>
 {
@@ -46,7 +46,7 @@ public sealed class ConditionNode : NodeDescriptor<ConditionNode.Settings>
     public const string FalsePort = "false";
 
     public sealed record Settings(
-        [property: Setting("Rules"), Required, MaxLength(20)] IReadOnlyList<Rule> Rules,
+        [property: Setting("Conditions"), Required, MaxLength(20)] IReadOnlyList<Rule> Rules,
         [property: Setting("Match")] Match Match = Match.All);
 
     public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
@@ -56,9 +56,14 @@ public sealed class ConditionNode : NodeDescriptor<ConditionNode.Settings>
     public override NodeKind Kind => NodeKind.Condition;
     public override NodeCategory Category => NodeCategory.Logic;
     public override string Name => "Condition";
-    public override string Description => "Continues on true or false depending on rules.";
+    public override string Description => "Control which path your workflow takes based on conditions.";
     public override string Icon => "i-lucide-split";
-    public override IReadOnlyList<NodeOutput> Outputs => [new("result", WorkflowType.Boolean)];
+    public override IReadOnlyList<NodeOutput> Outputs =>
+    [
+        new("result", WorkflowType.Boolean),
+        new("conditions", WorkflowType.List, Label: "Condition results", Description: "Whether each condition was met, in order, and why one couldn't be compared."),
+    ];
+
     public override IReadOnlyList<string> PortsFor(JsonObject settings) => [TruePort, FalsePort];
 }
 
@@ -72,6 +77,7 @@ public sealed class ConditionExecutor : INodeExecutor<ConditionNode.Settings>
     public async Task<NodeResult> ExecuteAsync(NodeContext<ConditionNode.Settings> step, CancellationToken ct)
     {
         var results = new List<bool>();
+        var conditions = new JsonArray();
         foreach (var (rule, i) in step.Settings.Rules.Select((r, i) => (r, i)))
         {
             var r = TextOperators.Contains(rule.Operator) && AttachmentText(rule.Value) is { } input
@@ -80,9 +86,10 @@ public sealed class ConditionExecutor : INodeExecutor<ConditionNode.Settings>
             var result = Rules.Evaluate(r);
             step.Log($"Rule {i + 1}: {r.Operator} → {result.Matched}{(result.Note is { } note ? $" ({note})" : "")}");
             results.Add(result.Matched);
+            conditions.Add(result.Reason is { } reason ? new JsonObject { ["met"] = result.Matched, ["reason"] = reason } : new JsonObject { ["met"] = result.Matched });
         }
         var matched = step.Settings.Match == Match.All ? results.All(x => x) : results.Any(x => x);
-        return NodeResult.ToPort(matched ? ConditionNode.TruePort : ConditionNode.FalsePort, new { result = matched });
+        return NodeResult.ToPort(matched ? ConditionNode.TruePort : ConditionNode.FalsePort, new JsonObject { ["result"] = matched, ["conditions"] = conditions });
     }
 
     /// <summary>A text attachment, such as OCR text, which text rules compare by its whole text.</summary>
@@ -93,17 +100,17 @@ public sealed class ConditionExecutor : INodeExecutor<ConditionNode.Settings>
 }
 
 public sealed record Case(
-    [property: Setting("Output"), Required, RegularExpression("^[a-z0-9][a-z0-9-]{0,39}$"), MaxLength(40)] string Port,
-    [property: Setting("Equals")] JsonElement Value);
+    [property: Setting("Branch name"), Required, RegularExpression("^[a-z0-9][a-z0-9-]{0,39}$"), MaxLength(40)] string Port,
+    [property: Setting("When value equals")] JsonElement Value);
 
 public sealed class SwitchNode : NodeDescriptor<SwitchNode.Settings>
 {
     public const string DefaultPort = "default";
 
     public sealed record Settings(
-        [property: Setting("Value"), Bindable] JsonElement Value,
+        [property: Setting("Value to evaluate"), Bindable] JsonElement Value,
         [property: Setting("Cases"), Required, MaxLength(20)] IReadOnlyList<Case> Cases,
-        [property: Setting("Case-sensitive"), Advanced] bool CaseSensitive = false);
+        [property: Setting("Match case"), Advanced] bool CaseSensitive = false);
 
     public override ConfigurationSurface Surface => ConfigurationSurface.Expanded;
 
@@ -112,9 +119,13 @@ public sealed class SwitchNode : NodeDescriptor<SwitchNode.Settings>
     public override NodeKind Kind => NodeKind.Condition;
     public override NodeCategory Category => NodeCategory.Logic;
     public override string Name => "Switch";
-    public override string Description => "Continues on the first case the value equals, or on default.";
+    public override string Description => "Route your workflow based on the value of an input.";
     public override string Icon => "i-lucide-git-fork";
-    public override IReadOnlyList<NodeOutput> Outputs => [new("case", WorkflowType.String)];
+    public override IReadOnlyList<NodeOutput> Outputs =>
+    [
+        new("case", WorkflowType.String, Label: "Branch", Description: "The branch that ran, or default when no case matched."),
+        new("caseNumber", WorkflowType.Number, Label: "Matched case", Description: "The number of the case that matched, starting at 1.", MayBeEmpty: true),
+    ];
 
     public override IReadOnlyList<string> PortsFor(JsonObject settings)
     {
@@ -123,7 +134,7 @@ public sealed class SwitchNode : NodeDescriptor<SwitchNode.Settings>
         {
             foreach (var c in cases)
             {
-                if (c?["port"] is JsonValue v && v.TryGetValue<string>(out var port) && port is not (DefaultPort or NodeDescriptor.ErrorPort) && !ports.Contains(port))
+                if (c is JsonObject item && item["port"] is JsonValue v && v.TryGetValue<string>(out var port) && port is not (DefaultPort or NodeDescriptor.ErrorPort) && !ports.Contains(port))
                 {
                     ports.Add(port);
                 }
@@ -132,6 +143,22 @@ public sealed class SwitchNode : NodeDescriptor<SwitchNode.Settings>
         ports.Add(DefaultPort);
         return ports;
     }
+
+    public override IReadOnlyList<SettingProblem> Check(JsonObject settings)
+    {
+        var problems = new List<SettingProblem>();
+        if (settings["cases"] is JsonArray cases)
+        {
+            for (var i = 0; i < cases.Count; i++)
+            {
+                if (cases[i] is JsonObject item && item["port"] is JsonValue v && v.TryGetValue<string>(out var port) && port is DefaultPort or NodeDescriptor.ErrorPort)
+                {
+                    problems.Add(new($"/cases/{i}/port", "switch_branch_reserved", $"'{port}' is used by the step itself. Choose another branch name."));
+                }
+            }
+        }
+        return problems;
+    }
 }
 
 public sealed class SwitchExecutor : INodeExecutor<SwitchNode.Settings>
@@ -139,14 +166,15 @@ public sealed class SwitchExecutor : INodeExecutor<SwitchNode.Settings>
     public Task<NodeResult> ExecuteAsync(NodeContext<SwitchNode.Settings> step, CancellationToken ct)
     {
         var s = step.Settings;
-        foreach (var c in s.Cases)
+        for (var i = 0; i < s.Cases.Count; i++)
         {
+            var c = s.Cases[i];
             if (Rules.Evaluate(new Rule(s.Value, Operator.Equals, c.Value, s.CaseSensitive)).Matched)
             {
-                return Task.FromResult(NodeResult.ToPort(c.Port, new { @case = c.Port }));
+                return Task.FromResult(NodeResult.ToPort(c.Port, new { @case = c.Port, caseNumber = (int?)(i + 1) }));
             }
         }
-        return Task.FromResult(NodeResult.ToPort(SwitchNode.DefaultPort, new { @case = SwitchNode.DefaultPort }));
+        return Task.FromResult(NodeResult.ToPort(SwitchNode.DefaultPort, new { @case = SwitchNode.DefaultPort, caseNumber = (int?)null }));
     }
 }
 
@@ -246,7 +274,8 @@ public static class Rules
 {
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(50);
 
-    public readonly record struct Result(bool Matched, string? Note = null);
+    /// <param name="Reason">Why a comparison couldn't be made: missing, null, no-operand or incomparable.</param>
+    public readonly record struct Result(bool Matched, string? Note = null, string? Reason = null);
 
     public static Result Evaluate(Rule rule)
     {
@@ -270,12 +299,12 @@ public static class Rules
         }
         if (missing || isNull)
         {
-            return new(false, missing ? "the value is missing" : "the value is null");
+            return missing ? new(false, "the value is missing", "missing") : new(false, "the value is null", "null");
         }
         var o = rule.Operand;
         if (o.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
         {
-            return new(false, "nothing to compare with");
+            return new(false, "nothing to compare with", "no-operand");
         }
         var comparison = rule.CaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         return rule.Operator switch
@@ -295,7 +324,7 @@ public static class Rules
                     Operator.Lt => c < 0,
                     _ => c <= 0,
                 })
-                : new(false, "the values can't be compared"),
+                : new(false, "the values can't be compared", "incomparable"),
         };
     }
 

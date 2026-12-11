@@ -211,7 +211,7 @@ const edges = computed<Edge[]>(() => props.definition.edges.map((e, i) => {
 }))
 
 function portLabel(port: string) {
-	return ['true', 'false', 'default', 'error', 'yes', 'no', 'unsure', 'no-text'].includes(port) ? t(`automations.ports.${port}`) : port
+	return portName(t, port)
 }
 
 /** Room for the port labels on the node's right edge, so the title and summary truncate before them. */

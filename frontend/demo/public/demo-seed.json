@@ -8567,7 +8567,7 @@
 				"kind": "condition",
 				"category": "logic",
 				"name": "Condition",
-				"description": "Continues on true or false depending on rules.",
+				"description": "Control which path your workflow takes based on conditions.",
 				"icon": "i-lucide-split",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -8578,6 +8578,15 @@
 						"sensitive": false,
 						"label": null,
 						"description": null,
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "conditions",
+						"type": "list",
+						"sensitive": false,
+						"label": "Condition results",
+						"description": "Whether each condition was met, in order, and why one couldn't be compared.",
 						"mayBeEmpty": false,
 						"example": null
 					}
@@ -8599,7 +8608,7 @@
 								"properties": {
 									"value": {
 										"x-type": "any",
-										"title": "Value",
+										"title": "Value to check",
 										"x-nullable": true,
 										"x-bindable": true,
 										"x-advanced": false
@@ -8633,7 +8642,7 @@
 									},
 									"operand": {
 										"x-type": "any",
-										"title": "Compare with",
+										"title": "Comparison value",
 										"x-nullable": true,
 										"x-bindable": true,
 										"x-advanced": false
@@ -8642,7 +8651,7 @@
 										"x-type": "boolean",
 										"type": "boolean",
 										"default": false,
-										"title": "Case-sensitive",
+										"title": "Match case",
 										"x-nullable": false,
 										"x-bindable": false,
 										"x-advanced": true
@@ -8653,7 +8662,7 @@
 								]
 							},
 							"maxItems": 20,
-							"title": "Rules",
+							"title": "Conditions",
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": false
@@ -11321,7 +11330,7 @@
 				"kind": "condition",
 				"category": "logic",
 				"name": "Switch",
-				"description": "Continues on the first case the value equals, or on default.",
+				"description": "Route your workflow based on the value of an input.",
 				"icon": "i-lucide-git-fork",
 				"pluginId": "avenvail.core",
 				"pluginRelease": "1.0.0",
@@ -11330,9 +11339,18 @@
 						"name": "case",
 						"type": "string",
 						"sensitive": false,
-						"label": null,
-						"description": null,
+						"label": "Branch",
+						"description": "The branch that ran, or default when no case matched.",
 						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "caseNumber",
+						"type": "number",
+						"sensitive": false,
+						"label": "Matched case",
+						"description": "The number of the case that matched, starting at 1.",
+						"mayBeEmpty": true,
 						"example": null
 					}
 				],
@@ -11345,7 +11363,7 @@
 					"properties": {
 						"value": {
 							"x-type": "any",
-							"title": "Value",
+							"title": "Value to evaluate",
 							"x-nullable": true,
 							"x-bindable": true,
 							"x-advanced": false
@@ -11362,14 +11380,14 @@
 										"type": "string",
 										"maxLength": 40,
 										"pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
-										"title": "Output",
+										"title": "Branch name",
 										"x-nullable": false,
 										"x-bindable": false,
 										"x-advanced": false
 									},
 									"value": {
 										"x-type": "any",
-										"title": "Equals",
+										"title": "When value equals",
 										"x-nullable": true,
 										"x-bindable": false,
 										"x-advanced": false
@@ -11389,7 +11407,7 @@
 							"x-type": "boolean",
 							"type": "boolean",
 							"default": false,
-							"title": "Case-sensitive",
+							"title": "Match case",
 							"x-nullable": false,
 							"x-bindable": false,
 							"x-advanced": true

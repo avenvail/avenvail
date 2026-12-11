@@ -415,6 +415,9 @@ const stepBindings = computed(() => {
 		sourceLabel,
 		sourceIcon,
 		usages: (output: string, value: string) => usages(step.id, output, value),
+		renameBranch: (from: string, to: string, stillUsed: boolean) => {
+			if (definition.value) definition.value.edges = renameBranchEdges(definition.value.edges, step.id, from, to, stillUsed)
+		},
 	}
 })
 

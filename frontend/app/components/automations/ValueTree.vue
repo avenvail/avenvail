@@ -51,7 +51,7 @@ import type { TreeItem } from '@nuxt/ui'
 
 const props = defineProps<{ choices: ValueChoice[], want: ValueType, sourceLabel: (source: string) => string, panel?: boolean }>()
 const emit = defineEmits<{ pick: [path: string] }>()
-const { t, te } = useI18n()
+const { t } = useI18n()
 
 interface Item extends TreeItem {
 	value: string
@@ -64,10 +64,7 @@ interface Item extends TreeItem {
 
 const search = ref('')
 
-function fieldLabel(choice: ValueChoice) {
-	const key = `automations.fields.${choice.label}`
-	return te(key) ? t(key) : choice.label
-}
+const { choiceName: fieldLabel } = useStepSummary()
 
 function typeLabel(type: ValueType | undefined) {
 	return type ? t(`automations.values.types.${type}`) : ''

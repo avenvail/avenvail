@@ -1961,7 +1961,7 @@
     },
     "values": {
       "literal": "Fixed value",
-      "reference": "From a step",
+      "reference": "Workflow value",
       "template": "Template",
       "mode": "How {name} is set: {mode}",
       "choose": "Choose a value",
@@ -2035,7 +2035,9 @@
       "moreOptions": "More options",
       "clearField": "Empty clears the field",
       "fieldN": "Field {n}",
-      "addField": "Add field"
+      "addField": "Add field",
+      "clear": "Clear value",
+      "modeGroup": "How {name} is set"
     },
     "fields": {
       "file": "File",
@@ -2222,21 +2224,135 @@
       "allowsNoMatch": "Allows no match",
       "alwaysMatch": "Always picks a category",
       "nothingAdded": "Nothing added",
-      "editSection": "Edit {section}"
+      "editSection": "Edit {section}",
+      "moreCases": "and {n} more"
     },
     "undo": "Undo",
     "redo": "Redo",
-    "rules": {
-      "match": "Continue on True when",
-      "matchAll": "all conditions match",
-      "matchAny": "any condition matches",
+    "conditions": {
+      "title": "Conditions",
+      "help": "Choose the conditions that determine which branch runs.",
+      "empty": "No conditions yet. A condition checks a value, such as a file's type or a step's result, and sends the run down the True or False branch.",
       "add": "Add condition",
-      "new": "New condition",
       "remove": "Remove condition {n}",
-      "value": "Value",
+      "numbered": "Condition {n}",
+      "value": "Value to check",
       "operator": "Operator",
-      "operand": "Compare with",
-      "caseSensitive": "Match case"
+      "chooseOperator": "Choose an operator",
+      "operand": "Comparison value",
+      "caseSensitive": "Match case",
+      "match": "Match",
+      "matchAll": "All conditions (AND)",
+      "matchAny": "Any condition (OR)",
+      "matchAllHelp": "Every condition must be met.",
+      "matchAnyHelp": "At least one condition must be met.",
+      "and": "AND",
+      "or": "OR",
+      "true": "true",
+      "false": "false",
+      "trueLabel": "True",
+      "falseLabel": "False",
+      "quoted": "“{value}”",
+      "emptyText": "empty text",
+      "operators": {
+        "is-true": "Is true",
+        "is-false": "Is false",
+        "equals": "Equals",
+        "not-equals": "Does not equal",
+        "contains": "Contains",
+        "not-contains": "Does not contain",
+        "starts-with": "Starts with",
+        "ends-with": "Ends with",
+        "matches": "Matches pattern",
+        "gt": "Greater than",
+        "gte": "Greater than or equal to",
+        "lt": "Less than",
+        "lte": "Less than or equal to",
+        "exists": "Exists",
+        "not-exists": "Does not exist",
+        "is-null": "Is null",
+        "is-not-null": "Is not null",
+        "is-empty": "Is empty",
+        "is-not-empty": "Is not empty"
+      },
+      "dateOperators": {
+        "gt": "Is after",
+        "gte": "Is on or after",
+        "lt": "Is before",
+        "lte": "Is on or before"
+      },
+      "phrases": {
+        "is-true": "is true",
+        "is-false": "is false",
+        "equals": "equals",
+        "not-equals": "does not equal",
+        "contains": "contains",
+        "not-contains": "does not contain",
+        "starts-with": "starts with",
+        "ends-with": "ends with",
+        "matches": "matches the pattern",
+        "gt": "is greater than",
+        "gte": "is greater than or equal to",
+        "lt": "is less than",
+        "lte": "is less than or equal to",
+        "exists": "exists",
+        "not-exists": "does not exist",
+        "is-null": "is null",
+        "is-not-null": "is not null",
+        "is-empty": "is empty",
+        "is-not-empty": "is not empty"
+      },
+      "datePhrases": {
+        "gt": "is after",
+        "gte": "is on or after",
+        "lt": "is before",
+        "lte": "is on or before"
+      },
+      "problems": {
+        "value-missing": "Choose a value to check.",
+        "value-unavailable": "This value is no longer available: the step it came from was removed or changed. Choose another.",
+        "operator-missing": "Choose an operator.",
+        "operator-incompatible": "“{operator}” isn't meant for {type} values, so it may not work as you expect. Choose another operator.",
+        "operand-missing": "Enter a comparison value.",
+        "operand-unavailable": "This comparison value is no longer available: the step it came from was removed or changed. Choose another.",
+        "operand-number": "Enter a number. Text isn't compared as a number.",
+        "operand-boolean": "Choose True or False. Text such as “true” never equals a yes-or-no value.",
+        "operand-date": "Enter a date."
+      },
+      "branches": {
+        "title": "Branch behavior",
+        "branch": "{name} branch",
+        "trueOne": "Runs when {condition}.",
+        "falseOne": "Runs when the condition is not met.",
+        "trueAll": "Runs when all {n} conditions are met.",
+        "falseAll": "Runs when one or more conditions are not met.",
+        "trueAny": "Runs when at least one of the {n} conditions is met.",
+        "falseAny": "Runs when none of the conditions are met.",
+        "incomplete": "Finish or fix the conditions above to see which branch runs.",
+        "none": "Add a condition to choose which branch runs."
+      },
+      "test": {
+        "title": "Latest test",
+        "actual": "Actual value",
+        "expected": "Expected value",
+        "result": "Result",
+        "met": "Met",
+        "notMet": "Not met",
+        "reasons": {
+          "missing": "Not met: the value is missing",
+          "null": "Not met: the value is empty (null)",
+          "no-operand": "Not met: there was no comparison value",
+          "incomparable": "Not met: these values can't be compared"
+        },
+        "missing": "Missing",
+        "attachmentText": "Attachment text",
+        "matchMode": "Match",
+        "selected": "Branch selected",
+        "failed": "The condition couldn't be evaluated, so no branch ran.",
+        "notRun": "This step didn't run in the latest test.",
+        "stale": "The conditions changed after this test, so each one is shown as it ran. Test again to see current results.",
+        "noDetails": "This test didn't record each condition's result. Test again to see them."
+      }
     },
     "inspector": {
       "label": "Step settings",
@@ -2269,7 +2385,8 @@
       "sections": {
         "input": "Input",
         "main": "Settings",
-        "rules": "Rules"
+        "rules": "Conditions",
+        "cases": "Cases"
       },
       "sectionErrors": "{n} problem | {n} problems",
       "summary": {
@@ -2742,7 +2859,59 @@
       "loadError": "Couldn't load the webhook URL",
       "inactive": "Calls are refused until the workflow is published and turned on."
     },
-    "newOptions": "More ways to create a workflow"
+    "newOptions": "More ways to create a workflow",
+    "switch": {
+      "valueTitle": "Value to evaluate",
+      "valueHelp": "Choose the value that determines which branch runs.",
+      "casesTitle": "Cases",
+      "casesHelp": "Define a branch for each matching value.",
+      "empty": "No cases configured. Add a case to route matching values to a workflow branch.",
+      "add": "Add case",
+      "remove": "Remove case {n}",
+      "numbered": "Case {n}",
+      "equals": "When value equals",
+      "branch": "Branch name",
+      "branchPlaceholder": "receipts",
+      "routes": "Routes to {branch} when {value} equals {match}.",
+      "routesAny": "Routes to {branch} when the value equals {match}.",
+      "shared": "Shares the {branch} branch with case {n}.",
+      "fallbackTitle": "Fallback behavior",
+      "fallback": "Runs when none of the cases match.",
+      "firstMatch": "Cases are checked from top to bottom. Only the first case that matches runs.",
+      "previewTitle": "Branch preview",
+      "previewWhen": "When the value equals {values}.",
+      "previewIncomplete": "Finish the cases above to see each branch.",
+      "or": "or",
+      "problems": {
+        "branch-missing": "Enter a branch name.",
+        "branch-invalid": "Use lowercase letters, numbers and dashes, starting with a letter or number.",
+        "branch-reserved": "“{branch}” is used by the step itself. Choose another name.",
+        "value-missing": "Enter the value to match.",
+        "value-unavailable": "This value is no longer available: the step it came from was removed or changed. Choose another.",
+        "value-number": "Enter a number.",
+        "value-boolean": "Choose True or False. Text such as “true” never equals a yes-or-no value.",
+        "value-unreachable": "Case {n} already matches this value, so this case never runs.",
+        "value-date": "Enter a date.",
+        "evaluate-missing": "Choose a value to evaluate."
+      },
+      "test": {
+        "title": "Latest test",
+        "evaluated": "Evaluated value",
+        "type": "Type",
+        "matched": "Matched",
+        "notMatched": "Not matched",
+        "notEvaluated": "Not evaluated",
+        "selected": "Branch selected",
+        "fallbackUsed": "No case matched, so the Otherwise branch ran.",
+        "failed": "The switch couldn't be evaluated, so no branch ran.",
+        "notRun": "This step didn't run in the latest test.",
+        "stale": "The switch changed after this test. Test again to see current results.",
+        "noDetails": "This test didn't record which case matched. Test again to see it.",
+        "noValue": "no value",
+        "noBranch": "an unnamed branch"
+      },
+      "previewNever": "Never runs: an earlier case matches its values first."
+    }
   },
   "automationNodes": {
     "avenvail": {
@@ -2780,75 +2949,91 @@
         },
         "condition": {
           "name": "Condition",
-          "description": "Branches on true or false using rules.",
+          "description": "Control which path your workflow takes based on conditions.",
           "settings": {
             "rules": {
-              "title": "Rules",
+              "title": "Conditions",
               "value": {
-                "title": "Value"
+                "title": "Value to check"
               },
               "operator": {
                 "title": "Operator",
                 "values": {
-                  "equals": "equals",
-                  "not-equals": "doesn't equal",
-                  "contains": "contains",
-                  "not-contains": "doesn't contain",
-                  "starts-with": "starts with",
-                  "ends-with": "ends with",
-                  "matches": "matches the pattern",
-                  "gt": "is greater than",
-                  "gte": "is at least",
-                  "lt": "is less than",
-                  "lte": "is at most",
-                  "exists": "exists",
-                  "not-exists": "doesn't exist",
-                  "is-null": "is empty (null)",
-                  "is-not-null": "isn't null",
-                  "is-empty": "is empty",
-                  "is-not-empty": "isn't empty"
+                  "equals": "Equals",
+                  "not-equals": "Does not equal",
+                  "contains": "Contains",
+                  "not-contains": "Does not contain",
+                  "starts-with": "Starts with",
+                  "ends-with": "Ends with",
+                  "matches": "Matches pattern",
+                  "gt": "Greater than",
+                  "gte": "Greater than or equal to",
+                  "lt": "Less than",
+                  "lte": "Less than or equal to",
+                  "exists": "Exists",
+                  "not-exists": "Does not exist",
+                  "is-null": "Is null",
+                  "is-not-null": "Is not null",
+                  "is-empty": "Is empty",
+                  "is-not-empty": "Is not empty"
                 }
               },
               "operand": {
-                "title": "Compare with"
+                "title": "Comparison value"
               },
               "caseSensitive": {
-                "title": "Case-sensitive"
+                "title": "Match case"
               }
             },
             "match": {
               "title": "Match",
               "values": {
-                "all": "All rules",
-                "any": "Any rule"
+                "all": "All conditions (AND)",
+                "any": "Any condition (OR)"
               }
             }
           },
           "keywords": "if filter check compare branch true false rule",
-          "aliases": "If, Filter"
+          "aliases": "If, Filter",
+          "outputs": {
+            "conditions": {
+              "label": "Condition results",
+              "description": "Whether each condition was met, in order, and why one couldn't be compared."
+            }
+          }
         },
         "switch": {
           "name": "Switch",
-          "description": "Branches on which case a value equals.",
+          "description": "Route your workflow based on the value of an input.",
           "settings": {
             "value": {
-              "title": "Value"
+              "title": "Value to evaluate"
             },
             "cases": {
               "title": "Cases",
               "port": {
-                "title": "Output"
+                "title": "Branch name"
               },
               "value": {
-                "title": "Equals"
+                "title": "When value equals"
               }
             },
             "caseSensitive": {
-              "title": "Case-sensitive"
+              "title": "Match case"
             }
           },
           "keywords": "case route branch match equals",
-          "aliases": "Route, Branch"
+          "aliases": "Route, Branch",
+          "outputs": {
+            "case": {
+              "label": "Branch",
+              "description": "The branch that ran, or default when no case matched."
+            },
+            "caseNumber": {
+              "label": "Matched case",
+              "description": "The number of the case that matched, starting at 1."
+            }
+          }
         },
         "set-values": {
           "name": "Set values",

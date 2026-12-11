@@ -110,7 +110,7 @@
 
 				<template v-if="node">
 					<AutomationsInspectorSection v-if="ruleKey">
-						<AutomationsConditionRules
+						<AutomationsControlConditionBuilder
 							:rules="step.settings[ruleKey] as Record<string, unknown>[] | undefined"
 							:match="step.settings.match as string | undefined"
 							:schema="properties[ruleKey]!"
@@ -119,6 +119,18 @@
 							:names="[ruleKey]"
 							@update:rules="form.update(ruleKey!, $event)"
 							@update:match="form.update('match', $event)"
+						/>
+					</AutomationsInspectorSection>
+					<AutomationsInspectorSection v-if="caseKey">
+						<AutomationsControlSwitchBuilder
+							:cases="step.settings[caseKey] as SwitchCase[] | undefined"
+							:value="step.settings.value"
+							:schema="properties[caseKey]!"
+							:value-schema="properties.value!"
+							:path="`/${caseKey}`"
+							:names="[caseKey]"
+							@update:cases="form.update(caseKey!, $event)"
+							@update:value="form.update('value', $event)"
 						/>
 					</AutomationsInspectorSection>
 
@@ -214,6 +226,7 @@ const props = defineProps<{
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
 	usages?: (output: string, value: string) => string[]
+	renameBranch?: (from: string, to: string, stillUsed: boolean) => void
 }>()
 const emit = defineEmits<{
 	change: []
@@ -239,7 +252,7 @@ const form = useStepForm(props, {
 	touch: path => emit('touch', path),
 })
 provide('workflow-step-form', form)
-const { sections, visible, ruleKey, matchSchema, properties, fieldIssues, configured, sectionTitle, summary, stepIssues, external, surface } = form
+const { sections, visible, ruleKey, caseKey, matchSchema, properties, fieldIssues, configured, sectionTitle, summary, stepIssues, external, surface } = form
 
 const renaming = ref(false)
 const nameInput = ref<{ inputRef?: HTMLInputElement } | null>(null)
@@ -285,5 +298,5 @@ function slug(text: string) {
 
 const summaryOnly = computed(() => surface.value === 'expanded')
 const advancedFields = computed(() => sections.value.find(s => s.kind === 'advanced')?.fields ?? [])
-const hasSettings = computed(() => sections.value.some(s => s.fields.length) || !!ruleKey.value)
+const hasSettings = computed(() => sections.value.some(s => s.fields.length) || !!ruleKey.value || !!caseKey.value)
 </script>

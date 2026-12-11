@@ -12,6 +12,8 @@ export interface StepFormProps {
 	sourceLabel: (source: string) => string
 	sourceIcon: (source: string) => string | undefined
 	usages?: (output: string, value: string) => string[]
+	strict?: boolean
+	renameBranch?: (from: string, to: string, stillUsed: boolean) => void
 }
 
 export interface StepFormEvents {
@@ -25,6 +27,11 @@ export type StepForm = ReturnType<typeof useStepForm>
 function isRuleList(schema: SettingSchema) {
 	const item = (schema.items as ObjectSchema | undefined)?.properties
 	return schema['x-type'] === 'list' && !!item?.value && !!item.operator
+}
+
+function isCaseList(schema: SettingSchema) {
+	const item = (schema.items as ObjectSchema | undefined)?.properties
+	return schema['x-type'] === 'list' && !!item?.value && !!item.port
 }
 
 const wideEditors = new Set(['ai-categories', 'ai-values', 'structured-output', 'tags'])
@@ -60,6 +67,8 @@ export function useStepForm(props: StepFormProps, events: StepFormEvents) {
 		sourceLabel: props.sourceLabel,
 		sourceIcon: props.sourceIcon,
 		usages: props.usages,
+		strict: !!props.strict,
+		renameBranch: props.renameBranch,
 		unsuggest: events.unsuggest,
 		touch: events.touch,
 		update,
@@ -70,11 +79,13 @@ export function useStepForm(props: StepFormProps, events: StepFormEvents) {
 	const required = computed(() => new Set(props.node?.settings.required ?? []))
 	const ruleKey = computed(() => Object.entries(properties.value).find(([, schema]) => !schema['x-advanced'] && isRuleList(schema))?.[0])
 	const matchSchema = computed(() => ruleKey.value ? properties.value.match : undefined)
+	const caseKey = computed(() => properties.value.value ? Object.entries(properties.value).find(([, schema]) => !schema['x-advanced'] && isCaseList(schema))?.[0] : undefined)
+	const builderKeys = computed(() => new Set([ruleKey.value, matchSchema.value && 'match', caseKey.value, caseKey.value && 'value'].filter(Boolean)))
 	const sections = computed(() => {
 		if (!props.node) return []
 		return inspectorSections(props.node).map(section => ({
 			...section,
-			fields: section.fields.filter(([key]) => key !== ruleKey.value && !(matchSchema.value && key === 'match')),
+			fields: section.fields.filter(([key]) => !builderKeys.value.has(key)),
 		}))
 	})
 
@@ -138,6 +149,7 @@ export function useStepForm(props: StepFormProps, events: StepFormEvents) {
 	function sectionOf(path: string | null | undefined) {
 		if (!path) return undefined
 		if (ruleKey.value && (touches(path, [ruleKey.value]) || (matchSchema.value && touches(path, ['match'])))) return 'rules'
+		if (caseKey.value && touches(path, [caseKey.value, 'value'])) return 'cases'
 		if (path === '/onError') return 'advanced'
 		return sections.value.find(s => touches(path, keysOf(s.fields)))?.id
 	}
@@ -153,6 +165,7 @@ export function useStepForm(props: StepFormProps, events: StepFormEvents) {
 		required,
 		ruleKey,
 		matchSchema,
+		caseKey,
 		sections,
 		visible,
 		hideLabel,

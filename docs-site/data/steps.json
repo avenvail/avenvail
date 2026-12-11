@@ -337,6 +337,11 @@
         "name": "result",
         "type": "boolean",
         "mayBeEmpty": false
+      },
+      {
+        "name": "conditions",
+        "type": "list",
+        "mayBeEmpty": false
       }
     ]
   },
@@ -840,6 +845,11 @@
         "name": "case",
         "type": "string",
         "mayBeEmpty": false
+      },
+      {
+        "name": "caseNumber",
+        "type": "number",
+        "mayBeEmpty": true
       }
     ]
   },

@@ -179,43 +179,72 @@ export function fileValue(store: DemoStore, file: DemoFile) {
 
 // Rules -------------------------------------------------------------------------------------------------------------
 
-export function evaluateRule(rule: { value?: unknown, operator?: string, operand?: unknown, caseSensitive?: boolean }): boolean {
-	const fix = (v: unknown) => rule.caseSensitive ? text(v) : text(v).toLowerCase()
+type DemoRule = { value?: unknown, operator?: string, operand?: unknown, caseSensitive?: boolean }
+
+const unary = ['exists', 'not-exists', 'is-null', 'is-not-null', 'is-empty', 'is-not-empty']
+
+/** Evaluates a rule the way the backend's Rules.Evaluate does, with the reason a comparison couldn't be made. */
+export function ruleResult(rule: DemoRule): { met: boolean, reason?: string } {
 	const a = rule.value
 	const b = rule.operand
-	const empty = (v: unknown) => v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)
-	const number = (v: unknown) => typeof v === 'number' ? v : Number(text(v))
-	const compare = (x: unknown, y: unknown) => {
-		const nx = number(x)
-		const ny = number(y)
-		if (!Number.isNaN(nx) && !Number.isNaN(ny)) return nx - ny
-		return text(x).localeCompare(text(y))
-	}
+	const fix = (v: unknown) => rule.caseSensitive ? key(v) : key(v).toLowerCase()
+	const empty = (v: unknown) => v === '' || (Array.isArray(v) && !v.length)
 	switch (rule.operator) {
-		case 'equals': return Array.isArray(a) ? a.some(i => fix(i) === fix(b)) : fix(a) === fix(b)
-		case 'not-equals': return Array.isArray(a) ? !a.some(i => fix(i) === fix(b)) : fix(a) !== fix(b)
-		case 'contains': return Array.isArray(a) ? a.some(i => fix(i) === fix(b)) : fix(a).includes(fix(b))
-		case 'not-contains': return Array.isArray(a) ? !a.some(i => fix(i) === fix(b)) : !fix(a).includes(fix(b))
-		case 'starts-with': return fix(a).startsWith(fix(b))
-		case 'ends-with': return fix(a).endsWith(fix(b))
+		case 'exists': return { met: a !== undefined }
+		case 'not-exists': return { met: a === undefined }
+		case 'is-null': return { met: a === null }
+		case 'is-not-null': return { met: a !== undefined && a !== null }
+		case 'is-empty': return { met: empty(a) }
+		case 'is-not-empty': return { met: a !== undefined && a !== null && !empty(a) }
+	}
+	if (!rule.operator || unary.includes(rule.operator)) return { met: false }
+	if (a === undefined) return { met: false, reason: 'missing' }
+	if (a === null) return { met: false, reason: 'null' }
+	if (b === undefined || b === null) return { met: false, reason: 'no-operand' }
+	const equal = (x: unknown, y: unknown) => {
+		if (typeof x === 'number' && typeof y === 'number') return x === y
+		if (typeof x === 'boolean' || typeof y === 'boolean') return x === y
+		return fix(x) === fix(y)
+	}
+	const contains = () => Array.isArray(a) ? a.some(i => equal(i, b) || (i !== null && typeof i === 'object' && !Array.isArray(i) && fix(text(i)) === fix(text(b)))) : fix(text(a)).includes(fix(text(b)))
+	switch (rule.operator) {
+		case 'equals': return { met: equal(a, b) }
+		case 'not-equals': return { met: !equal(a, b) }
+		case 'contains': return { met: contains() }
+		case 'not-contains': return { met: !contains() }
+		case 'starts-with': return { met: fix(text(a)).startsWith(fix(text(b))) }
+		case 'ends-with': return { met: fix(text(a)).endsWith(fix(text(b))) }
 		case 'matches': try {
-			return new RegExp(text(b), rule.caseSensitive ? '' : 'i').test(text(a))
+			return { met: new RegExp(text(b), rule.caseSensitive ? '' : 'i').test(text(a)) }
 		}
 		catch {
-			return false
+			return { met: false }
 		}
-		case 'gt': return compare(a, b) > 0
-		case 'gte': return compare(a, b) >= 0
-		case 'lt': return compare(a, b) < 0
-		case 'lte': return compare(a, b) <= 0
-		case 'exists': return a !== undefined
-		case 'not-exists': return a === undefined
-		case 'is-null': return a === null || a === undefined
-		case 'is-not-null': return a !== null && a !== undefined
-		case 'is-empty': return empty(a)
-		case 'is-not-empty': return !empty(a)
-		default: return false
 	}
+	const c = compare(a, b)
+	if (c === undefined) return { met: false, reason: 'incomparable' }
+	return { met: rule.operator === 'gt' ? c > 0 : rule.operator === 'gte' ? c >= 0 : rule.operator === 'lt' ? c < 0 : c <= 0 }
+}
+
+export function evaluateRule(rule: DemoRule): boolean {
+	return ruleResult(rule).met
+}
+
+/** Resources compare by id, other values by their text. */
+function key(v: unknown) {
+	if (v === null) return 'null'
+	return v && typeof v === 'object' && !Array.isArray(v) && 'id' in v ? String((v as { id: unknown }).id) : text(v)
+}
+
+/** Numbers compare as numbers and two dates as dates; anything else can't be compared. */
+function compare(x: unknown, y: unknown) {
+	if (typeof x === 'number' && typeof y === 'number') return x - y
+	if (typeof x === 'string' && typeof y === 'string') {
+		const dx = Date.parse(x)
+		const dy = Date.parse(y)
+		if (!Number.isNaN(dx) && !Number.isNaN(dy)) return dx - dy
+	}
+	return undefined
 }
 
 // Sample outputs for simulated steps --------------------------------------------------------------------------------
@@ -726,15 +755,17 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 	switch (node.id) {
 		case 'avenvail.core.condition': {
 			const rules = (s.rules as Parameters<typeof evaluateRule>[0][] | undefined) ?? []
-			const results = rules.map(evaluateRule)
+			const evaluated = rules.map(ruleResult)
+			const results = evaluated.map(r => r.met)
 			const result = s.match === 'any' ? results.some(Boolean) : results.every(Boolean)
-			return { port: result ? 'true' : 'false', outputs: { result }, log: results.map((r, i) => `Rule ${i + 1}: ${rules[i]?.operator} → ${r ? 'True' : 'False'}`).join('\n') }
+			const conditions = evaluated.map(r => r.reason ? { met: false, reason: r.reason } : { met: r.met })
+			return { port: result ? 'true' : 'false', outputs: { result, conditions }, log: results.map((r, i) => `Rule ${i + 1}: ${rules[i]?.operator} → ${r ? 'True' : 'False'}`).join('\n') }
 		}
 		case 'avenvail.core.switch': {
 			const cases = (s.cases as { value?: unknown, port: string }[] | undefined) ?? []
-			const hit = cases.find(c => evaluateRule({ value: s.value, operator: 'equals', operand: c.value, caseSensitive: !!s.caseSensitive }))
-			const port = hit?.port ?? 'default'
-			return { port, outputs: { case: port } }
+			const index = cases.findIndex(c => evaluateRule({ value: s.value, operator: 'equals', operand: c.value, caseSensitive: !!s.caseSensitive }))
+			const port = cases[index]?.port ?? 'default'
+			return { port, outputs: { case: port, caseNumber: index < 0 ? null : index + 1 } }
 		}
 		case 'avenvail.core.set-values': {
 			const values = (s.values as { name: string, value: unknown }[] | undefined) ?? []

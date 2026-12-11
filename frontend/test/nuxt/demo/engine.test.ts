@@ -1,6 +1,6 @@
 import type { Definition } from '../../../demo/mock/engine'
 import { describe, expect, it } from 'vitest'
-import { evaluateRule, mediaOutputs, render, startRunAsync, triggerAccepts } from '../../../demo/mock/engine'
+import { evaluateRule, mediaOutputs, ruleResult, render, startRunAsync, triggerAccepts } from '../../../demo/mock/engine'
 import { stateFromSnapshot, withOrigin } from '../../../demo/mock/store'
 import { backfill, parseDefinition, validate } from '../../../demo/mock/workflows'
 import { demoStore, fileNamed, snapshot } from './helpers'
@@ -48,6 +48,56 @@ describe('demo runs', () => {
 		const describe = run.history.find(h => h.stepId === 'describe')!
 		expect(describe.log).toMatch(/Simulated/)
 		expect((describe.outputs as { description: string }).description).toMatch(/tea/i)
+	})
+
+	it('reports each condition like the backend', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const check: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.file-uploaded@1', settings: {} },
+			steps: [{ id: 'check', type: 'avenvail.core.condition@1', settings: { match: 'any', rules: [
+				{ value: { ref: 'trigger.file.name' }, operator: 'contains', operand: 'tea' },
+				{ value: { ref: 'trigger.file.name' }, operator: 'gt' },
+			] } }],
+			edges: [{ from: 'trigger', to: 'check' }],
+		}
+		const { run, done } = startRunAsync(store, store.state.workflows[0]!, check, file, { test: true, delayMs: 0 })
+		await done
+		const step = run.history.find(h => h.stepId === 'check')!
+		expect([step.state, step.errorMessage, step.port]).toEqual(['succeeded', null, 'true'])
+		expect((step.outputs as { conditions: unknown[] }).conditions).toEqual([{ met: true }, { met: false, reason: 'no-operand' }])
+	})
+
+	it('reports the matched case number like the backend', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const route = (cases: { port: string, value: unknown }[]): Definition => ({
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.file-uploaded@1', settings: {} },
+			steps: [{ id: 'route', type: 'avenvail.core.switch@1', settings: { value: { ref: 'trigger.file.name' }, cases } }],
+			edges: [{ from: 'trigger', to: 'route' }],
+		})
+		const matched = startRunAsync(store, store.state.workflows[0]!, route([{ port: 'other', value: 'x' }, { port: 'tea', value: 'TEA WITH LEMON.JPG' }]), file, { test: true, delayMs: 0 })
+		await matched.done
+		expect(matched.run.history.find(h => h.stepId === 'route')).toMatchObject({ port: 'tea', outputs: { case: 'tea', caseNumber: 2 } })
+		const none = startRunAsync(store, store.state.workflows[0]!, route([{ port: 'other', value: 'x' }]), file, { test: true, delayMs: 0 })
+		await none.done
+		expect(none.run.history.find(h => h.stepId === 'route')).toMatchObject({ port: 'default', outputs: { case: 'default', caseNumber: null } })
+	})
+
+	it('compares like the backend: only numbers and dates are ordered, and true never equals text', () => {
+		expect(ruleResult({ value: 'a', operator: 'gt', operand: 1 })).toEqual({ met: false, reason: 'incomparable' })
+		expect(ruleResult({ value: 'cat', operator: 'gt', operand: 'bat' })).toEqual({ met: false, reason: 'incomparable' })
+		expect(ruleResult({ value: '2026-12-11', operator: 'gt', operand: '2026-01-01' })).toEqual({ met: true })
+		expect(ruleResult({ value: true, operator: 'equals', operand: 'true' })).toEqual({ met: false })
+		expect(ruleResult({ value: 100, operator: 'equals', operand: '100' })).toEqual({ met: true })
+		expect(ruleResult({ value: 'PDF', operator: 'equals', operand: 'pdf' })).toEqual({ met: true })
+		expect(ruleResult({ operator: 'is-empty' })).toEqual({ met: false })
+		expect(ruleResult({ value: null, operator: 'is-null' })).toEqual({ met: true })
+		expect(ruleResult({ value: [null], operator: 'contains', operand: '' })).toEqual({ met: false })
 	})
 
 	it('leaves the library alone in a test run', async () => {
@@ -115,6 +165,12 @@ describe('demo runs', () => {
 		expect(validate(store, broken, 'library').map(i => i.code)).toContain('node_unknown')
 		const tagOnly = { ...definition, steps: [definition.steps[1]!], edges: [{ from: 'trigger', to: 'tag' }] }
 		expect(validate(store, parseDefinition(tagOnly), 'library').filter(i => i.severity === 'error')).toEqual([])
+	})
+
+	it('rejects Switch branch names the step keeps for itself, like the backend', () => {
+		const store = demoStore()
+		const route = parseDefinition({ ...definition, steps: [{ id: 'route', type: 'avenvail.core.switch@1', settings: { value: 'a', cases: [{ port: 'fine', value: 'a' }, { port: 'error', value: 'b' }] } }], edges: [{ from: 'trigger', to: 'route' }] })
+		expect(validate(store, route, 'library').filter(i => i.code === 'switch_branch_reserved').map(i => i.path)).toEqual(['/cases/1/port'])
 	})
 })
 

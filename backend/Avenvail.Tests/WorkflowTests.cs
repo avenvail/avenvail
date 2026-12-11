@@ -518,6 +518,81 @@ public sealed class WorkflowTests : IDisposable
         Assert.False(Eval(J("null"), Operator.NotEquals, J("1")).Matched);
         Assert.True(Eval(J("\"Image.PNG\""), Operator.EndsWith, J("\".png\"")).Matched);
         Assert.True(Eval(J("[{\"id\":\"1\",\"name\":\"Work\"}]"), Operator.Contains, J("\"work\"")).Matched);
+        Assert.Equal("missing", Eval(missing, Operator.Equals, J("true")).Reason);
+        Assert.Equal("null", Eval(J("null"), Operator.Gt, J("1")).Reason);
+        Assert.Equal("no-operand", Eval(J("1"), Operator.Gt).Reason);
+        Assert.Equal("incomparable", Eval(J("\"a\""), Operator.Gt, J("1")).Reason);
+        Assert.Null(Eval(J("false"), Operator.Equals, J("true")).Reason);
+    }
+
+    [Fact]
+    public async Task Condition_reports_each_condition_and_its_reason()
+    {
+        var file = await UploadAsync(ProcessingTests.Png(100, 50), "small.png");
+        await DrainAsync();
+        var workflow = await PublishAsync(Manual(
+            """
+            { "id": "check", "type": "avenvail.core.condition@1", "settings": { "match": "any", "rules": [
+                { "value": { "ref": "trigger.file.width" }, "operator": "gt", "operand": 1000 },
+                { "value": { "ref": "trigger.file.missing" }, "operator": "equals", "operand": true },
+                { "value": { "ref": "trigger.file.height" }, "operator": "equals", "operand": 50 }
+            ] } }
+            """,
+            """{ "from": "trigger", "to": "check" }"""));
+        var id = await RunOnAsync(workflow, file);
+        await DrainAsync();
+
+        var run = await RunAsync(id);
+        var step = run.GetProperty("history").EnumerateArray().Single(h => h.GetProperty("stepId").GetString() == "check");
+        Assert.Equal("true", step.GetProperty("port").GetString());
+        var conditions = step.GetProperty("outputs").GetProperty("conditions").EnumerateArray().ToList();
+        Assert.Equal([false, false, true], conditions.Select(c => c.GetProperty("met").GetBoolean()));
+        Assert.False(conditions[0].TryGetProperty("reason", out _));
+        Assert.Equal("missing", conditions[1].GetProperty("reason").GetString());
+        Assert.Equal(1000, step.GetProperty("settings").GetProperty("rules")[0].GetProperty("operand").GetInt32());
+        Assert.Equal(100, step.GetProperty("settings").GetProperty("rules")[0].GetProperty("value").GetInt32());
+        Assert.False(step.GetProperty("settings").GetProperty("rules")[1].TryGetProperty("value", out _));
+    }
+
+    [Fact]
+    public async Task Switch_rejects_branch_names_the_step_keeps_for_itself()
+    {
+        var issues = await IssuesAsync(Manual(
+            """{ "id": "sw", "type": "avenvail.core.switch@1", "settings": { "value": "a", "cases": [{ "port": "fine", "value": "a" }, { "port": "error", "value": "b" }, { "port": "default", "value": "c" }] } }""",
+            """{ "from": "trigger", "to": "sw" }"""));
+        var reserved = issues.Where(i => i.GetProperty("code").GetString() == "switch_branch_reserved").ToList();
+        Assert.Equal(["/cases/1/port", "/cases/2/port"], reserved.Select(i => i.GetProperty("path").GetString()));
+        Assert.All(reserved, i => Assert.Equal("error", i.GetProperty("severity").GetString()));
+
+        var malformed = await IssuesAsync(Manual(
+            """{ "id": "sw", "type": "avenvail.core.switch@1", "settings": { "value": "a", "cases": ["bad", null] } }""",
+            """{ "from": "trigger", "to": "sw" }"""));
+        Assert.DoesNotContain(malformed, i => i.GetProperty("code").GetString() == "switch_branch_reserved");
+        Assert.NotEmpty(malformed);
+    }
+
+    [Fact]
+    public async Task Switch_reports_the_matched_case_number_and_runs_default_when_none_match()
+    {
+        var file = await UploadAsync(ProcessingTests.Png(100, 50), "small.png");
+        await DrainAsync();
+        var workflow = await PublishAsync(Manual(
+            """
+            { "id": "a", "type": "avenvail.core.switch@1", "settings": { "value": { "ref": "trigger.file.width" }, "cases": [{ "port": "big", "value": 2000 }, { "port": "small", "value": 100 }, { "port": "also", "value": "100" }] } },
+            { "id": "b", "type": "avenvail.core.switch@1", "settings": { "value": { "ref": "trigger.file.missing" }, "cases": [{ "port": "yes", "value": true }] } }
+            """,
+            """{ "from": "trigger", "to": "a" }, { "from": "trigger", "to": "b" }"""));
+        var id = await RunOnAsync(workflow, file);
+        await DrainAsync();
+
+        var history = (await RunAsync(id)).GetProperty("history").EnumerateArray().ToList();
+        var a = history.Single(h => h.GetProperty("stepId").GetString() == "a");
+        Assert.Equal("small", a.GetProperty("port").GetString());
+        Assert.Equal(2, a.GetProperty("outputs").GetProperty("caseNumber").GetInt32());
+        var b = history.Single(h => h.GetProperty("stepId").GetString() == "b");
+        Assert.Equal("default", b.GetProperty("port").GetString());
+        Assert.Equal("default", b.GetProperty("outputs").GetProperty("case").GetString());
+        Assert.True(!b.GetProperty("outputs").TryGetProperty("caseNumber", out var none) || none.ValueKind == JsonValueKind.Null);
     }
 
     [Fact]

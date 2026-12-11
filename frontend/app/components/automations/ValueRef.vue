@@ -11,25 +11,33 @@
 		:aria-describedby="describedby"
 		data-testid="value-ref-raw"
 	/>
-	<UPopover v-else v-model:open="open" :content="{ align: 'start' }">
-		<UButton
-			:id="id"
-			color="neutral"
-			variant="outline"
-			:size="size"
-			:icon="icon"
-			:label="model ? label : (placeholder ?? t('automations.values.choose'))"
-			:disabled="disabled"
-			class="w-full justify-start font-normal"
-			:class="{ 'text-dimmed': !model }"
-			:ui="{ label: 'truncate', leadingIcon: choice?.mayBeMissing || (model && !choice) ? 'text-warning' : 'text-muted' }"
-			:aria-describedby="describedby"
-			data-testid="value-ref"
-		/>
-		<template #content>
-			<AutomationsValueTree :choices="choices" :want="want" :source-label="sourceLabel" @pick="pick" />
-		</template>
-	</UPopover>
+	<div v-else class="flex items-center gap-1">
+		<UPopover v-model:open="open" :content="{ align: 'start' }">
+			<UButton
+				:id="id"
+				color="neutral"
+				variant="outline"
+				:size="size"
+				:icon="icon"
+				:label="model ? label : (placeholder ?? t('automations.values.choose'))"
+				:title="model && detailed ? model : undefined"
+				:disabled="disabled"
+				class="flex-1 min-w-0 w-full justify-start font-normal"
+				:class="{ 'text-dimmed': !model }"
+				:ui="{ label: 'truncate', leadingIcon: choice?.mayBeMissing || (model && !choice) ? 'text-warning' : 'text-muted' }"
+				:aria-describedby="describedby"
+				data-testid="value-ref"
+			>
+				<template v-if="detailed && model && choice" #trailing>
+					<span class="ms-auto text-meta text-dimmed shrink-0" data-testid="value-ref-type">{{ t(`automations.values.types.${choice.type}`) }}</span>
+				</template>
+			</UButton>
+			<template #content>
+				<AutomationsValueTree :choices="choices" :want="want" :source-label="sourceLabel" @pick="pick" />
+			</template>
+		</UPopover>
+		<AppIconButton v-if="detailed && model && !disabled" icon="i-lucide-x" :size="size ?? 'md'" :label="t('automations.values.clear')" class="shrink-0 text-muted" data-testid="value-ref-clear" @click="model = ''" />
+	</div>
 	<p v-if="model && choice?.mayBeMissing" class="mt-1 text-meta text-warning">
 		{{ t('automations.values.mayBeMissingHelp') }}
 	</p>
@@ -47,6 +55,8 @@ const props = defineProps<{
 	placeholder?: string
 	size?: 'sm' | 'md'
 	describedby?: string
+	/** Shows the value's type and its path on hover, for pickers where the type decides what comes next. */
+	detailed?: boolean
 }>()
 const model = defineModel<string>({ default: '' })
 const { t } = useI18n()
@@ -54,7 +64,7 @@ const { refLabel } = useStepSummary()
 const open = ref(false)
 
 const choice = computed(() => model.value ? findChoice(props.choices, model.value) : undefined)
-const label = computed(() => model.value ? refLabel(model.value, props.sourceLabel) : '')
+const label = computed(() => model.value ? refLabel(model.value, props.sourceLabel, props.choices) : '')
 const icon = computed(() => {
 	if (!model.value) return 'i-lucide-braces'
 	if (choice.value?.mayBeMissing) return 'i-lucide-triangle-alert'
