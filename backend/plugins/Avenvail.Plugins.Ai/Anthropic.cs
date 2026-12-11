@@ -19,9 +19,17 @@ internal sealed class AnthropicClient(ConnectionContext<AnthropicConnection.Sett
     public const string ApiVersion = "2026-10-21";
     private const int MaxPages = 10;
 
+    /// <summary>The Messages API requires <c>max_tokens</c>; every Claude model accepts this many.</summary>
+    public const int FallbackOutputTokens = 4_096;
+
     private AnthropicConnection.Settings Settings => connection.Settings;
 
-    public AiDefaults Defaults => new(string.IsNullOrWhiteSpace(Settings.DefaultModel) ? null : Settings.DefaultModel.Trim(), null, Settings.MaxOutputTokens, Settings.MaxInputCharacters) { Revision = connection.Revision };
+    public AiDefaults Defaults => new(string.IsNullOrWhiteSpace(Settings.DefaultModel) ? null : Settings.DefaultModel.Trim(), null, Settings.MaxOutputTokens, Settings.MaxInputCharacters)
+    {
+        Revision = connection.Revision,
+        FallbackOutputTokens = FallbackOutputTokens,
+        TokenBudget = connection.Usage.TokenBudget is not null,
+    };
 
     public IReadOnlyList<AiModelFeature> Infer(string model) => AiInference.Anthropic(model);
 
@@ -73,7 +81,7 @@ internal sealed class AnthropicClient(ConnectionContext<AnthropicConnection.Sett
         var body = new JsonObject
         {
             ["model"] = request.Model,
-            ["max_tokens"] = request.Generation.MaxOutputTokens,
+            ["max_tokens"] = request.Generation.MaxOutputTokens ?? FallbackOutputTokens,
             ["system"] = request.Instructions,
             ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = content }),
         };

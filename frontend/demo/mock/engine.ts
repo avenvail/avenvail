@@ -206,7 +206,7 @@ export function ruleResult(rule: DemoRule): { met: boolean, reason?: string } {
 		if (typeof x === 'boolean' || typeof y === 'boolean') return x === y
 		return fix(x) === fix(y)
 	}
-	const contains = () => Array.isArray(a) ? a.some(i => equal(i, b) || (typeof i === 'object' && fix(text(i)) === fix(text(b)))) : fix(text(a)).includes(fix(text(b)))
+	const contains = () => Array.isArray(a) ? a.some(i => equal(i, b) || (i !== null && typeof i === 'object' && !Array.isArray(i) && fix(text(i)) === fix(text(b)))) : fix(text(a)).includes(fix(text(b)))
 	switch (rule.operator) {
 		case 'equals': return { met: equal(a, b) }
 		case 'not-equals': return { met: !equal(a, b) }
@@ -232,6 +232,7 @@ export function evaluateRule(rule: DemoRule): boolean {
 
 /** Resources compare by id, other values by their text. */
 function key(v: unknown) {
+	if (v === null) return 'null'
 	return v && typeof v === 'object' && !Array.isArray(v) && 'id' in v ? String((v as { id: unknown }).id) : text(v)
 }
 

@@ -488,11 +488,11 @@ public sealed class CloudOcrTests
         Assert.Empty(new MistralOcrConnection().Provides.Single().Features!);
     }
 
-    private sealed class FakeChat(AiChatResponse answer, string? model = "vision-model") : IAiChatClient
+    private sealed class FakeChat(AiChatResponse answer, string? model = "vision-model", AiDefaults? defaults = null) : IAiChatClient
     {
         public AiChatRequest? Sent { get; private set; }
 
-        public AiDefaults Defaults => new(model, MaxOutputTokens: 8_000);
+        public AiDefaults Defaults => defaults ?? new(model, MaxOutputTokens: 8_000);
 
         public Task<IReadOnlyList<AiModel>> ListModelsAsync(CancellationToken ct) => throw new NotSupportedException();
 
@@ -515,8 +515,16 @@ public sealed class CloudOcrTests
 
         Assert.Equal("Total 12.50", result.Text);
         Assert.Equal("vision-model", chat.Sent!.Model);
-        Assert.Equal(4_096, chat.Sent.Generation.MaxOutputTokens);
+        Assert.Equal(8_000, chat.Sent.Generation.MaxOutputTokens);
         Assert.Null(chat.Sent.Generation.Temperature);
+        var capped = new AiVisionOcrClient(chat, new Dictionary<string, IReadOnlyList<string>>(), new AiLimits { MaxOutputTokens = 4_096 });
+        Assert.Equal("ai_limit_exceeded", Assert.Throws<NodeException>(() => capped.Request(Image(), [1])).Code);
+
+        var ok = new AiChatResponse("Total", AiFinish.Complete, new AiUsage(10, 5));
+        var budgeted = new FakeChat(ok, defaults: new AiDefaults("vision-model") { TokenBudget = true });
+        Assert.Equal(AiVisionOcrClient.BudgetOutputTokens, new AiVisionOcrClient(budgeted, new Dictionary<string, IReadOnlyList<string>>(), new AiLimits()).Request(Image(), [1]).Generation.MaxOutputTokens);
+        var unbudgeted = new FakeChat(ok, defaults: new AiDefaults("vision-model"));
+        Assert.Null(new AiVisionOcrClient(unbudgeted, new Dictionary<string, IReadOnlyList<string>>(), new AiLimits()).Request(Image(), [1]).Generation.MaxOutputTokens);
         Assert.IsType<AiPart.Image>(Assert.Single(chat.Sent.Input));
         Assert.Equal("", AiVisionOcrClient.Clean(" [No text] "));
 

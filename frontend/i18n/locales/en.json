@@ -5803,8 +5803,8 @@
             },
             "maxOutputTokens": {
               "title": "Max output tokens",
-              "description": "The longest answer a step may ask for, in tokens. Steps can set their own.",
-              "placeholder": "Server default"
+              "description": "The longest answer a step may ask for, in tokens. Empty leaves it to the provider. Steps can set their own.",
+              "placeholder": "Provider default"
             },
             "maxInputCharacters": {
               "title": "Max input characters",
@@ -5929,8 +5929,8 @@
             },
             "maxOutputTokens": {
               "title": "Max output tokens",
-              "description": "The longest answer a step may ask for, in tokens. Steps can set their own.",
-              "placeholder": "Server default"
+              "description": "The longest answer a step may ask for, in tokens. Empty leaves it to the provider. Steps can set their own.",
+              "placeholder": "Provider default"
             },
             "maxInputCharacters": {
               "title": "Max input characters",
@@ -5969,8 +5969,8 @@
             },
             "maxOutputTokens": {
               "title": "Max output tokens",
-              "description": "The longest answer a step may ask for, in tokens. Steps can set their own.",
-              "placeholder": "Server default"
+              "description": "The longest answer a step may ask for, in tokens. Empty leaves it to the provider. Steps can set their own.",
+              "placeholder": "Provider default"
             },
             "maxInputCharacters": {
               "title": "Max input characters",

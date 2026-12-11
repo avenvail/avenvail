@@ -25,7 +25,11 @@ internal sealed class OpenAiCompatibleClient(ConnectionContext<OpenAiCompatibleC
 {
     private OpenAiCompatibleConnection.Settings Settings => connection.Settings;
 
-    public AiDefaults Defaults => new(Blank(Settings.DefaultModel), Settings.Temperature, Settings.MaxOutputTokens, Settings.MaxInputCharacters) { Revision = connection.Revision };
+    public AiDefaults Defaults => new(Blank(Settings.DefaultModel), Settings.Temperature, Settings.MaxOutputTokens, Settings.MaxInputCharacters)
+    {
+        Revision = connection.Revision,
+        TokenBudget = connection.Usage.TokenBudget is not null,
+    };
 
     public IReadOnlyList<AiModelFeature> Infer(string model) => AiInference.OpenAiCompatible(model, Settings.AnyModelStructuredOutput);
 
@@ -144,7 +148,10 @@ internal sealed class OpenAiCompatibleClient(ConnectionContext<OpenAiCompatibleC
                 new JsonObject { ["role"] = "system", ["content"] = request.Instructions },
                 new JsonObject { ["role"] = "user", ["content"] = content }),
         };
-        body[UsesCompletionTokens() ? "max_completion_tokens" : "max_tokens"] = request.Generation.MaxOutputTokens;
+        if (request.Generation.MaxOutputTokens is { } maxOutput)
+        {
+            body[UsesCompletionTokens() ? "max_completion_tokens" : "max_tokens"] = maxOutput;
+        }
         if (request.Generation.Temperature is { } temperature)
         {
             body["temperature"] = temperature;

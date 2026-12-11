@@ -205,9 +205,14 @@ public static class ConnectionEndpoints
         }
         if (body.Settings is not null)
         {
+            var endpoint = service.EndpointOf(connection, type);
             if (service.Apply(connection, type, body.Settings) is { Count: > 0 } issues)
             {
                 return SettingsInvalid(issues);
+            }
+            if (service.EndpointOf(connection, type) != endpoint)
+            {
+                await Avenvail.Api.Ai.AiCatalogService.ForgetListAsync(db, connection.Id, ct);
             }
             connection.LastTestedAt = null;
             connection.LastTestStatus = null;
@@ -426,18 +431,7 @@ public static class ConnectionEndpoints
         var features = ConnectionService.FeaturesOf(c);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var usage = await db.Set<ConnectionUsage>().AsNoTracking().SingleOrDefaultAsync(u => u.ConnectionId == c.Id && u.Day == today, ct);
-        string? endpoint = null;
-        if (type is not null)
-        {
-            try
-            {
-                endpoint = type.Descriptor.Endpoint(SettingsBinder.Bind(type.Descriptor.SettingsType, registry.Settings(type), service.Values(c)))?.ToString();
-            }
-            catch (Exception e) when (e is ArgumentException or FormatException or Avenvail.Plugins.Workflows.NodeException)
-            {
-                endpoint = null;
-            }
-        }
+        var endpoint = type is null ? null : service.EndpointOf(c, type)?.ToString();
         var preset = type?.Descriptor.Presets.FirstOrDefault(p => p.Id == c.PresetId);
         return new ConnectionItem(
             c.Id, c.TypeId, preset?.Id, preset?.Hosting, type is not null, c.Name, service.PublicSettings(c, type), features,
