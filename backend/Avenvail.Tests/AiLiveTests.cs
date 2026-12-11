@@ -64,6 +64,8 @@ public sealed class AiLiveTests
     {
         public Task<ITokenReservation> ReserveTokensAsync(int estimate, CancellationToken ct) => Task.FromResult<ITokenReservation>(this);
 
+        public long? TokenBudget => null;
+
         public Task SettleAsync(int? input, int? output, CancellationToken ct) => Task.CompletedTask;
 
         public Task ReleaseAsync(CancellationToken ct) => Task.CompletedTask;

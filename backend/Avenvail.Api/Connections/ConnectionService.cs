@@ -408,6 +408,19 @@ public sealed class ConnectionService(
         }
     }
 
+    /// <summary>The address the connection's stored settings point at, or null when they have none or don't bind.</summary>
+    public Uri? EndpointOf(Connection connection, ConnectionTypeRegistration type)
+    {
+        try
+        {
+            return type.Descriptor.Endpoint(SettingsBinder.Bind(type.Descriptor.SettingsType, registry.Settings(type), Values(connection)));
+        }
+        catch (Exception e) when (e is ArgumentException or FormatException or UriFormatException or NodeException)
+        {
+            return null;
+        }
+    }
+
     private static Uri? Endpoint(ConnectionTypeRegistration type, object settings)
     {
         try
