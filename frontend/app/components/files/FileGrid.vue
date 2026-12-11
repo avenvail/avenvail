@@ -1,5 +1,5 @@
 <template>
-	<UContextMenu :items="menu.items.value">
+	<UContextMenu :open="menu.open.value" :items="menu.items.value" @update:open="menu.setOpen">
 		<div ref="root" class="min-w-0" @contextmenu.capture="menu.onContextMenu" @pointerdown.capture="menu.onPointerDown">
 			<UScrollArea
 				ref="area"

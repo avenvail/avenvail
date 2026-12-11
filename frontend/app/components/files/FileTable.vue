@@ -1,5 +1,5 @@
 <template>
-	<UContextMenu :items="menu.items.value">
+	<UContextMenu :open="menu.open.value" :items="menu.items.value" @update:open="menu.setOpen">
 		<div class="shrink-0 border border-default rounded-md overflow-x-auto" @contextmenu.capture="menu.onContextMenu" @pointerdown.capture="menu.onPointerDown">
 			<table class="w-full" data-testid="file-list">
 				<thead class="text-muted text-meta text-start bg-muted">

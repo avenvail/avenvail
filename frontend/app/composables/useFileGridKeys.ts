@@ -53,6 +53,7 @@ export function useFileGridKeys(o: FileGridKeysOptions) {
 		if (!e.shiftKey && !e.ctrlKey && !e.metaKey) o.inspectorOpen.value = true
 		lastClick = { id: f.id, at: e.timeStamp }
 		current = f.id
+		focusing++
 		selection.click(e, f.id)
 	}
 
@@ -84,6 +85,7 @@ export function useFileGridKeys(o: FileGridKeysOptions) {
 			selection.selectAll()
 		}
 		else if (e.key === 'Escape' && selection.size.value) {
+			focusing++
 			selection.clear()
 		}
 		else if (e.key === 'Delete' && selection.size.value) {
@@ -91,7 +93,7 @@ export function useFileGridKeys(o: FileGridKeysOptions) {
 		}
 		else {
 			const id = target.closest<HTMLElement>('[data-file-id]')?.dataset.fileId
-				?? (target === document.body && e.key.startsWith('Arrow') ? current : null)
+				?? (target === document.body && e.key.startsWith('Arrow') && current && selection.has(current) ? current : null)
 			if (!id) return
 			current = id
 			if (e.key === 'Enter') {

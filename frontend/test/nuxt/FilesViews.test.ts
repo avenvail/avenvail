@@ -31,7 +31,7 @@ function scroller() {
 		scrollTop: { get: () => top, set: (v: number) => { top = v } },
 		scrollTo: { value: (o: ScrollToOptions) => {
 			top = o.top ?? top
-			setTimeout(() => el.dispatchEvent(new Event('scroll')))
+			requestAnimationFrame(() => el.dispatchEvent(new Event('scroll')))
 		} },
 	})
 	document.body.appendChild(el)

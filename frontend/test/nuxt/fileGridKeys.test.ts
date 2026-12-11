@@ -62,17 +62,60 @@ describe('useFileContextMenu', () => {
 		result.onPointerDown(touch)
 		expect(result.items.value).toEqual([[{ label: 'renamed.txt' }]])
 
+		result.setOpen(true)
+		expect(result.open.value).toBe(true)
+
 		const touchOutside = new PointerEvent('pointerdown', { bubbles: true, pointerType: 'pen' })
 		Object.defineProperty(touchOutside, 'target', { value: document.body })
 		const stopTouch = vi.spyOn(touchOutside, 'stopImmediatePropagation')
 		result.onPointerDown(touchOutside)
-		expect(stopTouch).toHaveBeenCalled()
+		expect(stopTouch).not.toHaveBeenCalled()
+		result.setOpen(true)
+		expect(result.open.value).toBe(false)
 
 		const mouse = new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })
 		Object.defineProperty(mouse, 'target', { value: document.body })
 		const stopMouse = vi.spyOn(mouse, 'stopImmediatePropagation')
 		result.onPointerDown(mouse)
 		expect(stopMouse).not.toHaveBeenCalled()
+		unmount()
+	})
+})
+
+describe('useFileGridKeys', () => {
+	async function setup() {
+		const ids = ['a', 'b', 'c']
+		const selection = useFileSelection(() => ids)
+		const inspectorOpen = ref(false)
+		const items: FileItemsView = {
+			step: (id, key) => gridStep(ids.indexOf(id), key, 1, ids.length) === null ? null : ids[gridStep(ids.indexOf(id), key, 1, ids.length)!]!,
+			find: () => null,
+			reveal: async () => null,
+		}
+		const { result, unmount } = await withSetup(() => useFileGridKeys({
+			workspace: ref(document.createElement('div')),
+			items: () => items,
+			selection,
+			checkMode: ref(false),
+			inspectorOpen,
+			previewOpen: () => false,
+			openPreview: () => {},
+			confirmTrash: () => {},
+		}))
+		const press = (key: string) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+		return { result, unmount, selection, inspectorOpen, press }
+	}
+
+	it('moves on from the clicked file after its card lost focus, until the selection is cleared', async () => {
+		const { result, unmount, selection, press } = await setup()
+		result.onItemClick(new MouseEvent('click'), file('a'))
+		expect([...selection.ids.value]).toEqual(['a'])
+		press('ArrowDown')
+		expect([...selection.ids.value]).toEqual(['b'])
+		press('Escape')
+		expect(selection.size.value).toBe(0)
+		press('ArrowDown')
+		expect(selection.size.value).toBe(0)
 		unmount()
 	})
 })
