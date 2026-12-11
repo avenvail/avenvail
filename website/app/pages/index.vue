@@ -263,7 +263,7 @@
 						Install Avenvail
 					</h2>
 					<p class="mt-5 text-lg leading-relaxed text-toned">
-						All you need is a server with Docker Engine and Docker Compose: one container and one data volume. Avenvail is free and open source under the <a :href="links.license" class="font-medium text-primary hover:underline">AGPL-3.0</a> license. The install guide walks from these two files to your first login and HTTPS behind a reverse proxy.
+						All you need is a machine that runs Docker Compose, Docker Desktop on Windows or macOS included. It's one container and one data volume. Avenvail is free and open source under the <a :href="links.license" class="font-medium text-primary hover:underline">AGPL-3.0</a> license. The install guide walks from these two files to your first login and HTTPS behind a reverse proxy.
 					</p>
 					<div class="mt-8 flex flex-wrap items-center gap-3">
 						<UButton :href="links.install" label="Read the installation guide" trailing-icon="i-lucide-arrow-right" size="xl" class="px-5 font-semibold" />
