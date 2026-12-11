@@ -336,12 +336,20 @@ const rawValue = computed({
 	},
 })
 
-const choiceItems = computed(() => (props.schema['x-choices'] ?? [])
-	.filter(c => !c.workflowKind || c.workflowKind === ctx.value.workflowKind || JSON.stringify(c.value) === JSON.stringify(model.value))
-	.map(c => ({ value: JSON.stringify(c.value), label: catalogue.choiceLabel(ctx.value.node, props.names, c), description: catalogue.choiceHelp(ctx.value.node, props.names, c) })))
+const choices = computed(() => (props.schema['x-choices'] ?? [])
+	.map((choice, index) => ({ choice, key: String(index) }))
+	.filter(({ choice: c }) => !c.workflowKind || c.workflowKind === ctx.value.workflowKind || JSON.stringify(c.value) === JSON.stringify(model.value)))
+const choiceItems = computed(() => choices.value
+	.map(({ choice: c, key }) => ({ value: key, label: catalogue.choiceLabel(ctx.value.node, props.names, c), description: catalogue.choiceHelp(ctx.value.node, props.names, c) })))
 const choiceValue = computed({
-	get: () => JSON.stringify(model.value ?? props.schema.default ?? null),
-	set: (v: string) => set(JSON.parse(v)),
+	get: () => {
+		const current = JSON.stringify(model.value ?? props.schema.default ?? null)
+		return choices.value.find(({ choice }) => JSON.stringify(choice.value) === current)?.key
+	},
+	set: (v: string | undefined) => {
+		const match = choices.value.find(({ key }) => key === v)
+		if (match) set(match.choice.value)
+	},
 })
 const enumItems = computed(() => (props.schema.enum ?? []).map(v => ({ label: catalogue.enumLabel(ctx.value.node, props.names, v), value: v })))
 const tagItems = computed(() => tags.value.map(tag => ({ label: tag.name, value: tag.id })))
