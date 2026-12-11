@@ -79,6 +79,7 @@ describe('demo runs', () => {
 		expect(ruleResult({ value: 'PDF', operator: 'equals', operand: 'pdf' })).toEqual({ met: true })
 		expect(ruleResult({ operator: 'is-empty' })).toEqual({ met: false })
 		expect(ruleResult({ value: null, operator: 'is-null' })).toEqual({ met: true })
+		expect(ruleResult({ value: [null], operator: 'contains', operand: '' })).toEqual({ met: false })
 	})
 
 	it('leaves the library alone in a test run', async () => {
