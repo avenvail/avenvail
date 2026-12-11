@@ -1,12 +1,12 @@
 <template>
 	<UContextMenu :items="menu.items.value">
-		<div ref="root" class="min-w-0" @contextmenu.capture="menu.onContextMenu">
+		<div ref="root" class="min-w-0" @contextmenu.capture="menu.onContextMenu" @pointerdown.capture="menu.onPointerDown">
 			<UScrollArea
 				ref="area"
 				v-slot="{ item }"
 				:items="items"
-				:virtualize="{ getScrollElement: () => scroller ?? null, scrollMargin, lanes: columns, gap, estimateSize: cardHeight, skipMeasurement: true, getItemKey: i => items[i]!.key, overscan: columns * 3 }"
-				:style="{ width: `${width}px` }"
+				:virtualize="{ getScrollElement: () => scroller ?? null, scrollMargin, lanes: columns, gap, estimateSize: cardHeight, skipMeasurement: true, getItemKey: i => items[i]!.key, overscan: 3 }"
+				:style="narrow ? undefined : { width: `${width}px` }"
 				class="max-w-full"
 				data-testid="file-list"
 			>
@@ -107,12 +107,12 @@ let shift = false
 const cardWidth = 220
 const gap = 12
 const root = ref<HTMLElement>()
-const area = ref<{ virtualizer?: Ref<Virtualizer<HTMLElement, Element>> }>()
+const area = ref<{ virtualizer?: Virtualizer<HTMLElement, Element> }>()
 const available = ref(0)
 const narrow = ref(false)
 const columns = computed(() => narrow.value ? 2 : Math.max(1, Math.floor((available.value + gap) / (cardWidth + gap))))
-const laneWidth = computed(() => narrow.value ? (available.value - gap) / 2 : cardWidth)
-const width = computed(() => narrow.value ? available.value : columns.value * cardWidth + (columns.value - 1) * gap)
+const laneWidth = computed(() => narrow.value ? Math.max(0, (available.value - gap) / 2) : cardWidth)
+const width = computed(() => columns.value * cardWidth + (columns.value - 1) * gap)
 const cardHeight = computed(() => Math.round(laneWidth.value * 3 / 4) + 59)
 const scrollMargin = useScrollMargin(() => root.value, () => props.scroller)
 
@@ -159,9 +159,8 @@ defineExpose({
 	async reveal(id: string) {
 		const i = indexOf(id)
 		if (i < 0) return null
-		area.value?.virtualizer?.value.scrollToIndex(i)
-		await nextTick()
-		return find(id)
+		area.value?.virtualizer?.scrollToIndex(i)
+		return waitForElement(() => find(id))
 	},
 })
 

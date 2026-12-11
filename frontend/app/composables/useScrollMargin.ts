@@ -22,7 +22,10 @@ export function useScrollMargin(el: () => HTMLElement | null | undefined, scroll
 		resize?.disconnect()
 		resize = new ResizeObserver(schedule)
 		resize.observe(parent)
-		for (const child of parent.children) resize.observe(child)
+		const target = el()
+		for (const child of parent.children) {
+			if (!target || !child.contains(target)) resize.observe(child)
+		}
 	}
 
 	watch(scroller, (parent) => {
@@ -38,7 +41,11 @@ export function useScrollMargin(el: () => HTMLElement | null | undefined, scroll
 		measure()
 	}, { immediate: true, flush: 'post' })
 
-	onMounted(measure)
+	onMounted(() => {
+		const parent = scroller()
+		if (parent) observe(parent)
+		measure()
+	})
 	onBeforeUnmount(() => {
 		mutation?.disconnect()
 		resize?.disconnect()

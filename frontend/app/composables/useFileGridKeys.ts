@@ -19,6 +19,15 @@ export function gridStep(index: number, key: string, columns: number, count: num
 	return next >= 0 && next < count ? next : null
 }
 
+/** Resolves with the element once `find` returns it, checking each frame for up to `frames` frames, or null. */
+export async function waitForElement(find: () => HTMLElement | null, frames = 10) {
+	for (let i = 0; ; i++) {
+		const el = find()
+		if (el || i >= frames) return el
+		await new Promise(resolve => requestAnimationFrame(resolve))
+	}
+}
+
 interface FileGridKeysOptions {
 	workspace: Ref<HTMLElement | undefined>
 	items: () => FileItemsView | null | undefined
@@ -35,12 +44,15 @@ export function useFileGridKeys(o: FileGridKeysOptions) {
 	const { selection } = o
 	let spaceDown = false
 	let lastClick: { id: string, at: number } | null = null
+	let focusing = 0
+	let current: string | null = null
 
 	function onItemClick(e: MouseEvent, f: FileItem) {
 		if (spaceDown || e.detail > 1) return
 		o.checkMode.value = false
 		if (!e.shiftKey && !e.ctrlKey && !e.metaKey) o.inspectorOpen.value = true
 		lastClick = { id: f.id, at: e.timeStamp }
+		current = f.id
 		selection.click(e, f.id)
 	}
 
@@ -58,7 +70,7 @@ export function useFileGridKeys(o: FileGridKeysOptions) {
 	}
 
 	function focusItem(el: HTMLElement | null) {
-		el?.focus()
+		el?.focus({ preventScroll: true })
 		el?.scrollIntoView({ block: 'nearest' })
 	}
 
@@ -78,9 +90,10 @@ export function useFileGridKeys(o: FileGridKeysOptions) {
 			o.confirmTrash()
 		}
 		else {
-			const item = target.closest<HTMLElement>('[data-file-id]')
-			const id = item?.dataset.fileId
-			if (!item || !id) return
+			const id = target.closest<HTMLElement>('[data-file-id]')?.dataset.fileId
+				?? (target === document.body && e.key.startsWith('Arrow') ? current : null)
+			if (!id) return
+			current = id
 			if (e.key === 'Enter') {
 				o.openPreview(id)
 			}
@@ -93,9 +106,13 @@ export function useFileGridKeys(o: FileGridKeysOptions) {
 				const items = o.items()
 				const nextId = items?.step(id, e.key)
 				if (!items || !nextId) return
+				current = nextId
+				const ticket = ++focusing
 				const shown = items.find(nextId)
 				if (shown) focusItem(shown)
-				else void items.reveal(nextId).then(focusItem)
+				else void items.reveal(nextId).then((el) => {
+					if (ticket === focusing) focusItem(el)
+				})
 				if (e.shiftKey) selection.range(nextId, mod)
 				else if (!mod) {
 					selection.only(nextId)

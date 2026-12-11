@@ -1,6 +1,6 @@
 <template>
 	<UContextMenu :items="menu.items.value">
-		<div class="shrink-0 border border-default rounded-md overflow-x-auto" @contextmenu.capture="menu.onContextMenu">
+		<div class="shrink-0 border border-default rounded-md overflow-x-auto" @contextmenu.capture="menu.onContextMenu" @pointerdown.capture="menu.onPointerDown">
 			<table class="w-full" data-testid="file-list">
 				<thead class="text-muted text-meta text-start bg-muted">
 					<tr class="border-b border-default">
@@ -150,11 +150,14 @@ const padding = computed(() => {
 	const first = rows.value[0]
 	const last = rows.value.at(-1)
 	if (!first || !last) return { before: 0, after: 0 }
-	return { before: first.start - scrollMargin.value, after: virtualizer.value.getTotalSize() - last.end }
+	return {
+		before: Math.max(0, first.start - scrollMargin.value),
+		after: Math.max(0, virtualizer.value.getTotalSize() - (last.end - scrollMargin.value)),
+	}
 })
 
 function measure(el: unknown) {
-	if (el instanceof Element) virtualizer.value.measureElement(el)
+	virtualizer.value.measureElement(el instanceof Element ? el : null)
 }
 
 function find(id: string) {
@@ -171,8 +174,7 @@ defineExpose({
 		const i = props.files.findIndex(f => f.id === id)
 		if (i < 0) return null
 		virtualizer.value.scrollToIndex(i)
-		await nextTick()
-		return find(id)
+		return waitForElement(() => find(id))
 	},
 })
 

@@ -2,6 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { file, withSetup } from './helpers'
 
 describe('gridStep', () => {
+	it('waits for an element to render', async () => {
+		let el: HTMLElement | null = null
+		setTimeout(() => { el = document.createElement('div') })
+		expect(await waitForElement(() => el, 30)).toBe(el)
+		expect(await waitForElement(() => null, 2)).toBeNull()
+	})
+
 	it('moves across rows with left and right and by a row with up and down', () => {
 		expect(gridStep(4, 'ArrowLeft', 4, 10)).toBe(3)
 		expect(gridStep(3, 'ArrowRight', 4, 10)).toBe(4)
@@ -28,25 +35,44 @@ describe('gridStep', () => {
 
 describe('useFileContextMenu', () => {
 	it('shows the menu of the file under the pointer and lets the browser menu through elsewhere', async () => {
-		const files = [file('a'), file('b')]
-		const { result, unmount } = await withSetup(() => useFileContextMenu(() => files, f => [[{ label: f.name }]]))
+		const files = ref([file('a'), file('b')])
+		const { result, unmount } = await withSetup(() => useFileContextMenu(() => files.value, f => [[{ label: f.name }]]))
 		const card = document.createElement('div')
 		card.dataset.menuFile = 'b'
 		const inner = card.appendChild(document.createElement('span'))
 
 		const onCard = new MouseEvent('contextmenu', { bubbles: true })
-		const stop = vi.spyOn(onCard, 'stopPropagation')
+		const stop = vi.spyOn(onCard, 'stopImmediatePropagation')
 		Object.defineProperty(onCard, 'target', { value: inner })
 		result.onContextMenu(onCard)
 		expect(result.items.value).toEqual([[{ label: 'b.txt' }]])
 		expect(stop).not.toHaveBeenCalled()
+		files.value = [file('a'), file('b', undefined, { name: 'renamed.txt' })]
+		expect(result.items.value).toEqual([[{ label: 'renamed.txt' }]])
 
 		const outside = new MouseEvent('contextmenu', { bubbles: true })
 		Object.defineProperty(outside, 'target', { value: document.body })
-		const stopOutside = vi.spyOn(outside, 'stopPropagation')
+		const stopOutside = vi.spyOn(outside, 'stopImmediatePropagation')
 		result.onContextMenu(outside)
 		expect(result.items.value).toEqual([])
 		expect(stopOutside).toHaveBeenCalled()
+
+		const touch = new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })
+		Object.defineProperty(touch, 'target', { value: inner })
+		result.onPointerDown(touch)
+		expect(result.items.value).toEqual([[{ label: 'renamed.txt' }]])
+
+		const touchOutside = new PointerEvent('pointerdown', { bubbles: true, pointerType: 'pen' })
+		Object.defineProperty(touchOutside, 'target', { value: document.body })
+		const stopTouch = vi.spyOn(touchOutside, 'stopImmediatePropagation')
+		result.onPointerDown(touchOutside)
+		expect(stopTouch).toHaveBeenCalled()
+
+		const mouse = new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })
+		Object.defineProperty(mouse, 'target', { value: document.body })
+		const stopMouse = vi.spyOn(mouse, 'stopImmediatePropagation')
+		result.onPointerDown(mouse)
+		expect(stopMouse).not.toHaveBeenCalled()
 		unmount()
 	})
 })
