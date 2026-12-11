@@ -161,7 +161,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
             f.Property(x => x.Origin).HasMaxLength(FileOrigins.MaxLength);
             f.Property(x => x.CreatedByStep).HasMaxLength(200);
             f.HasIndex(x => new { x.State, x.TrashedAt });
-            f.HasIndex(x => new { x.OwnerId, x.FolderId, x.State });
+            f.HasIndex(x => new { x.OwnerId, x.FolderId, x.State, x.Id });
             f.HasIndex(x => x.TrashedWithId);
             f.Property(x => x.State).HasConversion<string>();
             f.Property(x => x.Revision).IsConcurrencyToken();
