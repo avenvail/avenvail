@@ -143,7 +143,7 @@ test('Ctrl+K finds files and settings pages', async ({ page }) => {
 	const name = `e2e-${run}-palette.txt`
 	await signIn(page)
 	await page.getByTestId('file-input').setInputFiles([{ name, mimeType: 'text/plain', buffer: Buffer.from('palette\n') }])
-	await expect(page.getByTestId('file-list').getByText(name)).toBeVisible()
+	await expect(page.getByTestId('file-card').filter({ hasText: name })).toBeVisible()
 
 	await page.keyboard.press('ControlOrMeta+k')
 	const palette = page.getByRole('dialog', { name: 'Search' })
@@ -157,6 +157,7 @@ test('Ctrl+K finds files and settings pages', async ({ page }) => {
 
 	const headers = { 'X-Avenvail-Request': '1', 'Origin': new URL(page.url()).origin }
 	const folder = await page.request.post('/api/v1/folders', { headers, data: { name: `e2e-${run}-nest`, parentId: null } })
+	expect(folder.status()).toBe(201)
 	const folderId = (await folder.json()).id as string
 	const nested = [`e2e-${run}-nested-1.txt`, `e2e-${run}-nested-2.txt`]
 	for (const n of nested) {
@@ -169,6 +170,7 @@ test('Ctrl+K finds files and settings pages', async ({ page }) => {
 	await expect(page).toHaveURL(new RegExp(`folder=${folderId}.*preview=|preview=.*folder=${folderId}`))
 	const preview = page.getByTestId('file-preview')
 	await expect(preview.getByTestId('preview-name')).toHaveText(nested[0]!)
+	await expect(preview.getByTestId('preview-previous')).toBeVisible()
 	await page.keyboard.press('ArrowLeft')
 	await expect(preview.getByTestId('preview-name')).toHaveText(nested[1]!)
 	await page.keyboard.press('Escape')
