@@ -314,7 +314,8 @@ jobs:
           test "$(docker exec transcribe id -u)" = 1654
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8092/v1/manifest)" = 401
       - name: Starts with no models and says it isn't ready
-        run: curl -sf -H "Authorization: Bearer $TRANSCRIBE_TOKEN" http://localhost:8092/v1/manifest | jq -e '.ready == false and (.models | length) == 0'
+        run: |
+          curl -sf -H "Authorization: Bearer $TRANSCRIBE_TOKEN" http://localhost:8092/v1/manifest | jq -e '.ready == false and (.models | length) == 0'
       - name: Downloads the base model with the models command, checking its SHA-256
         run: |
           docker exec transcribe models download base
