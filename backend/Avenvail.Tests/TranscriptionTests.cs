@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
 using Avenvail.Api.FileData;
 using Avenvail.Api.Files;
@@ -32,14 +33,14 @@ public sealed class FakeTranscriptionPlugin : IAvenvailPlugin
 /// <summary>A transcription engine the tests script: what submitting and checking on a job return.</summary>
 public sealed class FakeTranscriptionConnection : ConnectionTypeDescriptor<FakeTranscriptionConnection.Settings>
 {
-    public sealed record Settings([property: Setting("Label")] string? Label = null);
+    public sealed record Settings([property: Setting("Label")] string? Label = null, [property: Setting("Address")] string? Url = "http://transcribe:8080");
 
     public override string Id => "example.transcription.fake";
     public override string Name => "Fake transcription";
     public override IReadOnlyList<ProvidedCapability> Provides =>
         [new(SpeechTranscription.CapabilityId, SpeechTranscription.CapabilityVersion, [SpeechTranscription.Segments, SpeechTranscription.LanguageDetection, SpeechTranscription.Translate])];
 
-    protected override Uri? EndpointOf(Settings settings) => null;
+    protected override Uri? EndpointOf(Settings settings) => string.IsNullOrEmpty(settings.Url) ? null : new Uri(settings.Url);
 }
 
 public sealed class FakeTranscriptionConnectionType : IConnectionType<FakeTranscriptionConnection.Settings>
@@ -60,6 +61,12 @@ public sealed class FakeTranscriptionConnectionType : IConnectionType<FakeTransc
 
     public static int Checks { get; set; }
 
+    /// <summary>Whether the engine recognises a repeated submission, as the local worker does and the OpenAI API doesn't.</summary>
+    public static bool Idempotent { get; set; } = true;
+
+    /// <summary>Runs once while the recording is prepared for sending, after the first checks of a submission.</summary>
+    public static Action? OnPrepare { get; set; }
+
     public static TranscriptionResult Sample(params string[] lines) => new(
         "",
         "en",
@@ -79,6 +86,8 @@ public sealed class FakeTranscriptionConnectionType : IConnectionType<FakeTransc
         Submitted.Clear();
         Cancelled.Clear();
         Checks = 0;
+        Idempotent = true;
+        OnPrepare = null;
     }
 
     public object CreateClient(ConnectionContext<FakeTranscriptionConnection.Settings> connection, Capability capability) => new Client();
@@ -88,6 +97,19 @@ public sealed class FakeTranscriptionConnectionType : IConnectionType<FakeTransc
 
     private sealed class Client : ITranscriptionClient
     {
+        public bool IdempotentSubmit => Idempotent;
+
+        public IReadOnlyCollection<string>? MediaTypes
+        {
+            get
+            {
+                var hook = OnPrepare;
+                OnPrepare = null;
+                hook?.Invoke();
+                return null;
+            }
+        }
+
         public async Task<TranscriptionJobStatus> SubmitAsync(TranscriptionRequest request, CancellationToken ct)
         {
             await using (var stream = await request.File.OpenAsync(ct))
@@ -187,9 +209,10 @@ public sealed class TranscriptionTests : IDisposable
         return await client.SendAsync(AvenvailFactory.SameOrigin(method, path, body is null ? null : JsonContent.Create(body), cookie));
     }
 
-    private async Task<Guid> ConnectAsync(string name = "Whisper")
+    private async Task<Guid> ConnectAsync(string name = "Whisper", string? url = null)
     {
-        var response = await SendAsync(HttpMethod.Post, "/api/v1/connections", new { typeId = "example.transcription.fake", name, settings = new { } });
+        object settings = url is null ? new { } : new { url };
+        var response = await SendAsync(HttpMethod.Post, "/api/v1/connections", new { typeId = "example.transcription.fake", name, settings });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
@@ -1130,6 +1153,251 @@ public sealed class TranscriptionTests : IDisposable
     }
 
     private Task<BlobState> BlobStateAsync(Guid blobId) => WithDb(db => db.Blobs.Where(b => b.Id == blobId).Select(b => b.State).SingleAsync());
+
+    [Fact]
+    public async Task A_withdrawn_or_saving_request_never_reads_the_result_kept_for_others()
+    {
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        var reader = await RequestAsync(id, connection, TranscriptionOrigin.Workflow, save: false);
+        var leaver = await RequestAsync(id, connection, TranscriptionOrigin.Workflow, save: false);
+        var saver = await RequestAsync(id, connection);
+        Assert.Equal(reader.JobId, leaver.JobId);
+        await WithService(async s => { await s.DetachAsync(leaver.ConsumerId, CancellationToken.None); return 0; });
+
+        await RunJobsAsync();
+
+        Assert.NotNull(await WithService(s => s.ResultAsync(reader.ConsumerId, CancellationToken.None)));
+        Assert.Null(await WithService(s => s.ResultAsync(leaver.ConsumerId, CancellationToken.None)));
+        Assert.Null(await WithService(s => s.ResultAsync(saver.ConsumerId, CancellationToken.None)));
+        Assert.Equal(TranscriptionConsumerOutcomes.Saved, (await ConsumerAsync(saver.ConsumerId)).Outcome);
+    }
+
+    [Fact]
+    public async Task Cancelling_a_finished_job_leaves_what_its_requests_got()
+    {
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+        await RunJobsAsync();
+
+        Assert.False(await WithService(s => s.CancelJobAsync(ticket.JobId, CancellationToken.None)));
+
+        var consumer = await ConsumerAsync(ticket.ConsumerId);
+        Assert.Equal((TranscriptionConsumerOutcomes.Saved, (DateTime?)null), (consumer.Outcome, consumer.DetachedAt));
+        Assert.Equal(TranscriptionJobState.Completed, (await JobAsync(ticket.JobId)).State);
+        Assert.NotNull(await TranscriptAsync(id));
+    }
+
+    [Fact]
+    public async Task A_hosted_connection_is_only_used_with_consent_for_the_destination_and_use()
+    {
+        var id = await UploadAsync();
+        var connection = await ConnectAsync(url: "https://stt.example.com/v1");
+        var owner = await AdminIdAsync();
+        Task<TranscriptionTicket> Ask(TranscriptionOrigin origin, string? shown = null) =>
+            WithService(s => s.RequestAsync(new TranscriptionAsk(owner, connection, origin, owner, FileId: id, ConfirmedDestination: shown), CancellationToken.None));
+
+        Assert.Equal("hosted_not_authorized", (await Assert.ThrowsAsync<TranscriptionRequestException>(() => Ask(TranscriptionOrigin.Automatic))).Code);
+        Assert.Equal("hosted_not_authorized", (await Assert.ThrowsAsync<TranscriptionRequestException>(() => Ask(TranscriptionOrigin.Bulk))).Code);
+        Assert.Equal("connection_destination_changed", (await Assert.ThrowsAsync<TranscriptionRequestException>(() => Ask(TranscriptionOrigin.Manual))).Code);
+        Assert.Equal("connection_destination_changed", (await Assert.ThrowsAsync<TranscriptionRequestException>(() => Ask(TranscriptionOrigin.Manual, "https://other.example.com:443"))).Code);
+        await Ask(TranscriptionOrigin.Manual, "https://stt.example.com:443");
+
+        await Authorize(owner, connection, HostedUses.Automatic);
+        await Ask(TranscriptionOrigin.Automatic);
+        Assert.Equal("hosted_not_authorized", (await Assert.ThrowsAsync<TranscriptionRequestException>(() => Ask(TranscriptionOrigin.Bulk))).Code);
+    }
+
+    [Fact]
+    public async Task Another_users_connection_and_one_without_an_address_are_refused()
+    {
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        var other = _factory.CreateUser("mia");
+
+        var foreign = await Assert.ThrowsAsync<TranscriptionRequestException>(() => WithService(s => s.RequestAsync(
+            new TranscriptionAsk(other, connection, TranscriptionOrigin.Manual, other, FileId: id), CancellationToken.None)));
+        Assert.Equal("connection_missing", foreign.Code);
+
+        var unaddressed = await ConnectAsync("Nowhere", url: "");
+        Assert.Equal("connection_needs_setup", (await Assert.ThrowsAsync<TranscriptionRequestException>(() => RequestAsync(id, unaddressed))).Code);
+    }
+
+    [Fact]
+    public async Task Consent_withdrawn_before_the_recording_is_sent_stops_it()
+    {
+        var id = await UploadAsync();
+        var connection = await ConnectAsync(url: "https://stt.example.com/v1");
+        var owner = await AdminIdAsync();
+        await Authorize(owner, connection, HostedUses.Automatic);
+        var ticket = await WithService(s => s.RequestAsync(new TranscriptionAsk(owner, connection, TranscriptionOrigin.Automatic, FileId: id), CancellationToken.None));
+        await WithDb(db => db.Set<HostedAuthorization>().ExecuteDeleteAsync());
+
+        await RunJobsAsync();
+
+        Assert.Empty(FakeTranscriptionConnectionType.Submitted);
+        Assert.Equal(TranscriptionJobState.Cancelled, (await JobAsync(ticket.JobId)).State);
+        Assert.Equal(TranscriptionConsumerOutcomes.Cancelled, (await ConsumerAsync(ticket.ConsumerId)).Outcome);
+    }
+
+    [Fact]
+    public async Task Consent_withdrawn_while_the_recording_is_prepared_stops_it()
+    {
+        var id = await UploadAsync();
+        var connection = await ConnectAsync(url: "https://stt.example.com/v1");
+        var owner = await AdminIdAsync();
+        await Authorize(owner, connection, HostedUses.Automatic);
+        var ticket = await WithService(s => s.RequestAsync(new TranscriptionAsk(owner, connection, TranscriptionOrigin.Automatic, FileId: id), CancellationToken.None));
+        FakeTranscriptionConnectionType.OnPrepare = () => WithDb(db => db.Set<HostedAuthorization>().ExecuteDeleteAsync()).GetAwaiter().GetResult();
+
+        await RunJobsAsync();
+
+        Assert.Empty(FakeTranscriptionConnectionType.Submitted);
+        Assert.Equal(TranscriptionJobState.Cancelled, (await JobAsync(ticket.JobId)).State);
+    }
+
+    [Fact]
+    public async Task A_job_cancelled_while_the_recording_is_prepared_is_not_sent()
+    {
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+        FakeTranscriptionConnectionType.OnPrepare = () => WithService(async s => { await s.DetachAsync(ticket.ConsumerId, CancellationToken.None); return 0; }).GetAwaiter().GetResult();
+
+        await RunJobsAsync();
+
+        Assert.Empty(FakeTranscriptionConnectionType.Submitted);
+        Assert.Equal(TranscriptionJobState.Cancelled, (await JobAsync(ticket.JobId)).State);
+    }
+
+    [Fact]
+    public async Task An_uncertain_send_on_the_last_attempt_is_still_reported_as_maybe_transcribed()
+    {
+        FakeTranscriptionConnectionType.Idempotent = false;
+        FakeTranscriptionConnectionType.Submit = (_, count) => count < 5
+            ? throw Outbound.Classified("connection_failed", "Couldn't connect.", ExternalOutcome.NotSent)
+            : throw Outbound.Classified("provider_timeout", "The service didn't answer in time.", ExternalOutcome.Uncertain);
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+
+        await RunJobsAsync();
+
+        Assert.Equal(5, FakeTranscriptionConnectionType.Submitted.Count);
+        var job = await JobAsync(ticket.JobId);
+        Assert.Equal((TranscriptionJobState.Failed, TranscriptionService.UncertainError), (job.State, job.ErrorCode));
+        Assert.Contains("didn't answer in time", job.Error);
+    }
+
+    [Fact]
+    public async Task A_restart_during_the_last_send_is_still_reported_as_maybe_transcribed()
+    {
+        FakeTranscriptionConnectionType.Idempotent = false;
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+        var old = DateTime.UtcNow.AddMinutes(-5);
+        await WithDb(db => db.Set<TranscriptionJob>().Where(j => j.Id == ticket.JobId)
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.SendStartedAt, old).SetProperty(j => j.CreatedAt, old)));
+        await WithDb(db => db.Jobs.Where(j => j.Type == TranscriptionService.SubmitJobType).ExecuteUpdateAsync(s => s
+            .SetProperty(j => j.State, JobState.Failed).SetProperty(j => j.LastError, "Avenvail stopped while the job ran, and it has no attempts left.")));
+
+        Assert.Equal(1, await WithService(s => s.FailStrandedAsync(CancellationToken.None)));
+
+        var job = await JobAsync(ticket.JobId);
+        Assert.Equal((TranscriptionJobState.Failed, TranscriptionService.UncertainError), (job.State, job.ErrorCode));
+        Assert.Contains("Avenvail stopped", job.Error);
+    }
+
+    [Fact]
+    public async Task A_submission_that_may_have_reached_a_non_idempotent_engine_is_never_sent_again()
+    {
+        FakeTranscriptionConnectionType.Idempotent = false;
+        FakeTranscriptionConnectionType.Submit = (_, count) => count == 1
+            ? throw Outbound.Classified("provider_timeout", "The service didn't answer in time.", ExternalOutcome.Uncertain)
+            : new TranscriptionJobStatus("never", TranscriptionJobStates.Completed, 1, FakeTranscriptionConnectionType.Sample());
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+
+        await RunJobsAsync();
+
+        Assert.Single(FakeTranscriptionConnectionType.Submitted);
+        var job = await JobAsync(ticket.JobId);
+        Assert.Equal((TranscriptionJobState.Failed, TranscriptionService.UncertainError), (job.State, job.ErrorCode));
+        Assert.Null(await TranscriptAsync(id));
+    }
+
+    [Fact]
+    public async Task A_submission_that_never_left_is_retried_even_without_idempotency()
+    {
+        FakeTranscriptionConnectionType.Idempotent = false;
+        FakeTranscriptionConnectionType.Submit = (_, count) => count == 1
+            ? throw Outbound.Classified("connection_failed", "Couldn't connect.", ExternalOutcome.NotSent)
+            : new TranscriptionJobStatus("answered", TranscriptionJobStates.Completed, 1, FakeTranscriptionConnectionType.Sample());
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+
+        await RunJobsAsync();
+
+        Assert.Equal(2, FakeTranscriptionConnectionType.Submitted.Count);
+        Assert.Equal(TranscriptionJobState.Completed, (await JobAsync(ticket.JobId)).State);
+        Assert.NotNull(await TranscriptAsync(id));
+    }
+
+    [Fact]
+    public async Task Cleanup_finds_a_stranded_job_behind_hundreds_of_long_running_ones()
+    {
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        var owner = await AdminIdAsync();
+        var oldest = DateTime.UtcNow.AddHours(-2);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            var queue = scope.ServiceProvider.GetRequiredService<JobQueue>();
+            for (var i = 0; i < 510; i++)
+            {
+                var job = LongJob(id, owner, connection, $"running-{i}", oldest.AddSeconds(i));
+                db.Add(job);
+                queue.Add(TranscriptionService.PollJobType, new { jobId = job.Id }, TranscriptionService.PollKey(job.Id), DateTime.UtcNow.AddHours(1));
+            }
+            await db.SaveChangesAsync();
+        }
+        var stranded = LongJob(id, owner, connection, "stranded", DateTime.UtcNow.AddMinutes(-10));
+        await WithDb(db => { db.Add(stranded); return db.SaveChangesAsync(); });
+
+        Assert.Equal(1, await WithService(s => s.FailStrandedAsync(CancellationToken.None)));
+        Assert.Equal(TranscriptionJobState.Failed, (await JobAsync(stranded.Id)).State);
+    }
+
+    [Fact]
+    public async Task Recording_a_confirmation_reports_database_failures_other_than_a_duplicate()
+    {
+        var connection = await ConnectAsync(url: "https://stt.example.com/v1");
+        var owner = await AdminIdAsync();
+        Assert.True(await Authorize(owner, connection, HostedUses.Automatic));
+        Assert.True(await Authorize(owner, connection, HostedUses.Automatic));
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => Authorize(Guid.NewGuid(), connection, HostedUses.Automatic));
+    }
+
+    private static TranscriptionJob LongJob(Guid fileId, Guid owner, Guid connection, string key, DateTime created) => new()
+    {
+        FileId = fileId,
+        OwnerId = owner,
+        ConnectionId = connection,
+        ConnectionRevision = 1,
+        JoinKey = key,
+        IdempotencyKey = $"avenvail-{key}",
+        State = TranscriptionJobState.Submitted,
+        RemoteJobId = key,
+        CreatedAt = created,
+    };
+
+    private async Task<bool> Authorize(Guid user, Guid connectionId, string use)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        var connection = await db.Set<Connection>().AsNoTracking().SingleAsync(c => c.Id == connectionId);
+        return await scope.ServiceProvider.GetRequiredService<HostedAuthorizations>().AuthorizeAsync(user, connection, use, "https://stt.example.com:443", CancellationToken.None);
+    }
 }
 
 public sealed class SubtitleTests

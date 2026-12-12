@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
 
@@ -81,6 +82,8 @@ public sealed class HostedAuthorization
 
 public sealed class HostedAuthorizations(AvenvailDbContext db, ConnectionService connections)
 {
+    private const int UniqueViolation = 2067;
+
     public EffectiveDestination? DestinationOf(Connection connection) =>
         connections.Registry.Type(connection.TypeId) is { } type ? EffectiveDestination.Of(connections.EndpointOf(connection, type)) : null;
 
@@ -122,14 +125,19 @@ public sealed class HostedAuthorizations(AvenvailDbContext db, ConnectionService
         {
             return true;
         }
-        db.Add(new HostedAuthorization { UserId = userId, ConnectionId = connection.Id, Destination = destination.Origin, Use = use });
+        var authorization = new HostedAuthorization { UserId = userId, ConnectionId = connection.Id, Destination = destination.Origin, Use = use };
+        db.Add(authorization);
         try
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException e) when (e.InnerException is SqliteException { SqliteExtendedErrorCode: UniqueViolation })
         {
-            db.ChangeTracker.Clear();
+            db.Entry(authorization).State = EntityState.Detached;
+            return await db.Set<HostedAuthorization>()
+                .AnyAsync(a => a.ConnectionId == connection.Id && a.UserId == userId && a.Use == use && a.Destination == destination.Origin, ct)
+                ? true
+                : throw new InvalidOperationException("Recording the confirmation conflicted with one that doesn't exist.", e);
         }
         return true;
     }

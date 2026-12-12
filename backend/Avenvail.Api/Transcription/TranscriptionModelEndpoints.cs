@@ -94,7 +94,8 @@ public static class TranscriptionModelEndpoints
                 if (dependents.TryGetValue(model, out var needed) && needed.Count > 0)
                 {
                     return ApiProblems.Result(StatusCodes.Status409Conflict, "transcription_model_needed",
-                        $"{needed.Count} connection{(needed.Count == 1 ? "" : "s")} transcribe{(needed.Count == 1 ? "s" : "")} with {model}: {string.Join(", ", needed.Select(d => d.Name))}. They'll need a model until you install it again.");
+                        $"{needed.Count} connection{(needed.Count == 1 ? "" : "s")} transcribe{(needed.Count == 1 ? "s" : "")} with {model}: {string.Join(", ", needed.Select(d => d.Name))}. They'll need a model until you install it again.",
+                        new { names = string.Join(", ", needed.Select(d => d.Name)), count = needed.Count });
                 }
             }
         }
@@ -156,8 +157,8 @@ public static class TranscriptionModelEndpoints
         }
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(MaxDuration);
-        using var http = connections.Http(connection);
-        var client = connections.CreateClient(connection, registry.Capability(SpeechTranscription.CapabilityKey)!, http);
+        await using var lease = ConnectionClientLease.Create(connections, connection, registry.Capability(SpeechTranscription.CapabilityKey)!);
+        var client = lease.Client;
         try
         {
             if (client is not ITranscriptionModels models)
@@ -170,10 +171,6 @@ public static class TranscriptionModelEndpoints
         {
             var described = Redactor.Describe(failure, connection.Secrets);
             return ApiProblems.Result(StatusOf(described.Code), described.Code, described.Message);
-        }
-        finally
-        {
-            await StepConnections.DisposeClientAsync(client);
         }
     }
 

@@ -40,15 +40,31 @@ public sealed class TranscriptionAudio(IProcessorConnections media, WorkingStora
         {
             if (path is not null)
             {
-                try
-                {
-                    System.IO.File.Delete(path);
-                }
-                catch (IOException)
-                {
-                }
+                Delete(path);
             }
             return ValueTask.CompletedTask;
+        }
+    }
+
+    /// <summary>A converted file that is deleted on dispose unless <see cref="Keep"/> handed it on.</summary>
+    private sealed class ScratchFile(string path) : IDisposable
+    {
+        private bool _kept;
+
+        public string Path => path;
+
+        public string Keep()
+        {
+            _kept = true;
+            return path;
+        }
+
+        public void Dispose()
+        {
+            if (!_kept)
+            {
+                Delete(path);
+            }
         }
     }
 
@@ -160,7 +176,8 @@ public sealed class TranscriptionAudio(IProcessorConnections media, WorkingStora
             }
             var ladder = Ladder(seconds, limit);
             Directory.CreateDirectory(working.Full(Folder));
-            var path = working.Full($"{Folder}/{key}.{format.Format}");
+            using var scratch = new ScratchFile(working.Full($"{Folder}/{key}.{format.Format}"));
+            var path = scratch.Path;
             foreach (var kilobits in ladder)
             {
                 MediaAudioFile audio;
@@ -175,18 +192,11 @@ public sealed class TranscriptionAudio(IProcessorConnections media, WorkingStora
                 }
                 catch (NodeException e) when (e.Code == "media_operation_unsupported")
                 {
-                    Delete(path);
                     throw new NodeException(NeedsMedia, $"{reason}, and the media worker behind {lease.ConnectionName} is too old to extract audio. Update it to the latest avenvail-media image, then test the connection.");
                 }
                 catch (NodeException e) when (e.Code == "media_no_audio")
                 {
-                    Delete(path);
                     throw new NodeException(TranscriptionErrors.Unreadable, "The recording has no sound to transcribe.");
-                }
-                catch
-                {
-                    Delete(path);
-                    throw;
                 }
                 var length = new FileInfo(path).Length;
                 if (length > limit || length != audio.Length)
@@ -196,9 +206,8 @@ public sealed class TranscriptionAudio(IProcessorConnections media, WorkingStora
                 var name = Path.GetFileNameWithoutExtension(file.Name) + "." + format.Format;
                 var note = string.Create(CultureInfo.InvariantCulture, $"{reason}: sent {kilobits} kbps {(format.Format == "mp3" ? "MP3" : "Opus")} audio ({Size(length)})");
                 return new Prepared(new OutboundFile(name, format.MediaType, length, _ =>
-                    Task.FromResult<Stream>(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan))), path, note);
+                    Task.FromResult<Stream>(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan))), scratch.Keep(), note);
             }
-            Delete(path);
             throw TooLarge(file, seconds, limit, connectionName);
         }
         catch (NodeException e) when (e.Code == "connection_auth_failed")

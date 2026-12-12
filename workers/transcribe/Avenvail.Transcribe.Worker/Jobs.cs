@@ -78,17 +78,32 @@ public sealed class Job
         }
     }
 
-    internal void DeleteFiles()
+    private void DeleteFiles()
     {
         ScratchSpace.Delete(Input);
         ScratchSpace.Delete(Pcm);
     }
 
-    /// <summary>Frees the job's files and scratch room, before it's reported finished so that a client can submit the next one at once.</summary>
+    private int _released;
+
+    /// <summary>
+    /// Frees the job's files and scratch room, before it's reported finished so that a client can submit the next one at once.
+    /// Only the first call does anything.
+    /// </summary>
     internal void Release()
     {
-        DeleteFiles();
-        Reservation.Dispose();
+        if (Interlocked.Exchange(ref _released, 1) == 0)
+        {
+            DeleteFiles();
+            Reservation.Dispose();
+        }
+    }
+
+    /// <summary>Releases the job, then reports it finished.</summary>
+    internal void Finish(string state, TranscriptionResult? result = null, ErrorDetail? error = null)
+    {
+        Release();
+        MoveTo(state, result, error);
     }
 }
 
@@ -327,27 +342,23 @@ public sealed class Jobs : IDisposable
             }
             ct.ThrowIfCancellationRequested();
             var result = BuildResult(output, job.Duration.Value, job.Request);
-            job.Release();
-            job.MoveTo(JobStates.Completed, result);
+            job.Finish(JobStates.Completed, result);
             _logger.LogInformation("Transcribed job {Job}: {Seconds:0} seconds of audio with {Model} in {Elapsed:0.#} s, {Segments} segments",
                 job.Id, job.Duration, model, stopwatch.Elapsed.TotalSeconds, result.Segments.Count);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            job.Release();
-            job.MoveTo(JobStates.Cancelled);
+            job.Finish(JobStates.Cancelled);
             _logger.LogInformation("Cancelled job {Job}", job.Id);
         }
         catch (TranscribeException e)
         {
-            job.Release();
-            job.MoveTo(JobStates.Failed, error: e.Detail);
+            job.Finish(JobStates.Failed, error: e.Detail);
             _logger.LogInformation("Job {Job} failed: {Code}", job.Id, e.Code);
         }
         catch (Exception e)
         {
-            job.Release();
-            job.MoveTo(JobStates.Failed, error: new ErrorDetail("engine_failed", "The transcription engine failed.", true));
+            job.Finish(JobStates.Failed, error: new ErrorDetail("engine_failed", "The transcription engine failed.", true));
             _logger.LogError("Job {Job} failed: {Type}", job.Id, e.GetType().Name);
         }
         finally
@@ -384,8 +395,7 @@ public sealed class Jobs : IDisposable
     {
         if (job.MoveTo(JobStates.Cancelled, from: JobStates.Queued))
         {
-            job.DeleteFiles();
-            job.Reservation.Dispose();
+            job.Release();
         }
         try
         {
