@@ -98,6 +98,35 @@ public sealed class TranscriptionProcessing(AvenvailDbContext db, HostedAuthoriz
         return new InstanceTranscription(connection, options, destination, ModelOf(connection), local, connection.TypeId == WorkerTypeId, canTranslate, automatic, members, bulk);
     }
 
+    /// <summary>
+    /// Whether a request may use the instance connection, the one rule the picker, requests and the checks before sending share:
+    /// processing (automatic and bulk) always, a person's own request when they're an admin or members may use it.
+    /// </summary>
+    public static bool MayUse(InstanceTranscription instance, TranscriptionOrigin origin, bool admin) =>
+        origin is TranscriptionOrigin.Automatic or TranscriptionOrigin.Bulk || (origin == TranscriptionOrigin.Manual && (admin || instance.MembersAllowed));
+
+    public Task<bool> IsActiveAdminAsync(Guid? userId, CancellationToken ct) =>
+        userId is { } id ? db.Users.AnyAsync(u => u.Id == id && u.Role == UserRole.Admin && u.DisabledAt == null, ct) : Task.FromResult(false);
+
+    /// <summary>
+    /// Whether sending to the connection's destination was confirmed for this use: by its owner, or for the instance connection
+    /// by any active admin, as the processing settings show it. A local destination needs no confirmation.
+    /// </summary>
+    public async Task<bool> UseConfirmedAsync(Connection connection, string use, CancellationToken ct)
+    {
+        var destination = hosted.DestinationOf(connection);
+        if (destination is null)
+        {
+            return false;
+        }
+        if (!destination.Hosted || await hosted.IsAuthorizedAsync(connection.OwnerId, connection, use, ct))
+        {
+            return true;
+        }
+        var (instanceId, _) = await SettingsAsync(ct);
+        return instanceId == connection.Id && await ConfirmedByAdminAsync(connection, destination, use, ct);
+    }
+
     private async Task<bool> ConfirmedByAdminAsync(Connection connection, EffectiveDestination? destination, string use, CancellationToken ct) =>
         destination is not null && await db.Set<HostedAuthorization>().AnyAsync(a => a.ConnectionId == connection.Id && a.Use == use && a.Destination == destination.Origin
             && db.Users.Any(u => u.Id == a.UserId && u.Role == UserRole.Admin && u.DisabledAt == null), ct);

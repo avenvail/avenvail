@@ -215,7 +215,8 @@ async function retranscribe() {
 	bulkBusy.value = true
 	try {
 		const destination = hostedBulk.value ? settings.value?.connection?.destination?.origin ?? null : null
-		summary.value = (await Api.retranscribe({ body: { destination } })).data
+		const connection = settings.value?.connection
+		summary.value = (await Api.retranscribe({ body: { destination, connectionId: connection?.id ?? null, revision: connection?.revision ?? null } })).data
 		bulkOpen.value = false
 		emit('changed')
 	}

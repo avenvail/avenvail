@@ -81,7 +81,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
     public async Task<TranscriptionTicket> RequestAsync(TranscriptionAsk ask, CancellationToken ct)
     {
         var connection = await db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == ask.ConnectionId, ct);
-        if (connection is null || (connection.OwnerId != ask.OwnerId && !await InstanceAllowsAsync(connection, ask.Origin, ct)))
+        if (connection is null || (connection.OwnerId != ask.OwnerId && !await InstanceAllowsAsync(connection, ask.Origin, ask.RequestedBy, ct)))
         {
             throw new TranscriptionRequestException("connection_missing", "That connection doesn't exist.");
         }
@@ -150,15 +150,15 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         }
     }
 
-    /// <summary>
-    /// Whether someone else's files may use the instance's transcription connection: always for processing, which the admin set
-    /// up, and for a person's own request only while members may use it.
-    /// </summary>
-    private async Task<bool> InstanceAllowsAsync(Connection connection, TranscriptionOrigin origin, CancellationToken ct) =>
+    /// <summary>Whether a request may use the instance's transcription connection, by <see cref="TranscriptionProcessing.MayUse"/>.</summary>
+    private async Task<bool> InstanceAllowsAsync(Connection connection, TranscriptionOrigin origin, Guid? requestedBy, CancellationToken ct) =>
         await processing.InstanceAsync(ct) is { } instance && instance.Connection.Id == connection.Id
-            && (origin is TranscriptionOrigin.Automatic or TranscriptionOrigin.Bulk || (origin == TranscriptionOrigin.Manual && instance.MembersAllowed));
+            && TranscriptionProcessing.MayUse(instance, origin, await processing.IsActiveAdminAsync(requestedBy, ct));
 
-    /// <summary>The hosted use each kind of request needs confirmed by the connection's owner. A person confirms their own request.</summary>
+    /// <summary>
+    /// The hosted use each kind of request needs confirmed, by <see cref="TranscriptionProcessing.UseConfirmedAsync"/>. A person
+    /// confirms their own request.
+    /// </summary>
     public static string? HostedUseOf(TranscriptionOrigin origin) => origin switch
     {
         TranscriptionOrigin.Automatic => HostedUses.Automatic,
@@ -184,7 +184,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         }
         if (HostedUseOf(origin) is { } use)
         {
-            if (!await hosted.IsAuthorizedAsync(connection.OwnerId, connection, use, ct))
+            if (!await processing.UseConfirmedAsync(connection, use, ct))
             {
                 throw new TranscriptionRequestException("hosted_not_authorized", $"{connection.Name} sends recordings to {destination.Host}, which hasn't been confirmed for this use.");
             }
@@ -209,14 +209,14 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
             return true;
         }
         var consumers = await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == job.Id && c.DetachedAt == null && c.Outcome == null).ToListAsync(ct);
-        var allowed = new Dictionary<TranscriptionOrigin, bool>();
+        var allowed = new Dictionary<(TranscriptionOrigin, Guid?), bool>();
         var remaining = 0;
         foreach (var consumer in consumers)
         {
-            if (!allowed.TryGetValue(consumer.Origin, out var ok))
+            if (!allowed.TryGetValue((consumer.Origin, consumer.RequestedBy), out var ok))
             {
-                allowed[consumer.Origin] = ok = (!instance || await InstanceAllowsAsync(connection, consumer.Origin, ct))
-                    && (!isHosted || HostedUseOf(consumer.Origin) is not { } use || await hosted.IsAuthorizedAsync(connection.OwnerId, connection, use, ct));
+                allowed[(consumer.Origin, consumer.RequestedBy)] = ok = (!instance || await InstanceAllowsAsync(connection, consumer.Origin, consumer.RequestedBy, ct))
+                    && (!isHosted || HostedUseOf(consumer.Origin) is not { } use || await processing.UseConfirmedAsync(connection, use, ct));
             }
             if (ok)
             {

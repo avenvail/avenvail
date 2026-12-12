@@ -1546,6 +1546,14 @@ export type RetranscribeRequest = {
      * For a hosted connection, the origin the administrator was shown.
      */
     destination?: null | string;
+    /**
+     * The connection the person reviewed; refused when the instance uses another one now.
+     */
+    connectionId?: null | string;
+    /**
+     * That connection's revision when it was reviewed.
+     */
+    revision?: null | number;
 };
 
 export type RetranscribeSummary = {
@@ -2154,6 +2162,10 @@ export type TranscriptionConnectionSummary = {
      * Retranscribing many files may use its hosted destination. Always true when local.
      */
     bulkConfirmed: boolean;
+    /**
+     * The connection's revision, sent back when retranscribing so a changed connection isn't used.
+     */
+    revision: number;
 };
 
 export type TranscriptionFailure = {

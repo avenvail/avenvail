@@ -24,7 +24,7 @@ function settings(hosted = false, overrides: Partial<TranscriptionSettings> = {}
 		connection: {
 			id: 'c1', name: 'Whisper', model: 'small', provider: hosted ? 'OpenAI' : 'Avenvail Transcription',
 			destination: hosted ? { origin: 'https://api.openai.com:443', host: 'api.openai.com', hosted: true } : { origin: 'http://whisper:8080', host: 'whisper', hosted: false },
-			worker: !hosted, canTranslate: false, automaticConfirmed: !hosted, membersConfirmed: !hosted, bulkConfirmed: !hosted,
+			worker: !hosted, canTranslate: false, automaticConfirmed: !hosted, membersConfirmed: !hosted, bulkConfirmed: !hosted, revision: 3,
 		},
 		language: null, translate: false, audio: true, video: true, maxDurationSeconds: 3600, allowMembers: null, membersAllowed: !hosted,
 		...overrides,
@@ -63,7 +63,7 @@ describe('Transcription processing settings', () => {
 		await wrapper.find('[data-testid="transcription-retranscribe-open"]').trigger('click')
 		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-retranscribe-hosted"]')?.textContent).toContain('This sends 86 hours of audio and video to api.openai.com.'))
 		;(document.body.querySelector('[data-testid="transcription-retranscribe-confirm"]') as HTMLButtonElement).click()
-		await vi.waitFor(() => expect(retranscribe).toHaveBeenCalledWith({ body: { destination: 'https://api.openai.com:443' } }))
+		await vi.waitFor(() => expect(retranscribe).toHaveBeenCalledWith({ body: { destination: 'https://api.openai.com:443', connectionId: 'c1', revision: 3 } }))
 	})
 
 	it('asks to confirm a hosted service before automatic use', async () => {

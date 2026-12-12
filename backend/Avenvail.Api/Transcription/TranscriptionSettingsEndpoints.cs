@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Common;
 using Avenvail.Api.Connections;
@@ -18,6 +19,7 @@ public static class TranscriptionSettingsEndpoints
     /// <param name="AutomaticConfirmed">Automatic transcription may send recordings to its hosted destination. Always true when local.</param>
     /// <param name="MembersConfirmed">Members may use its hosted destination. Always true when local.</param>
     /// <param name="BulkConfirmed">Retranscribing many files may use its hosted destination. Always true when local.</param>
+    /// <param name="Revision">The connection's revision, sent back when retranscribing so a changed connection isn't used.</param>
     public sealed record TranscriptionConnectionSummary(
         Guid Id,
         string Name,
@@ -28,7 +30,8 @@ public static class TranscriptionSettingsEndpoints
         bool CanTranslate,
         bool AutomaticConfirmed,
         bool MembersConfirmed,
-        bool BulkConfirmed);
+        bool BulkConfirmed,
+        int Revision);
 
     /// <param name="AllowMembers">The administrator's choice, or null to follow the connection: on when local, off when hosted.</param>
     /// <param name="MembersAllowed">Whether members can transcribe with the connection now, after any hosted opt-in.</param>
@@ -51,7 +54,9 @@ public static class TranscriptionSettingsEndpoints
     public sealed record RetranscribeSummary(int Files, double Seconds, int EditedSkipped, bool Pending);
 
     /// <param name="Destination">For a hosted connection, the origin the administrator was shown.</param>
-    public sealed record RetranscribeRequest(string? Destination);
+    /// <param name="ConnectionId">The connection the person reviewed; refused when the instance uses another one now.</param>
+    /// <param name="Revision">That connection's revision when it was reviewed.</param>
+    public sealed record RetranscribeRequest(string? Destination, Guid? ConnectionId = null, int? Revision = null);
 
     public static void MapTranscriptionSettingsEndpoints(this IEndpointRouteBuilder app)
     {
@@ -81,7 +86,7 @@ public static class TranscriptionSettingsEndpoints
         var destination = instance.Destination is { } d ? new ConnectionEndpoints.DestinationItem(d.Origin, d.Host, d.Hosted) : null;
         var members = instance.Local || await processing.DescribeAsync(connection, options with { AllowMembers = true }, ct) is { MembersAllowed: true };
         var summary = new TranscriptionConnectionSummary(connection.Id, connection.Name, instance.Model, provider, destination, instance.Worker, instance.CanTranslate,
-            instance.AutomaticConfirmed, members, instance.BulkConfirmed);
+            instance.AutomaticConfirmed, members, instance.BulkConfirmed, instance.Connection.Revision);
         return new TranscriptionSettings(summary, options.Language, options.Translate, options.Audio, options.Video, options.MaxDurationSeconds, options.AllowMembers,
             instance.MembersAllowed);
     }
@@ -154,6 +159,11 @@ public static class TranscriptionSettingsEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status409Conflict, "transcription_connection_missing", "Choose a transcription connection first.");
         }
+        if ((body.ConnectionId is { } reviewed && reviewed != instance.Connection.Id) || (body.Revision is { } seen && seen != instance.Connection.Revision))
+        {
+            return ApiProblems.Result(StatusCodes.Status409Conflict, "transcription_connection_changed",
+                "The transcription connection changed since you reviewed it. Review the files to transcribe again.");
+        }
         if (instance.Destination is { Hosted: true } destination && !instance.BulkConfirmed)
         {
             if (body.Destination is null || !await hosted.AuthorizeAsync(FileEndpoints.OwnerId(user), instance.Connection, HostedUses.Bulk, body.Destination, ct))
@@ -162,22 +172,44 @@ public static class TranscriptionSettingsEndpoints
                     $"Confirm sending the recordings to {destination.Host} first. If you did, the connection's address changed since.");
             }
         }
-        await queue.EnqueueAsync(TranscriptionRetranscribeJob.Type, new { }, TranscriptionRetranscribeJob.Type, ct: ct);
+        var binding = new RetranscribeBinding(instance.Connection.Id, instance.Connection.Revision, instance.Options.Language, instance.Options.Translate, FileEndpoints.OwnerId(user));
+        await queue.EnqueueAsync(TranscriptionRetranscribeJob.Type, binding, TranscriptionRetranscribeJob.Type, ct: ct);
         loggers.CreateLogger(typeof(TranscriptionSettingsEndpoints)).LogInformation("Retranscription of outdated transcripts started");
         return Results.Accepted(value: await SummaryOfAsync(db, processing, ct));
     }
 }
 
-/// <summary>Transcribes again the files whose unedited transcript was made with other settings than the instance's, in batches.</summary>
-public sealed class TranscriptionRetranscribeJob(AvenvailDbContext db, TranscriptionProcessing processing, FileProcessing files, ILogger<TranscriptionRetranscribeJob> logger) : IJobHandler
+/// <summary>The instance connection and settings an admin confirmed retranscribing with.</summary>
+public sealed record RetranscribeBinding(Guid ConnectionId, int Revision, string? Language, bool Translate, Guid RequestedBy)
+{
+    public bool Matches(InstanceTranscription instance) =>
+        instance.Connection.Id == ConnectionId && instance.Connection.Revision == Revision
+        && instance.Options.Language == Language && instance.Options.Translate == Translate;
+}
+
+/// <summary>
+/// Transcribes again the files whose unedited transcript was made with other settings than the instance's, in batches, with
+/// the connection and settings the admin confirmed. It stops when they changed: a recording is never sent somewhere else.
+/// </summary>
+public sealed class TranscriptionRetranscribeJob(AvenvailDbContext db, TranscriptionProcessing processing, TranscriptionService service,
+    ILogger<TranscriptionRetranscribeJob> logger) : IJobHandler
 {
     public const string Type = "transcription.retranscribe";
     private const int BatchSize = 200;
 
     public async Task RunAsync(JobContext job, CancellationToken ct)
     {
-        var processor = files.Processors.Single(p => p.Id == TranscriptionProcessor.ProcessorId);
-        if (await processing.InstanceAsync(ct) is not { } instance)
+        RetranscribeBinding binding;
+        try
+        {
+            binding = JsonSerializer.Deserialize<RetranscribeBinding>(job.Payload)
+                ?? throw new PermanentJobException("The retranscription has no connection.");
+        }
+        catch (JsonException e)
+        {
+            throw new PermanentJobException("The retranscription has no connection.", e);
+        }
+        if (await BoundAsync(binding, ct) is not { } instance)
         {
             return;
         }
@@ -185,16 +217,40 @@ public sealed class TranscriptionRetranscribeJob(AvenvailDbContext db, Transcrip
         var queued = 0;
         foreach (var chunk in ids.Chunk(BatchSize))
         {
-            files.RefreshSettings();
-            var batch = await db.Files.Where(f => chunk.Contains(f.Id) && f.State == FileState.Active).ToListAsync(ct);
-            foreach (var file in batch)
+            if (queued > 0 && await BoundAsync(binding, ct) is null)
             {
-                await files.QueueAsync(file, [processor], ProcessingMode.Manual, ct);
+                return;
             }
-            await db.SaveChangesAsync(ct);
+            var files = await db.Files.AsNoTracking().Where(f => chunk.Contains(f.Id) && f.State == FileState.Active).Select(f => new { f.Id, f.OwnerId }).ToListAsync(ct);
+            foreach (var file in files)
+            {
+                try
+                {
+                    await service.RequestAsync(new TranscriptionAsk(file.OwnerId, binding.ConnectionId, TranscriptionOrigin.Bulk, binding.RequestedBy, FileId: file.Id,
+                        Language: binding.Language, Translate: binding.Translate), ct);
+                    queued++;
+                }
+                catch (TranscriptionRequestException e) when (e.Code is "transcript_edited" or "file_unavailable")
+                {
+                }
+                catch (TranscriptionRequestException e)
+                {
+                    logger.LogWarning("Retranscription stopped after {Count} files: {Code}", queued, e.Code);
+                    return;
+                }
+            }
             db.ChangeTracker.Clear();
-            queued += batch.Count;
         }
         logger.LogInformation("Queued {Count} files to transcribe again", queued);
+    }
+
+    private async Task<InstanceTranscription?> BoundAsync(RetranscribeBinding binding, CancellationToken ct)
+    {
+        if (await processing.InstanceAsync(ct) is { } instance && binding.Matches(instance))
+        {
+            return instance;
+        }
+        logger.LogWarning("Retranscription stopped: the transcription connection or its settings changed after it was confirmed");
+        return null;
     }
 }

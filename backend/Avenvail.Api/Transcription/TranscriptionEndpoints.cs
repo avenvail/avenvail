@@ -147,7 +147,7 @@ public static partial class TranscriptionEndpoints
         var items = new List<TranscriptionConnectionItem>();
         var instance = await processing.InstanceAsync(ct);
         if (instance is not null && ConnectionService.FeaturesOf(instance.Connection).ContainsKey(SpeechTranscription.CapabilityKey)
-            && (AuthPolicies.IsAdmin(user) || instance.MembersAllowed))
+            && TranscriptionProcessing.MayUse(instance, TranscriptionOrigin.Manual, AuthPolicies.IsAdmin(user)))
         {
             items.Add(Item(instance.Connection, connections, hosted, true));
         }

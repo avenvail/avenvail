@@ -456,4 +456,67 @@ public sealed class TranscriptionProcessingTests : IDisposable
         var bulk = await WithDb(db => db.Set<TranscriptionJobConsumer>().AsNoTracking().Where(c => c.Origin == TranscriptionOrigin.Bulk).CountAsync());
         Assert.Equal(1, bulk);
     }
+
+    [Fact]
+    public async Task Retranscription_only_runs_with_the_connection_it_was_confirmed_with()
+    {
+        var old = await ConnectAsync("Old");
+        var file = await UploadAsync();
+        await SendAsync(HttpMethod.Post, $"/api/v1/files/{file}/transcription", new { connectionId = old });
+        await RunJobsAsync();
+        var confirmed = await ConnectAsync("Confirmed");
+        await ChooseAsync(confirmed);
+        var revision = await WithDb(db => db.Set<Connection>().Where(c => c.Id == confirmed).Select(c => c.Revision).SingleAsync());
+
+        var stale = await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe", new { connectionId = old, revision });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe", new { connectionId = confirmed, revision })).StatusCode);
+        var switched = await ConnectAsync("Switched");
+        await ChooseAsync(switched);
+        FakeTranscriptionConnectionType.Submitted.Clear();
+
+        await RunJobsAsync();
+
+        Assert.Empty(FakeTranscriptionConnectionType.Submitted);
+        Assert.Equal(old, (await TranscriptAsync(file))!.ConnectionId);
+        Assert.Equal(0, await WithDb(db => db.Set<TranscriptionJobConsumer>().CountAsync(c => c.Origin == TranscriptionOrigin.Bulk)));
+    }
+
+    [Fact]
+    public async Task Another_admins_bulk_confirmation_lets_retranscription_run()
+    {
+        _factory.CreateUser("ada", UserRole.Admin);
+        var old = await ConnectAsync("Old");
+        var file = await UploadAsync();
+        await SendAsync(HttpMethod.Post, $"/api/v1/files/{file}/transcription", new { connectionId = old });
+        await RunJobsAsync();
+        var hosted = await ConnectAsync("Hosted", HostedUrl);
+        await ChooseAsync(hosted);
+        FakeTranscriptionConnectionType.Submitted.Clear();
+
+        var response = await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe", new { destination = "https://speech.example.com:443" }, "ada");
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        await RunJobsAsync();
+
+        Assert.Single(FakeTranscriptionConnectionType.Submitted);
+        Assert.Equal(hosted, (await TranscriptAsync(file))!.ConnectionId);
+    }
+
+    [Fact]
+    public async Task Another_admin_can_transcribe_with_the_instance_connection_offered_to_them()
+    {
+        var adaId = _factory.CreateUser("ada", UserRole.Admin);
+        var instance = await ConnectAsync();
+        await ChooseAsync(instance);
+        Assert.Equal(HttpStatusCode.OK, (await UpdateOptionsAsync(new { audio = true, video = true, maxDurationSeconds = 3600, allowMembers = false })).StatusCode);
+        var file = await UploadAsync(adaId);
+
+        var options = await (await SendAsync(HttpMethod.Get, $"/api/v1/files/{file}/transcription/options", user: "ada")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains(options.GetProperty("connections").EnumerateArray(), c => c.GetProperty("id").GetGuid() == instance);
+        Assert.Equal(HttpStatusCode.Accepted, (await SendAsync(HttpMethod.Post, $"/api/v1/files/{file}/transcription", new { connectionId = instance }, "ada")).StatusCode);
+        await RunJobsAsync();
+
+        Assert.Single(FakeTranscriptionConnectionType.Submitted);
+        Assert.NotNull(await TranscriptAsync(file));
+    }
 }
