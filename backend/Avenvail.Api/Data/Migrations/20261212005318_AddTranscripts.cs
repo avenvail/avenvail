@@ -212,11 +212,20 @@ namespace Avenvail.Api.Data.Migrations
                 name: "IX_Transcripts_ConnectionId",
                 table: "Transcripts",
                 column: "ConnectionId");
+
+            migrationBuilder.Sql("""
+                CREATE TRIGGER "TranscriptionJobs_ReleaseResults" AFTER DELETE ON "TranscriptionJobs" BEGIN
+                    UPDATE "Blobs" SET "State" = 'PendingDelete'
+                    WHERE "Id" IN (old."ResultBlobId", old."PendingResultBlobId") AND "State" = 'Active';
+                END;
+                """);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""DROP TRIGGER IF EXISTS "TranscriptionJobs_ReleaseResults";""");
+
             migrationBuilder.DropTable(
                 name: "TranscriptionJobConsumers");
 

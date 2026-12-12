@@ -120,9 +120,13 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
         }
         db.RemoveRange(attachments);
         await db.Set<Transcription.Transcript>().Where(t => ids.Contains(t.FileId)).ExecuteDeleteAsync(ct);
+        var transcriptions = db.Set<Transcription.TranscriptionJob>().Where(j => j.FileId != null && ids.Contains(j.FileId.Value)
+            && j.State != Transcription.TranscriptionJobState.Queued && j.State != Transcription.TranscriptionJobState.Submitted);
+        var results = await transcriptions.Where(j => j.ResultBlobId != null).Select(j => j.ResultBlobId!.Value).ToListAsync(ct);
+        await transcriptions.ExecuteDeleteAsync(ct);
         await LeaveFileSetsAsync(files, ct);
         await db.SaveChangesAsync(ct);
-        return [.. files.Where(f => f.BlobId is not null).Select(f => f.BlobId!.Value).Concat(derivatives.Select(d => d.BlobId)).Concat(attachments.Select(a => a.BlobId))];
+        return [.. files.Where(f => f.BlobId is not null).Select(f => f.BlobId!.Value).Concat(derivatives.Select(d => d.BlobId)).Concat(attachments.Select(a => a.BlobId)).Concat(results)];
     }
 
     /// <summary>Deletes the objects of blobs marked pending deletion. Failures are left to the reconciler.</summary>

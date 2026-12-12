@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Avenvail.Api.Data;
 using Avenvail.Api.FileData;
+using Avenvail.Api.Files;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Plugins;
 using Avenvail.Api.Processing;
@@ -980,6 +981,111 @@ public sealed class TranscriptionTests : IDisposable
         Assert.Null(job.PendingResultBlobId);
         Assert.Equal("Hello team. The budget review is on Friday.", (await WithService(s => s.ResultAsync(ticket.ConsumerId, CancellationToken.None)))!.Text);
     }
+
+    [Fact]
+    public async Task Leaving_while_the_recording_is_sent_cancels_the_engines_job()
+    {
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+        FakeTranscriptionConnectionType.Submit = (_, n) =>
+        {
+            Task.Run(async () =>
+            {
+                await WithService(async s =>
+                {
+                    await s.DetachAsync(ticket.ConsumerId, CancellationToken.None);
+                    return 0;
+                });
+                await RunNextAsync(TranscriptionService.PollJobType);
+            }).GetAwaiter().GetResult();
+            return new TranscriptionJobStatus($"remote-{n}", TranscriptionJobStates.Queued);
+        };
+
+        await RunJobsAsync();
+
+        Assert.Equal(["remote-1"], FakeTranscriptionConnectionType.Cancelled);
+        Assert.Equal(TranscriptionJobState.Cancelled, (await JobAsync(ticket.JobId)).State);
+        Assert.Equal("detached", (await ConsumerAsync(ticket.ConsumerId)).Outcome);
+        Assert.Null(await TranscriptAsync(id));
+        Assert.Equal(0, await WithDb(db => db.Jobs.CountAsync(j => j.Type.StartsWith("transcription.") && (j.State == JobState.Queued || j.State == JobState.Running))));
+    }
+
+    [Fact]
+    public async Task A_job_that_ended_while_its_recording_was_sent_tells_the_engine_to_drop_it()
+    {
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+        FakeTranscriptionConnectionType.Submit = (_, n) =>
+        {
+            WithService(s => s.CancelJobAsync(ticket.JobId, CancellationToken.None).ContinueWith(_ => 0)).GetAwaiter().GetResult();
+            WithDb(db => db.Set<TranscriptionJob>().Where(j => j.Id == ticket.JobId).ExecuteUpdateAsync(s => s
+                .SetProperty(j => j.State, TranscriptionJobState.Cancelled).SetProperty(j => j.FinishedAt, DateTime.UtcNow))).GetAwaiter().GetResult();
+            return new TranscriptionJobStatus($"remote-{n}", TranscriptionJobStates.Completed, 1, FakeTranscriptionConnectionType.Result());
+        };
+
+        await RunJobsAsync();
+
+        Assert.Equal(["remote-1"], FakeTranscriptionConnectionType.Cancelled);
+        var job = await JobAsync(ticket.JobId);
+        Assert.Equal((TranscriptionJobState.Cancelled, (Guid?)null, (Guid?)null), (job.State, job.PendingResultBlobId, job.ResultBlobId));
+        Assert.Equal(0, await WithDb(db => db.Blobs.CountAsync(b => b.State == BlobState.Active && !db.Files.Any(f => f.BlobId == b.Id))));
+    }
+
+    [Fact]
+    public async Task Deleting_the_connection_releases_stored_results()
+    {
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        var ticket = await RequestAsync(id, connection, TranscriptionOrigin.Workflow, save: false);
+        await RunJobsAsync();
+        var result = (await JobAsync(ticket.JobId)).ResultBlobId!.Value;
+        Assert.Equal(BlobState.Active, await BlobStateAsync(result));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/v1/connections/{connection}")).StatusCode);
+
+        Assert.Equal(0, await WithDb(db => db.Set<TranscriptionJob>().CountAsync()));
+        Assert.Equal(BlobState.PendingDelete, await BlobStateAsync(result));
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<StorageReconciler>().RunAsync(CancellationToken.None);
+        }
+        Assert.Equal(BlobState.Deleted, await BlobStateAsync(result));
+    }
+
+    [Fact]
+    public async Task A_result_returned_with_the_submission_is_released_when_its_connection_is_deleted_before_it_is_committed()
+    {
+        FakeTranscriptionConnectionType.Submit = (_, n) => new TranscriptionJobStatus($"sync-{n}", TranscriptionJobStates.Completed, 1, FakeTranscriptionConnectionType.Result());
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        var ticket = await RequestAsync(id, connection);
+        await RunNextAsync(TranscriptionService.SubmitJobType);
+        var pending = (await JobAsync(ticket.JobId)).PendingResultBlobId!.Value;
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/v1/connections/{connection}")).StatusCode);
+
+        Assert.Equal(BlobState.PendingDelete, await BlobStateAsync(pending));
+        await RunJobsAsync();
+        Assert.Null(await TranscriptAsync(id));
+    }
+
+    [Fact]
+    public async Task Deleting_the_file_for_good_releases_stored_results()
+    {
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync(), TranscriptionOrigin.Workflow, save: false);
+        await RunJobsAsync();
+        var result = (await JobAsync(ticket.JobId)).ResultBlobId!.Value;
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/v1/files/{id}")).StatusCode);
+        Assert.Equal(BlobState.Active, await BlobStateAsync(result));
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Delete, "/api/v1/trash")).StatusCode);
+
+        Assert.Equal(0, await WithDb(db => db.Set<TranscriptionJob>().CountAsync()));
+        Assert.Equal(BlobState.Deleted, await BlobStateAsync(result));
+    }
+
+    private Task<BlobState> BlobStateAsync(Guid blobId) => WithDb(db => db.Blobs.Where(b => b.Id == blobId).Select(b => b.State).SingleAsync());
 }
 
 public sealed class SubtitleTests

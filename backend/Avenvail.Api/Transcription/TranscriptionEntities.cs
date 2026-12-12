@@ -76,7 +76,10 @@ public sealed class TranscriptionJob
     public string? ErrorCode { get; set; }
     public string? Error { get; set; }
 
-    /// <summary>The result as canonical JSON, kept for consumers that don't save it to the file. Removed with the job.</summary>
+    /// <summary>
+    /// The result as canonical JSON, kept for consumers that don't save it to the file. Removed with the job: a database trigger
+    /// queues this and <see cref="PendingResultBlobId"/> for deletion whenever the row goes, including through a file or connection cascade.
+    /// </summary>
     public Guid? ResultBlobId { get; set; }
 
     /// <summary>

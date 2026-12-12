@@ -185,6 +185,7 @@ public abstract class TranscriptionJobHandler(
         job.Progress = null;
         service.QueueSubmit(job);
         await db.SaveChangesAsync(ct);
+        throw new DeferJobException(FirstPoll, $"Transcription {job.Id} is being sent again.");
     }
 
     protected async Task FailAsync(TranscriptionJob job, string code, string message, CancellationToken ct)
@@ -204,18 +205,19 @@ public abstract class TranscriptionJobHandler(
         }
     }
 
-    private static async Task ForgetRemoteAsync(ITranscriptionClient client, TranscriptionJob job, CancellationToken ct)
+    private Task ForgetRemoteAsync(ITranscriptionClient client, TranscriptionJob job, CancellationToken ct) =>
+        job.RemoteJobId is { } remote ? ForgetRemoteAsync(client, remote, logger, ct) : Task.CompletedTask;
+
+    /// <summary>Best effort: stops a remote job or discards its result. The engine expires what it isn't told about.</summary>
+    protected static async Task ForgetRemoteAsync(ITranscriptionClient client, string remoteJobId, ILogger logger, CancellationToken ct)
     {
-        if (job.RemoteJobId is not { } remote)
-        {
-            return;
-        }
         try
         {
-            await client.CancelAsync(remote, ct);
+            await client.CancelAsync(remoteJobId, ct);
         }
         catch (Exception e) when (e is NodeException or HttpRequestException or TaskCanceledException)
         {
+            logger.LogWarning("Telling the engine to drop transcription {RemoteJobId} failed: {Error}", remoteJobId, e.Message);
         }
     }
 
@@ -484,6 +486,24 @@ public sealed class TranscriptionSubmitJob(
     /// <summary>Reading and uploading the largest recording at the slowest rate connections allow, plus the five-minute answer.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(4L * 1024 * 1024 * 1024 / Outbound.MinUploadBytesPerSecond) + TimeSpan.FromMinutes(10);
 
+    /// <summary>
+    /// Schedules the job's poll, or brings forward the one a cancellation already queued: they share a dedup key. A running poll
+    /// for a job still being sent always defers, so it checks again after this commits.
+    /// </summary>
+    private async Task SchedulePollAsync(Guid jobId, DateTime due, CancellationToken ct)
+    {
+        var key = TranscriptionService.PollKey(jobId);
+        var existing = await Db.Jobs.SingleOrDefaultAsync(j => j.DedupKey == key && (j.State == JobState.Queued || j.State == JobState.Running), ct);
+        if (existing is null)
+        {
+            Queue.Add(TranscriptionService.PollJobType, new { jobId }, key, due);
+        }
+        else if (existing.State == JobState.Queued && existing.DueAt > due)
+        {
+            existing.DueAt = due;
+        }
+    }
+
     protected override async Task RunJobAsync(JobContext context, CancellationToken ct)
     {
         if (await LoadAsync(context, ct) is not { } job || job.State != TranscriptionJobState.Queued)
@@ -558,27 +578,45 @@ public sealed class TranscriptionSubmitJob(
                 }
                 due = DateTime.UtcNow;
             }
+            var ended = false;
             try
             {
                 await using var tx = await Db.Database.BeginTransactionAsync(ct);
-                if (pending is not null)
+                var current = await Db.Set<TranscriptionJob>().AsNoTracking().Where(j => j.Id == job.Id)
+                    .Select(j => new { j.State, j.CancelRequestedAt }).SingleOrDefaultAsync(ct);
+                if (current?.State != TranscriptionJobState.Queued)
                 {
-                    if (!await BlobWriter.ActivateAsync(Db, pending, ct))
-                    {
-                        throw new InvalidOperationException("The transcription result was reclaimed before it was recorded.");
-                    }
-                    job.PendingResultBlobId = pending.Id;
+                    ended = true;
                 }
-                job.State = TranscriptionJobState.Submitted;
-                job.Progress = status.Progress;
-                Queue.Add(TranscriptionService.PollJobType, new { jobId = job.Id }, TranscriptionService.PollKey(job.Id), due);
-                await Db.SaveChangesAsync(ct);
-                await tx.CommitAsync(ct);
+                else
+                {
+                    if (pending is not null)
+                    {
+                        if (!await BlobWriter.ActivateAsync(Db, pending, ct))
+                        {
+                            throw new InvalidOperationException("The transcription result was reclaimed before it was recorded.");
+                        }
+                        job.PendingResultBlobId = pending.Id;
+                    }
+                    job.State = TranscriptionJobState.Submitted;
+                    job.Progress = status.Progress;
+                    await SchedulePollAsync(job.Id, current.CancelRequestedAt is null ? due : DateTime.UtcNow, ct);
+                    await Db.SaveChangesAsync(ct);
+                    await tx.CommitAsync(ct);
+                }
             }
             catch when (pending is not null)
             {
                 await Writer.ReleaseAsync(pending);
                 throw;
+            }
+            if (ended)
+            {
+                if (pending is not null)
+                {
+                    await Writer.ReleaseAsync(pending);
+                }
+                await ForgetRemoteAsync(client, status.JobId, logger, ct);
             }
         }
         finally
@@ -620,11 +658,14 @@ public sealed class TranscriptionPollJob(
         }
         if (job.State == TranscriptionJobState.Queued)
         {
-            if (job.CancelRequestedAt is not null && job.RemoteJobId is null)
+            var submitKey = TranscriptionService.SubmitKey(job);
+            var sending = await Db.Jobs.AsNoTracking().AnyAsync(j => j.DedupKey == submitKey && j.State == JobState.Running, ct);
+            if (job.CancelRequestedAt is not null && !sending)
             {
                 await FinishCancelledAsync(job, ct);
+                return;
             }
-            return;
+            throw new DeferJobException(FirstPoll, $"Transcription {job.Id} is waiting to be sent.");
         }
         if (job.RemoteJobId is not { } remote)
         {
