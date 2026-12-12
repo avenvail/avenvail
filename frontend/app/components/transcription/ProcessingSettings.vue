@@ -23,7 +23,7 @@
 
 			<form id="transcription-settings-form" class="grid gap-4 sm:grid-cols-2" @submit.prevent="save">
 				<UFormField :label="t('transcription.processing.language')" :help="t('transcription.processing.languageHelp')">
-					<UInput v-model="form.language" :placeholder="t('transcription.processing.detect')" class="w-full" data-testid="transcription-language" @blur="save" />
+					<UInput v-model="form.language" :placeholder="t('transcription.processing.detect')" class="w-full" data-testid="transcription-language" @blur="save" @keydown.enter.prevent="save" />
 				</UFormField>
 				<UFormField :label="t('transcription.processing.maxDuration')" :help="t('transcription.processing.maxDurationHelp')">
 					<UInputNumber v-model="form.maxMinutes" :min="1" :max="1440" :step="5" :step-snapping="false" class="w-40" data-testid="transcription-max-duration" />
@@ -66,7 +66,7 @@
 					<UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin" />
 					{{ t('transcription.processing.retranscribing') }}
 				</p>
-				<UButton v-else-if="summary.files" size="sm" color="neutral" variant="outline" icon="i-lucide-refresh-cw" data-testid="transcription-retranscribe-open" @click="bulkOpen = true">
+				<UButton v-else-if="summary.files" size="sm" color="neutral" variant="outline" icon="i-lucide-refresh-cw" :disabled="unsaved" data-testid="transcription-retranscribe-open" @click="bulkOpen = true">
 					{{ t('transcription.processing.reviewAndRetranscribe') }}
 				</UButton>
 			</div>
@@ -124,6 +124,8 @@ const dirty = computed(() => {
 	return form.language.trim() !== (s.language ?? '') || form.translate !== s.translate || form.audio !== s.audio || form.video !== s.video
 		|| form.maxMinutes !== Math.round(s.maxDurationSeconds / 60) || form.allowMembers !== effectiveAllowMembers(s)
 })
+
+const unsaved = computed(() => saving.value || dirty.value)
 
 function effectiveAllowMembers(s: TranscriptionSettings) {
 	return s.allowMembers ?? !s.connection?.destination?.hosted
@@ -187,11 +189,11 @@ watch(() => [form.audio, form.video, form.translate, form.allowMembers], save)
 watchDebounced(() => form.maxMinutes, save, { debounce: 600 })
 
 async function save() {
-	if (!dirty.value) return
 	if (saving.value) {
 		queued = true
 		return
 	}
+	if (!dirty.value) return
 	saving.value = true
 	try {
 		const { data } = await Api.updateTranscriptionSettings({
@@ -222,6 +224,7 @@ async function save() {
 }
 
 async function retranscribe() {
+	if (unsaved.value) return
 	bulkBusy.value = true
 	try {
 		const destination = hostedBulk.value ? settings.value?.connection?.destination?.origin ?? null : null

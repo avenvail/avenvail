@@ -85,6 +85,39 @@ describe('Transcription processing settings', () => {
 		expect(update).toHaveBeenCalledTimes(2)
 	})
 
+	it('saves a setting turned back while its first save was running', async () => {
+		const wrapper = await mount(settings(false, { allowMembers: false }))
+		let finish!: (value: unknown) => void
+		update.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+		const members = wrapper.find('[data-testid="transcription-allow-members"] button, button[data-testid="transcription-allow-members"]')
+		await members.trigger('click')
+		await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+		await members.trigger('click')
+		update.mockResolvedValueOnce({ data: settings(false, { allowMembers: false }) })
+		finish({ data: settings(false, { allowMembers: true }) })
+		await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(2))
+		expect(update).toHaveBeenLastCalledWith({ body: expect.objectContaining({ allowMembers: false }) })
+	})
+
+	it('saves the language on Enter and holds retranscription until settings are saved', async () => {
+		const wrapper = await mount(settings(), { files: 3, seconds: 600, editedSkipped: 0, pending: false })
+		const open = () => wrapper.find('[data-testid="transcription-retranscribe-open"]')
+		expect(open().attributes('disabled')).toBeUndefined()
+
+		let finish!: (value: unknown) => void
+		update.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+		const language = wrapper.find('[data-testid="transcription-language"] input, input[data-testid="transcription-language"]')
+		await language.setValue('de')
+		expect(open().attributes('disabled')).toBeDefined()
+		await language.trigger('keydown', { key: 'Enter' })
+		await vi.waitFor(() => expect(update).toHaveBeenCalledWith({ body: expect.objectContaining({ language: 'de' }) }))
+		expect(open().attributes('disabled')).toBeDefined()
+
+		finish({ data: settings(false, { language: 'de' }) })
+		await flushPromises()
+		expect(open().attributes('disabled')).toBeUndefined()
+	})
+
 	it('offers retranscription with counts and confirms sending hours of audio to a hosted service', async () => {
 		const wrapper = await mount(settings(true), { files: 312, seconds: 86 * 3600, editedSkipped: 14, pending: false })
 		const box = wrapper.find('[data-testid="transcription-retranscribe"]')
