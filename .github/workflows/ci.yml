@@ -196,7 +196,7 @@ jobs:
       - name: Start MySQL for the XBackBone import test
         run: docker run -d --name mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=avenvail-ci mysql:8.4
       - name: Install Tesseract for the OCR worker tests
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu ffmpeg
       - run: dotnet restore Avenvail.slnx
       - run: dotnet build Avenvail.slnx -c Release --no-restore
       - name: Check the generated API specs and MCP tool list
