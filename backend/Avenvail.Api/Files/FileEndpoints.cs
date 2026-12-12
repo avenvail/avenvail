@@ -179,6 +179,10 @@ public static class FileEndpoints
             {
                 return ApiProblems.Result(StatusCodes.Status400BadRequest, "processor_unsupported", "The processor doesn't handle this file.");
             }
+            if (only.Info.ConnectionChoice && !AuthPolicies.IsAdmin(user))
+            {
+                return ApiProblems.Result(StatusCodes.Status403Forbidden, "processor_admin_only", "Only an administrator can run this processor on a file. Use Transcribe instead.");
+            }
             await processing.QueueAsync(file, [only], ProcessingMode.Manual, ct);
         }
         await db.SaveChangesAsync(ct);

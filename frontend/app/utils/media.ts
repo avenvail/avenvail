@@ -41,3 +41,8 @@ export function formatBitrate(bps: number, locale?: string): string {
 	if (bps >= 1000) return `${format(bps / 1000, 0)} kbit/s`
 	return `${format(bps, 0)} bit/s`
 }
+
+/** Whether a file can be transcribed: audio or video. */
+export function isTranscribable(mimeType: string) {
+	return mimeType.startsWith('audio/') || mimeType.startsWith('video/')
+}

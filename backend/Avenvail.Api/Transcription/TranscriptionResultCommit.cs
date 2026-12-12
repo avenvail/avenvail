@@ -69,6 +69,7 @@ public abstract partial class TranscriptionJobHandler
                     }
                     purge.AddRange(await DropPendingAsync(job, ct));
                     Complete(job, noSpeech: true);
+                    TranscriptionService.Notify(db, job);
                     await db.SaveChangesAsync(ct);
                     await tx.CommitAsync(ct);
                     return;
@@ -161,6 +162,7 @@ public abstract partial class TranscriptionJobHandler
                     }
                 }
                 Complete(job, noSpeech: false);
+                TranscriptionService.Notify(db, job);
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
                 break;

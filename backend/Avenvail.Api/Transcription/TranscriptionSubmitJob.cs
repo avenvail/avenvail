@@ -218,6 +218,7 @@ public sealed class TranscriptionSubmitJob(
                     }
                     job.State = TranscriptionJobState.Submitted;
                     job.Progress = status.Progress;
+                    TranscriptionService.Notify(Db, job);
                     await SchedulePollAsync(job.Id, current.CancelRequestedAt is null ? due : DateTime.UtcNow, ct);
                     await Db.SaveChangesAsync(ct);
                     await tx.CommitAsync(ct);

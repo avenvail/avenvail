@@ -17,6 +17,7 @@ using Avenvail.Plugins.Ai;
 namespace Avenvail.Tests;
 
 /// <summary>AI connections, the model catalog and the AI steps, against fake providers.</summary>
+[Collection(RecordingNotifyConnectionType.Collection)]
 public sealed partial class AiWorkflowTests : IAsyncLifetime
 {
     private readonly AvenvailFactory _factory = new()

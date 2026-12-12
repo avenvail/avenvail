@@ -44,6 +44,12 @@ public sealed record ProcessorInfo(string Name, string Description, bool Enabled
     /// processors that send large files to a service.
     /// </summary>
     public TimeSpan? Timeout { get; init; }
+
+    /// <summary>
+    /// An administrator picks the connection on the Processing settings page instead of Avenvail using the oldest one. Until
+    /// one is picked, files wait for a connection; another connection is never used in its place.
+    /// </summary>
+    public bool ConnectionChoice { get; init; }
 }
 
 /// <summary>

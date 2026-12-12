@@ -282,6 +282,8 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
         {
             s.HasKey(x => x.Processor);
             s.Property(x => x.Processor).HasMaxLength(100);
+            s.Property(x => x.Options).HasMaxLength(4000);
+            s.HasOne<Avenvail.Api.Connections.Connection>().WithMany().HasForeignKey(x => x.ConnectionId).OnDelete(DeleteBehavior.SetNull);
         });
 
         model.Entity<UserPreference>(p =>

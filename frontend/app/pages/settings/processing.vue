@@ -25,7 +25,11 @@
 						{{ limitLabel(p) }}
 						<span v-if="!p.enabledByDefault"> · {{ t('processing.offByDefault') }}</span>
 					</p>
-					<p v-if="p.needs && !p.connected" class="flex items-center gap-1.5 text-meta text-warning" data-testid="processor-needs-connection">
+					<p v-if="p.connectionChoice && !p.connected" class="flex items-center gap-1.5 text-meta text-warning" data-testid="processor-needs-connection">
+						<UIcon name="i-lucide-plug-zap" class="size-3.5 shrink-0" />
+						<span>{{ t('processing.chooseConnection', { kind: p.needs }) }}</span>
+					</p>
+					<p v-else-if="p.needs && !p.connected" class="flex items-center gap-1.5 text-meta text-warning" data-testid="processor-needs-connection">
 						<UIcon name="i-lucide-plug-zap" class="size-3.5 shrink-0" />
 						<span>{{ t('processing.needsConnection', { kind: p.needs }) }}</span>
 						<NuxtLink to="/automations/connections" class="underline hover:text-highlighted">{{ t('processing.addConnection') }}</NuxtLink>
@@ -37,6 +41,23 @@
 						<UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin" />
 						{{ statusOf(p)!.pending.map(a => t(`processing.pending.${actionKey(a)}`)).join(' · ') }}
 					</p>
+					<TranscriptionProcessingSettings
+						v-if="p.id === transcriptionProcessor"
+						:processor-id="p.id"
+						:connection-id="p.connectionId"
+						class="pt-2"
+						@changed="changed"
+					/>
+					<div v-else-if="p.connectionChoice && p.needsKey" class="max-w-sm pt-2">
+						<ConnectionsConnectionSelect
+							:model-value="p.connectionId ?? undefined"
+							:capability="p.needsKey.split('@')[0]!"
+							:version="Number(p.needsKey.split('@')[1] ?? 1)"
+							size="sm"
+							:disabled="!!pending[p.id]"
+							@update:model-value="id => choose(p, id)"
+						/>
+					</div>
 				</div>
 				<div class="flex items-center gap-2 shrink-0">
 					<USwitch
@@ -121,6 +142,8 @@ import type { ProcessorSettingsItem, ProcessorStatus } from '~/api/generated'
 
 definePageMeta({ admin: true })
 
+const transcriptionProcessor = 'avenvail.transcription.transcribe'
+
 const { t, te } = useI18n()
 const showError = useErrorToast()
 const { data: processors, error, status, refresh } = await useAsyncData('processor-settings', () => Api.listProcessorSettings().then(r => r.data))
@@ -192,6 +215,8 @@ function statusLabel(s: ProcessorStatus) {
 	if (s.failed) parts.push(t('processing.status.failed', { n: s.failed }, s.failed))
 	if (s.skipped) parts.push(t('processing.status.skipped', { n: s.skipped }, s.skipped))
 	if (s.waitingForConnection) parts.push(t('processing.status.waitingForConnection', { n: s.waitingForConnection }, s.waitingForConnection))
+	if (s.needsSetup) parts.push(t('processing.status.needsSetup', { n: s.needsSetup }, s.needsSetup))
+	if (s.unknownDuration) parts.push(t('processing.status.unknownDuration', { n: s.unknownDuration }, s.unknownDuration))
 	if (s.outputBytes) parts.push(formatBytes(s.outputBytes))
 	return parts.join(' · ')
 }
@@ -273,6 +298,27 @@ async function save(p: ProcessorSettingsItem, body: { enabled: boolean, maxInput
 	catch (e) {
 		showError(t('processing.saveError'), e)
 		return false
+	}
+	finally {
+		delete pending.value[p.id]
+	}
+}
+
+async function changed() {
+	await refresh()
+	void refreshStatus()
+}
+
+async function choose(p: ProcessorSettingsItem, connectionId: string | undefined) {
+	if (pending.value[p.id]) return
+	pending.value[p.id] = true
+	try {
+		const { data } = await Api.chooseProcessorConnection({ path: { id: p.id }, body: { connectionId: connectionId ?? null } })
+		replace(data)
+		void refreshStatus()
+	}
+	catch (e) {
+		showError(t('processing.saveError'), e)
 	}
 	finally {
 		delete pending.value[p.id]

@@ -449,6 +449,14 @@ public static class ProcessorSkipReasons
     public const string Trashed = "trashed";
     /// <summary>The processor needs a connection no administrator has yet; it's processed when one is added.</summary>
     public const string NeedsConnection = "needs_connection";
+    /// <summary>The chosen connection has no usable model selected or installed.</summary>
+    public const string NeedsModel = "needs_model";
+    /// <summary>The chosen connection sends files to a hosted service that an administrator hasn't confirmed for automatic use.</summary>
+    public const string NeedsConfirmation = "needs_confirmation";
+    /// <summary>The recording is longer than the automatic limit.</summary>
+    public const string TooLong = "too_long";
+    /// <summary>The recording's length couldn't be found, and the service can't enforce the automatic limit itself.</summary>
+    public const string UnknownDuration = "unknown_duration";
 
     /// <summary>Whether the processor can't take the file at all, so no earlier outcome is kept and nobody can ask again.</summary>
     public static bool Unprocessable(string? reason) => reason is Unsupported or OverProcessorLimit;
@@ -476,6 +484,13 @@ public sealed class ProcessorSetting
     public required string Processor { get; init; }
     public bool Enabled { get; set; }
     public long? MaxInputBytes { get; set; }
+
+    /// <summary>The connection an administrator picked, for processors with <see cref="Avenvail.Plugins.ProcessorInfo.ConnectionChoice"/>.</summary>
+    public Guid? ConnectionId { get; set; }
+
+    /// <summary>The processor's own options as JSON, such as transcription's language.</summary>
+    public string? Options { get; set; }
+
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     /// <summary>Identifies this version of the settings; 0 is the processor's defaults.</summary>

@@ -155,7 +155,12 @@ public abstract partial class TranscriptionJobHandler(
                 await FinishCancelledAsync(job, ct);
                 return;
             default:
-                job.Progress = status.Progress is { } p ? Math.Clamp(p, 0, 1) : null;
+                var progress = status.Progress is { } p ? Math.Clamp(p, 0, 1) : (double?)null;
+                if (progress != job.Progress)
+                {
+                    job.Progress = progress;
+                    TranscriptionService.Notify(db, job);
+                }
                 await db.SaveChangesAsync(ct);
                 throw new DeferJobException(NextPoll(job), $"Transcription {job.Id} is {status.State}.");
         }

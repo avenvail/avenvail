@@ -159,7 +159,7 @@ public static class ConnectionEndpoints
             return SettingsInvalid(issues);
         }
         db.Add(connection);
-        await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, type.Descriptor, AuthPolicies.IsAdmin(user), ct);
+        await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, type.Descriptor, connection.Id, AuthPolicies.IsAdmin(user), ct);
         await db.SaveChangesAsync(ct);
         return Results.Json(await ItemAsync(db, service, registry, connection, ct), WorkflowJson.Options, statusCode: StatusCodes.Status201Created);
     }
@@ -228,7 +228,7 @@ public static class ConnectionEndpoints
         }
         connection.Revision++;
         connection.UpdatedAt = DateTime.UtcNow;
-        await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, type.Descriptor, AuthPolicies.IsAdmin(user), ct);
+        await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, type.Descriptor, connection.Id, AuthPolicies.IsAdmin(user), ct);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -272,7 +272,7 @@ public static class ConnectionEndpoints
         var result = await service.TestAsync(connection, resolved, ct);
         if (result.Status != ConnectionTestStatus.Failed)
         {
-            await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, resolved.Type.Descriptor, AuthPolicies.IsAdmin(user), ct);
+            await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, resolved.Type.Descriptor, connection.Id, AuthPolicies.IsAdmin(user), ct);
         }
         await db.SaveChangesAsync(ct);
         return Results.Json(await ItemAsync(db, service, registry, connection, ct), WorkflowJson.Options);

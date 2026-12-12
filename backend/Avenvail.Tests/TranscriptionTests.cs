@@ -1209,6 +1209,23 @@ public sealed class TranscriptionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_request_bound_to_a_revision_is_refused_once_the_connection_changed()
+    {
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        var owner = await AdminIdAsync();
+        var revision = await WithDb(db => db.Set<Connection>().Where(c => c.Id == connection).Select(c => c.Revision).SingleAsync());
+        Task<TranscriptionTicket> Ask(int expected) => WithService(s => s.RequestAsync(
+            new TranscriptionAsk(owner, connection, TranscriptionOrigin.Bulk, owner, FileId: id, ExpectedRevision: expected), CancellationToken.None));
+
+        await Ask(revision);
+        await WithDb(db => db.Set<Connection>().Where(c => c.Id == connection).ExecuteUpdateAsync(s => s.SetProperty(c => c.Revision, c => c.Revision + 1)));
+
+        Assert.Equal("transcription_connection_changed", (await Assert.ThrowsAsync<TranscriptionRequestException>(() => Ask(revision))).Code);
+        Assert.Single(await WithDb(db => db.Set<TranscriptionJobConsumer>().ToListAsync()));
+    }
+
+    [Fact]
     public async Task Another_users_connection_and_one_without_an_address_are_refused()
     {
         var id = await UploadAsync();

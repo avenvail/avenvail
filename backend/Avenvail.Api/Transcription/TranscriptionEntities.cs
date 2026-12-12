@@ -141,6 +141,9 @@ public sealed class TranscriptionJobConsumer
 
     public bool SaveToFile { get; init; }
 
+    /// <summary>The processing attempt that asked, for automatic and bulk requests; its run waits for this request's outcome.</summary>
+    public Guid? ProcessorAttempt { get; init; }
+
     /// <summary>The person confirmed replacing an edited transcript. Automatic and bulk requests never set it.</summary>
     public bool OverwriteEditedConfirmed { get; init; }
 
@@ -229,6 +232,7 @@ public static class TranscriptionModel
             c.Property(x => x.Outcome).HasMaxLength(40);
             c.HasIndex(x => x.JobId);
             c.HasIndex(x => x.RunId);
+            c.HasIndex(x => x.ProcessorAttempt);
         });
         model.Entity<TranscriptionOutcome>(o =>
         {

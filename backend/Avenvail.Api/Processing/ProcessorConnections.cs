@@ -64,6 +64,17 @@ public sealed class ProcessorConnections(IServiceScopeFactory scopes, Connection
     public async Task<bool> AvailableAsync(AvenvailDbContext db, string capabilityKey, string? feature, CancellationToken ct) =>
         (await CandidatesAsync(db, capabilityKey, feature, ct)).Count > 0;
 
+    /// <summary>
+    /// The connection an administrator chose for a processor, while it still belongs to an active administrator and its type
+    /// provides <paramref name="capabilityKey"/>. Its model and hosting are the processor's to check.
+    /// </summary>
+    public async Task<Connection?> ChosenAsync(AvenvailDbContext db, Guid connectionId, string capabilityKey, CancellationToken ct)
+    {
+        var connection = await db.Set<Connection>().AsNoTracking()
+            .SingleOrDefaultAsync(c => c.Id == connectionId && db.Users.Any(u => u.Id == c.OwnerId && u.Role == UserRole.Admin && u.DisabledAt == null), ct);
+        return connection is not null && registry.Type(connection.TypeId) is { } type && ConnectionRegistry.Provides(type.Descriptor, capabilityKey) ? connection : null;
+    }
+
     private async Task<List<Connection>> CandidatesAsync(AvenvailDbContext db, string capabilityKey, string? feature, CancellationToken ct)
     {
         var types = registry.Types.Where(t => ConnectionRegistry.Provides(t.Descriptor, capabilityKey)).Select(t => t.Descriptor.Id).ToList();

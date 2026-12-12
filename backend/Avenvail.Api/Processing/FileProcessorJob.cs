@@ -19,6 +19,7 @@ public sealed partial class FileProcessorJob(
     FileProcessing processing,
     StorageReconciler reconciler,
     Attachments attachments,
+    IServiceProvider services,
     ILogger<FileProcessorJob> logger) : IJobHandler
 {
     public const string Prefix = "process:";
@@ -44,13 +45,16 @@ public sealed partial class FileProcessorJob(
         // Jobs queued before attempts existed carry none, so they only own runs that have never started one.
         var attempt = payloadAttempt;
         // A redelivered job whose attempt already has its outcome has nothing left to do.
+        var deferred = processor as IDeferredFileProcessor;
         if (run is null || run.Attempt != attempt || run.State != ProcessorRunState.Queued)
         {
+            await AbandonAsync(deferred, fileId, attempt);
             return;
         }
         var owner = new Owner(file, processor, attempt);
         if (file.State == FileState.Trashed)
         {
+            await AbandonAsync(deferred, fileId, attempt);
             await RecordTrashedAsync(owner);
             return;
         }
@@ -59,7 +63,13 @@ public sealed partial class FileProcessorJob(
         var mode = run.ManualRequested ? ProcessingMode.Manual : ProcessingMode.Automatic;
         if (FileProcessing.SkipReason(processor, setting, input, mode, await processing.ConnectedAsync(processor, ct)) is { } reason)
         {
+            await AbandonAsync(deferred, fileId, attempt);
             await RecordSkipAsync(owner, reason, stamp, ct);
+            return;
+        }
+        if (deferred is not null && attempt is { } current)
+        {
+            await AdvanceAsync(deferred, owner, current, mode, setting, stamp, job, ct);
             return;
         }
 
@@ -107,6 +117,79 @@ public sealed partial class FileProcessorJob(
             }
             throw;
         }
+    }
+
+    private async Task AbandonAsync(IDeferredFileProcessor? deferred, Guid fileId, Guid? attempt)
+    {
+        if (deferred is not null && attempt is { } a)
+        {
+            await deferred.AbandonAsync(fileId, a, services, CancellationToken.None);
+        }
+    }
+
+    private async Task AdvanceAsync(IDeferredFileProcessor processor, Owner owner, Guid attempt, ProcessingMode mode, EffectiveProcessorSetting setting, long stamp,
+        JobContext job, CancellationToken ct)
+    {
+        DeferredStep step;
+        try
+        {
+            step = await processor.AdvanceAsync(new DeferredRun(owner.File, attempt, mode, setting, services), ct);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested && (e is PermanentJobException || job.IsLastAttempt))
+        {
+            db.ChangeTracker.Clear();
+            await AbandonAsync(processor, owner.File.Id, attempt);
+            var permanent = e is PermanentJobException;
+            await RecordFailureAsync(owner, Trim(permanent ? e.Message : $"{e.GetType().Name}: {e.Message}"), permanent ? ProcessorErrorKinds.Permanent : ProcessorErrorKinds.Transient);
+            if (!permanent)
+            {
+                throw;
+            }
+            return;
+        }
+        db.ChangeTracker.Clear();
+        switch (step)
+        {
+            case DeferredStep.Wait wait:
+                throw new DeferJobException(wait.After, wait.Reason);
+            case DeferredStep.Skipped skipped:
+                await RecordSkipAsync(owner, skipped.Reason, stamp, CancellationToken.None);
+                return;
+            case DeferredStep.Failed failed:
+                await RecordFailureAsync(owner, Trim(failed.Error), failed.Kind);
+                return;
+            default:
+                await RecordSucceededAsync(owner);
+                return;
+        }
+    }
+
+    /// <summary>Records a run that made its output somewhere else, for the content the job read.</summary>
+    private async Task RecordSucceededAsync(Owner o)
+    {
+        var version = o.Processor.Version;
+        var blobId = o.File.BlobId;
+        var now = DateTime.UtcNow;
+        await using var tx = await db.Database.BeginTransactionAsync(CancellationToken.None);
+        var rows = await OwnedAndCurrent(o).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.State, ProcessorRunState.Succeeded)
+            .SetProperty(r => r.SkipReason, (string?)null)
+            .SetProperty(r => r.Version, version)
+            .SetProperty(r => r.SucceededVersion, version)
+            .SetProperty(r => r.Error, (string?)null)
+            .SetProperty(r => r.ErrorKind, (string?)null)
+            .SetProperty(r => r.SourceBlobId, blobId)
+            .SetProperty(r => r.ManualRequested, false)
+            .SetProperty(r => r.UpdatedAt, now), CancellationToken.None);
+        if (rows > 0)
+        {
+            await processing.AnnounceIfDoneAsync(o.File.Id, CancellationToken.None);
+            await NotifyAsync(o);
+            await tx.CommitAsync(CancellationToken.None);
+            return;
+        }
+        await tx.CommitAsync(CancellationToken.None);
+        await RecordTrashedAsync(o);
     }
 
     /// <summary>The job's claim on an outcome: the file as the job read it, and the attempt it runs for.</summary>

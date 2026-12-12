@@ -98,6 +98,8 @@
 				</UButton>
 			</p>
 
+			<TranscriptionFileStatus :file-id="file.id" :mime-type="file.mimeType" :has-transcript="hasTranscript" />
+
 			<p v-if="file.createdBy" class="flex items-start gap-2 text-meta text-muted" data-testid="file-created-by">
 				<UIcon name="i-lucide-workflow" class="size-4 shrink-0 mt-0.5" />
 				<i18n-t :keypath="file.createdBy.sourceFileId ? 'fileDetail.createdBy.fromFile' : 'fileDetail.createdBy.workflow'" tag="span" class="flex-1 min-w-0 break-words">
@@ -309,9 +311,12 @@ const codecs = computed(() => {
 	if (media.videoCodec && media.hasAudio === false) parts.push(t('fileDetail.noAudio'))
 	return parts.length ? parts.join(' · ') : null
 })
-const skipped = computed(() => file.value?.processing.filter(r => r.state === 'skipped' && r.skipReason) ?? [])
-const notRunnable: (string | null)[] = ['needs_connection', 'over_processor_limit']
-const runnable = (r: { skipReason: string | null }) => !notRunnable.includes(r.skipReason)
+const transcriptionProcessor = 'avenvail.transcription.transcribe'
+const skipped = computed(() => file.value?.processing.filter(r => r.state === 'skipped' && r.skipReason
+	&& !(r.processor === transcriptionProcessor && r.skipReason === 'disabled')) ?? [])
+const notRunnable: (string | null)[] = ['needs_connection', 'over_processor_limit', 'needs_model', 'needs_confirmation']
+const runnable = (r: { processor: string, skipReason: string | null }) => r.processor !== transcriptionProcessor && !notRunnable.includes(r.skipReason)
+const hasTranscript = computed(() => file.value?.attachments.some(a => a.provenance.source === 'transcript') ?? false)
 
 async function reprocess(processor?: string) {
 	const f = file.value

@@ -4,6 +4,7 @@ using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
 using Avenvail.Api.Jobs;
+using Avenvail.Api.Live;
 using Avenvail.Api.Storage;
 using Avenvail.Api.Workflows;
 using Avenvail.Plugins.Capabilities;
@@ -17,6 +18,7 @@ namespace Avenvail.Api.Transcription;
 /// <param name="MaxDuration">Seconds; the automatic limit, sent to engines that can enforce it.</param>
 /// <param name="SaveToFile">Write the result as the file's transcript. Only for library files.</param>
 /// <param name="OverwriteEditedConfirmed">The person confirmed replacing an edited transcript. Ignored for automatic and bulk requests.</param>
+/// <param name="ExpectedRevision">The connection's revision the request was confirmed with; refused when it changed since.</param>
 /// <param name="ConfirmedDestination">
 /// For a person's request: the destination origin they were shown. A hosted connection is only used when it still sends there.
 /// </param>
@@ -34,7 +36,9 @@ public sealed record TranscriptionAsk(
     double? MaxDuration = null,
     bool SaveToFile = true,
     bool OverwriteEditedConfirmed = false,
-    string? ConfirmedDestination = null);
+    string? ConfirmedDestination = null,
+    Guid? ProcessorAttempt = null,
+    int? ExpectedRevision = null);
 
 /// <param name="Joined">An identical job was already running and the request joined it.</param>
 public sealed record TranscriptionTicket(Guid ConsumerId, Guid JobId, bool Joined);
@@ -53,7 +57,8 @@ public sealed class TranscriptionRequestException(string code, string message) :
 /// requests share one job; each request is a consumer with its own rights, so cancelling one leaves the others, and joining
 /// never lets a request replace a transcript it couldn't have replaced alone.
 /// </summary>
-public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, TranscriptStore store, StorageReconciler reconciler, HostedAuthorizations hosted)
+public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, TranscriptStore store, StorageReconciler reconciler, HostedAuthorizations hosted,
+    TranscriptionProcessing processing)
 {
     public const string SubmitJobType = "transcription.submit";
     public const string PollJobType = "transcription.poll";
@@ -77,8 +82,15 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
 
     public async Task<TranscriptionTicket> RequestAsync(TranscriptionAsk ask, CancellationToken ct)
     {
-        var connection = await db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == ask.ConnectionId && c.OwnerId == ask.OwnerId, ct)
-            ?? throw new TranscriptionRequestException("connection_missing", "That connection doesn't exist.");
+        var connection = await db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == ask.ConnectionId, ct);
+        if (connection is null || (connection.OwnerId != ask.OwnerId && !await InstanceAllowsAsync(connection, ask.Origin, ask.RequestedBy, ct)))
+        {
+            throw new TranscriptionRequestException("connection_missing", "That connection doesn't exist.");
+        }
+        if (ask.ExpectedRevision is { } expected && connection.Revision != expected)
+        {
+            throw new TranscriptionRequestException("transcription_connection_changed", $"{connection.Name} changed after this was confirmed, so it wasn't used.");
+        }
         await AuthorizeAsync(connection, ask.Origin, ask.ConfirmedDestination, ct);
         var features = ConnectionService.FeaturesOf(connection);
         if (!features.TryGetValue(SpeechTranscription.CapabilityKey, out var offered))
@@ -144,7 +156,15 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         }
     }
 
-    /// <summary>The hosted use each kind of request needs confirmed by the connection's owner. A person confirms their own request.</summary>
+    /// <summary>Whether a request may use the instance's transcription connection, by <see cref="TranscriptionProcessing.MayUse"/>.</summary>
+    private async Task<bool> InstanceAllowsAsync(Connection connection, TranscriptionOrigin origin, Guid? requestedBy, CancellationToken ct) =>
+        await processing.InstanceAsync(ct) is { } instance && instance.Connection.Id == connection.Id
+            && TranscriptionProcessing.MayUse(instance, origin, await processing.IsActiveAdminAsync(requestedBy, ct));
+
+    /// <summary>
+    /// The hosted use each kind of request needs confirmed, by <see cref="TranscriptionProcessing.UseConfirmedAsync"/>. A person
+    /// confirms their own request.
+    /// </summary>
     public static string? HostedUseOf(TranscriptionOrigin origin) => origin switch
     {
         TranscriptionOrigin.Automatic => HostedUses.Automatic,
@@ -170,7 +190,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         }
         if (HostedUseOf(origin) is { } use)
         {
-            if (!await hosted.IsAuthorizedAsync(connection.OwnerId, connection, use, ct))
+            if (!await processing.UseConfirmedAsync(connection, use, ct))
             {
                 throw new TranscriptionRequestException("hosted_not_authorized", $"{connection.Name} sends recordings to {destination.Host}, which hasn't been confirmed for this use.");
             }
@@ -182,28 +202,27 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
     }
 
     /// <summary>
-    /// Whether the job may still be sent: a hosted destination's confirmation for automatic, bulk and workflow requests can be
-    /// withdrawn after the request. Consumers that lost it are detached; the job may be sent when any consumer remains.
+    /// Whether the job may still be sent: a hosted destination's confirmation for automatic, bulk and workflow requests, and
+    /// members' use of the instance connection, can be withdrawn after the request. Consumers that lost it are detached; the job
+    /// may be sent when any consumer remains.
     /// </summary>
     internal async Task<bool> RecheckConsentAsync(TranscriptionJob job, Connection connection, CancellationToken ct)
     {
-        if (hosted.DestinationOf(connection) is not { Hosted: true })
+        var isHosted = hosted.DestinationOf(connection) is { Hosted: true };
+        var instance = job.OwnerId != connection.OwnerId;
+        if (!isHosted && !instance)
         {
             return true;
         }
         var consumers = await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == job.Id && c.DetachedAt == null && c.Outcome == null).ToListAsync(ct);
-        var allowed = new Dictionary<string, bool>();
+        var allowed = new Dictionary<(TranscriptionOrigin, Guid?), bool>();
         var remaining = 0;
         foreach (var consumer in consumers)
         {
-            if (HostedUseOf(consumer.Origin) is not { } use)
+            if (!allowed.TryGetValue((consumer.Origin, consumer.RequestedBy), out var ok))
             {
-                remaining++;
-                continue;
-            }
-            if (!allowed.TryGetValue(use, out var ok))
-            {
-                allowed[use] = ok = await hosted.IsAuthorizedAsync(connection.OwnerId, connection, use, ct);
+                allowed[(consumer.Origin, consumer.RequestedBy)] = ok = (!instance || await InstanceAllowsAsync(connection, consumer.Origin, consumer.RequestedBy, ct))
+                    && (!isHosted || HostedUseOf(consumer.Origin) is not { } use || await processing.UseConfirmedAsync(connection, use, ct));
             }
             if (ok)
             {
@@ -253,6 +272,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
             };
             db.Add(job);
             QueueSubmit(job);
+            Notify(db, job);
         }
         var consumer = new TranscriptionJobConsumer
         {
@@ -264,6 +284,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
             BaseRevision = baseRevision,
             SaveToFile = ask.SaveToFile,
             OverwriteEditedConfirmed = confirmed,
+            ProcessorAttempt = ask.ProcessorAttempt,
         };
         db.Add(consumer);
         await db.SaveChangesAsync(ct);
@@ -373,6 +394,15 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         }
     }
 
+    /// <summary>Tells the file's owner that a transcription of it moved on, so open pages show its progress.</summary>
+    internal static void Notify(AvenvailDbContext db, TranscriptionJob job)
+    {
+        if (job.FileId is { } fileId)
+        {
+            db.Invalidate(new LiveNotice(job.OwnerId, LiveEventNames.FilesChanged, "transcription", FileId: fileId));
+        }
+    }
+
     internal void QueueSubmit(TranscriptionJob job) => queue.Add(SubmitJobType, new { jobId = job.Id }, SubmitKey(job));
 
     private const string SubmitKeyPrefix = "transcription-submit:";
@@ -412,6 +442,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         job.FinishedAt = DateTime.UtcNow;
         await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == job.Id && c.Outcome == null)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.Outcome, outcome), ct);
+        Notify(db, job);
         await db.SaveChangesAsync(ct);
         if (own is not null)
         {
