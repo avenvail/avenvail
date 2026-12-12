@@ -1,0 +1,74 @@
+import { flushPromises } from '@vue/test-utils'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import ProcessingSettings from '~/components/transcription/ProcessingSettings.vue'
+import * as Api from '~/api/generated'
+import type { TranscriptionSettings } from '~/api/generated'
+
+type Fn = ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
+const getSettings = Api.getTranscriptionSettings as unknown as Fn
+const update = Api.updateTranscriptionSettings as unknown as Fn
+const getSummary = Api.getRetranscribeSummary as unknown as Fn
+const retranscribe = Api.retranscribe as unknown as Fn
+const getHosting = Api.getConnectionHosting as unknown as Fn
+
+const mounted: { unmount: () => void }[] = []
+
+afterEach(() => {
+	for (const fn of [getSettings, update, getSummary, retranscribe, getHosting]) fn.mockReset()
+	mounted.splice(0).forEach(w => w.unmount())
+})
+
+function settings(hosted = false, overrides: Partial<TranscriptionSettings> = {}): TranscriptionSettings {
+	return {
+		connection: {
+			id: 'c1', name: 'Whisper', model: 'small', provider: hosted ? 'OpenAI' : 'Avenvail Transcription',
+			destination: hosted ? { origin: 'https://api.openai.com:443', host: 'api.openai.com', hosted: true } : { origin: 'http://whisper:8080', host: 'whisper', hosted: false },
+			worker: !hosted, canTranslate: false, automaticConfirmed: !hosted, membersConfirmed: !hosted, bulkConfirmed: !hosted,
+		},
+		language: null, translate: false, audio: true, video: true, maxDurationSeconds: 3600, allowMembers: null, membersAllowed: !hosted,
+		...overrides,
+	}
+}
+
+async function mount(s: TranscriptionSettings, summary = { files: 0, seconds: 0, editedSkipped: 0, pending: false }) {
+	getSettings.mockResolvedValue({ data: s })
+	getSummary.mockResolvedValue({ data: summary })
+	getHosting.mockResolvedValue({ data: { destination: s.connection?.destination ?? null, provider: s.connection?.provider ?? '', uses: [] } })
+	const wrapper = await mountSuspended(ProcessingSettings, { props: { processorId: 'avenvail.transcription.transcribe', connectionId: s.connection?.id ?? null } })
+	mounted.push(wrapper)
+	await flushPromises()
+	return wrapper
+}
+
+describe('Transcription processing settings', () => {
+	it('saves the options, in seconds, and keeps translation off when the model can\'t', async () => {
+		const wrapper = await mount(settings())
+		expect(wrapper.find('[data-testid="transcription-translate"] button, [data-testid="transcription-translate"]').attributes('disabled')).toBeDefined()
+		expect(wrapper.text()).toContain('This connection\'s model can\'t translate.')
+
+		update.mockResolvedValue({ data: settings(false, { language: 'de', maxDurationSeconds: 1800 }) })
+		await wrapper.find('[data-testid="transcription-language"] input, input[data-testid="transcription-language"]').setValue('de')
+		await wrapper.find('form').trigger('submit')
+		await vi.waitFor(() => expect(update).toHaveBeenCalledWith({ body: { language: 'de', translate: false, audio: true, video: true, maxDurationSeconds: 3600, allowMembers: true } }))
+	})
+
+	it('offers retranscription with counts and confirms sending hours of audio to a hosted service', async () => {
+		const wrapper = await mount(settings(true), { files: 312, seconds: 86 * 3600, editedSkipped: 14, pending: false })
+		const box = wrapper.find('[data-testid="transcription-retranscribe"]')
+		expect(box.text()).toContain('312 files use a different transcription setup (86 hours of audio and video)')
+		expect(box.text()).toContain('14 edited transcripts will be skipped')
+
+		retranscribe.mockResolvedValue({ data: { files: 312, seconds: 86 * 3600, editedSkipped: 14, pending: true } })
+		await wrapper.find('[data-testid="transcription-retranscribe-open"]').trigger('click')
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-retranscribe-hosted"]')?.textContent).toContain('This sends 86 hours of audio and video to api.openai.com.'))
+		;(document.body.querySelector('[data-testid="transcription-retranscribe-confirm"]') as HTMLButtonElement).click()
+		await vi.waitFor(() => expect(retranscribe).toHaveBeenCalledWith({ body: { destination: 'https://api.openai.com:443' } }))
+	})
+
+	it('asks to confirm a hosted service before automatic use', async () => {
+		const wrapper = await mount(settings(true))
+		await vi.waitFor(() => expect(wrapper.find('[data-testid="hosted-disclosure-confirm"]').exists()).toBe(true))
+		expect(wrapper.text()).toContain('Allow sending to api.openai.com')
+	})
+})

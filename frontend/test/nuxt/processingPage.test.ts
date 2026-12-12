@@ -15,11 +15,11 @@ const startAction = Api.startProcessorAction as unknown as Fn
 const mib = 1024 * 1024
 
 function item(overrides: Partial<ProcessorSettingsItem>): ProcessorSettingsItem {
-	return { id: 'avenvail.images.thumbnails', name: 'Image thumbnails', description: 'Makes previews.', enabled: true, enabledByDefault: true, maxInputBytes: null, maxInputLimit: null, customized: false, needs: null, connected: true, ...overrides }
+	return { id: 'avenvail.images.thumbnails', name: 'Image thumbnails', description: 'Makes previews.', enabled: true, enabledByDefault: true, maxInputBytes: null, maxInputLimit: null, customized: false, needs: null, connected: true, connectionChoice: false, connectionId: null, needsKey: null, ...overrides }
 }
 
 function stat(overrides: Partial<ProcessorStatus>): ProcessorStatus {
-	return { id: 'avenvail.images.thumbnails', succeeded: 0, waiting: 0, failed: 0, skipped: 0, outputFiles: 0, outputBytes: 0, pending: [], waitingForConnection: 0, ...overrides }
+	return { id: 'avenvail.images.thumbnails', succeeded: 0, waiting: 0, failed: 0, skipped: 0, outputFiles: 0, outputBytes: 0, pending: [], waitingForConnection: 0, needsSetup: 0, unknownDuration: 0, ...overrides }
 }
 
 afterEach(() => {

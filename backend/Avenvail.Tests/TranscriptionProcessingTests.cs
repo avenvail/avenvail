@@ -15,6 +15,7 @@ using Avenvail.Plugins.Capabilities;
 
 namespace Avenvail.Tests;
 
+[Collection(FakeTranscriptionConnectionType.Collection)]
 public sealed class TranscriptionProcessingTests : IDisposable
 {
     private const string Processor = TranscriptionProcessor.ProcessorId;

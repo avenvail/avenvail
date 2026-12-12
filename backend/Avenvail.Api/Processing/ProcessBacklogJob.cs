@@ -48,13 +48,18 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
     }
 
     /// <summary>
-    /// Queues a scan when an administrator adds or changes a connection that a processor needs, so files waiting for it
-    /// are processed. The caller saves.
+    /// Queues a scan when an administrator adds or changes a connection that a processor needs, or the connection an
+    /// administrator chose for one, so files waiting for it are processed. The caller saves.
     /// </summary>
     public static async Task QueueForConnectionAsync(AvenvailDbContext db, Jobs.JobQueue queue, IEnumerable<IFileProcessor> processors,
-        Avenvail.Plugins.Connections.ConnectionTypeDescriptor type, bool admin, CancellationToken ct)
+        Avenvail.Plugins.Connections.ConnectionTypeDescriptor type, Guid connectionId, bool admin, CancellationToken ct)
     {
-        if (admin && processors.Any(p => p.Info.Needs is { } needs && Connections.ConnectionRegistry.Provides(type, needs)))
+        if (!admin)
+        {
+            return;
+        }
+        if (processors.Any(p => !p.Info.ConnectionChoice && p.Info.Needs is { } needs && Connections.ConnectionRegistry.Provides(type, needs))
+            || await db.ProcessorSettings.AnyAsync(s => s.ConnectionId == connectionId, ct))
         {
             await QueueOnceAsync(db, queue, ct);
         }

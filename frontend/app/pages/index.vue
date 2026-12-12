@@ -678,12 +678,23 @@ function openContainingFolder(f: FileItem) {
 	router.push(fileLocation(f))
 }
 
+const transcribe = useTranscribeDialog()
+
+/** A Transcribe item for the audio and video files among the given ones, or nothing when there are none. */
+function transcribeItem(items: FileItem[]): ContextMenuItem[] {
+	const ids = items.filter(f => isTranscribable(f.mimeType)).map(f => f.id)
+	if (!ids.length) return []
+	const label = items.length === 1 ? t('transcription.menu.transcribe') : t('transcription.menu.transcribeMany', { n: ids.length }, ids.length)
+	return [{ label, icon: 'i-lucide-audio-lines', onSelect: () => transcribe.openFor(ids) }]
+}
+
 function fileMenu(f: FileItem): ContextMenuItem[][] {
 	if (multi.value && selection.has(f.id)) {
 		const n = selection.size.value
 		return [[
 			{ label: t('bulk.moveFiles', { n }, n), icon: 'i-lucide-folder-input', onSelect: bulkMove },
 			sendTo.menuItem(() => [...selection.ids.value]),
+			...transcribeItem(selectedFiles.value),
 		], [
 			{ label: t('sharing.shareFiles', { n }, n), icon: 'i-lucide-link', onSelect: shareSelection },
 			{ label: t('bulk.downloadFiles', { n }, n), icon: 'i-lucide-download', onSelect: downloadSelection },
@@ -696,6 +707,7 @@ function fileMenu(f: FileItem): ContextMenuItem[][] {
 		...(f.folderId !== folderId.value ? [{ label: t('files.openFolder'), icon: 'i-lucide-folder-open', onSelect: () => openContainingFolder(f) }] : []),
 		{ label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => folderActions.openMove({ kind: 'file', file: f }) },
 		sendTo.menuItem(() => [f.id]),
+		...transcribeItem([f]),
 		...(f.automation?.runId ? [{ label: t('files.automation.viewRun'), icon: 'i-lucide-workflow', to: `/automations/runs/${f.automation.runId}` }] : []),
 	]]
 }
@@ -724,6 +736,7 @@ const bulkMenu = computed(() => [[
 	{ label: t('files.newPaste'), icon: 'i-lucide-file-code', onSelect: () => openPaste() },
 	{ label: t('move.toNew'), icon: 'i-lucide-folder-input', onSelect: () => folderActions.moveToNewFolder([...selection.ids.value]) },
 	sendTo.menuItem(() => [...selection.ids.value]),
+	...transcribeItem(selectedFiles.value),
 ], [
 	{ label: t('bulk.trashFiles', { n: selection.size.value }, selection.size.value), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { bulkTrashOpen.value = true } },
 ]])

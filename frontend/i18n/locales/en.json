@@ -245,7 +245,16 @@
     "transcription_model_needed": "Connections still transcribe with this model.",
     "transcription_model_in_use": "A transcription is using this model right now. Try again when it's done.",
     "connection_destination_changed": "This connection's address changed. Review where it sends data and confirm again.",
-    "hosted_use_invalid": "That isn't a use that can be confirmed."
+    "hosted_use_invalid": "That isn't a use that can be confirmed.",
+    "transcript_edited": "The transcript was edited. Confirm replacing the edits to transcribe it again.",
+    "transcription_language_invalid": "Use a language code such as en, de or pt-BR, or leave it empty to detect the language.",
+    "processor_admin_only": "Only an administrator can run this processor on a file. Use Transcribe instead.",
+    "transcription_duration_invalid": "The automatic duration limit must be between 1 minute and 24 hours.",
+    "transcription_translate_unsupported": "This connection's model can't translate to English.",
+    "processor_connection_invalid": "Choose one of your connections that provides what this processor needs.",
+    "processor_connection_fixed": "This processor uses the oldest suitable connection; it can't be chosen.",
+    "transcription_connection_missing": "Choose a transcription connection first.",
+    "file_unavailable": "The file isn't available any more."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -554,7 +563,11 @@
       "too_large": "{name} skipped this file because it is over the size limit.",
       "removed": "{name} output was deleted.",
       "needs_connection": "{name} is waiting for a connection. An administrator can add one under Connections.",
-      "over_processor_limit": "{name} skipped this file because the file is larger than it can ever handle."
+      "over_processor_limit": "{name} skipped this file because the file is larger than it can ever handle.",
+      "needs_model": "{name} is waiting for its connection's model. An administrator can install or choose one.",
+      "needs_confirmation": "{name} is waiting for an administrator to allow sending recordings to its hosted service.",
+      "too_long": "{name} skipped this recording because it is longer than the automatic limit.",
+      "unknown_duration": "{name} skipped this recording because its length is unknown. Add the media worker, or transcribe it by hand."
     },
     "errorKind": {
       "permanent": "Retrying won't help unless the file changes.",
@@ -869,7 +882,9 @@
       "waiting": "{n} waiting | {n} waiting",
       "failed": "{n} failed | {n} failed",
       "skipped": "{n} skipped | {n} skipped",
-      "waitingForConnection": "{n} waiting for a connection | {n} waiting for a connection"
+      "waitingForConnection": "{n} waiting for a connection | {n} waiting for a connection",
+      "needsSetup": "{n} waiting for the connection's model or confirmation | {n} waiting for the connection's model or confirmation",
+      "unknownDuration": "{n} of unknown length | {n} of unknown length"
     },
     "pending": {
       "retryFailed": "Retrying failed files…",
@@ -907,10 +922,15 @@
       "avenvail_media_facts": {
         "name": "Media details",
         "description": "Reads the duration, size, frame rate, codecs and recording time of video and audio files."
+      },
+      "avenvail_transcription_transcribe": {
+        "name": "Transcription",
+        "description": "Turns speech in audio and video files into a searchable transcript."
       }
     },
     "needsConnection": "Needs a connection that provides {kind}. Files wait until an administrator adds one.",
-    "addConnection": "Add a connection"
+    "addConnection": "Add a connection",
+    "chooseConnection": "Choose the connection that provides {kind}. Files wait until one is chosen; no other connection is used."
   },
   "password": {
     "title": "Change password",
@@ -7523,6 +7543,68 @@
         "invalid": "Damaged",
         "unknown": "Not in the worker's list"
       }
+    },
+    "processing": {
+      "connection": "Connection",
+      "connectionHelp": "Automatic transcription, and members when you allow it, use this connection only. Choose one of your transcription connections.",
+      "noConnection": "No connection chosen",
+      "language": "Language",
+      "languageHelp": "A language code such as en or pt-BR. Leave empty to detect it.",
+      "detect": "Detect automatically",
+      "maxDuration": "Longest recording (minutes)",
+      "maxDurationHelp": "Longer recordings aren't transcribed automatically. Anyone can still transcribe them by hand.",
+      "audio": "Audio files",
+      "video": "Video files",
+      "translate": "Translate to English",
+      "cantTranslate": "This connection's model can't translate.",
+      "allowMembers": "Members can transcribe with it",
+      "allowMembersLocal": "They get transcription only, never its settings or key.",
+      "allowMembersHosted": "Their recordings go to the hosted service too, so allowing it needs your confirmation below.",
+      "loadError": "Couldn't load the transcription settings",
+      "hours": "{n} hour of audio and video | {n} hours of audio and video",
+      "staleSummary": "No files use a different transcription setup | {n} file uses a different transcription setup ({hours}) | {n} files use a different transcription setup ({hours})",
+      "editedSkipped": "{n} edited transcript will be skipped | {n} edited transcripts will be skipped",
+      "retranscribing": "Transcribing files again…",
+      "reviewAndRetranscribe": "Review and retranscribe",
+      "retranscribeTitle": "Transcribe {n} file again? | Transcribe {n} files again?",
+      "retranscribe": "Transcribe again",
+      "retranscribeHelp": "Their transcripts are replaced once the new ones are ready ({hours}). Edited transcripts are left alone.",
+      "retranscribeHosted": "This sends {hours} to {host}.",
+      "retranscribeError": "Couldn't start transcribing again",
+      "docs": "How automatic transcription works"
+    },
+    "dialog": {
+      "title": "Transcribe | Transcribe {n} file | Transcribe {n} files",
+      "retranscribeTitle": "Transcribe again",
+      "loading": "Loading…",
+      "loadError": "Couldn't load what this file can be transcribed with",
+      "noConnection": "You don't have a transcription connection you can use. Add one, or ask an administrator to let members use the instance's.",
+      "addConnection": "Add a connection",
+      "running": "A transcription of this file is already running. Asking again with the same settings joins it.",
+      "connection": "Connection",
+      "instanceDefault": "Instance default · {model}",
+      "duration": "The recording is {duration} long.",
+      "editedWarning": "The transcript was edited. Transcribing again replaces your edits.",
+      "outdatedWarning": "The transcript was edited and is outdated. Transcribing again replaces your edits.",
+      "editedWarningMany": "Some of these files may have edited transcripts. They're kept unless you replace them.",
+      "overwriteEdited": "Replace edited transcripts",
+      "submit": "Transcribe",
+      "started": "Transcribing {n} file | Transcribing {n} files",
+      "keptEdited": "{n} file kept its edited transcript. | {n} files kept their edited transcripts.",
+      "error": "Couldn't transcribe every file"
+    },
+    "status": {
+      "queued": "Waiting to transcribe",
+      "transcribing": "Transcribing…",
+      "progress": "Transcribing, {percent}%",
+      "failed": "Transcription failed: {reason}",
+      "transcribe": "Transcribe",
+      "retranscribe": "Transcribe again",
+      "cancelError": "Couldn't cancel the transcription"
+    },
+    "menu": {
+      "transcribe": "Transcribe",
+      "transcribeMany": "Transcribe {n} file | Transcribe {n} files"
     }
   }
 }
