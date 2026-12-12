@@ -71,6 +71,10 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
         : IAiConnectionSettings;
 
     public override string Id => TypeId;
+
+    /// <summary>Transcripts of long recordings, with word timings. Every other answer keeps the AI clients' own, smaller limit.</summary>
+    public override long MaxDownloadBytes => OpenAiTranscriptionClient.MaxResultBytes;
+
     public override string Name => "OpenAI-compatible API";
     public override string Description => "Any service with an OpenAI-compatible chat API, such as Ollama, LM Studio, vLLM, OpenAI, OpenRouter, Groq, Azure OpenAI or Vercel AI Gateway.";
     public override IReadOnlyList<ProvidedCapability> Provides =>

@@ -112,7 +112,7 @@ const props = defineProps<{ connectionId: string }>()
 
 const { t } = useI18n()
 const notifyError = useErrorToast()
-const list = ref<Api.TranscriptionModelsResponse | null>(null)
+const { list, set, load: fetchList } = useTranscriptionModels(() => props.connectionId)
 const error = ref<string | null>(null)
 const busy = ref<string | null>(null)
 const removing = ref<Api.TranscriptionModelItem | null>(null)
@@ -123,7 +123,7 @@ const working = computed(() => !!list.value?.models.some(m => m.status === 'down
 async function load() {
 	clearTimeout(timer)
 	try {
-		list.value = (await Api.listTranscriptionModels({ path: { id: props.connectionId } })).data
+		await fetchList()
 		error.value = null
 	}
 	catch (e) {
@@ -138,7 +138,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 async function act(key: string, call: () => Promise<{ data: Api.TranscriptionModelsResponse }>, failure: string) {
 	busy.value = key
 	try {
-		list.value = (await call()).data
+		set((await call()).data)
 		if (working.value) {
 			clearTimeout(timer)
 			timer = setTimeout(load, 2000)

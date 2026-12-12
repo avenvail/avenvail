@@ -52,7 +52,17 @@ public sealed class TranscriptionAudio(IProcessorConnections media, WorkingStora
         }
     }
 
-    /// <summary>Why the recording can't go as it is, or null when it can.</summary>
+    /// <summary>Formats that only ever hold sound. Any other audio type, such as Ogg, WebM or MP4, can also carry video.</summary>
+    private static readonly HashSet<string> SoundOnlyTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave", "audio/flac", "audio/x-flac", "audio/aac",
+        "audio/aiff", "audio/x-aiff", "audio/amr", "audio/x-wavpack", "audio/x-ape", "audio/x-w64", "audio/x-caf",
+    };
+
+    /// <summary>Whether the media type alone can't rule out video, so the streams have to be checked first.</summary>
+    internal static bool MayHoldVideo(string mediaType) => !SoundOnlyTypes.Contains(mediaType);
+
+    /// <summary>Why the recording can't go as it is, or null when it can as far as its media type shows.</summary>
     internal static string? Reason(OutboundFile file, ITranscriptionClient client, string connectionName)
     {
         if (client.MediaTypes is not { } types)
@@ -75,8 +85,19 @@ public sealed class TranscriptionAudio(IProcessorConnections media, WorkingStora
     }
 
     /// <summary>The bitrates worth trying for a recording of <paramref name="seconds"/> under <paramref name="limit"/> bytes, best first.</summary>
-    internal static IReadOnlyList<int> Ladder(double? seconds, long limit) =>
-        seconds is { } s and > 0 ? [.. Bitrates.Where(k => Estimate(s, k) <= limit)] : Bitrates;
+    /// <remarks>
+    /// The estimate is deliberately cautious, so when it rules out every bitrate the lowest is still tried: the worker's bounded
+    /// output and the real size decide.
+    /// </remarks>
+    internal static IReadOnlyList<int> Ladder(double? seconds, long limit)
+    {
+        if (seconds is not { } s || s <= 0)
+        {
+            return Bitrates;
+        }
+        IReadOnlyList<int> fitting = [.. Bitrates.Where(k => Estimate(s, k) <= limit)];
+        return fitting.Count > 0 ? fitting : [Bitrates[^1]];
+    }
 
     internal static long Estimate(double seconds, int kilobits) => (long)Math.Ceiling(seconds * kilobits * 1000 / 8 * Headroom) + OverheadBytes;
 
@@ -102,17 +123,27 @@ public sealed class TranscriptionAudio(IProcessorConnections media, WorkingStora
     /// <param name="seconds">The recording's length when Avenvail already knows it; otherwise the media worker is asked.</param>
     public async Task<Prepared> PrepareAsync(OutboundFile file, ITranscriptionClient client, string connectionName, string key, double? seconds, CancellationToken ct)
     {
-        if (Reason(file, client, connectionName) is not { } reason)
+        var reason = Reason(file, client, connectionName);
+        if (reason is null)
         {
-            return new Prepared(file, null, null);
+            if (client.MediaTypes is null || !MayHoldVideo(file.MediaType))
+            {
+                return new Prepared(file, null, null);
+            }
+            var facts = await CheckStreamsAsync(file, connectionName, ct);
+            if (facts.Video is not { CoverArt: false })
+            {
+                return new Prepared(file, null, null);
+            }
+            reason = "The recording holds video as well as sound, and only its sound is sent";
+            seconds ??= facts.Duration?.TotalSeconds;
         }
         if (FormatFor(client.MediaTypes!) is not { } format)
         {
             throw new NodeException(TranscriptionErrors.Unreadable, $"{reason}, and it takes none of the audio formats Avenvail converts to (WebM, Ogg or MP3).");
         }
         await using var lease = await media.GetAsync<IMediaClient>(MediaProcessing.Audio, ct)
-            ?? throw new NodeException(NeedsMedia,
-                $"{reason}. Avenvail converts it with the media worker, which isn't set up: start it with docker compose --profile media up -d, then add an Avenvail Media connection as an admin. See https://docs.avenvail.dev/media.");
+            ?? throw await MissingAudioAsync(reason, ct);
         var limit = Math.Min(client.MaxUploadBytes ?? long.MaxValue, MaxConvertedBytes);
         try
         {
@@ -128,10 +159,6 @@ public sealed class TranscriptionAudio(IProcessorConnections media, WorkingStora
                 }
             }
             var ladder = Ladder(seconds, limit);
-            if (ladder.Count == 0)
-            {
-                throw TooLarge(file, seconds, limit, connectionName);
-            }
             Directory.CreateDirectory(working.Full(Folder));
             var path = working.Full($"{Folder}/{key}.{format.Format}");
             foreach (var kilobits in ladder)
@@ -145,6 +172,11 @@ public sealed class TranscriptionAudio(IProcessorConnections media, WorkingStora
                 catch (NodeException e) when (e.Code is "media_output_too_large" or "response_too_large")
                 {
                     continue;
+                }
+                catch (NodeException e) when (e.Code == "media_operation_unsupported")
+                {
+                    Delete(path);
+                    throw new NodeException(NeedsMedia, $"{reason}, and the media worker behind {lease.ConnectionName} is too old to extract audio. Update it to the latest avenvail-media image, then test the connection.");
                 }
                 catch (NodeException e) when (e.Code == "media_no_audio")
                 {
@@ -173,6 +205,37 @@ public sealed class TranscriptionAudio(IProcessorConnections media, WorkingStora
         {
             throw new NodeException(NeedsMedia, $"{reason}, and the media worker refused its connection's API key ({lease.ConnectionName}). Fix the media connection to transcribe it.");
         }
+    }
+
+    /// <summary>Probes the streams of a container whose media type can't rule out video. Without a media worker it fails rather than guess.</summary>
+    private async Task<MediaFacts> CheckStreamsAsync(OutboundFile file, string connectionName, CancellationToken ct)
+    {
+        var why = $"{file.MediaType} files can hold video as well as sound, so Avenvail checks them with the media worker before sending them to {connectionName}";
+        await using var lease = await media.GetAsync<IMediaClient>(MediaProcessing.Probe, ct)
+            ?? throw new NodeException(NeedsMedia,
+                $"{why}, and it isn't set up: start it with docker compose --profile media up -d, then add an Avenvail Media connection as an admin. See https://docs.avenvail.dev/media.");
+        try
+        {
+            return await lease.Client.ProbeAsync(file, ct);
+        }
+        catch (NodeException e) when (e.Code == "connection_auth_failed")
+        {
+            throw new NodeException(NeedsMedia, $"{why}, and it refused its connection's API key ({lease.ConnectionName}). Fix the media connection to transcribe it.");
+        }
+        catch (NodeException e) when (e.Retryable is false && !ct.IsCancellationRequested)
+        {
+            throw new NodeException(TranscriptionErrors.Unreadable, $"{why}, and it couldn't read this one, so nothing was sent: {e.Message}");
+        }
+    }
+
+    private async Task<NodeException> MissingAudioAsync(string reason, CancellationToken ct)
+    {
+        await using var probe = await media.GetAsync<IMediaClient>(MediaProcessing.Probe, ct);
+        return probe is null
+            ? new NodeException(NeedsMedia,
+                $"{reason}. Avenvail converts it with the media worker, which isn't set up: start it with docker compose --profile media up -d, then add an Avenvail Media connection as an admin. See https://docs.avenvail.dev/media.")
+            : new NodeException(NeedsMedia,
+                $"{reason}. Avenvail converts it with the media worker, but the one behind {probe.ConnectionName} is too old to extract audio. Update it to the latest avenvail-media image, then test the connection.");
     }
 
     private static NodeException TooLarge(OutboundFile file, double? seconds, long limit, string connectionName)

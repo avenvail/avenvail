@@ -22,7 +22,10 @@
 			{{ error }}
 		</p>
 		<p v-else-if="current && !current.installed" class="text-meta text-muted" data-testid="transcription-model-not-installed">
-			{{ t('transcription.models.installAfterSave') }}
+			{{ connectionId ? t('transcription.models.notInstalled') : t('transcription.models.installAfterSave') }}
+		</p>
+		<p v-else-if="list && !items.length" class="text-meta text-muted" data-testid="transcription-model-none-installed">
+			{{ t('transcription.models.noneInstalled') }}
 		</p>
 	</div>
 </template>
@@ -38,7 +41,9 @@ const props = defineProps<{
 const model = defineModel<string | undefined>()
 
 const { t } = useI18n()
-const list = ref<Api.TranscriptionModelsResponse | null>(null)
+const shared = useTranscriptionModels(() => props.connectionId)
+const draftList = ref<Api.TranscriptionModelsResponse | null>(null)
+const list = computed(() => props.connectionId ? shared.list.value : draftList.value)
 const loading = ref(false)
 const error = ref<string | null>(null)
 
@@ -46,11 +51,8 @@ async function load() {
 	loading.value = true
 	error.value = null
 	try {
-		list.value = props.connectionId
-			? (await Api.listTranscriptionModels({ path: { id: props.connectionId } })).data
-			: props.draft
-				? (await Api.listDraftTranscriptionModels({ body: props.draft })).data
-				: null
+		if (props.connectionId) await shared.load()
+		else if (props.draft) draftList.value = (await Api.listDraftTranscriptionModels({ body: props.draft })).data
 	}
 	catch (e) {
 		error.value = t('transcription.models.listError', { reason: problemMessage(e) })
@@ -66,16 +68,19 @@ onMounted(() => {
 
 const items = computed(() => {
 	const models = list.value?.models ?? []
-	const known = models.map(m => ({
-		value: m.id,
-		label: m.label,
-		installed: m.status === 'installed',
-		status: t(`transcription.models.status.${m.status}`),
-	}))
-	if (model.value && !known.some(k => k.value === model.value)) {
-		known.unshift({ value: model.value, label: model.value, installed: false, status: list.value ? t('transcription.models.status.unknown') : '' })
+	const offered = models
+		.filter(m => m.status === 'installed')
+		.map(m => ({ value: m.id, label: m.label, installed: true, status: t('transcription.models.status.installed') }))
+	if (model.value && !offered.some(k => k.value === model.value)) {
+		const chosen = models.find(m => m.id === model.value)
+		offered.push({
+			value: model.value,
+			label: chosen?.label ?? model.value,
+			installed: false,
+			status: list.value ? t(`transcription.models.status.${chosen?.status ?? 'unknown'}`) : '',
+		})
 	}
-	return known.sort((a, b) => Number(b.installed) - Number(a.installed))
+	return offered
 })
 
 const current = computed(() => list.value ? items.value.find(i => i.value === model.value) : undefined)

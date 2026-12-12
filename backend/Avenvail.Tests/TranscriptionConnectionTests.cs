@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
+using Avenvail.Api.Files;
 using Avenvail.Api.Transcription;
 using Avenvail.Api.Workflows;
 using Avenvail.Plugins;
@@ -310,7 +311,20 @@ public sealed class TranscriptionConnectionTests
         Assert.Equal([32, 24, 16], TranscriptionAudio.Ladder(60 * 60, 25_000_000));
         Assert.Equal([24, 16], TranscriptionAudio.Ladder(100 * 60, 25_000_000));
         Assert.Equal([16], TranscriptionAudio.Ladder(150 * 60, 25_000_000));
-        Assert.Empty(TranscriptionAudio.Ladder(4 * 60 * 60, 25_000_000));
+        Assert.Equal([16], TranscriptionAudio.Ladder((3 * 60 + 13) * 60, 25_000_000));
+        Assert.Equal([16], TranscriptionAudio.Ladder(10 * 60 * 60, 25_000_000));
+    }
+
+    [Fact]
+    public async Task A_recording_the_estimate_rules_out_is_still_tried_at_16_kbps()
+    {
+        var media = new FakeMedia { TooLargeAbove = 16 };
+        await using var folder = new TempFolder();
+        var audio = new TranscriptionAudio(new FakeProcessorConnections(media), new WorkingStorage(folder.Path), NullLogger<TranscriptionAudio>.Instance);
+        await using var prepared = await audio.PrepareAsync(File("meeting.mp3", "audio/mpeg", 120_000_000), new FakeExternal(25_000_000), "OpenAI", "job-1",
+            (3 * 60 + 13) * 60, CancellationToken.None);
+        Assert.Equal([("webm", 16)], media.Calls);
+        Assert.Contains("16 kbps", prepared.Note);
     }
 
     [Fact]
@@ -361,7 +375,7 @@ public sealed class TranscriptionConnectionTests
 
         var known = await Assert.ThrowsAsync<NodeException>(() => audio.PrepareAsync(File("long.mp3", "audio/mpeg", 300_000_000), new FakeExternal(25_000_000), "OpenAI", "job-3", 5 * 60 * 60, CancellationToken.None));
         Assert.Contains("5 h 0 min", known.Message);
-        Assert.Equal(3, media.Calls.Count);
+        Assert.Equal([32, 24, 16, 16], media.Calls.Select(c => c.Kilobits));
     }
 
     [Fact]
@@ -373,6 +387,97 @@ public sealed class TranscriptionConnectionTests
         Assert.Equal(TranscriptionAudio.NeedsMedia, e.Code);
         Assert.Contains("docker compose --profile media up -d", e.Message);
     }
+
+    [Theory]
+    [InlineData("audio/ogg", true)]
+    [InlineData("audio/opus", true)]
+    [InlineData("audio/webm", true)]
+    [InlineData("audio/mp4", true)]
+    [InlineData("audio/x-m4a", true)]
+    [InlineData("audio/m4a", true)]
+    [InlineData("audio/x-matroska", true)]
+    [InlineData("audio/mpeg", false)]
+    [InlineData("audio/wav", false)]
+    [InlineData("audio/flac", false)]
+    public void Containers_named_like_audio_can_hold_video(string type, bool check) => Assert.Equal(check, TranscriptionAudio.MayHoldVideo(type));
+
+    [Fact]
+    public void Ogg_and_m4a_video_are_detected_as_audio_so_their_streams_need_checking()
+    {
+        byte[] theora = [.. "OggS"u8, 0, 2, .. new byte[22], 1, 42, 0x80, .. "theora"u8, 3, 2, 1];
+        byte[] m4a = [0, 0, 0, 0x20, .. "ftyp"u8, .. "M4A "u8, 0, 0, 2, 0, .. "isomiso2avc1mp41"u8];
+        Assert.Equal("audio/ogg", ContentTypes.Detect(theora, "clip.ogg"));
+        Assert.Equal("audio/mp4", ContentTypes.Detect(m4a, "clip.m4a"));
+        Assert.True(TranscriptionAudio.MayHoldVideo(ContentTypes.Detect(theora, "clip.ogg")));
+        Assert.True(TranscriptionAudio.MayHoldVideo(ContentTypes.Detect(m4a, "clip.m4a")));
+    }
+
+    [Theory]
+    [InlineData("clip.ogg", "audio/ogg")]
+    [InlineData("clip.webm", "audio/webm")]
+    [InlineData("clip.m4a", "audio/mp4")]
+    public async Task Video_in_a_container_named_like_audio_goes_as_audio_only(string name, string type)
+    {
+        var media = new FakeMedia { TooLargeAbove = 64, Facts = WithVideo(cover: false) };
+        await using var folder = new TempFolder();
+        var audio = new TranscriptionAudio(new FakeProcessorConnections(media), new WorkingStorage(folder.Path), NullLogger<TranscriptionAudio>.Instance);
+        await using var prepared = await audio.PrepareAsync(File(name, type, 1000), new FakeExternal(25_000_000), "OpenAI", "job-1", null, CancellationToken.None);
+        Assert.Equal(1, media.Probes);
+        Assert.Equal([("webm", 32)], media.Calls);
+        Assert.Equal("audio/webm", prepared.File.MediaType);
+        Assert.Contains("video", prepared.Note);
+    }
+
+    [Fact]
+    public async Task Sound_only_or_cover_art_containers_go_as_they_are_once_checked()
+    {
+        var media = new FakeMedia { Facts = WithVideo(cover: true) };
+        await using var folder = new TempFolder();
+        var audio = new TranscriptionAudio(new FakeProcessorConnections(media), new WorkingStorage(folder.Path), NullLogger<TranscriptionAudio>.Instance);
+        var song = File("song.m4a", "audio/mp4", 1000);
+        await using (var prepared = await audio.PrepareAsync(song, new FakeExternal(25_000_000), "OpenAI", "job-1", null, CancellationToken.None))
+        {
+            Assert.Same(song, prepared.File);
+        }
+        media.Facts = new MediaFacts("ogg", TimeSpan.FromMinutes(1), null, null, null, new MediaAudio("opus", 1, 48000));
+        var memo = File("memo.ogg", "audio/ogg", 1000);
+        await using (var prepared = await audio.PrepareAsync(memo, new FakeExternal(25_000_000), "OpenAI", "job-2", null, CancellationToken.None))
+        {
+            Assert.Same(memo, prepared.File);
+        }
+        await using (var prepared = await audio.PrepareAsync(File("memo.mp3", "audio/mpeg", 1000), new FakeExternal(25_000_000), "OpenAI", "job-3", null, CancellationToken.None))
+        {
+            Assert.Null(prepared.Note);
+        }
+        Assert.Equal(2, media.Probes);
+        Assert.Empty(media.Calls);
+    }
+
+    [Fact]
+    public async Task Containers_that_can_hold_video_are_not_sent_unchecked()
+    {
+        await using var folder = new TempFolder();
+        var none = new TranscriptionAudio(new FakeProcessorConnections(null), new WorkingStorage(folder.Path), NullLogger<TranscriptionAudio>.Instance);
+        var missing = await Assert.ThrowsAsync<NodeException>(() => none.PrepareAsync(File("memo.ogg", "audio/ogg", 1000), new FakeExternal(25_000_000), "OpenAI", "job-1", null, CancellationToken.None));
+        Assert.Equal(TranscriptionAudio.NeedsMedia, missing.Code);
+        Assert.Contains("can hold video", missing.Message);
+        Assert.Contains("docker compose --profile media up -d", missing.Message);
+
+        var broken = new FakeMedia { ProbeError = new NodeException("media_unreadable", "Invalid data.") };
+        var unreadable = await Assert.ThrowsAsync<NodeException>(() => new TranscriptionAudio(new FakeProcessorConnections(broken), new WorkingStorage(folder.Path), NullLogger<TranscriptionAudio>.Instance)
+            .PrepareAsync(File("memo.ogg", "audio/ogg", 1000), new FakeExternal(25_000_000), "OpenAI", "job-2", null, CancellationToken.None));
+        Assert.Equal(TranscriptionErrors.Unreadable, unreadable.Code);
+        Assert.Empty(broken.Calls);
+
+        var old = new FakeMedia { Facts = WithVideo(cover: false) };
+        var outdated = await Assert.ThrowsAsync<NodeException>(() => new TranscriptionAudio(new FakeProcessorConnections(old, MediaProcessing.Probe), new WorkingStorage(folder.Path), NullLogger<TranscriptionAudio>.Instance)
+            .PrepareAsync(File("clip.ogg", "audio/ogg", 1000), new FakeExternal(25_000_000), "OpenAI", "job-3", null, CancellationToken.None));
+        Assert.Equal(TranscriptionAudio.NeedsMedia, outdated.Code);
+        Assert.Contains("too old", outdated.Message);
+    }
+
+    private static MediaFacts WithVideo(bool cover) =>
+        new("ogg", TimeSpan.FromMinutes(1), null, null, new MediaVideo(cover ? "mjpeg" : "theora", 320, 240, cover ? null : 25, 0, cover), new MediaAudio("vorbis", 2, 44100));
 
     [Theory]
     [InlineData(new[] { "audio/webm", "audio/mpeg" }, "webm")]
@@ -410,7 +515,17 @@ public sealed class TranscriptionConnectionTests
 
         public List<(string Format, int Kilobits)> Calls { get; } = [];
 
-        public Task<MediaFacts> ProbeAsync(OutboundFile file, CancellationToken ct) => Task.FromResult(new MediaFacts("mp3", null, null, null, null, null));
+        public MediaFacts Facts { get; set; } = new("mp3", null, null, null, null, null);
+
+        public NodeException? ProbeError { get; init; }
+
+        public int Probes { get; private set; }
+
+        public Task<MediaFacts> ProbeAsync(OutboundFile file, CancellationToken ct)
+        {
+            Probes++;
+            return ProbeError is null ? Task.FromResult(Facts) : Task.FromException<MediaFacts>(ProbeError);
+        }
 
         public Task<MediaPoster> PosterAsync(OutboundFile file, int maxSide, CancellationToken ct) => throw new NotSupportedException();
 
@@ -427,11 +542,11 @@ public sealed class TranscriptionConnectionTests
         }
     }
 
-    private sealed class FakeProcessorConnections(IMediaClient? media) : IProcessorConnections
+    private sealed class FakeProcessorConnections(IMediaClient? media, params string[] features) : IProcessorConnections
     {
         public Task<ProcessorClient<TClient>?> GetAsync<TClient>(string? feature, CancellationToken ct)
             where TClient : class =>
-            Task.FromResult(media is TClient client ? new ProcessorClient<TClient>(client, Guid.NewGuid(), 1, "Avenvail Media", () => ValueTask.CompletedTask) : null);
+            Task.FromResult(media is TClient client && (features.Length == 0 || feature is null || features.Contains(feature)) ? new ProcessorClient<TClient>(client, Guid.NewGuid(), 1, "Avenvail Media", () => ValueTask.CompletedTask) : null);
     }
 
     private sealed class TempFolder : IAsyncDisposable
@@ -632,5 +747,145 @@ public sealed class TranscriptionModelEndpointTests : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
         var connection = await db.Set<Connection>().SingleAsync(c => c.Id == connectionId);
         return await scope.ServiceProvider.GetRequiredService<HostedAuthorizations>().IsAuthorizedAsync(_factory.AdminId(), connection, use, CancellationToken.None);
+    }
+}
+
+/// <summary>Media connections offer audio extraction only when their worker says it does.</summary>
+public sealed class MediaWorkerFeatureTests : IAsyncLifetime
+{
+    private readonly AvenvailFactory _factory = new()
+    {
+        Settings = new Dictionary<string, string> { ["Avenvail:Outbound:AllowedHosts:0"] = "127.0.0.1" },
+    };
+
+    private Receiver _worker = null!;
+    private string[]? _operations = ["probe", "poster"];
+
+    public async Task InitializeAsync()
+    {
+        _worker = await Receiver.StartAsync();
+        _worker.Handle = ctx =>
+        {
+            var manifest = new JsonObject { ["id"] = "avenvail.media", ["protocol"] = 1, ["version"] = "0.12.0", ["engine"] = "ffmpeg 7.1" };
+            if (_operations is not null)
+            {
+                manifest["operations"] = new JsonArray([.. _operations.Select(o => JsonValue.Create(o))]);
+            }
+            return ctx.Response.WriteAsJsonAsync(manifest);
+        };
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _worker.DisposeAsync();
+        _factory.Dispose();
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(string cookie, HttpMethod method, string path, object? body = null)
+    {
+        using var client = _factory.CreateClient();
+        return await client.SendAsync(AvenvailFactory.SameOrigin(method, path, body is null ? null : JsonContent.Create(body), cookie));
+    }
+
+    private IReadOnlyList<string> Features(Guid id)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var connection = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().Set<Connection>().AsNoTracking().Single(c => c.Id == id);
+        return ConnectionService.FeaturesOf(connection)[MediaProcessing.CapabilityKey];
+    }
+
+    [Fact]
+    public async Task Testing_the_connection_follows_the_operations_the_worker_lists()
+    {
+        var cookie = await _factory.LoginAsync(AvenvailFactory.AdminUserName);
+        var created = await SendAsync(cookie, HttpMethod.Post, "/api/v1/connections",
+            new { typeId = "avenvail.media.worker", name = "Media", settings = new { url = _worker.Url, apiKey = "secret-token-0123" } });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var old = await SendAsync(cookie, HttpMethod.Post, $"/api/v1/connections/{id}/test");
+        Assert.Equal(HttpStatusCode.OK, old.StatusCode);
+        Assert.Contains("extract audio", await old.Content.ReadAsStringAsync());
+        Assert.Equal(["probe", "poster"], Features(id));
+
+        _operations = null;
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(cookie, HttpMethod.Post, $"/api/v1/connections/{id}/test")).StatusCode);
+        Assert.Equal(["probe", "poster"], Features(id));
+
+        _operations = ["probe", "poster", "audio", "something-new"];
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(cookie, HttpMethod.Post, $"/api/v1/connections/{id}/test")).StatusCode);
+        Assert.Equal(["probe", "poster", "audio"], Features(id));
+    }
+}
+
+/// <summary>AI connections read long transcripts in full while their other answers keep the smaller limit.</summary>
+public sealed class AiTranscriptionLimitTests : IAsyncLifetime
+{
+    private readonly AvenvailFactory _factory = new()
+    {
+        Settings = new Dictionary<string, string> { ["Avenvail:Outbound:AllowedHosts:0"] = "127.0.0.1" },
+    };
+
+    private Receiver _service = null!;
+
+    public async Task InitializeAsync()
+    {
+        _service = await Receiver.StartAsync();
+        _service.Handle = async ctx =>
+        {
+            ctx.Response.ContentType = "application/json";
+            if (ctx.Request.Path.Value!.EndsWith("/models", StringComparison.Ordinal))
+            {
+                var models = new JsonArray([.. Enumerable.Range(0, 30_000).Select(i => new JsonObject { ["id"] = $"model-{i}", ["description"] = new string('m', 150) })]);
+                await ctx.Response.WriteAsync(new JsonObject { ["data"] = models }.ToJsonString());
+                return;
+            }
+            var sentence = " " + new string('a', 140) + ".";
+            var segments = new JsonArray([.. Enumerable.Range(0, 60_000).Select(i => new JsonObject { ["id"] = i, ["start"] = i, ["end"] = i + 1, ["text"] = sentence })]);
+            await ctx.Response.WriteAsync(new JsonObject { ["language"] = "english", ["duration"] = 60_000.0, ["text"] = "Long.", ["segments"] = segments }.ToJsonString());
+        };
+    }
+
+    public async Task DisposeAsync()
+    {
+        await _service.DisposeAsync();
+        _factory.Dispose();
+    }
+
+    [Fact]
+    public async Task Transcripts_over_8_MiB_are_read_and_model_lists_keep_their_limit()
+    {
+        var cookie = await _factory.LoginAsync(AvenvailFactory.AdminUserName);
+        using (var client = _factory.CreateClient())
+        {
+            var created = await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Post, "/api/v1/connections", JsonContent.Create(new
+            {
+                typeId = OpenAiCompatibleConnection.TypeId,
+                name = "Speech",
+                settings = new { baseUrl = _service.Url + "/v1", apiKey = "sk-test-0123", transcriptionModel = "whisper-1" },
+            }), cookie));
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        }
+        using var scope = _factory.Services.CreateScope();
+        var connections = scope.ServiceProvider.GetRequiredService<ConnectionService>();
+        var registry = scope.ServiceProvider.GetRequiredService<ConnectionRegistry>();
+        var entity = await scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().Set<Connection>().AsNoTracking().SingleAsync();
+        var resolved = (await connections.ResolveAsync(entity, CancellationToken.None))!;
+
+        using (var http = connections.Http(resolved))
+        {
+            var transcriber = (ITranscriptionClient)connections.CreateClient(resolved, registry.Capability(SpeechTranscription.CapabilityKey)!, http);
+            var file = new OutboundFile("call.mp3", "audio/mpeg", 4, _ => Task.FromResult<Stream>(new MemoryStream(new byte[4])));
+            var status = await transcriber.SubmitAsync(new TranscriptionRequest(file, "key-1"), CancellationToken.None);
+            Assert.Equal(60_000, status.Result!.Segments.Count);
+            Assert.InRange(_service.Requests.Count, 1, 1);
+        }
+
+        using (var http = connections.Http(resolved))
+        {
+            var chat = (IAiChatClient)connections.CreateClient(resolved, registry.Capability(AiChat.CapabilityKey)!, http);
+            var e = await Assert.ThrowsAsync<NodeException>(() => chat.ListModelsAsync(CancellationToken.None));
+            Assert.Equal("response_too_large", e.Code);
+        }
     }
 }

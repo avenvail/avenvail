@@ -76,7 +76,8 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
         var id = (string?)manifest["id"];
         var protocol = (int?)manifest["protocol"];
         var version = (string?)manifest["version"] ?? "unknown";
-        checks.Add(id == "avenvail.media" && protocol == Protocol
+        var compatible = id == "avenvail.media" && protocol == Protocol;
+        checks.Add(compatible
             ? new ConnectionCheck("compatible", "Compatible", CheckStatus.Passed, $"Avenvail Media {version}, {(string?)manifest["engine"] ?? "ffmpeg"}.")
             : new ConnectionCheck("compatible", "Compatible", CheckStatus.Failed, id == "avenvail.media"
                 ? $"The worker speaks version {protocol} of the media protocol, and this Avenvail speaks {Protocol}. Run matching versions."
@@ -88,7 +89,29 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
             checks.Add(new ConnectionCheck("limits", "Limits", CheckStatus.Passed, string.Create(CultureInfo.InvariantCulture,
                 $"Files up to {input / (1024.0 * 1024 * 1024):0.#} GiB, {scratch / (1024.0 * 1024 * 1024):0.#} GiB of scratch space, {(int?)limits["concurrency"] ?? 1} at a time, {(int?)limits["timeoutSeconds"] ?? 0} seconds each."), Optional: true));
         }
-        return new ConnectionTestResult(checks);
+        if (!compatible)
+        {
+            return new ConnectionTestResult(checks);
+        }
+        var operations = Operations(manifest);
+        if (!operations.Contains(MediaProcessing.Audio))
+        {
+            checks.Add(new ConnectionCheck("operations", "Audio extraction", CheckStatus.Warning,
+                $"Avenvail Media {version} can't extract audio, so recordings can't be prepared for transcription services. Update it to the latest avenvail-media image.", Optional: true));
+        }
+        return new ConnectionTestResult(checks, new Dictionary<string, IReadOnlyList<string>> { [MediaProcessing.CapabilityKey] = operations });
+    }
+
+    /// <summary>The operations this Avenvail uses that the worker's manifest lists. Workers older than the list did probe and poster.</summary>
+    internal static IReadOnlyList<string> Operations(JsonNode manifest)
+    {
+        IReadOnlyList<string> known = [MediaProcessing.Probe, MediaProcessing.Poster, MediaProcessing.Audio];
+        if (manifest["operations"] is not JsonArray listed)
+        {
+            return [MediaProcessing.Probe, MediaProcessing.Poster];
+        }
+        var names = listed.Select(n => n is JsonValue v && v.TryGetValue<string>(out var name) ? name : null).ToHashSet(StringComparer.Ordinal);
+        return [.. known.Where(names.Contains)];
     }
 
     internal sealed class Client(ConnectionContext<AvenvailMediaConnection.Settings> connection) : IMediaClient

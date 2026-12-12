@@ -1,12 +1,14 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ConnectionsHostedDisclosure, TranscriptionModelManager } from '#components'
+import { ConnectionsHostedDisclosure, TranscriptionModelManager, TranscriptionModelPicker } from '#components'
 import * as Api from '~/api/generated'
 
 type Fn = ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
 const listModels = vi.mocked(Api.listTranscriptionModels) as unknown as Fn
 const download = vi.mocked(Api.downloadTranscriptionModel) as unknown as Fn
 const remove = vi.mocked(Api.removeTranscriptionModel) as unknown as Fn
+const refresh = vi.mocked(Api.refreshTranscriptionModels) as unknown as Fn
+const listDraft = vi.mocked(Api.listDraftTranscriptionModels) as unknown as Fn
 const getHosting = vi.mocked(Api.getConnectionHosting) as unknown as Fn
 const confirmHosting = vi.mocked(Api.confirmConnectionHosting) as unknown as Fn
 
@@ -39,7 +41,8 @@ function list(models: unknown[], canManage = true) {
 
 afterEach(() => {
 	document.body.innerHTML = ''
-	for (const fn of [listModels, download, remove, getHosting, confirmHosting]) fn.mockReset()
+	for (const fn of [listModels, download, remove, refresh, listDraft, getHosting, confirmHosting]) fn.mockReset()
+	clearNuxtState('transcription-model-lists')
 })
 
 describe('TranscriptionModelManager', () => {
@@ -77,6 +80,52 @@ describe('TranscriptionModelManager', () => {
 		expect(document.body.querySelector('[data-testid="transcription-model-download-base"]')).toBeNull()
 		expect(document.body.querySelector('[data-testid="transcription-models-refresh"]')).toBeNull()
 		wrapper.unmount()
+	})
+})
+
+type PickerItem = { value: string, installed: boolean }
+
+function offered(wrapper: Awaited<ReturnType<typeof mountSuspended>>) {
+	return (wrapper.findComponent({ name: 'USelectMenu' }).props('items') as PickerItem[]).map(i => `${i.value}${i.installed ? '' : ' (not installed)'}`)
+}
+
+describe('TranscriptionModelPicker', () => {
+	it('offers installed models and keeps a chosen one that is not installed', async () => {
+		listModels.mockResolvedValue(list([model('base', 'available'), model('small', 'installed'), model('large-v3-turbo', 'downloading')]))
+		const wrapper = await mountSuspended(TranscriptionModelPicker, { props: { connectionId: 'c1', modelValue: 'small' } })
+		await vi.waitFor(() => expect(offered(wrapper)).toEqual(['small']))
+
+		await wrapper.setProps({ modelValue: 'base' })
+		expect(offered(wrapper)).toEqual(['small', 'base (not installed)'])
+		expect(wrapper.find('[data-testid="transcription-model-not-installed"]').text()).toContain('Install it under Models')
+	})
+
+	it('allows the default during setup before anything is installed', async () => {
+		listDraft.mockResolvedValue(list([model('base', 'available'), model('small', 'available')]))
+		const draft = { typeId: 'avenvail.transcription.worker', settings: {} }
+		const wrapper = await mountSuspended(TranscriptionModelPicker, { props: { draft, modelValue: 'small' } })
+		await wrapper.findComponent({ name: 'USelectMenu' }).vm.$emit('update:open', true)
+		await vi.waitFor(() => expect(offered(wrapper)).toEqual(['small (not installed)']))
+		expect(wrapper.find('[data-testid="transcription-model-not-installed"]').text()).toContain('once it\'s saved')
+	})
+
+	it('follows installs and removals made in the Models section', async () => {
+		listModels.mockResolvedValue(list([model('base', 'available'), model('small', 'installed')]))
+		refresh.mockResolvedValue(list([model('base', 'installed'), model('small', 'installed')]))
+		remove.mockResolvedValue(list([model('base', 'installed'), model('small', 'available')]))
+		const picker = await mountSuspended(TranscriptionModelPicker, { props: { connectionId: 'c1', modelValue: 'small' } })
+		const manager = await mountSuspended(TranscriptionModelManager, { props: { connectionId: 'c1' }, attachTo: document.body })
+		await vi.waitFor(() => expect(offered(picker)).toEqual(['small']))
+
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-models-refresh"]')).not.toBeNull())
+		document.body.querySelector<HTMLButtonElement>('[data-testid="transcription-models-refresh"]')!.click()
+		await vi.waitFor(() => expect(offered(picker)).toEqual(['base', 'small']))
+
+		document.body.querySelector<HTMLButtonElement>('[data-testid="transcription-model-remove-small"]')!.click()
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-model-remove-confirm"]')).not.toBeNull())
+		document.body.querySelector<HTMLButtonElement>('[data-testid="transcription-model-remove-confirm"]')!.click()
+		await vi.waitFor(() => expect(offered(picker)).toEqual(['base', 'small (not installed)']))
+		manager.unmount()
 	})
 })
 

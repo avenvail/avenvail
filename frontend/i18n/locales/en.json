@@ -7492,6 +7492,8 @@
       "loading": "Loading models…",
       "listError": "Couldn't list the worker's models: {reason}",
       "installAfterSave": "Not installed yet. Install it under Models on the connection's page once it's saved.",
+      "notInstalled": "Not installed. Install it under Models on this connection's page, or choose an installed model.",
+      "noneInstalled": "No models are installed yet. Install one under Models on this connection's page.",
       "help": "Models are downloaded from the worker's built-in list and checked before they're used. Every connection to this worker can use what's installed.",
       "helpMember": "An admin installs models on the worker. Every connection to it can use what's installed.",
       "recommended": "Recommended",

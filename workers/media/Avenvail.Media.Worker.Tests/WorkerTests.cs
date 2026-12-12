@@ -156,6 +156,28 @@ public sealed class WorkerTests(WorkerFactory factory)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [FfmpegTheory]
+    [InlineData("clip.ogg")]
+    [InlineData("clip.m4a")]
+    public async Task Audio_drops_the_video_of_containers_named_like_audio(string name)
+    {
+        var response = await factory.Authorized().PostAsync(new Uri("/v1/audio?format=ogg&bitrate=16", UriKind.Relative), Media(name));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        var path = Path.Combine(factory.Scratch, $"audio-{Guid.NewGuid():N}.ogg");
+        await File.WriteAllBytesAsync(path, await response.Content.ReadAsByteArrayAsync());
+        try
+        {
+            var facts = Ffmpeg.Parse(await new Ffmpeg(new WorkerSettings { Token = null }, Microsoft.Extensions.Logging.Abstractions.NullLogger<Ffmpeg>.Instance)
+                .RunAsync("ffprobe", Ffmpeg.ProbeArguments(path), path, CancellationToken.None)).Facts;
+            Assert.Null(facts.Video);
+            Assert.Equal("opus", facts.Audio!.Codec);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [FfmpegFact]
     public async Task Audio_of_a_silent_video_is_refused()
     {
@@ -189,6 +211,8 @@ public sealed class WorkerTests(WorkerFactory factory)
     [InlineData("clip.mpg", "mpeg", "mpeg1video", "mp2")]
     [InlineData("song.mp3", "mp3", "mjpeg", "mp3")]
     [InlineData("silence.wav", "wav", null, "pcm_s16le")]
+    [InlineData("clip.ogg", "ogg", "theora", "vorbis")]
+    [InlineData("clip.m4a", "mov", "h264", "aac")]
     public async Task Probe_reads_other_containers(string name, string format, string? video, string? audio)
     {
         var facts = await ProbeAsync(name);
