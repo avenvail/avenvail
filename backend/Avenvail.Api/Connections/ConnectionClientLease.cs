@@ -32,7 +32,13 @@ public sealed class ConnectionClientLease : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await StepConnections.DisposeClientAsync(Client);
-        _http.Dispose();
+        try
+        {
+            await StepConnections.DisposeClientAsync(Client);
+        }
+        finally
+        {
+            _http.Dispose();
+        }
     }
 }

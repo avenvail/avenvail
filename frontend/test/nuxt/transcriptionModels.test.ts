@@ -1,4 +1,5 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConnectionsHostedDisclosure, TranscriptionModelManager, TranscriptionModelPicker } from '#components'
 import * as Api from '~/api/generated'
@@ -43,6 +44,7 @@ afterEach(() => {
 	document.body.innerHTML = ''
 	for (const fn of [listModels, download, remove, refresh, listDraft, getHosting, confirmHosting]) fn.mockReset()
 	clearNuxtState('transcription-model-lists')
+	clearNuxtState('transcription-model-generations')
 })
 
 describe('TranscriptionModelManager', () => {
@@ -102,6 +104,23 @@ describe('TranscriptionModelManager', () => {
 		answer(list([model('base', 'installed')]))
 		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-model-base"]')).not.toBeNull())
 		second.unmount()
+	})
+
+	it('keeps the reloaded list when an older picker request answers late', async () => {
+		let answer!: (value: unknown) => void
+		listModels.mockReturnValueOnce(new Promise(resolve => answer = resolve))
+		const picker = await mountSuspended(TranscriptionModelPicker, { props: { connectionId: 'c1', modelValue: 'small' } })
+		picker.unmount()
+
+		listModels.mockResolvedValueOnce(list([model('base', 'installed')]))
+		const manager = await mountSuspended(TranscriptionModelManager, { props: { connectionId: 'c1' }, attachTo: document.body })
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-model-base"]')).not.toBeNull())
+		answer(list([model('small', 'installed')]))
+		await flushPromises()
+
+		expect(document.body.querySelector('[data-testid="transcription-model-base"]')).not.toBeNull()
+		expect(document.body.querySelector('[data-testid="transcription-model-small"]')).toBeNull()
+		manager.unmount()
 	})
 
 	it('stops checking on a download once the section is gone', async () => {

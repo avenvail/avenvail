@@ -57,6 +57,38 @@ public sealed class TranscriptionSubmitJob(
         }
     }
 
+    private static string Uncertain(string connectionName, string? reason) =>
+        $"Sending the recording to {connectionName} failed after it may have arrived{(reason is null ? "" : $" ({reason})")}, so it may have been transcribed (and charged for) already and wasn't sent again. Transcribe again to send it once more.";
+
+    /// <summary>
+    /// Checks again, after the recording was prepared (which can take minutes), that nothing stopped it meanwhile: the job ended or
+    /// was cancelled, the connection changed, or a hosted destination's confirmation was withdrawn.
+    /// </summary>
+    private async Task<bool> StillSendableAsync(TranscriptionJob job, CancellationToken ct)
+    {
+        var current = await Db.Set<TranscriptionJob>().AsNoTracking().Where(j => j.Id == job.Id)
+            .Select(j => new { j.State, j.CancelRequestedAt }).SingleOrDefaultAsync(ct);
+        if (current?.State != TranscriptionJobState.Queued)
+        {
+            return false;
+        }
+        if (current.CancelRequestedAt is not null)
+        {
+            await FinishCancelledAsync(job, ct);
+            return false;
+        }
+        if (await CurrentConnectionAsync(job, ct) is not { } connection)
+        {
+            return false;
+        }
+        if (!await Service.RecheckConsentAsync(job, connection, ct))
+        {
+            await FinishCancelledAsync(job, ct);
+            return false;
+        }
+        return true;
+    }
+
     protected override async Task RunJobAsync(JobContext context, CancellationToken ct)
     {
         if (await LoadAsync(context, ct) is not { } job || job.State != TranscriptionJobState.Queued)
@@ -77,8 +109,7 @@ public sealed class TranscriptionSubmitJob(
             var client = lease.Client;
             if (!client.IdempotentSubmit && job.SendStartedAt is not null)
             {
-                await FailAsync(job, UncertainError,
-                    $"Sending the recording to {lease.Name} was interrupted, and it may have been transcribed (and charged for) already, so it wasn't sent again. Transcribe again to send it once more.", ct);
+                await FailAsync(job, UncertainError, Uncertain(lease.Name, null), ct);
                 return;
             }
             if (!await Service.RecheckConsentAsync(job, lease.Connection, ct))
@@ -106,6 +137,10 @@ public sealed class TranscriptionSubmitJob(
                 logger.LogInformation("Transcription job {JobId}: {Note}", job.Id, note);
             }
             var file = prepared.File;
+            if (!await StillSendableAsync(job, ct))
+            {
+                return;
+            }
             if (!client.IdempotentSubmit)
             {
                 job.SendStartedAt = DateTime.UtcNow;
@@ -131,6 +166,11 @@ public sealed class TranscriptionSubmitJob(
                 job.SendStartedAt = null;
                 await Db.SaveChangesAsync(CancellationToken.None);
                 throw;
+            }
+            catch (Exception e) when (!client.IdempotentSubmit && e is not DeferJobException && !ct.IsCancellationRequested)
+            {
+                await FailAsync(job, UncertainError, Uncertain(lease.Name, e.Message), CancellationToken.None);
+                return;
             }
             job.RemoteJobId = status.JobId;
             job.SubmittedAt = DateTime.UtcNow;
