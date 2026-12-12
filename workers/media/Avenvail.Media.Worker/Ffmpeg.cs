@@ -16,14 +16,7 @@ internal sealed record Poster(byte[] Content, int Width, int Height, string Sour
 /// <summary>Runs ffprobe and ffmpeg as child processes, reading local files only, in formats on the allowlist only.</summary>
 public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
 {
-    /// <summary>
-    /// The demuxers the worker reads. Playlists and formats that can refer to other files or addresses (hls, dash,
-    /// concat, image sequences, sdp, rtsp, and so on) are left out, and only the file protocol is allowed.
-    /// </summary>
-    public static readonly IReadOnlyList<string> Formats =
-    [
-        "mov", "matroska", "webm", "avi", "flv", "mpegts", "mpeg", "mpegvideo", "asf", "ogg", "wav", "w64", "mp3", "flac", "aac", "aiff", "caf", "wv", "ape", "amr", "dv",
-    ];
+    public static readonly IReadOnlyList<string> Formats = MediaFormats.Demuxers;
 
     private static readonly string FormatList = string.Join(',', Formats);
 

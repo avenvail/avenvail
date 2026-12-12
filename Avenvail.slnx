@@ -35,4 +35,8 @@
     <Project Path="workers/ocr/Avenvail.Ocr.Worker/Avenvail.Ocr.Worker.csproj" />
     <Project Path="workers/ocr/Avenvail.Ocr.Worker.Tests/Avenvail.Ocr.Worker.Tests.csproj" />
   </Folder>
+  <Folder Name="/workers/transcribe/">
+    <Project Path="workers/transcribe/Avenvail.Transcribe.Worker.Tests/Avenvail.Transcribe.Worker.Tests.csproj" />
+    <Project Path="workers/transcribe/Avenvail.Transcribe.Worker/Avenvail.Transcribe.Worker.csproj" />
+  </Folder>
 </Solution>
