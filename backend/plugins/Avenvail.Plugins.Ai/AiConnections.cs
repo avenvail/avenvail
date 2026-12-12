@@ -65,10 +65,16 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
             Choice(AiExtractionApi.None, "Not offered"),
             Choice(AiExtractionApi.Cloudflare, "Cloudflare Workers AI", Help = "Models such as Clairic, run through Cloudflare's /ai/run API."),
             Choice(AiExtractionApi.OpenRouter, "OpenRouter extractions", Help = "OpenRouter's alpha /api/alpha/extractions, with images but no yes-or-no values.")] AiExtractionApi Extractions = AiExtractionApi.None,
-        [property: Setting("Default extraction model", Help = "Used by steps that ask an extraction model without choosing one.", Placeholder = ModelPlaceholder), Advanced, MaxLength(200), Editor(EditorAttribute.AiExtractionModel)] string? DefaultExtractionModel = null)
+        [property: Setting("Default extraction model", Help = "Used by steps that ask an extraction model without choosing one.", Placeholder = ModelPlaceholder), Advanced, MaxLength(200), Editor(EditorAttribute.AiExtractionModel)] string? DefaultExtractionModel = null,
+        [property: Setting("Transcription model", Help = "A speech-to-text model on this service, such as whisper-1 on OpenAI or whisper-large-v3 on Groq. Empty means the connection doesn't transcribe.", Placeholder = "Doesn't transcribe"), Advanced, MaxLength(200)] string? TranscriptionModel = null,
+        [property: Setting("Max upload size (MB)", Help = "The largest recording the service takes for transcription: 25 for OpenAI and Groq's free tier. Larger ones are compressed first through a media connection, or refused.", Placeholder = "No limit"), Advanced, Range(1, 4096)] int? MaxUploadMegabytes = null)
         : IAiConnectionSettings;
 
     public override string Id => TypeId;
+
+    /// <summary>Transcripts of long recordings, with word timings. Every other answer keeps the AI clients' own, smaller limit.</summary>
+    public override long MaxDownloadBytes => OpenAiTranscriptionClient.MaxResultBytes;
+
     public override string Name => "OpenAI-compatible API";
     public override string Description => "Any service with an OpenAI-compatible chat API, such as Ollama, LM Studio, vLLM, OpenAI, OpenRouter, Groq, Azure OpenAI or Vercel AI Gateway.";
     public override IReadOnlyList<ProvidedCapability> Provides =>
@@ -77,13 +83,20 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
         new(AiDecide.CapabilityId, AiDecide.CapabilityVersion, [AiDecide.Images]),
         new(AiExtract.CapabilityId, AiExtract.CapabilityVersion, [AiExtract.Images, AiExtract.Booleans]),
         new(TextRecognition.CapabilityId, TextRecognition.CapabilityVersion, []),
+        new(SpeechTranscription.CapabilityId, SpeechTranscription.CapabilityVersion,
+            [SpeechTranscription.Segments, SpeechTranscription.Words, SpeechTranscription.LanguageDetection, SpeechTranscription.Translate]),
     ];
+
+    /// <summary>Recordings can be up to the largest upload limit a speech service documents, and are streamed.</summary>
+    public override long MaxUploadBytes => 4L * 1024 * 1024 * 1024;
 
     /// <summary>
     /// Settings at version 2 name the decision API, and at version 3 the extraction API. Earlier connections of services
-    /// that offer them get them. At version 4, OpenRouter decisions move from System One to OpenRouter's own API.
+    /// that offer them get them. At version 4, OpenRouter decisions move from System One to OpenRouter's own API. At version 5
+    /// connections may transcribe; existing ones don't until a transcription model is set, and OpenAI and Groq get their
+    /// documented 25 MB upload limit.
     /// </summary>
-    public override int SettingsVersion => 4;
+    public override int SettingsVersion => 5;
 
     public override JsonObject? MigrateSettings(int fromVersion, JsonObject settings)
     {
@@ -103,6 +116,10 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
         if (fromVersion < 4 && DecisionsAt(address) == "open-router" && settings["decisions"] is JsonValue d && d.TryGetValue<string>(out var api) && api == "system-one")
         {
             settings["decisions"] = "open-router";
+        }
+        if (fromVersion < 5 && UploadLimitAt(address) is { } megabytes && settings["maxUploadMegabytes"] is null)
+        {
+            settings["maxUploadMegabytes"] = megabytes;
         }
         return settings;
     }
@@ -131,8 +148,34 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
                 features[AiExtract.CapabilityKey] = [AiExtract.Images];
                 break;
         }
+        if (!string.IsNullOrWhiteSpace(settings.TranscriptionModel))
+        {
+            features[SpeechTranscription.CapabilityKey] = TranscriptionFeatures(settings.TranscriptionModel);
+        }
         return features;
     }
+
+    /// <summary>
+    /// What a transcription model's answers carry. Whisper models answer verbose_json with segments and words, and translate
+    /// unless they're a turbo variant; newer ones such as gpt-4o-transcribe answer with text only.
+    /// </summary>
+    internal static IReadOnlyList<string> TranscriptionFeatures(string model) =>
+        IsWhisper(model) ? OpenAiTranscriptionClient.FeaturesFor(TimestampsOf(model), TranslationOf(model)) : [];
+
+    internal static TranscriptionTimestamps TimestampsOf(string model) => IsWhisper(model) ? TranscriptionTimestamps.Words : TranscriptionTimestamps.None;
+
+    internal static TranscriptionTranslation TranslationOf(string model) =>
+        IsWhisper(model) && !model.Contains("turbo", StringComparison.OrdinalIgnoreCase) && !model.Contains("distil", StringComparison.OrdinalIgnoreCase)
+            ? TranscriptionTranslation.Endpoint
+            : TranscriptionTranslation.None;
+
+    private static bool IsWhisper(string model) => model.Contains("whisper", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The documented upload limit of a known hosted speech service, in MB, by its address.</summary>
+    internal static int? UploadLimitAt(string address) =>
+        !Uri.TryCreate(address, UriKind.Absolute, out var uri) ? null
+        : uri.Host.Equals("api.openai.com", StringComparison.OrdinalIgnoreCase) || uri.Host.Equals("api.groq.com", StringComparison.OrdinalIgnoreCase) ? 25
+        : null;
 
     /// <summary>The decision API of a known hosted service, by its address.</summary>
     internal static string? DecisionsAt(string address) =>
@@ -193,6 +236,10 @@ public sealed class OpenAiCompatibleConnection : AiConnectionDescriptor<OpenAiCo
         string? extractions = null, string? extractionModel = null)
     {
         var settings = new JsonObject { ["baseUrl"] = url };
+        if (UploadLimitAt(url) is { } megabytes)
+        {
+            settings["maxUploadMegabytes"] = megabytes;
+        }
         if (anySchema)
         {
             settings["anyModelStructuredOutput"] = true;

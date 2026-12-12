@@ -268,6 +268,14 @@ export type CompleteRequest = {
     password?: null | string;
 };
 
+export type ConfirmHostingRequest = {
+    use?: null | string;
+    /**
+     * The origin the user was shown. A connection that points elsewhere now is refused.
+     */
+    destination?: null | string;
+};
+
 export type ConnectionCreateRequest = {
     typeId?: null | string;
     name?: null | string;
@@ -295,6 +303,15 @@ export type ConnectionDraftRequest = {
 
 export type ConnectionHosting = 'local' | 'self-hosted' | 'hosted' | 'gateway';
 
+export type ConnectionHostingItem = {
+    destination: null | DestinationItem;
+    provider: string;
+    /**
+     * The uses the signed-in user confirmed for the current destination.
+     */
+    uses: Array<string>;
+};
+
 export type ConnectionItem = {
     id: string;
     typeId: string;
@@ -317,6 +334,7 @@ export type ConnectionItem = {
     createdAt: string;
     updatedAt: string;
     timeoutSeconds: null | number;
+    destination: null | DestinationItem;
 };
 
 export type ConsentApproval = {
@@ -577,6 +595,15 @@ export type CreateUserRequest = {
 
 export type DeletedUser = {
     deletedFiles: number;
+};
+
+/**
+ * Where the connection sends data. Hosted is false only for loopback, private ranges and single-label names such as Compose services.
+ */
+export type DestinationItem = {
+    origin: string;
+    host: string;
+    hosted: boolean;
 };
 
 export type DisableRequest = {
@@ -1966,6 +1993,53 @@ export type TranscriptDocument = {
     confidence: null | number;
     text: string;
     segments: Array<TranscriptSegment>;
+};
+
+export type TranscriptionModelConnection = {
+    id: string;
+    name: string;
+    /**
+     * The owner's user name when it isn't the signed-in user.
+     */
+    owner: null | string;
+};
+
+export type TranscriptionModelItem = {
+    id: string;
+    label: string;
+    description: string;
+    size: number;
+    quantization: null | string;
+    translate: boolean;
+    recommended: boolean;
+    peakMemoryAmd64: null | number;
+    peakMemoryArm64: null | number;
+    status: string;
+    progress: null | number;
+    downloadedBytes: null | number;
+    loaded: boolean;
+    inUse: boolean;
+    errorCode: null | string;
+    error: null | string;
+    /**
+     * The connections that transcribe with this model on the same worker. Removing it leaves them needing a model.
+     */
+    connections: Array<TranscriptionModelConnection>;
+};
+
+export type TranscriptionModelsResponse = {
+    models: Array<TranscriptionModelItem>;
+    unknownFiles: Array<TranscriptionUnknownFile>;
+    freeBytes: null | number;
+    /**
+     * Whether this user may download, remove and check models.
+     */
+    canManage: boolean;
+};
+
+export type TranscriptionUnknownFile = {
+    name: string;
+    size: number;
 };
 
 export type TranscriptItem = {
@@ -3468,6 +3542,39 @@ export type ListOcrLanguagesResponses = {
 };
 
 export type ListOcrLanguagesResponse = ListOcrLanguagesResponses[keyof ListOcrLanguagesResponses];
+
+export type ListDraftTranscriptionModelsData = {
+    body: ConnectionDraftRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/connections/draft/transcription/models';
+};
+
+export type ListDraftTranscriptionModelsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ListDraftTranscriptionModelsError = ListDraftTranscriptionModelsErrors[keyof ListDraftTranscriptionModelsErrors];
+
+export type ListDraftTranscriptionModelsResponses = {
+    /**
+     * OK
+     */
+    200: TranscriptionModelsResponse;
+};
+
+export type ListDraftTranscriptionModelsResponse = ListDraftTranscriptionModelsResponses[keyof ListDraftTranscriptionModelsResponses];
 
 export type GetUploadStateData = {
     body?: never;
@@ -8653,6 +8760,256 @@ export type ListInheritingWorkflowsResponses = {
 };
 
 export type ListInheritingWorkflowsResponse = ListInheritingWorkflowsResponses[keyof ListInheritingWorkflowsResponses];
+
+export type ListTranscriptionModelsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/connections/{id}/transcription/models';
+};
+
+export type ListTranscriptionModelsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ListTranscriptionModelsError = ListTranscriptionModelsErrors[keyof ListTranscriptionModelsErrors];
+
+export type ListTranscriptionModelsResponses = {
+    /**
+     * OK
+     */
+    200: TranscriptionModelsResponse;
+};
+
+export type ListTranscriptionModelsResponse = ListTranscriptionModelsResponses[keyof ListTranscriptionModelsResponses];
+
+export type RefreshTranscriptionModelsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/connections/{id}/transcription/models/refresh';
+};
+
+export type RefreshTranscriptionModelsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type RefreshTranscriptionModelsError = RefreshTranscriptionModelsErrors[keyof RefreshTranscriptionModelsErrors];
+
+export type RefreshTranscriptionModelsResponses = {
+    /**
+     * OK
+     */
+    200: TranscriptionModelsResponse;
+};
+
+export type RefreshTranscriptionModelsResponse = RefreshTranscriptionModelsResponses[keyof RefreshTranscriptionModelsResponses];
+
+export type CancelTranscriptionModelDownloadData = {
+    body?: never;
+    path: {
+        id: string;
+        model: string;
+    };
+    query?: never;
+    url: '/api/v1/connections/{id}/transcription/models/{model}/download';
+};
+
+export type CancelTranscriptionModelDownloadErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CancelTranscriptionModelDownloadError = CancelTranscriptionModelDownloadErrors[keyof CancelTranscriptionModelDownloadErrors];
+
+export type CancelTranscriptionModelDownloadResponses = {
+    /**
+     * OK
+     */
+    200: TranscriptionModelsResponse;
+};
+
+export type CancelTranscriptionModelDownloadResponse = CancelTranscriptionModelDownloadResponses[keyof CancelTranscriptionModelDownloadResponses];
+
+export type DownloadTranscriptionModelData = {
+    body?: never;
+    path: {
+        id: string;
+        model: string;
+    };
+    query?: never;
+    url: '/api/v1/connections/{id}/transcription/models/{model}/download';
+};
+
+export type DownloadTranscriptionModelErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type DownloadTranscriptionModelError = DownloadTranscriptionModelErrors[keyof DownloadTranscriptionModelErrors];
+
+export type DownloadTranscriptionModelResponses = {
+    /**
+     * OK
+     */
+    200: TranscriptionModelsResponse;
+};
+
+export type DownloadTranscriptionModelResponse = DownloadTranscriptionModelResponses[keyof DownloadTranscriptionModelResponses];
+
+export type RemoveTranscriptionModelData = {
+    body?: never;
+    path: {
+        id: string;
+        model: string;
+    };
+    query?: {
+        force?: boolean;
+    };
+    url: '/api/v1/connections/{id}/transcription/models/{model}';
+};
+
+export type RemoveTranscriptionModelErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type RemoveTranscriptionModelError = RemoveTranscriptionModelErrors[keyof RemoveTranscriptionModelErrors];
+
+export type RemoveTranscriptionModelResponses = {
+    /**
+     * OK
+     */
+    200: TranscriptionModelsResponse;
+};
+
+export type RemoveTranscriptionModelResponse = RemoveTranscriptionModelResponses[keyof RemoveTranscriptionModelResponses];
+
+export type GetConnectionHostingData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/connections/{id}/hosted';
+};
+
+export type GetConnectionHostingErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetConnectionHostingError = GetConnectionHostingErrors[keyof GetConnectionHostingErrors];
+
+export type GetConnectionHostingResponses = {
+    /**
+     * OK
+     */
+    200: ConnectionHostingItem;
+};
+
+export type GetConnectionHostingResponse = GetConnectionHostingResponses[keyof GetConnectionHostingResponses];
+
+export type ConfirmConnectionHostingData = {
+    body: ConfirmHostingRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/connections/{id}/hosted';
+};
+
+export type ConfirmConnectionHostingErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ConfirmConnectionHostingError = ConfirmConnectionHostingErrors[keyof ConfirmConnectionHostingErrors];
+
+export type ConfirmConnectionHostingResponses = {
+    /**
+     * OK
+     */
+    200: ConnectionHostingItem;
+};
+
+export type ConfirmConnectionHostingResponse = ConfirmConnectionHostingResponses[keyof ConfirmConnectionHostingResponses];
 
 export type ListQuarantineData = {
     body?: never;

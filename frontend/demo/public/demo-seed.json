@@ -5494,7 +5494,12 @@
 				"revision": 1,
 				"createdAt": "2026-12-06T22:09:34.1041614Z",
 				"updatedAt": "2026-12-06T22:09:34.1041614Z",
-				"timeoutSeconds": null
+				"timeoutSeconds": null,
+				"destination": {
+					"origin": "http://avenvail-ocr.home.arpa:8080",
+					"host": "avenvail-ocr.home.arpa",
+					"hosted": false
+				}
 			},
 			"usage": {
 				"items": []
@@ -5546,7 +5551,12 @@
 				"revision": 1,
 				"createdAt": "2026-12-06T22:09:34.113086Z",
 				"updatedAt": "2026-12-06T22:09:34.1130861Z",
-				"timeoutSeconds": null
+				"timeoutSeconds": null,
+				"destination": {
+					"origin": "https://nas.home.arpa:443",
+					"host": "nas.home.arpa",
+					"hosted": false
+				}
 			},
 			"usage": {
 				"items": []
@@ -5619,7 +5629,12 @@
 				"revision": 1,
 				"createdAt": "2026-12-06T22:09:33.9853913Z",
 				"updatedAt": "2026-12-06T22:09:33.9853914Z",
-				"timeoutSeconds": null
+				"timeoutSeconds": null,
+				"destination": {
+					"origin": "http://ollama.home.arpa:11434",
+					"host": "ollama.home.arpa",
+					"hosted": false
+				}
 			},
 			"usage": {
 				"items": []
@@ -5674,7 +5689,12 @@
 				"revision": 1,
 				"createdAt": "2026-12-06T22:09:34.1194643Z",
 				"updatedAt": "2026-12-06T22:09:34.1194643Z",
-				"timeoutSeconds": null
+				"timeoutSeconds": null,
+				"destination": {
+					"origin": "https://ntfy.home.arpa:443",
+					"host": "ntfy.home.arpa",
+					"hosted": false
+				}
 			},
 			"usage": {
 				"items": []

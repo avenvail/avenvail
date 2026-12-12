@@ -159,6 +159,41 @@ namespace Avenvail.Api.Data.Migrations
                     b.ToTable("ConnectionUsage", (string)null);
                 });
 
+            modelBuilder.Entity("Avenvail.Api.Connections.HostedAuthorization", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Destination")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Use")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ConnectionId", "UserId", "Use", "Destination")
+                        .IsUnique();
+
+                    b.ToTable("HostedAuthorizations", (string)null);
+                });
+
             modelBuilder.Entity("Avenvail.Api.Connections.WorkflowRevisionConnection", b =>
                 {
                     b.Property<Guid>("RevisionId")
@@ -2982,6 +3017,21 @@ namespace Avenvail.Api.Data.Migrations
                     b.HasOne("Avenvail.Api.Connections.Connection", null)
                         .WithMany()
                         .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Connections.HostedAuthorization", b =>
+                {
+                    b.HasOne("Avenvail.Api.Connections.Connection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Avenvail.Api.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

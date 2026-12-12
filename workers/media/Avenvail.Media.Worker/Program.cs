@@ -75,7 +75,7 @@ app.Use(async (context, next) =>
 app.MapGet("/health", () => "ok");
 
 app.MapGet("/v1/manifest", (Ffmpeg ffmpeg) => new Manifest(Protocol.Id, version, Protocol.Version, ffmpeg.Engine, Protocol.Operations, Ffmpeg.Formats,
-    new ManifestLimits(settings.MaxInputBytes, settings.ScratchBytes, settings.Concurrency, settings.MaxUploads, (int)settings.Timeout.TotalSeconds, settings.MaxPosterSide)));
+    new ManifestLimits(settings.MaxInputBytes, settings.ScratchBytes, settings.Concurrency, settings.MaxUploads, (int)settings.Timeout.TotalSeconds, settings.MaxPosterSide, settings.MaxAudioBytes)));
 
 app.MapPost("/v1/probe", async (HttpContext context, Ffmpeg ffmpeg, ScratchBudget scratch, ScratchSpace space, Slots slots, ILogger<Program> logger) =>
 {
@@ -104,6 +104,28 @@ app.MapPost("/v1/poster", async (HttpContext context, Ffmpeg ffmpeg, ScratchBudg
     context.Response.Headers["Avenvail-Height"] = poster.Height.ToString(CultureInfo.InvariantCulture);
     context.Response.Headers["Avenvail-Source"] = poster.Source;
     return Results.Bytes(poster.Content, "image/webp");
+});
+
+app.MapPost("/v1/audio", async (HttpContext context, Ffmpeg ffmpeg, ScratchBudget scratch, ScratchSpace space, Slots slots, ILogger<Program> logger) =>
+{
+    var request = AudioRequest.Parse(context.Request.Query, settings.MaxAudioBytes);
+    var stopwatch = Stopwatch.StartNew();
+    await using var work = await Work.StartAsync(context, settings, scratch, space, slots, outputBytes: request.MaxBytes);
+    var probe = await ffmpeg.ProbeAsync(work.Input, work.Token);
+    var length = await ffmpeg.AudioAsync(probe, work.Input, work.Output, request, work.Token);
+    logger.LogInformation("Made {Bytes} bytes of {Format} audio at {Bitrate} kbps from {Input} bytes of {Source} in {Ms} ms",
+        length, request.Format, request.Kilobits, work.Length, probe.Demuxer, stopwatch.ElapsedMilliseconds);
+    context.Response.ContentType = AudioRequest.MediaType(request.Format);
+    context.Response.ContentLength = length;
+    if (probe.Facts.DurationMs is { } duration)
+    {
+        context.Response.Headers["Avenvail-Duration-Ms"] = duration.ToString(CultureInfo.InvariantCulture);
+    }
+    await using (var output = new FileStream(work.Output, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan))
+    {
+        await output.CopyToAsync(context.Response.Body, work.Token);
+    }
+    return Results.Empty;
 });
 
 await app.RunAsync();

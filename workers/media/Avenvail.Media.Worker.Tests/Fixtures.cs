@@ -74,6 +74,9 @@ public static class Fixtures
         Run("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=1", "-c:v", "mpeg2video", "-f", "mpeg2video", "clip.m2v");
         Run("-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=1", "-f", "lavfi", "-i", "sine=duration=1",
             "-c:v", "mpeg1video", "-c:a", "mp2", "-f", "mpeg", "clip.mpg");
+        Run("-f", "lavfi", "-i", "testsrc2=size=160x120:rate=15:duration=2", "-f", "lavfi", "-i", "sine=duration=2",
+            "-c:v", "libtheora", "-c:a", "libvorbis", "-shortest", "-f", "ogg", "clip.ogg");
+        Run("-i", "clip.mp4", "-c", "copy", "-brand", "M4A ", "-f", "mp4", "clip.m4a");
         Run("-f", "lavfi", "-i", "sine=duration=2", "-c:a", "libmp3lame", "plain.mp3");
         Run("-i", "plain.mp3", "-f", "lavfi", "-i", "testsrc2=size=300x300:duration=1", "-map", "0:a", "-map", "1:v", "-frames:v", "1",
             "-c:a", "copy", "-c:v", "mjpeg", "-disposition:v", "attached_pic", "-id3v2_version", "3", "song.mp3");

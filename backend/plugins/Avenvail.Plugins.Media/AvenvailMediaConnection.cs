@@ -23,9 +23,10 @@ public sealed class AvenvailMediaConnection : ConnectionTypeDescriptor<AvenvailM
     public override string Category => ConnectionCategories.Media;
     public override string? SetupUrl => "https://docs.avenvail.dev/media";
     public override IReadOnlyList<string> Keywords => ["media", "video", "audio", "ffmpeg", "thumbnails", "posters"];
-    public override IReadOnlyList<ProvidedCapability> Provides => [new(MediaProcessing.CapabilityId, MediaProcessing.CapabilityVersion, [MediaProcessing.Probe, MediaProcessing.Poster])];
+    public override IReadOnlyList<ProvidedCapability> Provides => [new(MediaProcessing.CapabilityId, MediaProcessing.CapabilityVersion, [MediaProcessing.Probe, MediaProcessing.Poster, MediaProcessing.Audio])];
     public override TimeSpan Timeout => TimeSpan.FromMinutes(5);
     public override int MaxResponseBytes => AvenvailMediaConnectionType.MaxPosterBytes;
+    public override long MaxDownloadBytes => AvenvailMediaConnectionType.MaxAudioBytes;
     public override long MaxUploadBytes => MediaProcessors.MaxInputBytes;
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
@@ -48,6 +49,7 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
     public const int MaxManifestBytes = 256 * 1024;
     public const int MaxFactsBytes = 256 * 1024;
     public const int MaxPosterBytes = 10 * 1024 * 1024;
+    public const long MaxAudioBytes = 512L * 1024 * 1024;
 
     public object CreateClient(ConnectionContext<AvenvailMediaConnection.Settings> connection, Capability capability) => new Client(connection);
 
@@ -74,7 +76,8 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
         var id = (string?)manifest["id"];
         var protocol = (int?)manifest["protocol"];
         var version = (string?)manifest["version"] ?? "unknown";
-        checks.Add(id == "avenvail.media" && protocol == Protocol
+        var compatible = id == "avenvail.media" && protocol == Protocol;
+        checks.Add(compatible
             ? new ConnectionCheck("compatible", "Compatible", CheckStatus.Passed, $"Avenvail Media {version}, {(string?)manifest["engine"] ?? "ffmpeg"}.")
             : new ConnectionCheck("compatible", "Compatible", CheckStatus.Failed, id == "avenvail.media"
                 ? $"The worker speaks version {protocol} of the media protocol, and this Avenvail speaks {Protocol}. Run matching versions."
@@ -86,7 +89,29 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
             checks.Add(new ConnectionCheck("limits", "Limits", CheckStatus.Passed, string.Create(CultureInfo.InvariantCulture,
                 $"Files up to {input / (1024.0 * 1024 * 1024):0.#} GiB, {scratch / (1024.0 * 1024 * 1024):0.#} GiB of scratch space, {(int?)limits["concurrency"] ?? 1} at a time, {(int?)limits["timeoutSeconds"] ?? 0} seconds each."), Optional: true));
         }
-        return new ConnectionTestResult(checks);
+        if (!compatible)
+        {
+            return new ConnectionTestResult(checks);
+        }
+        var operations = Operations(manifest);
+        if (!operations.Contains(MediaProcessing.Audio))
+        {
+            checks.Add(new ConnectionCheck("operations", "Audio extraction", CheckStatus.Warning,
+                $"Avenvail Media {version} can't extract audio, so recordings can't be prepared for transcription services. Update it to the latest avenvail-media image.", Optional: true));
+        }
+        return new ConnectionTestResult(checks, new Dictionary<string, IReadOnlyList<string>> { [MediaProcessing.CapabilityKey] = operations });
+    }
+
+    /// <summary>The operations this Avenvail uses that the worker's manifest lists. Workers older than the list did probe and poster.</summary>
+    internal static IReadOnlyList<string> Operations(JsonNode manifest)
+    {
+        IReadOnlyList<string> known = [MediaProcessing.Probe, MediaProcessing.Poster, MediaProcessing.Audio];
+        if (manifest["operations"] is not JsonArray listed)
+        {
+            return [MediaProcessing.Probe, MediaProcessing.Poster];
+        }
+        var names = listed.Select(n => n is JsonValue v && v.TryGetValue<string>(out var name) ? name : null).ToHashSet(StringComparer.Ordinal);
+        return [.. known.Where(names.Contains)];
     }
 
     internal sealed class Client(ConnectionContext<AvenvailMediaConnection.Settings> connection) : IMediaClient
@@ -153,6 +178,27 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
             return new MediaPoster(content, "image/webp", width, height, cover);
         }
 
+        public async Task<MediaAudioFile> AudioAsync(OutboundFile file, MediaAudioRequest audio, Stream destination, CancellationToken ct)
+        {
+            var max = Math.Min(audio.MaxBytes, MaxAudioBytes);
+            var query = string.Create(CultureInfo.InvariantCulture, $"v1/audio?format={Uri.EscapeDataString(audio.Format)}&bitrate={audio.Kilobits}&maxBytes={max}");
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_base, query)) { Content = Outbound.FileContent(file) };
+            using var response = await SendAsync(request, ct);
+            var type = response.Content.Headers.ContentType?.MediaType;
+            if (type is not ("audio/webm" or "audio/ogg" or "audio/mpeg"))
+            {
+                throw Outbound.Classified("provider_invalid_response", "The worker's answer isn't audio.", ExternalOutcome.Rejected);
+            }
+            var length = await Outbound.CopyToAsync(response, destination, max, ct);
+            if (length == 0 || (response.Content.Headers.ContentLength is { } declared && declared != length))
+            {
+                throw Outbound.Classified("provider_invalid_response", "The worker's audio ended early.", ExternalOutcome.Uncertain);
+            }
+            var duration = response.Headers.TryGetValues("Avenvail-Duration-Ms", out var values) && long.TryParse(values.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var ms) && ms > 0
+                ? TimeSpan.FromMilliseconds(ms) : (TimeSpan?)null;
+            return new MediaAudioFile(type, length, duration);
+        }
+
         private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", connection.Settings.ApiKey);
@@ -187,6 +233,7 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
                 throw (status, code) switch
                 {
                     (401 or 403, _) => Outbound.Classified("connection_auth_failed", "The media worker refused the API key. Use the value of its MEDIA_TOKEN.", ExternalOutcome.Rejected),
+                    (404, null) => Outbound.Classified("media_operation_unsupported", "This media worker is older than Avenvail and can't do that yet. Update it to the same version as Avenvail.", ExternalOutcome.Rejected),
                     (_, null) when status >= 500 || status == 429 => Outbound.Classified("provider_error", $"The media worker failed ({status}).", ExternalOutcome.Uncertain, after),
                     (_, null) => Outbound.Classified("provider_rejected", $"The media worker refused the request ({status}).", ExternalOutcome.Rejected),
                     _ => Outbound.Classified("media_" + code, message ?? $"The media worker failed ({status}).", retryable ? ExternalOutcome.Uncertain : ExternalOutcome.Rejected, after, retryable),

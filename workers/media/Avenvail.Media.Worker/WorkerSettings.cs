@@ -27,6 +27,9 @@ public sealed record WorkerSettings
     /// <summary>The largest poster or tool output kept in memory.</summary>
     public int MaxOutputBytes { get; init; } = 16 * 1024 * 1024;
 
+    /// <summary>The largest audio file <c>/v1/audio</c> makes. It's streamed back from scratch space, not kept in memory.</summary>
+    public long MaxAudioBytes { get; init; } = 512L * 1024 * 1024;
+
     public static WorkerSettings From(IConfiguration config)
     {
         var token = config["MEDIA_TOKEN"];
@@ -50,6 +53,7 @@ public sealed record WorkerSettings
             QueueTimeout = Int(config, "MEDIA_QUEUE_SECONDS", 1, 120) is { } queue ? TimeSpan.FromSeconds(queue) : defaults.QueueTimeout,
             Timeout = Int(config, "MEDIA_TIMEOUT_SECONDS", 1, 240) is { } timeout ? TimeSpan.FromSeconds(timeout) : defaults.Timeout,
             MaxPosterSide = Int(config, "MEDIA_MAX_POSTER_SIDE", 32, 16384) ?? defaults.MaxPosterSide,
+            MaxAudioBytes = Long(config, "MEDIA_MAX_AUDIO_BYTES") ?? defaults.MaxAudioBytes,
         };
         if (settings.MaxUploads < settings.Concurrency)
         {

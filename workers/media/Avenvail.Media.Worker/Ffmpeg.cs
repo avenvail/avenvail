@@ -93,6 +93,45 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
         return new Poster(content, width, height, probe.VideoStream is null ? "cover" : "frame");
     }
 
+    /// <summary>
+    /// The first audio track, mono, at 16 kHz, the rate speech recognition reads. ffmpeg stops writing one byte past the
+    /// limit, so an output that doesn't fit is refused instead of cut short.
+    /// </summary>
+    internal static IReadOnlyList<string> AudioArguments(Probed probe, string input, string output, AudioRequest request, int threads)
+    {
+        if (probe.Facts.Audio is null)
+        {
+            throw new MediaException(422, "no_audio", "The file has no sound.");
+        }
+        var arguments = new List<string>
+        {
+            "-nostdin", "-v", "error", "-hide_banner", "-threads", threads.ToString(CultureInfo.InvariantCulture),
+            "-protocol_whitelist", "file", "-format_whitelist", FormatList, "-f", probe.Demuxer,
+            "-i", "file:" + input, "-map", "0:a:0", "-vn", "-sn", "-dn", "-map_metadata", "-1", "-ac", "1", "-ar", "16000",
+        };
+        arguments.AddRange(request.Format == "mp3"
+            ? ["-c:a", "libmp3lame", "-b:a", $"{request.Kilobits}k", "-f", "mp3"]
+            : ["-c:a", "libopus", "-b:a", $"{request.Kilobits}k", "-application", "voip", "-f", request.Format]);
+        arguments.AddRange(["-fs", (request.MaxBytes + 1).ToString(CultureInfo.InvariantCulture), "-y", "file:" + output]);
+        return arguments;
+    }
+
+    /// <returns>The output's size in bytes.</returns>
+    internal async Task<long> AudioAsync(Probed probe, string input, string output, AudioRequest request, CancellationToken ct)
+    {
+        await RunAsync(settings.Ffmpeg, AudioArguments(probe, input, output, request, settings.Threads), input, ct);
+        var file = new FileInfo(output);
+        if (!file.Exists || file.Length == 0)
+        {
+            throw new MediaException(422, "media_unreadable", "ffmpeg found no sound it could decode.");
+        }
+        if (file.Length > request.MaxBytes)
+        {
+            throw new MediaException(422, "output_too_large", $"The audio comes out larger than {request.MaxBytes} bytes at {request.Kilobits} kbps.");
+        }
+        return file.Length;
+    }
+
     internal static Probed Parse(string json)
     {
         using var doc = JsonDocument.Parse(json);

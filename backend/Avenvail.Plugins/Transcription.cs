@@ -151,4 +151,62 @@ public static class TranscriptionErrors
 
     /// <summary>The engine can't read the recording.</summary>
     public const string Unreadable = "transcription_unreadable";
+
+    /// <summary>The model is being used by a job, so it can't be removed.</summary>
+    public const string ModelInUse = "transcription_model_in_use";
+}
+
+/// <summary>
+/// Optional, for engines whose models an administrator installs, such as Avenvail Transcription: a transcription client that
+/// also implements this offers the Models section on its connection page. Downloads come only from the engine's own catalog;
+/// nothing here takes an address.
+/// </summary>
+public interface ITranscriptionModels
+{
+    Task<TranscriptionModelList> ListAsync(CancellationToken ct);
+
+    /// <summary>Looks at the model files again, such as after copying one in by hand, and verifies them.</summary>
+    Task<TranscriptionModelList> RefreshAsync(CancellationToken ct);
+
+    Task DownloadAsync(string modelId, CancellationToken ct);
+
+    Task CancelDownloadAsync(string modelId, CancellationToken ct);
+
+    /// <summary>Fails with <c>transcription_model_in_use</c> while a job uses the model.</summary>
+    Task RemoveAsync(string modelId, CancellationToken ct);
+}
+
+public sealed record TranscriptionModelList(IReadOnlyList<TranscriptionModelEntry> Models, IReadOnlyList<TranscriptionUnknownFile> UnknownFiles, long? FreeBytes);
+
+/// <param name="Status">available, downloading, verifying, installed or invalid.</param>
+/// <param name="PeakMemoryAmd64">Measured peak memory while transcribing, or null until measured.</param>
+/// <param name="InUse">A job is using it, so it can't be removed.</param>
+public sealed record TranscriptionModelEntry(
+    string Id,
+    string Label,
+    string Description,
+    long Size,
+    string? Quantization,
+    bool Translate,
+    bool Recommended,
+    long? PeakMemoryAmd64,
+    long? PeakMemoryArm64,
+    string Status,
+    double? Progress,
+    long? DownloadedBytes,
+    bool Loaded,
+    bool InUse,
+    string? ErrorCode,
+    string? Error);
+
+/// <summary>A file in the models folder that isn't in the catalog. It's never loaded.</summary>
+public sealed record TranscriptionUnknownFile(string Name, long Size);
+
+public static class TranscriptionModelStatuses
+{
+    public const string Available = "available";
+    public const string Downloading = "downloading";
+    public const string Verifying = "verifying";
+    public const string Installed = "installed";
+    public const string Invalid = "invalid";
 }

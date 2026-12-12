@@ -5,12 +5,15 @@ public static class Protocol
     public const int Version = 1;
     public const string Id = "avenvail.media";
 
-    public static readonly IReadOnlyList<string> Operations = ["probe", "poster"];
+    public static readonly IReadOnlyList<string> Operations = ["probe", "poster", "audio"];
+
+    /// <summary>What <c>/v1/audio</c> makes: mono Opus in WebM or Ogg, or MP3 for servers that take neither.</summary>
+    public static readonly IReadOnlyList<string> AudioFormats = ["webm", "ogg", "mp3"];
 }
 
 public sealed record Manifest(string Id, string Version, int Protocol, string Engine, IReadOnlyList<string> Operations, IReadOnlyList<string> Formats, ManifestLimits Limits);
 
-public sealed record ManifestLimits(long MaxInputBytes, long ScratchBytes, int Concurrency, int MaxUploads, int TimeoutSeconds, int MaxPosterSide);
+public sealed record ManifestLimits(long MaxInputBytes, long ScratchBytes, int Concurrency, int MaxUploads, int TimeoutSeconds, int MaxPosterSide, long MaxAudioBytes);
 
 /// <param name="Format">The container, as the worker's allowlist names it, such as <c>mov</c> or <c>matroska</c>.</param>
 /// <param name="Bitrate">Bits per second over the whole file.</param>

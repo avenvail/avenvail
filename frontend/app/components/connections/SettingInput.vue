@@ -65,6 +65,13 @@
 			:placeholder="placeholder"
 			:kind="schema['x-editor'] === 'ai-decision-model' ? 'decision' : schema['x-editor'] === 'ai-extraction-model' ? 'extraction' : 'language'"
 		/>
+		<TranscriptionModelPicker
+			v-else-if="schema['x-editor'] === 'transcription-model'"
+			:id="id"
+			v-model="text"
+			:connection-id="draft ? undefined : connectionId"
+			:draft="draft"
+		/>
 		<USelect v-else-if="schema.enum" :id="id" v-model="choice" :items="options" class="w-full" />
 		<USwitch v-else-if="schema['x-type'] === 'boolean'" :id="id" :model-value="(model as boolean | undefined) ?? schema.default === true" @update:model-value="model = $event" />
 		<UInputNumber
