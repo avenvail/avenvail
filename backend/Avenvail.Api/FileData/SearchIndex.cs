@@ -660,11 +660,16 @@ public sealed partial class SqliteSearchIndex : ISearchIndex
                     SELECT 1 FROM "Attachments" a
                     WHERE a."Id" = "SearchEntries"."SourceId" AND a."FileId" = "SearchEntries"."FileId"
                       AND a."OwnerId" = "SearchEntries"."OwnerId" AND a."Kind" IN ('text', 'markdown'))
-                OR "Id" NOT IN (SELECT min("Id") FROM "SearchEntries" WHERE "Source" = 'attachment' GROUP BY "SourceId"))
+                OR "Id" NOT IN (SELECT min("Id") FROM "SearchEntries" WHERE "Source" = 'attachment' GROUP BY "SourceId")
+                OR EXISTS (
+                    SELECT 1 FROM "Attachments" a JOIN "Transcripts" t ON t."FileId" = a."FileId"
+                    WHERE a."Id" = "SearchEntries"."SourceId" AND a."Source" = 'transcript' AND t."State" = 'Outdated'))
             """, ct);
         var indexed = db.Database.SqlQueryRaw<Guid>("""SELECT "SourceId" AS "Value" FROM "SearchEntries" WHERE "Source" = 'attachment'""");
         var missing = await db.Set<Attachment>().AsNoTracking().Include(a => a.Blob)
             .Where(a => (a.Kind == "text" || a.Kind == "markdown") && !indexed.Contains(a.Id))
+            .Where(a => a.Source != ProvenanceSources.Transcript
+                || !db.Set<Transcription.Transcript>().Any(t => t.FileId == a.FileId && t.State == Transcription.TranscriptState.Outdated))
             .OrderBy(a => a.Id)
             .ToListAsync(ct);
         var added = 0;

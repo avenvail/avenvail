@@ -55,6 +55,9 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
     public const string PollJobType = "transcription.poll";
     public const string CleanupJobType = "transcription.cleanup";
 
+    /// <summary>The job stopped for good on Avenvail's side: its submit or poll job ran out of attempts.</summary>
+    public const string InterruptedError = "transcription_interrupted";
+
     /// <summary>How many times a job the engine lost is sent again.</summary>
     public const int MaxResubmits = 2;
 
@@ -116,9 +119,30 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         var language = string.IsNullOrWhiteSpace(ask.Language) ? null : ask.Language.Trim();
         var joinKey = string.Join('|', sourceKey, $"{connection.Id:N}:{connection.Revision}", language ?? "*", ask.Translate ? "en" : "-",
             ask.MaxDuration?.ToString("R", CultureInfo.InvariantCulture) ?? "-");
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return await JoinOrCreateAsync(ask, connection, joinKey, language, sourceBlobId, baseRevision, confirmed, ct);
+            }
+            catch (DbUpdateException) when (attempt < 2)
+            {
+                db.ChangeTracker.Clear();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Joins the running job with this key or starts one, and adds the request as its consumer, in one transaction: a job can't
+    /// finish or be cancelled between being found and being joined. The unique index on active join keys backs this up, so two
+    /// requests never start two jobs; the loser of that race joins the winner's job.
+    /// </summary>
+    private async Task<TranscriptionTicket> JoinOrCreateAsync(TranscriptionAsk ask, Connection connection, string joinKey, string? language,
+        Guid? sourceBlobId, int? baseRevision, bool confirmed, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         var job = await db.Set<TranscriptionJob>()
             .Where(j => j.JoinKey == joinKey && (j.State == TranscriptionJobState.Queued || j.State == TranscriptionJobState.Submitted) && j.CancelRequestedAt == null)
-            .OrderBy(j => j.CreatedAt)
             .FirstOrDefaultAsync(ct);
         var joined = job is not null;
         if (job is null)
@@ -156,12 +180,14 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         };
         db.Add(consumer);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return new TranscriptionTicket(consumer.Id, job.Id, joined);
     }
 
     /// <summary>Withdraws one request. The job is cancelled once no request remains.</summary>
     public async Task DetachAsync(Guid consumerId, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         var consumer = await db.Set<TranscriptionJobConsumer>().SingleOrDefaultAsync(c => c.Id == consumerId, ct);
         if (consumer is null || consumer.DetachedAt is not null)
         {
@@ -174,15 +200,18 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         {
             await RequestCancelAsync(consumer.JobId, ct);
         }
+        await tx.CommitAsync(ct);
     }
 
     /// <summary>Cancels the whole job for every request, as an administrator can.</summary>
     public async Task CancelJobAsync(Guid jobId, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         var now = DateTime.UtcNow;
         await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == jobId && c.DetachedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.DetachedAt, now).SetProperty(c => c.Outcome, "cancelled"), ct);
         await RequestCancelAsync(jobId, ct);
+        await tx.CommitAsync(ct);
     }
 
     public async Task<TranscriptionConsumerStatus?> StatusAsync(Guid consumerId, CancellationToken ct) =>
@@ -247,13 +276,96 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         }
     }
 
-    internal void QueueSubmit(TranscriptionJob job) => queue.Add(SubmitJobType, new { jobId = job.Id }, $"transcription-submit:{job.Id:N}:{job.Resubmits}");
+    internal void QueueSubmit(TranscriptionJob job) => queue.Add(SubmitJobType, new { jobId = job.Id }, SubmitKey(job));
+
+    internal static string SubmitKey(TranscriptionJob job) => $"transcription-submit:{job.Id:N}:{job.Resubmits}";
 
     internal static string PollKey(Guid jobId) => $"transcription-poll:{jobId:N}";
 
-    /// <summary>Removes finished jobs past their retention, with the results kept on them.</summary>
+    /// <summary>
+    /// Ends a job for every consumer still waiting on it, in the caller's transaction or its own. Does nothing to a job that already
+    /// ended. Returns the blobs to purge once committed.
+    /// </summary>
+    internal static async Task<List<Guid>> EndAsync(AvenvailDbContext db, TranscriptionJob job, TranscriptionJobState state, string outcome,
+        string? code, string? message, CancellationToken ct)
+    {
+        await using var own = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        var current = await db.Set<TranscriptionJob>().AsNoTracking().Where(j => j.Id == job.Id)
+            .Select(j => new { j.State, j.PendingResultBlobId }).SingleOrDefaultAsync(ct);
+        if (current is null || current.State is not (TranscriptionJobState.Queued or TranscriptionJobState.Submitted))
+        {
+            db.ChangeTracker.Clear();
+            return [];
+        }
+        var purge = new List<Guid>();
+        if (current.PendingResultBlobId is { } pending)
+        {
+            await db.Blobs.Where(b => b.Id == pending).ExecuteUpdateAsync(s => s.SetProperty(b => b.State, BlobState.PendingDelete), ct);
+            purge.Add(pending);
+        }
+        job.PendingResultBlobId = null;
+        job.State = state;
+        job.ErrorCode = code is null ? null : code.Length > 100 ? code[..100] : code;
+        job.Error = message is null ? null : message.Length > 2000 ? message[..2000] : message;
+        job.FinishedAt = DateTime.UtcNow;
+        await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == job.Id && c.Outcome == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Outcome, outcome), ct);
+        await db.SaveChangesAsync(ct);
+        if (own is not null)
+        {
+            await own.CommitAsync(ct);
+        }
+        return purge;
+    }
+
+    /// <summary>
+    /// Fails jobs that nothing will run any more: their submit or poll job ran out of attempts while its worker was gone, or
+    /// Avenvail stopped with no attempts left. Without this their consumers would wait forever and new requests would join them.
+    /// </summary>
+    public async Task<int> FailStrandedAsync(CancellationToken ct)
+    {
+        var settled = DateTime.UtcNow - TimeSpan.FromMinutes(1);
+        var candidates = await db.Set<TranscriptionJob>().AsNoTracking()
+            .Where(j => (j.State == TranscriptionJobState.Queued || j.State == TranscriptionJobState.Submitted) && j.CreatedAt < settled)
+            .OrderBy(j => j.CreatedAt)
+            .Select(j => j.Id)
+            .Take(500)
+            .ToListAsync(ct);
+        var failed = 0;
+        foreach (var id in candidates)
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var job = await db.Set<TranscriptionJob>().SingleOrDefaultAsync(j => j.Id == id, ct);
+            if (job is null || job.State is not (TranscriptionJobState.Queued or TranscriptionJobState.Submitted))
+            {
+                continue;
+            }
+            string[] keys = [SubmitKey(job), PollKey(job.Id)];
+            var scheduled = await db.Jobs.AsNoTracking().Where(j => keys.Contains(j.DedupKey!)).OrderByDescending(j => j.CreatedAt)
+                .Select(j => new { j.State, j.LastError }).ToListAsync(ct);
+            if (scheduled.Any(j => j.State is JobState.Queued or JobState.Running))
+            {
+                continue;
+            }
+            var reason = scheduled.FirstOrDefault(j => j.LastError is not null)?.LastError;
+            var purge = await EndAsync(db, job, TranscriptionJobState.Failed, "failed", InterruptedError,
+                reason is null ? "The transcription stopped and can't be resumed. Transcribe again." : $"The transcription stopped and can't be resumed: {reason}", ct);
+            await tx.CommitAsync(ct);
+            failed++;
+            foreach (var blob in purge)
+            {
+                await reconciler.TryPurgeAsync(blob, CancellationToken.None);
+            }
+        }
+        return failed;
+    }
+
+    /// <summary>Fails stranded jobs, then removes finished jobs past their retention, with the results kept on them.</summary>
     public async Task<int> CleanupAsync(CancellationToken ct)
     {
+        await FailStrandedAsync(ct);
+        db.ChangeTracker.Clear();
         var cutoff = DateTime.UtcNow - Retention;
         var old = await db.Set<TranscriptionJob>()
             .Where(j => j.FinishedAt != null && j.FinishedAt < cutoff)

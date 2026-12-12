@@ -36,7 +36,48 @@ public abstract class TranscriptionJobHandler(
 
     protected JobQueue Queue => queue;
 
-    public abstract Task RunAsync(JobContext job, CancellationToken ct);
+    protected TranscriptStore Store => store;
+
+    protected BlobWriter Writer => writer;
+
+    public async Task RunAsync(JobContext context, CancellationToken ct)
+    {
+        try
+        {
+            await RunJobAsync(context, ct);
+        }
+        catch (Exception e) when (e is not DeferJobException && (e is PermanentJobException || context.Attempt >= context.MaxAttempts))
+        {
+            await GiveUpAsync(context, e);
+            throw;
+        }
+    }
+
+    protected abstract Task RunJobAsync(JobContext context, CancellationToken ct);
+
+    /// <summary>The scheduler won't run this again: end the transcription job too, so its consumers hear and new requests don't join it.</summary>
+    private async Task GiveUpAsync(JobContext context, Exception error)
+    {
+        try
+        {
+            db.ChangeTracker.Clear();
+            if (await LoadAsync(context, CancellationToken.None) is not { } job)
+            {
+                return;
+            }
+            var (code, message) = error switch
+            {
+                NodeException n => (n.Code, n.Message),
+                OperationCanceledException => (TranscriptionService.InterruptedError, "The transcription took too long to send or check on, and ran out of attempts."),
+                _ => (TranscriptionService.InterruptedError, $"The transcription kept failing and ran out of attempts: {error.Message}"),
+            };
+            await FailAsync(job, code, message, CancellationToken.None);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "Failing the transcription for job {JobId} after its last attempt failed", context.Id);
+        }
+    }
 
     protected async Task<TranscriptionJob?> LoadAsync(JobContext context, CancellationToken ct)
     {
@@ -104,7 +145,7 @@ public abstract class TranscriptionJobHandler(
                     await FailAsync(job, "transcription_no_result", "The engine finished without a result.", ct);
                     return;
                 }
-                await FinishAsync(job, result, connectionName, ct);
+                await FinishAsync(job.Id, TranscriptDocument.From(result, connectionName, job.SourceBlobId), null, ct);
                 await ForgetRemoteAsync(client, job, ct);
                 return;
             case TranscriptionJobStates.Failed:
@@ -148,23 +189,19 @@ public abstract class TranscriptionJobHandler(
 
     protected async Task FailAsync(TranscriptionJob job, string code, string message, CancellationToken ct)
     {
-        job.State = TranscriptionJobState.Failed;
-        job.ErrorCode = code.Length > 100 ? code[..100] : code;
-        job.Error = message.Length > 2000 ? message[..2000] : message;
-        job.FinishedAt = DateTime.UtcNow;
-        await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == job.Id && c.Outcome == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Outcome, "failed"), ct);
-        await db.SaveChangesAsync(ct);
+        await EndAsync(job, TranscriptionJobState.Failed, "failed", code, message, ct);
         logger.LogInformation("Transcription {JobId} failed: {Code}", job.Id, code);
     }
 
-    protected async Task FinishCancelledAsync(TranscriptionJob job, CancellationToken ct)
+    protected Task FinishCancelledAsync(TranscriptionJob job, CancellationToken ct) =>
+        EndAsync(job, TranscriptionJobState.Cancelled, "cancelled", null, null, ct);
+
+    private async Task EndAsync(TranscriptionJob job, TranscriptionJobState state, string outcome, string? code, string? message, CancellationToken ct)
     {
-        job.State = TranscriptionJobState.Cancelled;
-        job.FinishedAt = DateTime.UtcNow;
-        await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == job.Id && c.Outcome == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.Outcome, "cancelled"), ct);
-        await db.SaveChangesAsync(ct);
+        foreach (var blob in await TranscriptionService.EndAsync(db, job, state, outcome, code, message, ct))
+        {
+            await reconciler.TryPurgeAsync(blob, CancellationToken.None);
+        }
     }
 
     private static async Task ForgetRemoteAsync(ITranscriptionClient client, TranscriptionJob job, CancellationToken ct)
@@ -183,140 +220,202 @@ public abstract class TranscriptionJobHandler(
     }
 
     /// <summary>
-    /// Commits a result. Each consumer is judged on its own: one that saves to the file writes only if the transcript is still at the
-    /// revision it saw, and only replaces edits it confirmed. No speech never replaces anything; it is remembered instead.
+    /// Commits a result. Consumers, cancellation and the transcript are read again inside the final transaction, so a consumer that
+    /// left meanwhile gets nothing and one that joined is served. Each is judged on its own: one that saves to the file writes only
+    /// if the transcript is still at the revision it saw, and only replaces edits it confirmed. No speech never replaces anything;
+    /// it is remembered instead.
     /// </summary>
-    private async Task FinishAsync(TranscriptionJob job, TranscriptionResult result, string connectionName, CancellationToken ct)
+    /// <param name="pendingBlobId">The stored result of an engine that answered at once; used as the kept result when one is needed.</param>
+    protected async Task FinishAsync(Guid jobId, TranscriptDocument document, Guid? pendingBlobId, CancellationToken ct)
     {
-        var document = TranscriptDocument.From(result, connectionName, job.SourceBlobId);
-        var consumers = await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == job.Id && c.DetachedAt == null).ToListAsync(ct);
-        job.Model = document.Model ?? job.Model;
-        if (document.NoSpeech)
-        {
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            if (job.FileId is { } fileId && job.SourceBlobId is { } blobId)
-            {
-                db.Add(new TranscriptionOutcome
-                {
-                    FileId = fileId,
-                    SourceBlobId = blobId,
-                    ConnectionId = job.ConnectionId,
-                    ConnectionRevision = job.ConnectionRevision,
-                    LanguageSetting = job.LanguageSetting,
-                    Translate = job.Translate,
-                    Model = document.Model,
-                });
-            }
-            foreach (var c in consumers)
-            {
-                c.Outcome = "no_speech";
-            }
-            Complete(job, noSpeech: true);
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-            return;
-        }
-
         WrittenBlob? kept = null;
-        if (consumers.Any(c => !c.SaveToFile))
-        {
-            var bytes = document.ToBytes();
-            if (bytes.Length > TranscriptStore.MaxBytes)
-            {
-                await FailAsync(job, "transcription_result_too_large", $"The transcript is {bytes.Length:N0} bytes; a transcript can be at most {TranscriptStore.MaxBytes:N0} bytes.", ct);
-                return;
-            }
-            using var stream = new MemoryStream(bytes, writable: false);
-            kept = await writer.WriteAsync(stream, bytes.Length, ct);
-        }
-        var savers = consumers.Where(c => c.SaveToFile).ToList();
         PreparedTranscript? prepared = null;
-        if (savers.Count > 0 && job.FileId is not null)
-        {
-            try
-            {
-                prepared = await store.PrepareAsync(document, ct);
-            }
-            catch (NodeException e)
-            {
-                if (kept is not null)
-                {
-                    await writer.ReleaseAsync(kept);
-                }
-                await FailAsync(job, e.Code, e.Message, ct);
-                return;
-            }
-        }
-
-        var purge = new List<Guid>();
+        var keptUsed = false;
         var preparedUsed = false;
+        var purge = new List<Guid>();
         try
         {
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            if (kept is not null)
+            for (var round = 0; ; round++)
             {
-                if (!await BlobWriter.ActivateAsync(db, kept, ct))
+                db.ChangeTracker.Clear();
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                var job = await db.Set<TranscriptionJob>().SingleOrDefaultAsync(j => j.Id == jobId, ct);
+                if (job is null || job.State is not (TranscriptionJobState.Queued or TranscriptionJobState.Submitted))
                 {
-                    throw new InvalidOperationException("The transcription result was reclaimed before it was committed.");
+                    return;
                 }
-                job.ResultBlobId = kept.Id;
-                foreach (var c in consumers.Where(c => !c.SaveToFile))
+                var consumers = await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == jobId && c.DetachedAt == null && c.Outcome == null).ToListAsync(ct);
+                if (consumers.Count == 0 || job.CancelRequestedAt is not null)
                 {
-                    c.Outcome = "result";
+                    purge.AddRange(await TranscriptionService.EndAsync(db, job, TranscriptionJobState.Cancelled, "cancelled", null, null, ct));
+                    await tx.CommitAsync(ct);
+                    return;
                 }
+                job.Model = document.Model ?? job.Model;
+                if (document.NoSpeech)
+                {
+                    if (job.FileId is { } noSpeechFile && job.SourceBlobId is { } blobId)
+                    {
+                        db.Add(new TranscriptionOutcome
+                        {
+                            FileId = noSpeechFile,
+                            SourceBlobId = blobId,
+                            ConnectionId = job.ConnectionId,
+                            ConnectionRevision = job.ConnectionRevision,
+                            LanguageSetting = job.LanguageSetting,
+                            Translate = job.Translate,
+                            Model = document.Model,
+                        });
+                    }
+                    foreach (var c in consumers)
+                    {
+                        c.Outcome = "no_speech";
+                    }
+                    purge.AddRange(await DropPendingAsync(job, ct));
+                    Complete(job, noSpeech: true);
+                    await db.SaveChangesAsync(ct);
+                    await tx.CommitAsync(ct);
+                    return;
+                }
+
+                var readers = consumers.Where(c => !c.SaveToFile).ToList();
+                var savers = job.FileId is null ? [] : consumers.Where(c => c.SaveToFile).ToList();
+                var needKept = readers.Count > 0 && pendingBlobId is null && kept is null;
+                var needPrepared = savers.Count > 0 && prepared is null;
+                if (needKept || needPrepared)
+                {
+                    if (round >= 2)
+                    {
+                        throw new InvalidOperationException($"Transcription {jobId} kept gaining consumers while its result was stored.");
+                    }
+                    await tx.RollbackAsync(ct);
+                    try
+                    {
+                        if (needKept)
+                        {
+                            kept = await WriteResultAsync(document, ct);
+                        }
+                        if (needPrepared)
+                        {
+                            prepared = await store.PrepareAsync(document, ct);
+                        }
+                    }
+                    catch (NodeException e)
+                    {
+                        db.ChangeTracker.Clear();
+                        if (await db.Set<TranscriptionJob>().SingleOrDefaultAsync(j => j.Id == jobId, ct) is { } failing)
+                        {
+                            await FailAsync(failing, e.Code, e.Message, ct);
+                        }
+                        return;
+                    }
+                    continue;
+                }
+
+                if (readers.Count > 0)
+                {
+                    if (pendingBlobId is { } pending)
+                    {
+                        job.ResultBlobId = pending;
+                    }
+                    else
+                    {
+                        if (!await BlobWriter.ActivateAsync(db, kept!, ct))
+                        {
+                            throw new InvalidOperationException("The transcription result was reclaimed before it was committed.");
+                        }
+                        job.ResultBlobId = kept!.Id;
+                        keptUsed = true;
+                    }
+                    foreach (var c in readers)
+                    {
+                        c.Outcome = "result";
+                    }
+                }
+                if (job.ResultBlobId != job.PendingResultBlobId)
+                {
+                    purge.AddRange(await DropPendingAsync(job, ct));
+                }
+                job.PendingResultBlobId = null;
+                if (savers.Count > 0 && job.FileId is { } fileId)
+                {
+                    var file = await db.Files.SingleOrDefaultAsync(f => f.Id == fileId, ct);
+                    if (file is null || file.State != FileState.Active || file.BlobId != job.SourceBlobId)
+                    {
+                        foreach (var c in savers)
+                        {
+                            c.Outcome = "source_changed";
+                        }
+                    }
+                    else
+                    {
+                        var transcript = await db.Set<Transcript>().AsNoTracking().SingleOrDefaultAsync(t => t.FileId == fileId, ct);
+                        var saver = savers.FirstOrDefault(c => MayReplace(c, transcript));
+                        foreach (var c in savers)
+                        {
+                            c.Outcome = c == saver ? "saved" : transcript is { Edited: true } ? "kept_edited" : "superseded";
+                        }
+                        if (saver is not null)
+                        {
+                            var (_, replaced) = await TranscriptStore.CommitAsync(db, file, prepared!,
+                                new TranscriptProvenance(job.ConnectionId, job.ConnectionRevision, job.LanguageSetting, job.Translate), edited: false, saver.RequestedBy, ct);
+                            purge.AddRange(replaced);
+                            preparedUsed = true;
+                        }
+                    }
+                }
+                Complete(job, noSpeech: false);
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                break;
             }
-            if (prepared is not null && job.FileId is { } fileId)
-            {
-                var file = await db.Files.SingleOrDefaultAsync(f => f.Id == fileId, ct);
-                if (file is null || file.State != FileState.Active || file.BlobId != job.SourceBlobId)
-                {
-                    foreach (var c in savers)
-                    {
-                        c.Outcome = "source_changed";
-                    }
-                }
-                else
-                {
-                    var transcript = await db.Set<Transcript>().AsNoTracking().SingleOrDefaultAsync(t => t.FileId == fileId, ct);
-                    var saver = savers.FirstOrDefault(c => MayReplace(c, transcript));
-                    foreach (var c in savers)
-                    {
-                        c.Outcome = c == saver ? "saved" : transcript is { Edited: true } ? "kept_edited" : "superseded";
-                    }
-                    if (saver is not null)
-                    {
-                        var (_, replaced) = await TranscriptStore.CommitAsync(db, file, prepared,
-                            new TranscriptProvenance(job.ConnectionId, job.ConnectionRevision, job.LanguageSetting, job.Translate), edited: false, saver.RequestedBy, ct);
-                        purge.AddRange(replaced);
-                        preparedUsed = true;
-                    }
-                }
-            }
-            Complete(job, noSpeech: false);
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
         }
         catch
         {
             db.ChangeTracker.Clear();
-            if (kept is not null)
+            keptUsed = false;
+            preparedUsed = false;
+            purge.Clear();
+            throw;
+        }
+        finally
+        {
+            if (kept is not null && !keptUsed)
             {
                 await writer.ReleaseAsync(kept);
             }
-            if (prepared is not null)
+            if (prepared is not null && !preparedUsed)
             {
                 await store.ReleaseAsync(prepared);
             }
-            throw;
+            foreach (var id in purge)
+            {
+                await reconciler.TryPurgeAsync(id, CancellationToken.None);
+            }
         }
-        if (prepared is not null && !preparedUsed)
+    }
+
+    /// <summary>Stores a result as a Pending blob, to activate in the transaction that records it. Fails when it's over the allowance.</summary>
+    protected async Task<WrittenBlob> WriteResultAsync(TranscriptDocument document, CancellationToken ct)
+    {
+        var bytes = document.ToBytes();
+        if (bytes.Length > TranscriptStore.MaxBytes)
         {
-            await store.ReleaseAsync(prepared);
+            throw new NodeException("transcription_result_too_large", $"The transcript is {bytes.Length:N0} bytes; a transcript can be at most {TranscriptStore.MaxBytes:N0} bytes.");
         }
-        foreach (var id in purge)
+        using var stream = new MemoryStream(bytes, writable: false);
+        return await writer.WriteAsync(stream, bytes.Length, ct);
+    }
+
+    private async Task<List<Guid>> DropPendingAsync(TranscriptionJob job, CancellationToken ct)
+    {
+        if (job.PendingResultBlobId is not { } pending)
         {
-            await reconciler.TryPurgeAsync(id, CancellationToken.None);
+            return [];
         }
+        job.PendingResultBlobId = null;
+        await db.Blobs.Where(b => b.Id == pending).ExecuteUpdateAsync(s => s.SetProperty(b => b.State, BlobState.PendingDelete), ct);
+        return [pending];
     }
 
     /// <summary>A consumer may write only over the revision it saw, and over edits only when it confirmed replacing them.</summary>
@@ -385,7 +484,7 @@ public sealed class TranscriptionSubmitJob(
     /// <summary>Reading and uploading the largest recording at the slowest rate connections allow, plus the five-minute answer.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(4L * 1024 * 1024 * 1024 / Outbound.MinUploadBytesPerSecond) + TimeSpan.FromMinutes(10);
 
-    public override async Task RunAsync(JobContext context, CancellationToken ct)
+    protected override async Task RunJobAsync(JobContext context, CancellationToken ct)
     {
         if (await LoadAsync(context, ct) is not { } job || job.State != TranscriptionJobState.Queued)
         {
@@ -434,16 +533,53 @@ public sealed class TranscriptionSubmitJob(
             }
             job.RemoteJobId = status.JobId;
             job.SubmittedAt = DateTime.UtcNow;
-            job.State = TranscriptionJobState.Submitted;
-            if (TranscriptionJobStates.IsFinished(status.State))
+            if (status.State is TranscriptionJobStates.Failed or TranscriptionJobStates.Cancelled)
             {
-                await Db.SaveChangesAsync(ct);
                 await HandleAsync(job, status, client, lease.Name, ct);
                 return;
             }
-            job.Progress = status.Progress;
-            Queue.Add(TranscriptionService.PollJobType, new { jobId = job.Id }, TranscriptionService.PollKey(job.Id), DateTime.UtcNow + FirstPoll);
-            await Db.SaveChangesAsync(ct);
+            var due = DateTime.UtcNow + FirstPoll;
+            WrittenBlob? pending = null;
+            if (status.State == TranscriptionJobStates.Completed)
+            {
+                if (status.Result is not { } result)
+                {
+                    await FailAsync(job, "transcription_no_result", "The engine finished without a result.", ct);
+                    return;
+                }
+                try
+                {
+                    pending = await WriteResultAsync(TranscriptDocument.From(result, lease.Name, job.SourceBlobId), ct);
+                }
+                catch (NodeException e)
+                {
+                    await FailAsync(job, e.Code, e.Message, ct);
+                    return;
+                }
+                due = DateTime.UtcNow;
+            }
+            try
+            {
+                await using var tx = await Db.Database.BeginTransactionAsync(ct);
+                if (pending is not null)
+                {
+                    if (!await BlobWriter.ActivateAsync(Db, pending, ct))
+                    {
+                        throw new InvalidOperationException("The transcription result was reclaimed before it was recorded.");
+                    }
+                    job.PendingResultBlobId = pending.Id;
+                }
+                job.State = TranscriptionJobState.Submitted;
+                job.Progress = status.Progress;
+                Queue.Add(TranscriptionService.PollJobType, new { jobId = job.Id }, TranscriptionService.PollKey(job.Id), due);
+                await Db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+            }
+            catch when (pending is not null)
+            {
+                await Writer.ReleaseAsync(pending);
+                throw;
+            }
         }
         finally
         {
@@ -465,10 +601,21 @@ public sealed class TranscriptionPollJob(
     ILogger<TranscriptionPollJob> logger)
     : TranscriptionJobHandler(db, connections, registry, service, store, writer, reconciler, queue, logger)
 {
-    public override async Task RunAsync(JobContext context, CancellationToken ct)
+    protected override async Task RunJobAsync(JobContext context, CancellationToken ct)
     {
         if (await LoadAsync(context, ct) is not { } job)
         {
+            return;
+        }
+        if (job.PendingResultBlobId is { } pending)
+        {
+            var key = await Db.Blobs.AsNoTracking().Where(b => b.Id == pending).Select(b => b.ObjectKey).SingleAsync(ct);
+            TranscriptDocument document;
+            await using (var stream = await Store.OpenAsync(key, ct))
+            {
+                document = await TranscriptDocument.ParseAsync(stream, ct);
+            }
+            await FinishAsync(job.Id, document, pending, ct);
             return;
         }
         if (job.State == TranscriptionJobState.Queued)

@@ -5,11 +5,13 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Avenvail.Api.Data;
 using Avenvail.Api.FileData;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Plugins;
 using Avenvail.Api.Processing;
+using Avenvail.Api.Storage;
 using Avenvail.Api.Transcription;
 using Avenvail.Api.Workflows;
 using Avenvail.Plugins;
@@ -48,6 +50,9 @@ public sealed class FakeTranscriptionConnectionType : IConnectionType<FakeTransc
 
     public static Func<TranscriptionResult> Result { get; set; } = () => Sample();
 
+    /// <summary>Answers each submission instead of queueing it; may throw. Gets the request and how many were submitted.</summary>
+    public static Func<TranscriptionRequest, int, TranscriptionJobStatus>? Submit { get; set; }
+
     public static List<TranscriptionRequest> Submitted { get; } = [];
 
     public static List<string> Cancelled { get; } = [];
@@ -67,6 +72,8 @@ public sealed class FakeTranscriptionConnectionType : IConnectionType<FakeTransc
     public static void Reset()
     {
         Check = null;
+        Submit = null;
+        HookedStorage.OnPut = null;
         Result = () => Sample();
         Submitted.Clear();
         Cancelled.Clear();
@@ -86,11 +93,13 @@ public sealed class FakeTranscriptionConnectionType : IConnectionType<FakeTransc
             {
                 await stream.CopyToAsync(Stream.Null, ct);
             }
+            int count;
             lock (Submitted)
             {
                 Submitted.Add(request);
-                return new TranscriptionJobStatus($"remote-{Submitted.Count}", TranscriptionJobStates.Queued);
+                count = Submitted.Count;
             }
+            return Submit?.Invoke(request, count) ?? new TranscriptionJobStatus($"remote-{count}", TranscriptionJobStates.Queued);
         }
 
         public Task<TranscriptionJobStatus> GetAsync(string jobId, CancellationToken ct)
@@ -107,6 +116,39 @@ public sealed class FakeTranscriptionConnectionType : IConnectionType<FakeTransc
     }
 }
 
+/// <summary>Storage that lets a test act while a blob is being written, such as between a result arriving and being committed.</summary>
+public sealed class HookedStorage(IStorageProvider inner) : IStorageProvider
+{
+    public static Func<Task>? OnPut { get; set; }
+
+    public string Id => inner.Id;
+
+    public async Task<StoredObject> PutAsync(string key, Stream content, CancellationToken ct)
+    {
+        if (OnPut is { } hook)
+        {
+            OnPut = null;
+            await hook();
+        }
+        return await inner.PutAsync(key, content, ct);
+    }
+
+    public Task<Stream> OpenReadAsync(string key, ReadRange? range, CancellationToken ct) => inner.OpenReadAsync(key, range, ct);
+
+    public Task<ObjectMetadata> StatAsync(string key, CancellationToken ct) => inner.StatAsync(key, ct);
+
+    public Task DeleteAsync(string key, CancellationToken ct) => inner.DeleteAsync(key, ct);
+
+    public static void Install(IServiceCollection services)
+    {
+        var original = services.Last(d => d.ServiceType == typeof(IStorageProvider));
+        services.Remove(original);
+        services.AddSingleton<IStorageProvider>(sp => new HookedStorage(original.ImplementationFactory is { } factory
+            ? (IStorageProvider)factory(sp)
+            : original.ImplementationInstance as IStorageProvider ?? (IStorageProvider)ActivatorUtilities.CreateInstance(sp, original.ImplementationType!)));
+    }
+}
+
 [Collection(FakeTranscriptionConnectionType.Collection)]
 public sealed class TranscriptionTests : IDisposable
 {
@@ -114,7 +156,11 @@ public sealed class TranscriptionTests : IDisposable
 
     private readonly AvenvailFactory _factory = new()
     {
-        ExtraServices = s => s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(FakeTranscriptionPlugin)),
+        ExtraServices = s =>
+        {
+            s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(FakeTranscriptionPlugin));
+            HookedStorage.Install(s);
+        },
     };
 
     public TranscriptionTests() => FakeTranscriptionConnectionType.Reset();
@@ -187,6 +233,21 @@ public sealed class TranscriptionTests : IDisposable
                 return runs;
             }
         }
+    }
+
+    /// <summary>Runs due jobs one at a time until one of <paramref name="type"/> has run.</summary>
+    private async Task RunNextAsync(string type)
+    {
+        var runner = _factory.Services.GetRequiredService<JobRunner>();
+        while (await runner.ClaimAsync("test", CancellationToken.None) is { } job)
+        {
+            await runner.RunAsync(job, CancellationToken.None);
+            if (job.Type == type)
+            {
+                return;
+            }
+        }
+        Assert.Fail($"No {type} job was due.");
     }
 
     private Task<Transcript?> TranscriptAsync(Guid fileId) => WithDb(db => db.Set<Transcript>().AsNoTracking().SingleOrDefaultAsync(t => t.FileId == fileId));
@@ -680,6 +741,244 @@ public sealed class TranscriptionTests : IDisposable
         var over = await Assert.ThrowsAsync<NodeException>(() =>
             store.CreateSystemAttachmentAsync("Transcript", AttachmentKind.Text, new string('a', TranscriptStore.MaxBytes + 1), CancellationToken.None));
         Assert.Equal("attachment_too_large", over.Code);
+    }
+
+    [Fact]
+    public async Task Outdated_transcripts_stay_out_of_search_after_reconciling_and_rebuilding()
+    {
+        var current = await TranscribedAsync();
+        var outdated = await UploadAsync("other.mp3");
+        await RequestAsync(outdated, (await TranscriptAsync(current))!.ConnectionId!.Value);
+        await RunJobsAsync();
+        await MarkEditedAsync(outdated);
+        await ReplaceContentAsync(outdated);
+        await WithDb(db => db.Database.ExecuteSqlRawAsync("""DELETE FROM "SearchEntries" WHERE "Source" = 'attachment'"""));
+
+        await WithDb(async db => await db.Search.ReconcileAsync(db, _factory.Services.GetRequiredService<IStorageProvider>(), NullLogger.Instance, CancellationToken.None));
+        var found = await SearchAsync("budget");
+        Assert.Contains(current, found);
+        Assert.DoesNotContain(outdated, found);
+
+        await WithDb(async db => await db.Search.RebuildAsync(db, _factory.Services.GetRequiredService<IStorageProvider>(), NullLogger.Instance, CancellationToken.None));
+        found = await SearchAsync("budget");
+        Assert.Contains(current, found);
+        Assert.DoesNotContain(outdated, found);
+    }
+
+    [Fact]
+    public async Task An_outdated_transcript_that_slipped_into_search_is_removed_by_reconciling()
+    {
+        var id = await TranscribedAsync();
+        await MarkEditedAsync(id);
+        await ReplaceContentAsync(id);
+        var text = (await AttachmentsAsync(id)).Single(a => a.Name == TranscriptStore.TextName);
+        await WithDb(async db =>
+        {
+            await db.Search.AddAttachmentAsync(db, text.Id, id, "Hello team. The budget review is on Friday.", CancellationToken.None);
+            return 0;
+        });
+        Assert.Contains(id, await SearchAsync("budget"));
+
+        await WithDb(async db => await db.Search.ReconcileAsync(db, _factory.Services.GetRequiredService<IStorageProvider>(), NullLogger.Instance, CancellationToken.None));
+
+        Assert.DoesNotContain(id, await SearchAsync("budget"));
+    }
+
+    [Fact]
+    public async Task A_submission_that_runs_out_of_attempts_fails_the_job_for_its_consumers()
+    {
+        FakeTranscriptionConnectionType.Submit = (_, _) => throw new HttpRequestException("The engine is unreachable.");
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        var ticket = await RequestAsync(id, connection);
+
+        await RunJobsAsync();
+
+        var job = await JobAsync(ticket.JobId);
+        Assert.Equal((TranscriptionJobState.Failed, TranscriptionService.InterruptedError), (job.State, job.ErrorCode));
+        Assert.NotNull(job.FinishedAt);
+        Assert.Contains("unreachable", job.Error);
+        Assert.Equal("failed", (await ConsumerAsync(ticket.ConsumerId)).Outcome);
+        Assert.Equal(5, FakeTranscriptionConnectionType.Submitted.Count);
+
+        FakeTranscriptionConnectionType.Submit = null;
+        var again = await RequestAsync(id, connection);
+        Assert.False(again.Joined);
+        Assert.NotEqual(ticket.JobId, again.JobId);
+    }
+
+    [Fact]
+    public async Task Checking_on_a_job_that_runs_out_of_attempts_fails_it_and_lets_new_requests_start_over()
+    {
+        FakeTranscriptionConnectionType.Check = (_, _) => throw new HttpRequestException("The engine is unreachable.");
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        var ticket = await RequestAsync(id, connection);
+
+        await RunJobsAsync();
+
+        var job = await JobAsync(ticket.JobId);
+        Assert.Equal((TranscriptionJobState.Failed, TranscriptionService.InterruptedError), (job.State, job.ErrorCode));
+        Assert.Equal("failed", (await ConsumerAsync(ticket.ConsumerId)).Outcome);
+        Assert.Equal(5, FakeTranscriptionConnectionType.Checks);
+        Assert.False((await RequestAsync(id, connection)).Joined);
+    }
+
+    [Fact]
+    public async Task A_job_whose_scheduled_work_was_lost_is_failed_by_cleanup()
+    {
+        FakeTranscriptionConnectionType.Check = (job, _) => new TranscriptionJobStatus(job, TranscriptionJobStates.Transcribing, 0.5);
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+        var runner = _factory.Services.GetRequiredService<JobRunner>();
+        while (await runner.ClaimAsync("test", CancellationToken.None) is { } claimed)
+        {
+            await runner.RunAsync(claimed, CancellationToken.None);
+        }
+        Assert.Equal(TranscriptionJobState.Submitted, (await JobAsync(ticket.JobId)).State);
+        var old = DateTime.UtcNow.AddMinutes(-5);
+        await WithDb(db => db.Set<TranscriptionJob>().Where(j => j.Id == ticket.JobId).ExecuteUpdateAsync(s => s.SetProperty(j => j.CreatedAt, old)));
+
+        Assert.Equal(0, await WithService(s => s.FailStrandedAsync(CancellationToken.None)));
+        Assert.Equal(TranscriptionJobState.Submitted, (await JobAsync(ticket.JobId)).State);
+
+        await WithDb(db => db.Jobs.Where(j => j.Type == TranscriptionService.PollJobType).ExecuteUpdateAsync(s => s
+            .SetProperty(j => j.State, JobState.Failed).SetProperty(j => j.LastError, "The job stopped responding, and it has no attempts left.")));
+        Assert.Equal(1, await WithService(s => s.FailStrandedAsync(CancellationToken.None)));
+
+        var job = await JobAsync(ticket.JobId);
+        Assert.Equal((TranscriptionJobState.Failed, TranscriptionService.InterruptedError), (job.State, job.ErrorCode));
+        Assert.Contains("stopped responding", job.Error);
+        Assert.Equal("failed", (await ConsumerAsync(ticket.ConsumerId)).Outcome);
+    }
+
+    [Fact]
+    public async Task Simultaneous_identical_requests_share_one_job_and_one_submission()
+    {
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        var owner = await AdminIdAsync();
+
+        var tickets = await Task.WhenAll(Enumerable.Range(0, 8).Select(i => Task.Run(() => WithService(s => s.RequestAsync(
+            new TranscriptionAsk(owner, connection, i % 2 == 0 ? TranscriptionOrigin.Automatic : TranscriptionOrigin.Workflow, owner, FileId: id), CancellationToken.None)))));
+
+        Assert.Single(tickets.Select(t => t.JobId).Distinct());
+        Assert.Single(tickets, t => !t.Joined);
+        await RunJobsAsync();
+        Assert.Single(FakeTranscriptionConnectionType.Submitted);
+        foreach (var t in tickets)
+        {
+            Assert.NotNull((await ConsumerAsync(t.ConsumerId)).Outcome);
+        }
+    }
+
+    [Fact]
+    public async Task The_database_refuses_a_second_active_job_with_the_same_join_key()
+    {
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+        var job = await JobAsync(ticket.JobId);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => WithDb(async db =>
+        {
+            db.Add(new TranscriptionJob
+            {
+                FileId = job.FileId,
+                SourceBlobId = job.SourceBlobId,
+                OwnerId = job.OwnerId,
+                ConnectionId = job.ConnectionId,
+                ConnectionRevision = job.ConnectionRevision,
+                JoinKey = job.JoinKey,
+                IdempotencyKey = "avenvail-duplicate",
+            });
+            return await db.SaveChangesAsync();
+        }));
+    }
+
+    [Fact]
+    public async Task A_consumer_that_detaches_while_the_result_is_stored_doesnt_get_it_committed()
+    {
+        var id = await TranscribedAsync();
+        await MarkEditedAsync(id);
+        var revision = (await TranscriptAsync(id))!.Revision;
+        var ticket = await RequestAsync(id, (await TranscriptAsync(id))!.ConnectionId!.Value, confirm: true);
+        HookedStorage.OnPut = () => WithService(async s =>
+        {
+            await s.DetachAsync(ticket.ConsumerId, CancellationToken.None);
+            return 0;
+        });
+
+        await RunJobsAsync();
+
+        var transcript = await TranscriptAsync(id);
+        Assert.Equal((revision, true), (transcript!.Revision, transcript.Edited));
+        Assert.Equal("detached", (await ConsumerAsync(ticket.ConsumerId)).Outcome);
+        Assert.Equal(TranscriptionJobState.Cancelled, (await JobAsync(ticket.JobId)).State);
+        Assert.Null(HookedStorage.OnPut);
+    }
+
+    [Fact]
+    public async Task A_consumer_that_joins_while_the_result_is_stored_is_served_too()
+    {
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        var first = await RequestAsync(id, connection);
+        TranscriptionTicket? late = null;
+        HookedStorage.OnPut = async () => late = await RequestAsync(id, connection, TranscriptionOrigin.Workflow, save: false);
+
+        await RunJobsAsync();
+
+        Assert.NotNull(late);
+        Assert.Equal(first.JobId, late.JobId);
+        Assert.Equal("saved", (await ConsumerAsync(first.ConsumerId)).Outcome);
+        Assert.Equal("result", (await ConsumerAsync(late.ConsumerId)).Outcome);
+        Assert.Equal("Hello team. The budget review is on Friday.", (await WithService(s => s.ResultAsync(late.ConsumerId, CancellationToken.None)))!.Text);
+    }
+
+    [Fact]
+    public async Task A_result_returned_with_the_submission_survives_a_failed_commit()
+    {
+        FakeTranscriptionConnectionType.Submit = (_, n) => new TranscriptionJobStatus($"sync-{n}", TranscriptionJobStates.Completed, 1, FakeTranscriptionConnectionType.Result());
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+        await RunNextAsync(TranscriptionService.SubmitJobType);
+
+        var job = await JobAsync(ticket.JobId);
+        Assert.Equal(TranscriptionJobState.Submitted, job.State);
+        Assert.NotNull(job.PendingResultBlobId);
+        var pending = job.PendingResultBlobId!.Value;
+        Assert.Equal(BlobState.Active, await WithDb(db => db.Blobs.Where(b => b.Id == pending).Select(b => b.State).SingleAsync()));
+        Assert.Null(await TranscriptAsync(id));
+
+        HookedStorage.OnPut = () => throw new IOException("The disk is full.");
+        await RunNextAsync(TranscriptionService.PollJobType);
+        Assert.Equal(TranscriptionJobState.Submitted, (await JobAsync(ticket.JobId)).State);
+
+        await RunJobsAsync();
+
+        Assert.Single(FakeTranscriptionConnectionType.Submitted);
+        Assert.Equal(0, FakeTranscriptionConnectionType.Checks);
+        job = await JobAsync(ticket.JobId);
+        Assert.Equal((TranscriptionJobState.Completed, (Guid?)null), (job.State, job.PendingResultBlobId));
+        Assert.Equal("saved", (await ConsumerAsync(ticket.ConsumerId)).Outcome);
+        Assert.Equal(BlobState.Deleted, await WithDb(db => db.Blobs.Where(b => b.Id == pending).Select(b => b.State).SingleAsync()));
+        Assert.Contains(id, await SearchAsync("budget"));
+    }
+
+    [Fact]
+    public async Task A_result_returned_with_the_submission_serves_workflow_consumers_from_the_stored_copy()
+    {
+        FakeTranscriptionConnectionType.Submit = (_, n) => new TranscriptionJobStatus($"sync-{n}", TranscriptionJobStates.Completed, 1, FakeTranscriptionConnectionType.Result());
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync(), TranscriptionOrigin.Workflow, save: false);
+
+        await RunJobsAsync();
+
+        var job = await JobAsync(ticket.JobId);
+        Assert.Equal(TranscriptionJobState.Completed, job.State);
+        Assert.NotNull(job.ResultBlobId);
+        Assert.Null(job.PendingResultBlobId);
+        Assert.Equal("Hello team. The budget review is on Friday.", (await WithService(s => s.ResultAsync(ticket.ConsumerId, CancellationToken.None)))!.Text);
     }
 }
 

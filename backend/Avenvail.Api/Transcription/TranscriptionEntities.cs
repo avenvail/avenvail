@@ -79,6 +79,12 @@ public sealed class TranscriptionJob
     /// <summary>The result as canonical JSON, kept for consumers that don't save it to the file. Removed with the job.</summary>
     public Guid? ResultBlobId { get; set; }
 
+    /// <summary>
+    /// A result the engine returned with the submission, stored before the job leaves Queued so a failed commit or a restart can
+    /// still finish it: engines that answer at once can't be asked again.
+    /// </summary>
+    public Guid? PendingResultBlobId { get; set; }
+
     /// <summary>Set once the result is in: whether the engine found speech.</summary>
     public bool? NoSpeech { get; set; }
 
@@ -181,7 +187,9 @@ public static class TranscriptionModel
             j.Property(x => x.RemoteJobId).HasMaxLength(200);
             j.Property(x => x.ErrorCode).HasMaxLength(100);
             j.Property(x => x.Error).HasMaxLength(2000);
-            j.HasIndex(x => new { x.JoinKey, x.State });
+            j.HasIndex(x => x.JoinKey).IsUnique()
+                .HasFilter("\"State\" IN ('Queued', 'Submitted') AND \"CancelRequestedAt\" IS NULL")
+                .HasDatabaseName("IX_TranscriptionJobs_JoinKey_Active");
             j.HasIndex(x => new { x.FileId, x.State });
             j.HasIndex(x => new { x.State, x.FinishedAt });
             j.HasIndex(x => x.RunId);

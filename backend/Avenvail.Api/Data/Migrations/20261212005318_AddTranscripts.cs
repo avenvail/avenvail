@@ -36,6 +36,7 @@ namespace Avenvail.Api.Data.Migrations
                     ErrorCode = table.Column<string>(type: "TEXT", maxLength: 100, nullable: true),
                     Error = table.Column<string>(type: "TEXT", maxLength: 2000, nullable: true),
                     ResultBlobId = table.Column<Guid>(type: "TEXT", nullable: true),
+                    PendingResultBlobId = table.Column<Guid>(type: "TEXT", nullable: true),
                     NoSpeech = table.Column<bool>(type: "INTEGER", nullable: true),
                     CreatedAt = table.Column<DateTime>(type: "TEXT", nullable: false),
                     SubmittedAt = table.Column<DateTime>(type: "TEXT", nullable: true),
@@ -176,9 +177,11 @@ namespace Avenvail.Api.Data.Migrations
                 columns: new[] { "FileId", "State" });
 
             migrationBuilder.CreateIndex(
-                name: "IX_TranscriptionJobs_JoinKey_State",
+                name: "IX_TranscriptionJobs_JoinKey_Active",
                 table: "TranscriptionJobs",
-                columns: new[] { "JoinKey", "State" });
+                column: "JoinKey",
+                unique: true,
+                filter: "\"State\" IN ('Queued', 'Submitted') AND \"CancelRequestedAt\" IS NULL");
 
             migrationBuilder.CreateIndex(
                 name: "IX_TranscriptionJobs_RunId",

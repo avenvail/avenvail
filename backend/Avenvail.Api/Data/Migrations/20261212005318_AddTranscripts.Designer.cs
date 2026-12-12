@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Avenvail.Api.Data.Migrations
 {
     [DbContext(typeof(AvenvailDbContext))]
-    [Migration("20261212001716_AddTranscripts")]
+    [Migration("20261212005318_AddTranscripts")]
     partial class AddTranscripts
     {
         /// <inheritdoc />
@@ -1795,6 +1795,9 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("PendingResultBlobId")
+                        .HasColumnType("TEXT");
+
                     b.Property<double?>("Progress")
                         .HasColumnType("REAL");
 
@@ -1832,11 +1835,14 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.HasIndex("ConnectionId");
 
+                    b.HasIndex("JoinKey")
+                        .IsUnique()
+                        .HasDatabaseName("IX_TranscriptionJobs_JoinKey_Active")
+                        .HasFilter("\"State\" IN ('Queued', 'Submitted') AND \"CancelRequestedAt\" IS NULL");
+
                     b.HasIndex("RunId");
 
                     b.HasIndex("FileId", "State");
-
-                    b.HasIndex("JoinKey", "State");
 
                     b.HasIndex("State", "FinishedAt");
 

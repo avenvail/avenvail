@@ -122,7 +122,7 @@ builder.Services.AddScoped<Avenvail.Api.Transcription.TranscriptionSubmitJob>();
 builder.Services.AddSingleton(new JobType(Avenvail.Api.Transcription.TranscriptionService.SubmitJobType, typeof(Avenvail.Api.Transcription.TranscriptionSubmitJob), 5, Avenvail.Api.Transcription.TranscriptionSubmitJob.Timeout, Long: true));
 builder.Services.AddJob<Avenvail.Api.Transcription.TranscriptionPollJob>(Avenvail.Api.Transcription.TranscriptionService.PollJobType, maxAttempts: 5, timeout: TimeSpan.FromMinutes(10));
 builder.Services.AddJob<Avenvail.Api.Transcription.TranscriptionCleanupJob>(Avenvail.Api.Transcription.TranscriptionService.CleanupJobType, maxAttempts: 3);
-builder.Services.AddRecurringJob(Avenvail.Api.Transcription.TranscriptionService.CleanupJobType, TimeSpan.FromHours(1));
+builder.Services.AddRecurringJob(Avenvail.Api.Transcription.TranscriptionService.CleanupJobType, TimeSpan.FromMinutes(5));
 builder.Services.AddSingleton<ProcessorConnections>();
 builder.Services.AddSingleton<Avenvail.Plugins.IProcessorConnections>(sp => sp.GetRequiredService<ProcessorConnections>());
 builder.Services.AddScoped<FileProcessorJob>();
