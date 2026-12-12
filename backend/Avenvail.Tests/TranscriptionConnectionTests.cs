@@ -852,6 +852,23 @@ public sealed class AiTranscriptionLimitTests : IAsyncLifetime
         _factory.Dispose();
     }
 
+    [Theory]
+    [InlineData("openai", "https://api.openai.com/v1")]
+    [InlineData("groq", "https://api.groq.com/openai/v1")]
+    public async Task Presets_with_an_upload_limit_save(string preset, string address)
+    {
+        var cookie = await _factory.LoginAsync(AvenvailFactory.AdminUserName);
+        using var client = _factory.CreateClient();
+        var created = await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Post, "/api/v1/connections", JsonContent.Create(new
+        {
+            typeId = OpenAiCompatibleConnection.TypeId,
+            presetId = preset,
+            name = preset,
+            settings = new { baseUrl = address, apiKey = "not-a-key" },
+        }), cookie));
+        Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task Transcripts_over_8_MiB_are_read_and_model_lists_keep_their_limit()
     {
