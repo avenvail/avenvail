@@ -34,6 +34,8 @@ public abstract class TranscriptionJobHandler(
 
     protected AvenvailDbContext Db => db;
 
+    protected TranscriptionService Service => service;
+
     protected JobQueue Queue => queue;
 
     protected TranscriptStore Store => store;
@@ -666,10 +668,15 @@ public sealed class TranscriptionPollJob(
         if (job.State == TranscriptionJobState.Queued)
         {
             var submitKey = TranscriptionService.SubmitKey(job);
-            var sending = await Db.Jobs.AsNoTracking().AnyAsync(j => j.DedupKey == submitKey && j.State == JobState.Running, ct);
-            if (job.CancelRequestedAt is not null && !sending)
+            var submit = await Db.Jobs.AsNoTracking().Where(j => j.DedupKey == submitKey && (j.State == JobState.Queued || j.State == JobState.Running))
+                .Select(j => (JobState?)j.State).FirstOrDefaultAsync(ct);
+            if (job.CancelRequestedAt is not null && submit != JobState.Running)
             {
                 await FinishCancelledAsync(job, ct);
+                return;
+            }
+            if (submit is null && await Service.FailUnsentAsync(job.Id, ct))
+            {
                 return;
             }
             throw new DeferJobException(FirstPoll, $"Transcription {job.Id} is waiting to be sent.");

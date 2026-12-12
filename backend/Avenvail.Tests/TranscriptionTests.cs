@@ -826,6 +826,50 @@ public sealed class TranscriptionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_resubmission_that_dies_on_its_last_attempt_fails_instead_of_polling_forever()
+    {
+        FakeTranscriptionConnectionType.Check = (_, _) => throw new NodeException(TranscriptionErrors.JobLost, "Unknown job.");
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+        await RunNextAsync(TranscriptionService.SubmitJobType);
+        await WithDb(db => db.Jobs.Where(j => j.Type == TranscriptionService.PollJobType).ExecuteUpdateAsync(s => s.SetProperty(j => j.DueAt, DateTime.UtcNow)));
+        await RunNextAsync(TranscriptionService.PollJobType);
+        var lost = await JobAsync(ticket.JobId);
+        Assert.Equal((TranscriptionJobState.Queued, 1), (lost.State, lost.Resubmits));
+
+        await WithDb(db => db.Jobs.Where(j => j.Type == TranscriptionService.SubmitJobType && j.State == JobState.Queued).ExecuteUpdateAsync(s => s
+            .SetProperty(j => j.State, JobState.Failed).SetProperty(j => j.LastError, "The job stopped responding, and it has no attempts left.")));
+        await WithDb(db => db.Jobs.Where(j => j.Type == TranscriptionService.PollJobType).ExecuteUpdateAsync(s => s.SetProperty(j => j.DueAt, DateTime.UtcNow)));
+        await RunNextAsync(TranscriptionService.PollJobType);
+
+        var job = await JobAsync(ticket.JobId);
+        Assert.Equal((TranscriptionJobState.Failed, TranscriptionService.InterruptedError), (job.State, job.ErrorCode));
+        Assert.Contains("stopped responding", job.Error);
+        Assert.Equal("failed", (await ConsumerAsync(ticket.ConsumerId)).Outcome);
+        Assert.Equal(0, await WithDb(db => db.Jobs.CountAsync(j => j.Type.StartsWith("transcription.") && (j.State == JobState.Queued || j.State == JobState.Running))));
+        Assert.Single(FakeTranscriptionConnectionType.Submitted);
+    }
+
+    [Fact]
+    public async Task Cleanup_fails_a_queued_job_kept_company_only_by_a_poll()
+    {
+        FakeTranscriptionConnectionType.Check = (_, _) => throw new NodeException(TranscriptionErrors.JobLost, "Unknown job.");
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+        await RunNextAsync(TranscriptionService.SubmitJobType);
+        await WithDb(db => db.Jobs.Where(j => j.Type == TranscriptionService.PollJobType).ExecuteUpdateAsync(s => s.SetProperty(j => j.DueAt, DateTime.UtcNow)));
+        await RunNextAsync(TranscriptionService.PollJobType);
+        await WithDb(db => db.Jobs.Where(j => j.Type == TranscriptionService.SubmitJobType && j.State == JobState.Queued).ExecuteUpdateAsync(s => s
+            .SetProperty(j => j.State, JobState.Failed).SetProperty(j => j.LastError, "The job stopped responding, and it has no attempts left.")));
+        var old = DateTime.UtcNow.AddMinutes(-5);
+        await WithDb(db => db.Set<TranscriptionJob>().Where(j => j.Id == ticket.JobId).ExecuteUpdateAsync(s => s.SetProperty(j => j.CreatedAt, old)));
+        Assert.Equal(1, await WithDb(db => db.Jobs.CountAsync(j => j.Type == TranscriptionService.PollJobType && j.State == JobState.Queued)));
+
+        Assert.Equal(1, await WithService(s => s.FailStrandedAsync(CancellationToken.None)));
+        Assert.Equal((TranscriptionJobState.Failed, TranscriptionService.InterruptedError), ((await JobAsync(ticket.JobId)).State, (await JobAsync(ticket.JobId)).ErrorCode));
+    }
+
+    [Fact]
     public async Task A_job_whose_scheduled_work_was_lost_is_failed_by_cleanup()
     {
         FakeTranscriptionConnectionType.Check = (job, _) => new TranscriptionJobStatus(job, TranscriptionJobStates.Transcribing, 0.5);
