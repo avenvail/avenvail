@@ -193,7 +193,7 @@ public sealed class Jobs : IDisposable
         }
         var status = job.Status();
         _queue.Writer.TryWrite(job);
-        _logger.LogInformation("Queued job {Job}: {Model}, {Duration} seconds", job.Id, request.Model, probe.Duration is { } d ? Math.Round(d) : "unknown");
+        _logger.LogInformation("Queued job {Job}: {Model}, {Duration} seconds", job.Id, _store.Catalog.Find(request.Model)?.Id, probe.Duration is { } d ? Math.Round(d) : "unknown");
         return (job, true, status);
     }
 

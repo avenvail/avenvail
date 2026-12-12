@@ -268,7 +268,7 @@ public sealed class ModelStore : IDisposable
             _lastErrors.Remove(id);
         }
         WriteVerified();
-        _logger.LogInformation("Removed {Model}", id);
+        _logger.LogInformation("Removed {Model}", model.Id);
     }
 
     private async Task RunDownloadAsync(Download download)
