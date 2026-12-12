@@ -104,7 +104,7 @@
 
 			<TranscriptionFileStatus :file-id="file.id" :mime-type="file.mimeType" :has-transcript="hasTranscript" />
 
-			<TranscriptionTranscript v-if="transcript" :file-id="file.id" :transcript="transcript" :media="mediaElement" @changed="loadTranscript" />
+			<TranscriptionTranscript v-if="transcript" :key="file.id" :file-id="file.id" :transcript="transcript" :media="mediaElement" @changed="loadTranscript" />
 
 			<p v-if="file.createdBy" class="flex items-start gap-2 text-meta text-muted" data-testid="file-created-by">
 				<UIcon name="i-lucide-workflow" class="size-4 shrink-0 mt-0.5" />

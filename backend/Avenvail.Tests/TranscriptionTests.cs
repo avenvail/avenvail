@@ -1507,6 +1507,61 @@ public sealed class TranscriptionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_transcript_made_after_a_discard_never_reuses_a_revision()
+    {
+        var id = await TranscribedAsync();
+        var connection = (await TranscriptAsync(id))!.ConnectionId!.Value;
+        Assert.Equal(HttpStatusCode.OK, (await EditAsync(id, 0, 1, "Hi team.")).StatusCode);
+        var stale = await SendAsync(HttpMethod.Delete, $"/api/v1/files/{id}/transcript?revision=1");
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/v1/files/{id}/transcript?revision=2")).StatusCode);
+
+        await RequestAsync(id, connection, maxDuration: 60);
+        await RunJobsAsync();
+
+        Assert.Equal(3, (await TranscriptAsync(id))!.Revision);
+        foreach (var revision in new[] { 1, 2 })
+        {
+            var old = await EditAsync(id, 1, revision, "An old correction.");
+            Assert.Equal(HttpStatusCode.Conflict, old.StatusCode);
+            Assert.Contains("transcript_changed", await old.Content.ReadAsStringAsync());
+        }
+        Assert.False((await TranscriptAsync(id))!.Edited);
+    }
+
+    [Fact]
+    public async Task Malformed_or_oversized_corrections_are_refused_as_client_errors()
+    {
+        var id = await TranscribedAsync();
+        var missing = await SendAsync(HttpMethod.Patch, $"/api/v1/files/{id}/transcript/segments/0", new { revision = 1 });
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        Assert.Contains("transcript_text_required", await missing.Content.ReadAsStringAsync());
+        var missingText = await SendAsync(HttpMethod.Patch, $"/api/v1/files/{id}/transcript/text", new { revision = 1 });
+        Assert.Equal(HttpStatusCode.BadRequest, missingText.StatusCode);
+
+        FakeTranscriptionConnectionType.Result = () => new TranscriptionResult("Short.", null, null, null, null, [], null);
+        var plain = await TranscribedAsync();
+        var huge = await SendAsync(HttpMethod.Patch, $"/api/v1/files/{plain}/transcript/text", new { revision = 1, text = new string('a', TranscriptStore.MaxBytes + 1) });
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, huge.StatusCode);
+        Assert.Contains("transcript_too_large", await huge.Content.ReadAsStringAsync());
+        var transcript = (await TranscriptAsync(plain))!;
+        Assert.Equal((1, false), (transcript.Revision, transcript.Edited));
+    }
+
+    [Fact]
+    public async Task An_outdated_transcript_downloads_as_subtitles_but_not_as_captions()
+    {
+        var id = await TranscribedAsync();
+        Assert.Equal(HttpStatusCode.OK, (await EditAsync(id, 0, 1, "Hi team.")).StatusCode);
+        await ReplaceContentAsync(id);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(HttpMethod.Get, $"/api/v1/files/{id}/transcript.vtt")).StatusCode);
+        var download = await SendAsync(HttpMethod.Get, $"/api/v1/files/{id}/transcript.vtt?download=1");
+        Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+        Assert.Contains("Hi team.", await download.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Share_links_offer_captions_only_when_included_and_check_them_like_the_file()
     {
         var id = await TranscribedAsync();

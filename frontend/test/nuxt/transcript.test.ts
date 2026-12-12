@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SharingShareDialog, TranscriptionTranscript } from '#components'
 import * as Api from '~/api/generated'
 import type { TranscriptItem, TranscriptSegment } from '~/api/generated'
+import { touchesTranscript } from '~/composables/useFileTranscript'
 
 type Fn = ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
 const editSegment = Api.editTranscriptSegment as unknown as Fn
@@ -140,9 +141,95 @@ describe('Transcript', () => {
 		await vi.waitFor(() => expect(document.body.querySelector('[role="alertdialog"], [role="dialog"]')).not.toBeNull())
 		const confirm = [...document.body.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button, [role="dialog"] button')].find(b => b.textContent?.trim() === 'Discard')!
 		confirm.click()
-		await vi.waitFor(() => expect(deleteTranscript).toHaveBeenCalledWith({ path: { fileId: 'f1' } }))
+		await vi.waitFor(() => expect(deleteTranscript).toHaveBeenCalledWith({ path: { fileId: 'f1' }, query: { revision: 4 } }))
 		await flushPromises()
 		expect(wrapper.emitted('changed')).toEqual([[null]])
+	})
+
+	it('saves against the revision the correction started from, even after a live reload', async () => {
+		editSegment.mockRejectedValue({ data: { code: 'transcript_changed', title: 'Conflict', status: 409 } })
+		const wrapper = await mount(transcript())
+		await wrapper.findAll('[data-testid="transcript-segment-edit"]')[1]!.trigger('click')
+		await wrapper.find('[data-testid="transcript-segment-input"] textarea, textarea[data-testid="transcript-segment-input"]').setValue('Moved to Monday.')
+
+		await wrapper.setProps({ transcript: transcript({ revision: 9 }) })
+		await wrapper.find('[data-testid="transcript-segment-save"]').trigger('submit')
+
+		await vi.waitFor(() => expect(editSegment).toHaveBeenCalledWith({ path: { fileId: 'f1', segmentId: 1 }, body: { revision: 4, text: 'Moved to Monday.' } }))
+		await flushPromises()
+		expect(wrapper.emitted('changed')).toEqual([[null]])
+	})
+
+	it('starts no other correction while one is saving', async () => {
+		let finish!: (value: unknown) => void
+		editSegment.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+		const wrapper = await mount(transcript())
+		await wrapper.findAll('[data-testid="transcript-segment-edit"]')[0]!.trigger('click')
+		await wrapper.find('[data-testid="transcript-segment-save"]').trigger('submit')
+		await flushPromises()
+
+		const others = wrapper.findAll('[data-testid="transcript-segment-edit"]')
+		expect(others.length).toBe(2)
+		expect(others.every(b => b.attributes('disabled') !== undefined)).toBe(true)
+		await others[0]!.trigger('click')
+		expect(wrapper.findAll('[data-testid="transcript-segment-input"]')).toHaveLength(1)
+
+		finish({ data: transcript({ revision: 5, edited: true }) })
+		await flushPromises()
+		expect(wrapper.find('[data-testid="transcript-segment-input"]').exists()).toBe(false)
+		expect(wrapper.findAll('[data-testid="transcript-segment-edit"]').every(b => b.attributes('disabled') === undefined)).toBe(true)
+	})
+
+	it('ignores a save that finishes after the panel moved to another file', async () => {
+		let finish!: (value: unknown) => void
+		editSegment.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+		const wrapper = await mount(transcript())
+		await wrapper.findAll('[data-testid="transcript-segment-edit"]')[0]!.trigger('click')
+		await wrapper.find('[data-testid="transcript-segment-save"]').trigger('submit')
+		await flushPromises()
+
+		await wrapper.setProps({ fileId: 'f2', transcript: transcript({ revision: 1 }) })
+		finish({ data: transcript({ revision: 5, edited: true }) })
+		await flushPromises()
+		expect(editSegment).toHaveBeenCalledWith(expect.objectContaining({ path: { fileId: 'f1', segmentId: 0 } }))
+		expect(wrapper.emitted('changed')).toBeUndefined()
+		expect(wrapper.find('[data-testid="transcript-edited"]').exists()).toBe(false)
+	})
+
+	it('offers the subtitle downloads for an outdated transcript too', async () => {
+		const wrapper = await mount(transcript({ state: 'outdated', edited: true }))
+		await wrapper.find('[data-testid="transcript-actions"]').trigger('click')
+		await vi.waitFor(() => expect(document.body.textContent).toContain('WebVTT'))
+	})
+})
+
+describe('useFileTranscript', () => {
+	it('reloads only for changes that can touch the transcript', () => {
+		expect(touchesTranscript({ fileIds: ['f1'], reasons: ['transcript'] }, 'f1')).toBe(true)
+		expect(touchesTranscript({ fileIds: ['f1'] }, 'f1')).toBe(true)
+		expect(touchesTranscript({ fileIds: ['f1'], reasons: ['tagged', 'fields'] }, 'f1')).toBe(false)
+		expect(touchesTranscript({ fileIds: ['f2'], reasons: ['transcript'] }, 'f1')).toBe(false)
+		expect(touchesTranscript({ reasons: ['transcript'] }, 'f1')).toBe(true)
+	})
+
+	it('drops the previous file\'s transcript as soon as the file changes', async () => {
+		const getTranscript = Api.getTranscript as unknown as Fn
+		getTranscript.mockResolvedValueOnce({ data: transcript() })
+		const id = ref('f1')
+		let state!: ReturnType<typeof useFileTranscript>
+		await mountSuspended(defineComponent({
+			setup() {
+				state = useFileTranscript(() => id.value)
+				return () => h('div')
+			},
+		}))
+		await flushPromises()
+		expect(state.transcript.value?.revision).toBe(4)
+
+		getTranscript.mockReturnValue(new Promise(() => {}))
+		id.value = 'f2'
+		expect(state.transcript.value).toBeNull()
+		expect(state.captions.value).toBeNull()
 	})
 })
 

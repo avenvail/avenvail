@@ -77,7 +77,8 @@ public sealed class TranscriptStore(BlobWriter writer, StorageReconciler reconci
         {
             purge.AddRange(await RemoveAttachmentsAsync(db, transcript, ct));
         }
-        var revision = (transcript?.Revision ?? 0) + 1;
+        var revision = Math.Max(transcript?.Revision ?? 0, file.TranscriptRevision) + 1;
+        file.TranscriptRevision = revision;
         var source = ProvenanceOf(file.Id, revision);
         var document = prepared.Document;
         var json = await Attachments.CommitAsync(db, file.Id, file.OwnerId, SegmentsName, "json", "", prepared.Json, AttachmentConflict.Rename, ProvenanceSources.Transcript, source, ct);
@@ -139,6 +140,11 @@ public sealed class TranscriptStore(BlobWriter writer, StorageReconciler reconci
         {
             transcript.State = TranscriptState.Outdated;
             transcript.Revision++;
+            if (await db.Files.FindAsync([fileId], ct) is { } file)
+            {
+                file.TranscriptRevision = Math.Max(file.TranscriptRevision, transcript.Revision);
+                db.Invalidate(new LiveNotice(file.OwnerId, LiveEventNames.FilesChanged, "transcript", FileId: file.Id));
+            }
             transcript.UpdatedAt = DateTime.UtcNow;
             if (transcript.TextAttachmentId != Guid.Empty)
             {
@@ -152,6 +158,11 @@ public sealed class TranscriptStore(BlobWriter writer, StorageReconciler reconci
     public static async Task<List<Guid>> DeleteAsync(AvenvailDbContext db, Transcript transcript, CancellationToken ct)
     {
         var purge = await RemoveAttachmentsAsync(db, transcript, ct);
+        if (await db.Files.FindAsync([transcript.FileId], ct) is { } file)
+        {
+            file.TranscriptRevision = Math.Max(file.TranscriptRevision, transcript.Revision);
+            db.Invalidate(new LiveNotice(file.OwnerId, LiveEventNames.FilesChanged, "transcript", FileId: file.Id));
+        }
         db.Remove(transcript);
         return purge;
     }

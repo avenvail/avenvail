@@ -8,6 +8,7 @@ using Avenvail.Api.Data;
 using Avenvail.Api.Files;
 using Avenvail.Api.Security;
 using Avenvail.Api.Storage;
+using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Api.Transcription;
 
@@ -68,6 +69,10 @@ public static class TranscriptEndpoints
 
     private static Task<IResult> EditSegmentAsync(Guid fileId, int segmentId, EditSegmentRequest body, ClaimsPrincipal user, AvenvailDbContext db, TranscriptStore store, CancellationToken ct)
     {
+        if (body.Text is null)
+        {
+            return Task.FromResult(TextRequired());
+        }
         var text = body.Text.Trim();
         if (text.Length > MaxSegmentLength)
         {
@@ -93,6 +98,10 @@ public static class TranscriptEndpoints
 
     private static Task<IResult> EditTextAsync(Guid fileId, EditTextRequest body, ClaimsPrincipal user, AvenvailDbContext db, TranscriptStore store, CancellationToken ct)
     {
+        if (body.Text is null)
+        {
+            return Task.FromResult(TextRequired());
+        }
         var text = body.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
         return EditAsync(fileId, body.Revision, user, db, store, document =>
         {
@@ -134,7 +143,15 @@ public static class TranscriptEndpoints
                 document = corrected;
                 break;
         }
-        var prepared = await store.PrepareAsync(document, ct);
+        PreparedTranscript prepared;
+        try
+        {
+            prepared = await store.PrepareAsync(document, ct);
+        }
+        catch (NodeException e) when (e.Code == "transcription_result_too_large")
+        {
+            return ApiProblems.Result(StatusCodes.Status413PayloadTooLarge, "transcript_too_large", e.Message);
+        }
         var committed = false;
         try
         {
@@ -164,6 +181,9 @@ public static class TranscriptEndpoints
         }
     }
 
+    private static IResult TextRequired() =>
+        ApiProblems.Result(StatusCodes.Status400BadRequest, "transcript_text_required", "Send the corrected text.");
+
     private static IResult Changed() =>
         ApiProblems.Result(StatusCodes.Status409Conflict, "transcript_changed", "The transcript changed since you opened it. Reload it to see the latest version.");
 
@@ -172,7 +192,7 @@ public static class TranscriptEndpoints
             transcript.Engine, transcript.Model, transcript.Language, transcript.OutputLanguage, transcript.Duration, transcript.HasTimings, transcript.Translate,
             transcript.CreatedAt, transcript.UpdatedAt, document);
 
-    private static async Task<IResult> DeleteAsync(Guid fileId, ClaimsPrincipal user, AvenvailDbContext db, TranscriptStore store, CancellationToken ct)
+    private static async Task<IResult> DeleteAsync(Guid fileId, int? revision, ClaimsPrincipal user, AvenvailDbContext db, TranscriptStore store, CancellationToken ct)
     {
         var ownerId = FileEndpoints.OwnerId(user);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -182,6 +202,10 @@ public static class TranscriptEndpoints
         {
             return ApiProblems.NotFound();
         }
+        if (revision is { } expected && transcript.Revision != expected)
+        {
+            return Changed();
+        }
         var purge = await TranscriptStore.DeleteAsync(db, transcript, ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -189,7 +213,7 @@ public static class TranscriptEndpoints
         return Results.NoContent();
     }
 
-    /// <summary>Subtitles need timings, and captions only come from a current transcript.</summary>
+    /// <summary>Subtitles need timings. Playback captions only come from a current transcript; downloads work for an outdated one too.</summary>
     private static async Task<IResult> DownloadAsync(Guid fileId, string format, HttpContext ctx, AvenvailDbContext db, TranscriptStore store, CancellationToken ct)
     {
         if (await FindAsync(db, fileId, FileEndpoints.OwnerId(ctx.User), ct) is not { } transcript)
@@ -200,7 +224,8 @@ public static class TranscriptEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status404NotFound, "transcript_no_timings", "This transcript has no timings, so it can't be made into subtitles.");
         }
-        if (format == "vtt" && transcript.State != TranscriptState.Current)
+        var download = ctx.Request.Query.ContainsKey("download");
+        if (format == "vtt" && !download && transcript.State != TranscriptState.Current)
         {
             return ApiProblems.Result(StatusCodes.Status404NotFound, "transcript_outdated", "The file changed after this transcript was edited, so it isn't used for captions.");
         }
@@ -216,7 +241,7 @@ public static class TranscriptEndpoints
         headers.ContentSecurityPolicy = BlobServing.RawContentSecurityPolicy;
         headers.XContentTypeOptions = "nosniff";
         headers.CacheControl = "private, no-store";
-        if (ctx.Request.Query.ContainsKey("download"))
+        if (download)
         {
             var disposition = new ContentDispositionHeaderValue("attachment");
             disposition.SetHttpFileName($"{Path.GetFileNameWithoutExtension(name)}.{format}");

@@ -6920,7 +6920,9 @@ export type DeleteTranscriptData = {
     path: {
         fileId: string;
     };
-    query?: never;
+    query?: {
+        revision?: number;
+    };
     url: '/api/v1/files/{fileId}/transcript';
 };
 

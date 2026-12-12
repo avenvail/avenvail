@@ -25,7 +25,7 @@
 			:description="t('transcription.transcript.outdatedHelp')"
 			:actions="[
 				{ label: t('transcription.status.retranscribe'), color: 'neutral', variant: 'outline', size: 'xs', onClick: () => openFor([fileId]) },
-				{ label: t('transcription.transcript.discard'), color: 'neutral', variant: 'ghost', size: 'xs', onClick: () => { discardOpen = true } },
+				{ label: t('transcription.transcript.discard'), color: 'neutral', variant: 'ghost', size: 'xs', onClick: askDiscard },
 			]"
 			data-testid="transcript-outdated"
 		/>
@@ -72,9 +72,9 @@
 					>
 						{{ formatTimestamp(s.start) }}
 					</button>
-					<form v-if="editing === s.id" class="flex-1 min-w-0 space-y-2" @submit.prevent="saveSegment(s)">
+					<form v-if="session?.segmentId === s.id" class="flex-1 min-w-0 space-y-2" @submit.prevent="save">
 						<UTextarea
-							v-model="draft"
+							v-model="session.draft"
 							autoresize
 							:rows="2"
 							:maxlength="maxSegmentLength"
@@ -82,11 +82,11 @@
 							class="w-full"
 							autofocus
 							data-testid="transcript-segment-input"
-							@keydown.esc.prevent="editing = null"
-							@keydown.enter.exact.prevent="saveSegment(s)"
+							@keydown.esc.prevent="cancel"
+							@keydown.enter.exact.prevent="save"
 						/>
 						<div class="flex justify-end gap-2">
-							<UButton size="xs" color="neutral" variant="ghost" @click="editing = null">
+							<UButton size="xs" color="neutral" variant="ghost" :disabled="saving" @click="cancel">
 								{{ t('common.cancel') }}
 							</UButton>
 							<UButton type="submit" size="xs" :loading="saving" data-testid="transcript-segment-save">
@@ -115,6 +115,7 @@
 								icon="i-lucide-pencil"
 								size="xs"
 								:label="t('transcription.transcript.editSegment', { time: formatTimestamp(s.start) })"
+								:disabled="saving"
 								data-testid="transcript-segment-edit"
 								@click="startEditing(s)"
 							/>
@@ -125,10 +126,10 @@
 		</template>
 
 		<template v-else>
-			<form v-if="editingText" class="space-y-2" @submit.prevent="saveText">
-				<UTextarea v-model="draft" autoresize :rows="6" :maxrows="20" :aria-label="t('transcription.transcript.title')" class="w-full" autofocus data-testid="transcript-text-input" />
+			<form v-if="session && session.segmentId === null" class="space-y-2" @submit.prevent="save">
+				<UTextarea v-model="session.draft" autoresize :rows="6" :maxrows="20" :aria-label="t('transcription.transcript.title')" class="w-full" autofocus data-testid="transcript-text-input" />
 				<div class="flex justify-end gap-2">
-					<UButton size="xs" color="neutral" variant="ghost" @click="editingText = false">
+					<UButton size="xs" color="neutral" variant="ghost" :disabled="saving" @click="cancel">
 						{{ t('common.cancel') }}
 					</UButton>
 					<UButton type="submit" size="xs" :loading="saving" data-testid="transcript-text-save">
@@ -147,10 +148,11 @@
 		</template>
 
 		<AppConfirmDialog
-			v-model:open="discardOpen"
+			:open="discardTarget !== null"
 			:title="t('transcription.transcript.discardTitle')"
 			:confirm-label="t('transcription.transcript.discard')"
 			:busy="discarding"
+			@update:open="open => { if (!open) discardTarget = null }"
 			@confirm="discard"
 		>
 			<p class="text-sm">
@@ -190,12 +192,14 @@ const matchIndex = ref(0)
 const follow = ref(true)
 const time = ref(0)
 const list = ref<HTMLElement | null>(null)
-const editing = ref<number | null>(null)
-const editingText = ref(false)
-const draft = ref('')
+/** One correction in progress, bound to the file and revision it started from; `segmentId` is null for a transcript without timings. */
+interface EditSession { fileId: string, revision: number, segmentId: number | null, draft: string }
+const session = ref<EditSession | null>(null)
 const saving = ref(false)
-const discardOpen = ref(false)
+const discardTarget = ref<{ fileId: string, revision: number } | null>(null)
 const discarding = ref(false)
+let disposed = false
+onBeforeUnmount(() => { disposed = true })
 
 const matches = computed(() => matchingSegments(segments.value, query.value))
 const currentMatch = computed(() => matches.value[matchIndex.value] ?? null)
@@ -232,9 +236,9 @@ const menu = computed<DropdownMenuItem[][]>(() => {
 	}
 	const actions: DropdownMenuItem[] = [{ label: t('transcription.transcript.copyAll'), icon: 'i-lucide-copy', onSelect: () => copy(item.value?.document.text ?? '') }]
 	if (editable.value && !segments.value.length) {
-		actions.push({ label: t('transcription.transcript.editText'), icon: 'i-lucide-pencil', onSelect: startEditingText })
+		actions.push({ label: t('transcription.transcript.editText'), icon: 'i-lucide-pencil', disabled: saving.value, onSelect: startEditingText })
 	}
-	actions.push({ label: t('transcription.transcript.discard'), icon: 'i-lucide-trash-2', color: 'error', onSelect: () => { discardOpen.value = true } })
+	actions.push({ label: t('transcription.transcript.discard'), icon: 'i-lucide-trash-2', color: 'error', disabled: saving.value, onSelect: askDiscard })
 	return [actions, downloads]
 })
 
@@ -260,7 +264,7 @@ function reveal(id: number | null) {
 }
 
 watch(activeId, (id) => {
-	if (follow.value && editing.value === null) reveal(id)
+	if (follow.value && !session.value) reveal(id)
 })
 
 function step(delta: number) {
@@ -286,30 +290,44 @@ async function copy(text: string) {
 	}
 }
 
+function begin(segmentId: number | null, draft: string) {
+	const current = item.value
+	if (!current || saving.value) return
+	session.value = { fileId: props.fileId, revision: current.revision, segmentId, draft }
+}
+
 function startEditing(segment: TranscriptSegment) {
-	editing.value = segment.id
-	draft.value = segment.text
+	begin(segment.id, segment.text)
 }
 
 function startEditingText() {
-	editingText.value = true
-	draft.value = item.value?.document.text ?? ''
+	begin(null, item.value?.document.text ?? '')
 }
 
-async function save(call: () => Promise<{ data: TranscriptItem }>) {
+function cancel() {
+	if (!saving.value) session.value = null
+}
+
+async function save() {
+	const edit = session.value
+	if (!edit || saving.value) return
+	const { fileId, revision, segmentId, draft: text } = edit
 	saving.value = true
 	try {
-		local.value = (await call()).data
-		editing.value = null
-		editingText.value = false
-		emit('changed', local.value)
+		const { data } = segmentId === null
+			? await Api.editTranscriptText({ path: { fileId }, body: { revision, text } })
+			: await Api.editTranscriptSegment({ path: { fileId, segmentId }, body: { revision, text } })
+		if (disposed || fileId !== props.fileId) return
+		local.value = data
+		if (session.value === edit) session.value = null
+		emit('changed', data)
 	}
 	catch (e) {
+		if (disposed || fileId !== props.fileId) return
 		const code = (e as { data?: Problem }).data?.code
 		if (code === 'transcript_changed' || code === 'transcript_outdated') {
 			toast.add({ title: t('transcription.transcript.changed'), color: 'warning', icon: 'i-lucide-refresh-cw' })
-			editing.value = null
-			editingText.value = false
+			if (session.value === edit) session.value = null
 			local.value = null
 			emit('changed', null)
 		}
@@ -322,25 +340,30 @@ async function save(call: () => Promise<{ data: TranscriptItem }>) {
 	}
 }
 
-function saveSegment(segment: TranscriptSegment) {
-	const revision = item.value!.revision
-	return save(() => Api.editTranscriptSegment({ path: { fileId: props.fileId, segmentId: segment.id }, body: { revision, text: draft.value } }))
-}
-
-function saveText() {
-	const revision = item.value!.revision
-	return save(() => Api.editTranscriptText({ path: { fileId: props.fileId }, body: { revision, text: draft.value } }))
+function askDiscard() {
+	const current = item.value
+	if (current && !saving.value) discardTarget.value = { fileId: props.fileId, revision: current.revision }
 }
 
 async function discard() {
+	const target = discardTarget.value
+	if (!target) return
 	discarding.value = true
 	try {
-		await Api.deleteTranscript({ path: { fileId: props.fileId } })
-		discardOpen.value = false
-		emit('changed', null)
+		await Api.deleteTranscript({ path: { fileId: target.fileId }, query: { revision: target.revision } })
+		discardTarget.value = null
+		if (!disposed && target.fileId === props.fileId) emit('changed', null)
 	}
 	catch (e) {
-		showError(t('transcription.transcript.discardError'), e)
+		const code = (e as { data?: Problem }).data?.code
+		discardTarget.value = null
+		if (code === 'transcript_changed') {
+			toast.add({ title: t('transcription.transcript.changed'), color: 'warning', icon: 'i-lucide-refresh-cw' })
+			if (!disposed && target.fileId === props.fileId) emit('changed', null)
+		}
+		else {
+			showError(t('transcription.transcript.discardError'), e)
+		}
 	}
 	finally {
 		discarding.value = false
