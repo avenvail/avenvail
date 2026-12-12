@@ -196,28 +196,27 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
     }
 
     /// <summary>
-    /// Whether the job may still be sent: a hosted destination's confirmation for automatic, bulk and workflow requests can be
-    /// withdrawn after the request. Consumers that lost it are detached; the job may be sent when any consumer remains.
+    /// Whether the job may still be sent: a hosted destination's confirmation for automatic, bulk and workflow requests, and
+    /// members' use of the instance connection, can be withdrawn after the request. Consumers that lost it are detached; the job
+    /// may be sent when any consumer remains.
     /// </summary>
     internal async Task<bool> RecheckConsentAsync(TranscriptionJob job, Connection connection, CancellationToken ct)
     {
-        if (hosted.DestinationOf(connection) is not { Hosted: true })
+        var isHosted = hosted.DestinationOf(connection) is { Hosted: true };
+        var instance = job.OwnerId != connection.OwnerId;
+        if (!isHosted && !instance)
         {
             return true;
         }
         var consumers = await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == job.Id && c.DetachedAt == null && c.Outcome == null).ToListAsync(ct);
-        var allowed = new Dictionary<string, bool>();
+        var allowed = new Dictionary<TranscriptionOrigin, bool>();
         var remaining = 0;
         foreach (var consumer in consumers)
         {
-            if (HostedUseOf(consumer.Origin) is not { } use)
+            if (!allowed.TryGetValue(consumer.Origin, out var ok))
             {
-                remaining++;
-                continue;
-            }
-            if (!allowed.TryGetValue(use, out var ok))
-            {
-                allowed[use] = ok = await hosted.IsAuthorizedAsync(connection.OwnerId, connection, use, ct);
+                allowed[consumer.Origin] = ok = (!instance || await InstanceAllowsAsync(connection, consumer.Origin, ct))
+                    && (!isHosted || HostedUseOf(consumer.Origin) is not { } use || await hosted.IsAuthorizedAsync(connection.OwnerId, connection, use, ct));
             }
             if (ok)
             {

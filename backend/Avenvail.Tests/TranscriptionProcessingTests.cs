@@ -383,6 +383,23 @@ public sealed class TranscriptionProcessingTests : IDisposable
     }
 
     [Fact]
+    public async Task Turning_off_member_access_stops_member_requests_not_yet_sent()
+    {
+        var memberId = _factory.CreateUser("sam");
+        var instance = await ConnectAsync();
+        await ChooseAsync(instance);
+        var file = await UploadAsync(memberId);
+        var accepted = await (await SendAsync(HttpMethod.Post, $"/api/v1/files/{file}/transcription", new { connectionId = instance }, "sam")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(HttpStatusCode.OK, (await UpdateOptionsAsync(new { audio = true, video = true, maxDurationSeconds = 3600, allowMembers = false })).StatusCode);
+
+        await RunJobsAsync();
+
+        Assert.Empty(FakeTranscriptionConnectionType.Submitted);
+        var consumer = await WithDb(db => db.Set<TranscriptionJobConsumer>().AsNoTracking().SingleAsync(c => c.Id == accepted.GetProperty("consumerId").GetGuid()));
+        Assert.Equal(TranscriptionConsumerOutcomes.Cancelled, consumer.Outcome);
+    }
+
+    [Fact]
     public async Task A_hosted_instance_connection_needs_an_admin_opt_in_for_members()
     {
         var memberId = _factory.CreateUser("sam");
