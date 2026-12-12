@@ -267,7 +267,7 @@
     "/api/v1/transcription/jobs/{jobId}": {
       "delete": {
         "tags": [
-          "Other"
+          "Instance"
         ],
         "summary": "Cancel a transcription for everyone waiting for it",
         "description": "Dashboard session only, for administrators; API tokens are refused.",
@@ -26037,9 +26037,6 @@
     },
     {
       "name": "Instance"
-    },
-    {
-      "name": "Other"
     }
   ],
   "externalDocs": {

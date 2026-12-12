@@ -141,6 +141,7 @@ public static partial class ApiReference
         ("/api/v1/users", "Users"),
         ("/api/v1/instance", "Instance"),
         ("/api/v1/processing", "Instance"),
+        ("/api/v1/transcription", "Instance"),
         ("/api/v1/jobs", "Instance"),
         ("/api/v1", "Other"),
     ];
