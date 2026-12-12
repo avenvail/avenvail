@@ -1,0 +1,49 @@
+name: Transcription memory
+
+# Measures the worker's peak memory with each catalog model on amd64 and arm64, for peakMemory in workers/transcribe/models.json.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: ${{ matrix.model }} on ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        model: [base, small, large-v3-turbo]
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      TRANSCRIBE_TOKEN: ci-transcribe-token-0123456789
+      MODEL: ${{ matrix.model }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker build -f workers/transcribe/Dockerfile -t avenvail-transcribe:memory .
+      - run: >
+          docker run -d --name transcribe -p 8092:8080 --read-only --tmpfs /tmp:size=64m
+          --cap-drop ALL --security-opt no-new-privileges -v transcribe-models:/models -v transcribe-scratch:/scratch
+          -e TRANSCRIBE_TOKEN=$TRANSCRIBE_TOKEN avenvail-transcribe:memory
+      - run: timeout 60 bash -c 'until [ "$(docker inspect -f {{.State.Health.Status}} transcribe)" = healthy ]; do sleep 2; done'
+      - run: docker exec transcribe models download "$MODEL"
+      - name: Transcribe a recording
+        run: |
+          id=$(curl -sf -H "Authorization: Bearer $TRANSCRIBE_TOKEN" --data-binary @workers/transcribe/fixtures/english.ogg \
+            "http://localhost:8092/v1/jobs?model=$MODEL" | jq -r .id)
+          start=$(date +%s)
+          timeout 900 bash -c "until curl -sf -H 'Authorization: Bearer $TRANSCRIBE_TOKEN' http://localhost:8092/v1/jobs/$id | jq -e '.state == \"completed\"' >/dev/null; do sleep 1; done"
+          echo "SECONDS_TAKEN=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+          curl -sf -H "Authorization: Bearer $TRANSCRIBE_TOKEN" "http://localhost:8092/v1/jobs/$id/result" | jq -r .text
+      - name: Report
+        run: |
+          peak=$(docker exec transcribe cat /sys/fs/cgroup/memory.peak)
+          echo "| $MODEL | ${{ matrix.arch }} | $(( peak / 1048576 )) MiB | ${SECONDS_TAKEN} s for 7 s of speech on $(nproc) cores |" >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: docker logs transcribe

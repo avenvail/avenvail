@@ -33,6 +33,7 @@ jobs:
       backend: ${{ steps.run.outputs.backend }}
       ocr: ${{ steps.run.outputs.ocr }}
       media: ${{ steps.run.outputs.media }}
+      transcribe: ${{ steps.run.outputs.transcribe }}
       frontend: ${{ steps.run.outputs.frontend }}
       docs: ${{ steps.run.outputs.docs }}
       website: ${{ steps.run.outputs.website }}
@@ -67,6 +68,7 @@ jobs:
               - scripts/check-platform-templates.sh
               - deployments/unraid/**
               - deployments/casaos/**
+              - deployments/transcribe/**
             dotnet: &dotnet
               - backend/**
               - workflow-library/**
@@ -93,6 +95,11 @@ jobs:
               - Directory.Build.props
             media:
               - workers/media/**
+              - workers/shared/**
+              - global.json
+              - Directory.Build.props
+            transcribe:
+              - workers/transcribe/**
               - workers/shared/**
               - global.json
               - Directory.Build.props
@@ -129,7 +136,7 @@ jobs:
           ALL: ${{ github.event_name != 'pull_request' || steps.filter.outputs.all == 'true' }}
           FILTERS: ${{ toJSON(steps.filter.outputs) }}
         run: |
-          for job in pins compose dotnet backend ocr media frontend docs website e2e; do
+          for job in pins compose dotnet backend ocr media transcribe frontend docs website e2e; do
             if [ "$DRAFT" = true ]; then value=false
             elif [ "$ALL" = true ]; then value=true
             else value=$(jq -r --arg job "$job" '.[$job] // "false"' <<< "$FILTERS"); fi
@@ -282,6 +289,50 @@ jobs:
           test "$(head -c 4 poster.webp)" = RIFF
       - if: failure()
         run: docker logs media
+
+  transcribe:
+    name: Transcription worker image
+    needs: changes
+    if: needs.changes.outputs.transcribe == 'true'
+    runs-on: ubuntu-latest
+    env:
+      TRANSCRIBE_TOKEN: ci-transcribe-token-0123456789
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run the worker's tests with the image's ffmpeg and whisper.cpp's test model
+        run: docker build --target test -f workers/transcribe/Dockerfile .
+      - run: docker build -f workers/transcribe/Dockerfile -t avenvail-transcribe:ci .
+      - name: Start the worker hardened, as Compose does
+        run: >
+          docker run -d --name transcribe -p 8092:8080 --read-only --tmpfs /tmp:size=64m
+          --cap-drop ALL --security-opt no-new-privileges -v transcribe-models:/models -v transcribe-scratch:/scratch
+          -e TRANSCRIBE_TOKEN=$TRANSCRIBE_TOKEN avenvail-transcribe:ci
+      - name: Wait until healthy
+        run: timeout 60 bash -c 'until [ "$(docker inspect -f {{.State.Health.Status}} transcribe)" = healthy ]; do sleep 2; done'
+      - name: Runs as a non-root user and refuses requests without the token
+        run: |
+          test "$(docker exec transcribe id -u)" = 1654
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8092/v1/manifest)" = 401
+      - name: Starts with no models and says it isn't ready
+        run: curl -sf -H "Authorization: Bearer $TRANSCRIBE_TOKEN" http://localhost:8092/v1/manifest | jq -e '.ready == false and (.models | length) == 0'
+      - name: Downloads the base model with the models command, checking its SHA-256
+        run: |
+          docker exec transcribe models download base
+          docker exec transcribe models list
+          curl -sf -H "Authorization: Bearer $TRANSCRIBE_TOKEN" http://localhost:8092/v1/manifest | jq -e '.ready == true and .models[0].id == "base"'
+      - name: Transcribes the fixtures on a network with no way out
+        run: |
+          docker network create --internal isolated
+          docker network connect isolated transcribe
+          docker network disconnect bridge transcribe
+          docker run --rm --network isolated -v "$PWD/workers/transcribe:/w:ro" --entrypoint sh curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40 \
+            /w/smoke.sh http://transcribe:8080 "$TRANSCRIBE_TOKEN" /w/fixtures
+      - name: Report peak memory
+        if: always()
+        run: |
+          echo "Peak memory of the transcription worker with base: $(docker exec transcribe cat /sys/fs/cgroup/memory.peak 2>/dev/null || echo unknown) bytes (cgroup), $(docker exec transcribe grep VmHWM /proc/1/status 2>/dev/null || echo unknown)" >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: docker logs transcribe
 
   frontend:
     name: Frontend
@@ -526,7 +577,7 @@ jobs:
   passed:
     name: CI passed
     if: ${{ !cancelled() && needs.changes.outputs.draft != 'true' }}
-    needs: [changes, pins, compose, format, backend, ocr, media, frontend, demo, docs, website, e2e-image, e2e]
+    needs: [changes, pins, compose, format, backend, ocr, media, transcribe, frontend, demo, docs, website, e2e-image, e2e]
     runs-on: ubuntu-latest
     steps:
       - if: needs.changes.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')

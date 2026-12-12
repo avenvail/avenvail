@@ -50,6 +50,27 @@ services:
       MEDIA_TOKEN: ${AVENVAIL_MEDIA_TOKEN:-}
     mem_limit: 2g
 
+  # `docker compose -f compose.dev.yaml --profile transcribe up --build`, then
+  # `docker compose -f compose.dev.yaml exec avenvail-transcribe models download base`
+  avenvail-transcribe:
+    profiles: [transcribe]
+    build:
+      context: .
+      dockerfile: workers/transcribe/Dockerfile
+    image: avenvail-transcribe:local
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=64m
+    volumes:
+      - avenvail-transcribe-models:/models
+      - avenvail-transcribe-scratch:/scratch
+    environment:
+      TRANSCRIBE_TOKEN: ${AVENVAIL_TRANSCRIBE_TOKEN:-}
+
   # S3-compatible storage (SeaweedFS). See https://docs.avenvail.dev/development#testing-s3-locally
   s3:
     profiles: [s3]
@@ -90,5 +111,7 @@ volumes:
   avenvail-backups:
   s3-data:
   avenvail-media-scratch:
+  avenvail-transcribe-models:
+  avenvail-transcribe-scratch:
   docs-node-modules:
   website-node-modules:
