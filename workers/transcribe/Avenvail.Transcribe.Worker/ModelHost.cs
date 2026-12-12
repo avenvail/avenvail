@@ -1,18 +1,19 @@
 namespace Avenvail.Transcribe.Worker;
 
 /// <summary>
-/// Keeps one model loaded. Jobs lease it; a job for another model waits until no job holds the loaded one, and while it
-/// waits, new jobs for the loaded model wait behind it, so a steady stream of one model can't starve another. A model
-/// that is leased is never unloaded. Once nobody holds it, it is unloaded after the idle timeout.
+/// Keeps one model loaded. Jobs lease it. Jobs that can't have their model yet wait in line, oldest first: once nobody
+/// holds the loaded model, the oldest waiter's model is loaded, and every waiter for that model shares it. While a job
+/// waits for another model, new jobs for the loaded one wait behind it, so a steady stream of one model can't starve
+/// another. A model that is leased is never unloaded. Once nobody holds it, it is unloaded after the idle timeout.
 /// </summary>
 public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILogger<ModelHost> logger) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly LinkedList<string> _waiting = new();
     private TaskCompletionSource _released = NewSignal();
     private string? _loadedId;
     private ILoadedModel? _loaded;
     private int _users;
-    private int _waitingForSwap;
     private long _generation;
     private Timer? _idle;
 
@@ -22,7 +23,7 @@ public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILo
 
     public async Task<Lease> AcquireAsync(string id, string path, CancellationToken ct)
     {
-        var waiting = false;
+        LinkedListNode<string>? place = null;
         try
         {
             while (true)
@@ -31,13 +32,11 @@ public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILo
                 await _gate.WaitAsync(ct);
                 try
                 {
-                    var swapWaiting = Volatile.Read(ref _waitingForSwap) > 0;
-                    if (_loadedId == id && _loaded is not null && !swapWaiting)
+                    if (TryTake(id, ref place) is { } lease)
                     {
-                        _users++;
-                        return new Lease(this, _loaded);
+                        return lease;
                     }
-                    if (_users == 0 && _loadedId != id)
+                    if (_users == 0 && (_waiting.First?.Value ?? id) == id)
                     {
                         Unload();
                         var started = DateTime.UtcNow;
@@ -46,13 +45,11 @@ public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILo
                         _generation++;
                         _users = 1;
                         logger.LogInformation("Loaded {Model} in {Ms} ms ({Runtime})", id, (int)(DateTime.UtcNow - started).TotalMilliseconds, engine.Runtime ?? "unknown runtime");
+                        Leave(ref place);
+                        Signal();
                         return new Lease(this, _loaded);
                     }
-                    if (!waiting && _loadedId != id)
-                    {
-                        waiting = true;
-                        Interlocked.Increment(ref _waitingForSwap);
-                    }
+                    place ??= _waiting.AddLast(id);
                     released = _released.Task;
                 }
                 finally
@@ -64,12 +61,12 @@ public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILo
         }
         finally
         {
-            if (waiting)
+            if (place is not null)
             {
-                Interlocked.Decrement(ref _waitingForSwap);
                 await _gate.WaitAsync(CancellationToken.None);
                 try
                 {
+                    Leave(ref place);
                     Signal();
                 }
                 finally
@@ -78,6 +75,36 @@ public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILo
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Shares the loaded model when it is the one asked for and no job waits for another model, or when nobody holds it
+    /// and this job is first in line. Called holding the gate.
+    /// </summary>
+    private Lease? TryTake(string id, ref LinkedListNode<string>? place)
+    {
+        if (_loadedId != id || _loaded is null)
+        {
+            return null;
+        }
+        var swapWaiting = _waiting.Any(waiting => waiting != id);
+        var first = _waiting.First is null || _waiting.First == place || _waiting.First.Value == id;
+        if (swapWaiting && !(_users == 0 && first))
+        {
+            return null;
+        }
+        _users++;
+        Leave(ref place);
+        return new Lease(this, _loaded);
+    }
+
+    private void Leave(ref LinkedListNode<string>? place)
+    {
+        if (place is { List: not null })
+        {
+            _waiting.Remove(place);
+        }
+        place = null;
     }
 
     /// <summary>Unloads the model if it is loaded and nobody holds it. False when a job holds it.</summary>

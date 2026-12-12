@@ -99,7 +99,9 @@ public static class Endpoints
         {
             throw new TranscribeException(413, "input_too_large", $"The recording is larger than this worker's limit of {settings.MaxUploadBytes / (1024.0 * 1024):N0} MiB.");
         }
-        var reservations = new List<IDisposable> { scratch.Reserve(length) };
+        var limit = request.MaxDuration is { } max && max < settings.MaxDuration ? max : settings.MaxDuration;
+        var decoded = AudioDecoder.MaxDecodedBytes(limit);
+        var reservations = new List<IDisposable> { scratch.Reserve(length + decoded, TooLargeForScratch(length, decoded, limit, settings)) };
         var id = Guid.NewGuid().ToString("N");
         var input = space.FileFor(id, ".in");
         var pcm = space.FileFor(id, ".pcm");
@@ -119,21 +121,18 @@ public static class Endpoints
                 uploads.Semaphore.Release();
             }
             var probe = await decoder.ProbeAsync(input, context.RequestAborted);
-            var limit = request.MaxDuration is { } max && max < settings.MaxDuration ? max : settings.MaxDuration;
             if (probe.Duration > limit.TotalSeconds)
             {
                 throw AudioDecoder.TooLong(limit);
             }
-            var expected = Math.Min(probe.Duration ?? limit.TotalSeconds, limit.TotalSeconds) + 2;
-            reservations.Add(scratch.Reserve((long)Math.Ceiling(expected * AudioDecoder.BytesPerSecond)));
-            var (job, created) = jobs.Add(request, input, pcm, probe, new Reservations(reservations));
+            var (job, created, status) = jobs.Add(request, input, pcm, probe, new Reservations(reservations));
             if (!created)
             {
-                return Results.Json(job.Status());
+                return Results.Json(status);
             }
             handedOver = true;
             context.Response.Headers.Location = $"/v1/jobs/{job.Id}";
-            return Results.Json(job.Status(), statusCode: 202);
+            return Results.Json(status, statusCode: 202);
         }
         finally
         {
@@ -144,6 +143,12 @@ public static class Endpoints
             }
         }
     }
+
+    private static string TooLargeForScratch(long length, long decoded, TimeSpan limit, WorkerSettings settings) =>
+        $"The recording ({Mib(length)} MiB) and room to decode up to the {AudioDecoder.Describe(limit)} limit ({Mib(decoded)} MiB) " +
+        $"are more than this worker's scratch space of {Mib(settings.ScratchBytes)} MiB. Raise TRANSCRIBE_SCRATCH_BYTES, or lower the maximum duration.";
+
+    private static string Mib(long bytes) => (bytes / (1024.0 * 1024)).ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
 
     internal static JobRequest ParseRequest(HttpRequest request)
     {

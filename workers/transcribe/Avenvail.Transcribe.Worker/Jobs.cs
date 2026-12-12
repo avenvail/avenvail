@@ -160,33 +160,41 @@ public sealed class Jobs : IDisposable
     {
         lock (_gate)
         {
-            if (_jobs.Count >= _settings.MaxJobs)
-            {
-                throw new TranscribeException(429, "busy", "The worker holds as many jobs as it takes. Try again shortly.", retryable: true);
-            }
+            CheckRoom();
             CheckModel(request);
         }
     }
 
+    /// <summary>Called holding the lock.</summary>
+    private void CheckRoom()
+    {
+        if (_jobs.Count >= _settings.MaxJobs)
+        {
+            throw new TranscribeException(429, "busy", "The worker holds as many jobs as it takes. Try again shortly.", retryable: true);
+        }
+    }
+
     /// <summary>Adds a received recording as a job, or returns the job its idempotency key already started.</summary>
-    /// <returns>The job, and whether it is new.</returns>
-    public (Job Job, bool Created) Add(JobRequest request, string input, string pcm, Probe probe, IDisposable reservation)
+    /// <returns>The job, whether it is new, and its status as it was added, before a runner could take it.</returns>
+    public (Job Job, bool Created, JobStatus Status) Add(JobRequest request, string input, string pcm, Probe probe, IDisposable reservation)
     {
         Job job;
         lock (_gate)
         {
             if (_byKey.TryGetValue(request.IdempotencyKey, out var existing))
             {
-                return existing.Request.SameAs(request) ? (existing, false) : throw IdempotencyConflict();
+                return existing.Request.SameAs(request) ? (existing, false, existing.Status()) : throw IdempotencyConflict();
             }
+            CheckRoom();
             CheckModel(request);
             job = new Job(request, input, pcm, probe, reservation);
             _jobs[job.Id] = job;
             _byKey[request.IdempotencyKey] = job;
         }
+        var status = job.Status();
         _queue.Writer.TryWrite(job);
         _logger.LogInformation("Queued job {Job}: {Model}, {Duration} seconds", job.Id, request.Model, probe.Duration is { } d ? Math.Round(d) : "unknown");
-        return (job, true);
+        return (job, true, status);
     }
 
     internal static TranscribeException IdempotencyConflict() =>

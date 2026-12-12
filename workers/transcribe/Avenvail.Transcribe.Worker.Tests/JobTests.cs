@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Avenvail.Transcribe.Worker.Tests;
 
@@ -337,5 +338,88 @@ public sealed class ResultExpiryTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.NotFound, (await _factory.Authorized().GetAsync(new Uri($"/v1/jobs/{job.Id}/result", UriKind.Relative))).StatusCode);
         Assert.Empty(_factory.WorkFiles());
+    }
+}
+
+public sealed class ConfiguredWorkerFactory(Dictionary<string, string> settings) : WorkerFactory
+{
+    protected override Dictionary<string, string> Settings => settings;
+}
+
+public sealed class AdmissionTests
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private static async Task<ConfiguredWorkerFactory> StartAsync(Dictionary<string, string> settings)
+    {
+        var factory = new ConfiguredWorkerFactory(settings);
+        await factory.InstallAsync("alpha.bin", TestModels.Alpha);
+        return factory;
+    }
+
+    private static async Task<ErrorDetail> ErrorAsync(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<ErrorBody>(Json))!.Error;
+
+    [FfmpegFact]
+    public async Task ScratchIsReservedForTheLongestDecodeTheLimitAllowsWhateverTheFileClaims()
+    {
+        using var factory = await StartAsync(new() { ["TRANSCRIBE_MAX_DURATION"] = "60s" });
+        factory.Engine.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var budget = factory.Services.GetRequiredService<ScratchBudget>();
+        var length = Fixtures.Read("understated.mkv").LongLength;
+
+        var job = (await (await factory.SubmitAsync("understated.mkv", "model=alpha")).Content.ReadFromJsonAsync<JobStatus>(Json))!;
+        await factory.WaitAsync(job.Id, s => s.State != JobStates.Queued);
+
+        Assert.Equal(length + AudioDecoder.MaxDecodedBytes(TimeSpan.FromSeconds(60)), budget.Used);
+        factory.Engine.Gate.SetResult();
+        await factory.FinishedAsync(job.Id);
+        Assert.Equal(0, budget.Used);
+    }
+
+    [FfmpegFact]
+    public async Task AJobThatCanNeverFitIsRefusedAndOneThatWaitsForRoomIsBusy()
+    {
+        var room = AudioDecoder.MaxDecodedBytes(TimeSpan.FromSeconds(60)) + (1L << 20);
+        using var factory = await StartAsync(new() { ["TRANSCRIBE_SCRATCH_BYTES"] = room.ToString(CultureInfo.InvariantCulture) });
+        factory.Engine.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var tooLarge = await factory.SubmitAsync("tone.ogg", "model=alpha");
+        var first = await factory.SubmitAsync("tone.ogg", "model=alpha&maxDuration=60");
+        var second = await factory.SubmitAsync("tone.ogg", "model=alpha&maxDuration=60");
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, tooLarge.StatusCode);
+        var never = await ErrorAsync(tooLarge);
+        Assert.Equal("input_too_large", never.Code);
+        Assert.False(never.Retryable);
+        Assert.Contains("4-hour limit", never.Message, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+        Assert.Equal((HttpStatusCode)507, second.StatusCode);
+        var full = await ErrorAsync(second);
+        Assert.Equal("scratch_full", full.Code);
+        Assert.True(full.Retryable);
+
+        factory.Engine.Gate.SetResult();
+        await factory.FinishedAsync((await first.Content.ReadFromJsonAsync<JobStatus>(Json))!.Id);
+        Assert.Equal(HttpStatusCode.Accepted, (await factory.SubmitAsync("tone.ogg", "model=alpha&maxDuration=60")).StatusCode);
+    }
+
+    [Fact]
+    public async Task TheJobLimitHoldsForRecordingsAdmittedAtTheSameTime()
+    {
+        using var factory = await StartAsync(new() { ["TRANSCRIBE_MAX_JOBS"] = "1" });
+        factory.Engine.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var jobs = factory.Services.GetRequiredService<Jobs>();
+        var first = new JobRequest("alpha", null, null, false, null, "first");
+        var second = first with { IdempotencyKey = "second" };
+
+        jobs.CheckAdmission(first);
+        jobs.CheckAdmission(second);
+        jobs.Add(first, "/nonexistent/first.in", "/nonexistent/first.pcm", new Probe("ogg", 1), Stream.Null);
+        var refused = Assert.Throws<TranscribeException>(() => jobs.Add(second, "/nonexistent/second.in", "/nonexistent/second.pcm", new Probe("ogg", 1), Stream.Null));
+
+        Assert.Equal(429, refused.Status);
+        Assert.Equal("busy", refused.Code);
+        factory.Engine.Gate.SetResult();
     }
 }

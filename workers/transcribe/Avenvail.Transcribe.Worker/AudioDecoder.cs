@@ -16,6 +16,9 @@ public sealed class AudioDecoder(WorkerSettings settings)
     /// <summary>Decoded samples are 32-bit floats, as whisper reads them.</summary>
     public const int BytesPerSecond = SampleRate * sizeof(float);
 
+    /// <summary>The most a decode can write for a limit: ffmpeg stops one second past it, whatever the file claims.</summary>
+    public static long MaxDecodedBytes(TimeSpan limit) => (long)Math.Ceiling((limit.TotalSeconds + 2) * BytesPerSecond);
+
     public string Version { get; private set; } = "ffmpeg";
 
     public async Task StartAsync(CancellationToken ct)

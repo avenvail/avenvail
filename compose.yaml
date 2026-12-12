@@ -79,7 +79,7 @@ services:
       - /tmp:size=64m
     volumes:
       - avenvail-transcribe-models:/models
-      # Recordings and their decoded audio while they're transcribed (about 230 MB per hour of audio).
+      # Recordings and their decoded audio while they're transcribed (about 220 MiB per hour of audio).
       - avenvail-transcribe-scratch:/scratch
     environment:
       TRANSCRIBE_TOKEN: ${AVENVAIL_TRANSCRIBE_TOKEN:-}

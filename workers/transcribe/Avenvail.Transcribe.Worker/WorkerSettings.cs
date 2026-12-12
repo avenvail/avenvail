@@ -61,6 +61,7 @@ public sealed record WorkerSettings
             MaxDuration = Duration(config, "TRANSCRIBE_MAX_DURATION", allowZero: false) ?? defaults.MaxDuration,
             Concurrency = concurrency,
             MaxUploads = Int(config, "TRANSCRIBE_MAX_UPLOADS", 1, 64) ?? defaults.MaxUploads,
+            MaxJobs = Int(config, "TRANSCRIBE_MAX_JOBS", 1, 10000) ?? defaults.MaxJobs,
             Threads = Int(config, "TRANSCRIBE_THREADS", 1, 256) ?? Math.Max(1, Environment.ProcessorCount / concurrency),
             ModelIdleTimeout = Duration(config, "TRANSCRIBE_MODEL_IDLE_TIMEOUT", allowZero: true) ?? defaults.ModelIdleTimeout,
             ResultTtl = Duration(config, "TRANSCRIBE_RESULT_TTL", allowZero: false) ?? defaults.ResultTtl,

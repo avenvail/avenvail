@@ -43,6 +43,74 @@ public sealed class ModelHostTests
     }
 
     [Fact]
+    public async Task TwoJobsWaitingForTheSameModelBothGetIt()
+    {
+        var engine = new FakeEngine();
+        using var host = Host(engine);
+
+        var alpha = await host.AcquireAsync("alpha", "/models/alpha.bin", default);
+        var firstBeta = host.AcquireAsync("beta", "/models/beta.bin", default);
+        var secondBeta = host.AcquireAsync("beta", "/models/beta.bin", default);
+        await Task.Delay(100);
+        Assert.False(firstBeta.IsCompleted);
+        Assert.False(secondBeta.IsCompleted);
+
+        alpha.Dispose();
+        using var one = await firstBeta.WaitAsync(TimeSpan.FromSeconds(5));
+        using var two = await secondBeta.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Same(one.Model, two.Model);
+        Assert.Equal(["load alpha", "unload alpha", "load beta"], engine.Events);
+    }
+
+    [Fact]
+    public async Task TheSecondJobForTheSameModelGetsItAfterTheFirstFinished()
+    {
+        var engine = new FakeEngine();
+        using var host = Host(engine);
+
+        var alpha = await host.AcquireAsync("alpha", "/models/alpha.bin", default);
+        var firstBeta = host.AcquireAsync("beta", "/models/beta.bin", default);
+        var secondBeta = host.AcquireAsync("beta", "/models/beta.bin", default);
+        await Task.Delay(100);
+
+        alpha.Dispose();
+        (await firstBeta.WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+        using var two = await secondBeta.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal("beta", host.LoadedModel);
+        Assert.True(host.IsLeased("beta"));
+        Assert.Equal(["load alpha", "unload alpha", "load beta"], engine.Events);
+    }
+
+    [Fact]
+    public async Task JobsForTwoOtherModelsLoadThemInTurn()
+    {
+        var engine = new FakeEngine();
+        using var host = Host(engine);
+
+        var alpha = await host.AcquireAsync("alpha", "/models/alpha.bin", default);
+        var betaLease = host.AcquireAsync("beta", "/models/beta.bin", default);
+        await Task.Delay(50);
+        var gammaLease = host.AcquireAsync("gamma", "/models/gamma.bin", default);
+        await Task.Delay(100);
+
+        alpha.Dispose();
+        var beta = await betaLease.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Delay(100);
+        Assert.False(gammaLease.IsCompleted);
+        var lateBeta = host.AcquireAsync("beta", "/models/beta.bin", default);
+        await Task.Delay(100);
+        Assert.False(lateBeta.IsCompleted);
+
+        beta.Dispose();
+        (await gammaLease.WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+        (await lateBeta.WaitAsync(TimeSpan.FromSeconds(5))).Dispose();
+
+        Assert.Equal(["load alpha", "unload alpha", "load beta", "unload beta", "load gamma", "unload gamma", "load beta"], engine.Events);
+    }
+
+    [Fact]
     public async Task JobsForTheLoadedModelShareIt()
     {
         var engine = new FakeEngine();

@@ -10,11 +10,12 @@ public sealed class ScratchBudget(WorkerSettings settings)
     public long Used => Interlocked.Read(ref _used);
 
     /// <summary>Reserves room before anything is written, so a recording that can't fit is refused before it's received.</summary>
-    public IDisposable Reserve(long bytes)
+    /// <param name="tooLarge">Why a reservation larger than the whole budget can never fit.</param>
+    public IDisposable Reserve(long bytes, string tooLarge)
     {
         if (bytes > settings.ScratchBytes)
         {
-            throw new TranscribeException(413, "input_too_large", "The recording and its decoded audio are larger than this worker's scratch space (TRANSCRIBE_SCRATCH_BYTES).");
+            throw new TranscribeException(413, "input_too_large", tooLarge);
         }
         if (Interlocked.Add(ref _used, bytes) > settings.ScratchBytes)
         {
