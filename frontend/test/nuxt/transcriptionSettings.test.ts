@@ -47,10 +47,42 @@ describe('Transcription processing settings', () => {
 		expect(wrapper.find('[data-testid="transcription-translate"] button, [data-testid="transcription-translate"]').attributes('disabled')).toBeDefined()
 		expect(wrapper.text()).toContain('This connection\'s model can\'t translate.')
 
-		update.mockResolvedValue({ data: settings(false, { language: 'de', maxDurationSeconds: 1800 }) })
-		await wrapper.find('[data-testid="transcription-language"] input, input[data-testid="transcription-language"]').setValue('de')
-		await wrapper.find('form').trigger('submit')
+		expect(wrapper.find('[data-testid="transcription-settings-save"]').exists()).toBe(false)
+
+		update.mockResolvedValue({ data: settings(false, { language: 'de' }) })
+		const language = wrapper.find('[data-testid="transcription-language"] input, input[data-testid="transcription-language"]')
+		await language.setValue('de')
+		expect(update).not.toHaveBeenCalled()
+		await language.trigger('blur')
 		await vi.waitFor(() => expect(update).toHaveBeenCalledWith({ body: { language: 'de', translate: false, audio: true, video: true, maxDurationSeconds: 3600, allowMembers: true } }))
+		await flushPromises()
+		await language.trigger('blur')
+		expect(update).toHaveBeenCalledTimes(1)
+	})
+
+	it('saves a checkbox as soon as it changes and the longest recording once it settles', async () => {
+		const wrapper = await mount(settings())
+		update.mockResolvedValue({ data: settings(false, { video: false }) })
+		await wrapper.find('[data-testid="transcription-video"] button, button[data-testid="transcription-video"]').trigger('click')
+		await vi.waitFor(() => expect(update).toHaveBeenCalledWith({ body: { language: null, translate: false, audio: true, video: false, maxDurationSeconds: 3600, allowMembers: true } }))
+		await flushPromises()
+
+		vi.useFakeTimers()
+		try {
+			update.mockResolvedValue({ data: settings(false, { video: false, maxDurationSeconds: 7200 }) })
+			const minutes = wrapper.find('[data-testid="transcription-max-duration"] input, input[data-testid="transcription-max-duration"]')
+			await minutes.setValue('90')
+			await minutes.trigger('blur')
+			await minutes.setValue('120')
+			await minutes.trigger('blur')
+			expect(update).toHaveBeenCalledTimes(1)
+			await vi.advanceTimersByTimeAsync(700)
+		}
+		finally {
+			vi.useRealTimers()
+		}
+		await vi.waitFor(() => expect(update).toHaveBeenLastCalledWith({ body: { language: null, translate: false, audio: true, video: false, maxDurationSeconds: 7200, allowMembers: true } }))
+		expect(update).toHaveBeenCalledTimes(2)
 	})
 
 	it('offers retranscription with counts and confirms sending hours of audio to a hosted service', async () => {

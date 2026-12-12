@@ -23,10 +23,10 @@
 
 			<form id="transcription-settings-form" class="grid gap-4 sm:grid-cols-2" @submit.prevent="save">
 				<UFormField :label="t('transcription.processing.language')" :help="t('transcription.processing.languageHelp')">
-					<UInput v-model="form.language" :placeholder="t('transcription.processing.detect')" class="w-full" data-testid="transcription-language" />
+					<UInput v-model="form.language" :placeholder="t('transcription.processing.detect')" class="w-full" data-testid="transcription-language" @blur="save" />
 				</UFormField>
 				<UFormField :label="t('transcription.processing.maxDuration')" :help="t('transcription.processing.maxDurationHelp')">
-					<UInputNumber v-model="form.maxMinutes" :min="1" :max="1440" :step="5" class="w-40" data-testid="transcription-max-duration" />
+					<UInputNumber v-model="form.maxMinutes" :min="1" :max="1440" :step="5" :step-snapping="false" class="w-40" data-testid="transcription-max-duration" />
 				</UFormField>
 				<div class="space-y-2">
 					<UCheckbox v-model="form.audio" :label="t('transcription.processing.audio')" data-testid="transcription-audio" />
@@ -56,11 +56,6 @@
 				:what="t('transcription.recordings')"
 				@update:confirmed="reloadSettings"
 			/>
-			<div class="flex justify-end">
-				<UButton type="submit" form="transcription-settings-form" size="sm" :loading="saving" :disabled="!dirty" data-testid="transcription-settings-save">
-					{{ t('common.save') }}
-				</UButton>
-			</div>
 
 			<div v-if="summary && (summary.files || summary.editedSkipped || summary.pending)" class="rounded-md border border-default p-3 space-y-2" data-testid="transcription-retranscribe">
 				<p class="text-sm">
@@ -100,6 +95,7 @@
 </template>
 
 <script setup lang="ts">
+import { watchDebounced } from '@vueuse/core'
 import * as Api from '~/api/generated'
 import type { RetranscribeSummary, TranscriptionSettings } from '~/api/generated'
 
@@ -115,6 +111,7 @@ const settings = ref<TranscriptionSettings | null>(null)
 const summary = ref<RetranscribeSummary | null>(null)
 const choosing = ref(false)
 const saving = ref(false)
+let queued = false
 const bulkOpen = ref(false)
 const bulkBusy = ref(false)
 const form = reactive({ language: '', translate: false, audio: true, video: true, maxMinutes: 60 as number | undefined, allowMembers: true })
@@ -186,7 +183,15 @@ async function choose(id: string | undefined) {
 	}
 }
 
+watch(() => [form.audio, form.video, form.translate, form.allowMembers], save)
+watchDebounced(() => form.maxMinutes, save, { debounce: 600 })
+
 async function save() {
+	if (!dirty.value) return
+	if (saving.value) {
+		queued = true
+		return
+	}
 	saving.value = true
 	try {
 		const { data } = await Api.updateTranscriptionSettings({
@@ -199,7 +204,8 @@ async function save() {
 				allowMembers: form.allowMembers,
 			},
 		})
-		fill(data)
+		settings.value = data
+		if (!dirty.value) fill(data)
 		summary.value = (await Api.getRetranscribeSummary()).data
 		emit('changed')
 	}
@@ -208,6 +214,10 @@ async function save() {
 	}
 	finally {
 		saving.value = false
+		if (queued) {
+			queued = false
+			void save()
+		}
 	}
 }
 
