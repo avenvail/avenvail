@@ -32,9 +32,6 @@ public abstract partial class TranscriptionJobHandler(
     public static readonly TimeSpan FirstPoll = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan MaxPoll = TimeSpan.FromSeconds(60);
 
-    /// <summary>A submission to an engine that can't recognise a repeat was interrupted, so it isn't known whether it was transcribed.</summary>
-    public const string UncertainError = "transcription_outcome_unknown";
-
     protected AvenvailDbContext Db => db;
 
     protected TranscriptionService Service => service;
@@ -73,7 +70,7 @@ public abstract partial class TranscriptionJobHandler(
             var (code, message) = error switch
             {
                 _ when job.State == TranscriptionJobState.Queued && job.SendStartedAt is not null =>
-                    (UncertainError, $"Sending the recording failed after it may have arrived ({error.Message}), so it may have been transcribed (and charged for) already and wasn't sent again. Transcribe again to send it once more."),
+                    (TranscriptionService.UncertainError, TranscriptionService.UncertainMessage(error.Message)),
                 NodeException n => (n.Code, n.Message),
                 OperationCanceledException => (TranscriptionService.InterruptedError, "The transcription took too long to send or check on, and ran out of attempts."),
                 _ => (TranscriptionService.InterruptedError, $"The transcription kept failing and ran out of attempts: {error.Message}"),

@@ -131,15 +131,17 @@ function schedule() {
 async function load() {
 	clearTimeout(timer)
 	try {
-		if (!await loadList() || unmounted) return
-		error.value = null
+		if (await loadList() && !unmounted) error.value = null
 	}
 	catch (e) {
-		if (unmounted) return
-		error.value = problemMessage(e)
+		if (!unmounted) error.value = problemMessage(e)
 	}
 	schedule()
 }
+
+watch(working, (now) => {
+	if (now) schedule()
+})
 
 onMounted(() => {
 	forget()

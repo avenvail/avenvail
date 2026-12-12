@@ -1283,8 +1283,27 @@ public sealed class TranscriptionTests : IDisposable
 
         Assert.Equal(5, FakeTranscriptionConnectionType.Submitted.Count);
         var job = await JobAsync(ticket.JobId);
-        Assert.Equal((TranscriptionJobState.Failed, TranscriptionJobHandler.UncertainError), (job.State, job.ErrorCode));
+        Assert.Equal((TranscriptionJobState.Failed, TranscriptionService.UncertainError), (job.State, job.ErrorCode));
         Assert.Contains("didn't answer in time", job.Error);
+    }
+
+    [Fact]
+    public async Task A_restart_during_the_last_send_is_still_reported_as_maybe_transcribed()
+    {
+        FakeTranscriptionConnectionType.Idempotent = false;
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+        var old = DateTime.UtcNow.AddMinutes(-5);
+        await WithDb(db => db.Set<TranscriptionJob>().Where(j => j.Id == ticket.JobId)
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.SendStartedAt, old).SetProperty(j => j.CreatedAt, old)));
+        await WithDb(db => db.Jobs.Where(j => j.Type == TranscriptionService.SubmitJobType).ExecuteUpdateAsync(s => s
+            .SetProperty(j => j.State, JobState.Failed).SetProperty(j => j.LastError, "Avenvail stopped while the job ran, and it has no attempts left.")));
+
+        Assert.Equal(1, await WithService(s => s.FailStrandedAsync(CancellationToken.None)));
+
+        var job = await JobAsync(ticket.JobId);
+        Assert.Equal((TranscriptionJobState.Failed, TranscriptionService.UncertainError), (job.State, job.ErrorCode));
+        Assert.Contains("Avenvail stopped", job.Error);
     }
 
     [Fact]
@@ -1301,7 +1320,7 @@ public sealed class TranscriptionTests : IDisposable
 
         Assert.Single(FakeTranscriptionConnectionType.Submitted);
         var job = await JobAsync(ticket.JobId);
-        Assert.Equal((TranscriptionJobState.Failed, TranscriptionJobHandler.UncertainError), (job.State, job.ErrorCode));
+        Assert.Equal((TranscriptionJobState.Failed, TranscriptionService.UncertainError), (job.State, job.ErrorCode));
         Assert.Null(await TranscriptAsync(id));
     }
 
