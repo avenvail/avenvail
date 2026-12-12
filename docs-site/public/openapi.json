@@ -5607,6 +5607,308 @@
           }
         ]
       }
+    },
+    "/api/v1/files/{fileId}/transcription": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Get a file's transcription in progress",
+        "description": "API token with the `files:read` scope, or a dashboard session.",
+        "operationId": "GetFileTranscription",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileTranscriptionStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:read"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Transcribe a file",
+        "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "TranscribeFile",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscribeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscribeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:write"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/files/{fileId}/transcription/options": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "List what a file can be transcribed with",
+        "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "GetTranscribeOptions",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscribeOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:write"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/files/{fileId}/transcription/{consumerId}": {
+      "delete": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Stop waiting for a transcription you asked for",
+        "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "WithdrawFileTranscription",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "consumerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:write"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -6252,6 +6554,26 @@
             "format": "int64"
           }
         }
+      },
+      "DestinationItem": {
+        "required": [
+          "origin",
+          "host",
+          "hosted"
+        ],
+        "type": "object",
+        "properties": {
+          "origin": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "hosted": {
+            "type": "boolean"
+          }
+        },
+        "description": "Where the connection sends data. Hosted is false only for loopback, private ranges and single-label names such as Compose services."
       },
       "DuplicateCopy": {
         "required": [
@@ -7059,6 +7381,70 @@
             "items": {
               "$ref": "#/components/schemas/TagRef"
             }
+          }
+        }
+      },
+      "FileTranscriptionStatus": {
+        "required": [
+          "active",
+          "failed"
+        ],
+        "type": "object",
+        "properties": {
+          "active": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TranscriptionActivity"
+              }
+            ]
+          },
+          "failed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The latest transcription of the file that failed, while nothing newer replaced it.",
+                "$ref": "#/components/schemas/TranscriptionFailure"
+              }
+            ]
+          }
+        }
+      },
+      "FileTranscriptSummary": {
+        "required": [
+          "revision",
+          "edited",
+          "outdated",
+          "model",
+          "language"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "edited": {
+            "type": "boolean"
+          },
+          "outdated": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -8324,6 +8710,130 @@
           }
         }
       },
+      "TranscribeOptions": {
+        "required": [
+          "connections",
+          "defaultConnectionId",
+          "defaultLanguage",
+          "defaultTranslate",
+          "duration",
+          "transcript",
+          "active"
+        ],
+        "type": "object",
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptionConnectionItem"
+            }
+          },
+          "defaultConnectionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The connection the dialog starts with.",
+            "format": "uuid"
+          },
+          "defaultLanguage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "defaultTranslate": {
+            "type": "boolean"
+          },
+          "duration": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "How long the recording plays in seconds, when known.",
+            "format": "double"
+          },
+          "transcript": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FileTranscriptSummary"
+              }
+            ]
+          },
+          "active": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TranscriptionActivity"
+              }
+            ]
+          }
+        }
+      },
+      "TranscribeRequest": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "translate": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "overwriteEdited": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "The person confirmed replacing an edited or outdated transcript."
+          },
+          "destination": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a hosted connection, the origin the person was shown. Refused when the connection points elsewhere now."
+          }
+        }
+      },
+      "TranscribeResponse": {
+        "required": [
+          "consumerId",
+          "jobId",
+          "joined"
+        ],
+        "type": "object",
+        "properties": {
+          "consumerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "joined": {
+            "type": "boolean"
+          }
+        }
+      },
       "TranscriptDocument": {
         "required": [
           "schema",
@@ -8419,6 +8929,130 @@
           }
         },
         "description": "The canonical transcript, stored as JSON (schema 1). string TranscriptDocument.Text is always present: with timed segments it is\nderived from them, so edits flow into it; without segments it is the engine's plain text."
+      },
+      "TranscriptionActivity": {
+        "required": [
+          "jobId",
+          "state",
+          "progress",
+          "consumerId",
+          "canCancel",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "description": "`queued` or `submitted`."
+          },
+          "progress": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "From 0 to 1, or null when the engine can't tell.",
+            "format": "double"
+          },
+          "consumerId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The signed-in user's own request on the job, which they can withdraw.",
+            "format": "uuid"
+          },
+          "canCancel": {
+            "type": "boolean",
+            "description": "Whether the user may cancel the whole job: administrators can."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TranscriptionConnectionItem": {
+        "required": [
+          "id",
+          "name",
+          "model",
+          "provider",
+          "destination",
+          "instanceDefault",
+          "canTranslate"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The model it transcribes with, when its settings name one."
+          },
+          "provider": {
+            "type": "string"
+          },
+          "destination": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DestinationItem"
+              }
+            ]
+          },
+          "instanceDefault": {
+            "type": "boolean",
+            "description": "The instance's processing connection, which may belong to someone else."
+          },
+          "canTranslate": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TranscriptionFailure": {
+        "required": [
+          "jobId",
+          "code",
+          "error",
+          "finishedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "TranscriptItem": {
         "required": [

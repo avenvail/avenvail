@@ -158,7 +158,12 @@ public abstract class TranscriptionJobHandler(
                 await FinishCancelledAsync(job, ct);
                 return;
             default:
-                job.Progress = status.Progress is { } p ? Math.Clamp(p, 0, 1) : null;
+                var progress = status.Progress is { } p ? Math.Clamp(p, 0, 1) : (double?)null;
+                if (progress != job.Progress)
+                {
+                    job.Progress = progress;
+                    TranscriptionService.Notify(db, job);
+                }
                 await db.SaveChangesAsync(ct);
                 throw new DeferJobException(NextPoll(job), $"Transcription {job.Id} is {status.State}.");
         }
@@ -277,6 +282,7 @@ public abstract class TranscriptionJobHandler(
                     }
                     purge.AddRange(await DropPendingAsync(job, ct));
                     Complete(job, noSpeech: true);
+                    TranscriptionService.Notify(db, job);
                     await db.SaveChangesAsync(ct);
                     await tx.CommitAsync(ct);
                     return;
@@ -369,6 +375,7 @@ public abstract class TranscriptionJobHandler(
                     }
                 }
                 Complete(job, noSpeech: false);
+                TranscriptionService.Notify(db, job);
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
                 break;
@@ -609,6 +616,7 @@ public sealed class TranscriptionSubmitJob(
                     }
                     job.State = TranscriptionJobState.Submitted;
                     job.Progress = status.Progress;
+                    TranscriptionService.Notify(Db, job);
                     await SchedulePollAsync(job.Id, current.CancelRequestedAt is null ? due : DateTime.UtcNow, ct);
                     await Db.SaveChangesAsync(ct);
                     await tx.CommitAsync(ct);

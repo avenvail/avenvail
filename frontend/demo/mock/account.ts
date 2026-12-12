@@ -53,16 +53,16 @@ export function accountHandlers(store: DemoStore): HttpHandler[] {
 		on(H.handleGetJobOverview, () => ({ counts: { queued: 0, running: 0, failed: 0 }, recurring: [] })),
 		on(H.handleListJobs, () => ({ items: [] })),
 		on(H.handleListProcessorSettings, () => [
-			{ id: 'avenvail.documents.text', name: 'Document text', description: '', enabled: true, enabledByDefault: true, maxInputBytes: 100 * 1024 * 1024, maxInputLimit: 100 * 1024 * 1024, customized: false, needs: null, connected: true },
-			{ id: 'avenvail.images.thumbnails', name: 'Image thumbnails', description: '', enabled: true, enabledByDefault: true, maxInputBytes: null, maxInputLimit: null, customized: false, needs: null, connected: true },
-			{ id: 'avenvail.documents.pdf-thumbnail', name: 'PDF thumbnails', description: '', enabled: true, enabledByDefault: true, maxInputBytes: 100 * 1024 * 1024, maxInputLimit: 100 * 1024 * 1024, customized: false, needs: null, connected: true },
-			{ id: 'avenvail.media.facts', name: 'Media details', description: '', enabled: true, enabledByDefault: true, maxInputBytes: 4 * 1024 ** 3, maxInputLimit: 4 * 1024 ** 3, customized: false, needs: 'Media processing', connected: true },
-			{ id: 'avenvail.media.poster', name: 'Video thumbnails', description: '', enabled: true, enabledByDefault: true, maxInputBytes: 4 * 1024 ** 3, maxInputLimit: 4 * 1024 ** 3, customized: false, needs: 'Media processing', connected: true },
+			{ id: 'avenvail.documents.text', name: 'Document text', description: '', enabled: true, enabledByDefault: true, maxInputBytes: 100 * 1024 * 1024, maxInputLimit: 100 * 1024 * 1024, customized: false, needs: null, connected: true, connectionChoice: false, connectionId: null, needsKey: null },
+			{ id: 'avenvail.images.thumbnails', name: 'Image thumbnails', description: '', enabled: true, enabledByDefault: true, maxInputBytes: null, maxInputLimit: null, customized: false, needs: null, connected: true, connectionChoice: false, connectionId: null, needsKey: null },
+			{ id: 'avenvail.documents.pdf-thumbnail', name: 'PDF thumbnails', description: '', enabled: true, enabledByDefault: true, maxInputBytes: 100 * 1024 * 1024, maxInputLimit: 100 * 1024 * 1024, customized: false, needs: null, connected: true, connectionChoice: false, connectionId: null, needsKey: null },
+			{ id: 'avenvail.media.facts', name: 'Media details', description: '', enabled: true, enabledByDefault: true, maxInputBytes: 4 * 1024 ** 3, maxInputLimit: 4 * 1024 ** 3, customized: false, needs: 'Media processing', connected: true, connectionChoice: false, connectionId: null, needsKey: 'media@1' },
+			{ id: 'avenvail.media.poster', name: 'Video thumbnails', description: '', enabled: true, enabledByDefault: true, maxInputBytes: 4 * 1024 ** 3, maxInputLimit: 4 * 1024 ** 3, customized: false, needs: 'Media processing', connected: true, connectionChoice: false, connectionId: null, needsKey: 'media@1' },
 		]),
 		on(H.handleGetProcessorStatus, () => {
 			const files = store.liveFiles().map(f => f.detail.mimeType)
 			const count = (match: (m: string) => boolean) => files.filter(match).length
-			const status = (id: string, n: number, bytesPerFile: number) => ({ id, succeeded: n, waiting: 0, failed: 0, skipped: 0, outputFiles: n, outputBytes: n * bytesPerFile, pending: [], waitingForConnection: 0 })
+			const status = (id: string, n: number, bytesPerFile: number) => ({ id, succeeded: n, waiting: 0, failed: 0, skipped: 0, outputFiles: n, outputBytes: n * bytesPerFile, pending: [], waitingForConnection: 0, needsSetup: 0, unknownDuration: 0 })
 			return [
 				status('avenvail.documents.text', count(m => m === 'application/pdf' || m.startsWith('text/') || m.includes('officedocument')), 6 * 1024),
 				status('avenvail.images.thumbnails', count(m => m.startsWith('image/')), 40 * 1024),
@@ -71,6 +71,7 @@ export function accountHandlers(store: DemoStore): HttpHandler[] {
 				status('avenvail.media.poster', count(m => m === 'video/mp4' || m === 'video/webm'), 60 * 1024),
 			]
 		}),
+		on(H.handleGetFileTranscription, () => ({ active: null, failed: null })),
 		on(H.handleListAssistantTokens, () => []),
 		on(H.handleGetAssistantStatus, () => ({ enabled: false, endpointUrl: `${origin()}/mcp`, canChange: false, scopes: ['files:read'] })),
 		on(H.handleGetSourceCode, () => ({ license: 'AGPL-3.0-or-later', url: 'https://github.com/avenvail/avenvail' })),

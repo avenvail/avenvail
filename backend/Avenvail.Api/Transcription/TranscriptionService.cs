@@ -4,6 +4,7 @@ using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
 using Avenvail.Api.Jobs;
+using Avenvail.Api.Live;
 using Avenvail.Api.Storage;
 using Avenvail.Api.Workflows;
 using Avenvail.Plugins.Capabilities;
@@ -30,7 +31,8 @@ public sealed record TranscriptionAsk(
     bool Translate = false,
     double? MaxDuration = null,
     bool SaveToFile = true,
-    bool OverwriteEditedConfirmed = false);
+    bool OverwriteEditedConfirmed = false,
+    Guid? ProcessorAttempt = null);
 
 /// <param name="Joined">An identical job was already running and the request joined it.</param>
 public sealed record TranscriptionTicket(Guid ConsumerId, Guid JobId, bool Joined);
@@ -166,6 +168,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
             };
             db.Add(job);
             QueueSubmit(job);
+            Notify(db, job);
         }
         var consumer = new TranscriptionJobConsumer
         {
@@ -177,6 +180,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
             BaseRevision = baseRevision,
             SaveToFile = ask.SaveToFile,
             OverwriteEditedConfirmed = confirmed,
+            ProcessorAttempt = ask.ProcessorAttempt,
         };
         db.Add(consumer);
         await db.SaveChangesAsync(ct);
@@ -276,6 +280,15 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         }
     }
 
+    /// <summary>Tells the file's owner that a transcription of it moved on, so open pages show its progress.</summary>
+    internal static void Notify(AvenvailDbContext db, TranscriptionJob job)
+    {
+        if (job.FileId is { } fileId)
+        {
+            db.Invalidate(new LiveNotice(job.OwnerId, LiveEventNames.FilesChanged, "transcription", FileId: fileId));
+        }
+    }
+
     internal void QueueSubmit(TranscriptionJob job) => queue.Add(SubmitJobType, new { jobId = job.Id }, SubmitKey(job));
 
     internal static string SubmitKey(TranscriptionJob job) => $"transcription-submit:{job.Id:N}:{job.Resubmits}";
@@ -310,6 +323,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         job.FinishedAt = DateTime.UtcNow;
         await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == job.Id && c.Outcome == null)
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.Outcome, outcome), ct);
+        Notify(db, job);
         await db.SaveChangesAsync(ct);
         if (own is not null)
         {

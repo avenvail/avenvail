@@ -41,6 +41,7 @@
 
 		<AppSearch />
 		<AccountConfirmIdentityDialog v-if="confirming" />
+		<TranscriptionTranscribeDialog v-if="transcribing" />
 
 		<slot />
 	</UDashboardGroup>
@@ -58,6 +59,7 @@ const quarantine = useQuarantineCount()
 // Mounted on demand so it opens above any dialog that is already open.
 const identity = useIdentityConfirmation()
 const confirming = computed(() => !!identity.pending.value)
+const { open: transcribing } = useTranscribeDialog()
 useLiveSharedState()
 const current = computed(() => navDestination(route.path))
 onMounted(() => { quarantine.refresh() })

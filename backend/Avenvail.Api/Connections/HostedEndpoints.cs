@@ -31,7 +31,8 @@ public static class HostedEndpoints
         return Results.Json(await ItemAsync(userId, connection, connections, hosted, ct), WorkflowJson.Options);
     }
 
-    private static async Task<IResult> ConfirmAsync(Guid id, ConfirmHostingRequest body, ClaimsPrincipal user, ConnectionService connections, HostedAuthorizations hosted, CancellationToken ct)
+    private static async Task<IResult> ConfirmAsync(Guid id, ConfirmHostingRequest body, ClaimsPrincipal user, ConnectionService connections, HostedAuthorizations hosted,
+        Data.AvenvailDbContext db, Jobs.JobQueue queue, CancellationToken ct)
     {
         var userId = FileEndpoints.OwnerId(user);
         if (await connections.EntityAsync(userId, id, ct) is not { } connection)
@@ -45,6 +46,11 @@ public static class HostedEndpoints
         if (string.IsNullOrEmpty(body.Destination) || !await hosted.AuthorizeAsync(userId, connection, body.Use, body.Destination, ct))
         {
             return ApiProblems.Result(StatusCodes.Status409Conflict, "connection_destination_changed", "This connection's address changed. Review where it sends data and confirm again.");
+        }
+        if (AuthPolicies.IsAdmin(user))
+        {
+            await Processing.ProcessBacklogJob.QueueForChosenConnectionAsync(db, queue, connection.Id, ct);
+            await db.SaveChangesAsync(ct);
         }
         return Results.Json(await ItemAsync(userId, connection, connections, hosted, ct), WorkflowJson.Options);
     }

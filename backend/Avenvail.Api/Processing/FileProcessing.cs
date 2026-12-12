@@ -14,13 +14,16 @@ public enum ProcessingMode
 }
 
 /// <summary>A processor's settings after defaults are applied.</summary>
-public sealed record EffectiveProcessorSetting(bool Enabled, long? MaxInputBytes);
+/// <param name="ConnectionId">The connection an administrator chose, for processors that let them.</param>
+/// <param name="Options">The processor's own options as JSON.</param>
+public sealed record EffectiveProcessorSetting(bool Enabled, long? MaxInputBytes, Guid? ConnectionId = null, string? Options = null);
 
 /// <summary>Queues file processors for a file and tracks each processor's latest outcome per file.</summary>
 public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumerable<IFileProcessor> processors, ProcessorConnections connections)
 {
     private Dictionary<string, ProcessorSetting>? settings;
     private readonly Dictionary<string, bool> connected = [];
+    private readonly Dictionary<Guid, int?> revisions = [];
 
     public IEnumerable<IFileProcessor> Processors => processors;
 
@@ -41,7 +44,7 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
             (var chosen, null) => chosen,
             ({ } chosen, { } limit) => Math.Min(chosen, limit),
         };
-        return new(setting.Enabled, max);
+        return new(setting.Enabled, max, setting.ConnectionId, setting.Options);
     }
 
     /// <summary>
@@ -81,6 +84,7 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     {
         settings = null;
         connected.Clear();
+        revisions.Clear();
     }
 
     /// <summary>Whether the processor has the connection it needs, or needs none.</summary>
@@ -92,17 +96,39 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
         }
         if (!connected.TryGetValue(processor.Id, out var available))
         {
-            available = await connections.AvailableAsync(db, needs, processor.Info.NeedsFeature, ct);
+            if (processor.Info.ConnectionChoice)
+            {
+                var (setting, _) = await SettingAsync(processor, ct);
+                available = setting.ConnectionId is { } chosen && await connections.ChosenAsync(db, chosen, needs, ct) is not null;
+            }
+            else
+            {
+                available = await connections.AvailableAsync(db, needs, processor.Info.NeedsFeature, ct);
+            }
             connected[processor.Id] = available;
         }
         return available;
     }
 
+    /// <summary>
+    /// The processor's settings, and a stamp that changes whenever they do. For a processor whose connection is chosen, the
+    /// connection's own changes count too, so files skipped for its model or hosting are reconsidered once it's fixed.
+    /// </summary>
     public async Task<(EffectiveProcessorSetting Setting, long Stamp)> SettingAsync(IFileProcessor processor, CancellationToken ct)
     {
         settings ??= await db.ProcessorSettings.AsNoTracking().ToDictionaryAsync(s => s.Processor, ct);
         var setting = settings.GetValueOrDefault(processor.Id);
-        return (Effective(processor, setting), ProcessorSetting.Stamp(setting));
+        var stamp = ProcessorSetting.Stamp(setting);
+        if (processor.Info.ConnectionChoice && setting?.ConnectionId is { } chosen)
+        {
+            if (!revisions.TryGetValue(chosen, out var revision))
+            {
+                revision = await db.Set<Connections.Connection>().Where(c => c.Id == chosen).Select(c => (int?)c.Revision).SingleOrDefaultAsync(ct);
+                revisions[chosen] = revision;
+            }
+            stamp += revision ?? 0;
+        }
+        return (Effective(processor, setting), stamp);
     }
 
     /// <summary>The dedup key of one attempt's job.</summary>
@@ -206,7 +232,8 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
             ["ownerId"] = ownerId,
             ["blobId"] = blobId,
             ["failed"] = list.Any(r => r.State == ProcessorRunState.Failed),
-            ["waiting"] = list.Any(r => r.State == ProcessorRunState.Skipped && r.SkipReason == ProcessorSkipReasons.NeedsConnection),
+            ["waiting"] = list.Any(r => r.State == ProcessorRunState.Skipped
+                && r.SkipReason is ProcessorSkipReasons.NeedsConnection or ProcessorSkipReasons.NeedsModel or ProcessorSkipReasons.NeedsConfirmation),
         };
     }
 
