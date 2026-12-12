@@ -113,14 +113,13 @@ const props = defineProps<{ connectionId: string }>()
 
 const { t } = useI18n()
 const notifyError = useErrorToast()
-const { list, set, forget, fetch: fetchList } = useTranscriptionModels(() => props.connectionId)
+const { list, apply, forget, load: loadList } = useTranscriptionModels(() => props.connectionId)
 const error = ref<string | null>(null)
 const busy = ref<string | null>(null)
 const removing = ref<Api.TranscriptionModelItem | null>(null)
 const removeNeeded = ref<string | null>(null)
 let timer: ReturnType<typeof setTimeout> | undefined
 let unmounted = false
-let latest = 0
 
 const working = computed(() => !!list.value?.models.some(m => m.status === 'downloading' || m.status === 'verifying'))
 
@@ -129,23 +128,14 @@ function schedule() {
 	if (!unmounted && working.value) timer = setTimeout(load, 2000)
 }
 
-/** Applies a model list unless a newer request was made since, or the section is gone. */
-function apply(request: number, data: Api.TranscriptionModelsResponse) {
-	if (unmounted || request !== latest) return false
-	set(data)
-	return true
-}
-
 async function load() {
 	clearTimeout(timer)
-	const request = ++latest
 	try {
-		const { data } = await fetchList()
-		if (!apply(request, data)) return
+		if (!await loadList() || unmounted) return
 		error.value = null
 	}
 	catch (e) {
-		if (unmounted || request !== latest) return
+		if (unmounted) return
 		error.value = problemMessage(e)
 	}
 	schedule()
@@ -162,9 +152,8 @@ onBeforeUnmount(() => {
 
 async function act(key: string, call: () => Promise<{ data: Api.TranscriptionModelsResponse }>, failure: string) {
 	busy.value = key
-	const request = ++latest
 	try {
-		if (apply(request, (await call()).data)) schedule()
+		if (await apply(call)) schedule()
 	}
 	catch (e) {
 		notifyError(failure, e)
@@ -199,10 +188,8 @@ async function remove() {
 	if (!m) return
 	const force = removeNeeded.value !== null
 	busy.value = m.id
-	const request = ++latest
 	try {
-		const { data } = await Api.removeTranscriptionModel({ path: path(m.id), query: force ? { force: true } : {} })
-		if (apply(request, data)) schedule()
+		if (await apply(() => Api.removeTranscriptionModel({ path: path(m.id), query: force ? { force: true } : {} }))) schedule()
 		closeRemove()
 	}
 	catch (e) {

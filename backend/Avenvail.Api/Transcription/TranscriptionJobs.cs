@@ -72,6 +72,8 @@ public abstract partial class TranscriptionJobHandler(
             }
             var (code, message) = error switch
             {
+                _ when job.State == TranscriptionJobState.Queued && job.SendStartedAt is not null =>
+                    (UncertainError, $"Sending the recording failed after it may have arrived ({error.Message}), so it may have been transcribed (and charged for) already and wasn't sent again. Transcribe again to send it once more."),
                 NodeException n => (n.Code, n.Message),
                 OperationCanceledException => (TranscriptionService.InterruptedError, "The transcription took too long to send or check on, and ran out of attempts."),
                 _ => (TranscriptionService.InterruptedError, $"The transcription kept failing and ran out of attempts: {error.Message}"),
@@ -103,6 +105,23 @@ public abstract partial class TranscriptionJobHandler(
     /// <summary>A client for the job's connection, or a finished job when the connection is gone or changed since the request.</summary>
     protected async Task<TranscriptionLease?> ClientAsync(TranscriptionJob job, CancellationToken ct)
     {
+        if (await CurrentConnectionAsync(job, ct) is not { } connection)
+        {
+            return null;
+        }
+        if (await connections.ResolveAsync(connection, ct) is not { } resolved)
+        {
+            await FailAsync(job, "connection_unavailable", $"{connection.Name} can't be used: its type isn't installed or its settings are from a newer version.", ct);
+            return null;
+        }
+        var capability = registry.Capability(SpeechTranscription.CapabilityKey) ?? throw new InvalidOperationException("transcription@1 isn't registered.");
+        var owned = ConnectionClientLease.Create(connections, resolved, capability);
+        return new TranscriptionLease((ITranscriptionClient)owned.Client, connection, owned);
+    }
+
+    /// <summary>The job's connection as it was requested, or null with the job failed when it was deleted or changed since.</summary>
+    protected async Task<Connection?> CurrentConnectionAsync(TranscriptionJob job, CancellationToken ct)
+    {
         var connection = await db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == job.ConnectionId, ct);
         if (connection is null)
         {
@@ -114,14 +133,7 @@ public abstract partial class TranscriptionJobHandler(
             await FailAsync(job, "transcription_connection_changed", $"{connection.Name} changed after the request, so it wasn't used. Transcribe again to use its new settings.", ct);
             return null;
         }
-        if (await connections.ResolveAsync(connection, ct) is not { } resolved)
-        {
-            await FailAsync(job, "connection_unavailable", $"{connection.Name} can't be used: its type isn't installed or its settings are from a newer version.", ct);
-            return null;
-        }
-        var capability = registry.Capability(SpeechTranscription.CapabilityKey) ?? throw new InvalidOperationException("transcription@1 isn't registered.");
-        var owned = ConnectionClientLease.Create(connections, resolved, capability);
-        return new TranscriptionLease((ITranscriptionClient)owned.Client, connection, owned);
+        return connection;
     }
 
     /// <summary>Handles what an engine says about a job: waits, finishes, or resubmits a job it lost.</summary>

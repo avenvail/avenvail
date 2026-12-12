@@ -64,6 +64,9 @@ public sealed class FakeTranscriptionConnectionType : IConnectionType<FakeTransc
     /// <summary>Whether the engine recognises a repeated submission, as the local worker does and the OpenAI API doesn't.</summary>
     public static bool Idempotent { get; set; } = true;
 
+    /// <summary>Runs once while the recording is prepared for sending, after the first checks of a submission.</summary>
+    public static Action? OnPrepare { get; set; }
+
     public static TranscriptionResult Sample(params string[] lines) => new(
         "",
         "en",
@@ -84,6 +87,7 @@ public sealed class FakeTranscriptionConnectionType : IConnectionType<FakeTransc
         Cancelled.Clear();
         Checks = 0;
         Idempotent = true;
+        OnPrepare = null;
     }
 
     public object CreateClient(ConnectionContext<FakeTranscriptionConnection.Settings> connection, Capability capability) => new Client();
@@ -94,6 +98,17 @@ public sealed class FakeTranscriptionConnectionType : IConnectionType<FakeTransc
     private sealed class Client : ITranscriptionClient
     {
         public bool IdempotentSubmit => Idempotent;
+
+        public IReadOnlyCollection<string>? MediaTypes
+        {
+            get
+            {
+                var hook = OnPrepare;
+                OnPrepare = null;
+                hook?.Invoke();
+                return null;
+            }
+        }
 
         public async Task<TranscriptionJobStatus> SubmitAsync(TranscriptionRequest request, CancellationToken ct)
         {
@@ -1223,6 +1238,53 @@ public sealed class TranscriptionTests : IDisposable
         Assert.Empty(FakeTranscriptionConnectionType.Submitted);
         Assert.Equal(TranscriptionJobState.Cancelled, (await JobAsync(ticket.JobId)).State);
         Assert.Equal(TranscriptionConsumerOutcomes.Cancelled, (await ConsumerAsync(ticket.ConsumerId)).Outcome);
+    }
+
+    [Fact]
+    public async Task Consent_withdrawn_while_the_recording_is_prepared_stops_it()
+    {
+        var id = await UploadAsync();
+        var connection = await ConnectAsync(url: "https://stt.example.com/v1");
+        var owner = await AdminIdAsync();
+        await Authorize(owner, connection, HostedUses.Automatic);
+        var ticket = await WithService(s => s.RequestAsync(new TranscriptionAsk(owner, connection, TranscriptionOrigin.Automatic, FileId: id), CancellationToken.None));
+        FakeTranscriptionConnectionType.OnPrepare = () => WithDb(db => db.Set<HostedAuthorization>().ExecuteDeleteAsync()).GetAwaiter().GetResult();
+
+        await RunJobsAsync();
+
+        Assert.Empty(FakeTranscriptionConnectionType.Submitted);
+        Assert.Equal(TranscriptionJobState.Cancelled, (await JobAsync(ticket.JobId)).State);
+    }
+
+    [Fact]
+    public async Task A_job_cancelled_while_the_recording_is_prepared_is_not_sent()
+    {
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+        FakeTranscriptionConnectionType.OnPrepare = () => WithService(async s => { await s.DetachAsync(ticket.ConsumerId, CancellationToken.None); return 0; }).GetAwaiter().GetResult();
+
+        await RunJobsAsync();
+
+        Assert.Empty(FakeTranscriptionConnectionType.Submitted);
+        Assert.Equal(TranscriptionJobState.Cancelled, (await JobAsync(ticket.JobId)).State);
+    }
+
+    [Fact]
+    public async Task An_uncertain_send_on_the_last_attempt_is_still_reported_as_maybe_transcribed()
+    {
+        FakeTranscriptionConnectionType.Idempotent = false;
+        FakeTranscriptionConnectionType.Submit = (_, count) => count < 5
+            ? throw Outbound.Classified("connection_failed", "Couldn't connect.", ExternalOutcome.NotSent)
+            : throw Outbound.Classified("provider_timeout", "The service didn't answer in time.", ExternalOutcome.Uncertain);
+        var id = await UploadAsync();
+        var ticket = await RequestAsync(id, await ConnectAsync());
+
+        await RunJobsAsync();
+
+        Assert.Equal(5, FakeTranscriptionConnectionType.Submitted.Count);
+        var job = await JobAsync(ticket.JobId);
+        Assert.Equal((TranscriptionJobState.Failed, TranscriptionJobHandler.UncertainError), (job.State, job.ErrorCode));
+        Assert.Contains("didn't answer in time", job.Error);
     }
 
     [Fact]

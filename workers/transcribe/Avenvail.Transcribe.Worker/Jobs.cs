@@ -78,7 +78,7 @@ public sealed class Job
         }
     }
 
-    internal void DeleteFiles()
+    private void DeleteFiles()
     {
         ScratchSpace.Delete(Input);
         ScratchSpace.Delete(Pcm);
@@ -395,8 +395,7 @@ public sealed class Jobs : IDisposable
     {
         if (job.MoveTo(JobStates.Cancelled, from: JobStates.Queued))
         {
-            job.DeleteFiles();
-            job.Reservation.Dispose();
+            job.Release();
         }
         try
         {
