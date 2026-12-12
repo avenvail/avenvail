@@ -20,6 +20,9 @@ public sealed class MediaProcessing : Capability<IMediaClient>
     /// <summary>The service makes posters with <see cref="IMediaClient.PosterAsync"/>.</summary>
     public const string Poster = "poster";
 
+    /// <summary>The service makes small speech audio with <see cref="IMediaClient.AudioAsync"/>.</summary>
+    public const string Audio = "audio";
+
     public override string Id => CapabilityId;
 
     public override int Version => CapabilityVersion;
@@ -30,6 +33,7 @@ public sealed class MediaProcessing : Capability<IMediaClient>
         [
             new(Probe, "Media details", "Reads duration, size, frame rate and codecs from video and audio."),
             new(Poster, "Posters", "Makes a still picture for a video, or uses a song's cover."),
+            new(Audio, "Speech audio", "Takes the sound of a video or recording as small mono audio, for transcription services."),
         ];
 }
 
@@ -47,7 +51,22 @@ public interface IMediaClient
     /// <c>media_no_picture</c>.
     /// </summary>
     Task<MediaPoster> PosterAsync(OutboundFile file, int maxSide, CancellationToken ct);
+
+    /// <summary>
+    /// Writes the file's first audio track to <paramref name="destination"/> as mono audio in the format and bitrate asked for,
+    /// leaving out any picture. Output that would be larger than <see cref="MediaAudioRequest.MaxBytes"/> fails with code
+    /// <c>media_output_too_large</c> rather than being cut short; a file without sound fails with <c>media_no_audio</c>.
+    /// Only services offering <see cref="MediaProcessing.Audio"/> implement it.
+    /// </summary>
+    Task<MediaAudioFile> AudioAsync(OutboundFile file, MediaAudioRequest request, Stream destination, CancellationToken ct) =>
+        throw new NotSupportedException("This media service doesn't make audio.");
 }
+
+/// <param name="Format"><c>webm</c> or <c>ogg</c> (Opus), or <c>mp3</c>.</param>
+/// <param name="Kilobits">Kilobits per second.</param>
+public sealed record MediaAudioRequest(string Format, int Kilobits, long MaxBytes);
+
+public sealed record MediaAudioFile(string ContentType, long Length, TimeSpan? Duration);
 
 /// <param name="Format">The container, such as <c>mov</c> or <c>matroska</c>.</param>
 /// <param name="Bitrate">Bits per second over the whole file.</param>

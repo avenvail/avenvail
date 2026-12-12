@@ -300,6 +300,7 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
 
         WorkflowModel.Configure(model);
         Connections.ConnectionModel.Configure(model);
+        Connections.HostedAuthorization.Configure(model);
         Ai.AiModelCatalog.Configure(model);
         FileData.FileDataModel.Configure(model);
         Transcription.TranscriptionModel.Configure(model);

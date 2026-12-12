@@ -102,10 +102,64 @@ public sealed class WorkerTests(WorkerFactory factory)
         var manifest = await factory.Authorized().GetFromJsonAsync<Manifest>("/v1/manifest", Json);
         Assert.Equal(("avenvail.media", 1), (manifest!.Id, manifest.Protocol));
         Assert.StartsWith("ffmpeg ", manifest.Engine);
-        Assert.Equal(["probe", "poster"], manifest.Operations);
+        Assert.Equal(["probe", "poster", "audio"], manifest.Operations);
         Assert.Contains("mov", manifest.Formats);
         Assert.DoesNotContain("hls", manifest.Formats);
         Assert.DoesNotContain("concat", manifest.Formats);
+    }
+
+    [FfmpegTheory]
+    [InlineData("webm", "audio/webm", "webm", "opus", 48000)]
+    [InlineData("ogg", "audio/ogg", "ogg", "opus", 48000)]
+    [InlineData("mp3", "audio/mpeg", "mp3", "mp3", 16000)]
+    public async Task Audio_takes_only_the_sound_of_a_video_as_mono(string format, string mediaType, string container, string codec, int reportedRate)
+    {
+        var response = await factory.Authorized().PostAsync(new Uri($"/v1/audio?format={format}&bitrate=24", UriKind.Relative), Media("clip.mp4"));
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        Assert.Equal(mediaType, response.Content.Headers.ContentType!.MediaType);
+        Assert.InRange(long.Parse(response.Headers.GetValues("Avenvail-Duration-Ms").Single(), System.Globalization.CultureInfo.InvariantCulture), 1900, 2200);
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal(response.Content.Headers.ContentLength, bytes.Length);
+        var path = Path.Combine(factory.Scratch, $"audio-{Guid.NewGuid():N}.{format}");
+        await File.WriteAllBytesAsync(path, bytes);
+        try
+        {
+            var facts = Ffmpeg.Parse(await new Ffmpeg(new WorkerSettings { Token = null }, Microsoft.Extensions.Logging.Abstractions.NullLogger<Ffmpeg>.Instance)
+                .RunAsync("ffprobe", Ffmpeg.ProbeArguments(path), path, CancellationToken.None)).Facts;
+            Assert.Equal(container, facts.Format == "matroska" ? "webm" : facts.Format);
+            Assert.Null(facts.Video);
+            Assert.Equal((codec, 1, reportedRate), (facts.Audio!.Codec, facts.Audio.Channels, facts.Audio.SampleRate));
+            Assert.InRange(facts.DurationMs!.Value, 1800, 2300);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+        Assert.Empty(factory.WorkFiles());
+    }
+
+    [FfmpegFact]
+    public async Task Audio_that_would_be_larger_than_asked_is_refused_not_cut()
+    {
+        var response = await factory.Authorized().PostAsync(new Uri("/v1/audio?format=webm&bitrate=32&maxBytes=500", UriKind.Relative), Media("clip.mp4"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("output_too_large", (await response.Content.ReadFromJsonAsync<ErrorBody>(Json))!.Error.Code);
+    }
+
+    [FfmpegTheory]
+    [InlineData("format=wav")]
+    [InlineData("bitrate=4")]
+    [InlineData("maxBytes=-1")]
+    public async Task Audio_refuses_options_it_doesnt_take(string query)
+    {
+        var response = await factory.Authorized().PostAsync(new Uri($"/v1/audio?{query}", UriKind.Relative), Media("clip.mp4"));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [FfmpegFact]
+    public async Task Audio_of_a_silent_video_is_refused()
+    {
+        Assert.Equal("no_audio", (await FailAsync("/v1/audio", "clip.mov", HttpStatusCode.UnprocessableEntity)).Code);
     }
 
     [FfmpegFact]

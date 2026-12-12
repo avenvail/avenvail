@@ -757,6 +757,9 @@ public sealed class EditorAttribute(string editor) : Attribute
     /// <summary>An extraction model of the connection that the settings name, for a connection's default extraction model.</summary>
     public const string AiExtractionModel = "ai-extraction-model";
 
+    /// <summary>A model installed on the transcription engine the connection's address names, picked from the ones it has.</summary>
+    public const string TranscriptionModel = "transcription-model";
+
     /// <summary>On a tag list: one editor for existing tags and, with <see cref="With"/>, the tag names setting.</summary>
     public const string Tags = "tags";
 

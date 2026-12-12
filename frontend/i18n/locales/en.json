@@ -239,7 +239,13 @@
     "watched_folder_not_restored": "Avenvail couldn't put every file back into the folder, so the change was refused. See the folder's problems.",
     "user_not_found": "That user doesn't exist.",
     "duplicates_changed": "The copies in this group changed since you opened it. Review the group again.",
-    "assistants_disabled": "An administrator hasn't turned on AI assistants (MCP) for this instance."
+    "assistants_disabled": "An administrator hasn't turned on AI assistants (MCP) for this instance.",
+    "connection_not_transcription": "This connection doesn't transcribe speech.",
+    "connection_no_models": "This connection's server manages its own models.",
+    "transcription_model_needed": "Connections still transcribe with this model.",
+    "transcription_model_in_use": "A transcription is using this model right now. Try again when it's done.",
+    "connection_destination_changed": "This connection's address changed. Review where it sends data and confirm again.",
+    "hosted_use_invalid": "That isn't a use that can be confirmed."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -5481,6 +5487,14 @@
       "ocr": {
         "preprocessing": "Preprocessing settings",
         "languages": "Language choice"
+      },
+      "transcription": {
+        "segments": "timestamps",
+        "words": "word timings",
+        "speakers": "speaker labels",
+        "language-detection": "detects the language",
+        "confidence": "confidence scores",
+        "translate": "translates to English"
       }
     },
     "testResult": {
@@ -5546,6 +5560,7 @@
     "categories": {
       "ai": "AI & language models",
       "ocr": "OCR & document processing",
+      "transcription": "Speech to text",
       "media": "Video & audio processing",
       "notifications": "Messaging & notifications",
       "email": "Email",
@@ -5597,6 +5612,12 @@
         "command": "docker compose --profile ocr up -d",
         "docs": "/ocr",
         "link": "How to set up OCR"
+      },
+      "transcription": {
+        "text": "Transcription runs in the optional Avenvail Transcription worker, a second container next to Avenvail, or on a speech-to-text server or AI service you connect. To use the worker, start it, create a connection with its API key, then install a model on the connection's page.",
+        "command": "docker compose --profile transcribe up -d",
+        "docs": "/transcription",
+        "link": "How to set up transcription"
       }
     },
     "groups": {
@@ -5607,6 +5628,14 @@
       "ai": {
         "custom": "Custom endpoints"
       }
+    },
+    "hostedDisclosure": {
+      "data": "Data",
+      "hosted": "{what} go to {provider} at {host}, outside this server.",
+      "local": "{what} stay on your network: they go to {host}.",
+      "confirm": "Allow sending to {host}",
+      "confirmed": "You allowed sending to this address. Changing the address asks again.",
+      "confirmError": "Couldn't record your confirmation"
     }
   },
   "connectionTypes": {
@@ -5860,6 +5889,16 @@
               "title": "Default extraction model",
               "description": "Used by steps that ask an extraction model without choosing one.",
               "placeholder": "No default model"
+            },
+            "transcriptionModel": {
+              "title": "Transcription model",
+              "description": "A speech-to-text model on this service, such as whisper-1 on OpenAI or whisper-large-v3 on Groq. Empty means the connection doesn't transcribe.",
+              "placeholder": "Doesn't transcribe"
+            },
+            "maxUploadMegabytes": {
+              "title": "Max upload size (MB)",
+              "description": "The largest recording the service takes for transcription: 25 for OpenAI and Groq's free tier. Larger ones are compressed first through a media connection, or refused.",
+              "placeholder": "No limit"
             }
           },
           "presets": {
@@ -6609,6 +6648,108 @@
             }
           }
         }
+      },
+      "transcription": {
+        "worker": {
+          "name": "Avenvail Transcription",
+          "description": "Speech to text with whisper.cpp, on your server",
+          "settings": {
+            "url": {
+              "title": "Worker address",
+              "description": "Where Avenvail reaches the transcription worker. With Docker Compose it's http://avenvail-transcribe:8080."
+            },
+            "apiKey": {
+              "title": "API key",
+              "description": "The worker's TRANSCRIBE_TOKEN. Encrypted, and never shown again."
+            },
+            "model": {
+              "title": "Model",
+              "description": "Which installed model transcribes. Install models on this page once the connection is saved."
+            }
+          },
+          "presets": {
+            "avenvail-transcription": {
+              "name": "Avenvail Transcription",
+              "description": "Speech to text with whisper.cpp, on your server",
+              "setup": "Runs whisper.cpp in a container next to Avenvail, so recordings never leave your server. Start it with docker compose --profile transcribe up -d, then use its AVENVAIL_TRANSCRIBE_TOKEN value as the API key. Install a model on the connection's page once it's saved."
+            }
+          }
+        },
+        "openai-compatible": {
+          "name": "Speech-to-text server",
+          "description": "Any server with an OpenAI-compatible audio API, such as Speaches, LocalAI or the whisper.cpp server",
+          "settings": {
+            "baseUrl": {
+              "title": "Address",
+              "description": "The API's base address, ending in /v1 for most servers. Avenvail adds /audio/transcriptions."
+            },
+            "apiKey": {
+              "title": "API key",
+              "description": "Encrypted, and never shown again. Leave empty for servers without one."
+            },
+            "model": {
+              "title": "Model",
+              "description": "Sent as the request's model. Servers that serve one model may ignore it.",
+              "placeholder": "Server default"
+            },
+            "maxUploadMegabytes": {
+              "title": "Max upload size (MB)",
+              "description": "The largest recording the server takes. Larger ones are compressed first through a media connection, or refused. Empty means no limit.",
+              "placeholder": "No limit"
+            },
+            "timestamps": {
+              "title": "Timestamps",
+              "description": "How much timing the server's verbose_json answers carry. Timestamps make captions and subtitles possible.",
+              "choices": {
+                "words": {
+                  "label": "Segments and words"
+                },
+                "segments": {
+                  "label": "Segments"
+                },
+                "none": {
+                  "label": "Text only"
+                }
+              }
+            },
+            "translation": {
+              "title": "Translation to English",
+              "description": "Whether and how the server translates speech to English.",
+              "choices": {
+                "none": {
+                  "label": "Not offered"
+                },
+                "endpoint": {
+                  "label": "/audio/translations"
+                },
+                "field": {
+                  "label": "translate field"
+                }
+              }
+            }
+          },
+          "presets": {
+            "speaches": {
+              "name": "Speaches",
+              "description": "faster-whisper models behind an OpenAI-compatible API",
+              "setup": "Speaches serves faster-whisper models. Download the model on the Speaches server first, such as with its POST /v1/models/{model} endpoint."
+            },
+            "localai": {
+              "name": "LocalAI",
+              "description": "Whisper and other speech models in LocalAI",
+              "setup": "Use the name of a transcription model installed in LocalAI as the model."
+            },
+            "whisper-cpp": {
+              "name": "whisper.cpp server",
+              "description": "The whisper.cpp project's own HTTP server",
+              "setup": "Start whisper-server with --inference-path /v1/audio/transcriptions so it answers where Avenvail asks. It serves the one model it was started with."
+            },
+            "generic": {
+              "name": "Other speech-to-text server",
+              "description": "Any server with OpenAI's /audio/transcriptions API"
+            }
+          }
+        }
       }
     }
   },
@@ -7343,5 +7484,43 @@
       "managedNote": "Proxy sign-in is managed through server environment variables. Configuration changes require a restart."
     },
     "loadError": "Couldn't load the authentication settings"
+  },
+  "transcription": {
+    "recordings": "Recordings",
+    "models": {
+      "choose": "Choose a model",
+      "loading": "Loading models…",
+      "listError": "Couldn't list the worker's models: {reason}",
+      "installAfterSave": "Not installed yet. Install it under Models on the connection's page once it's saved.",
+      "help": "Models are downloaded from the worker's built-in list and checked before they're used. Every connection to this worker can use what's installed.",
+      "helpMember": "An admin installs models on the worker. Every connection to it can use what's installed.",
+      "recommended": "Recommended",
+      "loaded": "Loaded",
+      "usedBy": "Used by {names}",
+      "memory": "about {size} of memory",
+      "noTranslate": "no translation",
+      "download": "Download",
+      "remove": "Remove",
+      "inUse": "A transcription is using this model right now.",
+      "unknownFiles": "Files in the models folder that aren't in the list. They're never loaded:",
+      "free": "{size} free",
+      "refresh": "Check files again",
+      "downloading": "{done} of {total}",
+      "removeTitle": "Remove {model}?",
+      "removeHelp": "The model file is deleted from the worker. You can download it again later.",
+      "removeNeeded": "{names} transcribe with this model and will need a model until it's installed again.",
+      "downloadError": "Couldn't download {model}",
+      "cancelError": "Couldn't cancel downloading {model}",
+      "refreshError": "Couldn't check the model files",
+      "removeError": "Couldn't remove {model}",
+      "status": {
+        "available": "Not installed",
+        "downloading": "Downloading",
+        "verifying": "Checking",
+        "installed": "Installed",
+        "invalid": "Damaged",
+        "unknown": "Not in the worker's list"
+      }
+    }
   }
 }

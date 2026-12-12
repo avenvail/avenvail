@@ -480,6 +480,7 @@ public sealed class TranscriptionSubmitJob(
     JobQueue queue,
     IStorageProvider storage,
     WorkingStorage working,
+    TranscriptionAudio audio,
     ILogger<TranscriptionSubmitJob> logger)
     : TranscriptionJobHandler(db, connections, registry, service, store, writer, reconciler, queue, logger)
 {
@@ -521,21 +522,27 @@ public sealed class TranscriptionSubmitJob(
         }
         try
         {
-            if (await SourceAsync(job, storage, working, ct) is not { } file)
+            if (await SourceAsync(job, storage, working, ct) is not { } source)
             {
                 return;
             }
             var client = lease.Client;
-            if (client.MediaTypes is { } types && !types.Contains(file.MediaType, StringComparer.OrdinalIgnoreCase))
+            TranscriptionAudio.Prepared prepared;
+            try
             {
-                await FailAsync(job, TranscriptionErrors.Unreadable, $"{lease.Name} doesn't read {file.MediaType} files.", ct);
+                prepared = await audio.PrepareAsync(source, client, lease.Name, job.Id.ToString("N"), null, ct);
+            }
+            catch (NodeException e) when (!e.Retryable && !ct.IsCancellationRequested)
+            {
+                await FailAsync(job, e.Code, e.Message, ct);
                 return;
             }
-            if (client.MaxUploadBytes is { } max && file.Length > max)
+            await using var _ = prepared;
+            if (prepared.Note is { } note)
             {
-                await FailAsync(job, TranscriptionErrors.UploadTooLarge, $"The recording is {file.Length:N0} bytes; {lease.Name} takes at most {max:N0} bytes.", ct);
-                return;
+                logger.LogInformation("Transcription job {JobId}: {Note}", job.Id, note);
             }
+            var file = prepared.File;
             TranscriptionJobStatus status;
             try
             {
@@ -714,7 +721,11 @@ public sealed class TranscriptionPollJob(
     }
 }
 
-public sealed class TranscriptionCleanupJob(TranscriptionService service) : IJobHandler
+public sealed class TranscriptionCleanupJob(TranscriptionService service, TranscriptionAudio audio) : IJobHandler
 {
-    public async Task RunAsync(JobContext job, CancellationToken ct) => await service.CleanupAsync(ct);
+    public async Task RunAsync(JobContext job, CancellationToken ct)
+    {
+        await service.CleanupAsync(ct);
+        audio.Sweep(TranscriptionSubmitJob.Timeout);
+    }
 }

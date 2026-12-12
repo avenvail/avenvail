@@ -70,6 +70,7 @@
 							<span v-else class="text-muted">{{ t('connections.notTested') }}</span>
 						</dd>
 					</dl>
+					<ConnectionsHostedDisclosure v-if="transcribes" :key="item.revision" :connection-id="item.id" :what="t('transcription.recordings')" />
 				</section>
 
 				<section v-if="isAi" id="models" class="space-y-3 scroll-mt-4">
@@ -77,6 +78,13 @@
 						{{ t('connections.detail.models') }}
 					</h2>
 					<ConnectionsModelCatalog :connection-id="item.id" />
+				</section>
+
+				<section v-if="managesModels" id="models" class="space-y-3 scroll-mt-4">
+					<h2 class="text-highlighted font-semibold">
+						{{ t('connections.detail.models') }}
+					</h2>
+					<TranscriptionModelManager :connection-id="item.id" />
 				</section>
 
 				<section id="usage" class="space-y-3 scroll-mt-4" data-testid="connection-usage">
@@ -204,6 +212,8 @@ const item = computed(() => store.byId.value.get(id.value) ?? null)
 const service = computed(() => item.value ? serviceOf(item.value) : undefined)
 const type = computed(() => item.value ? store.type(item.value.typeId) : undefined)
 const isAi = computed(() => !!item.value?.provides.some(p => p.id === 'ai.chat'))
+const transcribes = computed(() => !!item.value?.provides.some(p => p.id === 'transcription'))
+const managesModels = computed(() => item.value?.typeId === 'avenvail.transcription.worker')
 const hosting = computed(() => item.value ? hostingFor(item.value.endpoint, item.value.hosting) : null)
 const breadcrumb = computed(() => [
 	{ label: t('nav.connections'), to: '/automations/connections' },
@@ -331,7 +341,7 @@ const more = computed<DropdownMenuItem[][]>(() => demo
 
 const sections = computed(() => [
 	{ id: 'configuration', label: t('connections.detail.configuration') },
-	...(isAi.value ? [{ id: 'models', label: t('connections.detail.models') }] : []),
+	...(isAi.value || managesModels.value ? [{ id: 'models', label: t('connections.detail.models') }] : []),
 	{ id: 'usage', label: t('connections.detail.usage') },
 	{ id: 'workflows', label: t('connections.detail.workflows') },
 ])

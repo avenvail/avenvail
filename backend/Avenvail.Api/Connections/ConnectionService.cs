@@ -252,7 +252,8 @@ public sealed class ConnectionService(
             new UsageHandler(limiter, Limits(connection)),
             beforeSend,
             d.MaxResponseBytes,
-            d.MaxUploadBytes);
+            d.MaxUploadBytes,
+            MaxDownloadBytes: d.MaxDownloadBytes);
     }
 
     private static ConnectionLimits Limits(ResolvedConnection connection)

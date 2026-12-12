@@ -118,6 +118,7 @@ builder.Services.AddRecurringJob(AnalyzeDatabaseJob.Type, TimeSpan.FromHours(6))
 builder.Services.AddScoped<FileProcessing>();
 builder.Services.AddScoped<Avenvail.Api.Transcription.TranscriptStore>();
 builder.Services.AddScoped<Avenvail.Api.Transcription.TranscriptionService>();
+builder.Services.AddScoped<Avenvail.Api.Transcription.TranscriptionAudio>();
 builder.Services.AddScoped<Avenvail.Api.Transcription.TranscriptionSubmitJob>();
 builder.Services.AddSingleton(new JobType(Avenvail.Api.Transcription.TranscriptionService.SubmitJobType, typeof(Avenvail.Api.Transcription.TranscriptionSubmitJob), 5, Avenvail.Api.Transcription.TranscriptionSubmitJob.Timeout, Long: true));
 builder.Services.AddJob<Avenvail.Api.Transcription.TranscriptionPollJob>(Avenvail.Api.Transcription.TranscriptionService.PollJobType, maxAttempts: 5, timeout: TimeSpan.FromMinutes(10));
@@ -325,6 +326,8 @@ app.MapWorkflowTemplateEndpoints();
 app.MapConnectionEndpoints();
 app.MapAiEndpoints();
 app.MapOcrEndpoints();
+app.MapTranscriptionModelEndpoints();
+app.MapHostedEndpoints();
 app.MapQuarantineEndpoints();
 app.MapImportEndpoints();
 app.MapWatchedFolderEndpoints();
