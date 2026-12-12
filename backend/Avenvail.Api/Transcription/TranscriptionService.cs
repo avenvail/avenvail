@@ -18,6 +18,7 @@ namespace Avenvail.Api.Transcription;
 /// <param name="MaxDuration">Seconds; the automatic limit, sent to engines that can enforce it.</param>
 /// <param name="SaveToFile">Write the result as the file's transcript. Only for library files.</param>
 /// <param name="OverwriteEditedConfirmed">The person confirmed replacing an edited transcript. Ignored for automatic and bulk requests.</param>
+/// <param name="ExpectedRevision">The connection's revision the request was confirmed with; refused when it changed since.</param>
 /// <param name="ConfirmedDestination">
 /// For a person's request: the destination origin they were shown. A hosted connection is only used when it still sends there.
 /// </param>
@@ -36,7 +37,8 @@ public sealed record TranscriptionAsk(
     bool SaveToFile = true,
     bool OverwriteEditedConfirmed = false,
     string? ConfirmedDestination = null,
-    Guid? ProcessorAttempt = null);
+    Guid? ProcessorAttempt = null,
+    int? ExpectedRevision = null);
 
 /// <param name="Joined">An identical job was already running and the request joined it.</param>
 public sealed record TranscriptionTicket(Guid ConsumerId, Guid JobId, bool Joined);
@@ -84,6 +86,10 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         if (connection is null || (connection.OwnerId != ask.OwnerId && !await InstanceAllowsAsync(connection, ask.Origin, ask.RequestedBy, ct)))
         {
             throw new TranscriptionRequestException("connection_missing", "That connection doesn't exist.");
+        }
+        if (ask.ExpectedRevision is { } expected && connection.Revision != expected)
+        {
+            throw new TranscriptionRequestException("transcription_connection_changed", $"{connection.Name} changed after this was confirmed, so it wasn't used.");
         }
         await AuthorizeAsync(connection, ask.Origin, ask.ConfirmedDestination, ct);
         var features = ConnectionService.FeaturesOf(connection);

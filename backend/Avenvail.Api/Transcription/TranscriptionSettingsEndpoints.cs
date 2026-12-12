@@ -227,7 +227,7 @@ public sealed class TranscriptionRetranscribeJob(AvenvailDbContext db, Transcrip
                 try
                 {
                     await service.RequestAsync(new TranscriptionAsk(file.OwnerId, binding.ConnectionId, TranscriptionOrigin.Bulk, binding.RequestedBy, FileId: file.Id,
-                        Language: binding.Language, Translate: binding.Translate), ct);
+                        Language: binding.Language, Translate: binding.Translate, ExpectedRevision: binding.Revision), ct);
                     queued++;
                 }
                 catch (TranscriptionRequestException e) when (e.Code is "transcript_edited" or "file_unavailable")

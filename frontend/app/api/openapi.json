@@ -21407,6 +21407,22 @@
               "string"
             ],
             "description": "For a hosted connection, the origin the administrator was shown."
+          },
+          "connectionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The connection the person reviewed; refused when the instance uses another one now.",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "That connection's revision when it was reviewed.",
+            "format": "int32"
           }
         }
       },
@@ -23524,7 +23540,8 @@
           "canTranslate",
           "automaticConfirmed",
           "membersConfirmed",
-          "bulkConfirmed"
+          "bulkConfirmed",
+          "revision"
         ],
         "type": "object",
         "properties": {
@@ -23572,6 +23589,11 @@
           "bulkConfirmed": {
             "type": "boolean",
             "description": "Retranscribing many files may use its hosted destination. Always true when local."
+          },
+          "revision": {
+            "type": "integer",
+            "description": "The connection's revision, sent back when retranscribing so a changed connection isn't used.",
+            "format": "int32"
           }
         }
       },
