@@ -72,6 +72,13 @@
 						</div>
 					</template>
 				</UCollapsible>
+				<UCheckbox
+					v-if="offersCaptions"
+					v-model="includeCaptions"
+					:label="t('sharing.includeCaptions')"
+					:description="t('sharing.includeCaptionsHelp')"
+					data-testid="share-include-captions"
+				/>
 				<UAlert v-if="error" color="error" variant="subtle" :title="share ? t('sharing.saveError') : t('fileDetail.createLinkError')" :description="error" icon="i-lucide-circle-alert" />
 			</form>
 		</template>
@@ -110,6 +117,8 @@ const error = ref<string | null>(null)
 const created = ref<Share | null>(null)
 const form = ref(protectionForm())
 const name = ref('')
+const includeCaptions = ref(false)
+const offersCaptions = computed(() => props.target.kind === 'file' && !!props.target.mimeType && isTranscribable(props.target.mimeType))
 const submitted = ref(false)
 const protectionOpen = ref(false)
 const protectionSummary = computed(() => {
@@ -141,6 +150,7 @@ watch(open, (v) => {
 	submitted.value = false
 	form.value = protectionForm(props.share)
 	name.value = props.share?.name ?? ''
+	includeCaptions.value = props.share?.includeCaptions ?? false
 	protectionOpen.value = !!props.share
 }, { immediate: true })
 
@@ -151,7 +161,11 @@ async function submit() {
 	error.value = null
 	try {
 		if (props.share) {
-			const { data: saved } = await Api.updateShare({ path: { id: props.share.id }, body: { ...protectionChanges(props.share, form.value), ...nameChange(props.share, name.value) } })
+			const { data: saved } = await Api.updateShare({ path: { id: props.share.id }, body: {
+				...protectionChanges(props.share, form.value),
+				...nameChange(props.share, name.value),
+				...(offersCaptions.value && includeCaptions.value !== props.share.includeCaptions ? { includeCaptions: includeCaptions.value } : {}),
+			} })
 			emit('saved', saved)
 			open.value = false
 			return
@@ -159,7 +173,7 @@ async function submit() {
 		const body = { expiresAt: expiryInstant(expiryHours.value, expiresAt.value), ...createProtection(form.value), name: linkName(name.value) }
 		const target = props.target
 		const { data: share } = target.kind === 'file'
-			? await Api.shareFile({ path: { id: target.id }, body })
+			? await Api.shareFile({ path: { id: target.id }, body: { ...body, includeCaptions: offersCaptions.value && includeCaptions.value } })
 			: await Api.createShare({ body: { ...body, ...(target.kind === 'files' ? { fileIds: target.ids } : { folderId: target.id }) } })
 		created.value = share
 		emit('created', share)

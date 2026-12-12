@@ -15,7 +15,7 @@ function link(id: string, patch: Partial<SharedLink> = {}): SharedLink {
 	return {
 		id, url: `https://example.test/s/${id}`, rawUrl: `https://example.test/s/${id}/raw`, createdAt: new Date(2026, 11, 1, 12).toISOString(), expiresAt: null,
 		revokedAt: null, active: true, hasPassword: false, maxDownloads: null, downloads: 0, views: 0, lastAccessedAt: null, name: null, kind: 'file',
-		folder: null, fileCount: null, preview: null, empty: false,
+		folder: null, fileCount: null, preview: null, empty: false, includeCaptions: false,
 		file: { id: `f-${id}`, name: `${id}.png`, mimeType: 'image/png', size: 1, contentUrl: `/api/v1/files/f-${id}/content`, thumbnailUrl: null },
 		...patch,
 	}

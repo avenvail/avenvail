@@ -79,7 +79,7 @@ export function nameChange(share: Pick<Api.ShareItem, 'name'>, name: string): Pi
 
 /** What a share link gives access to: one file, a set of files, or a folder with everything in it. */
 export type ShareTarget
-	= | { kind: 'file', id: string, name: string }
+	= | { kind: 'file', id: string, name: string, mimeType?: string }
 		| { kind: 'files', ids: string[], count?: number }
 		| { kind: 'folder', id: string, name: string }
 
@@ -97,6 +97,6 @@ type ListedShare = Pick<Api.ShareListItem, 'kind' | 'file' | 'folder' | 'fileCou
 /** What a listed link points at, for its title and the settings dialog. */
 export function listedShareTarget(s: ListedShare): ShareTarget {
 	if (s.kind === 'folder' && s.folder) return { kind: 'folder', id: s.folder.id, name: s.folder.name }
-	if (s.kind === 'file' && s.file) return { kind: 'file', id: s.file.id, name: s.file.name }
+	if (s.kind === 'file' && s.file) return { kind: 'file', id: s.file.id, name: s.file.name, mimeType: s.file.mimeType }
 	return { kind: 'files', ids: [], count: s.fileCount ?? 0 }
 }

@@ -1,0 +1,192 @@
+import { flushPromises } from '@vue/test-utils'
+import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SharingShareDialog, TranscriptionTranscript } from '#components'
+import * as Api from '~/api/generated'
+import type { TranscriptItem, TranscriptSegment } from '~/api/generated'
+
+type Fn = ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
+const editSegment = Api.editTranscriptSegment as unknown as Fn
+const editText = Api.editTranscriptText as unknown as Fn
+const deleteTranscript = Api.deleteTranscript as unknown as Fn
+const shareFile = Api.shareFile as unknown as Fn
+const updateShare = Api.updateShare as unknown as Fn
+
+const mounted: { unmount: () => void }[] = []
+
+afterEach(() => {
+	for (const fn of [editSegment, editText, deleteTranscript, shareFile, updateShare]) fn.mockReset()
+	mounted.splice(0).forEach(w => w.unmount())
+	document.body.innerHTML = ''
+})
+
+function segment(id: number, start: number, end: number, text: string): TranscriptSegment {
+	return { id, start, end, text, speaker: null, confidence: null, words: null, edited: false }
+}
+
+const segments = [segment(0, 0, 2.5, 'Hello team.'), segment(1, 3, 5.5, 'The budget review is on Friday.'), segment(2, 6, 9, 'Bring the BUDGET numbers.')]
+
+function transcript(overrides: Partial<TranscriptItem> = {}, list = segments): TranscriptItem {
+	return {
+		revision: 4, state: 'current', edited: false, engine: 'whisper.cpp', model: 'small', language: 'de', outputLanguage: 'en', duration: 10, hasTimings: list.length > 0,
+		translate: true, createdAt: '2026-12-12T10:00:00Z', updatedAt: '2026-12-12T10:00:00Z',
+		document: {
+			schema: 1, engine: 'whisper.cpp', model: 'small', connection: 'Office worker', sourceBlobId: null, createdAt: '2026-12-12T10:00:00Z', language: 'de', languageProbability: null,
+			outputLanguage: 'en', duration: 10, confidence: null, text: list.length ? list.map(s => s.text).join(' ') : 'Plain words about the roadmap.', segments: list,
+		},
+		...overrides,
+	}
+}
+
+async function mount(item: TranscriptItem, media: HTMLMediaElement | null = null) {
+	const wrapper = await mountSuspended(TranscriptionTranscript, { props: { fileId: 'f1', transcript: item, media }, attachTo: document.body })
+	mounted.push(wrapper)
+	await flushPromises()
+	return wrapper
+}
+
+describe('transcript helpers', () => {
+	it('finds the segment playing at a time, including a short pause after it', () => {
+		expect(activeSegmentId(segments, 0)).toBe(0)
+		expect(activeSegmentId(segments, 2.7)).toBe(0)
+		expect(activeSegmentId(segments, 4)).toBe(1)
+		expect(activeSegmentId(segments, 9.5)).toBeNull()
+		expect(activeSegmentId([segment(0, 1, 2, 'Late start.')], 0.5)).toBeNull()
+		expect(activeSegmentId([], 3)).toBeNull()
+	})
+
+	it('matches and highlights text without HTML, ignoring case', () => {
+		expect(matchingSegments(segments, ' budget ')).toEqual([1, 2])
+		expect(matchingSegments(segments, '')).toEqual([])
+		expect(highlightParts('Bring the BUDGET numbers, budget!', 'budget')).toEqual([
+			{ text: 'Bring the ', match: false }, { text: 'BUDGET', match: true }, { text: ' numbers, ', match: false }, { text: 'budget', match: true }, { text: '!', match: false },
+		])
+		expect(highlightParts('<b>x</b>', 'x')).toEqual([{ text: '<b>', match: false }, { text: 'x', match: true }, { text: '</b>', match: false }])
+	})
+
+	it('formats timestamps with hours only past an hour', () => {
+		expect(formatTimestamp(3.9)).toBe('0:03')
+		expect(formatTimestamp(3725)).toBe('1:02:05')
+	})
+})
+
+describe('Transcript', () => {
+	it('shows the languages, model and connection, and seeks the player from a segment', async () => {
+		const audio = document.createElement('audio')
+		const wrapper = await mount(transcript(), audio)
+		expect(wrapper.find('[data-testid="transcript-details"]').text()).toBe('German to English · small · Office worker')
+		expect(wrapper.findAll('[data-testid="transcript-segments"] li')).toHaveLength(3)
+
+		await wrapper.findAll('[data-testid="transcript-seek"]')[1]!.trigger('click')
+		expect(audio.currentTime).toBe(3)
+		await flushPromises()
+		expect(wrapper.find('[aria-current="true"]').text()).toContain('The budget review is on Friday.')
+	})
+
+	it('counts and steps through matches', async () => {
+		const wrapper = await mount(transcript())
+		const find = () => wrapper.find('[data-testid="transcript-find"] input, input[data-testid="transcript-find"]')
+		await find().setValue('budget')
+		expect(wrapper.find('[data-testid="transcript-matches"]').text()).toBe('1 of 2')
+		await find().trigger('keydown', { key: 'Enter' })
+		expect(wrapper.find('[data-testid="transcript-matches"]').text()).toBe('2 of 2')
+		expect(wrapper.findAll('mark').map(m => m.text())).toEqual(['budget', 'BUDGET'])
+		await find().setValue('nothing like it')
+		expect(wrapper.find('[data-testid="transcript-matches"]').text()).toBe('No matches')
+	})
+
+	it('saves a correction with the revision it was made on', async () => {
+		const corrected = transcript({ revision: 5, edited: true }, [segments[0]!, { ...segments[1]!, text: 'Moved to Monday.', edited: true }, segments[2]!])
+		editSegment.mockResolvedValue({ data: corrected })
+		const wrapper = await mount(transcript())
+
+		await wrapper.findAll('[data-testid="transcript-segment-edit"]')[1]!.trigger('click')
+		await wrapper.find('[data-testid="transcript-segment-input"] textarea, textarea[data-testid="transcript-segment-input"]').setValue('Moved to Monday.')
+		await wrapper.find('[data-testid="transcript-segment-save"]').trigger('submit')
+		await vi.waitFor(() => expect(editSegment).toHaveBeenCalledWith({ path: { fileId: 'f1', segmentId: 1 }, body: { revision: 4, text: 'Moved to Monday.' } }))
+		await flushPromises()
+		expect(wrapper.text()).toContain('Moved to Monday.')
+		expect(wrapper.find('[data-testid="transcript-edited"]').exists()).toBe(true)
+		expect(wrapper.emitted('changed')![0]).toEqual([corrected])
+	})
+
+	it('reloads when someone else changed the transcript first', async () => {
+		editSegment.mockRejectedValue({ data: { code: 'transcript_changed', title: 'Conflict', status: 409 } })
+		const wrapper = await mount(transcript())
+
+		await wrapper.findAll('[data-testid="transcript-segment-edit"]')[0]!.trigger('click')
+		await wrapper.find('[data-testid="transcript-segment-save"]').trigger('submit')
+		await flushPromises()
+		expect(wrapper.emitted('changed')).toEqual([[null]])
+		expect(wrapper.find('[data-testid="transcript-segment-input"]').exists()).toBe(false)
+	})
+
+	it('shows a transcript without timings as text that is corrected as a whole', async () => {
+		editText.mockResolvedValue({ data: transcript({ revision: 5 }, []) })
+		const wrapper = await mount(transcript({}, []))
+		expect(wrapper.find('[data-testid="transcript-segments"]').exists()).toBe(false)
+		expect(wrapper.find('[data-testid="transcript-text"]').text()).toBe('Plain words about the roadmap.')
+		expect(wrapper.text()).toContain('no timings')
+	})
+
+	it('offers retranscribing or discarding an outdated transcript, and no corrections', async () => {
+		deleteTranscript.mockResolvedValue({ data: undefined })
+		const wrapper = await mount(transcript({ state: 'outdated', edited: true }))
+		expect(wrapper.find('[data-testid="transcript-outdated"]').text()).toContain('The file changed after this transcript was edited')
+		expect(wrapper.find('[data-testid="transcript-segment-edit"]').exists()).toBe(false)
+
+		const discard = wrapper.findAll('[data-testid="transcript-outdated"] button').find(b => b.text() === 'Discard')!
+		await discard.trigger('click')
+		await vi.waitFor(() => expect(document.body.querySelector('[role="alertdialog"], [role="dialog"]')).not.toBeNull())
+		const confirm = [...document.body.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button, [role="dialog"] button')].find(b => b.textContent?.trim() === 'Discard')!
+		confirm.click()
+		await vi.waitFor(() => expect(deleteTranscript).toHaveBeenCalledWith({ path: { fileId: 'f1' } }))
+		await flushPromises()
+		expect(wrapper.emitted('changed')).toEqual([[null]])
+	})
+})
+
+describe('Include captions on share links', () => {
+	it('is offered for an audio or video file, off by default, and sent when chosen', async () => {
+		shareFile.mockResolvedValue({ data: { id: 's1', url: 'https://example.test/s/x', expiresAt: null, hasPassword: false, maxDownloads: null, includeCaptions: true } })
+		const wrapper = await mountSuspended(SharingShareDialog, { props: { open: true, target: { kind: 'file', id: 'f1', name: 'meeting.m4a', mimeType: 'audio/mp4' } }, attachTo: document.body })
+		mounted.push(wrapper)
+		const box = document.body.querySelector<HTMLButtonElement>('[data-testid="share-include-captions"] button, button[data-testid="share-include-captions"]')!
+		expect(box.getAttribute('aria-checked')).toBe('false')
+		box.click()
+		await flushPromises()
+		document.body.querySelector<HTMLFormElement>('form#share-form')!.requestSubmit()
+		await vi.waitFor(() => expect(shareFile).toHaveBeenCalled())
+		expect((shareFile.mock.calls[0]![0] as { body: { includeCaptions: boolean } }).body.includeCaptions).toBe(true)
+	})
+
+	it('is not offered for an image, and only a change is sent from settings', async () => {
+		const image = await mountSuspended(SharingShareDialog, { props: { open: true, target: { kind: 'file', id: 'f1', name: 'cat.png', mimeType: 'image/png' } }, attachTo: document.body })
+		mounted.push(image)
+		expect(document.body.querySelector('[data-testid="share-include-captions"]')).toBeNull()
+		image.unmount()
+		mounted.pop()
+		document.body.innerHTML = ''
+
+		updateShare.mockResolvedValue({ data: {} })
+		const share = { id: 's2', url: 'https://example.test/s/y', expiresAt: null, hasPassword: false, maxDownloads: null, name: null, includeCaptions: true } as Share
+		const settings = await mountSuspended(SharingShareDialog, { props: { open: true, target: { kind: 'file', id: 'f1', name: 'meeting.mp4', mimeType: 'video/mp4' }, share }, attachTo: document.body })
+		mounted.push(settings)
+		await vi.waitFor(() => expect(document.body.querySelector('form#share-form')).not.toBeNull())
+		document.body.querySelector<HTMLFormElement>('form#share-form')!.requestSubmit()
+		await vi.waitFor(() => expect(updateShare).toHaveBeenCalled())
+		expect((updateShare.mock.calls[0]![0] as { body: Record<string, unknown> }).body).not.toHaveProperty('includeCaptions')
+
+		updateShare.mockClear()
+		settings.unmount()
+		mounted.pop()
+		document.body.innerHTML = ''
+		mounted.push(await mountSuspended(SharingShareDialog, { props: { open: true, target: { kind: 'file', id: 'f1', name: 'meeting.mp4', mimeType: 'video/mp4' }, share }, attachTo: document.body }))
+		await vi.waitFor(() => expect(document.body.querySelector('form#share-form')).not.toBeNull())
+		document.body.querySelector<HTMLButtonElement>('[data-testid="share-include-captions"] button, button[data-testid="share-include-captions"]')!.click()
+		await flushPromises()
+		document.body.querySelector<HTMLFormElement>('form#share-form')!.requestSubmit()
+		await vi.waitFor(() => expect(updateShare).toHaveBeenCalled())
+		expect((updateShare.mock.calls[0]![0] as { body: Record<string, unknown> }).body.includeCaptions).toBe(false)
+	})
+})
