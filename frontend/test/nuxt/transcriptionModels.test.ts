@@ -68,8 +68,56 @@ describe('TranscriptionModelManager', () => {
 		document.body.querySelector<HTMLButtonElement>('[data-testid="transcription-model-remove-small"]')!.click()
 		await vi.waitFor(() => expect(document.body.textContent).toContain('Worker, Calls transcribe with this model'))
 		document.body.querySelector<HTMLButtonElement>('[data-testid="transcription-model-remove-confirm"]')!.click()
-		await vi.waitFor(() => expect(remove).toHaveBeenCalledWith({ path: { id: 'c1', model: 'small' }, query: { force: true } }))
+		await vi.waitFor(() => expect(remove).toHaveBeenCalledWith({ path: { id: 'c1', model: 'small' }, query: {} }))
 		wrapper.unmount()
+	})
+
+	it('names connections that started using a model since the list loaded, and removes it only when confirmed again', async () => {
+		listModels.mockResolvedValue(list([model('small', 'installed')]))
+		remove.mockRejectedValueOnce({ data: { code: 'transcription_model_needed', detail: 'Needed', args: { names: 'Calls', count: 1 } } })
+		remove.mockResolvedValueOnce(list([model('small', 'available')]))
+		const wrapper = await mountSuspended(TranscriptionModelManager, { props: { connectionId: 'c1' }, attachTo: document.body })
+
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-model-remove-small"]')).not.toBeNull())
+		document.body.querySelector<HTMLButtonElement>('[data-testid="transcription-model-remove-small"]')!.click()
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-model-remove-confirm"]')).not.toBeNull())
+		document.body.querySelector<HTMLButtonElement>('[data-testid="transcription-model-remove-confirm"]')!.click()
+		await vi.waitFor(() => expect(document.body.textContent).toContain('Calls transcribes with this model'))
+		expect(remove).toHaveBeenCalledTimes(1)
+		document.body.querySelector<HTMLButtonElement>('[data-testid="transcription-model-remove-confirm"]')!.click()
+		await vi.waitFor(() => expect(remove).toHaveBeenLastCalledWith({ path: { id: 'c1', model: 'small' }, query: { force: true } }))
+		wrapper.unmount()
+	})
+
+	it('loads the list again when mounted instead of showing another worker\'s models', async () => {
+		listModels.mockResolvedValueOnce(list([model('small', 'installed')]))
+		const first = await mountSuspended(TranscriptionModelManager, { props: { connectionId: 'c1' }, attachTo: document.body })
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-model-small"]')).not.toBeNull())
+		first.unmount()
+
+		let answer!: (value: unknown) => void
+		listModels.mockReturnValueOnce(new Promise(resolve => answer = resolve))
+		const second = await mountSuspended(TranscriptionModelManager, { props: { connectionId: 'c1' }, attachTo: document.body })
+		expect(document.body.querySelector('[data-testid="transcription-model-small"]')).toBeNull()
+		answer(list([model('base', 'installed')]))
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-model-base"]')).not.toBeNull())
+		second.unmount()
+	})
+
+	it('stops checking on a download once the section is gone', async () => {
+		vi.useFakeTimers()
+		try {
+			let answer!: (value: unknown) => void
+			listModels.mockReturnValueOnce(new Promise(resolve => answer = resolve))
+			const wrapper = await mountSuspended(TranscriptionModelManager, { props: { connectionId: 'c1' }, attachTo: document.body })
+			wrapper.unmount()
+			answer(list([model('base', 'downloading', { downloadedBytes: 1 })]))
+			await vi.runAllTimersAsync()
+			expect(listModels).toHaveBeenCalledTimes(1)
+		}
+		finally {
+			vi.useRealTimers()
+		}
 	})
 
 	it('shows members what is installed without the controls', async () => {

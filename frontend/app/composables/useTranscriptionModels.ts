@@ -16,11 +16,25 @@ export function useTranscriptionModels(connectionId: MaybeRefOrGetter<string | u
 		if (id) lists.value = { ...lists.value, [id]: data }
 	}
 
-	async function load() {
+	/** Drops the cached list, such as when the connection may point at another worker now. */
+	function forget() {
 		const id = toValue(connectionId)
-		if (!id) return
-		set((await Api.listTranscriptionModels({ path: { id } })).data)
+		if (!id || !(id in lists.value)) return
+		const { [id]: _, ...rest } = lists.value
+		lists.value = rest
 	}
 
-	return { list, set, load }
+	/** Fetches the list; callers that may be outdated by the time it arrives apply it with `set` themselves. */
+	async function fetch() {
+		const id = toValue(connectionId)
+		if (!id) throw new Error('No connection')
+		return await Api.listTranscriptionModels({ path: { id } })
+	}
+
+	async function load() {
+		if (!toValue(connectionId)) return
+		set((await fetch()).data)
+	}
+
+	return { list, set, forget, fetch, load }
 }

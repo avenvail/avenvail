@@ -40,13 +40,6 @@ public sealed class OpenAiTranscriptionClient(HttpClient http, OpenAiTranscripti
 {
     public const int MaxResultBytes = 16 * 1024 * 1024;
 
-    /// <summary>The audio types OpenAI documents: flac, mp3, mp4, mpeg, mpga, m4a, ogg, wav and webm.</summary>
-    public static readonly IReadOnlyCollection<string> AudioTypes =
-    [
-        "audio/flac", "audio/x-flac", "audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a", "audio/m4a", "audio/aac",
-        "audio/ogg", "audio/opus", "audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave", "audio/webm",
-    ];
-
     private static readonly Dictionary<string, string> Extensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ["audio/flac"] = "flac",
@@ -66,9 +59,15 @@ public sealed class OpenAiTranscriptionClient(HttpClient http, OpenAiTranscripti
         ["audio/webm"] = "webm",
     };
 
+    /// <summary>The audio types OpenAI documents: flac, mp3, mp4, mpeg, mpga, m4a, ogg, wav and webm.</summary>
+    public static readonly IReadOnlyCollection<string> AudioTypes = [.. Extensions.Keys];
+
     public IReadOnlyCollection<string>? MediaTypes => AudioTypes;
 
     public long? MaxUploadBytes => options.MaxUploadBytes;
+
+    /// <summary>The API has no idempotency key, so a request that may have reached the service is never repeated.</summary>
+    public bool IdempotentSubmit => false;
 
     /// <summary>The features a server with these settings gives, for a connection type's <c>FeaturesOf</c>.</summary>
     public static IReadOnlyList<string> FeaturesFor(TranscriptionTimestamps timestamps, TranscriptionTranslation translation)

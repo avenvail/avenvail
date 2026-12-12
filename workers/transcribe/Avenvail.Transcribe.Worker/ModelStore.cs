@@ -170,11 +170,18 @@ public sealed class ModelStore : IDisposable
             {
                 try
                 {
+                    file.Refresh();
+                    var before = (file.Length, file.LastWriteTimeUtc.Ticks);
                     var sha = await HashAsync(file.FullName, ct);
                     file.Refresh();
                     lock (_gate)
                     {
-                        _verified[model.FileName] = new VerifiedRecord(file.Length, file.LastWriteTimeUtc.Ticks, sha);
+                        if (!file.Exists || (file.Length, file.LastWriteTimeUtc.Ticks) != before || _download?.Model.Id == model.Id)
+                        {
+                            _logger.LogInformation("{File} changed while it was verified; it'll be verified again", model.FileName);
+                            continue;
+                        }
+                        _verified[model.FileName] = new VerifiedRecord(before.Length, before.Ticks, sha);
                     }
                     if (sha == model.Sha256)
                     {

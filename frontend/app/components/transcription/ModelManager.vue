@@ -95,11 +95,11 @@
 		<AppConfirmDialog
 			:open="!!removing"
 			:title="t('transcription.models.removeTitle', { model: removing?.label ?? '' })"
-			:description="removing?.connections.length ? t('transcription.models.removeNeeded', { names: removing.connections.map(c => c.name).join(', ') }) : t('transcription.models.removeHelp')"
-			:confirm-label="t('transcription.models.remove')"
+			:description="removeNeeded ?? (removing?.connections.length ? t('transcription.models.removeNeeded', { names: removing.connections.map(c => c.name).join(', ') }) : t('transcription.models.removeHelp'))"
+			:confirm-label="removeNeeded ? t('transcription.models.removeAnyway') : t('transcription.models.remove')"
 			:busy="busy === removing?.id"
 			confirm-testid="transcription-model-remove-confirm"
-			@update:open="v => { if (!v) removing = null }"
+			@update:open="v => { if (!v) closeRemove() }"
 			@confirm="remove"
 		/>
 	</div>
@@ -107,42 +107,64 @@
 
 <script setup lang="ts">
 import * as Api from '~/api/generated'
+import type { Problem } from '~/composables/useApi'
 
 const props = defineProps<{ connectionId: string }>()
 
 const { t } = useI18n()
 const notifyError = useErrorToast()
-const { list, set, load: fetchList } = useTranscriptionModels(() => props.connectionId)
+const { list, set, forget, fetch: fetchList } = useTranscriptionModels(() => props.connectionId)
 const error = ref<string | null>(null)
 const busy = ref<string | null>(null)
 const removing = ref<Api.TranscriptionModelItem | null>(null)
+const removeNeeded = ref<string | null>(null)
 let timer: ReturnType<typeof setTimeout> | undefined
+let unmounted = false
+let latest = 0
 
 const working = computed(() => !!list.value?.models.some(m => m.status === 'downloading' || m.status === 'verifying'))
 
+function schedule() {
+	clearTimeout(timer)
+	if (!unmounted && working.value) timer = setTimeout(load, 2000)
+}
+
+/** Applies a model list unless a newer request was made since, or the section is gone. */
+function apply(request: number, data: Api.TranscriptionModelsResponse) {
+	if (unmounted || request !== latest) return false
+	set(data)
+	return true
+}
+
 async function load() {
 	clearTimeout(timer)
+	const request = ++latest
 	try {
-		await fetchList()
+		const { data } = await fetchList()
+		if (!apply(request, data)) return
 		error.value = null
 	}
 	catch (e) {
+		if (unmounted || request !== latest) return
 		error.value = problemMessage(e)
 	}
-	if (working.value) timer = setTimeout(load, 2000)
+	schedule()
 }
 
-onMounted(load)
-onBeforeUnmount(() => clearTimeout(timer))
+onMounted(() => {
+	forget()
+	load()
+})
+onBeforeUnmount(() => {
+	unmounted = true
+	clearTimeout(timer)
+})
 
 async function act(key: string, call: () => Promise<{ data: Api.TranscriptionModelsResponse }>, failure: string) {
 	busy.value = key
+	const request = ++latest
 	try {
-		set((await call()).data)
-		if (working.value) {
-			clearTimeout(timer)
-			timer = setTimeout(load, 2000)
-		}
+		if (apply(request, (await call()).data)) schedule()
 	}
 	catch (e) {
 		notifyError(failure, e)
@@ -166,11 +188,34 @@ function refresh() {
 	return act('refresh', () => Api.refreshTranscriptionModels({ path: { id: props.connectionId } }), t('transcription.models.refreshError'))
 }
 
+function closeRemove() {
+	removing.value = null
+	removeNeeded.value = null
+}
+
+/** Removes without force first, so connections that started using the model since the list was loaded are named before it goes. */
 async function remove() {
 	const m = removing.value
 	if (!m) return
-	await act(m.id, () => Api.removeTranscriptionModel({ path: path(m.id), query: { force: true } }), t('transcription.models.removeError', { model: m.label }))
-	removing.value = null
+	const force = removeNeeded.value !== null
+	busy.value = m.id
+	const request = ++latest
+	try {
+		const { data } = await Api.removeTranscriptionModel({ path: path(m.id), query: force ? { force: true } : {} })
+		if (apply(request, data)) schedule()
+		closeRemove()
+	}
+	catch (e) {
+		if ((e as { data?: Problem }).data?.code === 'transcription_model_needed') {
+			removeNeeded.value = problemMessage(e)
+			return
+		}
+		notifyError(t('transcription.models.removeError', { model: m.label }), e)
+		closeRemove()
+	}
+	finally {
+		busy.value = null
+	}
 }
 
 function details(m: Api.TranscriptionModelItem) {

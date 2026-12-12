@@ -94,6 +94,12 @@ public sealed class TranscriptionJob
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
     public DateTime? SubmittedAt { get; set; }
 
+    /// <summary>
+    /// When an attempt began sending the recording to an engine that can't recognise a repeated submission. A later attempt then
+    /// can't know whether the engine already transcribed (and charged for) it, so it fails instead of sending it again.
+    /// </summary>
+    public DateTime? SendStartedAt { get; set; }
+
     /// <summary>No consumer remains, or an administrator cancelled it: the next job run cancels it with the engine.</summary>
     public DateTime? CancelRequestedAt { get; set; }
 
@@ -146,6 +152,23 @@ public sealed class TranscriptionJobConsumer
 
     /// <summary>What happened to this consumer's request once the job finished, such as <c>saved</c> or <c>kept_edited</c>.</summary>
     public string? Outcome { get; set; }
+}
+
+/// <summary>What a consumer's request came to, stored in <see cref="TranscriptionJobConsumer.Outcome"/>.</summary>
+public static class TranscriptionConsumerOutcomes
+{
+    public const string Saved = "saved";
+
+    /// <summary>The result is kept on the job for a consumer that doesn't save to the file.</summary>
+    public const string Result = "result";
+
+    public const string NoSpeech = "no_speech";
+    public const string KeptEdited = "kept_edited";
+    public const string Superseded = "superseded";
+    public const string SourceChanged = "source_changed";
+    public const string Failed = "failed";
+    public const string Cancelled = "cancelled";
+    public const string Detached = "detached";
 }
 
 /// <summary>A source that was transcribed with a configuration and had no speech, so the same request isn't paid for again.</summary>

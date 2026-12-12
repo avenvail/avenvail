@@ -18,6 +18,9 @@ namespace Avenvail.Api.Transcription;
 /// <param name="MaxDuration">Seconds; the automatic limit, sent to engines that can enforce it.</param>
 /// <param name="SaveToFile">Write the result as the file's transcript. Only for library files.</param>
 /// <param name="OverwriteEditedConfirmed">The person confirmed replacing an edited transcript. Ignored for automatic and bulk requests.</param>
+/// <param name="ConfirmedDestination">
+/// For a person's request: the destination origin they were shown. A hosted connection is only used when it still sends there.
+/// </param>
 public sealed record TranscriptionAsk(
     Guid OwnerId,
     Guid ConnectionId,
@@ -32,6 +35,7 @@ public sealed record TranscriptionAsk(
     double? MaxDuration = null,
     bool SaveToFile = true,
     bool OverwriteEditedConfirmed = false,
+    string? ConfirmedDestination = null,
     Guid? ProcessorAttempt = null);
 
 /// <param name="Joined">An identical job was already running and the request joined it.</param>
@@ -51,7 +55,8 @@ public sealed class TranscriptionRequestException(string code, string message) :
 /// requests share one job; each request is a consumer with its own rights, so cancelling one leaves the others, and joining
 /// never lets a request replace a transcript it couldn't have replaced alone.
 /// </summary>
-public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, TranscriptStore store, StorageReconciler reconciler)
+public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, TranscriptStore store, StorageReconciler reconciler, HostedAuthorizations hosted,
+    TranscriptionProcessing processing)
 {
     public const string SubmitJobType = "transcription.submit";
     public const string PollJobType = "transcription.poll";
@@ -68,8 +73,12 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
 
     public async Task<TranscriptionTicket> RequestAsync(TranscriptionAsk ask, CancellationToken ct)
     {
-        var connection = await db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == ask.ConnectionId, ct)
-            ?? throw new TranscriptionRequestException("connection_missing", "That connection doesn't exist.");
+        var connection = await db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == ask.ConnectionId, ct);
+        if (connection is null || (connection.OwnerId != ask.OwnerId && !await InstanceAllowsAsync(connection, ask.Origin, ct)))
+        {
+            throw new TranscriptionRequestException("connection_missing", "That connection doesn't exist.");
+        }
+        await AuthorizeAsync(connection, ask.Origin, ask.ConfirmedDestination, ct);
         var features = ConnectionService.FeaturesOf(connection);
         if (!features.TryGetValue(SpeechTranscription.CapabilityKey, out var offered))
         {
@@ -132,6 +141,89 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
                 db.ChangeTracker.Clear();
             }
         }
+    }
+
+    /// <summary>
+    /// Whether someone else's files may use the instance's transcription connection: always for processing, which the admin set
+    /// up, and for a person's own request only while members may use it.
+    /// </summary>
+    private async Task<bool> InstanceAllowsAsync(Connection connection, TranscriptionOrigin origin, CancellationToken ct) =>
+        await processing.InstanceAsync(ct) is { } instance && instance.Connection.Id == connection.Id
+            && (origin is TranscriptionOrigin.Automatic or TranscriptionOrigin.Bulk || (origin == TranscriptionOrigin.Manual && instance.MembersAllowed));
+
+    /// <summary>The hosted use each kind of request needs confirmed by the connection's owner. A person confirms their own request.</summary>
+    public static string? HostedUseOf(TranscriptionOrigin origin) => origin switch
+    {
+        TranscriptionOrigin.Automatic => HostedUses.Automatic,
+        TranscriptionOrigin.Bulk => HostedUses.Bulk,
+        TranscriptionOrigin.Workflow => HostedUses.Workflow,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Refuses a connection with no usable address, and a hosted one the request isn't allowed to send to: automatic, bulk and
+    /// workflow requests need the owner's confirmation for that use and destination, a person's request needs the destination
+    /// they were shown.
+    /// </summary>
+    private async Task AuthorizeAsync(Connection connection, TranscriptionOrigin origin, string? confirmedDestination, CancellationToken ct)
+    {
+        if (hosted.DestinationOf(connection) is not { } destination)
+        {
+            throw new TranscriptionRequestException("connection_needs_setup", $"{connection.Name} has no address to send recordings to.");
+        }
+        if (!destination.Hosted)
+        {
+            return;
+        }
+        if (HostedUseOf(origin) is { } use)
+        {
+            if (!await hosted.IsAuthorizedAsync(connection.OwnerId, connection, use, ct))
+            {
+                throw new TranscriptionRequestException("hosted_not_authorized", $"{connection.Name} sends recordings to {destination.Host}, which hasn't been confirmed for this use.");
+            }
+        }
+        else if (confirmedDestination != destination.Origin)
+        {
+            throw new TranscriptionRequestException("connection_destination_changed", $"{connection.Name} sends recordings to {destination.Host}. Confirm that destination to transcribe with it.");
+        }
+    }
+
+    /// <summary>
+    /// Whether the job may still be sent: a hosted destination's confirmation for automatic, bulk and workflow requests can be
+    /// withdrawn after the request. Consumers that lost it are detached; the job may be sent when any consumer remains.
+    /// </summary>
+    internal async Task<bool> RecheckConsentAsync(TranscriptionJob job, Connection connection, CancellationToken ct)
+    {
+        if (hosted.DestinationOf(connection) is not { Hosted: true })
+        {
+            return true;
+        }
+        var consumers = await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == job.Id && c.DetachedAt == null && c.Outcome == null).ToListAsync(ct);
+        var allowed = new Dictionary<string, bool>();
+        var remaining = 0;
+        foreach (var consumer in consumers)
+        {
+            if (HostedUseOf(consumer.Origin) is not { } use)
+            {
+                remaining++;
+                continue;
+            }
+            if (!allowed.TryGetValue(use, out var ok))
+            {
+                allowed[use] = ok = await hosted.IsAuthorizedAsync(connection.OwnerId, connection, use, ct);
+            }
+            if (ok)
+            {
+                remaining++;
+            }
+            else
+            {
+                consumer.DetachedAt = DateTime.UtcNow;
+                consumer.Outcome = TranscriptionConsumerOutcomes.Cancelled;
+            }
+        }
+        await db.SaveChangesAsync(ct);
+        return remaining > 0;
     }
 
     /// <summary>
@@ -198,7 +290,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
             return;
         }
         consumer.DetachedAt = DateTime.UtcNow;
-        consumer.Outcome ??= "detached";
+        consumer.Outcome ??= TranscriptionConsumerOutcomes.Detached;
         await db.SaveChangesAsync(ct);
         if (!await db.Set<TranscriptionJobConsumer>().AnyAsync(c => c.JobId == consumer.JobId && c.DetachedAt == null, ct))
         {
@@ -207,15 +299,21 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         await tx.CommitAsync(ct);
     }
 
-    /// <summary>Cancels the whole job for every request, as an administrator can.</summary>
-    public async Task CancelJobAsync(Guid jobId, CancellationToken ct)
+    /// <summary>Cancels the whole job for every request still waiting on it, as an administrator can. A finished job is left as it is.</summary>
+    /// <returns>False when the job had already finished.</returns>
+    public async Task<bool> CancelJobAsync(Guid jobId, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (!await db.Set<TranscriptionJob>().AnyAsync(j => j.Id == jobId && (j.State == TranscriptionJobState.Queued || j.State == TranscriptionJobState.Submitted), ct))
+        {
+            return false;
+        }
         var now = DateTime.UtcNow;
-        await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == jobId && c.DetachedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(c => c.DetachedAt, now).SetProperty(c => c.Outcome, "cancelled"), ct);
+        await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == jobId && c.DetachedAt == null && c.Outcome == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.DetachedAt, now).SetProperty(c => c.Outcome, TranscriptionConsumerOutcomes.Cancelled), ct);
         await RequestCancelAsync(jobId, ct);
         await tx.CommitAsync(ct);
+        return true;
     }
 
     public async Task<TranscriptionConsumerStatus?> StatusAsync(Guid consumerId, CancellationToken ct) =>
@@ -224,13 +322,17 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
                where c.Id == consumerId
                select new TranscriptionConsumerStatus(c.Id, j.Id, j.State, j.Progress, c.Outcome, j.ErrorCode, j.Error)).SingleOrDefaultAsync(ct);
 
-    /// <summary>The result kept for a consumer that doesn't save to the file, or null when there is none (yet).</summary>
+    /// <summary>
+    /// The result kept for a consumer that doesn't save to the file and is still waiting for it, or null when there is none (yet).
+    /// A consumer that detached, or one that saved to the file, never reads the result kept for others.
+    /// </summary>
     public async Task<TranscriptDocument?> ResultAsync(Guid consumerId, CancellationToken ct)
     {
         var key = await (from c in db.Set<TranscriptionJobConsumer>().AsNoTracking()
                          join j in db.Set<TranscriptionJob>().AsNoTracking() on c.JobId equals j.Id
                          join b in db.Blobs.AsNoTracking() on j.ResultBlobId equals b.Id
-                         where c.Id == consumerId && j.State == TranscriptionJobState.Completed
+                         where c.Id == consumerId && c.DetachedAt == null && c.Outcome == TranscriptionConsumerOutcomes.Result
+                             && j.State == TranscriptionJobState.Completed
                          select b.ObjectKey).SingleOrDefaultAsync(ct);
         if (key is null)
         {
@@ -291,9 +393,14 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
 
     internal void QueueSubmit(TranscriptionJob job) => queue.Add(SubmitJobType, new { jobId = job.Id }, SubmitKey(job));
 
-    internal static string SubmitKey(TranscriptionJob job) => $"transcription-submit:{job.Id:N}:{job.Resubmits}";
+    private const string SubmitKeyPrefix = "transcription-submit:";
+    private const string PollKeyPrefix = "transcription-poll:";
 
-    internal static string PollKey(Guid jobId) => $"transcription-poll:{jobId:N}";
+    internal static string SubmitKey(TranscriptionJob job) => SubmitKey(job.Id, job.Resubmits);
+
+    private static string SubmitKey(Guid jobId, int resubmits) => $"{SubmitKeyPrefix}{jobId:N}:{resubmits}";
+
+    internal static string PollKey(Guid jobId) => $"{PollKeyPrefix}{jobId:N}";
 
     /// <summary>
     /// Ends a job for every consumer still waiting on it, in the caller's transaction or its own. Does nothing to a job that already
@@ -335,42 +442,33 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
     /// <summary>
     /// Fails jobs that nothing will run any more: their submit or poll job ran out of attempts while its worker was gone, or
     /// Avenvail stopped with no attempts left. Without this their consumers would wait forever and new requests would join them.
-    /// Only a submit job can move a queued transcription on, and only a poll a submitted one, so each needs its own.
+    /// Only a submit job can move a queued transcription on, and only a poll a submitted one, so each needs its own. Jobs that
+    /// have theirs are left out before the batch is taken, so long-running jobs never crowd out stranded ones.
     /// </summary>
     public async Task<int> FailStrandedAsync(CancellationToken ct)
     {
         var settled = DateTime.UtcNow - TimeSpan.FromMinutes(1);
-        var candidates = await db.Set<TranscriptionJob>().AsNoTracking()
+        var scheduled = (await db.Jobs.AsNoTracking()
+            .Where(j => (j.State == JobState.Queued || j.State == JobState.Running) && j.DedupKey != null
+                && (j.DedupKey.StartsWith(SubmitKeyPrefix) || j.DedupKey.StartsWith(PollKeyPrefix)))
+            .Select(j => j.DedupKey!)
+            .ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+        var active = await db.Set<TranscriptionJob>().AsNoTracking()
             .Where(j => (j.State == TranscriptionJobState.Queued || j.State == TranscriptionJobState.Submitted) && j.CreatedAt < settled)
             .OrderBy(j => j.CreatedAt)
-            .Select(j => j.Id)
-            .Take(500)
+            .Select(j => new { j.Id, j.State, j.Resubmits })
             .ToListAsync(ct);
+        var candidates = active
+            .Where(j => !scheduled.Contains(j.State == TranscriptionJobState.Queued ? SubmitKey(j.Id, j.Resubmits) : PollKey(j.Id)))
+            .Take(500)
+            .Select(j => j.Id)
+            .ToList();
         var failed = 0;
         foreach (var id in candidates)
         {
-            db.ChangeTracker.Clear();
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            var job = await db.Set<TranscriptionJob>().SingleOrDefaultAsync(j => j.Id == id, ct);
-            if (job is null || job.State is not (TranscriptionJobState.Queued or TranscriptionJobState.Submitted))
+            if (await FailInterruptedAsync(id, queuedOnly: false, "The transcription stopped and can't be resumed", ct))
             {
-                continue;
-            }
-            var key = job.State == TranscriptionJobState.Queued ? SubmitKey(job) : PollKey(job.Id);
-            var scheduled = await db.Jobs.AsNoTracking().Where(j => j.DedupKey == key).OrderByDescending(j => j.CreatedAt)
-                .Select(j => new { j.State, j.LastError }).ToListAsync(ct);
-            if (scheduled.Any(j => j.State is JobState.Queued or JobState.Running))
-            {
-                continue;
-            }
-            var reason = scheduled.FirstOrDefault(j => j.LastError is not null)?.LastError;
-            var purge = await EndAsync(db, job, TranscriptionJobState.Failed, "failed", InterruptedError,
-                reason is null ? "The transcription stopped and can't be resumed. Transcribe again." : $"The transcription stopped and can't be resumed: {reason}", ct);
-            await tx.CommitAsync(ct);
-            failed++;
-            foreach (var blob in purge)
-            {
-                await reconciler.TryPurgeAsync(blob, CancellationToken.None);
+                failed++;
             }
         }
         return failed;
@@ -381,27 +479,35 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
     /// resubmission. A poll can't send the recording, so it mustn't keep waiting for one.
     /// </summary>
     /// <returns>True when the transcription was ended.</returns>
-    public async Task<bool> FailUnsentAsync(Guid jobId, CancellationToken ct)
+    public Task<bool> FailUnsentAsync(Guid jobId, CancellationToken ct) =>
+        FailInterruptedAsync(jobId, queuedOnly: true, "The transcription stopped before it could be sent", ct);
+
+    /// <summary>
+    /// Fails a transcription that no scheduled job will move on, checked again inside the transaction that fails it: the job a
+    /// queued one needs is its submit, a submitted one's is its poll. The scheduler's last error is given as the reason.
+    /// </summary>
+    private async Task<bool> FailInterruptedAsync(Guid jobId, bool queuedOnly, string stopped, CancellationToken ct)
     {
         db.ChangeTracker.Clear();
         List<Guid> purge;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             var job = await db.Set<TranscriptionJob>().SingleOrDefaultAsync(j => j.Id == jobId, ct);
-            if (job?.State != TranscriptionJobState.Queued)
+            if (job is null || job.State is not (TranscriptionJobState.Queued or TranscriptionJobState.Submitted)
+                || (queuedOnly && job.State != TranscriptionJobState.Queued))
             {
                 return false;
             }
-            var key = SubmitKey(job);
-            var submits = await db.Jobs.AsNoTracking().Where(j => j.DedupKey == key).OrderByDescending(j => j.CreatedAt)
+            var key = job.State == TranscriptionJobState.Queued ? SubmitKey(job) : PollKey(job.Id);
+            var scheduled = await db.Jobs.AsNoTracking().Where(j => j.DedupKey == key).OrderByDescending(j => j.CreatedAt)
                 .Select(j => new { j.State, j.LastError }).ToListAsync(ct);
-            if (submits.Any(j => j.State is JobState.Queued or JobState.Running))
+            if (scheduled.Any(j => j.State is JobState.Queued or JobState.Running))
             {
                 return false;
             }
-            var reason = submits.FirstOrDefault(j => j.LastError is not null)?.LastError;
-            purge = await EndAsync(db, job, TranscriptionJobState.Failed, "failed", InterruptedError,
-                reason is null ? "The transcription stopped before it could be sent. Transcribe again." : $"The transcription stopped before it could be sent: {reason}", ct);
+            var reason = scheduled.FirstOrDefault(j => j.LastError is not null)?.LastError;
+            purge = await EndAsync(db, job, TranscriptionJobState.Failed, TranscriptionConsumerOutcomes.Failed, InterruptedError,
+                reason is null ? $"{stopped}. Transcribe again." : $"{stopped}: {reason}", ct);
             await tx.CommitAsync(ct);
         }
         foreach (var blob in purge)

@@ -194,13 +194,18 @@ public static partial class TranscriptionEndpoints
         try
         {
             var ticket = await service.RequestAsync(new TranscriptionAsk(userId, chosen.Id, TranscriptionOrigin.Manual, RequestedBy: userId, FileId: fileId,
-                Language: body.Language, Translate: body.Translate == true, OverwriteEditedConfirmed: body.OverwriteEdited == true), ct);
+                Language: body.Language, Translate: body.Translate == true, OverwriteEditedConfirmed: body.OverwriteEdited == true, ConfirmedDestination: body.Destination), ct);
             loggers.CreateLogger(typeof(TranscriptionEndpoints)).LogInformation("Transcription of file {FileId} requested with connection {ConnectionId}", fileId, chosen.Id);
             return Results.Accepted(value: new TranscribeResponse(ticket.ConsumerId, ticket.JobId, ticket.Joined));
         }
         catch (TranscriptionRequestException e)
         {
-            var status = e.Code is "transcript_edited" ? StatusCodes.Status409Conflict : e.Code is "file_unavailable" ? StatusCodes.Status404NotFound : StatusCodes.Status400BadRequest;
+            var status = e.Code switch
+            {
+                "transcript_edited" or "connection_destination_changed" or "connection_needs_setup" or "hosted_not_authorized" => StatusCodes.Status409Conflict,
+                "file_unavailable" or "connection_missing" => StatusCodes.Status404NotFound,
+                _ => StatusCodes.Status400BadRequest,
+            };
             return ApiProblems.Result(status, e.Code, e.Message);
         }
     }

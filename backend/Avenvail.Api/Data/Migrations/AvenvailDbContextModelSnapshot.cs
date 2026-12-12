@@ -1855,6 +1855,9 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<Guid?>("RunId")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("SendStartedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid?>("SourceBlobId")
                         .HasColumnType("TEXT");
 

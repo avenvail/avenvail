@@ -63,19 +63,17 @@ public sealed record TranscriptDocument
 
     public byte[] ToBytes() => JsonSerializer.SerializeToUtf8Bytes(this, Json);
 
-    public static TranscriptDocument Parse(ReadOnlySpan<byte> json)
-    {
-        var document = JsonSerializer.Deserialize<TranscriptDocument>(json, Json) ?? throw new JsonException("The transcript is empty.");
-        if (document.Schema != CurrentSchema)
-        {
-            throw new JsonException($"Transcript schema {document.Schema} isn't supported.");
-        }
-        return document;
-    }
+    public static TranscriptDocument Parse(ReadOnlySpan<byte> json) => Validated(JsonSerializer.Deserialize<TranscriptDocument>(json, Json));
 
-    public static async Task<TranscriptDocument> ParseAsync(Stream json, CancellationToken ct)
+    public static async Task<TranscriptDocument> ParseAsync(Stream json, CancellationToken ct) =>
+        Validated(await JsonSerializer.DeserializeAsync<TranscriptDocument>(json, Json, ct));
+
+    private static TranscriptDocument Validated(TranscriptDocument? document)
     {
-        var document = await JsonSerializer.DeserializeAsync<TranscriptDocument>(json, Json, ct) ?? throw new JsonException("The transcript is empty.");
+        if (document is null)
+        {
+            throw new JsonException("The transcript is empty.");
+        }
         if (document.Schema != CurrentSchema)
         {
             throw new JsonException($"Transcript schema {document.Schema} isn't supported.");
