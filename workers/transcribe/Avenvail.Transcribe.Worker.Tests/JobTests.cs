@@ -221,7 +221,7 @@ public sealed class ShortLivedWorkerFactory : WorkerFactory
             esac
             echo $$ >> "$0.pids"
             exec sleep 30
-            """);
+            """.ReplaceLineEndings("\n"));
         if (OperatingSystem.IsLinux())
         {
             File.SetUnixFileMode(Script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
