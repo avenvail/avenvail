@@ -232,6 +232,13 @@ export type CheckResult = {
     userName: string;
 };
 
+export type ChooseProcessorConnection = {
+    /**
+     * One of the administrator's own connections that provides what the processor needs, or null for none.
+     */
+    connectionId?: null | string;
+};
+
 export type CleanupRequest = {
     /**
      * The copy to keep. When set, `Trash` must name every other active copy.
@@ -832,6 +839,19 @@ export type FileTags = {
     tags: Array<TagRef>;
 };
 
+export type FileTranscriptionStatus = {
+    active: null | TranscriptionActivity;
+    failed: null | TranscriptionFailure;
+};
+
+export type FileTranscriptSummary = {
+    revision: number;
+    edited: boolean;
+    outdated: boolean;
+    model: null | string;
+    language: null | string;
+};
+
 export type FolderItem = {
     id: string;
     parentId: null | string;
@@ -1333,6 +1353,18 @@ export type ProcessorSettingsItem = {
      * Whether an administrator has a connection the processor can use. Always true when it needs none.
      */
     connected: boolean;
+    /**
+     * An administrator picks the processor's connection; it never uses another one.
+     */
+    connectionChoice: boolean;
+    /**
+     * The connection picked, for processors with ConnectionChoice.
+     */
+    connectionId: null | string;
+    /**
+     * The capability key behind Needs, such as `transcription@1`.
+     */
+    needsKey: null | string;
 };
 
 export type ProcessorStatus = {
@@ -1366,6 +1398,14 @@ export type ProcessorStatus = {
      * Files waiting for a connection the processor needs.
      */
     waitingForConnection: number;
+    /**
+     * Files waiting for the chosen connection's model, or for an administrator to confirm its hosted destination.
+     */
+    needsSetup: number;
+    /**
+     * Files skipped because how long they play couldn't be found.
+     */
+    unknownDuration: number;
 };
 
 export type Progress = {
@@ -1499,6 +1539,32 @@ export type RestoreResult = {
     kind: 'file' | 'folder';
     file?: null | FileDetail;
     folder?: null | FolderItem;
+};
+
+export type RetranscribeRequest = {
+    /**
+     * For a hosted connection, the origin the administrator was shown.
+     */
+    destination?: null | string;
+};
+
+export type RetranscribeSummary = {
+    /**
+     * Files whose transcript was made with another connection, model or language setting.
+     */
+    files: number;
+    /**
+     * How long those recordings play, in total, where known.
+     */
+    seconds: number;
+    /**
+     * Edited transcripts among them, which are left alone.
+     */
+    editedSkipped: number;
+    /**
+     * Whether retranscription is already queued or running.
+     */
+    pending: boolean;
 };
 
 export type RevokeSharesRequest = {
@@ -1975,6 +2041,42 @@ export type TokenItem = {
     intake: TokenIntake;
 };
 
+export type TranscribeOptions = {
+    connections: Array<TranscriptionConnectionItem>;
+    /**
+     * The connection the dialog starts with.
+     */
+    defaultConnectionId: null | string;
+    defaultLanguage: null | string;
+    defaultTranslate: boolean;
+    /**
+     * How long the recording plays in seconds, when known.
+     */
+    duration: null | number;
+    transcript: null | FileTranscriptSummary;
+    active: null | TranscriptionActivity;
+};
+
+export type TranscribeRequest = {
+    connectionId?: null | string;
+    language?: null | string;
+    translate?: null | boolean;
+    /**
+     * The person confirmed replacing an edited or outdated transcript.
+     */
+    overwriteEdited?: null | boolean;
+    /**
+     * For a hosted connection, the origin the person was shown. Refused when the connection points elsewhere now.
+     */
+    destination?: null | string;
+};
+
+export type TranscribeResponse = {
+    consumerId: string;
+    jobId: string;
+    joined: boolean;
+};
+
 /**
  * The canonical transcript, stored as JSON (schema 1). string TranscriptDocument.Text is always present: with timed segments it is
  * derived from them, so edits flow into it; without segments it is the engine's plain text.
@@ -1993,6 +2095,72 @@ export type TranscriptDocument = {
     confidence: null | number;
     text: string;
     segments: Array<TranscriptSegment>;
+};
+
+export type TranscriptionActivity = {
+    jobId: string;
+    /**
+     * `queued` or `submitted`.
+     */
+    state: string;
+    /**
+     * From 0 to 1, or null when the engine can't tell.
+     */
+    progress: null | number;
+    /**
+     * The signed-in user's own request on the job, which they can withdraw.
+     */
+    consumerId: null | string;
+    /**
+     * Whether the user may cancel the whole job: administrators can.
+     */
+    canCancel: boolean;
+    createdAt: string;
+};
+
+export type TranscriptionConnectionItem = {
+    id: string;
+    name: string;
+    /**
+     * The model it transcribes with, when its settings name one.
+     */
+    model: null | string;
+    provider: string;
+    destination: null | DestinationItem;
+    /**
+     * The instance's processing connection, which may belong to someone else.
+     */
+    instanceDefault: boolean;
+    canTranslate: boolean;
+};
+
+export type TranscriptionConnectionSummary = {
+    id: string;
+    name: string;
+    model: null | string;
+    provider: string;
+    destination: null | DestinationItem;
+    worker: boolean;
+    canTranslate: boolean;
+    /**
+     * Automatic transcription may send recordings to its hosted destination. Always true when local.
+     */
+    automaticConfirmed: boolean;
+    /**
+     * Members may use its hosted destination. Always true when local.
+     */
+    membersConfirmed: boolean;
+    /**
+     * Retranscribing many files may use its hosted destination. Always true when local.
+     */
+    bulkConfirmed: boolean;
+};
+
+export type TranscriptionFailure = {
+    jobId: string;
+    code: null | string;
+    error: null | string;
+    finishedAt: string;
 };
 
 export type TranscriptionModelConnection = {
@@ -2035,6 +2203,23 @@ export type TranscriptionModelsResponse = {
      * Whether this user may download, remove and check models.
      */
     canManage: boolean;
+};
+
+export type TranscriptionSettings = {
+    connection: null | TranscriptionConnectionSummary;
+    language: null | string;
+    translate: boolean;
+    audio: boolean;
+    video: boolean;
+    maxDurationSeconds: number;
+    /**
+     * The administrator's choice, or null to follow the connection: on when local, off when hosted.
+     */
+    allowMembers: null | boolean;
+    /**
+     * Whether members can transcribe with the connection now, after any hosted opt-in.
+     */
+    membersAllowed: boolean;
 };
 
 export type TranscriptionUnknownFile = {
@@ -2203,6 +2388,15 @@ export type UpdateShareRequest = {
      * A new label; an empty string removes it.
      */
     name?: null | string;
+};
+
+export type UpdateTranscriptionSettings = {
+    language?: null | string;
+    translate: boolean;
+    audio: boolean;
+    video: boolean;
+    maxDurationSeconds: number;
+    allowMembers?: null | boolean;
 };
 
 export type UpdateUserRequest = {
@@ -2678,6 +2872,41 @@ export type UploadFileResponses = {
 };
 
 export type UploadFileResponse = UploadFileResponses[keyof UploadFileResponses];
+
+export type CancelTranscriptionJobData = {
+    body?: never;
+    path: {
+        jobId: string;
+    };
+    query?: never;
+    url: '/api/v1/transcription/jobs/{jobId}';
+};
+
+export type CancelTranscriptionJobErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type CancelTranscriptionJobError = CancelTranscriptionJobErrors[keyof CancelTranscriptionJobErrors];
+
+export type CancelTranscriptionJobResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type CancelTranscriptionJobResponse = CancelTranscriptionJobResponses[keyof CancelTranscriptionJobResponses];
 
 export type BulkFilesData = {
     body: FileBulkRequest;
@@ -6811,6 +7040,279 @@ export type GetTranscriptVttResponses = {
 
 export type GetTranscriptVttResponse = GetTranscriptVttResponses[keyof GetTranscriptVttResponses];
 
+export type GetFileTranscriptionData = {
+    body?: never;
+    path: {
+        fileId: string;
+    };
+    query?: never;
+    url: '/api/v1/files/{fileId}/transcription';
+};
+
+export type GetFileTranscriptionErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetFileTranscriptionError = GetFileTranscriptionErrors[keyof GetFileTranscriptionErrors];
+
+export type GetFileTranscriptionResponses = {
+    /**
+     * OK
+     */
+    200: FileTranscriptionStatus;
+};
+
+export type GetFileTranscriptionResponse = GetFileTranscriptionResponses[keyof GetFileTranscriptionResponses];
+
+export type TranscribeFileData = {
+    body: TranscribeRequest;
+    path: {
+        fileId: string;
+    };
+    query?: never;
+    url: '/api/v1/files/{fileId}/transcription';
+};
+
+export type TranscribeFileErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type TranscribeFileError = TranscribeFileErrors[keyof TranscribeFileErrors];
+
+export type TranscribeFileResponses = {
+    /**
+     * Accepted
+     */
+    202: TranscribeResponse;
+};
+
+export type TranscribeFileResponse = TranscribeFileResponses[keyof TranscribeFileResponses];
+
+export type GetTranscribeOptionsData = {
+    body?: never;
+    path: {
+        fileId: string;
+    };
+    query?: never;
+    url: '/api/v1/files/{fileId}/transcription/options';
+};
+
+export type GetTranscribeOptionsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetTranscribeOptionsError = GetTranscribeOptionsErrors[keyof GetTranscribeOptionsErrors];
+
+export type GetTranscribeOptionsResponses = {
+    /**
+     * OK
+     */
+    200: TranscribeOptions;
+};
+
+export type GetTranscribeOptionsResponse = GetTranscribeOptionsResponses[keyof GetTranscribeOptionsResponses];
+
+export type WithdrawFileTranscriptionData = {
+    body?: never;
+    path: {
+        fileId: string;
+        consumerId: string;
+    };
+    query?: never;
+    url: '/api/v1/files/{fileId}/transcription/{consumerId}';
+};
+
+export type WithdrawFileTranscriptionErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type WithdrawFileTranscriptionError = WithdrawFileTranscriptionErrors[keyof WithdrawFileTranscriptionErrors];
+
+export type WithdrawFileTranscriptionResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type WithdrawFileTranscriptionResponse = WithdrawFileTranscriptionResponses[keyof WithdrawFileTranscriptionResponses];
+
+export type GetTranscriptionSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/processing/transcription';
+};
+
+export type GetTranscriptionSettingsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetTranscriptionSettingsError = GetTranscriptionSettingsErrors[keyof GetTranscriptionSettingsErrors];
+
+export type GetTranscriptionSettingsResponses = {
+    /**
+     * OK
+     */
+    200: TranscriptionSettings;
+};
+
+export type GetTranscriptionSettingsResponse = GetTranscriptionSettingsResponses[keyof GetTranscriptionSettingsResponses];
+
+export type UpdateTranscriptionSettingsData = {
+    body: UpdateTranscriptionSettings;
+    path?: never;
+    query?: never;
+    url: '/api/v1/processing/transcription';
+};
+
+export type UpdateTranscriptionSettingsErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type UpdateTranscriptionSettingsError = UpdateTranscriptionSettingsErrors[keyof UpdateTranscriptionSettingsErrors];
+
+export type UpdateTranscriptionSettingsResponses = {
+    /**
+     * OK
+     */
+    200: TranscriptionSettings;
+};
+
+export type UpdateTranscriptionSettingsResponse = UpdateTranscriptionSettingsResponses[keyof UpdateTranscriptionSettingsResponses];
+
+export type GetRetranscribeSummaryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/processing/transcription/retranscribe';
+};
+
+export type GetRetranscribeSummaryErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetRetranscribeSummaryError = GetRetranscribeSummaryErrors[keyof GetRetranscribeSummaryErrors];
+
+export type GetRetranscribeSummaryResponses = {
+    /**
+     * OK
+     */
+    200: RetranscribeSummary;
+};
+
+export type GetRetranscribeSummaryResponse = GetRetranscribeSummaryResponses[keyof GetRetranscribeSummaryResponses];
+
+export type RetranscribeData = {
+    body: RetranscribeRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/processing/transcription/retranscribe';
+};
+
+export type RetranscribeErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type RetranscribeError = RetranscribeErrors[keyof RetranscribeErrors];
+
+export type RetranscribeResponses = {
+    /**
+     * Accepted
+     */
+    202: RetranscribeSummary;
+};
+
+export type RetranscribeResponse = RetranscribeResponses[keyof RetranscribeResponses];
+
 export type GetLinkPreviewSettingsData = {
     body?: never;
     path?: never;
@@ -7114,6 +7616,41 @@ export type StartProcessorActionResponses = {
 };
 
 export type StartProcessorActionResponse = StartProcessorActionResponses[keyof StartProcessorActionResponses];
+
+export type ChooseProcessorConnectionData = {
+    body: ChooseProcessorConnection;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/processing/processors/{id}/connection';
+};
+
+export type ChooseProcessorConnectionErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type ChooseProcessorConnectionError = ChooseProcessorConnectionErrors[keyof ChooseProcessorConnectionErrors];
+
+export type ChooseProcessorConnectionResponses = {
+    /**
+     * OK
+     */
+    200: ProcessorSettingsItem;
+};
+
+export type ChooseProcessorConnectionResponse = ChooseProcessorConnectionResponses[keyof ChooseProcessorConnectionResponses];
 
 export type GetJobOverviewData = {
     body?: never;

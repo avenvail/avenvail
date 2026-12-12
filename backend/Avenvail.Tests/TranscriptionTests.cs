@@ -32,14 +32,14 @@ public sealed class FakeTranscriptionPlugin : IAvenvailPlugin
 /// <summary>A transcription engine the tests script: what submitting and checking on a job return.</summary>
 public sealed class FakeTranscriptionConnection : ConnectionTypeDescriptor<FakeTranscriptionConnection.Settings>
 {
-    public sealed record Settings([property: Setting("Label")] string? Label = null);
+    public sealed record Settings([property: Setting("Label")] string? Label = null, [property: Setting("Address")] string? Url = null);
 
     public override string Id => "example.transcription.fake";
     public override string Name => "Fake transcription";
     public override IReadOnlyList<ProvidedCapability> Provides =>
         [new(SpeechTranscription.CapabilityId, SpeechTranscription.CapabilityVersion, [SpeechTranscription.Segments, SpeechTranscription.LanguageDetection, SpeechTranscription.Translate])];
 
-    protected override Uri? EndpointOf(Settings settings) => null;
+    protected override Uri? EndpointOf(Settings settings) => settings.Url is { } url ? new Uri(url) : null;
 }
 
 public sealed class FakeTranscriptionConnectionType : IConnectionType<FakeTranscriptionConnection.Settings>

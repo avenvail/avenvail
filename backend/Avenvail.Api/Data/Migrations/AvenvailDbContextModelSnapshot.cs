@@ -686,16 +686,25 @@ namespace Avenvail.Api.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("ConnectionId")
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("Enabled")
                         .HasColumnType("INTEGER");
 
                     b.Property<long?>("MaxInputBytes")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Options")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Processor");
+
+                    b.HasIndex("ConnectionId");
 
                     b.ToTable("ProcessorSettings");
                 });
@@ -1911,6 +1920,9 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<bool>("OverwriteEditedConfirmed")
                         .HasColumnType("INTEGER");
 
+                    b.Property<Guid?>("ProcessorAttempt")
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid?>("RequestedBy")
                         .HasColumnType("TEXT");
 
@@ -1927,6 +1939,8 @@ namespace Avenvail.Api.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("JobId");
+
+                    b.HasIndex("ProcessorAttempt");
 
                     b.HasIndex("RunId");
 
@@ -3117,6 +3131,14 @@ namespace Avenvail.Api.Data.Migrations
                         .HasForeignKey("FileId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Avenvail.Api.Data.ProcessorSetting", b =>
+                {
+                    b.HasOne("Avenvail.Api.Connections.Connection", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Avenvail.Api.Data.Share", b =>

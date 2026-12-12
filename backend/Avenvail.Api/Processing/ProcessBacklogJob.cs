@@ -15,7 +15,11 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
     public const string Type = "process-backlog";
     private const int BatchSize = 200;
 
-    private static readonly string[] Reconsidered = [ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge];
+    private static readonly string[] Reconsidered =
+    [
+        ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.NeedsModel, ProcessorSkipReasons.NeedsConfirmation,
+        ProcessorSkipReasons.TooLong, ProcessorSkipReasons.UnknownDuration,
+    ];
 
     /// <summary>One scan at a time: a second job waits, then finds the first one's work done.</summary>
     private static readonly SemaphoreSlim Scanning = new(1, 1);
@@ -51,6 +55,19 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
         Avenvail.Plugins.Connections.ConnectionTypeDescriptor type, bool admin, CancellationToken ct)
     {
         if (admin && processors.Any(p => p.Info.Needs is { } needs && Connections.ConnectionRegistry.Provides(type, needs)))
+        {
+            await QueueOnceAsync(db, queue, ct);
+        }
+    }
+
+    /// <summary>
+    /// Marks the settings of processors that use <paramref name="connectionId"/> as changed and queues a scan, so files skipped
+    /// for something about the connection, such as an unconfirmed hosted destination, are reconsidered. The caller saves.
+    /// </summary>
+    public static async Task QueueForChosenConnectionAsync(AvenvailDbContext db, Jobs.JobQueue queue, Guid connectionId, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        if (await db.ProcessorSettings.Where(s => s.ConnectionId == connectionId).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, now), ct) > 0)
         {
             await QueueOnceAsync(db, queue, ct);
         }
@@ -133,15 +150,16 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
     }
 
     /// <summary>
-    /// Runs skipped for being off or too large under settings other than <paramref name="stamp"/>, or for a missing connection
-    /// that is now <paramref name="connected"/>, with no output of this version.
+    /// Runs skipped for being off, too large or too long, or for their connection's model or hosting, under settings other than
+    /// <paramref name="stamp"/>; or for a missing connection or model while one is now <paramref name="connected"/>; with no output
+    /// of this version. A model is installed without changing settings, so its skips are always worth another look.
     /// </summary>
     private IQueryable<ProcessorRun> Stale(IFileProcessor processor, long stamp, bool connected)
     {
         var version = processor.Version;
         return db.ProcessorRuns.Where(r => r.Processor == processor.Id && r.State == ProcessorRunState.Skipped
             && ((Reconsidered.Contains(r.SkipReason) && (r.SettingsStamp == null || r.SettingsStamp != stamp))
-                || (connected && r.SkipReason == ProcessorSkipReasons.NeedsConnection))
+                || (connected && (r.SkipReason == ProcessorSkipReasons.NeedsConnection || r.SkipReason == ProcessorSkipReasons.NeedsModel)))
             && (r.SucceededVersion == null || r.SucceededVersion != version));
     }
 }
