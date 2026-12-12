@@ -123,6 +123,35 @@ describe('TranscriptionModelManager', () => {
 		manager.unmount()
 	})
 
+	it('keeps checking on a download when the picker loads the list meanwhile', async () => {
+		vi.useFakeTimers()
+		try {
+			listModels.mockResolvedValueOnce(list([model('base', 'downloading', { downloadedBytes: 1 })]))
+			const manager = await mountSuspended(TranscriptionModelManager, { props: { connectionId: 'c1' }, attachTo: document.body })
+			await vi.waitFor(() => expect(listModels).toHaveBeenCalledTimes(1))
+			await flushPromises()
+
+			let answer!: (value: unknown) => void
+			listModels.mockReturnValueOnce(new Promise(resolve => answer = resolve))
+			await vi.advanceTimersByTimeAsync(2000)
+			expect(listModels).toHaveBeenCalledTimes(2)
+			listModels.mockResolvedValueOnce(list([model('base', 'downloading', { downloadedBytes: 2 })]))
+			const picker = await mountSuspended(TranscriptionModelPicker, { props: { connectionId: 'c1', modelValue: 'base' } })
+			await flushPromises()
+			answer(list([model('base', 'downloading', { downloadedBytes: 1 })]))
+			await flushPromises()
+
+			listModels.mockResolvedValue(list([model('base', 'installed')]))
+			await vi.advanceTimersByTimeAsync(2000)
+			expect(listModels.mock.calls.length).toBeGreaterThanOrEqual(4)
+			picker.unmount()
+			manager.unmount()
+		}
+		finally {
+			vi.useRealTimers()
+		}
+	})
+
 	it('stops checking on a download once the section is gone', async () => {
 		vi.useFakeTimers()
 		try {

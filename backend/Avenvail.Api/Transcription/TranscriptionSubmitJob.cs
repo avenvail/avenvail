@@ -57,9 +57,6 @@ public sealed class TranscriptionSubmitJob(
         }
     }
 
-    private static string Uncertain(string connectionName, string? reason) =>
-        $"Sending the recording to {connectionName} failed after it may have arrived{(reason is null ? "" : $" ({reason})")}, so it may have been transcribed (and charged for) already and wasn't sent again. Transcribe again to send it once more.";
-
     /// <summary>
     /// Checks again, after the recording was prepared (which can take minutes), that nothing stopped it meanwhile: the job ended or
     /// was cancelled, the connection changed, or a hosted destination's confirmation was withdrawn.
@@ -109,7 +106,7 @@ public sealed class TranscriptionSubmitJob(
             var client = lease.Client;
             if (!client.IdempotentSubmit && job.SendStartedAt is not null)
             {
-                await FailAsync(job, UncertainError, Uncertain(lease.Name, null), ct);
+                await FailAsync(job, TranscriptionService.UncertainError, TranscriptionService.UncertainMessage(null), ct);
                 return;
             }
             if (!await Service.RecheckConsentAsync(job, lease.Connection, ct))
@@ -169,7 +166,7 @@ public sealed class TranscriptionSubmitJob(
             }
             catch (Exception e) when (!client.IdempotentSubmit && e is not DeferJobException && !ct.IsCancellationRequested)
             {
-                await FailAsync(job, UncertainError, Uncertain(lease.Name, e.Message), CancellationToken.None);
+                await FailAsync(job, TranscriptionService.UncertainError, TranscriptionService.UncertainMessage($"{lease.Name}: {e.Message}"), CancellationToken.None);
                 return;
             }
             job.RemoteJobId = status.JobId;

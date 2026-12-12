@@ -62,6 +62,13 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
     /// <summary>The job stopped for good on Avenvail's side: its submit or poll job ran out of attempts.</summary>
     public const string InterruptedError = "transcription_interrupted";
 
+    /// <summary>A submission to an engine that can't recognise a repeat was interrupted, so it isn't known whether it was transcribed.</summary>
+    public const string UncertainError = "transcription_outcome_unknown";
+
+    /// <summary>Why an uncertain submission wasn't sent again, for the person who might otherwise retry and pay twice.</summary>
+    internal static string UncertainMessage(string? reason) =>
+        $"Sending the recording failed after it may have arrived{(reason is null ? "" : $" ({reason})")}, so it may have been transcribed (and charged for) already and wasn't sent again. Transcribe again to send it once more.";
+
     /// <summary>How many times a job the engine lost is sent again.</summary>
     public const int MaxResubmits = 2;
 
@@ -480,8 +487,10 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
                 return false;
             }
             var reason = scheduled.FirstOrDefault(j => j.LastError is not null)?.LastError;
-            purge = await EndAsync(db, job, TranscriptionJobState.Failed, TranscriptionConsumerOutcomes.Failed, InterruptedError,
-                reason is null ? $"{stopped}. Transcribe again." : $"{stopped}: {reason}", ct);
+            var (code, message) = job.State == TranscriptionJobState.Queued && job.SendStartedAt is not null
+                ? (UncertainError, UncertainMessage(reason))
+                : (InterruptedError, reason is null ? $"{stopped}. Transcribe again." : $"{stopped}: {reason}");
+            purge = await EndAsync(db, job, TranscriptionJobState.Failed, TranscriptionConsumerOutcomes.Failed, code, message, ct);
             await tx.CommitAsync(ct);
         }
         foreach (var blob in purge)
