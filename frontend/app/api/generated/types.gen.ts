@@ -1348,7 +1348,7 @@ export type Progress = {
 };
 
 export type ProvenanceItem = {
-    source: 'user' | 'api' | 'assistant' | 'workflow' | 'import' | 'processor';
+    source: 'user' | 'api' | 'assistant' | 'workflow' | 'import' | 'processor' | 'transcript';
     tokenId: null | string;
     workflowId: null | string;
     workflowName: null | string;
@@ -1946,6 +1946,66 @@ export type TokenItem = {
     lastUsedAt: null | string;
     revokedAt: null | string;
     intake: TokenIntake;
+};
+
+/**
+ * The canonical transcript, stored as JSON (schema 1). string TranscriptDocument.Text is always present: with timed segments it is
+ * derived from them, so edits flow into it; without segments it is the engine's plain text.
+ */
+export type TranscriptDocument = {
+    schema: number;
+    engine: null | string;
+    model: null | string;
+    connection: null | string;
+    sourceBlobId: null | string;
+    createdAt: string;
+    language: null | string;
+    languageProbability: null | number;
+    outputLanguage: null | string;
+    duration: null | number;
+    confidence: null | number;
+    text: string;
+    segments: Array<TranscriptSegment>;
+};
+
+export type TranscriptItem = {
+    revision: number;
+    /**
+     * `current`, or `outdated` when the file's content changed after the transcript was edited.
+     */
+    state: string;
+    edited: boolean;
+    engine: null | string;
+    model: null | string;
+    language: null | string;
+    outputLanguage: null | string;
+    duration: null | number;
+    hasTimings: boolean;
+    translate: boolean;
+    createdAt: string;
+    updatedAt: string;
+    document: TranscriptDocument;
+};
+
+export type TranscriptSegment = {
+    id: number;
+    start: number;
+    end: number;
+    text: string;
+    speaker: null | string;
+    confidence: null | number;
+    words: null | Array<TranscriptWord>;
+    /**
+     * A person corrected the text; its word timings and confidence were dropped then.
+     */
+    edited: boolean;
+};
+
+export type TranscriptWord = {
+    start: number;
+    end: number;
+    text: string;
+    confidence: null | number;
 };
 
 export type TrashBulkRequest = {
@@ -6468,6 +6528,181 @@ export type DeleteAttachmentResponses = {
 };
 
 export type DeleteAttachmentResponse = DeleteAttachmentResponses[keyof DeleteAttachmentResponses];
+
+export type DeleteTranscriptData = {
+    body?: never;
+    path: {
+        fileId: string;
+    };
+    query?: never;
+    url: '/api/v1/files/{fileId}/transcript';
+};
+
+export type DeleteTranscriptErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type DeleteTranscriptError = DeleteTranscriptErrors[keyof DeleteTranscriptErrors];
+
+export type DeleteTranscriptResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteTranscriptResponse = DeleteTranscriptResponses[keyof DeleteTranscriptResponses];
+
+export type GetTranscriptData = {
+    body?: never;
+    path: {
+        fileId: string;
+    };
+    query?: never;
+    url: '/api/v1/files/{fileId}/transcript';
+};
+
+export type GetTranscriptErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetTranscriptError = GetTranscriptErrors[keyof GetTranscriptErrors];
+
+export type GetTranscriptResponses = {
+    /**
+     * OK
+     */
+    200: TranscriptItem;
+};
+
+export type GetTranscriptResponse = GetTranscriptResponses[keyof GetTranscriptResponses];
+
+export type GetTranscriptTextData = {
+    body?: never;
+    path: {
+        fileId: string;
+    };
+    query?: never;
+    url: '/api/v1/files/{fileId}/transcript.txt';
+};
+
+export type GetTranscriptTextErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetTranscriptTextError = GetTranscriptTextErrors[keyof GetTranscriptTextErrors];
+
+export type GetTranscriptTextResponses = {
+    /**
+     * OK
+     */
+    200: Stream;
+};
+
+export type GetTranscriptTextResponse = GetTranscriptTextResponses[keyof GetTranscriptTextResponses];
+
+export type GetTranscriptSrtData = {
+    body?: never;
+    path: {
+        fileId: string;
+    };
+    query?: never;
+    url: '/api/v1/files/{fileId}/transcript.srt';
+};
+
+export type GetTranscriptSrtErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetTranscriptSrtError = GetTranscriptSrtErrors[keyof GetTranscriptSrtErrors];
+
+export type GetTranscriptSrtResponses = {
+    /**
+     * OK
+     */
+    200: Stream;
+};
+
+export type GetTranscriptSrtResponse = GetTranscriptSrtResponses[keyof GetTranscriptSrtResponses];
+
+export type GetTranscriptVttData = {
+    body?: never;
+    path: {
+        fileId: string;
+    };
+    query?: never;
+    url: '/api/v1/files/{fileId}/transcript.vtt';
+};
+
+export type GetTranscriptVttErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type GetTranscriptVttError = GetTranscriptVttErrors[keyof GetTranscriptVttErrors];
+
+export type GetTranscriptVttResponses = {
+    /**
+     * OK
+     */
+    200: Stream;
+};
+
+export type GetTranscriptVttResponse = GetTranscriptVttResponses[keyof GetTranscriptVttResponses];
 
 export type GetLinkPreviewSettingsData = {
     body?: never;

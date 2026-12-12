@@ -257,6 +257,18 @@ public sealed class JobRunner(
                 .SetProperty(j => j.LeaseExpiresAt, (DateTime?)null));
         }
 
+        if (error is DeferJobException defer)
+        {
+            var wait = defer.After < TimeSpan.Zero ? TimeSpan.Zero : defer.After > MaxRetryDelay ? MaxRetryDelay : defer.After;
+            logger.LogDebug("Job {JobId} ({Type}) waits {Wait}: {Reason}", job.Id, job.Type, wait, defer.Message);
+            return await RecordAsync(job, JobState.Queued, s => s
+                .SetProperty(j => j.State, JobState.Queued)
+                .SetProperty(j => j.Attempts, j => j.Attempts - 1)
+                .SetProperty(j => j.DueAt, DateTime.UtcNow + wait)
+                .SetProperty(j => j.LeaseOwner, (string?)null)
+                .SetProperty(j => j.LeaseExpiresAt, (DateTime?)null));
+        }
+
         var message = error switch
         {
             OperationCanceledException when timeout.IsCancellationRequested => $"Timed out after {type.Timeout}.",

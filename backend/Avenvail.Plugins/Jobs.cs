@@ -24,6 +24,16 @@ public sealed class RetryJobLaterException(string message, TimeSpan retryAfter, 
     public TimeSpan RetryAfter { get; } = retryAfter;
 }
 
+/// <summary>
+/// Not a failure: the job is waiting on something outside it, such as a service still working, and should run again after
+/// <paramref name="after"/>. It frees its worker meanwhile, uses no attempt and records no error, so a job can wait through
+/// any number of checks and still keep its retries for real failures.
+/// </summary>
+public sealed class DeferJobException(TimeSpan after, string? reason = null) : Exception(reason ?? "Waiting.")
+{
+    public TimeSpan After { get; } = after;
+}
+
 /// <summary>Events written by Avenvail core. Each payload is JSON with at least <c>fileId</c> or <c>folderId</c> and <c>ownerId</c>.</summary>
 public static class AvenvailEvents
 {

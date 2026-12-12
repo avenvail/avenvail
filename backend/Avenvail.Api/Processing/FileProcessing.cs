@@ -253,6 +253,7 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     public async Task ContentReplacedAsync(Guid fileId, CancellationToken ct)
     {
         await ProcessorOutputs.RemoveAsync(db, fileId, null, ct);
+        await Transcription.TranscriptStore.ContentReplacedAsync(db, fileId, ct);
         var attempt = Guid.CreateVersion7();
         await db.ProcessorRuns.Where(r => r.FileId == fileId)
             .ExecuteUpdateAsync(s => s

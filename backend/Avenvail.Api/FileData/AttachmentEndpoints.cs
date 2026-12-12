@@ -108,7 +108,7 @@ public static class AttachmentEndpoints
         {
             db.ChangeTracker.Clear();
             await attachments.ReleaseAsync(blob);
-            return ApiProblems.Result(e.Code == "attachment_exists" ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest, e.Code, e.Message, e.Args);
+            return ApiProblems.Result(e.Code is "attachment_exists" or "attachment_protected" ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest, e.Code, e.Message, e.Args);
         }
         catch
         {
@@ -183,6 +183,10 @@ public static class AttachmentEndpoints
         if (attachment is null)
         {
             return ApiProblems.NotFound();
+        }
+        if (attachment.Source == ProvenanceSources.Transcript)
+        {
+            return ApiProblems.Result(StatusCodes.Status409Conflict, "attachment_protected", $"'{attachment.Name}' is the file's transcript. Change or discard it on the Transcript tab.");
         }
         var blobId = await Attachments.RemoveAsync(db, attachment, ct);
         db.OutboxEvents.Add(new OutboxEvent
