@@ -84,7 +84,7 @@
 					<h2 class="text-highlighted font-semibold">
 						{{ t('connections.detail.models') }}
 					</h2>
-					<TranscriptionModelManager :connection-id="item.id" />
+					<TranscriptionModelManager :key="item.revision" :connection-id="item.id" />
 				</section>
 
 				<section id="usage" class="space-y-3 scroll-mt-4" data-testid="connection-usage">

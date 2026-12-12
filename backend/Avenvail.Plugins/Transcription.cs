@@ -63,8 +63,14 @@ public interface ITranscriptionClient
     long? MaxUploadBytes => null;
 
     /// <summary>
-    /// Sends the recording. The same <see cref="TranscriptionRequest.IdempotencyKey"/> returns the job already submitted, so a
-    /// submission lost to a network failure can be repeated.
+    /// Whether the engine recognises a repeated <see cref="TranscriptionRequest.IdempotencyKey"/>. When false, a submission that
+    /// may have reached the engine is never sent again on its own: the engine could transcribe, and charge for, it twice.
+    /// </summary>
+    bool IdempotentSubmit => true;
+
+    /// <summary>
+    /// Sends the recording. With <see cref="IdempotentSubmit"/>, the same <see cref="TranscriptionRequest.IdempotencyKey"/> returns
+    /// the job already submitted, so a submission lost to a network failure can be repeated.
     /// </summary>
     Task<TranscriptionJobStatus> SubmitAsync(TranscriptionRequest request, CancellationToken ct);
 
