@@ -1395,6 +1395,170 @@ public sealed class TranscriptionTests : IDisposable
         await Assert.ThrowsAsync<DbUpdateException>(() => Authorize(Guid.NewGuid(), connection, HostedUses.Automatic));
     }
 
+    private async Task<HttpResponseMessage> EditAsync(Guid fileId, int segment, int revision, string text) =>
+        await SendAsync(HttpMethod.Patch, $"/api/v1/files/{fileId}/transcript/segments/{segment}", new { revision, text });
+
+    private async Task<JsonElement> TranscriptItemAsync(Guid fileId) =>
+        await (await SendAsync(HttpMethod.Get, $"/api/v1/files/{fileId}/transcript")).Content.ReadFromJsonAsync<JsonElement>();
+
+    [Fact]
+    public async Task Correcting_a_segment_updates_search_and_captions_and_drops_its_word_timings()
+    {
+        FakeTranscriptionConnectionType.Result = () => FakeTranscriptionConnectionType.Sample() with
+        {
+            Segments = [.. FakeTranscriptionConnectionType.Sample().Segments.Select(s => s with { Confidence = 0.8, Words = [new TranscriptionWord(s.Start, s.End, s.Text, 0.8)] })],
+        };
+        var id = await TranscribedAsync();
+
+        var response = await EditAsync(id, 1, 1, "  The <b>budget</b> & --> review moved to Monday.  ");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var item = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal((2, true), (item.GetProperty("revision").GetInt32(), item.GetProperty("edited").GetBoolean()));
+        var segments = item.GetProperty("document").GetProperty("segments");
+        var edited = segments[1];
+        Assert.Equal(("The <b>budget</b> & --> review moved to Monday.", true), (edited.GetProperty("text").GetString(), edited.GetProperty("edited").GetBoolean()));
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (edited.GetProperty("words").ValueKind, edited.GetProperty("confidence").ValueKind));
+        Assert.Equal((3.0, 5.5), (edited.GetProperty("start").GetDouble(), edited.GetProperty("end").GetDouble()));
+        Assert.Equal(JsonValueKind.Array, segments[0].GetProperty("words").ValueKind);
+        Assert.Equal("Hello team. The <b>budget</b> & --> review moved to Monday.", item.GetProperty("document").GetProperty("text").GetString());
+
+        Assert.Contains(id, await SearchAsync("monday"));
+        Assert.DoesNotContain(id, await SearchAsync("friday"));
+        var vtt = await (await SendAsync(HttpMethod.Get, $"/api/v1/files/{id}/transcript.vtt")).Content.ReadAsStringAsync();
+        Assert.Contains("\n00:00:03.000 --> 00:00:05.500\nThe &lt;b&gt;budget&lt;/b&gt; &amp; --&gt; review moved to Monday.\n", vtt);
+        var transcript = await TranscriptAsync(id);
+        Assert.Equal((2, true, TranscriptState.Current, await AdminIdAsync()), (transcript!.Revision, transcript.Edited, transcript.State, transcript.UpdatedBy!.Value));
+        Assert.NotNull(transcript.ConnectionId);
+        Assert.Equal(2, (await AttachmentsAsync(id)).Count);
+    }
+
+    [Fact]
+    public async Task A_correction_made_on_an_old_revision_is_refused()
+    {
+        var id = await TranscribedAsync();
+        Assert.Equal(HttpStatusCode.OK, (await EditAsync(id, 0, 1, "Hi team.")).StatusCode);
+
+        var stale = await EditAsync(id, 1, 1, "Something else.");
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Contains("transcript_changed", await stale.Content.ReadAsStringAsync());
+        var missing = await EditAsync(id, 7, 2, "Nothing here.");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Contains("transcript_segment_missing", await missing.Content.ReadAsStringAsync());
+        var tooLong = await EditAsync(id, 0, 2, new string('a', TranscriptEndpoints.MaxSegmentLength + 1));
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+
+        var unchanged = await (await EditAsync(id, 0, 2, "Hi team.")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(2, unchanged.GetProperty("revision").GetInt32());
+        Assert.Equal(2, (await TranscriptAsync(id))!.Revision);
+    }
+
+    [Fact]
+    public async Task A_correction_made_while_a_retranscription_runs_discards_the_result()
+    {
+        var id = await TranscribedAsync();
+        var connection = (await TranscriptAsync(id))!.ConnectionId!.Value;
+        FakeTranscriptionConnectionType.Result = () => FakeTranscriptionConnectionType.Sample("Replacement text.");
+        var ticket = await RequestAsync(id, connection, maxDuration: 60);
+
+        Assert.Equal(HttpStatusCode.OK, (await EditAsync(id, 1, 1, "The budget review is on Monday.")).StatusCode);
+        await RunJobsAsync();
+
+        Assert.Equal("kept_edited", (await ConsumerAsync(ticket.ConsumerId)).Outcome);
+        Assert.Contains(id, await SearchAsync("monday"));
+        Assert.DoesNotContain(id, await SearchAsync("replacement"));
+    }
+
+    [Fact]
+    public async Task A_transcript_without_timings_is_corrected_as_one_block()
+    {
+        FakeTranscriptionConnectionType.Result = () => new TranscriptionResult("Plain words about the quarterly roadmap.", null, null, null, null, [], null);
+        var id = await TranscribedAsync();
+
+        var segment = await EditAsync(id, 0, 1, "Anything");
+        Assert.Equal(HttpStatusCode.NotFound, segment.StatusCode);
+        var response = await SendAsync(HttpMethod.Patch, $"/api/v1/files/{id}/transcript/text", new { revision = 1, text = "Plain words about the yearly roadmap.\r\n\r\nSecond paragraph." });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var item = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Plain words about the yearly roadmap.\n\nSecond paragraph.", item.GetProperty("document").GetProperty("text").GetString());
+        Assert.True(item.GetProperty("edited").GetBoolean());
+        Assert.Contains(id, await SearchAsync("yearly"));
+        Assert.DoesNotContain(id, await SearchAsync("quarterly"));
+
+        FakeTranscriptionConnectionType.Result = () => FakeTranscriptionConnectionType.Sample();
+        var timed = await TranscribedAsync();
+        var refused = await SendAsync(HttpMethod.Patch, $"/api/v1/files/{timed}/transcript/text", new { revision = 1, text = "All of it." });
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Contains("transcript_has_segments", await refused.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task An_outdated_transcript_cant_be_corrected()
+    {
+        var id = await TranscribedAsync();
+        Assert.Equal(HttpStatusCode.OK, (await EditAsync(id, 0, 1, "Hi team.")).StatusCode);
+        await ReplaceContentAsync(id);
+        var revision = (await TranscriptItemAsync(id)).GetProperty("revision").GetInt32();
+
+        var response = await EditAsync(id, 0, revision, "Hello again.");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("transcript_outdated", await response.Content.ReadAsStringAsync());
+        Assert.Equal(TranscriptState.Outdated, (await TranscriptAsync(id))!.State);
+    }
+
+    [Fact]
+    public async Task Share_links_offer_captions_only_when_included_and_check_them_like_the_file()
+    {
+        var id = await TranscribedAsync();
+        var created = await SendAsync(HttpMethod.Post, $"/api/v1/files/{id}/shares", new { });
+        var share = await created.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(share.GetProperty("includeCaptions").GetBoolean());
+        var shareId = share.GetProperty("id").GetGuid();
+        var path = new Uri(share.GetProperty("url").GetString()!).AbsolutePath;
+        using var visitor = _factory.AnonymousClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync($"{path}/captions.vtt")).StatusCode);
+        Assert.DoesNotContain("<track", await visitor.GetStringAsync(path));
+
+        var update = await SendAsync(HttpMethod.Patch, $"/api/v1/shares/{shareId}", new { includeCaptions = true });
+        Assert.True((await update.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("includeCaptions").GetBoolean());
+        Assert.Contains($"<track kind=\"captions\" src=\"{path}/captions.vtt\" srclang=\"en\" label=\"Captions\" default>", await visitor.GetStringAsync(path));
+        var captions = await visitor.GetAsync($"{path}/captions.vtt");
+        Assert.Equal(HttpStatusCode.OK, captions.StatusCode);
+        Assert.Equal("text/vtt", captions.Content.Headers.ContentType!.MediaType);
+        Assert.StartsWith("WEBVTT\n", await captions.Content.ReadAsStringAsync());
+        var counted = await (await SendAsync(HttpMethod.Get, $"/api/v1/files/{id}/shares")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(0, counted[0].GetProperty("downloads").GetInt32());
+
+        await SendAsync(HttpMethod.Patch, $"/api/v1/shares/{shareId}", new { password = "correct horse" });
+        var locked = await visitor.GetAsync($"{path}/captions.vtt");
+        Assert.Equal(HttpStatusCode.SeeOther, locked.StatusCode);
+
+        await SendAsync(HttpMethod.Patch, $"/api/v1/shares/{shareId}", new { removePassword = true, maxDownloads = 1 });
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync($"{path}/captions.vtt")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync($"{path}/raw")).StatusCode);
+        Assert.Equal(HttpStatusCode.Gone, (await visitor.GetAsync($"{path}/captions.vtt")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await EditAsync(id, 0, 1, "Hi team.")).StatusCode);
+        await ReplaceContentAsync(id);
+        await SendAsync(HttpMethod.Patch, $"/api/v1/shares/{shareId}", new { removeDownloadLimit = true });
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync($"{path}/captions.vtt")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_a_single_files_link_can_include_captions()
+    {
+        var first = await UploadAsync();
+        var second = await UploadAsync("other.mp3");
+        var created = await SendAsync(HttpMethod.Post, "/api/v1/shares", new { fileIds = new[] { first, second } });
+        var shareId = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var response = await SendAsync(HttpMethod.Patch, $"/api/v1/shares/{shareId}", new { includeCaptions = true });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("share_invalid", await response.Content.ReadAsStringAsync());
+    }
+
     private static TranscriptionJob LongJob(Guid fileId, Guid owner, Guid connection, string key, DateTime created) => new()
     {
         FileId = fileId,

@@ -257,6 +257,8 @@ public sealed class Share
     public DateTime? LastAccessedAt { get; set; }
     /// <summary>The owner's label for telling links apart, such as "Client review". Never shown to visitors.</summary>
     public string? Name { get; set; }
+    /// <summary>A file link's page offers the file's transcript as captions. Off unless the owner turns it on.</summary>
+    public bool IncludeCaptions { get; set; }
 }
 
 public static class ShareKinds

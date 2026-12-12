@@ -22,8 +22,10 @@ public sealed record ShareListQueryRequest(
 
 /// <param name="FileIds">The files, in the order the share page lists them. A single file makes an ordinary file link.</param>
 /// <param name="FolderId">The folder; visitors see what is in it when they open the link.</param>
+/// <param name="IncludeCaptions">A single file's link offers its transcript as captions on the player.</param>
 public sealed record NewShare(
-    IReadOnlyList<Guid>? FileIds = null, Guid? FolderId = null, DateTime? ExpiresAt = null, string? Password = null, int? MaxDownloads = null, string? Name = null);
+    IReadOnlyList<Guid>? FileIds = null, Guid? FolderId = null, DateTime? ExpiresAt = null, string? Password = null, int? MaxDownloads = null, string? Name = null,
+    bool IncludeCaptions = false);
 
 /// <summary>A person's share links: listing them and creating new ones.</summary>
 public sealed class LibraryShares(IServiceScopeFactory scopes, AvenvailDbContext db, ShareIssuer shares, IOptions<AvenvailOptions> options)
@@ -93,7 +95,8 @@ public sealed class LibraryShares(IServiceScopeFactory scopes, AvenvailDbContext
                     r.Share.FolderId is { } folderId ? new SharedFolder(folderId, r.FolderName!) : null,
                     collection ? r.FileCount : null,
                     collection && previews.TryGetValue(r.Share.Id, out var preview) ? preview.ToShared() : null,
-                    item.Empty);
+                    item.Empty,
+                    item.IncludeCaptions);
             })],
             rows.Count > take ? list.CursorAfter(page[^1].Share) : null,
             counts);
@@ -165,6 +168,7 @@ public sealed class LibraryShares(IServiceScopeFactory scopes, AvenvailDbContext
         share.PasswordHash = request.Password is { } password ? ShareAccess.HashPassword(password) : null;
         share.MaxDownloads = request.MaxDownloads;
         share.Name = name;
+        share.IncludeCaptions = request.IncludeCaptions && share.FileId is not null;
         await db.SaveChangesAsync(ct);
         return Item(share, shares, options.Value);
     }

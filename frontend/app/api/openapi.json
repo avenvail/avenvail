@@ -8369,6 +8369,182 @@
         ]
       }
     },
+    "/api/v1/files/{fileId}/transcript/segments/{segmentId}": {
+      "patch": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Correct one segment of a file's transcript",
+        "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "EditTranscriptSegment",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "segmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditSegmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:write"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/files/{fileId}/transcript/text": {
+      "patch": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Correct a transcript that has no timings",
+        "description": "API token with the `files:write` scope, or a dashboard session.",
+        "operationId": "EditTranscriptText",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditTextRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptItem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the token is missing or revoked.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The session or token may not do this.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Problem Details with a stable `code`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token": [
+              "files:write"
+            ]
+          },
+          {
+            "session": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/files/{fileId}/transcript.txt": {
       "get": {
         "tags": [
@@ -17517,6 +17693,11 @@
               "string"
             ],
             "description": "An optional label for telling links apart, such as \"Client review\". Visitors never see it."
+          },
+          "includeCaptions": {
+            "type": "boolean",
+            "description": "Offer the file's transcript as captions on the share page's player.",
+            "default": false
           }
         }
       },
@@ -17897,6 +18078,42 @@
           }
         },
         "description": "The oldest copy, whose preview stands for the group."
+      },
+      "EditSegmentRequest": {
+        "required": [
+          "revision",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "description": "The transcript revision the correction was made on; a newer one answers 409.",
+            "format": "int32"
+          },
+          "text": {
+            "type": "string",
+            "description": "The corrected text. The segment's start and end stay; its word timings and confidence are dropped."
+          }
+        }
+      },
+      "EditTextRequest": {
+        "required": [
+          "revision",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "description": "The transcript revision the correction was made on; a newer one answers 409.",
+            "format": "int32"
+          },
+          "text": {
+            "type": "string",
+            "description": "The whole corrected text."
+          }
+        }
       },
       "EmptyResult": {
         "required": [
@@ -22050,7 +22267,8 @@
           "lastAccessedAt",
           "name",
           "kind",
-          "empty"
+          "empty",
+          "includeCaptions"
         ],
         "type": "object",
         "properties": {
@@ -22128,6 +22346,11 @@
             "type": "boolean",
             "description": "A files link whose files have all left the library; it no longer works.",
             "default": false
+          },
+          "includeCaptions": {
+            "type": "boolean",
+            "description": "A file link's page offers the file's transcript as captions.",
+            "default": false
           }
         }
       },
@@ -22151,7 +22374,8 @@
           "folder",
           "fileCount",
           "preview",
-          "empty"
+          "empty",
+          "includeCaptions"
         ],
         "type": "object",
         "properties": {
@@ -22264,6 +22488,11 @@
           "empty": {
             "type": "boolean",
             "description": "A files link whose files have all left the library; it no longer works."
+          },
+          "includeCaptions": {
+            "type": "boolean",
+            "description": "A file link's page offers the file's transcript as captions.",
+            "default": false
           }
         }
       },
@@ -24452,6 +24681,13 @@
               "string"
             ],
             "description": "A new label; an empty string removes it."
+          },
+          "includeCaptions": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Offer or stop offering the file's transcript as captions; file links only."
           }
         },
         "description": "Changes a link's name or protection; leave a field out to keep it as it is."

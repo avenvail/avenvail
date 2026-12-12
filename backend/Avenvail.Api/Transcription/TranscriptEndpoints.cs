@@ -17,6 +17,10 @@ public static class TranscriptEndpoints
     {
         var group = app.MapGroup("/api/v1/files/{fileId:guid}");
         group.MapGet("/transcript", GetAsync).RequireAuthorization(AuthPolicies.FilesRead).WithName("GetTranscript").WithSummary("Get a file's transcript").Produces<TranscriptItem>();
+        group.MapPatch("/transcript/segments/{segmentId:int}", EditSegmentAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery()
+            .WithName("EditTranscriptSegment").WithSummary("Correct one segment of a file's transcript").Produces<TranscriptItem>();
+        group.MapPatch("/transcript/text", EditTextAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery()
+            .WithName("EditTranscriptText").WithSummary("Correct a transcript that has no timings").Produces<TranscriptItem>();
         group.MapDelete("/transcript", DeleteAsync).RequireAuthorization(AuthPolicies.FilesWrite).DisableAntiforgery().WithName("DeleteTranscript").WithSummary("Discard a file's transcript").Produces(StatusCodes.Status204NoContent);
         group.MapGet("/transcript.txt", (Guid fileId, HttpContext ctx, AvenvailDbContext db, TranscriptStore store, CancellationToken ct) => DownloadAsync(fileId, "txt", ctx, db, store, ct))
             .RequireAuthorization(AuthPolicies.FilesRead).WithName("GetTranscriptText").WithSummary("Download a file's transcript as text").ProducesFile("text/plain");
@@ -42,17 +46,131 @@ public static class TranscriptEndpoints
         DateTime UpdatedAt,
         TranscriptDocument Document);
 
+    /// <param name="Revision">The transcript revision the correction was made on; a newer one answers 409.</param>
+    /// <param name="Text">The corrected text. The segment's start and end stay; its word timings and confidence are dropped.</param>
+    public sealed record EditSegmentRequest(int Revision, string Text);
+
+    /// <param name="Revision">The transcript revision the correction was made on; a newer one answers 409.</param>
+    /// <param name="Text">The whole corrected text.</param>
+    public sealed record EditTextRequest(int Revision, string Text);
+
+    /// <summary>The longest text one segment can hold after a correction.</summary>
+    public const int MaxSegmentLength = 2000;
+
     private static async Task<IResult> GetAsync(Guid fileId, ClaimsPrincipal user, AvenvailDbContext db, TranscriptStore store, CancellationToken ct)
     {
         if (await FindAsync(db, fileId, FileEndpoints.OwnerId(user), ct) is not { } transcript)
         {
             return ApiProblems.NotFound();
         }
-        var document = await store.ReadAsync(db, transcript, ct);
-        return Results.Ok(new TranscriptItem(transcript.Revision, transcript.State == TranscriptState.Outdated ? "outdated" : "current", transcript.Edited,
-            transcript.Engine, transcript.Model, transcript.Language, transcript.OutputLanguage, transcript.Duration, transcript.HasTimings, transcript.Translate,
-            transcript.CreatedAt, transcript.UpdatedAt, document));
+        return Results.Ok(Item(transcript, await store.ReadAsync(db, transcript, ct)));
     }
+
+    private static Task<IResult> EditSegmentAsync(Guid fileId, int segmentId, EditSegmentRequest body, ClaimsPrincipal user, AvenvailDbContext db, TranscriptStore store, CancellationToken ct)
+    {
+        var text = body.Text.Trim();
+        if (text.Length > MaxSegmentLength)
+        {
+            return Task.FromResult(ApiProblems.Result(StatusCodes.Status400BadRequest, "transcript_segment_too_long", $"A segment can hold at most {MaxSegmentLength:N0} characters."));
+        }
+        return EditAsync(fileId, body.Revision, user, db, store, document =>
+        {
+            var index = document.Segments.ToList().FindIndex(s => s.Id == segmentId);
+            if (index < 0)
+            {
+                return ApiProblems.Result(StatusCodes.Status404NotFound, "transcript_segment_missing", "The transcript has no such segment.");
+            }
+            var segment = document.Segments[index];
+            if (segment.Text == text)
+            {
+                return null;
+            }
+            var segments = document.Segments.ToList();
+            segments[index] = segment with { Text = text, Words = null, Confidence = null, Edited = true };
+            return document with { Segments = segments, Text = TranscriptDocument.TextOf(segments) };
+        }, ct);
+    }
+
+    private static Task<IResult> EditTextAsync(Guid fileId, EditTextRequest body, ClaimsPrincipal user, AvenvailDbContext db, TranscriptStore store, CancellationToken ct)
+    {
+        var text = body.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        return EditAsync(fileId, body.Revision, user, db, store, document =>
+        {
+            if (document.HasTimings)
+            {
+                return ApiProblems.Result(StatusCodes.Status409Conflict, "transcript_has_segments", "This transcript has timings: correct it one segment at a time.");
+            }
+            return document.Text == text ? null : document with { Text = text };
+        }, ct);
+    }
+
+    /// <summary>
+    /// Applies a person's correction: <paramref name="change"/> returns the corrected document, null when nothing changed, or a
+    /// problem. The write is checked against the revision the person saw, so a concurrent edit or a finished job answers 409.
+    /// </summary>
+    private static async Task<IResult> EditAsync(Guid fileId, int revision, ClaimsPrincipal user, AvenvailDbContext db, TranscriptStore store, Func<TranscriptDocument, object?> change, CancellationToken ct)
+    {
+        var ownerId = FileEndpoints.OwnerId(user);
+        if (await FindAsync(db, fileId, ownerId, ct) is not { } current)
+        {
+            return ApiProblems.NotFound();
+        }
+        if (current.Revision != revision)
+        {
+            return Changed();
+        }
+        if (current.State != TranscriptState.Current)
+        {
+            return ApiProblems.Result(StatusCodes.Status409Conflict, "transcript_outdated", "The file changed after this transcript was made. Retranscribe it or discard it.");
+        }
+        var document = await store.ReadAsync(db, current, ct);
+        switch (change(document))
+        {
+            case IResult problem:
+                return problem;
+            case null:
+                return Results.Ok(Item(current, document));
+            case TranscriptDocument corrected:
+                document = corrected;
+                break;
+        }
+        var prepared = await store.PrepareAsync(document, ct);
+        var committed = false;
+        try
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var file = await db.Files.SingleOrDefaultAsync(f => f.Id == fileId && f.OwnerId == ownerId && f.State == FileState.Active, ct);
+            var fresh = await db.Set<Transcript>().AsNoTracking().SingleOrDefaultAsync(t => t.FileId == fileId, ct);
+            if (file is null || fresh is null)
+            {
+                return ApiProblems.NotFound();
+            }
+            if (fresh.Revision != revision || fresh.State != TranscriptState.Current)
+            {
+                return Changed();
+            }
+            var (transcript, purge) = await TranscriptStore.CommitAsync(db, file, prepared, new TranscriptProvenance(null, 0, null, false), edited: true, ownerId, ct);
+            await tx.CommitAsync(ct);
+            committed = true;
+            await store.PurgeAsync(purge);
+            return Results.Ok(Item(transcript, document));
+        }
+        finally
+        {
+            if (!committed)
+            {
+                await store.ReleaseAsync(prepared);
+            }
+        }
+    }
+
+    private static IResult Changed() =>
+        ApiProblems.Result(StatusCodes.Status409Conflict, "transcript_changed", "The transcript changed since you opened it. Reload it to see the latest version.");
+
+    private static TranscriptItem Item(Transcript transcript, TranscriptDocument document) =>
+        new(transcript.Revision, transcript.State == TranscriptState.Outdated ? "outdated" : "current", transcript.Edited,
+            transcript.Engine, transcript.Model, transcript.Language, transcript.OutputLanguage, transcript.Duration, transcript.HasTimings, transcript.Translate,
+            transcript.CreatedAt, transcript.UpdatedAt, document);
 
     private static async Task<IResult> DeleteAsync(Guid fileId, ClaimsPrincipal user, AvenvailDbContext db, TranscriptStore store, CancellationToken ct)
     {
