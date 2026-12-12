@@ -6,7 +6,7 @@ on:
     tags: ['v*.*.*']
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths: [Dockerfile, .dockerignore, .github/workflows/image.yml, workers/ocr/**, workers/media/**, workers/shared/**]
+    paths: [Dockerfile, .dockerignore, .github/workflows/image.yml, workers/ocr/**, workers/media/**, workers/transcribe/**, workers/shared/**]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +29,8 @@ jobs:
           - { name: avenvail, suffix: '', dockerfile: Dockerfile }
           - { name: avenvail-ocr, suffix: -ocr, dockerfile: workers/ocr/Dockerfile }
           - { name: avenvail-media, suffix: -media, dockerfile: workers/media/Dockerfile }
+          - { name: avenvail-transcribe, suffix: -transcribe, dockerfile: workers/transcribe/Dockerfile }
+          - { name: avenvail-transcribe-cuda, suffix: -transcribe, dockerfile: workers/transcribe/Dockerfile, target: cuda, tag-suffix: -cuda, platforms: linux/amd64 }
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -54,6 +56,7 @@ jobs:
           images: ghcr.io/${{ github.repository }}${{ matrix.image.suffix }}
           flavor: |
             latest=false
+            suffix=${{ matrix.image.tag-suffix || '' }}
           tags: |
             type=semver,pattern={{version}}
             type=sha,format=long,prefix=,enable=${{ github.ref_type == 'branch' }}
@@ -76,7 +79,8 @@ jobs:
         with:
           context: .
           file: ${{ matrix.image.dockerfile }}
-          platforms: linux/amd64,linux/arm64
+          target: ${{ matrix.image.target || '' }}
+          platforms: ${{ matrix.image.platforms || 'linux/amd64,linux/arm64' }}
           push: ${{ github.event_name != 'pull_request' && github.repository == 'avenvail/avenvail' }}
           build-args: |
             VERSION=${{ steps.version.outputs.version }}
@@ -146,31 +150,35 @@ jobs:
             fi
           fi
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
-          for image in "$repo" "$repo-ocr" "$repo-media"; do
-            digest=$(docker buildx imagetools inspect "$image:$source_tag" --format '{{json .Manifest}}' | jq -r .digest)
+          # Each image, with the suffix its tags carry: the CUDA build of the transcription worker is tagged X.Y.Z-cuda, latest-cuda.
+          images=("$repo|" "$repo-ocr|" "$repo-media|" "$repo-transcribe|" "$repo-transcribe|-cuda")
+          for entry in "${images[@]}"; do
+            image=${entry%|*} suffix=${entry#*|}
+            digest=$(docker buildx imagetools inspect "$image:$source_tag$suffix" --format '{{json .Manifest}}' | jq -r .digest)
             cosign verify "$image@$digest" \
               --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/image.yml@$GITHUB_REF" \
               --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
-            declare "digest_${image//[^a-z]/_}=$digest"
+            declare "digest_${image//[^a-z]/_}${suffix//[^a-z]/_}=$digest"
           done
           if [ ${#moved[@]} -eq 0 ]; then
             echo "No tags to move for $source_tag."
             exit 0
           fi
-          for image in "$repo" "$repo-ocr" "$repo-media"; do
-            var="digest_${image//[^a-z]/_}"
+          for entry in "${images[@]}"; do
+            image=${entry%|*} suffix=${entry#*|}
+            var="digest_${image//[^a-z]/_}${suffix//[^a-z]/_}"
             digest=${!var}
             args=()
-            for t in "${moved[@]}"; do args+=(--tag "$image:$t"); done
+            for t in "${moved[@]}"; do args+=(--tag "$image:$t$suffix"); done
             docker buildx imagetools create "${args[@]}" "$image@$digest"
             for t in "${moved[@]}"; do
-              moved_digest=$(docker buildx imagetools inspect "$image:$t" --format '{{json .Manifest}}' | jq -r .digest)
+              moved_digest=$(docker buildx imagetools inspect "$image:$t$suffix" --format '{{json .Manifest}}' | jq -r .digest)
               if [ "$moved_digest" != "$digest" ]; then
-                echo "::error::$image:$t is $moved_digest, expected $digest"
+                echo "::error::$image:$t$suffix is $moved_digest, expected $digest"
                 exit 1
               fi
             done
-            echo "Moved ${moved[*]} on $image to $digest"
+            echo "Moved ${moved[*]} (suffix '$suffix') on $image to $digest"
           done
 
   release:
@@ -194,6 +202,7 @@ jobs:
           notes="Image: \`ghcr.io/${GITHUB_REPOSITORY,,}:$version\` (linux/amd64, linux/arm64)
           Optional OCR worker: \`ghcr.io/${GITHUB_REPOSITORY,,}-ocr:$version\`
           Optional media worker: \`ghcr.io/${GITHUB_REPOSITORY,,}-media:$version\`
+          Optional transcription worker: \`ghcr.io/${GITHUB_REPOSITORY,,}-transcribe:$version\` (NVIDIA GPU: \`$version-cuda\`, linux/amd64)
 
           Back up before upgrading. See [Updating Avenvail](https://docs.avenvail.dev/getting-started/updating)."
           if [ -f "docs/release-notes/$version.md" ]; then

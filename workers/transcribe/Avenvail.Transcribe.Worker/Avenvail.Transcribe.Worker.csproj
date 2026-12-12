@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Description>Avenvail's transcription worker: turns speech in audio and video into timed text with whisper.cpp.</Description>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- cpu (default) or cuda: the CUDA image adds the CUDA 12 build of whisper.cpp, which falls back to the CPU build without a GPU. -->
+    <TranscribeRuntime Condition="'$(TranscribeRuntime)' == ''">cpu</TranscribeRuntime>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Avenvail.Transcribe.Worker.Tests" />
+    <EmbeddedResource Include="..\models.json" LogicalName="models.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime.NoAvx" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime.Cuda12.Linux" Version="1.9.1" Condition="'$(TranscribeRuntime)' == 'cuda'" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\shared\Avenvail.Workers.Shared\Avenvail.Workers.Shared.csproj" />
+  </ItemGroup>
+
+</Project>
