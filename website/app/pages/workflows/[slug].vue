@@ -64,6 +64,20 @@
 							decoding="async"
 							class="block h-auto w-full rounded-xl border border-default"
 						>
+						<video
+							v-else-if="page.example.input.type.startsWith('video/')"
+							:src="`/workflows/${page.slug}/${page.example.input.file}`"
+							controls
+							preload="metadata"
+							class="block h-auto w-full rounded-xl border border-default bg-black"
+						/>
+						<audio
+							v-else-if="page.example.input.type.startsWith('audio/')"
+							:src="`/workflows/${page.slug}/${page.example.input.file}`"
+							controls
+							preload="metadata"
+							class="block w-full"
+						/>
 						<pre v-else-if="page.example.inputText" class="overflow-x-auto rounded-xl border border-default bg-elevated/50 p-4 font-mono text-sm leading-relaxed text-highlighted">{{ page.example.inputText }}</pre>
 						<a v-else :href="`/workflows/${page.slug}/${page.example.input.file}`" class="inline-flex items-center gap-2 font-medium text-primary hover:underline">
 							<UIcon name="i-lucide-file" class="size-4" />
@@ -184,7 +198,23 @@
 								Input: {{ inputAsset.source }} By {{ inputAsset.author }}, {{ inputAsset.license }}.
 							</p>
 						</div>
-						<dl v-if="page.example.output.attachments?.length || page.example.output.fields?.length" class="divide-y divide-default">
+						<dl v-if="page.example.output.attachments?.length || page.example.output.fields?.length || page.example.output.transcript || page.example.output.files?.length" class="divide-y divide-default">
+							<div v-if="page.example.output.transcript" class="py-2 first:pt-0">
+								<dt class="text-sm text-muted">
+									Transcript
+								</dt>
+								<dd class="mt-1.5 max-h-80 overflow-auto rounded-lg bg-elevated p-3 text-sm leading-relaxed whitespace-pre-wrap text-highlighted">
+									{{ page.example.output.transcript.text }}
+								</dd>
+							</div>
+							<div v-for="saved in page.example.output.files ?? []" :key="saved.name" class="py-2 first:pt-0">
+								<dt class="text-sm text-muted">
+									{{ saved.name }}
+								</dt>
+								<dd class="mt-1.5 max-h-80 overflow-auto rounded-lg bg-elevated p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-highlighted">
+									{{ saved.text }}
+								</dd>
+							</div>
 							<div v-for="field in page.example.output.fields ?? []" :key="field.name" class="py-2 first:pt-0">
 								<dt class="text-sm text-muted">
 									{{ field.name }}
@@ -404,6 +434,14 @@ const onlyMessages = !!example?.output.messages?.length && Object.keys(example.o
 
 interface Change { label: string, icon: string, value?: string, chips?: string[], mono?: boolean }
 /** What the run changed, in a few short lines under the After screenshot. */
+function languageName(code: string) {
+	try {
+		return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code
+	}
+	catch {
+		return code
+	}
+}
 function bytes(n: number) {
 	return n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
 }
@@ -416,6 +454,7 @@ const startedBy = example?.input.tag
 			: example?.input.folder ? `into ${example.input.folder}` : null
 const changes: Change[] = example
 	? [
+			...(example.output.transcript ? [{ label: 'Transcribed', icon: 'i-lucide-audio-lines', value: `Speech in ${languageName(example.output.transcript.language)}, kept with the file and searchable` }] : []),
 			...(example.output.name ? [{ label: 'Renamed', icon: 'i-lucide-pencil', value: example.output.name, mono: true }] : []),
 			...(example.output.folder ? [{ label: 'Moved to', icon: 'i-lucide-folder', value: example.output.folder.split('/').join(' / ') }] : []),
 			...(example.output.tags?.length ? [{ label: 'Tagged', icon: 'i-lucide-tag', chips: example.output.tags }] : []),
@@ -423,6 +462,7 @@ const changes: Change[] = example
 			...(example.output.attachments ?? []).map(a => ({ label: a.name, icon: 'i-lucide-paperclip', value: 'Added and indexed for search' })),
 			...(example.output.size ? [{ label: 'Size', icon: 'i-lucide-minimize-2', value: `${bytes(example.output.size.before)} → ${bytes(example.output.size.after)}, ${Math.round((1 - example.output.size.after / example.output.size.before) * 100)}% smaller` }] : []),
 			...(example.output.sent ?? []).map(c => ({ label: `Sent to ${c.to}`, icon: 'i-lucide-cloud-upload', value: c.where, mono: c.where.includes('/') })),
+			...(example.output.files ?? []).map(f => ({ label: 'Saved', icon: 'i-lucide-file-plus', value: f.name, mono: true })),
 			...(example.output.quarantined ? [{ label: 'Quarantined', icon: 'i-lucide-shield-alert', value: example.output.quarantined.error }] : []),
 		]
 	: []

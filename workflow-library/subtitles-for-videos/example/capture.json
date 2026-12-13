@@ -1,0 +1,11 @@
+{
+	"connections": {
+		"transcription": "Avenvail Transcription"
+	},
+	"input": {
+		"file": "input.mp4",
+		"name": "Repotting a houseplant.mp4",
+		"type": "video/mp4",
+		"folder": "Videos"
+	}
+}

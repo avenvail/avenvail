@@ -62,6 +62,24 @@
 		},
 		"template": "sha256-f4eeb2583845a3788befe519343d74c0b317f1c0bd6613cbc7bb8087c0f532b1"
 	},
+	"meeting-notes-from-recordings": {
+		"width": 2360,
+		"height": 248,
+		"vertical": {
+			"width": 596,
+			"height": 932
+		},
+		"template": "sha256-b6420cad712bd92c473f345d519175c596d4e0e52bc5ebe38494f5e411f644ca"
+	},
+	"meeting-notes-from-transcripts": {
+		"width": 2700,
+		"height": 248,
+		"vertical": {
+			"width": 596,
+			"height": 1064
+		},
+		"template": "sha256-6c53ce673443d9a4ebf95e82234e5d8c1d2e6114efd9377d12c5d26231bf7ec1"
+	},
 	"notify-on-quarantine": {
 		"width": 660,
 		"height": 140,
@@ -187,5 +205,32 @@
 			"height": 668
 		},
 		"template": "sha256-0c9fae53b0ac5c325c994dbc8e89dc83056e0cf5dd836b29baea5c798a7db589"
+	},
+	"subtitles-for-videos": {
+		"width": 1000,
+		"height": 248,
+		"vertical": {
+			"width": 596,
+			"height": 404
+		},
+		"template": "sha256-8a16d9008a61be1ba4e98e841033d97c63101a322470f51d1ff8d234455651c1"
+	},
+	"tag-recordings-by-topic": {
+		"width": 1340,
+		"height": 248,
+		"vertical": {
+			"width": 596,
+			"height": 536
+		},
+		"template": "sha256-4be90f69c03ca22c9750503dca9aa1d4d9bd6d98ea073a82b41660823d9a585e"
+	},
+	"voice-memos-to-tasks": {
+		"width": 2700,
+		"height": 248,
+		"vertical": {
+			"width": 596,
+			"height": 1064
+		},
+		"template": "sha256-83c1385bb0c6c358d1f97229cfb8b3e645fc86b1ff417d3a921be465fbe29291"
 	}
 }

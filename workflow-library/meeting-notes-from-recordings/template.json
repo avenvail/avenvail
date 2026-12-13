@@ -205,22 +205,22 @@
       },
       {
         "from": "transcribe",
-        "port": "no-speech",
-        "to": "tag-silent"
-      },
-      {
-        "from": "transcribe",
         "to": "fits"
       },
       {
-        "from": "fits",
-        "port": "false",
-        "to": "tag-long"
+        "from": "transcribe",
+        "port": "no-speech",
+        "to": "tag-silent"
       },
       {
         "from": "fits",
         "port": "true",
         "to": "notes"
+      },
+      {
+        "from": "fits",
+        "port": "false",
+        "to": "tag-long"
       },
       {
         "from": "notes",

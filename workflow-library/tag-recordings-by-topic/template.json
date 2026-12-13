@@ -1,0 +1,148 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.transcription.tag-recordings",
+  "name": "Tag recordings by topic",
+  "description": "Transcribes each podcast, lecture or other recording you upload to Recordings and tags it with the topics it talks about, suggesting new tags when none of yours fit.",
+  "icon": "tags",
+  "category": "search",
+  "keywords": [
+    "podcast",
+    "lecture",
+    "talk",
+    "interview",
+    "recording",
+    "tags",
+    "topics",
+    "transcript",
+    "transcription",
+    "speech to text",
+    "whisper",
+    "search",
+    "audio",
+    "video"
+  ],
+  "overview": [
+    "A recording, audio or video, lands in Recordings.",
+    "Avenvail transcribes it and keeps the transcript with the file, so search finds it by what was said.",
+    "AI picks the tags that fit what it talks about from your tags, or suggests new ones.",
+    "The recording is tagged. A recording without speech is tagged No speech instead."
+  ],
+  "resources": [
+    {
+      "key": "transcription",
+      "type": "connection",
+      "name": "Transcription connection",
+      "description": "Leave empty to use the instance's transcription connection.",
+      "required": false
+    },
+    {
+      "key": "ai",
+      "type": "connection",
+      "name": "AI connection"
+    },
+    {
+      "key": "recordings",
+      "type": "folder",
+      "name": "Recordings",
+      "description": "Recordings uploaded here are tagged."
+    }
+  ],
+  "inputs": [
+    {
+      "key": "max-tags",
+      "type": "number",
+      "name": "Most tags per recording",
+      "description": "AI adds up to this many tags.",
+      "default": 3,
+      "min": 1,
+      "max": 10,
+      "integer": true
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "audio",
+          "video"
+        ],
+        "folder": {
+          "resource": "recordings"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "transcribe",
+        "type": "avenvail.transcription.transcribe@1",
+        "settings": {
+          "connection": {
+            "resource": "transcription"
+          }
+        }
+      },
+      {
+        "id": "tag-silent",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "names": [
+            "No speech"
+          ]
+        }
+      },
+      {
+        "id": "suggest",
+        "type": "avenvail.ai.suggest-tags@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "text": {
+            "ref": "steps.transcribe.text"
+          },
+          "maxTags": {
+            "input": "max-tags"
+          },
+          "whenNoTagFits": "suggest-new",
+          "whenTooLong": "use-start"
+        }
+      },
+      {
+        "id": "tag",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "tags": {
+            "ref": "steps.suggest.tags"
+          },
+          "names": {
+            "ref": "steps.suggest.newTags"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "transcribe"
+      },
+      {
+        "from": "transcribe",
+        "to": "suggest"
+      },
+      {
+        "from": "transcribe",
+        "port": "no-speech",
+        "to": "tag-silent"
+      },
+      {
+        "from": "suggest",
+        "to": "tag"
+      }
+    ]
+  }
+}

@@ -8,7 +8,7 @@ import { requireFile, touch } from './views'
 export const transcriptName = 'Transcript'
 export const segmentsName = 'Transcript segments'
 
-/** The sample recording the demo ships with, and what the Avenvail Transcribe worker would make of it. */
+/** The sample recording the demo ships with, and what the Avenvail Transcription worker would make of it. */
 export const sampleRecording = {
 	name: 'Garden planning call.mp3',
 	durationMs: 47_800,

@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -23,6 +23,7 @@ namespace Avenvail.Tests;
 public sealed class TranscriptionTemplateTests : IAsyncLifetime
 {
     private static readonly byte[] Mp3 = [(byte)'I', (byte)'D', (byte)'3', 4, 0, 0, 0, 0, 0, 0, 0xFF, 0xFB, 0x90, 0x00];
+    private static readonly byte[] Mp4 = [0, 0, 0, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'i', (byte)'s', (byte)'o', (byte)'m', 0, 0, 2, 0, (byte)'i', (byte)'s', (byte)'o', (byte)'m', (byte)'i', (byte)'s', (byte)'o', (byte)'2'];
 
     private readonly AvenvailFactory _factory = new()
     {
@@ -32,7 +33,7 @@ public sealed class TranscriptionTemplateTests : IAsyncLifetime
             ["Avenvail:Workflows:MinRetryDelay"] = "00:00:00",
             ["Avenvail:Outbound:AllowedHosts:0"] = "127.0.0.1",
         },
-        ExtraServices = s => s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(FakeTranscriptionPlugin)),
+        ExtraServices = s => s.AddAvenvailPlugins(new ConfigurationBuilder().Build(), typeof(FakeTranscriptionPlugin), typeof(TestConnectionsPlugin)),
     };
 
     private readonly ConcurrentQueue<string> _answers = new();
@@ -129,10 +130,10 @@ public sealed class TranscriptionTemplateTests : IAsyncLifetime
         return workflow;
     }
 
-    private async Task<Guid> UploadAsync(string name, Guid? folder = null)
+    private async Task<Guid> UploadAsync(string name, Guid? folder = null, byte[]? bytes = null)
     {
         using var client = _factory.TokenClient();
-        var response = await client.PostAsync($"/api/v1/uploads{(folder is { } f ? $"?folderId={f}" : "")}", new MultipartFormDataContent { { new ByteArrayContent(Mp3), "file", name } });
+        var response = await client.PostAsync($"/api/v1/uploads{(folder is { } f ? $"?folderId={f}" : "")}", new MultipartFormDataContent { { new ByteArrayContent(bytes ?? Mp3), "file", name } });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
@@ -149,9 +150,9 @@ public sealed class TranscriptionTemplateTests : IAsyncLifetime
 
     private Task<Guid> FolderAsync(string name) => WithDb(db => db.Folders.Where(f => f.Name == name).Select(f => f.Id).SingleAsync());
 
-    private async Task<string?> NotesAsync(Guid file)
+    private async Task<string?> NotesAsync(Guid file, string name = "Meeting notes")
     {
-        var id = await WithDb(db => db.Set<Attachment>().Where(a => a.FileId == file && a.Name == "Meeting notes").Select(a => (Guid?)a.Id).SingleOrDefaultAsync());
+        var id = await WithDb(db => db.Set<Attachment>().Where(a => a.FileId == file && a.Name == name).Select(a => (Guid?)a.Id).SingleOrDefaultAsync());
         if (id is null)
         {
             return null;
@@ -235,5 +236,97 @@ public sealed class TranscriptionTemplateTests : IAsyncLifetime
         Assert.Single(FakeTranscriptionConnectionType.Submitted);
         var steps = await WithDb(db => db.WorkflowStepRuns.AsNoTracking().Where(s => s.StepId == "transcribe" && s.Outputs != null).ToListAsync());
         Assert.True(JsonNode.Parse(steps.Single().Outputs!)!["reused"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Videos_get_an_srt_file_next_to_them_and_silent_ones_are_tagged()
+    {
+        var workflow = await ImportAsync("avenvail.transcription.subtitles", new
+        {
+            transcription = new { id = await TranscriptionConnectionAsync() },
+            videos = new { create = true },
+        });
+        var videos = await FolderAsync("Videos");
+
+        var video = await UploadAsync("launch.mp4", videos, Mp4);
+        await DrainAsync();
+
+        await LastRunAsync(workflow);
+        var srt = await WithDb(db => db.Files.AsNoTracking().SingleAsync(f => f.DisplayName == "launch.srt"));
+        Assert.Equal(videos, srt.FolderId);
+        Assert.NotNull(await WithDb(db => db.Set<Transcript>().AsNoTracking().SingleOrDefaultAsync(t => t.FileId == video)));
+
+        FakeTranscriptionConnectionType.Result = () => new TranscriptionResult("", "en", null, "en", 4, [], null);
+        var silent = await UploadAsync("b-roll.mp4", videos, Mp4);
+        await DrainAsync();
+        await LastRunAsync(workflow);
+        Assert.Equal(["No speech"], await TagsAsync(silent));
+        Assert.False(await WithDb(db => db.Files.AnyAsync(f => f.DisplayName == "b-roll.srt")));
+    }
+
+    [Fact]
+    public async Task Voice_memos_are_renamed_and_their_tasks_saved_and_sent()
+    {
+        var notify = (await ApiAsync(HttpMethod.Post, "/api/v1/connections", new { typeId = "example.connections.notify", name = "Phone", settings = new { } }, HttpStatusCode.Created))
+            .GetProperty("id").GetGuid();
+        var workflow = await ImportAsync("avenvail.transcription.voice-memos", new
+        {
+            transcription = new { id = await TranscriptionConnectionAsync() },
+            ai = new { id = await AiConnectionAsync() },
+            notify = new { id = notify },
+            memos = new { create = true },
+        });
+        var memos = await FolderAsync("Voice memos");
+
+        _answers.Enqueue("Budget review prep");
+        _answers.Enqueue("- [ ] Book the room for Friday's budget review");
+        var memo = await UploadAsync("New Recording 12.m4a", memos);
+        await DrainAsync();
+
+        var run = await LastRunAsync(workflow);
+        Assert.Equal("Budget review prep.m4a", await WithDb(db => db.Files.Where(f => f.Id == memo).Select(f => f.DisplayName).SingleAsync()));
+        Assert.Contains("Book the room", await NotesAsync(memo, "Tasks"));
+        Assert.Equal(StepState.Succeeded, await WithDb(db => db.WorkflowStepRuns.Where(s => s.RunId == run.Id && s.StepId == "tell").Select(s => s.State).SingleAsync()));
+        Assert.Empty(_answers);
+    }
+
+    [Fact]
+    public async Task Long_voice_memos_are_tagged_instead_of_read_in_part()
+    {
+        var workflow = await ImportAsync("avenvail.transcription.voice-memos", new
+        {
+            transcription = new { id = await TranscriptionConnectionAsync() },
+            ai = new { id = await AiConnectionAsync() },
+            notify = new { id = (await ApiAsync(HttpMethod.Post, "/api/v1/connections", new { typeId = "example.connections.notify", name = "Phone", settings = new { } }, HttpStatusCode.Created)).GetProperty("id").GetGuid() },
+            memos = new { create = true },
+        }, new Dictionary<string, object> { ["max-characters"] = 1000 });
+
+        FakeTranscriptionConnectionType.Result = () => FakeTranscriptionConnectionType.Sample([.. Enumerable.Range(0, 60).Select(i => $"Thought {i} on a long walk home.")]);
+        var memo = await UploadAsync("walk.m4a", await FolderAsync("Voice memos"));
+        await DrainAsync();
+
+        await LastRunAsync(workflow);
+        Assert.Equal(["Too long for AI"], await TagsAsync(memo));
+        Assert.DoesNotContain(_ai.Requests, r => r.Path == "/v1/chat/completions");
+    }
+
+    [Fact]
+    public async Task Recordings_are_tagged_with_the_topics_they_talk_about()
+    {
+        var workflow = await ImportAsync("avenvail.transcription.tag-recordings", new
+        {
+            transcription = new { id = await TranscriptionConnectionAsync() },
+            ai = new { id = await AiConnectionAsync() },
+            recordings = new { create = true },
+        });
+
+        _answers.Enqueue("""{"tags":[],"newTags":["budget"]}""");
+        var file = await UploadAsync("episode-42.mp3", await FolderAsync("Recordings"));
+        await DrainAsync();
+
+        await LastRunAsync(workflow);
+        Assert.Equal(["budget"], await TagsAsync(file));
+        var chat = JsonNode.Parse(_ai.Requests.First(r => r.Path == "/v1/chat/completions").Body)!.ToJsonString();
+        Assert.Contains("The budget review is on Friday.", chat);
     }
 }

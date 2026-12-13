@@ -216,6 +216,7 @@ describe('outputProblem', () => {
 	it('accepts what pages show', () => {
 		assert.equal(outputProblem({ name: 'a.png', tags: ['x'], fields: [{ name: 'Total', value: '12' }], attachments: [{ name: 'OCR text', text: 'hi' }], messages: [{ to: 'ntfy', text: 'hi' }] }), null)
 		assert.equal(outputProblem({ size: { before: 2000, after: 900 }, sent: [{ to: 'Immich', where: 'Album' }], quarantined: { workflow: 'Optimize', error: 'Bad image' } }), null)
+		assert.equal(outputProblem({ transcript: { language: 'en', text: 'Hello team.' }, files: [{ name: 'call.srt', text: '1\n00:00:00,000 --> 00:00:02,500\nHello team.' }] }), null)
 	})
 
 	it('refuses empty, unknown and malformed output', () => {
@@ -224,6 +225,8 @@ describe('outputProblem', () => {
 		assert.match(outputProblem({ tags: [] })!, /tags/)
 		assert.match(outputProblem({ fields: [{ name: 'Total' }] })!, /fields/)
 		assert.match(outputProblem({ attachments: [{ name: 'a', text: 'b', extra: 'c' }] })!, /attachments/)
+		assert.match(outputProblem({ transcript: { language: 'en', text: '' } })!, /transcript/)
+		assert.match(outputProblem({ files: [{ name: 'call.srt' }] })!, /files/)
 		assert.match(outputProblem(null)!, /output/)
 		assert.match(outputProblem({ size: { before: 'big', after: 1 } })!, /size/)
 		assert.match(outputProblem({ sent: [{ to: 'S3' }] })!, /sent/)

@@ -2014,5 +2014,343 @@
     ],
     "definition": null,
     "layout": null
+  },
+  {
+    "id": "avenvail.transcription.subtitles",
+    "slug": "subtitles-for-videos",
+    "pluginId": "avenvail.transcription",
+    "name": "Subtitles for new videos",
+    "description": "Transcribes each video you upload to Videos and saves an SRT subtitle file next to it, ready for a video editor, Plex or Jellyfin.",
+    "icon": "captions",
+    "category": "file-organization",
+    "keywords": [
+      "subtitles",
+      "captions",
+      "srt",
+      "webvtt",
+      "vtt",
+      "video",
+      "transcript",
+      "transcription",
+      "speech to text",
+      "whisper",
+      "plex",
+      "jellyfin",
+      "accessibility"
+    ],
+    "capabilities": [
+      "transcription"
+    ],
+    "overview": [
+      "A video lands in Videos.",
+      "Avenvail transcribes what\u0027s said in it and keeps the transcript with the video, so search finds it and the player shows captions.",
+      "An SRT subtitle file with the same name is saved next to the video.",
+      "A video without speech is tagged No speech instead."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.transcription.transcribe@1",
+      "avenvail.core.add-tags@1",
+      "avenvail.transcription.save-subtitles@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "transcription",
+        "type": "connection",
+        "name": "Transcription connection",
+        "description": "Leave empty to use the instance\u0027s transcription connection.",
+        "required": false,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "transcription",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "videos",
+        "type": "folder",
+        "name": "Videos",
+        "description": "Videos uploaded here get subtitles.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      }
+    ],
+    "inputs": [
+      {
+        "key": "language",
+        "type": "text",
+        "name": "Spoken language",
+        "description": "A code such as en or de. Leave empty to detect it in each video.",
+        "required": false,
+        "default": null,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": 35
+      },
+      {
+        "key": "translate",
+        "type": "boolean",
+        "name": "Translate to English",
+        "description": "Subtitles in English whatever language is spoken. Needs a model that can translate.",
+        "required": true,
+        "default": false,
+        "options": null,
+        "min": null,
+        "max": null,
+        "integer": false,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.transcription.tag-recordings",
+    "slug": "tag-recordings-by-topic",
+    "pluginId": "avenvail.transcription",
+    "name": "Tag recordings by topic",
+    "description": "Transcribes each podcast, lecture or other recording you upload to Recordings and tags it with the topics it talks about, suggesting new tags when none of yours fit.",
+    "icon": "tags",
+    "category": "search",
+    "keywords": [
+      "podcast",
+      "lecture",
+      "talk",
+      "interview",
+      "recording",
+      "tags",
+      "topics",
+      "transcript",
+      "transcription",
+      "speech to text",
+      "whisper",
+      "search",
+      "audio",
+      "video"
+    ],
+    "capabilities": [
+      "ai",
+      "transcription"
+    ],
+    "overview": [
+      "A recording, audio or video, lands in Recordings.",
+      "Avenvail transcribes it and keeps the transcript with the file, so search finds it by what was said.",
+      "AI picks the tags that fit what it talks about from your tags, or suggests new ones.",
+      "The recording is tagged. A recording without speech is tagged No speech instead."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.transcription.transcribe@1",
+      "avenvail.core.add-tags@1",
+      "avenvail.ai.suggest-tags@1",
+      "avenvail.core.add-tags@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "transcription",
+        "type": "connection",
+        "name": "Transcription connection",
+        "description": "Leave empty to use the instance\u0027s transcription connection.",
+        "required": false,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "transcription",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "recordings",
+        "type": "folder",
+        "name": "Recordings",
+        "description": "Recordings uploaded here are tagged.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      }
+    ],
+    "inputs": [
+      {
+        "key": "max-tags",
+        "type": "number",
+        "name": "Most tags per recording",
+        "description": "AI adds up to this many tags.",
+        "required": true,
+        "default": 3,
+        "options": null,
+        "min": 1,
+        "max": 10,
+        "integer": true,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.transcription.voice-memos",
+    "slug": "voice-memos-to-tasks",
+    "pluginId": "avenvail.transcription",
+    "name": "Turn voice memos into tasks",
+    "description": "Transcribes each voice memo you upload to Voice memos, names it after what you said, and sends you the to-dos it mentions.",
+    "icon": "list-todo",
+    "category": "notifications",
+    "keywords": [
+      "voice memo",
+      "voice note",
+      "dictation",
+      "tasks",
+      "to-do",
+      "todo",
+      "action items",
+      "reminders",
+      "transcript",
+      "transcription",
+      "speech to text",
+      "whisper",
+      "phone",
+      "audio"
+    ],
+    "capabilities": [
+      "ai",
+      "notification",
+      "transcription"
+    ],
+    "overview": [
+      "A voice memo lands in Voice memos, recorded on your phone and uploaded or synced from a watched folder.",
+      "Avenvail transcribes it and keeps the transcript with the memo, where search finds it.",
+      "AI gives the memo a short name that says what it\u0027s about, and the file is renamed.",
+      "AI lists the tasks you mentioned, saved as a Tasks attachment.",
+      "You get a notification with the list. Memos without speech, or too long for your AI model, are tagged instead."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.transcription.transcribe@1",
+      "avenvail.core.add-tags@1",
+      "avenvail.core.condition@1",
+      "avenvail.core.add-tags@1",
+      "avenvail.ai.generate-text@1",
+      "avenvail.core.rename@1",
+      "avenvail.ai.generate-text@1",
+      "avenvail.core.add-attachment@1",
+      "avenvail.core.notify@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "transcription",
+        "type": "connection",
+        "name": "Transcription connection",
+        "description": "Leave empty to use the instance\u0027s transcription connection.",
+        "required": false,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "transcription",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "notify",
+        "type": "connection",
+        "name": "Notification connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "notify",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "memos",
+        "type": "folder",
+        "name": "Voice memos",
+        "description": "Voice memos uploaded here are turned into tasks.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      }
+    ],
+    "inputs": [
+      {
+        "key": "max-characters",
+        "type": "number",
+        "name": "Longest transcript for AI, in characters",
+        "description": "Longer memos are tagged Too long for AI instead of being read in part. Keep it within your AI connection\u0027s input limit.",
+        "required": true,
+        "default": 16000,
+        "options": null,
+        "min": 1000,
+        "max": 1000000,
+        "integer": true,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
   }
 ]

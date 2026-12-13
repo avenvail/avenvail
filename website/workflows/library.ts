@@ -35,6 +35,10 @@ export interface ExampleOutput {
 	sent?: { to: string, where: string }[]
 	/** The upload an intake workflow failed on, held in quarantine. */
 	quarantined?: { workflow: string, error: string }
+	/** What a Transcribe step heard, as the spoken language and the transcript's text (long ones cut). */
+	transcript?: { language: string, text: string }
+	/** Files the run saved next to the input, such as subtitles, with the start of their text. */
+	files?: { name: string, text: string }[]
 }
 export interface Example {
 	avenvail: string
@@ -250,6 +254,8 @@ const outputChecks: Record<keyof ExampleOutput, (v: unknown) => boolean> = {
 	size: v => !!v && typeof v === 'object' && Number.isFinite((v as Record<string, unknown>).before) && Number.isFinite((v as Record<string, unknown>).after),
 	sent: v => records(v, ['to', 'where']),
 	quarantined: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).workflow) && str((v as Record<string, unknown>).error),
+	transcript: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).language) && str((v as Record<string, unknown>).text),
+	files: v => records(v, ['name', 'text']),
 }
 
 /** Why the output can't be shown, or null when it can: every key known and well formed, and at least one. */
