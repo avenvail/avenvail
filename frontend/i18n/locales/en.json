@@ -619,18 +619,32 @@
     "duration": "Duration",
     "frameRate": "Frame rate",
     "frameRateValue": "{rate} fps",
-    "codecs": "Codecs",
     "bitrate": "Bitrate",
-    "technical": "Technical details",
     "recorded": "Recorded",
-    "noAudio": "no sound",
     "tabs": {
-      "details": "Details",
+      "overview": "Overview",
+      "properties": "Properties",
       "transcript": "Transcript"
     },
     "sections": {
       "private": "Private",
       "links": "{n} link | {n} links"
+    },
+    "properties": {
+      "general": "General",
+      "image": "Image",
+      "video": "Video",
+      "audio": "Audio",
+      "capture": "Capture",
+      "codec": "Codec",
+      "channels": "Channels",
+      "mono": "Mono",
+      "stereo": "Stereo",
+      "channelsValue": "{n} channels",
+      "sampleRate": "Sample rate",
+      "sampleRateValue": "{rate} kHz",
+      "track": "Track",
+      "noAudio": "No audio"
     }
   },
   "tokens": {

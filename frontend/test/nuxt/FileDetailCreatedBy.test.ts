@@ -24,7 +24,7 @@ describe('FileDetail for a file a workflow made', () => {
 		const wrapper = await mountSuspended(FileDetail, { props: { id: 'f2' } })
 		await flushPromises()
 
-		const line = wrapper.find('[data-testid="file-created-by"]')
+		const line = wrapper.find('[data-testid="file-overview"] [data-testid="file-created-by"]')
 		expect(line.text()).toContain('Made by Convert to WebP from photo.png.')
 		const links = line.findAll('a').map(a => a.attributes('href'))
 		expect(links).toContain('/automations/w1')

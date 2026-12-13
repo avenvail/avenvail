@@ -180,12 +180,12 @@ async function screenshotTheme(browser, theme, file, output) {
 	await inspector.waitFor()
 	await page.waitForTimeout(800)
 	await inspector.evaluate((el, { keep, rows }) => {
-		const panel = el.querySelector('[data-testid="file-details-panel"]')
+		const panel = el.querySelector('[data-testid="file-overview"]')
 		el.querySelector('[data-testid="file-tabs"] [role="tablist"]')?.style.setProperty('display', 'none')
 		for (const child of panel?.children ?? []) {
 			if (child.tagName === 'DL' && rows.length) {
 				for (const dt of child.querySelectorAll('dt')) {
-					if (!rows.includes(dt.textContent.trim())) dt.style.display = dt.nextElementSibling.style.display = 'none'
+					if (!rows.includes(dt.textContent.trim())) dt.parentElement.style.display = 'none'
 				}
 				continue
 			}
@@ -199,13 +199,13 @@ async function screenshotTheme(browser, theme, file, output) {
 		}
 	}, {
 		keep: [output.tags && 'tags', output.fields && 'fields', output.attachments && 'attachments'].filter(Boolean),
-		rows: [output.folder && 'Folder', output.size && 'Size'].filter(Boolean),
+		rows: [output.folder && 'Folder'].filter(Boolean),
 	})
 	await page.waitForTimeout(300)
 	const box = await inspector.boundingBox()
 	const bottom = await inspector.evaluate((el) => {
 		const top = el.getBoundingClientRect().top
-		const body = el.querySelector('[data-testid="file-details-panel"]')
+		const body = el.querySelector('[data-testid="file-overview"]')
 		return Math.max(...[...body?.children ?? []].filter(c => c.getBoundingClientRect().height > 0).map(c => c.getBoundingClientRect().bottom)) - top
 	})
 	const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, bottom + 16) } })

@@ -1,167 +1,5 @@
 <template>
 	<div class="flex flex-1 min-h-0 flex-col" data-testid="file-detail">
-		<DefineDetails>
-			<div class="flex flex-col gap-4" data-testid="file-details-panel">
-				<template v-if="file">
-					<UAlert
-						v-if="previewFailed" color="warning" variant="subtle" :icon="failedKind === 'text' ? 'i-lucide-file-x' : 'i-lucide-image-off'"
-						:title="t(failedKind === 'text' ? 'fileDetail.textFailed' : 'fileDetail.previewFailed')" :description="failedDescription" data-testid="preview-failed"
-						:ui="{ description: 'break-words' }"
-					>
-						<template #actions>
-							<UButton size="xs" color="neutral" variant="outline" icon="i-lucide-rotate-cw" :loading="reprocessing" @click="reprocess()">
-								{{ t('fileDetail.retryPreview') }}
-							</UButton>
-						</template>
-					</UAlert>
-					<p v-else-if="previewPending" class="flex items-center gap-2 text-meta text-muted" data-testid="preview-pending">
-						<UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-						{{ t(pendingKind === 'text' ? 'fileDetail.textPending' : 'fileDetail.previewPending') }}
-					</p>
-
-					<p v-for="r in detailsSkipped" :key="r.processor" class="flex items-center gap-2 text-meta text-muted" data-testid="processing-skipped">
-						<UIcon name="i-lucide-circle-slash" class="size-4 shrink-0" />
-						<span class="flex-1">{{ t(`fileDetail.skipped.${r.skipReason}`, { name: r.name }) }}</span>
-						<UButton v-if="runnable(r)" size="xs" color="neutral" variant="ghost" :loading="reprocessing" @click="reprocess(r.processor)">
-							{{ t('fileDetail.runNow') }}
-						</UButton>
-					</p>
-
-					<FilesFileRuns v-if="runs.length" :runs="runs" />
-
-					<UButton :to="`${file.contentUrl}?download=1`" external icon="i-lucide-download" color="neutral" variant="outline" block data-testid="file-download">
-						{{ t('fileDetail.download') }}
-					</UButton>
-
-					<dl class="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm tabular-nums items-baseline">
-						<dt class="text-muted">
-							{{ t('fileDetail.type') }}
-						</dt>
-						<dd class="break-all">
-							{{ file.mimeType }}
-						</dd>
-						<dt class="text-muted">
-							{{ t('fileDetail.size') }}
-						</dt>
-						<dd>{{ formatBytes(file.size) }}</dd>
-						<template v-if="file.width && file.height">
-							<dt class="text-muted">
-								{{ t('fileDetail.dimensions') }}
-							</dt>
-							<dd data-testid="file-dimensions">
-								{{ t('fileDetail.dimensionsValue', { width: file.width, height: file.height }) }}
-							</dd>
-						</template>
-						<template v-if="mediaDuration">
-							<dt class="text-muted">
-								{{ t('fileDetail.duration') }}
-							</dt>
-							<dd data-testid="file-duration">
-								{{ mediaDuration }}
-							</dd>
-						</template>
-						<template v-if="file.takenAt">
-							<dt class="text-muted">
-								{{ t(file.media ? 'fileDetail.recorded' : 'fileDetail.taken') }}
-							</dt>
-							<dd>{{ formatTakenAt(file.takenAt) }}</dd>
-						</template>
-						<dt class="text-muted">
-							{{ t('fileDetail.uploaded') }}
-						</dt>
-						<dd>{{ formatDate(file.createdAt) }}</dd>
-						<dt class="text-muted">
-							{{ t('fileDetail.folder') }}
-						</dt>
-						<dd class="min-w-0">
-							<NuxtLink :to="{ path: '/', query: { folder: file.folderId ?? undefined } }" class="inline-flex items-center gap-1 max-w-full hover:text-highlighted" data-testid="file-folder">
-								<UIcon :name="file.folderId ? 'i-lucide-folder' : 'i-lucide-files'" class="size-4 shrink-0 text-muted" />
-								<span class="truncate">{{ folderPath.length ? folderPath.map(p => p.name).join(' / ') : t('files.title') }}</span>
-							</NuxtLink>
-						</dd>
-						<template v-if="file.originalName !== file.name">
-							<dt class="text-muted">
-								{{ t('fileDetail.originalName') }}
-							</dt>
-							<dd class="break-all">
-								{{ file.originalName }}
-							</dd>
-						</template>
-					</dl>
-
-					<FilesDetailSection v-if="hasTechnical" v-model:open="sections.technical" :title="t('fileDetail.technical')" testid="section-technical" class="-mt-1">
-						<dl class="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm tabular-nums items-baseline">
-							<template v-if="file.media?.frameRate">
-								<dt class="text-muted">
-									{{ t('fileDetail.frameRate') }}
-								</dt>
-								<dd>{{ t('fileDetail.frameRateValue', { rate: n(file.media.frameRate, { maximumFractionDigits: 2 }) }) }}</dd>
-							</template>
-							<template v-if="codecs">
-								<dt class="text-muted">
-									{{ t('fileDetail.codecs') }}
-								</dt>
-								<dd data-testid="file-codecs">
-									{{ codecs }}
-								</dd>
-							</template>
-							<template v-if="file.media?.bitrate">
-								<dt class="text-muted">
-									{{ t('fileDetail.bitrate') }}
-								</dt>
-								<dd>{{ formatBitrate(file.media.bitrate, locale) }}</dd>
-							</template>
-						</dl>
-					</FilesDetailSection>
-
-					<p v-if="file.createdBy" class="flex items-start gap-2 text-meta text-muted" data-testid="file-created-by">
-						<UIcon name="i-lucide-workflow" class="size-4 shrink-0 mt-0.5" />
-						<i18n-t :keypath="file.createdBy.sourceFileId ? 'fileDetail.createdBy.fromFile' : 'fileDetail.createdBy.workflow'" tag="span" class="flex-1 min-w-0 break-words">
-							<template #workflow>
-								<NuxtLink v-if="file.createdBy.workflowName" :to="`/automations/${file.createdBy.workflowId}`" class="text-default hover:underline">{{ file.createdBy.workflowName }}</NuxtLink>
-								<span v-else>{{ t('fileDetail.createdBy.deletedWorkflow') }}</span>
-							</template>
-							<template #file>
-								<NuxtLink :to="{ path: '/', query: { file: file.createdBy.sourceFileId } }" class="text-default hover:underline">{{ file.createdBy.sourceFileName }}</NuxtLink>
-							</template>
-						</i18n-t>
-						<UButton v-if="file.createdBy.runId" :to="`/automations/runs/${file.createdBy.runId}`" size="xs" color="neutral" variant="link" class="px-0 shrink-0" data-testid="file-created-by-run">
-							{{ t('fileDetail.runs.view') }}
-						</UButton>
-					</p>
-
-					<FilesFileCopies v-if="file.copies" :copies="file.copies" />
-
-					<div class="flex flex-col">
-						<FilesDetailSection v-model:open="sections.shares" :title="t('fileDetail.shareLinks')" :summary="sharesSummary" testid="section-shares">
-							<FilesFileShares :file="file" @created="onShareCreated" @changed="emit('changed', file)" />
-						</FilesDetailSection>
-						<FilesDetailSection v-model:open="sections.tags" :title="t('fileDetail.tags')" :summary="file.tags.length" testid="section-tags">
-							<UInputMenu
-								:key="file.id"
-								v-model="tagModel"
-								multiple
-								create-item
-								:items="tagItems"
-								:loading="tagBusy"
-								:placeholder="t('fileDetail.addTag')"
-								:aria-label="t('fileDetail.tags')"
-								class="w-full"
-								data-testid="file-tags"
-								@create="onCreateTag"
-							/>
-						</FilesDetailSection>
-						<FilesDetailSection v-model:open="sections.fields" :title="t('fileDetail.fields.title')" :summary="file.fields.length" testid="section-fields">
-							<FilesFileFields :file="file" />
-						</FilesDetailSection>
-						<FilesDetailSection v-model:open="sections.attachments" :title="t('fileDetail.attachments.title')" :summary="attachmentCount" testid="section-attachments">
-							<FilesFileAttachments :file="file" />
-						</FilesDetailSection>
-					</div>
-				</template>
-			</div>
-		</DefineDetails>
-
 		<header class="flex items-center gap-1 h-(--ui-header-height) shrink-0 px-4 border-b border-default bg-default">
 			<form v-if="file && renaming" class="flex flex-1 items-center gap-1 min-w-0" @submit.prevent="rename">
 				<UInput v-model="newName" :aria-label="t('fileDetail.fileName')" required maxlength="255" size="sm" class="flex-1 min-w-0" autofocus @keydown.esc="renaming = false" />
@@ -241,7 +79,6 @@
 			</div>
 
 			<UTabs
-				v-if="showTabs"
 				v-model="tab"
 				:items="tabItems"
 				variant="link"
@@ -259,8 +96,108 @@
 				<template #trailing="{ item }">
 					<UIcon v-if="item.value === 'transcript' && transcribing" name="i-lucide-loader-circle" class="size-3.5 shrink-0 animate-spin text-muted motion-reduce:animate-none" data-testid="transcript-tab-busy" />
 				</template>
-				<template #details>
-					<ReuseDetails />
+				<template #overview>
+					<div class="flex flex-col gap-4" data-testid="file-overview">
+						<UAlert
+							v-if="previewFailed" color="warning" variant="subtle" :icon="failedKind === 'text' ? 'i-lucide-file-x' : 'i-lucide-image-off'"
+							:title="t(failedKind === 'text' ? 'fileDetail.textFailed' : 'fileDetail.previewFailed')" :description="failedDescription" data-testid="preview-failed"
+							:ui="{ description: 'break-words' }"
+						>
+							<template #actions>
+								<UButton size="xs" color="neutral" variant="outline" icon="i-lucide-rotate-cw" :loading="reprocessing" @click="reprocess()">
+									{{ t('fileDetail.retryPreview') }}
+								</UButton>
+							</template>
+						</UAlert>
+						<p v-else-if="previewPending" class="flex items-center gap-2 text-meta text-muted" data-testid="preview-pending">
+							<UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
+							{{ t(pendingKind === 'text' ? 'fileDetail.textPending' : 'fileDetail.previewPending') }}
+						</p>
+
+						<p v-for="r in detailsSkipped" :key="r.processor" class="flex items-center gap-2 text-meta text-muted" data-testid="processing-skipped">
+							<UIcon name="i-lucide-circle-slash" class="size-4 shrink-0" />
+							<span class="flex-1">{{ t(`fileDetail.skipped.${r.skipReason}`, { name: r.name }) }}</span>
+							<UButton v-if="runnable(r)" size="xs" color="neutral" variant="ghost" :loading="reprocessing" @click="reprocess(r.processor)">
+								{{ t('fileDetail.runNow') }}
+							</UButton>
+						</p>
+
+						<FilesFileRuns v-if="runs.length" :runs="runs" />
+
+						<UButton :to="`${file.contentUrl}?download=1`" external icon="i-lucide-download" color="neutral" variant="outline" block data-testid="file-download">
+							{{ t('fileDetail.download') }}
+						</UButton>
+
+						<dl class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+							<div class="min-w-0">
+								<dt class="text-meta text-muted">
+									{{ t('fileDetail.folder') }}
+								</dt>
+								<dd class="min-w-0">
+									<NuxtLink :to="{ path: '/', query: { folder: file.folderId ?? undefined } }" class="inline-flex items-center gap-1 max-w-full hover:text-highlighted" data-testid="file-folder">
+										<UIcon :name="file.folderId ? 'i-lucide-folder' : 'i-lucide-files'" class="size-4 shrink-0 text-muted" />
+										<span class="truncate">{{ folderPath.length ? folderPath.map(p => p.name).join(' / ') : t('files.title') }}</span>
+									</NuxtLink>
+								</dd>
+							</div>
+							<div class="min-w-0">
+								<dt class="text-meta text-muted">
+									{{ t('fileDetail.uploaded') }}
+								</dt>
+								<dd class="tabular-nums" data-testid="file-uploaded">
+									{{ formatDate(file.createdAt) }}
+								</dd>
+							</div>
+						</dl>
+
+						<p v-if="file.createdBy" class="flex items-start gap-2 text-meta text-muted" data-testid="file-created-by">
+							<UIcon name="i-lucide-workflow" class="size-4 shrink-0 mt-0.5" />
+							<i18n-t :keypath="file.createdBy.sourceFileId ? 'fileDetail.createdBy.fromFile' : 'fileDetail.createdBy.workflow'" tag="span" class="flex-1 min-w-0 break-words">
+								<template #workflow>
+									<NuxtLink v-if="file.createdBy.workflowName" :to="`/automations/${file.createdBy.workflowId}`" class="text-default hover:underline">{{ file.createdBy.workflowName }}</NuxtLink>
+									<span v-else>{{ t('fileDetail.createdBy.deletedWorkflow') }}</span>
+								</template>
+								<template #file>
+									<NuxtLink :to="{ path: '/', query: { file: file.createdBy.sourceFileId } }" class="text-default hover:underline">{{ file.createdBy.sourceFileName }}</NuxtLink>
+								</template>
+							</i18n-t>
+							<UButton v-if="file.createdBy.runId" :to="`/automations/runs/${file.createdBy.runId}`" size="xs" color="neutral" variant="link" class="px-0 shrink-0" data-testid="file-created-by-run">
+								{{ t('fileDetail.runs.view') }}
+							</UButton>
+						</p>
+
+						<FilesFileCopies v-if="file.copies" :copies="file.copies" />
+
+						<div class="flex flex-col">
+							<FilesDetailSection v-model:open="sections.shares" :title="t('fileDetail.shareLinks')" :summary="sharesSummary" testid="section-shares">
+								<FilesFileShares :file="file" @created="onShareCreated" @changed="emit('changed', file)" />
+							</FilesDetailSection>
+							<FilesDetailSection v-model:open="sections.tags" :title="t('fileDetail.tags')" :summary="file.tags.length || undefined" testid="section-tags">
+								<UInputMenu
+									:key="file.id"
+									v-model="tagModel"
+									multiple
+									create-item
+									:items="tagItems"
+									:loading="tagBusy"
+									:placeholder="t('fileDetail.addTag')"
+									:aria-label="t('fileDetail.tags')"
+									class="w-full"
+									data-testid="file-tags"
+									@create="onCreateTag"
+								/>
+							</FilesDetailSection>
+							<FilesDetailSection v-model:open="sections.fields" :title="t('fileDetail.fields.title')" :summary="file.fields.length || undefined" testid="section-fields">
+								<FilesFileFields :file="file" />
+							</FilesDetailSection>
+							<FilesDetailSection v-model:open="sections.attachments" :title="t('fileDetail.attachments.title')" :summary="attachmentCount || undefined" testid="section-attachments">
+								<FilesFileAttachments :file="file" />
+							</FilesDetailSection>
+						</div>
+					</div>
+				</template>
+				<template #properties>
+					<FilesFileProperties :file="file" />
 				</template>
 				<template #transcript>
 					<TranscriptionTranscriptTab
@@ -279,7 +216,6 @@
 					/>
 				</template>
 			</UTabs>
-			<ReuseDetails v-else />
 		</div>
 		<div v-else class="py-10 grid place-items-center">
 			<UIcon name="i-lucide-loader-circle" class="size-6 animate-spin text-muted" />
@@ -319,13 +255,12 @@
 </template>
 
 <script setup lang="ts">
-import { createReusableTemplate } from '@vueuse/core'
 import * as Api from '~/api/generated'
 
 const props = defineProps<{ id: string, closable?: boolean, automation?: FileAutomationStatus | null }>()
 const emit = defineEmits<{ changed: [file: FileDetail], moved: [file: FileDetail], deleted: [file: FileDetail, trashed: boolean], close: [], preview: [] }>()
 
-const { t, n, locale } = useI18n()
+const { t } = useI18n()
 const toast = useToast()
 const notifyError = useErrorToast()
 const renaming = ref(false)
@@ -341,14 +276,6 @@ const failedDescription = computed(() => {
 	if (!failed) return undefined
 	const hint = failed.errorKind ? t(`fileDetail.errorKind.${failed.errorKind}`) : null
 	return [failed.error, hint].filter(Boolean).join(' ') || undefined
-})
-const mediaDuration = computed(() => formatMediaDuration(file.value?.media?.durationMs))
-const codecs = computed(() => {
-	const media = file.value?.media
-	if (!media) return null
-	const parts = [media.videoCodec, media.audioCodec].filter((c): c is string => !!c).map(codecName)
-	if (media.videoCodec && media.hasAudio === false) parts.push(t('fileDetail.noAudio'))
-	return parts.length ? parts.join(' · ') : null
 })
 const transcriptionProcessor = 'avenvail.transcription.transcribe'
 const skipped = computed(() => file.value?.processing.filter(r => r.state === 'skipped' && r.skipReason
@@ -366,22 +293,24 @@ const segmentsUrl = computed(() => file.value?.attachments.find(a => isTranscrip
 const attachmentCount = computed(() => userAttachments(file.value?.attachments ?? []).length)
 const mediaElement = ref<HTMLMediaElement | null>(null)
 
-const [DefineDetails, ReuseDetails] = createReusableTemplate()
-type Tab = 'details' | 'transcript'
-const tab = ref<Tab>('details')
-const showTabs = computed(() => transcribable.value || hasTranscript.value)
-const transcriptOpen = computed(() => showTabs.value && tab.value === 'transcript')
+type Tab = 'overview' | 'properties' | 'transcript'
+const tab = ref<Tab>('overview')
+const hasTranscriptTab = computed(() => transcribable.value || hasTranscript.value)
+const transcriptOpen = computed(() => hasTranscriptTab.value && tab.value === 'transcript')
 const tabItems = computed(() => [
-	{ label: t('fileDetail.tabs.details'), value: 'details', slot: 'details' as const, ui: { content: 'pt-4' } },
-	{ label: t('fileDetail.tabs.transcript'), value: 'transcript', slot: 'transcript' as const, ui: { content: 'flex flex-1 min-h-0 flex-col pt-3' } },
+	{ label: t('fileDetail.tabs.overview'), value: 'overview', slot: 'overview' as const, ui: { content: 'pt-4' } },
+	{ label: t('fileDetail.tabs.properties'), value: 'properties', slot: 'properties' as const, ui: { content: 'pt-4' } },
+	...(hasTranscriptTab.value ? [{ label: t('fileDetail.tabs.transcript'), value: 'transcript', slot: 'transcript' as const, ui: { content: 'flex flex-1 min-h-0 flex-col pt-3' } }] : []),
 ])
-const sections = reactive({ technical: false, shares: false, tags: false, fields: false, attachments: false })
-const hasTechnical = computed(() => !!(file.value?.media?.frameRate || codecs.value || file.value?.media?.bitrate))
-watch(() => props.id, () => { tab.value = 'details' })
+watch(hasTranscriptTab, (available) => {
+	if (!available && tab.value === 'transcript') tab.value = 'overview'
+})
+const sections = reactive({ shares: false, tags: true, fields: false, attachments: false })
+watch(() => props.id, () => { tab.value = 'overview' })
 watch(() => file.value?.id, (id) => {
 	const f = file.value
 	if (!id || !f) return
-	Object.assign(sections, { technical: false, shares: false, tags: f.tags.length > 0, fields: f.fields.length > 0, attachments: false })
+	Object.assign(sections, { shares: false, tags: true, fields: f.fields.length > 0, attachments: false })
 }, { immediate: true })
 
 async function reprocess(processor?: string) {

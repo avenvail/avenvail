@@ -106,7 +106,7 @@ describe('Transcription status in file details', () => {
 		await flushPromises()
 
 		expect(wrapper.find('[data-testid="transcript-tab-busy"]').exists()).toBe(true)
-		expect(wrapper.find('[data-testid="file-details-panel"]').text()).not.toContain('Transcribing')
+		expect(wrapper.find('[data-testid="file-overview"]').text()).not.toContain('Transcribing')
 		await openTranscriptTab(wrapper)
 		expect(wrapper.find('[data-testid="transcription-active"]').text()).toContain('Transcribing, 42%')
 		getStatus.mockResolvedValue({ data: { active: null, failed: null } })
@@ -166,8 +166,8 @@ describe('Transcription status in file details', () => {
 		mounted.push(wrapper)
 		await flushPromises()
 
-		expect(wrapper.find('[data-testid="file-tabs"]').exists()).toBe(false)
-		expect(wrapper.find('[data-testid="file-details-panel"]').exists()).toBe(true)
+		expect(wrapper.findAll('[role="tab"]').map(t => t.text())).toEqual(['Overview', 'Properties'])
+		expect(wrapper.find('[data-testid="transcript-tab"]').exists()).toBe(false)
 		expect(getStatus).not.toHaveBeenCalled()
 	})
 
@@ -185,7 +185,7 @@ describe('Transcription status in file details', () => {
 		const long = await mountSuspended(FileDetail, { props: { id: 'f2' } })
 		mounted.push(long)
 		await flushPromises()
-		expect(long.find('[data-testid="file-details-panel"] [data-testid="processing-skipped"]').exists()).toBe(false)
+		expect(long.find('[data-testid="file-overview"] [data-testid="processing-skipped"]').exists()).toBe(false)
 		await openTranscriptTab(long)
 		const note = long.find('[data-testid="transcript-empty"] [data-testid="processing-skipped"]')
 		expect(note.text()).toContain('longer than the automatic limit')

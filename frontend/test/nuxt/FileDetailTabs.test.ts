@@ -57,28 +57,30 @@ async function select(w: VueWrapper, label: string) {
 const selected = (w: VueWrapper) => tabs(w).find(t => t.attributes('aria-selected') === 'true')?.text()
 
 describe('FileDetail tabs', () => {
-	it('shows Details and Transcript for audio and video, starting on Details', async () => {
+	it('shows Overview, Properties and Transcript for audio and video, starting on Overview', async () => {
 		getStatus.mockResolvedValue({ data: { active: null, failed: null } })
 		getFile.mockResolvedValue({ data: file() })
 		const wrapper = await mount()
-		expect(tabs(wrapper).map(t => t.text())).toEqual(['Details', 'Transcript'])
-		expect(selected(wrapper)).toBe('Details')
+		expect(tabs(wrapper).map(t => t.text())).toEqual(['Overview', 'Properties', 'Transcript'])
+		expect(selected(wrapper)).toBe('Overview')
 		expect(wrapper.find('[data-testid="file-download"]').exists()).toBe(true)
 		expect(wrapper.find('[data-testid="transcript-tab"]').isVisible()).toBe(false)
 	})
 
-	it('keeps a single panel for files that can\'t be transcribed', async () => {
+	it('leaves the Transcript tab out for files that can\'t be transcribed', async () => {
 		getFile.mockResolvedValue({ data: file({ name: 'cat.png', mimeType: 'image/png' }) })
 		const wrapper = await mount()
-		expect(tabs(wrapper)).toHaveLength(0)
-		expect(wrapper.find('[data-testid="file-details-panel"]').exists()).toBe(true)
+		expect(tabs(wrapper).map(t => t.text())).toEqual(['Overview', 'Properties'])
+		expect(selected(wrapper)).toBe('Overview')
+		expect(wrapper.find('[data-testid="file-overview"]').isVisible()).toBe(true)
+		expect(getStatus).not.toHaveBeenCalled()
 	})
 
 	it('shows the tabs for any file that already has a transcript', async () => {
 		getTranscript.mockResolvedValue({ data: transcript() })
 		getFile.mockResolvedValue({ data: file({ name: 'notes.bin', mimeType: 'application/octet-stream', attachments: transcriptAttachments }) })
 		const wrapper = await mount()
-		expect(tabs(wrapper).map(t => t.text())).toEqual(['Details', 'Transcript'])
+		expect(tabs(wrapper).map(t => t.text())).toEqual(['Overview', 'Properties', 'Transcript'])
 		expect(getStatus).not.toHaveBeenCalled()
 	})
 
@@ -94,8 +96,10 @@ describe('FileDetail tabs', () => {
 		expect(selected(wrapper)).toBe('Transcript')
 		const input = wrapper.find('[data-testid="transcript-find"] input, input[data-testid="transcript-find"]')
 		await input.setValue('budget')
-		await select(wrapper, 'Details')
+		await select(wrapper, 'Overview')
 		expect(wrapper.find('[data-testid="transcript-tab"]').isVisible()).toBe(false)
+		await select(wrapper, 'Properties')
+		expect(wrapper.find('[data-testid="file-properties"]').isVisible()).toBe(true)
 		await select(wrapper, 'Transcript')
 
 		expect(wrapper.find('video').element).toBe(video)
@@ -104,7 +108,7 @@ describe('FileDetail tabs', () => {
 		expect(wrapper.find('[data-testid="transcript-matches"]').text()).toBe('1 of 3')
 	})
 
-	it('goes back to Details and drops the transcript\'s state for another file', async () => {
+	it('goes back to Overview and drops the transcript\'s state for another file', async () => {
 		getStatus.mockResolvedValue({ data: { active: null, failed: null } })
 		getTranscript.mockResolvedValue({ data: transcript() })
 		getFile.mockResolvedValue({ data: file({ attachments: transcriptAttachments }) })
@@ -115,7 +119,7 @@ describe('FileDetail tabs', () => {
 		getFile.mockResolvedValue({ data: file({ id: 'f2', name: 'other.mp4', attachments: transcriptAttachments.map(a => ({ ...a, contentUrl: a.contentUrl.replace('f1', 'f2') })) }) })
 		await wrapper.setProps({ id: 'f2' })
 		await flushPromises()
-		expect(selected(wrapper)).toBe('Details')
+		expect(selected(wrapper)).toBe('Overview')
 		await select(wrapper, 'Transcript')
 		expect((wrapper.find('[data-testid="transcript-find"] input, input[data-testid="transcript-find"]').element as HTMLInputElement).value).toBe('')
 	})
@@ -124,11 +128,14 @@ describe('FileDetail tabs', () => {
 		getStatus.mockResolvedValue({ data: { active: null, failed: null } })
 		getFile.mockResolvedValue({ data: file() })
 		const wrapper = await mount()
-		const details = tabs(wrapper)[0]!
-		;(details.element as HTMLElement).focus()
-		await details.trigger('keydown', { key: 'ArrowRight' })
+		const overview = tabs(wrapper)[0]!
+		;(overview.element as HTMLElement).focus()
+		await overview.trigger('keydown', { key: 'ArrowRight' })
 		await flushPromises()
 		expect(document.activeElement).toBe(tabs(wrapper)[1]!.element)
+		expect(selected(wrapper)).toBe('Properties')
+		await tabs(wrapper)[1]!.trigger('keydown', { key: 'ArrowRight' })
+		await flushPromises()
 		expect(selected(wrapper)).toBe('Transcript')
 		expect(wrapper.find('[data-testid="transcript-empty"]').isVisible()).toBe(true)
 	})
@@ -158,10 +165,13 @@ describe('FileDetail sections', () => {
 		expect(wrapper.find('[data-testid="file-attachments"]').exists()).toBe(false)
 	})
 
-	it('starts empty sections closed, hides their help until opened, and allows several open at once', async () => {
+	it('keeps tags open but other empty sections closed, hides zero counts, and allows several open at once', async () => {
 		getFile.mockResolvedValue({ data: file({ mimeType: 'image/png', name: 'a.png' }) })
 		const wrapper = await mount()
-		for (const name of ['shares', 'tags', 'fields', 'attachments']) expect(section(wrapper, name).attributes('aria-expanded')).toBe('false')
+		expect(section(wrapper, 'tags').attributes('aria-expanded')).toBe('true')
+		expect(wrapper.find('[data-testid="file-tags"]').exists()).toBe(true)
+		for (const name of ['shares', 'fields', 'attachments']) expect(section(wrapper, name).attributes('aria-expanded')).toBe('false')
+		for (const name of ['tags', 'fields', 'attachments']) expect(wrapper.find(`[data-testid="section-${name}-summary"]`).exists()).toBe(false)
 		expect(wrapper.text()).not.toContain('This file is private.')
 
 		await section(wrapper, 'shares').trigger('click')
@@ -194,12 +204,32 @@ describe('FileDetail sections', () => {
 		await vi.waitFor(() => expect(document.body.textContent).toContain('Download segments (JSON)'))
 	})
 
-	it('keeps the details free of transcription controls', async () => {
-		getStatus.mockResolvedValue({ data: { active: null, failed: { jobId: 'j', code: null, error: 'Broken', finishedAt: '2026-12-12T00:00:00Z' } } })
+	it('keeps open sections open across tabs', async () => {
+		getStatus.mockResolvedValue({ data: { active: null, failed: null } })
 		getFile.mockResolvedValue({ data: file() })
 		const wrapper = await mount()
-		const details = wrapper.find('[data-testid="file-details-panel"]')
-		expect(details.text()).not.toContain('Transcri')
-		expect(details.find('[data-testid="transcription-failed"]').exists()).toBe(false)
+		await section(wrapper, 'shares').trigger('click')
+		await flushPromises()
+		await select(wrapper, 'Properties')
+		await select(wrapper, 'Transcript')
+		await select(wrapper, 'Overview')
+		expect(section(wrapper, 'shares').attributes('aria-expanded')).toBe('true')
+		expect(section(wrapper, 'tags').attributes('aria-expanded')).toBe('true')
+	})
+
+	it('keeps Overview and Properties free of transcription controls and technical details', async () => {
+		getStatus.mockResolvedValue({ data: { active: null, failed: { jobId: 'j', code: null, error: 'Broken', finishedAt: '2026-12-12T00:00:00Z' } } })
+		getFile.mockResolvedValue({ data: file({ media: { durationMs: 5000, format: 'mov', videoCodec: 'h264', audioCodec: 'aac', frameRate: 30, bitrate: 1_000_000, rotation: 0, hasAudio: true, audioChannels: 2, sampleRate: 48000 } }) })
+		const wrapper = await mount()
+		for (const id of ['file-overview', 'file-properties']) {
+			const panel = wrapper.find(`[data-testid="${id}"]`)
+			expect(panel.text()).not.toContain('Transcri')
+			expect(panel.find('[data-testid="transcription-failed"]').exists()).toBe(false)
+		}
+		const overview = wrapper.find('[data-testid="file-overview"]').text()
+		for (const text of ['video/mp4', 'H.264', '30 fps', 'Mbit/s', '720 × 1280', '0:05']) expect(overview).not.toContain(text)
+		expect(wrapper.find('[data-testid="file-overview"] [data-testid="file-uploaded"]').exists()).toBe(true)
+		expect(wrapper.find('[data-testid="file-overview"] [data-testid="file-folder"]').exists()).toBe(true)
+		expect(wrapper.find('[data-testid="file-properties"] [data-testid="file-download"]').exists()).toBe(false)
 	})
 })
