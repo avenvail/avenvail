@@ -307,7 +307,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         return new TranscriptionTicket(consumer.Id, job.Id, joined);
     }
 
-    /// <summary>Withdraws one request. The job is cancelled once no request remains.</summary>
+    /// <summary>Withdraws one request. The job is cancelled once no request is still waiting on it.</summary>
     public async Task DetachAsync(Guid consumerId, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -319,7 +319,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         consumer.DetachedAt = DateTime.UtcNow;
         consumer.Outcome ??= TranscriptionConsumerOutcomes.Detached;
         await db.SaveChangesAsync(ct);
-        if (!await db.Set<TranscriptionJobConsumer>().AnyAsync(c => c.JobId == consumer.JobId && c.DetachedAt == null, ct))
+        if (!await db.Set<TranscriptionJobConsumer>().AnyAsync(c => c.JobId == consumer.JobId && c.DetachedAt == null && c.Outcome == null, ct))
         {
             await RequestCancelAsync(consumer.JobId, ct);
         }
@@ -570,7 +570,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
             .SetProperty(c => c.Outcome, c => c.Outcome ?? TranscriptionConsumerOutcomes.Detached), ct);
         var orphaned = await db.Set<TranscriptionJob>()
             .Where(j => jobIds.Contains(j.Id) && (j.State == TranscriptionJobState.Queued || j.State == TranscriptionJobState.Submitted) && j.CancelRequestedAt == null
-                && !db.Set<TranscriptionJobConsumer>().Any(c => c.JobId == j.Id && c.DetachedAt == null))
+                && !db.Set<TranscriptionJobConsumer>().Any(c => c.JobId == j.Id && c.DetachedAt == null && c.Outcome == null))
             .Select(j => j.Id)
             .ToListAsync(ct);
         if (orphaned.Count == 0)

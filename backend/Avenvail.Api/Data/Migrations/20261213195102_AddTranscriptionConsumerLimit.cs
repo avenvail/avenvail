@@ -15,6 +15,11 @@ namespace Avenvail.Api.Data.Migrations
                 table: "TranscriptionJobConsumers",
                 type: "REAL",
                 nullable: true);
+
+            migrationBuilder.Sql("""
+                UPDATE "TranscriptionJobConsumers"
+                SET "MaxDuration" = (SELECT "MaxDuration" FROM "TranscriptionJobs" WHERE "TranscriptionJobs"."Id" = "TranscriptionJobConsumers"."JobId");
+                """);
         }
 
         /// <inheritdoc />

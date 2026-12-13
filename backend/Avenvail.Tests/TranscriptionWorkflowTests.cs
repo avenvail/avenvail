@@ -534,4 +534,34 @@ public sealed class TranscriptionWorkflowTests : IDisposable
         Assert.False(Assert.Single(await ConsumersAsync()).SaveToFile);
         Assert.Null(await TranscriptAsync(file));
     }
+
+    [Fact]
+    public async Task Cancelling_the_last_waiting_run_stops_a_resend_that_only_it_needed()
+    {
+        FakeTranscriptionConnectionType.Check = (job, _) =>
+            new TranscriptionJobStatus(job, TranscriptionJobStates.Failed, ErrorCode: TranscriptionErrors.TooLong, Error: "The recording is longer than 60 seconds.");
+        var connection = await ConnectAsync();
+        var workflow = await PublishAsync($"{Transcribe(connection)}, {Echo}", EchoEdges, "avenvail.core.manual");
+        var file = await UploadAsync();
+        await DrainAsync();
+        var owner = await OwnerAsync(file);
+        var automatic = await ServiceAsync(s => s.RequestAsync(new TranscriptionAsk(owner, connection, TranscriptionOrigin.Automatic, FileId: file, MaxDuration: 60), CancellationToken.None));
+        await RunDueAsync();
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/runs", new { fileIds = new[] { file } });
+        await RunDueAsync();
+        Assert.Equal(2, (await ConsumersAsync()).Count);
+
+        var poll = TranscriptionService.PollKey(automatic.JobId);
+        await WithDb(db => db.Jobs.Where(j => j.DedupKey == poll).ExecuteUpdateAsync(s => s.SetProperty(j => j.DueAt, DateTime.UtcNow)));
+        var claimed = await Runner.ClaimAsync("test", CancellationToken.None);
+        Assert.Equal(TranscriptionService.PollJobType, claimed!.Type);
+        await Runner.RunAsync(claimed, CancellationToken.None);
+        Assert.Equal(TranscriptionConsumerOutcomes.TooLong, (await ConsumersAsync()).Single(c => c.Id == automatic.ConsumerId).Outcome);
+
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{(await RunAsync(workflow)).Id}/cancel");
+        await DrainAsync();
+
+        Assert.Single(FakeTranscriptionConnectionType.Submitted);
+        Assert.Equal(TranscriptionJobState.Cancelled, (await WithDb(db => db.Set<TranscriptionJob>().AsNoTracking().SingleAsync())).State);
+    }
 }
