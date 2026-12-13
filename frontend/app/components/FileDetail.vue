@@ -35,7 +35,7 @@
 				</template>
 			</UAlert>
 
-			<div class="shrink-0 rounded-lg border border-default bg-elevated overflow-hidden grid place-items-center min-h-32" data-testid="file-preview">
+			<div class="shrink-0 rounded-lg border border-default bg-elevated overflow-hidden grid place-items-center min-h-32" data-testid="file-detail-preview">
 				<button
 					v-if="(kind === 'image' && !previewFailed) || (kind === 'pdf' && file.thumbnailUrl && !thumbnailBroken)" type="button" class="group relative w-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
 					:aria-label="t('fileDetail.openPreview')" @click="emit('preview')"
