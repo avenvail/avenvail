@@ -7398,12 +7398,12 @@
       }
     },
     "ishare": {
-      "name": "iShare (macOS)",
-      "download": "Download iShare config",
+      "name": "ishare (macOS)",
+      "download": "Download ishare config",
       "steps": {
-        "1": "From the iShare menu bar icon, open Uploaders, click Import and choose the downloaded .iscu file.",
+        "1": "From the ishare menu bar icon, open Uploaders, click Import and choose the downloaded .iscu file.",
         "2": "Set Avenvail as the upload destination.",
-        "3": "Take a screenshot or recording with iShare. It uploads and copies the link."
+        "3": "Take a screenshot or recording with ishare. It uploads and copies the link."
       }
     },
     "flameshot": {

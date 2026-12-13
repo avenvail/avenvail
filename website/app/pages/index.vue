@@ -346,7 +346,7 @@ const integrations = [
 		{ name: 'ShareX', icon: 'i-simple-icons-sharex' },
 		{ name: 'Any browser', icon: 'i-lucide-globe' },
 		{ name: 'Your phone\'s share sheet', icon: 'i-lucide-smartphone' },
-		{ name: 'Flameshot, Spectacle and iShare', icon: 'i-lucide-camera' },
+		{ name: 'Flameshot, Spectacle and ishare', icon: 'i-lucide-camera' },
 		{ name: 'HTTP API with scoped tokens', icon: 'i-lucide-braces' },
 		{ name: 'Watched folders for Syncthing, scanners and rclone', icon: 'i-lucide-folder-sync' },
 	] },
