@@ -61,7 +61,11 @@ public sealed class TranscriptionSubmitJob(
     /// Checks again, after the recording was prepared (which can take minutes), that nothing stopped it meanwhile: the job ended or
     /// was cancelled, the connection changed, a hosted destination's confirmation was withdrawn, or no request is waiting any more.
     /// </summary>
-    private async Task<bool> StillSendableAsync(TranscriptionJob job, CancellationToken ct)
+    /// <param name="firstAttempt">
+    /// Nothing was sent for this submission yet, so the limit can follow the requests still waiting: the loosest of theirs. A
+    /// retry keeps the limit an earlier attempt may have sent.
+    /// </param>
+    private async Task<bool> StillSendableAsync(TranscriptionJob job, bool firstAttempt, CancellationToken ct)
     {
         var current = await Db.Set<TranscriptionJob>().AsNoTracking().Where(j => j.Id == job.Id)
             .Select(j => new { j.State, j.CancelRequestedAt }).SingleOrDefaultAsync(ct);
@@ -78,11 +82,21 @@ public sealed class TranscriptionSubmitJob(
         {
             return false;
         }
-        if (!await Service.RecheckConsentAsync(job, connection, ct)
-            || !await Db.Set<TranscriptionJobConsumer>().AnyAsync(c => c.JobId == job.Id && c.DetachedAt == null && c.Outcome == null, ct))
+        if (!await Service.RecheckConsentAsync(job, connection, ct))
         {
             await FinishCancelledAsync(job, ct);
             return false;
+        }
+        var limits = await Db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == job.Id && c.DetachedAt == null && c.Outcome == null)
+            .Select(c => c.MaxDuration).ToListAsync(ct);
+        if (limits.Count == 0)
+        {
+            await FinishCancelledAsync(job, ct);
+            return false;
+        }
+        if (firstAttempt)
+        {
+            job.MaxDuration = limits.Any(l => l is null) ? null : limits.Max();
         }
         return true;
     }
@@ -135,7 +149,7 @@ public sealed class TranscriptionSubmitJob(
                 logger.LogInformation("Transcription job {JobId}: {Note}", job.Id, note);
             }
             var file = prepared.File;
-            if (!await StillSendableAsync(job, ct))
+            if (!await StillSendableAsync(job, context.Attempt <= 1, ct))
             {
                 return;
             }
@@ -156,6 +170,10 @@ public sealed class TranscriptionSubmitJob(
             }
             catch (NodeException e) when (!e.Retryable && !ct.IsCancellationRequested)
             {
+                if (e.Code == TranscriptionErrors.TooLong && await SendWithLooserLimitAsync(job, ct))
+                {
+                    return;
+                }
                 await FailAsync(job, e.Code, $"{e.Message} ({lease.Name})", ct);
                 return;
             }

@@ -75,6 +75,9 @@ public sealed class TranscriptionProcessingTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    private async Task<string> ReviewAsync() =>
+        (await (await SendAsync(HttpMethod.Get, "/api/v1/processing/transcription/retranscribe")).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("review").GetString()!;
+
     private async Task<HttpResponseMessage> UpdateOptionsAsync(object options) => await SendAsync(HttpMethod.Put, "/api/v1/processing/transcription", options);
 
     private async Task<T> WithDb<T>(Func<AvenvailDbContext, Task<T>> action)
@@ -449,7 +452,7 @@ public sealed class TranscriptionProcessingTests : IDisposable
         Assert.Equal(1, summary.GetProperty("editedSkipped").GetInt32());
         Assert.Equal(12, summary.GetProperty("seconds").GetDouble());
 
-        Assert.Equal(HttpStatusCode.Accepted, (await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe", new { review = summary.GetProperty("review").GetString() })).StatusCode);
         await RunJobsAsync();
         Assert.Equal(current, (await TranscriptAsync(first))!.ConnectionId);
         Assert.Equal(old, (await TranscriptAsync(second))!.ConnectionId);
@@ -468,9 +471,10 @@ public sealed class TranscriptionProcessingTests : IDisposable
         await ChooseAsync(confirmed);
         var revision = await WithDb(db => db.Set<Connection>().Where(c => c.Id == confirmed).Select(c => c.Revision).SingleAsync());
 
-        var stale = await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe", new { connectionId = old, revision });
+        var review = await ReviewAsync();
+        var stale = await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe", new { connectionId = old, revision, review });
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
-        Assert.Equal(HttpStatusCode.Accepted, (await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe", new { connectionId = confirmed, revision })).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe", new { connectionId = confirmed, revision, review })).StatusCode);
         var switched = await ConnectAsync("Switched");
         await ChooseAsync(switched);
         FakeTranscriptionConnectionType.Submitted.Clear();
@@ -494,7 +498,7 @@ public sealed class TranscriptionProcessingTests : IDisposable
         await ChooseAsync(hosted);
         FakeTranscriptionConnectionType.Submitted.Clear();
 
-        var response = await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe", new { destination = "https://speech.example.com:443" }, "ada");
+        var response = await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe", new { destination = "https://speech.example.com:443", review = await ReviewAsync() }, "ada");
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         await RunJobsAsync();
 
@@ -518,5 +522,31 @@ public sealed class TranscriptionProcessingTests : IDisposable
 
         Assert.Single(FakeTranscriptionConnectionType.Submitted);
         Assert.NotNull(await TranscriptAsync(file));
+    }
+
+    [Fact]
+    public async Task Retranscription_refuses_a_confirmation_of_settings_that_changed_since_the_review()
+    {
+        var connection = await ConnectAsync();
+        var english = await UploadAsync();
+        var german = await UploadAsync(name: "besprechung.mp3");
+        await SendAsync(HttpMethod.Post, $"/api/v1/files/{english}/transcription", new { connectionId = connection });
+        await SendAsync(HttpMethod.Post, $"/api/v1/files/{german}/transcription", new { connectionId = connection, language = "de" });
+        await RunJobsAsync();
+        await ChooseAsync(connection);
+        var summary = await (await SendAsync(HttpMethod.Get, "/api/v1/processing/transcription/retranscribe")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, summary.GetProperty("files").GetInt32());
+        var revision = await WithDb(db => db.Set<Connection>().Where(c => c.Id == connection).Select(c => c.Revision).SingleAsync());
+        Assert.Equal(HttpStatusCode.OK, (await UpdateOptionsAsync(new { language = "de", translate = false, audio = true, video = true, maxDurationSeconds = 3600 })).StatusCode);
+        FakeTranscriptionConnectionType.Submitted.Clear();
+
+        var response = await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe",
+            new { connectionId = connection, revision, review = summary.GetProperty("review").GetString() });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("transcription_review_changed", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        await RunJobsAsync();
+        Assert.Empty(FakeTranscriptionConnectionType.Submitted);
+        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe", new { connectionId = connection, revision })).StatusCode);
     }
 }

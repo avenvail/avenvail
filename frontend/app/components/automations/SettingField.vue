@@ -12,7 +12,7 @@
 	>
 		<template #label>
 			<span>{{ label }}</span>
-			<UTooltip v-if="help" :text="help" :content="{ side: 'top', align: 'start' }" :ui="{ content: 'max-w-72 h-auto whitespace-normal py-1.5' }">
+			<UTooltip v-if="help" :text="help" :content="{ side: 'top', align: 'start' }" :ui="{ content: 'py-1.5' }">
 				<UIcon name="i-lucide-circle-help" class="size-3.5 text-dimmed" />
 			</UTooltip>
 		</template>

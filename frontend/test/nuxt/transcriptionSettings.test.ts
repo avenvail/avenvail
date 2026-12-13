@@ -3,7 +3,7 @@ import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import ProcessingSettings from '~/components/transcription/ProcessingSettings.vue'
 import * as Api from '~/api/generated'
-import type { TranscriptionSettings } from '~/api/generated'
+import type { RetranscribeSummary, TranscriptionSettings } from '~/api/generated'
 
 type Fn = ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
 const getSettings = Api.getTranscriptionSettings as unknown as Fn
@@ -31,7 +31,7 @@ function settings(hosted = false, overrides: Partial<TranscriptionSettings> = {}
 	}
 }
 
-async function mount(s: TranscriptionSettings, summary = { files: 0, seconds: 0, editedSkipped: 0, pending: false }) {
+async function mount(s: TranscriptionSettings, summary: RetranscribeSummary = { files: 0, seconds: 0, editedSkipped: 0, pending: false, review: null }) {
 	getSettings.mockResolvedValue({ data: s })
 	getSummary.mockResolvedValue({ data: summary })
 	getHosting.mockResolvedValue({ data: { destination: s.connection?.destination ?? null, provider: s.connection?.provider ?? '', uses: [] } })
@@ -100,7 +100,7 @@ describe('Transcription processing settings', () => {
 	})
 
 	it('saves the language on Enter and holds retranscription until settings are saved', async () => {
-		const wrapper = await mount(settings(), { files: 3, seconds: 600, editedSkipped: 0, pending: false })
+		const wrapper = await mount(settings(), { files: 3, seconds: 600, editedSkipped: 0, pending: false, review: null })
 		const open = () => wrapper.find('[data-testid="transcription-retranscribe-open"]')
 		expect(open().attributes('disabled')).toBeUndefined()
 
@@ -119,7 +119,7 @@ describe('Transcription processing settings', () => {
 	})
 
 	it('offers retranscription with counts and confirms sending hours of audio to a hosted service', async () => {
-		const wrapper = await mount(settings(true), { files: 312, seconds: 86 * 3600, editedSkipped: 14, pending: false })
+		const wrapper = await mount(settings(true), { files: 312, seconds: 86 * 3600, editedSkipped: 14, pending: false, review: 'r1' })
 		const box = wrapper.find('[data-testid="transcription-retranscribe"]')
 		expect(box.text()).toContain('312 files use a different transcription setup (86 hours of audio and video)')
 		expect(box.text()).toContain('14 edited transcripts will be skipped')
@@ -128,12 +128,41 @@ describe('Transcription processing settings', () => {
 		await wrapper.find('[data-testid="transcription-retranscribe-open"]').trigger('click')
 		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-retranscribe-hosted"]')?.textContent).toContain('This sends 86 hours of audio and video to api.openai.com.'))
 		;(document.body.querySelector('[data-testid="transcription-retranscribe-confirm"]') as HTMLButtonElement).click()
-		await vi.waitFor(() => expect(retranscribe).toHaveBeenCalledWith({ body: { destination: 'https://api.openai.com:443', connectionId: 'c1', revision: 3 } }))
+		await vi.waitFor(() => expect(retranscribe).toHaveBeenCalledWith({ body: { destination: 'https://api.openai.com:443', connectionId: 'c1', revision: 3, review: 'r1' } }))
 	})
 
 	it('asks to confirm a hosted service before automatic use', async () => {
 		const wrapper = await mount(settings(true))
 		await vi.waitFor(() => expect(wrapper.find('[data-testid="hosted-disclosure-confirm"]').exists()).toBe(true))
 		expect(wrapper.text()).toContain('Allow sending to api.openai.com')
+	})
+
+	it('refreshes the count and asks again when the files or settings changed since the review', async () => {
+		const wrapper = await mount(settings(), { files: 1, seconds: 12, editedSkipped: 0, pending: false, review: 'r1' })
+		retranscribe.mockRejectedValue({ status: 409, data: { code: 'transcription_review_changed' } })
+		getSummary.mockResolvedValue({ data: { files: 2, seconds: 24, editedSkipped: 0, pending: false, review: 'r2' } })
+		await wrapper.find('[data-testid="transcription-retranscribe-open"]').trigger('click')
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-retranscribe-confirm"]')).not.toBeNull())
+		;(document.body.querySelector('[data-testid="transcription-retranscribe-confirm"]') as HTMLButtonElement).click()
+		await vi.waitFor(() => expect(wrapper.find('[data-testid="transcription-retranscribe"]').text()).toContain('2 files use a different transcription setup'))
+		expect(retranscribe).toHaveBeenCalledWith({ body: expect.objectContaining({ review: 'r1' }) })
+	})
+
+	it('keeps checking a running retranscription until it finishes', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true })
+		try {
+			const wrapper = await mount(settings(), { files: 3, seconds: 600, editedSkipped: 0, pending: true, review: 'r1' })
+			expect(wrapper.text()).toContain('Transcribing files again')
+			getSummary.mockResolvedValue({ data: { files: 0, seconds: 0, editedSkipped: 0, pending: false, review: 'r2' } })
+			await vi.advanceTimersByTimeAsync(6000)
+			await flushPromises()
+			expect(wrapper.find('[data-testid="transcription-retranscribe"]').exists()).toBe(false)
+			const calls = getSummary.mock.calls.length
+			await vi.advanceTimersByTimeAsync(20000)
+			expect(getSummary.mock.calls.length).toBe(calls)
+		}
+		finally {
+			vi.useRealTimers()
+		}
 	})
 })

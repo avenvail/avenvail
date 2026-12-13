@@ -21648,6 +21648,13 @@
             ],
             "description": "That connection's revision when it was reviewed.",
             "format": "int32"
+          },
+          "review": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The string? RetranscribeSummary.Review of the summary the person confirmed."
           }
         }
       },
@@ -21656,7 +21663,8 @@
           "files",
           "seconds",
           "editedSkipped",
-          "pending"
+          "pending",
+          "review"
         ],
         "type": "object",
         "properties": {
@@ -21678,6 +21686,13 @@
           "pending": {
             "type": "boolean",
             "description": "Whether retranscription is already queued or running."
+          },
+          "review": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Stands for what this summary was counted with: the connection, its revision, the language and translation settings and the\ncounts. Retranscribing needs it back, and is refused when anything in it changed since. Null without an instance connection."
           }
         }
       },

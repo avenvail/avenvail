@@ -1580,6 +1580,10 @@ export type RetranscribeRequest = {
      * That connection's revision when it was reviewed.
      */
     revision?: null | number;
+    /**
+     * The string? RetranscribeSummary.Review of the summary the person confirmed.
+     */
+    review?: null | string;
 };
 
 export type RetranscribeSummary = {
@@ -1599,6 +1603,11 @@ export type RetranscribeSummary = {
      * Whether retranscription is already queued or running.
      */
     pending: boolean;
+    /**
+     * Stands for what this summary was counted with: the connection, its revision, the language and translation settings and the
+     * counts. Retranscribing needs it back, and is refused when anything in it changed since. Null without an instance connection.
+     */
+    review: null | string;
 };
 
 export type RevokeSharesRequest = {

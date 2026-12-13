@@ -602,7 +602,7 @@ public sealed class TranscriptionTests : IDisposable
         Assert.Equal(TranscriptionJobState.Completed, (await JobAsync(automatic.JobId)).State);
         Assert.Equal("detached", (await ConsumerAsync(workflow.ConsumerId)).Outcome);
         Assert.Equal(["saved", "superseded"], new[] { (await ConsumerAsync(automatic.ConsumerId)).Outcome, (await ConsumerAsync(unlimited.ConsumerId)).Outcome }.Order());
-        Assert.Equal(3600, Assert.Single(FakeTranscriptionConnectionType.Submitted).MaxDurationSeconds);
+        Assert.Null(Assert.Single(FakeTranscriptionConnectionType.Submitted).MaxDurationSeconds);
     }
 
     [Fact]
@@ -1659,6 +1659,72 @@ public sealed class TranscriptionTests : IDisposable
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
         var connection = await db.Set<Connection>().AsNoTracking().SingleAsync(c => c.Id == connectionId);
         return await scope.ServiceProvider.GetRequiredService<HostedAuthorizations>().AuthorizeAsync(user, connection, use, "https://stt.example.com:443", CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task A_joined_request_without_a_limit_survives_an_engine_refusing_the_recording_when_it_arrives()
+    {
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        TranscriptionTicket? manual = null;
+        FakeTranscriptionConnectionType.Submit = (request, count) =>
+        {
+            if (count > 1)
+            {
+                return new TranscriptionJobStatus($"remote-{count}", TranscriptionJobStates.Queued);
+            }
+            manual = RequestAsync(id, connection).GetAwaiter().GetResult();
+            throw new NodeException(TranscriptionErrors.TooLong, "The recording is longer than 60 seconds.");
+        };
+        var automatic = await RequestAsync(id, connection, TranscriptionOrigin.Automatic, maxDuration: 60);
+
+        await RunJobsAsync();
+
+        Assert.True(manual!.Joined);
+        Assert.Equal([60, null], FakeTranscriptionConnectionType.Submitted.Select(r => r.MaxDurationSeconds));
+        Assert.Equal(TranscriptionConsumerOutcomes.TooLong, (await ConsumerAsync(automatic.ConsumerId)).Outcome);
+        Assert.Equal(TranscriptionConsumerOutcomes.Saved, (await ConsumerAsync(manual!.ConsumerId)).Outcome);
+    }
+
+    [Fact]
+    public async Task A_job_is_sent_with_the_limit_of_the_requests_still_waiting()
+    {
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        var manual = await RequestAsync(id, connection);
+        var automatic = await RequestAsync(id, connection, TranscriptionOrigin.Automatic, maxDuration: 60);
+        Assert.True(automatic.Joined);
+        await WithService(async s =>
+        {
+            await s.DetachAsync(manual.ConsumerId, CancellationToken.None);
+            return 0;
+        });
+
+        await RunJobsAsync();
+
+        Assert.Equal(60, Assert.Single(FakeTranscriptionConnectionType.Submitted).MaxDurationSeconds);
+    }
+
+    [Fact]
+    public async Task A_transcript_with_speech_clears_an_earlier_no_speech_result()
+    {
+        FakeTranscriptionConnectionType.Result = () => new TranscriptionResult("", "en", null, "en", 4, [], null);
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        await RequestAsync(id, connection);
+        await RunJobsAsync();
+        await RequestAsync(id, connection);
+        await RunJobsAsync();
+        Assert.Equal(1, await WithDb(db => db.Set<TranscriptionOutcome>().CountAsync()));
+
+        FakeTranscriptionConnectionType.Result = () => FakeTranscriptionConnectionType.Sample();
+        await RequestAsync(id, connection);
+        await RunJobsAsync();
+        Assert.NotNull(await TranscriptAsync(id));
+        await WithDb(db => db.Set<Transcript>().Where(t => t.FileId == id).ExecuteDeleteAsync());
+
+        Assert.Null(await WithService(s => s.FindCurrentAsync(id, connection, null, false, CancellationToken.None)));
+        Assert.Equal(0, await WithDb(db => db.Set<TranscriptionOutcome>().CountAsync()));
     }
 }
 

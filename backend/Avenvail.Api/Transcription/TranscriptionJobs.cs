@@ -206,7 +206,7 @@ public abstract partial class TranscriptionJobHandler(
     /// joined with a looser limit, or none, shouldn't fail for it: the others are told it's too long, and the job is sent again with
     /// the loosest remaining limit. False when no request needs that.
     /// </summary>
-    private async Task<bool> SendWithLooserLimitAsync(TranscriptionJob job, CancellationToken ct)
+    protected async Task<bool> SendWithLooserLimitAsync(TranscriptionJob job, CancellationToken ct)
     {
         if (job.MaxDuration is not { } limit)
         {

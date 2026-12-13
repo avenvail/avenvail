@@ -20,7 +20,7 @@ public abstract partial class TranscriptionJobHandler
     /// consumer that left meanwhile, or whose run ended, gets nothing and one that joined is served. A request whose own duration
     /// limit the recording exceeds gets nothing either. Each is judged on its own: one that saves to the file writes only
     /// if the transcript is still at the revision it saw, and only replaces edits it confirmed. No speech never replaces anything;
-    /// it is remembered instead, when a request would have saved to the file.
+    /// it is remembered instead, once, when a request would have saved to the file; speech forgets it again.
     /// </summary>
     /// <param name="pendingBlobId">The stored result of an engine that answered at once; used as the kept result when one is needed.</param>
     protected async Task FinishAsync(Guid jobId, TranscriptDocument document, Guid? pendingBlobId, CancellationToken ct)
@@ -57,12 +57,12 @@ public abstract partial class TranscriptionJobHandler
                 consumers = consumers.Where(c => c.Outcome is null).ToList();
                 if (document.NoSpeech)
                 {
-                    if (job.FileId is { } noSpeechFile && job.SourceBlobId is { } blobId && consumers.Any(c => c.SaveToFile))
+                    if (job.FileId is not null && job.SourceBlobId is not null && consumers.Any(c => c.SaveToFile) && !await SameOutcomes(job).AnyAsync(ct))
                     {
                         db.Add(new TranscriptionOutcome
                         {
-                            FileId = noSpeechFile,
-                            SourceBlobId = blobId,
+                            FileId = job.FileId.Value,
+                            SourceBlobId = job.SourceBlobId.Value,
                             ConnectionId = job.ConnectionId,
                             ConnectionRevision = job.ConnectionRevision,
                             LanguageSetting = job.LanguageSetting,
@@ -82,6 +82,7 @@ public abstract partial class TranscriptionJobHandler
                     return;
                 }
 
+                await SameOutcomes(job).ExecuteDeleteAsync(ct);
                 var savers = job.FileId is null ? [] : consumers.Where(c => c.SaveToFile).ToList();
                 var readers = consumers.Where(c => !savers.Contains(c)).ToList();
                 var keepFor = consumers.Where(c => !savers.Contains(c) || c.Origin == TranscriptionOrigin.Workflow).ToList();
@@ -200,6 +201,11 @@ public abstract partial class TranscriptionJobHandler
             }
         }
     }
+
+    /// <summary>The "no speech" outcomes remembered for this job's recording and configuration.</summary>
+    private IQueryable<TranscriptionOutcome> SameOutcomes(TranscriptionJob job) =>
+        db.Set<TranscriptionOutcome>().Where(o => o.FileId == job.FileId && o.SourceBlobId == job.SourceBlobId && o.ConnectionId == job.ConnectionId
+            && o.ConnectionRevision == job.ConnectionRevision && o.LanguageSetting == job.LanguageSetting && o.Translate == job.Translate);
 
     /// <summary>
     /// Detaches the requests of workflow runs that ended or are being cancelled, so a result arriving before the run's cancellation

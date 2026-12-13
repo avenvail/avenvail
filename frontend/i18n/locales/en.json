@@ -7600,6 +7600,7 @@
       "retranscribeHelp": "Their transcripts are replaced once the new ones are ready ({hours}). Edited transcripts are left alone.",
       "retranscribeHosted": "This sends {hours} to {host}.",
       "retranscribeError": "Couldn't start transcribing again",
+      "reviewChanged": "The files or settings changed since you reviewed them. Check the new count and try again.",
       "docs": "How automatic transcription works"
     },
     "dialog": {

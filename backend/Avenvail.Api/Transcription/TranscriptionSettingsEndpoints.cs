@@ -51,12 +51,17 @@ public static class TranscriptionSettingsEndpoints
     /// <param name="Seconds">How long those recordings play, in total, where known.</param>
     /// <param name="EditedSkipped">Edited transcripts among them, which are left alone.</param>
     /// <param name="Pending">Whether retranscription is already queued or running.</param>
-    public sealed record RetranscribeSummary(int Files, double Seconds, int EditedSkipped, bool Pending);
+    /// <param name="Review">
+    /// Stands for what this summary was counted with: the connection, its revision, the language and translation settings and the
+    /// counts. Retranscribing needs it back, and is refused when anything in it changed since. Null without an instance connection.
+    /// </param>
+    public sealed record RetranscribeSummary(int Files, double Seconds, int EditedSkipped, bool Pending, string? Review = null);
 
     /// <param name="Destination">For a hosted connection, the origin the administrator was shown.</param>
     /// <param name="ConnectionId">The connection the person reviewed; refused when the instance uses another one now.</param>
     /// <param name="Revision">That connection's revision when it was reviewed.</param>
-    public sealed record RetranscribeRequest(string? Destination, Guid? ConnectionId = null, int? Revision = null);
+    /// <param name="Review">The <see cref="RetranscribeSummary.Review"/> of the summary the person confirmed.</param>
+    public sealed record RetranscribeRequest(string? Destination, Guid? ConnectionId = null, int? Revision = null, string? Review = null);
 
     public static void MapTranscriptionSettingsEndpoints(this IEndpointRouteBuilder app)
     {
@@ -137,7 +142,16 @@ public static class TranscriptionSettingsEndpoints
             .Select(t => new { t.Edited, Seconds = t.Duration ?? db.Files.Where(f => f.Id == t.FileId).Select(f => f.DurationMs / 1000.0).FirstOrDefault() })
             .ToListAsync(ct);
         var eligible = stale.Where(s => !s.Edited).ToList();
-        return new RetranscribeSummary(eligible.Count, eligible.Sum(s => s.Seconds ?? 0), stale.Count - eligible.Count, pending);
+        var seconds = eligible.Sum(s => s.Seconds ?? 0);
+        var skipped = stale.Count - eligible.Count;
+        return new RetranscribeSummary(eligible.Count, seconds, skipped, pending, ReviewOf(instance, eligible.Count, seconds, skipped));
+    }
+
+    private static string ReviewOf(InstanceTranscription instance, int files, double seconds, int skipped)
+    {
+        var reviewed = string.Join('\n', instance.Connection.Id.ToString("N"), instance.Connection.Revision, instance.Options.Language ?? "", instance.Options.Translate,
+            files, seconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture), skipped);
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(reviewed)))[..32];
     }
 
     /// <summary>Current transcripts of files in use made with another connection, connection version, language or translation than the instance's.</summary>
@@ -163,6 +177,11 @@ public static class TranscriptionSettingsEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status409Conflict, "transcription_connection_changed",
                 "The transcription connection changed since you reviewed it. Review the files to transcribe again.");
+        }
+        if (body.Review is null || body.Review != (await SummaryOfAsync(db, processing, ct)).Review)
+        {
+            return ApiProblems.Result(StatusCodes.Status409Conflict, "transcription_review_changed",
+                "The files to transcribe or the settings to use changed since you reviewed them. Review them again.");
         }
         if (instance.Destination is { Hosted: true } destination && !instance.BulkConfirmed)
         {

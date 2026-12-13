@@ -97,7 +97,7 @@
 <script setup lang="ts">
 import { watchDebounced } from '@vueuse/core'
 import * as Api from '~/api/generated'
-import type { RetranscribeSummary, TranscriptionSettings } from '~/api/generated'
+import type { Problem, RetranscribeSummary, TranscriptionSettings } from '~/api/generated'
 
 const props = defineProps<{
 	processorId: string
@@ -171,6 +171,32 @@ async function reloadSettings() {
 
 watch(() => props.connectionId, load, { immediate: true })
 
+const pendingPoll = 5000
+let pendingTimer: ReturnType<typeof setTimeout> | undefined
+let unmounted = false
+
+async function refreshSummary() {
+	const result = await Api.getRetranscribeSummary().catch(() => null)
+	if (result && !unmounted) summary.value = result.data
+}
+
+function pollWhilePending() {
+	clearTimeout(pendingTimer)
+	pendingTimer = summary.value?.pending && !unmounted
+		? setTimeout(async () => {
+				await refreshSummary()
+				pollWhilePending()
+			}, pendingPoll)
+		: undefined
+}
+
+watch(() => summary.value?.pending, pollWhilePending)
+
+onBeforeUnmount(() => {
+	unmounted = true
+	clearTimeout(pendingTimer)
+})
+
 async function choose(id: string | undefined) {
 	choosing.value = true
 	try {
@@ -229,12 +255,19 @@ async function retranscribe() {
 	try {
 		const destination = hostedBulk.value ? settings.value?.connection?.destination?.origin ?? null : null
 		const connection = settings.value?.connection
-		summary.value = (await Api.retranscribe({ body: { destination, connectionId: connection?.id ?? null, revision: connection?.revision ?? null } })).data
+		summary.value = (await Api.retranscribe({ body: { destination, connectionId: connection?.id ?? null, revision: connection?.revision ?? null, review: summary.value?.review ?? null } })).data
 		bulkOpen.value = false
 		emit('changed')
 	}
 	catch (e) {
-		showError(t('transcription.processing.retranscribeError'), e)
+		if ((e as { data?: Problem }).data?.code === 'transcription_review_changed') {
+			bulkOpen.value = false
+			await refreshSummary()
+			showError(t('transcription.processing.reviewChanged'))
+		}
+		else {
+			showError(t('transcription.processing.retranscribeError'), e)
+		}
 	}
 	finally {
 		bulkBusy.value = false
