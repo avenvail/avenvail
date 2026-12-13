@@ -1530,6 +1530,36 @@ public sealed class TranscriptionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_transcription_asked_for_before_a_discard_doesnt_bring_the_transcript_back()
+    {
+        var held = true;
+        FakeTranscriptionConnectionType.Check = (job, _) => held && job == "remote-1"
+            ? new TranscriptionJobStatus(job, TranscriptionJobStates.Transcribing, 0.5)
+            : new TranscriptionJobStatus(job, TranscriptionJobStates.Completed, 1, FakeTranscriptionConnectionType.Sample());
+        var id = await UploadAsync();
+        var slow = await RequestAsync(id, await ConnectAsync("Slow"));
+        await RunNextAsync(TranscriptionService.SubmitJobType);
+        var fast = await RequestAsync(id, await ConnectAsync("Fast"));
+        var runner = _factory.Services.GetRequiredService<JobRunner>();
+        for (var round = 0; round < 4; round++)
+        {
+            while (await runner.ClaimAsync("test", CancellationToken.None) is { } job)
+            {
+                await runner.RunAsync(job, CancellationToken.None);
+            }
+            await WithDb(db => db.Jobs.Where(j => j.Type == TranscriptionService.PollJobType && j.State == JobState.Queued).ExecuteUpdateAsync(s => s.SetProperty(j => j.DueAt, DateTime.UtcNow)));
+        }
+        Assert.Equal(TranscriptionConsumerOutcomes.Saved, (await ConsumerAsync(fast.ConsumerId)).Outcome);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/v1/files/{id}/transcript?revision=1")).StatusCode);
+
+        held = false;
+        await RunJobsAsync();
+
+        Assert.Equal(TranscriptionConsumerOutcomes.Superseded, (await ConsumerAsync(slow.ConsumerId)).Outcome);
+        Assert.Null(await TranscriptAsync(id));
+    }
+
+    [Fact]
     public async Task Malformed_or_oversized_corrections_are_refused_as_client_errors()
     {
         var id = await TranscribedAsync();

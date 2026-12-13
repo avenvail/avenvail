@@ -147,7 +147,7 @@ public abstract partial class TranscriptionJobHandler
                     else
                     {
                         var transcript = await db.Set<Transcript>().AsNoTracking().SingleOrDefaultAsync(t => t.FileId == fileId, ct);
-                        var saver = savers.FirstOrDefault(c => MayReplace(c, transcript));
+                        var saver = savers.FirstOrDefault(c => MayReplace(c, transcript, file.TranscriptRevision));
                         foreach (var c in savers)
                         {
                             c.Outcome = c == saver ? TranscriptionConsumerOutcomes.Saved : transcript is { Edited: true } ? TranscriptionConsumerOutcomes.KeptEdited : TranscriptionConsumerOutcomes.Superseded;
@@ -216,12 +216,15 @@ public abstract partial class TranscriptionJobHandler
         return [pending];
     }
 
-    /// <summary>A consumer may write only over the revision it saw, and over edits only when it confirmed replacing them.</summary>
-    public static bool MayReplace(TranscriptionJobConsumer consumer, Transcript? transcript)
+    /// <summary>
+    /// A consumer may write only over the revision it saw (with no transcript, the file's last revision, so a discard in
+    /// between supersedes it), and over edits only when it confirmed replacing them.
+    /// </summary>
+    public static bool MayReplace(TranscriptionJobConsumer consumer, Transcript? transcript, int fileRevision)
     {
         if (transcript is null)
         {
-            return consumer.BaseRevision is null;
+            return (consumer.BaseRevision ?? 0) == fileRevision;
         }
         if (consumer.BaseRevision != transcript.Revision)
         {

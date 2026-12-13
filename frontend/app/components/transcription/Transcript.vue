@@ -76,6 +76,7 @@
 						<UTextarea
 							v-model="session.draft"
 							autoresize
+							:readonly="saving"
 							:rows="2"
 							:maxlength="maxSegmentLength"
 							:aria-label="t('transcription.transcript.segmentText', { time: formatTimestamp(s.start) })"
@@ -127,7 +128,7 @@
 
 		<template v-else>
 			<form v-if="session && session.segmentId === null" class="space-y-2" @submit.prevent="save">
-				<UTextarea v-model="session.draft" autoresize :rows="6" :maxrows="20" :aria-label="t('transcription.transcript.title')" class="w-full" autofocus data-testid="transcript-text-input" />
+				<UTextarea v-model="session.draft" autoresize :readonly="saving" :rows="6" :maxrows="20" :aria-label="t('transcription.transcript.title')" class="w-full" autofocus data-testid="transcript-text-input" />
 				<div class="flex justify-end gap-2">
 					<UButton size="xs" color="neutral" variant="ghost" :disabled="saving" @click="cancel">
 						{{ t('common.cancel') }}

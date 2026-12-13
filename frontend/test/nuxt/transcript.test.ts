@@ -168,6 +168,8 @@ describe('Transcript', () => {
 		await wrapper.find('[data-testid="transcript-segment-save"]').trigger('submit')
 		await flushPromises()
 
+		const input = wrapper.find('[data-testid="transcript-segment-input"] textarea, textarea[data-testid="transcript-segment-input"]')
+		expect(input.attributes('readonly')).toBeDefined()
 		const others = wrapper.findAll('[data-testid="transcript-segment-edit"]')
 		expect(others.length).toBe(2)
 		expect(others.every(b => b.attributes('disabled') !== undefined)).toBe(true)
@@ -178,6 +180,8 @@ describe('Transcript', () => {
 		await flushPromises()
 		expect(wrapper.find('[data-testid="transcript-segment-input"]').exists()).toBe(false)
 		expect(wrapper.findAll('[data-testid="transcript-segment-edit"]').every(b => b.attributes('disabled') === undefined)).toBe(true)
+		await wrapper.findAll('[data-testid="transcript-segment-edit"]')[0]!.trigger('click')
+		expect(wrapper.find('[data-testid="transcript-segment-input"] textarea, textarea[data-testid="transcript-segment-input"]').attributes('readonly')).toBeUndefined()
 	})
 
 	it('ignores a save that finishes after the panel moved to another file', async () => {
