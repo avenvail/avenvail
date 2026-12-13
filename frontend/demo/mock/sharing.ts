@@ -30,6 +30,7 @@ function newShare(store: DemoStore, options: Api.CreateShareRequest, target: Pic
 		lastAccessedAt: null,
 		name: options.name?.trim() || null,
 		empty: false,
+		includeCaptions: !!options.includeCaptions && target.kind === 'file',
 		...target,
 	}
 	store.state.shares.unshift(share)
@@ -113,6 +114,7 @@ export function sharingHandlers(store: DemoStore): HttpHandler[] {
 			if (body.maxDownloads !== undefined && body.maxDownloads !== null) share.maxDownloads = body.maxDownloads
 			if (body.removeDownloadLimit) share.maxDownloads = null
 			if (body.name !== undefined && body.name !== null) share.name = body.name.trim() || null
+			if (body.includeCaptions !== undefined && body.includeCaptions !== null) share.includeCaptions = body.includeCaptions && share.kind === 'file'
 			if (share.file) store.changed('files.changed', { fileIds: [share.file.id] })
 			return shareItem(share)
 		}),

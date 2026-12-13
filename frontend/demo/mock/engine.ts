@@ -862,7 +862,7 @@ function runLibraryStep(store: DemoStore, node: Api.NodeItem, s: Record<string, 
 			const f = requireSubject(file)
 			const url = `${store.state.instance.baseUrl}/s/${randomCode(43)}`
 			if (!test) {
-				store.state.shares.unshift({ id: store.id(), url, rawUrl: `${url}/raw`, createdAt: store.now(), expiresAt: null, revokedAt: null, active: true, hasPassword: false, maxDownloads: null, downloads: 0, views: 0, lastAccessedAt: null, name: null, kind: 'file', empty: false, file: { id: f.detail.id, name: f.detail.name, mimeType: f.detail.mimeType, size: f.detail.size, contentUrl: f.detail.contentUrl, thumbnailUrl: f.detail.thumbnailUrl }, folder: null, fileCount: null, preview: null })
+				store.state.shares.unshift({ id: store.id(), url, rawUrl: `${url}/raw`, createdAt: store.now(), expiresAt: null, revokedAt: null, active: true, hasPassword: false, maxDownloads: null, downloads: 0, views: 0, lastAccessedAt: null, name: null, kind: 'file', empty: false, includeCaptions: false, file: { id: f.detail.id, name: f.detail.name, mimeType: f.detail.mimeType, size: f.detail.size, contentUrl: f.detail.contentUrl, thumbnailUrl: f.detail.thumbnailUrl }, folder: null, fileCount: null, preview: null })
 				store.changed('files.changed', { fileIds: [f.detail.id] })
 			}
 			return { port: 'next', outputs: { url, expiresAt: null }, log: test ? placeholderLog : undefined }

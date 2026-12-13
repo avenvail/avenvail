@@ -620,8 +620,9 @@ const shareOpen = computed({
 
 function shareSelection() {
 	const ids = [...selection.ids.value]
+	const single = ids.length === 1 ? selectedFiles.value.find(f => f.id === ids[0]) : undefined
 	shareTarget.value = ids.length === 1
-		? { kind: 'file', id: ids[0]!, name: selectedFiles.value.find(f => f.id === ids[0])?.name ?? '' }
+		? { kind: 'file', id: ids[0]!, name: single?.name ?? '', mimeType: single?.mimeType }
 		: { kind: 'files', ids }
 }
 

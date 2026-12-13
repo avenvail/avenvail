@@ -37,7 +37,9 @@
 							<img :key="file.id" :src="file.contentUrl" :alt="file.name" class="max-h-full max-w-full min-h-0 min-w-0 object-contain">
 						</div>
 						<div v-else-if="kind === 'video'" class="absolute inset-0 flex items-center justify-center p-4 sm:p-10">
-							<video :key="file.id" :src="file.contentUrl" :poster="file.thumbnailUrl ?? undefined" controls preload="metadata" class="max-h-full max-w-full min-h-0 min-w-0" />
+							<video :key="file.id" :src="file.contentUrl" :poster="file.thumbnailUrl ?? undefined" controls preload="metadata" class="max-h-full max-w-full min-h-0 min-w-0">
+								<track v-if="captions" kind="captions" :src="captions.src" :srclang="captions.srclang" :label="t('transcription.transcript.captions')" default>
+							</video>
 						</div>
 						<div v-else-if="kind === 'pdf'" class="absolute inset-0">
 							<FilesPdfViewer :key="file.id" :url="file.contentUrl" />
@@ -49,7 +51,9 @@
 							<div class="w-full max-w-lg flex flex-col items-center gap-4 text-muted">
 								<img v-if="file.thumbnailUrl" :key="`cover-${file.id}`" :src="file.thumbnailUrl" alt="" class="max-h-[50vh] max-w-full rounded-lg shadow-sm">
 								<UIcon v-else name="i-lucide-file-audio" class="size-12" />
-								<audio :key="file.id" :src="file.contentUrl" controls preload="metadata" class="w-full" />
+								<audio :key="file.id" :src="file.contentUrl" controls preload="metadata" class="w-full">
+									<track v-if="captions" kind="captions" :src="captions.src" :srclang="captions.srclang" :label="t('transcription.transcript.captions')" default>
+								</audio>
 							</div>
 						</div>
 						<div v-else-if="kind === 'text'" class="absolute inset-0 overflow-auto p-4 sm:p-8">
@@ -110,6 +114,7 @@ const file = computed(() => props.items[index.value] ?? (fetched.value?.id === p
 const kind = computed(() => file.value ? previewKind(file.value.mimeType) : 'none')
 const text = ref<string | null>(null)
 const textLoading = ref(false)
+const { captions } = useFileTranscript(() => file.value?.id, () => kind.value === 'video' || kind.value === 'audio')
 
 watch(() => props.id, async (id) => {
 	loadError.value = null

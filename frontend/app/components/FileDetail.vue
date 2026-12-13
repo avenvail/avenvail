@@ -45,10 +45,14 @@
 						<UIcon name="i-lucide-maximize-2" class="size-4" />
 					</span>
 				</button>
-				<video v-else-if="kind === 'video'" :src="file.contentUrl" :poster="file.thumbnailUrl ?? undefined" controls preload="metadata" class="max-h-[280px] w-full" />
+				<video v-else-if="kind === 'video'" ref="mediaElement" :src="file.contentUrl" :poster="file.thumbnailUrl ?? undefined" controls preload="metadata" class="max-h-[280px] w-full">
+					<track v-if="captions" kind="captions" :src="captions.src" :srclang="captions.srclang" :label="t('transcription.transcript.captions')" default>
+				</video>
 				<div v-else-if="kind === 'audio'" class="w-full p-4 space-y-3">
 					<img v-if="file.thumbnailUrl && !thumbnailBroken" :src="file.thumbnailUrl" alt="" class="mx-auto max-h-40 rounded-md" data-testid="audio-cover" @error="thumbnailBroken = true">
-					<audio :src="file.contentUrl" controls preload="metadata" class="w-full" />
+					<audio ref="mediaElement" :src="file.contentUrl" controls preload="metadata" class="w-full">
+						<track v-if="captions" kind="captions" :src="captions.src" :srclang="captions.srclang" :label="t('transcription.transcript.captions')" default>
+					</audio>
 				</div>
 				<pre v-else-if="kind === 'text' && textPreview !== null" class="w-full max-h-[280px] overflow-auto p-3 text-code whitespace-pre-wrap break-all">{{ textPreview }}<template v-if="file.size > previewBytes">
 …</template></pre>
@@ -99,6 +103,8 @@
 			</p>
 
 			<TranscriptionFileStatus :file-id="file.id" :mime-type="file.mimeType" :has-transcript="hasTranscript" />
+
+			<TranscriptionTranscript v-if="transcript" :key="file.id" :file-id="file.id" :transcript="transcript" :media="mediaElement" @changed="loadTranscript" />
 
 			<p v-if="file.createdBy" class="flex items-start gap-2 text-meta text-muted" data-testid="file-created-by">
 				<UIcon name="i-lucide-workflow" class="size-4 shrink-0 mt-0.5" />
@@ -317,6 +323,8 @@ const skipped = computed(() => file.value?.processing.filter(r => r.state === 's
 const notRunnable: (string | null)[] = ['needs_connection', 'over_processor_limit', 'needs_model', 'needs_confirmation']
 const runnable = (r: { processor: string, skipReason: string | null }) => r.processor !== transcriptionProcessor && !notRunnable.includes(r.skipReason)
 const hasTranscript = computed(() => file.value?.attachments.some(a => a.provenance.source === 'transcript') ?? false)
+const { transcript, captions, load: loadTranscript } = useFileTranscript(() => file.value?.id, () => hasTranscript.value)
+const mediaElement = ref<HTMLMediaElement | null>(null)
 
 async function reprocess(processor?: string) {
 	const f = file.value

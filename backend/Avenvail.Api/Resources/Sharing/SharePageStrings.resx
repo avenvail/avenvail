@@ -36,6 +36,7 @@
   <data name="TextTruncated" xml:space="preserve"><value>Showing the first {0}. Download the file to see the rest.</value></data>
   <data name="Download" xml:space="preserve"><value>Download</value></data>
   <data name="OpenOriginal" xml:space="preserve"><value>Open original</value></data>
+  <data name="Captions" xml:space="preserve"><value>Captions</value></data>
   <data name="LinkExpires" xml:space="preserve"><value>Link expires {0}</value></data>
   <data name="ExpiryFormat" xml:space="preserve"><value>d MMM yyyy, HH:mm 'UTC'</value></data>
   <data name="PasswordTitle" xml:space="preserve"><value>Password required</value></data>

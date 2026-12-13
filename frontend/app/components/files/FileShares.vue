@@ -60,7 +60,7 @@
 import * as Api from '~/api/generated'
 
 const props = defineProps<{ file: FileDetail }>()
-const target = computed<ShareTarget>(() => ({ kind: 'file', id: props.file.id, name: props.file.name }))
+const target = computed<ShareTarget>(() => ({ kind: 'file', id: props.file.id, name: props.file.name, mimeType: props.file.mimeType }))
 const emit = defineEmits<{ created: [share: Share], changed: [] }>()
 
 const { t } = useI18n()

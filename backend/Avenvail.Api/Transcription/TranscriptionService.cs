@@ -114,6 +114,10 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
             }
             sourceBlobId = blobId;
             sourceKey = $"file:{fileId:N}:{blobId:N}";
+            if (ask.SaveToFile)
+            {
+                baseRevision = file.TranscriptRevision;
+            }
             if (ask.SaveToFile && await db.Set<Transcript>().AsNoTracking().SingleOrDefaultAsync(t => t.FileId == fileId, ct) is { } existing)
             {
                 baseRevision = existing.Revision;

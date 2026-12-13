@@ -542,6 +542,10 @@ export type CreateShareRequest = {
      * An optional label for telling links apart, such as "Client review". Visitors never see it.
      */
     name?: null | string;
+    /**
+     * Offer the file's transcript as captions on the share page's player.
+     */
+    includeCaptions?: boolean;
 };
 
 export type CreateShortLinkRequest = {
@@ -693,6 +697,28 @@ export type DuplicatePreview = {
      * The text read from the document, when it has one.
      */
     textUrl: null | string;
+};
+
+export type EditSegmentRequest = {
+    /**
+     * The transcript revision the correction was made on; a newer one answers 409.
+     */
+    revision: number;
+    /**
+     * The corrected text. The segment's start and end stay; its word timings and confidence are dropped.
+     */
+    text: string;
+};
+
+export type EditTextRequest = {
+    /**
+     * The transcript revision the correction was made on; a newer one answers 409.
+     */
+    revision: number;
+    /**
+     * The whole corrected text.
+     */
+    text: string;
 };
 
 export type EmptyResult = {
@@ -1783,6 +1809,10 @@ export type ShareItem = {
      * A files link whose files have all left the library; it no longer works.
      */
     empty: boolean;
+    /**
+     * A file link's page offers the file's transcript as captions.
+     */
+    includeCaptions: boolean;
 };
 
 export type ShareListItem = {
@@ -1811,6 +1841,10 @@ export type ShareListItem = {
      * A files link whose files have all left the library; it no longer works.
      */
     empty: boolean;
+    /**
+     * A file link's page offers the file's transcript as captions.
+     */
+    includeCaptions: boolean;
 };
 
 export type ShareListPage = {
@@ -2400,6 +2434,10 @@ export type UpdateShareRequest = {
      * A new label; an empty string removes it.
      */
     name?: null | string;
+    /**
+     * Offer or stop offering the file's transcript as captions; file links only.
+     */
+    includeCaptions?: null | boolean;
 };
 
 export type UpdateTranscriptionSettings = {
@@ -6882,7 +6920,9 @@ export type DeleteTranscriptData = {
     path: {
         fileId: string;
     };
-    query?: never;
+    query?: {
+        revision?: number;
+    };
     url: '/api/v1/files/{fileId}/transcript';
 };
 
@@ -6946,6 +6986,77 @@ export type GetTranscriptResponses = {
 };
 
 export type GetTranscriptResponse = GetTranscriptResponses[keyof GetTranscriptResponses];
+
+export type EditTranscriptSegmentData = {
+    body: EditSegmentRequest;
+    path: {
+        fileId: string;
+        segmentId: number;
+    };
+    query?: never;
+    url: '/api/v1/files/{fileId}/transcript/segments/{segmentId}';
+};
+
+export type EditTranscriptSegmentErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type EditTranscriptSegmentError = EditTranscriptSegmentErrors[keyof EditTranscriptSegmentErrors];
+
+export type EditTranscriptSegmentResponses = {
+    /**
+     * OK
+     */
+    200: TranscriptItem;
+};
+
+export type EditTranscriptSegmentResponse = EditTranscriptSegmentResponses[keyof EditTranscriptSegmentResponses];
+
+export type EditTranscriptTextData = {
+    body: EditTextRequest;
+    path: {
+        fileId: string;
+    };
+    query?: never;
+    url: '/api/v1/files/{fileId}/transcript/text';
+};
+
+export type EditTranscriptTextErrors = {
+    /**
+     * Not signed in, or the token is missing or revoked.
+     */
+    401: Problem;
+    /**
+     * The session or token may not do this.
+     */
+    403: Problem;
+    /**
+     * Problem Details with a stable `code`.
+     */
+    default: Problem;
+};
+
+export type EditTranscriptTextError = EditTranscriptTextErrors[keyof EditTranscriptTextErrors];
+
+export type EditTranscriptTextResponses = {
+    /**
+     * OK
+     */
+    200: TranscriptItem;
+};
+
+export type EditTranscriptTextResponse = EditTranscriptTextResponses[keyof EditTranscriptTextResponses];
 
 export type GetTranscriptTextData = {
     body?: never;

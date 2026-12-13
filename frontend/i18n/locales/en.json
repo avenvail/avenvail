@@ -1085,7 +1085,9 @@
     "fileCount": "{n} file | {n} files",
     "shareFolder": "Share folder",
     "shareFiles": "Share {n} file | Share {n} files",
-    "share": "Share"
+    "share": "Share",
+    "includeCaptions": "Include captions",
+    "includeCaptionsHelp": "Visitors can turn on captions made from this file's transcript. Off by default, so links never show a transcript unless you choose to."
   },
   "shares": {
     "filterLabel": "Show links",
@@ -7606,6 +7608,40 @@
     "menu": {
       "transcribe": "Transcribe",
       "transcribeMany": "Transcribe {n} file | Transcribe {n} files"
+    },
+    "transcript": {
+      "title": "Transcript",
+      "edited": "Edited",
+      "actions": "Transcript actions",
+      "translated": "{source} to {output}",
+      "outdated": "The file changed after this transcript was edited",
+      "outdatedHelp": "It's kept so your corrections aren't lost, but search and captions no longer use it. Transcribe the file again, or discard this transcript.",
+      "find": "Find in transcript",
+      "matchOf": "{n} of {total}",
+      "noMatches": "No matches",
+      "previousMatch": "Previous match",
+      "nextMatch": "Next match",
+      "follow": "Follow playback",
+      "seek": "Play from {time}",
+      "segmentText": "Text at {time}",
+      "editSegment": "Correct the text at {time}",
+      "copySegment": "Copy this line",
+      "empty": "No words",
+      "noTimings": "This transcript has no timings, so it can't be followed during playback or saved as subtitles.",
+      "copyAll": "Copy text",
+      "editText": "Correct text",
+      "downloadTxt": "Download text (TXT)",
+      "downloadSrt": "Download subtitles (SRT)",
+      "downloadVtt": "Download subtitles (WebVTT)",
+      "copied": "Copied",
+      "copyError": "Couldn't copy to the clipboard",
+      "changed": "The transcript changed since you opened it. It has been reloaded.",
+      "saveError": "Couldn't save the correction",
+      "discard": "Discard",
+      "discardTitle": "Discard this transcript?",
+      "discardBody": "The transcript and your corrections are deleted. You can transcribe the file again later.",
+      "discardError": "Couldn't discard the transcript",
+      "captions": "Captions"
     }
   }
 }

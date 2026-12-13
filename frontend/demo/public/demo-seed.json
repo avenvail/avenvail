@@ -342,7 +342,8 @@
 						"lastAccessedAt": null,
 						"name": "Family",
 						"kind": "file",
-						"empty": false
+						"empty": false,
+						"includeCaptions": false
 					}
 				],
 				"fields": [],
@@ -860,7 +861,8 @@
 						"lastAccessedAt": null,
 						"name": null,
 						"kind": "file",
-						"empty": false
+						"empty": false,
+						"includeCaptions": false
 					}
 				],
 				"fields": [],
@@ -1156,7 +1158,8 @@
 						"lastAccessedAt": null,
 						"name": null,
 						"kind": "file",
-						"empty": false
+						"empty": false,
+						"includeCaptions": false
 					}
 				],
 				"fields": [],
@@ -1222,7 +1225,8 @@
 						"lastAccessedAt": null,
 						"name": "Market flyer",
 						"kind": "file",
-						"empty": false
+						"empty": false,
+						"includeCaptions": false
 					},
 					{
 						"id": "01a24d68-5b69-733b-a952-c6b00bdac150",
@@ -1239,7 +1243,8 @@
 						"lastAccessedAt": null,
 						"name": "Print shop",
 						"kind": "file",
-						"empty": false
+						"empty": false,
+						"includeCaptions": false
 					}
 				],
 				"fields": [],
@@ -2053,7 +2058,8 @@
 			},
 			"fileCount": null,
 			"preview": null,
-			"empty": false
+			"empty": false,
+			"includeCaptions": false
 		},
 		{
 			"id": "01a24d68-5be3-7d67-9132-76134fd93c23",
@@ -2081,7 +2087,8 @@
 			"folder": null,
 			"fileCount": null,
 			"preview": null,
-			"empty": false
+			"empty": false,
+			"includeCaptions": false
 		},
 		{
 			"id": "01a24d68-5ba9-7b77-a4b4-c235695a0713",
@@ -2109,7 +2116,8 @@
 			"folder": null,
 			"fileCount": null,
 			"preview": null,
-			"empty": false
+			"empty": false,
+			"includeCaptions": false
 		},
 		{
 			"id": "01a24d68-5b69-733b-a952-c6b00bdac150",
@@ -2137,7 +2145,8 @@
 			"folder": null,
 			"fileCount": null,
 			"preview": null,
-			"empty": false
+			"empty": false,
+			"includeCaptions": false
 		},
 		{
 			"id": "01a24d68-5b64-7bd1-bb9d-7b12261a3797",
@@ -2165,7 +2174,8 @@
 			"folder": null,
 			"fileCount": null,
 			"preview": null,
-			"empty": false
+			"empty": false,
+			"includeCaptions": false
 		},
 		{
 			"id": "01a24d68-5b40-78c5-a6b6-25950bb1316a",
@@ -2193,7 +2203,8 @@
 			"folder": null,
 			"fileCount": null,
 			"preview": null,
-			"empty": false
+			"empty": false,
+			"includeCaptions": false
 		}
 	],
 	"uploadLinks": [

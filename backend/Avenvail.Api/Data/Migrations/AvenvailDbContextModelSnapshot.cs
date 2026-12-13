@@ -730,6 +730,9 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<Guid?>("FolderId")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("IncludeCaptions")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime?>("LastAccessedAt")
                         .HasColumnType("TEXT");
 
@@ -914,6 +917,9 @@ namespace Avenvail.Api.Data.Migrations
 
                     b.Property<DateTime?>("TakenAt")
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("TranscriptRevision")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime?>("TrashedAt")
                         .HasColumnType("TEXT");

@@ -136,7 +136,7 @@ public sealed class TranscriptionJobConsumer
     public Guid? RunId { get; init; }
     public string? StepId { get; init; }
 
-    /// <summary>The transcript revision the request saw, or null when the file had none. Only that revision may be replaced.</summary>
+    /// <summary>The transcript revision the request saw, or the file's last revision when it had no transcript. Only that revision may be replaced; null for requests that don't save to a file.</summary>
     public int? BaseRevision { get; init; }
 
     public bool SaveToFile { get; init; }

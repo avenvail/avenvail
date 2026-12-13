@@ -169,6 +169,8 @@ public sealed class StoredFile
     public long? DurationMs { get; set; }
     /// <summary>A video or audio file's details (<see cref="Avenvail.Plugins.MediaDetails"/>) as JSON, filled in by a media processor.</summary>
     public string? Media { get; set; }
+    /// <summary>The highest transcript revision the file has had, kept after a discard so a new transcript never reuses a revision.</summary>
+    public int TranscriptRevision { get; set; }
     /// <summary>
     /// The workflow origin (as in event payloads) of the run whose change started the file's current round of processing,
     /// so the <c>file.processed</c> event carries it and workflows can't start each other in a loop. Null when a person or
@@ -257,6 +259,8 @@ public sealed class Share
     public DateTime? LastAccessedAt { get; set; }
     /// <summary>The owner's label for telling links apart, such as "Client review". Never shown to visitors.</summary>
     public string? Name { get; set; }
+    /// <summary>A file link's page offers the file's transcript as captions. Off unless the owner turns it on.</summary>
+    public bool IncludeCaptions { get; set; }
 }
 
 public static class ShareKinds
