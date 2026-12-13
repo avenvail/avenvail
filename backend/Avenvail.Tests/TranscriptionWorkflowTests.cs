@@ -150,6 +150,25 @@ public sealed class TranscriptionWorkflowTests : IDisposable
     private Task KnownLengthAsync(Guid fileId) =>
         WithDb(db => db.Files.Where(f => f.Id == fileId).ExecuteUpdateAsync(s => s.SetProperty(f => f.DurationMs, 30_000L)));
 
+    private async Task EnableAutomaticAsync(Guid connection)
+    {
+        await ApiAsync(HttpMethod.Put, $"/api/v1/processing/processors/{TranscriptionProcessor.ProcessorId}/connection", new { connectionId = connection });
+        await ApiAsync(HttpMethod.Put, $"/api/v1/processing/processors/{TranscriptionProcessor.ProcessorId}", new { enabled = true, maxInputBytes = (long?)null });
+    }
+
+    private async Task<Guid> TestRunAsync(Guid workflow, Guid file, bool externalProcessing) =>
+        (await ApiAsync(HttpMethod.Post, $"/api/v1/workflows/{workflow}/test", new { fileId = file, externalProcessing })).GetProperty("runId").GetGuid();
+
+    private async Task<T> ServiceAsync<T>(Func<TranscriptionService, Task<T>> action)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return await action(scope.ServiceProvider.GetRequiredService<TranscriptionService>());
+    }
+
+    private Task<Guid> OwnerAsync(Guid file) => WithDb(db => db.Files.Where(f => f.Id == file).Select(f => f.OwnerId).SingleAsync());
+
+    private Task<List<TranscriptionJobConsumer>> ConsumersAsync() => WithDb(db => db.Set<TranscriptionJobConsumer>().AsNoTracking().OrderBy(c => c.Id).ToListAsync());
+
     private Task<Transcript?> TranscriptAsync(Guid fileId) => WithDb(db => db.Set<Transcript>().AsNoTracking().SingleOrDefaultAsync(t => t.FileId == fileId));
 
     [Fact]
@@ -290,11 +309,6 @@ public sealed class TranscriptionWorkflowTests : IDisposable
         Assert.True(person.Joined);
 
         await ApiAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{run.Id}/cancel");
-        await RunDueAsync();
-        using (var scope = _factory.Services.CreateScope())
-        {
-            await scope.ServiceProvider.GetRequiredService<TranscriptionService>().DetachEndedRunsAsync(CancellationToken.None);
-        }
 
         var consumers = await WithDb(db => db.Set<TranscriptionJobConsumer>().AsNoTracking().ToListAsync());
         Assert.NotNull(consumers.Single(c => c.RunId == run.Id).DetachedAt);
@@ -319,5 +333,205 @@ public sealed class TranscriptionWorkflowTests : IDisposable
         await KnownLengthAsync(await UploadAsync("silence.mp3"));
         await DrainAsync();
         Assert.Equal("false", await EchoAsync((await RunAsync(workflow)).Id));
+    }
+
+    [Fact]
+    public async Task A_test_run_never_saves_a_transcript_or_remembers_no_speech()
+    {
+        var workflow = await PublishAsync($"{Transcribe(await ConnectAsync())}, {Echo}", EchoEdges, "avenvail.core.manual");
+        var file = await UploadAsync();
+        await DrainAsync();
+
+        var run = await TestRunAsync(workflow, file, externalProcessing: true);
+        await DrainAsync();
+
+        Assert.Equal("43 2 en false", await EchoAsync(run));
+        Assert.Null(await TranscriptAsync(file));
+        Assert.False(Assert.Single(await ConsumersAsync()).SaveToFile);
+
+        FakeTranscriptionConnectionType.Result = () => new TranscriptionResult("", "en", null, "en", 4, [], null);
+        var silent = await UploadAsync("silence.mp3");
+        await DrainAsync();
+        run = await TestRunAsync(workflow, silent, externalProcessing: true);
+        await DrainAsync();
+
+        Assert.Equal("no speech", await EchoAsync(run, "silent"));
+        Assert.False(await WithDb(db => db.Set<TranscriptionOutcome>().AnyAsync()));
+    }
+
+    [Fact]
+    public async Task Cancelling_the_transcription_fails_the_step_instead_of_sending_it_again_until_the_run_is_retried()
+    {
+        var engine = TranscriptionJobStates.Transcribing;
+        FakeTranscriptionConnectionType.Check = (job, _) => new TranscriptionJobStatus(job, engine, 0.3, engine == TranscriptionJobStates.Completed ? FakeTranscriptionConnectionType.Sample() : null);
+        var workflow = await PublishAsync($"{Transcribe(await ConnectAsync())}, {Echo}", EchoEdges);
+        var file = await UploadAsync();
+        await RunDueAsync();
+        var job = await WithDb(db => db.Set<TranscriptionJob>().AsNoTracking().SingleAsync());
+
+        Assert.True(await ServiceAsync(s => s.CancelJobAsync(job.Id, CancellationToken.None)));
+        await DrainAsync();
+
+        var run = await RunAsync(workflow);
+        Assert.Equal(RunState.Failed, run.State);
+        Assert.Equal("transcription_cancelled", (await StepsAsync(run.Id)).Single(s => s.StepId == "transcribe").ErrorCode);
+        Assert.Single(await WithDb(db => db.Set<TranscriptionJob>().AsNoTracking().ToListAsync()));
+        Assert.Single(FakeTranscriptionConnectionType.Submitted);
+
+        engine = TranscriptionJobStates.Completed;
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{run.Id}/retry");
+        await DrainAsync();
+
+        Assert.Equal(RunState.Succeeded, (await RunAsync(workflow)).State);
+        Assert.Equal(2, FakeTranscriptionConnectionType.Submitted.Count);
+        Assert.NotNull(await TranscriptAsync(file));
+    }
+
+    [Fact]
+    public async Task Cancelling_a_run_cancels_its_transcription_at_once_and_nothing_is_saved()
+    {
+        var engine = TranscriptionJobStates.Transcribing;
+        FakeTranscriptionConnectionType.Check = (job, _) => new TranscriptionJobStatus(job, engine, 0.3, engine == TranscriptionJobStates.Completed ? FakeTranscriptionConnectionType.Sample() : null);
+        var workflow = await PublishAsync($"{Transcribe(await ConnectAsync())}, {Echo}", EchoEdges);
+        var file = await UploadAsync();
+        await RunDueAsync();
+        var run = await RunAsync(workflow);
+
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{run.Id}/cancel");
+
+        Assert.NotNull(Assert.Single(await ConsumersAsync()).DetachedAt);
+        Assert.NotNull((await WithDb(db => db.Set<TranscriptionJob>().AsNoTracking().SingleAsync())).CancelRequestedAt);
+        engine = TranscriptionJobStates.Completed;
+        await DrainAsync();
+        Assert.Null(await TranscriptAsync(file));
+        Assert.Equal(TranscriptionJobState.Cancelled, (await WithDb(db => db.Set<TranscriptionJob>().AsNoTracking().SingleAsync())).State);
+    }
+
+    [Fact]
+    public async Task A_result_that_arrives_after_its_run_ended_is_not_saved()
+    {
+        var engine = TranscriptionJobStates.Transcribing;
+        FakeTranscriptionConnectionType.Check = (job, _) => new TranscriptionJobStatus(job, engine, 0.3, engine == TranscriptionJobStates.Completed ? FakeTranscriptionConnectionType.Sample() : null);
+        var workflow = await PublishAsync($"{Transcribe(await ConnectAsync())}, {Echo}", EchoEdges);
+        var file = await UploadAsync();
+        await RunDueAsync();
+        var run = await RunAsync(workflow);
+        await WithDb(db => db.WorkflowRuns.Where(r => r.Id == run.Id).ExecuteUpdateAsync(s => s.SetProperty(r => r.State, RunState.Canceled)));
+
+        engine = TranscriptionJobStates.Completed;
+        await DrainAsync();
+
+        Assert.Null(await TranscriptAsync(file));
+        var consumer = Assert.Single(await ConsumersAsync());
+        Assert.NotNull(consumer.DetachedAt);
+        Assert.Equal(TranscriptionConsumerOutcomes.Detached, consumer.Outcome);
+    }
+
+    [Fact]
+    public async Task Automatic_and_workflow_transcription_of_one_upload_share_one_job()
+    {
+        var connection = await ConnectAsync();
+        await EnableAutomaticAsync(connection);
+        var workflow = await PublishAsync($"{Transcribe(connection)}, {Echo}", EchoEdges);
+        var file = await UploadAsync();
+        await KnownLengthAsync(file);
+
+        await DrainAsync();
+
+        Assert.Single(FakeTranscriptionConnectionType.Submitted);
+        Assert.Single(await WithDb(db => db.Set<TranscriptionJob>().AsNoTracking().ToListAsync()));
+        var consumers = await ConsumersAsync();
+        Assert.Equal([TranscriptionOrigin.Automatic, TranscriptionOrigin.Workflow], consumers.Select(c => c.Origin).Order());
+        Assert.Equal(RunState.Succeeded, (await RunAsync(workflow)).State);
+        Assert.NotNull(await TranscriptAsync(file));
+        var processed = await WithDb(db => db.ProcessorRuns.AsNoTracking().SingleAsync(r => r.FileId == file && r.Processor == TranscriptionProcessor.ProcessorId));
+        Assert.Equal(ProcessorRunState.Succeeded, processed.State);
+    }
+
+    [Fact]
+    public async Task An_automatic_request_that_joins_a_longer_transcription_keeps_its_limit()
+    {
+        FakeTranscriptionConnectionType.Result = () => FakeTranscriptionConnectionType.Sample() with { Duration = 120 };
+        var connection = await ConnectAsync();
+        var file = await UploadAsync();
+        var owner = await OwnerAsync(file);
+        await DrainAsync();
+
+        var workflow = await ServiceAsync(s => s.RequestAsync(new TranscriptionAsk(owner, connection, TranscriptionOrigin.Workflow, owner, FileId: file, SaveToFile: false), CancellationToken.None));
+        var automatic = await ServiceAsync(s => s.RequestAsync(new TranscriptionAsk(owner, connection, TranscriptionOrigin.Automatic, FileId: file, MaxDuration: 60), CancellationToken.None));
+        Assert.True(automatic.Joined);
+        await DrainAsync();
+
+        Assert.Null(Assert.Single(FakeTranscriptionConnectionType.Submitted).MaxDurationSeconds);
+        var consumers = await ConsumersAsync();
+        Assert.Equal(TranscriptionConsumerOutcomes.Result, consumers.Single(c => c.Id == workflow.ConsumerId).Outcome);
+        Assert.Equal(TranscriptionConsumerOutcomes.TooLong, consumers.Single(c => c.Id == automatic.ConsumerId).Outcome);
+        Assert.Null(await TranscriptAsync(file));
+    }
+
+    [Fact]
+    public async Task A_request_without_a_limit_that_joined_a_limited_transcription_has_it_sent_again_without_one()
+    {
+        FakeTranscriptionConnectionType.Check = (job, checks) => checks == 1
+            ? new TranscriptionJobStatus(job, TranscriptionJobStates.Failed, ErrorCode: TranscriptionErrors.TooLong, Error: "The recording is longer than 60 seconds.")
+            : new TranscriptionJobStatus(job, TranscriptionJobStates.Completed, 1, FakeTranscriptionConnectionType.Sample() with { Duration = 120 });
+        var connection = await ConnectAsync();
+        var file = await UploadAsync();
+        var owner = await OwnerAsync(file);
+        await DrainAsync();
+
+        var automatic = await ServiceAsync(s => s.RequestAsync(new TranscriptionAsk(owner, connection, TranscriptionOrigin.Automatic, FileId: file, MaxDuration: 60), CancellationToken.None));
+        await RunDueAsync();
+        Assert.Equal(60, Assert.Single(FakeTranscriptionConnectionType.Submitted).MaxDurationSeconds);
+        var workflow = await ServiceAsync(s => s.RequestAsync(new TranscriptionAsk(owner, connection, TranscriptionOrigin.Workflow, owner, FileId: file, SaveToFile: false), CancellationToken.None));
+        Assert.True(workflow.Joined);
+        await DrainAsync();
+
+        Assert.Equal([60, null], FakeTranscriptionConnectionType.Submitted.Select(r => r.MaxDurationSeconds));
+        var consumers = await ConsumersAsync();
+        Assert.Equal(TranscriptionConsumerOutcomes.TooLong, consumers.Single(c => c.Id == automatic.ConsumerId).Outcome);
+        Assert.Equal(TranscriptionConsumerOutcomes.Result, consumers.Single(c => c.Id == workflow.ConsumerId).Outcome);
+    }
+
+    [Fact]
+    public async Task Save_subtitles_works_in_a_test_that_doesnt_send_content_out()
+    {
+        var steps = $$"""
+            {{Transcribe(await ConnectAsync())}},
+            { "id": "subtitles", "type": "avenvail.transcription.save-subtitles@1", "settings": { "format": "srt", "segments": { "ref": "steps.transcribe.segments" } } }
+            """;
+        var workflow = await PublishAsync(steps, """{ "from": "trigger", "to": "transcribe" }, { "from": "transcribe", "to": "subtitles" }""", "avenvail.core.manual");
+        var file = await UploadAsync();
+        await DrainAsync();
+
+        var run = await TestRunAsync(workflow, file, externalProcessing: false);
+        await DrainAsync();
+
+        var failures = string.Join("; ", (await StepsAsync(run)).Select(s => $"{s.StepId} {s.State} {s.ErrorCode} {s.ErrorMessage}"));
+        Assert.True((await WithDb(db => db.WorkflowRuns.AsNoTracking().SingleAsync(r => r.Id == run))).State == RunState.Succeeded, failures);
+        Assert.Equal("meeting.srt", (string)(await OutputsAsync(run, "subtitles"))["file"]!["name"]!);
+        Assert.Empty(FakeTranscriptionConnectionType.Submitted);
+    }
+
+    [Fact]
+    public async Task Workflow_content_is_transcribed_without_touching_the_library()
+    {
+        var steps = $$"""
+            { "id": "load", "type": "avenvail.core.load-content@1", "settings": {} },
+            {{Transcribe(await ConnectAsync(), "\"content\": { \"ref\": \"steps.load.content\" }")}},
+            {{Echo}}
+            """;
+        var workflow = await PublishAsync(steps, """{ "from": "trigger", "to": "load" }, { "from": "load", "to": "transcribe" }, { "from": "transcribe", "to": "echo" }, { "from": "transcribe", "port": "no-speech", "to": "silent" }""");
+        var file = await UploadAsync("memo.mp3");
+
+        await DrainAsync();
+
+        var run = await RunAsync(workflow);
+        Assert.Equal("43 2 en false", await EchoAsync(run.Id));
+        Assert.Equal("memo.mp3", Assert.Single(FakeTranscriptionConnectionType.Submitted).File.Name);
+        var job = await WithDb(db => db.Set<TranscriptionJob>().AsNoTracking().SingleAsync());
+        Assert.Equal((null, run.Id), (job.FileId, job.RunId));
+        Assert.False(Assert.Single(await ConsumersAsync()).SaveToFile);
+        Assert.Null(await TranscriptAsync(file));
     }
 }

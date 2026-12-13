@@ -578,7 +578,7 @@ public sealed class TranscriptionTests : IDisposable
     }
 
     [Fact]
-    public async Task Identical_requests_share_a_job_and_cancelling_one_leaves_the_other()
+    public async Task Identical_requests_share_a_job_whatever_their_limits_and_cancelling_one_leaves_the_others()
     {
         FakeTranscriptionConnectionType.Check = (job, n) => n < 3
             ? new TranscriptionJobStatus(job, TranscriptionJobStates.Transcribing)
@@ -590,21 +590,19 @@ public sealed class TranscriptionTests : IDisposable
         var unlimited = await RequestAsync(id, connection, TranscriptionOrigin.Manual);
 
         Assert.True(workflow.Joined);
-        Assert.Equal(automatic.JobId, workflow.JobId);
-        Assert.NotEqual(automatic.JobId, unlimited.JobId);
+        Assert.True(unlimited.Joined);
+        Assert.Equal([automatic.JobId], new[] { workflow.JobId, unlimited.JobId }.Distinct());
         await WithService(async s =>
         {
             await s.DetachAsync(workflow.ConsumerId, CancellationToken.None);
-            await s.DetachAsync(unlimited.ConsumerId, CancellationToken.None);
             return 0;
         });
         await RunJobsAsync();
 
         Assert.Equal(TranscriptionJobState.Completed, (await JobAsync(automatic.JobId)).State);
-        Assert.Equal("saved", (await ConsumerAsync(automatic.ConsumerId)).Outcome);
         Assert.Equal("detached", (await ConsumerAsync(workflow.ConsumerId)).Outcome);
-        Assert.Equal(TranscriptionJobState.Cancelled, (await JobAsync(unlimited.JobId)).State);
-        Assert.Single(FakeTranscriptionConnectionType.Submitted);
+        Assert.Equal(["saved", "superseded"], new[] { (await ConsumerAsync(automatic.ConsumerId)).Outcome, (await ConsumerAsync(unlimited.ConsumerId)).Outcome }.Order());
+        Assert.Equal(3600, Assert.Single(FakeTranscriptionConnectionType.Submitted).MaxDurationSeconds);
     }
 
     [Fact]
@@ -663,34 +661,16 @@ public sealed class TranscriptionTests : IDisposable
     }
 
     [Fact]
-    public async Task Workflow_content_can_be_transcribed_without_touching_the_library()
+    public async Task Workflow_content_cant_be_saved_as_a_transcript_and_needs_its_run()
     {
         var owner = await AdminIdAsync();
-        var runId = Guid.CreateVersion7();
-        var itemId = Guid.CreateVersion7();
-        var path = WorkingStorage.WorkingPath(runId, itemId);
-        var working = _factory.Services.GetRequiredService<WorkingStorage>();
-        await using (var file = working.Create(path))
-        {
-            await file.WriteAsync(Mp3);
-        }
-        await WithDb(async db =>
-        {
-            db.WorkingItems.Add(new WorkingItem { Id = itemId, RunId = runId, OwnerId = owner, StepId = "load", Path = path, Name = "memo.mp3", MimeType = "audio/mpeg", Size = Mp3.Length, Sha256 = "" });
-            return await db.SaveChangesAsync();
-        });
         var connection = await ConnectAsync();
-        await Assert.ThrowsAsync<TranscriptionRequestException>(() => WithService(s => s.RequestAsync(
-            new TranscriptionAsk(owner, connection, TranscriptionOrigin.Workflow, RunId: runId, WorkingItemId: itemId), CancellationToken.None)));
-        var ticket = await WithService(s => s.RequestAsync(
-            new TranscriptionAsk(owner, connection, TranscriptionOrigin.Workflow, RunId: runId, WorkingItemId: itemId, StepId: "transcribe", SaveToFile: false), CancellationToken.None));
-
-        await RunJobsAsync();
-
-        Assert.Equal("memo.mp3", Assert.Single(FakeTranscriptionConnectionType.Submitted).File.Name);
-        Assert.Equal("Hello team. The budget review is on Friday.", (await WithService(s => s.ResultAsync(ticket.ConsumerId, CancellationToken.None)))!.Text);
-        Assert.Equal(0, await WithDb(db => db.Set<Transcript>().CountAsync()));
-        Assert.Equal(0, await WithDb(db => db.Set<Attachment>().CountAsync()));
+        var refused = await Assert.ThrowsAsync<TranscriptionRequestException>(() => WithService(s => s.RequestAsync(
+            new TranscriptionAsk(owner, connection, TranscriptionOrigin.Workflow, RunId: Guid.CreateVersion7(), WorkingItemId: Guid.CreateVersion7()), CancellationToken.None)));
+        Assert.Equal("transcription_source_invalid", refused.Code);
+        var gone = await Assert.ThrowsAsync<TranscriptionRequestException>(() => WithService(s => s.RequestAsync(
+            new TranscriptionAsk(owner, connection, TranscriptionOrigin.Workflow, RunId: Guid.CreateVersion7(), WorkingItemId: Guid.CreateVersion7(), SaveToFile: false), CancellationToken.None)));
+        Assert.Equal("resource_unavailable", gone.Code);
     }
 
     [Fact]

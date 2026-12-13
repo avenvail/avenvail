@@ -1917,6 +1917,9 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<Guid>("JobId")
                         .HasColumnType("TEXT");
 
+                    b.Property<double?>("MaxDuration")
+                        .HasColumnType("REAL");
+
                     b.Property<string>("Origin")
                         .IsRequired()
                         .HasMaxLength(20)

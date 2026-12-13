@@ -16,10 +16,11 @@ namespace Avenvail.Api.Transcription;
 public abstract partial class TranscriptionJobHandler
 {
     /// <summary>
-    /// Commits a result. Consumers, cancellation and the transcript are read again inside the final transaction, so a consumer that
-    /// left meanwhile gets nothing and one that joined is served. Each is judged on its own: one that saves to the file writes only
+    /// Commits a result. Consumers, cancellation, their runs and the transcript are read again inside the final transaction, so a
+    /// consumer that left meanwhile, or whose run ended, gets nothing and one that joined is served. A request whose own duration
+    /// limit the recording exceeds gets nothing either. Each is judged on its own: one that saves to the file writes only
     /// if the transcript is still at the revision it saw, and only replaces edits it confirmed. No speech never replaces anything;
-    /// it is remembered instead.
+    /// it is remembered instead, when a request would have saved to the file.
     /// </summary>
     /// <param name="pendingBlobId">The stored result of an engine that answered at once; used as the kept result when one is needed.</param>
     protected async Task FinishAsync(Guid jobId, TranscriptDocument document, Guid? pendingBlobId, CancellationToken ct)
@@ -41,6 +42,7 @@ public abstract partial class TranscriptionJobHandler
                     return;
                 }
                 var consumers = await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == jobId && c.DetachedAt == null && c.Outcome == null).ToListAsync(ct);
+                consumers = await DetachEndedRunsAsync(consumers, ct);
                 if (consumers.Count == 0 || job.CancelRequestedAt is not null)
                 {
                     purge.AddRange(await TranscriptionService.EndAsync(db, job, TranscriptionJobState.Cancelled, TranscriptionConsumerOutcomes.Cancelled, null, null, ct));
@@ -48,9 +50,14 @@ public abstract partial class TranscriptionJobHandler
                     return;
                 }
                 job.Model = document.Model ?? job.Model;
+                foreach (var c in consumers.Where(c => c.MaxDuration < document.Duration))
+                {
+                    c.Outcome = TranscriptionConsumerOutcomes.TooLong;
+                }
+                consumers = consumers.Where(c => c.Outcome is null).ToList();
                 if (document.NoSpeech)
                 {
-                    if (job.FileId is { } noSpeechFile && job.SourceBlobId is { } blobId)
+                    if (job.FileId is { } noSpeechFile && job.SourceBlobId is { } blobId && consumers.Any(c => c.SaveToFile))
                     {
                         db.Add(new TranscriptionOutcome
                         {
@@ -192,6 +199,30 @@ public abstract partial class TranscriptionJobHandler
                 await reconciler.TryPurgeAsync(id, CancellationToken.None);
             }
         }
+    }
+
+    /// <summary>
+    /// Detaches the requests of workflow runs that ended or are being cancelled, so a result arriving before the run's cancellation
+    /// or the periodic cleanup reached them is neither saved nor kept for them. Returns the requests still waiting.
+    /// </summary>
+    private async Task<List<TranscriptionJobConsumer>> DetachEndedRunsAsync(List<TranscriptionJobConsumer> consumers, CancellationToken ct)
+    {
+        var runIds = consumers.Where(c => c.RunId is not null).Select(c => c.RunId!.Value).Distinct().ToList();
+        if (runIds.Count == 0)
+        {
+            return consumers;
+        }
+        var live = await db.WorkflowRuns.AsNoTracking()
+            .Where(r => runIds.Contains(r.Id) && r.CancelRequestedAt == null && TranscriptionService.ActiveRunStates.Contains(r.State))
+            .Select(r => r.Id)
+            .ToListAsync(ct);
+        var now = DateTime.UtcNow;
+        foreach (var c in consumers.Where(c => c.RunId is { } run && !live.Contains(run)))
+        {
+            c.DetachedAt = now;
+            c.Outcome = TranscriptionConsumerOutcomes.Detached;
+        }
+        return consumers.Where(c => c.DetachedAt is null).ToList();
     }
 
     /// <summary>Stores a result as a Pending blob, to activate in the transaction that records it. Fails when it's over the allowance.</summary>

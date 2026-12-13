@@ -65,6 +65,7 @@ public sealed class TranscriptionProcessor : IDeferredFileProcessor
         "saved" or "result" or "no_speech" or "kept_edited" or "superseded" or "source_changed" => new DeferredStep.Succeeded(),
         "failed" when job?.ErrorCode == TranscriptionErrors.ModelMissing => new DeferredStep.Skipped(ProcessorSkipReasons.NeedsModel),
         "failed" when job?.ErrorCode == TranscriptionErrors.TooLong => new DeferredStep.Skipped(ProcessorSkipReasons.TooLong),
+        "too_long" => new DeferredStep.Skipped(ProcessorSkipReasons.TooLong),
         "failed" => new DeferredStep.Failed(job?.Error ?? "The transcription failed.",
             Retryable.Contains(job?.ErrorCode ?? "") ? ProcessorErrorKinds.Transient : ProcessorErrorKinds.Permanent),
         _ when job is null => new DeferredStep.Failed("The transcription was removed before it finished.", ProcessorErrorKinds.Transient),

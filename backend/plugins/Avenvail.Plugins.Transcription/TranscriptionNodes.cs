@@ -21,6 +21,10 @@ public sealed class TranscribeNode : NodeDescriptor<TranscribeNode.Settings>
         [property: Setting("Use the existing transcript", Help = "When the file already has a transcript made the same way, use it instead of transcribing again. Corrections made to it are kept.")] bool ReuseCurrent = true,
         [property: Setting("Save as the file's transcript", Help = "Keep the result with the file, where search, captions and the Transcript section find it. A transcript with corrections is never replaced.")] bool SaveToFile = true);
 
+    /// <summary>A one-segment transcript in the stored format, so Save subtitles works in a test that doesn't transcribe.</summary>
+    public const string PlaceholderSegments =
+        """{"schema":1,"engine":"placeholder","language":"en","outputLanguage":"en","duration":4,"text":"Placeholder transcript.","segments":[{"id":0,"start":0,"end":4,"text":"Placeholder transcript."}]}""";
+
     public const string LanguagePattern = "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$";
 
     public override string Id => "avenvail.transcription.transcribe";
@@ -46,7 +50,8 @@ public sealed class TranscribeNode : NodeDescriptor<TranscribeNode.Settings>
     public override IReadOnlyList<NodeOutput> Outputs =>
     [
         new("text", WorkflowType.WorkingAttachment, Sensitive: true, Label: "Text", Description: "The whole transcript as plain paragraphs, for an AI step or Add attachment. Up to 16 MiB.", MayBeEmpty: true),
-        new("segments", WorkflowType.WorkingAttachment, Sensitive: true, Label: "Segments", Description: "The transcript with its timestamps, for Save subtitles.", MayBeEmpty: true),
+        new("segments", WorkflowType.WorkingAttachment, Sensitive: true, Label: "Segments", Description: "The transcript with its timestamps, for Save subtitles.", MayBeEmpty: true,
+            Placeholder: new(PlaceholderSegments, AttachmentKind.Json)),
         new("language", WorkflowType.String, Description: "The spoken language, such as en.", MayBeEmpty: true, Example: "en"),
         new("outputLanguage", WorkflowType.String, Label: "Output language", Description: "The transcript's language: the spoken one, or en when translated.", MayBeEmpty: true, Example: "en"),
         new("duration", WorkflowType.Number, Label: "Duration", Description: "The recording's length in seconds.", MayBeEmpty: true, Example: "1832.5"),

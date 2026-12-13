@@ -9,7 +9,8 @@ namespace Avenvail.Api.Transcription;
 
 /// <summary>
 /// The Transcribe and Save subtitles steps' way into transcription. A step's request is a consumer of a shared job, found again
-/// by run and step each time the step runs, so waiting never asks twice.
+/// by run and step each time the step runs, so waiting never asks twice. Only requests made since the step started count: a
+/// cancelled one ends the step, while one that failed is replaced when the step is retried.
 /// </summary>
 public sealed class WorkflowTranscription(AvenvailDbContext db, TranscriptionService transcription, TranscriptionProcessing processing, TranscriptStore store)
     : IWorkflowTranscription
@@ -23,13 +24,19 @@ public sealed class WorkflowTranscription(AvenvailDbContext db, TranscriptionSer
     public async Task<StepTranscript> TranscribeAsync(StepTranscriptionRequest request, IWorkflowContent content, CancellationToken ct)
     {
         var working = content as WorkflowContentStore ?? throw new InvalidOperationException("Transcription needs the run's own content store.");
+        var started = await db.WorkflowStepRuns.AsNoTracking().Where(s => s.RunId == request.RunId && s.StepId == request.StepId)
+            .Select(s => s.StartedAt).FirstOrDefaultAsync(ct);
         var consumer = await db.Set<TranscriptionJobConsumer>().AsNoTracking()
-            .Where(c => c.RunId == request.RunId && c.StepId == request.StepId && c.DetachedAt == null)
+            .Where(c => c.RunId == request.RunId && c.StepId == request.StepId && (started == null || c.CreatedAt >= started))
             .OrderByDescending(c => c.Id)
             .FirstOrDefaultAsync(ct);
-        if (consumer is not null)
+        if (consumer is { DetachedAt: null })
         {
             return await FinishAsync(consumer, working, ct);
+        }
+        if (consumer is { Outcome: TranscriptionConsumerOutcomes.Cancelled })
+        {
+            throw Cancelled();
         }
 
         var language = string.IsNullOrWhiteSpace(request.Language) ? null : request.Language.Trim();
@@ -76,7 +83,7 @@ public sealed class WorkflowTranscription(AvenvailDbContext db, TranscriptionSer
 
         var ask = new TranscriptionAsk(request.OwnerId, connectionId, TranscriptionOrigin.Workflow, RequestedBy: request.OwnerId,
             FileId: fileId, RunId: request.RunId, WorkingItemId: itemId, StepId: request.StepId, Language: language, Translate: translate,
-            SaveToFile: fileId is not null && request.SaveToFile);
+            SaveToFile: fileId is not null && request.SaveToFile && !await TranscriptionService.IsTestRunAsync(db, request.RunId, ct));
         TranscriptionTicket ticket;
         try
         {
@@ -107,18 +114,23 @@ public sealed class WorkflowTranscription(AvenvailDbContext db, TranscriptionSer
                 return NoSpeech(reused: false);
             case TranscriptionConsumerOutcomes.Result or TranscriptionConsumerOutcomes.Saved
                 or TranscriptionConsumerOutcomes.KeptEdited or TranscriptionConsumerOutcomes.Superseded:
-                var document = await transcription.ResultAsync(consumer.Id, ct)
-                    ?? throw new NodeException("transcription_interrupted", "The transcription finished, but its result is gone. Run the step again.", retryable: true);
+                if (await transcription.ResultAsync(consumer.Id, ct) is not { } document)
+                {
+                    await transcription.DetachAsync(consumer.Id, ct);
+                    throw new NodeException("transcription_interrupted", "The transcription finished, but its result is gone. Run the step again.", retryable: true);
+                }
                 return await OutputsAsync(document, reused: false, working, ct);
         }
         await transcription.DetachAsync(consumer.Id, ct);
         throw status.Outcome switch
         {
             TranscriptionConsumerOutcomes.SourceChanged => new NodeException("transcription_source_changed", "The file changed while it was being transcribed."),
-            TranscriptionConsumerOutcomes.Cancelled or TranscriptionConsumerOutcomes.Detached => new NodeException("transcription_cancelled", "The transcription was cancelled."),
+            TranscriptionConsumerOutcomes.Cancelled or TranscriptionConsumerOutcomes.Detached => Cancelled(),
             _ => new NodeException(status.ErrorCode ?? "transcription_failed", status.Error ?? "The transcription failed."),
         };
     }
+
+    private static NodeException Cancelled() => new("transcription_cancelled", "The transcription was cancelled.");
 
     private static RetryLaterException Waiting(string message, TimeSpan after) =>
         new("transcription_running", message, DateTime.UtcNow + after);

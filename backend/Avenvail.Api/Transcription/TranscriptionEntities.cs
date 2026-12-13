@@ -66,7 +66,8 @@ public sealed class TranscriptionJob
     public string? Model { get; set; }
     public string? LanguageSetting { get; init; }
     public bool Translate { get; init; }
-    public double? MaxDuration { get; init; }
+    /// <summary>The limit the job is sent with: the starting request's, loosened when a joined request needs it sent again.</summary>
+    public double? MaxDuration { get; set; }
     public required string JoinKey { get; init; }
     public required string IdempotencyKey { get; init; }
     public string? RemoteJobId { get; set; }
@@ -141,6 +142,9 @@ public sealed class TranscriptionJobConsumer
 
     public bool SaveToFile { get; init; }
 
+    /// <summary>Seconds; the longest recording this request accepts, whatever the job is sent with. Null for no limit.</summary>
+    public double? MaxDuration { get; init; }
+
     /// <summary>The processing attempt that asked, for automatic and bulk requests; its run waits for this request's outcome.</summary>
     public Guid? ProcessorAttempt { get; init; }
 
@@ -169,6 +173,9 @@ public static class TranscriptionConsumerOutcomes
     public const string Failed = "failed";
     public const string Cancelled = "cancelled";
     public const string Detached = "detached";
+
+    /// <summary>The recording is longer than the request's own limit, though the job ran for requests without one.</summary>
+    public const string TooLong = "too_long";
 }
 
 /// <summary>A source that was transcribed with a configuration and had no speech, so the same request isn't paid for again.</summary>
