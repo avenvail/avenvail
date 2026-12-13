@@ -301,8 +301,9 @@ const transcribing = computed(() => !!transcriptionStatus.value?.active)
 
 async function reloadWithTranscript() {
 	const id = file.value?.id
+	const had = hasTranscript.value
 	await load()
-	if (id && file.value?.id === id && hasTranscript.value) void loadTranscript()
+	if (had && id && file.value?.id === id && hasTranscript.value) void loadTranscript()
 }
 
 function onTranscriptChanged(changed: TranscriptItem | null) {

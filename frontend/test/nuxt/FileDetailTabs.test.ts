@@ -337,6 +337,8 @@ describe('FileDetail after transcription', () => {
 			await flushPromises()
 
 			await vi.waitFor(() => expect(getTranscript).toHaveBeenCalledWith({ path: { fileId: 'f1' } }))
+			await flushPromises()
+			expect(getTranscript).toHaveBeenCalledTimes(1)
 			expect(wrapper.find('[data-testid="transcript-tab-busy"]').exists()).toBe(false)
 		}
 		finally {

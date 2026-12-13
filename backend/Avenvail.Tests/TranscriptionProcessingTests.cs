@@ -551,6 +551,30 @@ public sealed class TranscriptionProcessingTests : IDisposable
     }
 
     [Fact]
+    public async Task A_bulk_request_is_refused_once_the_reviewed_transcript_was_discarded()
+    {
+        var old = await ConnectAsync("Old");
+        var file = await UploadAsync();
+        await SendAsync(HttpMethod.Post, $"/api/v1/files/{file}/transcription", new { connectionId = old });
+        await RunJobsAsync();
+        var current = await ConnectAsync("New");
+        await ChooseAsync(current);
+        var transcript = (await TranscriptAsync(file))!;
+        var reviewed = new ReviewedFile(file, transcript.Revision, transcript.SourceBlobId);
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/v1/files/{file}/transcript")).StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<TranscriptionService>();
+        var owner = await WithDb(db => db.Files.Where(f => f.Id == file).Select(f => f.OwnerId).SingleAsync());
+        var revision = await WithDb(db => db.Set<Connection>().Where(c => c.Id == current).Select(c => c.Revision).SingleAsync());
+        var refused = await Assert.ThrowsAsync<TranscriptionRequestException>(() => service.RequestAsync(new TranscriptionAsk(owner, current, TranscriptionOrigin.Bulk,
+            owner, FileId: file, ExpectedRevision: revision, ExpectedTranscript: reviewed), CancellationToken.None));
+
+        Assert.Equal("transcript_changed", refused.Code);
+        Assert.Equal(0, await WithDb(db => db.Set<TranscriptionJobConsumer>().CountAsync(c => c.Origin == TranscriptionOrigin.Bulk)));
+    }
+
+    [Fact]
     public async Task Retranscription_stays_pending_until_the_files_it_queued_are_transcribed()
     {
         var old = await ConnectAsync("Old");

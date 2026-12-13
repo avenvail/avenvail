@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
@@ -22,6 +22,7 @@ namespace Avenvail.Api.Transcription;
 /// <param name="SaveToFile">Write the result as the file's transcript. Only for library files.</param>
 /// <param name="OverwriteEditedConfirmed">The person confirmed replacing an edited transcript. Ignored for automatic and bulk requests.</param>
 /// <param name="ExpectedRevision">The connection's revision the request was confirmed with; refused when it changed since.</param>
+/// <param name="ExpectedTranscript">For a reviewed retranscription: the file's content and transcript as reviewed; refused when either changed or the transcript is gone.</param>
 /// <param name="ConfirmedDestination">
 /// For a person's request: the destination origin they were shown. A hosted connection is only used when it still sends there.
 /// </param>
@@ -41,7 +42,8 @@ public sealed record TranscriptionAsk(
     bool OverwriteEditedConfirmed = false,
     string? ConfirmedDestination = null,
     Guid? ProcessorAttempt = null,
-    int? ExpectedRevision = null);
+    int? ExpectedRevision = null,
+    ReviewedFile? ExpectedTranscript = null);
 
 /// <param name="Joined">An identical job was already running and the request joined it.</param>
 public sealed record TranscriptionTicket(Guid ConsumerId, Guid JobId, bool Joined);
@@ -124,6 +126,12 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
             if (ask.SaveToFile)
             {
                 baseRevision = file.TranscriptRevision;
+            }
+            if (ask.ExpectedTranscript is { } reviewed
+                && (blobId != reviewed.SourceBlobId || !await db.Set<Transcript>().AnyAsync(t => t.FileId == fileId && t.Revision == reviewed.Revision
+                    && t.SourceBlobId == reviewed.SourceBlobId && t.State == TranscriptState.Current && !t.Edited, ct)))
+            {
+                throw new TranscriptionRequestException("transcript_changed", "The file or its transcript changed since it was reviewed.");
             }
             if (ask.SaveToFile && await db.Set<Transcript>().AsNoTracking().SingleOrDefaultAsync(t => t.FileId == fileId, ct) is { } existing)
             {

@@ -278,16 +278,16 @@ public sealed class TranscriptionRetranscribeJob(AvenvailDbContext db, Transcrip
                 .Select(t => new { t.FileId, t.Revision, t.SourceBlobId, OwnerId = db.Files.Where(f => f.Id == t.FileId).Select(f => f.OwnerId).First() })
                 .ToListAsync(ct);
             var files = still.Where(t => reviewed[t.FileId] is var r && r.Revision == t.Revision && r.SourceBlobId == t.SourceBlobId)
-                .Select(t => new { Id = t.FileId, t.OwnerId }).ToList();
+                .Select(t => new { Id = t.FileId, t.OwnerId, Reviewed = reviewed[t.FileId] }).ToList();
             foreach (var file in files)
             {
                 try
                 {
                     await service.RequestAsync(new TranscriptionAsk(file.OwnerId, binding.ConnectionId, TranscriptionOrigin.Bulk, binding.RequestedBy, FileId: file.Id,
-                        Language: binding.Language, Translate: binding.Translate, ExpectedRevision: binding.Revision), ct);
+                        Language: binding.Language, Translate: binding.Translate, ExpectedRevision: binding.Revision, ExpectedTranscript: file.Reviewed), ct);
                     queued++;
                 }
-                catch (TranscriptionRequestException e) when (e.Code is "transcript_edited" or "file_unavailable")
+                catch (TranscriptionRequestException e) when (e.Code is "transcript_edited" or "transcript_changed" or "file_unavailable")
                 {
                 }
                 catch (TranscriptionRequestException e)
