@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using Avenvail.Workers.Shared;
 
 namespace Avenvail.Transcribe.Worker;
 
@@ -35,7 +36,7 @@ public static class Endpoints
             var job = jobs.Find(id) ?? throw JobNotFound();
             return job.Result is { } result
                 ? Results.Json(result)
-                : throw new TranscribeException(409, "job_not_finished", job.State switch
+                : throw new WorkerException(409, "job_not_finished", job.State switch
                 {
                     JobStates.Failed => "The job failed; its status says why.",
                     JobStates.Cancelled => "The job was cancelled.",
@@ -66,7 +67,7 @@ public static class Endpoints
         });
 
         app.MapDelete("/v1/models/{id}/download", (string id, ModelStore store) =>
-            store.CancelDownload(id) ? Results.Accepted() : throw new TranscribeException(404, "not_downloading", $"{id} isn't downloading."));
+            store.CancelDownload(id) ? Results.Accepted() : throw new WorkerException(404, "not_downloading", $"{id} isn't downloading."));
 
         app.MapDelete("/v1/models/{id}", async (string id, Jobs jobs) =>
         {
@@ -75,7 +76,7 @@ public static class Endpoints
         });
     }
 
-    private static TranscribeException JobNotFound() =>
+    private static WorkerException JobNotFound() =>
         new(404, "job_not_found", "There's no such job. It may have expired, or the worker restarted since it started.");
 
     /// <summary>
@@ -90,14 +91,14 @@ public static class Endpoints
             return existing.Request.SameAs(request) ? Results.Json(existing.Status()) : throw Jobs.IdempotencyConflict();
         }
         jobs.CheckAdmission(request);
-        var length = context.Request.ContentLength ?? throw new TranscribeException(411, "length_required", "Send the recording's size as Content-Length.");
+        var length = context.Request.ContentLength ?? throw new WorkerException(411, "length_required", "Send the recording's size as Content-Length.");
         if (length <= 0)
         {
-            throw new TranscribeException(400, "request_invalid", "Send the recording as the request body.");
+            throw new WorkerException(400, "request_invalid", "Send the recording as the request body.");
         }
         if (length > settings.MaxUploadBytes)
         {
-            throw new TranscribeException(413, "input_too_large", $"The recording is larger than this worker's limit of {settings.MaxUploadBytes / (1024.0 * 1024):N0} MiB.");
+            throw new WorkerException(413, "input_too_large", $"The recording is larger than this worker's limit of {settings.MaxUploadBytes / (1024.0 * 1024):N0} MiB.");
         }
         var limit = request.MaxDuration is { } max && max < settings.MaxDuration ? max : settings.MaxDuration;
         var decoded = AudioDecoder.MaxDecodedBytes(limit);
@@ -110,11 +111,11 @@ public static class Endpoints
         {
             if (!uploads.Semaphore.Wait(0, context.RequestAborted))
             {
-                throw new TranscribeException(429, "busy", "The worker is receiving as many recordings as it takes at once. Try again shortly.", retryable: true);
+                throw new WorkerException(429, "busy", "The worker is receiving as many recordings as it takes at once. Try again shortly.", retryable: true);
             }
             try
             {
-                await ReceiveAsync(context.Request.Body, input, length, context.RequestAborted);
+                await BodyReceiver.ReceiveAsync(context.Request.Body, input, length, context.RequestAborted);
             }
             finally
             {
@@ -155,12 +156,12 @@ public static class Endpoints
         var key = request.Headers["Idempotency-Key"].ToString();
         if (key.Length is 0 or > 200 || key.Any(c => c is < '!' or > '~'))
         {
-            throw new TranscribeException(400, "request_invalid", "Send an Idempotency-Key header of up to 200 printable characters, the same for every retry of one job.");
+            throw new WorkerException(400, "request_invalid", "Send an Idempotency-Key header of up to 200 printable characters, the same for every retry of one job.");
         }
         var model = request.Query["model"].ToString();
         if (model.Length == 0)
         {
-            throw new TranscribeException(400, "request_invalid", "Name the model, such as model=small.");
+            throw new WorkerException(400, "request_invalid", "Name the model, such as model=small.");
         }
         var languageTag = request.Query["language"].ToString();
         var language = Languages.FromRequest(languageTag);
@@ -168,38 +169,16 @@ public static class Endpoints
         {
             "" or "false" or "0" => false,
             "true" or "1" => true,
-            _ => throw new TranscribeException(400, "request_invalid", "translate is true or false."),
+            _ => throw new WorkerException(400, "request_invalid", "translate is true or false."),
         };
         TimeSpan? maxDuration = null;
         if (request.Query["maxDuration"].ToString() is { Length: > 0 } max)
         {
             maxDuration = double.TryParse(max, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && seconds is > 0 and < 1e6
                 ? TimeSpan.FromSeconds(seconds)
-                : throw new TranscribeException(400, "request_invalid", "maxDuration is a number of seconds.");
+                : throw new WorkerException(400, "request_invalid", "maxDuration is a number of seconds.");
         }
         return new JobRequest(model, language, language is null ? null : languageTag, translate, maxDuration, key);
-    }
-
-    /// <summary>Writes the body to scratch space, never more than it declared.</summary>
-    internal static async Task ReceiveAsync(Stream body, string path, long length, CancellationToken ct)
-    {
-        await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous);
-        var buffer = new byte[81920];
-        long total = 0;
-        int read;
-        while ((read = await body.ReadAsync(buffer, ct)) > 0)
-        {
-            total += read;
-            if (total > length)
-            {
-                throw new TranscribeException(413, "input_too_large", "The body is longer than its Content-Length.");
-            }
-            await file.WriteAsync(buffer.AsMemory(0, read), ct);
-        }
-        if (total != length)
-        {
-            throw new TranscribeException(400, "request_invalid", "The body is shorter than its Content-Length.");
-        }
     }
 
     private sealed class Reservations(List<IDisposable> held) : IDisposable

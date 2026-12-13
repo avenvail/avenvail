@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Threading.Channels;
+using Avenvail.Workers.Shared;
 
 namespace Avenvail.Transcribe.Worker;
 
@@ -192,7 +193,7 @@ public sealed class Jobs : IDisposable
     {
         if (_jobs.Count >= _settings.MaxJobs)
         {
-            throw new TranscribeException(429, "busy", "The worker holds as many jobs as it takes. Try again shortly.", retryable: true);
+            throw new WorkerException(429, "busy", "The worker holds as many jobs as it takes. Try again shortly.", retryable: true);
         }
     }
 
@@ -219,7 +220,7 @@ public sealed class Jobs : IDisposable
         return (job, true, status);
     }
 
-    internal static TranscribeException IdempotencyConflict() =>
+    internal static WorkerException IdempotencyConflict() =>
         new(409, "idempotency_conflict", "This Idempotency-Key started a job with other settings.");
 
     /// <summary>Cancels a job that hasn't finished, or forgets one that has.</summary>
@@ -258,7 +259,7 @@ public sealed class Jobs : IDisposable
         {
             if (_jobs.Values.Any(j => !j.IsFinished && j.Request.Model == id))
             {
-                throw new TranscribeException(409, "model_in_use", $"A transcription is using {id}. Remove it once the worker is idle.", retryable: true);
+                throw new WorkerException(409, "model_in_use", $"A transcription is using {id}. Remove it once the worker is idle.", retryable: true);
             }
             _removing.Add(id);
         }
@@ -266,7 +267,7 @@ public sealed class Jobs : IDisposable
         {
             if (!await _host.UnloadIfIdleAsync(id))
             {
-                throw new TranscribeException(409, "model_in_use", $"A transcription is using {id}. Remove it once the worker is idle.", retryable: true);
+                throw new WorkerException(409, "model_in_use", $"A transcription is using {id}. Remove it once the worker is idle.", retryable: true);
             }
             _store.Remove(id);
         }
@@ -282,14 +283,14 @@ public sealed class Jobs : IDisposable
     private void CheckModel(JobRequest request)
     {
         var model = _store.Catalog.Find(request.Model)
-            ?? throw new TranscribeException(422, "model_unknown", $"There's no model called '{request.Model}' in this worker's catalog.");
+            ?? throw new WorkerException(422, "model_unknown", $"There's no model called '{request.Model}' in this worker's catalog.");
         if (request.Translate && !model.Translate)
         {
-            throw new TranscribeException(422, "translate_unsupported", $"{model.Label} ({model.Id}) can't translate. Choose a model that can, or turn translation off.");
+            throw new WorkerException(422, "translate_unsupported", $"{model.Label} ({model.Id}) can't translate. Choose a model that can, or turn translation off.");
         }
         if (_removing.Contains(model.Id) || !_store.IsInstalled(model.Id))
         {
-            throw new TranscribeException(409, "model_not_installed", $"{model.Id} isn't installed on the transcription worker. An admin can download it from the connection's Models section.");
+            throw new WorkerException(409, "model_not_installed", $"{model.Id} isn't installed on the transcription worker. An admin can download it from the connection's Models section.");
         }
     }
 
@@ -333,7 +334,7 @@ public sealed class Jobs : IDisposable
             else
             {
                 var path = _store.PathOf(model)
-                    ?? throw new TranscribeException(409, "model_not_installed", $"{model} isn't installed on the transcription worker any more.");
+                    ?? throw new WorkerException(409, "model_not_installed", $"{model} isn't installed on the transcription worker any more.");
                 using var lease = await _host.AcquireAsync(model, path, ct);
                 job.MoveTo(JobStates.Transcribing);
                 using var mapped = new MappedSamples(job.Pcm);
@@ -351,7 +352,7 @@ public sealed class Jobs : IDisposable
             job.Finish(JobStates.Cancelled);
             _logger.LogInformation("Cancelled job {Job}", job.Id);
         }
-        catch (TranscribeException e)
+        catch (WorkerException e)
         {
             job.Finish(JobStates.Failed, error: e.Detail);
             _logger.LogInformation("Job {Job} failed: {Code}", job.Id, e.Code);

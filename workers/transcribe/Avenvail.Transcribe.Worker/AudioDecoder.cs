@@ -42,18 +42,18 @@ public sealed class AudioDecoder(WorkerSettings settings)
         var root = doc.RootElement;
         if (!root.TryGetProperty("format", out var format) || Text(format, "format_name") is not { Length: > 0 } formatName)
         {
-            throw new TranscribeException(422, "media_unreadable", "ffprobe didn't recognize the file.");
+            throw new WorkerException(422, "media_unreadable", "ffprobe didn't recognize the file.");
         }
         var demuxer = formatName.Split(',')[0];
         if (!MediaFormats.Demuxers.Contains(demuxer))
         {
-            throw new TranscribeException(422, "format_not_allowed", "The file's format isn't one this worker reads.");
+            throw new WorkerException(422, "format_not_allowed", "The file's format isn't one this worker reads.");
         }
         var streams = root.TryGetProperty("streams", out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToList() : [];
         var audio = streams.Where(s => Text(s, "codec_type") == "audio").ToList();
         if (audio.Count == 0)
         {
-            throw new TranscribeException(422, "no_audio", "The file has no sound to transcribe.");
+            throw new WorkerException(422, "no_audio", "The file has no sound to transcribe.");
         }
         var duration = Seconds(format) ?? audio.Select(Seconds).Max();
         return new Probe(demuxer, duration);
@@ -95,7 +95,7 @@ public sealed class AudioDecoder(WorkerSettings settings)
         return samples;
     }
 
-    public static TranscribeException TooLong(TimeSpan limit) =>
+    public static WorkerException TooLong(TimeSpan limit) =>
         new(422, "too_long", $"The recording is longer than the {Describe(limit)} limit.");
 
     internal static string Describe(TimeSpan duration) => duration switch
@@ -133,11 +133,11 @@ public sealed class AudioDecoder(WorkerSettings settings)
         }
         catch (ToolOutputTooLargeException)
         {
-            throw new TranscribeException(422, "media_unreadable", $"{Path.GetFileName(tool)} wrote more than the worker reads.");
+            throw new WorkerException(422, "media_unreadable", $"{Path.GetFileName(tool)} wrote more than the worker reads.");
         }
         catch (ToolStartException)
         {
-            throw new TranscribeException(500, "engine_failed", $"{Path.GetFileName(tool)} didn't start.");
+            throw new WorkerException(500, "engine_failed", $"{Path.GetFileName(tool)} didn't start.");
         }
         if (result.ExitCode != 0)
         {
@@ -146,7 +146,7 @@ public sealed class AudioDecoder(WorkerSettings settings)
             {
                 reason = reason.Replace("file:" + input, "input", StringComparison.Ordinal).Replace(input, "input", StringComparison.Ordinal);
             }
-            throw new TranscribeException(422, "media_unreadable", $"{Path.GetFileName(tool)} couldn't read the file: {(reason.Length <= 300 ? reason : reason[..300])}");
+            throw new WorkerException(422, "media_unreadable", $"{Path.GetFileName(tool)} couldn't read the file: {(reason.Length <= 300 ? reason : reason[..300])}");
         }
         return result.Output;
     }

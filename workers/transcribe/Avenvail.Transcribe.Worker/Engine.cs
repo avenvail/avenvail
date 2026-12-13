@@ -2,6 +2,7 @@ using System.Buffers;
 using System.IO.MemoryMappedFiles;
 using System.Text;
 using System.Text.RegularExpressions;
+using Avenvail.Workers.Shared;
 using Whisper.net;
 using Whisper.net.LibraryLoader;
 
@@ -138,7 +139,7 @@ internal sealed unsafe class MappedSamples : MemoryManager<float>
         var bytes = new FileInfo(path).Length;
         if (bytes / sizeof(float) > int.MaxValue)
         {
-            throw new TranscribeException(422, "too_long", "The recording is too long to transcribe in one piece.");
+            throw new WorkerException(422, "too_long", "The recording is too long to transcribe in one piece.");
         }
         _length = (int)(bytes / sizeof(float));
         if (_length == 0)
