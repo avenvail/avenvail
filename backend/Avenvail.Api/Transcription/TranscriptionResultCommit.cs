@@ -75,9 +75,10 @@ public abstract partial class TranscriptionJobHandler
                     return;
                 }
 
-                var readers = consumers.Where(c => !c.SaveToFile).ToList();
                 var savers = job.FileId is null ? [] : consumers.Where(c => c.SaveToFile).ToList();
-                var needKept = readers.Count > 0 && pendingBlobId is null && kept is null;
+                var readers = consumers.Where(c => !savers.Contains(c)).ToList();
+                var keepFor = consumers.Where(c => !savers.Contains(c) || c.Origin == TranscriptionOrigin.Workflow).ToList();
+                var needKept = keepFor.Count > 0 && pendingBlobId is null && kept is null;
                 var needPrepared = savers.Count > 0 && prepared is null;
                 if (needKept || needPrepared)
                 {
@@ -109,7 +110,7 @@ public abstract partial class TranscriptionJobHandler
                     continue;
                 }
 
-                if (readers.Count > 0)
+                if (keepFor.Count > 0)
                 {
                     if (pendingBlobId is { } pending)
                     {

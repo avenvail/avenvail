@@ -1926,7 +1926,8 @@
       "yes": "Yes",
       "no": "No",
       "unsure": "Unsure",
-      "no-text": "No text found"
+      "no-text": "No text found",
+      "no-speech": "No speech"
     },
     "categories": {
       "triggers": "Triggers",

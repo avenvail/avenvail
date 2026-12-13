@@ -439,6 +439,11 @@
         "name": "waiting",
         "type": "boolean",
         "mayBeEmpty": false
+      },
+      {
+        "name": "hasTranscript",
+        "type": "boolean",
+        "mayBeEmpty": false
       }
     ]
   },
@@ -1483,6 +1488,83 @@
       },
       {
         "name": "written",
+        "type": "boolean",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.transcription.save-subtitles@1": {
+    "name": "Save subtitles",
+    "kind": "action",
+    "category": "content",
+    "workflowKinds": null,
+    "connection": null,
+    "internalMutation": true,
+    "externalMutation": false,
+    "dataTransmitted": "none",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "file",
+        "type": "file",
+        "mayBeEmpty": false
+      }
+    ]
+  },
+  "avenvail.transcription.transcribe@1": {
+    "name": "Transcribe",
+    "kind": "transform",
+    "category": "ai-and-text",
+    "workflowKinds": null,
+    "connection": "transcription",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 120,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "text",
+        "type": "working-attachment",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "segments",
+        "type": "working-attachment",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "language",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "outputLanguage",
+        "type": "string",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "duration",
+        "type": "number",
+        "mayBeEmpty": true
+      },
+      {
+        "name": "segmentCount",
+        "type": "number",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "characters",
+        "type": "number",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "reused",
         "type": "boolean",
         "mayBeEmpty": false
       }

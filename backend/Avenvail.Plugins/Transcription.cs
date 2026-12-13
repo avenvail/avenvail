@@ -216,3 +216,64 @@ public static class TranscriptionModelStatuses
     public const string Installed = "installed";
     public const string Invalid = "invalid";
 }
+
+/// <summary>
+/// Transcription as workflow steps use it. The core runs every transcription, so a step shares jobs with other requests for
+/// the same recording and configuration, reuses a current transcript, and keeps the file's transcript like a person's request.
+/// </summary>
+public interface IWorkflowTranscription
+{
+    /// <summary>
+    /// The step's transcript. The first call starts or joins a transcription and throws <see cref="Workflows.RetryLaterException"/>
+    /// while it runs; the step's request is kept, so calling again for the same run and step waits for it instead of asking twice.
+    /// Text and segments come back as working attachments, which may be larger than the general attachment limit.
+    /// </summary>
+    Task<StepTranscript> TranscribeAsync(StepTranscriptionRequest request, Workflows.IWorkflowContent content, CancellationToken ct);
+
+    /// <summary>
+    /// Subtitles from a library file's current transcript or from a Segments output of this run. Fails with
+    /// <c>transcript_no_timings</c> when the transcript has no timings.
+    /// </summary>
+    Task<string> SubtitlesAsync(SubtitleRequest request, Workflows.IWorkflowContent content, CancellationToken ct);
+}
+
+/// <param name="Connection">Null for the instance's transcription connection.</param>
+/// <param name="File">The library file to transcribe, unless <paramref name="Content"/> names workflow content.</param>
+/// <param name="ReuseCurrent">Use the file's transcript, or a remembered "no speech", when it was made the same way.</param>
+/// <param name="SaveToFile">Keep the result as the file's transcript. Only for library files.</param>
+public sealed record StepTranscriptionRequest(
+    Guid OwnerId,
+    Guid RunId,
+    string StepId,
+    ConnectionRef? Connection,
+    Workflows.FileRef? File,
+    Workflows.ContentRef? Content,
+    string? Language,
+    bool Translate,
+    bool ReuseCurrent,
+    bool SaveToFile);
+
+/// <param name="Text">The transcript's text; null when there was no speech.</param>
+/// <param name="Segments">The structured transcript (canonical JSON); null when there was no speech.</param>
+/// <param name="Reused">The file's current transcript, or a remembered "no speech", was used instead of transcribing.</param>
+public sealed record StepTranscript(
+    bool NoSpeech,
+    bool Reused,
+    string? Language,
+    string? OutputLanguage,
+    double? Duration,
+    int SegmentCount,
+    int Characters,
+    bool HasTimings,
+    Workflows.WorkingAttachmentValue? Text,
+    Workflows.WorkingAttachmentValue? Segments);
+
+public enum SubtitleFormat
+{
+    Srt,
+    WebVtt,
+}
+
+/// <param name="File">A library file whose current transcript is used, unless <paramref name="Segments"/> is set.</param>
+/// <param name="Segments">A Segments output of a Transcribe step in this run.</param>
+public sealed record SubtitleRequest(Guid OwnerId, Guid RunId, Workflows.FileRef? File, Workflows.WorkingAttachmentRef? Segments, SubtitleFormat Format);

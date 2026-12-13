@@ -1808,5 +1808,211 @@
     "inputs": [],
     "definition": null,
     "layout": null
+  },
+  {
+    "id": "avenvail.transcription.meeting-notes",
+    "slug": "meeting-notes-from-recordings",
+    "pluginId": "avenvail.transcription",
+    "name": "Meeting notes from a recording",
+    "description": "Transcribes each meeting recording you upload to Recordings, writes notes with decisions and follow-ups, and files the recording under Meetings.",
+    "icon": "notebook-pen",
+    "category": "document-processing",
+    "keywords": [
+      "meeting",
+      "notes",
+      "recording",
+      "transcript",
+      "transcription",
+      "speech to text",
+      "whisper",
+      "summary",
+      "follow-ups",
+      "action items",
+      "audio",
+      "video"
+    ],
+    "capabilities": [
+      "ai",
+      "transcription"
+    ],
+    "overview": [
+      "A meeting recording, audio or video, lands in Recordings.",
+      "Avenvail transcribes it and keeps the transcript with the file, where search finds it. A recording without speech is tagged No speech.",
+      "A transcript too long for your AI model is tagged Needs manual notes instead of being summarized in part.",
+      "AI writes meeting notes with a summary, decisions and follow-ups, saved as a Meeting notes attachment.",
+      "AI decides whether it was a 1:1, planning, a client call or something else, and the recording moves to that folder under Meetings."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-uploaded@1",
+    "stepTypes": [
+      "avenvail.transcription.transcribe@1",
+      "avenvail.core.add-tags@1",
+      "avenvail.core.condition@1",
+      "avenvail.core.add-tags@1",
+      "avenvail.ai.generate-text@1",
+      "avenvail.core.add-attachment@1",
+      "avenvail.ai.classify@1",
+      "avenvail.core.move-to-folder@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "transcription",
+        "type": "connection",
+        "name": "Transcription connection",
+        "description": "Leave empty to use the instance\u0027s transcription connection.",
+        "required": false,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "transcription",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "recordings",
+        "type": "folder",
+        "name": "Recordings",
+        "description": "Meeting recordings uploaded here get notes.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      }
+    ],
+    "inputs": [
+      {
+        "key": "max-characters",
+        "type": "number",
+        "name": "Longest transcript for AI, in characters",
+        "description": "Longer transcripts are tagged Needs manual notes instead of being summarized. Keep it within your AI connection\u0027s input limit.",
+        "required": true,
+        "default": 16000,
+        "options": null,
+        "min": 1000,
+        "max": 1000000,
+        "integer": true,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
+  },
+  {
+    "id": "avenvail.transcription.meeting-notes-from-transcripts",
+    "slug": "meeting-notes-from-transcripts",
+    "pluginId": "avenvail.transcription",
+    "name": "Meeting notes from automatic transcripts",
+    "description": "When automatic transcription finishes a recording in Recordings, writes notes with decisions and follow-ups and files the recording under Meetings.",
+    "icon": "notebook-pen",
+    "category": "document-processing",
+    "keywords": [
+      "meeting",
+      "notes",
+      "recording",
+      "transcript",
+      "transcription",
+      "speech to text",
+      "whisper",
+      "summary",
+      "follow-ups",
+      "action items",
+      "audio",
+      "video"
+    ],
+    "capabilities": [
+      "ai"
+    ],
+    "overview": [
+      "Automatic transcription, turned on in Processing settings, transcribes a recording in Recordings.",
+      "Once its processing is done, the workflow starts if the recording has a transcript, and uses that transcript without transcribing again.",
+      "A transcript too long for your AI model is tagged Needs manual notes instead of being summarized in part.",
+      "AI writes meeting notes with a summary, decisions and follow-ups, saved as a Meeting notes attachment.",
+      "AI decides whether it was a 1:1, planning, a client call or something else, and the recording moves to that folder under Meetings."
+    ],
+    "kind": "library",
+    "triggerType": "avenvail.core.file-processed@1",
+    "stepTypes": [
+      "avenvail.core.condition@1",
+      "avenvail.transcription.transcribe@1",
+      "avenvail.core.add-tags@1",
+      "avenvail.core.condition@1",
+      "avenvail.core.add-tags@1",
+      "avenvail.ai.generate-text@1",
+      "avenvail.core.add-attachment@1",
+      "avenvail.ai.classify@1",
+      "avenvail.core.move-to-folder@1"
+    ],
+    "available": true,
+    "unavailable": null,
+    "missing": [],
+    "resources": [
+      {
+        "key": "ai",
+        "type": "connection",
+        "name": "AI connection",
+        "description": null,
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": "ai.chat",
+        "capabilityVersion": 1,
+        "features": [],
+        "limitsTrigger": false
+      },
+      {
+        "key": "recordings",
+        "type": "folder",
+        "name": "Recordings",
+        "description": "Meeting recordings uploaded here get notes.",
+        "required": true,
+        "fieldKey": null,
+        "fieldType": null,
+        "fieldOptions": null,
+        "capability": null,
+        "capabilityVersion": null,
+        "features": null,
+        "limitsTrigger": true
+      }
+    ],
+    "inputs": [
+      {
+        "key": "max-characters",
+        "type": "number",
+        "name": "Longest transcript for AI, in characters",
+        "description": "Longer transcripts are tagged Needs manual notes instead of being summarized. Keep it within your AI connection\u0027s input limit.",
+        "required": true,
+        "default": 16000,
+        "options": null,
+        "min": 1000,
+        "max": 1000000,
+        "integer": true,
+        "maxLength": null
+      }
+    ],
+    "definition": null,
+    "layout": null
   }
 ]

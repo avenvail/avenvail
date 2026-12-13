@@ -218,7 +218,7 @@ function sources(store: DemoStore, file: DemoFile): Source[] {
 	}
 	for (const attachment of d.attachments) {
 		const stored = file.attachmentTexts[attachment.id]
-		if (!stored) continue
+		if (!stored || (attachment.provenance.source === 'transcript' && attachment.kind === 'json')) continue
 		const node = stored.from ? store.catalog.nodes.find(n => n.type === stored.from) : null
 		list.push({ kind: 'attachment', id: attachment.id, name: attachment.name, text: stored.text, score: 10, from: stored.from, fromName: node?.name ?? null, fromIcon: node?.icon ?? null })
 	}

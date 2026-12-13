@@ -8,5 +8,7 @@ public sealed class TranscriptionPlugin : IAvenvailPlugin
     {
         plugin.AddConnectionType<AvenvailTranscriptionConnection, AvenvailTranscriptionConnectionType>();
         plugin.AddConnectionType<SpeechServerConnection, SpeechServerConnectionType>();
+        plugin.AddNode<TranscribeNode, TranscribeExecutor>();
+        plugin.AddNode<SaveSubtitlesNode, SaveSubtitlesExecutor>();
     }
 }

@@ -5,6 +5,7 @@ import { fold, typeOf, words } from './search'
 import { simulatedInDemo } from '~/utils/demo'
 import { textOf } from './documents'
 import { imageDescriptions } from './samples'
+import { hasTranscript, sampleRecording, transcriptText } from './transcripts'
 import { randomCode, touch } from './views'
 
 // A small in-browser workflow runner for the demo. Library steps (conditions, rename, move, tags, fields...) really
@@ -316,7 +317,7 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 		case 'avenvail.ai.classify': {
 			const categories = (settings.categories as { id?: string, key?: string, label?: string, name?: string }[] | undefined) ?? []
 			const have = words(source)
-			const pick = categories.find(c => words(`${c.id ?? c.key ?? ''} ${c.label ?? c.name ?? ''}`).some(w => have.some(h => h.startsWith(w.slice(0, 5))))) ?? categories[0]
+			const pick = categories.find(c => words(`${c.id ?? c.key ?? ''} ${c.label ?? c.name ?? ''}`).some(w => w.length >= 4 && have.some(h => h.startsWith(w.slice(0, 5))))) ?? categories[0]
 			const key = pick?.id ?? pick?.key ?? pick?.label ?? 'other'
 			return { port: 'next', outputs: { category: key, label: pick?.label ?? key, matched: !!pick, confidence: 0.8, probabilities: Object.fromEntries(categories.map(c => [c.id ?? c.key ?? c.label, c === pick ? 0.8 : 0.2 / Math.max(1, categories.length - 1)])), reason: 'Sample classification from the file name and text.', ai } }
 		}
@@ -335,7 +336,13 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 			return { port: 'next', outputs: { summary: body.length > 220 ? `${body.slice(0, 217)}...` : body, ai } }
 		}
 		case 'avenvail.ai.generate-text':
-			return { port: 'next', outputs: { text: `Sample text for "${file?.detail.name ?? 'this run'}". In a real run your AI model writes this.`, ai } }
+			return { port: 'next', outputs: { text: file?.detail.name === sampleRecording.name ? sampleRecording.notes : `Sample text for "${file?.detail.name ?? 'this run'}". In a real run your AI model writes this.`, ai } }
+		case 'avenvail.transcription.transcribe': {
+			const saved = file ? transcriptText(file) : null
+			const text = saved ?? `Sample transcript of ${file?.detail.name ?? 'the recording'}. In a real run your transcription connection writes what was said.`
+			const seconds = file?.detail.media?.durationMs != null ? file.detail.media.durationMs / 1000 : null
+			return { port: 'next', outputs: { text, segments: null, language: 'en', outputLanguage: 'en', duration: seconds, segmentCount: saved ? sampleRecording.segments.length : 1, characters: text.length, reused: saved !== null } }
+		}
 		case 'avenvail.ocr.extract-text': {
 			const found = (file ? textOf(file) : null)?.trim() ?? ''
 			const ocr = { simulated: true, engine: 'sample' }
@@ -455,7 +462,7 @@ function triggerValues(store: DemoStore, definition: Definition, file: DemoFile 
 		const ext = file?.detail.name.split('.').pop()?.toLowerCase() ?? ''
 		return { language: ext && !['txt', 'md'].includes(ext) ? ext : null }
 	}
-	if (type.startsWith('avenvail.core.file-processed@')) return { failed: false, waiting: false, ...options.trigger }
+	if (type.startsWith('avenvail.core.file-processed@')) return { failed: false, waiting: false, hasTranscript: file ? hasTranscript(file) : false, ...options.trigger }
 	if (type.startsWith('avenvail.core.schedule@')) return { scheduledAt: now }
 	if (type.startsWith('avenvail.core.webhook@')) return { body: null, query: {}, headers: {}, method: 'POST', receivedAt: now, ...options.trigger }
 	if (type.startsWith('avenvail.core.upload-quarantined@')) {
