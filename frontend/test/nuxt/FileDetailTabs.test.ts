@@ -228,7 +228,8 @@ describe('FileDetail sections', () => {
 		}
 		const overview = wrapper.find('[data-testid="file-overview"]').text()
 		for (const text of ['video/mp4', 'H.264', '30 fps', 'Mbit/s', '720 × 1280', '0:05']) expect(overview).not.toContain(text)
-		expect(wrapper.find('[data-testid="file-overview"] [data-testid="file-uploaded"]').exists()).toBe(true)
+		expect(wrapper.findAll('[data-testid="file-overview"] dt').map(dt => dt.text())).toEqual(['Folder', 'Uploaded', 'Size'])
+		expect(wrapper.find('[data-testid="file-overview-size"]').text()).toBe('10 bytes')
 		expect(wrapper.find('[data-testid="file-overview"] [data-testid="file-folder"]').exists()).toBe(true)
 		expect(wrapper.find('[data-testid="file-properties"] [data-testid="file-download"]').exists()).toBe(false)
 	})

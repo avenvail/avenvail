@@ -185,7 +185,7 @@ async function screenshotTheme(browser, theme, file, output) {
 		for (const child of panel?.children ?? []) {
 			if (child.tagName === 'DL' && rows.length) {
 				for (const dt of child.querySelectorAll('dt')) {
-					if (!rows.includes(dt.textContent.trim())) dt.parentElement.style.display = 'none'
+					if (!rows.includes(dt.textContent.trim())) dt.style.display = dt.nextElementSibling.style.display = 'none'
 				}
 				continue
 			}
@@ -199,7 +199,7 @@ async function screenshotTheme(browser, theme, file, output) {
 		}
 	}, {
 		keep: [output.tags && 'tags', output.fields && 'fields', output.attachments && 'attachments'].filter(Boolean),
-		rows: [output.folder && 'Folder'].filter(Boolean),
+		rows: [output.folder && 'Folder', output.size && 'Size'].filter(Boolean),
 	})
 	await page.waitForTimeout(300)
 	const box = await inspector.boundingBox()

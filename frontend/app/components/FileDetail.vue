@@ -128,26 +128,28 @@
 							{{ t('fileDetail.download') }}
 						</UButton>
 
-						<dl class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-							<div class="min-w-0">
-								<dt class="text-meta text-muted">
-									{{ t('fileDetail.folder') }}
-								</dt>
-								<dd class="min-w-0">
-									<NuxtLink :to="{ path: '/', query: { folder: file.folderId ?? undefined } }" class="inline-flex items-center gap-1 max-w-full hover:text-highlighted" data-testid="file-folder">
-										<UIcon :name="file.folderId ? 'i-lucide-folder' : 'i-lucide-files'" class="size-4 shrink-0 text-muted" />
-										<span class="truncate">{{ folderPath.length ? folderPath.map(p => p.name).join(' / ') : t('files.title') }}</span>
-									</NuxtLink>
-								</dd>
-							</div>
-							<div class="min-w-0">
-								<dt class="text-meta text-muted">
-									{{ t('fileDetail.uploaded') }}
-								</dt>
-								<dd class="tabular-nums" data-testid="file-uploaded">
-									{{ formatDate(file.createdAt) }}
-								</dd>
-							</div>
+						<dl class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm tabular-nums items-baseline">
+							<dt class="text-muted">
+								{{ t('fileDetail.folder') }}
+							</dt>
+							<dd class="min-w-0">
+								<NuxtLink :to="{ path: '/', query: { folder: file.folderId ?? undefined } }" class="inline-flex items-baseline gap-1 max-w-full hover:text-highlighted" data-testid="file-folder">
+									<UIcon :name="file.folderId ? 'i-lucide-folder' : 'i-lucide-files'" class="size-4 shrink-0 text-muted self-center" />
+									<span class="truncate">{{ folderPath.length ? folderPath.map(p => p.name).join(' / ') : t('files.title') }}</span>
+								</NuxtLink>
+							</dd>
+							<dt class="text-muted">
+								{{ t('fileDetail.uploaded') }}
+							</dt>
+							<dd class="select-text" data-testid="file-uploaded">
+								{{ formatDate(file.createdAt) }}
+							</dd>
+							<dt class="text-muted">
+								{{ t('fileDetail.size') }}
+							</dt>
+							<dd class="select-text" data-testid="file-overview-size">
+								{{ formatBytes(file.size) }}
+							</dd>
 						</dl>
 
 						<p v-if="file.createdBy" class="flex items-start gap-2 text-meta text-muted" data-testid="file-created-by">
