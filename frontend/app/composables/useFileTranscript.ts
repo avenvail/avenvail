@@ -11,6 +11,8 @@ export function touchesTranscript(change: LiveChange, fileId: string) {
 /** A file's transcript, kept current as transcriptions finish, plus the captions track the players use. */
 export function useFileTranscript(fileId: () => string | null | undefined, enabled: () => boolean = () => true) {
 	const transcript = ref<TranscriptItem | null>(null)
+	const loading = ref(false)
+	const error = ref<string | null>(null)
 	const live = useLiveEvents()
 	let generation = 0
 
@@ -19,19 +21,31 @@ export function useFileTranscript(fileId: () => string | null | undefined, enabl
 		const current = ++generation
 		if (!id || !enabled()) {
 			transcript.value = null
+			loading.value = false
+			error.value = null
 			return
 		}
+		loading.value = true
 		try {
 			const { data } = await Api.getTranscript({ path: { fileId: id } })
-			if (current === generation && fileId() === id) transcript.value = data ?? null
+			if (current !== generation || fileId() !== id) return
+			transcript.value = data ?? null
+			error.value = null
 		}
-		catch {
-			if (current === generation) transcript.value = null
+		catch (e) {
+			if (current !== generation) return
+			transcript.value = null
+			error.value = problemMessage(e)
+		}
+		finally {
+			if (current === generation) loading.value = false
 		}
 	}
 
 	watch(fileId, (id, previous) => {
-		if (id !== previous) transcript.value = null
+		if (id === previous) return
+		transcript.value = null
+		error.value = null
 	}, { flush: 'sync' })
 	watch([fileId, enabled], load, { immediate: true })
 	live.on('files.changed', (change) => {
@@ -50,5 +64,5 @@ export function useFileTranscript(fileId: () => string | null | undefined, enabl
 		}
 	})
 
-	return { transcript, captions, load }
+	return { transcript, loading, error, captions, load }
 }

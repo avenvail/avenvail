@@ -125,7 +125,7 @@
 						</template>
 					</p>
 					<div
-						class="invisible absolute end-1 top-1 flex gap-0.5 rounded-md bg-default opacity-0 shadow-xs ring ring-default transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 motion-reduce:transition-none"
+						class="pointer-events-none absolute end-1 top-1 flex gap-0.5 rounded-md bg-default opacity-0 shadow-xs ring ring-default transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 motion-reduce:transition-none"
 						data-testid="transcript-segment-actions"
 					>
 						<AppIconButton icon="i-lucide-copy" size="xs" :label="t('transcription.transcript.copySegment')" @click="copy(s.text)" />
@@ -242,6 +242,7 @@ const discardTarget = ref<{ fileId: string, revision: number } | null>(null)
 const discarding = ref(false)
 let disposed = false
 let scrollTop = 0
+let hiddenActiveId: number | null = null
 onBeforeUnmount(() => { disposed = true })
 
 const matches = computed(() => matchingSegments(segments.value, query.value))
@@ -348,10 +349,13 @@ watch(follow, (on) => {
 })
 
 watch(() => props.visible, async (visible) => {
-	if (!visible) return
+	if (!visible) {
+		hiddenActiveId = activeId.value
+		return
+	}
 	await nextTick()
 	if (list.value) list.value.scrollTop = scrollTop
-	if (follow.value && !session.value) reveal(activeId.value)
+	if (follow.value && !session.value && activeId.value !== hiddenActiveId) reveal(activeId.value)
 })
 
 function step(delta: number) {

@@ -237,6 +237,19 @@ describe('FileDetail sections', () => {
 	})
 })
 
+describe('FileDetail folder', () => {
+	it('says Root only for files outside any folder, and never guesses an unresolved folder', async () => {
+		getFile.mockResolvedValue({ data: file({ mimeType: 'image/png', name: 'a.png', folderId: 'not-loaded' }) })
+		const wrapper = await mount()
+		expect(wrapper.find('[data-testid="file-folder"]').text()).toBe('')
+
+		listFolders.mockResolvedValue({ data: { items: [{ id: 'not-loaded', name: 'Receipts', parentId: null }] } })
+		await useFolders().refresh()
+		await flushPromises()
+		expect(wrapper.find('[data-testid="file-folder"]').text()).toBe('Receipts')
+	})
+})
+
 describe('FileDetail duplicates', () => {
 	const toggle = (w: VueWrapper) => w.find('[data-testid="section-duplicates-toggle"]')
 	const copy = (id: string, folderId: string | null, createdAt = '2026-12-11T15:30:00Z') => ({ id, name: 'screenshot-02997.png', folderId, createdAt })
@@ -269,6 +282,7 @@ describe('FileDetail duplicates', () => {
 		listFolders.mockResolvedValue({ data: { items: [{ id: 'archive', name: 'Archive', parentId: null }] } })
 		getFile.mockResolvedValue({ data: file({ mimeType: 'image/png', name: 'a.png', copies }) })
 		const wrapper = await mount()
+		await useFolders().refresh()
 		expect(wrapper.find('[data-testid="section-duplicates-summary"]').text()).toBe('6 other copies')
 		await toggle(wrapper).trigger('click')
 		await flushPromises()

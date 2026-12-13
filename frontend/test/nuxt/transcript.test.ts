@@ -1,7 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SharingShareDialog, TranscriptionTranscript } from '#components'
+import { SharingShareDialog, TranscriptionTranscript, TranscriptionTranscriptTab } from '#components'
 import * as Api from '~/api/generated'
 import type { TranscriptItem, TranscriptSegment } from '~/api/generated'
 import { touchesTranscript } from '~/composables/useFileTranscript'
@@ -275,6 +275,43 @@ describe('Transcript', () => {
 		expect(list.scrollTop).toBe(120)
 	})
 
+	it('keeps the reader\'s place on return unless playback moved on while hidden', async () => {
+		const audio = document.createElement('audio')
+		Object.defineProperty(audio, 'currentTime', { value: 0, writable: true })
+		const wrapper = await mount(transcript(), audio)
+		const list = wrapper.find('[data-testid="transcript-segments"]')
+		const box = list.element as HTMLElement
+		box.scrollTop = 120
+		await list.trigger('scroll')
+		await wrapper.setProps({ visible: false })
+		await wrapper.setProps({ visible: true })
+		await flushPromises()
+		expect(box.scrollTop).toBe(120)
+
+		await wrapper.setProps({ visible: false })
+		audio.currentTime = 4
+		audio.dispatchEvent(new Event('timeupdate'))
+		await wrapper.setProps({ visible: true })
+		await flushPromises()
+		expect(box.scrollTop).toBe(0)
+	})
+
+	it('keeps line actions in the tab order when there is no player', async () => {
+		const wrapper = await mount(transcript())
+		expect(wrapper.find('[data-testid="transcript-seek"]').attributes('disabled')).toBeDefined()
+		const actions = wrapper.findAll('[data-testid="transcript-segment-actions"]')
+		expect(actions).toHaveLength(3)
+		for (const a of actions) expect(a.classes()).not.toContain('invisible')
+		const copy = actions[1]!.find('button[aria-label="Copy this line"]')
+		const edit = actions[1]!.find('[data-testid="transcript-segment-edit"]')
+		for (const b of [copy, edit]) {
+			expect(b.attributes('disabled')).toBeUndefined()
+			expect(b.attributes('tabindex')).not.toBe('-1')
+			;(b.element as HTMLElement).focus()
+			expect(document.activeElement).toBe(b.element)
+		}
+	})
+
 	it('offers the subtitle downloads for an outdated transcript too', async () => {
 		const wrapper = await mount(transcript({ state: 'outdated', edited: true }))
 		await wrapper.find('[data-testid="transcript-actions"]').trigger('click')
@@ -309,6 +346,44 @@ describe('useFileTranscript', () => {
 		id.value = 'f2'
 		expect(state.transcript.value).toBeNull()
 		expect(state.captions.value).toBeNull()
+	})
+})
+
+describe('useFileTranscript loading', () => {
+	it('reports a failed load and recovers on retry', async () => {
+		const getTranscript = Api.getTranscript as unknown as Fn
+		getTranscript.mockRejectedValueOnce({ data: { title: 'Server error', status: 500 } })
+		let state!: ReturnType<typeof useFileTranscript>
+		await mountSuspended(defineComponent({
+			setup() {
+				state = useFileTranscript(() => 'f1')
+				return () => h('div')
+			},
+		}))
+		await flushPromises()
+		expect(state.transcript.value).toBeNull()
+		expect(state.loading.value).toBe(false)
+		expect(state.error.value).toBeTruthy()
+
+		getTranscript.mockResolvedValueOnce({ data: transcript() })
+		await state.load()
+		expect(state.error.value).toBeNull()
+		expect(state.transcript.value?.revision).toBe(4)
+	})
+})
+
+describe('Transcript tab loading', () => {
+	it('shows the load error with a retry instead of spinning forever', async () => {
+		const wrapper = await mountSuspended(TranscriptionTranscriptTab, { props: { fileId: 'f1', transcribable: true, hasTranscript: true, transcript: null, status: null, loading: false, loadError: 'Server error' } })
+		mounted.push(wrapper)
+		expect(wrapper.find('[data-testid="transcript-loading"]').exists()).toBe(false)
+		expect(wrapper.find('[data-testid="transcript-load-error"]').text()).toContain('Couldn\'t load the transcript')
+		expect(wrapper.find('[data-testid="transcript-load-error"]').text()).toContain('Server error')
+		await wrapper.find('[data-testid="transcript-load-retry"]').trigger('click')
+		expect(wrapper.emitted('retry')).toHaveLength(1)
+
+		await wrapper.setProps({ loading: true })
+		expect(wrapper.find('[data-testid="transcript-loading"]').exists()).toBe(true)
 	})
 })
 

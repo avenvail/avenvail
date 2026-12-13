@@ -41,7 +41,20 @@
 			</UButton>
 		</div>
 
-		<div v-else-if="hasTranscript" class="grid place-items-center py-8">
+		<div v-else-if="hasTranscript && loadError && !loading" class="flex flex-col items-center gap-1 px-4 py-8 text-center" data-testid="transcript-load-error">
+			<UIcon name="i-lucide-circle-alert" class="mb-1 size-6 text-error" />
+			<p class="text-sm font-medium text-highlighted">
+				{{ t('transcription.transcript.loadError') }}
+			</p>
+			<p class="max-w-60 text-sm text-muted break-words">
+				{{ loadError }}
+			</p>
+			<UButton size="sm" color="neutral" variant="outline" icon="i-lucide-rotate-cw" class="mt-3" data-testid="transcript-load-retry" @click="emit('retry')">
+				{{ t('transcription.status.retry') }}
+			</UButton>
+		</div>
+
+		<div v-else-if="hasTranscript" class="grid place-items-center py-8" data-testid="transcript-loading">
 			<UIcon name="i-lucide-loader-circle" class="size-5 text-muted animate-spin motion-reduce:animate-none" />
 		</div>
 
@@ -90,8 +103,10 @@ const props = withDefaults(defineProps<{
 	segmentsUrl?: string | null
 	/** Skipped automatic transcriptions, explained in the empty state. */
 	skipped?: ProcessingItem[]
-}>(), { cancelling: false, media: null, visible: true, segmentsUrl: null, skipped: () => [] })
-const emit = defineEmits<{ changed: [transcript: TranscriptItem | null], cancel: [] }>()
+	loading?: boolean
+	loadError?: string | null
+}>(), { cancelling: false, media: null, visible: true, segmentsUrl: null, skipped: () => [], loading: false, loadError: null })
+const emit = defineEmits<{ changed: [transcript: TranscriptItem | null], cancel: [], retry: [] }>()
 
 const { t } = useI18n()
 const { openFor } = useTranscribeDialog()

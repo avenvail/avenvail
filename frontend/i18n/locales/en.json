@@ -7679,7 +7679,8 @@
       "infoUnknown": "Unknown",
       "editedOn": "Yes, {date}",
       "notEdited": "No",
-      "downloadSegments": "Download segments (JSON)"
+      "downloadSegments": "Download segments (JSON)",
+      "loadError": "Couldn't load the transcript"
     },
     "empty": {
       "title": "No transcript yet",

@@ -135,7 +135,7 @@
 							<dd class="min-w-0">
 								<NuxtLink :to="{ path: '/', query: { folder: file.folderId ?? undefined } }" class="inline-flex items-baseline gap-1 max-w-full hover:text-highlighted" data-testid="file-folder">
 									<UIcon :name="file.folderId ? 'i-lucide-folder' : 'i-lucide-files'" class="size-4 shrink-0 text-muted self-center" />
-									<span class="truncate">{{ folderPath.length ? folderPath.map(p => p.name).join(' / ') : t('fileDetail.rootFolder') }}</span>
+									<span class="truncate">{{ folderLabel }}</span>
 								</NuxtLink>
 							</dd>
 							<dt class="text-muted">
@@ -217,6 +217,9 @@
 						:visible="transcriptOpen"
 						:segments-url="segmentsUrl"
 						:skipped="transcriptSkipped"
+						:loading="transcriptLoading"
+						:load-error="transcriptError"
+						@retry="loadTranscript"
 						@changed="loadTranscript"
 						@cancel="cancelTranscription"
 					/>
@@ -292,7 +295,7 @@ const notRunnable: (string | null)[] = ['needs_connection', 'over_processor_limi
 const runnable = (r: { processor: string, skipReason: string | null }) => r.processor !== transcriptionProcessor && !notRunnable.includes(r.skipReason)
 const hasTranscript = computed(() => file.value?.attachments.some(isTranscriptAttachment) ?? false)
 const transcribable = computed(() => !!file.value && isTranscribable(file.value.mimeType))
-const { transcript, captions, load: loadTranscript } = useFileTranscript(() => file.value?.id, () => hasTranscript.value)
+const { transcript, loading: transcriptLoading, error: transcriptError, captions, load: loadTranscript } = useFileTranscript(() => file.value?.id, () => hasTranscript.value)
 const { status: transcriptionStatus, cancelling: cancellingTranscription, cancel: cancelTranscription } = useFileTranscriptionStatus(() => file.value?.id, () => transcribable.value)
 const transcribing = computed(() => !!transcriptionStatus.value?.active)
 const segmentsUrl = computed(() => file.value?.attachments.find(a => isTranscriptAttachment(a) && a.kind === 'json')?.contentUrl ?? null)
@@ -438,8 +441,13 @@ function onShareCreated(share: Share) {
 	emit('changed', f)
 }
 
-const { path } = useFolders()
-const folderPath = computed(() => path(file.value?.folderId ?? null))
+const { path, ensure: ensureFolders } = useFolders()
+onMounted(() => { ensureFolders().catch(() => {}) })
+const folderLabel = computed(() => {
+	const id = file.value?.folderId
+	if (!id) return t('fileDetail.rootFolder')
+	return path(id).map(p => p.name).join(' / ')
+})
 const moveOpen = ref(false)
 const moving = ref(false)
 
