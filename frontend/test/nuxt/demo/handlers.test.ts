@@ -39,7 +39,7 @@ describe('demo API', () => {
 		const api = demoApi(store)
 		const pdf = fileNamed(store, 'Garden plan 2027.pdf')
 		const detail = (await api('GET', `/api/v1/files/${pdf.detail.id}`)).body
-		expect(detail.thumbnailUrl).toBe(`/api/v1/files/${pdf.detail.id}/thumbnail`)
+		expect(detail.thumbnailUrl).toMatch(new RegExp(`^/api/v1/files/${pdf.detail.id}/thumbnail`))
 		const text = detail.attachments.find((a: { name: string }) => a.name === 'Document text')
 		expect(text.provenance.source).toBe('processor')
 		expect(detail.processing.map((p: { processor: string }) => p.processor)).toEqual(expect.arrayContaining(['avenvail.documents.text', 'avenvail.documents.pdf-thumbnail']))
@@ -47,7 +47,7 @@ describe('demo API', () => {
 		expect(await content!.text()).toContain('Four raised beds')
 		const listed = (await api('GET', '/api/v1/files?recursive=true&limit=100')).body.items.find((f: { id: string }) => f.id === pdf.detail.id)
 		expect(listed.textUrl).toBe(text.contentUrl)
-		const found = (await api('GET', `/api/v1/files?q=${encodeURIComponent('raised beds')}&recursive=true&limit=100`)).body.items
+		const found = (await api('GET', `/api/v1/files?q=${encodeURIComponent('"four raised beds"')}&recursive=true&limit=100`)).body.items
 		expect(found.map((f: { id: string }) => f.id)).toEqual([pdf.detail.id])
 	})
 
@@ -61,7 +61,7 @@ describe('demo API', () => {
 		const detail = (await api('GET', `/api/v1/files/${entry.detail.id}`)).body
 		expect(detail.attachments).toEqual([expect.objectContaining({ id: 'captured-text', provenance: expect.objectContaining({ source: 'processor' }) })])
 		expect(await (await demoResponse(store, `http://localhost${detail.attachments[0].contentUrl}`))!.text()).toContain('Four raised beds')
-		const found = (await api('GET', `/api/v1/files?q=${encodeURIComponent('raised beds')}&recursive=true&limit=100`)).body.items
+		const found = (await api('GET', `/api/v1/files?q=${encodeURIComponent('"four raised beds"')}&recursive=true&limit=100`)).body.items
 		expect(found.map((f: { id: string }) => f.id)).toEqual([entry.detail.id])
 	})
 

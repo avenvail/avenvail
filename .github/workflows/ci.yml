@@ -504,6 +504,7 @@ jobs:
         shard: [1, 2, 3, 4]
     env:
       AVENVAIL_E2E_SECRET: e2e-bootstrap-secret-0123456789
+      AVENVAIL_E2E_FAKES_HOST: host.docker.internal
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -515,6 +516,8 @@ jobs:
       - name: Start Avenvail
         run: >
           docker run -d --name avenvail -p 8080:8080
+          --add-host=host.docker.internal:host-gateway
+          -e Avenvail__Outbound__AllowedHosts__0=host.docker.internal
           --tmpfs /data:rw,mode=1777
           -e Avenvail__BaseUrl=http://localhost:8080
           -e Avenvail__BootstrapSecret=$AVENVAIL_E2E_SECRET

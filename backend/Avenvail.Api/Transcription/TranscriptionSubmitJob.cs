@@ -59,7 +59,7 @@ public sealed class TranscriptionSubmitJob(
 
     /// <summary>
     /// Checks again, after the recording was prepared (which can take minutes), that nothing stopped it meanwhile: the job ended or
-    /// was cancelled, the connection changed, or a hosted destination's confirmation was withdrawn.
+    /// was cancelled, the connection changed, a hosted destination's confirmation was withdrawn, or no request is waiting any more.
     /// </summary>
     private async Task<bool> StillSendableAsync(TranscriptionJob job, CancellationToken ct)
     {
@@ -78,7 +78,8 @@ public sealed class TranscriptionSubmitJob(
         {
             return false;
         }
-        if (!await Service.RecheckConsentAsync(job, connection, ct))
+        if (!await Service.RecheckConsentAsync(job, connection, ct)
+            || !await Db.Set<TranscriptionJobConsumer>().AnyAsync(c => c.JobId == job.Id && c.DetachedAt == null && c.Outcome == null, ct))
         {
             await FinishCancelledAsync(job, ct);
             return false;

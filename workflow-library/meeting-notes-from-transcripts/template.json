@@ -1,0 +1,249 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.transcription.meeting-notes-from-transcripts",
+  "name": "Meeting notes from automatic transcripts",
+  "description": "When automatic transcription finishes a recording in Recordings, writes notes with decisions and follow-ups and files the recording under Meetings.",
+  "icon": "notebook-pen",
+  "category": "document-processing",
+  "keywords": [
+    "meeting",
+    "notes",
+    "recording",
+    "transcript",
+    "transcription",
+    "speech to text",
+    "whisper",
+    "summary",
+    "follow-ups",
+    "action items",
+    "audio",
+    "video"
+  ],
+  "overview": [
+    "Automatic transcription, turned on in Processing settings, transcribes a recording in Recordings.",
+    "Once its processing is done, the workflow starts if the recording has a transcript, and uses that transcript without transcribing again.",
+    "A transcript too long for your AI model is tagged Needs manual notes instead of being summarized in part.",
+    "AI writes meeting notes with a summary, decisions and follow-ups, saved as a Meeting notes attachment.",
+    "AI decides whether it was a 1:1, planning, a client call or something else, and the recording moves to that folder under Meetings."
+  ],
+  "resources": [
+    {
+      "key": "ai",
+      "type": "connection",
+      "name": "AI connection"
+    },
+    {
+      "key": "recordings",
+      "type": "folder",
+      "name": "Recordings",
+      "description": "Meeting recordings uploaded here get notes."
+    }
+  ],
+  "inputs": [
+    {
+      "key": "max-characters",
+      "type": "number",
+      "name": "Longest transcript for AI, in characters",
+      "description": "Longer transcripts are tagged Needs manual notes instead of being summarized. Keep it within your AI connection's input limit.",
+      "default": 16000,
+      "min": 1000,
+      "max": 1000000,
+      "integer": true
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-processed@1",
+      "settings": {
+        "mimeTypes": [
+          "audio",
+          "video"
+        ],
+        "folder": {
+          "resource": "recordings"
+        },
+        "onlyComplete": false
+      }
+    },
+    "steps": [
+      {
+        "id": "has-transcript",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "trigger.hasTranscript"
+              },
+              "operator": "equals",
+              "operand": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "transcribe",
+        "type": "avenvail.transcription.transcribe@1",
+        "settings": {}
+      },
+      {
+        "id": "tag-silent",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "names": [
+            "No speech"
+          ]
+        }
+      },
+      {
+        "id": "fits",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.transcribe.characters"
+              },
+              "operator": "lte",
+              "operand": {
+                "input": "max-characters"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "tag-long",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "names": [
+            "Needs manual notes"
+          ]
+        }
+      },
+      {
+        "id": "notes",
+        "type": "avenvail.ai.generate-text@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "prompt": "Write meeting notes from this transcript of a recording, in Markdown, in the transcript's language.\n\n## Summary\nTwo to four sentences on what the meeting was about.\n\n## Decisions\nA list of what was decided. Write \"None\" when nothing was.\n\n## Follow-ups\nA list of tasks, each with who owns it and the due date when one was named. Write \"None\" when there are none.\n\nUse only what the transcript says. Don't invent names, dates or decisions.",
+          "text": {
+            "ref": "steps.transcribe.text"
+          },
+          "format": "markdown",
+          "maxInputCharacters": {
+            "input": "max-characters"
+          },
+          "whenTooLong": "fail"
+        }
+      },
+      {
+        "id": "attach",
+        "type": "avenvail.core.add-attachment@1",
+        "settings": {
+          "name": "Meeting notes",
+          "content": {
+            "ref": "steps.notes.text"
+          },
+          "kind": "markdown"
+        }
+      },
+      {
+        "id": "classify",
+        "type": "avenvail.ai.classify@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "method": "language",
+          "text": {
+            "ref": "steps.transcribe.text"
+          },
+          "allowNoMatch": false,
+          "categories": [
+            {
+              "id": "one-on-one",
+              "label": "1:1",
+              "description": "A conversation between two people, such as a check-in with a manager or a colleague."
+            },
+            {
+              "id": "planning",
+              "label": "Planning",
+              "description": "A team meeting about plans, priorities, schedules or a project's status."
+            },
+            {
+              "id": "client-call",
+              "label": "Client call",
+              "description": "A call with a customer, client, supplier or anyone outside the team."
+            },
+            {
+              "id": "other",
+              "label": "Other",
+              "description": "Any other recording."
+            }
+          ],
+          "maxInputCharacters": {
+            "input": "max-characters"
+          },
+          "whenTooLong": "fail"
+        }
+      },
+      {
+        "id": "move",
+        "type": "avenvail.core.move-to-folder@1",
+        "settings": {
+          "createPath": {
+            "template": "Meetings/{{ steps.classify.label }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "has-transcript"
+      },
+      {
+        "from": "has-transcript",
+        "port": "true",
+        "to": "transcribe"
+      },
+      {
+        "from": "transcribe",
+        "port": "no-speech",
+        "to": "tag-silent"
+      },
+      {
+        "from": "transcribe",
+        "to": "fits"
+      },
+      {
+        "from": "fits",
+        "port": "false",
+        "to": "tag-long"
+      },
+      {
+        "from": "fits",
+        "port": "true",
+        "to": "notes"
+      },
+      {
+        "from": "notes",
+        "to": "attach"
+      },
+      {
+        "from": "attach",
+        "to": "classify"
+      },
+      {
+        "from": "classify",
+        "to": "move"
+      }
+    ]
+  }
+}

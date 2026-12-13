@@ -20,6 +20,17 @@ test('opens the sample library with the demo notice', async ({ page }) => {
 	await expect(page.getByText('Dog on the pier.jpg')).toBeVisible()
 })
 
+test('plays the sample meeting with its transcript and meeting notes', async ({ page }) => {
+	await page.goto('/')
+	await page.getByPlaceholder('Search files…').fill('drip irrigation')
+	await page.getByTestId('file-list').getByTestId('file-card').filter({ hasText: 'Garden planning call.mp3' }).click()
+	const detail = page.getByTestId('file-detail')
+	await expect(detail).toContainText('Meetings / Planning')
+	await detail.getByRole('tab', { name: 'Transcript' }).click()
+	await expect(detail.getByTestId('transcript')).toContainText('I\'ll order the drip irrigation kit before Friday.')
+	await expect(detail.locator('track[kind="captions"]')).toHaveCount(1)
+})
+
 test('shows simulated steps in workflow runs', async ({ page }) => {
 	await page.goto('/automations')
 	await page.getByText('Make images searchable').click()

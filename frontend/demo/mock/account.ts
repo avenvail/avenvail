@@ -71,7 +71,6 @@ export function accountHandlers(store: DemoStore): HttpHandler[] {
 				status('avenvail.media.poster', count(m => m === 'video/mp4' || m === 'video/webm'), 60 * 1024),
 			]
 		}),
-		on(H.handleGetFileTranscription, () => ({ active: null, failed: null })),
 		on(H.handleListAssistantTokens, () => []),
 		on(H.handleGetAssistantStatus, () => ({ enabled: false, endpointUrl: `${origin()}/mcp`, canChange: false, scopes: ['files:read'] })),
 		on(H.handleGetSourceCode, () => ({ license: 'AGPL-3.0-or-later', url: 'https://github.com/avenvail/avenvail' })),

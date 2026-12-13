@@ -92,7 +92,15 @@ public static class WorkflowKinds
 
 /// <param name="MayBeEmpty">The output can be null even when the step succeeds, such as a category when nothing matched.</param>
 /// <param name="Example">An illustrative value shown with the output in the editor, such as <c>0.85</c>.</param>
-public sealed record NodeOutput(string Name, WorkflowType Type, bool Sensitive = false, string? Label = null, string? Description = null, bool MayBeEmpty = false, string? Example = null);
+/// <param name="Placeholder">
+/// What a test gives this output when the step doesn't run, for steps after it that need a value they can read, such as a valid
+/// document. Null for the type's default.
+/// </param>
+public sealed record NodeOutput(string Name, WorkflowType Type, bool Sensitive = false, string? Label = null, string? Description = null, bool MayBeEmpty = false, string? Example = null,
+    [property: JsonIgnore] OutputPlaceholder? Placeholder = null);
+
+/// <summary>A test's stand-in for an output: the text of a string, or a working attachment's content and kind.</summary>
+public sealed record OutputPlaceholder(string Content, AttachmentKind Kind = AttachmentKind.Text);
 
 public sealed record RetryPolicy(int MaxAttempts = 3, TimeSpan? BaseDelay = null);
 

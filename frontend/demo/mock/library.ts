@@ -6,6 +6,7 @@ import { deleteBlob, getBlob, putBlob } from './blobs'
 import { detectType, isInlineImage, plainText, servingHeaders, sniffBytes } from './contentTypes'
 import { pdfThumbnail } from './pdfThumbnails'
 import { attachDocumentText, boundedText, docx, docxText, maxTextBytes, pdfText, processingItem, readsText } from './documents'
+import { hasTranscript } from './transcripts'
 import { readMedia, videoThumbnail } from './videoThumbnails'
 import { notFound, on, Problem, query } from './http'
 import { parse, search, sortResults, type SearchResult } from './search'
@@ -208,7 +209,7 @@ async function processed(store: DemoStore, file: DemoFile, blob: Blob) {
 	const media = /^(?:video|audio)\//.test(type)
 	const failed = (media && !read) || textFailed || (type === 'application/pdf' && !thumbnail)
 	if (file.trashedAt) return
-	store.emit('file-processed', file, undefined, undefined, { failed, waiting: false })
+	store.emit('file-processed', file, undefined, undefined, { failed, waiting: false, hasTranscript: hasTranscript(file) })
 }
 
 /** Finishes processing that a reload cut short: uploads without their PDF thumbnail or Document text outcome yet. */

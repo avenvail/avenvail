@@ -2,6 +2,7 @@
 export const integrations: Record<string, { label: string, icon: string, docs: string }> = {
 	'ai': { label: 'AI', icon: 'i-lucide-sparkles', docs: '/connections/ai-providers' },
 	'ocr': { label: 'OCR', icon: 'i-lucide-scan-text', docs: '/ocr' },
+	'transcription': { label: 'Transcription', icon: 'i-lucide-audio-lines', docs: '/transcription/connections' },
 	'notify': { label: 'Notifications', icon: 'i-lucide-bell', docs: '/connections/notifications' },
 	'email': { label: 'Email', icon: 'i-lucide-mail', docs: '/connections/email' },
 	'avenvail.webdav.files': { label: 'WebDAV and Nextcloud', icon: 'i-lucide-hard-drive', docs: '/connections/storage' },
@@ -13,6 +14,7 @@ export const integrations: Record<string, { label: string, icon: string, docs: s
 
 /** Workers a template needs although it names no connection, by the step that reads what they found. */
 export const workers: Record<string, { label: string, description: string, icon: string, docs: string }> = {
+	'avenvail.transcription.transcribe@1': { label: 'Transcription', description: 'Avenvail Transcription on your server, or a speech-to-text service, set up as a connection.', icon: 'i-lucide-audio-lines', docs: '/transcription' },
 	'avenvail.media.read-metadata@1': { label: 'Avenvail Media worker', description: 'Reads each video\'s length and size, on your server.', icon: 'i-lucide-clapperboard', docs: '/media/setup' },
 }
 

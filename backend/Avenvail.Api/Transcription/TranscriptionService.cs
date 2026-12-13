@@ -15,7 +15,10 @@ namespace Avenvail.Api.Transcription;
 /// <summary>A request to transcribe a library file or a workflow run's content with one connection.</summary>
 /// <param name="OwnerId">Whose file or run it is.</param>
 /// <param name="Language">BCP 47, or null to detect.</param>
-/// <param name="MaxDuration">Seconds; the automatic limit, sent to engines that can enforce it.</param>
+/// <param name="MaxDuration">
+/// Seconds; the automatic limit. A job is sent with the limit of the request that started it; a request with a looser limit (or
+/// none) that joins it gets it sent again without the stricter one if the engine refuses the recording as too long.
+/// </param>
 /// <param name="SaveToFile">Write the result as the file's transcript. Only for library files.</param>
 /// <param name="OverwriteEditedConfirmed">The person confirmed replacing an edited transcript. Ignored for automatic and bulk requests.</param>
 /// <param name="ExpectedRevision">The connection's revision the request was confirmed with; refused when it changed since.</param>
@@ -114,6 +117,10 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
             }
             sourceBlobId = blobId;
             sourceKey = $"file:{fileId:N}:{blobId:N}";
+            if (ask.SaveToFile && ask.RunId is { } requestingRun && await IsTestRunAsync(db, requestingRun, ct))
+            {
+                ask = ask with { SaveToFile = false };
+            }
             if (ask.SaveToFile)
             {
                 baseRevision = file.TranscriptRevision;
@@ -145,8 +152,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         }
 
         var language = string.IsNullOrWhiteSpace(ask.Language) ? null : ask.Language.Trim();
-        var joinKey = string.Join('|', sourceKey, $"{connection.Id:N}:{connection.Revision}", language ?? "*", ask.Translate ? "en" : "-",
-            ask.MaxDuration?.ToString("R", CultureInfo.InvariantCulture) ?? "-");
+        var joinKey = string.Join('|', sourceKey, $"{connection.Id:N}:{connection.Revision}", language ?? "*", ask.Translate ? "en" : "-");
         for (var attempt = 0; ; attempt++)
         {
             try
@@ -159,6 +165,10 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
             }
         }
     }
+
+    /// <summary>Whether a workflow run is a test, whose requests never save to the file. A run that's gone counts as one.</summary>
+    internal static async Task<bool> IsTestRunAsync(AvenvailDbContext db, Guid runId, CancellationToken ct) =>
+        await db.WorkflowRuns.AsNoTracking().Where(r => r.Id == runId).Select(r => (bool?)r.Test).SingleOrDefaultAsync(ct) ?? true;
 
     /// <summary>Whether a request may use the instance's transcription connection, by <see cref="TranscriptionProcessing.MayUse"/>.</summary>
     private async Task<bool> InstanceAllowsAsync(Connection connection, TranscriptionOrigin origin, Guid? requestedBy, CancellationToken ct) =>
@@ -287,6 +297,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
             StepId = ask.StepId,
             BaseRevision = baseRevision,
             SaveToFile = ask.SaveToFile,
+            MaxDuration = ask.MaxDuration,
             OverwriteEditedConfirmed = confirmed,
             ProcessorAttempt = ask.ProcessorAttempt,
         };
@@ -296,7 +307,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         return new TranscriptionTicket(consumer.Id, job.Id, joined);
     }
 
-    /// <summary>Withdraws one request. The job is cancelled once no request remains.</summary>
+    /// <summary>Withdraws one request. The job is cancelled once no request is still waiting on it.</summary>
     public async Task DetachAsync(Guid consumerId, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -308,7 +319,7 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         consumer.DetachedAt = DateTime.UtcNow;
         consumer.Outcome ??= TranscriptionConsumerOutcomes.Detached;
         await db.SaveChangesAsync(ct);
-        if (!await db.Set<TranscriptionJobConsumer>().AnyAsync(c => c.JobId == consumer.JobId && c.DetachedAt == null, ct))
+        if (!await db.Set<TranscriptionJobConsumer>().AnyAsync(c => c.JobId == consumer.JobId && c.DetachedAt == null && c.Outcome == null, ct))
         {
             await RequestCancelAsync(consumer.JobId, ct);
         }
@@ -339,16 +350,19 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
                select new TranscriptionConsumerStatus(c.Id, j.Id, j.State, j.Progress, c.Outcome, j.ErrorCode, j.Error)).SingleOrDefaultAsync(ct);
 
     /// <summary>
-    /// The result kept for a consumer that doesn't save to the file and is still waiting for it, or null when there is none (yet).
-    /// A consumer that detached, or one that saved to the file, never reads the result kept for others.
+    /// The result kept for a consumer that doesn't save to the file, or for a workflow's request whatever happened to the file's
+    /// transcript, or null when there is none (yet). A consumer that detached, or a person's or processing's request that saved
+    /// to the file, never reads the result kept for others.
     /// </summary>
     public async Task<TranscriptDocument?> ResultAsync(Guid consumerId, CancellationToken ct)
     {
         var key = await (from c in db.Set<TranscriptionJobConsumer>().AsNoTracking()
                          join j in db.Set<TranscriptionJob>().AsNoTracking() on c.JobId equals j.Id
                          join b in db.Blobs.AsNoTracking() on j.ResultBlobId equals b.Id
-                         where c.Id == consumerId && c.DetachedAt == null && c.Outcome == TranscriptionConsumerOutcomes.Result
-                             && j.State == TranscriptionJobState.Completed
+                         where c.Id == consumerId && c.DetachedAt == null && j.State == TranscriptionJobState.Completed
+                             && (c.Outcome == TranscriptionConsumerOutcomes.Result
+                                 || (c.Origin == TranscriptionOrigin.Workflow && (c.Outcome == TranscriptionConsumerOutcomes.Saved
+                                     || c.Outcome == TranscriptionConsumerOutcomes.KeptEdited || c.Outcome == TranscriptionConsumerOutcomes.Superseded)))
                          select b.ObjectKey).SingleOrDefaultAsync(ct);
         if (key is null)
         {
@@ -535,10 +549,64 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         return true;
     }
 
+    /// <summary>The states of a workflow run that may still be waiting on a transcription.</summary>
+    internal static readonly RunState[] ActiveRunStates = [RunState.Queued, RunState.Running, RunState.Retrying, RunState.Waiting, RunState.NeedsAttention];
+
+    /// <summary>
+    /// Withdraws a workflow run's requests as it is cancelled, in the caller's transaction, and cancels the jobs no other request
+    /// waits on. Their checks are brought forward so the engine hears soon.
+    /// </summary>
+    internal static async Task DetachRunAsync(AvenvailDbContext db, Guid runId, CancellationToken ct)
+    {
+        var consumers = db.Set<TranscriptionJobConsumer>().Where(c => c.RunId == runId && c.DetachedAt == null);
+        var jobIds = await consumers.Select(c => c.JobId).Distinct().ToListAsync(ct);
+        if (jobIds.Count == 0)
+        {
+            return;
+        }
+        var now = DateTime.UtcNow;
+        await consumers.ExecuteUpdateAsync(s => s
+            .SetProperty(c => c.DetachedAt, now)
+            .SetProperty(c => c.Outcome, c => c.Outcome ?? TranscriptionConsumerOutcomes.Detached), ct);
+        var orphaned = await db.Set<TranscriptionJob>()
+            .Where(j => jobIds.Contains(j.Id) && (j.State == TranscriptionJobState.Queued || j.State == TranscriptionJobState.Submitted) && j.CancelRequestedAt == null
+                && !db.Set<TranscriptionJobConsumer>().Any(c => c.JobId == j.Id && c.DetachedAt == null && c.Outcome == null))
+            .Select(j => j.Id)
+            .ToListAsync(ct);
+        if (orphaned.Count == 0)
+        {
+            return;
+        }
+        await db.Set<TranscriptionJob>().Where(j => orphaned.Contains(j.Id)).ExecuteUpdateAsync(s => s.SetProperty(j => j.CancelRequestedAt, now), ct);
+        var polls = orphaned.Select(PollKey).ToList();
+        await db.Jobs.Where(j => j.DedupKey != null && polls.Contains(j.DedupKey) && j.State == JobState.Queued).ExecuteUpdateAsync(s => s.SetProperty(j => j.DueAt, now), ct);
+    }
+
+    /// <summary>
+    /// Withdraws the requests of workflow runs that ended without <see cref="DetachRunAsync"/>, such as by failing elsewhere, leaving
+    /// the job to any other request.
+    /// </summary>
+    public async Task<int> DetachEndedRunsAsync(CancellationToken ct)
+    {
+        var ended = await (from c in db.Set<TranscriptionJobConsumer>().AsNoTracking()
+                           join r in db.WorkflowRuns.AsNoTracking() on c.RunId equals r.Id into runs
+                           from r in runs.DefaultIfEmpty()
+                           where c.RunId != null && c.DetachedAt == null && c.Outcome == null
+                               && (r == null || r.CancelRequestedAt != null || !ActiveRunStates.Contains(r.State))
+                           orderby c.Id
+                           select c.Id).Take(500).ToListAsync(ct);
+        foreach (var id in ended)
+        {
+            await DetachAsync(id, ct);
+        }
+        return ended.Count;
+    }
+
     /// <summary>Fails stranded jobs, then removes finished jobs past their retention, with the results kept on them.</summary>
     public async Task<int> CleanupAsync(CancellationToken ct)
     {
         await FailStrandedAsync(ct);
+        await DetachEndedRunsAsync(ct);
         db.ChangeTracker.Clear();
         var cutoff = DateTime.UtcNow - Retention;
         var old = await db.Set<TranscriptionJob>()

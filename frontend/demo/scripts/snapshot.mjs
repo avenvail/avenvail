@@ -23,6 +23,7 @@ const origin = 'https://demo.avenvail.dev'
 const user = { userName: 'maya', password: 'demo snapshot password' }
 // Samples left out of folders, so All files shows some files and not only folders.
 const loose = new Set(['Garden plan 2027.pdf', 'poster-night-market.png', 'palette-pine-and-clay.png'])
+const recording = 'Garden planning call.mp3'
 const photos = JSON.parse(readFileSync(join(repo, 'website', 'screenshots', 'photos.json'), 'utf8'))
 
 async function photo(entry) {
@@ -111,7 +112,7 @@ async function seed(browser, a) {
 	await a.post('/api/v1/auth/login', user)
 
 	const folders = {}
-	for (const name of ['Photos', 'Screenshots', 'Receipts', 'Design inspiration', 'Documents', 'Notes']) {
+	for (const name of ['Photos', 'Screenshots', 'Receipts', 'Design inspiration', 'Documents', 'Notes', 'Recordings']) {
 		folders[name] = (await a.post('/api/v1/folders', { name })).id
 	}
 	folders.Travel = (await a.post('/api/v1/folders', { name: 'Travel', parentId: folders.Photos })).id
@@ -126,6 +127,7 @@ async function seed(browser, a) {
 		ocr: await a.post('/api/v1/connections', { typeId: 'avenvail.ocr.worker', presetId: 'avenvail-ocr', name: 'Avenvail OCR', settings: { url: 'http://avenvail-ocr.home.arpa:8080', apiKey: 'demo-placeholder' } }),
 		nas: await a.post('/api/v1/connections', { typeId: 'avenvail.webdav.server', presetId: 'nextcloud', name: 'Home NAS', settings: { url: 'https://nas.home.arpa/remote.php/dav/files/maya/Avenvail/', username: 'maya', password: 'demo-placeholder' } }),
 		phone: await a.post('/api/v1/connections', { typeId: 'avenvail.notifications.ntfy', name: 'Phone', settings: { url: 'https://ntfy.home.arpa', topic: 'maya-uploads', markdown: false } }),
+		transcribe: await a.post('/api/v1/connections', { typeId: 'avenvail.transcription.worker', presetId: 'avenvail-transcription', name: 'Avenvail Transcription', settings: { url: 'http://avenvail-transcribe.home.arpa:8080', apiKey: 'demo-placeholder', model: 'small' } }),
 	}
 
 	const workflows = {}
@@ -189,6 +191,7 @@ async function seed(browser, a) {
 		['avenvail.ocr.searchable-images', { ocr: { id: connections.ocr.id } }],
 		['avenvail.ai.receipts', { ai: { id: connections.ai.id }, merchant: { id: fields.merchant }, date: { id: fields['receipt-date'] }, total: { id: fields.total }, receipts: { id: folders.Receipts } }],
 		['avenvail.ai.upload-summaries', { ai: { id: connections.ai.id }, notify: { id: connections.phone.id } }],
+		['avenvail.transcription.meeting-notes', { transcription: { id: connections.transcribe.id }, ai: { id: connections.ai.id }, recordings: { id: folders.Recordings } }],
 	]) {
 		const imported = await a.post('/api/v1/workflows/import', { templateId, resources })
 		const { workflow } = await a.get(`/api/v1/workflows/${imported.id}`)
@@ -228,6 +231,9 @@ async function seed(browser, a) {
 		await tagged(file, sample.tags)
 		for (const [key, value] of Object.entries(sample.fields ?? {})) await a.put(`/api/v1/files/${file.id}/fields/${fields[key]}`, { value })
 	}
+	// The demo gives the meeting recording its transcript when it loads (demo/mock/transcripts.ts), as no engine runs here.
+	files[recording] = await a.upload(folders.Recordings, recording, 'audio/mpeg', readFileSync(join(demoDir, 'scripts', 'recordings', 'garden-planning-call.mp3')))
+	await settled(a)
 	// Photos last, so they lead the library.
 	for (const entry of photos) {
 		const folder = entry.tags.includes('travel') ? folders.Travel : folders.Photos
@@ -235,7 +241,7 @@ async function seed(browser, a) {
 		await tagged(files[entry.name], entry.tags)
 	}
 	await settled(a)
-	for (const name of ['Back up photos', 'Make images searchable', 'Extract receipt details']) await enable(name)
+	for (const name of ['Back up photos', 'Make images searchable', 'Extract receipt details', 'Meeting notes from a recording']) await enable(name)
 
 	const inDays = days => new Date(Date.now() + days * 86_400_000).toISOString()
 	for (const [name, options] of [

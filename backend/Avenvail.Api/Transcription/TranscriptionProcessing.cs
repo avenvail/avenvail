@@ -100,10 +100,11 @@ public sealed class TranscriptionProcessing(AvenvailDbContext db, HostedAuthoriz
 
     /// <summary>
     /// Whether a request may use the instance connection, the one rule the picker, requests and the checks before sending share:
-    /// processing (automatic and bulk) always, a person's own request when they're an admin or members may use it.
+    /// processing (automatic and bulk) always, a person's own request or their workflow's when they're an admin or members may use it.
     /// </summary>
     public static bool MayUse(InstanceTranscription instance, TranscriptionOrigin origin, bool admin) =>
-        origin is TranscriptionOrigin.Automatic or TranscriptionOrigin.Bulk || (origin == TranscriptionOrigin.Manual && (admin || instance.MembersAllowed));
+        origin is TranscriptionOrigin.Automatic or TranscriptionOrigin.Bulk
+        || (origin is TranscriptionOrigin.Manual or TranscriptionOrigin.Workflow && (admin || instance.MembersAllowed));
 
     public Task<bool> IsActiveAdminAsync(Guid? userId, CancellationToken ct) =>
         userId is { } id ? db.Users.AnyAsync(u => u.Id == id && u.Role == UserRole.Admin && u.DisabledAt == null, ct) : Task.FromResult(false);

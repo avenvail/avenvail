@@ -7,6 +7,7 @@ import { connectionHandlers } from './connections'
 import { origin, scopeHandlersTo } from './http'
 import { libraryHandlers, resumeProcessing } from './library'
 import { sharingHandlers } from './sharing'
+import { transcriptHandlers } from './transcripts'
 import { DemoStore, withOrigin } from './store'
 import { backfill, workflowHandlers } from './workflows'
 
@@ -41,6 +42,7 @@ export function demoHandlers(store: DemoStore, at = location.origin): HttpHandle
 		...sharingHandlers(store),
 		...workflowHandlers(store),
 		...connectionHandlers(store),
+		...transcriptHandlers(store),
 		// Last: answers every other API route with "not available in the demo".
 		...accountHandlers(store),
 	]

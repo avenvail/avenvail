@@ -215,7 +215,7 @@
 				</h2>
 				<div class="lg:col-span-5 lg:col-start-8 lg:pt-1">
 					<p class="text-lg leading-relaxed text-toned">
-						Out of the box, you get uploading, sharing, folders, tags, search, and rule-based workflows. <a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">AI connections</a>, the <a :href="`${links.docs}/ocr`" class="font-medium text-primary hover:underline">OCR</a> and <a :href="`${links.docs}/media`" class="font-medium text-primary hover:underline">media</a> workers, and <a :href="`${links.docs}/assistants`" class="font-medium text-primary hover:underline">assistant access through MCP</a> are opt-in and stay off until you enable them.
+						Out of the box, you get uploading, sharing, folders, tags, search, and rule-based workflows. <a :href="`${links.docs}/ai`" class="font-medium text-primary hover:underline">AI connections</a>, the <a :href="`${links.docs}/ocr`" class="font-medium text-primary hover:underline">OCR</a>, <a :href="`${links.docs}/media`" class="font-medium text-primary hover:underline">media</a> and <a :href="`${links.docs}/transcription`" class="font-medium text-primary hover:underline">transcription</a> workers, and <a :href="`${links.docs}/assistants`" class="font-medium text-primary hover:underline">assistant access through MCP</a> are opt-in and stay off until you enable them.
 					</p>
 				</div>
 			</div>
@@ -327,7 +327,7 @@ const uses = [
 const library = [
 	{ title: 'Folders and tags', text: 'Nest folders, tag files, bulk-select items to move or tag at once, and recover deleted files from Trash for 30 days.' },
 	{ title: 'Custom fields', text: 'Add text, number, date, choice, list, link, or yes/no fields to your files. Every field is searchable.' },
-	{ title: 'Attachments', text: 'Store notes and extracted text alongside a file, including OCR output and text read from PDFs and Office files on upload.' },
+	{ title: 'Attachments', text: 'Store notes and extracted text alongside a file, including OCR output, transcripts of recordings, and text read from PDFs and Office files on upload.' },
 	{ title: 'Previews', text: 'Generates thumbnails for images, PDFs, and videos, text previews for documents, and duration and codec info for video and audio. Open photos, PDFs, Word docs, video, audio, and text in a full-screen viewer.' },
 ]
 
@@ -389,6 +389,13 @@ const integrations = [
 		{ name: 'Amazon Textract', icon: 'i-simple-icons-amazonwebservices' },
 		{ name: 'Mistral OCR', icon: 'i-simple-icons-mistralai' },
 		{ name: 'LlamaParse', icon: 'i-lucide-file-search' },
+	] },
+	{ title: 'Transcription (optional)', items: [
+		{ name: 'Avenvail Transcription with whisper.cpp, on your own server', icon: 'i-lucide-audio-lines' },
+		{ name: 'Speaches', icon: 'i-lucide-mic' },
+		{ name: 'LocalAI', icon: 'i-lucide-cpu' },
+		{ name: 'whisper.cpp server', icon: 'i-lucide-audio-waveform' },
+		{ name: 'OpenAI and other OpenAI-compatible services', icon: 'i-simple-icons-openai' },
 	] },
 	{ title: 'Storage', items: [
 		{ name: 'Local disk', icon: 'i-lucide-hard-drive' },

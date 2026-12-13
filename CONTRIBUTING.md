@@ -64,7 +64,7 @@ dotnet test Avenvail.slnx                     # backend
 (cd frontend && pnpm e2e)                     # end-to-end (Playwright)
 ```
 
-The end-to-end tests run against a running server at `AVENVAIL_E2E_URL` (default `http://localhost:8080`), set up with the bootstrap secret in `AVENVAIL_E2E_SECRET`. Start the server with `Avenvail__Live__ConnectsPerMinute=1000` and `Avenvail__SignInsPerMinute=1000`, as CI does; see the `e2e` job in `.github/workflows/ci.yml` for the full set of options.
+The end-to-end tests run against a running server at `AVENVAIL_E2E_URL` (default `http://localhost:8080`), set up with the bootstrap secret in `AVENVAIL_E2E_SECRET`. Start the server with `Avenvail__Live__ConnectsPerMinute=1000`, `Avenvail__SignInsPerMinute=1000` and `Avenvail__Outbound__AllowedHosts__0=localhost`, as CI does (some tests start fake AI and speech-to-text services, which the server reaches at `AVENVAIL_E2E_FAKES_HOST`, default `localhost`); see the `e2e` job in `.github/workflows/ci.yml` for the full set of options.
 
 ### Checks
 

@@ -148,8 +148,16 @@ public abstract partial class TranscriptionJobHandler(
                 await ForgetRemoteAsync(client, job, ct);
                 return;
             case TranscriptionJobStates.Failed:
-                await FailAsync(job, status.ErrorCode ?? "transcription_failed", status.Error ?? "The engine couldn't transcribe the recording.", ct);
                 await ForgetRemoteAsync(client, job, ct);
+                if (status.ErrorCode == TranscriptionErrors.TooLong && await SendWithLooserLimitAsync(job, ct))
+                {
+                    if (this is TranscriptionPollJob)
+                    {
+                        throw new DeferJobException(FirstPoll, $"Transcription {job.Id} is being sent again with a longer limit.");
+                    }
+                    return;
+                }
+                await FailAsync(job, status.ErrorCode ?? "transcription_failed", status.Error ?? "The engine couldn't transcribe the recording.", ct);
                 return;
             case TranscriptionJobStates.Cancelled:
                 await FinishCancelledAsync(job, ct);
@@ -191,6 +199,41 @@ public abstract partial class TranscriptionJobHandler(
         service.QueueSubmit(job);
         await db.SaveChangesAsync(ct);
         throw new DeferJobException(FirstPoll, $"Transcription {job.Id} is being sent again.");
+    }
+
+    /// <summary>
+    /// The engine refused the recording as longer than the job's limit, which came from the request that started it. Requests that
+    /// joined with a looser limit, or none, shouldn't fail for it: the others are told it's too long, and the job is sent again with
+    /// the loosest remaining limit. False when no request needs that.
+    /// </summary>
+    private async Task<bool> SendWithLooserLimitAsync(TranscriptionJob job, CancellationToken ct)
+    {
+        if (job.MaxDuration is not { } limit)
+        {
+            return false;
+        }
+        var waiting = await db.Set<TranscriptionJobConsumer>().Where(c => c.JobId == job.Id && c.DetachedAt == null && c.Outcome == null).ToListAsync(ct);
+        var looser = waiting.Where(c => c.MaxDuration is null || c.MaxDuration > limit).ToList();
+        if (looser.Count == 0)
+        {
+            return false;
+        }
+        foreach (var c in waiting.Except(looser))
+        {
+            c.Outcome = TranscriptionConsumerOutcomes.TooLong;
+        }
+        logger.LogInformation("Transcription {JobId} was too long for its limit; sending it again for the requests without it", job.Id);
+        job.MaxDuration = looser.Any(c => c.MaxDuration is null) ? null : looser.Max(c => c.MaxDuration);
+        job.Resubmits++;
+        job.RemoteJobId = null;
+        job.SendStartedAt = null;
+        job.SubmittedAt = null;
+        job.State = TranscriptionJobState.Queued;
+        job.Progress = null;
+        service.QueueSubmit(job);
+        TranscriptionService.Notify(db, job);
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     protected async Task FailAsync(TranscriptionJob job, string code, string message, CancellationToken ct)

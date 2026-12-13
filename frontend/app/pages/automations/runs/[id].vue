@@ -153,7 +153,7 @@
 								<span class="text-meta text-muted">{{ t(`automations.stepStates.${step.state}`) }}</span>
 								<AppSimulatedBadge v-if="step.stepId !== triggerId" :node="nodeOf(step.stepId)" />
 								<UBadge v-if="step.port && step.port !== 'next'" color="neutral" variant="subtle" size="sm">
-									{{ ['true', 'false', 'default', 'error', 'yes', 'no', 'unsure', 'no-text'].includes(step.port) ? t(`automations.ports.${step.port}`) : step.port }}
+									{{ portName(t, step.port) }}
 								</UBadge>
 								<span v-if="step.attempts > 1" class="text-meta text-muted">{{ t('automations.run.attempts', step.attempts) }}</span>
 								<span class="ms-auto text-meta text-muted tabular-nums">{{ duration(step.startedAt, step.completedAt) }}</span>
