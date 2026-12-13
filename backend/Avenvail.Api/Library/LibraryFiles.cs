@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Avenvail.Api.Configuration;
@@ -7,6 +7,7 @@ using Avenvail.Api.FileData;
 using Avenvail.Api.Files;
 using Avenvail.Api.Sharing;
 using Avenvail.Api.Workflows;
+using Avenvail.Api.Transcription;
 using Avenvail.Plugins;
 using static Avenvail.Api.Files.FileEndpoints;
 using static Avenvail.Api.Files.BulkEndpoints;
@@ -184,6 +185,7 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
                 f.DurationMs,
                 Thumbnail = f.Derivatives.Where(d => d.Kind == DerivativeKinds.Thumbnail).Select(d => (Guid?)d.BlobId).FirstOrDefault(),
                 Text = db.Set<Attachment>().Where(a => a.FileId == f.Id && a.NormalizedName == textName).Select(a => (Guid?)a.Id).FirstOrDefault(),
+                HasTranscript = db.Set<Transcript>().Any(t => t.FileId == f.Id),
                 Tags = f.Tags.OrderBy(ft => ft.Tag.NormalizedName).Select(ft => new TagEndpoints.TagRef(ft.TagId, ft.Tag.Name)).ToList(),
                 Share = f.Shares
                     .Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now))
@@ -230,7 +232,8 @@ public sealed class LibraryFiles(IServiceScopeFactory scopes,
                 FileAutomation.Status(runs.GetValueOrDefault(r.Id)),
                 r.Text is { } text ? AttachmentEndpoints.ContentPath(r.Id, text) : null,
                 r.DurationMs,
-                MatchedIn(matches.GetValueOrDefault(r.Id)?.Kinds, r.DisplayName, search.Text)))],
+                MatchedIn(matches.GetValueOrDefault(r.Id)?.Kinds, r.DisplayName, search.Text),
+                r.HasTranscript))],
             next,
             total);
     }

@@ -220,7 +220,7 @@ public static class ConnectionEndpoints
             }
             if (EffectiveDestination.Of(changed)?.Origin != EffectiveDestination.Of(endpoint)?.Origin)
             {
-                await HostedAuthorizations.ForgetOtherDestinationsAsync(db, connection.Id, EffectiveDestination.Of(changed), ct);
+                await HostedAuthorizations.ForgetDestinationsAsync(db, connection.Id, ct);
             }
             connection.LastTestedAt = null;
             connection.LastTestStatus = null;
@@ -273,6 +273,10 @@ public static class ConnectionEndpoints
         if (result.Status != ConnectionTestStatus.Failed)
         {
             await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, resolved.Type.Descriptor, connection.Id, AuthPolicies.IsAdmin(user), ct);
+            if (AuthPolicies.IsAdmin(user))
+            {
+                await ProcessBacklogJob.QueueForChosenConnectionAsync(db, queue, connection.Id, ct);
+            }
         }
         await db.SaveChangesAsync(ct);
         return Results.Json(await ItemAsync(db, service, registry, connection, ct), WorkflowJson.Options);

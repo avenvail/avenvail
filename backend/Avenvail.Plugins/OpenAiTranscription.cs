@@ -119,9 +119,9 @@ public sealed class OpenAiTranscriptionClient(HttpClient http, OpenAiTranscripti
             }
         }
         using var message = new HttpRequestMessage(HttpMethod.Post, Join(options.BaseUrl, path)) { Content = form };
-        if (!string.IsNullOrEmpty(options.ApiKey))
+        if (!string.IsNullOrWhiteSpace(options.ApiKey))
         {
-            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.ApiKey);
+            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.ApiKey.Trim());
         }
         HttpResponseMessage response;
         try
@@ -235,7 +235,7 @@ public sealed class OpenAiTranscriptionClient(HttpClient http, OpenAiTranscripti
         var extension = Extensions.GetValueOrDefault(file.MediaType.Split(';')[0].Trim());
         var name = Path.GetFileNameWithoutExtension(file.Name);
         name = new string([.. name.Where(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')]);
-        return $"{(name.Length is > 0 and <= 60 ? name : "recording")}.{extension ?? Path.GetExtension(file.Name).TrimStart('.').ToLowerInvariant() switch { { Length: > 0 and <= 5 } e => e, _ => "bin" }}";
+        return $"{(name.Length is > 0 and <= 60 ? name : "recording")}.{extension ?? Path.GetExtension(file.Name).TrimStart('.').ToLowerInvariant() switch { { Length: > 0 and <= 5 } e when e.All(char.IsAsciiLetterOrDigit) => e, _ => "bin" }}";
     }
 
     private static Uri Join(string baseUrl, string path) => new(baseUrl.TrimEnd('/') + "/" + path);

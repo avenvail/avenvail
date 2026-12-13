@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Common;
@@ -80,7 +80,9 @@ public static class TranscriptionSettingsEndpoints
     internal static async Task<TranscriptionSettings> ItemAsync(AvenvailDbContext db, TranscriptionProcessing processing, ConnectionService connections, CancellationToken ct)
     {
         var (connectionId, options) = await processing.SettingsAsync(ct);
-        var connection = connectionId is { } id ? await db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct) : null;
+        var connection = connectionId is { } id ? await db.Set<Connection>().AsNoTracking()
+                .SingleOrDefaultAsync(c => c.Id == id && db.Users.Any(u => u.Id == c.OwnerId && u.Role == UserRole.Admin && u.DisabledAt == null), ct)
+            : null;
         if (connection is null)
         {
             return new TranscriptionSettings(null, options.Language, options.Translate, options.Audio, options.Video, options.MaxDurationSeconds, options.AllowMembers, false);

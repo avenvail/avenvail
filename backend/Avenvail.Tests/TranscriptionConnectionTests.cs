@@ -127,6 +127,34 @@ public sealed class TranscriptionConnectionTests
         Assert.False(e.Retryable);
     }
 
+    [Theory]
+    [InlineData("""{"error":"bad request"}""")]
+    [InlineData("""{"error":{"code":"Bad Code!","message":42,"retryable":"no"}}""")]
+    [InlineData("""[1,2]""")]
+    public async Task Worker_errors_of_an_unexpected_shape_are_still_classified(string body)
+    {
+        var service = new FakeService((_, _) => new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") });
+        var client = (AvenvailTranscriptionConnectionType.Client)new AvenvailTranscriptionConnectionType().CreateClient(Worker(service), new SpeechTranscription());
+
+        var e = await Assert.ThrowsAsync<NodeException>(() => client.GetAsync("job-1", CancellationToken.None));
+
+        Assert.Matches("^(provider_rejected|transcription_failed)$", e.Code);
+    }
+
+    [Fact]
+    public async Task Worker_error_messages_are_cut_short_and_cleaned()
+    {
+        var message = "Line one\nBearer abcdefghijklmnopqrstuvwxyz0123456789 " + new string('x', 10_000);
+        var service = new FakeService((_, _) => ConnectionFakes.Json(new JsonObject { ["error"] = new JsonObject { ["code"] = "media_unreadable", ["message"] = message } }, HttpStatusCode.UnprocessableEntity));
+        var client = (AvenvailTranscriptionConnectionType.Client)new AvenvailTranscriptionConnectionType().CreateClient(Worker(service), new SpeechTranscription());
+
+        var e = await Assert.ThrowsAsync<NodeException>(() => client.GetAsync("job-1", CancellationToken.None));
+
+        Assert.True(e.Message.Length <= Outbound.MaxErrorDetailCharacters + 1, e.Message.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.DoesNotContain("abcdefghijklmnopqrstuvwxyz0123456789", e.Message);
+        Assert.DoesNotContain("\n", e.Message);
+    }
+
     [Fact]
     public void Worker_model_list_is_read_with_progress_and_unknown_files()
     {
@@ -722,6 +750,12 @@ public sealed class TranscriptionModelEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, samePlace.StatusCode);
         Assert.True(await AuthorizedAsync(hostedLocalPreset, HostedUses.Automatic));
 
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            db.Add(new HostedAuthorization { UserId = _factory.AdminId(), ConnectionId = hostedLocalPreset, Destination = "https://other.example.com:443", Use = HostedUses.Automatic });
+            await db.SaveChangesAsync();
+        }
         var moved = await SendAsync(admin, HttpMethod.Patch, $"/api/v1/connections/{hostedLocalPreset}", new { settings = new { baseUrl = "https://other.example.com/v1" } });
         Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
         Assert.False(await AuthorizedAsync(hostedLocalPreset, HostedUses.Automatic));

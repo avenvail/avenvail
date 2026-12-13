@@ -123,6 +123,17 @@ describe('loadLibrary', () => {
 		const videos = pages.find(p => p.slug === 'sort-videos-by-length')!
 		assert.deepEqual(videos.workers.map(w => w.label), ['Avenvail Media worker'])
 	})
+
+	it('lists transcription once, as a connection or as the worker the template needs', () => {
+		const { pages } = loadLibrary(libraryRoot, steps)
+		const recordings = pages.find(p => p.slug === 'meeting-notes-from-recordings')!
+		assert.deepEqual(recordings.connections.filter(c => c.integration === 'transcription').map(c => c.required), [false])
+		assert.deepEqual(recordings.workers, [])
+		assert.ok(recordings.integrations.includes('transcription'))
+		const transcripts = pages.find(p => p.slug === 'meeting-notes-from-transcripts')!
+		assert.deepEqual(transcripts.workers.map(w => w.label), ['Transcription'])
+		assert.ok(transcripts.integrations.includes('transcription'))
+	})
 })
 
 describe('verified examples', () => {

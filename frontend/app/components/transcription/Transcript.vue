@@ -145,7 +145,7 @@
 
 		<template v-else>
 			<form v-if="session && session.segmentId === null" class="flex flex-1 min-h-40 flex-col gap-2" @submit.prevent="save">
-				<UTextarea v-model="session.draft" autoresize :readonly="saving" :rows="6" :maxrows="20" :aria-label="t('transcription.transcript.title')" class="w-full" autofocus data-testid="transcript-text-input" />
+				<UTextarea v-model="session.draft" autoresize :readonly="saving" :rows="6" :maxrows="20" :aria-label="t('transcription.transcript.title')" class="w-full" autofocus data-testid="transcript-text-input" @keydown.esc.prevent="cancel" />
 				<div class="flex justify-end gap-2">
 					<UButton size="xs" color="neutral" variant="ghost" :disabled="saving" @click="cancel">
 						{{ t('common.cancel') }}
@@ -249,6 +249,9 @@ const matches = computed(() => matchingSegments(segments.value, query.value))
 const currentMatch = computed(() => matches.value[matchIndex.value] ?? null)
 const activeId = computed(() => props.media ? activeSegmentId(segments.value, time.value) : null)
 watch(query, () => { matchIndex.value = 0 })
+watch(() => matches.value.length, (total) => {
+	if (matchIndex.value >= total) matchIndex.value = Math.max(0, total - 1)
+})
 
 function languageName(code: string | null | undefined) {
 	if (!code) return null

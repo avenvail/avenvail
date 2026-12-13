@@ -384,6 +384,29 @@ public sealed class TranscriptionTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_with_as_many_attachments_as_it_can_have_is_still_transcribed()
+    {
+        var id = await UploadAsync();
+        var cookie = await _factory.LoginAsync();
+        using (var client = _factory.AnonymousClient())
+        {
+            for (var i = 0; i < Attachments.MaxPerFile; i++)
+            {
+                var added = await client.SendAsync(AvenvailFactory.SameOrigin(HttpMethod.Post, $"/api/v1/files/{id}/attachments", JsonContent.Create(new { name = $"Note {i}", text = "Notes" }), cookie));
+                Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+            }
+        }
+
+        await RequestAsync(id, await ConnectAsync());
+        await RunJobsAsync();
+
+        Assert.Contains(await AttachmentsAsync(id), a => a.Source == ProvenanceSources.Transcript);
+        Assert.Equal(HttpStatusCode.OK, (await EditAsync(id, 0, 1, "Hi team.")).StatusCode);
+        var more = await SendAsync(HttpMethod.Post, $"/api/v1/files/{id}/attachments", new { name = "One more", text = "Notes" });
+        Assert.Contains("attachment_limit", await more.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task A_users_own_Transcript_attachment_survives_and_generated_ones_are_protected()
     {
         var id = await UploadAsync();
@@ -497,6 +520,22 @@ public sealed class TranscriptionTests : IDisposable
         Assert.Equal((3, false), (transcript!.Revision, transcript.Edited));
         Assert.Equal("saved", (await ConsumerAsync(ticket.ConsumerId)).Outcome);
         Assert.Contains(id, await SearchAsync("second"));
+    }
+
+    [Fact]
+    public async Task A_second_request_to_replace_an_edit_is_superseded_by_the_first()
+    {
+        var id = await TranscribedAsync();
+        var connection = (await TranscriptAsync(id))!.ConnectionId!.Value;
+        await MarkEditedAsync(id);
+        var first = await RequestAsync(id, connection, confirm: true);
+        var second = await RequestAsync(id, connection, confirm: true);
+        Assert.True(second.Joined);
+
+        await RunJobsAsync();
+
+        Assert.Equal("saved", (await ConsumerAsync(first.ConsumerId)).Outcome);
+        Assert.Equal("superseded", (await ConsumerAsync(second.ConsumerId)).Outcome);
     }
 
     [Fact]
@@ -809,6 +848,28 @@ public sealed class TranscriptionTests : IDisposable
         var again = await RequestAsync(id, connection);
         Assert.False(again.Joined);
         Assert.NotEqual(ticket.JobId, again.JobId);
+    }
+
+    [Fact]
+    public async Task A_submission_stopped_by_shutdown_on_its_last_attempt_leaves_the_job_to_run_again()
+    {
+        using var stop = new CancellationTokenSource();
+        FakeTranscriptionConnectionType.Submit = (_, _) =>
+        {
+            stop.Cancel();
+            throw new OperationCanceledException(stop.Token);
+        };
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        var ticket = await RequestAsync(id, connection);
+
+        using var scope = _factory.Services.CreateScope();
+        var handler = scope.ServiceProvider.GetRequiredService<TranscriptionSubmitJob>();
+        var context = new JobContext(Guid.NewGuid(), "transcription.submit", JsonSerializer.Serialize(new { jobId = ticket.JobId }), 5, 5) { Interrupted = stop.Token };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => handler.RunAsync(context, stop.Token));
+
+        Assert.Equal(TranscriptionJobState.Queued, (await JobAsync(ticket.JobId)).State);
+        Assert.Null((await ConsumerAsync(ticket.ConsumerId)).Outcome);
     }
 
     [Fact]
@@ -1784,5 +1845,31 @@ public sealed class SubtitleTests
         Assert.Equal(("de", "en", 61.5, "small"), (parsed.Language, parsed.OutputLanguage, parsed.Duration, parsed.Model));
         Assert.Equal("Guten", Assert.Single(parsed.Segments[0].Words!).Text);
         Assert.Throws<JsonException>(() => TranscriptDocument.Parse("""{"schema":2,"text":""}"""u8));
+    }
+
+    [Theory]
+    [InlineData("""{"schema":1,"text":"","segments":null}""")]
+    [InlineData("""{"schema":1,"text":"","segments":[null]}""")]
+    [InlineData("""{"schema":1,"text":"","segments":[{"id":0,"start":0,"end":1,"text":"Hi","words":[null]}]}""")]
+    public void A_document_with_missing_segments_or_words_is_refused(string json) =>
+        Assert.Throws<JsonException>(() => TranscriptDocument.Parse(System.Text.Encoding.UTF8.GetBytes(json)));
+
+    [Fact]
+    public void Srt_speakers_are_neutralized_and_blank_ones_left_out()
+    {
+        var document = Document(
+            new TranscriptSegment(0, 0, 1, "Hello", Speaker: "<b>Dana</b> -->"),
+            new TranscriptSegment(1, 1, 2, "Again", Speaker: "   "));
+
+        Assert.Equal("1\n00:00:00,000 --> 00:00:01,000\n‹b›Dana‹/b› →: Hello\n\n2\n00:00:01,000 --> 00:00:02,000\nAgain\n", Subtitles.Srt(document));
+        Assert.DoesNotContain("<v ", Subtitles.WebVtt(Document(new TranscriptSegment(0, 0, 1, "Again", Speaker: " "))));
+    }
+
+    [Fact]
+    public void Huge_times_stay_within_what_a_cue_can_show()
+    {
+        var document = Document(new TranscriptSegment(0, 1e300, double.MaxValue, "Late"));
+
+        Assert.Contains("99:59:59.999 --> 99:59:59.999", Subtitles.WebVtt(document));
     }
 }

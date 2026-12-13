@@ -142,11 +142,26 @@ public sealed class HostedAuthorizations(AvenvailDbContext db, ConnectionService
         return true;
     }
 
-    /// <summary>Removes every authorization for another destination than the connection's current one. Saved with the caller's changes.</summary>
-    public static async Task ForgetOtherDestinationsAsync(AvenvailDbContext db, Guid connectionId, EffectiveDestination? current, CancellationToken ct)
+    /// <summary>
+    /// Removes every authorization of a connection whose destination changed, including any for the new one left from an earlier
+    /// time it pointed there. Saved with the caller's changes.
+    /// </summary>
+    public static async Task ForgetDestinationsAsync(AvenvailDbContext db, Guid connectionId, CancellationToken ct) =>
+        db.RemoveRange(await db.Set<HostedAuthorization>().Where(a => a.ConnectionId == connectionId).ToListAsync(ct));
+
+    /// <summary>
+    /// Takes back an authorization that was recorded for a destination the connection no longer has, because its address
+    /// changed while it was being confirmed.
+    /// </summary>
+    /// <returns>False when the connection is gone or no longer sends to <paramref name="destination"/>.</returns>
+    public async Task<bool> StillSendsToAsync(Guid connectionId, string destination, CancellationToken ct)
     {
-        var origin = current?.Origin;
-        var stale = await db.Set<HostedAuthorization>().Where(a => a.ConnectionId == connectionId && a.Destination != origin).ToListAsync(ct);
-        db.RemoveRange(stale);
+        var current = await db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == connectionId, ct);
+        if (current is not null && DestinationOf(current)?.Origin == destination)
+        {
+            return true;
+        }
+        await db.Set<HostedAuthorization>().Where(a => a.ConnectionId == connectionId && a.Destination == destination).ExecuteDeleteAsync(ct);
+        return false;
     }
 }

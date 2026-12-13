@@ -5,6 +5,8 @@ using Avenvail.Api.Common;
 using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
+using Avenvail.Api.Jobs;
+using Avenvail.Api.Processing;
 using Avenvail.Api.Security;
 using Avenvail.Api.Workflows;
 using Avenvail.Plugins.Capabilities;
@@ -59,21 +61,21 @@ public static class TranscriptionModelEndpoints
             .WithName("ListDraftTranscriptionModels").WithSummary("List the models of an unsaved transcription connection").Produces<TranscriptionModelsResponse>();
     }
 
-    private static Task<IResult> ListAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService connections, ConnectionRegistry registry, CancellationToken ct) =>
-        WithClientAsync(id, user, db, connections, registry, (_, client, token) => client.ListAsync(token), ct);
+    private static Task<IResult> ListAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService connections, ConnectionRegistry registry, JobQueue queue, CancellationToken ct) =>
+        WithClientAsync(id, user, db, connections, registry, queue, (_, client, token) => client.ListAsync(token), ct);
 
-    private static Task<IResult> RefreshAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService connections, ConnectionRegistry registry, CancellationToken ct) =>
-        WithClientAsync(id, user, db, connections, registry, (_, client, token) => client.RefreshAsync(token), ct);
+    private static Task<IResult> RefreshAsync(Guid id, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService connections, ConnectionRegistry registry, JobQueue queue, CancellationToken ct) =>
+        WithClientAsync(id, user, db, connections, registry, queue, (_, client, token) => client.RefreshAsync(token), ct);
 
-    private static Task<IResult> DownloadAsync(Guid id, string model, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService connections, ConnectionRegistry registry, CancellationToken ct) =>
-        WithClientAsync(id, user, db, connections, registry, async (_, client, token) =>
+    private static Task<IResult> DownloadAsync(Guid id, string model, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService connections, ConnectionRegistry registry, JobQueue queue, CancellationToken ct) =>
+        WithClientAsync(id, user, db, connections, registry, queue, async (_, client, token) =>
         {
             await client.DownloadAsync(model, token);
             return await client.ListAsync(token);
         }, ct);
 
-    private static Task<IResult> CancelDownloadAsync(Guid id, string model, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService connections, ConnectionRegistry registry, CancellationToken ct) =>
-        WithClientAsync(id, user, db, connections, registry, async (_, client, token) =>
+    private static Task<IResult> CancelDownloadAsync(Guid id, string model, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService connections, ConnectionRegistry registry, JobQueue queue, CancellationToken ct) =>
+        WithClientAsync(id, user, db, connections, registry, queue, async (_, client, token) =>
         {
             await client.CancelDownloadAsync(model, token);
             return await client.ListAsync(token);
@@ -83,7 +85,7 @@ public static class TranscriptionModelEndpoints
     /// Refused while a job uses the model. When connections still transcribe with it, the first request is refused with them
     /// listed, so the page can warn; <paramref name="force"/> removes it anyway.
     /// </summary>
-    private static async Task<IResult> RemoveAsync(Guid id, string model, bool? force, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService connections, ConnectionRegistry registry, CancellationToken ct)
+    private static async Task<IResult> RemoveAsync(Guid id, string model, bool? force, ClaimsPrincipal user, AvenvailDbContext db, ConnectionService connections, ConnectionRegistry registry, JobQueue queue, CancellationToken ct)
     {
         if (force != true)
         {
@@ -99,7 +101,7 @@ public static class TranscriptionModelEndpoints
                 }
             }
         }
-        return await WithClientAsync(id, user, db, connections, registry, async (_, client, token) =>
+        return await WithClientAsync(id, user, db, connections, registry, queue, async (_, client, token) =>
         {
             await client.RemoveAsync(model, token);
             return await client.ListAsync(token);
@@ -125,6 +127,7 @@ public static class TranscriptionModelEndpoints
         AvenvailDbContext db,
         ConnectionService connections,
         ConnectionRegistry registry,
+        JobQueue queue,
         Func<ResolvedConnection, ITranscriptionModels, CancellationToken, Task<TranscriptionModelList>> call,
         CancellationToken ct)
     {
@@ -139,8 +142,30 @@ public static class TranscriptionModelEndpoints
             return ApiProblems.Result(StatusCodes.Status409Conflict, "connection_needs_setup", "This connection's settings can't be used any more. Enter them again.");
         }
         var dependents = entity.TypeId == WorkerTypeId ? await DependentsAsync(db, entity, ownerId, ct) : [];
-        return await CallAsync(connection, connections, registry, (client, token) => call(connection, client, token),
-            list => Response(list, dependents, AuthPolicies.IsAdmin(user)), ct);
+        TranscriptionModelList? listed = null;
+        var result = await CallAsync(connection, connections, registry, (client, token) => call(connection, client, token),
+            list => Response(listed = list, dependents, AuthPolicies.IsAdmin(user)), ct);
+        if (listed is not null)
+        {
+            await ReconsiderWaitingFilesAsync(db, queue, entity, listed, ct);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Once the model a connection transcribes with is installed, files that processing skipped while it was missing are
+    /// looked at again. Nothing else tells Avenvail a download finished, and the Models section lists models until it has.
+    /// </summary>
+    private static async Task ReconsiderWaitingFilesAsync(AvenvailDbContext db, JobQueue queue, Connection connection, TranscriptionModelList list, CancellationToken ct)
+    {
+        if (ModelOf(connection.Settings) is not { } model || !list.Models.Any(m => m.Id == model && m.Status == "installed")
+            || !await db.ProcessorRuns.AnyAsync(r => r.Processor == TranscriptionProcessor.ProcessorId && r.State == ProcessorRunState.Skipped
+                && r.SkipReason == ProcessorSkipReasons.NeedsModel, ct))
+        {
+            return;
+        }
+        await ProcessBacklogJob.QueueForChosenConnectionAsync(db, queue, connection.Id, ct);
+        await db.SaveChangesAsync(ct);
     }
 
     private static async Task<IResult> CallAsync(

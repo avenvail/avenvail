@@ -14,6 +14,12 @@ public interface IJobHandler
 public sealed record JobContext(Guid Id, string Type, string Payload, int Attempt, int MaxAttempts)
 {
     public bool IsLastAttempt => Attempt >= MaxAttempts;
+
+    /// <summary>
+    /// Cancelled when the job stops for a reason that isn't its own: the app shutting down, or another worker taking it over.
+    /// The scheduler runs it again then, without counting the attempt, so a handler shouldn't treat that as its last.
+    /// </summary>
+    public CancellationToken Interrupted { get; init; }
 }
 
 public sealed class PermanentJobException(string message, Exception? inner = null) : Exception(message, inner);

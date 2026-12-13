@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
@@ -25,6 +25,8 @@ public sealed class Attachments(BlobWriter writer, StorageReconciler reconciler)
 {
     public const int MaxNameLength = 100;
     public const int MaxBytes = 1024 * 1024;
+
+    /// <summary>Attachments a person or a step can give a file. The transcript's own don't count.</summary>
     public const int MaxPerFile = 50;
 
     public static string Kind(AttachmentKind kind) => kind switch
@@ -143,7 +145,7 @@ public sealed class Attachments(BlobWriter writer, StorageReconciler reconciler)
                     break;
             }
         }
-        else if (existing.Count >= MaxPerFile)
+        else if (source != ProvenanceSources.Transcript && existing.Count(a => a.Source != ProvenanceSources.Transcript) >= MaxPerFile)
         {
             throw new AttachmentException("attachment_limit", $"A file can have at most {MaxPerFile} attachments.", new { max = MaxPerFile });
         }

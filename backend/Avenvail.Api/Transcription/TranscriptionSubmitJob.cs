@@ -136,7 +136,10 @@ public sealed class TranscriptionSubmitJob(
             TranscriptionAudio.Prepared prepared;
             try
             {
-                prepared = await audio.PrepareAsync(source, client, lease.Name, job.Id.ToString("N"), null, ct);
+                var known = job.FileId is { } fileId
+                    ? await Db.Files.Where(f => f.Id == fileId && f.BlobId == job.SourceBlobId).Select(f => f.DurationMs).SingleOrDefaultAsync(ct)
+                    : null;
+                prepared = await audio.PrepareAsync(source, client, lease.Name, job.Id.ToString("N"), known / 1000.0, ct);
             }
             catch (NodeException e) when (!e.Retryable && !ct.IsCancellationRequested)
             {

@@ -48,7 +48,8 @@ public abstract partial class TranscriptionJobHandler(
         {
             await RunJobAsync(context, ct);
         }
-        catch (Exception e) when (e is not DeferJobException && (e is PermanentJobException || context.Attempt >= context.MaxAttempts))
+        catch (Exception e) when (e is not DeferJobException && !context.Interrupted.IsCancellationRequested
+            && (e is PermanentJobException || context.Attempt >= context.MaxAttempts))
         {
             await GiveUpAsync(context, e);
             throw;

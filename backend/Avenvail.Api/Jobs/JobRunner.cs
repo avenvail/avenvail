@@ -197,7 +197,8 @@ public sealed class JobRunner(
 
         using var timeout = new CancellationTokenSource(type.Timeout);
         using var leaseLost = new CancellationTokenSource();
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(abort, timeout.Token, leaseLost.Token);
+        using var interrupted = CancellationTokenSource.CreateLinkedTokenSource(abort, leaseLost.Token);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(interrupted.Token, timeout.Token);
         using var stopHeartbeat = new CancellationTokenSource();
         var heartbeat = HeartbeatAsync(job, leaseLost, stopHeartbeat.Token);
 
@@ -211,7 +212,7 @@ public sealed class JobRunner(
             lease?.Set(job);
             leased(lease);
             var handler = (IJobHandler)scope.ServiceProvider.GetRequiredService(type.Handler);
-            await handler.RunAsync(new JobContext(job.Id, job.Type, job.Payload, job.Attempt, job.MaxAttempts), linked.Token);
+            await handler.RunAsync(new JobContext(job.Id, job.Type, job.Payload, job.Attempt, job.MaxAttempts) { Interrupted = interrupted.Token }, linked.Token);
         }
         catch (Exception e)
         {

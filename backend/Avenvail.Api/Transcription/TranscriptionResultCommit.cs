@@ -159,7 +159,9 @@ public abstract partial class TranscriptionJobHandler
                         var saver = savers.FirstOrDefault(c => MayReplace(c, transcript, file.TranscriptRevision));
                         foreach (var c in savers)
                         {
-                            c.Outcome = c == saver ? TranscriptionConsumerOutcomes.Saved : transcript is { Edited: true } ? TranscriptionConsumerOutcomes.KeptEdited : TranscriptionConsumerOutcomes.Superseded;
+                            c.Outcome = c == saver ? TranscriptionConsumerOutcomes.Saved
+                                : saver is null && transcript is { Edited: true } ? TranscriptionConsumerOutcomes.KeptEdited
+                                : TranscriptionConsumerOutcomes.Superseded;
                         }
                         if (saver is not null)
                         {

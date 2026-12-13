@@ -78,6 +78,10 @@ public sealed record TranscriptDocument
         {
             throw new JsonException($"Transcript schema {document.Schema} isn't supported.");
         }
+        if (document.Segments is null || document.Segments.Any(s => s is null || s.Text is null || (s.Words is { } words && words.Any(w => w is null || w.Text is null))))
+        {
+            throw new JsonException("The transcript has a missing segment or word.");
+        }
         return document;
     }
 
@@ -132,7 +136,7 @@ public static class Subtitles
         {
             vtt.Append('\n').Append(VttTime(segment.Start)).Append(" --> ").Append(VttTime(segment.End)).Append('\n');
             var text = Escape(OneBlock(segment.Text));
-            vtt.Append(segment.Speaker is { Length: > 0 } speaker ? $"<v {Escape(OneLine(speaker))}>{text}" : text).Append('\n');
+            vtt.Append(Speaker(segment) is { } speaker ? $"<v {Escape(speaker)}>{text}" : text).Append('\n');
         }
         return vtt.ToString();
     }
@@ -148,14 +152,19 @@ public static class Subtitles
                 srt.Append('\n');
             }
             srt.Append(index++).Append('\n').Append(SrtTime(segment.Start)).Append(" --> ").Append(SrtTime(segment.End)).Append('\n');
-            var text = OneBlock(segment.Text).Replace("-->", "\u2192", StringComparison.Ordinal).Replace("<", "‹", StringComparison.Ordinal).Replace(">", "›", StringComparison.Ordinal);
-            srt.Append(segment.Speaker is { Length: > 0 } speaker ? $"{OneLine(speaker)}: {text}" : text).Append('\n');
+            var text = SrtSafe(OneBlock(segment.Text));
+            srt.Append(Speaker(segment) is { } speaker ? $"{SrtSafe(speaker)}: {text}" : text).Append('\n');
         }
         return srt.ToString();
     }
 
     private static IEnumerable<TranscriptSegment> Cues(TranscriptDocument document) =>
         document.Segments.Where(s => !string.IsNullOrWhiteSpace(s.Text)).OrderBy(s => s.Start).ThenBy(s => s.Id);
+
+    private static string? Speaker(TranscriptSegment segment) => segment.Speaker is { } speaker && OneLine(speaker) is { Length: > 0 } line ? line : null;
+
+    private static string SrtSafe(string text) =>
+        text.Replace("-->", "\u2192", StringComparison.Ordinal).Replace("<", "‹", StringComparison.Ordinal).Replace(">", "›", StringComparison.Ordinal);
 
     private static string Escape(string text) => text.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
 
@@ -165,13 +174,16 @@ public static class Subtitles
 
     private static string OneLine(string text) => string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
+    /// <summary>Just under 100 hours, the longest time the two-digit hours of a cue can show.</summary>
+    private const double MaxSeconds = 359_999.999;
+
     private static string VttTime(double seconds) => Time(seconds, '.');
 
     private static string SrtTime(double seconds) => Time(seconds, ',');
 
     private static string Time(double seconds, char separator)
     {
-        var ms = (long)Math.Round(Math.Max(seconds, 0) * 1000, MidpointRounding.AwayFromZero);
+        var ms = (long)Math.Round(Math.Clamp(double.IsFinite(seconds) ? seconds : 0, 0, MaxSeconds) * 1000, MidpointRounding.AwayFromZero);
         var hours = ms / 3_600_000;
         var minutes = ms / 60_000 % 60;
         var secs = ms / 1000 % 60;

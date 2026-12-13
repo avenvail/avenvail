@@ -146,12 +146,14 @@ public static partial class TranscriptionEndpoints
             .ToList();
         var items = new List<TranscriptionConnectionItem>();
         var instance = await processing.InstanceAsync(ct);
+        Guid? listed = null;
         if (instance is not null && ConnectionService.FeaturesOf(instance.Connection).ContainsKey(SpeechTranscription.CapabilityKey)
             && TranscriptionProcessing.MayUse(instance, TranscriptionOrigin.Manual, AuthPolicies.IsAdmin(user)))
         {
             items.Add(Item(instance.Connection, connections, hosted, true));
+            listed = instance.Connection.Id;
         }
-        items.AddRange(own.Where(c => c.Id != instance?.Connection.Id).Select(c => Item(c, connections, hosted, false)));
+        items.AddRange(own.Where(c => c.Id != listed).Select(c => Item(c, connections, hosted, false)));
         return items;
     }
 

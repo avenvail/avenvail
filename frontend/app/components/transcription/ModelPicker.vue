@@ -47,23 +47,43 @@ const list = computed(() => props.connectionId ? shared.list.value : draftList.v
 const loading = ref(false)
 const error = ref<string | null>(null)
 
+let generation = 0
+
 async function load() {
+	const mine = ++generation
 	loading.value = true
 	error.value = null
 	try {
 		if (props.connectionId) await shared.load()
-		else if (props.draft) draftList.value = (await Api.listDraftTranscriptionModels({ body: props.draft })).data
+		else if (props.draft) {
+			const { data } = await Api.listDraftTranscriptionModels({ body: props.draft })
+			if (mine === generation) draftList.value = data
+		}
 	}
 	catch (e) {
-		error.value = t('transcription.models.listError', { reason: problemMessage(e) })
+		if (mine === generation) error.value = t('transcription.models.listError', { reason: problemMessage(e) })
 	}
 	finally {
-		loading.value = false
+		if (mine === generation) loading.value = false
 	}
 }
 
 onMounted(() => {
 	if (props.connectionId) load()
+})
+
+watch(() => JSON.stringify(props.draft ?? null), () => {
+	generation++
+	draftList.value = null
+	error.value = null
+	loading.value = false
+})
+
+watch(() => props.connectionId, (id) => {
+	generation++
+	error.value = null
+	loading.value = false
+	if (id) load()
 })
 
 const items = computed(() => {

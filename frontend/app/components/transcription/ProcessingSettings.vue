@@ -112,6 +112,7 @@ const summary = ref<RetranscribeSummary | null>(null)
 const choosing = ref(false)
 const saving = ref(false)
 let queued = false
+let unmounted = false
 const bulkOpen = ref(false)
 const bulkBusy = ref(false)
 const form = reactive({ language: '', translate: false, audio: true, video: true, maxMinutes: 60 as number | undefined, allowMembers: true })
@@ -122,7 +123,7 @@ const dirty = computed(() => {
 	const s = settings.value
 	if (!s) return false
 	return form.language.trim() !== (s.language ?? '') || form.translate !== s.translate || form.audio !== s.audio || form.video !== s.video
-		|| form.maxMinutes !== Math.round(s.maxDurationSeconds / 60) || form.allowMembers !== effectiveAllowMembers(s)
+		|| (form.maxMinutes ?? 60) !== Math.round(s.maxDurationSeconds / 60) || form.allowMembers !== effectiveAllowMembers(s)
 })
 
 const unsaved = computed(() => saving.value || dirty.value)
@@ -147,14 +148,18 @@ function formatHours(seconds: number) {
 	return t('transcription.processing.hours', { n: shown }, shown === 1 ? 1 : 2)
 }
 
+let loadGeneration = 0
+
 async function load() {
+	const generation = ++loadGeneration
 	try {
-		const [s, b] = await Promise.all([Api.getTranscriptionSettings(), Api.getRetranscribeSummary()])
+		const [s, b] = await Promise.all([Api.getTranscriptionSettings(), Api.getRetranscribeSummary().catch(() => null)])
+		if (generation !== loadGeneration || unmounted) return
 		fill(s.data)
-		summary.value = b.data
+		if (b) summary.value = b.data
 	}
 	catch (e) {
-		showError(t('transcription.processing.loadError'), e)
+		if (generation === loadGeneration && !unmounted) showError(t('transcription.processing.loadError'), e)
 	}
 }
 
@@ -173,7 +178,6 @@ watch(() => props.connectionId, load, { immediate: true })
 
 const pendingPoll = 5000
 let pendingTimer: ReturnType<typeof setTimeout> | undefined
-let unmounted = false
 
 async function refreshSummary() {
 	const result = await Api.getRetranscribeSummary().catch(() => null)
@@ -234,8 +238,8 @@ async function save() {
 		})
 		settings.value = data
 		if (!dirty.value) fill(data)
-		summary.value = (await Api.getRetranscribeSummary()).data
 		emit('changed')
+		await refreshSummary()
 	}
 	catch (e) {
 		showError(t('processing.saveError'), e)

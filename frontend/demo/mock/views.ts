@@ -1,6 +1,7 @@
 import type * as Api from '~/api/generated'
 import type { DemoFile, DemoStore } from './store'
 import { notFound } from './http'
+import { hasTranscript } from './transcripts'
 
 /** Builds API responses from the store, deriving counts and links the way the server does. */
 
@@ -95,6 +96,7 @@ export function fileListItem(store: DemoStore, file: DemoFile, matches: Api.Sear
 		durationMs: d.media?.durationMs ?? null,
 		textUrl: d.attachments.find(a => a.name.toLowerCase() === 'document text')?.contentUrl ?? null,
 		matchedIn,
+		hasTranscript: hasTranscript(file),
 	}
 }
 

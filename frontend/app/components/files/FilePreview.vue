@@ -99,7 +99,7 @@
 <script setup lang="ts">
 import * as Api from '~/api/generated'
 
-type PreviewFile = Pick<FileItem, 'id' | 'name' | 'mimeType' | 'size' | 'contentUrl' | 'createdAt'> & Parameters<typeof documentTextUrl>[0] & { thumbnailUrl?: string | null }
+type PreviewFile = Pick<FileItem, 'id' | 'name' | 'mimeType' | 'size' | 'contentUrl' | 'createdAt'> & Parameters<typeof documentTextUrl>[0] & { thumbnailUrl?: string | null, hasTranscript?: boolean }
 
 const props = defineProps<{ id: string, items: PreviewFile[] }>()
 const emit = defineEmits<{ navigate: [id: string], close: [], details: [id: string] }>()
@@ -114,7 +114,7 @@ const file = computed(() => props.items[index.value] ?? (fetched.value?.id === p
 const kind = computed(() => file.value ? previewKind(file.value.mimeType) : 'none')
 const text = ref<string | null>(null)
 const textLoading = ref(false)
-const { captions } = useFileTranscript(() => file.value?.id, () => kind.value === 'video' || kind.value === 'audio')
+const { captions } = useFileTranscript(() => file.value?.id, () => (kind.value === 'video' || kind.value === 'audio') && file.value?.hasTranscript !== false)
 
 watch(() => props.id, async (id) => {
 	loadError.value = null

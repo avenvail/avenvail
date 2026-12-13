@@ -109,24 +109,28 @@ watch(chosen, (c) => {
 	if (!c?.canTranslate) translate.value = false
 })
 
+let loadGeneration = 0
+
 watch(fileIds, async (ids) => {
 	if (!ids.length) return
+	const generation = ++loadGeneration
 	options.value = null
 	loadError.value = null
 	overwriteEdited.value = false
 	loading.value = true
 	try {
 		const { data } = await Api.getTranscribeOptions({ path: { fileId: ids[0]! } })
+		if (generation !== loadGeneration) return
 		options.value = data
 		connectionId.value = data.defaultConnectionId ?? undefined
 		language.value = data.defaultLanguage ?? ''
 		translate.value = data.defaultTranslate
 	}
 	catch (e) {
-		loadError.value = problemMessage(e)
+		if (generation === loadGeneration) loadError.value = problemMessage(e)
 	}
 	finally {
-		loading.value = false
+		if (generation === loadGeneration) loading.value = false
 	}
 }, { immediate: true })
 
@@ -166,6 +170,14 @@ async function submit() {
 				icon: 'i-lucide-audio-lines',
 			})
 			emit('started', started)
+		}
+		else if (keptEdited && !failure) {
+			toast.add({
+				title: t('transcription.dialog.noneStarted'),
+				description: t('transcription.dialog.keptEdited', { n: keptEdited }, keptEdited),
+				color: 'warning',
+				icon: 'i-lucide-pencil',
+			})
 		}
 		if (failure) showError(t('transcription.dialog.error'), failure)
 		else open.value = false

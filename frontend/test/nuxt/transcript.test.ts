@@ -112,6 +112,17 @@ describe('Transcript', () => {
 		expect(wrapper.find('[data-testid="transcript-matches"]').text()).toBe('No matches')
 	})
 
+	it('keeps the match position within the matches left after the transcript changes', async () => {
+		const wrapper = await mount(transcript())
+		const find = () => wrapper.find('[data-testid="transcript-find"] input, input[data-testid="transcript-find"]')
+		await find().setValue('budget')
+		await find().trigger('keydown', { key: 'Enter' })
+		expect(wrapper.find('[data-testid="transcript-matches"]').text()).toBe('2 of 2')
+
+		await wrapper.setProps({ transcript: transcript({ revision: 5 }, [segments[0]!, segments[1]!, { ...segments[2]!, text: 'Bring the numbers.' }]) })
+		expect(wrapper.find('[data-testid="transcript-matches"]').text()).toBe('1 of 1')
+	})
+
 	it('saves a correction with the revision it was made on', async () => {
 		const corrected = transcript({ revision: 5, edited: true }, [segments[0]!, { ...segments[1]!, text: 'Moved to Monday.', edited: true }, segments[2]!])
 		editSegment.mockResolvedValue({ data: corrected })
@@ -147,6 +158,17 @@ describe('Transcript', () => {
 		expect(wrapper.find('[data-testid="transcript-text"]').text()).toBe('Plain words about the roadmap.')
 		expect(wrapper.text()).toContain('No timings')
 		expect(wrapper.find('[data-testid="transcript-find"]').exists()).toBe(false)
+	})
+
+	it('stops correcting the whole text on Escape', async () => {
+		const wrapper = await mount(transcript({}, []))
+		await openMenu(wrapper)
+		menuItem('Correct text')!.click()
+		await vi.waitFor(() => expect(wrapper.find('[data-testid="transcript-text-input"]').exists()).toBe(true))
+
+		await wrapper.find('[data-testid="transcript-text-input"] textarea, textarea[data-testid="transcript-text-input"]').trigger('keydown', { key: 'Escape' })
+		expect(wrapper.find('[data-testid="transcript-text-input"]').exists()).toBe(false)
+		expect(editText).not.toHaveBeenCalled()
 	})
 
 	it('offers retranscribing or discarding an outdated transcript, and no corrections', async () => {

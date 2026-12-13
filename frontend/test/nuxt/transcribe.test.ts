@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import TranscribeDialog from '~/components/transcription/TranscribeDialog.vue'
 import TranscriptTab from '~/components/transcription/TranscriptTab.vue'
@@ -15,10 +15,13 @@ const withdraw = Api.withdrawFileTranscription as unknown as Fn
 const cancelJob = Api.cancelTranscriptionJob as unknown as Fn
 const getFile = Api.getFile as unknown as Fn
 
+const toast = vi.hoisted(() => ({ add: vi.fn(), remove: vi.fn(), update: vi.fn(), clear: vi.fn() }))
+mockNuxtImport('useToast', () => () => toast)
+
 const mounted: { unmount: () => void }[] = []
 
 afterEach(() => {
-	for (const fn of [getOptions, transcribe, getStatus, withdraw, cancelJob, getFile]) fn.mockReset()
+	for (const fn of [getOptions, transcribe, getStatus, withdraw, cancelJob, getFile, toast.add]) fn.mockReset()
 	mounted.splice(0).forEach(w => w.unmount())
 	useTranscribeDialog().open.value = false
 })
@@ -75,6 +78,36 @@ describe('Transcribe dialog', () => {
 
 		await vi.waitFor(() => expect(body().querySelector('[data-testid="transcribe-edited"]')).not.toBeNull())
 		expect((body().querySelector('[data-testid="transcribe-submit"]') as HTMLButtonElement).disabled).toBe(true)
+	})
+
+	it('says so when every file kept its edited transcript', async () => {
+		getOptions.mockResolvedValue({ data: options() })
+		transcribe.mockRejectedValue({ data: { code: 'transcript_edited' } })
+		await openDialog(['f1', 'f2'])
+
+		await vi.waitFor(() => expect(body().querySelector('[data-testid="transcribe-submit"]')).not.toBeNull())
+		;(body().querySelector('[data-testid="transcribe-submit"]') as HTMLButtonElement).click()
+		await vi.waitFor(() => expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({
+			color: 'warning',
+			title: 'Nothing to transcribe',
+			description: '2 files kept their edited transcripts.',
+		})))
+	})
+
+	it('shows the options of the files opened last', async () => {
+		let first!: (value: unknown) => void
+		getOptions.mockReturnValueOnce(new Promise((resolve) => { first = resolve }))
+		getOptions.mockResolvedValueOnce({ data: options({ duration: 61 }) })
+		await mountSuspended(TranscribeDialog).then(w => mounted.push(w))
+		useTranscribeDialog().openFor(['f1'])
+		await flushPromises()
+		useTranscribeDialog().openFor(['f2'])
+		await flushPromises()
+		first({ data: options({ duration: 3600 }) })
+		await flushPromises()
+
+		await vi.waitFor(() => expect(body().textContent).toContain('The recording is 1:01 long.'))
+		expect(body().textContent).not.toContain('1:00:00')
 	})
 
 	it('explains when there is no connection to use', async () => {

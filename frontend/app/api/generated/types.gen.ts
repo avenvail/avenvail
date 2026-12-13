@@ -837,6 +837,10 @@ export type FileListItem = {
      * For a search, the kinds of every source one of its words matched in (name, tag, field, attachment), including those beyond the snippets in Matches. Filter values don't count: null outside a search, and for a search of filters only.
      */
     matchedIn: null | Array<'name' | 'tag' | 'field' | 'attachment'>;
+    /**
+     * Whether the file has a transcript, current or not.
+     */
+    hasTranscript: boolean;
 };
 
 export type FileListPage = {
@@ -1344,9 +1348,9 @@ export type ProcessingItem = {
     error: null | string;
     updatedAt: string;
     /**
-     * Why a skipped processor didn't run: it was off, the file was over the administrator's limit, its output was deleted, or it waits for a connection; these can still be run on this file by hand. `over_processor_limit` means the file is larger than the processor can ever take.
+     * Why a skipped processor didn't run: it was off, the file was over the administrator's limit, its output was deleted, or it waits for a connection, a model, a confirmation or the recording's length; these can still be run on this file by hand. `over_processor_limit` means the file is larger than the processor can ever take.
      */
-    skipReason: 'disabled' | 'too_large' | 'removed' | 'needs_connection' | 'over_processor_limit' | null;
+    skipReason: 'disabled' | 'too_large' | 'removed' | 'needs_connection' | 'over_processor_limit' | 'needs_model' | 'needs_confirmation' | 'too_long' | 'unknown_duration' | null;
     /**
      * For a failure: `permanent` when the file can't be processed as it is, `transient` when something else failed and retries ran out.
      */

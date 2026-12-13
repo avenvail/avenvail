@@ -43,7 +43,8 @@ public static class HostedEndpoints
         {
             return ApiProblems.Result(StatusCodes.Status400BadRequest, "hosted_use_invalid", $"Name a use: {string.Join(", ", HostedUses.All.Order())}.");
         }
-        if (string.IsNullOrEmpty(body.Destination) || !await hosted.AuthorizeAsync(userId, connection, body.Use, body.Destination, ct))
+        if (string.IsNullOrEmpty(body.Destination) || !await hosted.AuthorizeAsync(userId, connection, body.Use, body.Destination, ct)
+            || !await hosted.StillSendsToAsync(connection.Id, body.Destination, ct))
         {
             return ApiProblems.Result(StatusCodes.Status409Conflict, "connection_destination_changed", "This connection's address changed. Review where it sends data and confirm again.");
         }

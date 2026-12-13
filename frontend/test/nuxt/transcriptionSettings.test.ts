@@ -118,6 +118,50 @@ describe('Transcription processing settings', () => {
 		expect(open().attributes('disabled')).toBeUndefined()
 	})
 
+	it('treats a cleared longest recording as the default instead of an unsaved change', async () => {
+		const wrapper = await mount(settings(), { files: 3, seconds: 600, editedSkipped: 0, pending: false, review: null })
+		const minutes = wrapper.find('[data-testid="transcription-max-duration"] input, input[data-testid="transcription-max-duration"]')
+		await minutes.setValue('')
+		await minutes.trigger('blur')
+		await new Promise(resolve => setTimeout(resolve, 700))
+		await flushPromises()
+
+		expect(update).not.toHaveBeenCalled()
+		expect(wrapper.find('[data-testid="transcription-retranscribe-open"]').attributes('disabled')).toBeUndefined()
+	})
+
+	it('shows the settings even when the retranscription count fails, and saves without reporting that count', async () => {
+		getSummary.mockRejectedValue(new Error('down'))
+		getSettings.mockResolvedValue({ data: settings() })
+		getHosting.mockResolvedValue({ data: { destination: null, provider: '', uses: [] } })
+		const wrapper = await mountSuspended(ProcessingSettings, { props: { processorId: 'avenvail.transcription.transcribe', connectionId: 'c1' } })
+		mounted.push(wrapper)
+		await flushPromises()
+		expect(wrapper.find('[data-testid="transcription-language"]').exists()).toBe(true)
+
+		update.mockResolvedValue({ data: settings(false, { video: false }) })
+		await wrapper.find('[data-testid="transcription-video"] button, button[data-testid="transcription-video"]').trigger('click')
+		await vi.waitFor(() => expect(update).toHaveBeenCalled())
+		await flushPromises()
+		expect(wrapper.emitted('changed')).toHaveLength(1)
+	})
+
+	it('shows the settings of the connection chosen last', async () => {
+		let first!: (value: unknown) => void
+		getSettings.mockReturnValueOnce(new Promise((resolve) => { first = resolve }))
+		getSettings.mockResolvedValueOnce({ data: settings(false, { language: 'fr' }) })
+		getSummary.mockResolvedValue({ data: { files: 0, seconds: 0, editedSkipped: 0, pending: false, review: null } })
+		getHosting.mockResolvedValue({ data: { destination: null, provider: '', uses: [] } })
+		const wrapper = await mountSuspended(ProcessingSettings, { props: { processorId: 'avenvail.transcription.transcribe', connectionId: 'c1' } })
+		mounted.push(wrapper)
+		await wrapper.setProps({ connectionId: 'c2' })
+		await flushPromises()
+		first({ data: settings(false, { language: 'de' }) })
+		await flushPromises()
+
+		expect((wrapper.find('[data-testid="transcription-language"] input, input[data-testid="transcription-language"]').element as HTMLInputElement).value).toBe('fr')
+	})
+
 	it('offers retranscription with counts and confirms sending hours of audio to a hosted service', async () => {
 		const wrapper = await mount(settings(true), { files: 312, seconds: 86 * 3600, editedSkipped: 14, pending: false, review: 'r1' })
 		const box = wrapper.find('[data-testid="transcription-retranscribe"]')

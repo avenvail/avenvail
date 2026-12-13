@@ -7558,7 +7558,7 @@
       "downloading": "{done} of {total}",
       "removeTitle": "Remove {model}?",
       "removeHelp": "The model file is deleted from the worker. You can download it again later.",
-      "removeNeeded": "{names} transcribe with this model and will need a model until it's installed again.",
+      "removeNeeded": "{names} transcribes with this model and won't work until it's installed again. | {names} transcribe with this model and won't work until it's installed again.",
       "removeAnyway": "Remove anyway",
       "downloadError": "Couldn't download {model}",
       "cancelError": "Couldn't cancel downloading {model}",
@@ -7621,6 +7621,7 @@
       "submit": "Transcribe",
       "started": "Transcribing {n} file | Transcribing {n} files",
       "keptEdited": "{n} file kept its edited transcript. | {n} files kept their edited transcripts.",
+      "noneStarted": "Nothing to transcribe",
       "error": "Couldn't transcribe every file"
     },
     "status": {

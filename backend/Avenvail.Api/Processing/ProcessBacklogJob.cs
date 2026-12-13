@@ -156,15 +156,15 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
 
     /// <summary>
     /// Runs skipped for being off, too large or too long, or for their connection's model or hosting, under settings other than
-    /// <paramref name="stamp"/>; or for a missing connection or model while one is now <paramref name="connected"/>; with no output
-    /// of this version. A model is installed without changing settings, so its skips are always worth another look.
+    /// <paramref name="stamp"/>; or for a missing connection while one is now <paramref name="connected"/>; with no output of this
+    /// version. Installing a model marks the settings of the connections that use it as changed, so their skips come back.
     /// </summary>
     private IQueryable<ProcessorRun> Stale(IFileProcessor processor, long stamp, bool connected)
     {
         var version = processor.Version;
         return db.ProcessorRuns.Where(r => r.Processor == processor.Id && r.State == ProcessorRunState.Skipped
             && ((Reconsidered.Contains(r.SkipReason) && (r.SettingsStamp == null || r.SettingsStamp != stamp))
-                || (connected && (r.SkipReason == ProcessorSkipReasons.NeedsConnection || r.SkipReason == ProcessorSkipReasons.NeedsModel)))
+                || (connected && r.SkipReason == ProcessorSkipReasons.NeedsConnection))
             && (r.SucceededVersion == null || r.SucceededVersion != version));
     }
 }

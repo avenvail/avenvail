@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Plugins.Workflows;
 using Avenvail.Api.Connections;
@@ -45,9 +45,21 @@ public sealed class ProcessorConnections(IServiceScopeFactory scopes, Connection
                 var owned = scope;
                 return new ProcessorClient<TClient>((TClient)client, entity.Id, entity.Revision, entity.Name, async () =>
                 {
-                    await StepConnections.DisposeClientAsync(client);
-                    http.Dispose();
-                    await owned.DisposeAsync();
+                    try
+                    {
+                        await StepConnections.DisposeClientAsync(client);
+                    }
+                    finally
+                    {
+                        try
+                        {
+                            http.Dispose();
+                        }
+                        finally
+                        {
+                            await owned.DisposeAsync();
+                        }
+                    }
                 });
             }
         }

@@ -13,8 +13,8 @@ export const integrations: Record<string, { label: string, icon: string, docs: s
 }
 
 /** Workers a template needs although it names no connection, by the step that reads what they found. */
-export const workers: Record<string, { label: string, description: string, icon: string, docs: string }> = {
-	'avenvail.transcription.transcribe@1': { label: 'Transcription', description: 'Avenvail Transcription on your server, or a speech-to-text service, set up as a connection.', icon: 'i-lucide-audio-lines', docs: '/transcription' },
+export const workers: Record<string, { label: string, description: string, icon: string, docs: string, integration?: string }> = {
+	'avenvail.transcription.transcribe@1': { label: 'Transcription', integration: 'transcription', description: 'Avenvail Transcription on your server, or a speech-to-text service, set up as a connection.', icon: 'i-lucide-audio-lines', docs: '/transcription' },
 	'avenvail.media.read-metadata@1': { label: 'Avenvail Media worker', description: 'Reads each video\'s length and size, on your server.', icon: 'i-lucide-clapperboard', docs: '/media/setup' },
 }
 

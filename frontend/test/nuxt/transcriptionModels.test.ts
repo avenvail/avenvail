@@ -168,6 +168,32 @@ describe('TranscriptionModelManager', () => {
 		}
 	})
 
+	it('retries after the list failed to load', async () => {
+		listModels.mockRejectedValueOnce({ data: { code: 'worker_unreachable', detail: 'Unreachable' } })
+		listModels.mockResolvedValueOnce(list([model('small', 'installed')]))
+		const wrapper = await mountSuspended(TranscriptionModelManager, { props: { connectionId: 'c1' }, attachTo: document.body })
+
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-models-error"]')).not.toBeNull())
+		const retry = [...document.body.querySelectorAll<HTMLButtonElement>('[data-testid="transcription-models-error"] button')].find(b => b.textContent?.includes('Retry'))!
+		retry.click()
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-model-small"]')).not.toBeNull())
+		expect(document.body.querySelector('[data-testid="transcription-models-error"]')).toBeNull()
+		wrapper.unmount()
+	})
+
+	it('shows the models of the connection it is given now', async () => {
+		listModels.mockImplementation(async (options: unknown) => (options as { path: { id: string } }).path.id === 'c1'
+			? list([model('small', 'installed')])
+			: list([model('base', 'installed')]))
+		const wrapper = await mountSuspended(TranscriptionModelManager, { props: { connectionId: 'c1' }, attachTo: document.body })
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-model-small"]')).not.toBeNull())
+
+		await wrapper.setProps({ connectionId: 'c2' })
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcription-model-base"]')).not.toBeNull())
+		expect(document.body.querySelector('[data-testid="transcription-model-small"]')).toBeNull()
+		wrapper.unmount()
+	})
+
 	it('shows members what is installed without the controls', async () => {
 		listModels.mockResolvedValue(list([model('base', 'available'), model('small', 'installed')], false))
 		const wrapper = await mountSuspended(TranscriptionModelManager, { props: { connectionId: 'c1' }, attachTo: document.body })
@@ -203,6 +229,25 @@ describe('TranscriptionModelPicker', () => {
 		await wrapper.findComponent({ name: 'USelectMenu' }).vm.$emit('update:open', true)
 		await vi.waitFor(() => expect(offered(wrapper)).toEqual(['small (not installed)']))
 		expect(wrapper.find('[data-testid="transcription-model-not-installed"]').text()).toContain('once it\'s saved')
+	})
+
+	it('forgets the setup list when the address changes', async () => {
+		let late!: (value: unknown) => void
+		listDraft.mockReturnValueOnce(new Promise((resolve) => { late = resolve }))
+		listDraft.mockResolvedValueOnce(list([model('small', 'available')]))
+		const wrapper = await mountSuspended(TranscriptionModelPicker, { props: { draft: { typeId: 'avenvail.transcription.worker', settings: { url: 'http://a:8080' } }, modelValue: 'small' } })
+		await wrapper.findComponent({ name: 'USelectMenu' }).vm.$emit('update:open', true)
+
+		await wrapper.setProps({ draft: { typeId: 'avenvail.transcription.worker', settings: { url: 'http://b:8080' } } })
+		late(list([model('small', 'installed')]))
+		await flushPromises()
+		expect(offered(wrapper)).toEqual(['small (not installed)'])
+		expect(wrapper.find('[data-testid="transcription-model-not-installed"]').exists()).toBe(false)
+
+		await wrapper.findComponent({ name: 'USelectMenu' }).vm.$emit('update:open', true)
+		await vi.waitFor(() => expect(wrapper.find('[data-testid="transcription-model-not-installed"]').exists()).toBe(true))
+		expect(offered(wrapper)).toEqual(['small (not installed)'])
+		expect(listDraft).toHaveBeenLastCalledWith({ body: { typeId: 'avenvail.transcription.worker', settings: { url: 'http://b:8080' } } })
 	})
 
 	it('follows installs and removals made in the Models section', async () => {

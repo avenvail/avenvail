@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -40,14 +40,15 @@ public static class FileEndpoints
     }
 
     /// <param name="TextUrl">The text read from the document (its "Document text" attachment), when it has one.</param>
+    /// <param name="HasTranscript">Whether the file has a transcript, current or not.</param>
     /// <param name="MatchedIn">For a search, the kinds of every source one of its words matched in (name, tag, field, attachment), including those beyond the snippets in <paramref name="Matches"/>. Filter values don't count: null outside a search, and for a search of filters only.</param>
     public sealed record FileListItem(
         Guid Id, string Name, string MimeType, long Size, DateTime CreatedAt, int Revision, Guid? FolderId, IReadOnlyList<TagEndpoints.TagRef> Tags,
         string ContentUrl, string? ShareUrl, string? ThumbnailUrl, int? Width, int? Height, DateTime? TakenAt, IReadOnlyList<SearchMatch>? Matches = null, FileAutomationStatus? Automation = null,
-        string? TextUrl = null, long? DurationMs = null, [property: ApiValues(typeof(SearchSources))] IReadOnlyList<string>? MatchedIn = null);
+        string? TextUrl = null, long? DurationMs = null, [property: ApiValues(typeof(SearchSources))] IReadOnlyList<string>? MatchedIn = null, bool HasTranscript = false);
 
     /// <param name="Name">The processor's name, as on the Processing settings page.</param>
-    /// <param name="SkipReason">Why a skipped processor didn't run: it was off, the file was over the administrator's limit, its output was deleted, or it waits for a connection; these can still be run on this file by hand. <c>over_processor_limit</c> means the file is larger than the processor can ever take.</param>
+    /// <param name="SkipReason">Why a skipped processor didn't run: it was off, the file was over the administrator's limit, its output was deleted, or it waits for a connection, a model, a confirmation or the recording's length; these can still be run on this file by hand. <c>over_processor_limit</c> means the file is larger than the processor can ever take.</param>
     /// <param name="ErrorKind">For a failure: <c>permanent</c> when the file can't be processed as it is, <c>transient</c> when something else failed and retries ran out.</param>
     public sealed record ProcessingItem(
         string Processor,
@@ -55,7 +56,8 @@ public static class FileEndpoints
         [property: ApiValues("queued", "succeeded", "failed", "skipped")] string State,
         string? Error,
         DateTime UpdatedAt,
-        [property: ApiValues(ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed, ProcessorSkipReasons.NeedsConnection, ProcessorSkipReasons.OverProcessorLimit)] string? SkipReason = null,
+        [property: ApiValues(ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed, ProcessorSkipReasons.NeedsConnection, ProcessorSkipReasons.OverProcessorLimit,
+            ProcessorSkipReasons.NeedsModel, ProcessorSkipReasons.NeedsConfirmation, ProcessorSkipReasons.TooLong, ProcessorSkipReasons.UnknownDuration)] string? SkipReason = null,
         [property: ApiValues(ProcessorErrorKinds.Permanent, ProcessorErrorKinds.Transient)] string? ErrorKind = null);
 
     public sealed record FileDetail(
@@ -229,7 +231,11 @@ public static class FileEndpoints
             .AsSplitQuery()
             .SingleOrDefaultAsync(f => f.Id == id && f.OwnerId == ownerId && f.State == FileState.Active, ct);
 
-    private static readonly string[] VisibleSkips = [ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed, ProcessorSkipReasons.NeedsConnection, ProcessorSkipReasons.OverProcessorLimit];
+    private static readonly string[] VisibleSkips =
+    [
+        ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed, ProcessorSkipReasons.NeedsConnection, ProcessorSkipReasons.OverProcessorLimit,
+        ProcessorSkipReasons.NeedsModel, ProcessorSkipReasons.NeedsConfirmation, ProcessorSkipReasons.TooLong, ProcessorSkipReasons.UnknownDuration,
+    ];
 
     internal static async Task<FileDetail> DetailAsync(AvenvailDbContext db, StoredFile file, ShareIssuer shares, AvenvailOptions options, CancellationToken ct, IEnumerable<IFileProcessor> processors)
     {

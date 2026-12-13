@@ -1,6 +1,14 @@
 <template>
 	<div class="space-y-3" data-testid="transcription-models">
-		<UAlert v-if="error" color="warning" variant="subtle" icon="i-lucide-triangle-alert" :title="t('transcription.models.listError', { reason: error })" />
+		<UAlert
+			v-if="error"
+			color="warning"
+			variant="subtle"
+			icon="i-lucide-triangle-alert"
+			:title="t('transcription.models.listError', { reason: error })"
+			:actions="[{ label: t('common.retry'), color: 'neutral', variant: 'outline', onClick: load }]"
+			data-testid="transcription-models-error"
+		/>
 		<p v-else-if="!list" class="text-sm text-muted">
 			{{ t('transcription.models.loading') }}
 		</p>
@@ -95,7 +103,7 @@
 		<AppConfirmDialog
 			:open="!!removing"
 			:title="t('transcription.models.removeTitle', { model: removing?.label ?? '' })"
-			:description="removeNeeded ?? (removing?.connections.length ? t('transcription.models.removeNeeded', { names: removing.connections.map(c => c.name).join(', ') }) : t('transcription.models.removeHelp'))"
+			:description="removeNeeded ?? (removing?.connections.length ? t('transcription.models.removeNeeded', { names: removing.connections.map(c => c.name).join(', ') }, removing.connections.length) : t('transcription.models.removeHelp'))"
 			:confirm-label="removeNeeded ? t('transcription.models.removeAnyway') : t('transcription.models.remove')"
 			:busy="busy === removing?.id"
 			confirm-testid="transcription-model-remove-confirm"
@@ -144,6 +152,13 @@ watch(working, (now) => {
 })
 
 onMounted(() => {
+	forget()
+	load()
+})
+watch(() => props.connectionId, () => {
+	clearTimeout(timer)
+	error.value = null
+	closeRemove()
 	forget()
 	load()
 })

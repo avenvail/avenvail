@@ -7372,7 +7372,8 @@
           "automation",
           "textUrl",
           "durationMs",
-          "matchedIn"
+          "matchedIn",
+          "hasTranscript"
         ],
         "type": "object",
         "properties": {
@@ -7495,6 +7496,11 @@
               "type": "string"
             },
             "description": "For a search, the kinds of every source one of its words matched in (name, tag, field, attachment), including those beyond the snippets in Matches. Filter values don't count: null outside a search, and for a search of filters only."
+          },
+          "hasTranscript": {
+            "type": "boolean",
+            "description": "Whether the file has a transcript, current or not.",
+            "default": false
           }
         }
       },
@@ -8011,13 +8017,17 @@
               "removed",
               "needs_connection",
               "over_processor_limit",
+              "needs_model",
+              "needs_confirmation",
+              "too_long",
+              "unknown_duration",
               null
             ],
             "type": [
               "null",
               "string"
             ],
-            "description": "Why a skipped processor didn't run: it was off, the file was over the administrator's limit, its output was deleted, or it waits for a connection; these can still be run on this file by hand. `over_processor_limit` means the file is larger than the processor can ever take."
+            "description": "Why a skipped processor didn't run: it was off, the file was over the administrator's limit, its output was deleted, or it waits for a connection, a model, a confirmation or the recording's length; these can still be run on this file by hand. `over_processor_limit` means the file is larger than the processor can ever take."
           },
           "errorKind": {
             "enum": [

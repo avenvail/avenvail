@@ -101,9 +101,9 @@ public sealed class SpeechServerConnectionType : IConnectionType<SpeechServerCon
     public async Task<ConnectionTestResult> TestAsync(ConnectionContext<SpeechServerConnection.Settings> connection, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(connection.Settings.BaseUrl.TrimEnd('/') + "/models"));
-        if (!string.IsNullOrEmpty(connection.Settings.ApiKey))
+        if (!string.IsNullOrWhiteSpace(connection.Settings.ApiKey))
         {
-            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", connection.Settings.ApiKey);
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", connection.Settings.ApiKey.Trim());
         }
         var (response, failure) = await Outbound.ProbeAsync(connection.Http, request, ct);
         if (response is null)
@@ -117,6 +117,11 @@ public sealed class SpeechServerConnectionType : IConnectionType<SpeechServerCon
             if (status is 401 or 403)
             {
                 checks.Add(new ConnectionCheck(ConnectionChecks.Auth, "API key", CheckStatus.Failed, $"The server refused the API key ({status})."));
+                return new ConnectionTestResult(checks);
+            }
+            if (status >= 500 && status != 501)
+            {
+                checks.Add(new ConnectionCheck("server", "Server", CheckStatus.Failed, $"The server failed ({status}) when asked for its models."));
                 return new ConnectionTestResult(checks);
             }
             checks.Add(new ConnectionCheck(ConnectionChecks.Auth, "API key", CheckStatus.Passed, "The server accepted the request."));
@@ -134,7 +139,7 @@ public sealed class SpeechServerConnectionType : IConnectionType<SpeechServerCon
             {
             }
             var model = connection.Settings.Model?.Trim();
-            var ids = (body?["data"] as JsonArray)?.OfType<JsonObject>().Select(m => (string?)m["id"]).OfType<string>().ToList();
+            var ids = (body?["data"] as JsonArray)?.OfType<JsonObject>().Select(m => JsonRead.String(m.Get("id"))).OfType<string>().ToList();
             checks.Add(string.IsNullOrEmpty(model) || ids is null
                 ? new ConnectionCheck(ConnectionChecks.Model, "Model", CheckStatus.Skipped, "The model wasn't checked.", Optional: true)
                 : ids.Contains(model, StringComparer.Ordinal)

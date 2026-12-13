@@ -37,7 +37,13 @@ public sealed partial class FileProcessorJob(
             ?? throw new PermanentJobException($"No processor handles {job.Type}.");
         var (fileId, payloadAttempt) = ReadPayload(job.Payload);
         var file = await db.Files.AsNoTracking().Include(f => f.Blob).SingleOrDefaultAsync(f => f.Id == fileId, ct);
-        if (file is null || file.State is FileState.Deleted or FileState.Pending)
+        var deferred = processor as IDeferredFileProcessor;
+        if (file is null || file.State is FileState.Deleted)
+        {
+            await AbandonAsync(deferred, fileId, payloadAttempt);
+            return;
+        }
+        if (file.State is FileState.Pending)
         {
             return;
         }
@@ -45,7 +51,6 @@ public sealed partial class FileProcessorJob(
         // Jobs queued before attempts existed carry none, so they only own runs that have never started one.
         var attempt = payloadAttempt;
         // A redelivered job whose attempt already has its outcome has nothing left to do.
-        var deferred = processor as IDeferredFileProcessor;
         if (run is null || run.Attempt != attempt || run.State != ProcessorRunState.Queued)
         {
             await AbandonAsync(deferred, fileId, attempt);

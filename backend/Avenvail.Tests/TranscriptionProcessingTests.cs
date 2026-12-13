@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +8,7 @@ using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Plugins;
+using Avenvail.Api.Processing;
 using Avenvail.Api.Security;
 using Avenvail.Api.Transcription;
 using Avenvail.Plugins;
@@ -269,6 +270,32 @@ public sealed class TranscriptionProcessingTests : IDisposable
         await RunJobsAsync();
 
         Assert.Equal(ProcessorSkipReasons.NeedsModel, (await RunAsync(file))!.SkipReason);
+        var detail = await (await SendAsync(HttpMethod.Get, $"/api/v1/files/{file}")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains(detail.GetProperty("processing").EnumerateArray(), p => p.GetProperty("processor").GetString() == Processor
+            && p.GetProperty("skipReason").GetString() == ProcessorSkipReasons.NeedsModel);
+    }
+
+    [Fact]
+    public async Task A_file_waiting_for_its_model_isnt_sent_again_until_the_settings_change()
+    {
+        await ReadyAsync();
+        FakeTranscriptionConnectionType.Check = (id, _) => new TranscriptionJobStatus(id, TranscriptionJobStates.Failed, ErrorCode: TranscriptionErrors.ModelMissing, Error: "small isn't installed.");
+        var file = await UploadAsync();
+        await SetDurationAsync(file, 30);
+        await RunJobsAsync();
+        Assert.Equal(ProcessorSkipReasons.NeedsModel, (await RunAsync(file))!.SkipReason);
+        var sent = FakeTranscriptionConnectionType.Submitted.Count;
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            await ProcessBacklogJob.QueueOnceAsync(db, scope.ServiceProvider.GetRequiredService<JobQueue>(), CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+        await RunJobsAsync();
+
+        Assert.Equal(sent, FakeTranscriptionConnectionType.Submitted.Count);
+        Assert.Equal(ProcessorSkipReasons.NeedsModel, (await RunAsync(file))!.SkipReason);
     }
 
     [Fact]
@@ -283,6 +310,25 @@ public sealed class TranscriptionProcessingTests : IDisposable
         var run = await RunAsync(file);
         Assert.Equal(ProcessorRunState.Failed, run!.State);
         Assert.Equal("The audio is damaged.", run.Error);
+    }
+
+    [Fact]
+    public async Task Deleting_the_file_withdraws_its_request_and_cancels_its_job()
+    {
+        await ReadyAsync();
+        FakeTranscriptionConnectionType.Check = (id, _) => new TranscriptionJobStatus(id, TranscriptionJobStates.Transcribing, 0.1);
+        var file = await UploadAsync();
+        await SetDurationAsync(file, 30);
+        await RunDueAsync();
+        var job = await WithDb(db => db.Set<TranscriptionJob>().AsNoTracking().SingleAsync());
+
+        await WithDb(db => db.Files.Where(f => f.Id == file).ExecuteUpdateAsync(s => s.SetProperty(f => f.State, FileState.Deleted)));
+        await WithDb(db => db.Jobs.Where(j => j.Type == "process:" + Processor).ExecuteUpdateAsync(s => s.SetProperty(j => j.DueAt, DateTime.UtcNow)));
+        await RunDueAsync();
+
+        var consumer = await WithDb(db => db.Set<TranscriptionJobConsumer>().AsNoTracking().SingleAsync(c => c.JobId == job.Id));
+        Assert.NotNull(consumer.DetachedAt);
+        Assert.NotNull((await WithDb(db => db.Set<TranscriptionJob>().AsNoTracking().SingleAsync(j => j.Id == job.Id))).CancelRequestedAt);
     }
 
     [Fact]
@@ -541,6 +587,37 @@ public sealed class TranscriptionProcessingTests : IDisposable
 
         Assert.Single(FakeTranscriptionConnectionType.Submitted);
         Assert.NotNull(await TranscriptAsync(file));
+    }
+
+    [Fact]
+    public async Task The_file_list_says_which_files_have_a_transcript()
+    {
+        var connection = await ConnectAsync();
+        var transcribed = await UploadAsync();
+        var other = await UploadAsync(name: "other.mp3");
+        await SendAsync(HttpMethod.Post, $"/api/v1/files/{transcribed}/transcription", new { connectionId = connection });
+        await RunJobsAsync();
+
+        var list = await (await SendAsync(HttpMethod.Get, "/api/v1/files?limit=100")).Content.ReadFromJsonAsync<JsonElement>();
+        var items = list.GetProperty("items").EnumerateArray().ToDictionary(i => i.GetProperty("id").GetGuid(), i => i.GetProperty("hasTranscript").GetBoolean());
+        Assert.True(items[transcribed]);
+        Assert.False(items[other]);
+    }
+
+    [Fact]
+    public async Task The_settings_leave_out_a_connection_whose_owner_was_disabled()
+    {
+        var adaId = _factory.CreateUser("ada", UserRole.Admin);
+        var instance = await ConnectAsync();
+        await ChooseAsync(instance);
+        await WithDb(async db =>
+        {
+            await db.Set<Connection>().Where(c => c.Id == instance).ExecuteUpdateAsync(c => c.SetProperty(x => x.OwnerId, adaId));
+            return await db.Users.Where(u => u.Id == adaId).ExecuteUpdateAsync(u => u.SetProperty(x => x.DisabledAt, DateTime.UtcNow));
+        });
+
+        var settings = await (await SendAsync(HttpMethod.Get, "/api/v1/processing/transcription")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(JsonValueKind.Null, settings.GetProperty("connection").ValueKind);
     }
 
     [Fact]

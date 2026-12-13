@@ -21,9 +21,7 @@ namespace Avenvail.Api.Data.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "IncludeCaptions",
-                table: "Shares");
+            migrationBuilder.Sql("ALTER TABLE \"Shares\" DROP COLUMN \"IncludeCaptions\";");
         }
     }
 }

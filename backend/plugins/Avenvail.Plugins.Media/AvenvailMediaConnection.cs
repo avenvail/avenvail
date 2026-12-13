@@ -73,21 +73,21 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
             new(ConnectionChecks.Reachable, "Reachable", CheckStatus.Passed, "The worker answered."),
             new(ConnectionChecks.Auth, "API key", CheckStatus.Passed, "The worker accepted the API key."),
         };
-        var id = (string?)manifest["id"];
-        var protocol = (int?)manifest["protocol"];
-        var version = (string?)manifest["version"] ?? "unknown";
+        var id = JsonRead.String(manifest.Get("id"));
+        var protocol = JsonRead.Int(manifest.Get("protocol"));
+        var version = JsonRead.String(manifest.Get("version")) ?? "unknown";
         var compatible = id == "avenvail.media" && protocol == Protocol;
         checks.Add(compatible
-            ? new ConnectionCheck("compatible", "Compatible", CheckStatus.Passed, $"Avenvail Media {version}, {(string?)manifest["engine"] ?? "ffmpeg"}.")
+            ? new ConnectionCheck("compatible", "Compatible", CheckStatus.Passed, $"Avenvail Media {version}, {JsonRead.String(manifest.Get("engine")) ?? "ffmpeg"}.")
             : new ConnectionCheck("compatible", "Compatible", CheckStatus.Failed, id == "avenvail.media"
                 ? $"The worker speaks version {protocol} of the media protocol, and this Avenvail speaks {Protocol}. Run matching versions."
                 : "This address isn't an Avenvail Media worker."));
         if (manifest["limits"] is JsonObject limits)
         {
-            var input = (long?)limits["maxInputBytes"] ?? 0;
-            var scratch = (long?)limits["scratchBytes"] ?? 0;
+            var input = JsonRead.Long(limits.Get("maxInputBytes")) ?? 0;
+            var scratch = JsonRead.Long(limits.Get("scratchBytes")) ?? 0;
             checks.Add(new ConnectionCheck("limits", "Limits", CheckStatus.Passed, string.Create(CultureInfo.InvariantCulture,
-                $"Files up to {input / (1024.0 * 1024 * 1024):0.#} GiB, {scratch / (1024.0 * 1024 * 1024):0.#} GiB of scratch space, {(int?)limits["concurrency"] ?? 1} at a time, {(int?)limits["timeoutSeconds"] ?? 0} seconds each."), Optional: true));
+                $"Files up to {input / (1024.0 * 1024 * 1024):0.#} GiB, {scratch / (1024.0 * 1024 * 1024):0.#} GiB of scratch space, {JsonRead.Int(limits.Get("concurrency")) ?? 1} at a time, {JsonRead.Int(limits.Get("timeoutSeconds")) ?? 0} seconds each."), Optional: true));
         }
         if (!compatible)
         {
@@ -138,23 +138,23 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
         internal static MediaFacts Facts(JsonObject body)
         {
             MediaVideo? video = null;
-            if (body["video"] is JsonObject v && (int?)v["width"] is int width and > 0 && (int?)v["height"] is int height and > 0)
+            if (body["video"] is JsonObject v && JsonRead.Int(v.Get("width")) is int width and > 0 && JsonRead.Int(v.Get("height")) is int height and > 0)
             {
-                var rate = (double?)v["frameRate"] is double r and > 0 and <= 1000 ? r : (double?)null;
-                var rotation = (int?)v["rotation"] is int turn and (90 or 180 or 270) ? turn : 0;
-                video = new MediaVideo(Short((string?)v["codec"]) ?? "unknown", width, height, rate, rotation, (bool?)v["coverArt"] ?? false);
+                var rate = JsonRead.Double(v.Get("frameRate")) is double r and > 0 and <= 1000 ? r : (double?)null;
+                var rotation = JsonRead.Int(v.Get("rotation")) is int turn and (90 or 180 or 270) ? turn : 0;
+                video = new MediaVideo(Short(JsonRead.String(v.Get("codec"))) ?? "unknown", width, height, rate, rotation, JsonRead.Bool(v.Get("coverArt")) ?? false);
             }
             MediaAudio? audio = null;
             if (body["audio"] is JsonObject a)
             {
-                var channels = (int?)a["channels"] is int c and > 0 and <= 64 ? c : (int?)null;
-                var sampleRate = (int?)a["sampleRate"] is int hz and > 0 ? hz : (int?)null;
-                audio = new MediaAudio(Short((string?)a["codec"]) ?? "unknown", channels, sampleRate);
+                var channels = JsonRead.Int(a.Get("channels")) is int c and > 0 and <= 64 ? c : (int?)null;
+                var sampleRate = JsonRead.Int(a.Get("sampleRate")) is int hz and > 0 ? hz : (int?)null;
+                audio = new MediaAudio(Short(JsonRead.String(a.Get("codec"))) ?? "unknown", channels, sampleRate);
             }
-            var duration = (long?)body["durationMs"] is long ms and > 0 && ms < TimeSpan.FromDays(30).TotalMilliseconds ? TimeSpan.FromMilliseconds(ms) : (TimeSpan?)null;
+            var duration = JsonRead.Long(body.Get("durationMs")) is long ms and > 0 && ms < TimeSpan.FromDays(30).TotalMilliseconds ? TimeSpan.FromMilliseconds(ms) : (TimeSpan?)null;
             var created = (DateTime?)body["createdAt"] is DateTime at ? DateTime.SpecifyKind(at.ToUniversalTime(), DateTimeKind.Utc) : (DateTime?)null;
-            var bitrate = (long?)body["bitrate"] is long bits and > 0 ? bits : (long?)null;
-            return new MediaFacts(Short((string?)body["format"]) ?? "unknown", duration, bitrate, created, video, audio);
+            var bitrate = JsonRead.Long(body.Get("bitrate")) is long bits and > 0 ? bits : (long?)null;
+            return new MediaFacts(Short(JsonRead.String(body.Get("format"))) ?? "unknown", duration, bitrate, created, video, audio);
         }
 
         private static string? Short(string? value) => value is { Length: > 0 and <= 40 } ? value : null;
@@ -201,7 +201,7 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
 
         private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", connection.Settings.ApiKey);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", connection.Settings.ApiKey.Trim());
             HttpResponseMessage response;
             try
             {
@@ -226,9 +226,9 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
                 {
                 }
                 var status = (int)response.StatusCode;
-                var code = (string?)body?["error"]?["code"];
-                var message = (string?)body?["error"]?["message"];
-                var retryable = (bool?)body?["error"]?["retryable"] ?? false;
+                var code = JsonRead.String(body.Get("error").Get("code")) is { } given && JsonRead.IsCode(given) ? given : null;
+                var message = Outbound.Sanitize(JsonRead.String(body.Get("error").Get("message")));
+                var retryable = JsonRead.Bool(body.Get("error").Get("retryable")) ?? false;
                 var after = response.Headers.RetryAfter?.Delta;
                 throw (status, code) switch
                 {

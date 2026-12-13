@@ -100,9 +100,9 @@ public sealed class AvenvailTranscriptionConnectionType : IConnectionType<Avenva
             new(ConnectionChecks.Reachable, "Reachable", CheckStatus.Passed, "The worker answered."),
             new(ConnectionChecks.Auth, "API key", CheckStatus.Passed, "The worker accepted the API key."),
         };
-        var id = (string?)manifest["id"];
-        var protocol = (int?)manifest["protocol"];
-        var version = (string?)manifest["version"] ?? "unknown";
+        var id = JsonRead.String(manifest.Get("id"));
+        var protocol = JsonRead.Int(manifest.Get("protocol"));
+        var version = JsonRead.String(manifest.Get("version")) ?? "unknown";
         if (id != "avenvail.transcribe" || protocol != Protocol)
         {
             checks.Add(new ConnectionCheck("compatible", "Compatible", CheckStatus.Failed, id == "avenvail.transcribe"
@@ -110,19 +110,19 @@ public sealed class AvenvailTranscriptionConnectionType : IConnectionType<Avenva
                 : "This address isn't an Avenvail Transcription worker."));
             return new ConnectionTestResult(checks);
         }
-        var runtime = (string?)manifest["runtime"] is { Length: > 0 } r ? $", {r}" : "";
-        checks.Add(new ConnectionCheck("compatible", "Compatible", CheckStatus.Passed, $"Avenvail Transcription {version}, {(string?)manifest["engine"] ?? "whisper.cpp"} {(string?)manifest["engineVersion"]}{runtime}.".Replace(" .", ".", StringComparison.Ordinal)));
+        var runtime = JsonRead.String(manifest.Get("runtime")) is { Length: > 0 } r ? $", {r}" : "";
+        checks.Add(new ConnectionCheck("compatible", "Compatible", CheckStatus.Passed, $"Avenvail Transcription {version}, {JsonRead.String(manifest.Get("engine")) ?? "whisper.cpp"} {JsonRead.String(manifest.Get("engineVersion"))}{runtime}.".Replace(" .", ".", StringComparison.Ordinal)));
         var model = connection.Settings.Model;
-        var installed = manifest["models"] is JsonArray models && models.OfType<JsonObject>().Any(m => (string?)m["id"] == model);
+        var installed = manifest["models"] is JsonArray models && models.OfType<JsonObject>().Any(m => JsonRead.String(m.Get("id")) == model);
         checks.Add(installed
             ? new ConnectionCheck(ConnectionChecks.Model, "Model", CheckStatus.Passed, $"{model} is installed, so the connection is ready to transcribe.")
             : new ConnectionCheck(ConnectionChecks.Model, "Model", CheckStatus.Failed, $"Needs model: {model} isn't installed on the worker. Install it under Models on this connection's page."));
         if (manifest["limits"] is JsonObject limits)
         {
-            var upload = (long?)limits["maxUploadBytes"] ?? 0;
-            var duration = (double?)limits["maxDurationSeconds"] ?? 0;
+            var upload = JsonRead.Long(limits.Get("maxUploadBytes")) ?? 0;
+            var duration = JsonRead.Double(limits.Get("maxDurationSeconds")) ?? 0;
             checks.Add(new ConnectionCheck("limits", "Limits", CheckStatus.Passed, string.Create(CultureInfo.InvariantCulture,
-                $"Recordings up to {upload / (1024.0 * 1024 * 1024):0.#} GiB and {duration / 3600:0.#} hours, {(int?)limits["concurrency"] ?? 1} at a time."), Optional: true));
+                $"Recordings up to {upload / (1024.0 * 1024 * 1024):0.#} GiB and {duration / 3600:0.#} hours, {JsonRead.Int(limits.Get("concurrency")) ?? 1} at a time."), Optional: true));
         }
         return new ConnectionTestResult(checks);
     }
@@ -182,9 +182,9 @@ public sealed class AvenvailTranscriptionConnectionType : IConnectionType<Avenva
         {
             var body = await Outbound.ReadJsonAsync(response, MaxManifestBytes, ct) as JsonObject
                 ?? throw Outbound.Classified("provider_invalid_response", "The worker's answer is empty.", ExternalOutcome.Uncertain);
-            var id = (string?)body["id"] ?? throw Outbound.Classified("provider_invalid_response", "The worker's answer has no job id.", ExternalOutcome.Uncertain);
-            var state = (string?)body["state"] ?? "";
-            var progress = (double?)body["progress"] is double p and >= 0 and <= 1 ? p : (double?)null;
+            var id = JsonRead.String(body.Get("id")) ?? throw Outbound.Classified("provider_invalid_response", "The worker's answer has no job id.", ExternalOutcome.Uncertain);
+            var state = JsonRead.String(body.Get("state")) ?? "";
+            var progress = JsonRead.Double(body.Get("progress")) is double p and >= 0 and <= 1 ? p : (double?)null;
             switch (state)
             {
                 case TranscriptionJobStates.Completed:
@@ -196,7 +196,7 @@ public sealed class AvenvailTranscriptionConnectionType : IConnectionType<Avenva
                     }
                 case TranscriptionJobStates.Failed:
                     var error = body["error"] as JsonObject;
-                    return new TranscriptionJobStatus(id, state, progress, null, Code((string?)error?["code"]), (string?)error?["message"] ?? "The worker couldn't transcribe the recording.");
+                    return new TranscriptionJobStatus(id, state, progress, null, Code(JsonRead.String(error.Get("code"))), Outbound.Sanitize(JsonRead.String(error.Get("message"))) ?? "The worker couldn't transcribe the recording.");
                 case TranscriptionJobStates.Queued or TranscriptionJobStates.Decoding or TranscriptionJobStates.Transcribing or TranscriptionJobStates.Cancelled:
                     return new TranscriptionJobStatus(id, state, progress);
                 default:
@@ -213,7 +213,7 @@ public sealed class AvenvailTranscriptionConnectionType : IConnectionType<Avenva
             {
                 foreach (var item in items.OfType<JsonObject>())
                 {
-                    if (Number(item["start"]) is not double start || Number(item["end"]) is not double end || (string?)item["text"] is not { } text)
+                    if (Number(item["start"]) is not double start || Number(item["end"]) is not double end || JsonRead.String(item.Get("text")) is not { } text)
                     {
                         continue;
                     }
@@ -221,17 +221,17 @@ public sealed class AvenvailTranscriptionConnectionType : IConnectionType<Avenva
                     if (item["words"] is JsonArray ws)
                     {
                         words = [.. ws.OfType<JsonObject>()
-                            .Where(w => Number(w["start"]) is not null && Number(w["end"]) is not null && (string?)w["text"] is { Length: > 0 })
-                            .Select(w => new TranscriptionWord(Number(w["start"])!.Value, Number(w["end"])!.Value, ((string?)w["text"])!, Unit(w["confidence"])))];
+                            .Where(w => Number(w["start"]) is not null && Number(w["end"]) is not null && JsonRead.String(w.Get("text")) is { Length: > 0 })
+                            .Select(w => new TranscriptionWord(Number(w["start"])!.Value, Number(w["end"])!.Value, JsonRead.String(w.Get("text"))!, Unit(w["confidence"])))];
                     }
-                    segments.Add(new TranscriptionSegment(start, Math.Max(start, end), text, (string?)item["speaker"], Unit(item["confidence"]), words is { Count: > 0 } ? words : null));
+                    segments.Add(new TranscriptionSegment(start, Math.Max(start, end), text, JsonRead.String(item.Get("speaker")), Unit(item["confidence"]), words is { Count: > 0 } ? words : null));
                 }
             }
-            return new TranscriptionResult((string?)json["text"] ?? "", (string?)json["language"], Unit(json["languageProbability"]), (string?)json["outputLanguage"],
+            return new TranscriptionResult(JsonRead.String(json.Get("text")) ?? "", JsonRead.String(json.Get("language")), Unit(json["languageProbability"]), JsonRead.String(json.Get("outputLanguage")),
                 Number(json["duration"]) is double d and >= 0 ? d : null, segments, Unit(json["confidence"]))
             {
-                Engine = (string?)json["engine"],
-                Model = (string?)json["model"],
+                Engine = JsonRead.String(json.Get("engine")),
+                Model = JsonRead.String(json.Get("model")),
             };
         }
 
@@ -270,15 +270,15 @@ public sealed class AvenvailTranscriptionConnectionType : IConnectionType<Avenva
             {
                 throw Outbound.Classified("provider_invalid_response", "The worker's model list is empty.", ExternalOutcome.Uncertain);
             }
-            var entries = models.OfType<JsonObject>().Where(m => (string?)m["id"] is { Length: > 0 }).Select(m => new TranscriptionModelEntry(
-                (string)m["id"]!, (string?)m["label"] ?? (string)m["id"]!, (string?)m["description"] ?? "", (long?)m["size"] ?? 0, (string?)m["quantization"],
-                (bool?)m["translate"] ?? false, (bool?)m["recommended"] ?? false, (long?)m["peakMemory"]?["amd64"], (long?)m["peakMemory"]?["arm64"],
-                (string?)m["status"] ?? TranscriptionModelStatuses.Available, (double?)m["progress"], (long?)m["downloadedBytes"], (bool?)m["loaded"] ?? false,
-                (bool?)m["inUse"] ?? false, (string?)m["error"]?["code"], (string?)m["error"]?["message"])).ToList();
+            var entries = models.OfType<JsonObject>().Where(m => JsonRead.String(m.Get("id")) is { Length: > 0 }).Select(m => new TranscriptionModelEntry(
+                JsonRead.String(m.Get("id"))!, JsonRead.String(m.Get("label")) ?? JsonRead.String(m.Get("id"))!, JsonRead.String(m.Get("description")) ?? "", JsonRead.Long(m.Get("size")) ?? 0, JsonRead.String(m.Get("quantization")),
+                JsonRead.Bool(m.Get("translate")) ?? false, JsonRead.Bool(m.Get("recommended")) ?? false, JsonRead.Long(m.Get("peakMemory").Get("amd64")), JsonRead.Long(m.Get("peakMemory").Get("arm64")),
+                JsonRead.String(m.Get("status")) ?? TranscriptionModelStatuses.Available, JsonRead.Double(m.Get("progress")), JsonRead.Long(m.Get("downloadedBytes")), JsonRead.Bool(m.Get("loaded")) ?? false,
+                JsonRead.Bool(m.Get("inUse")) ?? false, JsonRead.String(m.Get("error").Get("code")) is { } code && JsonRead.IsCode(code) ? code : null, Outbound.Sanitize(JsonRead.String(m.Get("error").Get("message"))))).ToList();
             var unknown = json["unknownFiles"] is JsonArray files
-                ? files.OfType<JsonObject>().Select(f => new TranscriptionUnknownFile((string?)f["name"] ?? "", (long?)f["size"] ?? 0)).Where(f => f.Name.Length > 0).ToList()
+                ? files.OfType<JsonObject>().Select(f => new TranscriptionUnknownFile(JsonRead.String(f.Get("name")) ?? "", JsonRead.Long(f.Get("size")) ?? 0)).Where(f => f.Name.Length > 0).ToList()
                 : [];
-            return new TranscriptionModelList(entries, unknown, (long?)json["freeBytes"]);
+            return new TranscriptionModelList(entries, unknown, JsonRead.Long(json.Get("freeBytes")));
         }
 
         /// <summary>The worker's error codes in transcription@1's terms.</summary>
@@ -290,15 +290,15 @@ public sealed class AvenvailTranscriptionConnectionType : IConnectionType<Avenva
             "media_unreadable" or "no_audio" or "format_not_allowed" => TranscriptionErrors.Unreadable,
             "job_not_found" => TranscriptionErrors.JobLost,
             "model_in_use" => TranscriptionErrors.ModelInUse,
-            null or "" => "transcription_failed",
-            _ => "transcription_" + workerCode,
+            { } code when JsonRead.IsCode(code) => "transcription_" + code,
+            _ => "transcription_failed",
         };
 
         private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             using (request)
             {
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", connection.Settings.ApiKey);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", connection.Settings.ApiKey.Trim());
                 HttpResponseMessage response;
                 try
                 {
@@ -323,9 +323,9 @@ public sealed class AvenvailTranscriptionConnectionType : IConnectionType<Avenva
                     {
                     }
                     var status = (int)response.StatusCode;
-                    var code = (string?)body?["error"]?["code"];
-                    var message = (string?)body?["error"]?["message"];
-                    var retryable = (bool?)body?["error"]?["retryable"] ?? false;
+                    var code = JsonRead.String(body.Get("error").Get("code"));
+                    var message = Outbound.Sanitize(JsonRead.String(body.Get("error").Get("message")));
+                    var retryable = JsonRead.Bool(body.Get("error").Get("retryable")) ?? false;
                     var after = response.Headers.RetryAfter?.Delta;
                     throw (status, code) switch
                     {
