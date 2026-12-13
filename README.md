@@ -7,7 +7,7 @@ Avenvail runs in a single Docker container with no external database, cache, or 
 **[Website](https://avenvail.dev)** · **[Documentation](https://docs.avenvail.dev)** · **[Install](https://docs.avenvail.dev/getting-started/installation)** · **[Demo](https://demo.avenvail.dev)** · **[Compare](https://docs.avenvail.dev/comparisons)** · **[Press kit](press-kit)**
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/avenvail/avenvail/main/website/public/screenshots/library-light@2x.webp" alt="The Avenvail library: screenshots, receipts, photos and documents in folders, with a receipt selected and its tags, fields and OCR text in the inspector." width="900">
+  <img src="https://raw.githubusercontent.com/avenvail/avenvail/main/website/public/screenshots/library-light@2x.webp" alt="The Avenvail library: screenshots, receipts, photos and documents in folders, with a receipt selected and its tags and fields in the inspector." width="900">
 </p>
 
 <p align="center">
