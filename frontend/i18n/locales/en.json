@@ -1415,8 +1415,9 @@
   },
   "copies": {
     "label": "Copies",
-    "summary": "No other file has the same content | 1 other file has the same content | {n} other files have the same content",
-    "more": "and {n} more | and {n} more"
+    "title": "Duplicates",
+    "count": "{n} other copy | {n} other copies",
+    "manage": "Manage duplicates"
   },
   "duplicates": {
     "intro": "Open a group of identical files to choose which copy to keep.",

@@ -10,11 +10,12 @@ type Fn = ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
 const getFile = Api.getFile as unknown as Fn
 const getTranscript = Api.getTranscript as unknown as Fn
 const getStatus = Api.getFileTranscription as unknown as Fn
+const listFolders = Api.listFolders as unknown as Fn
 
 const mounted: VueWrapper[] = []
 
 afterEach(() => {
-	for (const fn of [getFile, getTranscript, getStatus]) fn.mockReset()
+	for (const fn of [getFile, getTranscript, getStatus, listFolders]) fn.mockReset()
 	mounted.splice(0).forEach(w => w.unmount())
 	document.body.innerHTML = ''
 })
@@ -141,8 +142,9 @@ describe('FileDetail tabs', () => {
 	})
 })
 
+const section = (w: VueWrapper, name: string) => w.find(`[data-testid="section-${name}-toggle"]`)
+
 describe('FileDetail sections', () => {
-	const section = (w: VueWrapper, name: string) => w.find(`[data-testid="section-${name}-toggle"]`)
 	const summary = (w: VueWrapper, name: string) => w.find(`[data-testid="section-${name}-summary"]`).text()
 
 	it('opens tags and fields that have values and keeps links and attachments closed', async () => {
@@ -232,5 +234,75 @@ describe('FileDetail sections', () => {
 		expect(wrapper.find('[data-testid="file-overview-size"]').text()).toBe('10 bytes')
 		expect(wrapper.find('[data-testid="file-overview"] [data-testid="file-folder"]').exists()).toBe(true)
 		expect(wrapper.find('[data-testid="file-properties"] [data-testid="file-download"]').exists()).toBe(false)
+	})
+})
+
+describe('FileDetail duplicates', () => {
+	const toggle = (w: VueWrapper) => w.find('[data-testid="section-duplicates-toggle"]')
+	const copy = (id: string, folderId: string | null, createdAt = '2026-12-11T15:30:00Z') => ({ id, name: 'screenshot-02997.png', folderId, createdAt })
+	const copies = { count: 6, files: [copy('c1', null), copy('c2', 'archive'), copy('c3', 'gone')] }
+
+	it('leaves the section out when the file has no copies', async () => {
+		getFile.mockResolvedValue({ data: file({ mimeType: 'image/png', name: 'a.png', copies: null }) })
+		const wrapper = await mount()
+		expect(toggle(wrapper).exists()).toBe(false)
+		getFile.mockResolvedValue({ data: file({ id: 'f2', mimeType: 'image/png', name: 'b.png', copies: { count: 0, files: [] } }) })
+		await wrapper.setProps({ id: 'f2' })
+		await flushPromises()
+		expect(toggle(wrapper).exists()).toBe(false)
+	})
+
+	it('shows a closed section above Share links with a subtle icon and the number of other copies', async () => {
+		getFile.mockResolvedValue({ data: file({ mimeType: 'image/png', name: 'a.png', copies: { count: 1, files: [copy('c1', null)] } }) })
+		const wrapper = await mount()
+		expect(toggle(wrapper).attributes('aria-expanded')).toBe('false')
+		expect(toggle(wrapper).text()).toContain('Duplicates')
+		expect(wrapper.find('[data-testid="section-duplicates-summary"]').text()).toBe('1 other copy')
+		expect(toggle(wrapper).find('[data-testid="duplicates-icon"]').classes()).toContain('text-warning')
+		const order = wrapper.findAll('[data-testid$="-toggle"]').map(t => t.attributes('data-testid'))
+		expect(order.slice(0, 2)).toEqual(['section-duplicates-toggle', 'section-shares-toggle'])
+		expect(wrapper.find('[data-testid="file-copies"]').exists()).toBe(false)
+		expect(wrapper.find('[data-testid="section-tags-toggle"] [data-testid="duplicates-icon"]').exists()).toBe(false)
+	})
+
+	it('lists copies with their folder and date, links each one, and links to the Duplicates page', async () => {
+		listFolders.mockResolvedValue({ data: { items: [{ id: 'archive', name: 'Archive', parentId: null }] } })
+		getFile.mockResolvedValue({ data: file({ mimeType: 'image/png', name: 'a.png', copies }) })
+		const wrapper = await mount()
+		expect(wrapper.find('[data-testid="section-duplicates-summary"]').text()).toBe('6 other copies')
+		await toggle(wrapper).trigger('click')
+		await flushPromises()
+
+		const rows = wrapper.findAll('[data-testid="file-copy"]')
+		expect(rows.map(r => r.attributes('href'))).toEqual(['/?file=c1', '/?folder=archive&file=c2', '/?folder=gone&file=c3'])
+		expect(rows[0]!.find('span').text()).toBe('screenshot-02997.png')
+		expect(rows[0]!.find('[data-testid="file-copy-folder"]').text()).toBe('Files')
+		expect(rows[1]!.find('[data-testid="file-copy-folder"]').text()).toBe('Archive')
+		expect(rows[2]!.find('[data-testid="file-copy-folder"]').exists()).toBe(false)
+		const time = rows[0]!.find('time')
+		expect(time.attributes('datetime')).toBe('2026-12-11T15:30:00Z')
+		expect(time.text()).not.toMatch(/\d:\d\d/)
+		expect(time.attributes('title')).toMatch(/\d:\d\d/)
+		expect(wrapper.find('[data-testid="manage-duplicates"]').attributes('href')).toBe('/duplicates')
+		expect(wrapper.find('[data-testid="manage-duplicates"]').text()).toBe('Manage duplicates')
+		expect(wrapper.text()).not.toContain('same content')
+	})
+
+	it('keeps the section open across tabs and closes it for another file', async () => {
+		getStatus.mockResolvedValue({ data: { active: null, failed: null } })
+		getFile.mockResolvedValue({ data: file({ copies }) })
+		const wrapper = await mount()
+		await toggle(wrapper).trigger('click')
+		await section(wrapper, 'shares').trigger('click')
+		await flushPromises()
+		await select(wrapper, 'Properties')
+		await select(wrapper, 'Overview')
+		expect(toggle(wrapper).attributes('aria-expanded')).toBe('true')
+		expect(section(wrapper, 'shares').attributes('aria-expanded')).toBe('true')
+
+		getFile.mockResolvedValue({ data: file({ id: 'f2', name: 'other.mp4', copies }) })
+		await wrapper.setProps({ id: 'f2' })
+		await flushPromises()
+		expect(toggle(wrapper).attributes('aria-expanded')).toBe('false')
 	})
 })

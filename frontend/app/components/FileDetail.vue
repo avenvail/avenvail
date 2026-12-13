@@ -168,9 +168,13 @@
 							</UButton>
 						</p>
 
-						<FilesFileCopies v-if="file.copies" :copies="file.copies" />
-
 						<div class="flex flex-col">
+							<FilesDetailSection v-if="file.copies?.count" v-model:open="sections.duplicates" :title="t('copies.title')" :summary="t('copies.count', file.copies.count)" testid="section-duplicates">
+								<template #leading>
+									<UIcon name="i-lucide-copy" class="size-4 shrink-0 text-warning" data-testid="duplicates-icon" />
+								</template>
+								<FilesFileCopies :copies="file.copies" />
+							</FilesDetailSection>
 							<FilesDetailSection v-model:open="sections.shares" :title="t('fileDetail.shareLinks')" :summary="sharesSummary" testid="section-shares">
 								<FilesFileShares :file="file" @created="onShareCreated" @changed="emit('changed', file)" />
 							</FilesDetailSection>
@@ -307,12 +311,12 @@ const tabItems = computed(() => [
 watch(hasTranscriptTab, (available) => {
 	if (!available && tab.value === 'transcript') tab.value = 'overview'
 })
-const sections = reactive({ shares: false, tags: true, fields: false, attachments: false })
+const sections = reactive({ duplicates: false, shares: false, tags: true, fields: false, attachments: false })
 watch(() => props.id, () => { tab.value = 'overview' })
 watch(() => file.value?.id, (id) => {
 	const f = file.value
 	if (!id || !f) return
-	Object.assign(sections, { shares: false, tags: true, fields: f.fields.length > 0, attachments: false })
+	Object.assign(sections, { duplicates: false, shares: false, tags: true, fields: f.fields.length > 0, attachments: false })
 }, { immediate: true })
 
 async function reprocess(processor?: string) {
