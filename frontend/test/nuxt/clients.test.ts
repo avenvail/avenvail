@@ -56,7 +56,7 @@ function run(script: string, { args = [], parser = 'jq', macNotify = false }: Ru
 }
 
 describe('client configs', () => {
-	it('builds an iShare uploader that reads the link from the response', () => {
+	it('builds an ishare uploader that reads the link from the response', () => {
 		const config = clientConfig('ishare', info, token)!
 		expect(config.fileName).toBe('avenvail-files.example.test.iscu')
 		expect(JSON.parse(config.content)).toEqual({
