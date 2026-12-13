@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 export const userName = 'admin'
 export const password = process.env.AVENVAIL_E2E_PASSWORD ?? 'e2e correct horse battery'
@@ -59,4 +59,13 @@ export async function loadedFileNames(page: Page) {
 		await frame()
 		return [...seen].sort((a, b) => a[0] - b[0]).map(([, name]) => name)
 	})
+}
+
+/** Expands a collapsible section in file details, such as Share links or Attachments. */
+export async function openSection(detail: Locator, section: 'shares' | 'tags' | 'fields' | 'attachments') {
+	const toggle = detail.getByTestId(`section-${section}-toggle`)
+	await expect(async () => {
+		if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true', { timeout: 1000 })
+	}).toPass()
 }

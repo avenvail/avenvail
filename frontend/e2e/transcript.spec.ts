@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
-import type { Page, Route } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import { expect, test } from './base'
-import { signIn } from './helpers'
+import { openSection, signIn } from './helpers'
 
 /** A silent mono 8 kHz WAV, long enough to seek in. */
 function silence(seconds: number) {
@@ -47,10 +47,11 @@ async function withTranscript(page: Page, name: string) {
 		const response = await route.fetch()
 		const file = await response.json()
 		if (file.name === name) {
-			file.attachments.push({
-				id: '00000000-0000-0000-0000-000000000001', name: 'Transcript', kind: 'text', size: 80, contentUrl: `/api/v1/files/${file.id}/transcript.txt`, createdAt: file.createdAt,
-				provenance: { source: 'transcript', tokenId: null, workflowId: null, workflowName: null, runId: null, stepId: null, at: file.createdAt },
-			})
+			const provenance = { source: 'transcript', tokenId: null, workflowId: null, workflowName: null, runId: null, stepId: null, at: file.createdAt }
+			file.attachments.push(
+				{ id: '00000000-0000-0000-0000-000000000001', name: 'Transcript', kind: 'text', size: 80, contentUrl: `/api/v1/files/${file.id}/transcript.txt`, createdAt: file.createdAt, provenance },
+				{ id: '00000000-0000-0000-0000-000000000002', name: 'Transcript segments', kind: 'json', size: 400, contentUrl: `/api/v1/files/${file.id}/attachments/00000000-0000-0000-0000-000000000002/content`, createdAt: file.createdAt, provenance },
+			)
 		}
 		await route.fulfill({ response, json: file })
 	})
@@ -76,15 +77,28 @@ async function openRecording(page: Page) {
 	await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'audio/wav', buffer: silence(10) })
 	await page.getByTestId('file-list').getByTestId('file-card').filter({ hasText: name }).click()
 	const detail = page.getByTestId('file-detail')
+	await expect(detail.getByRole('tab', { name: 'Details' })).toHaveAttribute('aria-selected', 'true')
+	await detail.getByRole('tab', { name: 'Transcript' }).click()
 	await expect(detail.getByTestId('transcript')).toBeVisible()
 	return { detail, edits }
+}
+
+async function transcriptInfo(page: Page, detail: Locator) {
+	await detail.getByRole('button', { name: 'Transcript actions' }).click()
+	await page.getByRole('menuitem', { name: 'Transcript information' }).click()
+	const dialog = page.getByRole('dialog', { name: 'Transcript information' })
+	await expect(dialog).toBeVisible()
+	return dialog
 }
 
 test('the transcript seeks the player, finds words and takes corrections', async ({ page }) => {
 	const { detail, edits } = await openRecording(page)
 	const list = detail.getByTestId('transcript-segments')
 	await expect(list.getByRole('listitem')).toHaveCount(3)
-	await expect(detail.getByTestId('transcript-details')).toContainText('English · small · Avenvail Transcription')
+	const info = await transcriptInfo(page, detail)
+	await expect(info.getByTestId('transcript-details')).toContainText('Avenvail Transcription')
+	await expect(info.getByTestId('transcript-edited')).toHaveCount(0)
+	await page.keyboard.press('Escape')
 	await expect(detail.locator('audio track[kind="captions"]')).toHaveAttribute('srclang', 'en')
 
 	await detail.getByRole('button', { name: 'Play from 0:03' }).click()
@@ -102,8 +116,40 @@ test('the transcript seeks the player, finds words and takes corrections', async
 	await detail.getByTestId('transcript-segment-input').fill('The budget review moved to Monday.')
 	await detail.getByTestId('transcript-segment-save').click()
 	await expect(list.getByRole('listitem').nth(1)).toContainText('The budget review moved to Monday.')
-	await expect(detail.getByTestId('transcript-edited')).toBeVisible()
 	expect(edits).toEqual([{ revision: 1, text: 'The budget review moved to Monday.' }])
+	await expect((await transcriptInfo(page, detail)).getByTestId('transcript-edited')).toBeVisible()
+})
+
+test('switching tabs keeps the recording playing and the transcript where it was', async ({ page }) => {
+	const { detail } = await openRecording(page)
+	await detail.getByRole('textbox', { name: 'Find in transcript' }).fill('budget')
+	const audio = detail.locator('audio')
+	await audio.evaluate(async (a: HTMLAudioElement) => {
+		a.muted = true
+		await a.play()
+	})
+
+	await detail.getByRole('tab', { name: 'Details' }).click()
+	await expect(detail.getByTestId('transcript')).toBeHidden()
+	await expect(detail.getByRole('link', { name: 'Download' })).toBeVisible()
+	const before = await audio.evaluate((a: HTMLAudioElement) => a.currentTime)
+	await expect.poll(() => audio.evaluate((a: HTMLAudioElement, start) => !a.paused && a.currentTime > start, before)).toBe(true)
+
+	await detail.getByRole('tab', { name: 'Transcript' }).click()
+	await expect(detail.getByRole('textbox', { name: 'Find in transcript' })).toHaveValue('budget')
+	expect(await audio.evaluate((a: HTMLAudioElement) => a.paused)).toBe(false)
+})
+
+test('generated transcript files stay out of Attachments and are downloaded from the Transcript menu', async ({ page }) => {
+	const { detail } = await openRecording(page)
+	await detail.getByRole('button', { name: 'Transcript actions' }).click()
+	await expect(page.getByRole('menuitem', { name: 'Download segments (JSON)' })).toHaveAttribute('href', /attachments\/00000000-0000-0000-0000-000000000002\/content\?download=1$/)
+	await page.keyboard.press('Escape')
+
+	await detail.getByRole('tab', { name: 'Details' }).click()
+	await expect(detail.getByTestId('section-attachments-summary')).toHaveText('0')
+	await openSection(detail, 'attachments')
+	await expect(detail.getByTestId('file-attachments')).toContainText('No attachments')
 })
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -114,7 +160,7 @@ for (const scheme of ['light', 'dark'] as const) {
 		await expect(detail.getByTestId('transcript-matches')).toHaveText('1 of 2')
 		await page.waitForLoadState('networkidle')
 		const { violations } = await new AxeBuilder({ page })
-			.include('[data-testid="transcript"]')
+			.include('[data-testid="file-detail"]')
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
 			.analyze()
 		const summary = violations.map(v => `${v.id} (${v.impact}): ${v.nodes.map(n => n.target.join(' ')).join(', ')}`)

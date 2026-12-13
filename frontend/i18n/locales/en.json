@@ -622,7 +622,15 @@
     "codecs": "Codecs",
     "bitrate": "Bitrate",
     "recorded": "Recorded",
-    "noAudio": "no sound"
+    "noAudio": "no sound",
+    "tabs": {
+      "details": "Details",
+      "transcript": "Transcript"
+    },
+    "sections": {
+      "private": "Private",
+      "links": "{n} link | {n} links"
+    }
   },
   "tokens": {
     "title": "API tokens",
@@ -7603,7 +7611,8 @@
       "failed": "Transcription failed: {reason}",
       "transcribe": "Transcribe",
       "retranscribe": "Transcribe again",
-      "cancelError": "Couldn't cancel the transcription"
+      "cancelError": "Couldn't cancel the transcription",
+      "retry": "Try again"
     },
     "menu": {
       "transcribe": "Transcribe",
@@ -7628,7 +7637,7 @@
       "copySegment": "Copy this line",
       "empty": "No words",
       "noTimings": "This transcript has no timings, so it can't be followed during playback or saved as subtitles.",
-      "copyAll": "Copy text",
+      "copyAll": "Copy transcript",
       "editText": "Correct text",
       "downloadTxt": "Download text (TXT)",
       "downloadSrt": "Download subtitles (SRT)",
@@ -7641,7 +7650,23 @@
       "discardTitle": "Discard this transcript?",
       "discardBody": "The transcript and your corrections are deleted. You can transcribe the file again later.",
       "discardError": "Couldn't discard the transcript",
-      "captions": "Captions"
+      "captions": "Captions",
+      "noTimingsShort": "No timings, so this transcript can’t follow playback.",
+      "info": "Transcript information",
+      "infoLanguage": "Language",
+      "infoModel": "Model",
+      "infoEngine": "Engine",
+      "infoConnection": "Connection",
+      "infoLines": "Lines",
+      "infoCreated": "Transcribed",
+      "infoUnknown": "Unknown",
+      "editedOn": "Yes, {date}",
+      "notEdited": "No",
+      "downloadSegments": "Download segments (JSON)"
+    },
+    "empty": {
+      "title": "No transcript yet",
+      "description": "Generate a searchable transcript for this recording."
     }
   }
 }

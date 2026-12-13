@@ -1,13 +1,10 @@
 <template>
 	<section class="flex flex-col gap-2" data-testid="file-attachments">
-		<h3 class="font-semibold text-highlighted">
-			{{ t('fileDetail.attachments.title') }}
-		</h3>
-		<p v-if="file.attachments.length === 0" class="text-sm text-muted">
+		<p v-if="attachments.length === 0" class="text-sm text-muted">
 			{{ t('fileDetail.attachments.none') }}
 		</p>
-		<ul v-else class="divide-y divide-default border border-default rounded-md">
-			<li v-for="a in file.attachments" :key="a.id" class="flex items-center gap-2 p-2">
+		<ul v-else class="-mx-2 flex flex-col">
+			<li v-for="a in attachments" :key="a.id" class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-elevated/60">
 				<UIcon :name="kindIcons[a.kind]" class="size-4 shrink-0 text-muted" />
 				<button type="button" class="min-w-0 flex-1 text-start focus-visible:outline-2 focus-visible:outline-primary rounded" @click="view(a)">
 					<span class="block truncate text-sm text-highlighted">{{ a.name }}</span>
@@ -58,6 +55,7 @@
 import * as Api from '~/api/generated'
 
 const props = defineProps<{ file: FileDetail }>()
+const attachments = computed(() => userAttachments(props.file.attachments))
 
 const { t } = useI18n()
 const toast = useToast()

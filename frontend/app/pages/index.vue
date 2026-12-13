@@ -288,7 +288,7 @@
 				</template>
 			</USlideover>
 
-			<USlideover v-model:open="detailOpen" :title="t('files.detailsTitle')" :ui="{ content: 'max-w-lg overflow-y-auto' }">
+			<USlideover v-model:open="detailOpen" :title="t('files.detailsTitle')" :ui="{ content: 'max-w-lg' }">
 				<template #content>
 					<FileDetail v-if="selectedId" :id="selectedId" :automation="selectedFiles[0]?.automation" closable @changed="onChanged" @moved="onMoved" @deleted="onDeleted" @close="inspectorOpen = false" @preview="openPreview(selectedId)" />
 				</template>

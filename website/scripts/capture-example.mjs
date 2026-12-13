@@ -180,27 +180,32 @@ async function screenshotTheme(browser, theme, file, output) {
 	await inspector.waitFor()
 	await page.waitForTimeout(800)
 	await inspector.evaluate((el, { keep, rows }) => {
-		const body = el.querySelector('header')?.nextElementSibling
-		for (const child of body?.children ?? []) {
-			const heading = child.querySelector('h3')?.textContent.trim()
-			const isPreview = child === body.firstElementChild
+		const panel = el.querySelector('[data-testid="file-details-panel"]')
+		el.querySelector('[data-testid="file-tabs"] [role="tablist"]')?.style.setProperty('display', 'none')
+		for (const child of panel?.children ?? []) {
 			if (child.tagName === 'DL' && rows.length) {
 				for (const dt of child.querySelectorAll('dt')) {
 					if (!rows.includes(dt.textContent.trim())) dt.style.display = dt.nextElementSibling.style.display = 'none'
 				}
 				continue
 			}
-			if (!isPreview && !(heading && keep.includes(heading))) child.style.display = 'none'
+			if (!child.querySelector('[data-testid$="-toggle"]')) child.style.display = 'none'
+		}
+		for (const name of ['shares', 'tags', 'fields', 'attachments']) {
+			const toggle = el.querySelector(`[data-testid="section-${name}-toggle"]`)
+			if (!toggle) continue
+			if (!keep.includes(name)) toggle.parentElement.style.display = 'none'
+			else if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click()
 		}
 	}, {
-		keep: [output.tags && 'Tags', output.fields && 'Fields', output.attachments && 'Attachments'].filter(Boolean),
+		keep: [output.tags && 'tags', output.fields && 'fields', output.attachments && 'attachments'].filter(Boolean),
 		rows: [output.folder && 'Folder', output.size && 'Size'].filter(Boolean),
 	})
 	await page.waitForTimeout(300)
 	const box = await inspector.boundingBox()
 	const bottom = await inspector.evaluate((el) => {
 		const top = el.getBoundingClientRect().top
-		const body = el.querySelector('header')?.nextElementSibling
+		const body = el.querySelector('[data-testid="file-details-panel"]')
 		return Math.max(...[...body?.children ?? []].filter(c => c.getBoundingClientRect().height > 0).map(c => c.getBoundingClientRect().bottom)) - top
 	})
 	const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, bottom + 16) } })

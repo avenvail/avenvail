@@ -1,15 +1,5 @@
 <template>
-	<section class="flex flex-col gap-2" data-testid="file-fields">
-		<div class="flex items-center justify-between gap-2">
-			<h3 class="font-semibold text-highlighted">
-				{{ t('fileDetail.fields.title') }}
-			</h3>
-			<UDropdownMenu :items="addItems" :content="{ align: 'end' }">
-				<UButton icon="i-lucide-plus" color="neutral" variant="outline" size="xs" data-testid="add-field">
-					{{ t('fileDetail.fields.add') }}
-				</UButton>
-			</UDropdownMenu>
-		</div>
+	<section class="flex flex-col gap-3" data-testid="file-fields">
 		<p v-if="rows.length === 0" class="text-sm text-muted">
 			{{ definitions.length ? t('fileDetail.fields.none') : t('fileDetail.fields.noneDefined') }}
 		</p>
@@ -33,6 +23,13 @@
 				<UIcon :name="provenanceIcon(row.value)" class="size-3.5 shrink-0" />
 				<span class="truncate">{{ provenance(row.value) }}</span>
 			</p>
+		</div>
+		<div>
+			<UDropdownMenu :items="addItems" :content="{ align: 'start' }">
+				<UButton icon="i-lucide-plus" color="neutral" variant="link" size="xs" class="px-0" data-testid="add-field">
+					{{ t('fileDetail.fields.add') }}
+				</UButton>
+			</UDropdownMenu>
 		</div>
 	</section>
 </template>

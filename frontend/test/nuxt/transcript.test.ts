@@ -39,12 +39,20 @@ function transcript(overrides: Partial<TranscriptItem> = {}, list = segments): T
 	}
 }
 
-async function mount(item: TranscriptItem, media: HTMLMediaElement | null = null) {
-	const wrapper = await mountSuspended(TranscriptionTranscript, { props: { fileId: 'f1', transcript: item, media }, attachTo: document.body })
+async function mount(item: TranscriptItem, media: HTMLMediaElement | null = null, extra: Record<string, unknown> = {}) {
+	const wrapper = await mountSuspended(TranscriptionTranscript, { props: { fileId: 'f1', transcript: item, media, ...extra }, attachTo: document.body })
 	mounted.push(wrapper)
 	await flushPromises()
 	return wrapper
 }
+
+async function openMenu(wrapper: { find: (s: string) => { trigger: (e: string, o?: object) => Promise<void> } }) {
+	await wrapper.find('[data-testid="transcript-actions"]').trigger('keydown', { key: 'Enter' })
+	await vi.waitFor(() => expect(document.body.querySelector('[role="menu"]')).not.toBeNull())
+}
+
+const menuItems = () => [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+const menuItem = (label: string) => menuItems().find(i => i.textContent?.trim() === label)
 
 describe('transcript helpers', () => {
 	it('finds the segment playing at a time, including a short pause after it', () => {
@@ -72,11 +80,19 @@ describe('transcript helpers', () => {
 })
 
 describe('Transcript', () => {
-	it('shows the languages, model and connection, and seeks the player from a segment', async () => {
+	it('keeps the languages, model and connection in Transcript information, and seeks the player from a segment', async () => {
 		const audio = document.createElement('audio')
 		const wrapper = await mount(transcript(), audio)
-		expect(wrapper.find('[data-testid="transcript-details"]').text()).toBe('German to English · small · Office worker')
+		expect(wrapper.text()).not.toContain('Office worker')
+		expect(wrapper.find('h3').exists()).toBe(false)
 		expect(wrapper.findAll('[data-testid="transcript-segments"] li')).toHaveLength(3)
+
+		await openMenu(wrapper)
+		menuItem('Transcript information')!.click()
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcript-details"]')).not.toBeNull())
+		const details = document.body.querySelector('[data-testid="transcript-details"]')!.textContent!
+		for (const value of ['German to English', 'small', 'whisper.cpp', 'Office worker', '0:10']) expect(details).toContain(value)
+		expect(document.body.querySelector('[data-testid="transcript-edited"]')).toBeNull()
 
 		await wrapper.findAll('[data-testid="transcript-seek"]')[1]!.trigger('click')
 		expect(audio.currentTime).toBe(3)
@@ -107,7 +123,9 @@ describe('Transcript', () => {
 		await vi.waitFor(() => expect(editSegment).toHaveBeenCalledWith({ path: { fileId: 'f1', segmentId: 1 }, body: { revision: 4, text: 'Moved to Monday.' } }))
 		await flushPromises()
 		expect(wrapper.text()).toContain('Moved to Monday.')
-		expect(wrapper.find('[data-testid="transcript-edited"]').exists()).toBe(true)
+		await openMenu(wrapper)
+		menuItem('Transcript information')!.click()
+		await vi.waitFor(() => expect(document.body.querySelector('[data-testid="transcript-edited"]')).not.toBeNull())
 		expect(wrapper.emitted('changed')![0]).toEqual([corrected])
 	})
 
@@ -127,7 +145,8 @@ describe('Transcript', () => {
 		const wrapper = await mount(transcript({}, []))
 		expect(wrapper.find('[data-testid="transcript-segments"]').exists()).toBe(false)
 		expect(wrapper.find('[data-testid="transcript-text"]').text()).toBe('Plain words about the roadmap.')
-		expect(wrapper.text()).toContain('no timings')
+		expect(wrapper.text()).toContain('No timings')
+		expect(wrapper.find('[data-testid="transcript-find"]').exists()).toBe(false)
 	})
 
 	it('offers retranscribing or discarding an outdated transcript, and no corrections', async () => {
@@ -198,6 +217,62 @@ describe('Transcript', () => {
 		expect(editSegment).toHaveBeenCalledWith(expect.objectContaining({ path: { fileId: 'f1', segmentId: 0 } }))
 		expect(wrapper.emitted('changed')).toBeUndefined()
 		expect(wrapper.find('[data-testid="transcript-edited"]').exists()).toBe(false)
+	})
+
+	it('shows match navigation only while searching', async () => {
+		const wrapper = await mount(transcript())
+		expect(wrapper.find('[data-testid="transcript-matches"]').exists()).toBe(false)
+		expect(wrapper.find('button[aria-label="Next match"]').exists()).toBe(false)
+		const find = wrapper.find('[data-testid="transcript-find"] input, input[data-testid="transcript-find"]')
+		await find.setValue('budget')
+		expect(wrapper.find('button[aria-label="Next match"]').exists()).toBe(true)
+		await find.trigger('keydown', { key: 'Escape' })
+		expect(wrapper.find('[data-testid="transcript-matches"]').exists()).toBe(false)
+	})
+
+	it('toggles following playback with a pressed icon button', async () => {
+		const audio = document.createElement('audio')
+		const wrapper = await mount(transcript(), audio)
+		const toggle = () => wrapper.find('[data-testid="transcript-follow"]')
+		expect(toggle().attributes('aria-pressed')).toBe('true')
+		expect(toggle().attributes('aria-label')).toBe('Follow playback')
+		await toggle().trigger('click')
+		expect(toggle().attributes('aria-pressed')).toBe('false')
+
+		const silent = await mount(transcript())
+		expect(silent.find('[data-testid="transcript-follow"]').exists()).toBe(false)
+	})
+
+	it('groups copying, downloads and transcribing again in the menu', async () => {
+		const wrapper = await mount(transcript(), null, { canRetranscribe: true, segmentsUrl: '/api/v1/files/f1/attachments/a2/content' })
+		await openMenu(wrapper)
+		expect(menuItems().map(i => i.textContent?.trim())).toEqual([
+			'Copy transcript', 'Transcript information',
+			'Download text (TXT)', 'Download subtitles (SRT)', 'Download subtitles (WebVTT)', 'Download segments (JSON)',
+			'Transcribe again', 'Discard',
+		])
+		expect(menuItem('Download segments (JSON)')!.closest('a')?.getAttribute('href') ?? menuItem('Download segments (JSON)')!.getAttribute('href')).toBe('/api/v1/files/f1/attachments/a2/content?download=1')
+		menuItem('Transcribe again')!.click()
+		expect(useTranscribeDialog().fileIds.value).toEqual(['f1'])
+		useTranscribeDialog().open.value = false
+	})
+
+	it('leaves out formats and actions that aren\'t available', async () => {
+		const wrapper = await mount(transcript({}, []))
+		await openMenu(wrapper)
+		expect(menuItems().map(i => i.textContent?.trim())).toEqual(['Copy transcript', 'Transcript information', 'Correct text', 'Download text (TXT)', 'Discard'])
+	})
+
+	it('restores where the list was scrolled when it comes back into view', async () => {
+		const wrapper = await mount(transcript())
+		const list = wrapper.find('[data-testid="transcript-segments"]').element as HTMLElement
+		list.scrollTop = 120
+		await wrapper.find('[data-testid="transcript-segments"]').trigger('scroll')
+		await wrapper.setProps({ visible: false })
+		list.scrollTop = 0
+		await wrapper.setProps({ visible: true })
+		await flushPromises()
+		expect(list.scrollTop).toBe(120)
 	})
 
 	it('offers the subtitle downloads for an outdated transcript too', async () => {

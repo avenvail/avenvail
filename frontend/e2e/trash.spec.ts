@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { expect, test } from './base'
-import { confirmIdentity } from './helpers'
+import { confirmIdentity, openSection } from './helpers'
 
 const origin = new URL(process.env.AVENVAIL_E2E_URL ?? 'http://localhost:8080').origin
 const headers = { 'X-Avenvail-Request': '1', 'Origin': origin }
@@ -34,6 +34,7 @@ test('trash, restore with links kept off, delete forever and empty trash', async
 		const list = page.getByTestId('file-list')
 		await list.getByRole('button', { name: name }).click()
 		const detail = page.getByTestId('file-detail')
+		await openSection(detail, 'shares')
 		await detail.getByRole('button', { name: 'Create share link' }).click()
 		await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
 		await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()
@@ -63,6 +64,7 @@ test('trash, restore with links kept off, delete forever and empty trash', async
 		await expect(row).toBeHidden()
 		await page.getByRole('link', { name: 'Open' }).click()
 		await expect(detail.getByTestId('file-name')).toHaveText(name)
+		await openSection(detail, 'shares')
 		await expect(detail.getByTestId('share-list')).toBeHidden()
 		await detail.getByRole('button', { name: 'Show revoked links (1)' }).click()
 		await expect(detail.getByTestId('share-list').getByText(/^Revoked /)).toBeVisible()

@@ -2,7 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import TranscribeDialog from '~/components/transcription/TranscribeDialog.vue'
-import FileStatus from '~/components/transcription/FileStatus.vue'
+import TranscriptTab from '~/components/transcription/TranscriptTab.vue'
 import FileDetail from '~/components/FileDetail.vue'
 import * as Api from '~/api/generated'
 import type { TranscribeOptions, TranscriptionConnectionItem } from '~/api/generated'
@@ -86,67 +86,108 @@ describe('Transcribe dialog', () => {
 	})
 })
 
+function audioFile(patch: Record<string, unknown> = {}) {
+	return { id: 'f1', name: 'talk.mp3', mimeType: 'audio/mpeg', size: 10, revision: 1, contentUrl: '/c', thumbnailUrl: null, processing: [], runs: [], shares: [], tags: [], fields: [], attachments: [], ...patch }
+}
+
+async function openTranscriptTab(wrapper: { find: (s: string) => { exists: () => boolean }, findAll: (s: string) => { text: () => string, trigger: (e: string, o?: object) => Promise<void> }[] }) {
+	const tab = wrapper.findAll('[role="tab"]').find(t => t.text().startsWith('Transcript'))!
+	await tab.trigger('mousedown', { button: 0 })
+	await flushPromises()
+}
+
 describe('Transcription status in file details', () => {
-	it('shows progress and withdraws your own request', async () => {
+	it('spins on the Transcript tab, shows progress inside it and withdraws your own request', async () => {
 		getStatus.mockResolvedValue({ data: { active: { jobId: 'j1', state: 'submitted', progress: 0.42, consumerId: 'k1', canCancel: false, createdAt: '2026-12-12T00:00:00Z' }, failed: null } })
 		withdraw.mockResolvedValue({ data: undefined })
-		const wrapper = await mountSuspended(FileStatus, { props: { fileId: 'f1', mimeType: 'audio/mpeg' } })
+		getFile.mockResolvedValue({ data: audioFile() })
+		const wrapper = await mountSuspended(FileDetail, { props: { id: 'f1' } })
 		mounted.push(wrapper)
 		await flushPromises()
 
+		expect(wrapper.find('[data-testid="transcript-tab-busy"]').exists()).toBe(true)
+		expect(wrapper.find('[data-testid="file-details-panel"]').text()).not.toContain('Transcribing')
+		await openTranscriptTab(wrapper)
 		expect(wrapper.find('[data-testid="transcription-active"]').text()).toContain('Transcribing, 42%')
 		getStatus.mockResolvedValue({ data: { active: null, failed: null } })
 		await wrapper.find('[data-testid="transcription-cancel"]').trigger('click')
 		await vi.waitFor(() => expect(withdraw).toHaveBeenCalledWith({ path: { fileId: 'f1', consumerId: 'k1' } }))
 		expect(cancelJob).not.toHaveBeenCalled()
+		await flushPromises()
+		expect(wrapper.find('[data-testid="transcript-tab-busy"]').exists()).toBe(false)
+		expect(wrapper.find('[data-testid="transcript-empty"]').exists()).toBe(true)
 	})
 
 	it('lets an administrator cancel a job they didn\'t ask for', async () => {
 		getStatus.mockResolvedValue({ data: { active: { jobId: 'j1', state: 'queued', progress: null, consumerId: null, canCancel: true, createdAt: '2026-12-12T00:00:00Z' }, failed: null } })
 		cancelJob.mockResolvedValue({ data: undefined })
-		const wrapper = await mountSuspended(FileStatus, { props: { fileId: 'f1', mimeType: 'video/mp4' } })
+		getFile.mockResolvedValue({ data: audioFile({ mimeType: 'video/mp4', name: 'talk.mp4' }) })
+		const wrapper = await mountSuspended(FileDetail, { props: { id: 'f1' } })
 		mounted.push(wrapper)
 		await flushPromises()
+		await openTranscriptTab(wrapper)
 
-		expect(wrapper.text()).toContain('Waiting to transcribe')
+		expect(wrapper.find('[data-testid="transcription-active"]').text()).toContain('Waiting to transcribe')
 		await wrapper.find('[data-testid="transcription-cancel"]').trigger('click')
 		await vi.waitFor(() => expect(cancelJob).toHaveBeenCalledWith({ path: { jobId: 'j1' } }))
 	})
 
-	it('shows a failure and opens the dialog to try again', async () => {
-		getStatus.mockResolvedValue({ data: { active: null, failed: { jobId: 'j1', code: 'transcription_failed', error: 'The audio is damaged.', finishedAt: '2026-12-12T00:00:00Z' } } })
-		const wrapper = await mountSuspended(FileStatus, { props: { fileId: 'f1', mimeType: 'audio/mpeg', hasTranscript: true } })
+	it('offers Transcribe in an empty Transcript tab', async () => {
+		const wrapper = await mountSuspended(TranscriptTab, { props: { fileId: 'f1', transcribable: true, hasTranscript: false, transcript: null, status: { active: null, failed: null } } })
 		mounted.push(wrapper)
-		await flushPromises()
 
-		expect(wrapper.find('[data-testid="transcription-failed"]').text()).toContain('Transcription failed: The audio is damaged.')
+		expect(wrapper.find('[data-testid="transcript-empty"]').text()).toContain('No transcript yet')
+		expect(wrapper.find('[data-testid="transcription-failed"]').exists()).toBe(false)
 		await wrapper.find('[data-testid="transcription-transcribe"]').trigger('click')
 		expect(useTranscribeDialog().fileIds.value).toEqual(['f1'])
 	})
 
+	it('shows a failure and opens the dialog to try again', async () => {
+		const failed = { jobId: 'j1', code: 'transcription_failed', error: 'The audio is damaged.', finishedAt: '2026-12-12T00:00:00Z' }
+		const wrapper = await mountSuspended(TranscriptTab, { props: { fileId: 'f1', transcribable: true, hasTranscript: false, transcript: null, status: { active: null, failed } } })
+		mounted.push(wrapper)
+
+		expect(wrapper.find('[data-testid="transcription-failed"]').text()).toContain('Transcription failed: The audio is damaged.')
+		const retry = wrapper.find('[data-testid="transcription-transcribe"]')
+		expect(retry.text()).toBe('Try again')
+		await retry.trigger('click')
+		expect(useTranscribeDialog().fileIds.value).toEqual(['f1'])
+	})
+
+	it('shows no Transcribe button where the file can\'t be transcribed', async () => {
+		const wrapper = await mountSuspended(TranscriptTab, { props: { fileId: 'f1', transcribable: false, hasTranscript: false, transcript: null, status: null } })
+		mounted.push(wrapper)
+		expect(wrapper.find('[data-testid="transcription-transcribe"]').exists()).toBe(false)
+	})
+
 	it('stays out of the way for files that aren\'t audio or video', async () => {
-		const wrapper = await mountSuspended(FileStatus, { props: { fileId: 'f1', mimeType: 'image/png' } })
+		getFile.mockResolvedValue({ data: audioFile({ name: 'cat.png', mimeType: 'image/png' }) })
+		const wrapper = await mountSuspended(FileDetail, { props: { id: 'f1' } })
 		mounted.push(wrapper)
 		await flushPromises()
 
-		expect(wrapper.find('[data-testid="transcription-status"]').exists()).toBe(false)
+		expect(wrapper.find('[data-testid="file-tabs"]').exists()).toBe(false)
+		expect(wrapper.find('[data-testid="file-details-panel"]').exists()).toBe(true)
 		expect(getStatus).not.toHaveBeenCalled()
 	})
 
-	it('hides automatic transcription being off and never offers to run it from file details', async () => {
+	it('hides automatic transcription being off and explains other skips in the Transcript tab, never offering to run them', async () => {
 		getStatus.mockResolvedValue({ data: { active: null, failed: null } })
 		const skipped = (skipReason: string) => ({ processor: 'avenvail.transcription.transcribe', name: 'Transcription', state: 'skipped', error: null, updatedAt: '2026-12-12T00:00:00Z', skipReason, errorKind: null })
-		getFile.mockResolvedValue({ data: { id: 'f1', name: 'talk.mp3', mimeType: 'audio/mpeg', size: 10, revision: 1, contentUrl: '/c', thumbnailUrl: null, processing: [skipped('disabled')], runs: [], shares: [], tags: [], fields: [], attachments: [] } })
+		getFile.mockResolvedValue({ data: audioFile({ processing: [skipped('disabled')] }) })
 		const off = await mountSuspended(FileDetail, { props: { id: 'f1' } })
 		mounted.push(off)
 		await flushPromises()
+		await openTranscriptTab(off)
 		expect(off.find('[data-testid="processing-skipped"]').exists()).toBe(false)
 
-		getFile.mockResolvedValue({ data: { id: 'f2', name: 'talk.mp3', mimeType: 'audio/mpeg', size: 10, revision: 1, contentUrl: '/c', thumbnailUrl: null, processing: [skipped('too_long')], runs: [], shares: [], tags: [], fields: [], attachments: [] } })
+		getFile.mockResolvedValue({ data: audioFile({ id: 'f2', processing: [skipped('too_long')] }) })
 		const long = await mountSuspended(FileDetail, { props: { id: 'f2' } })
 		mounted.push(long)
 		await flushPromises()
-		const note = long.find('[data-testid="processing-skipped"]')
+		expect(long.find('[data-testid="file-details-panel"] [data-testid="processing-skipped"]').exists()).toBe(false)
+		await openTranscriptTab(long)
+		const note = long.find('[data-testid="transcript-empty"] [data-testid="processing-skipped"]')
 		expect(note.text()).toContain('longer than the automatic limit')
 		expect(note.find('button').exists()).toBe(false)
 	})

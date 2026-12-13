@@ -31,6 +31,8 @@ describe('FileDetail for video and audio', () => {
 		expect(wrapper.text()).toContain('29.97 fps')
 		expect(wrapper.text()).toContain('8.4 Mbit/s')
 		expect(wrapper.text()).toContain('Recorded')
+		expect(wrapper.findAll('[role="tab"]').map(t => t.text())).toEqual(['Details', 'Transcript'])
+		expect(wrapper.find('[data-testid="file-details-panel"] [data-testid="file-codecs"]').exists()).toBe(true)
 		wrapper.unmount()
 	})
 

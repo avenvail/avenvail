@@ -63,7 +63,6 @@ describe('FilesFileShares', () => {
 		const ids = ['a', 'b', 'c', 'd', 'e']
 		const wrapper = await mount(fileWith([...ids.map(id => share(id)), share('gone', { active: false, revokedAt: '2026-01-01T00:00:00Z' })]))
 		expect(urls()).toEqual(['e', 'd', 'c'].map(id => `https://example.test/s/${id}`))
-		expect(wrapper.find('h3').text()).toBe('Share links(5)')
 		expect(wrapper.find('a[href="/shares?file=f1&state=all"]').text()).toBe('Manage all links')
 
 		const toggle = () => wrapper.findAll('button').find(b => b.text().startsWith('Show all') || b.text() === 'Show less')!
@@ -86,12 +85,11 @@ describe('FilesFileShares', () => {
 		const wrapper = await mount(fileWith([]))
 		expect(document.body.querySelector('[data-testid="share-list"]')).toBeNull()
 		expect(wrapper.find('[data-testid="share-empty"]').text()).toContain('Create share link')
-		expect(wrapper.find('h3').text()).toBe('Share links')
+		expect(wrapper.findAll('button').some(b => b.text() === 'New link')).toBe(false)
 	})
 
-	it('counts links that are not revoked in the header', async () => {
+	it('offers a new link below the list once the file has links', async () => {
 		const wrapper = await mount(fileWith([share('a'), share('b'), share('gone', { active: false, revokedAt: '2026-01-01T00:00:00Z' })]))
-		expect(wrapper.find('h3').text()).toBe('Share links(2)')
 		expect(wrapper.find('[data-testid="share-empty"]').exists()).toBe(false)
 		expect(wrapper.findAll('button').some(b => b.text() === 'New link')).toBe(true)
 	})
