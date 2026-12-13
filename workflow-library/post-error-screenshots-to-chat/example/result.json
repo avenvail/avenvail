@@ -1,6 +1,6 @@
 {
-	"avenvail": "0.12.0-preview.7b5279f",
-	"date": "2026-12-08",
+	"avenvail": "0.14.1-preview.32f7d7b4",
+	"date": "2026-12-13",
 	"configuration": [
 		{
 			"label": "OCR connection",
@@ -44,8 +44,8 @@
 		"template": "sha256-c0e4aeaa4d6e066b3c6af2f53ee1bbb1e48cdc65c7066747d274e90b0906393c",
 		"input": "sha256-f76735aee4875695c5920808e68a26f92ee2fd3168e3c14fe8697088073e57a4",
 		"screenshots": {
-			"after-dark.webp": "sha256-39d14e15509928f1ff0a06bb9f371251d279670ac13e2acc0a593e148fbc42a7",
-			"after.webp": "sha256-cf4fa0bdd48ddb8a4edf8795dafd4fab002458da7166c720e0e49b04211cd487"
+			"after-dark.webp": "sha256-d713cf001b60b0195b6dae7d82e6050340628a7055e3622623bf15277749fe17",
+			"after.webp": "sha256-fb231e2ff2e5e99c6f6f1ff1583d41daecbb4ea7d6f928683ccb66d3f787327f"
 		}
 	}
 }
