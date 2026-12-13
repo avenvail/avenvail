@@ -1519,8 +1519,8 @@ public sealed class TranscriptionTests : IDisposable
         await RequestAsync(id, connection, maxDuration: 60);
         await RunJobsAsync();
 
-        Assert.Equal(3, (await TranscriptAsync(id))!.Revision);
-        foreach (var revision in new[] { 1, 2 })
+        Assert.Equal(4, (await TranscriptAsync(id))!.Revision);
+        foreach (var revision in new[] { 1, 2, 3 })
         {
             var old = await EditAsync(id, 1, revision, "An old correction.");
             Assert.Equal(HttpStatusCode.Conflict, old.StatusCode);
@@ -1557,6 +1557,22 @@ public sealed class TranscriptionTests : IDisposable
 
         Assert.Equal(TranscriptionConsumerOutcomes.Superseded, (await ConsumerAsync(slow.ConsumerId)).Outcome);
         Assert.Null(await TranscriptAsync(id));
+    }
+
+    [Fact]
+    public async Task A_retranscription_running_when_the_transcript_is_discarded_doesnt_bring_it_back()
+    {
+        var id = await TranscribedAsync();
+        var connection = (await TranscriptAsync(id))!.ConnectionId!.Value;
+        FakeTranscriptionConnectionType.Result = () => FakeTranscriptionConnectionType.Sample("Replacement text.");
+        var ticket = await RequestAsync(id, connection, maxDuration: 60);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(HttpMethod.Delete, $"/api/v1/files/{id}/transcript?revision=1")).StatusCode);
+        await RunJobsAsync();
+
+        Assert.Equal(TranscriptionConsumerOutcomes.Superseded, (await ConsumerAsync(ticket.ConsumerId)).Outcome);
+        Assert.Null(await TranscriptAsync(id));
+        Assert.DoesNotContain(id, await SearchAsync("replacement"));
     }
 
     [Fact]
