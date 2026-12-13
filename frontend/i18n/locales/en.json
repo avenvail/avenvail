@@ -621,6 +621,7 @@
     "frameRateValue": "{rate} fps",
     "codecs": "Codecs",
     "bitrate": "Bitrate",
+    "technical": "Technical details",
     "recorded": "Recorded",
     "noAudio": "no sound",
     "tabs": {

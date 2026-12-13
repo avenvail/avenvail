@@ -60,26 +60,6 @@
 								{{ mediaDuration }}
 							</dd>
 						</template>
-						<template v-if="file.media?.frameRate">
-							<dt class="text-muted">
-								{{ t('fileDetail.frameRate') }}
-							</dt>
-							<dd>{{ t('fileDetail.frameRateValue', { rate: n(file.media.frameRate, { maximumFractionDigits: 2 }) }) }}</dd>
-						</template>
-						<template v-if="codecs">
-							<dt class="text-muted">
-								{{ t('fileDetail.codecs') }}
-							</dt>
-							<dd data-testid="file-codecs">
-								{{ codecs }}
-							</dd>
-						</template>
-						<template v-if="file.media?.bitrate">
-							<dt class="text-muted">
-								{{ t('fileDetail.bitrate') }}
-							</dt>
-							<dd>{{ formatBitrate(file.media.bitrate, locale) }}</dd>
-						</template>
 						<template v-if="file.takenAt">
 							<dt class="text-muted">
 								{{ t(file.media ? 'fileDetail.recorded' : 'fileDetail.taken') }}
@@ -108,6 +88,31 @@
 							</dd>
 						</template>
 					</dl>
+
+					<FilesDetailSection v-if="hasTechnical" v-model:open="sections.technical" :title="t('fileDetail.technical')" testid="section-technical" class="-mt-1">
+						<dl class="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm tabular-nums items-baseline">
+							<template v-if="file.media?.frameRate">
+								<dt class="text-muted">
+									{{ t('fileDetail.frameRate') }}
+								</dt>
+								<dd>{{ t('fileDetail.frameRateValue', { rate: n(file.media.frameRate, { maximumFractionDigits: 2 }) }) }}</dd>
+							</template>
+							<template v-if="codecs">
+								<dt class="text-muted">
+									{{ t('fileDetail.codecs') }}
+								</dt>
+								<dd data-testid="file-codecs">
+									{{ codecs }}
+								</dd>
+							</template>
+							<template v-if="file.media?.bitrate">
+								<dt class="text-muted">
+									{{ t('fileDetail.bitrate') }}
+								</dt>
+								<dd>{{ formatBitrate(file.media.bitrate, locale) }}</dd>
+							</template>
+						</dl>
+					</FilesDetailSection>
 
 					<p v-if="file.createdBy" class="flex items-start gap-2 text-meta text-muted" data-testid="file-created-by">
 						<UIcon name="i-lucide-workflow" class="size-4 shrink-0 mt-0.5" />
@@ -370,12 +375,13 @@ const tabItems = computed(() => [
 	{ label: t('fileDetail.tabs.details'), value: 'details', slot: 'details' as const, ui: { content: 'pt-4' } },
 	{ label: t('fileDetail.tabs.transcript'), value: 'transcript', slot: 'transcript' as const, ui: { content: 'flex flex-1 min-h-0 flex-col pt-3' } },
 ])
-const sections = reactive({ shares: false, tags: false, fields: false, attachments: false })
+const sections = reactive({ technical: false, shares: false, tags: false, fields: false, attachments: false })
+const hasTechnical = computed(() => !!(file.value?.media?.frameRate || codecs.value || file.value?.media?.bitrate))
 watch(() => props.id, () => { tab.value = 'details' })
 watch(() => file.value?.id, (id) => {
 	const f = file.value
 	if (!id || !f) return
-	Object.assign(sections, { shares: false, tags: f.tags.length > 0, fields: f.fields.length > 0, attachments: false })
+	Object.assign(sections, { technical: false, shares: false, tags: f.tags.length > 0, fields: f.fields.length > 0, attachments: false })
 }, { immediate: true })
 
 async function reprocess(processor?: string) {
