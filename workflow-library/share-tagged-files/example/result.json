@@ -1,6 +1,6 @@
 {
-	"avenvail": "0.11.0-preview.a5ed369",
-	"date": "2026-12-07",
+	"avenvail": "0.14.1-preview.8ed15a0",
+	"date": "2026-12-13",
 	"configuration": [
 		{
 			"label": "Notification connection",
@@ -8,7 +8,7 @@
 		},
 		{
 			"label": "ntfy",
-			"value": "2.38.3 (self-hosted)"
+			"value": "2.38.4 (self-hosted)"
 		}
 	],
 	"input": {
@@ -21,8 +21,8 @@
 		"messages": [
 			{
 				"to": "ntfy",
-				"text": "Share link for apartment-lease-2027.pdf\nExpires Dec 14.",
-				"link": "https://files.example.com/s/YDKtbLUJ_yqrQL25PILaZ9_behOdLYEHkbfBhS2Y4cU"
+				"text": "Share link for apartment-lease-2027.pdf\nExpires Dec 20.",
+				"link": "https://files.example.com/s/EhfaHC81nqH_njPmXoVRWxUeojO5bwTrTniFuo2KDE4"
 			}
 		]
 	},
@@ -31,8 +31,8 @@
 		"template": "sha256-b3ba6d2cd10589737f2403e3259df84249dd96b358bcb894c8106445a7726006",
 		"input": "sha256-6ee148edc7e212ba48e5a83b9eddbd6adb52595d491561487f1dd738c35411c7",
 		"screenshots": {
-			"after-dark.webp": "sha256-99607f75c80584dff1654d201036b0b29eec31200ca20b2d345b91061669dd33",
-			"after.webp": "sha256-eab8cb8f021830cb2d06a161506f59a15a7e4e8c8cf3d3c0aa397ee4dc3456d4"
+			"after-dark.webp": "sha256-a350484f0a64d24c72ec175f318a46b43b58c1e83e13e13e8b137bab6cdcaf06",
+			"after.webp": "sha256-a5d826a1c84f80f9d389f24f41e3bc7623180de268576d46a26eae7adeb8a022"
 		}
 	}
 }

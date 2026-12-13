@@ -1,6 +1,6 @@
 {
-	"avenvail": "0.12.0-preview.c86288f",
-	"date": "2026-12-08",
+	"avenvail": "0.14.1-preview.8ed15a0",
+	"date": "2026-12-13",
 	"configuration": [
 		{
 			"label": "Immich connection",
@@ -35,8 +35,8 @@
 		"template": "sha256-671fbea5b18612c7b0abe494d4076498bf974885d1a711d4ef9d12448bae0523",
 		"input": "sha256-7698a5425ae4f7418ffe195eca08b2f2c72dd02a8375bac93366e0b746b29f5e",
 		"screenshots": {
-			"after-dark.webp": "sha256-95fd953f7f47b5b9980b0e78f4192f7ca324922d97c888f53f441722d2c9d09b",
-			"after.webp": "sha256-9be7599c04699e1a524d3a9368a0b79308a9c084f2aeaed6492d10577165d7d8"
+			"after-dark.webp": "sha256-cfb0dc9256717992fad725348c8df7b211c85debcb6f22c5f944da0a900dbe1f",
+			"after.webp": "sha256-c1d2d7754026e5637b47aae3eaf12ab04fdc2a419fd0a3f1053afb962e31c416"
 		}
 	}
 }
