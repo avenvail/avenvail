@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
@@ -82,7 +82,7 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
             : new ConnectionCheck("compatible", "Compatible", CheckStatus.Failed, id == "avenvail.media"
                 ? $"The worker speaks version {protocol} of the media protocol, and this Avenvail speaks {Protocol}. Run matching versions."
                 : "This address isn't an Avenvail Media worker."));
-        if (manifest["limits"] is JsonObject limits)
+        if (manifest.Get("limits") is JsonObject limits)
         {
             var input = JsonRead.Long(limits.Get("maxInputBytes")) ?? 0;
             var scratch = JsonRead.Long(limits.Get("scratchBytes")) ?? 0;
@@ -106,7 +106,7 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
     internal static IReadOnlyList<string> Operations(JsonNode manifest)
     {
         IReadOnlyList<string> known = [MediaProcessing.Probe, MediaProcessing.Poster, MediaProcessing.Audio];
-        if (manifest["operations"] is not JsonArray listed)
+        if (manifest.Get("operations") is not JsonArray listed)
         {
             return [MediaProcessing.Probe, MediaProcessing.Poster];
         }
@@ -138,21 +138,21 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
         internal static MediaFacts Facts(JsonObject body)
         {
             MediaVideo? video = null;
-            if (body["video"] is JsonObject v && JsonRead.Int(v.Get("width")) is int width and > 0 && JsonRead.Int(v.Get("height")) is int height and > 0)
+            if (body.Get("video") is JsonObject v && JsonRead.Int(v.Get("width")) is int width and > 0 && JsonRead.Int(v.Get("height")) is int height and > 0)
             {
                 var rate = JsonRead.Double(v.Get("frameRate")) is double r and > 0 and <= 1000 ? r : (double?)null;
                 var rotation = JsonRead.Int(v.Get("rotation")) is int turn and (90 or 180 or 270) ? turn : 0;
                 video = new MediaVideo(Short(JsonRead.String(v.Get("codec"))) ?? "unknown", width, height, rate, rotation, JsonRead.Bool(v.Get("coverArt")) ?? false);
             }
             MediaAudio? audio = null;
-            if (body["audio"] is JsonObject a)
+            if (body.Get("audio") is JsonObject a)
             {
                 var channels = JsonRead.Int(a.Get("channels")) is int c and > 0 and <= 64 ? c : (int?)null;
                 var sampleRate = JsonRead.Int(a.Get("sampleRate")) is int hz and > 0 ? hz : (int?)null;
                 audio = new MediaAudio(Short(JsonRead.String(a.Get("codec"))) ?? "unknown", channels, sampleRate);
             }
             var duration = JsonRead.Long(body.Get("durationMs")) is long ms and > 0 && ms < TimeSpan.FromDays(30).TotalMilliseconds ? TimeSpan.FromMilliseconds(ms) : (TimeSpan?)null;
-            var created = (DateTime?)body["createdAt"] is DateTime at ? DateTime.SpecifyKind(at.ToUniversalTime(), DateTimeKind.Utc) : (DateTime?)null;
+            var created = JsonRead.DateTime(body.Get("createdAt"));
             var bitrate = JsonRead.Long(body.Get("bitrate")) is long bits and > 0 ? bits : (long?)null;
             return new MediaFacts(Short(JsonRead.String(body.Get("format"))) ?? "unknown", duration, bitrate, created, video, audio);
         }

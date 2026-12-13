@@ -133,26 +133,46 @@ public static class TranscriptionSettingsEndpoints
     private static async Task<IResult> SummaryAsync(AvenvailDbContext db, TranscriptionProcessing processing, CancellationToken ct) =>
         Results.Ok(await SummaryOfAsync(db, processing, ct));
 
-    internal static async Task<RetranscribeSummary> SummaryOfAsync(AvenvailDbContext db, TranscriptionProcessing processing, CancellationToken ct)
+    internal static async Task<RetranscribeSummary> SummaryOfAsync(AvenvailDbContext db, TranscriptionProcessing processing, CancellationToken ct) =>
+        (await ReviewAsync(db, processing, ct)).Summary;
+
+    /// <summary>The summary of what retranscribing would do now, with the files it would send.</summary>
+    private static async Task<(RetranscribeSummary Summary, IReadOnlyList<ReviewedFile> Files)> ReviewAsync(AvenvailDbContext db, TranscriptionProcessing processing,
+        CancellationToken ct)
     {
-        var pending = await db.Jobs.AnyAsync(j => j.Type == TranscriptionRetranscribeJob.Type && (j.State == JobState.Queued || j.State == JobState.Running), ct);
+        var pending = await PendingAsync(db, ct);
         if (await processing.InstanceAsync(ct) is not { } instance)
         {
-            return new RetranscribeSummary(0, 0, 0, pending);
+            return (new RetranscribeSummary(0, 0, 0, pending), []);
         }
         var stale = await Stale(db, instance)
-            .Select(t => new { t.Edited, Seconds = t.Duration ?? db.Files.Where(f => f.Id == t.FileId).Select(f => f.DurationMs / 1000.0).FirstOrDefault() })
+            .Select(t => new
+            {
+                t.FileId,
+                t.Revision,
+                t.SourceBlobId,
+                t.Edited,
+                Seconds = t.Duration ?? db.Files.Where(f => f.Id == t.FileId).Select(f => f.DurationMs / 1000.0).FirstOrDefault(),
+            })
             .ToListAsync(ct);
-        var eligible = stale.Where(s => !s.Edited).ToList();
+        var eligible = stale.Where(s => !s.Edited).OrderBy(s => s.FileId).ToList();
+        var files = eligible.Select(s => new ReviewedFile(s.FileId, s.Revision, s.SourceBlobId)).ToList();
         var seconds = eligible.Sum(s => s.Seconds ?? 0);
         var skipped = stale.Count - eligible.Count;
-        return new RetranscribeSummary(eligible.Count, seconds, skipped, pending, ReviewOf(instance, eligible.Count, seconds, skipped));
+        return (new RetranscribeSummary(eligible.Count, seconds, skipped, pending, ReviewOf(instance, files, seconds, skipped)), files);
     }
 
-    private static string ReviewOf(InstanceTranscription instance, int files, double seconds, int skipped)
+    /// <summary>Whether a retranscription is still queuing files, or any file it queued is still being transcribed.</summary>
+    private static async Task<bool> PendingAsync(AvenvailDbContext db, CancellationToken ct) =>
+        await db.Jobs.AnyAsync(j => j.Type == TranscriptionRetranscribeJob.Type && (j.State == JobState.Queued || j.State == JobState.Running), ct)
+        || await db.Set<TranscriptionJobConsumer>().AnyAsync(c => c.Origin == TranscriptionOrigin.Bulk && c.DetachedAt == null && c.Outcome == null
+            && db.Set<TranscriptionJob>().Any(j => j.Id == c.JobId && j.FinishedAt == null), ct);
+
+    private static string ReviewOf(InstanceTranscription instance, IReadOnlyList<ReviewedFile> files, double seconds, int skipped)
     {
-        var reviewed = string.Join('\n', instance.Connection.Id.ToString("N"), instance.Connection.Revision, instance.Options.Language ?? "", instance.Options.Translate,
-            files, seconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture), skipped);
+        var reviewed = string.Join('\n', [instance.Connection.Id.ToString("N"), instance.Connection.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            instance.Options.Language ?? "", instance.Options.Translate.ToString(), seconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+            skipped.ToString(System.Globalization.CultureInfo.InvariantCulture), .. files.Select(f => $"{f.FileId:N}:{f.Revision}:{f.SourceBlobId:N}")]);
         return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(reviewed)))[..32];
     }
 
@@ -180,7 +200,8 @@ public static class TranscriptionSettingsEndpoints
             return ApiProblems.Result(StatusCodes.Status409Conflict, "transcription_connection_changed",
                 "The transcription connection changed since you reviewed it. Review the files to transcribe again.");
         }
-        if (body.Review is null || body.Review != (await SummaryOfAsync(db, processing, ct)).Review)
+        var (summary, files) = await ReviewAsync(db, processing, ct);
+        if (body.Review is null || body.Review != summary.Review)
         {
             return ApiProblems.Result(StatusCodes.Status409Conflict, "transcription_review_changed",
                 "The files to transcribe or the settings to use changed since you reviewed them. Review them again.");
@@ -193,15 +214,19 @@ public static class TranscriptionSettingsEndpoints
                     $"Confirm sending the recordings to {destination.Host} first. If you did, the connection's address changed since.");
             }
         }
-        var binding = new RetranscribeBinding(instance.Connection.Id, instance.Connection.Revision, instance.Options.Language, instance.Options.Translate, FileEndpoints.OwnerId(user));
+        var binding = new RetranscribeBinding(instance.Connection.Id, instance.Connection.Revision, instance.Options.Language, instance.Options.Translate, FileEndpoints.OwnerId(user),
+            files);
         await queue.EnqueueAsync(TranscriptionRetranscribeJob.Type, binding, TranscriptionRetranscribeJob.Type, ct: ct);
         loggers.CreateLogger(typeof(TranscriptionSettingsEndpoints)).LogInformation("Retranscription of outdated transcripts started");
         return Results.Accepted(value: await SummaryOfAsync(db, processing, ct));
     }
 }
 
-/// <summary>The instance connection and settings an admin confirmed retranscribing with.</summary>
-public sealed record RetranscribeBinding(Guid ConnectionId, int Revision, string? Language, bool Translate, Guid RequestedBy)
+/// <summary>A file an admin confirmed retranscribing, with the transcript and content it had when they reviewed it.</summary>
+public sealed record ReviewedFile(Guid FileId, int Revision, Guid SourceBlobId);
+
+/// <summary>The instance connection and settings an admin confirmed retranscribing with, and the files they confirmed.</summary>
+public sealed record RetranscribeBinding(Guid ConnectionId, int Revision, string? Language, bool Translate, Guid RequestedBy, IReadOnlyList<ReviewedFile>? Files = null)
 {
     public bool Matches(InstanceTranscription instance) =>
         instance.Connection.Id == ConnectionId && instance.Connection.Revision == Revision
@@ -209,8 +234,9 @@ public sealed record RetranscribeBinding(Guid ConnectionId, int Revision, string
 }
 
 /// <summary>
-/// Transcribes again the files whose unedited transcript was made with other settings than the instance's, in batches, with
-/// the connection and settings the admin confirmed. It stops when they changed: a recording is never sent somewhere else.
+/// Transcribes again the files the admin confirmed, in batches, with the connection and settings they confirmed. A file is sent
+/// only while its transcript is still the unedited, outdated one they reviewed, so the job never sends more than was approved.
+/// It stops when the connection or settings changed: a recording is never sent somewhere else.
 /// </summary>
 public sealed class TranscriptionRetranscribeJob(AvenvailDbContext db, TranscriptionProcessing processing, TranscriptionService service,
     ILogger<TranscriptionRetranscribeJob> logger) : IJobHandler
@@ -234,15 +260,25 @@ public sealed class TranscriptionRetranscribeJob(AvenvailDbContext db, Transcrip
         {
             return;
         }
-        var ids = await TranscriptionSettingsEndpoints.Stale(db, instance).Where(t => !t.Edited).Select(t => t.FileId).ToListAsync(ct);
         var queued = 0;
-        foreach (var chunk in ids.Chunk(BatchSize))
+        foreach (var chunk in (binding.Files ?? []).Chunk(BatchSize))
         {
-            if (queued > 0 && await BoundAsync(binding, ct) is null)
+            if (queued > 0)
             {
-                return;
+                if (await BoundAsync(binding, ct) is not { } current)
+                {
+                    return;
+                }
+                instance = current;
             }
-            var files = await db.Files.AsNoTracking().Where(f => chunk.Contains(f.Id) && f.State == FileState.Active).Select(f => new { f.Id, f.OwnerId }).ToListAsync(ct);
+            var ids = chunk.Select(f => f.FileId).ToList();
+            var reviewed = chunk.ToDictionary(f => f.FileId);
+            var still = await TranscriptionSettingsEndpoints.Stale(db, instance)
+                .Where(t => !t.Edited && ids.Contains(t.FileId))
+                .Select(t => new { t.FileId, t.Revision, t.SourceBlobId, OwnerId = db.Files.Where(f => f.Id == t.FileId).Select(f => f.OwnerId).First() })
+                .ToListAsync(ct);
+            var files = still.Where(t => reviewed[t.FileId] is var r && r.Revision == t.Revision && r.SourceBlobId == t.SourceBlobId)
+                .Select(t => new { Id = t.FileId, t.OwnerId }).ToList();
             foreach (var file in files)
             {
                 try

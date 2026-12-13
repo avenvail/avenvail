@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
@@ -61,11 +61,11 @@ public sealed class TranscriptionSubmitJob(
     /// Checks again, after the recording was prepared (which can take minutes), that nothing stopped it meanwhile: the job ended or
     /// was cancelled, the connection changed, a hosted destination's confirmation was withdrawn, or no request is waiting any more.
     /// </summary>
-    /// <param name="firstAttempt">
-    /// Nothing was sent for this submission yet, so the limit can follow the requests still waiting: the loosest of theirs. A
-    /// retry keeps the limit an earlier attempt may have sent.
-    /// </param>
-    private async Task<bool> StillSendableAsync(TranscriptionJob job, bool firstAttempt, CancellationToken ct)
+    /// <remarks>
+    /// Until this submission is first handed to the engine, the limit follows the requests still waiting: the loosest of theirs.
+    /// After that, a retry keeps the limit an earlier attempt may have sent.
+    /// </remarks>
+    private async Task<bool> StillSendableAsync(TranscriptionJob job, CancellationToken ct)
     {
         var current = await Db.Set<TranscriptionJob>().AsNoTracking().Where(j => j.Id == job.Id)
             .Select(j => new { j.State, j.CancelRequestedAt }).SingleOrDefaultAsync(ct);
@@ -94,7 +94,7 @@ public sealed class TranscriptionSubmitJob(
             await FinishCancelledAsync(job, ct);
             return false;
         }
-        if (firstAttempt)
+        if (job.SubmitTriedAt is null)
         {
             job.MaxDuration = limits.Any(l => l is null) ? null : limits.Max();
         }
@@ -152,15 +152,16 @@ public sealed class TranscriptionSubmitJob(
                 logger.LogInformation("Transcription job {JobId}: {Note}", job.Id, note);
             }
             var file = prepared.File;
-            if (!await StillSendableAsync(job, context.Attempt <= 1, ct))
+            if (!await StillSendableAsync(job, ct))
             {
                 return;
             }
+            job.SubmitTriedAt ??= DateTime.UtcNow;
             if (!client.IdempotentSubmit)
             {
                 job.SendStartedAt = DateTime.UtcNow;
-                await Db.SaveChangesAsync(ct);
             }
+            await Db.SaveChangesAsync(ct);
             TranscriptionJobStatus status;
             try
             {
@@ -183,6 +184,7 @@ public sealed class TranscriptionSubmitJob(
             catch (NodeException e) when (!client.IdempotentSubmit && e.Outcome is ExternalOutcome.NotSent or ExternalOutcome.Rejected)
             {
                 job.SendStartedAt = null;
+                job.SubmitTriedAt = null;
                 await Db.SaveChangesAsync(CancellationToken.None);
                 throw;
             }

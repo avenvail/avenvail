@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
@@ -113,7 +113,7 @@ public sealed class HostedAuthorizations(AvenvailDbContext db, ConnectionService
             .OrderBy(a => a.Use).Select(a => a.Use).ToListAsync(ct);
     }
 
-    /// <summary>Records the confirmation for the destination the user was shown; refused when the connection points elsewhere now.</summary>
+    /// <summary>Records the confirmation for the destination the user was shown; refused, and dropped, when the saved connection points elsewhere now.</summary>
     public async Task<bool> AuthorizeAsync(Guid userId, Connection connection, string use, string shownDestination, CancellationToken ct)
     {
         if (DestinationOf(connection) is not { } destination || destination.Origin != shownDestination)
@@ -123,7 +123,7 @@ public sealed class HostedAuthorizations(AvenvailDbContext db, ConnectionService
         if (!destination.Hosted || await db.Set<HostedAuthorization>()
             .AnyAsync(a => a.ConnectionId == connection.Id && a.UserId == userId && a.Use == use && a.Destination == destination.Origin, ct))
         {
-            return true;
+            return !destination.Hosted || await StillSendsToAsync(connection.Id, destination.Origin, ct);
         }
         var authorization = new HostedAuthorization { UserId = userId, ConnectionId = connection.Id, Destination = destination.Origin, Use = use };
         db.Add(authorization);
@@ -136,10 +136,10 @@ public sealed class HostedAuthorizations(AvenvailDbContext db, ConnectionService
             db.Entry(authorization).State = EntityState.Detached;
             return await db.Set<HostedAuthorization>()
                 .AnyAsync(a => a.ConnectionId == connection.Id && a.UserId == userId && a.Use == use && a.Destination == destination.Origin, ct)
-                ? true
+                ? await StillSendsToAsync(connection.Id, destination.Origin, ct)
                 : throw new InvalidOperationException("Recording the confirmation conflicted with one that doesn't exist.", e);
         }
-        return true;
+        return await StillSendsToAsync(connection.Id, destination.Origin, ct);
     }
 
     /// <summary>

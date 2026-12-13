@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -10,12 +10,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
+using Avenvail.Api.Processing;
 using Avenvail.Api.Transcription;
 using Avenvail.Api.Workflows;
 using Avenvail.Plugins;
 using Avenvail.Plugins.Ai;
 using Avenvail.Plugins.Capabilities;
 using Avenvail.Plugins.Connections;
+using Avenvail.Plugins.Media;
 using Avenvail.Plugins.Transcription;
 using Avenvail.Plugins.Workflows;
 
@@ -139,6 +141,24 @@ public sealed class TranscriptionConnectionTests
         var e = await Assert.ThrowsAsync<NodeException>(() => client.GetAsync("job-1", CancellationToken.None));
 
         Assert.Matches("^(provider_rejected|transcription_failed)$", e.Code);
+    }
+
+    [Fact]
+    public async Task A_worker_server_error_with_a_malformed_code_can_be_retried()
+    {
+        var service = new FakeService((_, _) => ConnectionFakes.Json(new JsonObject { ["error"] = new JsonObject { ["code"] = "Broken Code!", ["message"] = "Oops" } },
+            HttpStatusCode.InternalServerError));
+        var client = (AvenvailTranscriptionConnectionType.Client)new AvenvailTranscriptionConnectionType().CreateClient(Worker(service), new SpeechTranscription());
+
+        var e = await Assert.ThrowsAsync<NodeException>(() => client.GetAsync("job-1", CancellationToken.None));
+
+        Assert.Equal(("provider_error", ExternalOutcome.Uncertain), (e.Code, e.Outcome));
+    }
+
+    [Fact]
+    public void Media_replies_of_an_unexpected_shape_are_read_as_missing()
+    {
+        Assert.Equal([MediaProcessing.Probe, MediaProcessing.Poster], AvenvailMediaConnectionType.Operations(JsonNode.Parse("[]")!));
     }
 
     [Fact]
@@ -700,6 +720,50 @@ public sealed class TranscriptionModelEndpointTests : IAsyncLifetime
         var users = adminView.GetProperty("models").EnumerateArray().Single(m => m.GetProperty("id").GetString() == "small").GetProperty("connections").EnumerateArray()
             .Select(c => (c.GetProperty("name").GetString(), c.GetProperty("owner").ValueKind == JsonValueKind.Null ? null : c.GetProperty("owner").GetString())).ToList();
         Assert.Equal([("Mia's worker", "mia"), ("Worker", null)], users);
+    }
+
+    [Fact]
+    public async Task Listing_an_installed_model_through_any_connection_to_the_worker_reconsiders_files_in_use_waiting_for_it()
+    {
+        var admin = await _factory.LoginAsync();
+        var chosen = await WorkerAsync(admin, "small", "Chosen");
+        var sibling = await WorkerAsync(admin, "base", "Sibling");
+        _factory.CreateUser("mia");
+        var member = await _factory.LoginAsync("mia");
+        var own = await WorkerAsync(member, "small", "Mia's worker");
+        using var uploader = _factory.TokenClient();
+        var upload = await uploader.PostAsync("/api/v1/uploads", new MultipartFormDataContent { { new ByteArrayContent("ID3"u8.ToArray()), "file", "call.mp3" } });
+        var file = (await upload.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var stamp = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+            await db.ProcessorSettings.Where(p => p.Processor == TranscriptionProcessor.ProcessorId).ExecuteDeleteAsync();
+            db.ProcessorSettings.Add(new ProcessorSetting { Processor = TranscriptionProcessor.ProcessorId, Enabled = true, ConnectionId = chosen, UpdatedAt = stamp });
+            await db.ProcessorRuns.Where(r => r.FileId == file && r.Processor == TranscriptionProcessor.ProcessorId).ExecuteDeleteAsync();
+            db.ProcessorRuns.Add(new ProcessorRun { FileId = file, Processor = TranscriptionProcessor.ProcessorId, State = ProcessorRunState.Skipped, SkipReason = ProcessorSkipReasons.NeedsModel });
+            await db.SaveChangesAsync();
+            await db.Files.Where(f => f.Id == file).ExecuteUpdateAsync(s => s.SetProperty(f => f.State, FileState.Trashed));
+        }
+        async Task<DateTime> UpdatedAsync()
+        {
+            using var scope = _factory.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().ProcessorSettings
+                .Where(p => p.Processor == TranscriptionProcessor.ProcessorId).Select(p => p.UpdatedAt).SingleAsync();
+        }
+
+        await SendAsync(admin, HttpMethod.Get, $"/api/v1/connections/{chosen}/transcription/models");
+        Assert.Equal(stamp, await UpdatedAsync());
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AvenvailDbContext>().Files.Where(f => f.Id == file)
+                .ExecuteUpdateAsync(s => s.SetProperty(f => f.State, FileState.Active));
+        }
+        await SendAsync(member, HttpMethod.Get, $"/api/v1/connections/{own}/transcription/models");
+        Assert.Equal(stamp, await UpdatedAsync());
+        await SendAsync(admin, HttpMethod.Get, $"/api/v1/connections/{sibling}/transcription/models");
+        Assert.NotEqual(stamp, await UpdatedAsync());
     }
 
     [Fact]

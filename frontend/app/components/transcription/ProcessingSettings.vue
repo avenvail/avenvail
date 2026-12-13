@@ -156,7 +156,7 @@ async function load() {
 		const [s, b] = await Promise.all([Api.getTranscriptionSettings(), Api.getRetranscribeSummary().catch(() => null)])
 		if (generation !== loadGeneration || unmounted) return
 		fill(s.data)
-		if (b) summary.value = b.data
+		summary.value = b?.data ?? null
 	}
 	catch (e) {
 		if (generation === loadGeneration && !unmounted) showError(t('transcription.processing.loadError'), e)

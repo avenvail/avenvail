@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Threading.Channels;
 
 namespace Avenvail.Transcribe.Worker;
@@ -20,6 +20,8 @@ public sealed class Job
     private double? _progress = 0;
     private double? _duration;
     private TranscriptionResult? _result;
+    private DateTime? _finishedAt;
+    private ErrorDetail? _error;
 
     internal Job(JobRequest request, string input, string pcm, Probe probe, IDisposable reservation)
     {
@@ -84,8 +86,27 @@ public sealed class Job
         }
     }
 
-    public DateTime? FinishedAt { get; private set; }
-    public ErrorDetail? Error { get; private set; }
+    public DateTime? FinishedAt
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _finishedAt;
+            }
+        }
+    }
+
+    public ErrorDetail? Error
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _error;
+            }
+        }
+    }
     internal string Input { get; }
     internal string Pcm { get; }
     internal Probe Probe { get; }
@@ -119,9 +140,9 @@ public sealed class Job
             _state = state;
             if (JobStates.IsFinished(state))
             {
-                FinishedAt = DateTime.UtcNow;
+                _finishedAt = DateTime.UtcNow;
                 _result = result;
-                Error = error;
+                _error = error;
                 _progress = state == JobStates.Completed ? 1 : _progress;
             }
             return true;
@@ -133,7 +154,7 @@ public sealed class Job
         lock (_gate)
         {
             return new JobStatus(Id, _state, _progress is { } p ? Math.Round(p, 3) : null, Request.Model, Request.LanguageTag, Request.Translate,
-                Request.MaxDuration?.TotalSeconds, _duration, CreatedAt, FinishedAt, Error);
+                Request.MaxDuration?.TotalSeconds, _duration, CreatedAt, _finishedAt, _error);
         }
     }
 
@@ -224,12 +245,12 @@ public sealed class Jobs : IHostedService, IDisposable
                 return;
             }
             _started = true;
+            for (var i = 0; i < _settings.Concurrency; i++)
+            {
+                _runners.Add(Task.Run(RunnersAsync));
+            }
+            _sweeper = new Timer(_ => Sweep(), null, _settings.SweepInterval, _settings.SweepInterval);
         }
-        for (var i = 0; i < _settings.Concurrency; i++)
-        {
-            _runners.Add(Task.Run(RunnersAsync));
-        }
-        _sweeper = new Timer(_ => Sweep(), null, _settings.SweepInterval, _settings.SweepInterval);
     }
 
     public Job? Find(string id)
@@ -265,6 +286,10 @@ public sealed class Jobs : IHostedService, IDisposable
     /// <summary>Called holding the lock.</summary>
     private void CheckRoom()
     {
+        if (_stopping.IsCancellationRequested)
+        {
+            throw new TranscribeException(503, "stopping", "The worker is shutting down. Try again once it's back.", retryable: true);
+        }
         if (_jobs.Count >= _settings.MaxJobs)
         {
             throw new TranscribeException(429, "busy", "The worker holds as many jobs as it takes. Try again shortly.", retryable: true);
@@ -527,14 +552,22 @@ public sealed class Jobs : IHostedService, IDisposable
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         CancelAll();
-        await Task.WhenAll(_runners).WaitAsync(cancellationToken);
+        await Task.WhenAll(Runners()).WaitAsync(cancellationToken);
+    }
+
+    private Task[] Runners()
+    {
+        lock (_gate)
+        {
+            return [.. _runners];
+        }
     }
 
     private void CancelAll()
     {
-        _sweeper?.Dispose();
         lock (_gate)
         {
+            _sweeper?.Dispose();
             if (!_stopping.IsCancellationRequested)
             {
                 _stopping.Cancel();
@@ -549,6 +582,6 @@ public sealed class Jobs : IHostedService, IDisposable
     public void Dispose()
     {
         CancelAll();
-        Task.WhenAll(_runners).Wait(TimeSpan.FromSeconds(30));
+        Task.WhenAll(Runners()).Wait(TimeSpan.FromSeconds(30));
     }
 }

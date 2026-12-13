@@ -34,4 +34,14 @@ describe('File preview captions', () => {
 		await preview(true)
 		expect(getTranscript).toHaveBeenCalledWith({ path: { fileId: 'f1' } })
 	})
+
+	it('goes by the attachments of a file opened from a direct link', async () => {
+		getTranscript.mockResolvedValue({ data: null })
+		const { hasTranscript: _, ...item } = file('f1', undefined, { name: 'talk.mp3', mimeType: 'audio/mpeg' })
+		const wrapper = await mountSuspended(FilePreview, { props: { id: 'f1', items: [{ ...item, attachments: [] }] }, attachTo: document.body })
+		mounted.push(wrapper)
+		await flushPromises()
+
+		expect(getTranscript).not.toHaveBeenCalled()
+	})
 })

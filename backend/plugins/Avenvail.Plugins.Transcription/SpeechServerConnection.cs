@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Nodes;
 using Avenvail.Plugins.Capabilities;
 using Avenvail.Plugins.Connections;
@@ -139,7 +139,7 @@ public sealed class SpeechServerConnectionType : IConnectionType<SpeechServerCon
             {
             }
             var model = connection.Settings.Model?.Trim();
-            var ids = (body?["data"] as JsonArray)?.OfType<JsonObject>().Select(m => JsonRead.String(m.Get("id"))).OfType<string>().ToList();
+            var ids = (body.Get("data") as JsonArray)?.OfType<JsonObject>().Select(m => JsonRead.String(m.Get("id"))).OfType<string>().ToList();
             checks.Add(string.IsNullOrEmpty(model) || ids is null
                 ? new ConnectionCheck(ConnectionChecks.Model, "Model", CheckStatus.Skipped, "The model wasn't checked.", Optional: true)
                 : ids.Contains(model, StringComparer.Ordinal)

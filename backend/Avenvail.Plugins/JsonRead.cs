@@ -1,4 +1,4 @@
-using System.Text.Json.Nodes;
+﻿using System.Text.Json.Nodes;
 
 namespace Avenvail.Plugins;
 
@@ -25,6 +25,11 @@ public static class JsonRead
 
     /// <summary>Whether a service's error code is safe to build Avenvail's own code from: lowercase letters, digits and underscores.</summary>
     public static bool IsCode(string code) => code.Length is > 0 and <= 64 && code.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_');
+
+    /// <summary>An ISO 8601 time, in UTC.</summary>
+    public static DateTime? DateTime(JsonNode? node) =>
+        String(node) is { } text && DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at.UtcDateTime : null;
 
     public static double? Double(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number) && double.IsFinite(number) ? number : null;
 }

@@ -136,15 +136,18 @@ function schedule() {
 	if (!unmounted && working.value) timer = setTimeout(load, 2000)
 }
 
+let loadGeneration = 0
+
 async function load() {
 	clearTimeout(timer)
+	const generation = ++loadGeneration
 	try {
-		if (await loadList() && !unmounted) error.value = null
+		if (await loadList() && !unmounted && generation === loadGeneration) error.value = null
 	}
 	catch (e) {
-		if (!unmounted) error.value = problemMessage(e)
+		if (!unmounted && generation === loadGeneration) error.value = problemMessage(e)
 	}
-	schedule()
+	if (generation === loadGeneration) schedule()
 }
 
 watch(working, (now) => {

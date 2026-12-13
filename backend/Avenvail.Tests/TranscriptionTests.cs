@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -825,6 +825,25 @@ public sealed class TranscriptionTests : IDisposable
         await WithDb(async db => await db.Search.ReconcileAsync(db, _factory.Services.GetRequiredService<IStorageProvider>(), NullLogger.Instance, CancellationToken.None));
 
         Assert.DoesNotContain(id, await SearchAsync("budget"));
+    }
+
+    [Fact]
+    public async Task A_retried_submission_sends_the_limit_its_first_attempt_sent()
+    {
+        FakeTranscriptionConnectionType.Submit = (_, count) => count == 1 ? throw new HttpRequestException("The response was lost.") : null!;
+        var id = await UploadAsync();
+        var connection = await ConnectAsync();
+        var ticket = await RequestAsync(id, connection);
+        await WithDb(async db =>
+        {
+            db.Add(new TranscriptionJobConsumer { JobId = ticket.JobId, Origin = TranscriptionOrigin.Automatic, MaxDuration = 60, SaveToFile = true });
+            await db.Set<TranscriptionJobConsumer>().Where(c => c.Id == ticket.ConsumerId).ExecuteUpdateAsync(s => s.SetProperty(c => c.DetachedAt, DateTime.UtcNow));
+            return await db.SaveChangesAsync();
+        });
+
+        await RunJobsAsync();
+
+        Assert.Equal(new double?[] { 60, 60 }, FakeTranscriptionConnectionType.Submitted.Take(2).Select(r => r.MaxDurationSeconds));
     }
 
     [Fact]
@@ -1848,6 +1867,7 @@ public sealed class SubtitleTests
     }
 
     [Theory]
+    [InlineData("""{"schema":1,"text":null,"segments":[]}""")]
     [InlineData("""{"schema":1,"text":"","segments":null}""")]
     [InlineData("""{"schema":1,"text":"","segments":[null]}""")]
     [InlineData("""{"schema":1,"text":"","segments":[{"id":0,"start":0,"end":1,"text":"Hi","words":[null]}]}""")]

@@ -320,3 +320,43 @@ describe('FileDetail duplicates', () => {
 		expect(toggle(wrapper).attributes('aria-expanded')).toBe('false')
 	})
 })
+
+describe('FileDetail after transcription', () => {
+	it('loads the new transcript when a transcription finishes while live updates are down', async () => {
+		getStatus.mockResolvedValue({ data: { active: { jobId: 'j1', state: 'transcribing', progress: 0.1, consumerId: null, canCancel: false, createdAt: '2026-12-12T00:00:00Z' }, failed: null } })
+		getFile.mockResolvedValue({ data: file() })
+		getTranscript.mockResolvedValue({ data: transcript() })
+		vi.useFakeTimers({ shouldAdvanceTime: true })
+		try {
+			const wrapper = await mount()
+			expect(wrapper.find('[data-testid="transcript-tab-busy"]').exists()).toBe(true)
+			getStatus.mockResolvedValue({ data: { active: null, failed: null } })
+			getFile.mockResolvedValue({ data: file({ attachments: transcriptAttachments }) })
+
+			await vi.advanceTimersByTimeAsync(6_000)
+			await flushPromises()
+
+			await vi.waitFor(() => expect(getTranscript).toHaveBeenCalledWith({ path: { fileId: 'f1' } }))
+			expect(wrapper.find('[data-testid="transcript-tab-busy"]').exists()).toBe(false)
+		}
+		finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it('loads the transcript again after a correction found it changed', async () => {
+		getStatus.mockResolvedValue({ data: { active: null, failed: null } })
+		getFile.mockResolvedValue({ data: file({ attachments: transcriptAttachments }) })
+		getTranscript.mockResolvedValue({ data: transcript() })
+		const wrapper = await mount()
+		await select(wrapper, 'Transcript')
+		await vi.waitFor(() => expect(wrapper.findAll('[data-testid="transcript-segment-edit"]').length).toBeGreaterThan(0))
+		const calls = getTranscript.mock.calls.length
+
+		wrapper.findComponent({ name: 'TranscriptionTranscript' }).vm.$emit('changed', null)
+		await flushPromises()
+
+		await vi.waitFor(() => expect(getTranscript.mock.calls.length).toBe(calls + 1))
+		await vi.waitFor(() => expect(wrapper.findAll('[data-testid="transcript-segment-edit"]').length).toBeGreaterThan(0))
+	})
+})

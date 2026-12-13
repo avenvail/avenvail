@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
@@ -82,7 +82,6 @@ public abstract partial class TranscriptionJobHandler
                     return;
                 }
 
-                await SameOutcomes(job).ExecuteDeleteAsync(ct);
                 var savers = job.FileId is null ? [] : consumers.Where(c => c.SaveToFile).ToList();
                 var readers = consumers.Where(c => !savers.Contains(c)).ToList();
                 var keepFor = consumers.Where(c => !savers.Contains(c) || c.Origin == TranscriptionOrigin.Workflow).ToList();
@@ -165,6 +164,7 @@ public abstract partial class TranscriptionJobHandler
                         }
                         if (saver is not null)
                         {
+                            await SameOutcomes(job).ExecuteDeleteAsync(ct);
                             var (_, replaced) = await TranscriptStore.CommitAsync(db, file, prepared!,
                                 new TranscriptProvenance(job.ConnectionId, job.ConnectionRevision, job.LanguageSetting, job.Translate), edited: false, saver.RequestedBy, ct);
                             purge.AddRange(replaced);

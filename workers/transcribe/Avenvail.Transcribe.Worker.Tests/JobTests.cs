@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
@@ -180,6 +180,18 @@ public sealed class JobTests : IAsyncLifetime
         Assert.Equal(JobStates.Cancelled, jobs.Find(job.Id)!.State);
         Assert.Equal(0, _factory.Engine.Running);
         Assert.Contains("end alpha", _factory.Engine.Events);
+        Assert.Empty(_factory.WorkFiles());
+    }
+
+    [FfmpegFact]
+    public async Task AWorkerThatIsStoppingRefusesNewJobsAsRetryable()
+    {
+        await _factory.Services.GetRequiredService<Jobs>().StopAsync(default).WaitAsync(TimeSpan.FromSeconds(10));
+
+        var response = await _factory.SubmitAsync("tone.ogg", "model=alpha");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("stopping", (await ErrorAsync(response)).Code);
         Assert.Empty(_factory.WorkFiles());
     }
 

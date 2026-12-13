@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
 
@@ -100,6 +100,12 @@ public sealed class TranscriptionJob
     /// can't know whether the engine already transcribed (and charged for) it, so it fails instead of sending it again.
     /// </summary>
     public DateTime? SendStartedAt { get; set; }
+
+    /// <summary>
+    /// When this submission was first handed to the engine with its <see cref="IdempotencyKey"/>. From then on a retry sends the same
+    /// <see cref="MaxDuration"/>, so an engine that received the first attempt sees the same request again.
+    /// </summary>
+    public DateTime? SubmitTriedAt { get; set; }
 
     /// <summary>No consumer remains, or an administrator cancelled it: the next job run cancels it with the engine.</summary>
     public DateTime? CancelRequestedAt { get; set; }

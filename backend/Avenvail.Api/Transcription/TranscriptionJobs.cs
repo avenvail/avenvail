@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
@@ -195,6 +195,7 @@ public abstract partial class TranscriptionJobHandler(
         job.Resubmits++;
         job.RemoteJobId = null;
         job.SendStartedAt = null;
+        job.SubmitTriedAt = null;
         job.State = TranscriptionJobState.Queued;
         job.Progress = null;
         service.QueueSubmit(job);
@@ -229,6 +230,7 @@ public abstract partial class TranscriptionJobHandler(
         job.IdempotencyKey = $"avenvail-{job.Id:N}-l{job.Resubmits}";
         job.RemoteJobId = null;
         job.SendStartedAt = null;
+        job.SubmitTriedAt = null;
         job.SubmittedAt = null;
         job.State = TranscriptionJobState.Queued;
         job.Progress = null;

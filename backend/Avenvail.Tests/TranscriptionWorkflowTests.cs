@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
@@ -357,6 +357,26 @@ public sealed class TranscriptionWorkflowTests : IDisposable
 
         Assert.Equal("no speech", await EchoAsync(run, "silent"));
         Assert.False(await WithDb(db => db.Set<TranscriptionOutcome>().AnyAsync()));
+    }
+
+    [Fact]
+    public async Task A_test_run_that_hears_speech_keeps_the_remembered_no_speech()
+    {
+        FakeTranscriptionConnectionType.Result = () => new TranscriptionResult("", "en", null, "en", 4, [], null);
+        var connection = await ConnectAsync();
+        var saving = await PublishAsync($"{Transcribe(connection)}, {Echo}", EchoEdges);
+        var file = await UploadAsync();
+        await DrainAsync();
+        Assert.Equal("no speech", await EchoAsync((await RunAsync(saving)).Id, "silent"));
+        Assert.True(await WithDb(db => db.Set<TranscriptionOutcome>().AnyAsync(o => o.FileId == file)));
+
+        FakeTranscriptionConnectionType.Result = () => FakeTranscriptionConnectionType.Sample();
+        var testing = await PublishAsync($"{Transcribe(connection, "\"reuseCurrent\": false")}, {Echo}", EchoEdges, "avenvail.core.manual");
+        var run = await TestRunAsync(testing, file, externalProcessing: true);
+        await DrainAsync();
+
+        Assert.Equal("43 2 en false", await EchoAsync(run));
+        Assert.True(await WithDb(db => db.Set<TranscriptionOutcome>().AnyAsync(o => o.FileId == file)));
     }
 
     [Fact]

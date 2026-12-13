@@ -250,6 +250,21 @@ describe('TranscriptionModelPicker', () => {
 		expect(listDraft).toHaveBeenLastCalledWith({ body: { typeId: 'avenvail.transcription.worker', settings: { url: 'http://b:8080' } } })
 	})
 
+	it('keeps the setup list when only the chosen model changes', async () => {
+		listDraft.mockResolvedValue(list([model('base', 'available'), model('small', 'available')]))
+		const draft = (chosen: string) => ({ typeId: 'avenvail.transcription.worker', settings: { url: 'http://a:8080', model: chosen } })
+		const wrapper = await mountSuspended(TranscriptionModelPicker, { props: { draft: draft('small'), modelValue: 'small' } })
+		await wrapper.findComponent({ name: 'USelectMenu' }).vm.$emit('update:open', true)
+		await vi.waitFor(() => expect(wrapper.find('[data-testid="transcription-model-not-installed"]').exists()).toBe(true))
+
+		await wrapper.setProps({ draft: draft('base'), modelValue: 'base' })
+		await flushPromises()
+
+		expect(wrapper.find('[data-testid="transcription-model-not-installed"]').exists()).toBe(true)
+		expect(offered(wrapper)).toEqual(['base (not installed)'])
+		expect(listDraft).toHaveBeenCalledTimes(1)
+	})
+
 	it('follows installs and removals made in the Models section', async () => {
 		listModels.mockResolvedValue(list([model('base', 'available'), model('small', 'installed')]))
 		refresh.mockResolvedValue(list([model('base', 'installed'), model('small', 'installed')]))

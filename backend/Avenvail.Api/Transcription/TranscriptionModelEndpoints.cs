@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Common;
@@ -145,7 +145,7 @@ public static class TranscriptionModelEndpoints
         TranscriptionModelList? listed = null;
         var result = await CallAsync(connection, connections, registry, (client, token) => call(connection, client, token),
             list => Response(listed = list, dependents, AuthPolicies.IsAdmin(user)), ct);
-        if (listed is not null)
+        if (listed is not null && AuthPolicies.IsAdmin(user))
         {
             await ReconsiderWaitingFilesAsync(db, queue, entity, listed, ct);
         }
@@ -153,18 +153,26 @@ public static class TranscriptionModelEndpoints
     }
 
     /// <summary>
-    /// Once the model a connection transcribes with is installed, files that processing skipped while it was missing are
-    /// looked at again. Nothing else tells Avenvail a download finished, and the Models section lists models until it has.
+    /// Once the model the processing connection transcribes with is installed, files in use that processing skipped while it was
+    /// missing are looked at again. Nothing else tells Avenvail a download finished, and the Models section lists models until it
+    /// has. The list may come from any connection to the same worker.
     /// </summary>
-    private static async Task ReconsiderWaitingFilesAsync(AvenvailDbContext db, JobQueue queue, Connection connection, TranscriptionModelList list, CancellationToken ct)
+    private static async Task ReconsiderWaitingFilesAsync(AvenvailDbContext db, JobQueue queue, Connection listedFor, TranscriptionModelList list, CancellationToken ct)
     {
-        if (ModelOf(connection.Settings) is not { } model || !list.Models.Any(m => m.Id == model && m.Status == "installed")
+        var chosenId = await db.ProcessorSettings.Where(p => p.Processor == TranscriptionProcessor.ProcessorId).Select(p => p.ConnectionId).SingleOrDefaultAsync(ct);
+        var chosen = chosenId == listedFor.Id ? listedFor
+            : chosenId is { } id ? await db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct)
+            : null;
+        if (chosen is null
+            || (chosen.Id != listedFor.Id && (chosen.TypeId != WorkerTypeId || listedFor.TypeId != WorkerTypeId
+                || WorkerOf(chosen.Settings) is not { } worker || worker != WorkerOf(listedFor.Settings)))
+            || ModelOf(chosen.Settings) is not { } model || !list.Models.Any(m => m.Id == model && m.Status == "installed")
             || !await db.ProcessorRuns.AnyAsync(r => r.Processor == TranscriptionProcessor.ProcessorId && r.State == ProcessorRunState.Skipped
-                && r.SkipReason == ProcessorSkipReasons.NeedsModel, ct))
+                && r.SkipReason == ProcessorSkipReasons.NeedsModel && db.Files.Any(f => f.Id == r.FileId && f.State == FileState.Active), ct))
         {
             return;
         }
-        await ProcessBacklogJob.QueueForChosenConnectionAsync(db, queue, connection.Id, ct);
+        await ProcessBacklogJob.QueueForChosenConnectionAsync(db, queue, chosen.Id, ct);
         await db.SaveChangesAsync(ct);
     }
 

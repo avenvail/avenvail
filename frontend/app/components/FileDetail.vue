@@ -299,14 +299,24 @@ const { transcript, loading: transcriptLoading, error: transcriptError, captions
 const { status: transcriptionStatus, cancelling: cancellingTranscription, cancel: cancelTranscription } = useFileTranscriptionStatus(() => file.value?.id, () => transcribable.value)
 const transcribing = computed(() => !!transcriptionStatus.value?.active)
 
+async function reloadWithTranscript() {
+	const id = file.value?.id
+	await load()
+	if (id && file.value?.id === id && hasTranscript.value) void loadTranscript()
+}
+
 function onTranscriptChanged(changed: TranscriptItem | null) {
 	if (changed) {
 		transcript.value = changed
 		return
 	}
 	transcript.value = null
-	void load()
+	void reloadWithTranscript()
 }
+
+watch(() => [file.value?.id, transcribing.value] as const, ([id, now], [previousId, before]) => {
+	if (id && id === previousId && before && !now) void reloadWithTranscript()
+})
 const segmentsUrl = computed(() => file.value?.attachments.find(a => isTranscriptAttachment(a) && a.kind === 'json')?.contentUrl ?? null)
 const attachmentCount = computed(() => userAttachments(file.value?.attachments ?? []).length)
 const mediaElement = ref<HTMLMediaElement | null>(null)

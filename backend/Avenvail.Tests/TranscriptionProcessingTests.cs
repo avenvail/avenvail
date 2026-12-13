@@ -526,6 +526,59 @@ public sealed class TranscriptionProcessingTests : IDisposable
     }
 
     [Fact]
+    public async Task Retranscription_sends_only_the_files_that_were_reviewed()
+    {
+        var old = await ConnectAsync("Old");
+        var reviewed = await UploadAsync();
+        var restored = await UploadAsync(name: "standup.mp3");
+        foreach (var file in new[] { reviewed, restored })
+        {
+            await SendAsync(HttpMethod.Post, $"/api/v1/files/{file}/transcription", new { connectionId = old });
+        }
+        await RunJobsAsync();
+        await ChooseAsync(await ConnectAsync("New"));
+        await WithDb(db => db.Files.Where(f => f.Id == restored).ExecuteUpdateAsync(s => s.SetProperty(f => f.State, FileState.Trashed)));
+
+        var review = await ReviewAsync();
+        Assert.Equal(HttpStatusCode.Accepted, (await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe", new { review })).StatusCode);
+        await WithDb(db => db.Files.Where(f => f.Id == restored).ExecuteUpdateAsync(s => s.SetProperty(f => f.State, FileState.Active)));
+        FakeTranscriptionConnectionType.Submitted.Clear();
+        await RunJobsAsync();
+
+        Assert.Single(FakeTranscriptionConnectionType.Submitted);
+        Assert.Equal(old, (await TranscriptAsync(restored))!.ConnectionId);
+        Assert.NotEqual(old, (await TranscriptAsync(reviewed))!.ConnectionId);
+    }
+
+    [Fact]
+    public async Task Retranscription_stays_pending_until_the_files_it_queued_are_transcribed()
+    {
+        var old = await ConnectAsync("Old");
+        var file = await UploadAsync();
+        await SendAsync(HttpMethod.Post, $"/api/v1/files/{file}/transcription", new { connectionId = old });
+        await RunJobsAsync();
+        await ChooseAsync(await ConnectAsync("New"));
+        Assert.Equal(HttpStatusCode.Accepted, (await SendAsync(HttpMethod.Post, "/api/v1/processing/transcription/retranscribe", new { review = await ReviewAsync() })).StatusCode);
+
+        var runner = _factory.Services.GetRequiredService<JobRunner>();
+        while (await runner.ClaimAsync("test", CancellationToken.None) is { } job)
+        {
+            await runner.RunAsync(job, CancellationToken.None);
+            if (job.Type == TranscriptionRetranscribeJob.Type)
+            {
+                break;
+            }
+        }
+        Assert.Equal(1, await WithDb(db => db.Set<TranscriptionJobConsumer>().CountAsync(c => c.Origin == TranscriptionOrigin.Bulk)));
+        var running = await (await SendAsync(HttpMethod.Get, "/api/v1/processing/transcription/retranscribe")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(running.GetProperty("pending").GetBoolean());
+
+        await RunJobsAsync();
+        var done = await (await SendAsync(HttpMethod.Get, "/api/v1/processing/transcription/retranscribe")).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(done.GetProperty("pending").GetBoolean());
+    }
+
+    [Fact]
     public async Task Retranscription_only_runs_with_the_connection_it_was_confirmed_with()
     {
         var old = await ConnectAsync("Old");

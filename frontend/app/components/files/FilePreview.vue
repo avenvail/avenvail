@@ -38,7 +38,7 @@
 						</div>
 						<div v-else-if="kind === 'video'" class="absolute inset-0 flex items-center justify-center p-4 sm:p-10">
 							<video :key="file.id" :src="file.contentUrl" :poster="file.thumbnailUrl ?? undefined" controls preload="metadata" class="max-h-full max-w-full min-h-0 min-w-0">
-								<track v-if="captions" kind="captions" :src="captions.src" :srclang="captions.srclang" :label="t('transcription.transcript.captions')" default>
+								<track v-if="captions" :key="captions.src" kind="captions" :src="captions.src" :srclang="captions.srclang" :label="t('transcription.transcript.captions')" default>
 							</video>
 						</div>
 						<div v-else-if="kind === 'pdf'" class="absolute inset-0">
@@ -52,7 +52,7 @@
 								<img v-if="file.thumbnailUrl" :key="`cover-${file.id}`" :src="file.thumbnailUrl" alt="" class="max-h-[50vh] max-w-full rounded-lg shadow-sm">
 								<UIcon v-else name="i-lucide-file-audio" class="size-12" />
 								<audio :key="file.id" :src="file.contentUrl" controls preload="metadata" class="w-full">
-									<track v-if="captions" kind="captions" :src="captions.src" :srclang="captions.srclang" :label="t('transcription.transcript.captions')" default>
+									<track v-if="captions" :key="captions.src" kind="captions" :src="captions.src" :srclang="captions.srclang" :label="t('transcription.transcript.captions')" default>
 								</audio>
 							</div>
 						</div>
@@ -99,7 +99,7 @@
 <script setup lang="ts">
 import * as Api from '~/api/generated'
 
-type PreviewFile = Pick<FileItem, 'id' | 'name' | 'mimeType' | 'size' | 'contentUrl' | 'createdAt'> & Parameters<typeof documentTextUrl>[0] & { thumbnailUrl?: string | null, hasTranscript?: boolean }
+type PreviewFile = Pick<FileItem, 'id' | 'name' | 'mimeType' | 'size' | 'contentUrl' | 'createdAt'> & Parameters<typeof documentTextUrl>[0] & { thumbnailUrl?: string | null, hasTranscript?: boolean, attachments?: { provenance: { source: string } }[] }
 
 const props = defineProps<{ id: string, items: PreviewFile[] }>()
 const emit = defineEmits<{ navigate: [id: string], close: [], details: [id: string] }>()
@@ -114,7 +114,13 @@ const file = computed(() => props.items[index.value] ?? (fetched.value?.id === p
 const kind = computed(() => file.value ? previewKind(file.value.mimeType) : 'none')
 const text = ref<string | null>(null)
 const textLoading = ref(false)
-const { captions } = useFileTranscript(() => file.value?.id, () => (kind.value === 'video' || kind.value === 'audio') && file.value?.hasTranscript !== false)
+const mayHaveTranscript = computed(() => {
+	const f = file.value
+	if (!f) return false
+	if (f.hasTranscript !== undefined) return f.hasTranscript
+	return f.attachments ? f.attachments.some(isTranscriptAttachment) : true
+})
+const { captions } = useFileTranscript(() => file.value?.id, () => (kind.value === 'video' || kind.value === 'audio') && mayHaveTranscript.value)
 
 watch(() => props.id, async (id) => {
 	loadError.value = null

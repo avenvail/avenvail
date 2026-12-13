@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -77,6 +77,10 @@ public sealed record TranscriptDocument
         if (document.Schema != CurrentSchema)
         {
             throw new JsonException($"Transcript schema {document.Schema} isn't supported.");
+        }
+        if (document.Text is null)
+        {
+            throw new JsonException("The transcript has no text.");
         }
         if (document.Segments is null || document.Segments.Any(s => s is null || s.Text is null || (s.Words is { } words && words.Any(w => w is null || w.Text is null))))
         {

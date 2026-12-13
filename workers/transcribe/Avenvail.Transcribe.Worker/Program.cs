@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Avenvail.Transcribe.Worker;
@@ -40,8 +40,7 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamin
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = settings.MaxUploadBytes);
 
 var app = builder.Build();
-var modelsLock = await ModelsLock.AcquireAsync(settings.ModelsDirectory, app.Logger, app.Lifetime.ApplicationStopping);
-app.Lifetime.ApplicationStopped.Register(modelsLock.Dispose);
+using var modelsLock = await ModelsLock.AcquireAsync(settings.ModelsDirectory, app.Logger, app.Lifetime.ApplicationStopping);
 app.Services.GetRequiredService<ScratchSpace>();
 var decoder = app.Services.GetRequiredService<AudioDecoder>();
 await decoder.StartAsync(app.Lifetime.ApplicationStopping);

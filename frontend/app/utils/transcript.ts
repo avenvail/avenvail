@@ -53,10 +53,10 @@ export function seekMedia(media: HTMLMediaElement, seconds: number) {
 	media.currentTime = seconds
 }
 
-/** Whether an attachment is generated transcript data, shown on the Transcript tab rather than with the file's attachments. */
 /** The file processor that transcribes recordings; its runs show in the Transcript tab, not with the previews. */
 export const transcriptionProcessor = 'avenvail.transcription.transcribe'
 
+/** Whether an attachment is generated transcript data, shown on the Transcript tab rather than with the file's attachments. */
 export function isTranscriptAttachment(attachment: { provenance: { source: string } }) {
 	return attachment.provenance.source === 'transcript'
 }

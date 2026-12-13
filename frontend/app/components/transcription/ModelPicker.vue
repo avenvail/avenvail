@@ -72,7 +72,12 @@ onMounted(() => {
 	if (props.connectionId) load()
 })
 
-watch(() => JSON.stringify(props.draft ?? null), () => {
+watch(() => {
+	const draft = props.draft
+	if (!draft) return null
+	const { model: _, ...settings } = (draft.settings ?? {}) as Record<string, unknown>
+	return JSON.stringify({ ...draft, settings })
+}, () => {
 	generation++
 	draftList.value = null
 	error.value = null
