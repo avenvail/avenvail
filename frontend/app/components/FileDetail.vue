@@ -135,7 +135,7 @@
 							<dd class="min-w-0">
 								<NuxtLink :to="{ path: '/', query: { folder: file.folderId ?? undefined } }" class="inline-flex items-baseline gap-1 max-w-full hover:text-highlighted" data-testid="file-folder">
 									<UIcon :name="file.folderId ? 'i-lucide-folder' : 'i-lucide-files'" class="size-4 shrink-0 text-muted self-center" />
-									<span class="truncate">{{ folderPath.length ? folderPath.map(p => p.name).join(' / ') : t('files.title') }}</span>
+									<span class="truncate">{{ folderPath.length ? folderPath.map(p => p.name).join(' / ') : t('fileDetail.rootFolder') }}</span>
 								</NuxtLink>
 							</dd>
 							<dt class="text-muted">

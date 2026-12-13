@@ -34,7 +34,7 @@ const { path, ensure } = useFolders()
 onMounted(() => { ensure().catch(() => {}) })
 
 function location(f: Api.CopyItem): string | null {
-	if (!f.folderId) return t('files.title')
+	if (!f.folderId) return t('fileDetail.rootFolder')
 	const folders = path(f.folderId)
 	return folders.length ? folders.map(p => p.name).join(' / ') : null
 }

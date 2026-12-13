@@ -540,6 +540,7 @@
     "trashActiveLinks": "Its active share link stops working now and stays off even if you restore the file. | Its {n} active share links stop working now and stay off even if you restore the file.",
     "moveToTrash": "Move to trash",
     "folder": "Folder",
+    "rootFolder": "Root",
     "tags": "Tags",
     "addTag": "Add tags…",
     "tagError": "Could not update tags",
