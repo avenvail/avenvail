@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Avenvail.Workers.Shared;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Avenvail.Transcribe.Worker.Tests;
@@ -444,7 +445,7 @@ public sealed class AdmissionTests
         jobs.CheckAdmission(first);
         jobs.CheckAdmission(second);
         jobs.Add(first, "/nonexistent/first.in", "/nonexistent/first.pcm", new Probe("ogg", 1), Stream.Null);
-        var refused = Assert.Throws<TranscribeException>(() => jobs.Add(second, "/nonexistent/second.in", "/nonexistent/second.pcm", new Probe("ogg", 1), Stream.Null));
+        var refused = Assert.Throws<WorkerException>(() => jobs.Add(second, "/nonexistent/second.in", "/nonexistent/second.pcm", new Probe("ogg", 1), Stream.Null));
 
         Assert.Equal(429, refused.Status);
         Assert.Equal("busy", refused.Code);

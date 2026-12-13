@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Avenvail.Workers.Shared;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Avenvail.Transcribe.Worker;
@@ -67,7 +68,7 @@ public static class ModelsCli
             using var store = new ModelStore(settings.ModelsDirectory, catalog, client, NullLogger.Instance);
             return await DirectlyAsync(args, store, output, error);
         }
-        catch (TranscribeException e)
+        catch (WorkerException e)
         {
             await error.WriteLineAsync(e.Message);
             return 1;
@@ -155,7 +156,7 @@ public static class ModelsCli
                 await output.WriteLineAsync($"Removed {id}.");
                 return 0;
             case ["download", var id]:
-                var model = store.Catalog.Find(id) ?? throw new TranscribeException(404, "model_unknown", $"There's no model called '{id}' in this worker's catalog.");
+                var model = store.Catalog.Find(id) ?? throw new WorkerException(404, "model_unknown", $"There's no model called '{id}' in this worker's catalog.");
                 store.StartDownload(id);
                 await output.WriteLineAsync($"Downloading {id} ({Mib(model.Size)}). Press Ctrl+C to cancel.");
                 ConsoleCancelEventHandler cancel = (_, e) =>
@@ -240,7 +241,7 @@ public static class ModelsCli
             {
             }
             response.Dispose();
-            throw new TranscribeException((int)response.StatusCode, body?.Error.Code ?? "failed", body?.Error.Message ?? $"The worker answered {(int)response.StatusCode}.");
+            throw new WorkerException((int)response.StatusCode, body?.Error.Code ?? "failed", body?.Error.Message ?? $"The worker answered {(int)response.StatusCode}.");
         }
         if (!keep)
         {

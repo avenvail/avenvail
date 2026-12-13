@@ -1,3 +1,5 @@
+using Avenvail.Workers.Shared;
+
 namespace Avenvail.Transcribe.Worker;
 
 /// <summary>Whisper's languages, and the mapping between its codes and the BCP 47 tags the protocol uses.</summary>
@@ -32,7 +34,7 @@ public static class Languages
         };
         return Whisper.Contains(primary)
             ? primary
-            : throw new TranscribeException(422, "language_unsupported", $"Whisper doesn't know the language '{tag}'. Leave it empty to detect the language.");
+            : throw new WorkerException(422, "language_unsupported", $"Whisper doesn't know the language '{tag}'. Leave it empty to detect the language.");
     }
 
     public static string ToBcp47(string whisperCode) => whisperCode switch
