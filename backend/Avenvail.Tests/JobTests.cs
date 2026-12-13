@@ -201,6 +201,34 @@ public sealed class JobTests : IDisposable
     }
 
     [Fact]
+    public async Task Deferring_waits_without_spending_attempts_or_recording_an_error()
+    {
+        var polls = 0;
+        _probe.Behavior = (_, _) => ++polls < 300 ? throw new DeferJobException(TimeSpan.FromSeconds(30), "still working") : Task.CompletedTask;
+        var id = await Enqueue();
+
+        while (true)
+        {
+            var state = await RunNext();
+            if (state != JobState.Queued)
+            {
+                Assert.Equal(JobState.Succeeded, state);
+                break;
+            }
+            var waiting = await Load(id);
+            Assert.True(waiting.DueAt > DateTime.UtcNow.AddSeconds(20));
+            Assert.Equal(0, waiting.Attempts);
+            Assert.Null(waiting.LastError);
+            Assert.Null(waiting.LeaseOwner);
+            await MakeDue(id);
+        }
+
+        Assert.Equal(300, polls);
+        var job = await Load(id);
+        Assert.Equal((JobState.Succeeded, 1), (job.State, job.Attempts));
+    }
+
+    [Fact]
     public async Task Expired_lease_is_taken_over_and_the_stale_worker_cannot_record_a_result()
     {
         var id = await Enqueue();

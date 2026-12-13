@@ -1,5 +1,5 @@
 {
-	"capturedAt": "2026-12-06T22:10:15.304Z",
+	"capturedAt": "2026-12-13T18:47:15.007Z",
 	"instance": {
 		"version": "1.0.0",
 		"baseUrl": "https://demo.avenvail.dev",
@@ -12,188 +12,196 @@
 			"endpoint": null,
 			"bucket": null,
 			"prefix": null,
-			"availableBytes": 60327759872
+			"availableBytes": 54627545088
 		},
 		"shortLinkUrl": "https://demo.avenvail.dev/api/v1/short-links"
 	},
 	"me": {
-		"id": "01a24d67-bb4a-7d4a-b61e-fa5404c28877",
+		"id": "01a270ba-5475-7106-9fce-9190b8926cb5",
 		"name": "maya",
 		"role": "admin"
 	},
 	"folders": [
 		{
-			"id": "01a24d68-2ce3-739f-8ffb-f31576de28cc",
-			"parentId": "01a24d67-bcbb-7a66-af66-039979f9a923",
+			"id": "01a270ba-cdd2-75b7-8d6b-c42bbc53de98",
+			"parentId": "01a270ba-56d4-785c-a674-294168cc6fa5",
 			"name": "2026-12",
-			"createdAt": "2026-12-06T22:10:02.5950523Z",
+			"createdAt": "2026-12-13T18:47:00.3067258Z",
 			"revision": 0,
 			"fileCount": 5
 		},
 		{
-			"id": "01a24d67-bcc9-7066-a166-f4e5bb5da3e0",
+			"id": "01a270ba-56eb-7b85-97fb-97b4f5646a99",
 			"parentId": null,
 			"name": "Design inspiration",
-			"createdAt": "2026-12-06T22:09:33.8973135Z",
-			"revision": 0,
-			"fileCount": 5
-		},
-		{
-			"id": "01a24d67-bcce-754b-8974-d82482ee4480",
-			"parentId": null,
-			"name": "Documents",
-			"createdAt": "2026-12-06T22:09:33.9021351Z",
-			"revision": 0,
-			"fileCount": 2
-		},
-		{
-			"id": "01a24d67-bcd2-714c-8185-5478429d69dc",
-			"parentId": null,
-			"name": "Notes",
-			"createdAt": "2026-12-06T22:09:33.9066093Z",
-			"revision": 0,
-			"fileCount": 7
-		},
-		{
-			"id": "01a24d67-bc69-7b4a-b5eb-94fc3af9534d",
-			"parentId": null,
-			"name": "Photos",
-			"createdAt": "2026-12-06T22:09:33.8015192Z",
-			"revision": 0,
-			"fileCount": 7
-		},
-		{
-			"id": "01a24d67-bcc1-751f-bdcc-7ae306ed21ad",
-			"parentId": null,
-			"name": "Receipts",
-			"createdAt": "2026-12-06T22:09:33.8897876Z",
+			"createdAt": "2026-12-13T18:46:29.8678817Z",
 			"revision": 0,
 			"fileCount": 3
 		},
 		{
-			"id": "01a24d67-bcbb-7a66-af66-039979f9a923",
+			"id": "01a270ba-56f6-723f-a45b-35a83fc3a74f",
+			"parentId": null,
+			"name": "Documents",
+			"createdAt": "2026-12-13T18:46:29.8782025Z",
+			"revision": 0,
+			"fileCount": 1
+		},
+		{
+			"id": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e",
+			"parentId": null,
+			"name": "Notes",
+			"createdAt": "2026-12-13T18:46:29.8862163Z",
+			"revision": 0,
+			"fileCount": 7
+		},
+		{
+			"id": "01a270ba-563b-7ce3-94fa-e676037307c5",
+			"parentId": null,
+			"name": "Photos",
+			"createdAt": "2026-12-13T18:46:29.6912302Z",
+			"revision": 0,
+			"fileCount": 7
+		},
+		{
+			"id": "01a270ba-56e0-7082-9ca9-d62e08967463",
+			"parentId": null,
+			"name": "Receipts",
+			"createdAt": "2026-12-13T18:46:29.8562462Z",
+			"revision": 0,
+			"fileCount": 3
+		},
+		{
+			"id": "01a270ba-5707-7d1a-8b38-42ab9a2c7f2f",
+			"parentId": null,
+			"name": "Recordings",
+			"createdAt": "2026-12-13T18:46:29.895621Z",
+			"revision": 0,
+			"fileCount": 1
+		},
+		{
+			"id": "01a270ba-56d4-785c-a674-294168cc6fa5",
 			"parentId": null,
 			"name": "Screenshots",
-			"createdAt": "2026-12-06T22:09:33.8838338Z",
+			"createdAt": "2026-12-13T18:46:29.8441232Z",
 			"revision": 0,
 			"fileCount": 0
 		},
 		{
-			"id": "01a24d67-bce0-751e-bec4-727aaf1c4912",
-			"parentId": "01a24d67-bc69-7b4a-b5eb-94fc3af9534d",
+			"id": "01a270ba-571e-7ce0-8689-46dfa8bf5cb9",
+			"parentId": "01a270ba-563b-7ce3-94fa-e676037307c5",
 			"name": "Travel",
-			"createdAt": "2026-12-06T22:09:33.920654Z",
+			"createdAt": "2026-12-13T18:46:29.9185096Z",
 			"revision": 0,
 			"fileCount": 6
 		}
 	],
 	"tags": [
 		{
-			"id": "01a24d68-5043-7905-8bdf-ad8313bd34fd",
+			"id": "01a270ba-f81a-7b37-a529-8ed0b72f9a17",
 			"name": "architecture",
 			"fileCount": 2,
-			"createdAt": "2026-12-06T22:10:11.6513379Z"
+			"createdAt": "2026-12-13T18:47:11.1301751Z"
 		},
 		{
-			"id": "01a24d67-ea78-7eb1-b804-7b750dea7b9d",
+			"id": "01a270ba-8894-73f5-9fb0-009876e4622d",
 			"name": "books",
 			"fileCount": 1,
-			"createdAt": "2026-12-06T22:09:45.5924144Z"
+			"createdAt": "2026-12-13T18:46:42.5807499Z"
 		},
 		{
-			"id": "01a24d68-4e33-7f56-9f17-478c95bb52aa",
+			"id": "01a270ba-f5bd-7d29-bb78-b625a1b81dc3",
 			"name": "coast",
 			"fileCount": 3,
-			"createdAt": "2026-12-06T22:10:11.1238291Z"
+			"createdAt": "2026-12-13T18:47:10.5250265Z"
 		},
 		{
-			"id": "01a24d68-31fb-72a6-8cb4-d31feb109a8e",
+			"id": "01a270ba-d2d8-7296-91e0-d32c54462e14",
 			"name": "code",
 			"fileCount": 1,
-			"createdAt": "2026-12-06T22:10:03.8998507Z"
+			"createdAt": "2026-12-13T18:47:01.5924496Z"
 		},
 		{
-			"id": "01a24d68-0b4c-7175-a436-fa017b156b49",
+			"id": "01a270ba-aab4-7422-b8ba-b0d89e54ceea",
 			"name": "color",
 			"fileCount": 1,
-			"createdAt": "2026-12-06T22:09:53.9960091Z"
+			"createdAt": "2026-12-13T18:46:51.3166635Z"
 		},
 		{
-			"id": "01a24d68-548e-7e67-ab45-b081c6e82283",
+			"id": "01a270ba-fb6b-7b91-853d-e7f9c0685cd0",
 			"name": "dogs",
 			"fileCount": 2,
-			"createdAt": "2026-12-06T22:10:12.7501212Z"
+			"createdAt": "2026-12-13T18:47:11.9796957Z"
 		},
 		{
-			"id": "01a24d67-cc5e-7d13-bf69-190c677074ac",
+			"id": "01a270ba-69a6-73e8-a2d7-4dec200c7ab0",
 			"name": "food",
 			"fileCount": 5,
-			"createdAt": "2026-12-06T22:09:37.8861323Z"
+			"createdAt": "2026-12-13T18:46:34.6623755Z"
 		},
 		{
-			"id": "01a24d67-d86a-760b-8e77-22d4de160f37",
+			"id": "01a270ba-7616-7c27-9edb-fee080cdafbe",
 			"name": "garden",
 			"fileCount": 4,
-			"createdAt": "2026-12-06T22:09:40.970136Z"
+			"createdAt": "2026-12-13T18:46:37.8461589Z"
 		},
 		{
-			"id": "01a24d67-d265-7981-8f7a-5cd03300809c",
+			"id": "01a270ba-6fe8-7ecb-90ca-d692d8f55c9e",
 			"name": "home",
 			"fileCount": 3,
-			"createdAt": "2026-12-06T22:09:39.429005Z"
+			"createdAt": "2026-12-13T18:46:36.2645215Z"
 		},
 		{
-			"id": "01a24d68-04d0-788e-9e8f-11728e207479",
+			"id": "01a270ba-a407-7ba5-8a3c-b3db2bedbbef",
 			"name": "inspiration",
 			"fileCount": 5,
-			"createdAt": "2026-12-06T22:09:52.3365536Z"
+			"createdAt": "2026-12-13T18:46:49.6074214Z"
 		},
 		{
-			"id": "01a24d68-52d8-7ce2-b92b-46b93224c4f3",
+			"id": "01a270ba-fad5-71c9-9f2f-18359a2e0d0c",
 			"name": "nature",
 			"fileCount": 1,
-			"createdAt": "2026-12-06T22:10:12.3126535Z"
+			"createdAt": "2026-12-13T18:47:11.8290215Z"
 		},
 		{
-			"id": "01a24d68-1853-71d7-beb0-9f6082632b0d",
+			"id": "01a270ba-b7fd-7684-a984-aedb6eb254df",
 			"name": "packaging",
 			"fileCount": 1,
-			"createdAt": "2026-12-06T22:09:57.3316858Z"
+			"createdAt": "2026-12-13T18:46:54.7175587Z"
 		},
 		{
-			"id": "01a24d67-c5ff-7bff-bc67-1fc794583592",
+			"id": "01a270ba-62ff-7e0c-a4d5-08238553c2d9",
 			"name": "quebec",
 			"fileCount": 3,
-			"createdAt": "2026-12-06T22:09:36.255424Z"
+			"createdAt": "2026-12-13T18:46:32.9592229Z"
 		},
 		{
-			"id": "01a24d67-f117-7a62-9f8f-f924258cc94e",
+			"id": "01a270ba-8f98-75be-9753-6bf290d5146f",
 			"name": "receipts",
 			"fileCount": 3,
-			"createdAt": "2026-12-06T22:09:47.2878378Z"
+			"createdAt": "2026-12-13T18:46:44.3769383Z"
 		},
 		{
-			"id": "01a24d67-d930-704c-8327-f05793b40734",
+			"id": "01a270ba-7740-7600-89c4-767f3813e499",
 			"name": "snippet",
 			"fileCount": 2,
-			"createdAt": "2026-12-06T22:09:41.1687651Z"
+			"createdAt": "2026-12-13T18:46:38.1448921Z"
 		},
 		{
-			"id": "01a24d67-c5db-7dad-9965-0e5139303f84",
+			"id": "01a270ba-62c8-7394-93a7-7529018a5ff4",
 			"name": "travel",
 			"fileCount": 7,
-			"createdAt": "2026-12-06T22:09:36.2190233Z"
+			"createdAt": "2026-12-13T18:46:32.9044472Z"
 		},
 		{
-			"id": "01a24d68-04d5-74b8-aaa5-67fb5e7d540f",
+			"id": "01a270ba-a413-7c47-b61c-29452abceb44",
 			"name": "typography",
 			"fileCount": 3,
-			"createdAt": "2026-12-06T22:09:52.3416456Z"
+			"createdAt": "2026-12-13T18:46:49.6195707Z"
 		}
 	],
 	"fields": [
 		{
-			"id": "01a24d67-bcf2-7d33-b7ac-e98b88b2f73e",
+			"id": "01a270ba-5737-70db-bfcf-11b27d414564",
 			"key": "merchant",
 			"label": "Merchant",
 			"type": "text",
@@ -202,10 +210,10 @@
 			"searchable": true,
 			"pluginId": null,
 			"fileCount": 3,
-			"createdAt": "2026-12-06T22:09:33.9384615Z"
+			"createdAt": "2026-12-13T18:46:29.9436734Z"
 		},
 		{
-			"id": "01a24d67-bd0b-796b-be2d-f2360f8dc6a1",
+			"id": "01a270ba-575a-7f5c-9056-0706235bf903",
 			"key": "receipt-date",
 			"label": "Receipt date",
 			"type": "date",
@@ -214,10 +222,10 @@
 			"searchable": true,
 			"pluginId": null,
 			"fileCount": 3,
-			"createdAt": "2026-12-06T22:09:33.9637632Z"
+			"createdAt": "2026-12-13T18:46:29.9785169Z"
 		},
 		{
-			"id": "01a24d67-bd14-7f62-9ec0-8f004227b5bf",
+			"id": "01a270ba-5768-7aa5-823f-208e985274c4",
 			"key": "status",
 			"label": "Status",
 			"type": "choice",
@@ -230,10 +238,10 @@
 			"searchable": true,
 			"pluginId": null,
 			"fileCount": 3,
-			"createdAt": "2026-12-06T22:09:33.9721311Z"
+			"createdAt": "2026-12-13T18:46:29.9921347Z"
 		},
 		{
-			"id": "01a24d67-bd10-7ba7-b680-beb223c83961",
+			"id": "01a270ba-5760-7163-ba48-98d1e9118a24",
 			"key": "total",
 			"label": "Total",
 			"type": "number",
@@ -242,32 +250,32 @@
 			"searchable": true,
 			"pluginId": null,
 			"fileCount": 3,
-			"createdAt": "2026-12-06T22:09:33.968036Z"
+			"createdAt": "2026-12-13T18:46:29.9845623Z"
 		}
 	],
 	"files": [
 		{
 			"detail": {
-				"id": "01a24d68-54fa-7d79-a9c2-bc0099cd3a07",
+				"id": "01a270ba-fbe7-7b55-a462-6e91e77b2ea8",
 				"name": "Waiting for the boat.jpg",
 				"originalName": "Waiting for the boat.jpg",
 				"mimeType": "image/jpeg",
-				"size": 113791,
-				"createdAt": "2026-12-06T22:10:12.858259Z",
+				"size": 113665,
+				"createdAt": "2026-12-13T18:47:12.1039354Z",
 				"revision": 0,
-				"folderId": "01a24d67-bc69-7b4a-b5eb-94fc3af9534d",
+				"folderId": "01a270ba-563b-7ce3-94fa-e676037307c5",
 				"tags": [
 					{
-						"id": "01a24d68-4e33-7f56-9f17-478c95bb52aa",
+						"id": "01a270ba-f5bd-7d29-bb78-b625a1b81dc3",
 						"name": "coast"
 					},
 					{
-						"id": "01a24d68-548e-7e67-ab45-b081c6e82283",
+						"id": "01a270ba-fb6b-7b91-853d-e7f9c0685cd0",
 						"name": "dogs"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-54fa-7d79-a9c2-bc0099cd3a07/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-54fa-7d79-a9c2-bc0099cd3a07/thumbnail?v=6d120b5cbe65",
+				"contentUrl": "/api/v1/files/01a270ba-fbe7-7b55-a462-6e91e77b2ea8/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-fbe7-7b55-a462-6e91e77b2ea8/thumbnail?v=d5231154df7a",
 				"width": 1024,
 				"height": 634,
 				"takenAt": null,
@@ -277,7 +285,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:12.9910116Z",
+						"updatedAt": "2026-12-13T18:47:12.2855609Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -296,22 +304,22 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-5359-7de5-8386-67cd351eaead",
+				"id": "01a270ba-fb60-76e6-b421-7b0312f4058e",
 				"name": "Dog on the pier.jpg",
 				"originalName": "Dog on the pier.jpg",
 				"mimeType": "image/jpeg",
 				"size": 126819,
-				"createdAt": "2026-12-06T22:10:12.4422397Z",
+				"createdAt": "2026-12-13T18:47:11.9686628Z",
 				"revision": 0,
-				"folderId": "01a24d67-bc69-7b4a-b5eb-94fc3af9534d",
+				"folderId": "01a270ba-563b-7ce3-94fa-e676037307c5",
 				"tags": [
 					{
-						"id": "01a24d68-548e-7e67-ab45-b081c6e82283",
+						"id": "01a270ba-fb6b-7b91-853d-e7f9c0685cd0",
 						"name": "dogs"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-5359-7de5-8386-67cd351eaead/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-5359-7de5-8386-67cd351eaead/thumbnail?v=b8031f688054",
+				"contentUrl": "/api/v1/files/01a270ba-fb60-76e6-b421-7b0312f4058e/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-fb60-76e6-b421-7b0312f4058e/thumbnail?v=396a60765ba2",
 				"width": 1024,
 				"height": 873,
 				"takenAt": null,
@@ -321,18 +329,18 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:12.568821Z",
+						"updatedAt": "2026-12-13T18:47:12.200862Z",
 						"skipReason": null,
 						"errorKind": null
 					}
 				],
 				"shares": [
 					{
-						"id": "01a24d68-5be3-7d67-9132-76134fd93c23",
-						"url": "https://demo.avenvail.dev/s/5lqTn-kWToLLmSY_hT70VEwyxKYxfqz-GFBy5oynNuI",
-						"rawUrl": "https://demo.avenvail.dev/s/5lqTn-kWToLLmSY_hT70VEwyxKYxfqz-GFBy5oynNuI/raw",
-						"createdAt": "2026-12-06T22:10:14.6273374Z",
-						"expiresAt": "2027-01-05T22:10:14.409Z",
+						"id": "01a270bb-0308-7ac5-8f80-4730078edd2a",
+						"url": "https://demo.avenvail.dev/s/-sbPS6TITCMTMeyCM2BXtTpOLQtLV3J6knS0xS3Jyu0",
+						"rawUrl": "https://demo.avenvail.dev/s/-sbPS6TITCMTMeyCM2BXtTpOLQtLV3J6knS0xS3Jyu0/raw",
+						"createdAt": "2026-12-13T18:47:13.928339Z",
+						"expiresAt": "2027-01-12T18:47:13.675Z",
 						"revokedAt": null,
 						"active": true,
 						"hasPassword": false,
@@ -342,7 +350,8 @@
 						"lastAccessedAt": null,
 						"name": "Family",
 						"kind": "file",
-						"empty": false
+						"empty": false,
+						"includeCaptions": false
 					}
 				],
 				"fields": [],
@@ -358,22 +367,22 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-52d0-7a59-9d4b-4910cfab5aa3",
+				"id": "01a270ba-faca-7640-a6fa-57be0f6ec746",
 				"name": "Gulf fritillary.jpg",
 				"originalName": "Gulf fritillary.jpg",
 				"mimeType": "image/jpeg",
-				"size": 83192,
-				"createdAt": "2026-12-06T22:10:12.3047743Z",
+				"size": 83176,
+				"createdAt": "2026-12-13T18:47:11.8186203Z",
 				"revision": 0,
-				"folderId": "01a24d67-bc69-7b4a-b5eb-94fc3af9534d",
+				"folderId": "01a270ba-563b-7ce3-94fa-e676037307c5",
 				"tags": [
 					{
-						"id": "01a24d68-52d8-7ce2-b92b-46b93224c4f3",
+						"id": "01a270ba-fad5-71c9-9f2f-18359a2e0d0c",
 						"name": "nature"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-52d0-7a59-9d4b-4910cfab5aa3/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-52d0-7a59-9d4b-4910cfab5aa3/thumbnail?v=31533686926c",
+				"contentUrl": "/api/v1/files/01a270ba-faca-7640-a6fa-57be0f6ec746/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-faca-7640-a6fa-57be0f6ec746/thumbnail?v=40701fd4e729",
 				"width": 1024,
 				"height": 693,
 				"takenAt": null,
@@ -383,7 +392,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:12.416472Z",
+						"updatedAt": "2026-12-13T18:47:12.1523454Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -402,22 +411,22 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-5259-7aea-b0ad-8f9663dd5ed8",
+				"id": "01a270ba-fa01-7ff2-85b3-03472f54b459",
 				"name": "Tea with lemon.jpg",
 				"originalName": "Tea with lemon.jpg",
 				"mimeType": "image/jpeg",
-				"size": 66357,
-				"createdAt": "2026-12-06T22:10:12.1854623Z",
+				"size": 66365,
+				"createdAt": "2026-12-13T18:47:11.6179558Z",
 				"revision": 0,
-				"folderId": "01a24d67-bc69-7b4a-b5eb-94fc3af9534d",
+				"folderId": "01a270ba-563b-7ce3-94fa-e676037307c5",
 				"tags": [
 					{
-						"id": "01a24d67-cc5e-7d13-bf69-190c677074ac",
+						"id": "01a270ba-69a6-73e8-a2d7-4dec200c7ab0",
 						"name": "food"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-5259-7aea-b0ad-8f9663dd5ed8/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-5259-7aea-b0ad-8f9663dd5ed8/thumbnail?v=910e26c5e4d3",
+				"contentUrl": "/api/v1/files/01a270ba-fa01-7ff2-85b3-03472f54b459/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-fa01-7ff2-85b3-03472f54b459/thumbnail?v=d3149e28b41f",
 				"width": 1024,
 				"height": 702,
 				"takenAt": null,
@@ -427,7 +436,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:12.326203Z",
+						"updatedAt": "2026-12-13T18:47:11.8773579Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -446,22 +455,22 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-5155-7e28-bbcd-664e28caa7b3",
+				"id": "01a270ba-f977-7817-91d6-8790f86d1287",
 				"name": "Breakfast table by the window.jpg",
 				"originalName": "Breakfast table by the window.jpg",
 				"mimeType": "image/jpeg",
 				"size": 197493,
-				"createdAt": "2026-12-06T22:10:11.925974Z",
+				"createdAt": "2026-12-13T18:47:11.4797379Z",
 				"revision": 0,
-				"folderId": "01a24d67-bc69-7b4a-b5eb-94fc3af9534d",
+				"folderId": "01a270ba-563b-7ce3-94fa-e676037307c5",
 				"tags": [
 					{
-						"id": "01a24d67-cc5e-7d13-bf69-190c677074ac",
+						"id": "01a270ba-69a6-73e8-a2d7-4dec200c7ab0",
 						"name": "food"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-5155-7e28-bbcd-664e28caa7b3/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-5155-7e28-bbcd-664e28caa7b3/thumbnail?v=be8620bff0df",
+				"contentUrl": "/api/v1/files/01a270ba-f977-7817-91d6-8790f86d1287/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-f977-7817-91d6-8790f86d1287/thumbnail?v=bb7b936a924c",
 				"width": 904,
 				"height": 1024,
 				"takenAt": null,
@@ -471,7 +480,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:12.3589793Z",
+						"updatedAt": "2026-12-13T18:47:11.890377Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -490,22 +499,22 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-50be-792d-a85d-8e12fa6bbeab",
+				"id": "01a270ba-f8b6-7b88-987a-b271c9cde019",
 				"name": "Bruges city hall.jpg",
 				"originalName": "Bruges city hall.jpg",
 				"mimeType": "image/jpeg",
-				"size": 172748,
-				"createdAt": "2026-12-06T22:10:11.7740306Z",
+				"size": 172609,
+				"createdAt": "2026-12-13T18:47:11.2868462Z",
 				"revision": 0,
-				"folderId": "01a24d67-bc69-7b4a-b5eb-94fc3af9534d",
+				"folderId": "01a270ba-563b-7ce3-94fa-e676037307c5",
 				"tags": [
 					{
-						"id": "01a24d68-5043-7905-8bdf-ad8313bd34fd",
+						"id": "01a270ba-f81a-7b37-a529-8ed0b72f9a17",
 						"name": "architecture"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-50be-792d-a85d-8e12fa6bbeab/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-50be-792d-a85d-8e12fa6bbeab/thumbnail?v=ed11959cbd4b",
+				"contentUrl": "/api/v1/files/01a270ba-f8b6-7b88-987a-b271c9cde019/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-f8b6-7b88-987a-b271c9cde019/thumbnail?v=9e0c6fdb2257",
 				"width": 1024,
 				"height": 682,
 				"takenAt": null,
@@ -515,7 +524,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:11.927031Z",
+						"updatedAt": "2026-12-13T18:47:11.7141877Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -534,26 +543,26 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-5039-79fc-9686-8b40c3aad854",
+				"id": "01a270ba-f809-7fe3-bf78-25ae36108dcc",
 				"name": "Zappeion courtyard, Athens.jpg",
 				"originalName": "Zappeion courtyard, Athens.jpg",
 				"mimeType": "image/jpeg",
 				"size": 143335,
-				"createdAt": "2026-12-06T22:10:11.6415691Z",
+				"createdAt": "2026-12-13T18:47:11.1131256Z",
 				"revision": 0,
-				"folderId": "01a24d67-bce0-751e-bec4-727aaf1c4912",
+				"folderId": "01a270ba-571e-7ce0-8689-46dfa8bf5cb9",
 				"tags": [
 					{
-						"id": "01a24d68-5043-7905-8bdf-ad8313bd34fd",
+						"id": "01a270ba-f81a-7b37-a529-8ed0b72f9a17",
 						"name": "architecture"
 					},
 					{
-						"id": "01a24d67-c5db-7dad-9965-0e5139303f84",
+						"id": "01a270ba-62c8-7394-93a7-7529018a5ff4",
 						"name": "travel"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-5039-79fc-9686-8b40c3aad854/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-5039-79fc-9686-8b40c3aad854/thumbnail?v=ab3fb6da7a21",
+				"contentUrl": "/api/v1/files/01a270ba-f809-7fe3-bf78-25ae36108dcc/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-f809-7fe3-bf78-25ae36108dcc/thumbnail?v=3212b871cb93",
 				"width": 1024,
 				"height": 714,
 				"takenAt": null,
@@ -563,7 +572,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:11.7484649Z",
+						"updatedAt": "2026-12-13T18:47:11.5731828Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -582,22 +591,22 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-4fb8-7111-8293-1797388d8e31",
+				"id": "01a270ba-f781-7d02-b683-bef5d9d21050",
 				"name": "Dordogne valley.jpg",
 				"originalName": "Dordogne valley.jpg",
 				"mimeType": "image/jpeg",
 				"size": 201466,
-				"createdAt": "2026-12-06T22:10:11.5121098Z",
+				"createdAt": "2026-12-13T18:47:10.9778045Z",
 				"revision": 0,
-				"folderId": "01a24d67-bce0-751e-bec4-727aaf1c4912",
+				"folderId": "01a270ba-571e-7ce0-8689-46dfa8bf5cb9",
 				"tags": [
 					{
-						"id": "01a24d67-c5db-7dad-9965-0e5139303f84",
+						"id": "01a270ba-62c8-7394-93a7-7529018a5ff4",
 						"name": "travel"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-4fb8-7111-8293-1797388d8e31/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-4fb8-7111-8293-1797388d8e31/thumbnail?v=d4bb87896dbd",
+				"contentUrl": "/api/v1/files/01a270ba-f781-7d02-b683-bef5d9d21050/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-f781-7d02-b683-bef5d9d21050/thumbnail?v=d074edf5ecc2",
 				"width": 1024,
 				"height": 682,
 				"takenAt": null,
@@ -607,7 +616,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:11.6243288Z",
+						"updatedAt": "2026-12-13T18:47:11.2701837Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -626,22 +635,22 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-4e9d-7199-97aa-8fe0cb961ca8",
+				"id": "01a270ba-f63b-7284-a5a4-0edb71a81aeb",
 				"name": "Cove at Cap Hmem.jpg",
 				"originalName": "Cove at Cap Hmem.jpg",
 				"mimeType": "image/jpeg",
-				"size": 129530,
-				"createdAt": "2026-12-06T22:10:11.2297552Z",
+				"size": 129327,
+				"createdAt": "2026-12-13T18:47:10.6518415Z",
 				"revision": 0,
-				"folderId": "01a24d67-bc69-7b4a-b5eb-94fc3af9534d",
+				"folderId": "01a270ba-563b-7ce3-94fa-e676037307c5",
 				"tags": [
 					{
-						"id": "01a24d68-4e33-7f56-9f17-478c95bb52aa",
+						"id": "01a270ba-f5bd-7d29-bb78-b625a1b81dc3",
 						"name": "coast"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-4e9d-7199-97aa-8fe0cb961ca8/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-4e9d-7199-97aa-8fe0cb961ca8/thumbnail?v=db90cc4d8c8c",
+				"contentUrl": "/api/v1/files/01a270ba-f63b-7284-a5a4-0edb71a81aeb/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-f63b-7284-a5a4-0edb71a81aeb/thumbnail?v=a74f34caad8e",
 				"width": 1024,
 				"height": 514,
 				"takenAt": null,
@@ -651,7 +660,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:11.4354165Z",
+						"updatedAt": "2026-12-13T18:47:10.91818Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -670,26 +679,26 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-4e2a-71ed-ba90-bd54dfe82edc",
+				"id": "01a270ba-f5ac-7789-8d25-7e49a9eca14c",
 				"name": "Komos bay, Crete.jpg",
 				"originalName": "Komos bay, Crete.jpg",
 				"mimeType": "image/jpeg",
 				"size": 140903,
-				"createdAt": "2026-12-06T22:10:11.1146707Z",
+				"createdAt": "2026-12-13T18:47:10.5087054Z",
 				"revision": 0,
-				"folderId": "01a24d67-bce0-751e-bec4-727aaf1c4912",
+				"folderId": "01a270ba-571e-7ce0-8689-46dfa8bf5cb9",
 				"tags": [
 					{
-						"id": "01a24d68-4e33-7f56-9f17-478c95bb52aa",
+						"id": "01a270ba-f5bd-7d29-bb78-b625a1b81dc3",
 						"name": "coast"
 					},
 					{
-						"id": "01a24d67-c5db-7dad-9965-0e5139303f84",
+						"id": "01a270ba-62c8-7394-93a7-7529018a5ff4",
 						"name": "travel"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-4e2a-71ed-ba90-bd54dfe82edc/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-4e2a-71ed-ba90-bd54dfe82edc/thumbnail?v=088fa1cb3015",
+				"contentUrl": "/api/v1/files/01a270ba-f5ac-7789-8d25-7e49a9eca14c/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-f5ac-7789-8d25-7e49a9eca14c/thumbnail?v=8be6d2512fc8",
 				"width": 1024,
 				"height": 656,
 				"takenAt": null,
@@ -699,7 +708,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:11.3875387Z",
+						"updatedAt": "2026-12-13T18:47:10.6459692Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -718,22 +727,22 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-4db8-76f5-a4b6-c702777b2102",
+				"id": "01a270ba-f503-7fc8-beac-da41f3219fae",
 				"name": "Hong Kong harbour, typhoon night.jpg",
 				"originalName": "Hong Kong harbour, typhoon night.jpg",
 				"mimeType": "image/jpeg",
 				"size": 109393,
-				"createdAt": "2026-12-06T22:10:11.0001696Z",
+				"createdAt": "2026-12-13T18:47:10.3395223Z",
 				"revision": 0,
-				"folderId": "01a24d67-bce0-751e-bec4-727aaf1c4912",
+				"folderId": "01a270ba-571e-7ce0-8689-46dfa8bf5cb9",
 				"tags": [
 					{
-						"id": "01a24d67-c5db-7dad-9965-0e5139303f84",
+						"id": "01a270ba-62c8-7394-93a7-7529018a5ff4",
 						"name": "travel"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-4db8-76f5-a4b6-c702777b2102/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-4db8-76f5-a4b6-c702777b2102/thumbnail?v=f98ca27a3bc8",
+				"contentUrl": "/api/v1/files/01a270ba-f503-7fc8-beac-da41f3219fae/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-f503-7fc8-beac-da41f3219fae/thumbnail?v=6fee47b0af1a",
 				"width": 1024,
 				"height": 680,
 				"takenAt": null,
@@ -743,7 +752,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:11.2883106Z",
+						"updatedAt": "2026-12-13T18:47:10.4630982Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -762,26 +771,26 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-4d4b-7862-8a29-74cbfc77c076",
+				"id": "01a270ba-f471-7f1d-935c-efb16c39211b",
 				"name": "Petit Champlain at night.jpg",
 				"originalName": "Petit Champlain at night.jpg",
 				"mimeType": "image/jpeg",
 				"size": 256950,
-				"createdAt": "2026-12-06T22:10:10.891424Z",
+				"createdAt": "2026-12-13T18:47:10.193821Z",
 				"revision": 0,
-				"folderId": "01a24d67-bce0-751e-bec4-727aaf1c4912",
+				"folderId": "01a270ba-571e-7ce0-8689-46dfa8bf5cb9",
 				"tags": [
 					{
-						"id": "01a24d67-c5ff-7bff-bc67-1fc794583592",
+						"id": "01a270ba-62ff-7e0c-a4d5-08238553c2d9",
 						"name": "quebec"
 					},
 					{
-						"id": "01a24d67-c5db-7dad-9965-0e5139303f84",
+						"id": "01a270ba-62c8-7394-93a7-7529018a5ff4",
 						"name": "travel"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-4d4b-7862-8a29-74cbfc77c076/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-4d4b-7862-8a29-74cbfc77c076/thumbnail?v=f7c9c718a902",
+				"contentUrl": "/api/v1/files/01a270ba-f471-7f1d-935c-efb16c39211b/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-f471-7f1d-935c-efb16c39211b/thumbnail?v=99f401c4bbc6",
 				"width": 1024,
 				"height": 935,
 				"takenAt": null,
@@ -791,7 +800,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:11.1910834Z",
+						"updatedAt": "2026-12-13T18:47:10.4944576Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -810,26 +819,26 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-4c14-797f-8a0c-ac45f3d61b70",
+				"id": "01a270ba-f3b6-795a-8761-1887de8dc485",
 				"name": "Chateau Frontenac at dusk.jpg",
 				"originalName": "Chateau Frontenac at dusk.jpg",
 				"mimeType": "image/jpeg",
 				"size": 109556,
-				"createdAt": "2026-12-06T22:10:10.5804662Z",
+				"createdAt": "2026-12-13T18:47:10.0061049Z",
 				"revision": 0,
-				"folderId": "01a24d67-bce0-751e-bec4-727aaf1c4912",
+				"folderId": "01a270ba-571e-7ce0-8689-46dfa8bf5cb9",
 				"tags": [
 					{
-						"id": "01a24d67-c5ff-7bff-bc67-1fc794583592",
+						"id": "01a270ba-62ff-7e0c-a4d5-08238553c2d9",
 						"name": "quebec"
 					},
 					{
-						"id": "01a24d67-c5db-7dad-9965-0e5139303f84",
+						"id": "01a270ba-62c8-7394-93a7-7529018a5ff4",
 						"name": "travel"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-4c14-797f-8a0c-ac45f3d61b70/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-4c14-797f-8a0c-ac45f3d61b70/thumbnail?v=c7a55c005d16",
+				"contentUrl": "/api/v1/files/01a270ba-f3b6-795a-8761-1887de8dc485/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-f3b6-795a-8761-1887de8dc485/thumbnail?v=49c898239a0b",
 				"width": 1024,
 				"height": 691,
 				"takenAt": null,
@@ -839,17 +848,17 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:10.6870988Z",
+						"updatedAt": "2026-12-13T18:47:10.1410332Z",
 						"skipReason": null,
 						"errorKind": null
 					}
 				],
 				"shares": [
 					{
-						"id": "01a24d68-5b40-78c5-a6b6-25950bb1316a",
-						"url": "https://demo.avenvail.dev/s/d21HnS8m0vYR4ov_zv-Dw6u5Fqf8dDToR6mx-fqtors",
-						"rawUrl": "https://demo.avenvail.dev/s/d21HnS8m0vYR4ov_zv-Dw6u5Fqf8dDToR6mx-fqtors/raw",
-						"createdAt": "2026-12-06T22:10:14.4641946Z",
+						"id": "01a270bb-0221-79f3-b7ea-04ffd2a37f1a",
+						"url": "https://demo.avenvail.dev/s/_jioRf_SPRORewl5Ib4r4rUp9lHUlEhGqgsz2lfyIvg",
+						"rawUrl": "https://demo.avenvail.dev/s/_jioRf_SPRORewl5Ib4r4rUp9lHUlEhGqgsz2lfyIvg/raw",
+						"createdAt": "2026-12-13T18:47:13.6979414Z",
 						"expiresAt": null,
 						"revokedAt": null,
 						"active": true,
@@ -860,7 +869,8 @@
 						"lastAccessedAt": null,
 						"name": null,
 						"kind": "file",
-						"empty": false
+						"empty": false,
+						"includeCaptions": false
 					}
 				],
 				"fields": [],
@@ -876,17 +886,74 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-45b1-7d44-9bc4-cf23f8134a6c",
-				"name": "screenshot 2026-12-06 221008.png",
+				"id": "01a270ba-ed41-76bd-b543-d31a95a99edb",
+				"name": "Garden planning call.mp3",
+				"originalName": "Garden planning call.mp3",
+				"mimeType": "audio/mpeg",
+				"size": 191443,
+				"createdAt": "2026-12-13T18:47:08.3530505Z",
+				"revision": 0,
+				"folderId": "01a270ba-5707-7d1a-8b38-42ab9a2c7f2f",
+				"tags": [],
+				"contentUrl": "/api/v1/files/01a270ba-ed41-76bd-b543-d31a95a99edb/content",
+				"thumbnailUrl": null,
+				"width": null,
+				"height": null,
+				"takenAt": null,
+				"processing": [
+					{
+						"processor": "avenvail.media.facts",
+						"name": "Media details",
+						"state": "skipped",
+						"error": null,
+						"updatedAt": "2026-12-13T18:47:08.3556338Z",
+						"skipReason": "needs_connection",
+						"errorKind": null
+					},
+					{
+						"processor": "avenvail.media.poster",
+						"name": "Video thumbnails",
+						"state": "skipped",
+						"error": null,
+						"updatedAt": "2026-12-13T18:47:08.3551376Z",
+						"skipReason": "needs_connection",
+						"errorKind": null
+					},
+					{
+						"processor": "avenvail.transcription.transcribe",
+						"name": "Transcription",
+						"state": "skipped",
+						"error": null,
+						"updatedAt": "2026-12-13T18:47:08.3539823Z",
+						"skipReason": "disabled",
+						"errorKind": null
+					}
+				],
+				"shares": [],
+				"fields": [],
+				"attachments": [],
+				"runs": [],
+				"copies": null,
+				"createdBy": null,
+				"media": null
+			},
+			"text": null,
+			"thumbnailType": null,
+			"origin": null
+		},
+		{
+			"detail": {
+				"id": "01a270ba-e737-7f13-981a-ef9443cb655d",
+				"name": "screenshot 2026-12-13 184706.png",
 				"originalName": "Screenshot 2026-12-02 at 16.21.40.png",
 				"mimeType": "image/png",
 				"size": 25056,
-				"createdAt": "2026-12-06T22:10:08.9457912Z",
+				"createdAt": "2026-12-13T18:47:06.8075022Z",
 				"revision": 2,
-				"folderId": "01a24d68-2ce3-739f-8ffb-f31576de28cc",
+				"folderId": "01a270ba-cdd2-75b7-8d6b-c42bbc53de98",
 				"tags": [],
-				"contentUrl": "/api/v1/files/01a24d68-45b1-7d44-9bc4-cf23f8134a6c/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-45b1-7d44-9bc4-cf23f8134a6c/thumbnail?v=e9ed4185b005",
+				"contentUrl": "/api/v1/files/01a270ba-e737-7f13-981a-ef9443cb655d/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-e737-7f13-981a-ef9443cb655d/thumbnail?v=fae9cd0b9e25",
 				"width": 1000,
 				"height": 640,
 				"takenAt": null,
@@ -896,7 +963,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:09.0112582Z",
+						"updatedAt": "2026-12-13T18:47:06.9249846Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -915,17 +982,17 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-3f54-7b89-8884-ea7915b077ae",
-				"name": "screenshot 2026-12-06 221007.png",
+				"id": "01a270ba-e0a3-7227-b34a-af0be1293684",
+				"name": "screenshot 2026-12-13 184705.png",
 				"originalName": "Screenshot 2026-12-01 at 07.55.18.png",
 				"mimeType": "image/png",
 				"size": 34059,
-				"createdAt": "2026-12-06T22:10:07.316136Z",
+				"createdAt": "2026-12-13T18:47:05.1234923Z",
 				"revision": 2,
-				"folderId": "01a24d68-2ce3-739f-8ffb-f31576de28cc",
+				"folderId": "01a270ba-cdd2-75b7-8d6b-c42bbc53de98",
 				"tags": [],
-				"contentUrl": "/api/v1/files/01a24d68-3f54-7b89-8884-ea7915b077ae/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-3f54-7b89-8884-ea7915b077ae/thumbnail?v=2fc34249f92d",
+				"contentUrl": "/api/v1/files/01a270ba-e0a3-7227-b34a-af0be1293684/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-e0a3-7227-b34a-af0be1293684/thumbnail?v=63780effa179",
 				"width": 1280,
 				"height": 800,
 				"takenAt": null,
@@ -935,7 +1002,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:07.5384311Z",
+						"updatedAt": "2026-12-13T18:47:05.2084127Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -954,22 +1021,22 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-38e2-7e0f-baf0-32af9ba607c7",
-				"name": "screenshot 2026-12-06 221005.png",
+				"id": "01a270ba-da18-706f-a949-d078855ef1a5",
+				"name": "screenshot 2026-12-13 184703.png",
 				"originalName": "Screenshot 2026-11-30 at 21.02.33.png",
 				"mimeType": "image/png",
 				"size": 48280,
-				"createdAt": "2026-12-06T22:10:05.6662219Z",
+				"createdAt": "2026-12-13T18:47:03.44819Z",
 				"revision": 2,
-				"folderId": "01a24d68-2ce3-739f-8ffb-f31576de28cc",
+				"folderId": "01a270ba-cdd2-75b7-8d6b-c42bbc53de98",
 				"tags": [
 					{
-						"id": "01a24d67-d265-7981-8f7a-5cd03300809c",
+						"id": "01a270ba-6fe8-7ecb-90ca-d692d8f55c9e",
 						"name": "home"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-38e2-7e0f-baf0-32af9ba607c7/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-38e2-7e0f-baf0-32af9ba607c7/thumbnail?v=f081cb6069cd",
+				"contentUrl": "/api/v1/files/01a270ba-da18-706f-a949-d078855ef1a5/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-da18-706f-a949-d078855ef1a5/thumbnail?v=8bd42c890953",
 				"width": 1280,
 				"height": 800,
 				"takenAt": null,
@@ -979,7 +1046,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:05.7348324Z",
+						"updatedAt": "2026-12-13T18:47:03.5497309Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -998,22 +1065,22 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-326d-787c-a8f6-bd984c9a4179",
-				"name": "screenshot 2026-12-06 221004.png",
+				"id": "01a270ba-d370-7029-8d05-dd5120cd1945",
+				"name": "screenshot 2026-12-13 184701.png",
 				"originalName": "Screenshot 2026-11-29 at 18.40.07.png",
 				"mimeType": "image/png",
 				"size": 23467,
-				"createdAt": "2026-12-06T22:10:04.0140099Z",
+				"createdAt": "2026-12-13T18:47:01.7446877Z",
 				"revision": 2,
-				"folderId": "01a24d68-2ce3-739f-8ffb-f31576de28cc",
+				"folderId": "01a270ba-cdd2-75b7-8d6b-c42bbc53de98",
 				"tags": [
 					{
-						"id": "01a24d67-d86a-760b-8e77-22d4de160f37",
+						"id": "01a270ba-7616-7c27-9edb-fee080cdafbe",
 						"name": "garden"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-326d-787c-a8f6-bd984c9a4179/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-326d-787c-a8f6-bd984c9a4179/thumbnail?v=ea371578468c",
+				"contentUrl": "/api/v1/files/01a270ba-d370-7029-8d05-dd5120cd1945/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-d370-7029-8d05-dd5120cd1945/thumbnail?v=dd006ed96a01",
 				"width": 1280,
 				"height": 800,
 				"takenAt": null,
@@ -1023,7 +1090,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:04.2372822Z",
+						"updatedAt": "2026-12-13T18:47:01.8298544Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -1042,22 +1109,22 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-2c00-7aa3-897f-2942a9195723",
-				"name": "screenshot 2026-12-06 221002.png",
+				"id": "01a270ba-ccce-7b55-a5d3-02b9e316b796",
+				"name": "screenshot 2026-12-13 184700.png",
 				"originalName": "Screenshot 2026-11-28 at 09.14.52.png",
 				"mimeType": "image/png",
 				"size": 47857,
-				"createdAt": "2026-12-06T22:10:02.3685423Z",
+				"createdAt": "2026-12-13T18:47:00.0466505Z",
 				"revision": 2,
-				"folderId": "01a24d68-2ce3-739f-8ffb-f31576de28cc",
+				"folderId": "01a270ba-cdd2-75b7-8d6b-c42bbc53de98",
 				"tags": [
 					{
-						"id": "01a24d68-31fb-72a6-8cb4-d31feb109a8e",
+						"id": "01a270ba-d2d8-7296-91e0-d32c54462e14",
 						"name": "code"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-2c00-7aa3-897f-2942a9195723/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-2c00-7aa3-897f-2942a9195723/thumbnail?v=99f0a2b38640",
+				"contentUrl": "/api/v1/files/01a270ba-ccce-7b55-a5d3-02b9e316b796/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-ccce-7b55-a5d3-02b9e316b796/thumbnail?v=62721a3e90e2",
 				"width": 1280,
 				"height": 800,
 				"takenAt": null,
@@ -1067,7 +1134,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:10:02.4388872Z",
+						"updatedAt": "2026-12-13T18:47:00.1460576Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -1086,67 +1153,123 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-2591-70ed-952d-de694b5efafd",
+				"id": "01a270ba-c63d-7bbf-9a3e-41017fbc9217",
 				"name": "Dishwasher manual.pdf",
 				"originalName": "Dishwasher manual.pdf",
 				"mimeType": "application/pdf",
 				"size": 46049,
-				"createdAt": "2026-12-06T22:10:00.7210894Z",
+				"createdAt": "2026-12-13T18:46:58.3654262Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcce-754b-8974-d82482ee4480",
+				"folderId": "01a270ba-56f6-723f-a45b-35a83fc3a74f",
 				"tags": [
 					{
-						"id": "01a24d67-d265-7981-8f7a-5cd03300809c",
+						"id": "01a270ba-6fe8-7ecb-90ca-d692d8f55c9e",
 						"name": "home"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-2591-70ed-952d-de694b5efafd/content",
-				"thumbnailUrl": null,
+				"contentUrl": "/api/v1/files/01a270ba-c63d-7bbf-9a3e-41017fbc9217/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-c63d-7bbf-9a3e-41017fbc9217/thumbnail?v=4a45dca9053f",
 				"width": null,
 				"height": null,
 				"takenAt": null,
-				"processing": [],
+				"processing": [
+					{
+						"processor": "avenvail.documents.pdf-thumbnail",
+						"name": "PDF thumbnails",
+						"state": "succeeded",
+						"error": null,
+						"updatedAt": "2026-12-13T18:46:58.4630679Z",
+						"skipReason": null,
+						"errorKind": null
+					},
+					{
+						"processor": "avenvail.documents.text",
+						"name": "Document text",
+						"state": "succeeded",
+						"error": null,
+						"updatedAt": "2026-12-13T18:46:58.4004152Z",
+						"skipReason": null,
+						"errorKind": null
+					}
+				],
 				"shares": [],
 				"fields": [],
-				"attachments": [],
+				"attachments": [
+					{
+						"id": "01a270ba-c663-7199-b5db-8e719e6b70ef",
+						"name": "Document text",
+						"kind": "text",
+						"size": 292,
+						"contentUrl": "/api/v1/files/01a270ba-c63d-7bbf-9a3e-41017fbc9217/attachments/01a270ba-c663-7199-b5db-8e719e6b70ef/content",
+						"createdAt": "2026-12-13T18:46:58.4031748Z",
+						"provenance": {
+							"source": "processor",
+							"tokenId": null,
+							"workflowId": null,
+							"workflowName": null,
+							"runId": null,
+							"stepId": null,
+							"at": "2026-12-13T18:46:58.4031748Z"
+						}
+					}
+				],
 				"runs": [],
 				"copies": null,
 				"createdBy": null,
 				"media": null
 			},
 			"text": "QUICK REFERENCE\nModel DW-45 user manual\nDaily use\nScrape plates, load glasses on the top rack, and run Eco for everyday loads.\nFilters\nRinse the coarse filter weekly and the fine filter monthly under warm water.\nError E4\nWater in the base tray. Turn off the supply and check the inlet hose.",
-			"thumbnailType": null,
+			"thumbnailType": "image/webp",
 			"origin": null
 		},
 		{
 			"detail": {
-				"id": "01a24d68-1f30-788d-8a0f-b0e97f569abc",
+				"id": "01a270ba-bfcc-78e7-891d-8a92a955b4ea",
 				"name": "Garden plan 2027.pdf",
 				"originalName": "Garden plan 2027.pdf",
 				"mimeType": "application/pdf",
 				"size": 45279,
-				"createdAt": "2026-12-06T22:09:59.0884628Z",
+				"createdAt": "2026-12-13T18:46:56.7170074Z",
 				"revision": 0,
 				"folderId": null,
 				"tags": [
 					{
-						"id": "01a24d67-d86a-760b-8e77-22d4de160f37",
+						"id": "01a270ba-7616-7c27-9edb-fee080cdafbe",
 						"name": "garden"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-1f30-788d-8a0f-b0e97f569abc/content",
-				"thumbnailUrl": null,
+				"contentUrl": "/api/v1/files/01a270ba-bfcc-78e7-891d-8a92a955b4ea/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-bfcc-78e7-891d-8a92a955b4ea/thumbnail?v=da227c189e47",
 				"width": null,
 				"height": null,
 				"takenAt": null,
-				"processing": [],
+				"processing": [
+					{
+						"processor": "avenvail.documents.pdf-thumbnail",
+						"name": "PDF thumbnails",
+						"state": "succeeded",
+						"error": null,
+						"updatedAt": "2026-12-13T18:46:57.2549846Z",
+						"skipReason": null,
+						"errorKind": null
+					},
+					{
+						"processor": "avenvail.documents.text",
+						"name": "Document text",
+						"state": "succeeded",
+						"error": null,
+						"updatedAt": "2026-12-13T18:46:57.4296171Z",
+						"skipReason": null,
+						"errorKind": null
+					}
+				],
 				"shares": [
 					{
-						"id": "01a24d68-5ba9-7b77-a4b4-c235695a0713",
-						"url": "https://demo.avenvail.dev/s/afmEY_rk_4aTf15VXmJ_lpC9ejpKWHMPm0tTYmmOO5w",
-						"rawUrl": "https://demo.avenvail.dev/s/afmEY_rk_4aTf15VXmJ_lpC9ejpKWHMPm0tTYmmOO5w/raw",
-						"createdAt": "2026-12-06T22:10:14.5697469Z",
-						"expiresAt": "2026-12-20T22:10:14.409Z",
+						"id": "01a270bb-02bb-7398-8624-7c4bceca267d",
+						"url": "https://demo.avenvail.dev/s/2RG8mMRszs7ieseGHOnl_fQQk826hEtXfL0BNhPaz8g",
+						"rawUrl": "https://demo.avenvail.dev/s/2RG8mMRszs7ieseGHOnl_fQQk826hEtXfL0BNhPaz8g/raw",
+						"createdAt": "2026-12-13T18:47:13.8513737Z",
+						"expiresAt": "2026-12-27T18:47:13.675Z",
 						"revokedAt": null,
 						"active": true,
 						"hasPassword": true,
@@ -1156,42 +1279,61 @@
 						"lastAccessedAt": null,
 						"name": null,
 						"kind": "file",
-						"empty": false
+						"empty": false,
+						"includeCaptions": false
 					}
 				],
 				"fields": [],
-				"attachments": [],
+				"attachments": [
+					{
+						"id": "01a270ba-c298-7c9f-b392-672267c05f77",
+						"name": "Document text",
+						"kind": "text",
+						"size": 325,
+						"contentUrl": "/api/v1/files/01a270ba-bfcc-78e7-891d-8a92a955b4ea/attachments/01a270ba-c298-7c9f-b392-672267c05f77/content",
+						"createdAt": "2026-12-13T18:46:57.4323216Z",
+						"provenance": {
+							"source": "processor",
+							"tokenId": null,
+							"workflowId": null,
+							"workflowName": null,
+							"runId": null,
+							"stepId": null,
+							"at": "2026-12-13T18:46:57.4323216Z"
+						}
+					}
+				],
 				"runs": [],
 				"copies": null,
 				"createdBy": null,
 				"media": null
 			},
 			"text": "ALLOTMENT 14\nGarden plan 2027\nBeds\nFour raised beds on a three-year rotation: roots, legumes, brassicas, then a rest year with green manure.\nOrder by January\nSeed potatoes, onion sets, garlic for autumn, and climbing beans for the north fence.\nWater\nTwo new 200 litre butts on the shed. Drip line for the tomatoes on a timer.",
-			"thumbnailType": null,
+			"thumbnailType": "image/webp",
 			"origin": null
 		},
 		{
 			"detail": {
-				"id": "01a24d68-18d1-7e20-a5e7-dcaf919756b3",
+				"id": "01a270ba-b92f-766a-b2d3-4bf8e7fccd0a",
 				"name": "poster-night-market.png",
 				"originalName": "poster-night-market.png",
 				"mimeType": "image/png",
 				"size": 34586,
-				"createdAt": "2026-12-06T22:09:57.4577644Z",
+				"createdAt": "2026-12-13T18:46:55.0235677Z",
 				"revision": 0,
 				"folderId": null,
 				"tags": [
 					{
-						"id": "01a24d68-04d0-788e-9e8f-11728e207479",
+						"id": "01a270ba-a407-7ba5-8a3c-b3db2bedbbef",
 						"name": "inspiration"
 					},
 					{
-						"id": "01a24d68-04d5-74b8-aaa5-67fb5e7d540f",
+						"id": "01a270ba-a413-7c47-b61c-29452abceb44",
 						"name": "typography"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-18d1-7e20-a5e7-dcaf919756b3/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-18d1-7e20-a5e7-dcaf919756b3/thumbnail?v=c78c22bf5f48",
+				"contentUrl": "/api/v1/files/01a270ba-b92f-766a-b2d3-4bf8e7fccd0a/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-b92f-766a-b2d3-4bf8e7fccd0a/thumbnail?v=7ee6eb2af91b",
 				"width": 1000,
 				"height": 1250,
 				"takenAt": null,
@@ -1201,17 +1343,17 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:09:57.5460268Z",
+						"updatedAt": "2026-12-13T18:46:55.1532734Z",
 						"skipReason": null,
 						"errorKind": null
 					}
 				],
 				"shares": [
 					{
-						"id": "01a24d68-5b64-7bd1-bb9d-7b12261a3797",
-						"url": "https://demo.avenvail.dev/s/9pZ3vCnKCcKmFyzasUzzSjmLUg80KqAfbT_2icwstvQ",
-						"rawUrl": "https://demo.avenvail.dev/s/9pZ3vCnKCcKmFyzasUzzSjmLUg80KqAfbT_2icwstvQ/raw",
-						"createdAt": "2026-12-06T22:10:14.5000683Z",
+						"id": "01a270bb-0261-7ddf-bb83-34a90fb7acb6",
+						"url": "https://demo.avenvail.dev/s/FaVMGmSgqoTkys5y_Jy3I4ECJKAaXxwbMQXojkwudp4",
+						"rawUrl": "https://demo.avenvail.dev/s/FaVMGmSgqoTkys5y_Jy3I4ECJKAaXxwbMQXojkwudp4/raw",
+						"createdAt": "2026-12-13T18:47:13.7611137Z",
 						"expiresAt": null,
 						"revokedAt": null,
 						"active": true,
@@ -1222,14 +1364,15 @@
 						"lastAccessedAt": null,
 						"name": "Market flyer",
 						"kind": "file",
-						"empty": false
+						"empty": false,
+						"includeCaptions": false
 					},
 					{
-						"id": "01a24d68-5b69-733b-a952-c6b00bdac150",
-						"url": "https://demo.avenvail.dev/s/gn_byQAfmT-AY2A-BvH_KzDEdOTSeikwqKET2KMlU8c",
-						"rawUrl": "https://demo.avenvail.dev/s/gn_byQAfmT-AY2A-BvH_KzDEdOTSeikwqKET2KMlU8c/raw",
-						"createdAt": "2026-12-06T22:10:14.5055248Z",
-						"expiresAt": "2026-12-13T22:10:14.409Z",
+						"id": "01a270bb-0266-778a-bb64-d7a33ebcf66e",
+						"url": "https://demo.avenvail.dev/s/62o7k0F2-U1k05Epad2ON7lLDSRt7coEbeDxzR1b_ps",
+						"rawUrl": "https://demo.avenvail.dev/s/62o7k0F2-U1k05Epad2ON7lLDSRt7coEbeDxzR1b_ps/raw",
+						"createdAt": "2026-12-13T18:47:13.7667747Z",
+						"expiresAt": "2026-12-20T18:47:13.675Z",
 						"revokedAt": null,
 						"active": true,
 						"hasPassword": true,
@@ -1239,7 +1382,8 @@
 						"lastAccessedAt": null,
 						"name": "Print shop",
 						"kind": "file",
-						"empty": false
+						"empty": false,
+						"includeCaptions": false
 					}
 				],
 				"fields": [],
@@ -1255,26 +1399,26 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-1255-72f9-9854-9dc321cb6ffd",
+				"id": "01a270ba-b1ed-7a73-88c9-015a9b9d7368",
 				"name": "label-smoked-plum-jam.png",
 				"originalName": "label-smoked-plum-jam.png",
 				"mimeType": "image/png",
 				"size": 31782,
-				"createdAt": "2026-12-06T22:09:55.7973696Z",
+				"createdAt": "2026-12-13T18:46:53.1655033Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcc9-7066-a166-f4e5bb5da3e0",
+				"folderId": "01a270ba-56eb-7b85-97fb-97b4f5646a99",
 				"tags": [
 					{
-						"id": "01a24d68-04d0-788e-9e8f-11728e207479",
+						"id": "01a270ba-a407-7ba5-8a3c-b3db2bedbbef",
 						"name": "inspiration"
 					},
 					{
-						"id": "01a24d68-1853-71d7-beb0-9f6082632b0d",
+						"id": "01a270ba-b7fd-7684-a984-aedb6eb254df",
 						"name": "packaging"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-1255-72f9-9854-9dc321cb6ffd/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-1255-72f9-9854-9dc321cb6ffd/thumbnail?v=25bd8cf8f4f5",
+				"contentUrl": "/api/v1/files/01a270ba-b1ed-7a73-88c9-015a9b9d7368/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-b1ed-7a73-88c9-015a9b9d7368/thumbnail?v=33bc24d28b25",
 				"width": 900,
 				"height": 1000,
 				"takenAt": null,
@@ -1284,7 +1428,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:09:55.886812Z",
+						"updatedAt": "2026-12-13T18:46:53.3000148Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -1303,26 +1447,26 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-0bd3-76db-98bc-b2f5864652ad",
+				"id": "01a270ba-ab4d-7e47-9e26-03be5d89378f",
 				"name": "specimen-serif-display.png",
 				"originalName": "specimen-serif-display.png",
 				"mimeType": "image/png",
 				"size": 67999,
-				"createdAt": "2026-12-06T22:09:54.1318344Z",
+				"createdAt": "2026-12-13T18:46:51.4699677Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcc9-7066-a166-f4e5bb5da3e0",
+				"folderId": "01a270ba-56eb-7b85-97fb-97b4f5646a99",
 				"tags": [
 					{
-						"id": "01a24d68-04d0-788e-9e8f-11728e207479",
+						"id": "01a270ba-a407-7ba5-8a3c-b3db2bedbbef",
 						"name": "inspiration"
 					},
 					{
-						"id": "01a24d68-04d5-74b8-aaa5-67fb5e7d540f",
+						"id": "01a270ba-a413-7c47-b61c-29452abceb44",
 						"name": "typography"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-0bd3-76db-98bc-b2f5864652ad/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-0bd3-76db-98bc-b2f5864652ad/thumbnail?v=d799445c7710",
+				"contentUrl": "/api/v1/files/01a270ba-ab4d-7e47-9e26-03be5d89378f/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-ab4d-7e47-9e26-03be5d89378f/thumbnail?v=f91d69a8de4a",
 				"width": 1200,
 				"height": 1000,
 				"takenAt": null,
@@ -1332,7 +1476,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:09:54.2332844Z",
+						"updatedAt": "2026-12-13T18:46:51.6022425Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -1351,26 +1495,26 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d68-0548-7220-af2f-fcb63b8fa48a",
+				"id": "01a270ba-a4a3-715d-8ed1-d7e9373cc8e9",
 				"name": "palette-pine-and-clay.png",
 				"originalName": "palette-pine-and-clay.png",
 				"mimeType": "image/png",
 				"size": 21420,
-				"createdAt": "2026-12-06T22:09:52.4562647Z",
+				"createdAt": "2026-12-13T18:46:49.7636412Z",
 				"revision": 0,
 				"folderId": null,
 				"tags": [
 					{
-						"id": "01a24d68-0b4c-7175-a436-fa017b156b49",
+						"id": "01a270ba-aab4-7422-b8ba-b0d89e54ceea",
 						"name": "color"
 					},
 					{
-						"id": "01a24d68-04d0-788e-9e8f-11728e207479",
+						"id": "01a270ba-a407-7ba5-8a3c-b3db2bedbbef",
 						"name": "inspiration"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d68-0548-7220-af2f-fcb63b8fa48a/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-0548-7220-af2f-fcb63b8fa48a/thumbnail?v=3340b4999e94",
+				"contentUrl": "/api/v1/files/01a270ba-a4a3-715d-8ed1-d7e9373cc8e9/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-a4a3-715d-8ed1-d7e9373cc8e9/thumbnail?v=a5046c863228",
 				"width": 1400,
 				"height": 800,
 				"takenAt": null,
@@ -1380,7 +1524,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:09:52.5206513Z",
+						"updatedAt": "2026-12-13T18:46:49.8438072Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -1399,26 +1543,26 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d67-fed3-77c7-be08-cd2c6feb50e1",
+				"id": "01a270ba-9de7-74d8-9f3f-eee6d82cc423",
 				"name": "poster-slow-living.png",
 				"originalName": "poster-slow-living.png",
 				"mimeType": "image/png",
 				"size": 36899,
-				"createdAt": "2026-12-06T22:09:50.8038729Z",
+				"createdAt": "2026-12-13T18:46:48.0396619Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcc9-7066-a166-f4e5bb5da3e0",
+				"folderId": "01a270ba-56eb-7b85-97fb-97b4f5646a99",
 				"tags": [
 					{
-						"id": "01a24d68-04d0-788e-9e8f-11728e207479",
+						"id": "01a270ba-a407-7ba5-8a3c-b3db2bedbbef",
 						"name": "inspiration"
 					},
 					{
-						"id": "01a24d68-04d5-74b8-aaa5-67fb5e7d540f",
+						"id": "01a270ba-a413-7c47-b61c-29452abceb44",
 						"name": "typography"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d67-fed3-77c7-be08-cd2c6feb50e1/content",
-				"thumbnailUrl": "/api/v1/files/01a24d67-fed3-77c7-be08-cd2c6feb50e1/thumbnail?v=c5a0e3d0952d",
+				"contentUrl": "/api/v1/files/01a270ba-9de7-74d8-9f3f-eee6d82cc423/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-9de7-74d8-9f3f-eee6d82cc423/thumbnail?v=0fe7f6e2f7b9",
 				"width": 1000,
 				"height": 1250,
 				"takenAt": null,
@@ -1428,7 +1572,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:09:50.8883706Z",
+						"updatedAt": "2026-12-13T18:46:48.1714558Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -1447,26 +1591,26 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d67-f856-7759-a244-0ea1b3e8a1cb",
+				"id": "01a270ba-9710-7fb5-a780-6b0fd7fbcdc6",
 				"name": "receipt-north-street-market.png",
 				"originalName": "receipt-north-street-market.png",
 				"mimeType": "image/png",
 				"size": 55344,
-				"createdAt": "2026-12-06T22:09:49.1428746Z",
+				"createdAt": "2026-12-13T18:46:46.2885939Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcc1-751f-bdcc-7ae306ed21ad",
+				"folderId": "01a270ba-56e0-7082-9ca9-d62e08967463",
 				"tags": [
 					{
-						"id": "01a24d67-cc5e-7d13-bf69-190c677074ac",
+						"id": "01a270ba-69a6-73e8-a2d7-4dec200c7ab0",
 						"name": "food"
 					},
 					{
-						"id": "01a24d67-f117-7a62-9f8f-f924258cc94e",
+						"id": "01a270ba-8f98-75be-9753-6bf290d5146f",
 						"name": "receipts"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d67-f856-7759-a244-0ea1b3e8a1cb/content",
-				"thumbnailUrl": "/api/v1/files/01a24d67-f856-7759-a244-0ea1b3e8a1cb/thumbnail?v=6311cdb89642",
+				"contentUrl": "/api/v1/files/01a270ba-9710-7fb5-a780-6b0fd7fbcdc6/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-9710-7fb5-a780-6b0fd7fbcdc6/thumbnail?v=6a29c715a1ab",
 				"width": 900,
 				"height": 1200,
 				"takenAt": null,
@@ -1476,7 +1620,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:09:49.2267946Z",
+						"updatedAt": "2026-12-13T18:46:46.4146307Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -1484,7 +1628,7 @@
 				"shares": [],
 				"fields": [
 					{
-						"fieldId": "01a24d67-bcf2-7d33-b7ac-e98b88b2f73e",
+						"fieldId": "01a270ba-5737-70db-bfcf-11b27d414564",
 						"key": "merchant",
 						"label": "Merchant",
 						"type": "text",
@@ -1496,11 +1640,11 @@
 							"workflowName": null,
 							"runId": null,
 							"stepId": null,
-							"at": "2026-12-06T22:09:50.6852901Z"
+							"at": "2026-12-13T18:46:47.8666626Z"
 						}
 					},
 					{
-						"fieldId": "01a24d67-bd0b-796b-be2d-f2360f8dc6a1",
+						"fieldId": "01a270ba-575a-7f5c-9056-0706235bf903",
 						"key": "receipt-date",
 						"label": "Receipt date",
 						"type": "date",
@@ -1512,11 +1656,11 @@
 							"workflowName": null,
 							"runId": null,
 							"stepId": null,
-							"at": "2026-12-06T22:09:50.6893833Z"
+							"at": "2026-12-13T18:46:47.8722476Z"
 						}
 					},
 					{
-						"fieldId": "01a24d67-bd10-7ba7-b680-beb223c83961",
+						"fieldId": "01a270ba-5760-7163-ba48-98d1e9118a24",
 						"key": "total",
 						"label": "Total",
 						"type": "number",
@@ -1528,7 +1672,7 @@
 							"workflowName": null,
 							"runId": null,
 							"stepId": null,
-							"at": "2026-12-06T22:09:50.6934761Z"
+							"at": "2026-12-13T18:46:47.8785767Z"
 						}
 					}
 				],
@@ -1544,26 +1688,26 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d67-f1b3-71d9-88eb-d84586686421",
+				"id": "01a270ba-9057-7b26-9514-572a4b4d3cba",
 				"name": "receipt-greenway-hardware.png",
 				"originalName": "receipt-greenway-hardware.png",
 				"mimeType": "image/png",
 				"size": 66860,
-				"createdAt": "2026-12-06T22:09:47.4433647Z",
+				"createdAt": "2026-12-13T18:46:44.5679353Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcc1-751f-bdcc-7ae306ed21ad",
+				"folderId": "01a270ba-56e0-7082-9ca9-d62e08967463",
 				"tags": [
 					{
-						"id": "01a24d67-d86a-760b-8e77-22d4de160f37",
+						"id": "01a270ba-7616-7c27-9edb-fee080cdafbe",
 						"name": "garden"
 					},
 					{
-						"id": "01a24d67-f117-7a62-9f8f-f924258cc94e",
+						"id": "01a270ba-8f98-75be-9753-6bf290d5146f",
 						"name": "receipts"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d67-f1b3-71d9-88eb-d84586686421/content",
-				"thumbnailUrl": "/api/v1/files/01a24d67-f1b3-71d9-88eb-d84586686421/thumbnail?v=230d0290bcdb",
+				"contentUrl": "/api/v1/files/01a270ba-9057-7b26-9514-572a4b4d3cba/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-9057-7b26-9514-572a4b4d3cba/thumbnail?v=34cd4ff99f54",
 				"width": 900,
 				"height": 1200,
 				"takenAt": null,
@@ -1573,7 +1717,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:09:47.5446532Z",
+						"updatedAt": "2026-12-13T18:46:44.8249257Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -1581,7 +1725,7 @@
 				"shares": [],
 				"fields": [
 					{
-						"fieldId": "01a24d67-bcf2-7d33-b7ac-e98b88b2f73e",
+						"fieldId": "01a270ba-5737-70db-bfcf-11b27d414564",
 						"key": "merchant",
 						"label": "Merchant",
 						"type": "text",
@@ -1593,11 +1737,11 @@
 							"workflowName": null,
 							"runId": null,
 							"stepId": null,
-							"at": "2026-12-06T22:09:48.987847Z"
+							"at": "2026-12-13T18:46:46.1257715Z"
 						}
 					},
 					{
-						"fieldId": "01a24d67-bd0b-796b-be2d-f2360f8dc6a1",
+						"fieldId": "01a270ba-575a-7f5c-9056-0706235bf903",
 						"key": "receipt-date",
 						"label": "Receipt date",
 						"type": "date",
@@ -1609,11 +1753,11 @@
 							"workflowName": null,
 							"runId": null,
 							"stepId": null,
-							"at": "2026-12-06T22:09:48.9921532Z"
+							"at": "2026-12-13T18:46:46.131522Z"
 						}
 					},
 					{
-						"fieldId": "01a24d67-bd10-7ba7-b680-beb223c83961",
+						"fieldId": "01a270ba-5760-7163-ba48-98d1e9118a24",
 						"key": "total",
 						"label": "Total",
 						"type": "number",
@@ -1625,7 +1769,7 @@
 							"workflowName": null,
 							"runId": null,
 							"stepId": null,
-							"at": "2026-12-06T22:09:48.9970178Z"
+							"at": "2026-12-13T18:46:46.1365706Z"
 						}
 					}
 				],
@@ -1641,26 +1785,26 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d67-eb0b-744c-ba45-148a3d4cfaec",
+				"id": "01a270ba-8989-7cec-8e59-79094461225d",
 				"name": "receipt-hearth-bakery.png",
 				"originalName": "receipt-hearth-bakery.png",
 				"mimeType": "image/png",
 				"size": 62852,
-				"createdAt": "2026-12-06T22:09:45.739655Z",
+				"createdAt": "2026-12-13T18:46:42.8260117Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcc1-751f-bdcc-7ae306ed21ad",
+				"folderId": "01a270ba-56e0-7082-9ca9-d62e08967463",
 				"tags": [
 					{
-						"id": "01a24d67-cc5e-7d13-bf69-190c677074ac",
+						"id": "01a270ba-69a6-73e8-a2d7-4dec200c7ab0",
 						"name": "food"
 					},
 					{
-						"id": "01a24d67-f117-7a62-9f8f-f924258cc94e",
+						"id": "01a270ba-8f98-75be-9753-6bf290d5146f",
 						"name": "receipts"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d67-eb0b-744c-ba45-148a3d4cfaec/content",
-				"thumbnailUrl": "/api/v1/files/01a24d67-eb0b-744c-ba45-148a3d4cfaec/thumbnail?v=a8c19b30e9ac",
+				"contentUrl": "/api/v1/files/01a270ba-8989-7cec-8e59-79094461225d/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-8989-7cec-8e59-79094461225d/thumbnail?v=344df634c68a",
 				"width": 900,
 				"height": 1200,
 				"takenAt": null,
@@ -1670,7 +1814,7 @@
 						"name": "Image thumbnails",
 						"state": "succeeded",
 						"error": null,
-						"updatedAt": "2026-12-06T22:09:45.948848Z",
+						"updatedAt": "2026-12-13T18:46:43.0350339Z",
 						"skipReason": null,
 						"errorKind": null
 					}
@@ -1678,7 +1822,7 @@
 				"shares": [],
 				"fields": [
 					{
-						"fieldId": "01a24d67-bcf2-7d33-b7ac-e98b88b2f73e",
+						"fieldId": "01a270ba-5737-70db-bfcf-11b27d414564",
 						"key": "merchant",
 						"label": "Merchant",
 						"type": "text",
@@ -1690,11 +1834,11 @@
 							"workflowName": null,
 							"runId": null,
 							"stepId": null,
-							"at": "2026-12-06T22:09:47.2971049Z"
+							"at": "2026-12-13T18:46:44.3893099Z"
 						}
 					},
 					{
-						"fieldId": "01a24d67-bd0b-796b-be2d-f2360f8dc6a1",
+						"fieldId": "01a270ba-575a-7f5c-9056-0706235bf903",
 						"key": "receipt-date",
 						"label": "Receipt date",
 						"type": "date",
@@ -1706,11 +1850,11 @@
 							"workflowName": null,
 							"runId": null,
 							"stepId": null,
-							"at": "2026-12-06T22:09:47.3016381Z"
+							"at": "2026-12-13T18:46:44.3948707Z"
 						}
 					},
 					{
-						"fieldId": "01a24d67-bd10-7ba7-b680-beb223c83961",
+						"fieldId": "01a270ba-5760-7163-ba48-98d1e9118a24",
 						"key": "total",
 						"label": "Total",
 						"type": "number",
@@ -1722,7 +1866,7 @@
 							"workflowName": null,
 							"runId": null,
 							"stepId": null,
-							"at": "2026-12-06T22:09:47.3075871Z"
+							"at": "2026-12-13T18:46:44.4023271Z"
 						}
 					}
 				],
@@ -1738,30 +1882,40 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d67-e47a-70fa-b7c5-f2bde99ca854",
+				"id": "01a270ba-828a-7c2f-9e44-62ac1d5a733f",
 				"name": "Book club - December.txt",
 				"originalName": "Book club - December.txt",
 				"mimeType": "text/plain; charset=utf-8",
 				"size": 237,
-				"createdAt": "2026-12-06T22:09:44.0589363Z",
+				"createdAt": "2026-12-13T18:46:41.0342343Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcd2-714c-8185-5478429d69dc",
+				"folderId": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e",
 				"tags": [
 					{
-						"id": "01a24d67-ea78-7eb1-b804-7b750dea7b9d",
+						"id": "01a270ba-8894-73f5-9fb0-009876e4622d",
 						"name": "books"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d67-e47a-70fa-b7c5-f2bde99ca854/content",
+				"contentUrl": "/api/v1/files/01a270ba-828a-7c2f-9e44-62ac1d5a733f/content",
 				"thumbnailUrl": null,
 				"width": null,
 				"height": null,
 				"takenAt": null,
-				"processing": [],
+				"processing": [
+					{
+						"processor": "avenvail.documents.text",
+						"name": "Document text",
+						"state": "succeeded",
+						"error": null,
+						"updatedAt": "2026-12-13T18:46:41.0478051Z",
+						"skipReason": null,
+						"errorKind": null
+					}
+				],
 				"shares": [],
 				"fields": [
 					{
-						"fieldId": "01a24d67-bd14-7f62-9ec0-8f004227b5bf",
+						"fieldId": "01a270ba-5768-7aa5-823f-208e985274c4",
 						"key": "status",
 						"label": "Status",
 						"type": "choice",
@@ -1773,11 +1927,29 @@
 							"workflowName": null,
 							"runId": null,
 							"stepId": null,
-							"at": "2026-12-06T22:09:45.5971289Z"
+							"at": "2026-12-13T18:46:42.5871988Z"
 						}
 					}
 				],
-				"attachments": [],
+				"attachments": [
+					{
+						"id": "01a270ba-829a-7bdc-8fa8-6b2c04f73d0e",
+						"name": "Document text",
+						"kind": "text",
+						"size": 236,
+						"contentUrl": "/api/v1/files/01a270ba-828a-7c2f-9e44-62ac1d5a733f/attachments/01a270ba-829a-7bdc-8fa8-6b2c04f73d0e/content",
+						"createdAt": "2026-12-13T18:46:41.0509875Z",
+						"provenance": {
+							"source": "processor",
+							"tokenId": null,
+							"workflowId": null,
+							"workflowName": null,
+							"runId": null,
+							"stepId": null,
+							"at": "2026-12-13T18:46:41.0509875Z"
+						}
+					}
+				],
 				"runs": [],
 				"copies": null,
 				"createdBy": null,
@@ -1789,29 +1961,57 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d67-de78-71fe-907d-fbe82c0f3869",
+				"id": "01a270ba-7c7a-75fb-b12f-99003cd8b37b",
 				"name": "compose.yml",
 				"originalName": "compose.yml",
 				"mimeType": "text/plain; charset=utf-8",
 				"size": 261,
-				"createdAt": "2026-12-06T22:09:42.5206464Z",
+				"createdAt": "2026-12-13T18:46:39.4820951Z",
 				"revision": 1,
-				"folderId": "01a24d67-bcd2-714c-8185-5478429d69dc",
+				"folderId": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e",
 				"tags": [
 					{
-						"id": "01a24d67-d930-704c-8327-f05793b40734",
+						"id": "01a270ba-7740-7600-89c4-767f3813e499",
 						"name": "snippet"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d67-de78-71fe-907d-fbe82c0f3869/content",
+				"contentUrl": "/api/v1/files/01a270ba-7c7a-75fb-b12f-99003cd8b37b/content",
 				"thumbnailUrl": null,
 				"width": null,
 				"height": null,
 				"takenAt": null,
-				"processing": [],
+				"processing": [
+					{
+						"processor": "avenvail.documents.text",
+						"name": "Document text",
+						"state": "succeeded",
+						"error": null,
+						"updatedAt": "2026-12-13T18:46:39.6428178Z",
+						"skipReason": null,
+						"errorKind": null
+					}
+				],
 				"shares": [],
 				"fields": [],
-				"attachments": [],
+				"attachments": [
+					{
+						"id": "01a270ba-7d1d-7d0d-a57c-307612051837",
+						"name": "Document text",
+						"kind": "text",
+						"size": 218,
+						"contentUrl": "/api/v1/files/01a270ba-7c7a-75fb-b12f-99003cd8b37b/attachments/01a270ba-7d1d-7d0d-a57c-307612051837/content",
+						"createdAt": "2026-12-13T18:46:39.6452102Z",
+						"provenance": {
+							"source": "processor",
+							"tokenId": null,
+							"workflowId": null,
+							"workflowName": null,
+							"runId": null,
+							"stepId": null,
+							"at": "2026-12-13T18:46:39.6452102Z"
+						}
+					}
+				],
 				"runs": [],
 				"copies": null,
 				"createdBy": null,
@@ -1823,29 +2023,57 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d67-d870-7072-b4db-f54f9eac3da3",
+				"id": "01a270ba-7620-7b50-bcc1-746bd19b38e2",
 				"name": "debounce.ts",
 				"originalName": "debounce.ts",
 				"mimeType": "text/plain; charset=utf-8",
 				"size": 249,
-				"createdAt": "2026-12-06T22:09:40.9762747Z",
+				"createdAt": "2026-12-13T18:46:37.8567417Z",
 				"revision": 1,
-				"folderId": "01a24d67-bcd2-714c-8185-5478429d69dc",
+				"folderId": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e",
 				"tags": [
 					{
-						"id": "01a24d67-d930-704c-8327-f05793b40734",
+						"id": "01a270ba-7740-7600-89c4-767f3813e499",
 						"name": "snippet"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d67-d870-7072-b4db-f54f9eac3da3/content",
+				"contentUrl": "/api/v1/files/01a270ba-7620-7b50-bcc1-746bd19b38e2/content",
 				"thumbnailUrl": null,
 				"width": null,
 				"height": null,
 				"takenAt": null,
-				"processing": [],
+				"processing": [
+					{
+						"processor": "avenvail.documents.text",
+						"name": "Document text",
+						"state": "succeeded",
+						"error": null,
+						"updatedAt": "2026-12-13T18:46:37.8681918Z",
+						"skipReason": null,
+						"errorKind": null
+					}
+				],
 				"shares": [],
 				"fields": [],
-				"attachments": [],
+				"attachments": [
+					{
+						"id": "01a270ba-762e-782e-81eb-176538012785",
+						"name": "Document text",
+						"kind": "text",
+						"size": 241,
+						"contentUrl": "/api/v1/files/01a270ba-7620-7b50-bcc1-746bd19b38e2/attachments/01a270ba-762e-782e-81eb-176538012785/content",
+						"createdAt": "2026-12-13T18:46:37.8707674Z",
+						"provenance": {
+							"source": "processor",
+							"tokenId": null,
+							"workflowId": null,
+							"workflowName": null,
+							"runId": null,
+							"stepId": null,
+							"at": "2026-12-13T18:46:37.8707674Z"
+						}
+					}
+				],
 				"runs": [],
 				"copies": null,
 				"createdBy": null,
@@ -1857,29 +2085,57 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d67-d270-7af1-baa7-f1020490a627",
+				"id": "01a270ba-6ffc-7e1c-9e0b-b04eab0fb97c",
 				"name": "planting-schedule.csv",
 				"originalName": "planting-schedule.csv",
 				"mimeType": "text/plain; charset=utf-8",
 				"size": 216,
-				"createdAt": "2026-12-06T22:09:39.4406696Z",
+				"createdAt": "2026-12-13T18:46:36.2846874Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcd2-714c-8185-5478429d69dc",
+				"folderId": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e",
 				"tags": [
 					{
-						"id": "01a24d67-d86a-760b-8e77-22d4de160f37",
+						"id": "01a270ba-7616-7c27-9edb-fee080cdafbe",
 						"name": "garden"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d67-d270-7af1-baa7-f1020490a627/content",
+				"contentUrl": "/api/v1/files/01a270ba-6ffc-7e1c-9e0b-b04eab0fb97c/content",
 				"thumbnailUrl": null,
 				"width": null,
 				"height": null,
 				"takenAt": null,
-				"processing": [],
+				"processing": [
+					{
+						"processor": "avenvail.documents.text",
+						"name": "Document text",
+						"state": "succeeded",
+						"error": null,
+						"updatedAt": "2026-12-13T18:46:36.3020692Z",
+						"skipReason": null,
+						"errorKind": null
+					}
+				],
 				"shares": [],
 				"fields": [],
-				"attachments": [],
+				"attachments": [
+					{
+						"id": "01a270ba-7011-7c16-adef-4dbe59088bf6",
+						"name": "Document text",
+						"kind": "text",
+						"size": 215,
+						"contentUrl": "/api/v1/files/01a270ba-6ffc-7e1c-9e0b-b04eab0fb97c/attachments/01a270ba-7011-7c16-adef-4dbe59088bf6/content",
+						"createdAt": "2026-12-13T18:46:36.3054237Z",
+						"provenance": {
+							"source": "processor",
+							"tokenId": null,
+							"workflowId": null,
+							"workflowName": null,
+							"runId": null,
+							"stepId": null,
+							"at": "2026-12-13T18:46:36.3054237Z"
+						}
+					}
+				],
 				"runs": [],
 				"copies": null,
 				"createdBy": null,
@@ -1891,30 +2147,40 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d67-cc6a-7a63-9c14-328d32655547",
+				"id": "01a270ba-69bb-7fe4-a7ce-b84c55226bcd",
 				"name": "Kitchen renovation - quotes.md",
 				"originalName": "Kitchen renovation - quotes.md",
 				"mimeType": "text/plain; charset=utf-8",
 				"size": 386,
-				"createdAt": "2026-12-06T22:09:37.8985575Z",
+				"createdAt": "2026-12-13T18:46:34.6833388Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcd2-714c-8185-5478429d69dc",
+				"folderId": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e",
 				"tags": [
 					{
-						"id": "01a24d67-d265-7981-8f7a-5cd03300809c",
+						"id": "01a270ba-6fe8-7ecb-90ca-d692d8f55c9e",
 						"name": "home"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d67-cc6a-7a63-9c14-328d32655547/content",
+				"contentUrl": "/api/v1/files/01a270ba-69bb-7fe4-a7ce-b84c55226bcd/content",
 				"thumbnailUrl": null,
 				"width": null,
 				"height": null,
 				"takenAt": null,
-				"processing": [],
+				"processing": [
+					{
+						"processor": "avenvail.documents.text",
+						"name": "Document text",
+						"state": "succeeded",
+						"error": null,
+						"updatedAt": "2026-12-13T18:46:34.7183113Z",
+						"skipReason": null,
+						"errorKind": null
+					}
+				],
 				"shares": [],
 				"fields": [
 					{
-						"fieldId": "01a24d67-bd14-7f62-9ec0-8f004227b5bf",
+						"fieldId": "01a270ba-5768-7aa5-823f-208e985274c4",
 						"key": "status",
 						"label": "Status",
 						"type": "choice",
@@ -1926,11 +2192,29 @@
 							"workflowName": null,
 							"runId": null,
 							"stepId": null,
-							"at": "2026-12-06T22:09:39.4343575Z"
+							"at": "2026-12-13T18:46:36.2748426Z"
 						}
 					}
 				],
-				"attachments": [],
+				"attachments": [
+					{
+						"id": "01a270ba-69e2-7d88-91b5-a91f15fcf5d1",
+						"name": "Document text",
+						"kind": "text",
+						"size": 385,
+						"contentUrl": "/api/v1/files/01a270ba-69bb-7fe4-a7ce-b84c55226bcd/attachments/01a270ba-69e2-7d88-91b5-a91f15fcf5d1/content",
+						"createdAt": "2026-12-13T18:46:34.7224858Z",
+						"provenance": {
+							"source": "processor",
+							"tokenId": null,
+							"workflowId": null,
+							"workflowName": null,
+							"runId": null,
+							"stepId": null,
+							"at": "2026-12-13T18:46:34.7224858Z"
+						}
+					}
+				],
 				"runs": [],
 				"copies": null,
 				"createdBy": null,
@@ -1942,29 +2226,57 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d67-c657-7f76-b397-2bdb5b71e423",
+				"id": "01a270ba-6367-7b1c-80be-da2549361a23",
 				"name": "Sourdough schedule.md",
 				"originalName": "Sourdough schedule.md",
 				"mimeType": "text/plain; charset=utf-8",
 				"size": 490,
-				"createdAt": "2026-12-06T22:09:36.3438604Z",
+				"createdAt": "2026-12-13T18:46:33.0636098Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcd2-714c-8185-5478429d69dc",
+				"folderId": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e",
 				"tags": [
 					{
-						"id": "01a24d67-cc5e-7d13-bf69-190c677074ac",
+						"id": "01a270ba-69a6-73e8-a2d7-4dec200c7ab0",
 						"name": "food"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d67-c657-7f76-b397-2bdb5b71e423/content",
+				"contentUrl": "/api/v1/files/01a270ba-6367-7b1c-80be-da2549361a23/content",
 				"thumbnailUrl": null,
 				"width": null,
 				"height": null,
 				"takenAt": null,
-				"processing": [],
+				"processing": [
+					{
+						"processor": "avenvail.documents.text",
+						"name": "Document text",
+						"state": "succeeded",
+						"error": null,
+						"updatedAt": "2026-12-13T18:46:33.0989002Z",
+						"skipReason": null,
+						"errorKind": null
+					}
+				],
 				"shares": [],
 				"fields": [],
-				"attachments": [],
+				"attachments": [
+					{
+						"id": "01a270ba-6398-748d-995c-4ce5fbadf16f",
+						"name": "Document text",
+						"kind": "text",
+						"size": 489,
+						"contentUrl": "/api/v1/files/01a270ba-6367-7b1c-80be-da2549361a23/attachments/01a270ba-6398-748d-995c-4ce5fbadf16f/content",
+						"createdAt": "2026-12-13T18:46:33.1122264Z",
+						"provenance": {
+							"source": "processor",
+							"tokenId": null,
+							"workflowId": null,
+							"workflowName": null,
+							"runId": null,
+							"stepId": null,
+							"at": "2026-12-13T18:46:33.1122264Z"
+						}
+					}
+				],
 				"runs": [],
 				"copies": null,
 				"createdBy": null,
@@ -1976,34 +2288,44 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d67-bf16-756d-9f21-60d4a6732a78",
+				"id": "01a270ba-5b62-7102-980f-5da0fb630f7d",
 				"name": "Packing list - Quebec.md",
 				"originalName": "Packing list - Quebec.md",
 				"mimeType": "text/plain; charset=utf-8",
 				"size": 384,
-				"createdAt": "2026-12-06T22:09:34.4872115Z",
+				"createdAt": "2026-12-13T18:46:31.0111669Z",
 				"revision": 0,
-				"folderId": "01a24d67-bcd2-714c-8185-5478429d69dc",
+				"folderId": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e",
 				"tags": [
 					{
-						"id": "01a24d67-c5ff-7bff-bc67-1fc794583592",
+						"id": "01a270ba-62ff-7e0c-a4d5-08238553c2d9",
 						"name": "quebec"
 					},
 					{
-						"id": "01a24d67-c5db-7dad-9965-0e5139303f84",
+						"id": "01a270ba-62c8-7394-93a7-7529018a5ff4",
 						"name": "travel"
 					}
 				],
-				"contentUrl": "/api/v1/files/01a24d67-bf16-756d-9f21-60d4a6732a78/content",
+				"contentUrl": "/api/v1/files/01a270ba-5b62-7102-980f-5da0fb630f7d/content",
 				"thumbnailUrl": null,
 				"width": null,
 				"height": null,
 				"takenAt": null,
-				"processing": [],
+				"processing": [
+					{
+						"processor": "avenvail.documents.text",
+						"name": "Document text",
+						"state": "succeeded",
+						"error": null,
+						"updatedAt": "2026-12-13T18:46:31.3441604Z",
+						"skipReason": null,
+						"errorKind": null
+					}
+				],
 				"shares": [],
 				"fields": [
 					{
-						"fieldId": "01a24d67-bd14-7f62-9ec0-8f004227b5bf",
+						"fieldId": "01a270ba-5768-7aa5-823f-208e985274c4",
 						"key": "status",
 						"label": "Status",
 						"type": "choice",
@@ -2015,11 +2337,29 @@
 							"workflowName": null,
 							"runId": null,
 							"stepId": null,
-							"at": "2026-12-06T22:09:36.2977184Z"
+							"at": "2026-12-13T18:46:33.0071989Z"
 						}
 					}
 				],
-				"attachments": [],
+				"attachments": [
+					{
+						"id": "01a270ba-5cfc-7be3-b819-238a14b028a7",
+						"name": "Document text",
+						"kind": "text",
+						"size": 383,
+						"contentUrl": "/api/v1/files/01a270ba-5b62-7102-980f-5da0fb630f7d/attachments/01a270ba-5cfc-7be3-b819-238a14b028a7/content",
+						"createdAt": "2026-12-13T18:46:31.4204631Z",
+						"provenance": {
+							"source": "processor",
+							"tokenId": null,
+							"workflowId": null,
+							"workflowName": null,
+							"runId": null,
+							"stepId": null,
+							"at": "2026-12-13T18:46:31.4204631Z"
+						}
+					}
+				],
 				"runs": [],
 				"copies": null,
 				"createdBy": null,
@@ -2032,11 +2372,11 @@
 	],
 	"shares": [
 		{
-			"id": "01a24d68-5bf0-7817-86a3-fabdbf381d01",
-			"url": "https://demo.avenvail.dev/s/wfIPheWeHXd5jrMEkC0J-_Y7sSmLtIH3jJH1zDKw2Bs",
-			"rawUrl": "https://demo.avenvail.dev/s/wfIPheWeHXd5jrMEkC0J-_Y7sSmLtIH3jJH1zDKw2Bs/zip",
-			"createdAt": "2026-12-06T22:10:14.6403968Z",
-			"expiresAt": "2026-12-27T22:10:14.629Z",
+			"id": "01a270bb-0319-7a8c-ad70-274720dba1ba",
+			"url": "https://demo.avenvail.dev/s/1u_JumcYMfv8YyCA1w4tj9nlGhn9auZEt8rYqqLiXdg",
+			"rawUrl": "https://demo.avenvail.dev/s/1u_JumcYMfv8YyCA1w4tj9nlGhn9auZEt8rYqqLiXdg/zip",
+			"createdAt": "2026-12-13T18:47:13.9453138Z",
+			"expiresAt": "2027-01-03T18:47:13.93Z",
 			"revokedAt": null,
 			"active": true,
 			"hasPassword": false,
@@ -2048,19 +2388,20 @@
 			"kind": "folder",
 			"file": null,
 			"folder": {
-				"id": "01a24d67-bcc9-7066-a166-f4e5bb5da3e0",
+				"id": "01a270ba-56eb-7b85-97fb-97b4f5646a99",
 				"name": "Design inspiration"
 			},
 			"fileCount": null,
 			"preview": null,
-			"empty": false
+			"empty": false,
+			"includeCaptions": false
 		},
 		{
-			"id": "01a24d68-5be3-7d67-9132-76134fd93c23",
-			"url": "https://demo.avenvail.dev/s/5lqTn-kWToLLmSY_hT70VEwyxKYxfqz-GFBy5oynNuI",
-			"rawUrl": "https://demo.avenvail.dev/s/5lqTn-kWToLLmSY_hT70VEwyxKYxfqz-GFBy5oynNuI/raw",
-			"createdAt": "2026-12-06T22:10:14.6273374Z",
-			"expiresAt": "2027-01-05T22:10:14.409Z",
+			"id": "01a270bb-0308-7ac5-8f80-4730078edd2a",
+			"url": "https://demo.avenvail.dev/s/-sbPS6TITCMTMeyCM2BXtTpOLQtLV3J6knS0xS3Jyu0",
+			"rawUrl": "https://demo.avenvail.dev/s/-sbPS6TITCMTMeyCM2BXtTpOLQtLV3J6knS0xS3Jyu0/raw",
+			"createdAt": "2026-12-13T18:47:13.928339Z",
+			"expiresAt": "2027-01-12T18:47:13.675Z",
 			"revokedAt": null,
 			"active": true,
 			"hasPassword": false,
@@ -2071,24 +2412,25 @@
 			"name": "Family",
 			"kind": "file",
 			"file": {
-				"id": "01a24d68-5359-7de5-8386-67cd351eaead",
+				"id": "01a270ba-fb60-76e6-b421-7b0312f4058e",
 				"name": "Dog on the pier.jpg",
 				"mimeType": "image/jpeg",
 				"size": 126819,
-				"contentUrl": "/api/v1/files/01a24d68-5359-7de5-8386-67cd351eaead/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-5359-7de5-8386-67cd351eaead/thumbnail?v=b8031f688054"
+				"contentUrl": "/api/v1/files/01a270ba-fb60-76e6-b421-7b0312f4058e/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-fb60-76e6-b421-7b0312f4058e/thumbnail?v=396a60765ba2"
 			},
 			"folder": null,
 			"fileCount": null,
 			"preview": null,
-			"empty": false
+			"empty": false,
+			"includeCaptions": false
 		},
 		{
-			"id": "01a24d68-5ba9-7b77-a4b4-c235695a0713",
-			"url": "https://demo.avenvail.dev/s/afmEY_rk_4aTf15VXmJ_lpC9ejpKWHMPm0tTYmmOO5w",
-			"rawUrl": "https://demo.avenvail.dev/s/afmEY_rk_4aTf15VXmJ_lpC9ejpKWHMPm0tTYmmOO5w/raw",
-			"createdAt": "2026-12-06T22:10:14.5697469Z",
-			"expiresAt": "2026-12-20T22:10:14.409Z",
+			"id": "01a270bb-02bb-7398-8624-7c4bceca267d",
+			"url": "https://demo.avenvail.dev/s/2RG8mMRszs7ieseGHOnl_fQQk826hEtXfL0BNhPaz8g",
+			"rawUrl": "https://demo.avenvail.dev/s/2RG8mMRszs7ieseGHOnl_fQQk826hEtXfL0BNhPaz8g/raw",
+			"createdAt": "2026-12-13T18:47:13.8513737Z",
+			"expiresAt": "2026-12-27T18:47:13.675Z",
 			"revokedAt": null,
 			"active": true,
 			"hasPassword": true,
@@ -2099,24 +2441,25 @@
 			"name": null,
 			"kind": "file",
 			"file": {
-				"id": "01a24d68-1f30-788d-8a0f-b0e97f569abc",
+				"id": "01a270ba-bfcc-78e7-891d-8a92a955b4ea",
 				"name": "Garden plan 2027.pdf",
 				"mimeType": "application/pdf",
 				"size": 45279,
-				"contentUrl": "/api/v1/files/01a24d68-1f30-788d-8a0f-b0e97f569abc/content",
-				"thumbnailUrl": null
+				"contentUrl": "/api/v1/files/01a270ba-bfcc-78e7-891d-8a92a955b4ea/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-bfcc-78e7-891d-8a92a955b4ea/thumbnail?v=da227c189e47"
 			},
 			"folder": null,
 			"fileCount": null,
 			"preview": null,
-			"empty": false
+			"empty": false,
+			"includeCaptions": false
 		},
 		{
-			"id": "01a24d68-5b69-733b-a952-c6b00bdac150",
-			"url": "https://demo.avenvail.dev/s/gn_byQAfmT-AY2A-BvH_KzDEdOTSeikwqKET2KMlU8c",
-			"rawUrl": "https://demo.avenvail.dev/s/gn_byQAfmT-AY2A-BvH_KzDEdOTSeikwqKET2KMlU8c/raw",
-			"createdAt": "2026-12-06T22:10:14.5055248Z",
-			"expiresAt": "2026-12-13T22:10:14.409Z",
+			"id": "01a270bb-0266-778a-bb64-d7a33ebcf66e",
+			"url": "https://demo.avenvail.dev/s/62o7k0F2-U1k05Epad2ON7lLDSRt7coEbeDxzR1b_ps",
+			"rawUrl": "https://demo.avenvail.dev/s/62o7k0F2-U1k05Epad2ON7lLDSRt7coEbeDxzR1b_ps/raw",
+			"createdAt": "2026-12-13T18:47:13.7667747Z",
+			"expiresAt": "2026-12-20T18:47:13.675Z",
 			"revokedAt": null,
 			"active": true,
 			"hasPassword": true,
@@ -2127,23 +2470,24 @@
 			"name": "Print shop",
 			"kind": "file",
 			"file": {
-				"id": "01a24d68-18d1-7e20-a5e7-dcaf919756b3",
+				"id": "01a270ba-b92f-766a-b2d3-4bf8e7fccd0a",
 				"name": "poster-night-market.png",
 				"mimeType": "image/png",
 				"size": 34586,
-				"contentUrl": "/api/v1/files/01a24d68-18d1-7e20-a5e7-dcaf919756b3/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-18d1-7e20-a5e7-dcaf919756b3/thumbnail?v=c78c22bf5f48"
+				"contentUrl": "/api/v1/files/01a270ba-b92f-766a-b2d3-4bf8e7fccd0a/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-b92f-766a-b2d3-4bf8e7fccd0a/thumbnail?v=7ee6eb2af91b"
 			},
 			"folder": null,
 			"fileCount": null,
 			"preview": null,
-			"empty": false
+			"empty": false,
+			"includeCaptions": false
 		},
 		{
-			"id": "01a24d68-5b64-7bd1-bb9d-7b12261a3797",
-			"url": "https://demo.avenvail.dev/s/9pZ3vCnKCcKmFyzasUzzSjmLUg80KqAfbT_2icwstvQ",
-			"rawUrl": "https://demo.avenvail.dev/s/9pZ3vCnKCcKmFyzasUzzSjmLUg80KqAfbT_2icwstvQ/raw",
-			"createdAt": "2026-12-06T22:10:14.5000683Z",
+			"id": "01a270bb-0261-7ddf-bb83-34a90fb7acb6",
+			"url": "https://demo.avenvail.dev/s/FaVMGmSgqoTkys5y_Jy3I4ECJKAaXxwbMQXojkwudp4",
+			"rawUrl": "https://demo.avenvail.dev/s/FaVMGmSgqoTkys5y_Jy3I4ECJKAaXxwbMQXojkwudp4/raw",
+			"createdAt": "2026-12-13T18:47:13.7611137Z",
 			"expiresAt": null,
 			"revokedAt": null,
 			"active": true,
@@ -2155,23 +2499,24 @@
 			"name": "Market flyer",
 			"kind": "file",
 			"file": {
-				"id": "01a24d68-18d1-7e20-a5e7-dcaf919756b3",
+				"id": "01a270ba-b92f-766a-b2d3-4bf8e7fccd0a",
 				"name": "poster-night-market.png",
 				"mimeType": "image/png",
 				"size": 34586,
-				"contentUrl": "/api/v1/files/01a24d68-18d1-7e20-a5e7-dcaf919756b3/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-18d1-7e20-a5e7-dcaf919756b3/thumbnail?v=c78c22bf5f48"
+				"contentUrl": "/api/v1/files/01a270ba-b92f-766a-b2d3-4bf8e7fccd0a/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-b92f-766a-b2d3-4bf8e7fccd0a/thumbnail?v=7ee6eb2af91b"
 			},
 			"folder": null,
 			"fileCount": null,
 			"preview": null,
-			"empty": false
+			"empty": false,
+			"includeCaptions": false
 		},
 		{
-			"id": "01a24d68-5b40-78c5-a6b6-25950bb1316a",
-			"url": "https://demo.avenvail.dev/s/d21HnS8m0vYR4ov_zv-Dw6u5Fqf8dDToR6mx-fqtors",
-			"rawUrl": "https://demo.avenvail.dev/s/d21HnS8m0vYR4ov_zv-Dw6u5Fqf8dDToR6mx-fqtors/raw",
-			"createdAt": "2026-12-06T22:10:14.4641946Z",
+			"id": "01a270bb-0221-79f3-b7ea-04ffd2a37f1a",
+			"url": "https://demo.avenvail.dev/s/_jioRf_SPRORewl5Ib4r4rUp9lHUlEhGqgsz2lfyIvg",
+			"rawUrl": "https://demo.avenvail.dev/s/_jioRf_SPRORewl5Ib4r4rUp9lHUlEhGqgsz2lfyIvg/raw",
+			"createdAt": "2026-12-13T18:47:13.6979414Z",
 			"expiresAt": null,
 			"revokedAt": null,
 			"active": true,
@@ -2183,27 +2528,28 @@
 			"name": null,
 			"kind": "file",
 			"file": {
-				"id": "01a24d68-4c14-797f-8a0c-ac45f3d61b70",
+				"id": "01a270ba-f3b6-795a-8761-1887de8dc485",
 				"name": "Chateau Frontenac at dusk.jpg",
 				"mimeType": "image/jpeg",
 				"size": 109556,
-				"contentUrl": "/api/v1/files/01a24d68-4c14-797f-8a0c-ac45f3d61b70/content",
-				"thumbnailUrl": "/api/v1/files/01a24d68-4c14-797f-8a0c-ac45f3d61b70/thumbnail?v=c7a55c005d16"
+				"contentUrl": "/api/v1/files/01a270ba-f3b6-795a-8761-1887de8dc485/content",
+				"thumbnailUrl": "/api/v1/files/01a270ba-f3b6-795a-8761-1887de8dc485/thumbnail?v=49c898239a0b"
 			},
 			"folder": null,
 			"fileCount": null,
 			"preview": null,
-			"empty": false
+			"empty": false,
+			"includeCaptions": false
 		}
 	],
 	"uploadLinks": [
 		{
-			"id": "01a24d68-5c20-7e8b-a90d-1b55af37a2eb",
-			"url": "https://demo.avenvail.dev/u/-d-AQA9lRM9wtN9eKqAxeIPgGSjU9NKIJE5cOXeIwOY",
+			"id": "01a270bb-036b-7391-b82e-1b21dd0dc980",
+			"url": "https://demo.avenvail.dev/u/fXYSvUuz5guuXmMzE1jhENQEk_odkVvCYD8FtUo224I",
 			"title": "Receipts for the shared trip",
 			"message": null,
-			"folderId": "01a24d67-bcc1-751f-bdcc-7ae306ed21ad",
-			"createdAt": "2026-12-06T22:10:14.6883417Z",
+			"folderId": "01a270ba-56e0-7082-9ca9-d62e08967463",
+			"createdAt": "2026-12-13T18:47:14.0276254Z",
 			"expiresAt": null,
 			"revokedAt": null,
 			"maxFiles": 20,
@@ -2220,13 +2566,13 @@
 			"active": true
 		},
 		{
-			"id": "01a24d68-5bfa-76f8-856e-1373edc974d4",
-			"url": "https://demo.avenvail.dev/u/BHgy8As6HLDL_aFzXK3xZfJ8ET-q4d6FLHm9pQIiw8w",
+			"id": "01a270bb-0328-777d-b58c-9df0df8539d0",
+			"url": "https://demo.avenvail.dev/u/LgoY29HY_kDUeR8n7Cr_nxHRGHkuj8wo6RxsvkCL-sk",
 			"title": "Photos from the reunion",
 			"message": "Drop anything you took on Saturday. Thank you!",
-			"folderId": "01a24d67-bc69-7b4a-b5eb-94fc3af9534d",
-			"createdAt": "2026-12-06T22:10:14.6504468Z",
-			"expiresAt": "2026-12-16T22:10:14.644Z",
+			"folderId": "01a270ba-563b-7ce3-94fa-e676037307c5",
+			"createdAt": "2026-12-13T18:47:13.9608865Z",
+			"expiresAt": "2026-12-23T18:47:13.951Z",
 			"revokedAt": null,
 			"maxFiles": null,
 			"maxFileBytes": null,
@@ -2244,11 +2590,11 @@
 	],
 	"shortLinks": [
 		{
-			"id": "01a24d68-5c40-739e-832b-faa345411324",
-			"code": "7v34ngi",
-			"url": "https://demo.avenvail.dev/l/7v34ngi",
+			"id": "01a270bb-039c-7e2e-a8cb-e97a509d9352",
+			"code": "jztzw7q",
+			"url": "https://demo.avenvail.dev/l/jztzw7q",
 			"target": "https://github.com/avenvail/avenvail/releases",
-			"createdAt": "2026-12-06T22:10:14.7201863Z",
+			"createdAt": "2026-12-13T18:47:14.0761326Z",
 			"expiresAt": null,
 			"revokedAt": null,
 			"clicks": 0,
@@ -2256,11 +2602,11 @@
 			"active": true
 		},
 		{
-			"id": "01a24d68-5c28-73d3-a9d6-566486b69d3c",
+			"id": "01a270bb-0377-7c7b-bf81-d9a559eeb840",
 			"code": "automations",
 			"url": "https://demo.avenvail.dev/l/automations",
 			"target": "https://docs.avenvail.dev/automations",
-			"createdAt": "2026-12-06T22:10:14.6960814Z",
+			"createdAt": "2026-12-13T18:47:14.0393287Z",
 			"expiresAt": null,
 			"revokedAt": null,
 			"clicks": 0,
@@ -2272,15 +2618,15 @@
 		{
 			"detail": {
 				"workflow": {
-					"id": "01a24d67-be68-754c-9a32-4d1a3bc18407",
+					"id": "01a270ba-59f8-7c2a-b1bf-03a370b9239b",
 					"kind": "library",
 					"name": "Back up photos",
 					"enabled": true,
 					"publishedRevision": 1,
 					"draftChanged": false,
 					"triggerType": "avenvail.core.file-uploaded@1",
-					"createdAt": "2026-12-06T22:09:34.3129801Z",
-					"updatedAt": "2026-12-06T22:10:14.3964486Z",
+					"createdAt": "2026-12-13T18:46:30.6482055Z",
+					"updatedAt": "2026-12-13T18:47:13.6602071Z",
 					"lastRun": null,
 					"recentFailures": 0,
 					"nextRunAt": null,
@@ -2296,7 +2642,7 @@
 								"image/jpeg"
 							],
 							"folder": {
-								"id": "01a24d67-bc69-7b4a-b5eb-94fc3af9534d"
+								"id": "01a270ba-563b-7ce3-94fa-e676037307c5"
 							}
 						}
 					},
@@ -2330,7 +2676,7 @@
 							"type": "avenvail.webdav.copy@1",
 							"settings": {
 								"connection": {
-									"id": "01a24d67-bda1-71a7-a190-797c0c0dbad7"
+									"id": "01a270ba-5878-70c0-835f-98086994fb3d"
 								},
 								"content": {
 									"ref": "steps.strip.content"
@@ -2370,7 +2716,7 @@
 								"image/jpeg"
 							],
 							"folder": {
-								"id": "01a24d67-bc69-7b4a-b5eb-94fc3af9534d"
+								"id": "01a270ba-563b-7ce3-94fa-e676037307c5"
 							}
 						}
 					},
@@ -2404,7 +2750,7 @@
 							"type": "avenvail.webdav.copy@1",
 							"settings": {
 								"connection": {
-									"id": "01a24d67-bda1-71a7-a190-797c0c0dbad7"
+									"id": "01a270ba-5878-70c0-835f-98086994fb3d"
 								},
 								"content": {
 									"ref": "steps.strip.content"
@@ -2519,15 +2865,15 @@
 		{
 			"detail": {
 				"workflow": {
-					"id": "01a24d67-beb7-7f84-974e-4aa656a96d42",
+					"id": "01a270ba-5a8d-727c-b2a6-bdaf0827d006",
 					"kind": "library",
 					"name": "Extract receipt details",
 					"enabled": true,
 					"publishedRevision": 1,
 					"draftChanged": false,
 					"triggerType": "avenvail.core.file-uploaded@1",
-					"createdAt": "2026-12-06T22:09:34.391195Z",
-					"updatedAt": "2026-12-06T22:10:14.4074428Z",
+					"createdAt": "2026-12-13T18:46:30.7970693Z",
+					"updatedAt": "2026-12-13T18:47:13.6692502Z",
 					"lastRun": null,
 					"recentFailures": 0,
 					"nextRunAt": null,
@@ -2557,7 +2903,7 @@
 							"type": "avenvail.ai.detect@1",
 							"settings": {
 								"connection": {
-									"id": "01a24d67-bd21-7cd2-867a-95697f99979b"
+									"id": "01a270ba-577f-775e-a3a5-b2c15ab06f22"
 								},
 								"method": "language",
 								"question": "Is this a receipt, invoice or order confirmation?",
@@ -2571,7 +2917,7 @@
 							"type": "avenvail.ai.extract@1",
 							"settings": {
 								"connection": {
-									"id": "01a24d67-bd21-7cd2-867a-95697f99979b"
+									"id": "01a270ba-577f-775e-a3a5-b2c15ab06f22"
 								},
 								"method": "language",
 								"image": {
@@ -2604,7 +2950,7 @@
 							"type": "avenvail.core.set-field@1",
 							"settings": {
 								"field": {
-									"id": "01a24d67-bcf2-7d33-b7ac-e98b88b2f73e"
+									"id": "01a270ba-5737-70db-bfcf-11b27d414564"
 								},
 								"value": {
 									"ref": "steps.extract.merchant"
@@ -2616,7 +2962,7 @@
 							"type": "avenvail.core.set-field@1",
 							"settings": {
 								"field": {
-									"id": "01a24d67-bd0b-796b-be2d-f2360f8dc6a1"
+									"id": "01a270ba-575a-7f5c-9056-0706235bf903"
 								},
 								"value": {
 									"ref": "steps.extract.date"
@@ -2628,7 +2974,7 @@
 							"type": "avenvail.core.set-field@1",
 							"settings": {
 								"field": {
-									"id": "01a24d67-bd10-7ba7-b680-beb223c83961"
+									"id": "01a270ba-5760-7163-ba48-98d1e9118a24"
 								},
 								"value": {
 									"ref": "steps.extract.total"
@@ -2640,7 +2986,7 @@
 							"type": "avenvail.core.move-to-folder@1",
 							"settings": {
 								"folder": {
-									"id": "01a24d67-bcc1-751f-bdcc-7ae306ed21ad"
+									"id": "01a270ba-56e0-7082-9ca9-d62e08967463"
 								}
 							}
 						}
@@ -2701,7 +3047,7 @@
 							"type": "avenvail.ai.detect@1",
 							"settings": {
 								"connection": {
-									"id": "01a24d67-bd21-7cd2-867a-95697f99979b"
+									"id": "01a270ba-577f-775e-a3a5-b2c15ab06f22"
 								},
 								"method": "language",
 								"question": "Is this a receipt, invoice or order confirmation?",
@@ -2715,7 +3061,7 @@
 							"type": "avenvail.ai.extract@1",
 							"settings": {
 								"connection": {
-									"id": "01a24d67-bd21-7cd2-867a-95697f99979b"
+									"id": "01a270ba-577f-775e-a3a5-b2c15ab06f22"
 								},
 								"method": "language",
 								"image": {
@@ -2748,7 +3094,7 @@
 							"type": "avenvail.core.set-field@1",
 							"settings": {
 								"field": {
-									"id": "01a24d67-bcf2-7d33-b7ac-e98b88b2f73e"
+									"id": "01a270ba-5737-70db-bfcf-11b27d414564"
 								},
 								"value": {
 									"ref": "steps.extract.merchant"
@@ -2760,7 +3106,7 @@
 							"type": "avenvail.core.set-field@1",
 							"settings": {
 								"field": {
-									"id": "01a24d67-bd0b-796b-be2d-f2360f8dc6a1"
+									"id": "01a270ba-575a-7f5c-9056-0706235bf903"
 								},
 								"value": {
 									"ref": "steps.extract.date"
@@ -2772,7 +3118,7 @@
 							"type": "avenvail.core.set-field@1",
 							"settings": {
 								"field": {
-									"id": "01a24d67-bd10-7ba7-b680-beb223c83961"
+									"id": "01a270ba-5760-7163-ba48-98d1e9118a24"
 								},
 								"value": {
 									"ref": "steps.extract.total"
@@ -2784,7 +3130,7 @@
 							"type": "avenvail.core.move-to-folder@1",
 							"settings": {
 								"folder": {
-									"id": "01a24d67-bcc1-751f-bdcc-7ae306ed21ad"
+									"id": "01a270ba-56e0-7082-9ca9-d62e08967463"
 								}
 							}
 						}
@@ -2997,15 +3343,15 @@
 		{
 			"detail": {
 				"workflow": {
-					"id": "01a24d67-be9a-79be-9556-754b7cede200",
+					"id": "01a270ba-5a55-7975-a703-4962259f99cb",
 					"kind": "library",
 					"name": "Make images searchable",
 					"enabled": true,
 					"publishedRevision": 1,
 					"draftChanged": false,
 					"triggerType": "avenvail.core.file-uploaded@1",
-					"createdAt": "2026-12-06T22:09:34.3620474Z",
-					"updatedAt": "2026-12-06T22:10:14.404463Z",
+					"createdAt": "2026-12-13T18:46:30.7413126Z",
+					"updatedAt": "2026-12-13T18:47:13.6644594Z",
 					"lastRun": null,
 					"recentFailures": 0,
 					"nextRunAt": null,
@@ -3037,7 +3383,7 @@
 							"type": "avenvail.ocr.extract-text@1",
 							"settings": {
 								"connection": {
-									"id": "01a24d67-bd98-78d3-a1bb-e1985d567f9c"
+									"id": "01a270ba-5868-7988-add3-09e49bfce231"
 								},
 								"image": {
 									"ref": "steps.load.content"
@@ -3098,7 +3444,7 @@
 							"type": "avenvail.ocr.extract-text@1",
 							"settings": {
 								"connection": {
-									"id": "01a24d67-bd98-78d3-a1bb-e1985d567f9c"
+									"id": "01a270ba-5868-7988-add3-09e49bfce231"
 								},
 								"image": {
 									"ref": "steps.load.content"
@@ -3221,19 +3567,579 @@
 		{
 			"detail": {
 				"workflow": {
-					"id": "01a24d67-bdb1-7aeb-889d-890d9de689e0",
+					"id": "01a270ba-5ad4-7bc6-804c-febf8e9336fc",
+					"kind": "library",
+					"name": "Meeting notes from a recording",
+					"enabled": true,
+					"publishedRevision": 1,
+					"draftChanged": false,
+					"triggerType": "avenvail.core.file-uploaded@1",
+					"createdAt": "2026-12-13T18:46:30.8689327Z",
+					"updatedAt": "2026-12-13T18:47:13.6731866Z",
+					"lastRun": null,
+					"recentFailures": 0,
+					"nextRunAt": null,
+					"allowAssistants": false
+				},
+				"draft": {
+					"schemaVersion": 1,
+					"kind": "library",
+					"trigger": {
+						"type": "avenvail.core.file-uploaded@1",
+						"settings": {
+							"mimeTypes": [
+								"audio",
+								"video"
+							],
+							"folder": {
+								"id": "01a270ba-5707-7d1a-8b38-42ab9a2c7f2f"
+							}
+						}
+					},
+					"steps": [
+						{
+							"id": "transcribe",
+							"type": "avenvail.transcription.transcribe@1",
+							"settings": {
+								"connection": {
+									"id": "01a270ba-5893-702d-820f-d80ddf3b9524"
+								}
+							}
+						},
+						{
+							"id": "tag-silent",
+							"type": "avenvail.core.add-tags@1",
+							"settings": {
+								"names": [
+									"No speech"
+								]
+							}
+						},
+						{
+							"id": "fits",
+							"type": "avenvail.core.condition@1",
+							"settings": {
+								"rules": [
+									{
+										"value": {
+											"ref": "steps.transcribe.characters"
+										},
+										"operator": "lte",
+										"operand": 16000
+									}
+								]
+							}
+						},
+						{
+							"id": "tag-long",
+							"type": "avenvail.core.add-tags@1",
+							"settings": {
+								"names": [
+									"Needs manual notes"
+								]
+							}
+						},
+						{
+							"id": "notes",
+							"type": "avenvail.ai.generate-text@1",
+							"settings": {
+								"connection": {
+									"id": "01a270ba-577f-775e-a3a5-b2c15ab06f22"
+								},
+								"prompt": "Write meeting notes from this transcript of a recording, in Markdown, in the transcript's language.\n\n## Summary\nTwo to four sentences on what the meeting was about.\n\n## Decisions\nA list of what was decided. Write \"None\" when nothing was.\n\n## Follow-ups\nA list of tasks, each with who owns it and the due date when one was named. Write \"None\" when there are none.\n\nUse only what the transcript says. Don't invent names, dates or decisions.",
+								"text": {
+									"ref": "steps.transcribe.text"
+								},
+								"format": "markdown",
+								"maxInputCharacters": 16000,
+								"whenTooLong": "fail"
+							}
+						},
+						{
+							"id": "attach",
+							"type": "avenvail.core.add-attachment@1",
+							"settings": {
+								"name": "Meeting notes",
+								"content": {
+									"ref": "steps.notes.text"
+								},
+								"kind": "markdown"
+							}
+						},
+						{
+							"id": "classify",
+							"type": "avenvail.ai.classify@1",
+							"settings": {
+								"connection": {
+									"id": "01a270ba-577f-775e-a3a5-b2c15ab06f22"
+								},
+								"method": "language",
+								"text": {
+									"ref": "steps.transcribe.text"
+								},
+								"allowNoMatch": false,
+								"categories": [
+									{
+										"id": "one-on-one",
+										"label": "1:1",
+										"description": "A conversation between two people, such as a check-in with a manager or a colleague."
+									},
+									{
+										"id": "planning",
+										"label": "Planning",
+										"description": "A team meeting about plans, priorities, schedules or a project's status."
+									},
+									{
+										"id": "client-call",
+										"label": "Client call",
+										"description": "A call with a customer, client, supplier or anyone outside the team."
+									},
+									{
+										"id": "other",
+										"label": "Other",
+										"description": "Any other recording."
+									}
+								],
+								"maxInputCharacters": 16000,
+								"whenTooLong": "fail"
+							}
+						},
+						{
+							"id": "move",
+							"type": "avenvail.core.move-to-folder@1",
+							"settings": {
+								"createPath": {
+									"template": "Meetings/{{ steps.classify.label }}"
+								}
+							}
+						}
+					],
+					"edges": [
+						{
+							"from": "trigger",
+							"to": "transcribe"
+						},
+						{
+							"from": "transcribe",
+							"port": "no-speech",
+							"to": "tag-silent"
+						},
+						{
+							"from": "transcribe",
+							"to": "fits"
+						},
+						{
+							"from": "fits",
+							"port": "false",
+							"to": "tag-long"
+						},
+						{
+							"from": "fits",
+							"port": "true",
+							"to": "notes"
+						},
+						{
+							"from": "notes",
+							"to": "attach"
+						},
+						{
+							"from": "attach",
+							"to": "classify"
+						},
+						{
+							"from": "classify",
+							"to": "move"
+						}
+					]
+				},
+				"published": {
+					"schemaVersion": 1,
+					"kind": "library",
+					"trigger": {
+						"type": "avenvail.core.file-uploaded@1",
+						"settings": {
+							"mimeTypes": [
+								"audio",
+								"video"
+							],
+							"folder": {
+								"id": "01a270ba-5707-7d1a-8b38-42ab9a2c7f2f"
+							}
+						}
+					},
+					"steps": [
+						{
+							"id": "transcribe",
+							"type": "avenvail.transcription.transcribe@1",
+							"settings": {
+								"connection": {
+									"id": "01a270ba-5893-702d-820f-d80ddf3b9524"
+								}
+							}
+						},
+						{
+							"id": "tag-silent",
+							"type": "avenvail.core.add-tags@1",
+							"settings": {
+								"names": [
+									"No speech"
+								]
+							}
+						},
+						{
+							"id": "fits",
+							"type": "avenvail.core.condition@1",
+							"settings": {
+								"rules": [
+									{
+										"value": {
+											"ref": "steps.transcribe.characters"
+										},
+										"operator": "lte",
+										"operand": 16000
+									}
+								]
+							}
+						},
+						{
+							"id": "tag-long",
+							"type": "avenvail.core.add-tags@1",
+							"settings": {
+								"names": [
+									"Needs manual notes"
+								]
+							}
+						},
+						{
+							"id": "notes",
+							"type": "avenvail.ai.generate-text@1",
+							"settings": {
+								"connection": {
+									"id": "01a270ba-577f-775e-a3a5-b2c15ab06f22"
+								},
+								"prompt": "Write meeting notes from this transcript of a recording, in Markdown, in the transcript's language.\n\n## Summary\nTwo to four sentences on what the meeting was about.\n\n## Decisions\nA list of what was decided. Write \"None\" when nothing was.\n\n## Follow-ups\nA list of tasks, each with who owns it and the due date when one was named. Write \"None\" when there are none.\n\nUse only what the transcript says. Don't invent names, dates or decisions.",
+								"text": {
+									"ref": "steps.transcribe.text"
+								},
+								"format": "markdown",
+								"maxInputCharacters": 16000,
+								"whenTooLong": "fail"
+							}
+						},
+						{
+							"id": "attach",
+							"type": "avenvail.core.add-attachment@1",
+							"settings": {
+								"name": "Meeting notes",
+								"content": {
+									"ref": "steps.notes.text"
+								},
+								"kind": "markdown"
+							}
+						},
+						{
+							"id": "classify",
+							"type": "avenvail.ai.classify@1",
+							"settings": {
+								"connection": {
+									"id": "01a270ba-577f-775e-a3a5-b2c15ab06f22"
+								},
+								"method": "language",
+								"text": {
+									"ref": "steps.transcribe.text"
+								},
+								"allowNoMatch": false,
+								"categories": [
+									{
+										"id": "one-on-one",
+										"label": "1:1",
+										"description": "A conversation between two people, such as a check-in with a manager or a colleague."
+									},
+									{
+										"id": "planning",
+										"label": "Planning",
+										"description": "A team meeting about plans, priorities, schedules or a project's status."
+									},
+									{
+										"id": "client-call",
+										"label": "Client call",
+										"description": "A call with a customer, client, supplier or anyone outside the team."
+									},
+									{
+										"id": "other",
+										"label": "Other",
+										"description": "Any other recording."
+									}
+								],
+								"maxInputCharacters": 16000,
+								"whenTooLong": "fail"
+							}
+						},
+						{
+							"id": "move",
+							"type": "avenvail.core.move-to-folder@1",
+							"settings": {
+								"createPath": {
+									"template": "Meetings/{{ steps.classify.label }}"
+								}
+							}
+						}
+					],
+					"edges": [
+						{
+							"from": "trigger",
+							"to": "transcribe"
+						},
+						{
+							"from": "transcribe",
+							"port": "no-speech",
+							"to": "tag-silent"
+						},
+						{
+							"from": "transcribe",
+							"to": "fits"
+						},
+						{
+							"from": "fits",
+							"port": "false",
+							"to": "tag-long"
+						},
+						{
+							"from": "fits",
+							"port": "true",
+							"to": "notes"
+						},
+						{
+							"from": "notes",
+							"to": "attach"
+						},
+						{
+							"from": "attach",
+							"to": "classify"
+						},
+						{
+							"from": "classify",
+							"to": "move"
+						}
+					]
+				},
+				"issues": [],
+				"steps": [
+					{
+						"stepId": "trigger",
+						"ports": [
+							"next"
+						],
+						"outputs": [
+							{
+								"name": "file",
+								"type": "file",
+								"sensitive": false
+							}
+						]
+					},
+					{
+						"stepId": "transcribe",
+						"ports": [
+							"next",
+							"no-speech"
+						],
+						"outputs": [
+							{
+								"name": "text",
+								"type": "working-attachment",
+								"sensitive": true
+							},
+							{
+								"name": "segments",
+								"type": "working-attachment",
+								"sensitive": true
+							},
+							{
+								"name": "language",
+								"type": "string",
+								"sensitive": false
+							},
+							{
+								"name": "outputLanguage",
+								"type": "string",
+								"sensitive": false
+							},
+							{
+								"name": "duration",
+								"type": "number",
+								"sensitive": false
+							},
+							{
+								"name": "segmentCount",
+								"type": "number",
+								"sensitive": false
+							},
+							{
+								"name": "characters",
+								"type": "number",
+								"sensitive": false
+							},
+							{
+								"name": "reused",
+								"type": "boolean",
+								"sensitive": false
+							}
+						]
+					},
+					{
+						"stepId": "tag-silent",
+						"ports": [
+							"next"
+						],
+						"outputs": [
+							{
+								"name": "tags",
+								"type": "list",
+								"sensitive": false
+							}
+						]
+					},
+					{
+						"stepId": "fits",
+						"ports": [
+							"true",
+							"false"
+						],
+						"outputs": [
+							{
+								"name": "result",
+								"type": "boolean",
+								"sensitive": false
+							},
+							{
+								"name": "conditions",
+								"type": "list",
+								"sensitive": false
+							}
+						]
+					},
+					{
+						"stepId": "tag-long",
+						"ports": [
+							"next"
+						],
+						"outputs": [
+							{
+								"name": "tags",
+								"type": "list",
+								"sensitive": false
+							}
+						]
+					},
+					{
+						"stepId": "notes",
+						"ports": [
+							"next"
+						],
+						"outputs": [
+							{
+								"name": "text",
+								"type": "string",
+								"sensitive": false
+							},
+							{
+								"name": "ai",
+								"type": "object",
+								"sensitive": false
+							}
+						]
+					},
+					{
+						"stepId": "attach",
+						"ports": [
+							"next"
+						],
+						"outputs": [
+							{
+								"name": "attachment",
+								"type": "attachment",
+								"sensitive": false
+							}
+						]
+					},
+					{
+						"stepId": "classify",
+						"ports": [
+							"next"
+						],
+						"outputs": [
+							{
+								"name": "category",
+								"type": "string",
+								"sensitive": false
+							},
+							{
+								"name": "label",
+								"type": "string",
+								"sensitive": false
+							},
+							{
+								"name": "matched",
+								"type": "boolean",
+								"sensitive": false
+							},
+							{
+								"name": "confidence",
+								"type": "number",
+								"sensitive": false
+							},
+							{
+								"name": "probabilities",
+								"type": "object",
+								"sensitive": false
+							},
+							{
+								"name": "reason",
+								"type": "string",
+								"sensitive": false
+							},
+							{
+								"name": "ai",
+								"type": "object",
+								"sensitive": false
+							}
+						]
+					},
+					{
+						"stepId": "move",
+						"ports": [
+							"next"
+						],
+						"outputs": [
+							{
+								"name": "folder",
+								"type": "folder",
+								"sensitive": false
+							}
+						]
+					}
+				],
+				"layout": null
+			},
+			"runs": []
+		},
+		{
+			"detail": {
+				"workflow": {
+					"id": "01a270ba-58a5-7d6a-b115-a97e6a80f90b",
 					"kind": "library",
 					"name": "Organize screenshots",
 					"enabled": true,
 					"publishedRevision": 1,
 					"draftChanged": false,
 					"triggerType": "avenvail.core.file-uploaded@1",
-					"createdAt": "2026-12-06T22:09:34.1298876Z",
-					"updatedAt": "2026-12-06T22:10:02.256451Z",
+					"createdAt": "2026-12-13T18:46:30.3092619Z",
+					"updatedAt": "2026-12-13T18:46:59.91534Z",
 					"lastRun": {
-						"id": "01a24d68-4650-7174-8b73-2f1ecda219fe",
+						"id": "01a270ba-e751-75e4-9f3c-92134c5ac6af",
 						"state": "succeeded",
-						"createdAt": "2026-12-06T22:10:09.1046645Z"
+						"createdAt": "2026-12-13T18:47:06.8338646Z"
 					},
 					"recentFailures": 0,
 					"nextRunAt": null,
@@ -3282,7 +4188,7 @@
 							"type": "avenvail.core.move-to-folder@1",
 							"settings": {
 								"folder": {
-									"id": "01a24d67-bcbb-7a66-af66-039979f9a923"
+									"id": "01a270ba-56d4-785c-a674-294168cc6fa5"
 								},
 								"createPath": {
 									"template": "{{ trigger.file.createdAt | date: 'yyyy-MM' }}"
@@ -3363,7 +4269,7 @@
 							"type": "avenvail.core.move-to-folder@1",
 							"settings": {
 								"folder": {
-									"id": "01a24d67-bcbb-7a66-af66-039979f9a923"
+									"id": "01a270ba-56d4-785c-a674-294168cc6fa5"
 								},
 								"createPath": {
 									"template": "{{ trigger.file.createdAt | date: 'yyyy-MM' }}"
@@ -3426,6 +4332,11 @@
 							{
 								"name": "result",
 								"type": "boolean",
+								"sensitive": false
+							},
+							{
+								"name": "conditions",
+								"type": "list",
 								"sensitive": false
 							}
 						]
@@ -3498,23 +4409,23 @@
 			"runs": [
 				{
 					"run": {
-						"id": "01a24d68-4650-7174-8b73-2f1ecda219fe",
-						"workflowId": "01a24d67-bdb1-7aeb-889d-890d9de689e0",
-						"revisionId": "01a24d67-be43-7976-8eda-520329df4a6a",
+						"id": "01a270ba-e751-75e4-9f3c-92134c5ac6af",
+						"workflowId": "01a270ba-58a5-7d6a-b115-a97e6a80f90b",
+						"revisionId": "01a270ba-59d1-7ba8-af95-8ec6a8b03202",
 						"state": "succeeded",
-						"subjectFileId": "01a24d68-45b1-7d44-9bc4-cf23f8134a6c",
+						"subjectFileId": "01a270ba-e737-7f13-981a-ef9443cb655d",
 						"retryNumber": 0,
 						"cancelRequested": false,
-						"createdAt": "2026-12-06T22:10:09.1046645Z",
-						"startedAt": "2026-12-06T22:10:09.1056556Z",
-						"completedAt": "2026-12-06T22:10:09.1804919Z",
+						"createdAt": "2026-12-13T18:47:06.8338646Z",
+						"startedAt": "2026-12-13T18:47:06.8351248Z",
+						"completedAt": "2026-12-13T18:47:06.8614725Z",
 						"errorCode": null,
 						"errorMessage": null,
 						"historyDeleted": false,
 						"retryable": false,
 						"test": false,
 						"intake": false,
-						"subjectFileName": "screenshot 2026-12-06 221008.png",
+						"subjectFileName": "screenshot 2026-12-13 184706.png",
 						"testExternalProcessing": false,
 						"testExternalMutations": false
 					},
@@ -3561,7 +4472,7 @@
 								"type": "avenvail.core.move-to-folder@1",
 								"settings": {
 									"folder": {
-										"id": "01a24d67-bcbb-7a66-af66-039979f9a923"
+										"id": "01a270ba-56d4-785c-a674-294168cc6fa5"
 									},
 									"createPath": {
 										"template": "{{ trigger.file.createdAt | date: 'yyyy-MM' }}"
@@ -3609,8 +4520,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:09.1046639Z",
-							"completedAt": "2026-12-06T22:10:09.1046639Z",
+							"startedAt": "2026-12-13T18:47:06.8338636Z",
+							"completedAt": "2026-12-13T18:47:06.8338636Z",
 							"errorMessage": null
 						},
 						{
@@ -3622,8 +4533,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:09.1108891Z",
-							"completedAt": "2026-12-06T22:10:09.1130538Z",
+							"startedAt": "2026-12-13T18:47:06.841169Z",
+							"completedAt": "2026-12-13T18:47:06.8431554Z",
 							"errorMessage": null
 						},
 						{
@@ -3636,7 +4547,7 @@
 							"resumeAt": null,
 							"errorCode": null,
 							"startedAt": null,
-							"completedAt": "2026-12-06T22:10:09.1133163Z",
+							"completedAt": "2026-12-13T18:47:06.8434191Z",
 							"errorMessage": null
 						},
 						{
@@ -3648,8 +4559,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:09.1179621Z",
-							"completedAt": "2026-12-06T22:10:09.1233609Z",
+							"startedAt": "2026-12-13T18:47:06.8478844Z",
+							"completedAt": "2026-12-13T18:47:06.8527592Z",
 							"errorMessage": null
 						},
 						{
@@ -3661,8 +4572,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:09.1277527Z",
-							"completedAt": "2026-12-06T22:10:09.1803045Z",
+							"startedAt": "2026-12-13T18:47:06.8568072Z",
+							"completedAt": "2026-12-13T18:47:06.8612237Z",
 							"errorMessage": null
 						}
 					],
@@ -3686,13 +4597,18 @@
 								]
 							},
 							"outputs": {
-								"result": true
+								"result": true,
+								"conditions": [
+									{
+										"met": true
+									}
+								]
 							},
 							"errorCode": null,
 							"errorMessage": null,
 							"log": "Rule 1: StartsWith → True\n",
-							"startedAt": "2026-12-06T22:10:09.1108891Z",
-							"completedAt": "2026-12-06T22:10:09.1130538Z"
+							"startedAt": "2026-12-13T18:47:06.841169Z",
+							"completedAt": "2026-12-13T18:47:06.8431554Z"
 						},
 						{
 							"stepId": "other",
@@ -3708,7 +4624,7 @@
 							"errorMessage": null,
 							"log": null,
 							"startedAt": null,
-							"completedAt": "2026-12-06T22:10:09.1133163Z"
+							"completedAt": "2026-12-13T18:47:06.8434191Z"
 						},
 						{
 							"stepId": "rename",
@@ -3719,17 +4635,17 @@
 							"port": "next",
 							"attempts": 1,
 							"settings": {
-								"name": "screenshot 2026-12-06 221008",
+								"name": "screenshot 2026-12-13 184706",
 								"keepExtension": true
 							},
 							"outputs": {
-								"name": "screenshot 2026-12-06 221008.png"
+								"name": "screenshot 2026-12-13 184706.png"
 							},
 							"errorCode": null,
 							"errorMessage": null,
 							"log": null,
-							"startedAt": "2026-12-06T22:10:09.1179621Z",
-							"completedAt": "2026-12-06T22:10:09.1233609Z"
+							"startedAt": "2026-12-13T18:47:06.8478844Z",
+							"completedAt": "2026-12-13T18:47:06.8527592Z"
 						},
 						{
 							"stepId": "move",
@@ -3741,13 +4657,13 @@
 							"attempts": 1,
 							"settings": {
 								"folder": {
-									"id": "01a24d67-bcbb-7a66-af66-039979f9a923"
+									"id": "01a270ba-56d4-785c-a674-294168cc6fa5"
 								},
 								"createPath": "2026-12"
 							},
 							"outputs": {
 								"folder": {
-									"id": "01a24d68-2ce3-739f-8ffb-f31576de28cc",
+									"id": "01a270ba-cdd2-75b7-8d6b-c42bbc53de98",
 									"name": "2026-12",
 									"path": "Screenshots/2026-12"
 								}
@@ -3755,31 +4671,31 @@
 							"errorCode": null,
 							"errorMessage": null,
 							"log": null,
-							"startedAt": "2026-12-06T22:10:09.1277527Z",
-							"completedAt": "2026-12-06T22:10:09.1803045Z"
+							"startedAt": "2026-12-13T18:47:06.8568072Z",
+							"completedAt": "2026-12-13T18:47:06.8612237Z"
 						}
 					],
 					"reservation": null
 				},
 				{
 					"run": {
-						"id": "01a24d68-4036-7f6a-86d0-2aaefa6b520b",
-						"workflowId": "01a24d67-bdb1-7aeb-889d-890d9de689e0",
-						"revisionId": "01a24d67-be43-7976-8eda-520329df4a6a",
+						"id": "01a270ba-e144-743d-a44d-c06a69de46ef",
+						"workflowId": "01a270ba-58a5-7d6a-b115-a97e6a80f90b",
+						"revisionId": "01a270ba-59d1-7ba8-af95-8ec6a8b03202",
 						"state": "succeeded",
-						"subjectFileId": "01a24d68-3f54-7b89-8884-ea7915b077ae",
+						"subjectFileId": "01a270ba-e0a3-7227-b34a-af0be1293684",
 						"retryNumber": 0,
 						"cancelRequested": false,
-						"createdAt": "2026-12-06T22:10:07.5426029Z",
-						"startedAt": "2026-12-06T22:10:07.5436743Z",
-						"completedAt": "2026-12-06T22:10:07.5678871Z",
+						"createdAt": "2026-12-13T18:47:05.2840214Z",
+						"startedAt": "2026-12-13T18:47:05.2851389Z",
+						"completedAt": "2026-12-13T18:47:05.3115499Z",
 						"errorCode": null,
 						"errorMessage": null,
 						"historyDeleted": false,
 						"retryable": false,
 						"test": false,
 						"intake": false,
-						"subjectFileName": "screenshot 2026-12-06 221007.png",
+						"subjectFileName": "screenshot 2026-12-13 184705.png",
 						"testExternalProcessing": false,
 						"testExternalMutations": false
 					},
@@ -3826,7 +4742,7 @@
 								"type": "avenvail.core.move-to-folder@1",
 								"settings": {
 									"folder": {
-										"id": "01a24d67-bcbb-7a66-af66-039979f9a923"
+										"id": "01a270ba-56d4-785c-a674-294168cc6fa5"
 									},
 									"createPath": {
 										"template": "{{ trigger.file.createdAt | date: 'yyyy-MM' }}"
@@ -3874,8 +4790,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:07.5426023Z",
-							"completedAt": "2026-12-06T22:10:07.5426023Z",
+							"startedAt": "2026-12-13T18:47:05.2840205Z",
+							"completedAt": "2026-12-13T18:47:05.2840205Z",
 							"errorMessage": null
 						},
 						{
@@ -3887,8 +4803,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:07.5493472Z",
-							"completedAt": "2026-12-06T22:10:07.5513513Z",
+							"startedAt": "2026-12-13T18:47:05.2897642Z",
+							"completedAt": "2026-12-13T18:47:05.2920542Z",
 							"errorMessage": null
 						},
 						{
@@ -3901,7 +4817,7 @@
 							"resumeAt": null,
 							"errorCode": null,
 							"startedAt": null,
-							"completedAt": "2026-12-06T22:10:07.5515495Z",
+							"completedAt": "2026-12-13T18:47:05.2922727Z",
 							"errorMessage": null
 						},
 						{
@@ -3913,8 +4829,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:07.5553126Z",
-							"completedAt": "2026-12-06T22:10:07.5597301Z",
+							"startedAt": "2026-12-13T18:47:05.2973182Z",
+							"completedAt": "2026-12-13T18:47:05.3024878Z",
 							"errorMessage": null
 						},
 						{
@@ -3926,8 +4842,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:07.5637641Z",
-							"completedAt": "2026-12-06T22:10:07.5677227Z",
+							"startedAt": "2026-12-13T18:47:05.3070093Z",
+							"completedAt": "2026-12-13T18:47:05.3113317Z",
 							"errorMessage": null
 						}
 					],
@@ -3951,13 +4867,18 @@
 								]
 							},
 							"outputs": {
-								"result": true
+								"result": true,
+								"conditions": [
+									{
+										"met": true
+									}
+								]
 							},
 							"errorCode": null,
 							"errorMessage": null,
 							"log": "Rule 1: StartsWith → True\n",
-							"startedAt": "2026-12-06T22:10:07.5493472Z",
-							"completedAt": "2026-12-06T22:10:07.5513513Z"
+							"startedAt": "2026-12-13T18:47:05.2897642Z",
+							"completedAt": "2026-12-13T18:47:05.2920542Z"
 						},
 						{
 							"stepId": "other",
@@ -3973,7 +4894,7 @@
 							"errorMessage": null,
 							"log": null,
 							"startedAt": null,
-							"completedAt": "2026-12-06T22:10:07.5515495Z"
+							"completedAt": "2026-12-13T18:47:05.2922727Z"
 						},
 						{
 							"stepId": "rename",
@@ -3984,17 +4905,17 @@
 							"port": "next",
 							"attempts": 1,
 							"settings": {
-								"name": "screenshot 2026-12-06 221007",
+								"name": "screenshot 2026-12-13 184705",
 								"keepExtension": true
 							},
 							"outputs": {
-								"name": "screenshot 2026-12-06 221007.png"
+								"name": "screenshot 2026-12-13 184705.png"
 							},
 							"errorCode": null,
 							"errorMessage": null,
 							"log": null,
-							"startedAt": "2026-12-06T22:10:07.5553126Z",
-							"completedAt": "2026-12-06T22:10:07.5597301Z"
+							"startedAt": "2026-12-13T18:47:05.2973182Z",
+							"completedAt": "2026-12-13T18:47:05.3024878Z"
 						},
 						{
 							"stepId": "move",
@@ -4006,13 +4927,13 @@
 							"attempts": 1,
 							"settings": {
 								"folder": {
-									"id": "01a24d67-bcbb-7a66-af66-039979f9a923"
+									"id": "01a270ba-56d4-785c-a674-294168cc6fa5"
 								},
 								"createPath": "2026-12"
 							},
 							"outputs": {
 								"folder": {
-									"id": "01a24d68-2ce3-739f-8ffb-f31576de28cc",
+									"id": "01a270ba-cdd2-75b7-8d6b-c42bbc53de98",
 									"name": "2026-12",
 									"path": "Screenshots/2026-12"
 								}
@@ -4020,31 +4941,31 @@
 							"errorCode": null,
 							"errorMessage": null,
 							"log": null,
-							"startedAt": "2026-12-06T22:10:07.5637641Z",
-							"completedAt": "2026-12-06T22:10:07.5677227Z"
+							"startedAt": "2026-12-13T18:47:05.3070093Z",
+							"completedAt": "2026-12-13T18:47:05.3113317Z"
 						}
 					],
 					"reservation": null
 				},
 				{
 					"run": {
-						"id": "01a24d68-3980-7727-8fe2-de1f2f60a3cf",
-						"workflowId": "01a24d67-bdb1-7aeb-889d-890d9de689e0",
-						"revisionId": "01a24d67-be43-7976-8eda-520329df4a6a",
+						"id": "01a270ba-dabb-749c-bf83-e6ad240ca26e",
+						"workflowId": "01a270ba-58a5-7d6a-b115-a97e6a80f90b",
+						"revisionId": "01a270ba-59d1-7ba8-af95-8ec6a8b03202",
 						"state": "succeeded",
-						"subjectFileId": "01a24d68-38e2-7e0f-baf0-32af9ba607c7",
+						"subjectFileId": "01a270ba-da18-706f-a949-d078855ef1a5",
 						"retryNumber": 0,
 						"cancelRequested": false,
-						"createdAt": "2026-12-06T22:10:05.8249432Z",
-						"startedAt": "2026-12-06T22:10:05.8261113Z",
-						"completedAt": "2026-12-06T22:10:05.8547098Z",
+						"createdAt": "2026-12-13T18:47:03.6118427Z",
+						"startedAt": "2026-12-13T18:47:03.6131517Z",
+						"completedAt": "2026-12-13T18:47:03.6472357Z",
 						"errorCode": null,
 						"errorMessage": null,
 						"historyDeleted": false,
 						"retryable": false,
 						"test": false,
 						"intake": false,
-						"subjectFileName": "screenshot 2026-12-06 221005.png",
+						"subjectFileName": "screenshot 2026-12-13 184703.png",
 						"testExternalProcessing": false,
 						"testExternalMutations": false
 					},
@@ -4091,7 +5012,7 @@
 								"type": "avenvail.core.move-to-folder@1",
 								"settings": {
 									"folder": {
-										"id": "01a24d67-bcbb-7a66-af66-039979f9a923"
+										"id": "01a270ba-56d4-785c-a674-294168cc6fa5"
 									},
 									"createPath": {
 										"template": "{{ trigger.file.createdAt | date: 'yyyy-MM' }}"
@@ -4139,8 +5060,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:05.8248726Z",
-							"completedAt": "2026-12-06T22:10:05.8248726Z",
+							"startedAt": "2026-12-13T18:47:03.6118387Z",
+							"completedAt": "2026-12-13T18:47:03.6118387Z",
 							"errorMessage": null
 						},
 						{
@@ -4152,8 +5073,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:05.8325881Z",
-							"completedAt": "2026-12-06T22:10:05.8356298Z",
+							"startedAt": "2026-12-13T18:47:03.6187946Z",
+							"completedAt": "2026-12-13T18:47:03.6230981Z",
 							"errorMessage": null
 						},
 						{
@@ -4166,7 +5087,7 @@
 							"resumeAt": null,
 							"errorCode": null,
 							"startedAt": null,
-							"completedAt": "2026-12-06T22:10:05.8358381Z",
+							"completedAt": "2026-12-13T18:47:03.6234223Z",
 							"errorMessage": null
 						},
 						{
@@ -4178,8 +5099,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:05.8401392Z",
-							"completedAt": "2026-12-06T22:10:05.8464668Z",
+							"startedAt": "2026-12-13T18:47:03.6291898Z",
+							"completedAt": "2026-12-13T18:47:03.6367266Z",
 							"errorMessage": null
 						},
 						{
@@ -4191,8 +5112,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:05.8505778Z",
-							"completedAt": "2026-12-06T22:10:05.8545517Z",
+							"startedAt": "2026-12-13T18:47:03.6421118Z",
+							"completedAt": "2026-12-13T18:47:03.6469943Z",
 							"errorMessage": null
 						}
 					],
@@ -4216,13 +5137,18 @@
 								]
 							},
 							"outputs": {
-								"result": true
+								"result": true,
+								"conditions": [
+									{
+										"met": true
+									}
+								]
 							},
 							"errorCode": null,
 							"errorMessage": null,
 							"log": "Rule 1: StartsWith → True\n",
-							"startedAt": "2026-12-06T22:10:05.8325881Z",
-							"completedAt": "2026-12-06T22:10:05.8356298Z"
+							"startedAt": "2026-12-13T18:47:03.6187946Z",
+							"completedAt": "2026-12-13T18:47:03.6230981Z"
 						},
 						{
 							"stepId": "other",
@@ -4238,7 +5164,7 @@
 							"errorMessage": null,
 							"log": null,
 							"startedAt": null,
-							"completedAt": "2026-12-06T22:10:05.8358381Z"
+							"completedAt": "2026-12-13T18:47:03.6234223Z"
 						},
 						{
 							"stepId": "rename",
@@ -4249,17 +5175,17 @@
 							"port": "next",
 							"attempts": 1,
 							"settings": {
-								"name": "screenshot 2026-12-06 221005",
+								"name": "screenshot 2026-12-13 184703",
 								"keepExtension": true
 							},
 							"outputs": {
-								"name": "screenshot 2026-12-06 221005.png"
+								"name": "screenshot 2026-12-13 184703.png"
 							},
 							"errorCode": null,
 							"errorMessage": null,
 							"log": null,
-							"startedAt": "2026-12-06T22:10:05.8401392Z",
-							"completedAt": "2026-12-06T22:10:05.8464668Z"
+							"startedAt": "2026-12-13T18:47:03.6291898Z",
+							"completedAt": "2026-12-13T18:47:03.6367266Z"
 						},
 						{
 							"stepId": "move",
@@ -4271,13 +5197,13 @@
 							"attempts": 1,
 							"settings": {
 								"folder": {
-									"id": "01a24d67-bcbb-7a66-af66-039979f9a923"
+									"id": "01a270ba-56d4-785c-a674-294168cc6fa5"
 								},
 								"createPath": "2026-12"
 							},
 							"outputs": {
 								"folder": {
-									"id": "01a24d68-2ce3-739f-8ffb-f31576de28cc",
+									"id": "01a270ba-cdd2-75b7-8d6b-c42bbc53de98",
 									"name": "2026-12",
 									"path": "Screenshots/2026-12"
 								}
@@ -4285,31 +5211,31 @@
 							"errorCode": null,
 							"errorMessage": null,
 							"log": null,
-							"startedAt": "2026-12-06T22:10:05.8505778Z",
-							"completedAt": "2026-12-06T22:10:05.8545517Z"
+							"startedAt": "2026-12-13T18:47:03.6421118Z",
+							"completedAt": "2026-12-13T18:47:03.6469943Z"
 						}
 					],
 					"reservation": null
 				},
 				{
 					"run": {
-						"id": "01a24d68-3351-7359-aedf-d50664c26ba5",
-						"workflowId": "01a24d67-bdb1-7aeb-889d-890d9de689e0",
-						"revisionId": "01a24d67-be43-7976-8eda-520329df4a6a",
+						"id": "01a270ba-d37f-7ce6-962c-6d5d24d83772",
+						"workflowId": "01a270ba-58a5-7d6a-b115-a97e6a80f90b",
+						"revisionId": "01a270ba-59d1-7ba8-af95-8ec6a8b03202",
 						"state": "succeeded",
-						"subjectFileId": "01a24d68-326d-787c-a8f6-bd984c9a4179",
+						"subjectFileId": "01a270ba-d370-7029-8d05-dd5120cd1945",
 						"retryNumber": 0,
 						"cancelRequested": false,
-						"createdAt": "2026-12-06T22:10:04.2417293Z",
-						"startedAt": "2026-12-06T22:10:04.242873Z",
-						"completedAt": "2026-12-06T22:10:04.2714339Z",
+						"createdAt": "2026-12-13T18:47:01.759877Z",
+						"startedAt": "2026-12-13T18:47:01.7609146Z",
+						"completedAt": "2026-12-13T18:47:01.787427Z",
 						"errorCode": null,
 						"errorMessage": null,
 						"historyDeleted": false,
 						"retryable": false,
 						"test": false,
 						"intake": false,
-						"subjectFileName": "screenshot 2026-12-06 221004.png",
+						"subjectFileName": "screenshot 2026-12-13 184701.png",
 						"testExternalProcessing": false,
 						"testExternalMutations": false
 					},
@@ -4356,7 +5282,7 @@
 								"type": "avenvail.core.move-to-folder@1",
 								"settings": {
 									"folder": {
-										"id": "01a24d67-bcbb-7a66-af66-039979f9a923"
+										"id": "01a270ba-56d4-785c-a674-294168cc6fa5"
 									},
 									"createPath": {
 										"template": "{{ trigger.file.createdAt | date: 'yyyy-MM' }}"
@@ -4404,8 +5330,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:04.2417279Z",
-							"completedAt": "2026-12-06T22:10:04.2417279Z",
+							"startedAt": "2026-12-13T18:47:01.7598757Z",
+							"completedAt": "2026-12-13T18:47:01.7598757Z",
 							"errorMessage": null
 						},
 						{
@@ -4417,8 +5343,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:04.2491942Z",
-							"completedAt": "2026-12-06T22:10:04.2521962Z",
+							"startedAt": "2026-12-13T18:47:01.7660926Z",
+							"completedAt": "2026-12-13T18:47:01.7690171Z",
 							"errorMessage": null
 						},
 						{
@@ -4431,7 +5357,7 @@
 							"resumeAt": null,
 							"errorCode": null,
 							"startedAt": null,
-							"completedAt": "2026-12-06T22:10:04.2523993Z",
+							"completedAt": "2026-12-13T18:47:01.7692787Z",
 							"errorMessage": null
 						},
 						{
@@ -4443,8 +5369,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:04.2565625Z",
-							"completedAt": "2026-12-06T22:10:04.2625032Z",
+							"startedAt": "2026-12-13T18:47:01.7732958Z",
+							"completedAt": "2026-12-13T18:47:01.7789708Z",
 							"errorMessage": null
 						},
 						{
@@ -4456,8 +5382,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:04.2670718Z",
-							"completedAt": "2026-12-06T22:10:04.2712422Z",
+							"startedAt": "2026-12-13T18:47:01.7831537Z",
+							"completedAt": "2026-12-13T18:47:01.7872133Z",
 							"errorMessage": null
 						}
 					],
@@ -4481,13 +5407,18 @@
 								]
 							},
 							"outputs": {
-								"result": true
+								"result": true,
+								"conditions": [
+									{
+										"met": true
+									}
+								]
 							},
 							"errorCode": null,
 							"errorMessage": null,
 							"log": "Rule 1: StartsWith → True\n",
-							"startedAt": "2026-12-06T22:10:04.2491942Z",
-							"completedAt": "2026-12-06T22:10:04.2521962Z"
+							"startedAt": "2026-12-13T18:47:01.7660926Z",
+							"completedAt": "2026-12-13T18:47:01.7690171Z"
 						},
 						{
 							"stepId": "other",
@@ -4503,7 +5434,7 @@
 							"errorMessage": null,
 							"log": null,
 							"startedAt": null,
-							"completedAt": "2026-12-06T22:10:04.2523993Z"
+							"completedAt": "2026-12-13T18:47:01.7692787Z"
 						},
 						{
 							"stepId": "rename",
@@ -4514,17 +5445,17 @@
 							"port": "next",
 							"attempts": 1,
 							"settings": {
-								"name": "screenshot 2026-12-06 221004",
+								"name": "screenshot 2026-12-13 184701",
 								"keepExtension": true
 							},
 							"outputs": {
-								"name": "screenshot 2026-12-06 221004.png"
+								"name": "screenshot 2026-12-13 184701.png"
 							},
 							"errorCode": null,
 							"errorMessage": null,
 							"log": null,
-							"startedAt": "2026-12-06T22:10:04.2565625Z",
-							"completedAt": "2026-12-06T22:10:04.2625032Z"
+							"startedAt": "2026-12-13T18:47:01.7732958Z",
+							"completedAt": "2026-12-13T18:47:01.7789708Z"
 						},
 						{
 							"stepId": "move",
@@ -4536,13 +5467,13 @@
 							"attempts": 1,
 							"settings": {
 								"folder": {
-									"id": "01a24d67-bcbb-7a66-af66-039979f9a923"
+									"id": "01a270ba-56d4-785c-a674-294168cc6fa5"
 								},
 								"createPath": "2026-12"
 							},
 							"outputs": {
 								"folder": {
-									"id": "01a24d68-2ce3-739f-8ffb-f31576de28cc",
+									"id": "01a270ba-cdd2-75b7-8d6b-c42bbc53de98",
 									"name": "2026-12",
 									"path": "Screenshots/2026-12"
 								}
@@ -4550,31 +5481,31 @@
 							"errorCode": null,
 							"errorMessage": null,
 							"log": null,
-							"startedAt": "2026-12-06T22:10:04.2670718Z",
-							"completedAt": "2026-12-06T22:10:04.2712422Z"
+							"startedAt": "2026-12-13T18:47:01.7831537Z",
+							"completedAt": "2026-12-13T18:47:01.7872133Z"
 						}
 					],
 					"reservation": null
 				},
 				{
 					"run": {
-						"id": "01a24d68-2ca3-71ab-95d8-909fb56fba5a",
-						"workflowId": "01a24d67-bdb1-7aeb-889d-890d9de689e0",
-						"revisionId": "01a24d67-be43-7976-8eda-520329df4a6a",
+						"id": "01a270ba-cd74-7baa-8c4d-692e091d80aa",
+						"workflowId": "01a270ba-58a5-7d6a-b115-a97e6a80f90b",
+						"revisionId": "01a270ba-59d1-7ba8-af95-8ec6a8b03202",
 						"state": "succeeded",
-						"subjectFileId": "01a24d68-2c00-7aa3-897f-2942a9195723",
+						"subjectFileId": "01a270ba-ccce-7b55-a5d3-02b9e316b796",
 						"retryNumber": 0,
 						"cancelRequested": false,
-						"createdAt": "2026-12-06T22:10:02.5313889Z",
-						"startedAt": "2026-12-06T22:10:02.5325706Z",
-						"completedAt": "2026-12-06T22:10:02.5981769Z",
+						"createdAt": "2026-12-13T18:47:00.2129656Z",
+						"startedAt": "2026-12-13T18:47:00.2149391Z",
+						"completedAt": "2026-12-13T18:47:00.3097862Z",
 						"errorCode": null,
 						"errorMessage": null,
 						"historyDeleted": false,
 						"retryable": false,
 						"test": false,
 						"intake": false,
-						"subjectFileName": "screenshot 2026-12-06 221002.png",
+						"subjectFileName": "screenshot 2026-12-13 184700.png",
 						"testExternalProcessing": false,
 						"testExternalMutations": false
 					},
@@ -4621,7 +5552,7 @@
 								"type": "avenvail.core.move-to-folder@1",
 								"settings": {
 									"folder": {
-										"id": "01a24d67-bcbb-7a66-af66-039979f9a923"
+										"id": "01a270ba-56d4-785c-a674-294168cc6fa5"
 									},
 									"createPath": {
 										"template": "{{ trigger.file.createdAt | date: 'yyyy-MM' }}"
@@ -4669,8 +5600,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:02.5313874Z",
-							"completedAt": "2026-12-06T22:10:02.5313874Z",
+							"startedAt": "2026-12-13T18:47:00.2129633Z",
+							"completedAt": "2026-12-13T18:47:00.2129633Z",
 							"errorMessage": null
 						},
 						{
@@ -4682,8 +5613,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:02.5515835Z",
-							"completedAt": "2026-12-06T22:10:02.55837Z",
+							"startedAt": "2026-12-13T18:47:00.2428912Z",
+							"completedAt": "2026-12-13T18:47:00.2550334Z",
 							"errorMessage": null
 						},
 						{
@@ -4696,7 +5627,7 @@
 							"resumeAt": null,
 							"errorCode": null,
 							"startedAt": null,
-							"completedAt": "2026-12-06T22:10:02.558581Z",
+							"completedAt": "2026-12-13T18:47:00.2554386Z",
 							"errorMessage": null
 						},
 						{
@@ -4708,8 +5639,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:02.5685669Z",
-							"completedAt": "2026-12-06T22:10:02.5824086Z",
+							"startedAt": "2026-12-13T18:47:00.2719979Z",
+							"completedAt": "2026-12-13T18:47:00.2914315Z",
 							"errorMessage": null
 						},
 						{
@@ -4721,8 +5652,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:10:02.5867159Z",
-							"completedAt": "2026-12-06T22:10:02.5979534Z",
+							"startedAt": "2026-12-13T18:47:00.2963308Z",
+							"completedAt": "2026-12-13T18:47:00.3095756Z",
 							"errorMessage": null
 						}
 					],
@@ -4746,13 +5677,18 @@
 								]
 							},
 							"outputs": {
-								"result": true
+								"result": true,
+								"conditions": [
+									{
+										"met": true
+									}
+								]
 							},
 							"errorCode": null,
 							"errorMessage": null,
 							"log": "Rule 1: StartsWith → True\n",
-							"startedAt": "2026-12-06T22:10:02.5515835Z",
-							"completedAt": "2026-12-06T22:10:02.55837Z"
+							"startedAt": "2026-12-13T18:47:00.2428912Z",
+							"completedAt": "2026-12-13T18:47:00.2550334Z"
 						},
 						{
 							"stepId": "other",
@@ -4768,7 +5704,7 @@
 							"errorMessage": null,
 							"log": null,
 							"startedAt": null,
-							"completedAt": "2026-12-06T22:10:02.558581Z"
+							"completedAt": "2026-12-13T18:47:00.2554386Z"
 						},
 						{
 							"stepId": "rename",
@@ -4779,17 +5715,17 @@
 							"port": "next",
 							"attempts": 1,
 							"settings": {
-								"name": "screenshot 2026-12-06 221002",
+								"name": "screenshot 2026-12-13 184700",
 								"keepExtension": true
 							},
 							"outputs": {
-								"name": "screenshot 2026-12-06 221002.png"
+								"name": "screenshot 2026-12-13 184700.png"
 							},
 							"errorCode": null,
 							"errorMessage": null,
 							"log": null,
-							"startedAt": "2026-12-06T22:10:02.5685669Z",
-							"completedAt": "2026-12-06T22:10:02.5824086Z"
+							"startedAt": "2026-12-13T18:47:00.2719979Z",
+							"completedAt": "2026-12-13T18:47:00.2914315Z"
 						},
 						{
 							"stepId": "move",
@@ -4801,13 +5737,13 @@
 							"attempts": 1,
 							"settings": {
 								"folder": {
-									"id": "01a24d67-bcbb-7a66-af66-039979f9a923"
+									"id": "01a270ba-56d4-785c-a674-294168cc6fa5"
 								},
 								"createPath": "2026-12"
 							},
 							"outputs": {
 								"folder": {
-									"id": "01a24d68-2ce3-739f-8ffb-f31576de28cc",
+									"id": "01a270ba-cdd2-75b7-8d6b-c42bbc53de98",
 									"name": "2026-12",
 									"path": "Screenshots/2026-12"
 								}
@@ -4815,8 +5751,8 @@
 							"errorCode": null,
 							"errorMessage": null,
 							"log": null,
-							"startedAt": "2026-12-06T22:10:02.5867159Z",
-							"completedAt": "2026-12-06T22:10:02.5979534Z"
+							"startedAt": "2026-12-13T18:47:00.2963308Z",
+							"completedAt": "2026-12-13T18:47:00.3095756Z"
 						}
 					],
 					"reservation": null
@@ -4826,15 +5762,15 @@
 		{
 			"detail": {
 				"workflow": {
-					"id": "01a24d67-bed1-75d1-9d4c-f059a8cbce84",
+					"id": "01a270ba-5aba-7e0e-9c5c-f77569d1275c",
 					"kind": "library",
 					"name": "Send upload summaries",
 					"enabled": false,
 					"publishedRevision": null,
 					"draftChanged": true,
 					"triggerType": null,
-					"createdAt": "2026-12-06T22:09:34.4173731Z",
-					"updatedAt": "2026-12-06T22:09:34.4173731Z",
+					"createdAt": "2026-12-13T18:46:30.8424699Z",
+					"updatedAt": "2026-12-13T18:46:30.8424699Z",
 					"lastRun": null,
 					"recentFailures": 0,
 					"nextRunAt": null,
@@ -4864,7 +5800,7 @@
 							"type": "avenvail.ai.summarize@1",
 							"settings": {
 								"connection": {
-									"id": "01a24d67-bd21-7cd2-867a-95697f99979b"
+									"id": "01a270ba-577f-775e-a3a5-b2c15ab06f22"
 								},
 								"image": {
 									"ref": "steps.load.content"
@@ -4877,7 +5813,7 @@
 							"type": "avenvail.core.notify@1",
 							"settings": {
 								"connection": {
-									"id": "01a24d67-bda7-7a9f-80f0-c5a8c41d0c35"
+									"id": "01a270ba-5883-7d6a-a674-fb135f3faab9"
 								},
 								"title": {
 									"template": "{{ trigger.file.name }}"
@@ -4971,19 +5907,19 @@
 		{
 			"detail": {
 				"workflow": {
-					"id": "01a24d67-be83-7d2e-9330-43e2ffc83017",
+					"id": "01a270ba-5a28-77b9-a655-9ba23eeb51e5",
 					"kind": "library",
 					"name": "Tag pasted code",
 					"enabled": true,
 					"publishedRevision": 1,
 					"draftChanged": false,
 					"triggerType": "avenvail.core.paste-saved@1",
-					"createdAt": "2026-12-06T22:09:34.339431Z",
-					"updatedAt": "2026-12-06T22:09:34.4303833Z",
+					"createdAt": "2026-12-13T18:46:30.6963019Z",
+					"updatedAt": "2026-12-13T18:46:30.9153068Z",
 					"lastRun": {
-						"id": "01a24d67-de80-7935-89b0-1a44987813c8",
+						"id": "01a270ba-7db6-71ca-9ce6-1a2b6de88749",
 						"state": "succeeded",
-						"createdAt": "2026-12-06T22:09:42.5280163Z"
+						"createdAt": "2026-12-13T18:46:39.7980622Z"
 					},
 					"recentFailures": 0,
 					"nextRunAt": null,
@@ -5013,7 +5949,7 @@
 							"type": "avenvail.core.move-to-folder@1",
 							"settings": {
 								"folder": {
-									"id": "01a24d67-bcd2-714c-8185-5478429d69dc"
+									"id": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e"
 								}
 							}
 						}
@@ -5053,7 +5989,7 @@
 							"type": "avenvail.core.move-to-folder@1",
 							"settings": {
 								"folder": {
-									"id": "01a24d67-bcd2-714c-8185-5478429d69dc"
+									"id": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e"
 								}
 							}
 						}
@@ -5121,16 +6057,16 @@
 			"runs": [
 				{
 					"run": {
-						"id": "01a24d67-de80-7935-89b0-1a44987813c8",
-						"workflowId": "01a24d67-be83-7d2e-9330-43e2ffc83017",
-						"revisionId": "01a24d67-be8b-793a-bfca-69af13f0bef8",
+						"id": "01a270ba-7db6-71ca-9ce6-1a2b6de88749",
+						"workflowId": "01a270ba-5a28-77b9-a655-9ba23eeb51e5",
+						"revisionId": "01a270ba-5a38-7a1e-a254-94ae05758502",
 						"state": "succeeded",
-						"subjectFileId": "01a24d67-de78-71fe-907d-fbe82c0f3869",
+						"subjectFileId": "01a270ba-7c7a-75fb-b12f-99003cd8b37b",
 						"retryNumber": 0,
 						"cancelRequested": false,
-						"createdAt": "2026-12-06T22:09:42.5280163Z",
-						"startedAt": "2026-12-06T22:09:42.5291357Z",
-						"completedAt": "2026-12-06T22:09:42.5526392Z",
+						"createdAt": "2026-12-13T18:46:39.7980622Z",
+						"startedAt": "2026-12-13T18:46:39.8010578Z",
+						"completedAt": "2026-12-13T18:46:39.8370697Z",
 						"errorCode": null,
 						"errorMessage": null,
 						"historyDeleted": false,
@@ -5165,7 +6101,7 @@
 								"type": "avenvail.core.move-to-folder@1",
 								"settings": {
 									"folder": {
-										"id": "01a24d67-bcd2-714c-8185-5478429d69dc"
+										"id": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e"
 									}
 								}
 							}
@@ -5191,8 +6127,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:09:42.5280154Z",
-							"completedAt": "2026-12-06T22:09:42.5280154Z",
+							"startedAt": "2026-12-13T18:46:39.7980606Z",
+							"completedAt": "2026-12-13T18:46:39.7980606Z",
 							"errorMessage": null
 						},
 						{
@@ -5204,8 +6140,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:09:42.535507Z",
-							"completedAt": "2026-12-06T22:09:42.54277Z",
+							"startedAt": "2026-12-13T18:46:39.8112322Z",
+							"completedAt": "2026-12-13T18:46:39.8220704Z",
 							"errorMessage": null
 						},
 						{
@@ -5217,8 +6153,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:09:42.5470767Z",
-							"completedAt": "2026-12-06T22:09:42.5524349Z",
+							"startedAt": "2026-12-13T18:46:39.8293235Z",
+							"completedAt": "2026-12-13T18:46:39.83684Z",
 							"errorMessage": null
 						}
 					],
@@ -5239,7 +6175,7 @@
 							"outputs": {
 								"tags": [
 									{
-										"id": "01a24d67-d930-704c-8327-f05793b40734",
+										"id": "01a270ba-7740-7600-89c4-767f3813e499",
 										"name": "snippet"
 									}
 								]
@@ -5247,8 +6183,8 @@
 							"errorCode": null,
 							"errorMessage": null,
 							"log": null,
-							"startedAt": "2026-12-06T22:09:42.535507Z",
-							"completedAt": "2026-12-06T22:09:42.54277Z"
+							"startedAt": "2026-12-13T18:46:39.8112322Z",
+							"completedAt": "2026-12-13T18:46:39.8220704Z"
 						},
 						{
 							"stepId": "move",
@@ -5260,12 +6196,12 @@
 							"attempts": 1,
 							"settings": {
 								"folder": {
-									"id": "01a24d67-bcd2-714c-8185-5478429d69dc"
+									"id": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e"
 								}
 							},
 							"outputs": {
 								"folder": {
-									"id": "01a24d67-bcd2-714c-8185-5478429d69dc",
+									"id": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e",
 									"name": "Notes",
 									"path": "Notes"
 								}
@@ -5273,24 +6209,24 @@
 							"errorCode": null,
 							"errorMessage": null,
 							"log": null,
-							"startedAt": "2026-12-06T22:09:42.5470767Z",
-							"completedAt": "2026-12-06T22:09:42.5524349Z"
+							"startedAt": "2026-12-13T18:46:39.8293235Z",
+							"completedAt": "2026-12-13T18:46:39.83684Z"
 						}
 					],
 					"reservation": null
 				},
 				{
 					"run": {
-						"id": "01a24d67-d87c-7904-819c-dc746c6ea8ac",
-						"workflowId": "01a24d67-be83-7d2e-9330-43e2ffc83017",
-						"revisionId": "01a24d67-be8b-793a-bfca-69af13f0bef8",
+						"id": "01a270ba-763e-7e0d-8443-82438ed8b098",
+						"workflowId": "01a270ba-5a28-77b9-a655-9ba23eeb51e5",
+						"revisionId": "01a270ba-5a38-7a1e-a254-94ae05758502",
 						"state": "succeeded",
-						"subjectFileId": "01a24d67-d870-7072-b4db-f54f9eac3da3",
+						"subjectFileId": "01a270ba-7620-7b50-bcc1-746bd19b38e2",
 						"retryNumber": 0,
 						"cancelRequested": false,
-						"createdAt": "2026-12-06T22:09:40.9885046Z",
-						"startedAt": "2026-12-06T22:09:41.0689889Z",
-						"completedAt": "2026-12-06T22:09:41.3830897Z",
+						"createdAt": "2026-12-13T18:46:37.8861298Z",
+						"startedAt": "2026-12-13T18:46:38.0006147Z",
+						"completedAt": "2026-12-13T18:46:38.2350497Z",
 						"errorCode": null,
 						"errorMessage": null,
 						"historyDeleted": false,
@@ -5325,7 +6261,7 @@
 								"type": "avenvail.core.move-to-folder@1",
 								"settings": {
 									"folder": {
-										"id": "01a24d67-bcd2-714c-8185-5478429d69dc"
+										"id": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e"
 									}
 								}
 							}
@@ -5351,8 +6287,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:09:40.98845Z",
-							"completedAt": "2026-12-06T22:09:40.98845Z",
+							"startedAt": "2026-12-13T18:46:37.8860495Z",
+							"completedAt": "2026-12-13T18:46:37.8860495Z",
 							"errorMessage": null
 						},
 						{
@@ -5364,8 +6300,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:09:41.1158257Z",
-							"completedAt": "2026-12-06T22:09:41.190518Z",
+							"startedAt": "2026-12-13T18:46:38.070712Z",
+							"completedAt": "2026-12-13T18:46:38.1771513Z",
 							"errorMessage": null
 						},
 						{
@@ -5377,8 +6313,8 @@
 							"continuationReason": null,
 							"resumeAt": null,
 							"errorCode": null,
-							"startedAt": "2026-12-06T22:09:41.2191087Z",
-							"completedAt": "2026-12-06T22:09:41.3801657Z",
+							"startedAt": "2026-12-13T18:46:38.2170605Z",
+							"completedAt": "2026-12-13T18:46:38.2332814Z",
 							"errorMessage": null
 						}
 					],
@@ -5399,7 +6335,7 @@
 							"outputs": {
 								"tags": [
 									{
-										"id": "01a24d67-d930-704c-8327-f05793b40734",
+										"id": "01a270ba-7740-7600-89c4-767f3813e499",
 										"name": "snippet"
 									}
 								]
@@ -5407,8 +6343,8 @@
 							"errorCode": null,
 							"errorMessage": null,
 							"log": null,
-							"startedAt": "2026-12-06T22:09:41.1158257Z",
-							"completedAt": "2026-12-06T22:09:41.190518Z"
+							"startedAt": "2026-12-13T18:46:38.070712Z",
+							"completedAt": "2026-12-13T18:46:38.1771513Z"
 						},
 						{
 							"stepId": "move",
@@ -5420,12 +6356,12 @@
 							"attempts": 1,
 							"settings": {
 								"folder": {
-									"id": "01a24d67-bcd2-714c-8185-5478429d69dc"
+									"id": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e"
 								}
 							},
 							"outputs": {
 								"folder": {
-									"id": "01a24d67-bcd2-714c-8185-5478429d69dc",
+									"id": "01a270ba-56fe-7e7d-8b6c-f22bbd897f5e",
 									"name": "Notes",
 									"path": "Notes"
 								}
@@ -5433,8 +6369,8 @@
 							"errorCode": null,
 							"errorMessage": null,
 							"log": null,
-							"startedAt": "2026-12-06T22:09:41.2191087Z",
-							"completedAt": "2026-12-06T22:09:41.3801657Z"
+							"startedAt": "2026-12-13T18:46:38.2170605Z",
+							"completedAt": "2026-12-13T18:46:38.2332814Z"
 						}
 					],
 					"reservation": null
@@ -5445,7 +6381,7 @@
 	"connections": [
 		{
 			"detail": {
-				"id": "01a24d67-bd98-78d3-a1bb-e1985d567f9c",
+				"id": "01a270ba-5868-7988-add3-09e49bfce231",
 				"typeId": "avenvail.ocr.worker",
 				"presetId": "avenvail-ocr",
 				"hosting": "local",
@@ -5487,14 +6423,19 @@
 				"today": null,
 				"usedBy": [
 					{
-						"workflowId": "01a24d67-be9a-79be-9556-754b7cede200",
+						"workflowId": "01a270ba-5a55-7975-a703-4962259f99cb",
 						"name": "Make images searchable"
 					}
 				],
 				"revision": 1,
-				"createdAt": "2026-12-06T22:09:34.1041614Z",
-				"updatedAt": "2026-12-06T22:09:34.1041614Z",
-				"timeoutSeconds": null
+				"createdAt": "2026-12-13T18:46:30.2485888Z",
+				"updatedAt": "2026-12-13T18:46:30.2485888Z",
+				"timeoutSeconds": null,
+				"destination": {
+					"origin": "http://avenvail-ocr.home.arpa:8080",
+					"host": "avenvail-ocr.home.arpa",
+					"hosted": false
+				}
 			},
 			"usage": {
 				"items": []
@@ -5502,7 +6443,76 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d67-bda1-71a7-a190-797c0c0dbad7",
+				"id": "01a270ba-5893-702d-820f-d80ddf3b9524",
+				"typeId": "avenvail.transcription.worker",
+				"presetId": "avenvail-transcription",
+				"hosting": "local",
+				"installed": true,
+				"name": "Avenvail Transcription",
+				"settings": {
+					"url": "http://avenvail-transcribe.home.arpa:8080",
+					"model": "small",
+					"apiKey": {
+						"set": true
+					}
+				},
+				"features": {
+					"transcription@1": [
+						"segments",
+						"words",
+						"language-detection",
+						"confidence",
+						"translate"
+					]
+				},
+				"provides": [
+					{
+						"key": "transcription@1",
+						"id": "transcription",
+						"version": 1,
+						"name": "Transcription",
+						"features": [
+							"segments",
+							"words",
+							"language-detection",
+							"confidence",
+							"translate"
+						]
+					}
+				],
+				"endpoint": "http://avenvail-transcribe.home.arpa:8080/",
+				"allowPrivateNetwork": false,
+				"limits": {
+					"perMinute": null,
+					"perDay": null,
+					"concurrent": null,
+					"tokensPerDay": null
+				},
+				"lastTest": null,
+				"today": null,
+				"usedBy": [
+					{
+						"workflowId": "01a270ba-5ad4-7bc6-804c-febf8e9336fc",
+						"name": "Meeting notes from a recording"
+					}
+				],
+				"revision": 1,
+				"createdAt": "2026-12-13T18:46:30.2916652Z",
+				"updatedAt": "2026-12-13T18:46:30.2916653Z",
+				"timeoutSeconds": null,
+				"destination": {
+					"origin": "http://avenvail-transcribe.home.arpa:8080",
+					"host": "avenvail-transcribe.home.arpa",
+					"hosted": false
+				}
+			},
+			"usage": {
+				"items": []
+			}
+		},
+		{
+			"detail": {
+				"id": "01a270ba-5878-70c0-835f-98086994fb3d",
 				"typeId": "avenvail.webdav.server",
 				"presetId": "nextcloud",
 				"hosting": "self-hosted",
@@ -5539,14 +6549,19 @@
 				"today": null,
 				"usedBy": [
 					{
-						"workflowId": "01a24d67-be68-754c-9a32-4d1a3bc18407",
+						"workflowId": "01a270ba-59f8-7c2a-b1bf-03a370b9239b",
 						"name": "Back up photos"
 					}
 				],
 				"revision": 1,
-				"createdAt": "2026-12-06T22:09:34.113086Z",
-				"updatedAt": "2026-12-06T22:09:34.1130861Z",
-				"timeoutSeconds": null
+				"createdAt": "2026-12-13T18:46:30.2642911Z",
+				"updatedAt": "2026-12-13T18:46:30.2642911Z",
+				"timeoutSeconds": null,
+				"destination": {
+					"origin": "https://nas.home.arpa:443",
+					"host": "nas.home.arpa",
+					"hosted": false
+				}
 			},
 			"usage": {
 				"items": []
@@ -5554,7 +6569,7 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d67-bd21-7cd2-867a-95697f99979b",
+				"id": "01a270ba-577f-775e-a3a5-b2c15ab06f22",
 				"typeId": "avenvail.ai.openai-compatible",
 				"presetId": "ollama",
 				"hosting": "local",
@@ -5612,14 +6627,23 @@
 				"today": null,
 				"usedBy": [
 					{
-						"workflowId": "01a24d67-beb7-7f84-974e-4aa656a96d42",
+						"workflowId": "01a270ba-5a8d-727c-b2a6-bdaf0827d006",
 						"name": "Extract receipt details"
+					},
+					{
+						"workflowId": "01a270ba-5ad4-7bc6-804c-febf8e9336fc",
+						"name": "Meeting notes from a recording"
 					}
 				],
 				"revision": 1,
-				"createdAt": "2026-12-06T22:09:33.9853913Z",
-				"updatedAt": "2026-12-06T22:09:33.9853914Z",
-				"timeoutSeconds": null
+				"createdAt": "2026-12-13T18:46:30.0152387Z",
+				"updatedAt": "2026-12-13T18:46:30.015239Z",
+				"timeoutSeconds": null,
+				"destination": {
+					"origin": "http://ollama.home.arpa:11434",
+					"host": "ollama.home.arpa",
+					"hosted": false
+				}
 			},
 			"usage": {
 				"items": []
@@ -5627,7 +6651,7 @@
 		},
 		{
 			"detail": {
-				"id": "01a24d67-bda7-7a9f-80f0-c5a8c41d0c35",
+				"id": "01a270ba-5883-7d6a-a674-fb135f3faab9",
 				"typeId": "avenvail.notifications.ntfy",
 				"presetId": null,
 				"hosting": null,
@@ -5672,9 +6696,14 @@
 				"today": null,
 				"usedBy": [],
 				"revision": 1,
-				"createdAt": "2026-12-06T22:09:34.1194643Z",
-				"updatedAt": "2026-12-06T22:09:34.1194643Z",
-				"timeoutSeconds": null
+				"createdAt": "2026-12-13T18:46:30.2759274Z",
+				"updatedAt": "2026-12-13T18:46:30.2759275Z",
+				"timeoutSeconds": null,
+				"destination": {
+					"origin": "https://ntfy.home.arpa:443",
+					"host": "ntfy.home.arpa",
+					"hosted": false
+				}
 			},
 			"usage": {
 				"items": []
@@ -8512,6 +9541,16 @@
 							"x-bindable": true,
 							"x-advanced": false,
 							"x-group": "source"
+						},
+						"olderOnly": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Only older copies",
+							"description": "Counts only copies added before this file. When copies arrive together, the first one continues on No, so one of them is always kept.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false
 						}
 					},
 					"required": []
@@ -8926,7 +9965,7 @@
 				"description": "Runs once a file's thumbnail, media details and other processing are done.",
 				"icon": "i-lucide-list-checks",
 				"pluginId": "avenvail.core",
-				"pluginRelease": "0.11.0-preview.4f6e794+4f6e794ae41187cbbb6f0fc7f002398b6714a5d8",
+				"pluginRelease": "1.0.0",
 				"outputs": [
 					{
 						"name": "file",
@@ -8952,6 +9991,15 @@
 						"sensitive": false,
 						"label": "Waiting for a connection",
 						"description": "A processor needs a connection nobody has added, such as Avenvail Media for videos.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "hasTranscript",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Has transcript",
+						"description": "The file has a current transcript, such as from automatic transcription.",
 						"mayBeEmpty": false,
 						"example": null
 					}
@@ -11593,6 +12641,144 @@
 				"runsOnFiles": null
 			},
 			{
+				"type": "avenvail.core.upload-quarantined@1",
+				"id": "avenvail.core.upload-quarantined",
+				"version": 1,
+				"kind": "trigger",
+				"category": "triggers",
+				"name": "Upload quarantined",
+				"description": "Runs when an upload is held in quarantine because its intake workflow didn't save it.",
+				"icon": "i-lucide-shield-alert",
+				"pluginId": "avenvail.core",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "name",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "The upload's file name.",
+						"mayBeEmpty": false,
+						"example": "IMG_2231.heic"
+					},
+					{
+						"name": "mimeType",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": null,
+						"mayBeEmpty": false,
+						"example": "image/heic"
+					},
+					{
+						"name": "size",
+						"type": "number",
+						"sensitive": false,
+						"label": null,
+						"description": "Size in bytes.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "workflow",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "The name of the intake workflow that didn't save it.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "error",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "Why the run failed.",
+						"mayBeEmpty": true,
+						"example": null
+					},
+					{
+						"name": "quarantinedAt",
+						"type": "date-time",
+						"sensitive": false,
+						"label": null,
+						"description": null,
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "expiresAt",
+						"type": "date-time",
+						"sensitive": false,
+						"label": null,
+						"description": "When the upload is deleted unless it's released.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "url",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "The Quarantine page, where the upload can be released, retried or deleted.",
+						"mayBeEmpty": false,
+						"example": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"mimeTypes": {
+							"x-type": "string-list",
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"maxItems": 20,
+							"title": "File types",
+							"description": "Kinds of files such as images or documents, or MIME types such as image/png or image/*. Empty means every upload.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-editor": "file-types"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": false,
+				"dataTransmitted": "none",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "light",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": "library",
+				"eventType": "upload.quarantined",
+				"latest": true,
+				"workflowKinds": [
+					"library"
+				],
+				"aliases": [],
+				"keywords": [
+					"quarantine",
+					"failed",
+					"intake",
+					"error",
+					"alert"
+				],
+				"groups": [],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": false
+			},
+			{
 				"type": "avenvail.core.wait@1",
 				"id": "avenvail.core.wait",
 				"version": 1,
@@ -11944,144 +13130,6 @@
 				"surface": "inline",
 				"initialSettings": null,
 				"runsOnFiles": null
-			},
-			{
-				"type": "avenvail.core.upload-quarantined@1",
-				"id": "avenvail.core.upload-quarantined",
-				"version": 1,
-				"kind": "trigger",
-				"category": "triggers",
-				"name": "Upload quarantined",
-				"description": "Runs when an upload is held in quarantine because its intake workflow didn't save it.",
-				"icon": "i-lucide-shield-alert",
-				"pluginId": "avenvail.core",
-				"pluginRelease": "0.11.0-preview.4f6e794+4f6e794ae41187cbbb6f0fc7f002398b6714a5d8",
-				"outputs": [
-					{
-						"name": "name",
-						"type": "string",
-						"sensitive": false,
-						"label": null,
-						"description": "The upload's file name.",
-						"mayBeEmpty": false,
-						"example": "IMG_2231.heic"
-					},
-					{
-						"name": "mimeType",
-						"type": "string",
-						"sensitive": false,
-						"label": null,
-						"description": null,
-						"mayBeEmpty": false,
-						"example": "image/heic"
-					},
-					{
-						"name": "size",
-						"type": "number",
-						"sensitive": false,
-						"label": null,
-						"description": "Size in bytes.",
-						"mayBeEmpty": false,
-						"example": null
-					},
-					{
-						"name": "workflow",
-						"type": "string",
-						"sensitive": false,
-						"label": null,
-						"description": "The name of the intake workflow that didn't save it.",
-						"mayBeEmpty": false,
-						"example": null
-					},
-					{
-						"name": "error",
-						"type": "string",
-						"sensitive": false,
-						"label": null,
-						"description": "Why the run failed.",
-						"mayBeEmpty": true,
-						"example": null
-					},
-					{
-						"name": "quarantinedAt",
-						"type": "date-time",
-						"sensitive": false,
-						"label": null,
-						"description": null,
-						"mayBeEmpty": false,
-						"example": null
-					},
-					{
-						"name": "expiresAt",
-						"type": "date-time",
-						"sensitive": false,
-						"label": null,
-						"description": "When the upload is deleted unless it's released.",
-						"mayBeEmpty": false,
-						"example": null
-					},
-					{
-						"name": "url",
-						"type": "string",
-						"sensitive": false,
-						"label": null,
-						"description": "The Quarantine page, where the upload can be released, retried or deleted.",
-						"mayBeEmpty": false,
-						"example": null
-					}
-				],
-				"ports": [
-					"next"
-				],
-				"settings": {
-					"type": "object",
-					"additionalProperties": false,
-					"properties": {
-						"mimeTypes": {
-							"x-type": "string-list",
-							"type": "array",
-							"items": {
-								"type": "string"
-							},
-							"maxItems": 20,
-							"title": "File types",
-							"description": "Kinds of files such as images or documents, or MIME types such as image/png or image/*. Empty means every upload.",
-							"x-nullable": true,
-							"x-bindable": false,
-							"x-advanced": false,
-							"x-editor": "file-types"
-						}
-					},
-					"required": []
-				},
-				"internalMutation": false,
-				"externalProcessing": false,
-				"dataTransmitted": "none",
-				"externalMutation": false,
-				"mayCost": false,
-				"retrySafety": "safe",
-				"resourceClass": "light",
-				"adminOnly": false,
-				"timeoutSeconds": 120,
-				"maxAttempts": 3,
-				"workflowKind": "library",
-				"eventType": "upload.quarantined",
-				"latest": true,
-				"workflowKinds": [
-					"library"
-				],
-				"aliases": [],
-				"keywords": [
-					"quarantine",
-					"failed",
-					"intake",
-					"error",
-					"alert"
-				],
-				"groups": [],
-				"surface": "inline",
-				"initialSettings": null,
-				"runsOnFiles": false
 			},
 			{
 				"type": "avenvail.email.send@1",
@@ -13344,7 +14392,7 @@
 						"type": "list",
 						"sensitive": true,
 						"label": "Words",
-						"description": "Each word with its confidence and position in the image, up to 2000. Empty for documents.",
+						"description": "Each word with its confidence and position in the image, up to 2000. Empty for documents, and for engines that return text without word positions, such as Mistral OCR, LlamaParse and AI vision models.",
 						"mayBeEmpty": false,
 						"example": null
 					},
@@ -14351,6 +15399,426 @@
 				"runsOnFiles": null
 			},
 			{
+				"type": "avenvail.transcription.save-subtitles@1",
+				"id": "avenvail.transcription.save-subtitles",
+				"version": 1,
+				"kind": "action",
+				"category": "content",
+				"name": "Save subtitles",
+				"description": "Saves a transcript as an SRT or WebVTT subtitle file next to the recording.",
+				"icon": "i-lucide-captions",
+				"pluginId": "avenvail.transcription",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "file",
+						"type": "file",
+						"sensitive": false,
+						"label": "Subtitle file",
+						"description": null,
+						"mayBeEmpty": false,
+						"example": null
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"format": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"srt",
+								"web-vtt"
+							],
+							"default": "srt",
+							"title": "Format",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "srt",
+									"label": "SRT",
+									"help": "Works with most players and video editors.",
+									"workflowKind": null
+								},
+								{
+									"value": "web-vtt",
+									"label": "WebVTT",
+									"help": "For web players.",
+									"workflowKind": null
+								}
+							]
+						},
+						"segments": {
+							"x-type": "working-attachment",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Transcript",
+							"description": "A Transcribe step's Segments. Leave empty to use the file's saved transcript.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "File",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"name": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 255,
+							"title": "Name",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "destination",
+							"x-placeholder": "The recording's name"
+						},
+						"folder": {
+							"x-type": "folder",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Folder",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "destination",
+							"x-placeholder": "The recording's folder"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": true,
+				"externalProcessing": false,
+				"dataTransmitted": "none",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "io",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Export subtitles",
+					"Captions file"
+				],
+				"keywords": [
+					"srt",
+					"vtt",
+					"webvtt",
+					"subtitles",
+					"captions",
+					"transcript"
+				],
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which transcript?",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					},
+					{
+						"id": "destination",
+						"label": "Destination",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
+				"type": "avenvail.transcription.transcribe@1",
+				"id": "avenvail.transcription.transcribe",
+				"version": 1,
+				"kind": "transform",
+				"category": "ai-and-text",
+				"name": "Transcribe",
+				"description": "Turns speech in an audio or video file into text, with timestamps for subtitles.",
+				"icon": "i-lucide-audio-lines",
+				"pluginId": "avenvail.transcription",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "text",
+						"type": "working-attachment",
+						"sensitive": true,
+						"label": "Text",
+						"description": "The whole transcript as plain paragraphs, for an AI step or Add attachment. Up to 16 MiB.",
+						"mayBeEmpty": true,
+						"example": null
+					},
+					{
+						"name": "segments",
+						"type": "working-attachment",
+						"sensitive": true,
+						"label": "Segments",
+						"description": "The transcript with its timestamps, for Save subtitles.",
+						"mayBeEmpty": true,
+						"example": null
+					},
+					{
+						"name": "language",
+						"type": "string",
+						"sensitive": false,
+						"label": null,
+						"description": "The spoken language, such as en.",
+						"mayBeEmpty": true,
+						"example": "en"
+					},
+					{
+						"name": "outputLanguage",
+						"type": "string",
+						"sensitive": false,
+						"label": "Output language",
+						"description": "The transcript's language: the spoken one, or en when translated.",
+						"mayBeEmpty": true,
+						"example": "en"
+					},
+					{
+						"name": "duration",
+						"type": "number",
+						"sensitive": false,
+						"label": "Duration",
+						"description": "The recording's length in seconds.",
+						"mayBeEmpty": true,
+						"example": "1832.5"
+					},
+					{
+						"name": "segmentCount",
+						"type": "number",
+						"sensitive": false,
+						"label": "Segment count",
+						"description": "How many timed parts the transcript has. 0 when the engine gives no timestamps.",
+						"mayBeEmpty": false,
+						"example": "412"
+					},
+					{
+						"name": "characters",
+						"type": "number",
+						"sensitive": false,
+						"label": "Length",
+						"description": "How many characters the text has, to compare with an AI step's input limit.",
+						"mayBeEmpty": false,
+						"example": "24310"
+					},
+					{
+						"name": "reused",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Reused existing transcript",
+						"description": "The file's transcript was used instead of transcribing again.",
+						"mayBeEmpty": false,
+						"example": null
+					}
+				],
+				"ports": [
+					"next",
+					"no-speech"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "transcription",
+							"x-capability-version": 1,
+							"x-features": [],
+							"title": "Connection",
+							"description": "Leave empty to use the connection set for the instance in Processing settings.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "engine",
+							"x-placeholder": "Instance default"
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Recording",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Transcribe content from an earlier step instead of a library file. It isn't saved as a transcript.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"language": {
+							"x-type": "string",
+							"type": "string",
+							"maxLength": 35,
+							"pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$",
+							"title": "Language",
+							"description": "The spoken language as a code such as en or de, when detection gets it wrong.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "engine",
+							"x-placeholder": "Detect it"
+						},
+						"translate": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Translate to English",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "engine"
+						},
+						"reuseCurrent": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": true,
+							"title": "Use the existing transcript",
+							"description": "When the file already has a transcript made the same way, use it instead of transcribing again. Corrections made to it are kept.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false
+						},
+						"saveToFile": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": true,
+							"title": "Save as the file's transcript",
+							"description": "Keep the result with the file, where search, captions and the Transcript section find it. A transcript with corrections is never replaced.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "io",
+				"adminOnly": false,
+				"timeoutSeconds": 120,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Speech to text",
+					"Transcription",
+					"Whisper"
+				],
+				"keywords": [
+					"speech",
+					"audio",
+					"video",
+					"voice",
+					"meeting",
+					"recording",
+					"podcast",
+					"whisper",
+					"subtitles",
+					"captions",
+					"dictation"
+				],
+				"groups": [
+					{
+						"id": "engine",
+						"label": "Transcription",
+						"collapsible": false,
+						"help": null,
+						"emptySummary": null,
+						"advanced": false,
+						"columns": 2,
+						"addOptional": false
+					},
+					{
+						"id": "inputs",
+						"label": "Which recording?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
 				"type": "avenvail.webdav.copy@1",
 				"id": "avenvail.webdav.copy",
 				"version": 1,
@@ -15146,6 +16614,107 @@
 					"group": null
 				},
 				{
+					"id": "avenvail.media.worker",
+					"name": "Avenvail Media",
+					"description": "Video posters and media details, on your server",
+					"icon": "i-lucide-clapperboard",
+					"pluginId": "avenvail.media",
+					"pluginRelease": "1.0.0",
+					"timeoutSeconds": 300,
+					"settingsVersion": 1,
+					"canSendTest": false,
+					"provides": [
+						{
+							"key": "media@1",
+							"id": "media",
+							"version": 1,
+							"name": "Media processing",
+							"features": [
+								"probe",
+								"poster",
+								"audio"
+							]
+						}
+					],
+					"settings": {
+						"type": "object",
+						"additionalProperties": false,
+						"properties": {
+							"url": {
+								"x-type": "string",
+								"type": "string",
+								"maxLength": 2000,
+								"pattern": "^https?://\\S+$",
+								"title": "Worker address",
+								"description": "Where Avenvail reaches the media worker. With Docker Compose it's http://avenvail-media:8080.",
+								"x-nullable": false,
+								"x-bindable": false,
+								"x-advanced": false
+							},
+							"apiKey": {
+								"x-type": "string",
+								"type": "string",
+								"x-secret": true,
+								"maxLength": 500,
+								"title": "API key",
+								"description": "The worker's MEDIA_TOKEN. Encrypted, and never shown again.",
+								"x-nullable": false,
+								"x-bindable": false,
+								"x-advanced": false
+							}
+						},
+						"required": [
+							"url",
+							"apiKey"
+						]
+					},
+					"presets": [
+						{
+							"id": "avenvail-media",
+							"name": "Avenvail Media",
+							"description": "Video posters and media details, on your server",
+							"icon": "i-lucide-clapperboard",
+							"settings": {
+								"url": "http://avenvail-media:8080"
+							},
+							"hosting": "local",
+							"docsPath": "/media",
+							"category": "media",
+							"logo": null,
+							"setupUrl": "https://docs.avenvail.dev/media",
+							"keywords": [
+								"media",
+								"video",
+								"audio",
+								"ffmpeg",
+								"thumbnails",
+								"posters"
+							],
+							"advanced": [],
+							"primary": [],
+							"required": [],
+							"setup": "Runs ffmpeg in a container next to Avenvail, so files never leave your server. Start it with docker compose --profile media up -d, then use its AVENVAIL_MEDIA_TOKEN value as the API key. Which media processing runs automatically is chosen under Settings > Processing.",
+							"capabilities": [
+								"media@1"
+							],
+							"group": null
+						}
+					],
+					"category": "media",
+					"logo": null,
+					"setupUrl": "https://docs.avenvail.dev/media",
+					"keywords": [
+						"media",
+						"video",
+						"audio",
+						"ffmpeg",
+						"thumbnails",
+						"posters"
+					],
+					"listed": false,
+					"group": null
+				},
+				{
 					"id": "avenvail.ocr.worker",
 					"name": "Avenvail OCR",
 					"description": "Private text recognition on your server",
@@ -15251,6 +16820,126 @@
 						"text recognition",
 						"scan",
 						"screenshots"
+					],
+					"listed": false,
+					"group": null
+				},
+				{
+					"id": "avenvail.transcription.worker",
+					"name": "Avenvail Transcription",
+					"description": "Speech to text with whisper.cpp, on your server",
+					"icon": "i-lucide-audio-lines",
+					"pluginId": "avenvail.transcription",
+					"pluginRelease": "1.0.0",
+					"timeoutSeconds": 300,
+					"settingsVersion": 1,
+					"canSendTest": false,
+					"provides": [
+						{
+							"key": "transcription@1",
+							"id": "transcription",
+							"version": 1,
+							"name": "Transcription",
+							"features": [
+								"segments",
+								"words",
+								"language-detection",
+								"confidence",
+								"translate"
+							]
+						}
+					],
+					"settings": {
+						"type": "object",
+						"additionalProperties": false,
+						"properties": {
+							"url": {
+								"x-type": "string",
+								"type": "string",
+								"maxLength": 2000,
+								"pattern": "^https?://\\S+$",
+								"title": "Worker address",
+								"description": "Where Avenvail reaches the transcription worker. With Docker Compose it's http://avenvail-transcribe:8080.",
+								"x-nullable": false,
+								"x-bindable": false,
+								"x-advanced": false
+							},
+							"apiKey": {
+								"x-type": "string",
+								"type": "string",
+								"x-secret": true,
+								"maxLength": 500,
+								"title": "API key",
+								"description": "The worker's TRANSCRIBE_TOKEN. Encrypted, and never shown again.",
+								"x-nullable": false,
+								"x-bindable": false,
+								"x-advanced": false
+							},
+							"model": {
+								"x-type": "string",
+								"type": "string",
+								"maxLength": 100,
+								"pattern": "^[a-z0-9][a-z0-9.\\-]*$",
+								"default": "small",
+								"title": "Model",
+								"description": "Which installed model transcribes. Install models on this page once the connection is saved.",
+								"x-nullable": false,
+								"x-bindable": false,
+								"x-advanced": false,
+								"x-editor": "transcription-model"
+							}
+						},
+						"required": [
+							"url",
+							"apiKey",
+							"model"
+						]
+					},
+					"presets": [
+						{
+							"id": "avenvail-transcription",
+							"name": "Avenvail Transcription",
+							"description": "Speech to text with whisper.cpp, on your server",
+							"icon": "i-lucide-audio-lines",
+							"settings": {
+								"url": "http://avenvail-transcribe:8080",
+								"model": "small"
+							},
+							"hosting": "local",
+							"docsPath": "/transcription",
+							"category": "transcription",
+							"logo": null,
+							"setupUrl": "https://docs.avenvail.dev/transcription",
+							"keywords": [
+								"transcription",
+								"transcribe",
+								"speech",
+								"whisper",
+								"audio",
+								"captions",
+								"subtitles"
+							],
+							"advanced": [],
+							"primary": [],
+							"required": [],
+							"setup": "Runs whisper.cpp in a container next to Avenvail, so recordings never leave your server. Start it with docker compose --profile transcribe up -d, then use its AVENVAIL_TRANSCRIBE_TOKEN value as the API key. Install a model on the connection's page once it's saved.",
+							"capabilities": [
+								"transcription@1"
+							],
+							"group": null
+						}
+					],
+					"category": "transcription",
+					"logo": null,
+					"setupUrl": "https://docs.avenvail.dev/transcription",
+					"keywords": [
+						"transcription",
+						"transcribe",
+						"speech",
+						"whisper",
+						"audio",
+						"captions",
+						"subtitles"
 					],
 					"listed": false,
 					"group": null
@@ -16382,7 +18071,7 @@
 					"pluginId": "avenvail.ai",
 					"pluginRelease": "1.0.0",
 					"timeoutSeconds": 180,
-					"settingsVersion": 4,
+					"settingsVersion": 5,
 					"canSendTest": false,
 					"provides": [
 						{
@@ -16423,6 +18112,18 @@
 							"version": 1,
 							"name": "Text recognition (OCR)",
 							"features": []
+						},
+						{
+							"key": "transcription@1",
+							"id": "transcription",
+							"version": 1,
+							"name": "Transcription",
+							"features": [
+								"segments",
+								"words",
+								"language-detection",
+								"translate"
+							]
 						}
 					],
 					"settings": {
@@ -16616,6 +18317,29 @@
 								"x-advanced": true,
 								"x-editor": "ai-extraction-model",
 								"x-placeholder": "No default model"
+							},
+							"transcriptionModel": {
+								"x-type": "string",
+								"type": "string",
+								"maxLength": 200,
+								"title": "Transcription model",
+								"description": "A speech-to-text model on this service, such as whisper-1 on OpenAI or whisper-large-v3 on Groq. Empty means the connection doesn't transcribe.",
+								"x-nullable": true,
+								"x-bindable": false,
+								"x-advanced": true,
+								"x-placeholder": "Doesn't transcribe"
+							},
+							"maxUploadMegabytes": {
+								"x-type": "number",
+								"type": "number",
+								"minimum": 1,
+								"maximum": 4096,
+								"title": "Max upload size (MB)",
+								"description": "The largest recording the service takes for transcription: 25 for OpenAI and Groq's free tier. Larger ones are compressed first through a media connection, or refused.",
+								"x-nullable": true,
+								"x-bindable": false,
+								"x-advanced": true,
+								"x-placeholder": "No limit"
 							}
 						},
 						"required": [
@@ -16709,6 +18433,7 @@
 							"icon": "i-lucide-cloud",
 							"settings": {
 								"baseUrl": "https://api.openai.com/v1",
+								"maxUploadMegabytes": 25,
 								"decisions": "open-ai",
 								"defaultDecisionModel": "gpt-6-luna"
 							},
@@ -16745,7 +18470,8 @@
 							"description": "High-speed hosted inference",
 							"icon": "i-lucide-cloud",
 							"settings": {
-								"baseUrl": "https://api.groq.com/openai/v1"
+								"baseUrl": "https://api.groq.com/openai/v1",
+								"maxUploadMegabytes": 25
 							},
 							"hosting": "hosted",
 							"docsPath": "/connections/ai-providers",
@@ -18108,6 +19834,287 @@
 					"group": null
 				},
 				{
+					"id": "avenvail.transcription.openai-compatible",
+					"name": "Speech-to-text server",
+					"description": "Any server with an OpenAI-compatible audio API, such as Speaches, LocalAI or the whisper.cpp server",
+					"icon": "i-lucide-audio-lines",
+					"pluginId": "avenvail.transcription",
+					"pluginRelease": "1.0.0",
+					"timeoutSeconds": 300,
+					"settingsVersion": 1,
+					"canSendTest": false,
+					"provides": [
+						{
+							"key": "transcription@1",
+							"id": "transcription",
+							"version": 1,
+							"name": "Transcription",
+							"features": [
+								"segments",
+								"words",
+								"language-detection",
+								"translate"
+							]
+						}
+					],
+					"settings": {
+						"type": "object",
+						"additionalProperties": false,
+						"properties": {
+							"baseUrl": {
+								"x-type": "string",
+								"type": "string",
+								"maxLength": 500,
+								"pattern": "^https?://\\S+$",
+								"title": "Address",
+								"description": "The API's base address, ending in /v1 for most servers. Avenvail adds /audio/transcriptions.",
+								"x-nullable": false,
+								"x-bindable": false,
+								"x-advanced": false
+							},
+							"apiKey": {
+								"x-type": "string",
+								"type": "string",
+								"x-secret": true,
+								"maxLength": 1000,
+								"title": "API key",
+								"description": "Encrypted, and never shown again. Leave empty for servers without one.",
+								"x-nullable": true,
+								"x-bindable": false,
+								"x-advanced": false
+							},
+							"model": {
+								"x-type": "string",
+								"type": "string",
+								"maxLength": 200,
+								"title": "Model",
+								"description": "Sent as the request's model. Servers that serve one model may ignore it.",
+								"x-nullable": true,
+								"x-bindable": false,
+								"x-advanced": false,
+								"x-placeholder": "Server default"
+							},
+							"maxUploadMegabytes": {
+								"x-type": "number",
+								"type": "number",
+								"minimum": 1,
+								"maximum": 4096,
+								"title": "Max upload size (MB)",
+								"description": "The largest recording the server takes. Larger ones are compressed first through a media connection, or refused. Empty means no limit.",
+								"x-nullable": true,
+								"x-bindable": false,
+								"x-advanced": false,
+								"x-placeholder": "No limit"
+							},
+							"timestamps": {
+								"x-type": "string",
+								"type": "string",
+								"enum": [
+									"none",
+									"segments",
+									"words"
+								],
+								"default": "segments",
+								"title": "Timestamps",
+								"description": "How much timing the server's verbose_json answers carry. Timestamps make captions and subtitles possible.",
+								"x-nullable": false,
+								"x-bindable": false,
+								"x-advanced": false,
+								"x-choices": [
+									{
+										"value": "words",
+										"label": "Segments and words",
+										"help": null,
+										"workflowKind": null
+									},
+									{
+										"value": "segments",
+										"label": "Segments",
+										"help": null,
+										"workflowKind": null
+									},
+									{
+										"value": "none",
+										"label": "Text only",
+										"help": "For servers without verbose_json.",
+										"workflowKind": null
+									}
+								]
+							},
+							"translation": {
+								"x-type": "string",
+								"type": "string",
+								"enum": [
+									"none",
+									"endpoint",
+									"field"
+								],
+								"default": "none",
+								"title": "Translation to English",
+								"description": "Whether and how the server translates speech to English.",
+								"x-nullable": false,
+								"x-bindable": false,
+								"x-advanced": false,
+								"x-choices": [
+									{
+										"value": "none",
+										"label": "Not offered",
+										"help": null,
+										"workflowKind": null
+									},
+									{
+										"value": "endpoint",
+										"label": "/audio/translations",
+										"help": "As OpenAI, Groq and Speaches serve it.",
+										"workflowKind": null
+									},
+									{
+										"value": "field",
+										"label": "translate field",
+										"help": "A translate=true field, as LocalAI and the whisper.cpp server take it.",
+										"workflowKind": null
+									}
+								]
+							}
+						},
+						"required": [
+							"baseUrl"
+						]
+					},
+					"presets": [
+						{
+							"id": "speaches",
+							"name": "Speaches",
+							"description": "faster-whisper models behind an OpenAI-compatible API",
+							"icon": "i-lucide-audio-lines",
+							"settings": {
+								"baseUrl": "http://speaches:8000/v1",
+								"model": "Systran/faster-whisper-small",
+								"timestamps": "words",
+								"translation": "endpoint"
+							},
+							"hosting": "local",
+							"docsPath": null,
+							"category": "transcription",
+							"logo": null,
+							"setupUrl": "https://speaches.ai/",
+							"keywords": [
+								"speaches",
+								"faster-whisper",
+								"whisper"
+							],
+							"advanced": [],
+							"primary": [],
+							"required": [],
+							"setup": "Speaches serves faster-whisper models. Download the model on the Speaches server first, such as with its POST /v1/models/{model} endpoint.",
+							"capabilities": [
+								"transcription@1"
+							],
+							"group": "local"
+						},
+						{
+							"id": "localai",
+							"name": "LocalAI",
+							"description": "Whisper and other speech models in LocalAI",
+							"icon": "i-lucide-audio-lines",
+							"settings": {
+								"baseUrl": "http://localai:8080/v1",
+								"model": "whisper-1",
+								"timestamps": "segments",
+								"translation": "field"
+							},
+							"hosting": "local",
+							"docsPath": null,
+							"category": "transcription",
+							"logo": null,
+							"setupUrl": "https://localai.io/features/audio-to-text/",
+							"keywords": [
+								"localai",
+								"whisper"
+							],
+							"advanced": [],
+							"primary": [],
+							"required": [],
+							"setup": "Use the name of a transcription model installed in LocalAI as the model.",
+							"capabilities": [
+								"transcription@1"
+							],
+							"group": "local"
+						},
+						{
+							"id": "whisper-cpp",
+							"name": "whisper.cpp server",
+							"description": "The whisper.cpp project's own HTTP server",
+							"icon": "i-lucide-audio-lines",
+							"settings": {
+								"baseUrl": "http://whisper-cpp:8080/v1",
+								"timestamps": "segments",
+								"translation": "field"
+							},
+							"hosting": "local",
+							"docsPath": null,
+							"category": "transcription",
+							"logo": null,
+							"setupUrl": "https://github.com/ggml-org/whisper.cpp/tree/master/examples/server",
+							"keywords": [
+								"whisper.cpp",
+								"whisper-server",
+								"ggml"
+							],
+							"advanced": [],
+							"primary": [],
+							"required": [],
+							"setup": "Start whisper-server with --inference-path /v1/audio/transcriptions so it answers where Avenvail asks. It serves the one model it was started with.",
+							"capabilities": [
+								"transcription@1"
+							],
+							"group": "local"
+						},
+						{
+							"id": "generic",
+							"name": "Other speech-to-text server",
+							"description": "Any server with OpenAI's /audio/transcriptions API",
+							"icon": "i-lucide-audio-lines",
+							"settings": {
+								"timestamps": "segments"
+							},
+							"hosting": "self-hosted",
+							"docsPath": null,
+							"category": "transcription",
+							"logo": null,
+							"setupUrl": null,
+							"keywords": [
+								"openai",
+								"compatible",
+								"custom"
+							],
+							"advanced": [],
+							"primary": [],
+							"required": [],
+							"setup": null,
+							"capabilities": [
+								"transcription@1"
+							],
+							"group": "custom"
+						}
+					],
+					"category": "transcription",
+					"logo": null,
+					"setupUrl": "https://docs.avenvail.dev/transcription/connections#speech-to-text-servers",
+					"keywords": [
+						"transcription",
+						"speech",
+						"whisper",
+						"openai",
+						"audio",
+						"speaches",
+						"localai",
+						"whisper.cpp"
+					],
+					"listed": false,
+					"group": null
+				},
+				{
 					"id": "avenvail.chat.telegram",
 					"name": "Telegram",
 					"description": "Messages and files through a bot",
@@ -18718,6 +20725,30 @@
 					"canSendTest": true
 				},
 				{
+					"key": "media@1",
+					"id": "media",
+					"version": 1,
+					"name": "Media processing",
+					"features": [
+						{
+							"id": "probe",
+							"name": "Media details",
+							"description": "Reads duration, size, frame rate and codecs from video and audio."
+						},
+						{
+							"id": "poster",
+							"name": "Posters",
+							"description": "Makes a still picture for a video, or uses a song's cover."
+						},
+						{
+							"id": "audio",
+							"name": "Speech audio",
+							"description": "Takes the sound of a video or recording as small mono audio, for transcription services."
+						}
+					],
+					"canSendTest": false
+				},
+				{
 					"key": "notify@1",
 					"id": "notify",
 					"version": 1,
@@ -18751,6 +20782,45 @@
 							"id": "languages",
 							"name": "Language choice",
 							"description": "Steps can choose which languages to read."
+						}
+					],
+					"canSendTest": false
+				},
+				{
+					"key": "transcription@1",
+					"id": "transcription",
+					"version": 1,
+					"name": "Transcription",
+					"features": [
+						{
+							"id": "segments",
+							"name": "Timestamps",
+							"description": "Each part of the transcript has its start and end time, for captions and subtitles."
+						},
+						{
+							"id": "words",
+							"name": "Word timings",
+							"description": "Each word has its own start and end time."
+						},
+						{
+							"id": "speakers",
+							"name": "Speaker labels",
+							"description": "Each part of the transcript says who spoke."
+						},
+						{
+							"id": "language-detection",
+							"name": "Language detection",
+							"description": "Finds the spoken language by itself."
+						},
+						{
+							"id": "confidence",
+							"name": "Confidence",
+							"description": "Says how sure it is of what it heard."
+						},
+						{
+							"id": "translate",
+							"name": "Translate to English",
+							"description": "Can return an English transcript of speech in another language."
 						}
 					],
 					"canSendTest": false

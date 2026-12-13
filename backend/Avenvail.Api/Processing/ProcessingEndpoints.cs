@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.ApiDocs;
 using Avenvail.Api.Common;
@@ -17,6 +18,9 @@ public static class ProcessingEndpoints
     /// <param name="Customized">Whether an administrator changed the defaults.</param>
     /// <param name="Needs">The kind of connection the processor needs, such as Media processing, or null when it needs none.</param>
     /// <param name="Connected">Whether an administrator has a connection the processor can use. Always true when it needs none.</param>
+    /// <param name="ConnectionChoice">An administrator picks the processor's connection; it never uses another one.</param>
+    /// <param name="ConnectionId">The connection picked, for processors with <paramref name="ConnectionChoice"/>.</param>
+    /// <param name="NeedsKey">The capability key behind <paramref name="Needs"/>, such as <c>transcription@1</c>.</param>
     public sealed record ProcessorSettingsItem(
         string Id,
         string Name,
@@ -27,7 +31,10 @@ public static class ProcessingEndpoints
         long? MaxInputLimit,
         bool Customized,
         string? Needs = null,
-        bool Connected = true);
+        bool Connected = true,
+        bool ConnectionChoice = false,
+        Guid? ConnectionId = null,
+        string? NeedsKey = null);
 
     /// <param name="Succeeded">Files whose latest run made output.</param>
     /// <param name="Waiting">Files queued for the processor.</param>
@@ -36,6 +43,8 @@ public static class ProcessingEndpoints
     /// <param name="OutputBytes">The storage that output takes.</param>
     /// <param name="Pending">Bulk actions queued or running for the processor.</param>
     /// <param name="WaitingForConnection">Files waiting for a connection the processor needs.</param>
+    /// <param name="NeedsSetup">Files waiting for the chosen connection's model, or for an administrator to confirm its hosted destination.</param>
+    /// <param name="UnknownDuration">Files skipped because how long they play couldn't be found.</param>
     public sealed record ProcessorStatus(
         string Id,
         int Succeeded,
@@ -45,10 +54,15 @@ public static class ProcessingEndpoints
         int OutputFiles,
         long OutputBytes,
         [property: ApiValues(ProcessBulkJob.Actions.RetryFailed, ProcessBulkJob.Actions.Regenerate, ProcessBulkJob.Actions.RemoveOutput)] IReadOnlyList<string> Pending,
-        int WaitingForConnection = 0);
+        int WaitingForConnection = 0,
+        int NeedsSetup = 0,
+        int UnknownDuration = 0);
 
     /// <param name="MaxInputBytes">Null removes the automatic limit, leaving only the processor's own.</param>
     public sealed record UpdateProcessorSettings(bool Enabled, long? MaxInputBytes);
+
+    /// <param name="ConnectionId">One of the administrator's own connections that provides what the processor needs, or null for none.</param>
+    public sealed record ChooseProcessorConnection(Guid? ConnectionId);
 
     public static void MapProcessingEndpoints(this IEndpointRouteBuilder app)
     {
@@ -59,6 +73,8 @@ public static class ProcessingEndpoints
         processors.MapGet("/status", StatusAsync).WithName("GetProcessorStatus").WithSummary("Count each file processor's outcomes and the storage its output takes");
         processors.MapPost("/{id}/actions/{action}", StartActionAsync).DisableAntiforgery().WithName("StartProcessorAction")
             .WithSummary("Retry a file processor's failures, make its output again, or delete its output").Produces<ProcessorStatus>(StatusCodes.Status202Accepted);
+        processors.MapPut("/{id}/connection", ChooseConnectionAsync).DisableAntiforgery().WithName("ChooseProcessorConnection")
+            .WithSummary("Choose the connection a file processor uses").Produces<ProcessorSettingsItem>();
         processors.MapDelete("/{id}", ResetAsync).DisableAntiforgery().WithName("ResetProcessorSettings").WithSummary("Restore a file processor's default settings")
             .Produces<ProcessorSettingsItem>();
     }
@@ -104,7 +120,42 @@ public static class ProcessingEndpoints
         return Results.Ok(await ItemAsync(processor, setting, processing, registry, ct));
     }
 
-    private static readonly string[] Skips = [ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed];
+    private static async Task<IResult> ChooseConnectionAsync(string id, ChooseProcessorConnection body, ClaimsPrincipal user, AvenvailDbContext db, FileProcessing processing,
+        JobQueue queue, ConnectionRegistry registry, ILoggerFactory loggers, CancellationToken ct)
+    {
+        var processor = processing.Processors.SingleOrDefault(p => p.Id == id);
+        if (processor is null)
+        {
+            return ApiProblems.NotFound();
+        }
+        if (!processor.Info.ConnectionChoice || processor.Info.Needs is not { } needs)
+        {
+            return ApiProblems.Result(StatusCodes.Status400BadRequest, "processor_connection_fixed", "This processor uses the oldest suitable connection; it can't be chosen.");
+        }
+        if (body.ConnectionId is { } connectionId)
+        {
+            var ownerId = Files.FileEndpoints.OwnerId(user);
+            var connection = await db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == connectionId && c.OwnerId == ownerId, ct);
+            if (connection is null || registry.Type(connection.TypeId) is not { } type || !ConnectionRegistry.Provides(type.Descriptor, needs))
+            {
+                return ApiProblems.Result(StatusCodes.Status400BadRequest, "processor_connection_invalid", "Choose one of your connections that provides what this processor needs.");
+            }
+        }
+        var info = processor.Info;
+        var now = DateTime.UtcNow;
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "ProcessorSettings" ("Processor", "Enabled", "MaxInputBytes", "ConnectionId", "UpdatedAt") VALUES ({id}, {info.EnabledByDefault}, {info.MaxInputBytes}, {body.ConnectionId}, {now})
+            ON CONFLICT ("Processor") DO UPDATE SET "ConnectionId" = excluded."ConnectionId", "UpdatedAt" = excluded."UpdatedAt"
+            """, ct);
+        await ProcessBacklogJob.QueueOnceAsync(db, queue, ct);
+        await db.SaveChangesAsync(ct);
+        processing.RefreshSettings();
+        loggers.CreateLogger(typeof(ProcessingEndpoints)).LogInformation("Connection for {Processor} changed to {ConnectionId}", id, body.ConnectionId);
+        var setting = await db.ProcessorSettings.AsNoTracking().SingleAsync(s => s.Processor == id, ct);
+        return Results.Ok(await ItemAsync(processor, setting, processing, registry, ct));
+    }
+
+    private static readonly string[] Skips = [ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.Removed, ProcessorSkipReasons.TooLong];
 
     private static async Task<IReadOnlyList<ProcessorStatus>> StatusAsync(AvenvailDbContext db, FileProcessing processing, CancellationToken ct)
     {
@@ -119,6 +170,9 @@ public static class ProcessingEndpoints
                 Failed = g.Count(r => r.State == ProcessorRunState.Failed),
                 Skipped = g.Count(r => r.State == ProcessorRunState.Skipped && Skips.Contains(r.SkipReason)),
                 NeedsConnection = g.Count(r => r.State == ProcessorRunState.Skipped && r.SkipReason == ProcessorSkipReasons.NeedsConnection),
+                NeedsSetup = g.Count(r => r.State == ProcessorRunState.Skipped
+                    && (r.SkipReason == ProcessorSkipReasons.NeedsModel || r.SkipReason == ProcessorSkipReasons.NeedsConfirmation)),
+                UnknownDuration = g.Count(r => r.State == ProcessorRunState.Skipped && r.SkipReason == ProcessorSkipReasons.UnknownDuration),
             })
             .ToDictionaryAsync(c => c.Processor, ct);
         var usage = await ProcessorOutputs.UsageAsync(db, processing.Processors.Select(p => p.Id), ct);
@@ -130,7 +184,8 @@ public static class ProcessingEndpoints
             var u = usage.GetValueOrDefault(p.Id);
             var actions = new[] { ProcessBulkJob.Actions.RetryFailed, ProcessBulkJob.Actions.Regenerate, ProcessBulkJob.Actions.RemoveOutput }
                 .Where(a => pending.Contains(ProcessBulkJob.DedupKey(p.Id, a))).ToList();
-            return new ProcessorStatus(p.Id, c?.Succeeded ?? 0, c?.Waiting ?? 0, c?.Failed ?? 0, c?.Skipped ?? 0, u?.Files ?? 0, u?.Bytes ?? 0, actions, c?.NeedsConnection ?? 0);
+            return new ProcessorStatus(p.Id, c?.Succeeded ?? 0, c?.Waiting ?? 0, c?.Failed ?? 0, c?.Skipped ?? 0, u?.Files ?? 0, u?.Bytes ?? 0, actions, c?.NeedsConnection ?? 0,
+                c?.NeedsSetup ?? 0, c?.UnknownDuration ?? 0);
         })];
     }
 
@@ -172,6 +227,7 @@ public static class ProcessingEndpoints
         var effective = FileProcessing.Effective(processor, setting);
         var needs = info.Needs is { } key ? registry.Capability(key)?.Name ?? key : null;
         return new ProcessorSettingsItem(processor.Id, info.Name, info.Description, effective.Enabled, info.EnabledByDefault,
-            effective.MaxInputBytes, info.MaxInputBytes, setting is not null, needs, await processing.ConnectedAsync(processor, ct));
+            effective.MaxInputBytes, info.MaxInputBytes, setting is not null, needs, await processing.ConnectedAsync(processor, ct), info.ConnectionChoice,
+            info.ConnectionChoice ? effective.ConnectionId : null, info.Needs);
     }
 }

@@ -13,11 +13,21 @@ public sealed class OpenAiCompatibleConnectionType(AiLimits limits) : IConnectio
             AiDecide => new OpenAiCompatibleDecisionClient(connection),
             AiExtract => new OpenAiCompatibleExtractionClient(connection),
             TextRecognition => new AiVisionOcrClient(new OpenAiCompatibleClient(connection), connection.Features, limits),
+            SpeechTranscription => TranscriptionClient(connection),
             _ => new OpenAiCompatibleClient(connection),
         };
 
     public Task<ConnectionTestResult> TestAsync(ConnectionContext<OpenAiCompatibleConnection.Settings> connection, CancellationToken ct) =>
         AiHttp.TestAsync(new OpenAiCompatibleClient(connection), ct);
+
+    internal static OpenAiTranscriptionClient TranscriptionClient(ConnectionContext<OpenAiCompatibleConnection.Settings> connection)
+    {
+        var s = connection.Settings;
+        var model = s.TranscriptionModel?.Trim() ?? "";
+        return new OpenAiTranscriptionClient(connection.Http, new OpenAiTranscriptionOptions(s.BaseUrl, s.ApiKey, model,
+            OpenAiCompatibleConnection.TimestampsOf(model), OpenAiCompatibleConnection.TranslationOf(model),
+            s.MaxUploadMegabytes is int mb and > 0 ? mb * 1_000_000L : null));
+    }
 }
 
 /// <summary>The chat completions API that OpenAI defined and most providers and local servers copy.</summary>

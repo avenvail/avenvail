@@ -35,6 +35,10 @@ export interface ExampleOutput {
 	sent?: { to: string, where: string }[]
 	/** The upload an intake workflow failed on, held in quarantine. */
 	quarantined?: { workflow: string, error: string }
+	/** What a Transcribe step heard, as the spoken language and the transcript's text (long ones cut). */
+	transcript?: { language: string, text: string }
+	/** Files the run saved next to the input, such as subtitles, with the start of their text. */
+	files?: { name: string, text: string }[]
 }
 export interface Example {
 	avenvail: string
@@ -76,7 +80,7 @@ export interface WorkflowPage {
 	overview: string[]
 	connections: Connection[]
 	/** Workers it needs that no connection setting names, such as Avenvail Media. */
-	workers: { label: string, description: string, icon: string, docs: string }[]
+	workers: { label: string, description: string, icon: string, docs: string, integration?: string }[]
 	settings: Setting[]
 	creates: Resource[]
 	intro: Block[]
@@ -250,6 +254,8 @@ const outputChecks: Record<keyof ExampleOutput, (v: unknown) => boolean> = {
 	size: v => !!v && typeof v === 'object' && Number.isFinite((v as Record<string, unknown>).before) && Number.isFinite((v as Record<string, unknown>).after),
 	sent: v => records(v, ['to', 'where']),
 	quarantined: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).workflow) && str((v as Record<string, unknown>).error),
+	transcript: v => !!v && typeof v === 'object' && str((v as Record<string, unknown>).language) && str((v as Record<string, unknown>).text),
+	files: v => records(v, ['name', 'text']),
 }
 
 /** Why the output can't be shown, or null when it can: every key known and well formed, and at least one. */
@@ -408,6 +414,8 @@ export function loadLibrary(root: string, steps: Record<string, { name: string }
 		}
 		if (!item.category || !categories[item.category]) problems.push({ slug, message: `Category "${item.category}" has no website label. Add it to website/workflows/labels.ts.`, blocking: true })
 		const aiNeeds = connections.filter(r => integrationOf(r.capability!) === 'ai')
+		const connected = new Set(connections.map(r => integrationOf(r.capability!)))
+		const needed = item.stepTypes.filter(t => workers[t]).map(t => workers[t]!)
 		pages.push({
 			slug,
 			id: item.id,
@@ -418,11 +426,11 @@ export function loadLibrary(root: string, steps: Record<string, { name: string }
 			category: item.category ?? '',
 			keywords: item.keywords,
 			trigger: { type: item.triggerType, name: steps[item.triggerType]?.name ?? item.triggerType },
-			integrations: [...new Set([...connections.map(r => integrationOf(r.capability!)), ...item.capabilities.filter(c => c === 'ai' || c === 'ocr')])],
+			integrations: [...new Set([...connected, ...needed.flatMap(w => w.integration ? [w.integration] : []), ...item.capabilities.filter(c => c === 'ai' || c === 'ocr')])],
 			ai: aiNeeds.some(r => r.required) || (item.capabilities.includes('ai') && !aiNeeds.length) ? 'required' : aiNeeds.length ? 'optional' : 'none',
 			overview: item.overview,
 			connections: connections.map(r => ({ key: r.key, name: r.name, description: r.description, required: r.required, integration: integrationOf(r.capability!), requirement: requirementOf(r.capability!, r.features ?? []) })),
-			workers: item.stepTypes.filter(t => workers[t]).map(t => workers[t]!),
+			workers: needed.filter(w => !w.integration || !connected.has(w.integration)),
 			settings: item.inputs.map(i => ({ name: i.name, description: i.description, value: settingValue(i) })),
 			creates: item.resources.filter(r => r.type !== 'connection').map(r => ({ type: r.type as Resource['type'], name: r.name, description: r.description })),
 			intro: page.intro,

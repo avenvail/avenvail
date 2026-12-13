@@ -1,0 +1,51 @@
+{
+	"avenvail": "0.15.0-preview.e9e638d",
+	"date": "2026-12-13",
+	"configuration": [
+		{
+			"label": "Transcription connection",
+			"value": "Avenvail Transcription"
+		},
+		{
+			"label": "Transcription model",
+			"value": "small"
+		},
+		{
+			"label": "Translate to English",
+			"value": "No"
+		}
+	],
+	"input": {
+		"file": "input.mp4",
+		"name": "Repotting a houseplant.mp4",
+		"type": "video/mp4",
+		"folder": "Videos"
+	},
+	"output": {
+		"transcript": {
+			"language": "en",
+			"text": "Repotting a houseplant takes five minutes. Choose a pot one size bigger, with a drainage hole. Water the plant the way before, then ease it out, and loosen the roots. Add fresh potting mix, set the plant at the same depth, and water it well."
+		},
+		"files": [
+			{
+				"name": "Repotting a houseplant.srt",
+				"text": "1\n00:00:00,000 --> 00:00:03,600\nRepotting a houseplant takes five minutes.\n\n2\n00:00:03,600 --> 00:00:07,960\nChoose a pot one size bigger, with a drainage hole.\n\n3\n00:00:07,960 --> 00:00:12,000\nWater the plant the way before, then ease it out,\n\n4\n00:00:12,000 --> 00:00:14,040\nand loosen the roots.\n\n5\n00:00:14,040 --> 00:00:18,720\nAdd fresh potting mix, set the plant at the same depth,\n\n6\n00:00:18,720 --> 00:00:20,526\nand water it well."
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"search": {
+		"query": "repotting",
+		"screenshot": "search.webp"
+	},
+	"hashes": {
+		"template": "sha256-8a16d9008a61be1ba4e98e841033d97c63101a322470f51d1ff8d234455651c1",
+		"input": "sha256-647223573da3d3ade0aebc446a35ea3bf8cb9cddfb6ec1fa3aff6c824b51e0a5",
+		"screenshots": {
+			"after-dark.webp": "sha256-ceddebb47dd9156efcfc45177b36624c5eb580d95259c3851ae4e4b0ee663d11",
+			"after.webp": "sha256-66823c4fe34e2d8665220ea2cc3a5b9044faba14939209e8f72c1bfb94d0ccc6",
+			"search-dark.webp": "sha256-74d727f9ce1d9e604cf4df06a40f50aa9fa46cba05e8ea6ebb57aebee05e2ccb",
+			"search.webp": "sha256-3c92ce19ff1efa1e894489c3ade751d4e813c564036f84b90f9a4552d20513c0"
+		}
+	}
+}

@@ -1,0 +1,14 @@
+# Runs the transcription worker on an NVIDIA GPU (amd64). The host needs NVIDIA's driver and the NVIDIA Container Toolkit.
+# Copy this file next to compose.yaml as compose.override.yaml, which Compose reads on its own, then:
+#   docker compose --profile transcribe up -d
+# See https://docs.avenvail.dev/transcription/setup#nvidia-gpu
+services:
+  avenvail-transcribe:
+    image: ghcr.io/avenvail/avenvail-transcribe:latest-cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

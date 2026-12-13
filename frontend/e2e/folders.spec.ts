@@ -1,5 +1,5 @@
 import { expect, test } from './base'
-import { signIn } from './helpers'
+import { openSection, signIn } from './helpers'
 
 test('folders: create, upload into, move by dialog, trash and restore together', async ({ page, request }) => {
 	const run = Date.now().toString(36)
@@ -27,6 +27,7 @@ test('folders: create, upload into, move by dialog, trash and restore together',
 	await list.getByRole('button', { name: file }).click()
 	const detail = page.getByTestId('file-detail')
 	await expect(detail.getByTestId('file-folder')).toHaveText(parent)
+	await openSection(detail, 'shares')
 	await detail.getByRole('button', { name: 'Create share link' }).click()
 	await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
 	await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()

@@ -1,6 +1,6 @@
 {
-	"avenvail": "0.12.0-preview.7b5279f",
-	"date": "2026-12-08",
+	"avenvail": "0.14.1-preview.32f7d7b4",
+	"date": "2026-12-13",
 	"configuration": [
 		{
 			"label": "AI connection",
@@ -54,8 +54,8 @@
 		"template": "sha256-f5acb2428759f9d272f42edb856928e569af91e92bd6efef74888c4b54f5dc03",
 		"input": "sha256-f366b4a294368a42601c57971c0895e8a9eb30edb63aabe32e5fa9981f8e1c51",
 		"screenshots": {
-			"after-dark.webp": "sha256-26ef3dad406e77ab4264f6c913a0b2107872c39bab722fac30cf9f8b4b269b91",
-			"after.webp": "sha256-6b3ab0218437d1be6afa57246dea17b7227f8b446a71c75b7a27409ba6afdf74"
+			"after-dark.webp": "sha256-444caf1b1018354e975f6b5cd6f52447eb8c43d71490b6ac0c0c119f6bf7f006",
+			"after.webp": "sha256-e15bf550b8cac1fecc423abb21fd5120d3f4bd846787734c17498601c10b8191"
 		}
 	}
 }

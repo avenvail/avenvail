@@ -175,6 +175,54 @@ public sealed class MigrationTests : IDisposable
     }
 
     [Fact]
+    public void Upgrading_adds_audio_to_existing_media_connections_only()
+    {
+        using var db = OpenDb();
+        var migrator = db.GetService<IMigrator>();
+        migrator.Migrate("AddHostedAuthorizations");
+        db.Database.OpenConnection();
+        db.Database.ExecuteSql($"PRAGMA foreign_keys = OFF");
+        var media = new Avenvail.Api.Connections.Connection { TypeId = "avenvail.media.worker", Name = "Media", Features = """{"media@1":["probe","poster"]}""" };
+        var upgraded = new Avenvail.Api.Connections.Connection { TypeId = "avenvail.media.worker", Name = "New", Features = """{"media@1":["probe","poster","audio"]}""" };
+        var other = new Avenvail.Api.Connections.Connection { TypeId = "avenvail.ocr.worker", Name = "OCR", Features = """{"ocr@1":["languages"]}""" };
+        db.AddRange(media, upgraded, other);
+        db.SaveChanges();
+
+        migrator.Migrate();
+
+        string FeaturesOf(Guid id) => db.Set<Avenvail.Api.Connections.Connection>().AsNoTracking().Single(c => c.Id == id).Features;
+        Assert.Equal("""{"media@1":["probe","poster","audio"]}""", FeaturesOf(media.Id));
+        Assert.Equal("""{"media@1":["probe","poster","audio"]}""", FeaturesOf(upgraded.Id));
+        Assert.Equal("""{"ocr@1":["languages"]}""", FeaturesOf(other.Id));
+
+        migrator.Migrate("AddHostedAuthorizations");
+        Assert.Equal("""{"media@1":["probe","poster"]}""", FeaturesOf(media.Id));
+    }
+
+    [Fact]
+    public void Upgrading_gives_waiting_transcription_requests_their_jobs_duration_limit()
+    {
+        using var db = OpenDb();
+        var migrator = db.GetService<IMigrator>();
+        migrator.Migrate("AddFileTranscriptRevision");
+        db.Database.OpenConnection();
+        db.Database.ExecuteSql($"PRAGMA foreign_keys = OFF");
+        var now = DateTime.UtcNow;
+        var (limited, unlimited) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        foreach (var (job, limit) in new[] { (limited, (double?)60), (unlimited, null) })
+        {
+            db.Database.ExecuteSql($"INSERT INTO TranscriptionJobs (Id, OwnerId, ConnectionId, ConnectionRevision, Translate, MaxDuration, JoinKey, IdempotencyKey, State, Resubmits, CreatedAt) VALUES ({job}, {Guid.CreateVersion7()}, {Guid.CreateVersion7()}, 1, 0, {limit}, {job.ToString()}, {job.ToString()}, 'Submitted', 0, {now})");
+            db.Database.ExecuteSql($"INSERT INTO TranscriptionJobConsumers (Id, JobId, Origin, SaveToFile, OverwriteEditedConfirmed, CreatedAt) VALUES ({Guid.CreateVersion7()}, {job}, 'automatic', 1, 0, {now})");
+        }
+
+        migrator.Migrate();
+
+        var limits = db.Set<Avenvail.Api.Transcription.TranscriptionJobConsumer>().AsNoTracking().ToDictionary(c => c.JobId, c => c.MaxDuration);
+        Assert.Equal(60, limits[limited]);
+        Assert.Null(limits[unlimited]);
+    }
+
+    [Fact]
     public async Task Empty_database_is_migrated_to_latest()
     {
         using (var factory = new AvenvailFactory(_dataDir) { KeepData = true })

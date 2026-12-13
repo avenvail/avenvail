@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Plugins.Workflows;
 using Avenvail.Api.Connections;
@@ -45,9 +45,21 @@ public sealed class ProcessorConnections(IServiceScopeFactory scopes, Connection
                 var owned = scope;
                 return new ProcessorClient<TClient>((TClient)client, entity.Id, entity.Revision, entity.Name, async () =>
                 {
-                    await StepConnections.DisposeClientAsync(client);
-                    http.Dispose();
-                    await owned.DisposeAsync();
+                    try
+                    {
+                        await StepConnections.DisposeClientAsync(client);
+                    }
+                    finally
+                    {
+                        try
+                        {
+                            http.Dispose();
+                        }
+                        finally
+                        {
+                            await owned.DisposeAsync();
+                        }
+                    }
                 });
             }
         }
@@ -63,6 +75,17 @@ public sealed class ProcessorConnections(IServiceScopeFactory scopes, Connection
     /// <summary>Whether a processor needing <paramref name="capabilityKey"/> has a connection to use.</summary>
     public async Task<bool> AvailableAsync(AvenvailDbContext db, string capabilityKey, string? feature, CancellationToken ct) =>
         (await CandidatesAsync(db, capabilityKey, feature, ct)).Count > 0;
+
+    /// <summary>
+    /// The connection an administrator chose for a processor, while it still belongs to an active administrator and its type
+    /// provides <paramref name="capabilityKey"/>. Its model and hosting are the processor's to check.
+    /// </summary>
+    public async Task<Connection?> ChosenAsync(AvenvailDbContext db, Guid connectionId, string capabilityKey, CancellationToken ct)
+    {
+        var connection = await db.Set<Connection>().AsNoTracking()
+            .SingleOrDefaultAsync(c => c.Id == connectionId && db.Users.Any(u => u.Id == c.OwnerId && u.Role == UserRole.Admin && u.DisabledAt == null), ct);
+        return connection is not null && registry.Type(connection.TypeId) is { } type && ConnectionRegistry.Provides(type.Descriptor, capabilityKey) ? connection : null;
+    }
 
     private async Task<List<Connection>> CandidatesAsync(AvenvailDbContext db, string capabilityKey, string? feature, CancellationToken ct)
     {

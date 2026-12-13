@@ -38,6 +38,7 @@ export default defineAppConfig({
 		selectMenu: { variants: { variant: { outline: 'ring-control' } } },
 		inputNumber: { variants: { variant: { outline: 'ring-control' } } },
 		inputMenu: { variants: { variant: { outline: 'ring-control' } } },
+		tooltip: { slots: { content: 'h-auto! min-h-6 max-w-80', text: 'whitespace-normal! overflow-visible! text-clip!' } },
 		checkbox: { slots: { base: 'ring-control' } },
 		radioGroup: { slots: { base: 'ring-control' } },
 	},

@@ -19,6 +19,7 @@
     <Project Path="backend/plugins/Avenvail.Plugins.Ocr/Avenvail.Plugins.Ocr.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.Paperless/Avenvail.Plugins.Paperless.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.S3/Avenvail.Plugins.S3.csproj" />
+    <Project Path="backend/plugins/Avenvail.Plugins.Transcription/Avenvail.Plugins.Transcription.csproj" />
     <Project Path="backend/plugins/Avenvail.Plugins.WebDav/Avenvail.Plugins.WebDav.csproj" />
   </Folder>
   <Folder Name="/workers/" />
@@ -33,5 +34,9 @@
   <Folder Name="/workers/ocr/">
     <Project Path="workers/ocr/Avenvail.Ocr.Worker/Avenvail.Ocr.Worker.csproj" />
     <Project Path="workers/ocr/Avenvail.Ocr.Worker.Tests/Avenvail.Ocr.Worker.Tests.csproj" />
+  </Folder>
+  <Folder Name="/workers/transcribe/">
+    <Project Path="workers/transcribe/Avenvail.Transcribe.Worker.Tests/Avenvail.Transcribe.Worker.Tests.csproj" />
+    <Project Path="workers/transcribe/Avenvail.Transcribe.Worker/Avenvail.Transcribe.Worker.csproj" />
   </Folder>
 </Solution>

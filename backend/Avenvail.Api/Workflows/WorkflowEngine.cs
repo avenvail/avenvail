@@ -7,6 +7,7 @@ using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.Live;
 using Avenvail.Api.Jobs;
+using Avenvail.Api.Transcription;
 using Avenvail.Plugins.Workflows;
 
 namespace Avenvail.Api.Workflows;
@@ -424,6 +425,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, IOptions<AvenvailOptions> o
             Finish(db, run, revision, steps, RunState.Canceled, "canceled", "The run was canceled.");
         }
         await db.SaveChangesAsync(ct);
+        await TranscriptionService.DetachRunAsync(db, run.Id, ct);
         await ReleaseHeldAsync(db, run.OwnerId, ct);
         await tx.CommitAsync(ct);
         return true;

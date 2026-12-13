@@ -48,7 +48,7 @@ const exampleDir = join(dir, 'example')
 const template = JSON.parse(readFileSync(join(dir, 'template.json'), 'utf8'))
 const assets = JSON.parse(readFileSync(join(exampleDir, 'assets.json'), 'utf8'))
 if (!assets[args.file]) throw new Error(`${args.file} isn't listed in example/assets.json. Add its source, author and license first.`)
-const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.pdf': 'application/pdf', '.txt': 'text/plain' }
+const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.pdf': 'application/pdf', '.txt': 'text/plain', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'video/mp4' }
 const mimeType = args.type ?? types[args.file.slice(args.file.lastIndexOf('.')).toLowerCase()]
 if (!mimeType) throw new Error('Pass --type with the input file\'s MIME type.')
 const pairs = list => Object.fromEntries(list.map((s) => {
@@ -82,7 +82,7 @@ const stepTypes = template.definition.steps.map(step => step.type)
 const uses = pattern => stepTypes.some(t => pattern.test(t))
 
 /** The models a connection's settings name, labelled by what they do, leaving out ones no step of the template uses. */
-function connectionModels(settings) {
+function connectionModels(settings, typeId) {
 	const models = []
 	for (const [key, value] of Object.entries(settings)) {
 		if (!/model$/i.test(key) || typeof value !== 'string' || !value) continue
@@ -91,6 +91,9 @@ function connectionModels(settings) {
 		}
 		else if (/extraction/i.test(key)) {
 			if (uses(/\.ai\.extract@/)) models.push({ label: 'Extraction model', value })
+		}
+		else if (/transcription/i.test(key) || /\.transcription\./.test(typeId)) {
+			if (uses(/\.transcription\.transcribe@/)) models.push({ label: 'Transcription model', value })
 		}
 		else models.push({ label: 'Model', value })
 	}
@@ -108,7 +111,7 @@ for (const [key, name] of Object.entries(pairs(args.connection))) {
 	const resource = template.resources.find(r => r.key === key)
 	if (!resource) throw new Error(`The template has no resource "${key}".`)
 	configuration.push({ label: resource.name, value: type })
-	configuration.push(...connectionModels(connection.settings))
+	configuration.push(...connectionModels(connection.settings, connection.typeId))
 	connectionName[connection.id] = type
 	resources[key] = { id: connection.id }
 }
@@ -123,7 +126,7 @@ const inputs = Object.fromEntries(Object.entries(pairs(args.set)).map(([k, v]) =
 }))
 for (const input of template.inputs ?? []) {
 	const value = inputs[input.key] ?? input.default
-	if (value !== undefined && value !== null) configuration.push({ label: input.name, value: String(input.options?.find(o => o.value === value)?.label ?? value) })
+	if (value !== undefined && value !== null) configuration.push({ label: input.name, value: typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(input.options?.find(o => o.value === value)?.label ?? value) })
 }
 for (const [label, value] of Object.entries(pairs(args.note))) configuration.push({ label, value })
 
@@ -179,53 +182,82 @@ async function screenshotTheme(browser, theme, file, output) {
 	const inspector = page.locator('[id*="inspector"]').first()
 	await inspector.waitFor()
 	await page.waitForTimeout(800)
+	if (output.transcript && !output.tags && !output.fields && !output.attachments) {
+		await transcriptShot(page, inspector, suffix, themeNote)
+		await searchShot(page, file, suffix, themeNote)
+		await context.close()
+		return
+	}
 	await inspector.evaluate((el, { keep, rows }) => {
-		const body = el.querySelector('header')?.nextElementSibling
-		for (const child of body?.children ?? []) {
-			const heading = child.querySelector('h3')?.textContent.trim()
-			const isPreview = child === body.firstElementChild
+		const panel = el.querySelector('[data-testid="file-overview"]')
+		el.querySelector('[data-testid="file-tabs"] [role="tablist"]')?.style.setProperty('display', 'none')
+		for (const child of panel?.children ?? []) {
 			if (child.tagName === 'DL' && rows.length) {
 				for (const dt of child.querySelectorAll('dt')) {
 					if (!rows.includes(dt.textContent.trim())) dt.style.display = dt.nextElementSibling.style.display = 'none'
 				}
 				continue
 			}
-			if (!isPreview && !(heading && keep.includes(heading))) child.style.display = 'none'
+			if (!child.querySelector('[data-testid$="-toggle"]')) child.style.display = 'none'
+		}
+		for (const name of ['shares', 'tags', 'fields', 'attachments']) {
+			const toggle = el.querySelector(`[data-testid="section-${name}-toggle"]`)
+			if (!toggle) continue
+			if (!keep.includes(name)) toggle.parentElement.style.display = 'none'
+			else if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click()
 		}
 	}, {
-		keep: [output.tags && 'Tags', output.fields && 'Fields', output.attachments && 'Attachments'].filter(Boolean),
+		keep: [output.tags && 'tags', output.fields && 'fields', output.attachments && 'attachments'].filter(Boolean),
 		rows: [output.folder && 'Folder', output.size && 'Size'].filter(Boolean),
 	})
 	await page.waitForTimeout(300)
 	const box = await inspector.boundingBox()
 	const bottom = await inspector.evaluate((el) => {
 		const top = el.getBoundingClientRect().top
-		const body = el.querySelector('header')?.nextElementSibling
-		return Math.max(...[...body?.children ?? []].filter(c => c.getBoundingClientRect().height > 0).map(c => c.getBoundingClientRect().bottom)) - top
+		const body = el.querySelector('[data-testid="file-overview"]')
+		const shown = [el.querySelector('[data-testid="file-detail-preview"]'), ...body?.children ?? []].filter(c => c && c.getBoundingClientRect().height > 0)
+		return Math.max(...shown.map(c => c.getBoundingClientRect().bottom)) - top
 	})
 	const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, bottom + 16) } })
 	await sharp(png).webp({ quality: 90 }).toFile(join(staging, `after${suffix}.webp`))
 	assets[`after${suffix}.webp`] = { source: `A screenshot of the file in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
-	if (args.search) {
-		await page.setViewportSize({ width: 1280, height: 640 })
-		// The search index can trail the run by a few seconds.
-		for (let attempt = 1; ; attempt++) {
-			await page.goto(`/?q=${encodeURIComponent(args.search)}`)
-			await page.waitForLoadState('networkidle')
-			if (await page.locator(`[data-file-id="${file.id}"]`).first().waitFor({ timeout: 5000 }).then(() => true, () => false)) break
-			if (attempt === 6) throw new Error(`Searching for "${args.search}" didn't find ${file.name}.`)
-		}
-		await page.getByRole('button', { name: 'Hide folders' }).first().click().catch(() => {})
-		await page.getByRole('button', { name: 'List view' }).first().click().catch(() => {})
-		await page.waitForTimeout(800)
-		const heading = await page.getByRole('heading', { name: 'All files' }).first().boundingBox()
-		const row = await page.locator(`[data-file-id="${file.id}"]`).last().boundingBox()
-		const left = Math.max(0, heading.x - 32)
-		const clip = { x: left, y: heading.y - 32, width: 1280 - left, height: row.y + row.height + 48 - (heading.y - 32) }
-		await sharp(await page.screenshot({ clip })).webp({ quality: 90 }).toFile(join(staging, `search${suffix}.webp`))
-		assets[`search${suffix}.webp`] = { source: `A screenshot of a library search for "${args.search}" in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
-	}
+	await searchShot(page, file, suffix, themeNote)
 	await context.close()
+}
+
+/** A library search for --search that finds the file, as search.webp. */
+async function searchShot(page, file, suffix, themeNote) {
+	if (!args.search) return
+	await page.setViewportSize({ width: 1280, height: 640 })
+	// The search index can trail the run by a few seconds.
+	for (let attempt = 1; ; attempt++) {
+		await page.goto(`/?q=${encodeURIComponent(args.search)}`)
+		await page.waitForLoadState('networkidle')
+		if (await page.locator(`[data-file-id="${file.id}"]`).first().waitFor({ timeout: 5000 }).then(() => true, () => false)) break
+		if (attempt === 6) throw new Error(`Searching for "${args.search}" didn't find ${file.name}.`)
+	}
+	await page.getByRole('button', { name: 'Hide folders' }).first().click().catch(() => {})
+	await page.getByRole('button', { name: 'List view' }).first().click().catch(() => {})
+	await page.waitForTimeout(800)
+	const heading = await page.getByRole('heading', { name: 'All files' }).first().boundingBox()
+	const row = await page.locator(`[data-file-id="${file.id}"]`).last().boundingBox()
+	const left = Math.max(0, heading.x - 32)
+	const clip = { x: left, y: heading.y - 32, width: 1280 - left, height: row.y + row.height + 48 - (heading.y - 32) }
+	await sharp(await page.screenshot({ clip })).webp({ quality: 90 }).toFile(join(staging, `search${suffix}.webp`))
+	assets[`search${suffix}.webp`] = { source: `A screenshot of a library search for "${args.search}" in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
+}
+
+/** The file's Transcript tab, as after.webp, for runs whose result is the transcript and files saved from it. */
+async function transcriptShot(page, inspector, suffix, themeNote) {
+	await inspector.getByRole('tab', { name: 'Transcript' }).click()
+	const transcript = inspector.getByTestId('transcript')
+	await transcript.waitFor()
+	await page.waitForTimeout(500)
+	const box = await inspector.boundingBox()
+	const bottom = await transcript.evaluate(el => Math.max(...[...el.querySelectorAll('*')].filter(c => !c.children.length && c.textContent.trim() && c.getBoundingClientRect().height > 0).map(c => c.getBoundingClientRect().bottom)))
+	const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, bottom - box.y + 16) } })
+	await sharp(png).webp({ quality: 90 }).toFile(join(staging, `after${suffix}.webp`))
+	assets[`after${suffix}.webp`] = { source: `A screenshot of the file's transcript in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
 }
 
 /** The Quarantine page with the held upload, as after.webp. */
@@ -240,6 +272,13 @@ async function quarantineShot(page, suffix, themeNote) {
 	const png = await list.screenshot()
 	await sharp(png).webp({ quality: 90 }).toFile(join(staging, `after${suffix}.webp`))
 	assets[`after${suffix}.webp`] = { source: `A screenshot of the Quarantine page in Avenvail after the run${themeNote}, taken by pnpm capture-example.`, author: 'Avenvail contributors', license: 'CC0-1.0' }
+}
+
+/** Long text cut at a line break near 1,500 characters, so example pages stay readable. */
+function excerpt(text) {
+	if (text.length <= 1500) return text
+	const cut = text.lastIndexOf('\n', 1500)
+	return `${text.slice(0, cut > 1000 ? cut : 1500).trimEnd()}\n…`
 }
 
 let failing
@@ -309,10 +348,22 @@ try {
 	if (fields.length) output.fields = fields.map(f => ({ name: f.label, value: typeof f.value === 'string' ? f.value : JSON.stringify(f.value) }))
 	// Only what the run added, not text Avenvail extracts from every document on its own.
 	const added = detail.history.filter(h => /\.add-attachment@/.test(h.nodeType)).map(h => h.settings?.name)
-	const attachments = file.attachments.filter(a => a.kind === 'text' && added.includes(a.name))
+	const attachments = file.attachments.filter(a => (a.kind === 'text' || a.kind === 'markdown') && added.includes(a.name))
 	if (attachments.length) {
 		output.attachments = []
 		for (const a of attachments) output.attachments.push({ name: a.name, text: (await call('GET', `/api/v1/files/${file.id}/attachments/${a.id}/content`, undefined, true)).trim() })
+	}
+	const transcribed = detail.history.find(h => /\.transcription\.transcribe@/.test(h.nodeType) && h.state === 'succeeded' && h.outputs?.characters)
+	if (transcribed) {
+		output.transcript = {
+			language: transcribed.outputs.language ?? 'unknown',
+			text: excerpt((await call('GET', `/api/v1/files/${file.id}/transcript.txt`, undefined, true)).trim()),
+		}
+	}
+	const saved = detail.history.filter(h => /\.save-subtitles@/.test(h.nodeType) && h.state === 'succeeded' && h.outputs?.file?.id)
+	if (saved.length) {
+		output.files = []
+		for (const h of saved) output.files.push({ name: h.outputs.file.name, text: excerpt((await call('GET', `/api/v1/files/${h.outputs.file.id}/content`, undefined, true)).trim()) })
 	}
 	const copies = detail.history.filter(h => /\.(s3|webdav)\.(copy|move)@|\.paperless\.send@|\.immich\.upload@/.test(h.nodeType) && h.state === 'succeeded')
 	if (copies.length) {

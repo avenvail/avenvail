@@ -1,0 +1,60 @@
+{
+	"avenvail": "0.15.0-preview.e9e638d",
+	"date": "2026-12-13",
+	"configuration": [
+		{
+			"label": "Transcription connection",
+			"value": "Avenvail Transcription"
+		},
+		{
+			"label": "Transcription model",
+			"value": "small"
+		},
+		{
+			"label": "AI connection",
+			"value": "Google Gemini"
+		},
+		{
+			"label": "Model",
+			"value": "gemini-3.8-flash"
+		},
+		{
+			"label": "Longest transcript for AI, in characters",
+			"value": "16000"
+		}
+	],
+	"input": {
+		"file": "input.mp3",
+		"name": "Garden planning call.mp3",
+		"type": "audio/mpeg",
+		"folder": "Recordings"
+	},
+	"output": {
+		"folder": "Meetings/Planning",
+		"attachments": [
+			{
+				"name": "Meeting notes",
+				"text": "## Summary\nSam and Maya conducted their weekly planning call for the Community Garden. They discussed the current progress, noting that the raised beds are built and the soil is scheduled to arrive on Thursday. Due to a forecasted cold night, they agreed to reschedule planting tomatoes and peppers and assigned upcoming action items.\n\n## Decisions\n- Planting (tomatoes and peppers) is moved to the 20th.\n\n## Follow-ups\n- Order the watering hoses - Maya (Due: before Friday)\n- Update the garden map and send it to everyone - Sam (Due: by Wednesday)"
+			}
+		],
+		"transcript": {
+			"language": "en",
+			"text": "Okay, let's start. This is Sam, and this is our weekly planning call for the Community Garden. Hi Sam, it's Maya. Good news first. The raised beds are built, and the soil arrives on Thursday. Great. Then we plant the tomatoes and peppers next weekend. The forecast says one more cold night, so let's wait. I suggest we move planting to the 20th. Agreed. Planting moves to the 20th. Maya, can you order the watering hoses before Friday? Yes, I'll order the hoses before Friday. Sam, will you update the garden map and send it to everyone? Sure, I'll send the new map by Wednesday. Anything else? No? Then that's it. Thanks, Maya."
+		}
+	},
+	"screenshot": "after.webp",
+	"search": {
+		"query": "hoses",
+		"screenshot": "search.webp"
+	},
+	"hashes": {
+		"template": "sha256-b6420cad712bd92c473f345d519175c596d4e0e52bc5ebe38494f5e411f644ca",
+		"input": "sha256-78a47b2573d29ccd31faca8a439d6cca7c329ea46bdcdba1b424735dd8f327bf",
+		"screenshots": {
+			"after-dark.webp": "sha256-1f6a762d1716ae1f99094715a11441fb8b275d9ab068a39ce5c8efc907ff6cb2",
+			"after.webp": "sha256-bf013975c8bf16f0d11eba4b3843138f31d49ff5b3fb185e9dd63d1234e1ce63",
+			"search-dark.webp": "sha256-2ed57e4311e2ffe4f257c08073504ad6f5a24a32ddd76c7a3c86828403d8a835",
+			"search.webp": "sha256-926c82784189936ffc034d42829d51ddd42f4cee6c1edaf25976e0cd12eddcb5"
+		}
+	}
+}

@@ -469,7 +469,7 @@ public sealed class WorkflowStepJob(
         {
             values[output.Name] = output.Type switch
             {
-                WorkflowType.String or WorkflowType.Text => $"(placeholder {output.Name})",
+                WorkflowType.String or WorkflowType.Text => output.Placeholder?.Content ?? $"(placeholder {output.Name})",
                 WorkflowType.Number => 0,
                 WorkflowType.Boolean => false,
                 WorkflowType.DateTime => DateTime.UtcNow.ToString("O"),
@@ -477,7 +477,8 @@ public sealed class WorkflowStepJob(
                 WorkflowType.StringList or WorkflowType.List => new JsonArray(),
                 WorkflowType.Object => new JsonObject(),
                 WorkflowType.WorkingAttachment => JsonSerializer.SerializeToNode(
-                    await content.CreateAttachmentAsync(output.Name, AttachmentKind.Text, $"Placeholder text for {output.Name}.", ct), WorkflowJson.Options),
+                    await content.CreateAttachmentAsync(output.Name, output.Placeholder?.Kind ?? AttachmentKind.Text,
+                        output.Placeholder?.Content ?? $"Placeholder text for {output.Name}.", ct), WorkflowJson.Options),
                 WorkflowType.Content => JsonSerializer.SerializeToNode(
                     await content.CreateAsync($"{output.Name}.txt", (stream, token) => stream.WriteAsync(Encoding.UTF8.GetBytes("Placeholder content.\n"), token).AsTask(), ct),
                     WorkflowJson.Options),

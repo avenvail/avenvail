@@ -15,7 +15,11 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
     public const string Type = "process-backlog";
     private const int BatchSize = 200;
 
-    private static readonly string[] Reconsidered = [ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge];
+    private static readonly string[] Reconsidered =
+    [
+        ProcessorSkipReasons.Disabled, ProcessorSkipReasons.TooLarge, ProcessorSkipReasons.NeedsModel, ProcessorSkipReasons.NeedsConfirmation,
+        ProcessorSkipReasons.TooLong, ProcessorSkipReasons.UnknownDuration,
+    ];
 
     /// <summary>One scan at a time: a second job waits, then finds the first one's work done.</summary>
     private static readonly SemaphoreSlim Scanning = new(1, 1);
@@ -44,13 +48,31 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
     }
 
     /// <summary>
-    /// Queues a scan when an administrator adds or changes a connection that a processor needs, so files waiting for it
-    /// are processed. The caller saves.
+    /// Queues a scan when an administrator adds or changes a connection that a processor needs, or the connection an
+    /// administrator chose for one, so files waiting for it are processed. The caller saves.
     /// </summary>
     public static async Task QueueForConnectionAsync(AvenvailDbContext db, Jobs.JobQueue queue, IEnumerable<IFileProcessor> processors,
-        Avenvail.Plugins.Connections.ConnectionTypeDescriptor type, bool admin, CancellationToken ct)
+        Avenvail.Plugins.Connections.ConnectionTypeDescriptor type, Guid connectionId, bool admin, CancellationToken ct)
     {
-        if (admin && processors.Any(p => p.Info.Needs is { } needs && Connections.ConnectionRegistry.Provides(type, needs)))
+        if (!admin)
+        {
+            return;
+        }
+        if (processors.Any(p => !p.Info.ConnectionChoice && p.Info.Needs is { } needs && Connections.ConnectionRegistry.Provides(type, needs))
+            || await db.ProcessorSettings.AnyAsync(s => s.ConnectionId == connectionId, ct))
+        {
+            await QueueOnceAsync(db, queue, ct);
+        }
+    }
+
+    /// <summary>
+    /// Marks the settings of processors that use <paramref name="connectionId"/> as changed and queues a scan, so files skipped
+    /// for something about the connection, such as an unconfirmed hosted destination, are reconsidered. The caller saves.
+    /// </summary>
+    public static async Task QueueForChosenConnectionAsync(AvenvailDbContext db, Jobs.JobQueue queue, Guid connectionId, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        if (await db.ProcessorSettings.Where(s => s.ConnectionId == connectionId).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedAt, now), ct) > 0)
         {
             await QueueOnceAsync(db, queue, ct);
         }
@@ -133,8 +155,9 @@ public sealed class ProcessBacklogJob(AvenvailDbContext db, FileProcessing proce
     }
 
     /// <summary>
-    /// Runs skipped for being off or too large under settings other than <paramref name="stamp"/>, or for a missing connection
-    /// that is now <paramref name="connected"/>, with no output of this version.
+    /// Runs skipped for being off, too large or too long, or for their connection's model or hosting, under settings other than
+    /// <paramref name="stamp"/>; or for a missing connection while one is now <paramref name="connected"/>; with no output of this
+    /// version. Installing a model marks the settings of the connections that use it as changed, so their skips come back.
     /// </summary>
     private IQueryable<ProcessorRun> Stale(IFileProcessor processor, long stamp, bool connected)
     {

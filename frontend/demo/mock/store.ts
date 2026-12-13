@@ -1,6 +1,7 @@
 import type * as Api from '~/api/generated'
 import { demoStorageEvent } from '~/utils/demo'
 import { attachDocumentText, boundedText, documentTextName, processingItem, readsText } from './documents'
+import { transcribeSample } from './transcripts'
 
 /** What `demo/scripts/snapshot.mjs` saved from a real instance. `public/demo-seed.json` is checked against the API contract. */
 export interface Snapshot {
@@ -161,6 +162,7 @@ function processSeeded(file: DemoFile): DemoFile {
 			file.text = null
 		}
 	}
+	transcribeSample(file)
 	return file
 }
 

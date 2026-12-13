@@ -464,7 +464,7 @@ public static class SettingsCheck
                 }
                 break;
             case WorkflowType.Number:
-                var n = value.GetValue<double>();
+                var n = JsonSerializer.Deserialize<double>(value);
                 if ((spec.Min is { } min && n < min) || (spec.Max is { } mx && n > mx))
                 {
                     issues.Add(ValidationIssue.Error("setting_out_of_range", $"{spec.Label ?? spec.Name} must be between {spec.Min} and {spec.Max}.", stepId, path));

@@ -1,0 +1,14 @@
+{
+	"connections": {
+		"ai": "Gemini"
+	},
+	"notes": {
+		"Automatic transcription": "Avenvail Transcription, Whisper small (q5_1)"
+	},
+	"input": {
+		"file": "input.mp3",
+		"name": "Garden planning call.mp3",
+		"type": "audio/mpeg",
+		"folder": "Recordings"
+	}
+}

@@ -20,14 +20,17 @@ public static class ShareApiEndpoints
     /// <param name="Kind">file, files (a set of files) or folder (a folder with everything in it).</param>
     /// <param name="RawUrl">The file itself, or for files and folder links everything as one ZIP.</param>
     /// <param name="Empty">A files link whose files have all left the library; it no longer works.</param>
+    /// <param name="IncludeCaptions">A file link's page offers the file's transcript as captions.</param>
     public sealed record ShareItem(
         Guid Id, string Url, string RawUrl, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? RevokedAt, bool Active,
-        bool HasPassword, int? MaxDownloads, int Downloads, int Views, DateTime? LastAccessedAt, string? Name, string Kind, bool Empty = false);
+        bool HasPassword, int? MaxDownloads, int Downloads, int Views, DateTime? LastAccessedAt, string? Name, string Kind, bool Empty = false,
+        bool IncludeCaptions = false);
 
     /// <param name="Password">Visitors must enter it before they see the file.</param>
     /// <param name="MaxDownloads">The link stops working after this many downloads.</param>
     /// <param name="Name">An optional label for telling links apart, such as "Client review". Visitors never see it.</param>
-    public sealed record CreateShareRequest(DateTime? ExpiresAt, string? Password = null, int? MaxDownloads = null, string? Name = null);
+    /// <param name="IncludeCaptions">Offer the file's transcript as captions on the share page's player.</param>
+    public sealed record CreateShareRequest(DateTime? ExpiresAt, string? Password = null, int? MaxDownloads = null, string? Name = null, bool IncludeCaptions = false);
 
     /// <summary>Changes a link's name or protection; leave a field out to keep it as it is.</summary>
     /// <param name="Password">A new password, replacing any old one; visitors who unlocked the link must enter it again.</param>
@@ -35,7 +38,9 @@ public static class ShareApiEndpoints
     /// <param name="MaxDownloads">A new download limit; downloads already counted still count.</param>
     /// <param name="RemoveDownloadLimit">Lifts the download limit.</param>
     /// <param name="Name">A new label; an empty string removes it.</param>
-    public sealed record UpdateShareRequest(string? Password = null, bool? RemovePassword = null, int? MaxDownloads = null, bool? RemoveDownloadLimit = null, string? Name = null);
+    /// <param name="IncludeCaptions">Offer or stop offering the file's transcript as captions; file links only.</param>
+    public sealed record UpdateShareRequest(string? Password = null, bool? RemovePassword = null, int? MaxDownloads = null, bool? RemoveDownloadLimit = null, string? Name = null,
+        bool? IncludeCaptions = null);
 
     /// <summary>Shares several files, or a folder with everything in it, under one link. Give either fileIds or folderId.</summary>
     /// <param name="FileIds">The files, in the order the share page lists them. A single file makes an ordinary file link.</param>
@@ -55,10 +60,11 @@ public static class ShareApiEndpoints
     /// <param name="FileCount">How many of a files link's files are still in the library.</param>
     /// <param name="Preview">The first of a files link's files still in the library.</param>
     /// <param name="Empty">A files link whose files have all left the library; it no longer works.</param>
+    /// <param name="IncludeCaptions">A file link's page offers the file's transcript as captions.</param>
     public sealed record ShareListItem(
         Guid Id, string Url, string RawUrl, DateTime CreatedAt, DateTime? ExpiresAt, DateTime? RevokedAt, bool Active,
         bool HasPassword, int? MaxDownloads, int Downloads, int Views, DateTime? LastAccessedAt, string? Name, string Kind,
-        SharedFile? File, SharedFolder? Folder, int? FileCount, SharedFile? Preview, bool Empty);
+        SharedFile? File, SharedFolder? Folder, int? FileCount, SharedFile? Preview, bool Empty, bool IncludeCaptions = false);
 
     /// <summary>How many links match the search and filters in each state, for tab labels.</summary>
     public sealed record ShareCounts(int Active, int Inactive);
@@ -105,7 +111,8 @@ public static class ShareApiEndpoints
             share.LastAccessedAt,
             share.Name,
             kind,
-            empty);
+            empty,
+            share.IncludeCaptions);
     }
 
     /// <summary>The owner's links whose file or folder is still in the library; a files link stays listed while it has any file left or not.</summary>
@@ -152,7 +159,7 @@ public static class ShareApiEndpoints
         (await shares.ForFileAsync(LibraryActor.From(user), id, ct)).ToHttp(Results.Ok);
 
     private static async Task<IResult> CreateAsync(Guid id, CreateShareRequest? body, ClaimsPrincipal user, LibraryShares shares, CancellationToken ct) =>
-        (await shares.CreateAsync(LibraryActor.From(user), new NewShare([id], null, body?.ExpiresAt, body?.Password, body?.MaxDownloads, body?.Name), ct)).ToHttp(Created);
+        (await shares.CreateAsync(LibraryActor.From(user), new NewShare([id], null, body?.ExpiresAt, body?.Password, body?.MaxDownloads, body?.Name, body?.IncludeCaptions ?? false), ct)).ToHttp(Created);
 
     private static async Task<IResult> CreateCollectionAsync(CreateCollectionShareRequest body, ClaimsPrincipal user, LibraryShares shares, CancellationToken ct) =>
         (await shares.CreateAsync(LibraryActor.From(user), new NewShare(body.FileIds, body.FolderId, body.ExpiresAt, body.Password, body.MaxDownloads, body.Name), ct)).ToHttp(Created);
@@ -199,6 +206,14 @@ public static class ShareApiEndpoints
         if (body.Name is not null)
         {
             share.Name = name;
+        }
+        if (body.IncludeCaptions is { } captions)
+        {
+            if (captions && share.FileId is null)
+            {
+                return ApiProblems.Result(StatusCodes.Status400BadRequest, "share_invalid", "Captions can only be offered on a single file's link.");
+            }
+            share.IncludeCaptions = captions;
         }
         await db.SaveChangesAsync(ct);
         var empty = ShareKinds.Of(share) == ShareKinds.Files && !await db.ShareFiles.AnyAsync(sf => sf.ShareId == id && sf.File.State == FileState.Active, ct);

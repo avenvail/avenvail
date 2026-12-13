@@ -143,6 +143,9 @@ public sealed class RecordingNotifyConnection : ConnectionTypeDescriptor<Recordi
 
 public sealed class RecordingNotifyConnectionType : IConnectionType<RecordingNotifyConnection.Settings>
 {
+    /// <summary>Test classes that read or clear <see cref="Sent"/> share it, so they must not run at the same time.</summary>
+    public const string Collection = "Recording notify";
+
     public static ConcurrentQueue<(string Text, List<(string Name, string Type, byte[] Bytes)> Files)> Sent { get; } = new();
 
     public object CreateClient(ConnectionContext<RecordingNotifyConnection.Settings> connection, Capability capability) => new Client(connection.Settings.Uncertain);
@@ -278,6 +281,7 @@ public sealed class Receiver : IAsyncDisposable
     public async ValueTask DisposeAsync() => await _app.DisposeAsync();
 }
 
+[Collection(RecordingNotifyConnectionType.Collection)]
 public sealed class ConnectionTests : IAsyncLifetime
 {
     private readonly AvenvailFactory _factory;

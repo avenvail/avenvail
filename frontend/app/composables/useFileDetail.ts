@@ -55,10 +55,11 @@ export function useFileDetail(o: FileDetailOptions) {
 	watch(() => file.value ? `${file.value.id}:${file.value.revision}:${documentTextUrl(file.value)}` : null, loadText)
 	watch(o.id, load, { immediate: true })
 
-	const previewFailed = computed(() => file.value?.processing.find(r => r.state === 'failed') ?? null)
-	const previewPending = computed(() => file.value?.processing.some(r => r.state === 'queued') ?? false)
+	const previews = computed(() => file.value?.processing.filter(r => r.processor !== transcriptionProcessor) ?? [])
+	const previewFailed = computed(() => previews.value.find(r => r.state === 'failed') ?? null)
+	const previewPending = computed(() => previews.value.some(r => r.state === 'queued'))
 	const failedKind = computed(() => processingKind(previewFailed.value ? [previewFailed.value] : []))
-	const pendingKind = computed(() => processingKind(file.value?.processing.filter(r => r.state === 'queued') ?? []))
+	const pendingKind = computed(() => processingKind(previews.value.filter(r => r.state === 'queued')))
 
 	const live = useLiveEvents()
 	let pollTimer: ReturnType<typeof setTimeout> | undefined
@@ -75,7 +76,7 @@ export function useFileDetail(o: FileDetailOptions) {
 			try {
 				const fresh = (await Api.getFile({ path: { id } })).data as FileDetail
 				if (file.value?.id === id) file.value = fresh
-				if (!fresh.processing.some(r => r.state === 'queued')) o.onChanged(fresh)
+				if (!fresh.processing.some(r => r.state === 'queued' && r.processor !== transcriptionProcessor)) o.onChanged(fresh)
 			}
 			catch { /* the next load shows the error */ }
 		}, 5000)

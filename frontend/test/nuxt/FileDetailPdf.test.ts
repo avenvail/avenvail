@@ -26,6 +26,8 @@ describe('FileDetail with a PDF', () => {
 		expect(wrapper.find('img[alt="locked.pdf"]').exists()).toBe(false)
 		expect(wrapper.find('button[aria-label="Open full-screen preview"]').exists()).toBe(false)
 		expect(wrapper.findAll('button').some(b => b.text() === 'Preview')).toBe(true)
+		expect(wrapper.findAll('[role="tab"]').map(t => t.text())).toEqual(['Overview', 'Properties'])
+		expect(wrapper.findAll('[data-testid="file-properties"] h3').map(h => h.text())).toEqual(['General'])
 		wrapper.unmount()
 	})
 })

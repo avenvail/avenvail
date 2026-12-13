@@ -1,0 +1,128 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.transcription.subtitles",
+  "name": "Subtitles for new videos",
+  "description": "Transcribes each video you upload to Videos and saves an SRT subtitle file next to it, ready for a video editor, Plex or Jellyfin.",
+  "icon": "captions",
+  "category": "file-organization",
+  "keywords": [
+    "subtitles",
+    "captions",
+    "srt",
+    "webvtt",
+    "vtt",
+    "video",
+    "transcript",
+    "transcription",
+    "speech to text",
+    "whisper",
+    "plex",
+    "jellyfin",
+    "accessibility"
+  ],
+  "overview": [
+    "A video lands in Videos.",
+    "Avenvail transcribes what's said in it and keeps the transcript with the video, so search finds it and the player shows captions.",
+    "An SRT subtitle file with the same name is saved next to the video.",
+    "A video without speech is tagged No speech instead."
+  ],
+  "resources": [
+    {
+      "key": "transcription",
+      "type": "connection",
+      "name": "Transcription connection",
+      "description": "Leave empty to use the instance's transcription connection.",
+      "required": false
+    },
+    {
+      "key": "videos",
+      "type": "folder",
+      "name": "Videos",
+      "description": "Videos uploaded here get subtitles."
+    }
+  ],
+  "inputs": [
+    {
+      "key": "language",
+      "type": "text",
+      "name": "Spoken language",
+      "description": "A code such as en or de. Leave empty to detect it in each video.",
+      "required": false,
+      "maxLength": 35
+    },
+    {
+      "key": "translate",
+      "type": "boolean",
+      "name": "Translate to English",
+      "description": "Subtitles in English whatever language is spoken. Needs a model that can translate.",
+      "default": false
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "video"
+        ],
+        "folder": {
+          "resource": "videos"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "transcribe",
+        "type": "avenvail.transcription.transcribe@1",
+        "settings": {
+          "connection": {
+            "resource": "transcription"
+          },
+          "language": {
+            "input": "language"
+          },
+          "translate": {
+            "input": "translate"
+          }
+        }
+      },
+      {
+        "id": "tag-silent",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "names": [
+            "No speech"
+          ]
+        }
+      },
+      {
+        "id": "subtitles",
+        "type": "avenvail.transcription.save-subtitles@1",
+        "settings": {
+          "format": "srt",
+          "segments": {
+            "ref": "steps.transcribe.segments"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "transcribe"
+      },
+      {
+        "from": "transcribe",
+        "to": "subtitles"
+      },
+      {
+        "from": "transcribe",
+        "port": "no-speech",
+        "to": "tag-silent"
+      }
+    ]
+  }
+}

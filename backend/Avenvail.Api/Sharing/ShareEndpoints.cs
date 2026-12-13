@@ -13,6 +13,7 @@ using Avenvail.Api.Data;
 using Avenvail.Api.Files;
 using Avenvail.Api.Security;
 using Avenvail.Api.Storage;
+using Avenvail.Api.Transcription;
 using Avenvail.Api.Workflows;
 
 using Avenvail.Plugins;
@@ -48,6 +49,7 @@ public static class ShareEndpoints
         app.MapMethods("/s/{token}/raw", ["GET", "HEAD"], RawAsync);
         app.MapMethods("/s/{token}/raw/{name}", ["GET", "HEAD"], RawAsync);
         app.MapMethods("/s/{token}/thumbnail", ["GET", "HEAD"], ThumbnailAsync);
+        app.MapGet("/s/{token}/captions.vtt", CaptionsAsync);
         app.MapMethods("/s/{token}/files/{fileId:guid}", ["GET", "HEAD"], CollectionFileAsync);
         app.MapMethods("/s/{token}/files/{fileId:guid}/thumbnail", ["GET", "HEAD"], CollectionThumbnailAsync);
         app.MapGet("/s/{token}/zip", ZipAsync);
@@ -124,6 +126,54 @@ public static class ShareEndpoints
             return NotFoundPage(l);
         }
         return await ServeFileAsync(token, share, file, null, ctx, db, storage, access, l, logger, ct);
+    }
+
+    /// <summary>
+    /// The file's transcript as WebVTT, for a link that includes captions. Same password, expiry and limit checks as the file;
+    /// not counted as a download, and only a current transcript with timings is served.
+    /// </summary>
+    private static async Task<IResult> CaptionsAsync(string token, HttpContext ctx, AvenvailDbContext db, TranscriptStore store, ShareAccess access, IStringLocalizer<SharePageStrings> l, CancellationToken ct)
+    {
+        var share = await ResolveShareAsync(db, token, ct);
+        if (share is not { File: { State: FileState.Active } file })
+        {
+            return NotFoundPage(l);
+        }
+        if (!access.IsUnlocked(ctx, share))
+        {
+            return ToSharePage(token);
+        }
+        if (ShareAccess.IsExhausted(share))
+        {
+            return LimitReachedPage(l);
+        }
+        if (await CaptionsOfAsync(db, share, ct) is not { } transcript)
+        {
+            return NotFoundPage(l);
+        }
+        var document = await store.ReadAsync(db, transcript, ct);
+        var headers = ctx.Response.Headers;
+        headers.ContentSecurityPolicy = BlobServing.RawContentSecurityPolicy;
+        headers.XContentTypeOptions = "nosniff";
+        headers.CacheControl = "private, no-store";
+        return Results.Text(Subtitles.WebVtt(document), "text/vtt; charset=utf-8", Encoding.UTF8);
+    }
+
+    /// <summary>The transcript a link may show as captions: the link includes them, and the file's transcript is current and timed.</summary>
+    private static Task<Transcript?> CaptionsOfAsync(AvenvailDbContext db, Share share, CancellationToken ct) =>
+        share is { IncludeCaptions: true, FileId: { } fileId }
+            ? db.Set<Transcript>().AsNoTracking().SingleOrDefaultAsync(t => t.FileId == fileId && t.State == TranscriptState.Current && t.HasTimings, ct)
+            : Task.FromResult<Transcript?>(null);
+
+    private static string CaptionTrack(string token, Transcript? transcript, IStringLocalizer l)
+    {
+        if (transcript is null)
+        {
+            return "";
+        }
+        var language = transcript.OutputLanguage ?? transcript.Language;
+        var srclang = language is { Length: > 0 } ? $" srclang=\"{Enc(language)}\"" : "";
+        return $"<track kind=\"captions\" src=\"{Enc($"/s/{token}/captions.vtt")}\"{srclang} label=\"{Enc(l["Captions"])}\" default>";
     }
 
     private static async Task<IResult> ThumbnailAsync(string token, HttpContext ctx, AvenvailDbContext db, IStorageProvider storage, ShareAccess access, IOptions<AvenvailOptions> options, IStringLocalizer<SharePageStrings> l, ILogger<Share> logger, CancellationToken ct)
@@ -417,20 +467,22 @@ public static class ShareEndpoints
                 meta.Append("<meta name=\"twitter:card\" content=\"summary\">");
             }
             var poster = thumbnail is null ? "" : $" poster=\"{Enc($"/s/{token}/thumbnail")}\"";
-            preview = $"<video src=\"{Enc(rawPath)}\" controls preload=\"metadata\"{poster}></video>";
+            var track = CaptionTrack(token, await CaptionsOfAsync(db, share, ct), l);
+            preview = $"<video src=\"{Enc(rawPath)}\" controls preload=\"metadata\"{poster}>{track}</video>";
         }
         else if (ContentTypes.IsAudio(file.MimeType))
         {
+            var track = CaptionTrack(token, await CaptionsOfAsync(db, share, ct), l);
             meta.Append($"<meta property=\"og:type\" content=\"website\"><meta property=\"og:audio\" content=\"{Enc(media)}\"><meta property=\"og:audio:type\" content=\"{Enc(file.MimeType)}\">");
             if (thumbnail is not null)
             {
                 ImageTags(meta, o.Url($"/s/{token}/thumbnail"), thumbnail.ContentType, thumbnail.Width, thumbnail.Height, file.DisplayName);
-                preview = $"<div class=\"placeholder\"><img class=\"cover\" src=\"{Enc($"/s/{token}/thumbnail")}\" alt=\"\"><audio src=\"{Enc(rawPath)}\" controls preload=\"metadata\"></audio></div>";
+                preview = $"<div class=\"placeholder\"><img class=\"cover\" src=\"{Enc($"/s/{token}/thumbnail")}\" alt=\"\"><audio src=\"{Enc(rawPath)}\" controls preload=\"metadata\">{track}</audio></div>";
             }
             else
             {
                 meta.Append("<meta name=\"twitter:card\" content=\"summary\">");
-                preview = $"<div class=\"placeholder\">{FileIcon}<audio src=\"{Enc(rawPath)}\" controls preload=\"metadata\"></audio></div>";
+                preview = $"<div class=\"placeholder\">{FileIcon}<audio src=\"{Enc(rawPath)}\" controls preload=\"metadata\">{track}</audio></div>";
             }
         }
         else if (thumbnail is not null)

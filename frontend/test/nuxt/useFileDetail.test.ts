@@ -247,6 +247,17 @@ describe('useFileDetail', () => {
 		expect(onChanged).toHaveBeenCalledTimes(1)
 	})
 
+	it('leaves transcription out of the preview\'s progress and failures', async () => {
+		getFile.mockResolvedValue(detail('a', { processing: [
+			{ processor: 'avenvail.transcription.transcribe', state: 'queued' },
+			{ processor: 'avenvail.transcription.transcribe', state: 'failed', error: 'The audio is damaged.' },
+		] as FileDetail['processing'] }))
+		const { detail: d } = await setup()
+
+		expect(d.previewPending.value).toBe(false)
+		expect(d.previewFailed.value).toBeNull()
+	})
+
 	it('ignores an error from a load that a newer load replaced', async () => {
 		const older = deferred<unknown>()
 		getFile.mockResolvedValueOnce(detail('a'))

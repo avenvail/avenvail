@@ -197,7 +197,8 @@ public sealed class JobRunner(
 
         using var timeout = new CancellationTokenSource(type.Timeout);
         using var leaseLost = new CancellationTokenSource();
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(abort, timeout.Token, leaseLost.Token);
+        using var interrupted = CancellationTokenSource.CreateLinkedTokenSource(abort, leaseLost.Token);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(interrupted.Token, timeout.Token);
         using var stopHeartbeat = new CancellationTokenSource();
         var heartbeat = HeartbeatAsync(job, leaseLost, stopHeartbeat.Token);
 
@@ -211,7 +212,7 @@ public sealed class JobRunner(
             lease?.Set(job);
             leased(lease);
             var handler = (IJobHandler)scope.ServiceProvider.GetRequiredService(type.Handler);
-            await handler.RunAsync(new JobContext(job.Id, job.Type, job.Payload, job.Attempt, job.MaxAttempts), linked.Token);
+            await handler.RunAsync(new JobContext(job.Id, job.Type, job.Payload, job.Attempt, job.MaxAttempts) { Interrupted = interrupted.Token }, linked.Token);
         }
         catch (Exception e)
         {
@@ -253,6 +254,18 @@ public sealed class JobRunner(
                 .SetProperty(j => j.State, JobState.Queued)
                 .SetProperty(j => j.Attempts, j => j.Attempts - 1)
                 .SetProperty(j => j.DueAt, DateTime.UtcNow)
+                .SetProperty(j => j.LeaseOwner, (string?)null)
+                .SetProperty(j => j.LeaseExpiresAt, (DateTime?)null));
+        }
+
+        if (error is DeferJobException defer)
+        {
+            var wait = defer.After < TimeSpan.Zero ? TimeSpan.Zero : defer.After > MaxRetryDelay ? MaxRetryDelay : defer.After;
+            logger.LogDebug("Job {JobId} ({Type}) waits {Wait}: {Reason}", job.Id, job.Type, wait, defer.Message);
+            return await RecordAsync(job, JobState.Queued, s => s
+                .SetProperty(j => j.State, JobState.Queued)
+                .SetProperty(j => j.Attempts, j => j.Attempts - 1)
+                .SetProperty(j => j.DueAt, DateTime.UtcNow + wait)
                 .SetProperty(j => j.LeaseOwner, (string?)null)
                 .SetProperty(j => j.LeaseExpiresAt, (DateTime?)null));
         }

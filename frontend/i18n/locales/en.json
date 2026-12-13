@@ -239,7 +239,22 @@
     "watched_folder_not_restored": "Avenvail couldn't put every file back into the folder, so the change was refused. See the folder's problems.",
     "user_not_found": "That user doesn't exist.",
     "duplicates_changed": "The copies in this group changed since you opened it. Review the group again.",
-    "assistants_disabled": "An administrator hasn't turned on AI assistants (MCP) for this instance."
+    "assistants_disabled": "An administrator hasn't turned on AI assistants (MCP) for this instance.",
+    "connection_not_transcription": "This connection doesn't transcribe speech.",
+    "connection_no_models": "This connection's server manages its own models.",
+    "transcription_model_needed": "{names} transcribes with this model and will need a model until it's installed again. | {names} transcribe with this model and will need a model until it's installed again.",
+    "transcription_model_in_use": "A transcription is using this model right now. Try again when it's done.",
+    "connection_destination_changed": "This connection's address changed. Review where it sends data and confirm again.",
+    "hosted_use_invalid": "That isn't a use that can be confirmed.",
+    "transcript_edited": "The transcript was edited. Confirm replacing the edits to transcribe it again.",
+    "transcription_language_invalid": "Use a language code such as en, de or pt-BR, or leave it empty to detect the language.",
+    "processor_admin_only": "Only an administrator can run this processor on a file. Use Transcribe instead.",
+    "transcription_duration_invalid": "The automatic duration limit must be between 1 minute and 24 hours.",
+    "transcription_translate_unsupported": "This connection's model can't translate to English.",
+    "processor_connection_invalid": "Choose one of your connections that provides what this processor needs.",
+    "processor_connection_fixed": "This processor uses the oldest suitable connection; it can't be chosen.",
+    "transcription_connection_missing": "Choose a transcription connection first.",
+    "file_unavailable": "The file isn't available any more."
   },
   "size": {
     "bytes": "{value} bytes",
@@ -525,6 +540,7 @@
     "trashActiveLinks": "Its active share link stops working now and stays off even if you restore the file. | Its {n} active share links stop working now and stay off even if you restore the file.",
     "moveToTrash": "Move to trash",
     "folder": "Folder",
+    "rootFolder": "Root",
     "tags": "Tags",
     "addTag": "Add tags…",
     "tagError": "Could not update tags",
@@ -548,7 +564,11 @@
       "too_large": "{name} skipped this file because it is over the size limit.",
       "removed": "{name} output was deleted.",
       "needs_connection": "{name} is waiting for a connection. An administrator can add one under Connections.",
-      "over_processor_limit": "{name} skipped this file because the file is larger than it can ever handle."
+      "over_processor_limit": "{name} skipped this file because the file is larger than it can ever handle.",
+      "needs_model": "{name} is waiting for its connection's model. An administrator can install or choose one.",
+      "needs_confirmation": "{name} is waiting for an administrator to allow sending recordings to its hosted service.",
+      "too_long": "{name} skipped this recording because it is longer than the automatic limit.",
+      "unknown_duration": "{name} skipped this recording because its length is unknown. Add the media worker, or transcribe it by hand."
     },
     "errorKind": {
       "permanent": "Retrying won't help unless the file changes.",
@@ -600,10 +620,33 @@
     "duration": "Duration",
     "frameRate": "Frame rate",
     "frameRateValue": "{rate} fps",
-    "codecs": "Codecs",
     "bitrate": "Bitrate",
     "recorded": "Recorded",
-    "noAudio": "no sound"
+    "tabs": {
+      "overview": "Overview",
+      "properties": "Properties",
+      "transcript": "Transcript"
+    },
+    "sections": {
+      "private": "Private",
+      "links": "{n} link | {n} links"
+    },
+    "properties": {
+      "general": "General",
+      "image": "Image",
+      "video": "Video",
+      "audio": "Audio",
+      "capture": "Capture",
+      "codec": "Codec",
+      "channels": "Channels",
+      "mono": "Mono",
+      "stereo": "Stereo",
+      "channelsValue": "{n} channels",
+      "sampleRate": "Sample rate",
+      "sampleRateValue": "{rate} kHz",
+      "track": "Track",
+      "noAudio": "No audio"
+    }
   },
   "tokens": {
     "title": "API tokens",
@@ -863,7 +906,9 @@
       "waiting": "{n} waiting | {n} waiting",
       "failed": "{n} failed | {n} failed",
       "skipped": "{n} skipped | {n} skipped",
-      "waitingForConnection": "{n} waiting for a connection | {n} waiting for a connection"
+      "waitingForConnection": "{n} waiting for a connection | {n} waiting for a connection",
+      "needsSetup": "{n} waiting for the connection's model or confirmation | {n} waiting for the connection's model or confirmation",
+      "unknownDuration": "{n} of unknown length | {n} of unknown length"
     },
     "pending": {
       "retryFailed": "Retrying failed files…",
@@ -901,10 +946,15 @@
       "avenvail_media_facts": {
         "name": "Media details",
         "description": "Reads the duration, size, frame rate, codecs and recording time of video and audio files."
+      },
+      "avenvail_transcription_transcribe": {
+        "name": "Transcription",
+        "description": "Turns speech in audio and video files into a searchable transcript."
       }
     },
     "needsConnection": "Needs a connection that provides {kind}. Files wait until an administrator adds one.",
-    "addConnection": "Add a connection"
+    "addConnection": "Add a connection",
+    "chooseConnection": "Choose the connection that provides {kind}. Files wait until one is chosen; no other connection is used."
   },
   "password": {
     "title": "Change password",
@@ -1059,7 +1109,9 @@
     "fileCount": "{n} file | {n} files",
     "shareFolder": "Share folder",
     "shareFiles": "Share {n} file | Share {n} files",
-    "share": "Share"
+    "share": "Share",
+    "includeCaptions": "Include captions",
+    "includeCaptionsHelp": "Visitors can turn on captions made from this file's transcript. Off by default, so links never show a transcript unless you choose to."
   },
   "shares": {
     "filterLabel": "Show links",
@@ -1364,8 +1416,9 @@
   },
   "copies": {
     "label": "Copies",
-    "summary": "No other file has the same content | 1 other file has the same content | {n} other files have the same content",
-    "more": "and {n} more | and {n} more"
+    "title": "Duplicates",
+    "count": "{n} other copy | {n} other copies",
+    "manage": "Manage duplicates"
   },
   "duplicates": {
     "intro": "Open a group of identical files to choose which copy to keep.",
@@ -1873,7 +1926,8 @@
       "yes": "Yes",
       "no": "No",
       "unsure": "Unsure",
-      "no-text": "No text found"
+      "no-text": "No text found",
+      "no-speech": "No speech"
     },
     "categories": {
       "triggers": "Triggers",
@@ -5481,6 +5535,14 @@
       "ocr": {
         "preprocessing": "Preprocessing settings",
         "languages": "Language choice"
+      },
+      "transcription": {
+        "segments": "timestamps",
+        "words": "word timings",
+        "speakers": "speaker labels",
+        "language-detection": "detects the language",
+        "confidence": "confidence scores",
+        "translate": "translates to English"
       }
     },
     "testResult": {
@@ -5546,6 +5608,7 @@
     "categories": {
       "ai": "AI & language models",
       "ocr": "OCR & document processing",
+      "transcription": "Speech to text",
       "media": "Video & audio processing",
       "notifications": "Messaging & notifications",
       "email": "Email",
@@ -5597,6 +5660,12 @@
         "command": "docker compose --profile ocr up -d",
         "docs": "/ocr",
         "link": "How to set up OCR"
+      },
+      "transcription": {
+        "text": "Transcription runs in the optional Avenvail Transcription worker, a second container next to Avenvail, or on a speech-to-text server or AI service you connect. To use the worker, start it, create a connection with its API key, then install a model on the connection's page.",
+        "command": "docker compose --profile transcribe up -d",
+        "docs": "/transcription",
+        "link": "How to set up transcription"
       }
     },
     "groups": {
@@ -5607,6 +5676,14 @@
       "ai": {
         "custom": "Custom endpoints"
       }
+    },
+    "hostedDisclosure": {
+      "data": "Data",
+      "hosted": "{what} go to {provider} at {host}, outside this server.",
+      "local": "{what} stay on your network: they go to {host}.",
+      "confirm": "Allow sending to {host}",
+      "confirmed": "You allowed sending to this address. Changing the address asks again.",
+      "confirmError": "Couldn't record your confirmation"
     }
   },
   "connectionTypes": {
@@ -5860,6 +5937,16 @@
               "title": "Default extraction model",
               "description": "Used by steps that ask an extraction model without choosing one.",
               "placeholder": "No default model"
+            },
+            "transcriptionModel": {
+              "title": "Transcription model",
+              "description": "A speech-to-text model on this service, such as whisper-1 on OpenAI or whisper-large-v3 on Groq. Empty means the connection doesn't transcribe.",
+              "placeholder": "Doesn't transcribe"
+            },
+            "maxUploadMegabytes": {
+              "title": "Max upload size (MB)",
+              "description": "The largest recording the service takes for transcription: 25 for OpenAI and Groq's free tier. Larger ones are compressed first through a media connection, or refused.",
+              "placeholder": "No limit"
             }
           },
           "presets": {
@@ -6609,6 +6696,108 @@
             }
           }
         }
+      },
+      "transcription": {
+        "worker": {
+          "name": "Avenvail Transcription",
+          "description": "Speech to text with whisper.cpp, on your server",
+          "settings": {
+            "url": {
+              "title": "Worker address",
+              "description": "Where Avenvail reaches the transcription worker. With Docker Compose it's http://avenvail-transcribe:8080."
+            },
+            "apiKey": {
+              "title": "API key",
+              "description": "The worker's TRANSCRIBE_TOKEN. Encrypted, and never shown again."
+            },
+            "model": {
+              "title": "Model",
+              "description": "Which installed model transcribes. Install models on this page once the connection is saved."
+            }
+          },
+          "presets": {
+            "avenvail-transcription": {
+              "name": "Avenvail Transcription",
+              "description": "Speech to text with whisper.cpp, on your server",
+              "setup": "Runs whisper.cpp in a container next to Avenvail, so recordings never leave your server. Start it with docker compose --profile transcribe up -d, then use its AVENVAIL_TRANSCRIBE_TOKEN value as the API key. Install a model on the connection's page once it's saved."
+            }
+          }
+        },
+        "openai-compatible": {
+          "name": "Speech-to-text server",
+          "description": "Any server with an OpenAI-compatible audio API, such as Speaches, LocalAI or the whisper.cpp server",
+          "settings": {
+            "baseUrl": {
+              "title": "Address",
+              "description": "The API's base address, ending in /v1 for most servers. Avenvail adds /audio/transcriptions."
+            },
+            "apiKey": {
+              "title": "API key",
+              "description": "Encrypted, and never shown again. Leave empty for servers without one."
+            },
+            "model": {
+              "title": "Model",
+              "description": "Sent as the request's model. Servers that serve one model may ignore it.",
+              "placeholder": "Server default"
+            },
+            "maxUploadMegabytes": {
+              "title": "Max upload size (MB)",
+              "description": "The largest recording the server takes. Larger ones are compressed first through a media connection, or refused. Empty means no limit.",
+              "placeholder": "No limit"
+            },
+            "timestamps": {
+              "title": "Timestamps",
+              "description": "How much timing the server's verbose_json answers carry. Timestamps make captions and subtitles possible.",
+              "choices": {
+                "words": {
+                  "label": "Segments and words"
+                },
+                "segments": {
+                  "label": "Segments"
+                },
+                "none": {
+                  "label": "Text only"
+                }
+              }
+            },
+            "translation": {
+              "title": "Translation to English",
+              "description": "Whether and how the server translates speech to English.",
+              "choices": {
+                "none": {
+                  "label": "Not offered"
+                },
+                "endpoint": {
+                  "label": "/audio/translations"
+                },
+                "field": {
+                  "label": "translate field"
+                }
+              }
+            }
+          },
+          "presets": {
+            "speaches": {
+              "name": "Speaches",
+              "description": "faster-whisper models behind an OpenAI-compatible API",
+              "setup": "Speaches serves faster-whisper models. Download the model on the Speaches server first, such as with its POST /v1/models/{model} endpoint."
+            },
+            "localai": {
+              "name": "LocalAI",
+              "description": "Whisper and other speech models in LocalAI",
+              "setup": "Use the name of a transcription model installed in LocalAI as the model."
+            },
+            "whisper-cpp": {
+              "name": "whisper.cpp server",
+              "description": "The whisper.cpp project's own HTTP server",
+              "setup": "Start whisper-server with --inference-path /v1/audio/transcriptions so it answers where Avenvail asks. It serves the one model it was started with."
+            },
+            "generic": {
+              "name": "Other speech-to-text server",
+              "description": "Any server with OpenAI's /audio/transcriptions API"
+            }
+          }
+        }
       }
     }
   },
@@ -7343,5 +7532,162 @@
       "managedNote": "Proxy sign-in is managed through server environment variables. Configuration changes require a restart."
     },
     "loadError": "Couldn't load the authentication settings"
+  },
+  "transcription": {
+    "recordings": "Recordings",
+    "models": {
+      "choose": "Choose a model",
+      "loading": "Loading models…",
+      "listError": "Couldn't list the worker's models: {reason}",
+      "installAfterSave": "Not installed yet. Install it under Models on the connection's page once it's saved.",
+      "notInstalled": "Not installed. Install it under Models on this connection's page, or choose an installed model.",
+      "noneInstalled": "No models are installed yet. Install one under Models on this connection's page.",
+      "help": "Models are downloaded from the worker's built-in list and checked before they're used. Every connection to this worker can use what's installed.",
+      "helpMember": "An admin installs models on the worker. Every connection to it can use what's installed.",
+      "recommended": "Recommended",
+      "loaded": "Loaded",
+      "usedBy": "Used by {names}",
+      "memory": "about {size} of memory",
+      "noTranslate": "no translation",
+      "download": "Download",
+      "remove": "Remove",
+      "inUse": "A transcription is using this model right now.",
+      "unknownFiles": "Files in the models folder that aren't in the list. They're never loaded:",
+      "free": "{size} free",
+      "refresh": "Check files again",
+      "downloading": "{done} of {total}",
+      "removeTitle": "Remove {model}?",
+      "removeHelp": "The model file is deleted from the worker. You can download it again later.",
+      "removeNeeded": "{names} transcribes with this model and won't work until it's installed again. | {names} transcribe with this model and won't work until it's installed again.",
+      "removeAnyway": "Remove anyway",
+      "downloadError": "Couldn't download {model}",
+      "cancelError": "Couldn't cancel downloading {model}",
+      "refreshError": "Couldn't check the model files",
+      "removeError": "Couldn't remove {model}",
+      "status": {
+        "available": "Not installed",
+        "downloading": "Downloading",
+        "verifying": "Checking",
+        "installed": "Installed",
+        "invalid": "Damaged",
+        "unknown": "Not in the worker's list"
+      }
+    },
+    "processing": {
+      "connection": "Connection",
+      "connectionHelp": "Automatic transcription, and members when you allow it, use this connection only. Choose one of your transcription connections.",
+      "noConnection": "No connection chosen",
+      "language": "Language",
+      "languageHelp": "A language code such as en or pt-BR. Leave empty to detect it.",
+      "detect": "Detect automatically",
+      "maxDuration": "Longest recording (minutes)",
+      "maxDurationHelp": "Longer recordings aren't transcribed automatically. Anyone can still transcribe them by hand.",
+      "audio": "Audio files",
+      "video": "Video files",
+      "translate": "Translate to English",
+      "cantTranslate": "This connection's model can't translate.",
+      "allowMembers": "Members can transcribe with it",
+      "allowMembersLocal": "They get transcription only, never its settings or key.",
+      "allowMembersHosted": "Their recordings go to the hosted service too, so allowing it needs your confirmation below.",
+      "loadError": "Couldn't load the transcription settings",
+      "hours": "{n} hour of audio and video | {n} hours of audio and video",
+      "staleSummary": "No files use a different transcription setup | {n} file uses a different transcription setup ({hours}) | {n} files use a different transcription setup ({hours})",
+      "editedSkipped": "{n} edited transcript will be skipped | {n} edited transcripts will be skipped",
+      "retranscribing": "Transcribing files again…",
+      "reviewAndRetranscribe": "Review and retranscribe",
+      "retranscribeTitle": "Transcribe {n} file again? | Transcribe {n} files again?",
+      "retranscribe": "Transcribe again",
+      "retranscribeHelp": "Their transcripts are replaced once the new ones are ready ({hours}). Edited transcripts are left alone.",
+      "retranscribeHosted": "This sends {hours} to {host}.",
+      "retranscribeError": "Couldn't start transcribing again",
+      "reviewChanged": "The files or settings changed since you reviewed them. Check the new count and try again.",
+      "docs": "How automatic transcription works"
+    },
+    "dialog": {
+      "title": "Transcribe | Transcribe {n} file | Transcribe {n} files",
+      "retranscribeTitle": "Transcribe again",
+      "loading": "Loading…",
+      "loadError": "Couldn't load what this file can be transcribed with",
+      "noConnection": "You don't have a transcription connection you can use. Add one, or ask an administrator to let members use the instance's.",
+      "addConnection": "Add a connection",
+      "running": "A transcription of this file is already running. Asking again with the same settings joins it.",
+      "connection": "Connection",
+      "instanceDefault": "Instance default · {model}",
+      "duration": "The recording is {duration} long.",
+      "editedWarning": "The transcript was edited. Transcribing again replaces your edits.",
+      "outdatedWarning": "The transcript was edited and is outdated. Transcribing again replaces your edits.",
+      "editedWarningMany": "Some of these files may have edited transcripts. They're kept unless you replace them.",
+      "overwriteEdited": "Replace edited transcripts",
+      "submit": "Transcribe",
+      "started": "Transcribing {n} file | Transcribing {n} files",
+      "keptEdited": "{n} file kept its edited transcript. | {n} files kept their edited transcripts.",
+      "noneStarted": "Nothing to transcribe",
+      "error": "Couldn't transcribe every file"
+    },
+    "status": {
+      "queued": "Waiting to transcribe",
+      "transcribing": "Transcribing…",
+      "progress": "Transcribing, {percent}%",
+      "failed": "Transcription failed: {reason}",
+      "transcribe": "Transcribe",
+      "retranscribe": "Transcribe again",
+      "cancelError": "Couldn't cancel the transcription",
+      "retry": "Try again"
+    },
+    "menu": {
+      "transcribe": "Transcribe",
+      "transcribeMany": "Transcribe {n} file | Transcribe {n} files"
+    },
+    "transcript": {
+      "title": "Transcript",
+      "edited": "Edited",
+      "actions": "Transcript actions",
+      "translated": "{source} to {output}",
+      "outdated": "The file changed after this transcript was edited",
+      "outdatedHelp": "It's kept so your corrections aren't lost, but search and captions no longer use it. Transcribe the file again, or discard this transcript.",
+      "find": "Find in transcript",
+      "matchOf": "{n} of {total}",
+      "noMatches": "No matches",
+      "previousMatch": "Previous match",
+      "nextMatch": "Next match",
+      "follow": "Follow playback",
+      "seek": "Play from {time}",
+      "segmentText": "Text at {time}",
+      "editSegment": "Correct the text at {time}",
+      "copySegment": "Copy this line",
+      "empty": "No words",
+      "noTimings": "This transcript has no timings, so it can't be followed during playback or saved as subtitles.",
+      "copyAll": "Copy transcript",
+      "editText": "Correct text",
+      "downloadTxt": "Download text (TXT)",
+      "downloadSrt": "Download subtitles (SRT)",
+      "downloadVtt": "Download subtitles (WebVTT)",
+      "copied": "Copied",
+      "copyError": "Couldn't copy to the clipboard",
+      "changed": "The transcript changed since you opened it. It has been reloaded.",
+      "saveError": "Couldn't save the correction",
+      "discard": "Discard",
+      "discardTitle": "Discard this transcript?",
+      "discardBody": "The transcript and your corrections are deleted. You can transcribe the file again later.",
+      "discardError": "Couldn't discard the transcript",
+      "captions": "Captions",
+      "noTimingsShort": "No timings, so this transcript can’t follow playback.",
+      "info": "Transcript information",
+      "infoLanguage": "Language",
+      "infoModel": "Model",
+      "infoEngine": "Engine",
+      "infoConnection": "Connection",
+      "infoLines": "Lines",
+      "infoCreated": "Transcribed",
+      "infoUnknown": "Unknown",
+      "editedOn": "Yes, {date}",
+      "notEdited": "No",
+      "downloadSegments": "Download segments (JSON)",
+      "loadError": "Couldn't load the transcript"
+    },
+    "empty": {
+      "title": "No transcript yet",
+      "description": "Generate a searchable transcript for this recording."
+    }
   }
 }

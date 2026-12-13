@@ -1,0 +1,12 @@
+{
+	"connections": {
+		"transcription": "Avenvail Transcription",
+		"ai": "Gemini"
+	},
+	"input": {
+		"file": "input.mp3",
+		"name": "Garden planning call.mp3",
+		"type": "audio/mpeg",
+		"folder": "Recordings"
+	}
+}

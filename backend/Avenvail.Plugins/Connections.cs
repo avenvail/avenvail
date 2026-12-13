@@ -110,6 +110,12 @@ public abstract class ConnectionTypeDescriptor
     public virtual long MaxUploadBytes => 0;
 
     /// <summary>
+    /// The largest response a client may stream to a file instead of reading into memory, such as audio a worker makes, or 0
+    /// for none beyond <see cref="MaxResponseBytes"/>. At most 4 GiB. Clients still pass their own limit to each read.
+    /// </summary>
+    public virtual long MaxDownloadBytes => 0;
+
+    /// <summary>
     /// The version of the settings record, from 1. Raise it when stored settings need changing to bind, and handle
     /// the older versions in <see cref="MigrateSettings"/>. Independent of capability versions.
     /// </summary>
@@ -187,6 +193,7 @@ public static class ConnectionCategories
     public const string Ai = "ai";
     public const string Ocr = "ocr";
     public const string Media = "media";
+    public const string Transcription = "transcription";
     public const string Notifications = "notifications";
     public const string Email = "email";
     public const string Storage = "storage";
@@ -737,6 +744,37 @@ public static class Outbound
     /// The response body, reading at most <paramref name="maxBytes"/>. A longer body fails with <c>response_too_large</c>;
     /// it is never cut. Counts the bytes actually read; a declared length only refuses early.
     /// </summary>
+    /// <summary>Streams the response into <paramref name="destination"/>, failing once it passes <paramref name="maxBytes"/>.</summary>
+    /// <returns>The bytes written.</returns>
+    public static async Task<long> CopyToAsync(HttpResponseMessage response, Stream destination, long maxBytes, CancellationToken ct)
+    {
+        try
+        {
+            if (response.Content.Headers.ContentLength > maxBytes)
+            {
+                throw new OutboundLimitException($"The service's response is larger than {Size(maxBytes)}.");
+            }
+            await using var stream = await response.Content.ReadAsStreamAsync(ct);
+            var chunk = new byte[81920];
+            long total = 0;
+            int read;
+            while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+            {
+                total += read;
+                if (total > maxBytes)
+                {
+                    throw new OutboundLimitException($"The service's response is larger than {Size(maxBytes)}.");
+                }
+                await destination.WriteAsync(chunk.AsMemory(0, read), ct);
+            }
+            return total;
+        }
+        catch (Exception e) when (e is not NodeException && Failure(e, ct) is { } failure)
+        {
+            throw failure;
+        }
+    }
+
     public static async Task<byte[]> ReadBytesAsync(HttpResponseMessage response, int maxBytes, CancellationToken ct)
     {
         try
@@ -822,7 +860,7 @@ public static class Outbound
         }
     }
 
-    private static string Size(int bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024 * 1024)} MiB" : $"{bytes / 1024} KiB";
+    private static string Size(long bytes) => bytes >= 1024 * 1024 ? $"{bytes / (1024 * 1024)} MiB" : $"{bytes / 1024} KiB";
 }
 
 /// <summary>Streams an <see cref="Capabilities.OutboundFile"/> as it's sent. Made with <see cref="Outbound.FileContent"/>.</summary>

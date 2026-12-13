@@ -94,6 +94,18 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
     /// <param name="files">Loaded with their blobs and shares.</param>
     public async Task<IReadOnlyList<Guid>> MarkDeletedAsync(IReadOnlyCollection<StoredFile> files, CancellationToken ct)
     {
+        if (db.Database.CurrentTransaction is not null)
+        {
+            return await MarkDeletedInTransactionAsync(files, ct);
+        }
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var purge = await MarkDeletedInTransactionAsync(files, ct);
+        await tx.CommitAsync(ct);
+        return purge;
+    }
+
+    private async Task<IReadOnlyList<Guid>> MarkDeletedInTransactionAsync(IReadOnlyCollection<StoredFile> files, CancellationToken ct)
+    {
         var now = DateTime.UtcNow;
         foreach (var file in files)
         {
@@ -119,9 +131,14 @@ public sealed class FileLifecycleService(AvenvailDbContext db, StorageReconciler
             a.Blob.State = BlobState.PendingDelete;
         }
         db.RemoveRange(attachments);
+        db.RemoveRange(await db.Set<Transcription.Transcript>().Where(t => ids.Contains(t.FileId)).ToListAsync(ct));
+        var transcriptions = await db.Set<Transcription.TranscriptionJob>().Where(j => j.FileId != null && ids.Contains(j.FileId.Value)
+            && j.State != Transcription.TranscriptionJobState.Queued && j.State != Transcription.TranscriptionJobState.Submitted).ToListAsync(ct);
+        var results = transcriptions.Where(j => j.ResultBlobId != null).Select(j => j.ResultBlobId!.Value).ToList();
+        db.RemoveRange(transcriptions);
         await LeaveFileSetsAsync(files, ct);
         await db.SaveChangesAsync(ct);
-        return [.. files.Where(f => f.BlobId is not null).Select(f => f.BlobId!.Value).Concat(derivatives.Select(d => d.BlobId)).Concat(attachments.Select(a => a.BlobId))];
+        return [.. files.Where(f => f.BlobId is not null).Select(f => f.BlobId!.Value).Concat(derivatives.Select(d => d.BlobId)).Concat(attachments.Select(a => a.BlobId)).Concat(results)];
     }
 
     /// <summary>Deletes the objects of blobs marked pending deletion. Failures are left to the reconciler.</summary>

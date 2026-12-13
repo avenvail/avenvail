@@ -1,0 +1,70 @@
+{
+	"avenvail": "0.15.0-preview.e9e638d",
+	"date": "2026-12-13",
+	"configuration": [
+		{
+			"label": "Transcription connection",
+			"value": "Avenvail Transcription"
+		},
+		{
+			"label": "Transcription model",
+			"value": "small"
+		},
+		{
+			"label": "AI connection",
+			"value": "Google Gemini"
+		},
+		{
+			"label": "Model",
+			"value": "gemini-3.8-flash"
+		},
+		{
+			"label": "Notification connection",
+			"value": "ntfy"
+		},
+		{
+			"label": "Longest transcript for AI, in characters",
+			"value": "16000"
+		}
+	],
+	"input": {
+		"file": "input.m4a",
+		"name": "New Recording 14.m4a",
+		"type": "audio/mp4",
+		"folder": "Voice memos"
+	},
+	"output": {
+		"name": "Errands and reminders for tomorrow.m4a",
+		"attachments": [
+			{
+				"name": "Tasks",
+				"text": "- [ ] Call the dentist and move Thursday's appointment to next week (tomorrow)\n- [ ] Pick up the dry cleaning before 6 (tomorrow)\n- [ ] Email Priya the revised quote for the kitchen cabinet (by Friday)\n- [ ] Renew the car registration (due at the end of the month)"
+			}
+		],
+		"transcript": {
+			"language": "en",
+			"text": "Okay, a few things for tomorrow. First, call the dentist and move Thursday's appointment to next week. Second, pick up the dry cleaning before 6. Third, email Priya the revised quote for the kitchen cabinet by Friday. And don't forget to renew the car registration. It's due at the end of the month."
+		},
+		"messages": [
+			{
+				"to": "ntfy",
+				"text": "Voice memo: Errands and reminders for tomorrow\n- [ ] Call the dentist and move Thursday's appointment to next week (tomorrow)\n- [ ] Pick up the dry cleaning before 6 (tomorrow)\n- [ ] Email Priya the revised quote for the kitchen cabinet (by Friday)\n- [ ] Renew the car registration (due at the end of the month)"
+			}
+		]
+	},
+	"screenshot": "after.webp",
+	"search": {
+		"query": "dentist",
+		"screenshot": "search.webp"
+	},
+	"hashes": {
+		"template": "sha256-83c1385bb0c6c358d1f97229cfb8b3e645fc86b1ff417d3a921be465fbe29291",
+		"input": "sha256-2e2a999b89a48c5b32fdeb867a59036c26d167bdc7949bbc4bf16238b370b32c",
+		"screenshots": {
+			"after-dark.webp": "sha256-90d3368a2af8acffc3d9180ce0010df8f32045413509ae9a9ca766648315bbd7",
+			"after.webp": "sha256-98138c7688c7285c21fa1aded38be5e4a2e5d695bbfb3989d5c03aadfb2c216b",
+			"search-dark.webp": "sha256-42197ffb9c29d11a8de787c101cb369f59c4c823b04e9e3ed160d1fc9e20c58f",
+			"search.webp": "sha256-41251fe4fda4880068a8dfb58682c7ae8d0ccb814e77d525ce9ec6cfa02471a7"
+		}
+	}
+}

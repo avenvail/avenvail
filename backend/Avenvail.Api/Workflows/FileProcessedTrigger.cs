@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
 using Avenvail.Api.Processing;
+using Avenvail.Api.Transcription;
 using Avenvail.Plugins;
 using Avenvail.Plugins.Workflows;
 
@@ -42,6 +43,7 @@ public sealed class FileProcessedTrigger : TriggerDescriptor<FileProcessedTrigge
         new("file", WorkflowType.File),
         new("failed", WorkflowType.Boolean, Label: "Something failed", Description: "A processor couldn't process the file, such as a damaged video."),
         new("waiting", WorkflowType.Boolean, Label: "Waiting for a connection", Description: "A processor needs a connection nobody has added, such as Avenvail Media for videos."),
+        new("hasTranscript", WorkflowType.Boolean, Label: "Has transcript", Description: "The file has a current transcript, such as from automatic transcription."),
     ];
 
     protected override async Task<JsonObject?> PayloadForFileAsync(AvenvailDbContext db, JsonObject payload, Settings settings, CancellationToken ct)
@@ -79,7 +81,9 @@ public sealed class FileProcessedTrigger : TriggerDescriptor<FileProcessedTrigge
         {
             return null;
         }
-        return new JsonObject { ["file"] = file, ["failed"] = failed, ["waiting"] = waiting };
+        var id = JsonIds.Read(file["id"]);
+        var hasTranscript = await db.Set<Transcript>().AnyAsync(t => t.FileId == id && t.State == TranscriptState.Current, ct);
+        return new JsonObject { ["file"] = file, ["failed"] = failed, ["waiting"] = waiting, ["hasTranscript"] = hasTranscript };
     }
 
     public override Task<IReadOnlyList<ValidationIssue>> CheckAsync(AvenvailDbContext db, Guid ownerId, JsonObject settings, CancellationToken ct) =>

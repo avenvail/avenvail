@@ -53,7 +53,10 @@ public static class ConnectionEndpoints
     public sealed record ConnectionItem(
         Guid Id, string TypeId, string? PresetId, ConnectionHosting? Hosting, bool Installed, string Name, JsonObject Settings, IReadOnlyDictionary<string, IReadOnlyList<string>> Features,
         IReadOnlyList<ProvidedItem> Provides, string? Endpoint, bool AllowPrivateNetwork, LimitsItem Limits, TestItem? LastTest,
-        UsageItem? Today, IReadOnlyList<UsedByItem> UsedBy, int Revision, DateTime CreatedAt, DateTime UpdatedAt, int? TimeoutSeconds = null);
+        UsageItem? Today, IReadOnlyList<UsedByItem> UsedBy, int Revision, DateTime CreatedAt, DateTime UpdatedAt, int? TimeoutSeconds = null, DestinationItem? Destination = null);
+
+    /// <summary>Where the connection sends data. <paramref name="Hosted"/> is false only for loopback, private ranges and single-label names such as Compose services.</summary>
+    public sealed record DestinationItem(string Origin, string Host, bool Hosted);
 
     /// <param name="TimeoutSeconds">Shorter than the type's timeout, or null for the type's.</param>
     public sealed record CreateRequest(string? TypeId, string? Name, JsonObject? Settings, LimitsItem? Limits, bool? AllowPrivateNetwork, string? PresetId = null, int? TimeoutSeconds = null);
@@ -156,7 +159,7 @@ public static class ConnectionEndpoints
             return SettingsInvalid(issues);
         }
         db.Add(connection);
-        await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, type.Descriptor, AuthPolicies.IsAdmin(user), ct);
+        await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, type.Descriptor, connection.Id, AuthPolicies.IsAdmin(user), ct);
         await db.SaveChangesAsync(ct);
         return Results.Json(await ItemAsync(db, service, registry, connection, ct), WorkflowJson.Options, statusCode: StatusCodes.Status201Created);
     }
@@ -210,9 +213,14 @@ public static class ConnectionEndpoints
             {
                 return SettingsInvalid(issues);
             }
-            if (service.EndpointOf(connection, type) != endpoint)
+            var changed = service.EndpointOf(connection, type);
+            if (changed != endpoint)
             {
                 await Avenvail.Api.Ai.AiCatalogService.ForgetListAsync(db, connection.Id, ct);
+            }
+            if (EffectiveDestination.Of(changed)?.Origin != EffectiveDestination.Of(endpoint)?.Origin)
+            {
+                await HostedAuthorizations.ForgetDestinationsAsync(db, connection.Id, ct);
             }
             connection.LastTestedAt = null;
             connection.LastTestStatus = null;
@@ -220,7 +228,7 @@ public static class ConnectionEndpoints
         }
         connection.Revision++;
         connection.UpdatedAt = DateTime.UtcNow;
-        await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, type.Descriptor, AuthPolicies.IsAdmin(user), ct);
+        await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, type.Descriptor, connection.Id, AuthPolicies.IsAdmin(user), ct);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -264,7 +272,11 @@ public static class ConnectionEndpoints
         var result = await service.TestAsync(connection, resolved, ct);
         if (result.Status != ConnectionTestStatus.Failed)
         {
-            await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, resolved.Type.Descriptor, AuthPolicies.IsAdmin(user), ct);
+            await ProcessBacklogJob.QueueForConnectionAsync(db, queue, processors, resolved.Type.Descriptor, connection.Id, AuthPolicies.IsAdmin(user), ct);
+            if (AuthPolicies.IsAdmin(user))
+            {
+                await ProcessBacklogJob.QueueForChosenConnectionAsync(db, queue, connection.Id, ct);
+            }
         }
         await db.SaveChangesAsync(ct);
         return Results.Json(await ItemAsync(db, service, registry, connection, ct), WorkflowJson.Options);
@@ -431,14 +443,17 @@ public static class ConnectionEndpoints
         var features = ConnectionService.FeaturesOf(c);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var usage = await db.Set<ConnectionUsage>().AsNoTracking().SingleOrDefaultAsync(u => u.ConnectionId == c.Id && u.Day == today, ct);
-        var endpoint = type is null ? null : service.EndpointOf(c, type)?.ToString();
+        var uri = type is null ? null : service.EndpointOf(c, type);
+        var endpoint = uri?.ToString();
+        var destination = EffectiveDestination.Of(uri);
         var preset = type?.Descriptor.Presets.FirstOrDefault(p => p.Id == c.PresetId);
         return new ConnectionItem(
             c.Id, c.TypeId, preset?.Id, preset?.Hosting, type is not null, c.Name, service.PublicSettings(c, type), features,
             type is null ? [] : Provided(registry, type.Descriptor, features), endpoint, c.AllowPrivateNetwork,
             new LimitsItem(c.MaxRequestsPerMinute, c.MaxRequestsPerDay, c.MaxConcurrent, c.MaxTokensPerDay),
             c.LastTestedAt is { } at ? new TestItem(at, c.LastTestStatus ?? "unverified", c.LastTestStatus is "passed" or "warning", c.LastTest is null ? null : JsonNode.Parse(c.LastTest)) : null,
-            usage is null ? null : Usage(usage), await UsedByAsync(db, c.Id, ct), c.Revision, c.CreatedAt, c.UpdatedAt, c.TimeoutSeconds);
+            usage is null ? null : Usage(usage), await UsedByAsync(db, c.Id, ct), c.Revision, c.CreatedAt, c.UpdatedAt, c.TimeoutSeconds,
+            destination is null ? null : new DestinationItem(destination.Origin, destination.Host, destination.Hosted));
     }
 
     /// <summary>The capabilities a connection made from the preset offers, or null when that depends on settings the preset leaves to the user.</summary>

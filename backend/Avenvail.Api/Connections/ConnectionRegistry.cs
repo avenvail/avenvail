@@ -36,6 +36,10 @@ public static class ConnectionServiceCollectionExtensions
         {
             throw new InvalidOperationException($"Connection type '{descriptor.Id}' may allow responses of at most 16 MiB.");
         }
+        if (descriptor.MaxDownloadBytes is < 0 or > ConnectionRegistry.MaxDownloadBytesLimit)
+        {
+            throw new InvalidOperationException($"Connection type '{descriptor.Id}' may allow streamed downloads of at most 4 GiB.");
+        }
         if (descriptor.MaxUploadBytes < 0)
         {
             throw new InvalidOperationException($"Connection type '{descriptor.Id}' can't allow uploads of less than 0 bytes.");
@@ -60,10 +64,12 @@ public static class ConnectionServiceCollectionExtensions
         services.AddCapability(new CapabilityRegistration(null, new AiExtract()));
         services.AddCapability(new CapabilityRegistration(null, new TextRecognition()));
         services.AddCapability(new CapabilityRegistration(null, new MediaProcessing()));
+        services.AddCapability(new CapabilityRegistration(null, new SpeechTranscription()));
         services.AddSingleton<ConnectionRegistry>();
         services.AddSingleton<OutboundHttp>();
         services.AddSingleton<ConnectionLimiter>();
         services.AddScoped<ConnectionService>();
+        services.AddScoped<HostedAuthorizations>();
         services.AddScoped<Ai.AiCatalogService>();
         services.AddScoped<IAiModels>(s => s.GetRequiredService<Ai.AiCatalogService>());
         return services;
@@ -75,6 +81,7 @@ public sealed class ConnectionRegistry
 {
     public const int MaxRequestBytesLimit = 32 * 1024 * 1024;
     public const int MaxResponseBytesLimit = 16 * 1024 * 1024;
+    public const long MaxDownloadBytesLimit = 4L * 1024 * 1024 * 1024;
     private static readonly System.Text.RegularExpressions.Regex IdPattern = new(@"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*$");
 
     private readonly Dictionary<string, CapabilityRegistration> _capabilities = [];

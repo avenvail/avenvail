@@ -1,0 +1,241 @@
+{
+  "format": "avenvail.workflow-template",
+  "version": 1,
+  "id": "avenvail.transcription.voice-memos",
+  "name": "Turn voice memos into tasks",
+  "description": "Transcribes each voice memo you upload to Voice memos, names it after what you said, and sends you the to-dos it mentions.",
+  "icon": "list-todo",
+  "category": "notifications",
+  "keywords": [
+    "voice memo",
+    "voice note",
+    "dictation",
+    "tasks",
+    "to-do",
+    "todo",
+    "action items",
+    "reminders",
+    "transcript",
+    "transcription",
+    "speech to text",
+    "whisper",
+    "phone",
+    "audio"
+  ],
+  "overview": [
+    "A voice memo lands in Voice memos, recorded on your phone and uploaded or synced from a watched folder.",
+    "Avenvail transcribes it and keeps the transcript with the memo, where search finds it.",
+    "AI gives the memo a short name that says what it's about, and the file is renamed.",
+    "AI lists the tasks you mentioned, saved as a Tasks attachment.",
+    "You get a notification with the list. Memos without speech, or too long for your AI model, are tagged instead."
+  ],
+  "resources": [
+    {
+      "key": "transcription",
+      "type": "connection",
+      "name": "Transcription connection",
+      "description": "Leave empty to use the instance's transcription connection.",
+      "required": false
+    },
+    {
+      "key": "ai",
+      "type": "connection",
+      "name": "AI connection"
+    },
+    {
+      "key": "notify",
+      "type": "connection",
+      "name": "Notification connection"
+    },
+    {
+      "key": "memos",
+      "type": "folder",
+      "name": "Voice memos",
+      "description": "Voice memos uploaded here are turned into tasks."
+    }
+  ],
+  "inputs": [
+    {
+      "key": "max-characters",
+      "type": "number",
+      "name": "Longest transcript for AI, in characters",
+      "description": "Longer memos are tagged Too long for AI instead of being read in part. Keep it within your AI connection's input limit.",
+      "default": 16000,
+      "min": 1000,
+      "max": 1000000,
+      "integer": true
+    }
+  ],
+  "definition": {
+    "schemaVersion": 1,
+    "kind": "library",
+    "trigger": {
+      "type": "avenvail.core.file-uploaded@1",
+      "settings": {
+        "mimeTypes": [
+          "audio"
+        ],
+        "folder": {
+          "resource": "memos"
+        }
+      }
+    },
+    "steps": [
+      {
+        "id": "transcribe",
+        "type": "avenvail.transcription.transcribe@1",
+        "settings": {
+          "connection": {
+            "resource": "transcription"
+          }
+        }
+      },
+      {
+        "id": "tag-silent",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "names": [
+            "No speech"
+          ]
+        }
+      },
+      {
+        "id": "fits",
+        "type": "avenvail.core.condition@1",
+        "settings": {
+          "rules": [
+            {
+              "value": {
+                "ref": "steps.transcribe.characters"
+              },
+              "operator": "lte",
+              "operand": {
+                "input": "max-characters"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "tag-long",
+        "type": "avenvail.core.add-tags@1",
+        "settings": {
+          "names": [
+            "Too long for AI"
+          ]
+        }
+      },
+      {
+        "id": "title",
+        "type": "avenvail.ai.generate-text@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "prompt": "A short title for this voice memo, in the memo's language: three to eight words that say what it's about. Plain text on one line, no quotes and no file extension.",
+          "text": {
+            "ref": "steps.transcribe.text"
+          },
+          "maxInputCharacters": {
+            "input": "max-characters"
+          },
+          "whenTooLong": "fail"
+        }
+      },
+      {
+        "id": "rename",
+        "type": "avenvail.core.rename@1",
+        "settings": {
+          "name": {
+            "ref": "steps.title.text"
+          }
+        }
+      },
+      {
+        "id": "tasks",
+        "type": "avenvail.ai.generate-text@1",
+        "settings": {
+          "connection": {
+            "resource": "ai"
+          },
+          "prompt": "List the tasks, to-dos and reminders the speaker mentions in this voice memo, in the memo's language, as a Markdown checklist (\"- [ ] \"), one per line, with the due date when one was named. Write \"No tasks\" when there are none.\n\nUse only what the memo says. Don't invent tasks, names or dates.",
+          "text": {
+            "ref": "steps.transcribe.text"
+          },
+          "format": "markdown",
+          "maxInputCharacters": {
+            "input": "max-characters"
+          },
+          "whenTooLong": "fail"
+        }
+      },
+      {
+        "id": "attach",
+        "type": "avenvail.core.add-attachment@1",
+        "settings": {
+          "name": "Tasks",
+          "content": {
+            "ref": "steps.tasks.text"
+          },
+          "kind": "markdown"
+        }
+      },
+      {
+        "id": "tell",
+        "type": "avenvail.core.notify@1",
+        "settings": {
+          "connection": {
+            "resource": "notify"
+          },
+          "title": {
+            "template": "Voice memo: {{ steps.title.text }}"
+          },
+          "text": {
+            "template": "{{ steps.tasks.text }}"
+          }
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "trigger",
+        "to": "transcribe"
+      },
+      {
+        "from": "transcribe",
+        "to": "fits"
+      },
+      {
+        "from": "transcribe",
+        "port": "no-speech",
+        "to": "tag-silent"
+      },
+      {
+        "from": "fits",
+        "port": "true",
+        "to": "title"
+      },
+      {
+        "from": "fits",
+        "port": "false",
+        "to": "tag-long"
+      },
+      {
+        "from": "title",
+        "to": "rename"
+      },
+      {
+        "from": "rename",
+        "to": "tasks"
+      },
+      {
+        "from": "tasks",
+        "to": "attach"
+      },
+      {
+        "from": "attach",
+        "to": "tell"
+      }
+    ]
+  }
+}

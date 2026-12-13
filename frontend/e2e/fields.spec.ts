@@ -1,5 +1,5 @@
 import { expect, test } from './base'
-import { signIn } from './helpers'
+import { openSection, signIn } from './helpers'
 
 const headers = { 'X-Avenvail-Request': '1', 'Origin': new URL(process.env.AVENVAIL_E2E_URL ?? 'http://localhost:8080').origin }
 
@@ -29,6 +29,7 @@ test('fields and attachments: define a field, fill it in, view an attachment and
 	await list.getByRole('button', { name: new RegExp(name) }).click()
 
 	const detail = page.getByTestId('file-detail')
+	await openSection(detail, 'fields')
 	await detail.getByTestId('add-field').click()
 	await page.getByRole('menuitem', { name: label }).click()
 	const input = detail.getByLabel(label, { exact: true })
@@ -39,6 +40,7 @@ test('fields and attachments: define a field, fill it in, view an attachment and
 		return file.fields.find(f => f.label === label)?.value
 	}).toBe('INV-42')
 
+	await openSection(detail, 'attachments')
 	await detail.getByTestId('file-attachments').getByRole('button', { name: /^OCR text/ }).click()
 	await expect(page.getByTestId('attachment-content')).toHaveText(`Total for the ${word} crossing`)
 })

@@ -61,7 +61,39 @@ services:
     cpus: ${AVENVAIL_MEDIA_CPUS:-2}
     pids_limit: 256
 
+  # Optional transcription worker for speech in audio and video: `docker compose --profile transcribe up -d`,
+  # or add transcribe to COMPOSE_PROFILES in .env. Set AVENVAIL_TRANSCRIBE_TOKEN in .env first (openssl rand -hex 32).
+  # It starts with no models: download one from the connection's Models section, or with
+  # `docker compose exec avenvail-transcribe models download small`. Not published on a host port: Avenvail reaches it
+  # at http://avenvail-transcribe:8080. For an NVIDIA GPU, add deployments/transcribe/compose.cuda.yaml as compose.override.yaml.
+  # See https://docs.avenvail.dev/transcription
+  avenvail-transcribe:
+    profiles: [transcribe]
+    image: ghcr.io/avenvail/avenvail-transcribe:latest
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=64m
+    volumes:
+      - avenvail-transcribe-models:/models
+      # Recordings and their decoded audio while they're transcribed (about 220 MiB per hour of audio).
+      - avenvail-transcribe-scratch:/scratch
+    environment:
+      TRANSCRIBE_TOKEN: ${AVENVAIL_TRANSCRIBE_TOKEN:-}
+      TRANSCRIBE_MAX_DURATION: ${AVENVAIL_TRANSCRIBE_MAX_DURATION:-4h}
+      TRANSCRIBE_CONCURRENCY: ${AVENVAIL_TRANSCRIBE_CONCURRENCY:-1}
+      TRANSCRIBE_MODEL_IDLE_TIMEOUT: ${AVENVAIL_TRANSCRIBE_MODEL_IDLE_TIMEOUT:-10m}
+      TRANSCRIBE_SCRATCH_BYTES: ${AVENVAIL_TRANSCRIBE_SCRATCH_BYTES:-6442450944}
+    mem_limit: ${AVENVAIL_TRANSCRIBE_MEMORY:-0}
+    cpus: ${AVENVAIL_TRANSCRIBE_CPUS:-0}
+    pids_limit: 256
+
 volumes:
   avenvail-data:
   avenvail-backups:
   avenvail-media-scratch:
+  avenvail-transcribe-models:
+  avenvail-transcribe-scratch:

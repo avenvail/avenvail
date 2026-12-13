@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Avenvail.Api.Data;
@@ -25,6 +25,8 @@ public sealed class Attachments(BlobWriter writer, StorageReconciler reconciler)
 {
     public const int MaxNameLength = 100;
     public const int MaxBytes = 1024 * 1024;
+
+    /// <summary>Attachments a person or a step can give a file. The transcript's own don't count.</summary>
     public const int MaxPerFile = 50;
 
     public static string Kind(AttachmentKind kind) => kind switch
@@ -68,12 +70,12 @@ public sealed class Attachments(BlobWriter writer, StorageReconciler reconciler)
     public static string Normalize(string name) => name.ToLowerInvariant();
 
     /// <summary>Checks the text against the kind and the size limit, and returns its UTF-8 bytes.</summary>
-    public static byte[] Encode(AttachmentKind kind, string text)
+    public static byte[] Encode(AttachmentKind kind, string text, int maxBytes = MaxBytes)
     {
         var bytes = Encoding.UTF8.GetBytes(text);
-        if (bytes.Length > MaxBytes)
+        if (bytes.Length > maxBytes)
         {
-            throw new AttachmentException("attachment_too_large", $"Attachments can be at most {MaxBytes / 1024} KiB.", new { maxBytes = MaxBytes });
+            throw new AttachmentException("attachment_too_large", $"Attachments can be at most {maxBytes / 1024} KiB.", new { maxBytes });
         }
         if (kind == AttachmentKind.Json)
         {
@@ -118,6 +120,10 @@ public sealed class Attachments(BlobWriter writer, StorageReconciler reconciler)
         var existing = await db.Set<Attachment>().Where(a => a.FileId == fileId).ToListAsync(ct);
         var replaced = new List<Guid>();
         var same = existing.FirstOrDefault(a => a.NormalizedName == normalized);
+        if (same is not null && same.Source == ProvenanceSources.Transcript && source != ProvenanceSources.Transcript && onConflict is AttachmentConflict.Replace or AttachmentConflict.Fail)
+        {
+            throw new AttachmentException("attachment_protected", $"'{same.Name}' is the file's transcript. Change it on the Transcript tab.");
+        }
         if (same is not null)
         {
             switch (onConflict)
@@ -139,7 +145,7 @@ public sealed class Attachments(BlobWriter writer, StorageReconciler reconciler)
                     break;
             }
         }
-        else if (existing.Count >= MaxPerFile)
+        else if (source != ProvenanceSources.Transcript && existing.Count(a => a.Source != ProvenanceSources.Transcript) >= MaxPerFile)
         {
             throw new AttachmentException("attachment_limit", $"A file can have at most {MaxPerFile} attachments.", new { max = MaxPerFile });
         }

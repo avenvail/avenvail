@@ -422,7 +422,30 @@ public sealed class WorkflowContentStore(
         return WorkingItems.ToValue(item, await WorkingItems.ReceivedAtAsync(db, run.RunId, ct));
     }
 
-    public async Task<WorkingAttachmentValue> CreateAttachmentAsync(string name, AttachmentKind kind, string text, CancellationToken ct)
+    public Task<WorkingAttachmentValue> CreateAttachmentAsync(string name, AttachmentKind kind, string text, CancellationToken ct) =>
+        CreateAttachmentAsync(name, kind, text, Attachments.MaxBytes, ct);
+
+    /// <summary>
+    /// Creates a working attachment from system data, such as a transcript, that may use the transcript allowance
+    /// instead of the general attachment limit. Not part of the plugin contract.
+    /// </summary>
+    /// <summary>Opens a working attachment of this run, such as a transcript's segments, whatever its size.</summary>
+    internal async Task<Stream> OpenAttachmentAsync(Guid id, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        var item = await FindAsync(db, id, ct);
+        if (item.Kind != WorkingItemKinds.WorkingAttachment)
+        {
+            throw new NodeException("resource_unavailable", "That isn't a working attachment.");
+        }
+        return storage.OpenRead(item.Path);
+    }
+
+    internal Task<WorkingAttachmentValue> CreateSystemAttachmentAsync(string name, AttachmentKind kind, string text, CancellationToken ct) =>
+        CreateAttachmentAsync(name, kind, text, Transcription.TranscriptStore.MaxBytes, ct);
+
+    private async Task<WorkingAttachmentValue> CreateAttachmentAsync(string name, AttachmentKind kind, string text, int maxBytes, CancellationToken ct)
     {
         if (Attachments.CleanName(name) is not { } clean)
         {
@@ -431,7 +454,7 @@ public sealed class WorkflowContentStore(
         byte[] bytes;
         try
         {
-            bytes = Attachments.Encode(kind, text);
+            bytes = Attachments.Encode(kind, text, maxBytes);
         }
         catch (AttachmentException e)
         {

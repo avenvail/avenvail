@@ -66,6 +66,9 @@ public static class ProvenanceSources
     public const string Workflow = "workflow";
     public const string Import = "import";
     public const string Processor = "processor";
+
+    /// <summary>A file's transcript, written only from its canonical record and never edited as an attachment.</summary>
+    public const string Transcript = "transcript";
 }
 
 public static class FileDataModel

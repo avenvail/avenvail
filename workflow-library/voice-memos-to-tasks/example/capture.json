@@ -1,0 +1,13 @@
+{
+	"connections": {
+		"transcription": "Avenvail Transcription",
+		"ai": "Gemini",
+		"notify": "ntfy"
+	},
+	"input": {
+		"file": "input.m4a",
+		"name": "New Recording 14.m4a",
+		"type": "audio/mp4",
+		"folder": "Voice memos"
+	}
+}

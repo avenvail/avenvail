@@ -123,6 +123,17 @@ describe('loadLibrary', () => {
 		const videos = pages.find(p => p.slug === 'sort-videos-by-length')!
 		assert.deepEqual(videos.workers.map(w => w.label), ['Avenvail Media worker'])
 	})
+
+	it('lists transcription once, as a connection or as the worker the template needs', () => {
+		const { pages } = loadLibrary(libraryRoot, steps)
+		const recordings = pages.find(p => p.slug === 'meeting-notes-from-recordings')!
+		assert.deepEqual(recordings.connections.filter(c => c.integration === 'transcription').map(c => c.required), [false])
+		assert.deepEqual(recordings.workers, [])
+		assert.ok(recordings.integrations.includes('transcription'))
+		const transcripts = pages.find(p => p.slug === 'meeting-notes-from-transcripts')!
+		assert.deepEqual(transcripts.workers.map(w => w.label), ['Transcription'])
+		assert.ok(transcripts.integrations.includes('transcription'))
+	})
 })
 
 describe('verified examples', () => {
@@ -205,6 +216,7 @@ describe('outputProblem', () => {
 	it('accepts what pages show', () => {
 		assert.equal(outputProblem({ name: 'a.png', tags: ['x'], fields: [{ name: 'Total', value: '12' }], attachments: [{ name: 'OCR text', text: 'hi' }], messages: [{ to: 'ntfy', text: 'hi' }] }), null)
 		assert.equal(outputProblem({ size: { before: 2000, after: 900 }, sent: [{ to: 'Immich', where: 'Album' }], quarantined: { workflow: 'Optimize', error: 'Bad image' } }), null)
+		assert.equal(outputProblem({ transcript: { language: 'en', text: 'Hello team.' }, files: [{ name: 'call.srt', text: '1\n00:00:00,000 --> 00:00:02,500\nHello team.' }] }), null)
 	})
 
 	it('refuses empty, unknown and malformed output', () => {
@@ -213,6 +225,8 @@ describe('outputProblem', () => {
 		assert.match(outputProblem({ tags: [] })!, /tags/)
 		assert.match(outputProblem({ fields: [{ name: 'Total' }] })!, /fields/)
 		assert.match(outputProblem({ attachments: [{ name: 'a', text: 'b', extra: 'c' }] })!, /attachments/)
+		assert.match(outputProblem({ transcript: { language: 'en', text: '' } })!, /transcript/)
+		assert.match(outputProblem({ files: [{ name: 'call.srt' }] })!, /files/)
 		assert.match(outputProblem(null)!, /output/)
 		assert.match(outputProblem({ size: { before: 'big', after: 1 } })!, /size/)
 		assert.match(outputProblem({ sent: [{ to: 'S3' }] })!, /sent/)
@@ -281,14 +295,14 @@ describe('imageSize', () => {
 	it('reads PNG, JPEG and WebP sizes', () => {
 		const example = join(libraryRoot, 'make-images-searchable', 'example')
 		assert.deepEqual(imageSize(readFileSync(join(example, 'input.png'))), { width: 800, height: 470 })
-		assert.deepEqual(imageSize(readFileSync(join(example, 'search.webp'))), { width: 2128, height: 604 })
+		assert.deepEqual(imageSize(readFileSync(join(example, 'search.webp'))), { width: 2128, height: 640 })
 		assert.deepEqual(imageSize(readFileSync(join(libraryRoot, 'describe-and-tag-images', 'example', 'input.jpg'))), { width: 1280, height: 1091 })
 		assert.equal(imageSize(Buffer.from('not an image')), null)
 	})
 
 	it('gives every example image its size', () => {
 		const page = loadLibrary(libraryRoot, steps).pages.find(p => p.slug === 'make-images-searchable')!
-		assert.deepEqual(page.example?.sizes['after.webp'], { width: 720, height: 764 })
+		assert.deepEqual(page.example?.sizes['after.webp'], { width: 720, height: 830 })
 	})
 })
 

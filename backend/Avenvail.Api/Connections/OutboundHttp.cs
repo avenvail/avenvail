@@ -37,7 +37,8 @@ public sealed record OutboundPolicy(
     Func<CancellationToken, Task>? BeforeSend = null,
     int MaxResponseBytes = OutboundHttp.MaxResponseBytes,
     long MaxUploadBytes = 0,
-    bool PublicOnly = false);
+    bool PublicOnly = false,
+    long MaxDownloadBytes = 0);
 
 /// <summary>
 /// The only way Avenvail sends requests to addresses users choose: nodes, connection tests and worker manifests all use
@@ -225,7 +226,7 @@ public sealed class OutboundHttp
             {
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
                 var response = await SendGuardedAsync(request, dispatch, linked.Token);
-                var limited = await LimitAsync(response, policy.MaxResponseBytes, deadline, linked.Token);
+                var limited = await LimitAsync(response, Math.Max(policy.MaxResponseBytes, policy.MaxDownloadBytes), deadline, linked.Token);
                 deadline = null;
                 return limited;
             }
@@ -378,7 +379,7 @@ public sealed class OutboundHttp
         private static bool IsRedirect(HttpStatusCode status) => status is HttpStatusCode.Moved or HttpStatusCode.Found or HttpStatusCode.SeeOther
             or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
 
-        private static async Task<HttpResponseMessage> LimitAsync(HttpResponseMessage response, int maxBytes, CancellationTokenSource deadline, CancellationToken ct)
+        private static async Task<HttpResponseMessage> LimitAsync(HttpResponseMessage response, long maxBytes, CancellationTokenSource deadline, CancellationToken ct)
         {
             if (response.RequestMessage?.Method != HttpMethod.Head && response.Content.Headers.ContentLength > maxBytes)
             {
