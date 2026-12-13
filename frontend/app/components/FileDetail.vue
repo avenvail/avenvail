@@ -26,7 +26,7 @@
 		<div v-if="loadError" class="p-4">
 			<UAlert color="error" variant="subtle" :title="t('fileDetail.loadError')" :description="loadError" />
 		</div>
-		<div v-else-if="file" class="flex flex-1 min-h-0 flex-col gap-4 overflow-y-auto px-4 pt-4" :class="transcriptOpen ? 'pb-4' : 'pb-6'" data-testid="file-detail-body">
+		<div v-else-if="file" class="flex flex-1 min-h-0 flex-col gap-4 overflow-y-auto [scrollbar-gutter:stable] px-4 pt-4" :class="transcriptOpen ? 'pb-4' : 'pb-6'" data-testid="file-detail-body">
 			<UAlert v-if="renameError" color="error" variant="subtle" :title="renameError" icon="i-lucide-circle-alert">
 				<template v-if="conflict" #actions>
 					<UButton size="xs" color="neutral" variant="outline" @click="reloadAfterConflict">
@@ -45,7 +45,7 @@
 						<UIcon name="i-lucide-maximize-2" class="size-4" />
 					</span>
 				</button>
-				<video v-else-if="kind === 'video'" ref="mediaElement" :src="file.contentUrl" :poster="file.thumbnailUrl ?? undefined" controls preload="metadata" class="w-full" :class="transcriptOpen ? 'max-h-[min(280px,30dvh)]' : 'max-h-[min(280px,40dvh)]'">
+				<video v-else-if="kind === 'video'" ref="mediaElement" :src="file.contentUrl" :poster="file.thumbnailUrl ?? undefined" controls preload="metadata" class="w-full max-h-[min(280px,35dvh)]">
 					<track v-if="captions" kind="captions" :src="captions.src" :srclang="captions.srclang" :label="t('transcription.transcript.captions')" default>
 				</video>
 				<div v-else-if="kind === 'audio'" class="w-full p-4 space-y-3">
