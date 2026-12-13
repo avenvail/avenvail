@@ -86,7 +86,7 @@
 				:class="transcriptOpen ? 'flex-1 min-h-0' : undefined"
 				:ui="{
 					root: 'items-stretch gap-0',
-					list: 'sticky top-0 z-10 -mx-4 w-auto gap-5 bg-default px-4 py-0',
+					list: 'sticky top-0 z-10 -mx-4 w-auto gap-5 bg-default px-4 py-0 shadow-[0_-1rem_0_0_var(--ui-bg)]',
 					trigger: 'px-0 py-2.5 text-sm data-[state=active]:text-highlighted',
 					indicator: 'h-0.5 bg-primary',
 					trailingBadge: 'hidden',

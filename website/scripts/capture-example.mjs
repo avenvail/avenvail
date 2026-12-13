@@ -206,7 +206,8 @@ async function screenshotTheme(browser, theme, file, output) {
 	const bottom = await inspector.evaluate((el) => {
 		const top = el.getBoundingClientRect().top
 		const body = el.querySelector('[data-testid="file-overview"]')
-		return Math.max(...[...body?.children ?? []].filter(c => c.getBoundingClientRect().height > 0).map(c => c.getBoundingClientRect().bottom)) - top
+		const shown = [el.querySelector('[data-testid="file-detail-preview"]'), ...body?.children ?? []].filter(c => c && c.getBoundingClientRect().height > 0)
+		return Math.max(...shown.map(c => c.getBoundingClientRect().bottom)) - top
 	})
 	const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, bottom + 16) } })
 	await sharp(png).webp({ quality: 90 }).toFile(join(staging, `after${suffix}.webp`))

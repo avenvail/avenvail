@@ -128,7 +128,7 @@
 					</figure>
 					<figure>
 						<ShotFrame class="mx-auto max-w-[22.5rem]">
-							<ProductShot name="inspector" alt="The inspector for a receipt image: the tags garden and receipts, the fields Merchant, Receipt date and Total, and an OCR text attachment." :width="360" :height="503" sizes="22.5rem" />
+							<ProductShot name="inspector" alt="The inspector for a receipt image: the tags garden and receipts, the fields Merchant, Receipt date and Total, and an OCR text attachment." :width="360" :height="542" sizes="22.5rem" />
 						</ShotFrame>
 						<figcaption class="mx-auto mt-3 max-w-[22.5rem] text-toned">
 							Opening a matching receipt shows its tags, its merchant, date, and total fields, and the OCR text read from the image.

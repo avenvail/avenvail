@@ -281,14 +281,14 @@ describe('imageSize', () => {
 	it('reads PNG, JPEG and WebP sizes', () => {
 		const example = join(libraryRoot, 'make-images-searchable', 'example')
 		assert.deepEqual(imageSize(readFileSync(join(example, 'input.png'))), { width: 800, height: 470 })
-		assert.deepEqual(imageSize(readFileSync(join(example, 'search.webp'))), { width: 2128, height: 604 })
+		assert.deepEqual(imageSize(readFileSync(join(example, 'search.webp'))), { width: 2128, height: 640 })
 		assert.deepEqual(imageSize(readFileSync(join(libraryRoot, 'describe-and-tag-images', 'example', 'input.jpg'))), { width: 1280, height: 1091 })
 		assert.equal(imageSize(Buffer.from('not an image')), null)
 	})
 
 	it('gives every example image its size', () => {
 		const page = loadLibrary(libraryRoot, steps).pages.find(p => p.slug === 'make-images-searchable')!
-		assert.deepEqual(page.example?.sizes['after.webp'], { width: 720, height: 764 })
+		assert.deepEqual(page.example?.sizes['after.webp'], { width: 720, height: 830 })
 	})
 })
 
