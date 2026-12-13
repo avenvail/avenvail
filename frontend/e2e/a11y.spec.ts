@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page, type TestInfo } from './base'
-import { signIn } from './helpers'
+import { openSection, signIn } from './helpers'
 
 test.describe.configure({ mode: 'parallel' })
 
@@ -36,6 +36,7 @@ async function seed(page: Page) {
 	await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'image/png', buffer: png })
 	await page.getByTestId('file-list').getByRole('button', { name: name }).click()
 	const detail = page.getByTestId('file-detail')
+	await openSection(detail, 'shares')
 	await detail.getByRole('button', { name: 'Create share link' }).click()
 	await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
 	await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()
@@ -45,6 +46,8 @@ async function seed(page: Page) {
 	const code = `e2e-${run}-a11y.py`
 	await page.getByTestId('file-input').setInputFiles({ name: code, mimeType: 'text/plain', buffer: Buffer.from('# Highlighted\ndef f(x=None):\n    return "s" + str(42)\n') })
 	await page.getByTestId('file-list').getByRole('button', { name: code }).click()
+	await expect(detail.getByTestId('file-name')).toHaveText(code)
+	await openSection(detail, 'shares')
 	await detail.getByRole('button', { name: 'Create share link' }).click()
 	await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
 	await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()
@@ -88,6 +91,7 @@ for (const scheme of ['light', 'dark'] as const) {
 		}
 
 		await page.goto(fileUrl)
+		await openSection(detail, 'shares')
 		await detail.getByRole('button', { name: 'New link' }).click()
 		await expect(page.getByRole('dialog', { name: 'Create share link' })).toBeVisible()
 		await audit(page, `share dialog (${scheme})`, info)

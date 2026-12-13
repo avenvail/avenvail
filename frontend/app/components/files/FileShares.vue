@@ -1,17 +1,8 @@
 <template>
 	<section class="flex flex-col gap-2" data-testid="file-shares">
-		<div class="flex items-center justify-between gap-2">
-			<h3 class="font-semibold text-highlighted">
-				{{ t('fileDetail.shareLinks') }}<span v-if="liveCount" class="ms-1 font-normal text-muted tabular-nums">({{ liveCount }})</span>
-			</h3>
-			<UButton v-if="liveCount" icon="i-lucide-plus" color="neutral" variant="ghost" size="xs" @click="shareOpen = true">
-				{{ t('fileDetail.newLink') }}
-			</UButton>
-		</div>
 		<SharingShareDialog v-model:open="shareOpen" :target="target" @created="emit('created', $event)" />
 		<SharingShareDialog v-model:open="editOpen" :target="target" :share="editing" @saved="saved" />
-		<div v-if="!liveCount" class="flex items-center gap-3 p-3 rounded-lg border border-dashed border-default" data-testid="share-empty">
-			<UIcon name="i-lucide-link-2-off" class="size-5 shrink-0 text-dimmed" />
+		<div v-if="!liveCount" class="flex items-center gap-3" data-testid="share-empty">
 			<p class="min-w-0 flex-1 text-sm text-muted">
 				{{ t('fileDetail.noLinks') }}
 			</p>
@@ -25,7 +16,10 @@
 				@copy="copy(s.url)" @edit="editing = s" @revoke="revoking = s"
 			/>
 		</ul>
-		<div v-if="liveCount > collapsedLimit || revokedCount" class="flex flex-wrap items-center gap-x-4 gap-y-1">
+		<div v-if="liveCount || revokedCount" class="flex flex-wrap items-center gap-x-4 gap-y-1">
+			<UButton v-if="liveCount" icon="i-lucide-plus" color="neutral" variant="link" size="xs" class="px-0" @click="shareOpen = true">
+				{{ t('fileDetail.newLink') }}
+			</UButton>
 			<UButton
 				v-if="liveCount > collapsedLimit" color="neutral" variant="link" size="xs" class="px-0"
 				:trailing-icon="expanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"

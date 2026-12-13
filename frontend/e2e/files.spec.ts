@@ -1,5 +1,5 @@
 import { expect, test } from './base'
-import { signIn } from './helpers'
+import { openSection, signIn } from './helpers'
 
 test('upload, search, rename, share, revoke and move to trash', async ({ page, request }) => {
 	const run = Date.now().toString(36)
@@ -31,6 +31,7 @@ test('upload, search, rename, share, revoke and move to trash', async ({ page, r
 	await detail.getByRole('button', { name: 'Save' }).click()
 	await expect(detail.getByTestId('file-name')).toHaveText(renamed)
 
+	await openSection(detail, 'shares')
 	await detail.getByRole('button', { name: 'Create share link' }).click()
 	const shareDialog = page.getByRole('dialog', { name: 'Create share link' })
 	await expect(shareDialog.getByText('Anyone with the link', { exact: true })).toBeVisible()
@@ -110,6 +111,7 @@ test('shared links page finds a link and revokes it', async ({ page, request }) 
 	const name = `e2e-${Date.now().toString(36)}-shared.txt`
 	await page.getByTestId('file-input').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from('shared\n') })
 	await page.getByTestId('file-list').getByRole('button', { name: name }).click()
+	await openSection(page.getByTestId('file-detail'), 'shares')
 	await page.getByTestId('file-detail').getByRole('button', { name: 'Create share link' }).click()
 	await page.getByRole('dialog', { name: 'Create share link' }).getByRole('button', { name: 'Create link' }).click()
 	await page.getByRole('dialog', { name: 'Link created' }).getByRole('button', { name: 'Done' }).click()

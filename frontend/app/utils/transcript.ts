@@ -52,3 +52,13 @@ export function formatTimestamp(seconds: number): string {
 export function seekMedia(media: HTMLMediaElement, seconds: number) {
 	media.currentTime = seconds
 }
+
+/** Whether an attachment is generated transcript data, shown on the Transcript tab rather than with the file's attachments. */
+export function isTranscriptAttachment(attachment: { provenance: { source: string } }) {
+	return attachment.provenance.source === 'transcript'
+}
+
+/** The attachments people and workflows added, without the generated transcript data. */
+export function userAttachments<T extends { provenance: { source: string } }>(attachments: readonly T[]): T[] {
+	return attachments.filter(a => !isTranscriptAttachment(a))
+}

@@ -305,6 +305,8 @@ async function shoot(browser, data, theme) {
 	await page.setViewportSize({ width: 1440, height: 1400 })
 	await settle()
 	const inspector = page.locator('[id*="inspector"]').first()
+	await inspector.getByTestId('section-attachments-toggle').click()
+	await page.waitForTimeout(300)
 	const panel = await inspector.boundingBox()
 	const top = await inspector.getByText('Tags', { exact: true }).first().boundingBox()
 	const bottom = await inspector.getByText('OCR text', { exact: true }).first().locator('xpath=ancestor::*[contains(@class,"rounded")][1]').boundingBox()
