@@ -35,11 +35,13 @@ public sealed class ModelStore : IDisposable
     private readonly ModelDownloadClient _client;
     private readonly ILogger _logger;
     private readonly Lock _gate = new();
+    private readonly Lock _writing = new();
     private readonly SemaphoreSlim _refreshing = new(1, 1);
     private readonly Dictionary<string, VerifiedRecord> _verified;
     private readonly HashSet<string> _verifying = [];
     private readonly Dictionary<string, ErrorDetail> _lastErrors = [];
     private Download? _download;
+    private Task _startup = Task.CompletedTask;
 
     public ModelStore(string directory, Catalog catalog, ModelDownloadClient client, ILogger logger)
     {
@@ -166,39 +168,15 @@ public sealed class ModelStore : IDisposable
                     }
                 }
             }
-            foreach (var (model, file) in pending)
+            try
             {
-                try
+                await VerifyAsync(pending, ct);
+            }
+            finally
+            {
+                lock (_gate)
                 {
-                    file.Refresh();
-                    var before = (file.Length, file.LastWriteTimeUtc.Ticks);
-                    var sha = await HashAsync(file.FullName, ct);
-                    file.Refresh();
-                    lock (_gate)
-                    {
-                        if (!file.Exists || (file.Length, file.LastWriteTimeUtc.Ticks) != before || _download?.Model.Id == model.Id)
-                        {
-                            _logger.LogInformation("{File} changed while it was verified; it'll be verified again", model.FileName);
-                            continue;
-                        }
-                        _verified[model.FileName] = new VerifiedRecord(before.Length, before.Ticks, sha);
-                    }
-                    if (sha == model.Sha256)
-                    {
-                        _logger.LogInformation("Verified {Model} ({File})", model.Id, model.FileName);
-                    }
-                    else
-                    {
-                        _logger.LogWarning("{File} doesn't match the catalog's SHA-256; it won't be loaded", model.FileName);
-                    }
-                }
-                catch (IOException e)
-                {
-                    _logger.LogWarning("Couldn't read {File}: {Reason}", model.FileName, e.Message);
-                }
-                finally
-                {
-                    lock (_gate)
+                    foreach (var (model, _) in pending)
                     {
                         _verifying.Remove(model.FileName);
                     }
@@ -211,6 +189,66 @@ public sealed class ModelStore : IDisposable
             _refreshing.Release();
         }
     }
+
+    private async Task VerifyAsync(List<(CatalogModel Model, FileInfo File)> pending, CancellationToken ct)
+    {
+        foreach (var (model, file) in pending)
+        {
+            try
+            {
+                file.Refresh();
+                var before = (file.Length, file.LastWriteTimeUtc.Ticks);
+                var sha = await HashAsync(file.FullName, ct);
+                file.Refresh();
+                lock (_gate)
+                {
+                    if (!file.Exists || (file.Length, file.LastWriteTimeUtc.Ticks) != before || _download?.Model.Id == model.Id)
+                    {
+                        _logger.LogInformation("{File} changed while it was verified; it'll be verified again", model.FileName);
+                        continue;
+                    }
+                    _verified[model.FileName] = new VerifiedRecord(before.Length, before.Ticks, sha);
+                }
+                if (sha == model.Sha256)
+                {
+                    _logger.LogInformation("Verified {Model} ({File})", model.Id, model.FileName);
+                }
+                else
+                {
+                    _logger.LogWarning("{File} doesn't match the catalog's SHA-256; it won't be loaded", model.FileName);
+                }
+            }
+            catch (IOException e)
+            {
+                _logger.LogWarning("Couldn't read {File}: {Reason}", model.FileName, e.Message);
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _verifying.Remove(model.FileName);
+                }
+            }
+        }
+    }
+
+    /// <summary>Verifies the models volume in the background as the worker starts, then calls <paramref name="done"/>.</summary>
+    public void StartRefresh(Action done, CancellationToken ct) =>
+        _startup = Task.Run(async () =>
+        {
+            try
+            {
+                await RefreshAsync(ct);
+                done();
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+            }
+            catch (Exception e)
+            {
+                _logger.LogWarning("Couldn't check the models volume: {Reason}", e.Message);
+            }
+        }, CancellationToken.None);
 
     /// <summary>Starts downloading a catalog model. One download runs at a time; its progress lives here, not with whoever asked.</summary>
     public void StartDownload(string id)
@@ -225,6 +263,10 @@ public sealed class ModelStore : IDisposable
                     return;
                 }
                 throw new TranscribeException(409, "download_busy", $"The worker is downloading {running.Model.Id}. Models download one at a time.", retryable: true);
+            }
+            if (_verifying.Contains(model.FileName))
+            {
+                throw new TranscribeException(409, "model_verifying", $"{model.Id} is being verified. Check its status again shortly.", retryable: true);
             }
             if (StatusOf(model).Status == ModelStatuses.Installed)
             {
@@ -397,7 +439,19 @@ public sealed class ModelStore : IDisposable
             }
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             request.Headers.UserAgent.ParseAdd("avenvail-transcribe");
-            var response = await _client.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            HttpResponseMessage response;
+            using (var headers = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                headers.CancelAfter(ReadTimeout);
+                try
+                {
+                    response = await _client.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, headers.Token);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    throw new TranscribeException(504, "download_stalled", $"Hugging Face didn't answer within {ReadTimeout.TotalSeconds:0} seconds.", retryable: true);
+                }
+            }
             if ((int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } location)
             {
                 url = location.IsAbsoluteUri ? location : new Uri(url, location);
@@ -438,33 +492,53 @@ public sealed class ModelStore : IDisposable
 
     private void WriteVerified()
     {
-        string json;
-        lock (_gate)
-        {
-            json = JsonSerializer.Serialize(_verified, Json);
-        }
         var path = Path.Combine(Directory, VerifiedFile);
-        try
+        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        lock (_writing)
         {
-            File.WriteAllText(path + ".tmp", json);
-            File.Move(path + ".tmp", path, overwrite: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            _logger.LogWarning("Couldn't record verified models: {Reason}", e.Message);
+            string json;
+            lock (_gate)
+            {
+                json = JsonSerializer.Serialize(_verified, Json);
+            }
+            try
+            {
+                File.WriteAllText(temporary, json);
+                File.Move(temporary, path, overwrite: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning("Couldn't record verified models: {Reason}", e.Message);
+                try
+                {
+                    File.Delete(temporary);
+                }
+                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
         }
     }
 
     private static string Mib(long bytes) => $"{bytes / (1024.0 * 1024):N0} MiB";
 
-    public void Dispose()
+    /// <summary>Cancels the running download and waits for it, and for the startup check, to finish.</summary>
+    public async Task StopAsync()
     {
+        Task? running;
         lock (_gate)
         {
             _download?.Cancel.Cancel();
+            running = _download?.Task;
         }
-        _refreshing.Dispose();
+        if (running is not null)
+        {
+            await running.ConfigureAwait(false);
+        }
+        await _startup.ConfigureAwait(false);
     }
+
+    public void Dispose() => StopAsync().GetAwaiter().GetResult();
 
     private sealed class Download(CatalogModel model)
     {

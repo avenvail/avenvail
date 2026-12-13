@@ -69,7 +69,7 @@ public sealed class TranscriptionJob
     /// <summary>The limit the job is sent with: the starting request's, loosened when a joined request needs it sent again.</summary>
     public double? MaxDuration { get; set; }
     public required string JoinKey { get; init; }
-    public required string IdempotencyKey { get; init; }
+    public required string IdempotencyKey { get; set; }
     public string? RemoteJobId { get; set; }
     public TranscriptionJobState State { get; set; } = TranscriptionJobState.Queued;
     public double? Progress { get; set; }

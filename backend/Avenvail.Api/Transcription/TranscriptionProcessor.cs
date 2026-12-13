@@ -92,7 +92,7 @@ public sealed class TranscriptionProcessor : IDeferredFileProcessor
             return new DeferredStep.Skipped(ProcessorSkipReasons.NeedsModel);
         }
         var instance = await run.Services.GetRequiredService<TranscriptionProcessing>().DescribeAsync(connection, options, ct);
-        if (!(instance.AutomaticConfirmed || (!automatic && instance.BulkConfirmed)))
+        if (!(automatic ? instance.AutomaticConfirmed : instance.BulkConfirmed))
         {
             return new DeferredStep.Skipped(ProcessorSkipReasons.NeedsConfirmation);
         }

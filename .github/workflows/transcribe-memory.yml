@@ -35,10 +35,19 @@ jobs:
       - run: docker exec transcribe models download "$MODEL"
       - name: Transcribe a recording
         run: |
-          id=$(curl -sf -H "Authorization: Bearer $TRANSCRIBE_TOKEN" --data-binary @workers/transcribe/fixtures/english.ogg \
-            "http://localhost:8092/v1/jobs?model=$MODEL" | jq -r .id)
+          id=$(curl -sf -H "Authorization: Bearer $TRANSCRIBE_TOKEN" -H "Idempotency-Key: memory-$MODEL" \
+            --data-binary @workers/transcribe/fixtures/english.ogg "http://localhost:8092/v1/jobs?model=$MODEL" | jq -r .id)
           start=$(date +%s)
-          timeout 900 bash -c "until curl -sf -H 'Authorization: Bearer $TRANSCRIBE_TOKEN' http://localhost:8092/v1/jobs/$id | jq -e '.state == \"completed\"' >/dev/null; do sleep 1; done"
+          for _ in $(seq 900); do
+            status=$(curl -sf -H "Authorization: Bearer $TRANSCRIBE_TOKEN" "http://localhost:8092/v1/jobs/$id")
+            state=$(jq -r .state <<< "$status")
+            case "$state" in
+              completed) break ;;
+              failed | cancelled) echo "$status" >&2; exit 1 ;;
+            esac
+            sleep 1
+          done
+          [ "$state" = completed ] || { echo "timed out: $status" >&2; exit 1; }
           echo "SECONDS_TAKEN=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
           curl -sf -H "Authorization: Bearer $TRANSCRIBE_TOKEN" "http://localhost:8092/v1/jobs/$id/result" | jq -r .text
       - name: Report

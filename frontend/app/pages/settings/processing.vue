@@ -142,8 +142,6 @@ import type { ProcessorSettingsItem, ProcessorStatus } from '~/api/generated'
 
 definePageMeta({ admin: true })
 
-const transcriptionProcessor = 'avenvail.transcription.transcribe'
-
 const { t, te } = useI18n()
 const showError = useErrorToast()
 const { data: processors, error, status, refresh } = await useAsyncData('processor-settings', () => Api.listProcessorSettings().then(r => r.data))

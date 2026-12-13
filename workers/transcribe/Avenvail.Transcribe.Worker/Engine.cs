@@ -89,7 +89,7 @@ internal static partial class WhisperSegments
         {
             if (current is { Length: > 0 } && current.ToString().Trim() is { Length: > 0 } word)
             {
-                words.Add(new TranscriptionWord(start / 100.0, Math.Max(end, start) / 100.0, word, Math.Round(confidence / tokens, 3)));
+                words.Add(new TranscriptionWord(start / 100.0, Math.Max(end, start) / 100.0, word, Score(confidence / tokens)));
             }
             current = null;
         }
@@ -114,8 +114,11 @@ internal static partial class WhisperSegments
         }
         Flush();
         return new TranscriptionSegment(segment.Start.TotalSeconds, segment.End.TotalSeconds, text, null,
-            float.IsNaN(segment.Probability) ? null : Math.Round(segment.Probability, 3), words);
+            Score(segment.Probability), words);
     }
+
+    internal static double? Score(double probability) =>
+        double.IsFinite(probability) ? Math.Round(Math.Clamp(probability, 0, 1), 3) : null;
 
     /// <summary>A segment that is only a bracketed note, such as [BLANK_AUDIO] or (music), which whisper writes for silence and noise.</summary>
     [GeneratedRegex(@"^(\[[^\]]*\]|\([^)]*\)|\*[^*]*\*)$")]

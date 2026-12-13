@@ -32,10 +32,10 @@ public static class Endpoints
 
         app.MapGet("/v1/jobs/{id}/result", (string id, Jobs jobs) =>
         {
-            var job = jobs.Find(id) ?? throw JobNotFound();
-            return job.Result is { } result
+            var (state, outcome) = (jobs.Find(id) ?? throw JobNotFound()).Outcome();
+            return outcome is { } result
                 ? Results.Json(result)
-                : throw new TranscribeException(409, "job_not_finished", job.State switch
+                : throw new TranscribeException(409, "job_not_finished", state switch
                 {
                     JobStates.Failed => "The job failed; its status says why.",
                     JobStates.Cancelled => "The job was cancelled.",
@@ -43,19 +43,18 @@ public static class Endpoints
                 });
         });
 
-        app.MapDelete("/v1/jobs/{id}", (string id, Jobs jobs) =>
+        app.MapDelete("/v1/jobs/{id}", (string id, Jobs jobs) => jobs.Delete(id) switch
         {
-            var job = jobs.Find(id) ?? throw JobNotFound();
-            var wasFinished = job.IsFinished;
-            jobs.Delete(id);
-            return wasFinished ? Results.NoContent() : Results.Json(job.Status(), statusCode: 202);
+            (JobDeletion.Forgotten, _) => Results.NoContent(),
+            (JobDeletion.Cancelling, { } job) => Results.Json(job.Status(), statusCode: 202),
+            _ => throw JobNotFound(),
         });
 
         app.MapGet("/v1/models", (ModelStore store, ModelHost host, Jobs jobs) => ModelListing.Build(store, host, jobs));
 
-        app.MapPost("/v1/models/refresh", async (ModelStore store, ModelHost host, Jobs jobs, CancellationToken ct) =>
+        app.MapPost("/v1/models/refresh", async (ModelStore store, ModelHost host, Jobs jobs, IHostApplicationLifetime lifetime) =>
         {
-            await store.RefreshAsync(ct);
+            await store.RefreshAsync(lifetime.ApplicationStopping);
             return ModelListing.Build(store, host, jobs);
         });
 
@@ -112,15 +111,16 @@ public static class Endpoints
             {
                 throw new TranscribeException(429, "busy", "The worker is receiving as many recordings as it takes at once. Try again shortly.", retryable: true);
             }
+            Probe probe;
             try
             {
                 await ReceiveAsync(context.Request.Body, input, length, context.RequestAborted);
+                probe = await decoder.ProbeAsync(input, context.RequestAborted);
             }
             finally
             {
                 uploads.Semaphore.Release();
             }
-            var probe = await decoder.ProbeAsync(input, context.RequestAborted);
             if (probe.Duration > limit.TotalSeconds)
             {
                 throw AudioDecoder.TooLong(limit);

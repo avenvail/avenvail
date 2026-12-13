@@ -372,6 +372,54 @@ describe('useFileTranscript loading', () => {
 	})
 })
 
+describe('switching files while loading', () => {
+	it('drops an error from the previous file\'s transcript load', async () => {
+		const getTranscript = Api.getTranscript as unknown as Fn
+		let reject!: (reason: unknown) => void
+		getTranscript.mockReturnValueOnce(new Promise((_, no) => { reject = no }))
+		const id = ref('f1')
+		let state!: ReturnType<typeof useFileTranscript>
+		await mountSuspended(defineComponent({
+			setup() {
+				state = useFileTranscript(() => id.value)
+				return () => h('div')
+			},
+		}))
+
+		getTranscript.mockReturnValue(new Promise(() => {}))
+		reject({ data: { title: 'Server error', status: 500 } })
+		id.value = 'f2'
+		await flushPromises()
+
+		expect(state.error.value).toBeNull()
+		expect(state.loading.value).toBe(true)
+	})
+
+	it('stops showing a cancel in progress for the previous file', async () => {
+		const getStatus = Api.getFileTranscription as unknown as Fn
+		const withdraw = Api.withdrawFileTranscription as unknown as Fn
+		getStatus.mockResolvedValueOnce({ data: { active: { jobId: 'j1', consumerId: 'c1', state: 'transcribing', progress: 0.5 }, failed: null } })
+		withdraw.mockReturnValueOnce(new Promise(() => {}))
+		const id = ref('f1')
+		let state!: ReturnType<typeof useFileTranscriptionStatus>
+		await mountSuspended(defineComponent({
+			setup() {
+				state = useFileTranscriptionStatus(() => id.value, () => true)
+				return () => h('div')
+			},
+		}))
+		await flushPromises()
+		void state.cancel()
+		expect(state.cancelling.value).toBe(true)
+
+		getStatus.mockReturnValue(new Promise(() => {}))
+		id.value = 'f2'
+
+		expect(state.cancelling.value).toBe(false)
+		expect(state.status.value).toBeNull()
+	})
+})
+
 describe('Transcript tab loading', () => {
 	it('shows the load error with a retry instead of spinning forever', async () => {
 		const wrapper = await mountSuspended(TranscriptionTranscriptTab, { props: { fileId: 'f1', transcribable: true, hasTranscript: true, transcript: null, status: null, loading: false, loadError: 'Server error' } })

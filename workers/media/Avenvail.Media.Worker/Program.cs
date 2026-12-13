@@ -123,7 +123,7 @@ app.MapPost("/v1/audio", async (HttpContext context, Ffmpeg ffmpeg, ScratchBudge
     }
     await using (var output = new FileStream(work.Output, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous | FileOptions.SequentialScan))
     {
-        await output.CopyToAsync(context.Response.Body, work.Token);
+        await output.CopyToAsync(context.Response.Body, context.RequestAborted);
     }
     return Results.Empty;
 });

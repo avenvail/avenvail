@@ -16,6 +16,10 @@ public sealed class Job
 {
     private readonly Lock _gate = new();
     private long _lastSeen;
+    private string _state = JobStates.Queued;
+    private double? _progress = 0;
+    private double? _duration;
+    private TranscriptionResult? _result;
 
     internal Job(JobRequest request, string input, string pcm, Probe probe, IDisposable reservation)
     {
@@ -30,12 +34,58 @@ public sealed class Job
     public string Id { get; } = Guid.NewGuid().ToString("N");
     public JobRequest Request { get; }
     public DateTime CreatedAt { get; } = DateTime.UtcNow;
-    public string State { get; private set; } = JobStates.Queued;
-    public double? Progress { get; set; } = 0;
-    public double? Duration { get; set; }
+    public string State
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _state;
+            }
+        }
+    }
+
+    public double? Progress
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _progress;
+            }
+        }
+        set
+        {
+            lock (_gate)
+            {
+                if (!JobStates.IsFinished(_state))
+                {
+                    _progress = value;
+                }
+            }
+        }
+    }
+
+    public double? Duration
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _duration;
+            }
+        }
+        set
+        {
+            lock (_gate)
+            {
+                _duration = value;
+            }
+        }
+    }
+
     public DateTime? FinishedAt { get; private set; }
     public ErrorDetail? Error { get; private set; }
-    public TranscriptionResult? Result { get; private set; }
     internal string Input { get; }
     internal string Pcm { get; }
     internal Probe Probe { get; }
@@ -43,6 +93,15 @@ public sealed class Job
     internal CancellationTokenSource Cancel { get; } = new();
 
     public bool IsFinished => JobStates.IsFinished(State);
+
+    /// <summary>The job's state and result, read together.</summary>
+    public (string State, TranscriptionResult? Result) Outcome()
+    {
+        lock (_gate)
+        {
+            return (_state, _result);
+        }
+    }
 
     internal DateTime LastSeen => new(Interlocked.Read(ref _lastSeen), DateTimeKind.Utc);
 
@@ -53,17 +112,17 @@ public sealed class Job
     {
         lock (_gate)
         {
-            if (IsFinished || (from is not null && State != from))
+            if (JobStates.IsFinished(_state) || (from is not null && _state != from))
             {
                 return false;
             }
-            State = state;
+            _state = state;
             if (JobStates.IsFinished(state))
             {
                 FinishedAt = DateTime.UtcNow;
-                Result = result;
+                _result = result;
                 Error = error;
-                Progress = state == JobStates.Completed ? 1 : Progress;
+                _progress = state == JobStates.Completed ? 1 : _progress;
             }
             return true;
         }
@@ -73,8 +132,8 @@ public sealed class Job
     {
         lock (_gate)
         {
-            return new JobStatus(Id, State, Progress is { } p ? Math.Round(p, 3) : null, Request.Model, Request.LanguageTag, Request.Translate,
-                Request.MaxDuration?.TotalSeconds, Duration, CreatedAt, FinishedAt, Error);
+            return new JobStatus(Id, _state, _progress is { } p ? Math.Round(p, 3) : null, Request.Model, Request.LanguageTag, Request.Translate,
+                Request.MaxDuration?.TotalSeconds, _duration, CreatedAt, FinishedAt, Error);
         }
     }
 
@@ -107,12 +166,19 @@ public sealed class Job
     }
 }
 
+public enum JobDeletion
+{
+    Missing,
+    Forgotten,
+    Cancelling,
+}
+
 /// <summary>
 /// The worker's jobs, in memory only: after a restart they're gone and their ids answer 404, which Avenvail treats as a
 /// lost job. Jobs run in the order they arrived, as many at once as TRANSCRIBE_CONCURRENCY. Finished results, and jobs
 /// nobody has asked about, expire after TRANSCRIBE_RESULT_TTL.
 /// </summary>
-public sealed class Jobs : IDisposable
+public sealed class Jobs : IHostedService, IDisposable
 {
     private readonly WorkerSettings _settings;
     private readonly ModelStore _store;
@@ -127,6 +193,7 @@ public sealed class Jobs : IDisposable
     private readonly CancellationTokenSource _stopping = new();
     private readonly List<Task> _runners = [];
     private Timer? _sweeper;
+    private bool _started;
 
     public Jobs(WorkerSettings settings, ModelStore store, ModelHost host, AudioDecoder decoder, ILogger<Jobs> logger)
     {
@@ -150,6 +217,14 @@ public sealed class Jobs : IDisposable
 
     public void Start()
     {
+        lock (_gate)
+        {
+            if (_started)
+            {
+                return;
+            }
+            _started = true;
+        }
         for (var i = 0; i < _settings.Concurrency; i++)
         {
             _runners.Add(Task.Run(RunnersAsync));
@@ -223,24 +298,22 @@ public sealed class Jobs : IDisposable
         new(409, "idempotency_conflict", "This Idempotency-Key started a job with other settings.");
 
     /// <summary>Cancels a job that hasn't finished, or forgets one that has.</summary>
-    /// <returns>False when there's no such job.</returns>
-    public bool Delete(string id)
+    public (JobDeletion Outcome, Job? Job) Delete(string id)
     {
-        Job? job;
         lock (_gate)
         {
-            if (!_jobs.TryGetValue(id, out job))
+            if (!_jobs.TryGetValue(id, out var job))
             {
-                return false;
+                return (JobDeletion.Missing, null);
             }
             if (job.IsFinished)
             {
                 Forget(job);
-                return true;
+                return (JobDeletion.Forgotten, job);
             }
+            CancelJob(job);
+            return (JobDeletion.Cancelling, job);
         }
-        CancelJob(job);
-        return true;
     }
 
     public bool UsesModel(string id)
@@ -260,7 +333,10 @@ public sealed class Jobs : IDisposable
             {
                 throw new TranscribeException(409, "model_in_use", $"A transcription is using {id}. Remove it once the worker is idle.", retryable: true);
             }
-            _removing.Add(id);
+            if (!_removing.Add(id))
+            {
+                throw new TranscribeException(409, "model_removing", $"{id} is already being removed.", retryable: true);
+            }
         }
         try
         {
@@ -364,6 +440,7 @@ public sealed class Jobs : IDisposable
         finally
         {
             job.Release();
+            job.Cancel.Dispose();
         }
     }
 
@@ -440,17 +517,38 @@ public sealed class Jobs : IDisposable
         }
     }
 
-    public void Dispose()
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        Start();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Cancels every job and waits for the runners to finish with them.</summary>
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        CancelAll();
+        await Task.WhenAll(_runners).WaitAsync(cancellationToken);
+    }
+
+    private void CancelAll()
     {
         _sweeper?.Dispose();
-        _stopping.Cancel();
         lock (_gate)
         {
+            if (!_stopping.IsCancellationRequested)
+            {
+                _stopping.Cancel();
+            }
             foreach (var job in _jobs.Values)
             {
                 CancelJob(job);
             }
         }
-        _stopping.Dispose();
+    }
+
+    public void Dispose()
+    {
+        CancelAll();
+        Task.WhenAll(_runners).Wait(TimeSpan.FromSeconds(30));
     }
 }

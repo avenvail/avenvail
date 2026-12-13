@@ -172,6 +172,59 @@ public sealed class ModelHostTests
 
         Assert.Same(alpha.Model, lease.Model);
     }
+
+    [Fact]
+    public async Task OnlyJobsAheadForAnotherModelHoldBackAJobForTheLoadedOne()
+    {
+        var engine = new FakeEngine();
+        using var host = Host(engine);
+        using var alpha = await host.AcquireAsync("alpha", "/models/alpha.bin", default);
+        using var cancel = new CancellationTokenSource();
+        var gamma = host.AcquireAsync("gamma", "/models/gamma.bin", cancel.Token);
+        await Task.Delay(50);
+        var secondAlpha = host.AcquireAsync("alpha", "/models/alpha.bin", default);
+        await Task.Delay(50);
+        var beta = host.AcquireAsync("beta", "/models/beta.bin", default);
+        await Task.Delay(50);
+
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => gamma);
+        using var lease = await secondAlpha.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Same(alpha.Model, lease.Model);
+        Assert.False(beta.IsCompleted);
+    }
+
+    [Fact]
+    public async Task StoppingNeverUnloadsAModelInUse()
+    {
+        var engine = new FakeEngine();
+        var host = Host(engine);
+        var alpha = await host.AcquireAsync("alpha", "/models/alpha.bin", default);
+
+        host.Dispose();
+        Assert.Equal(["load alpha"], engine.Events);
+        alpha.Dispose();
+
+        Assert.Equal(["load alpha", "unload alpha"], engine.Events);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => host.AcquireAsync("alpha", "/models/alpha.bin", default));
+    }
+
+    [Fact]
+    public async Task AnIdleTimerFromAnEarlierReleaseNeverUnloadsAModelUsedSince()
+    {
+        var engine = new FakeEngine();
+        using var host = Host(engine, TimeSpan.FromMilliseconds(300));
+
+        (await host.AcquireAsync("alpha", "/models/alpha.bin", default)).Dispose();
+        await Task.Delay(200);
+        (await host.AcquireAsync("alpha", "/models/alpha.bin", default)).Dispose();
+        await Task.Delay(200);
+
+        Assert.Equal("alpha", host.LoadedModel);
+        await Task.Delay(400);
+        Assert.Null(host.LoadedModel);
+    }
 }
 
 public sealed class SettingsTests
@@ -214,6 +267,8 @@ public sealed class SettingsTests
     [InlineData("TRANSCRIBE_MAX_DURATION", "0")]
     [InlineData("TRANSCRIBE_MAX_DURATION", "25h")]
     [InlineData("TRANSCRIBE_MAX_DURATION", "soon")]
+    [InlineData("TRANSCRIBE_MAX_DURATION", "NaN")]
+    [InlineData("TRANSCRIBE_MODEL_IDLE_TIMEOUT", "NaNm")]
     [InlineData("TRANSCRIBE_CONCURRENCY", "0")]
     public void RefusesBadValues(string key, string value)
     {
@@ -326,7 +381,19 @@ public sealed class ResultTests
         Assert.Equal("no_audio", Assert.Throws<TranscribeException>(() => AudioDecoder.Parse("""{"format":{"format_name":"mov,mp4"},"streams":[{"codec_type":"video"}]}""")).Code);
         var probe = AudioDecoder.Parse("""{"format":{"format_name":"ogg","duration":"61.5"},"streams":[{"codec_type":"audio"}]}""");
         Assert.Equal(new Probe("ogg", 61.5), probe);
+        Assert.Null(AudioDecoder.Parse("""{"format":{"format_name":"ogg","duration":"NaN"},"streams":[{"codec_type":"audio"}]}""").Duration);
+        Assert.Equal("media_unreadable", Assert.Throws<TranscribeException>(() =>
+            AudioDecoder.Parse("""{"format":{"format_name":"ogg","duration":"100000000"},"streams":[{"codec_type":"audio"}]}""")).Code);
     }
+
+    [Theory]
+    [InlineData(double.NaN, null)]
+    [InlineData(double.PositiveInfinity, null)]
+    [InlineData(1.2, 1.0)]
+    [InlineData(-0.1, 0.0)]
+    [InlineData(0.12345, 0.123)]
+    public void ScoresAreFiniteAndBetweenZeroAndOne(double probability, double? score) =>
+        Assert.Equal(score, WhisperSegments.Score(probability));
 
     [Theory]
     [InlineData(3600, "1-hour")]

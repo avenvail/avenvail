@@ -33,17 +33,19 @@ export function useFileTranscript(fileId: () => string | null | undefined, enabl
 			error.value = null
 		}
 		catch (e) {
-			if (current !== generation) return
+			if (current !== generation || fileId() !== id) return
 			transcript.value = null
 			error.value = problemMessage(e)
 		}
 		finally {
-			if (current === generation) loading.value = false
+			if (current === generation && fileId() === id) loading.value = false
 		}
 	}
 
 	watch(fileId, (id, previous) => {
 		if (id === previous) return
+		++generation
+		loading.value = false
 		transcript.value = null
 		error.value = null
 	}, { flush: 'sync' })

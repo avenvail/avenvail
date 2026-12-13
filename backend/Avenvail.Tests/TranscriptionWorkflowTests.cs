@@ -488,6 +488,7 @@ public sealed class TranscriptionWorkflowTests : IDisposable
         await DrainAsync();
 
         Assert.Equal([60, null], FakeTranscriptionConnectionType.Submitted.Select(r => r.MaxDurationSeconds));
+        Assert.Equal(2, FakeTranscriptionConnectionType.Submitted.Select(r => r.IdempotencyKey).Distinct().Count());
         var consumers = await ConsumersAsync();
         Assert.Equal(TranscriptionConsumerOutcomes.TooLong, consumers.Single(c => c.Id == automatic.ConsumerId).Outcome);
         Assert.Equal(TranscriptionConsumerOutcomes.Result, consumers.Single(c => c.Id == workflow.ConsumerId).Outcome);

@@ -45,13 +45,13 @@
 						<UIcon name="i-lucide-maximize-2" class="size-4" />
 					</span>
 				</button>
-				<video v-else-if="kind === 'video'" ref="mediaElement" :src="file.contentUrl" :poster="file.thumbnailUrl ?? undefined" controls preload="metadata" class="w-full max-h-[min(280px,35dvh)]">
-					<track v-if="captions" kind="captions" :src="captions.src" :srclang="captions.srclang" :label="t('transcription.transcript.captions')" default>
+				<video v-else-if="kind === 'video'" :key="file.id" ref="mediaElement" :src="file.contentUrl" :poster="file.thumbnailUrl ?? undefined" controls preload="metadata" class="w-full max-h-[min(280px,35dvh)]">
+					<track v-if="captions" :key="captions.src" kind="captions" :src="captions.src" :srclang="captions.srclang" :label="t('transcription.transcript.captions')" default>
 				</video>
 				<div v-else-if="kind === 'audio'" class="w-full p-4 space-y-3">
 					<img v-if="file.thumbnailUrl && !thumbnailBroken" :src="file.thumbnailUrl" alt="" class="mx-auto max-h-[min(10rem,20dvh)] rounded-md" data-testid="audio-cover" @error="thumbnailBroken = true">
-					<audio ref="mediaElement" :src="file.contentUrl" controls preload="metadata" class="w-full">
-						<track v-if="captions" kind="captions" :src="captions.src" :srclang="captions.srclang" :label="t('transcription.transcript.captions')" default>
+					<audio :key="file.id" ref="mediaElement" :src="file.contentUrl" controls preload="metadata" class="w-full">
+						<track v-if="captions" :key="captions.src" kind="captions" :src="captions.src" :srclang="captions.srclang" :label="t('transcription.transcript.captions')" default>
 					</audio>
 				</div>
 				<pre v-else-if="kind === 'text' && textPreview !== null" class="w-full max-h-[280px] overflow-auto p-3 text-code whitespace-pre-wrap break-all">{{ textPreview }}<template v-if="file.size > previewBytes">
@@ -220,7 +220,7 @@
 						:loading="transcriptLoading"
 						:load-error="transcriptError"
 						@retry="loadTranscript"
-						@changed="loadTranscript"
+						@changed="onTranscriptChanged"
 						@cancel="cancelTranscription"
 					/>
 				</template>
@@ -265,6 +265,7 @@
 
 <script setup lang="ts">
 import * as Api from '~/api/generated'
+import type { TranscriptItem } from '~/api/generated'
 
 const props = defineProps<{ id: string, closable?: boolean, automation?: FileAutomationStatus | null }>()
 const emit = defineEmits<{ changed: [file: FileDetail], moved: [file: FileDetail], deleted: [file: FileDetail, trashed: boolean], close: [], preview: [] }>()
@@ -286,7 +287,6 @@ const failedDescription = computed(() => {
 	const hint = failed.errorKind ? t(`fileDetail.errorKind.${failed.errorKind}`) : null
 	return [failed.error, hint].filter(Boolean).join(' ') || undefined
 })
-const transcriptionProcessor = 'avenvail.transcription.transcribe'
 const skipped = computed(() => file.value?.processing.filter(r => r.state === 'skipped' && r.skipReason
 	&& !(r.processor === transcriptionProcessor && r.skipReason === 'disabled')) ?? [])
 const detailsSkipped = computed(() => skipped.value.filter(r => r.processor !== transcriptionProcessor))
@@ -298,6 +298,15 @@ const transcribable = computed(() => !!file.value && isTranscribable(file.value.
 const { transcript, loading: transcriptLoading, error: transcriptError, captions, load: loadTranscript } = useFileTranscript(() => file.value?.id, () => hasTranscript.value)
 const { status: transcriptionStatus, cancelling: cancellingTranscription, cancel: cancelTranscription } = useFileTranscriptionStatus(() => file.value?.id, () => transcribable.value)
 const transcribing = computed(() => !!transcriptionStatus.value?.active)
+
+function onTranscriptChanged(changed: TranscriptItem | null) {
+	if (changed) {
+		transcript.value = changed
+		return
+	}
+	transcript.value = null
+	void load()
+}
 const segmentsUrl = computed(() => file.value?.attachments.find(a => isTranscriptAttachment(a) && a.kind === 'json')?.contentUrl ?? null)
 const attachmentCount = computed(() => userAttachments(file.value?.attachments ?? []).length)
 const mediaElement = ref<HTMLMediaElement | null>(null)
@@ -500,7 +509,7 @@ const actions = computed(() => [
 		...(activeShares.value[0] ? [{ label: t('fileDetail.copyLink'), icon: 'i-lucide-link', onSelect: () => copy(activeShares.value[0]!.url) }] : []),
 		{ label: t('fileDetail.rename'), icon: 'i-lucide-pencil', onSelect: startRename },
 		{ label: t('move.action'), icon: 'i-lucide-folder-input', onSelect: () => { moveOpen.value = true } },
-		...(file.value?.processing.some(r => r.state !== 'skipped') ? [{ label: t('fileDetail.regeneratePreview'), icon: 'i-lucide-rotate-cw', onSelect: () => reprocess() }] : []),
+		...(file.value?.processing.some(r => r.state !== 'skipped' && r.processor !== transcriptionProcessor) ? [{ label: t('fileDetail.regeneratePreview'), icon: 'i-lucide-rotate-cw', onSelect: () => reprocess() }] : []),
 		...skipped.value.filter(runnable).map(r => ({ label: t('fileDetail.runProcessor', { name: r.name }), icon: 'i-lucide-play', onSelect: () => reprocess(r.processor) })),
 	],
 	[

@@ -19,15 +19,18 @@ export function useFileTranscriptionStatus(fileId: () => string | null | undefin
 		}
 		try {
 			const { data } = await Api.getFileTranscription({ path: { fileId: id } })
-			if (current === generation) status.value = data
+			if (current === generation && fileId() === id) status.value = data
 		}
 		catch {
-			if (current === generation) status.value = null
+			if (current === generation && fileId() === id) status.value = null
 		}
 	}
 
 	watch(fileId, (id, previous) => {
-		if (id !== previous) status.value = null
+		if (id === previous) return
+		++generation
+		status.value = null
+		cancelling.value = false
 	}, { flush: 'sync' })
 	watch([fileId, enabled], load, { immediate: true })
 	live.on('files.changed', (change) => {
@@ -35,6 +38,7 @@ export function useFileTranscriptionStatus(fileId: () => string | null | undefin
 		if (id && (!change.fileIds || change.fileIds.includes(id))) void load()
 	})
 	live.onResync(() => { void load() })
+	useFallbackPoll(load, 5_000, () => !!status.value?.active)
 
 	async function cancel() {
 		const id = fileId()
@@ -44,13 +48,13 @@ export function useFileTranscriptionStatus(fileId: () => string | null | undefin
 		try {
 			if (active.consumerId) await Api.withdrawFileTranscription({ path: { fileId: id, consumerId: active.consumerId } })
 			else await Api.cancelTranscriptionJob({ path: { jobId: active.jobId } })
-			await load()
+			if (fileId() === id) await load()
 		}
 		catch (e) {
-			showError(t('transcription.status.cancelError'), e)
+			if (fileId() === id) showError(t('transcription.status.cancelError'), e)
 		}
 		finally {
-			cancelling.value = false
+			if (fileId() === id) cancelling.value = false
 		}
 	}
 

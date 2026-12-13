@@ -54,6 +54,9 @@ export function seekMedia(media: HTMLMediaElement, seconds: number) {
 }
 
 /** Whether an attachment is generated transcript data, shown on the Transcript tab rather than with the file's attachments. */
+/** The file processor that transcribes recordings; its runs show in the Transcript tab, not with the previews. */
+export const transcriptionProcessor = 'avenvail.transcription.transcribe'
+
 export function isTranscriptAttachment(attachment: { provenance: { source: string } }) {
 	return attachment.provenance.source === 'transcript'
 }

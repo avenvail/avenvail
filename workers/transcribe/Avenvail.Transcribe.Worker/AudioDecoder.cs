@@ -19,20 +19,25 @@ public sealed class AudioDecoder(WorkerSettings settings)
     /// <summary>The most a decode can write for a limit: ffmpeg stops one second past it, whatever the file claims.</summary>
     public static long MaxDecodedBytes(TimeSpan limit) => (long)Math.Ceiling((limit.TotalSeconds + 2) * BytesPerSecond);
 
+    public static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>Decoding never takes longer than the recording plays, so a decode that does is stuck.</summary>
+    public static TimeSpan DecodeTimeout(TimeSpan limit) => limit + TimeSpan.FromMinutes(2);
+
     public string Version { get; private set; } = "ffmpeg";
 
     public async Task StartAsync(CancellationToken ct)
     {
-        var version = await RunAsync(settings.Ffmpeg, ["-hide_banner", "-version"], "", ct);
+        var version = await RunAsync(settings.Ffmpeg, ["-hide_banner", "-version"], "", ProbeTimeout, ct);
         var first = version.Split('\n', 2)[0].Split(' ');
         Version = first is ["ffmpeg", "version", var v, ..] ? $"ffmpeg {v}" : "ffmpeg";
-        await RunAsync(settings.Ffprobe, ["-hide_banner", "-version"], "", ct);
+        await RunAsync(settings.Ffprobe, ["-hide_banner", "-version"], "", ProbeTimeout, ct);
     }
 
     public async Task<Probe> ProbeAsync(string input, CancellationToken ct)
     {
         var json = await RunAsync(settings.Ffprobe,
-            ["-v", "error", "-hide_banner", .. MediaFormats.InputRestrictions, "-print_format", "json", "-show_format", "-show_streams", "file:" + input], input, ct);
+            ["-v", "error", "-hide_banner", .. MediaFormats.InputRestrictions, "-print_format", "json", "-show_format", "-show_streams", "file:" + input], input, ProbeTimeout, ct);
         return Parse(json);
     }
 
@@ -72,7 +77,7 @@ public sealed class AudioDecoder(WorkerSettings settings)
             "-nostdin", "-v", "error", "-hide_banner", "-threads", "2",
             .. MediaFormats.InputRestrictions, "-f", probe.Demuxer, "-i", "file:" + input,
             "-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "1", "-ar", SampleRate.ToString(CultureInfo.InvariantCulture),
-            "-t", stop, "-f", "f32le", "-y", "file:" + output,
+            "-t", stop, "-fs", MaxDecodedBytes(limit).ToString(CultureInfo.InvariantCulture), "-f", "f32le", "-y", "file:" + output,
         ];
         using var watching = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var watcher = probe.Duration is { } expected && expected > 0
@@ -80,7 +85,7 @@ public sealed class AudioDecoder(WorkerSettings settings)
             : Task.CompletedTask;
         try
         {
-            await RunAsync(settings.Ffmpeg, arguments, input, ct);
+            await RunAsync(settings.Ffmpeg, arguments, input, DecodeTimeout(limit), ct);
         }
         finally
         {
@@ -124,12 +129,18 @@ public sealed class AudioDecoder(WorkerSettings settings)
     }
 
     /// <summary>Runs a tool; its error output is never logged, since it can name the file's metadata.</summary>
-    private static async Task<string> RunAsync(string tool, IReadOnlyList<string> arguments, string input, CancellationToken ct)
+    private static async Task<string> RunAsync(string tool, IReadOnlyList<string> arguments, string input, TimeSpan timeout, CancellationToken ct)
     {
         ToolResult result;
+        using var limited = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limited.CancelAfter(timeout);
         try
         {
-            result = await ToolProcess.RunAsync(new ToolCommand(tool, arguments) { MaxOutputChars = 4 * 1024 * 1024 }, ct);
+            result = await ToolProcess.RunAsync(new ToolCommand(tool, arguments) { MaxOutputChars = 4 * 1024 * 1024 }, limited.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new TranscribeException(422, "media_unreadable", $"{Path.GetFileName(tool)} didn't finish reading the file within {timeout.TotalMinutes:0.#} minutes.");
         }
         catch (ToolOutputTooLargeException)
         {
@@ -155,5 +166,7 @@ public sealed class AudioDecoder(WorkerSettings settings)
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static double? Seconds(JsonElement element) =>
-        Text(element, "duration") is { } text && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s is > 0 and < 1e7 ? s : null;
+        Text(element, "duration") is { } text && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && double.IsFinite(s) && s > 0
+            ? s < 1e7 ? s : throw new TranscribeException(422, "media_unreadable", "The file claims an impossible length.")
+            : null;
 }

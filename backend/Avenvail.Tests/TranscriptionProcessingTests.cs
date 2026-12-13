@@ -241,6 +241,25 @@ public sealed class TranscriptionProcessingTests : IDisposable
     }
 
     [Fact]
+    public async Task Running_transcription_by_hand_needs_the_confirmation_for_many_files()
+    {
+        var connection = await ReadyAsync(HostedUrl);
+        var confirm = await SendAsync(HttpMethod.Post, $"/api/v1/connections/{connection}/hosted", new { use = HostedUses.Automatic, destination = "https://speech.example.com:443" });
+        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await UpdateOptionsAsync(new { audio = false, video = true, translate = false, maxDurationSeconds = 3600 })).StatusCode);
+        var file = await UploadAsync();
+        await SetDurationAsync(file, 30);
+        await RunJobsAsync();
+        Assert.Equal(ProcessorSkipReasons.Disabled, (await RunAsync(file))!.SkipReason);
+
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Post, $"/api/v1/files/{file}/reprocess?processor={Processor}")).StatusCode);
+        await RunJobsAsync();
+
+        Assert.Equal(ProcessorSkipReasons.NeedsConfirmation, (await RunAsync(file))!.SkipReason);
+        Assert.Empty(FakeTranscriptionConnectionType.Submitted);
+    }
+
+    [Fact]
     public async Task A_missing_model_waits_instead_of_failing()
     {
         await ReadyAsync();

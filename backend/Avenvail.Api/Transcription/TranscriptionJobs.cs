@@ -225,6 +225,7 @@ public abstract partial class TranscriptionJobHandler(
         logger.LogInformation("Transcription {JobId} was too long for its limit; sending it again for the requests without it", job.Id);
         job.MaxDuration = looser.Any(c => c.MaxDuration is null) ? null : looser.Max(c => c.MaxDuration);
         job.Resubmits++;
+        job.IdempotencyKey = $"avenvail-{job.Id:N}-l{job.Resubmits}";
         job.RemoteJobId = null;
         job.SendStartedAt = null;
         job.SubmittedAt = null;

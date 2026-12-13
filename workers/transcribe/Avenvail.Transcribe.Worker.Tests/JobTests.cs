@@ -168,6 +168,22 @@ public sealed class JobTests : IAsyncLifetime
     }
 
     [FfmpegFact]
+    public async Task StoppingTheWorkerCancelsRunningJobsAndWaitsForThem()
+    {
+        _factory.Engine.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var job = await AcceptedAsync(await _factory.SubmitAsync("tone.ogg", "model=alpha"));
+        await _factory.WaitAsync(job.Id, s => s.State == JobStates.Transcribing);
+        var jobs = _factory.Services.GetRequiredService<Jobs>();
+
+        await jobs.StopAsync(default).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(JobStates.Cancelled, jobs.Find(job.Id)!.State);
+        Assert.Equal(0, _factory.Engine.Running);
+        Assert.Contains("end alpha", _factory.Engine.Events);
+        Assert.Empty(_factory.WorkFiles());
+    }
+
+    [FfmpegFact]
     public async Task RemovingAModelAJobUsesIsRefused()
     {
         _factory.Engine.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

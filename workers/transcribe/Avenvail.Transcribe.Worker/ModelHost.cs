@@ -16,6 +16,7 @@ public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILo
     private int _users;
     private long _generation;
     private Timer? _idle;
+    private bool _disposed;
 
     public string? LoadedModel => Volatile.Read(ref _loadedId);
 
@@ -32,6 +33,7 @@ public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILo
                 await _gate.WaitAsync(ct);
                 try
                 {
+                    ObjectDisposedException.ThrowIf(_disposed, this);
                     if (TryTake(id, ref place) is { } lease)
                     {
                         return lease;
@@ -87,13 +89,20 @@ public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILo
         {
             return null;
         }
-        var swapWaiting = _waiting.Any(waiting => waiting != id);
+        var swapWaiting = false;
+        for (var ahead = _waiting.First; ahead is not null && ahead != place; ahead = ahead.Next)
+        {
+            swapWaiting |= ahead.Value != id;
+        }
         var first = _waiting.First is null || _waiting.First == place || _waiting.First.Value == id;
         if (swapWaiting && !(_users == 0 && first))
         {
             return null;
         }
         _users++;
+        _generation++;
+        _idle?.Dispose();
+        _idle = null;
         Leave(ref place);
         return new Lease(this, _loaded);
     }
@@ -135,9 +144,13 @@ public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILo
         _gate.Wait();
         try
         {
-            if (--_users == 0)
+            if (--_users == 0 && _disposed)
             {
-                var generation = _generation;
+                Unload();
+            }
+            else if (_users == 0)
+            {
+                var generation = ++_generation;
                 _idle?.Dispose();
                 _idle = settings.ModelIdleTimeout > TimeSpan.Zero
                     ? new Timer(_ => UnloadIdle(generation), null, settings.ModelIdleTimeout, Timeout.InfiniteTimeSpan)
@@ -164,7 +177,7 @@ public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILo
         _gate.Wait();
         try
         {
-            if (_users == 0 && _generation == generation && _loaded is not null)
+            if (!_disposed && _users == 0 && _generation == generation && _loaded is not null)
             {
                 logger.LogInformation("Unloaded {Model} after {Minutes:0.#} idle minutes", _loadedId, settings.ModelIdleTimeout.TotalMinutes);
                 Unload();
@@ -187,10 +200,23 @@ public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILo
 
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>Unloads the model now if nobody holds it, otherwise once the last lease is released.</summary>
     public void Dispose()
     {
-        Unload();
-        _gate.Dispose();
+        _gate.Wait();
+        try
+        {
+            _disposed = true;
+            if (_users == 0)
+            {
+                Unload();
+            }
+            Signal();
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
     public sealed class Lease(ModelHost host, ILoadedModel model) : IDisposable

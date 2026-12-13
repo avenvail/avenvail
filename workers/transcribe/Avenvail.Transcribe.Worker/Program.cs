@@ -11,7 +11,7 @@ if (args is ["healthcheck"])
     {
         return (await http.GetAsync(new Uri($"http://127.0.0.1:{port}/health"))).IsSuccessStatusCode ? 0 : 1;
     }
-    catch (HttpRequestException)
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
     {
         return 1;
     }
@@ -34,6 +34,7 @@ builder.Services.AddSingleton<AudioDecoder>();
 builder.Services.AddSingleton<ScratchBudget>();
 builder.Services.AddSingleton(_ => ScratchSpace.Open(settings.ScratchDirectory));
 builder.Services.AddSingleton<Jobs>();
+builder.Services.AddHostedService(s => s.GetRequiredService<Jobs>());
 builder.Services.AddSingleton(new UploadSlots(new SemaphoreSlim(settings.MaxUploads)));
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = settings.MaxUploadBytes);
@@ -45,9 +46,8 @@ app.Services.GetRequiredService<ScratchSpace>();
 var decoder = app.Services.GetRequiredService<AudioDecoder>();
 await decoder.StartAsync(app.Lifetime.ApplicationStopping);
 var store = app.Services.GetRequiredService<ModelStore>();
-_ = Task.Run(async () =>
+store.StartRefresh(() =>
 {
-    await store.RefreshAsync(app.Lifetime.ApplicationStopping);
     var installed = store.Installed();
     if (installed.Count == 0)
     {
@@ -57,7 +57,7 @@ _ = Task.Run(async () =>
     {
         app.Logger.LogInformation("Installed models: {Models}", string.Join(", ", installed.Select(m => m.Id)));
     }
-});
+}, app.Lifetime.ApplicationStopping);
 app.Services.GetRequiredService<Jobs>().Start();
 app.Logger.LogInformation("{Ffmpeg}, {Engine} ({Variant} image)", decoder.Version, app.Services.GetRequiredService<ISpeechEngine>().Version, settings.Variant);
 if (settings.Token is null)
