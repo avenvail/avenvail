@@ -75,7 +75,7 @@ builder.Services.AddSingleton<PerformanceInterceptor>();
 builder.Services.AddLiveUpdates();
 builder.Services.AddDbContext<AvenvailDbContext>((sp, o) =>
 {
-    o.AddInterceptors(sp.GetRequiredService<JobSignalInterceptor>(), sp.GetRequiredService<LiveInterceptor>(), sp.GetRequiredService<PerformanceInterceptor>());
+    o.AddInterceptors(sp.GetRequiredService<JobSignalInterceptor>(), sp.GetRequiredService<LiveInterceptor>(), sp.GetRequiredService<PerformanceInterceptor>(), new SqliteBusyTimeout());
     o.UseSqlite($"Data Source={Path.Combine(dbDir, "avenvail.db")}");
     if (builder.Environment.IsEnvironment("Testing"))
     {
