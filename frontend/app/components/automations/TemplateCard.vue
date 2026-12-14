@@ -23,7 +23,7 @@
 			</p>
 		</div>
 		<div v-if="template.capabilities.length" class="flex flex-wrap gap-1 mt-auto">
-			<AutomationsTemplateCapability v-for="capability in template.capabilities" :key="capability" :capability="capability" />
+			<AutomationsTemplateCapability v-for="capability in sortCapabilities(template.capabilities)" :key="capability" :capability="capability" />
 		</div>
 	</NuxtLink>
 </template>

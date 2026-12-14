@@ -113,12 +113,13 @@
 </template>
 
 <script setup lang="ts">
-const { t, te } = useI18n()
+const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const connections = useConnections()
 const { templates, loaded, ensure, refresh, statusOf } = useWorkflowTemplates()
 const { importFile } = useTemplateImport()
+const { capabilityLabel } = useTemplateCapabilities()
 const fileInput = ref<HTMLInputElement | null>(null)
 
 useHead({ title: () => t('automations.templates.title') })
@@ -175,9 +176,9 @@ const categoryItems = computed(() => [
 	...templateCategories.filter(c => counts.value.has(c.id)).map(c => ({ value: c.id, label: t(`automations.templates.categories.${c.id}`), icon: c.icon, count: counts.value.get(c.id) ?? 0 })),
 ])
 
-const capabilityItems = computed(() => [...new Set(templates.value.flatMap(i => i.capabilities))].map(value => ({
+const capabilityItems = computed(() => sortCapabilities(templates.value.flatMap(i => i.capabilities)).map(value => ({
 	value,
-	label: te(`automations.templates.capabilities.${value}`) ? t(`automations.templates.capabilities.${value}`) : value,
+	label: capabilityLabel(value),
 	icon: capabilityIcon(value),
 })))
 

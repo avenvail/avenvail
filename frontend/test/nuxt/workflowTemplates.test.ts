@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import catalog from '~~/../workflow-library/catalog.json'
+import en from '~~/i18n/locales/en.json'
 
 function resource(extra: Partial<TemplateResource> = {}): TemplateResource {
 	return { key: 'ai', type: 'connection', name: 'AI connection', description: null, required: true, fieldKey: null, fieldType: null, fieldOptions: null, capability: 'ai.chat', capabilityVersion: 1, features: [], limitsTrigger: false, ...extra }
@@ -128,5 +130,27 @@ describe('template fields', () => {
 	it('summarizes what adding the template creates', () => {
 		const resources = [resource({ key: 'a', type: 'field' }), resource({ key: 'b', type: 'field' }), resource({ key: 'c', type: 'folder' }), resource({ key: 'd', type: 'tag' })]
 		expect(creationSummary(resources, { a: TEMPLATE_CREATE, b: TEMPLATE_CREATE, c: TEMPLATE_CREATE, d: 'tag-id' }, TEMPLATE_CREATE)).toEqual({ field: 2, folder: 1 })
+	})
+})
+
+describe('template capabilities', () => {
+	it('names every capability a library template needs, with its own icon', () => {
+		const needed = sortCapabilities((catalog as { capabilities: string[] }[]).flatMap(item => item.capabilities))
+		const labels = en.automations.templates.capabilities as Record<string, string>
+		for (const id of needed) {
+			const known = templateCapability(id)
+			expect(known, `${id} needs an entry in templateCapabilities`).not.toBeNull()
+			expect(labels[known!.key], `${id} needs a label at automations.templates.capabilities.${known!.key}`).toBeTruthy()
+			expect(capabilityIcon(id)).not.toBe('i-lucide-plug')
+		}
+	})
+
+	it('has a label for every listed capability', () => {
+		const labels = en.automations.templates.capabilities as Record<string, string>
+		expect(templateCapabilities.filter(c => !labels[c.key]).map(c => c.id)).toEqual([])
+	})
+
+	it('lists known capabilities in order, then others by id', () => {
+		expect(sortCapabilities(['avenvail.immich.photos', 'zeta.thing', 'transcription', 'ai', 'acme.files', 'ai'])).toEqual(['ai', 'transcription', 'avenvail.immich.photos', 'acme.files', 'zeta.thing'])
 	})
 })

@@ -37,7 +37,7 @@
 					{{ t('automations.templates.requires') }}
 				</h3>
 				<div class="flex flex-wrap gap-1.5">
-					<AutomationsTemplateCapability v-for="capability in template.capabilities" :key="capability" :capability="capability" size="md" />
+					<AutomationsTemplateCapability v-for="capability in sortCapabilities(template.capabilities)" :key="capability" :capability="capability" size="md" />
 				</div>
 			</section>
 
