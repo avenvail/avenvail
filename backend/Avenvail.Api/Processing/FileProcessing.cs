@@ -24,6 +24,7 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     private Dictionary<string, ProcessorSetting>? settings;
     private readonly Dictionary<string, bool> connected = [];
     private readonly Dictionary<Guid, int?> revisions = [];
+    private readonly HashSet<Guid> runsLoaded = [];
 
     public IEnumerable<IFileProcessor> Processors => processors;
 
@@ -157,25 +158,37 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
             file.ProcessingOrigin = Assistant.AssistantOrigin.With(origin?.DeepClone().AsObject())?.ToJsonString();
         }
         var input = Describe(file);
-        foreach (var processor in only ?? processors)
+        await LoadRunsAsync(file, only is null, ct);
+        try
         {
-            var (setting, stamp) = await SettingAsync(processor, ct);
-            var reason = SkipReason(processor, setting, input, mode, await ConnectedAsync(processor, ct));
-            if (reason is not null)
+            foreach (var processor in only ?? processors)
             {
-                await SkipAsync(file.Id, processor, reason, stamp, ct);
-                continue;
+                var (setting, stamp) = await SettingAsync(processor, ct);
+                var reason = SkipReason(processor, setting, input, mode);
+                if (reason is null && !await ConnectedAsync(processor, ct))
+                {
+                    reason = ProcessorSkipReasons.NeedsConnection;
+                }
+                if (reason is not null)
+                {
+                    await SkipAsync(file.Id, processor, reason, stamp, ct);
+                    continue;
+                }
+                var run = await FindRunAsync(file.Id, processor, ct);
+                if (mode == ProcessingMode.Automatic && run is { State: ProcessorRunState.Queued } && await HasJobAsync(run, ct))
+                {
+                    continue;
+                }
+                StartAttempt(file.Id, processor, run, mode == ProcessingMode.Manual);
             }
-            var run = await FindRunAsync(file.Id, processor, ct);
-            if (mode == ProcessingMode.Automatic && run is { State: ProcessorRunState.Queued } && await HasJobAsync(run, ct))
+            if (only is null && announce && file.State == FileState.Active)
             {
-                continue;
+                await AnnounceIfDoneAsync(file.Id, file.OwnerId, file.BlobId, file.ProcessingOrigin, ct);
             }
-            StartAttempt(file.Id, processor, run, mode == ProcessingMode.Manual);
         }
-        if (only is null && announce && file.State == FileState.Active)
+        finally
         {
-            await AnnounceIfDoneAsync(file.Id, file.OwnerId, file.BlobId, file.ProcessingOrigin, ct);
+            runsLoaded.Remove(file.Id);
         }
     }
 
@@ -341,7 +354,25 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
         return run;
     }
 
+    /// <summary>
+    /// For a file this context is adding, notes that it has no runs yet. For a round every processor takes part in,
+    /// reads all of the file's runs in one query. Either way the lookups while queuing then stay in memory. A request
+    /// for some processors looks up only their runs, so bulk jobs don't track every other processor's run too.
+    /// </summary>
+    private async Task LoadRunsAsync(StoredFile file, bool everyProcessor, CancellationToken ct)
+    {
+        if (db.Entry(file).State == EntityState.Added)
+        {
+            runsLoaded.Add(file.Id);
+        }
+        else if (everyProcessor)
+        {
+            await db.ProcessorRuns.Where(r => r.FileId == file.Id).LoadAsync(ct);
+            runsLoaded.Add(file.Id);
+        }
+    }
+
     private async Task<ProcessorRun?> FindRunAsync(Guid fileId, IFileProcessor processor, CancellationToken ct) =>
         db.ProcessorRuns.Local.FirstOrDefault(r => r.FileId == fileId && r.Processor == processor.Id)
-            ?? await db.ProcessorRuns.FindAsync([fileId, processor.Id], ct);
+            ?? (runsLoaded.Contains(fileId) ? null : await db.ProcessorRuns.FindAsync([fileId, processor.Id], ct));
 }
