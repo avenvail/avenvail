@@ -2782,8 +2782,14 @@
       "capabilities": {
         "ai": "AI",
         "ocr": "OCR",
-        "notification": "Notification",
-        "email": "Email"
+        "transcription": "Transcription",
+        "notification": "Notifications",
+        "email": "Email",
+        "http": "HTTP",
+        "webdav": "WebDAV",
+        "s3": "S3 storage",
+        "paperless": "Paperless-ngx",
+        "immich": "Immich"
       },
       "capabilityFilter": "Capabilities",
       "statusFilter": {
