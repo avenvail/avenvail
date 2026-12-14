@@ -60,6 +60,8 @@ public sealed class FlakyStorage(IStorageProvider inner) : IStorageProvider
 
     public static bool Unseekable { get; set; }
 
+    public static ForwardOnly? Opened { get; set; }
+
     public string Id => inner.Id;
 
     public Task<StoredObject> PutAsync(string key, Stream content, CancellationToken ct) =>
@@ -70,7 +72,7 @@ public sealed class FlakyStorage(IStorageProvider inner) : IStorageProvider
     public async Task<Stream> OpenReadAsync(string key, ReadRange? range, CancellationToken ct)
     {
         var stream = await inner.OpenReadAsync(key, range, ct);
-        return Unseekable ? new ForwardOnly(stream) : stream;
+        return Unseekable ? Opened = new ForwardOnly(stream) : stream;
     }
 
     public Task<ObjectMetadata> StatAsync(string key, CancellationToken ct) => inner.StatAsync(key, ct);
@@ -81,6 +83,8 @@ public sealed class FlakyStorage(IStorageProvider inner) : IStorageProvider
 /// <summary>A read stream that can't seek, as remote storage returns.</summary>
 public sealed class ForwardOnly(Stream inner) : Stream
 {
+    public bool Disposed { get; private set; }
+
     public override bool CanRead => true;
 
     public override bool CanSeek => false;
@@ -110,6 +114,7 @@ public sealed class ForwardOnly(Stream inner) : Stream
         if (disposing)
         {
             inner.Dispose();
+            Disposed = true;
         }
         base.Dispose(disposing);
     }
@@ -134,6 +139,7 @@ public sealed class ProcessingLifecycleTests : IDisposable
         ScriptedProcessor.During = null;
         ScriptedProcessor.Inspect = null;
         FlakyStorage.Unseekable = false;
+        FlakyStorage.Opened = null;
         ScriptedProcessor.CurrentVersion = 1;
         FlakyStorage.FailDerivatives = false;
         _factory.Dispose();
@@ -441,7 +447,12 @@ public sealed class ProcessingLifecycleTests : IDisposable
     {
         FlakyStorage.Unseekable = true;
         string? path = null;
-        ScriptedProcessor.Inspect = content => path = Read(content);
+        bool? released = null;
+        ScriptedProcessor.Inspect = content =>
+        {
+            path = Read(content);
+            released = FlakyStorage.Opened?.Disposed;
+        };
         var id = await UploadAsync("copied.txt", "direct content");
 
         await RunJobsAsync();
@@ -449,12 +460,15 @@ public sealed class ProcessingLifecycleTests : IDisposable
         Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id)).State);
         Assert.NotNull(path);
         Assert.DoesNotContain(Path.GetFullPath(_factory.DataDir), Path.GetFullPath(path));
+        Assert.True(released);
+        Assert.False(File.Exists(path));
     }
 
     /// <summary>Checks the stream reads the original twice from the start, and returns the file it reads from.</summary>
     private static string Read(Stream content)
     {
         Assert.True(content.CanSeek);
+        Assert.False(content.CanWrite);
         Assert.Equal(0, content.Position);
         for (var i = 0; i < 2; i++)
         {

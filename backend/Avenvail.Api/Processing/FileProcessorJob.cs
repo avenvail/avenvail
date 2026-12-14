@@ -295,7 +295,8 @@ public sealed partial class FileProcessorJob(
 
     /// <summary>
     /// Hands the processor the stored object itself when storage can seek in it, as local storage can, and otherwise a
-    /// seekable temporary copy, since processors may read the file more than once.
+    /// seekable, read-only temporary copy, since processors may read the file more than once. The storage stream is closed
+    /// before processing starts so a long-running processor doesn't hold a remote response open.
     /// </summary>
     private async Task<ProcessorResult> ProcessAsync(IFileProcessor processor, ProcessorFile input, string objectKey, CancellationToken ct)
     {
@@ -308,17 +309,31 @@ public sealed partial class FileProcessorJob(
         {
             throw new PermanentJobException("The original file is missing from storage.", e);
         }
-        await using (source)
+        if (source.CanSeek)
         {
-            if (source.CanSeek)
+            await using (source)
             {
                 return await processor.ProcessAsync(input, source, ct);
             }
-            await using var temp = new FileStream(Path.GetTempFileName(), FileMode.Open, FileAccess.ReadWrite, FileShare.None, 81920,
-                FileOptions.DeleteOnClose | FileOptions.Asynchronous);
-            await source.CopyToAsync(temp, ct);
-            temp.Position = 0;
-            return await processor.ProcessAsync(input, temp, ct);
+        }
+        string? path = null;
+        try
+        {
+            await using (source)
+            {
+                path = Path.GetTempFileName();
+                await using var temp = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous);
+                await source.CopyToAsync(temp, ct);
+            }
+            await using var copy = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous);
+            return await processor.ProcessAsync(input, copy, ct);
+        }
+        finally
+        {
+            if (path is not null)
+            {
+                File.Delete(path);
+            }
         }
     }
 
