@@ -29,6 +29,7 @@ builder.Services.AddSingleton(_ => Catalog.Load());
 builder.Services.AddSingleton(_ => ModelDownloadClient.CreateDefault());
 builder.Services.AddSingleton<ISpeechEngine, WhisperEngine>();
 builder.Services.AddSingleton(s => new ModelStore(settings.ModelsDirectory, s.GetRequiredService<Catalog>(), s.GetRequiredService<ModelDownloadClient>(), s.GetRequiredService<ILogger<ModelStore>>()));
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ModelHost>();
 builder.Services.AddSingleton<AudioDecoder>();
 builder.Services.AddSingleton<ScratchBudget>();

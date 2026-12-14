@@ -6,7 +6,7 @@ namespace Avenvail.Transcribe.Worker;
 /// waits for another model, new jobs for the loaded one wait behind it, so a steady stream of one model can't starve
 /// another. A model that is leased is never unloaded. Once nobody holds it, it is unloaded after the idle timeout.
 /// </summary>
-public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILogger<ModelHost> logger) : IDisposable
+public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, TimeProvider time, ILogger<ModelHost> logger) : IDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly LinkedList<string> _waiting = new();
@@ -15,7 +15,7 @@ public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILo
     private ILoadedModel? _loaded;
     private int _users;
     private long _generation;
-    private Timer? _idle;
+    private ITimer? _idle;
     private bool _disposed;
 
     public string? LoadedModel => Volatile.Read(ref _loadedId);
@@ -153,7 +153,7 @@ public sealed class ModelHost(ISpeechEngine engine, WorkerSettings settings, ILo
                 var generation = ++_generation;
                 _idle?.Dispose();
                 _idle = settings.ModelIdleTimeout > TimeSpan.Zero
-                    ? new Timer(_ => UnloadIdle(generation), null, settings.ModelIdleTimeout, Timeout.InfiniteTimeSpan)
+                    ? time.CreateTimer(_ => UnloadIdle(generation), null, settings.ModelIdleTimeout, Timeout.InfiniteTimeSpan)
                     : null;
             }
             Signal();
