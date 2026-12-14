@@ -113,7 +113,7 @@
 import * as Api from '~/api/generated'
 
 const props = defineProps<{ workflow: WorkflowItem, definition: WorkflowDefinition, issues: ValidationIssue[], toggling: boolean, allowing?: boolean }>()
-const emit = defineEmits<{ rename: [name: string], setEnabled: [enabled: boolean], setAllowAssistants: [allowed: boolean], change: [] }>()
+const emit = defineEmits<{ rename: [name: string], setEnabled: [enabled: boolean], setAllowAssistants: [allowed: boolean], setOptions: [options: Record<string, unknown> | undefined], change: [] }>()
 const { t } = useI18n()
 
 const { data: assistantStatus } = useAsyncData('assistant-status', () => Api.getAssistantStatus().then(r => r.data).catch(() => null))
@@ -133,8 +133,7 @@ function setOption(key: string, value: unknown) {
 	const next = { ...options.value }
 	if (value === undefined || value === null || value === '') delete next[key]
 	else next[key] = value
-	if (Object.keys(next).length) props.definition.options = next
-	else delete props.definition.options
+	emit('setOptions', Object.keys(next).length ? next : undefined)
 	emit('change')
 }
 

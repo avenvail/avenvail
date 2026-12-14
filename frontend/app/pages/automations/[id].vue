@@ -216,6 +216,7 @@
 				@rename="renameWorkflow"
 				@set-enabled="setEnabled"
 				@set-allow-assistants="setAllowAssistants"
+				@set-options="setOptions"
 				@change="changed(true)"
 			/>
 
@@ -393,6 +394,12 @@ function usages(stepId: string, output: string, value: string) {
 			return text.includes(ref) && text.includes(literal)
 		})
 		.map(s => catalogue.stepLabel(s))
+}
+
+function setOptions(options: Record<string, unknown> | undefined) {
+	if (!definition.value) return
+	if (options) definition.value.options = options
+	else delete definition.value.options
 }
 
 const stepBindings = computed(() => {

@@ -38,6 +38,7 @@
 import * as Api from '~/api/generated'
 
 const props = defineProps<{ file: FileDetail }>()
+const emit = defineEmits<{ 'update:fields': [fields: FileFieldValue[]] }>()
 
 const { t } = useI18n()
 const notifyError = useErrorToast()
@@ -87,7 +88,7 @@ async function save(fieldId: string) {
 			? await Api.clearFileField({ path })
 			: await Api.setFileField({ path, body: { value } })
 		const updated = data as FileFieldValue[]
-		props.file.fields = updated
+		emit('update:fields', updated)
 		const saved = updated.find(f => f.fieldId === fieldId)
 		drafts.value[fieldId] = saved ? saved.value : null
 	}

@@ -55,6 +55,7 @@
 import * as Api from '~/api/generated'
 
 const props = defineProps<{ file: FileDetail }>()
+const emit = defineEmits<{ 'update:attachments': [attachments: FileDetail['attachments']] }>()
 const attachments = computed(() => userAttachments(props.file.attachments))
 
 const { t } = useI18n()
@@ -117,7 +118,7 @@ async function remove() {
 	busy.value = true
 	try {
 		await Api.deleteAttachment({ path: { fileId: props.file.id, id: attachment.id } })
-		props.file.attachments = props.file.attachments.filter(a => a.id !== attachment.id)
+		emit('update:attachments', props.file.attachments.filter(a => a.id !== attachment.id))
 		removing.value = null
 		if (viewing.value?.id === attachment.id) viewing.value = null
 	}

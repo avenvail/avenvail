@@ -194,10 +194,10 @@
 								/>
 							</FilesDetailSection>
 							<FilesDetailSection v-model:open="sections.fields" :title="t('fileDetail.fields.title')" :summary="file.fields.length || undefined" testid="section-fields">
-								<FilesFileFields :file="file" />
+								<FilesFileFields :file="file" @update:fields="setFields" />
 							</FilesDetailSection>
 							<FilesDetailSection v-model:open="sections.attachments" :title="t('fileDetail.attachments.title')" :summary="attachmentCount || undefined" testid="section-attachments">
-								<FilesFileAttachments :file="file" />
+								<FilesFileAttachments :file="file" @update:attachments="setAttachments" />
 							</FilesDetailSection>
 						</div>
 					</div>
@@ -459,6 +459,14 @@ function onShareCreated(share: Share) {
 	if (!f) return
 	f.shares.push(share)
 	emit('changed', f)
+}
+
+function setFields(fields: FileDetail['fields']) {
+	if (file.value) file.value.fields = fields
+}
+
+function setAttachments(attachments: FileDetail['attachments']) {
+	if (file.value) file.value.attachments = attachments
 }
 
 const { path, ensure: ensureFolders } = useFolders()
