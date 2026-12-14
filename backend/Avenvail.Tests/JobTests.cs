@@ -406,6 +406,67 @@ public sealed class JobTests : IDisposable
     }
 
     [Fact]
+    public async Task The_dispatcher_waits_between_failed_attempts_and_recovers()
+    {
+        var dir = Directory.CreateTempSubdirectory("avenvail-test-").FullName;
+        var first = Create(dir, keepData: true);
+        await WithDb(async db =>
+        {
+            db.OutboxEvents.Add(new OutboxEvent { Type = "file.uploaded", Payload = "{}" });
+            await db.SaveChangesAsync();
+            return await db.Database.ExecuteSqlRawAsync("CREATE TRIGGER fail_dispatch BEFORE UPDATE ON OutboxEvents BEGIN SELECT RAISE(ABORT, 'unavailable'); END;");
+        }, first);
+        first.Dispose();
+        int Failures() => _errors.Entries.Count(e => e.Contains("Dispatching events or scheduling jobs failed"));
+
+        var second = Create(dir, new Dictionary<string, string> { ["Avenvail:Jobs:Workers"] = "1" });
+        _ = second.Services;
+        await Task.Delay(1500);
+
+        Assert.InRange(Failures(), 1, 2);
+        await WithDb(db => db.Database.ExecuteSqlRawAsync("DROP TRIGGER fail_dispatch"), second);
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (_probe.Runs.IsEmpty && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(100);
+        }
+        Assert.Single(_probe.Runs);
+    }
+
+    [Fact]
+    public async Task An_idle_worker_wakes_when_a_delayed_job_comes_due()
+    {
+        var factory = Create(settings: new Dictionary<string, string> { ["Avenvail:Jobs:Workers"] = "1" });
+        _ = factory.Services;
+        await Task.Delay(500);
+        using (var scope = factory.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<JobQueue>().EnqueueAsync(ProbeJob.Type, dueAt: DateTime.UtcNow.AddSeconds(2));
+        }
+
+        await Task.Delay(1000);
+        Assert.Empty(_probe.Runs);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (_probe.Runs.IsEmpty && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50);
+        }
+        Assert.Single(_probe.Runs);
+    }
+
+    [Fact]
+    public async Task A_worker_runs_a_failed_job_again_when_its_retry_is_due()
+    {
+        var factory = Create(settings: new Dictionary<string, string> { ["Avenvail:Jobs:Workers"] = "1", ["Avenvail:Jobs:RetryDelay"] = "00:00:01" });
+        _probe.Behavior = (job, _) => job.Attempt == 1 ? throw new InvalidOperationException("first try") : Task.CompletedTask;
+        var id = await Enqueue(factory: factory);
+
+        var job = await WaitFor(id, JobState.Succeeded, factory);
+
+        Assert.Equal(2, job.Attempts);
+    }
+
+    [Fact]
     public async Task Storage_cleanup_is_scheduled_on_its_interval()
     {
         var factory = Create(settings: new Dictionary<string, string> { ["Avenvail:Cleanup:Interval"] = "00:15:00" });

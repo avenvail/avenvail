@@ -317,6 +317,23 @@ public sealed class TranscriptionWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task Cancelling_the_only_run_waiting_on_a_job_wakes_a_worker_to_cancel_it()
+    {
+        FakeTranscriptionConnectionType.Check = (job, _) => new TranscriptionJobStatus(job, TranscriptionJobStates.Transcribing, 0.3);
+        var connection = await ConnectAsync();
+        var workflow = await PublishAsync($"{Transcribe(connection)}, {Echo}", EchoEdges);
+        await UploadAsync();
+        await RunDueAsync();
+        var run = await RunAsync(workflow);
+        using var wake = _factory.Services.GetRequiredService<JobSignal>().Wait(JobLane.Standard);
+
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{run.Id}/cancel");
+
+        Assert.NotNull((await WithDb(db => db.Set<TranscriptionJob>().AsNoTracking().SingleAsync())).CancelRequestedAt);
+        Assert.True(wake.Task.IsCompleted);
+    }
+
+    [Fact]
     public async Task File_processing_completed_says_whether_automatic_transcription_made_a_transcript()
     {
         var connection = await ConnectAsync();

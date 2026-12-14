@@ -53,6 +53,8 @@ public sealed class AvenvailDbContext(DbContextOptions<AvenvailDbContext> option
 
     internal bool SignalJobsOnSave { get; set; }
 
+    internal Jobs.PendingWake PendingWake { get; } = new();
+
     public ISearchIndex Search { get; } = SqliteSearchIndex.Instance;
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

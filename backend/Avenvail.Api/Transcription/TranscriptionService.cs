@@ -413,10 +413,12 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         if (updated > 0)
         {
             var key = PollKey(jobId);
-            if (await db.Jobs.Where(j => j.DedupKey == key && j.State == JobState.Queued).ExecuteUpdateAsync(s => s.SetProperty(j => j.DueAt, now), ct) == 0)
+            var moved = await db.Jobs.Where(j => j.DedupKey == key && j.State == JobState.Queued).ExecuteUpdateAsync(s => s.SetProperty(j => j.DueAt, now), ct);
+            if (moved == 0)
             {
                 await queue.EnqueueAsync(PollJobType, new { jobId }, key, ct: ct);
             }
+            queue.MadeDue(PollJobType, moved);
         }
     }
 
@@ -587,7 +589,8 @@ public sealed class TranscriptionService(AvenvailDbContext db, JobQueue queue, T
         }
         await db.Set<TranscriptionJob>().Where(j => orphaned.Contains(j.Id)).ExecuteUpdateAsync(s => s.SetProperty(j => j.CancelRequestedAt, now), ct);
         var polls = orphaned.Select(PollKey).ToList();
-        await db.Jobs.Where(j => j.DedupKey != null && polls.Contains(j.DedupKey) && j.State == JobState.Queued).ExecuteUpdateAsync(s => s.SetProperty(j => j.DueAt, now), ct);
+        db.PendingWake.Standard += await db.Jobs.Where(j => j.DedupKey != null && polls.Contains(j.DedupKey) && j.State == JobState.Queued)
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.DueAt, now), ct);
     }
 
     /// <summary>
