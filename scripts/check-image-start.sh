@@ -46,6 +46,7 @@ start default -v "$run_id-data:/data"
 [[ $(process_ids default) == 1654:1654 ]] || fail "default start should run as 1654:1654"
 keeps_dotted_env default
 if docker exec -e ASPNETCORE_HTTP_PORTS=9 "$run_id-default" avenvail-healthcheck; then fail "the health check should fail when nothing listens"; fi
+docker exec -e "ASPNETCORE_HTTP_PORTS= ; 8080" "$run_id-default" avenvail-healthcheck || fail "the health check should skip empty port entries"
 
 start port -e ASPNETCORE_HTTP_PORTS=9090
 docker rm -f "$run_id-port" >/dev/null
