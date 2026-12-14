@@ -16,7 +16,7 @@ var builder = WebApplication.CreateSlimBuilder(args);
 var settings = WorkerSettings.From(builder.Configuration);
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton<Tesseract>();
-builder.Services.AddSingleton(new SemaphoreSlim(settings.Concurrency));
+builder.Services.AddSingleton(new Slots(new SemaphoreSlim(settings.Concurrency), new SemaphoreSlim(settings.MaxImages)));
 builder.Services.AddSingleton<TempBudget>();
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
@@ -71,7 +71,7 @@ app.MapGet("/v1/manifest", (Tesseract tesseract) => new Manifest(Protocol.Id, ve
 
 app.MapGet("/v1/languages", (Tesseract tesseract) => tesseract.Languages);
 
-app.MapPost("/v1/ocr", async (HttpContext context, Tesseract tesseract, SemaphoreSlim slots, TempBudget temp, ILogger<Program> logger) =>
+app.MapPost("/v1/ocr", async (HttpContext context, Tesseract tesseract, Slots slots, TempBudget temp, ILogger<Program> logger) =>
 {
     var request = context.Request;
     var options = OcrOptions.Parse(request.Query);
@@ -80,6 +80,11 @@ app.MapPost("/v1/ocr", async (HttpContext context, Tesseract tesseract, Semaphor
     {
         throw new OcrException(413, "image_too_large", $"The image is larger than this worker's limit of {settings.MaxImageBytes / (1024.0 * 1024):0.#} MiB.");
     }
+    if (!slots.Images.Wait(0, context.RequestAborted))
+    {
+        throw new OcrException(503, "busy", "The worker is holding as many images as it takes at once. Try again shortly.", retryable: true);
+    }
+    using var release = new Release(slots.Images);
     using var image = await ReadBodyAsync(request, settings.MaxImageBytes, context.RequestAborted);
     using var codec = SKCodec.Create(image) ?? throw new OcrException(422, "image_invalid", "The image can't be read. Send a PNG, JPEG, WebP, GIF or BMP image.");
     var (width, height) = ImagePreparer.Measure(codec, settings);
@@ -91,7 +96,7 @@ app.MapPost("/v1/ocr", async (HttpContext context, Tesseract tesseract, Semaphor
     var acquired = false;
     try
     {
-        acquired = await slots.WaitAsync(settings.QueueTimeout, timeout.Token);
+        acquired = await slots.Reading.WaitAsync(settings.QueueTimeout, timeout.Token);
     }
     catch (OperationCanceledException) when (!context.RequestAborted.IsCancellationRequested)
     {
@@ -132,7 +137,7 @@ app.MapPost("/v1/ocr", async (HttpContext context, Tesseract tesseract, Semaphor
     }
     finally
     {
-        slots.Release();
+        slots.Reading.Release();
     }
 });
 
