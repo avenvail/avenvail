@@ -47,6 +47,7 @@ public sealed class JobRunner(
     JobRegistry registry,
     LiveEvents live,
     IOptions<AvenvailOptions> options,
+    TimeProvider time,
     ILogger<JobRunner> logger)
 {
     public const int MaxErrorLength = 2000;
@@ -94,12 +95,6 @@ public sealed class JobRunner(
     /// Fails jobs whose lease expired with no attempts left. Claims skip such jobs, so this runs at most once per
     /// lease period instead of taking the write lock on every claim.
     /// </summary>
-    internal async Task<int> FailAbandonedAsync(CancellationToken ct)
-    {
-        await using var scope = scopes.CreateAsyncScope();
-        return await FailAbandonedAsync(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>(), DateTime.UtcNow, ct);
-    }
-
     private static Task<int> FailAbandonedAsync(AvenvailDbContext db, DateTime now, CancellationToken ct) => db.Jobs
         .Where(j => j.State == JobState.Running && j.LeaseExpiresAt < now && j.Attempts >= j.MaxAttempts)
         .ExecuteUpdateAsync(s => s
@@ -123,9 +118,19 @@ public sealed class JobRunner(
         var now = DateTime.UtcNow;
 
         var sweepAfter = Interlocked.Read(ref _sweepAfter);
-        if (now.Ticks >= sweepAfter && Interlocked.CompareExchange(ref _sweepAfter, (now + Options.LeaseDuration).Ticks, sweepAfter) == sweepAfter)
+        var clock = time.GetUtcNow().UtcTicks;
+        var nextSweep = clock + Options.LeaseDuration.Ticks;
+        if (clock >= sweepAfter && Interlocked.CompareExchange(ref _sweepAfter, nextSweep, sweepAfter) == sweepAfter)
         {
-            await FailAbandonedAsync(db, now, ct);
+            try
+            {
+                await FailAbandonedAsync(db, now, ct);
+            }
+            catch
+            {
+                Interlocked.CompareExchange(ref _sweepAfter, sweepAfter, nextSweep);
+                throw;
+            }
         }
 
         var share = Math.Clamp(options.Value.Workflows.LibraryClaimShare, 0.01, 1);
