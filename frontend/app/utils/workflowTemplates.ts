@@ -15,15 +15,38 @@ export const templateCategories: { id: TemplateCategory, icon: string }[] = [
 	{ id: 'maintenance', icon: 'i-lucide-wrench' },
 ]
 
-const capabilityIcons: Record<string, string> = {
-	ai: 'i-lucide-sparkles',
-	ocr: 'i-lucide-scan-text',
-	notification: 'i-lucide-bell',
-	email: 'i-lucide-mail',
+/**
+ * What templates can need, as the server lists them, in the order they're shown. Every capability a library template
+ * needs must be here with a label under automations.templates.capabilities.<key>.
+ */
+export const templateCapabilities: { id: string, key: string, icon: string }[] = [
+	{ id: 'ai', key: 'ai', icon: 'i-lucide-sparkles' },
+	{ id: 'ocr', key: 'ocr', icon: 'i-lucide-scan-text' },
+	{ id: 'transcription', key: 'transcription', icon: 'i-lucide-audio-lines' },
+	{ id: 'notification', key: 'notification', icon: 'i-lucide-bell' },
+	{ id: 'email', key: 'email', icon: 'i-lucide-mail' },
+	{ id: 'http', key: 'http', icon: 'i-lucide-globe' },
+	{ id: 'avenvail.webdav.files', key: 'webdav', icon: 'i-lucide-hard-drive' },
+	{ id: 'avenvail.s3.objects', key: 's3', icon: 'i-lucide-cloud' },
+	{ id: 'avenvail.paperless.documents', key: 'paperless', icon: 'i-simple-icons-paperlessngx' },
+	{ id: 'avenvail.immich.photos', key: 'immich', icon: 'i-simple-icons-immich' },
+]
+
+export function templateCapability(id: string) {
+	return templateCapabilities.find(c => c.id === id) ?? null
 }
 
 export function capabilityIcon(capability: string) {
-	return capabilityIcons[capability] ?? 'i-lucide-puzzle'
+	return templateCapability(capability)?.icon ?? 'i-lucide-plug'
+}
+
+/** Known capabilities in their listed order, then any others by id. */
+export function sortCapabilities(ids: Iterable<string>) {
+	const rank = (id: string) => {
+		const i = templateCapabilities.findIndex(c => c.id === id)
+		return i < 0 ? templateCapabilities.length : i
+	}
+	return [...new Set(ids)].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
 }
 
 export function templateIcon(item: Pick<Api.TemplateItem, 'icon'>) {
