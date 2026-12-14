@@ -1,19 +1,19 @@
 import { flushPromises } from '@vue/test-utils'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
-import type { vi } from 'vitest'
-import { afterEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import FileDetailPanel from '~/components/FileDetail.vue'
 import FileAttachments from '~/components/files/FileAttachments.vue'
 import FileFields from '~/components/files/FileFields.vue'
 import WorkflowSettings from '~/components/automations/WorkflowSettings.vue'
 import AppConfirmDialog from '~/components/app/ConfirmDialog.vue'
 import * as Api from '~/api/generated'
-import { withSetup } from './helpers'
+import { deferred, withSetup } from './helpers'
 
 type Mock = ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
 const api = Api as unknown as Record<string, Mock>
 
-afterEach(() => {
-	for (const name of ['listFields', 'clearFileField', 'deleteAttachment']) api[name]!.mockReset()
+beforeEach(() => {
+	for (const name of ['getFile', 'listFields', 'listTags', 'clearFileField', 'deleteAttachment']) api[name]!.mockReset()
 	clearNuxtState()
 })
 
@@ -26,41 +26,92 @@ function fileDetail(patch: Partial<FileDetail> = {}) {
 }
 
 describe('FileFields', () => {
-	it('emits the saved fields instead of changing the file', async () => {
+	it('hands the saved fields to the parent instead of changing the file', async () => {
 		api.listFields!.mockResolvedValue({ data: [{ id: 'fd1', key: 'vendor', label: 'Vendor', type: 'text' }] })
 		api.clearFileField!.mockResolvedValue({ data: [] })
 		const fields = [{ fieldId: 'fd1', key: 'vendor', label: 'Vendor', type: 'text', value: 'Acme' }]
 		const file = fileDetail({ fields } as Partial<FileDetail>)
-		const wrapper = await mountSuspended(FileFields, { props: { file } })
+		const setFields = vi.fn()
+		const wrapper = await mountSuspended(FileFields, { props: { file, setFields } })
 		await flushPromises()
 
 		await wrapper.find('[aria-label="Clear Vendor"]').trigger('click')
 		await flushPromises()
 
 		expect(api.clearFileField).toHaveBeenCalledWith({ path: { fileId: 'f1', fieldId: 'fd1' } })
-		expect(wrapper.emitted('update:fields')).toEqual([[[]]])
+		expect(setFields).toHaveBeenCalledWith('f1', [])
 		expect(file.fields).toBe(fields)
 		wrapper.unmount()
 	})
 })
 
 describe('FileAttachments', () => {
-	it('emits the remaining attachments instead of changing the file', async () => {
+	it('hands the remaining attachments to the parent instead of changing the file', async () => {
 		api.deleteAttachment!.mockResolvedValue({ data: undefined })
 		const attachments = [
 			{ id: 'a1', name: 'Document text', kind: 'text', size: 5, createdAt: '2026-01-01T00:00:00Z', contentUrl: '/a1', provenance: { source: 'document-text' } },
 			{ id: 'a2', name: 'OCR text', kind: 'text', size: 5, createdAt: '2026-01-01T00:00:00Z', contentUrl: '/a2', provenance: { source: 'ocr' } },
 		]
 		const file = fileDetail({ attachments } as Partial<FileDetail>)
-		const wrapper = await mountSuspended(FileAttachments, { props: { file } })
+		const setAttachments = vi.fn()
+		const wrapper = await mountSuspended(FileAttachments, { props: { file, setAttachments } })
 
 		await wrapper.find('[aria-label="Delete Document text"]').trigger('click')
 		wrapper.findComponent(AppConfirmDialog).vm.$emit('confirm')
 		await flushPromises()
 
 		expect(api.deleteAttachment).toHaveBeenCalledWith({ path: { fileId: 'f1', id: 'a1' } })
-		expect(wrapper.emitted('update:attachments')).toEqual([[[attachments[1]]]])
+		expect(setAttachments).toHaveBeenCalledWith('f1', [attachments[1]])
 		expect(file.attachments).toBe(attachments)
+		wrapper.unmount()
+	})
+})
+
+describe('FileDetail', () => {
+	const vendor = { fieldId: 'fd1', key: 'vendor', label: 'Vendor', type: 'text', value: 'Acme' }
+	const attachment = { id: 'a1', name: 'Document text', kind: 'text', size: 5, createdAt: '2026-01-01T00:00:00Z', contentUrl: '/a1', provenance: { source: 'document-text' } }
+
+	async function mount() {
+		api.getFile!.mockResolvedValue({ data: fileDetail({ fields: [vendor], attachments: [attachment] } as unknown as Partial<FileDetail>) })
+		api.listFields!.mockResolvedValue({ data: [{ id: 'fd1', key: 'vendor', label: 'Vendor', type: 'text' }] })
+		api.listTags!.mockResolvedValue({ data: { items: [] } })
+		const wrapper = await mountSuspended(FileDetailPanel, { props: { id: 'f1' } })
+		await flushPromises()
+		return wrapper
+	}
+
+	it('keeps a cleared field cleared when the section closes before the save finishes', async () => {
+		const request = deferred<unknown>()
+		api.clearFileField!.mockReturnValue(request.promise)
+		const wrapper = await mount()
+		await wrapper.find('[aria-label="Clear Vendor"]').trigger('click')
+		await wrapper.find('[data-testid="section-fields-toggle"]').trigger('click')
+		await flushPromises()
+		expect(wrapper.find('[data-testid="field-fd1"]').exists()).toBe(false)
+
+		request.resolve({ data: [] })
+		await flushPromises()
+
+		expect(wrapper.find('[data-testid="section-fields-summary"]').exists()).toBe(false)
+		wrapper.unmount()
+	})
+
+	it('keeps a deleted attachment gone when the section closes before the delete finishes', async () => {
+		const request = deferred<unknown>()
+		api.deleteAttachment!.mockReturnValue(request.promise)
+		const wrapper = await mount()
+		await wrapper.find('[data-testid="section-attachments-toggle"]').trigger('click')
+		await flushPromises()
+		await wrapper.find('[aria-label="Delete Document text"]').trigger('click')
+		wrapper.findComponent(AppConfirmDialog).vm.$emit('confirm')
+		await wrapper.find('[data-testid="section-attachments-toggle"]').trigger('click')
+		await flushPromises()
+		expect(wrapper.find('[data-testid="file-attachments"]').exists()).toBe(false)
+
+		request.resolve({ data: undefined })
+		await flushPromises()
+
+		expect(wrapper.find('[data-testid="section-attachments-summary"]').exists()).toBe(false)
 		wrapper.unmount()
 	})
 })
