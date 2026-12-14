@@ -3,9 +3,12 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Avenvail.Api.Configuration;
 using Avenvail.Api.Data;
 using Avenvail.Api.Files;
 using Avenvail.Api.Jobs;
@@ -73,7 +76,7 @@ public sealed class JobTests : IDisposable
         }
     }
 
-    private AvenvailFactory Create(string? dataDir = null, Dictionary<string, string>? settings = null, bool keepData = false)
+    private AvenvailFactory Create(string? dataDir = null, Dictionary<string, string>? settings = null, bool keepData = false, TimeProvider? clock = null)
     {
         var factory = new AvenvailFactory(dataDir)
         {
@@ -85,6 +88,10 @@ public sealed class JobTests : IDisposable
                 s.AddSingleton<ILoggerProvider>(_errors);
                 s.AddJob<ProbeJob>(ProbeJob.Type, maxAttempts: 3);
                 s.AddOutboxSubscription("file.uploaded", ProbeJob.Type);
+                if (clock is not null)
+                {
+                    s.AddSingleton<TimeProvider>(clock);
+                }
             },
         };
         _factories.Add(factory);
@@ -99,7 +106,17 @@ public sealed class JobTests : IDisposable
         return await action(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>());
     }
 
-    private Task<Job> Load(Guid id) => WithDb(db => db.Jobs.AsNoTracking().SingleAsync(j => j.Id == id));
+    private Task<Job> Load(Guid id, AvenvailFactory? factory = null) => WithDb(db => db.Jobs.AsNoTracking().SingleAsync(j => j.Id == id), factory);
+
+    private async Task<Guid> Exhaust(AvenvailFactory factory, DateTime now)
+    {
+        var id = await Enqueue(factory: factory);
+        await WithDb(db => db.Jobs.Where(j => j.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(j => j.State, JobState.Running)
+            .SetProperty(j => j.Attempts, 3)
+            .SetProperty(j => j.LeaseExpiresAt, now.AddSeconds(-1))), factory);
+        return id;
+    }
 
     private async Task<Guid> Enqueue(string type = ProbeJob.Type, string? dedupKey = null, AvenvailFactory? factory = null)
     {
@@ -266,7 +283,42 @@ public sealed class JobTests : IDisposable
 
         var job = await Load(id);
         Assert.Equal(JobState.Failed, job.State);
+        Assert.Contains("stopped responding", job.LastError);
         Assert.Empty(_probe.Runs);
+    }
+
+    [Fact]
+    public async Task Later_claims_skip_an_exhausted_job_until_the_next_lease_period_fails_it()
+    {
+        var clock = new ManualTime(DateTimeOffset.UtcNow);
+        var factory = Create(clock: clock);
+        var runner = factory.Services.GetRequiredService<JobRunner>();
+        Assert.Null(await runner.ClaimAsync("first", CancellationToken.None));
+        var id = await Exhaust(factory, clock.Now.UtcDateTime);
+
+        Assert.Null(await runner.ClaimAsync("test", CancellationToken.None));
+        Assert.Equal(JobState.Running, (await Load(id, factory)).State);
+
+        clock.Now += factory.Services.GetRequiredService<IOptions<AvenvailOptions>>().Value.Jobs.LeaseDuration;
+        Assert.Null(await runner.ClaimAsync("test", CancellationToken.None));
+
+        var job = await Load(id, factory);
+        Assert.Equal((JobState.Failed, 3), (job.State, job.Attempts));
+        Assert.Empty(_probe.Runs);
+    }
+
+    [Fact]
+    public async Task A_sweep_that_fails_is_tried_again_on_the_next_claim()
+    {
+        var id = await Exhaust(_factory, DateTime.UtcNow);
+        await WithDb(db => db.Database.ExecuteSqlRawAsync(
+            "CREATE TRIGGER fail_sweep BEFORE UPDATE OF State ON Jobs WHEN NEW.State = 'Failed' BEGIN SELECT RAISE(ABORT, 'sweep failed'); END"));
+
+        await Assert.ThrowsAsync<SqliteException>(() => Runner.ClaimAsync("test", CancellationToken.None));
+        await WithDb(db => db.Database.ExecuteSqlRawAsync("DROP TRIGGER fail_sweep"));
+        Assert.Null(await Runner.ClaimAsync("test", CancellationToken.None));
+
+        Assert.Equal(JobState.Failed, (await Load(id)).State);
     }
 
     [Fact]
