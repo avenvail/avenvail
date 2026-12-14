@@ -66,6 +66,24 @@ public sealed class ProcessingQueryTests : IDisposable
         Assert.Contains(after, r => r.Value != before[r.Key]);
     }
 
+    [Fact]
+    public async Task Queuing_one_processor_for_a_stored_file_tracks_only_its_run()
+    {
+        var id = await UploadAsync("one.png");
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        var processing = scope.ServiceProvider.GetRequiredService<FileProcessing>();
+        Assert.True(processing.Processors.Count() > 1);
+        var file = await db.Files.SingleAsync(f => f.Id == id);
+        var processor = processing.Processors.First();
+
+        await processing.QueueAsync(file, [processor], ProcessingMode.Manual, CancellationToken.None);
+
+        var tracked = db.ChangeTracker.Entries<ProcessorRun>().Select(e => e.Entity.Processor).ToList();
+        Assert.Equal([processor.Id], tracked);
+        await db.SaveChangesAsync();
+    }
+
     private async Task<Guid> UploadAsync(string name, byte extra = 0)
     {
         using var client = _factory.TokenClient();

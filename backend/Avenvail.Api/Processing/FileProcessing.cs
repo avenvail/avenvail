@@ -158,7 +158,7 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
             file.ProcessingOrigin = Assistant.AssistantOrigin.With(origin?.DeepClone().AsObject())?.ToJsonString();
         }
         var input = Describe(file);
-        await LoadRunsAsync(file, ct);
+        await LoadRunsAsync(file, only is null, ct);
         try
         {
             foreach (var processor in only ?? processors)
@@ -355,16 +355,21 @@ public sealed class FileProcessing(AvenvailDbContext db, JobQueue queue, IEnumer
     }
 
     /// <summary>
-    /// Reads every run of the file in one query, or none for a file this context is adding, so the lookups while
-    /// queuing stay in memory instead of asking once per processor.
+    /// For a file this context is adding, notes that it has no runs yet. For a round every processor takes part in,
+    /// reads all of the file's runs in one query. Either way the lookups while queuing then stay in memory. A request
+    /// for some processors looks up only their runs, so bulk jobs don't track every other processor's run too.
     /// </summary>
-    private async Task LoadRunsAsync(StoredFile file, CancellationToken ct)
+    private async Task LoadRunsAsync(StoredFile file, bool everyProcessor, CancellationToken ct)
     {
-        if (db.Entry(file).State != EntityState.Added)
+        if (db.Entry(file).State == EntityState.Added)
+        {
+            runsLoaded.Add(file.Id);
+        }
+        else if (everyProcessor)
         {
             await db.ProcessorRuns.Where(r => r.FileId == file.Id).LoadAsync(ct);
+            runsLoaded.Add(file.Id);
         }
-        runsLoaded.Add(file.Id);
     }
 
     private async Task<ProcessorRun?> FindRunAsync(Guid fileId, IFileProcessor processor, CancellationToken ct) =>
