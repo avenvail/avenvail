@@ -28,6 +28,8 @@ public sealed class ScriptedProcessor : IFileProcessor
 
     public static Func<ProcessorFile, Task>? During { get; set; }
 
+    public static Action<Stream>? Inspect { get; set; }
+
     public static int CurrentVersion { get; set; } = 1;
 
     public string Id => ProcessorId;
@@ -44,6 +46,7 @@ public sealed class ScriptedProcessor : IFileProcessor
         {
             await during(file);
         }
+        Inspect?.Invoke(content);
         var result = new ProcessorResult { Text = new TextOutput("Scripted text", "words from " + file.Name) };
         result.Derivatives.Add(new DerivativeOutput(DerivativeKinds.Thumbnail, "image/png", ProcessingTests.Png(8, 8), 8, 8));
         return result;
@@ -55,6 +58,8 @@ public sealed class FlakyStorage(IStorageProvider inner) : IStorageProvider
 {
     public static bool FailDerivatives { get; set; }
 
+    public static bool Unseekable { get; set; }
+
     public string Id => inner.Id;
 
     public Task<StoredObject> PutAsync(string key, Stream content, CancellationToken ct) =>
@@ -62,11 +67,52 @@ public sealed class FlakyStorage(IStorageProvider inner) : IStorageProvider
             ? throw new IOException("The disk is full.")
             : inner.PutAsync(key, content, ct);
 
-    public Task<Stream> OpenReadAsync(string key, ReadRange? range, CancellationToken ct) => inner.OpenReadAsync(key, range, ct);
+    public async Task<Stream> OpenReadAsync(string key, ReadRange? range, CancellationToken ct)
+    {
+        var stream = await inner.OpenReadAsync(key, range, ct);
+        return Unseekable ? new ForwardOnly(stream) : stream;
+    }
 
     public Task<ObjectMetadata> StatAsync(string key, CancellationToken ct) => inner.StatAsync(key, ct);
 
     public Task DeleteAsync(string key, CancellationToken ct) => inner.DeleteAsync(key, ct);
+}
+
+/// <summary>A read stream that can't seek, as remote storage returns.</summary>
+public sealed class ForwardOnly(Stream inner) : Stream
+{
+    public override bool CanRead => true;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => false;
+
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+    public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => inner.ReadAsync(buffer, cancellationToken);
+
+    public override void Flush()
+    {
+    }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            inner.Dispose();
+        }
+        base.Dispose(disposing);
+    }
 }
 
 public sealed class ProcessingLifecycleTests : IDisposable
@@ -86,6 +132,8 @@ public sealed class ProcessingLifecycleTests : IDisposable
     public void Dispose()
     {
         ScriptedProcessor.During = null;
+        ScriptedProcessor.Inspect = null;
+        FlakyStorage.Unseekable = false;
         ScriptedProcessor.CurrentVersion = 1;
         FlakyStorage.FailDerivatives = false;
         _factory.Dispose();
@@ -372,6 +420,50 @@ public sealed class ProcessingLifecycleTests : IDisposable
         var cookie = await _factory.LoginAsync("bob");
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Get, "/api/v1/processing/processors/status", cookie: cookie)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(HttpMethod.Post, $"/api/v1/processing/processors/{Scripted}/actions/regenerate", cookie: cookie)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Processors_read_local_originals_in_place()
+    {
+        string? path = null;
+        ScriptedProcessor.Inspect = content => path = Read(content);
+        var id = await UploadAsync("direct.txt", "direct content");
+
+        await RunJobsAsync();
+
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id)).State);
+        Assert.NotNull(path);
+        Assert.StartsWith(Path.GetFullPath(_factory.DataDir), Path.GetFullPath(path));
+    }
+
+    [Fact]
+    public async Task Processors_get_a_seekable_copy_when_storage_streams_only_forward()
+    {
+        FlakyStorage.Unseekable = true;
+        string? path = null;
+        ScriptedProcessor.Inspect = content => path = Read(content);
+        var id = await UploadAsync("copied.txt", "direct content");
+
+        await RunJobsAsync();
+
+        Assert.Equal(ProcessorRunState.Succeeded, (await RunAsync(id)).State);
+        Assert.NotNull(path);
+        Assert.DoesNotContain(Path.GetFullPath(_factory.DataDir), Path.GetFullPath(path));
+    }
+
+    /// <summary>Checks the stream reads the original twice from the start, and returns the file it reads from.</summary>
+    private static string Read(Stream content)
+    {
+        Assert.True(content.CanSeek);
+        Assert.Equal(0, content.Position);
+        for (var i = 0; i < 2; i++)
+        {
+            content.Position = 0;
+            using var reader = new StreamReader(content, leaveOpen: true);
+            Assert.Equal("direct content", reader.ReadToEnd());
+        }
+        content.Position = 0;
+        return Assert.IsType<FileStream>(content).Name;
     }
 
     /// <summary>Gives the file new content the way a workflow writing into a reserved upload does.</summary>

@@ -293,21 +293,33 @@ public sealed partial class FileProcessorJob(
         await db.SaveChangesAsync(CancellationToken.None);
     }
 
+    /// <summary>
+    /// Hands the processor the stored object itself when storage can seek in it, as local storage can, and otherwise a
+    /// seekable temporary copy, since processors may read the file more than once.
+    /// </summary>
     private async Task<ProcessorResult> ProcessAsync(IFileProcessor processor, ProcessorFile input, string objectKey, CancellationToken ct)
     {
-        await using var temp = new FileStream(Path.GetTempFileName(), FileMode.Open, FileAccess.ReadWrite, FileShare.None, 81920,
-            FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+        Stream source;
         try
         {
-            await using var source = await storage.OpenReadAsync(objectKey, null, ct);
-            await source.CopyToAsync(temp, ct);
+            source = await storage.OpenReadAsync(objectKey, null, ct);
         }
         catch (StorageObjectNotFoundException e)
         {
             throw new PermanentJobException("The original file is missing from storage.", e);
         }
-        temp.Position = 0;
-        return await processor.ProcessAsync(input, temp, ct);
+        await using (source)
+        {
+            if (source.CanSeek)
+            {
+                return await processor.ProcessAsync(input, source, ct);
+            }
+            await using var temp = new FileStream(Path.GetTempFileName(), FileMode.Open, FileAccess.ReadWrite, FileShare.None, 81920,
+                FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+            await source.CopyToAsync(temp, ct);
+            temp.Position = 0;
+            return await processor.ProcessAsync(input, temp, ct);
+        }
     }
 
     private static void Validate(ProcessorResult result)
