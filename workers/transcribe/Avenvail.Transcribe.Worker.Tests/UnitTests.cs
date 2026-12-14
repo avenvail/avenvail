@@ -1,13 +1,14 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Whisper.net;
 
 namespace Avenvail.Transcribe.Worker.Tests;
 
 public sealed class ModelHostTests
 {
-    private static ModelHost Host(FakeEngine engine, TimeSpan? idle = null) =>
-        new(engine, new WorkerSettings { Token = null, ModelIdleTimeout = idle ?? TimeSpan.FromMinutes(10) }, NullLogger<ModelHost>.Instance);
+    private static ModelHost Host(FakeEngine engine, TimeProvider? time = null) =>
+        new(engine, new WorkerSettings { Token = null, ModelIdleTimeout = TimeSpan.FromMinutes(10) }, time ?? TimeProvider.System, NullLogger<ModelHost>.Instance);
 
     [Fact]
     public async Task JobsForAnotherModelNeverUnloadOneInUse()
@@ -128,11 +129,13 @@ public sealed class ModelHostTests
     public async Task UnloadsAfterTheIdleTimeout()
     {
         var engine = new FakeEngine();
-        using var host = Host(engine, TimeSpan.FromMilliseconds(200));
+        var time = new FakeTimeProvider();
+        using var host = Host(engine, time);
 
         (await host.AcquireAsync("alpha", "/models/alpha.bin", default)).Dispose();
+        time.Advance(TimeSpan.FromMinutes(9));
         Assert.Equal("alpha", host.LoadedModel);
-        await Task.Delay(600);
+        time.Advance(TimeSpan.FromMinutes(1));
 
         Assert.Null(host.LoadedModel);
         Assert.Equal(["load alpha", "unload alpha"], engine.Events);
@@ -214,15 +217,16 @@ public sealed class ModelHostTests
     public async Task AnIdleTimerFromAnEarlierReleaseNeverUnloadsAModelUsedSince()
     {
         var engine = new FakeEngine();
-        using var host = Host(engine, TimeSpan.FromMilliseconds(300));
+        var time = new FakeTimeProvider();
+        using var host = Host(engine, time);
 
         (await host.AcquireAsync("alpha", "/models/alpha.bin", default)).Dispose();
-        await Task.Delay(200);
+        time.Advance(TimeSpan.FromMinutes(6));
         (await host.AcquireAsync("alpha", "/models/alpha.bin", default)).Dispose();
-        await Task.Delay(200);
+        time.Advance(TimeSpan.FromMinutes(6));
 
         Assert.Equal("alpha", host.LoadedModel);
-        await Task.Delay(400);
+        time.Advance(TimeSpan.FromMinutes(4));
         Assert.Null(host.LoadedModel);
     }
 }
