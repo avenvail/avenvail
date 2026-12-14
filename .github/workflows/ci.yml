@@ -91,16 +91,19 @@ jobs:
             ocr:
               - workers/ocr/**
               - workers/shared/**
+              - deployments/image/healthcheck.sh
               - global.json
               - Directory.Build.props
             media:
               - workers/media/**
               - workers/shared/**
+              - deployments/image/healthcheck.sh
               - global.json
               - Directory.Build.props
             transcribe:
               - workers/transcribe/**
               - workers/shared/**
+              - deployments/image/healthcheck.sh
               - global.json
               - Directory.Build.props
             frontend:
