@@ -5,6 +5,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Avenvail.Media.Worker;
+using Avenvail.Workers.Shared;
+
+if (args is ["healthcheck"])
+{
+    return await HealthProbe.RunAsync();
+}
 
 var builder = WebApplication.CreateSlimBuilder(args);
 var settings = WorkerSettings.From(builder.Configuration);

@@ -2,6 +2,12 @@
 using System.Text;
 using System.Text.Json;
 using Avenvail.Transcribe.Worker;
+using Avenvail.Workers.Shared;
+
+if (args is ["healthcheck"])
+{
+    return await HealthProbe.RunAsync();
+}
 
 if (args is ["models", .. var command])
 {

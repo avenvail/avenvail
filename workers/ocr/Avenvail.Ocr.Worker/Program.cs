@@ -7,6 +7,11 @@ using Avenvail.Ocr.Worker;
 using Avenvail.Workers.Shared;
 using SkiaSharp;
 
+if (args is ["healthcheck"])
+{
+    return await HealthProbe.RunAsync();
+}
+
 var builder = WebApplication.CreateSlimBuilder(args);
 var settings = WorkerSettings.From(builder.Configuration);
 builder.Services.AddSingleton(settings);
@@ -136,7 +141,7 @@ return 0;
 
 static async Task<MemoryStream> ReadBodyAsync(HttpRequest request, long max, CancellationToken ct)
 {
-    var buffer = new MemoryStream();
+    var buffer = new MemoryStream(request.ContentLength is > 0 and var length && length <= Math.Min(max, Array.MaxLength) ? (int)length : 0);
     if (await Upload.CopyAsync(request.Body, buffer, max, ct) > max)
     {
         throw new OcrException(413, "image_too_large", $"The image is larger than this worker's limit of {max / (1024.0 * 1024):0.#} MiB.");
