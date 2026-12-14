@@ -293,21 +293,48 @@ public sealed partial class FileProcessorJob(
         await db.SaveChangesAsync(CancellationToken.None);
     }
 
+    /// <summary>
+    /// Hands the processor the stored object itself when storage can seek in it, as local storage can, and otherwise a
+    /// seekable, read-only temporary copy, since processors may read the file more than once. The storage stream is closed
+    /// before processing starts so a long-running processor doesn't hold a remote response open.
+    /// </summary>
     private async Task<ProcessorResult> ProcessAsync(IFileProcessor processor, ProcessorFile input, string objectKey, CancellationToken ct)
     {
-        await using var temp = new FileStream(Path.GetTempFileName(), FileMode.Open, FileAccess.ReadWrite, FileShare.None, 81920,
-            FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+        Stream source;
         try
         {
-            await using var source = await storage.OpenReadAsync(objectKey, null, ct);
-            await source.CopyToAsync(temp, ct);
+            source = await storage.OpenReadAsync(objectKey, null, ct);
         }
         catch (StorageObjectNotFoundException e)
         {
             throw new PermanentJobException("The original file is missing from storage.", e);
         }
-        temp.Position = 0;
-        return await processor.ProcessAsync(input, temp, ct);
+        if (source.CanSeek)
+        {
+            await using (source)
+            {
+                return await processor.ProcessAsync(input, source, ct);
+            }
+        }
+        string? path = null;
+        try
+        {
+            await using (source)
+            {
+                path = Path.GetTempFileName();
+                await using var temp = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous);
+                await source.CopyToAsync(temp, ct);
+            }
+            await using var copy = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, FileOptions.Asynchronous);
+            return await processor.ProcessAsync(input, copy, ct);
+        }
+        finally
+        {
+            if (path is not null)
+            {
+                File.Delete(path);
+            }
+        }
     }
 
     private static void Validate(ProcessorResult result)

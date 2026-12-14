@@ -19,7 +19,7 @@ public interface IFileProcessor
     /// <summary>Whether the processor can handle the file at all. Administrators can only narrow this, never widen it.</summary>
     bool Accepts(ProcessorFile file);
 
-    /// <param name="content">The original bytes, seekable, starting at position 0.</param>
+    /// <param name="content">The original bytes, read-only and seekable, starting at position 0. Avenvail disposes it.</param>
     Task<ProcessorResult> ProcessAsync(ProcessorFile file, Stream content, CancellationToken ct);
 }
 
