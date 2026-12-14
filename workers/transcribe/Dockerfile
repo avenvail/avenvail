@@ -63,6 +63,7 @@ LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later" \
       org.opencontainers.image.revision="$REVISION"
 WORKDIR /app
 COPY LICENSE ./
+COPY --chmod=755 deployments/image/healthcheck.sh /usr/local/bin/avenvail-healthcheck
 COPY --from=build-cuda /app ./
 ENV APP_UID=1654 \
     ASPNETCORE_HTTP_PORTS=8080 \
@@ -76,7 +77,7 @@ ENV APP_UID=1654 \
 VOLUME /models /scratch
 EXPOSE 8080
 USER 1654
-HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 CMD ["dotnet", "Avenvail.Transcribe.Worker.dll", "healthcheck"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 CMD ["/usr/local/bin/avenvail-healthcheck", "/health"]
 ENTRYPOINT ["dotnet", "Avenvail.Transcribe.Worker.dll"]
 
 FROM aspnet
@@ -92,6 +93,7 @@ LABEL org.opencontainers.image.licenses="AGPL-3.0-or-later" \
       org.opencontainers.image.revision="$REVISION"
 WORKDIR /app
 COPY LICENSE ./
+COPY --chmod=755 deployments/image/healthcheck.sh /usr/local/bin/avenvail-healthcheck
 COPY --from=build /app ./
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
@@ -101,5 +103,5 @@ ENV ASPNETCORE_HTTP_PORTS=8080 \
 VOLUME /models /scratch
 EXPOSE 8080
 USER $APP_UID
-HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 CMD ["dotnet", "Avenvail.Transcribe.Worker.dll", "healthcheck"]
+HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 CMD ["/usr/local/bin/avenvail-healthcheck", "/health"]
 ENTRYPOINT ["dotnet", "Avenvail.Transcribe.Worker.dll"]
