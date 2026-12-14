@@ -1,6 +1,6 @@
 # Upload benchmarks
 
-Run from the repository root on a quiet host with Linux Docker (cgroup v2, at least four CPUs), Python 3.11+ and Pillow 13.0.0. Use the .NET 10 SDK for optional diagnostics. Use trusted local Avenvail images. No running instance, host data path, access token or Compose project is required.
+Run from the repository root on a quiet host with Linux Docker (cgroup v2, or v1 as on some cloud hosts; at least four CPUs), Python 3.11+ and Pillow 13.0.0. Use the .NET 10 SDK for optional diagnostics. Use trusted local Avenvail images. No running instance, host data path, access token or Compose project is required.
 
 ```sh
 python -m pip install Pillow==13.0.0

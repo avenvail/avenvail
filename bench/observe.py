@@ -1,4 +1,4 @@
-"""Read-only observers for Linux Docker with cgroup v2."""
+"""Read-only observers for Linux Docker (cgroup v2, or v1 as on some cloud hosts)."""
 import contextlib
 import json
 import subprocess
@@ -28,12 +28,20 @@ while True:
 STATS = r"""
 cd /sys/fs/cgroup || exit 1
 while true; do
-  read mem < memory.current
-  read key cpu rest < cpu.stat
+  if [ -f memory.current ]; then
+    read mem < memory.current
+    read key cpu rest < cpu.stat
+    stat=memory.stat
+  else
+    read mem < memory/memory.usage_in_bytes
+    read ns < cpuacct/cpuacct.usage
+    cpu=$((ns / 1000))
+    stat=memory/memory.stat
+  fi
   awk -v m="$mem" -v c="$cpu" '
-    $1=="inactive_file" {cache=$2}
+    $1=="inactive_file" || $1=="total_inactive_file" {cache=$2}
     $1=="VmRSS:" {printf "[%.0f,%.0f,%.0f]\n", m-cache,c,$2*1024; fflush()}
-  ' memory.stat /proc/1/status
+  ' $stat /proc/1/status
   sleep 1
 done
 """
@@ -69,7 +77,7 @@ def observe(ids):
                 break
             time.sleep(.1)
         else:
-            raise RuntimeError("No observer samples. Check cgroup v2 and database schema.")
+            raise RuntimeError("No observer samples. Check the cgroup files and database schema.")
         yield start, series
         if not all(t.is_alive() for t in threads):
             raise RuntimeError("Observer stopped unexpectedly")
