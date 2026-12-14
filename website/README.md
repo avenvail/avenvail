@@ -46,7 +46,7 @@ avenvail.dev is a Cloudflare Worker that serves `.output/public` as static asset
    - Root directory: `website`
    - Build command: `pnpm install --frozen-lockfile && pnpm generate`
    - Deploy command: `pnpm run deploy`
-   - Build variables: `NODE_VERSION` = `26`, `PNPM_VERSION` = `11.24.0`
+   - Build variables: `NODE_VERSION` = `26`, `PNPM_VERSION` = `12.29.0`
    - Build watch paths: include `website/*`, `workflow-library/*`, `docs-site/data/steps.json` and `scripts/umami.ts`
 2. In the Worker's **Settings › Domains & Routes**, add the custom domain `avenvail.dev`. If Cloudflare reports an existing record on the apex, delete only that A, AAAA or CNAME record. Leave the MX, SPF, DKIM and verification records for mail (Zoho) as they are.
 3. Redirect `www.avenvail.dev` to the apex. In DNS, add `AAAA www 100::`, proxied. Then add a redirect rule (**Rules › Redirect Rules**): custom filter `Hostname` equals `www.avenvail.dev`, dynamic target `concat("https://avenvail.dev", http.request.uri.path)`, status 301, **Preserve query string** on.

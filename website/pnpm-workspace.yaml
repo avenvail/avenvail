@@ -13,3 +13,8 @@ overrides:
   'tar@<8.0.2': ^8.0.2
   'tinypool@<2.1.2': ^2.1.2
   'ws@>=8.0.0 <8.23.0': ^8.23.1
+permissions:
+  '@nuxtjs/robots':
+    skills: false
+  '@nuxtjs/sitemap':
+    skills: false
