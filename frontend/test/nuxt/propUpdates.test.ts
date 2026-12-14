@@ -46,22 +46,22 @@ describe('FileFields', () => {
 })
 
 describe('FileAttachments', () => {
-	it('hands the remaining attachments to the parent instead of changing the file', async () => {
+	it('asks the parent to remove the attachment instead of changing the file', async () => {
 		api.deleteAttachment!.mockResolvedValue({ data: undefined })
 		const attachments = [
 			{ id: 'a1', name: 'Document text', kind: 'text', size: 5, createdAt: '2026-01-01T00:00:00Z', contentUrl: '/a1', provenance: { source: 'document-text' } },
 			{ id: 'a2', name: 'OCR text', kind: 'text', size: 5, createdAt: '2026-01-01T00:00:00Z', contentUrl: '/a2', provenance: { source: 'ocr' } },
 		]
 		const file = fileDetail({ attachments } as Partial<FileDetail>)
-		const setAttachments = vi.fn()
-		const wrapper = await mountSuspended(FileAttachments, { props: { file, setAttachments } })
+		const removeAttachment = vi.fn()
+		const wrapper = await mountSuspended(FileAttachments, { props: { file, removeAttachment } })
 
 		await wrapper.find('[aria-label="Delete Document text"]').trigger('click')
 		wrapper.findComponent(AppConfirmDialog).vm.$emit('confirm')
 		await flushPromises()
 
 		expect(api.deleteAttachment).toHaveBeenCalledWith({ path: { fileId: 'f1', id: 'a1' } })
-		expect(setAttachments).toHaveBeenCalledWith('f1', [attachments[1]])
+		expect(removeAttachment).toHaveBeenCalledWith('f1', 'a1')
 		expect(file.attachments).toBe(attachments)
 		wrapper.unmount()
 	})
@@ -112,6 +112,27 @@ describe('FileDetail', () => {
 		await flushPromises()
 
 		expect(wrapper.find('[data-testid="section-attachments-summary"]').exists()).toBe(false)
+		wrapper.unmount()
+	})
+	it('keeps attachments a refresh brought in while a delete was pending', async () => {
+		const request = deferred<unknown>()
+		api.deleteAttachment!.mockReturnValue(request.promise)
+		const wrapper = await mount()
+		await wrapper.find('[data-testid="section-attachments-toggle"]').trigger('click')
+		await flushPromises()
+		await wrapper.find('[aria-label="Delete Document text"]').trigger('click')
+		wrapper.findComponent(AppConfirmDialog).vm.$emit('confirm')
+
+		const ocr = { ...attachment, id: 'a2', name: 'OCR text', contentUrl: '/a2', provenance: { source: 'ocr' } }
+		api.getFile!.mockResolvedValue({ data: fileDetail({ fields: [vendor], attachments: [attachment, ocr] } as unknown as Partial<FileDetail>) })
+		await wrapper.setProps({ automation: { state: 'succeeded', running: 0, runId: 'r1' } as unknown as FileAutomationStatus })
+		await flushPromises()
+		request.resolve({ data: undefined })
+		await flushPromises()
+
+		const list = wrapper.find('[data-testid="file-attachments"]').text()
+		expect(list).toContain('OCR text')
+		expect(list).not.toContain('Document text')
 		wrapper.unmount()
 	})
 })

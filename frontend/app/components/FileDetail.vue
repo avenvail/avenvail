@@ -197,7 +197,7 @@
 								<FilesFileFields :file="file" :set-fields="setFields" />
 							</FilesDetailSection>
 							<FilesDetailSection v-model:open="sections.attachments" :title="t('fileDetail.attachments.title')" :summary="attachmentCount || undefined" testid="section-attachments">
-								<FilesFileAttachments :file="file" :set-attachments="setAttachments" />
+								<FilesFileAttachments :file="file" :remove-attachment="removeAttachment" />
 							</FilesDetailSection>
 						</div>
 					</div>
@@ -465,8 +465,8 @@ function setFields(fileId: string, fields: FileDetail['fields']) {
 	if (file.value?.id === fileId) file.value.fields = fields
 }
 
-function setAttachments(fileId: string, attachments: FileDetail['attachments']) {
-	if (file.value?.id === fileId) file.value.attachments = attachments
+function removeAttachment(fileId: string, attachmentId: string) {
+	if (file.value?.id === fileId) file.value.attachments = file.value.attachments.filter(a => a.id !== attachmentId)
 }
 
 const { path, ensure: ensureFolders } = useFolders()
