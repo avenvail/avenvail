@@ -43,6 +43,16 @@ def resources(series):
                 final_mb=round(memory[-1] / 1e6, 2))
 
 
+def window(rows, start, end=None):
+    """Samples from the last one at or before start to the first one at or after end, so counters span the window."""
+    i = bisect_left(rows, start, key=lambda r: r[0])
+    first = i if i < len(rows) and rows[i][0] == start else max(0, i - 1)
+    if end is None:
+        return rows[first:]
+    last = bisect_left(rows, end, key=lambda r: r[0])
+    return rows[first:last + 1]
+
+
 def settle(client, samples, end, expected, timeout, origin):
     ready = drain = quiet_since = None
     deadline = time.monotonic() + timeout
@@ -90,8 +100,7 @@ def measure(client, ids, paths, case, concurrency, args):
         if paths:
             ready, drain = settle(client, queue, end, expected, args.timeout, origin)
             time.sleep(args.recovery)
-    series = [[r for r in samples[name] if r[0] >= start - origin and (paths or r[0] <= end - origin)]
-              for name in sorted(ids)]
+    series = [window(samples[name], start - origin, None if paths else end - origin) for name in sorted(ids)]
     if not all(series):
         raise RuntimeError("No resource samples in the measurement window")
     summary = dict(**latency(rows), seconds=round(elapsed, 3), files_s=round(

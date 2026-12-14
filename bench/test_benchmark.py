@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from dataset import dataset, manifest
 from observe import check_limits, limit_bytes
-from run import diagnostics, latency, report, resources, settle
+from run import diagnostics, latency, report, resources, settle, window
 from stack import Client
 
 
@@ -22,6 +22,13 @@ class BenchmarkTests(unittest.TestCase):
         worker = [[1.1, 10_000_000, 0], [2.1, 30_000_000, 500_000]]
         result = resources([app, worker])
         self.assertEqual(result, dict(peak_mb=90, final_mb=60, median_mb=75, cpu_pct=150, cpu_s=1.5))
+
+    def test_window_keeps_the_samples_around_its_edges(self):
+        rows = [[t, 0, t * 1e6] for t in (0.5, 1.5, 2.5, 3.5)]
+        self.assertEqual([0.5, 1.5, 2.5, 3.5], [r[0] for r in window(rows, 1.0)])
+        self.assertEqual([1.5, 2.5], [r[0] for r in window(rows, 1.5, 2.5)])
+        self.assertEqual([0.5, 1.5, 2.5], [r[0] for r in window(rows, 1.0, 2.0)])
+        self.assertEqual(2.0, resources([window(rows, 1.0, 2.0)])["cpu_s"])
 
     def test_repeatable_data(self):
         with tempfile.TemporaryDirectory() as tmp:

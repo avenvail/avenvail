@@ -62,7 +62,7 @@ internal static class PerformanceMetrics
 
         public string Name { get; } = name;
 
-        /// <summary>Time spent starting transactions: waiting for the write lock and nothing else.</summary>
+        /// <summary>Time spent starting write transactions, including waiting for SQLite's write lock.</summary>
         public TimeSpan BeginWait => TimeSpan.FromTicks(Interlocked.Read(ref _beginWaitTicks));
 
         /// <summary>Whole duration of writes outside a transaction: waiting for the lock plus the write itself.</summary>
