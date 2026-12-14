@@ -655,12 +655,14 @@ public sealed class TranscriptionTests : IDisposable
         {
             await runner.RunAsync(job, CancellationToken.None);
         }
+        using var wake = _factory.Services.GetRequiredService<JobSignal>().Wait(JobLane.Standard);
 
         await WithService(async s =>
         {
             await s.DetachAsync(ticket.ConsumerId, CancellationToken.None);
             return 0;
         });
+        Assert.True(wake.Task.IsCompleted);
         await RunJobsAsync();
 
         Assert.Equal(TranscriptionJobState.Cancelled, (await JobAsync(ticket.JobId)).State);

@@ -48,35 +48,45 @@ public sealed class JobSignal
 
         public void Wake(int count)
         {
-            for (var i = 0; i < count; i++)
+            lock (_list)
             {
-                Waiter waiter;
-                lock (_list)
+                for (var i = 0; i < count && _list.First is { } first; i++)
                 {
-                    if (_list.First is not { } first)
-                    {
-                        return;
-                    }
                     _list.RemoveFirst();
-                    waiter = first.Value;
-                    waiter.Node = null;
+                    first.Value.Node = null;
+                    first.Value.Woken.TrySetResult();
                 }
-                waiter.Woken.TrySetResult();
             }
         }
 
-        public bool Remove(Waiter waiter)
+        public void Remove(Waiter waiter)
         {
             lock (_list)
             {
-                if (waiter.Node is null)
+                if (waiter.Node is not null)
                 {
-                    return false;
+                    _list.Remove(waiter.Node);
+                    waiter.Node = null;
                 }
-                _list.Remove(waiter.Node);
-                waiter.Node = null;
-                return true;
             }
+        }
+
+        public void Pass(Waiter waiter)
+        {
+            lock (_list)
+            {
+                if (waiter.Node is not null)
+                {
+                    _list.Remove(waiter.Node);
+                    waiter.Node = null;
+                    return;
+                }
+                if (!waiter.Woken.Task.IsCompleted)
+                {
+                    return;
+                }
+            }
+            Wake(1);
         }
     }
 
@@ -96,13 +106,7 @@ public sealed class JobSignal
         /// Stops waiting because the loop found work by itself. A wake it was sent meanwhile goes to the next waiter,
         /// since it was meant for work this loop won't get to soon.
         /// </summary>
-        public void Pass()
-        {
-            if (!_owner.Remove(this) && Woken.Task.IsCompleted)
-            {
-                _owner.Wake(1);
-            }
-        }
+        public void Pass() => _owner.Pass(this);
 
         public void Dispose() => _owner.Remove(this);
     }
@@ -217,7 +221,7 @@ public sealed class JobSignalInterceptor(JobSignal signal, JobRegistry registry)
     }
 }
 
-public sealed class JobQueue(AvenvailDbContext db, JobRegistry registry)
+public sealed class JobQueue(AvenvailDbContext db, JobRegistry registry, JobSignal signal)
 {
     /// <summary>Adds a job to the context, so it commits with the caller's other changes.</summary>
     public Job Add(string type, object? payload = null, string? dedupKey = null, DateTime? dueAt = null) =>
@@ -237,6 +241,32 @@ public sealed class JobQueue(AvenvailDbContext db, JobRegistry registry)
         };
         db.Jobs.Add(job);
         return job;
+    }
+
+    /// <summary>
+    /// Wakes workers for <paramref name="count"/> queued jobs of <paramref name="type"/> made due by a bulk update, which
+    /// the change tracker doesn't see. Inside a transaction, the wake waits for the commit.
+    /// </summary>
+    public void MadeDue(string type, int count)
+    {
+        if (count <= 0)
+        {
+            return;
+        }
+        var pending = db.PendingWake;
+        if (registry.Find(type)?.Long == true)
+        {
+            pending.Long += count;
+        }
+        else
+        {
+            pending.Standard += count;
+        }
+        if (db.Database.CurrentTransaction is null)
+        {
+            signal.Notify(pending.Standard, pending.Long, pending.Dispatch);
+            pending.Clear();
+        }
     }
 
     /// <summary>Enqueues and saves a job. With a dedup key, returns the queued or running job that already holds it instead.</summary>

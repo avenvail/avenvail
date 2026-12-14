@@ -169,7 +169,7 @@ public sealed class JobRunner(
             {
                 if (candidate.State == JobState.Queued && PerformanceMetrics.Pickup.Enabled)
                 {
-                    PerformanceMetrics.Pickup.Record((now - candidate.DueAt).TotalMilliseconds);
+                    PerformanceMetrics.Pickup.Record((DateTime.UtcNow - candidate.DueAt).TotalMilliseconds);
                 }
                 var job = await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == candidate.Id, ct);
                 return new ClaimedJob(job.Id, job.Type, job.Payload, job.Attempts, job.MaxAttempts, job.LeaseToken, worker);

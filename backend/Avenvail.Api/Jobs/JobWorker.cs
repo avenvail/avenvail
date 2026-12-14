@@ -18,6 +18,9 @@ public sealed class JobWorker(JobRunner runner, JobSignal signal, IOptions<Avenv
     /// <summary>Recurring jobs are scheduled again when one finishes; this is the fallback for one that was removed.</summary>
     private static readonly TimeSpan ScheduleInterval = TimeSpan.FromMinutes(5);
 
+    /// <summary>How long a loop waits after its database work failed, so a failing database isn't retried in a tight loop.</summary>
+    internal static readonly TimeSpan ErrorDelay = TimeSpan.FromSeconds(5);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var jobs = options.Value.Jobs;
@@ -72,6 +75,7 @@ public sealed class JobWorker(JobRunner runner, JobSignal signal, IOptions<Avenv
             catch (Exception e)
             {
                 logger.LogError(e, "Claiming a job failed");
+                nextDue = DateTime.UtcNow + ErrorDelay;
             }
             if (job is not null)
             {
@@ -127,6 +131,15 @@ public sealed class JobWorker(JobRunner runner, JobSignal signal, IOptions<Avenv
             catch (Exception e)
             {
                 logger.LogError(e, "Dispatching events or scheduling jobs failed");
+                try
+                {
+                    await Task.Delay(ErrorDelay, stopping);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                continue;
             }
             var untilSchedule = nextSchedule - DateTime.UtcNow;
             if (!await WaitAsync(wake.Task, untilSchedule < MaxIdle ? untilSchedule : MaxIdle, stopping))

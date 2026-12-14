@@ -73,6 +73,24 @@ public sealed class JobSignalTests : IDisposable
     }
 
     [Fact]
+    public async Task A_wake_racing_a_waiter_that_found_work_always_reaches_another_waiter()
+    {
+        var signal = new JobSignal();
+        for (var i = 0; i < 2000; i++)
+        {
+            var busy = signal.Wait(JobLane.Standard);
+            using var idle = signal.Wait(JobLane.Standard);
+            using var start = new Barrier(2);
+
+            await Task.WhenAll(
+                Task.Run(() => { start.SignalAndWait(); signal.Notify(1, 0, false); }),
+                Task.Run(() => { start.SignalAndWait(); busy.Pass(); }));
+
+            Assert.True(idle.Task.IsCompleted, $"iteration {i}");
+        }
+    }
+
+    [Fact]
     public async Task Saving_jobs_wakes_one_worker_per_job_in_its_lane()
     {
         var signal = _factory.Services.GetRequiredService<JobSignal>();

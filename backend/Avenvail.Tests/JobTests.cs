@@ -406,6 +406,34 @@ public sealed class JobTests : IDisposable
     }
 
     [Fact]
+    public async Task The_dispatcher_waits_between_failed_attempts_and_recovers()
+    {
+        var dir = Directory.CreateTempSubdirectory("avenvail-test-").FullName;
+        var first = Create(dir, keepData: true);
+        await WithDb(async db =>
+        {
+            db.OutboxEvents.Add(new OutboxEvent { Type = "file.uploaded", Payload = "{}" });
+            await db.SaveChangesAsync();
+            return await db.Database.ExecuteSqlRawAsync("CREATE TRIGGER fail_dispatch BEFORE UPDATE ON OutboxEvents BEGIN SELECT RAISE(ABORT, 'unavailable'); END;");
+        }, first);
+        first.Dispose();
+        int Failures() => _errors.Entries.Count(e => e.Contains("Dispatching events or scheduling jobs failed"));
+
+        var second = Create(dir, new Dictionary<string, string> { ["Avenvail:Jobs:Workers"] = "1" });
+        _ = second.Services;
+        await Task.Delay(1500);
+
+        Assert.InRange(Failures(), 1, 2);
+        await WithDb(db => db.Database.ExecuteSqlRawAsync("DROP TRIGGER fail_dispatch"), second);
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (_probe.Runs.IsEmpty && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(100);
+        }
+        Assert.Single(_probe.Runs);
+    }
+
+    [Fact]
     public async Task An_idle_worker_wakes_when_a_delayed_job_comes_due()
     {
         var factory = Create(settings: new Dictionary<string, string> { ["Avenvail:Jobs:Workers"] = "1" });
