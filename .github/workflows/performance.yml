@@ -22,6 +22,14 @@ on:
       diagnostics:
         type: boolean
         default: false
+      baseline:
+        description: Image to compare against
+        type: string
+        default: ghcr.io/avenvail/avenvail:0.15.0
+      worker:
+        description: OCR worker image for the ocr scenario
+        type: string
+        default: ghcr.io/avenvail/avenvail-ocr:0.15.0
 
 permissions:
   contents: read
@@ -36,13 +44,15 @@ jobs:
         with:
           global-json-file: global.json
       - name: Prepare isolated benchmark
+        env:
+          BASELINE: ${{ inputs.baseline }}
         run: |
           python3 -m venv bench/.venv
           bench/.venv/bin/pip install Pillow==13.0.0
           bench/.venv/bin/python -m unittest discover -s bench
           dotnet build bench/hook -c Release
           docker build --build-arg REVISION="$GITHUB_SHA" -t av-bench:candidate .
-          docker pull ghcr.io/avenvail/avenvail:0.14.1
+          docker pull "$BASELINE"
       - name: Run comparison
         env:
           SCENARIO: ${{ inputs.scenario }}
@@ -50,13 +60,15 @@ jobs:
           REPEATS: ${{ inputs.repeats }}
           MEMORY: ${{ inputs.memory }}
           DIAGNOSTICS: ${{ inputs.diagnostics }}
+          BASELINE: ${{ inputs.baseline }}
+          WORKER: ${{ inputs.worker }}
         run: |
           clients=("$CLIENTS")
           if [[ $CLIENTS == sweep ]]; then clients=(1 2 4 8 16); fi
           flags=()
           if [[ $DIAGNOSTICS == true ]]; then flags+=(--diagnostics); fi
-          if [[ $SCENARIO == ocr ]]; then docker pull ghcr.io/avenvail/avenvail-ocr:0.14.1; fi
-          bench/.venv/bin/python bench/run.py --image ghcr.io/avenvail/avenvail:0.14.1 \
+          if [[ $SCENARIO == ocr ]]; then docker pull "$WORKER"; fi
+          bench/.venv/bin/python bench/run.py --image "$BASELINE" --worker "$WORKER" \
             --image av-bench:candidate --case "$SCENARIO" --clients "${clients[@]}" \
             --repeat "$REPEATS" --memory "$MEMORY" "${flags[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from dataset import dataset, manifest
+from observe import check_limits, limit_bytes
 from run import diagnostics, latency, report, resources, settle
 from stack import Client
 
@@ -20,7 +21,7 @@ class BenchmarkTests(unittest.TestCase):
         app = [[1, 80_000_000, 0], [2, 30_000_000, 1_000_000]]
         worker = [[1.1, 10_000_000, 0], [2.1, 30_000_000, 500_000]]
         result = resources([app, worker])
-        self.assertEqual(result, dict(peak_mb=90, final_mb=60, median_mb=75, cpu_pct=150))
+        self.assertEqual(result, dict(peak_mb=90, final_mb=60, median_mb=75, cpu_pct=150, cpu_s=1.5))
 
     def test_repeatable_data(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -74,16 +75,24 @@ class BenchmarkTests(unittest.TestCase):
             folder = Path(tmp)
             summary = dict(files_s=10, p50=1, p95=2, p99=3, failed=0, missing_links=0, search_s=1,
                            drain_s=2, total_s=7.5, peak_mb=20, cpu_pct=50, median_mb=10, final_mb=9)
-            timings = {"avenvail.upload.duration{lock_wait=lt150}": dict(count=4, sum=100.0, max=40.0)}
+            timings = {"avenvail.upload.service{begin_wait=lt150}": dict(count=4, sum=100.0, max=40.0)}
             runtime = dict(app=[dict(timings={}), dict(timings=timings)])
             data = dict(summary=summary, app=dict(image="app"), clients=4, case="mixed", runtime=runtime)
             (folder / "1.json").write_text(json.dumps(data))
             report(folder)
             text = (folder / "report.md").read_text(encoding="utf8")
             self.assertIn("| 2 | 7.5 | 20 |", text)
-            self.assertIn("| avenvail.upload.duration{lock_wait=lt150} | 4 | 25.0 | 40.0 |", text)
+            self.assertIn("| avenvail.upload.service{begin_wait=lt150} | 4 | 25.0 | 40.0 |", text)
 
     def test_diagnostics_handles_runs_without_samples(self):
         self.assertEqual(diagnostics({}), {})
         zero = dict(app=[dict(timings={"a": dict(count=0, sum=0, max=0)})])
         self.assertEqual(diagnostics(zero), {"a": dict(count=0, mean=None, max=0)})
+
+    def test_memory_limits_must_be_the_containers_own(self):
+        self.assertEqual(limit_bytes("512m"), 536870912)
+        self.assertEqual(limit_bytes("2g"), 2147483648)
+        with patch("observe.docker", return_value="2147483648\n"):
+            check_limits({"app": "a"}, "2g")
+        with patch("observe.docker", return_value="9223372036854771712\n"), self.assertRaises(RuntimeError):
+            check_limits({"app": "a"}, "2g")

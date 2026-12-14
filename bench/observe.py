@@ -47,6 +47,28 @@ done
 """
 
 
+LIMIT = r"""
+cd /sys/fs/cgroup || exit 1
+if [ -f memory.max ]; then cat memory.max; else cat memory/memory.limit_in_bytes; fi
+"""
+
+UNITS = {"m": 1024 ** 2, "g": 1024 ** 3}
+
+
+def limit_bytes(memory):
+    """Bytes for a Docker memory flag such as 512m or 2g."""
+    return int(memory[:-1]) * UNITS[memory[-1].lower()]
+
+
+def check_limits(ids, memory):
+    """Fail unless each container sees its own cgroup, so samples aren't the host's or the parent's."""
+    expected = limit_bytes(memory)
+    for name, cid in ids.items():
+        seen = docker("exec", cid, "sh", "-ec", LIMIT).strip()
+        if seen != str(expected):
+            raise RuntimeError(f"{name} reads a memory limit of {seen}, not {expected}: its cgroup isn't the container's")
+
+
 @contextlib.contextmanager
 def observe(ids):
     series = {}

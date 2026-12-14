@@ -15,7 +15,7 @@ from pathlib import Path
 import PIL
 
 from dataset import MARKER, dataset, manifest
-from observe import observe
+from observe import check_limits, observe
 from stack import docker, image_info, stack
 
 CASES = ["smoke", "mixed", "unique", "identical", "photos", "stream", "library", "ocr", "idle"]
@@ -37,7 +37,8 @@ def resources(series):
             nearest = min(worker[max(0, j-1):j+1], key=lambda r: abs(r[0] - tick))
             memory[i] += nearest[1]
     cpu = sum((s[-1][2] - s[0][2]) / (s[-1][0] - s[0][0]) / 10000 for s in series if len(s) > 1)
-    return dict(peak_mb=round(max(memory) / 1e6, 2), cpu_pct=round(cpu, 3),
+    cpu_s = sum((s[-1][2] - s[0][2]) / 1e6 for s in series if len(s) > 1)
+    return dict(peak_mb=round(max(memory) / 1e6, 2), cpu_pct=round(cpu, 3), cpu_s=round(cpu_s, 3),
                 median_mb=round(statistics.median(memory) / 1e6, 2),
                 final_mb=round(memory[-1] / 1e6, 2))
 
@@ -73,6 +74,7 @@ def measure(client, ids, paths, case, concurrency, args):
         expected["cobaltstone"] = 1 if case == "smoke" else 40
     if case == "ocr":
         expected[MARKER] = 200
+    check_limits(ids, args.memory)
     with observe(ids) as (origin, samples):
         if not paths:
             time.sleep(120)
@@ -99,6 +101,8 @@ def measure(client, ids, paths, case, concurrency, args):
         search_s=ready, drain_s=drain, total_s=None if drain is None else round(elapsed + drain, 3),
         failed_jobs=queue[-1][5],
         **resources(series))
+    if paths and summary["files_s"]:
+        summary["cpu_ms_per_file"] = round(summary["cpu_s"] * 1000 / (len(paths) - summary["failed"]), 2)
     runtime = {}
     if args.diagnostics:
         for name, cid in ids.items():
@@ -122,8 +126,8 @@ def diagnostics(runtime):
 def report(folder):
     groups = defaultdict(list)
     lines = ["# Avenvail synthetic benchmark", "",
-             "| Run | Image | Case | Clients | Files/s | p50 ms | p95 ms | p99 ms | Failed | Missing links | Search s | Drain s | Total s | Peak MB | CPU % |",
-             "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+             "| Run | Image | Case | Clients | Files/s | p50 ms | p95 ms | p99 ms | Failed | Missing links | Search s | Drain s | Total s | Peak MB | CPU % | CPU ms/file |",
+             "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     detail = []
     for path in sorted(folder.glob("*.json")):
         result = json.loads(path.read_text())
@@ -132,17 +136,18 @@ def report(folder):
         cells = [path.stem, result["app"]["image"], result["case"], result["clients"]]
         cells += [s[k] for k in ("files_s", "p50", "p95", "p99", "failed", "missing_links",
                                   "search_s", "drain_s", "total_s", "peak_mb", "cpu_pct")]
+        cells.append(s.get("cpu_ms_per_file"))
         lines.append("| " + " | ".join("—" if x is None else str(x) for x in cells) + " |")
         if result.get("runtime"):
             detail.extend(["", f"### {path.stem}", "", "| Instrument | Count | Mean | Max |", "|---|---:|---:|---:|"])
             detail.extend(f"| {name} | {d['count']} | {d['mean']} | {d['max']} |"
                           for name, d in diagnostics(result["runtime"]).items())
     lines.extend(["", "## Medians across runs", "",
-                  "| Image | Case | Clients | Runs | Files/s | p50 ms | p95 ms | Search s | Drain s | Total s | Median MB | Peak MB | Final MB | CPU % |",
-                  "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"])
+                  "| Image | Case | Clients | Runs | Files/s | p50 ms | p95 ms | Search s | Drain s | Total s | Median MB | Peak MB | Final MB | CPU % | CPU ms/file |",
+                  "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"])
     for group, rows in groups.items():
         cells = [*group, len(rows)]
-        for key in ("files_s", "p50", "p95", "search_s", "drain_s", "total_s", "median_mb", "peak_mb", "final_mb", "cpu_pct"):
+        for key in ("files_s", "p50", "p95", "search_s", "drain_s", "total_s", "median_mb", "peak_mb", "final_mb", "cpu_pct", "cpu_ms_per_file"):
             values = [r.get(key) for r in rows]
             cells.append(round(statistics.median(values), 3) if None not in values else "—")
         lines.append("| " + " | ".join(map(str, cells)) + " |")
@@ -156,7 +161,7 @@ def main():
     parser.add_argument("--image", action="append", required=True)
     parser.add_argument("--case", choices=CASES, nargs="+", default=["smoke"])
     parser.add_argument("--clients", type=int, nargs="+", default=[4], choices=[1, 2, 4, 8, 16])
-    parser.add_argument("--worker", default="ghcr.io/avenvail/avenvail-ocr:0.14.1")
+    parser.add_argument("--worker", default="ghcr.io/avenvail/avenvail-ocr:0.15.0")
     parser.add_argument("--memory", choices=["512m", "2g", "4g"], default="2g")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--timeout", type=int, default=600)

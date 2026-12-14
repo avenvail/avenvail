@@ -3,7 +3,7 @@ using System.Diagnostics.Metrics;
 
 namespace Avenvail.Api;
 
-/// <summary>Aggregate timings only. No request, file or user identifiers.</summary>
+/// <summary>Aggregate timings only. No request, file or user identifiers. With no listener, nothing is tracked.</summary>
 internal static class PerformanceMetrics
 {
     internal const string MeterName = "Avenvail.Performance";
@@ -16,8 +16,10 @@ internal static class PerformanceMetrics
     internal static readonly Histogram<double> Reserve = Meter.CreateHistogram<double>("avenvail.upload.reserve", "ms");
     internal static readonly Histogram<double> Begin = Meter.CreateHistogram<double>("avenvail.upload.transaction.begin", "ms");
     internal static readonly Histogram<double> Transaction = Meter.CreateHistogram<double>("avenvail.upload.transaction.duration", "ms");
-    internal static readonly Histogram<double> Upload = Meter.CreateHistogram<double>("avenvail.upload.duration", "ms");
-    internal static readonly Histogram<double> UploadLockWait = Meter.CreateHistogram<double>("avenvail.upload.lock_wait", "ms");
+    internal static readonly Histogram<double> UploadService = Meter.CreateHistogram<double>("avenvail.upload.service", "ms");
+    internal static readonly Histogram<double> UploadBeginWait = Meter.CreateHistogram<double>("avenvail.upload.begin_wait", "ms");
+    internal static readonly Histogram<double> UploadAutocommitWrite = Meter.CreateHistogram<double>("avenvail.upload.autocommit_write", "ms");
+    internal static readonly Histogram<double> UploadWritePath = Meter.CreateHistogram<double>("avenvail.upload.write_path", "ms");
     internal static readonly Histogram<double> Claim = Meter.CreateHistogram<double>("avenvail.job.claim", "ms");
     internal static readonly Histogram<double> Job = Meter.CreateHistogram<double>("avenvail.job.execute", "ms");
     internal static readonly Histogram<double> TransactionBegin = Meter.CreateHistogram<double>("avenvail.db.transaction.begin", "ms");
@@ -27,25 +29,23 @@ internal static class PerformanceMetrics
     internal static readonly Counter<long> Transactions = Meter.CreateCounter<long>("avenvail.db.transactions");
     internal static readonly Counter<long> Commands = Meter.CreateCounter<long>("avenvail.db.commands");
 
+    /// <summary>Whether anything listens to the database and upload instruments; when not, operations aren't tracked at all.</summary>
+    internal static bool Active =>
+        Commands.Enabled || Transactions.Enabled || TransactionBegin.Enabled || TransactionCommit.Enabled || TransactionHeld.Enabled
+        || AutocommitWrite.Enabled || UploadService.Enabled || UploadBeginWait.Enabled || UploadAutocommitWrite.Enabled || UploadWritePath.Enabled;
+
     /// <summary>What the current async flow is doing, for tagging database work. Unset means "other".</summary>
     internal static string OperationName => Current.Value?.Name ?? "other";
 
-    /// <summary>Tags database work in this async flow with <paramref name="name"/> until disposed.</summary>
-    internal static Scope Start(string name) => new(name);
+    internal static KeyValuePair<string, object?> OperationTag => new("operation", OperationName);
 
-    /// <summary>Adds time spent waiting for, or holding, the write lock outside the operation's own transactions.</summary>
-    internal static void AddLockWait(TimeSpan wait)
-    {
-        if (Current.Value is { } operation)
-        {
-            Interlocked.Add(ref operation.LockWaitTicks, wait.Ticks);
-        }
-    }
+    /// <summary>Tags database work in this async flow with <paramref name="name"/> until disposed. Does nothing without a listener.</summary>
+    internal static Scope Start(string name) => Active ? new Scope(new Operation(name)) : default;
 
-    /// <summary>Time spent so far in the current operation waiting to start transactions or on writes outside one.</summary>
-    internal static TimeSpan LockWait => Current.Value is { } operation ? TimeSpan.FromTicks(Interlocked.Read(ref operation.LockWaitTicks)) : TimeSpan.Zero;
+    /// <summary>The operation tracked in this async flow, or null.</summary>
+    internal static Operation? Tracked => Current.Value;
 
-    /// <summary>Groups an upload's lock wait so slow uploads can be lined up with the waits they hit.</summary>
+    /// <summary>Groups a wait so slow uploads can be lined up with the database time they spent.</summary>
     internal static string WaitBucket(TimeSpan wait) => wait.TotalMilliseconds switch
     {
         < 1 => "lt1",
@@ -55,25 +55,43 @@ internal static class PerformanceMetrics
         _ => "ge500",
     };
 
-    internal static KeyValuePair<string, object?> OperationTag => new("operation", OperationName);
-
     internal sealed class Operation(string name)
     {
+        private long _beginWaitTicks;
+        private long _autocommitTicks;
+
         public string Name { get; } = name;
-        public long LockWaitTicks;
+
+        /// <summary>Time spent starting transactions: waiting for the write lock and nothing else.</summary>
+        public TimeSpan BeginWait => TimeSpan.FromTicks(Interlocked.Read(ref _beginWaitTicks));
+
+        /// <summary>Whole duration of writes outside a transaction: waiting for the lock plus the write itself.</summary>
+        public TimeSpan AutocommitWrite => TimeSpan.FromTicks(Interlocked.Read(ref _autocommitTicks));
+
+        public void AddBeginWait(TimeSpan wait) => Interlocked.Add(ref _beginWaitTicks, wait.Ticks);
+
+        public void AddAutocommitWrite(TimeSpan duration) => Interlocked.Add(ref _autocommitTicks, duration.Ticks);
     }
 
     internal readonly struct Scope : IDisposable
     {
         private readonly Operation? _previous;
+        private readonly bool _set;
 
-        public Scope(string name)
+        public Scope(Operation operation)
         {
             _previous = Current.Value;
-            Current.Value = new Operation(name);
+            Current.Value = operation;
+            _set = true;
         }
 
-        public void Dispose() => Current.Value = _previous;
+        public void Dispose()
+        {
+            if (_set)
+            {
+                Current.Value = _previous;
+            }
+        }
     }
 
     internal readonly struct Timing(Histogram<double> metric) : IDisposable

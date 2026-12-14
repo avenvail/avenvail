@@ -6,9 +6,9 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace Avenvail.Api.Data;
 
 /// <summary>
-/// Feeds <see cref="PerformanceMetrics"/>: how long each transaction waited to start and to commit, how many commands ran,
-/// and how long writes outside a transaction took, which includes waiting for SQLite's write lock. Does nothing unless
-/// something listens to the meter.
+/// Feeds <see cref="PerformanceMetrics"/>: how long each transaction waited to start, held the database and took to commit,
+/// how many commands ran, and how long writes outside a transaction took (waiting for the lock and writing, together).
+/// Returns at once unless something listens to the meter.
 /// </summary>
 public sealed class PerformanceInterceptor : IDbTransactionInterceptor, IDbCommandInterceptor
 {
@@ -80,10 +80,14 @@ public sealed class PerformanceInterceptor : IDbTransactionInterceptor, IDbComma
 
     private void Started(DbTransaction transaction, TimeSpan duration)
     {
+        if (!PerformanceMetrics.Active)
+        {
+            return;
+        }
         var tag = PerformanceMetrics.OperationTag;
         PerformanceMetrics.Transactions.Add(1, tag);
         PerformanceMetrics.TransactionBegin.Record(duration.TotalMilliseconds, tag);
-        PerformanceMetrics.AddLockWait(duration);
+        PerformanceMetrics.Tracked?.AddBeginWait(duration);
         if (PerformanceMetrics.TransactionHeld.Enabled)
         {
             _opened.AddOrUpdate(transaction, new StrongBox<long>(Stopwatch.GetTimestamp()));
@@ -92,6 +96,10 @@ public sealed class PerformanceInterceptor : IDbTransactionInterceptor, IDbComma
 
     private void Ended(DbTransaction transaction, TimeSpan duration, bool committed)
     {
+        if (!PerformanceMetrics.Active)
+        {
+            return;
+        }
         var tag = PerformanceMetrics.OperationTag;
         if (committed)
         {
@@ -106,12 +114,16 @@ public sealed class PerformanceInterceptor : IDbTransactionInterceptor, IDbComma
 
     private static void Executed(DbCommand command, TimeSpan duration)
     {
+        if (!PerformanceMetrics.Active)
+        {
+            return;
+        }
         var tag = PerformanceMetrics.OperationTag;
         PerformanceMetrics.Commands.Add(1, tag);
         if (command.Transaction is null && IsWrite(command.CommandText))
         {
             PerformanceMetrics.AutocommitWrite.Record(duration.TotalMilliseconds, tag);
-            PerformanceMetrics.AddLockWait(duration);
+            PerformanceMetrics.Tracked?.AddAutocommitWrite(duration);
         }
     }
 
