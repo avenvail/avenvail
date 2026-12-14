@@ -4,20 +4,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Avenvail.Ocr.Worker;
-
-if (args is ["healthcheck"])
-{
-    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-    var port = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS")?.Split(';')[0] ?? "8080";
-    try
-    {
-        return (await http.GetAsync(new Uri($"http://127.0.0.1:{port}/health"))).IsSuccessStatusCode ? 0 : 1;
-    }
-    catch (HttpRequestException)
-    {
-        return 1;
-    }
-}
+using Avenvail.Workers.Shared;
+using SkiaSharp;
 
 var builder = WebApplication.CreateSlimBuilder(args);
 var settings = WorkerSettings.From(builder.Configuration);
@@ -87,8 +75,9 @@ app.MapPost("/v1/ocr", async (HttpContext context, Tesseract tesseract, Semaphor
     {
         throw new OcrException(413, "image_too_large", $"The image is larger than this worker's limit of {settings.MaxImageBytes / (1024.0 * 1024):0.#} MiB.");
     }
-    var image = await ReadBodyAsync(request, settings.MaxImageBytes, context.RequestAborted);
-    var (width, height) = ImagePreparer.Measure(image, settings);
+    using var image = await ReadBodyAsync(request, settings.MaxImageBytes, context.RequestAborted);
+    using var codec = SKCodec.Create(image) ?? throw new OcrException(422, "image_invalid", "The image can't be read. Send a PNG, JPEG, WebP, GIF or BMP image.");
+    var (width, height) = ImagePreparer.Measure(codec, settings);
     var scale = ImagePreparer.ScaleFor(width, height, options, settings);
 
     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
@@ -113,7 +102,7 @@ app.MapPost("/v1/ocr", async (HttpContext context, Tesseract tesseract, Semaphor
         var path = Path.Combine(settings.TempDirectory, $"{Guid.NewGuid():N}.png");
         try
         {
-            var prepared = ImagePreparer.Prepare(image, options, settings, path);
+            var prepared = ImagePreparer.Prepare(codec, options, scale, path);
             var words = await tesseract.RecognizeAsync(path, options, timeout.Token);
             words = [.. words.Select(w => w with
             {
@@ -145,24 +134,19 @@ app.MapPost("/v1/ocr", async (HttpContext context, Tesseract tesseract, Semaphor
 await app.RunAsync();
 return 0;
 
-static async Task<byte[]> ReadBodyAsync(HttpRequest request, long max, CancellationToken ct)
+static async Task<MemoryStream> ReadBodyAsync(HttpRequest request, long max, CancellationToken ct)
 {
-    using var buffer = new MemoryStream();
-    var chunk = new byte[81920];
-    int read;
-    while ((read = await request.Body.ReadAsync(chunk, ct)) > 0)
+    var buffer = new MemoryStream();
+    if (await Upload.CopyAsync(request.Body, buffer, max, ct) > max)
     {
-        if (buffer.Length + read > max)
-        {
-            throw new OcrException(413, "image_too_large", $"The image is larger than this worker's limit of {max / (1024.0 * 1024):0.#} MiB.");
-        }
-        buffer.Write(chunk, 0, read);
+        throw new OcrException(413, "image_too_large", $"The image is larger than this worker's limit of {max / (1024.0 * 1024):0.#} MiB.");
     }
     if (buffer.Length == 0)
     {
         throw new OcrException(400, "request_invalid", "Send the image as the request body.");
     }
-    return buffer.ToArray();
+    buffer.Position = 0;
+    return buffer;
 }
 
 public partial class Program;

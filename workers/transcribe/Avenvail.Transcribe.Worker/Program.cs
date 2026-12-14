@@ -3,20 +3,6 @@ using System.Text;
 using System.Text.Json;
 using Avenvail.Transcribe.Worker;
 
-if (args is ["healthcheck"])
-{
-    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-    var port = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS")?.Split(';')[0] ?? "8080";
-    try
-    {
-        return (await http.GetAsync(new Uri($"http://127.0.0.1:{port}/health"))).IsSuccessStatusCode ? 0 : 1;
-    }
-    catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
-    {
-        return 1;
-    }
-}
-
 if (args is ["models", .. var command])
 {
     return await ModelsCli.RunAsync(command, new ConfigurationBuilder().AddEnvironmentVariables().Build(), Console.Out, Console.Error);

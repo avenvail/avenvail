@@ -6,20 +6,6 @@ using System.Text;
 using System.Text.Json;
 using Avenvail.Media.Worker;
 
-if (args is ["healthcheck"])
-{
-    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-    var port = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS")?.Split(';')[0] ?? "8080";
-    try
-    {
-        return (await http.GetAsync(new Uri($"http://127.0.0.1:{port}/health"))).IsSuccessStatusCode ? 0 : 1;
-    }
-    catch (HttpRequestException)
-    {
-        return 1;
-    }
-}
-
 var builder = WebApplication.CreateSlimBuilder(args);
 var settings = WorkerSettings.From(builder.Configuration);
 builder.Services.AddSingleton(settings);

@@ -1,3 +1,5 @@
+using Avenvail.Workers.Shared;
+
 namespace Avenvail.Media.Worker;
 
 /// <param name="Processing">Files being worked on at once.</param>
@@ -87,17 +89,10 @@ internal sealed class Work : IAsyncDisposable
     internal static async Task ReceiveAsync(Stream body, string path, long length, CancellationToken ct)
     {
         await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous);
-        var buffer = new byte[81920];
-        long total = 0;
-        int read;
-        while ((read = await body.ReadAsync(buffer, ct)) > 0)
+        var total = await Upload.CopyAsync(body, file, length, ct);
+        if (total > length)
         {
-            total += read;
-            if (total > length)
-            {
-                throw new MediaException(413, "input_too_large", "The body is longer than its Content-Length.");
-            }
-            await file.WriteAsync(buffer.AsMemory(0, read), ct);
+            throw new MediaException(413, "input_too_large", "The body is longer than its Content-Length.");
         }
         if (total != length)
         {
