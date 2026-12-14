@@ -88,6 +88,7 @@ public sealed class PerformanceMetricsTests : IDisposable
         Assert.InRange(Assert.Single(Values("avenvail.db.transaction.begin", "test-wait")), 150, 30_000);
         Assert.Equal([1d], Values("avenvail.db.transactions", "test-wait"));
         Assert.Single(Values("avenvail.db.transaction.commit", "test-wait"));
+        Assert.Single(Values("avenvail.db.transaction.held", "test-wait"));
         Assert.Equal([1d], Values("avenvail.db.commands", "test-wait"));
         Assert.True(waited >= TimeSpan.FromMilliseconds(150), $"waited {waited}");
     }

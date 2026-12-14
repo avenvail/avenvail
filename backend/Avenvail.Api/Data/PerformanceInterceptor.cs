@@ -1,4 +1,6 @@
 using System.Data.Common;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Avenvail.Api.Data;
@@ -10,19 +12,33 @@ namespace Avenvail.Api.Data;
 /// </summary>
 public sealed class PerformanceInterceptor : IDbTransactionInterceptor, IDbCommandInterceptor
 {
-    public void TransactionStarted(DbConnection connection, TransactionEndEventData eventData, DbTransaction result) => Started(eventData.Duration);
+    private readonly ConditionalWeakTable<DbTransaction, StrongBox<long>> _opened = [];
+
+    public DbTransaction TransactionStarted(DbConnection connection, TransactionEndEventData eventData, DbTransaction result)
+    {
+        Started(result, eventData.Duration);
+        return result;
+    }
 
     public ValueTask<DbTransaction> TransactionStartedAsync(DbConnection connection, TransactionEndEventData eventData, DbTransaction result, CancellationToken ct = default)
     {
-        Started(eventData.Duration);
+        Started(result, eventData.Duration);
         return ValueTask.FromResult(result);
     }
 
-    public void TransactionCommitted(DbTransaction transaction, TransactionEndEventData eventData) => Committed(eventData.Duration);
+    public void TransactionCommitted(DbTransaction transaction, TransactionEndEventData eventData) => Ended(transaction, eventData.Duration, committed: true);
 
     public Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken ct = default)
     {
-        Committed(eventData.Duration);
+        Ended(transaction, eventData.Duration, committed: true);
+        return Task.CompletedTask;
+    }
+
+    public void TransactionRolledBack(DbTransaction transaction, TransactionEndEventData eventData) => Ended(transaction, eventData.Duration, committed: false);
+
+    public Task TransactionRolledBackAsync(DbTransaction transaction, TransactionEndEventData eventData, CancellationToken ct = default)
+    {
+        Ended(transaction, eventData.Duration, committed: false);
         return Task.CompletedTask;
     }
 
@@ -62,16 +78,31 @@ public sealed class PerformanceInterceptor : IDbTransactionInterceptor, IDbComma
         return ValueTask.FromResult(result);
     }
 
-    private static void Started(TimeSpan duration)
+    private void Started(DbTransaction transaction, TimeSpan duration)
     {
         var tag = PerformanceMetrics.OperationTag;
         PerformanceMetrics.Transactions.Add(1, tag);
         PerformanceMetrics.TransactionBegin.Record(duration.TotalMilliseconds, tag);
         PerformanceMetrics.AddLockWait(duration);
+        if (PerformanceMetrics.TransactionHeld.Enabled)
+        {
+            _opened.AddOrUpdate(transaction, new StrongBox<long>(Stopwatch.GetTimestamp()));
+        }
     }
 
-    private static void Committed(TimeSpan duration) =>
-        PerformanceMetrics.TransactionCommit.Record(duration.TotalMilliseconds, PerformanceMetrics.OperationTag);
+    private void Ended(DbTransaction transaction, TimeSpan duration, bool committed)
+    {
+        var tag = PerformanceMetrics.OperationTag;
+        if (committed)
+        {
+            PerformanceMetrics.TransactionCommit.Record(duration.TotalMilliseconds, tag);
+        }
+        if (_opened.TryGetValue(transaction, out var opened))
+        {
+            _opened.Remove(transaction);
+            PerformanceMetrics.TransactionHeld.Record(Stopwatch.GetElapsedTime(opened.Value).TotalMilliseconds, tag);
+        }
+    }
 
     private static void Executed(DbCommand command, TimeSpan duration)
     {
