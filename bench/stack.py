@@ -114,7 +114,7 @@ class Client:
 
 
 @contextlib.contextmanager
-def stack(image, worker, memory, diagnostics):
+def stack(image, worker, memory, diagnostics, cpus=4):
     with contextlib.ExitStack() as cleanup:
         network = docker("network", "create", "bench-" + secrets.token_hex(8))
         cleanup.callback(docker, "network", "rm", network)
@@ -124,7 +124,7 @@ def stack(image, worker, memory, diagnostics):
         for name, ref in (("ocr", worker), ("app", image)):
             if not ref:
                 continue
-            args = ["--network", network, "--cgroupns=private", "--cpus=4", "--memory", memory, "--memory-swap", memory]
+            args = ["--network", network, "--cgroupns=private", f"--cpus={cpus}", "--memory", memory, "--memory-swap", memory]
             if name == "app":
                 args += ["-p", "127.0.0.1::8080", "-e", "Avenvail__BaseUrl=http://localhost:8080",
                          "-e", "Avenvail__BootstrapSecret", "-e", "Avenvail__MaxUploadBytes=1073741824",
