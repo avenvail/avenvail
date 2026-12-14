@@ -37,7 +37,7 @@
     "vue-tsc": "3.4.1",
     "wrangler": "4.171.0"
   },
-  "packageManager": "pnpm@11.24.0",
+  "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": ">=26"
   }

@@ -22,7 +22,7 @@ These aren't on the roadmap right now. That's a matter of priorities, not a perm
 
 ## Development setup
 
-You need the .NET SDK 10.0.4xx, Node 26, pnpm 11 and Docker. Node 26 doesn't include Corepack, so install pnpm with `npm install -g pnpm@11.24.0`; the version is in `packageManager` in each `package.json`. Every command in this guide starts from the repository root. The development servers keep running, so start each in its own terminal:
+You need the .NET SDK 10.0.4xx, Node 26, pnpm 12 and Docker. Node 26 doesn't include Corepack, so install pnpm with `npm install -g pnpm@12.29.0`; the version is in `packageManager` in each `package.json`. Every command in this guide starts from the repository root. The development servers keep running, so start each in its own terminal:
 
 ```bash
 # Terminal 1: API on :5080

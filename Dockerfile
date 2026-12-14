@@ -5,7 +5,7 @@
 
 # --- Frontend: static Nuxt SPA ------------------------------------------------
 FROM --platform=$BUILDPLATFORM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS frontend
-RUN npm install -g pnpm@11.24.0
+RUN npm install -g pnpm@12.29.0
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
