@@ -196,6 +196,7 @@ public sealed class PerformanceMetricsTests : IDisposable
     public async Task Nothing_is_tracked_without_a_listener()
     {
         _listener.Dispose();
+        _measurements.Clear();
         Assert.False(PerformanceMetrics.Active);
 
         await using var db = Context();
