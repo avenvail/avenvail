@@ -56,6 +56,7 @@ public sealed class JobRunner(
     private JobOptions Options => options.Value.Jobs;
 
     private long _claims;
+    private long _sweepAfter;
 
     // The dispatch loop and workers both schedule recurring jobs; this keeps their check-then-insert from racing.
     private readonly SemaphoreSlim _scheduling = new(1, 1);
@@ -89,6 +90,25 @@ public sealed class JobRunner(
         return failed + requeued;
     }
 
+    /// <summary>
+    /// Fails jobs whose lease expired with no attempts left. Claims skip such jobs, so this runs at most once per
+    /// lease period instead of taking the write lock on every claim.
+    /// </summary>
+    internal async Task<int> FailAbandonedAsync(CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await FailAbandonedAsync(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>(), DateTime.UtcNow, ct);
+    }
+
+    private static Task<int> FailAbandonedAsync(AvenvailDbContext db, DateTime now, CancellationToken ct) => db.Jobs
+        .Where(j => j.State == JobState.Running && j.LeaseExpiresAt < now && j.Attempts >= j.MaxAttempts)
+        .ExecuteUpdateAsync(s => s
+            .SetProperty(j => j.State, JobState.Failed)
+            .SetProperty(j => j.CompletedAt, now)
+            .SetProperty(j => j.LeaseOwner, (string?)null)
+            .SetProperty(j => j.LeaseExpiresAt, (DateTime?)null)
+            .SetProperty(j => j.LastError, "The job stopped responding, and it has no attempts left."), ct);
+
     public async Task<ClaimedJob?> ClaimAsync(string worker, CancellationToken ct, JobLane lane = JobLane.Any)
     {
         using var operation = PerformanceMetrics.Start("job.claim");
@@ -102,20 +122,18 @@ public sealed class JobRunner(
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
         var now = DateTime.UtcNow;
 
-        await db.Jobs
-            .Where(j => j.State == JobState.Running && j.LeaseExpiresAt < now && j.Attempts >= j.MaxAttempts)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(j => j.State, JobState.Failed)
-                .SetProperty(j => j.CompletedAt, now)
-                .SetProperty(j => j.LeaseOwner, (string?)null)
-                .SetProperty(j => j.LeaseExpiresAt, (DateTime?)null)
-                .SetProperty(j => j.LastError, "The job stopped responding, and it has no attempts left."), ct);
+        var sweepAfter = Interlocked.Read(ref _sweepAfter);
+        if (now.Ticks >= sweepAfter && Interlocked.CompareExchange(ref _sweepAfter, (now + Options.LeaseDuration).Ticks, sweepAfter) == sweepAfter)
+        {
+            await FailAbandonedAsync(db, now, ct);
+        }
 
         var share = Math.Clamp(options.Value.Workflows.LibraryClaimShare, 0.01, 1);
         var lowFirst = Interlocked.Increment(ref _claims) % Math.Max(1, (long)Math.Round(1 / share)) == 0;
         for (var i = 0; i < 3; i++)
         {
-            var due = db.Jobs.Where(j => (j.State == JobState.Queued && j.DueAt <= now) || (j.State == JobState.Running && j.LeaseExpiresAt < now));
+            var due = db.Jobs.Where(j => (j.State == JobState.Queued && j.DueAt <= now)
+                || (j.State == JobState.Running && j.LeaseExpiresAt < now && j.Attempts < j.MaxAttempts));
             due = lane switch
             {
                 JobLane.Standard => due.Where(j => !longTypes.Contains(j.Type)),

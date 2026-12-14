@@ -266,6 +266,26 @@ public sealed class JobTests : IDisposable
 
         var job = await Load(id);
         Assert.Equal(JobState.Failed, job.State);
+        Assert.Contains("stopped responding", job.LastError);
+        Assert.Empty(_probe.Runs);
+    }
+
+    [Fact]
+    public async Task Later_claims_skip_an_exhausted_job_and_leave_failing_it_to_the_next_sweep()
+    {
+        Assert.Null(await Runner.ClaimAsync("first", CancellationToken.None));
+        var id = await Enqueue();
+        await WithDb(db => db.Jobs.Where(j => j.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(j => j.State, JobState.Running)
+            .SetProperty(j => j.Attempts, 3)
+            .SetProperty(j => j.LeaseExpiresAt, DateTime.UtcNow.AddSeconds(-1))));
+
+        Assert.Null(await Runner.ClaimAsync("test", CancellationToken.None));
+        Assert.Equal(JobState.Running, (await Load(id)).State);
+        Assert.Equal(1, await Runner.FailAbandonedAsync(CancellationToken.None));
+
+        var job = await Load(id);
+        Assert.Equal((JobState.Failed, 3), (job.State, job.Attempts));
         Assert.Empty(_probe.Runs);
     }
 
