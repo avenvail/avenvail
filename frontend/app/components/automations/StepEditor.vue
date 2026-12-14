@@ -261,7 +261,7 @@ const form = useStepForm(props, {
 	touch: path => emit('touch', path),
 })
 provide('workflow-step-form', form)
-const { sections, visible, ruleKey, caseKey, matchSchema, properties, fieldIssues, sectionName, isAdvanced, sectionOf, stepIssues, external } = form
+const { sections, visible, ruleKey, caseKey, matchSchema, properties, fieldIssues, sectionName, isAdvanced, sectionOf, stepIssues, external, setOnError } = form
 
 const main = computed(() => sections.value.filter(s => !isAdvanced(s) && visible(s.fields).length))
 const advanced = computed(() => sections.value.filter(s => isAdvanced(s) && s.kind !== 'advanced' && visible(s.fields).length))
@@ -270,12 +270,6 @@ const execution = computed(() => sections.value.find(s => s.kind === 'advanced')
 const onErrorItems = computed(() => (['fail', 'continue', 'route'] as OnError[])
 	.filter(v => v !== 'continue' || props.singlePort)
 	.map(v => ({ label: t(`automations.onError.${v}`), value: v })))
-
-function setOnError(value: OnError) {
-	if (value === 'fail') delete props.step.onError
-	else props.step.onError = value
-	emit('change')
-}
 
 const errors = computed(() => props.issues.filter(i => i.severity === 'error'))
 const warnings = computed(() => props.issues.filter(i => i.severity === 'warning'))

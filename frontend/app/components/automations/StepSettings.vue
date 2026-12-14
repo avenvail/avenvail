@@ -252,7 +252,7 @@ const form = useStepForm(props, {
 	touch: path => emit('touch', path),
 })
 provide('workflow-step-form', form)
-const { sections, visible, ruleKey, caseKey, matchSchema, properties, fieldIssues, configured, sectionTitle, summary, stepIssues, external, surface } = form
+const { sections, visible, ruleKey, caseKey, matchSchema, properties, fieldIssues, configured, sectionTitle, summary, stepIssues, external, surface, setOnError } = form
 
 const renaming = ref(false)
 const nameInput = ref<{ inputRef?: HTMLInputElement } | null>(null)
@@ -279,12 +279,6 @@ const actions = computed<DropdownMenuItem[][]>(() => [[
 const onErrorItems = computed(() => (['fail', 'continue', 'route'] as OnError[])
 	.filter(v => v !== 'continue' || props.singlePort)
 	.map(v => ({ label: t(`automations.onError.${v}`), value: v })))
-
-function setOnError(value: OnError) {
-	if (value === 'fail') delete props.step.onError
-	else props.step.onError = value
-	emit('change')
-}
 
 const advancedErrors = computed(() => props.issues.filter(i => i.severity === 'error' && i.path === '/onError').length)
 const title = computed(() => props.trigger ? catalogue.nodeName(props.node, props.step.type) : props.step.name || catalogue.nodeName(props.node, props.step.type))

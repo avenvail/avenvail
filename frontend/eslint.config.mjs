@@ -12,7 +12,7 @@ export default withNuxt(
 			'vue/no-deprecated-filter': 'off',
 			'vue/no-multiple-template-root': 'off',
 			'@typescript-eslint/no-dynamic-delete': 'off',
-			'vue/no-mutating-props': 'warn',
+			'vue/no-mutating-props': 'error',
 			'vue/max-attributes-per-line': 'off',
 		},
 	},

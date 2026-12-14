@@ -54,6 +54,12 @@ export function useStepForm(props: StepFormProps, events: StepFormEvents) {
 		events.change()
 	}
 
+	function setOnError(value: OnError) {
+		if (value === 'fail') delete props.step.onError
+		else props.step.onError = value
+		events.change()
+	}
+
 	const ctx = computed<FieldContext>(() => ({
 		node: props.node,
 		stepId: props.step.id,
@@ -161,6 +167,7 @@ export function useStepForm(props: StepFormProps, events: StepFormEvents) {
 	return {
 		ctx,
 		update,
+		setOnError,
 		properties,
 		required,
 		ruleKey,
