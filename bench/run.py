@@ -172,6 +172,7 @@ def main():
     parser.add_argument("--clients", type=int, nargs="+", default=[4], choices=[1, 2, 4, 8, 16])
     parser.add_argument("--worker", default="ghcr.io/avenvail/avenvail-ocr:0.15.0")
     parser.add_argument("--memory", choices=["512m", "2g", "4g"], default="2g")
+    parser.add_argument("--cpus", type=int, choices=[1, 2, 4], default=4)
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--timeout", type=int, default=600)
     parser.add_argument("--recovery", type=int, default=1)
@@ -186,7 +187,7 @@ def main():
     host = docker("info", "--format", "{{.OperatingSystem}} {{.Architecture}} {{.NCPU}} {{.MemTotal}} {{.ServerVersion}}")
     environment = dict(docker=host, platform=platform.platform(), pillow=PIL.__version__,
                        python=platform.python_version(), storage="local anonymous volume",
-                       memory=args.memory, cpus=4)
+                       memory=args.memory, cpus=args.cpus)
     images = [image_info(ref) for ref in args.image]
     failed = False
     index = 0
@@ -200,7 +201,7 @@ def main():
                     for app in images[::(-1 if rep % 2 else 1)]:
                         index += 1
                         print(case, clients, app["image"], rep + 1, flush=True)
-                        with stack(app["digest"], worker and worker["digest"], args.memory, args.diagnostics) as (client, ids):
+                        with stack(app["digest"], worker and worker["digest"], args.memory, args.diagnostics, args.cpus) as (client, ids):
                             result = measure(client, ids, paths, case, clients, args)
                         result.update(app=app, worker=worker, environment=environment, dataset=data,
                                       case=case, clients=clients, repeat=rep+1)

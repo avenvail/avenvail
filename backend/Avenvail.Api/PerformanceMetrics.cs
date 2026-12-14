@@ -21,6 +21,7 @@ internal static class PerformanceMetrics
     internal static readonly Histogram<double> UploadAutocommitWrite = Meter.CreateHistogram<double>("avenvail.upload.autocommit_write", "ms");
     internal static readonly Histogram<double> UploadWritePath = Meter.CreateHistogram<double>("avenvail.upload.write_path", "ms");
     internal static readonly Histogram<double> Claim = Meter.CreateHistogram<double>("avenvail.job.claim", "ms");
+    internal static readonly Histogram<double> Pickup = Meter.CreateHistogram<double>("avenvail.job.pickup", "ms");
     internal static readonly Histogram<double> Job = Meter.CreateHistogram<double>("avenvail.job.execute", "ms");
     internal static readonly Histogram<double> TransactionBegin = Meter.CreateHistogram<double>("avenvail.db.transaction.begin", "ms");
     internal static readonly Histogram<double> TransactionCommit = Meter.CreateHistogram<double>("avenvail.db.transaction.commit", "ms");

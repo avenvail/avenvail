@@ -272,7 +272,7 @@ public sealed class StopExecutor : INodeExecutor<StopNode.Settings>
 /// <summary>Rule evaluation. Comparisons on missing or null values are false, with a note saying which.</summary>
 public static class Rules
 {
-    private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(50);
+    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
 
     /// <param name="Reason">Why a comparison couldn't be made: missing, null, no-operand or incomparable.</param>
     public readonly record struct Result(bool Matched, string? Note = null, string? Reason = null);

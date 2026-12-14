@@ -60,12 +60,13 @@ public sealed class ImageProcessor : IFileProcessor
         var targetW = Math.Max(1, (int)Math.Round(info.Width * scale));
         var targetH = Math.Max(1, (int)Math.Round(info.Height * scale));
         using var resized = decoded.Width == targetW && decoded.Height == targetH
-            ? decoded.Copy()
+            ? null
             : decoded.Resize(new SKImageInfo(targetW, targetH, SKColorType.Rgba8888, SKAlphaType.Premul), new SKSamplingOptions(SKCubicResampler.Mitchell))
               ?? throw new PermanentJobException("The image could not be resized.");
-        using var upright = Orient(resized, origin);
-        using var image = SKImage.FromBitmap(upright);
-        using var data = image.Encode(SKEncodedImageFormat.Webp, Quality) ?? throw new InvalidOperationException("WebP encoding failed.");
+        using var turned = Upright(resized ?? decoded, origin);
+        var upright = turned ?? resized ?? decoded;
+        using var pixels = upright.PeekPixels();
+        using var data = pixels.Encode(new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossy, Quality)) ?? throw new InvalidOperationException("WebP encoding failed.");
 
         var result = new ProcessorResult { Facts = new FileFacts(width, height, takenAt) };
         result.Derivatives.Add(new DerivativeOutput(DerivativeKinds.Thumbnail, "image/webp", data.ToArray(), upright.Width, upright.Height));
@@ -89,11 +90,15 @@ public sealed class ImageProcessor : IFileProcessor
         return null;
     }
 
-    internal static SKBitmap Orient(SKBitmap source, SKEncodedOrigin origin)
+    /// <summary>A new bitmap of the source turned upright per its EXIF origin; the caller disposes both.</summary>
+    internal static SKBitmap Orient(SKBitmap source, SKEncodedOrigin origin) => Upright(source, origin) ?? source.Copy();
+
+    /// <summary>The source turned upright per its EXIF origin, or null when it already is, so no copy is made.</summary>
+    private static SKBitmap? Upright(SKBitmap source, SKEncodedOrigin origin)
     {
         if (origin is SKEncodedOrigin.TopLeft or SKEncodedOrigin.Default)
         {
-            return source.Copy();
+            return null;
         }
         var swap = origin is SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
         var (w, h) = swap ? (source.Height, source.Width) : (source.Width, source.Height);
@@ -132,7 +137,8 @@ public sealed class ImageProcessor : IFileProcessor
                 canvas.RotateDegrees(-90);
                 break;
         }
-        using var sourceImage = SKImage.FromBitmap(source);
+        using var pixmap = source.PeekPixels();
+        using var sourceImage = SKImage.FromPixels(pixmap);
         canvas.DrawImage(sourceImage, 0, 0, SKSamplingOptions.Default);
         return target;
     }

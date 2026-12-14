@@ -47,7 +47,7 @@ RUN dotnet test workers/transcribe/Avenvail.Transcribe.Worker.Tests -c Release
 
 # NVIDIA's CUDA 12.9 base with only the cuBLAS libraries whisper.cpp needs, and the .NET runtime copied in.
 # Without a GPU, whisper.cpp falls back to the CPU build that ships alongside.
-FROM nvidia/cuda:12.9.1-base-ubuntu24.04@sha256:29e5e3425e2e0f5a4e97c9fb4695ba4887cd78210a43cf94c3bcafc6ab01c5e6 AS cuda
+FROM nvidia/cuda:12.9.2-base-ubuntu24.04@sha256:bb0d3cf98bade70e5bf3e15d92355d1418b9628f59b7ed853e83ea66ff20fa49 AS cuda
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libcublas-12-9 ffmpeg libgomp1 ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
