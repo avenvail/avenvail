@@ -26,7 +26,7 @@ public sealed class AvenvailTranscriptionConnection : ConnectionTypeDescriptor<A
     public override string Icon => "i-lucide-audio-lines";
     public override string Category => ConnectionCategories.Transcription;
     public override string? SetupUrl => "https://docs.avenvail.dev/transcription";
-    public override IReadOnlyList<string> Keywords => ["transcription", "transcribe", "speech", "whisper", "audio", "captions", "subtitles"];
+    public override IReadOnlyList<string> Keywords => ["transcription", "transcribe", "speech", "speech to text", "whisper", "audio", "captions", "subtitles"];
 
     public override IReadOnlyList<ProvidedCapability> Provides =>
     [
@@ -45,7 +45,7 @@ public sealed class AvenvailTranscriptionConnection : ConnectionTypeDescriptor<A
         {
             DocsPath = "/transcription",
             SetupUrl = "https://docs.avenvail.dev/transcription",
-            Keywords = ["transcription", "transcribe", "speech", "whisper", "audio", "captions", "subtitles"],
+            Keywords = ["transcription", "transcribe", "speech", "speech to text", "whisper", "audio", "captions", "subtitles"],
             Setup = "Runs whisper.cpp in a container next to Avenvail, so recordings never leave your server. Start it with docker compose --profile transcribe up -d, then use its AVENVAIL_TRANSCRIBE_TOKEN value as the API key. Install a model on the connection's page once it's saved.",
         },
     ];

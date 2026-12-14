@@ -15775,7 +15775,7 @@
 				"latest": true,
 				"workflowKinds": null,
 				"aliases": [
-					"Speech to text",
+					"Transcription",
 					"Transcription",
 					"Whisper"
 				],
@@ -19835,7 +19835,7 @@
 				},
 				{
 					"id": "avenvail.transcription.openai-compatible",
-					"name": "Speech-to-text server",
+					"name": "Transcription server",
 					"description": "Any server with an OpenAI-compatible audio API, such as Speaches, LocalAI or the whisper.cpp server",
 					"icon": "i-lucide-audio-lines",
 					"pluginId": "avenvail.transcription",
@@ -20072,7 +20072,7 @@
 						},
 						{
 							"id": "generic",
-							"name": "Other speech-to-text server",
+							"name": "Other transcription server",
 							"description": "Any server with OpenAI's /audio/transcriptions API",
 							"icon": "i-lucide-audio-lines",
 							"settings": {
@@ -20100,7 +20100,7 @@
 					],
 					"category": "transcription",
 					"logo": null,
-					"setupUrl": "https://docs.avenvail.dev/transcription/connections#speech-to-text-servers",
+					"setupUrl": "https://docs.avenvail.dev/transcription/connections#transcription-servers",
 					"keywords": [
 						"transcription",
 						"speech",

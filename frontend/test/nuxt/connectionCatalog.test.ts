@@ -124,6 +124,18 @@ describe('ConnectionsServicePicker', () => {
 		for (const row of wrapper.findAll('[role="option"]')) expect(row.classes()).toContain('scroll-mt-12')
 	})
 
+	it('names the transcription category Transcription, and still finds it by speech to text', async () => {
+		const transcription = [
+			service('worker', 'Avenvail Transcription', 'transcription', null, { keywords: ['speech to text'] }),
+			service('server', 'Transcription server', 'transcription', 'custom', { keywords: ['speech to text'] }),
+		]
+		const wrapper = await mountSuspended(ConnectionsServicePicker, { props: { services: transcription } })
+		mounted.push(wrapper)
+		expect(text(wrapper, '[data-testid="connection-section-transcription"] > div:first-child')).toEqual(['Transcription 2'])
+		await wrapper.find('input[data-testid="connection-service-search"]').setValue('speech to text')
+		expect(wrapper.findAll('[role="option"]').map(e => e.attributes('data-testid'))).toEqual(['connection-service-worker', 'connection-service-server'])
+	})
+
 	it('finds services by subheading names in the picker', async () => {
 		const wrapper = await mount()
 		await wrapper.find('input[data-testid="connection-service-search"]').setValue('gateway')
