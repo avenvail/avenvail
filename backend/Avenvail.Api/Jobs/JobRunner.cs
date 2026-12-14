@@ -155,6 +155,7 @@ public sealed class JobRunner(
     /// </summary>
     public async Task<JobState> RunAsync(ClaimedJob job, CancellationToken abort)
     {
+        using var timing = new PerformanceMetrics.Timing(PerformanceMetrics.Job);
         var (state, completion) = await ExecuteAsync(job, abort);
         if (state is JobState.Succeeded or JobState.Failed && completion is { Count: > 0 })
         {

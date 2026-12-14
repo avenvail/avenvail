@@ -86,6 +86,7 @@ public sealed class UploadService(
         using var metered = new MeteredReadStream(request.Content, limits.MaxUploadBytes);
         try
         {
+            using var write = new PerformanceMetrics.Timing(PerformanceMetrics.Storage);
             stored = await storage.PutAsync(key, metered, ct);
         }
         catch
@@ -119,7 +120,10 @@ public sealed class UploadService(
             };
 
             // Not cancellable: once bytes are stored, finishing the commit is cheaper than cleanup.
+            var begin = new PerformanceMetrics.Timing(PerformanceMetrics.Begin);
             await using var tx = await db.Database.BeginTransactionAsync(CancellationToken.None);
+            begin.Dispose();
+            using var transaction = new PerformanceMetrics.Timing(PerformanceMetrics.Transaction);
             var activated = await db.Blobs
                 .Where(b => b.Id == blobId && b.State == BlobState.Pending)
                 .ExecuteUpdateAsync(s => s

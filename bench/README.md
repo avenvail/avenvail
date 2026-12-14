@@ -1,0 +1,51 @@
+# Upload benchmarks
+
+Run from the repository root on a quiet host with Linux Docker (cgroup v2, at least four CPUs), Python 3.11+ and Pillow 13.0.0. Use the .NET 10 SDK for optional diagnostics. Use trusted local Avenvail images. No running instance, host data path, access token or Compose project is required.
+
+```sh
+python -m pip install Pillow==13.0.0
+python -m unittest discover -s bench
+docker pull ghcr.io/avenvail/avenvail:0.14.1
+docker build --build-arg REVISION="$(git rev-parse HEAD)" -t av-bench:candidate .
+python bench/run.py --image av-bench:candidate
+python bench/run.py --image ghcr.io/avenvail/avenvail:0.14.1 --image av-bench:candidate --case mixed unique --repeat 3 --recovery 5
+```
+
+Each run starts a new app on a random loopback port with a private Docker network and anonymous volumes. The harness sets up a temporary account, creates an upload token, and removes only containers, volumes and networks it created. The read-only queue observer uses a pinned Python image, pulled on first use. The app and optional OCR worker each get four CPUs and a 2 GiB limit by default. Use `--memory 512m` for the constrained case. The app upload limit is raised to 1 GiB.
+
+## Workloads
+
+The data is synthetic. Comparing results with a different dataset or host can be misleading. The mixed set has 20 screenshot-like PNGs, four text PDFs, three image PDFs and 15 noise JPEGs, three at 4000 × 3000. A cold burst starts after account setup. The first upload includes any remaining initialization.
+
+| Case | Work |
+| --- | --- |
+| smoke | Four files, one per format |
+| mixed | 42 fixtures repeated ten times |
+| unique | 420 individually generated files in the same proportions |
+| identical | 420 copies of one PNG |
+| photos | 30 large JPEG uploads |
+| stream | One 1 GiB zero-filled stream |
+| library | 10,000 small binary uploads with distinct names and identical contents |
+| ocr | Mixed set with the searchable-images workflow and local worker |
+| idle | Two minutes of rest followed by 15 minutes of sampling |
+
+```sh
+python bench/run.py --image av-bench:candidate --case mixed --clients 1 2 4 8 16
+python bench/run.py --image av-bench:candidate --case idle
+docker pull ghcr.io/avenvail/avenvail-ocr:0.14.1
+python bench/run.py --image av-bench:candidate --case ocr --worker ghcr.io/avenvail/avenvail-ocr:0.14.1
+dotnet build bench/hook -c Release
+python bench/run.py --image av-bench:candidate --case mixed --diagnostics
+```
+
+## Reading a run
+
+Each timestamped directory under `bench/results` contains raw JSON per run and a Markdown comparison. Image order reverses on alternating repeats. Compare medians and inspect individual runs for variance. Use the same case, clients, resource limits and recovery window. Record the image digest as well as the source revision, especially for local builds. The manual GitHub workflow uploads the same files as an artifact. It does not deploy or push images.
+
+- Latency covers sending each multipart request and reading the response. Percentiles use nearest rank on successful uploads. Throughput counts accepted files per burst second. Status 0 includes transport errors and size mismatches. Returned link pairs are checked without persisting their values.
+- Search and drain times start at the last response. The search probes check a filename, all text PDF markers where applicable, and all 200 PNG markers with OCR. Drain is the first of three consecutive quiet samples after the burst. A nonzero exit signals upload, link, job, search or drain failure. Extend `--timeout` for slow backlogs.
+- Queue rows contain elapsed seconds, queued, running, undispatched, succeeded and failed counts. Only future recurring work is excluded. The observer polls SQLite every half second.
+- App and worker rows contain elapsed seconds, cgroup memory minus inactive file cache in bytes, cumulative CPU microseconds and process RSS bytes. Samples are about a second apart and can miss brief peaks. CPU is a percentage of one core across the measurement window, including processing and recovery. MB is decimal. Final memory is the last sample after waiting `--recovery` seconds following the probes. Sampling itself consumes some CPU.
+- The optional startup hook records managed bytes, cumulative allocation and GC counts, EF command counts and cumulative timing totals. On instrumented builds the upload transaction begin timer includes acquisition overhead. Transaction duration covers work through commit. Storage includes flush, and job timing includes completion handling. Overlapping durations cannot be added together. No SQL text, credentials or uploaded content are collected.
+
+For overhead, compare an unchanged build and the instrumented candidate with diagnostics off, then repeat with diagnostics on separately. Keep diagnostic runs out of the milestone comparison. Do not run tests or builds alongside a timed comparison.
