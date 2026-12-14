@@ -60,6 +60,30 @@ public sealed class UploadService(
 {
     public async Task<UploadResult> UploadAsync(UploadRequest request, CancellationToken ct)
     {
+        using var operation = PerformanceMetrics.Start("upload");
+        var started = PerformanceMetrics.Tracked is not null ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        try
+        {
+            return await UploadCoreAsync(request, ct);
+        }
+        finally
+        {
+            if (started != 0 && PerformanceMetrics.Tracked is { } tracked)
+            {
+                var begin = tracked.BeginWait;
+                var writes = tracked.AutocommitWrite;
+                PerformanceMetrics.UploadBeginWait.Record(begin.TotalMilliseconds);
+                PerformanceMetrics.UploadAutocommitWrite.Record(writes.TotalMilliseconds);
+                PerformanceMetrics.UploadWritePath.Record((begin + writes).TotalMilliseconds);
+                PerformanceMetrics.UploadService.Record(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                    new KeyValuePair<string, object?>("begin_wait", PerformanceMetrics.WaitBucket(begin)),
+                    new KeyValuePair<string, object?>("write_path", PerformanceMetrics.WaitBucket(begin + writes)));
+            }
+        }
+    }
+
+    private async Task<UploadResult> UploadCoreAsync(UploadRequest request, CancellationToken ct)
+    {
         var limits = options.Value;
         if (storage is IStorageCapacity capacity && capacity.GetAvailableBytes() is { } available &&
             available - limits.MaxUploadBytes < limits.MinFreeDiskBytes)
@@ -79,13 +103,17 @@ public sealed class UploadService(
             State = BlobState.Pending,
         };
         db.Blobs.Add(reservation);
-        await db.SaveChangesAsync(ct);
+        using (new PerformanceMetrics.Timing(PerformanceMetrics.Reserve))
+        {
+            await db.SaveChangesAsync(ct);
+        }
         db.Entry(reservation).State = EntityState.Detached;
 
         StoredObject stored;
         using var metered = new MeteredReadStream(request.Content, limits.MaxUploadBytes);
         try
         {
+            using var write = new PerformanceMetrics.Timing(PerformanceMetrics.Storage);
             stored = await storage.PutAsync(key, metered, ct);
         }
         catch
@@ -119,7 +147,10 @@ public sealed class UploadService(
             };
 
             // Not cancellable: once bytes are stored, finishing the commit is cheaper than cleanup.
+            var begin = new PerformanceMetrics.Timing(PerformanceMetrics.Begin);
             await using var tx = await db.Database.BeginTransactionAsync(CancellationToken.None);
+            begin.Dispose();
+            using var transaction = new PerformanceMetrics.Timing(PerformanceMetrics.Transaction);
             var activated = await db.Blobs
                 .Where(b => b.Id == blobId && b.State == BlobState.Pending)
                 .ExecuteUpdateAsync(s => s

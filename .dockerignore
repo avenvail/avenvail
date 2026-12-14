@@ -28,6 +28,7 @@ inbox
 *.patch
 .git
 .data
+bench
 data
 .env
 *:Zone.Identifier

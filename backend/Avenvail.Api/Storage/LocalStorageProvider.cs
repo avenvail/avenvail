@@ -34,7 +34,10 @@ public sealed class LocalStorageProvider : IStorageProvider, IStorageCapacity, I
             await using (var fs = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None, BufferSize, FileOptions.Asynchronous))
             {
                 await content.CopyToAsync(fs, BufferSize, ct);
-                fs.Flush(flushToDisk: true);
+                using (new PerformanceMetrics.Timing(PerformanceMetrics.Flush))
+                {
+                    fs.Flush(flushToDisk: true);
+                }
                 size = fs.Length;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(final)!);
