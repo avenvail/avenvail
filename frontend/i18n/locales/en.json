@@ -5614,7 +5614,7 @@
     "categories": {
       "ai": "AI & language models",
       "ocr": "OCR & document processing",
-      "transcription": "Speech to text",
+      "transcription": "Transcription",
       "media": "Video & audio processing",
       "notifications": "Messaging & notifications",
       "email": "Email",
@@ -5668,7 +5668,7 @@
         "link": "How to set up OCR"
       },
       "transcription": {
-        "text": "Transcription runs in the optional Avenvail Transcription worker, a second container next to Avenvail, or on a speech-to-text server or AI service you connect. To use the worker, start it, create a connection with its API key, then install a model on the connection's page.",
+        "text": "Transcription runs in the optional Avenvail Transcription worker, a second container next to Avenvail, or on a transcription server or AI service you connect. To use the worker, start it, create a connection with its API key, then install a model on the connection's page.",
         "command": "docker compose --profile transcribe up -d",
         "docs": "/transcription",
         "link": "How to set up transcription"
@@ -6730,7 +6730,7 @@
           }
         },
         "openai-compatible": {
-          "name": "Speech-to-text server",
+          "name": "Transcription server",
           "description": "Any server with an OpenAI-compatible audio API, such as Speaches, LocalAI or the whisper.cpp server",
           "settings": {
             "baseUrl": {
@@ -6799,7 +6799,7 @@
               "setup": "Start whisper-server with --inference-path /v1/audio/transcriptions so it answers where Avenvail asks. It serves the one model it was started with."
             },
             "generic": {
-              "name": "Other speech-to-text server",
+              "name": "Other transcription server",
               "description": "Any server with OpenAI's /audio/transcriptions API"
             }
           }

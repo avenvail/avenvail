@@ -26,12 +26,12 @@ public sealed class SpeechServerConnection : ConnectionTypeDescriptor<SpeechServ
             Choice(TranscriptionTranslation.Field, "translate field", Help = "A translate=true field, as LocalAI and the whisper.cpp server take it.")] TranscriptionTranslation Translation = TranscriptionTranslation.None);
 
     public override string Id => TypeId;
-    public override string Name => "Speech-to-text server";
+    public override string Name => "Transcription server";
     public override string Description => "Any server with an OpenAI-compatible audio API, such as Speaches, LocalAI or the whisper.cpp server";
     public override string Icon => "i-lucide-audio-lines";
     public override string Category => ConnectionCategories.Transcription;
-    public override string? SetupUrl => "https://docs.avenvail.dev/transcription/connections#speech-to-text-servers";
-    public override IReadOnlyList<string> Keywords => ["transcription", "speech", "whisper", "openai", "audio", "speaches", "localai", "whisper.cpp"];
+    public override string? SetupUrl => "https://docs.avenvail.dev/transcription/connections#transcription-servers";
+    public override IReadOnlyList<string> Keywords => ["transcription", "speech", "speech to text", "whisper", "openai", "audio", "speaches", "localai", "whisper.cpp"];
 
     public override IReadOnlyList<ProvidedCapability> Provides =>
     [
@@ -70,7 +70,7 @@ public sealed class SpeechServerConnection : ConnectionTypeDescriptor<SpeechServ
             Keywords = ["whisper.cpp", "whisper-server", "ggml"],
             Setup = "Start whisper-server with --inference-path /v1/audio/transcriptions so it answers where Avenvail asks. It serves the one model it was started with.",
         },
-        new("generic", "Other speech-to-text server", "Any server with OpenAI's /audio/transcriptions API", "i-lucide-audio-lines",
+        new("generic", "Other transcription server", "Any server with OpenAI's /audio/transcriptions API", "i-lucide-audio-lines",
             new JsonObject { ["timestamps"] = "segments" }, ConnectionHosting.SelfHosted)
         {
             Group = ConnectionGroups.Custom,
