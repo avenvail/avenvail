@@ -57,6 +57,8 @@ internal static class StartupHook
             allocatedBytes = GC.GetTotalAllocatedBytes(),
             collections = new[] { GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2) },
             commands = Interlocked.Read(ref _commands),
+            threads = ThreadPool.ThreadCount,
+            pendingWork = ThreadPool.PendingWorkItemCount,
             timings = Durations.ToDictionary(x => x.Key, x => x.Value.Snapshot()),
         });
         File.AppendAllText("/tmp/bench.ndjson", line + "\n");
