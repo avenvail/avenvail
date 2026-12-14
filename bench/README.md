@@ -11,7 +11,7 @@ python bench/run.py --image av-bench:candidate
 python bench/run.py --image ghcr.io/avenvail/avenvail:0.15.0 --image av-bench:candidate --case mixed unique --repeat 3 --recovery 5
 ```
 
-Each run starts a new app on a random loopback port with a private Docker network, a private cgroup namespace and anonymous volumes. Before sampling, the harness checks that each container reads its own memory limit, so samples can't come from the host's cgroup. The harness sets up a temporary account, creates an upload token, and removes only containers, volumes and networks it created. The read-only queue observer uses a pinned Python image, pulled on first use. The app and optional OCR worker each get four CPUs and a 2 GiB limit by default. Use `--memory 512m` for the constrained case. The app upload limit is raised to 1 GiB.
+Each run starts a new app on a random loopback port with a private Docker network, a private cgroup namespace and anonymous volumes. Before sampling, the harness checks that each container reads its own memory limit, so samples can't come from the host's cgroup. The harness sets up a temporary account, creates an upload token, and removes only containers, volumes and networks it created. The read-only queue observer uses a pinned Python image, pulled on first use. The app and optional OCR worker each get four CPUs and a 2 GiB limit by default. Use `--cpus 2 --memory 512m` for the constrained case. The app upload limit is raised to 1 GiB.
 
 ## Workloads
 
