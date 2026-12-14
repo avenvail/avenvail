@@ -148,7 +148,7 @@ public sealed class JobRunner(
             var candidate = await (lowFirst ? due.OrderBy(j => j.Priority) : due.OrderByDescending(j => j.Priority))
                 .ThenBy(j => j.DueAt)
                 .ThenBy(j => j.Id)
-                .Select(j => new { j.Id, j.State, j.LeaseToken })
+                .Select(j => new { j.Id, j.State, j.LeaseToken, j.DueAt })
                 .FirstOrDefaultAsync(ct);
             if (candidate is null)
             {
@@ -167,11 +167,31 @@ public sealed class JobRunner(
                     .SetProperty(j => j.StartedAt, now), ct);
             if (claimed == 1)
             {
+                if (candidate.State == JobState.Queued && PerformanceMetrics.Pickup.Enabled)
+                {
+                    PerformanceMetrics.Pickup.Record((now - candidate.DueAt).TotalMilliseconds);
+                }
                 var job = await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == candidate.Id, ct);
                 return new ClaimedJob(job.Id, job.Type, job.Payload, job.Attempts, job.MaxAttempts, job.LeaseToken, worker);
             }
         }
         return null;
+    }
+
+    /// <summary>When the next queued job in <paramref name="lane"/> is due, or null when none is queued.</summary>
+    public async Task<DateTime?> NextDueAsync(JobLane lane, CancellationToken ct)
+    {
+        var longTypes = registry.LongTypes;
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
+        var queued = db.Jobs.Where(j => j.State == JobState.Queued);
+        queued = lane switch
+        {
+            JobLane.Standard => queued.Where(j => !longTypes.Contains(j.Type)),
+            JobLane.Long => queued.Where(j => longTypes.Contains(j.Type)),
+            _ => queued,
+        };
+        return await queued.MinAsync(j => (DateTime?)j.DueAt, ct);
     }
 
     /// <summary>

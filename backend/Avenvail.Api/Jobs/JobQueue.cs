@@ -5,18 +5,122 @@ using Avenvail.Api.Data;
 
 namespace Avenvail.Api.Jobs;
 
-/// <summary>Wakes idle workers when new work is committed, so they don't wait for the next poll.</summary>
+/// <summary>
+/// Wakes idle job loops when work is committed: one standard or long worker for each job queued in its lane, and the
+/// dispatcher when outbox events are added. Loops register before they look for work, so a wake in between isn't missed.
+/// </summary>
 public sealed class JobSignal
 {
-    private TaskCompletionSource _next = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Waiters _standard = new();
+    private readonly Waiters _long = new();
+    private readonly Waiters _dispatch = new();
 
-    /// <summary>Completes on the next <see cref="Notify"/>. Take it before checking for work so a notify in between isn't missed.</summary>
-    public Task Next => Volatile.Read(ref _next).Task;
+    public Waiter Wait(JobLane lane) => (lane == JobLane.Long ? _long : _standard).Add();
 
-    public void Notify() => Interlocked.Exchange(ref _next, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
+    public Waiter WaitForDispatch() => _dispatch.Add();
+
+    public void Notify(int standard, int @long, bool dispatch)
+    {
+        _standard.Wake(standard);
+        _long.Wake(@long);
+        if (dispatch)
+        {
+            _dispatch.Wake(int.MaxValue);
+        }
+    }
+
+    /// <summary>Wakes one worker in each lane, for work queued without the change tracker seeing it.</summary>
+    public void Notify() => Notify(1, 1, false);
+
+    internal sealed class Waiters
+    {
+        private readonly LinkedList<Waiter> _list = new();
+
+        public Waiter Add()
+        {
+            var waiter = new Waiter(this);
+            lock (_list)
+            {
+                waiter.Node = _list.AddLast(waiter);
+            }
+            return waiter;
+        }
+
+        public void Wake(int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                Waiter waiter;
+                lock (_list)
+                {
+                    if (_list.First is not { } first)
+                    {
+                        return;
+                    }
+                    _list.RemoveFirst();
+                    waiter = first.Value;
+                    waiter.Node = null;
+                }
+                waiter.Woken.TrySetResult();
+            }
+        }
+
+        public bool Remove(Waiter waiter)
+        {
+            lock (_list)
+            {
+                if (waiter.Node is null)
+                {
+                    return false;
+                }
+                _list.Remove(waiter.Node);
+                waiter.Node = null;
+                return true;
+            }
+        }
+    }
+
+    public sealed class Waiter : IDisposable
+    {
+        private readonly Waiters _owner;
+
+        internal Waiter(Waiters owner) => _owner = owner;
+
+        internal LinkedListNode<Waiter>? Node { get; set; }
+
+        internal TaskCompletionSource Woken { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Task => Woken.Task;
+
+        /// <summary>
+        /// Stops waiting because the loop found work by itself. A wake it was sent meanwhile goes to the next waiter,
+        /// since it was meant for work this loop won't get to soon.
+        /// </summary>
+        public void Pass()
+        {
+            if (!_owner.Remove(this) && Woken.Task.IsCompleted)
+            {
+                _owner.Wake(1);
+            }
+        }
+
+        public void Dispose() => _owner.Remove(this);
+    }
 }
 
-public sealed class JobSignalInterceptor(JobSignal signal) : SaveChangesInterceptor, IDbTransactionInterceptor
+/// <summary>What a save queued, so the interceptor can wake just the loops that have work.</summary>
+internal sealed class PendingWake
+{
+    public int Standard;
+    public int Long;
+    public bool Dispatch;
+
+    public bool Any => Standard > 0 || Long > 0 || Dispatch;
+
+    public void Clear() => (Standard, Long, Dispatch) = (0, 0, false);
+}
+
+public sealed class JobSignalInterceptor(JobSignal signal, JobRegistry registry) : SaveChangesInterceptor, IDbTransactionInterceptor
 {
     public Task TransactionCommittedAsync(System.Data.Common.DbTransaction transaction, TransactionEndEventData eventData, CancellationToken ct = default)
     {
@@ -38,6 +142,7 @@ public sealed class JobSignalInterceptor(JobSignal signal) : SaveChangesIntercep
         if (eventData.Context is AvenvailDbContext db)
         {
             db.SignalJobsOnSave = false;
+            db.PendingWake.Clear();
         }
     }
 
@@ -65,21 +170,49 @@ public sealed class JobSignalInterceptor(JobSignal signal) : SaveChangesIntercep
         return base.SavedChanges(eventData, result);
     }
 
-    private static void Mark(DbContext? context)
+    private void Mark(DbContext? context)
     {
-        if (context is AvenvailDbContext db && db.ChangeTracker.Entries().Any(e => e.State == EntityState.Added && e.Entity is Job or OutboxEvent))
+        if (context is not AvenvailDbContext db)
         {
-            db.SignalJobsOnSave = true;
+            return;
+        }
+        var pending = db.PendingWake;
+        foreach (var entry in db.ChangeTracker.Entries())
+        {
+            switch (entry.Entity)
+            {
+                case OutboxEvent when entry.State == EntityState.Added:
+                    pending.Dispatch = true;
+                    break;
+                case Job { State: JobState.Queued } job when entry.State == EntityState.Added
+                    || (entry.State == EntityState.Modified && (entry.Property(nameof(Job.DueAt)).IsModified || entry.Property(nameof(Job.State)).IsModified)):
+                    if (registry.Find(job.Type)?.Long == true)
+                    {
+                        pending.Long++;
+                    }
+                    else
+                    {
+                        pending.Standard++;
+                    }
+                    break;
+            }
+        }
+        if (db.SignalJobsOnSave)
+        {
+            pending.Standard = Math.Max(pending.Standard, 1);
+            pending.Long = Math.Max(pending.Long, 1);
+            db.SignalJobsOnSave = false;
         }
     }
 
     // A save inside an explicit transaction is only visible to workers once it commits.
     private void Flush(DbContext? context, bool committed)
     {
-        if (context is AvenvailDbContext { SignalJobsOnSave: true } db && (committed || db.Database.CurrentTransaction is null))
+        if (context is AvenvailDbContext db && db.PendingWake.Any && (committed || db.Database.CurrentTransaction is null))
         {
-            db.SignalJobsOnSave = false;
-            signal.Notify();
+            var pending = db.PendingWake;
+            signal.Notify(pending.Standard, pending.Long, pending.Dispatch);
+            pending.Clear();
         }
     }
 }

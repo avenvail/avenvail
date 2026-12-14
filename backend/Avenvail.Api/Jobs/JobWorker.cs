@@ -9,8 +9,14 @@ namespace Avenvail.Api.Jobs;
 /// </summary>
 public sealed class JobWorker(JobRunner runner, JobSignal signal, IOptions<AvenvailOptions> options, ILogger<JobWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan ScheduleInterval = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// Longest an idle loop sleeps. Work queued in this process wakes it sooner; this bounds how long a job whose lease
+    /// expired, or one queued without a wake, waits.
+    /// </summary>
+    internal static readonly TimeSpan MaxIdle = TimeSpan.FromSeconds(60);
+
+    /// <summary>Recurring jobs are scheduled again when one finishes; this is the fallback for one that was removed.</summary>
+    private static readonly TimeSpan ScheduleInterval = TimeSpan.FromMinutes(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -52,11 +58,16 @@ public sealed class JobWorker(JobRunner runner, JobSignal signal, IOptions<Avenv
     {
         while (!stopping.IsCancellationRequested)
         {
-            var wake = signal.Next;
+            using var wake = signal.Wait(lane);
             ClaimedJob? job = null;
+            DateTime? nextDue = null;
             try
             {
                 job = await runner.ClaimAsync(worker, CancellationToken.None, lane);
+                if (job is null)
+                {
+                    nextDue = await runner.NextDueAsync(lane, CancellationToken.None);
+                }
             }
             catch (Exception e)
             {
@@ -64,6 +75,7 @@ public sealed class JobWorker(JobRunner runner, JobSignal signal, IOptions<Avenv
             }
             if (job is not null)
             {
+                wake.Pass();
                 try
                 {
                     await runner.RunAsync(job, abort);
@@ -74,11 +86,21 @@ public sealed class JobWorker(JobRunner runner, JobSignal signal, IOptions<Avenv
                 }
                 continue;
             }
-            if (!await WaitAsync(wake, stopping))
+            if (!await WaitAsync(wake.Task, Until(nextDue), stopping))
             {
                 return;
             }
         }
+    }
+
+    private static TimeSpan Until(DateTime? due)
+    {
+        if (due is not { } at)
+        {
+            return MaxIdle;
+        }
+        var wait = at - DateTime.UtcNow;
+        return wait <= TimeSpan.Zero ? TimeSpan.Zero : wait < MaxIdle ? wait : MaxIdle;
     }
 
     private async Task DispatchAsync(CancellationToken stopping)
@@ -86,7 +108,7 @@ public sealed class JobWorker(JobRunner runner, JobSignal signal, IOptions<Avenv
         var nextSchedule = DateTime.MinValue;
         while (!stopping.IsCancellationRequested)
         {
-            var wake = signal.Next;
+            using var wake = signal.WaitForDispatch();
             try
             {
                 while (await runner.DispatchOutboxAsync(stopping) == JobRunner.DispatchBatchSize)
@@ -106,18 +128,23 @@ public sealed class JobWorker(JobRunner runner, JobSignal signal, IOptions<Avenv
             {
                 logger.LogError(e, "Dispatching events or scheduling jobs failed");
             }
-            if (!await WaitAsync(wake, stopping))
+            var untilSchedule = nextSchedule - DateTime.UtcNow;
+            if (!await WaitAsync(wake.Task, untilSchedule < MaxIdle ? untilSchedule : MaxIdle, stopping))
             {
                 return;
             }
         }
     }
 
-    private static async Task<bool> WaitAsync(Task wake, CancellationToken stopping)
+    private static async Task<bool> WaitAsync(Task wake, TimeSpan timeout, CancellationToken stopping)
     {
+        if (timeout <= TimeSpan.Zero)
+        {
+            return !stopping.IsCancellationRequested;
+        }
         try
         {
-            await wake.WaitAsync(PollInterval, stopping);
+            await wake.WaitAsync(timeout, stopping);
         }
         catch (TimeoutException)
         {
