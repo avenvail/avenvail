@@ -96,7 +96,8 @@ def measure(client, ids, paths, case, concurrency, args):
         sum(r["status"] == 201 for r in rows) / elapsed, 2),
         failed=sum(r["status"] != 201 for r in rows),
         missing_links=sum(r["status"] == 201 and not r["link"] for r in rows),
-        search_s=ready, drain_s=drain, failed_jobs=queue[-1][5],
+        search_s=ready, drain_s=drain, total_s=None if drain is None else round(elapsed + drain, 3),
+        failed_jobs=queue[-1][5],
         **resources(series))
     runtime = {}
     if args.diagnostics:
@@ -107,28 +108,46 @@ def measure(client, ids, paths, case, concurrency, args):
                 start_s=start-origin, end_s=end-origin, expected=expected)
 
 
+def diagnostics(runtime):
+    """Count, mean and max per meter instrument from the app's last diagnostics sample."""
+    samples = runtime.get("app") or []
+    if not samples:
+        return {}
+    timings = samples[-1]["timings"]
+    return {name: dict(count=t["count"], mean=round(t["sum"] / t["count"], 2) if t["count"] else None,
+                       max=round(t["max"], 2))
+            for name, t in sorted(timings.items())}
+
+
 def report(folder):
     groups = defaultdict(list)
     lines = ["# Avenvail synthetic benchmark", "",
-             "| Run | Image | Case | Clients | Files/s | p50 ms | p95 ms | p99 ms | Failed | Missing links | Search s | Drain s | Peak MB | CPU % |",
-             "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+             "| Run | Image | Case | Clients | Files/s | p50 ms | p95 ms | p99 ms | Failed | Missing links | Search s | Drain s | Total s | Peak MB | CPU % |",
+             "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    detail = []
     for path in sorted(folder.glob("*.json")):
         result = json.loads(path.read_text())
         s = result["summary"]
         groups[(result["app"]["image"], result["case"], result["clients"])].append(s)
         cells = [path.stem, result["app"]["image"], result["case"], result["clients"]]
         cells += [s[k] for k in ("files_s", "p50", "p95", "p99", "failed", "missing_links",
-                                  "search_s", "drain_s", "peak_mb", "cpu_pct")]
+                                  "search_s", "drain_s", "total_s", "peak_mb", "cpu_pct")]
         lines.append("| " + " | ".join("—" if x is None else str(x) for x in cells) + " |")
+        if result.get("runtime"):
+            detail.extend(["", f"### {path.stem}", "", "| Instrument | Count | Mean | Max |", "|---|---:|---:|---:|"])
+            detail.extend(f"| {name} | {d['count']} | {d['mean']} | {d['max']} |"
+                          for name, d in diagnostics(result["runtime"]).items())
     lines.extend(["", "## Medians across runs", "",
-                  "| Image | Case | Clients | Runs | Files/s | p50 ms | p95 ms | Search s | Drain s | Median MB | Peak MB | Final MB | CPU % |",
-                  "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"])
+                  "| Image | Case | Clients | Runs | Files/s | p50 ms | p95 ms | Search s | Drain s | Total s | Median MB | Peak MB | Final MB | CPU % |",
+                  "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"])
     for group, rows in groups.items():
         cells = [*group, len(rows)]
-        for key in ("files_s", "p50", "p95", "search_s", "drain_s", "median_mb", "peak_mb", "final_mb", "cpu_pct"):
+        for key in ("files_s", "p50", "p95", "search_s", "drain_s", "total_s", "median_mb", "peak_mb", "final_mb", "cpu_pct"):
             values = [r.get(key) for r in rows]
             cells.append(round(statistics.median(values), 3) if None not in values else "—")
         lines.append("| " + " | ".join(map(str, cells)) + " |")
+    if detail:
+        lines.extend(["", "## Diagnostics", "", "Each table is the app's last sample: totals since it started. Durations overlap, so don't add them together.", *detail])
     (folder / "report.md").write_text("\n".join(lines) + "\n", encoding="utf8")
 
 

@@ -91,6 +91,8 @@ public sealed class JobRunner(
 
     public async Task<ClaimedJob?> ClaimAsync(string worker, CancellationToken ct, JobLane lane = JobLane.Any)
     {
+        using var operation = PerformanceMetrics.Start("job.claim");
+        using var timing = new PerformanceMetrics.Timing(PerformanceMetrics.Claim);
         var longTypes = registry.LongTypes;
         if (lane == JobLane.Long && longTypes.Length == 0)
         {
@@ -155,6 +157,7 @@ public sealed class JobRunner(
     /// </summary>
     public async Task<JobState> RunAsync(ClaimedJob job, CancellationToken abort)
     {
+        using var operation = PerformanceMetrics.Start("job");
         using var timing = new PerformanceMetrics.Timing(PerformanceMetrics.Job);
         var (state, completion) = await ExecuteAsync(job, abort);
         if (state is JobState.Succeeded or JobState.Failed && completion is { Count: > 0 })
@@ -308,6 +311,7 @@ public sealed class JobRunner(
     /// <summary>Turns undispatched outbox events into jobs for their subscribers. Returns how many events were dispatched.</summary>
     public async Task<int> DispatchOutboxAsync(CancellationToken ct)
     {
+        using var operation = PerformanceMetrics.Start("dispatch");
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
         var queue = scope.ServiceProvider.GetRequiredService<JobQueue>();
@@ -349,6 +353,7 @@ public sealed class JobRunner(
     /// <summary>Makes sure each recurring job has its next run queued.</summary>
     public async Task ScheduleRecurringAsync(CancellationToken ct)
     {
+        using var operation = PerformanceMetrics.Start("schedule");
         await _scheduling.WaitAsync(ct);
         try
         {

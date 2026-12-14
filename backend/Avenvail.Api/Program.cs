@@ -71,10 +71,11 @@ builder.Services.Configure<AvenvailOptions>(builder.Configuration.GetSection(Ave
 
 builder.Services.AddSingleton<JobSignal>();
 builder.Services.AddSingleton<JobSignalInterceptor>();
+builder.Services.AddSingleton<PerformanceInterceptor>();
 builder.Services.AddLiveUpdates();
 builder.Services.AddDbContext<AvenvailDbContext>((sp, o) =>
 {
-    o.AddInterceptors(sp.GetRequiredService<JobSignalInterceptor>(), sp.GetRequiredService<LiveInterceptor>());
+    o.AddInterceptors(sp.GetRequiredService<JobSignalInterceptor>(), sp.GetRequiredService<LiveInterceptor>(), sp.GetRequiredService<PerformanceInterceptor>());
     o.UseSqlite($"Data Source={Path.Combine(dbDir, "avenvail.db")}");
     if (builder.Environment.IsEnvironment("Testing"))
     {

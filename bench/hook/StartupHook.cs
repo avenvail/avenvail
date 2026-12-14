@@ -25,10 +25,27 @@ internal static class StartupHook
                 listener.EnableMeasurementEvents(instrument);
             }
         };
-        Listener.SetMeasurementEventCallback<double>((instrument, value, _, _) =>
-            Durations.GetOrAdd(instrument.Name, static _ => new Totals()).Record(value));
+        Listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) =>
+            Durations.GetOrAdd(Key(instrument, tags), static _ => new Totals()).Record(value));
+        Listener.SetMeasurementEventCallback<long>((instrument, value, tags, _) =>
+            Durations.GetOrAdd(Key(instrument, tags), static _ => new Totals()).Record(value));
         Listener.Start();
         _timer = new Timer(Sample, null, 1000, 1000);
+    }
+
+    private static string Key(Instrument instrument, ReadOnlySpan<KeyValuePair<string, object?>> tags)
+    {
+        if (tags.Length == 0)
+        {
+            return instrument.Name;
+        }
+        var parts = new string[tags.Length];
+        for (var i = 0; i < tags.Length; i++)
+        {
+            parts[i] = $"{tags[i].Key}={tags[i].Value}";
+        }
+        Array.Sort(parts, StringComparer.Ordinal);
+        return $"{instrument.Name}{{{string.Join(',', parts)}}}";
     }
 
     private static void Sample(object? state)
@@ -48,14 +65,16 @@ internal static class StartupHook
     private sealed class Totals
     {
         private long _count;
-        private double _milliseconds;
+        private double _sum;
+        private double _max;
 
-        internal void Record(double ms)
+        internal void Record(double value)
         {
             lock (this)
             {
                 _count++;
-                _milliseconds += ms;
+                _sum += value;
+                _max = Math.Max(_max, value);
             }
         }
 
@@ -63,7 +82,7 @@ internal static class StartupHook
         {
             lock (this)
             {
-                return new { count = _count, ms = _milliseconds };
+                return new { count = _count, sum = _sum, max = _max };
             }
         }
     }

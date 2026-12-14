@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from dataset import dataset, manifest
-from run import latency, report, resources, settle
+from run import diagnostics, latency, report, resources, settle
 from stack import Client
 
 
@@ -63,8 +63,27 @@ class BenchmarkTests(unittest.TestCase):
             folder = Path(tmp)
             for i, rate in enumerate([3, 100, 5]):
                 summary = dict(files_s=rate, p50=1, p95=2, p99=3, failed=0, missing_links=0,
-                               search_s=1, drain_s=2, peak_mb=20, cpu_pct=50, median_mb=10)
+                               search_s=1, drain_s=2, total_s=7, peak_mb=20, cpu_pct=50, median_mb=10)
                 data = dict(summary=summary, app=dict(image="app"), clients=4, case="mixed")
                 (folder / f"{i}.json").write_text(json.dumps(data))
             report(folder)
             self.assertIn("| app | mixed | 4 | 3 | 5 |", (folder / "report.md").read_text(encoding="utf8"))
+
+    def test_report_lists_total_time_and_diagnostics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            summary = dict(files_s=10, p50=1, p95=2, p99=3, failed=0, missing_links=0, search_s=1,
+                           drain_s=2, total_s=7.5, peak_mb=20, cpu_pct=50, median_mb=10, final_mb=9)
+            timings = {"avenvail.upload.duration{lock_wait=lt150}": dict(count=4, sum=100.0, max=40.0)}
+            runtime = dict(app=[dict(timings={}), dict(timings=timings)])
+            data = dict(summary=summary, app=dict(image="app"), clients=4, case="mixed", runtime=runtime)
+            (folder / "1.json").write_text(json.dumps(data))
+            report(folder)
+            text = (folder / "report.md").read_text(encoding="utf8")
+            self.assertIn("| 2 | 7.5 | 20 |", text)
+            self.assertIn("| avenvail.upload.duration{lock_wait=lt150} | 4 | 25.0 | 40.0 |", text)
+
+    def test_diagnostics_handles_runs_without_samples(self):
+        self.assertEqual(diagnostics({}), {})
+        zero = dict(app=[dict(timings={"a": dict(count=0, sum=0, max=0)})])
+        self.assertEqual(diagnostics(zero), {"a": dict(count=0, mean=None, max=0)})

@@ -60,6 +60,26 @@ public sealed class UploadService(
 {
     public async Task<UploadResult> UploadAsync(UploadRequest request, CancellationToken ct)
     {
+        using var operation = PerformanceMetrics.Start("upload");
+        var started = PerformanceMetrics.Upload.Enabled || PerformanceMetrics.UploadLockWait.Enabled ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        try
+        {
+            return await UploadCoreAsync(request, ct);
+        }
+        finally
+        {
+            if (started != 0)
+            {
+                var wait = PerformanceMetrics.LockWait;
+                PerformanceMetrics.UploadLockWait.Record(wait.TotalMilliseconds);
+                PerformanceMetrics.Upload.Record(System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+                    new KeyValuePair<string, object?>("lock_wait", PerformanceMetrics.WaitBucket(wait)));
+            }
+        }
+    }
+
+    private async Task<UploadResult> UploadCoreAsync(UploadRequest request, CancellationToken ct)
+    {
         var limits = options.Value;
         if (storage is IStorageCapacity capacity && capacity.GetAvailableBytes() is { } available &&
             available - limits.MaxUploadBytes < limits.MinFreeDiskBytes)
@@ -79,7 +99,10 @@ public sealed class UploadService(
             State = BlobState.Pending,
         };
         db.Blobs.Add(reservation);
-        await db.SaveChangesAsync(ct);
+        using (new PerformanceMetrics.Timing(PerformanceMetrics.Reserve))
+        {
+            await db.SaveChangesAsync(ct);
+        }
         db.Entry(reservation).State = EntityState.Detached;
 
         StoredObject stored;
