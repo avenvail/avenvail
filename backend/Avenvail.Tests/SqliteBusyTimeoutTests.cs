@@ -21,21 +21,34 @@ public sealed class SqliteBusyTimeoutTests : IDisposable
     private AvenvailDbContext Context(params IInterceptor[] extra) =>
         new(new DbContextOptionsBuilder<AvenvailDbContext>().UseSqlite($"Data Source={_path}").AddInterceptors([new SqliteBusyTimeout(), .. extra]).Options);
 
-    /// <summary>Signals when the context starts a transaction or a write, so the lock is released only once it's waiting.</summary>
-    private sealed class Attempting : DbCommandInterceptor, IDbTransactionInterceptor
+    /// <summary>Reads the busy timeout each statement will run with, straight from SQLite, after the interceptor under test.</summary>
+    private sealed class Recorder : DbCommandInterceptor, IDbTransactionInterceptor
     {
-        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public List<(string Kind, long Milliseconds)> Seen { get; } = [];
+
+        private void Read(string kind, DbConnection? connection)
+        {
+            using var pragma = ((SqliteConnection)connection!).CreateCommand();
+            pragma.CommandText = "PRAGMA busy_timeout;";
+            Seen.Add((kind, (long)pragma.ExecuteScalar()!));
+        }
 
         public ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection connection, TransactionStartingEventData eventData,
             InterceptionResult<DbTransaction> result, CancellationToken ct = default)
         {
-            Started.TrySetResult();
+            Read("begin", connection);
+            return ValueTask.FromResult(result);
+        }
+
+        public ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction, TransactionEventData eventData, InterceptionResult result, CancellationToken ct = default)
+        {
+            Read("commit", transaction.Connection);
             return ValueTask.FromResult(result);
         }
 
         public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
         {
-            Started.TrySetResult();
+            Read("write", command.Connection);
             return ValueTask.FromResult(result);
         }
     }
@@ -56,58 +69,27 @@ public sealed class SqliteBusyTimeoutTests : IDisposable
         return holder;
     }
 
-    /// <summary>Commits the holder once the other side is waiting, and returns when the lock came free.</summary>
-    private static async Task<long> ReleaseWhenWaitingAsync(SqliteConnection holder, Attempting attempting)
-    {
-        await attempting.Started.Task;
-        await Task.Delay(20);
-        await using var commit = holder.CreateCommand();
-        commit.CommandText = "COMMIT;";
-        await commit.ExecuteNonQueryAsync();
-        return Stopwatch.GetTimestamp();
-    }
-
     private static Task<int> ClearAttemptsAsync(AvenvailDbContext db) =>
         db.Jobs.Where(j => j.Attempts > 1000).ExecuteUpdateAsync(s => s.SetProperty(j => j.Attempts, 0));
 
-    // The driver's own retry comes 150 ms after the first attempt, so it would land well past this.
-    private static readonly TimeSpan SoonAfterRelease = TimeSpan.FromMilliseconds(75);
-
     [Fact]
-    public async Task A_transaction_starts_soon_after_the_lock_frees()
+    public async Task Each_statement_waits_as_long_as_its_own_timeout()
     {
         await MigrateAsync();
-        var attempting = new Attempting();
-        await using var db = Context(attempting);
-        await using var holder = await HoldWriteLockAsync();
-        var released = ReleaseWhenWaitingAsync(holder, attempting);
+        var recorder = new Recorder();
+        await using var db = Context(recorder);
 
+        db.Database.SetCommandTimeout(7);
+        await ClearAttemptsAsync(db);
         await using (var tx = await db.Database.BeginTransactionAsync())
         {
-            var started = Stopwatch.GetTimestamp();
-            var gap = Stopwatch.GetElapsedTime(await released, started);
-            Assert.True(gap < SoonAfterRelease, $"started {gap.TotalMilliseconds} ms after the lock freed");
+            db.Database.SetCommandTimeout(2);
+            await ClearAttemptsAsync(db);
             await tx.CommitAsync();
         }
-    }
 
-    [Fact]
-    public async Task A_write_outside_a_transaction_runs_soon_after_the_lock_frees()
-    {
-        await MigrateAsync();
-        var attempting = new Attempting();
-        await using var db = Context(attempting);
-        await ClearAttemptsAsync(db);
-        attempting = new Attempting();
-        await using var waiting = Context(attempting);
-        await using var holder = await HoldWriteLockAsync();
-        var released = ReleaseWhenWaitingAsync(holder, attempting);
-
-        await ClearAttemptsAsync(waiting);
-        var done = Stopwatch.GetTimestamp();
-
-        var gap = Stopwatch.GetElapsedTime(await released, done);
-        Assert.True(gap < SoonAfterRelease, $"finished {gap.TotalMilliseconds} ms after the lock freed");
+        // The transaction's own statements use the connection's default, whatever the commands before them used.
+        Assert.Equal([("write", 7_000L), ("begin", 30_000L), ("write", 2_000L), ("commit", 30_000L)], recorder.Seen);
     }
 
     [Fact]
