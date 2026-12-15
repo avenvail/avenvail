@@ -54,10 +54,12 @@ public sealed class WorkflowMediaEncoding(
                 .FirstOrDefaultAsync(ct);
             if (job is { ReleasedAt: null } && job.RecipeHash != hash)
             {
+                job.State = MediaEncodeJobState.Superseded;
+                job.FinishedAt ??= DateTime.UtcNow;
                 await QueueReleaseAsync(db, job, DateTime.UtcNow, ct);
                 await db.SaveChangesAsync(ct);
             }
-            if (job is null || job.RecipeHash != hash || job.ReleasedAt is not null || job.State is MediaEncodeJobState.Failed or MediaEncodeJobState.Lost)
+            if (job is null || job.RecipeHash != hash || job.ReleasedAt is not null || job.State is MediaEncodeJobState.Failed or MediaEncodeJobState.Lost or MediaEncodeJobState.Superseded)
             {
                 job = await StartAsync(request, working, input, connection, hash, client, (job?.Generation ?? 0) + 1, ct);
             }
@@ -242,6 +244,14 @@ public sealed class WorkflowMediaEncoding(
                 : new NodeException(status.ErrorCode is { } code ? code.StartsWith("media_", StringComparison.Ordinal) ? code : "media_" + code : "media_failed",
                     status.ErrorMessage ?? "The media worker couldn't encode the file.", status.ErrorRetryable);
         }
+        if (!status.Skipped && status.Output is null)
+        {
+            job.State = MediaEncodeJobState.Failed;
+            job.FinishedAt ??= DateTime.UtcNow;
+            await QueueReleaseAsync(db, job, DateTime.UtcNow, ct);
+            await db.SaveChangesAsync(ct);
+            throw new NodeException("media_result_missing", "The media worker said the encode finished, but sent no result and didn't skip it.");
+        }
         if (job.State != MediaEncodeJobState.Finished)
         {
             job.State = MediaEncodeJobState.Finished;
@@ -249,17 +259,18 @@ public sealed class WorkflowMediaEncoding(
         }
         await QueueReleaseAsync(db, job, DateTime.UtcNow + MediaEncodeReleaseJob.AfterStep, ct);
         await db.SaveChangesAsync(ct);
-        if (status.Skipped || status.Output is null)
+        if (status.Skipped)
         {
             return new StepEncode(true, status.SkipReason, null, status.Goal, status.RequiredEdits, status.InputBytes, null, null, null, null);
         }
         var started = Stopwatch.GetTimestamp();
         MediaEncodeOutput? output = null;
+        var described = status.Output!;
         var result = await working.CreateAsync(request.Name, async (stream, token) => output = await client.EncodeResultAsync(job.RemoteId!, stream, job.MaxOutputBytes, token),
             input.Library ? input.Size : 0, ct);
         MediaMetrics.Result.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         return new StepEncode(false, null, new ContentRef(result.Id), status.Goal, status.RequiredEdits, status.InputBytes, result.Size,
-            output?.Width ?? status.Output.Width, output?.Height ?? status.Output.Height, output?.Duration ?? status.Output.Duration);
+            output?.Width ?? described.Width, output?.Height ?? described.Height, output?.Duration ?? described.Duration);
     }
 
     /// <summary>A quarter of the time the encode still needs, judged from its progress so far, from 10 to 60 seconds.</summary>
@@ -279,7 +290,8 @@ public sealed class WorkflowMediaEncoding(
 
     /// <summary>
     /// Queues the deletion of the job's files on the service, in the caller's save. For a finished job it waits for the step's
-    /// result to be saved; failed and lost jobs go at once.
+    /// result to be saved; failed, lost and superseded jobs go at once. A job sent without its id being saved is still
+    /// queued: the release finds it by its idempotency key.
     /// </summary>
     internal static async Task QueueReleaseAsync(AvenvailDbContext db, MediaEncodeJob job, DateTime due, CancellationToken ct)
     {
@@ -287,7 +299,7 @@ public sealed class WorkflowMediaEncoding(
         {
             return;
         }
-        if (job.RemoteId is null)
+        if (job.RemoteId is null && job.State is MediaEncodeJobState.Failed or MediaEncodeJobState.Lost)
         {
             job.ReleasedAt = DateTime.UtcNow;
             return;

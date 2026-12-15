@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Avenvail.Plugins.Connections;
 
 namespace Avenvail.Plugins.Capabilities;
@@ -116,14 +117,14 @@ public sealed record MediaEncoder(string InstanceId, int MaxJobs, long MaxOutput
 /// </param>
 /// <param name="MaxOutputBytes">The largest result the caller can take. Avenvail sets it from what the run can still hold.</param>
 /// <param name="Container"><c>mp4</c>, <c>mov</c> or <c>mkv</c>.</param>
-/// <param name="Video">How to make the picture, or null for none.</param>
+/// <param name="Video">How to make the picture, or null for none. Always sent, null included: the service requires it.</param>
 /// <param name="StripLocation">Location and device tags must go: a required edit.</param>
 /// <param name="KeepMetadata">Keep every tag, location included, instead of only the creation time and title.</param>
 public sealed record MediaEncodeRecipe(
     string Goal,
     long MaxOutputBytes,
     string Container,
-    MediaVideoRecipe? Video,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] MediaVideoRecipe? Video,
     MediaAudioRecipe? Audio = null,
     MediaTrimRecipe? Trim = null,
     bool StripLocation = false,

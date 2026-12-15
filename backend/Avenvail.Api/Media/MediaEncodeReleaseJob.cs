@@ -12,7 +12,8 @@ namespace Avenvail.Api.Media;
 
 /// <summary>
 /// Deletes an encode job's files on the media service, cancelling it if it still runs. A finished job is kept until its
-/// step's result is saved, so a step that has to run again takes the same result instead of encoding twice.
+/// step's result is saved, so a step that has to run again takes the same result instead of encoding twice. A job whose
+/// id was never saved, such as when Avenvail stopped right after sending it, is found by its idempotency key.
 /// </summary>
 public sealed class MediaEncodeReleaseJob(AvenvailDbContext db, ConnectionService connections, ConnectionRegistry registry, ILogger<MediaEncodeReleaseJob> logger) : IJobHandler
 {
@@ -41,12 +42,15 @@ public sealed class MediaEncodeReleaseJob(AvenvailDbContext db, ConnectionServic
         {
             throw new DeferJobException(WaitForStep, "The step hasn't been saved yet.");
         }
-        if (job.RemoteId is { } remoteId && await db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == job.ConnectionId, ct) is { } connection)
+        if (await db.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == job.ConnectionId, ct) is { } connection)
         {
             try
             {
                 await using var lease = await WorkflowMediaEncoding.ClientAsync(connections, registry, connection, ct);
-                await lease.Client.DeleteEncodeAsync(remoteId, ct);
+                if ((job.RemoteId ?? (await lease.Client.FindEncodeAsync(job.IdempotencyKey, ct))?.Id) is { } remoteId)
+                {
+                    await lease.Client.DeleteEncodeAsync(remoteId, ct);
+                }
             }
             catch (NodeException e) when (!e.Retryable || context.IsLastAttempt)
             {

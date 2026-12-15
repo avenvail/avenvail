@@ -56,6 +56,18 @@ public sealed class MediaEncodeClientTests
     }
 
     [Fact]
+    public async Task An_audio_only_recipe_still_sends_its_video_as_null()
+    {
+        var service = new FakeService((_, _) => ConnectionFakes.Json(StatusJson(), HttpStatusCode.Accepted));
+        var audioOnly = new MediaEncodeRecipe("transform", 4000, "mp4", null, new MediaAudioRecipe("encode", Kilobits: 128));
+        await Client(service).SubmitEncodeAsync(File([1, 2, 3]), audioOnly, "run:extract:g1", CancellationToken.None);
+
+        var request = service.Requests.Single().Request;
+        Assert.Equal("""{"goal":"transform","maxOutputBytes":4000,"container":"mp4","video":null,"audio":{"mode":"encode","codec":"aac","kilobits":128,"allTracks":false},"stripLocation":false,"keepMetadata":false}""",
+            request.Headers.GetValues("Avenvail-Recipe").Single());
+    }
+
+    [Fact]
     public async Task A_full_worker_is_a_retryable_busy_error()
     {
         var service = new FakeService((_, _) =>

@@ -8,6 +8,7 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Avenvail.Api.Connections;
 using Avenvail.Api.Data;
 using Avenvail.Api.Jobs;
 using Avenvail.Api.Media;
@@ -450,6 +451,58 @@ public sealed class MediaEncodeTests : IDisposable
         var step = await StepAsync(runId);
         Assert.Equal("succeeded", step.GetProperty("state").GetString());
         Assert.Equal(0, await WithDb(db => db.WorkingItems.CountAsync(i => i.RunId == runId && !i.Baseline)));
+    }
+
+    [Fact]
+    public async Task A_finished_encode_with_no_result_that_wasnt_skipped_fails_the_step()
+    {
+        var runId = await StartAsync(await UploadAsync("original video"));
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        remote.State = MediaEncodeStates.Completed;
+
+        await ResumeAsync();
+
+        var step = await StepAsync(runId);
+        Assert.Equal("failed", step.GetProperty("state").GetString());
+        Assert.Equal("media_result_missing", step.GetProperty("errorCode").GetString());
+        Assert.Empty(InspectNode.Records);
+        Assert.Equal([remote.Id], FakeEncoderConnectionType.Deleted);
+        Assert.Equal(MediaEncodeJobState.Failed, Assert.Single(await JobsAsync(runId)).State);
+    }
+
+    [Fact]
+    public async Task A_changed_connection_replaces_the_encode_on_a_worker_that_takes_one_job()
+    {
+        FakeEncoderConnectionType.MaxJobs = 1;
+        var runId = await StartAsync(await UploadAsync("original video"));
+        var first = Assert.Single(FakeEncoderConnectionType.Submitted);
+
+        await WithDb(db => db.Set<Connection>().ExecuteUpdateAsync(u => u.SetProperty(c => c.Revision, c => c.Revision + 1)));
+        await ResumeAsync();
+        await ResumeAsync();
+
+        Assert.Equal([first.Id], FakeEncoderConnectionType.Deleted);
+        Assert.Equal(2, FakeEncoderConnectionType.Submitted.Count);
+        Assert.Equal($"{runId:N}:encode:g2", FakeEncoderConnectionType.Submitted[1].Key);
+        var jobs = await JobsAsync(runId);
+        Assert.Equal([MediaEncodeJobState.Superseded, MediaEncodeJobState.Running], jobs.Select(j => j.State));
+        Assert.NotNull(jobs[0].ReleasedAt);
+    }
+
+    [Fact]
+    public async Task Cancelling_finds_an_encode_whose_id_wasnt_saved_by_its_key()
+    {
+        var runId = await StartAsync(await UploadAsync("original video"));
+        var remote = Assert.Single(FakeEncoderConnectionType.Submitted);
+        await WithDb(db => db.Set<MediaEncodeJob>().ExecuteUpdateAsync(u => u
+            .SetProperty(j => j.RemoteId, (string?)null)
+            .SetProperty(j => j.State, MediaEncodeJobState.Submitting)));
+
+        await ApiAsync(HttpMethod.Post, $"/api/v1/workflow-runs/{runId}/cancel");
+        await DrainAsync();
+
+        Assert.Equal([remote.Id], FakeEncoderConnectionType.Deleted);
+        Assert.NotNull(Assert.Single(await JobsAsync(runId)).ReleasedAt);
     }
 
     [Fact]

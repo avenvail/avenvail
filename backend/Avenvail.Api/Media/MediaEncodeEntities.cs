@@ -5,7 +5,7 @@ namespace Avenvail.Api.Media;
 
 /// <summary>
 /// One encode a workflow step asked a media service for. A step keeps its job across attempts; a new generation, with a new
-/// idempotency key, starts only when the service lost the job or it failed. The job's files on the service are deleted once
+/// idempotency key, starts only when the service lost the job, it failed, or the step asked for something else. The job's files on the service are deleted once
 /// the step's result is saved, or the run ended.
 /// </summary>
 public sealed class MediaEncodeJob
@@ -51,6 +51,12 @@ public enum MediaEncodeJobState
 
     /// <summary>The service no longer has it, such as after a restart.</summary>
     Lost,
+
+    /// <summary>
+    /// Replaced by a new generation because the step asked for something else, such as after its connection changed. Its
+    /// files on the service are deleted at once, without waiting for the step.
+    /// </summary>
+    Superseded,
 }
 
 public static class MediaEncodeModel
