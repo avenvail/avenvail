@@ -2676,6 +2676,9 @@ namespace Avenvail.Api.Data.Migrations
                     b.Property<bool>("Baseline")
                         .HasColumnType("INTEGER");
 
+                    b.Property<Guid?>("BlobId")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -2729,6 +2732,8 @@ namespace Avenvail.Api.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BlobId");
 
                     b.HasIndex("OwnerId");
 

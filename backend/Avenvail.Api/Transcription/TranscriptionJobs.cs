@@ -293,6 +293,10 @@ public abstract partial class TranscriptionJobHandler(
             await FailAsync(job, "resource_unavailable", "The workflow content is gone.", ct);
             return null;
         }
+        if (item.BlobId is { } blobId && await db.Blobs.AsNoTracking().Where(b => b.Id == blobId).Select(b => b.ObjectKey).SingleOrDefaultAsync(ct) is { } stored)
+        {
+            return new OutboundFile(item.Name, item.MimeType, item.Size, c => storage.OpenReadAsync(stored, null, c));
+        }
         var path = item.Path;
         return new OutboundFile(item.Name, item.MimeType, item.Size, _ => Task.FromResult(working.OpenRead(path)));
     }

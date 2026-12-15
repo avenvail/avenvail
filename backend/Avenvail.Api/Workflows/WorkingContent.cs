@@ -87,7 +87,7 @@ public sealed class StagingAccounting(AvenvailDbContext db, WorkingStorage stora
 
     public async Task<long> UsedAsync(Guid? ownerId, CancellationToken ct)
     {
-        var items = db.WorkingItems.AsQueryable();
+        var items = db.WorkingItems.Where(i => i.BlobId == null);
         var sessions = db.UploadSessions.Where(s => s.State == UploadSessionState.Open);
         if (ownerId is { } owner)
         {
@@ -151,7 +151,7 @@ public static class TextSources
         var item = await db.WorkingItems.AsNoTracking()
             .SingleOrDefaultAsync(i => i.Id == itemId && i.RunId == run.RunId && i.OwnerId == run.OwnerId && i.Kind == WorkingItemKinds.WorkingAttachment, ct)
             ?? throw new NodeException("resource_unavailable", "That working attachment belongs to another run or is gone.");
-        await using var stream = services.GetRequiredService<WorkingStorage>().OpenRead(item.Path);
+        await using var stream = await WorkingItems.OpenAsync(services, item, ct);
         return await ReadAsync(stream, maxCharacters, ct);
     }
 
@@ -174,7 +174,7 @@ public static class TextSources
                 {
                     throw new NodeException("input_invalid", $"{saved.Name} isn't a text file.");
                 }
-                await using var stream = services.GetRequiredService<WorkingStorage>().OpenRead(saved.Path);
+                await using var stream = await WorkingItems.OpenAsync(services, saved, ct);
                 return await ReadAsync(stream, maxCharacters, ct);
             }
         }
@@ -228,14 +228,18 @@ public static class TextSources
 /// <summary>Detects a working file's type from its bytes and reads facts plugins can find in it.</summary>
 public sealed class ContentInspection(IEnumerable<IContentInspector> inspectors, ILogger<ContentInspection> logger)
 {
-    public async Task<(string MimeType, string Sha256, long Size, FileFacts? Facts)> InspectAsync(Stream content, string name, CancellationToken ct)
+    /// <summary>
+    /// The content's type, hash, size and facts. With <paramref name="sha256"/> already known, such as from hashing while
+    /// it was written, only the parts the type detection and inspectors look at are read.
+    /// </summary>
+    public async Task<(string MimeType, string Sha256, long Size, FileFacts? Facts)> InspectAsync(Stream content, string name, CancellationToken ct, string? sha256 = null)
     {
         content.Position = 0;
         var prefix = new byte[4096];
         var read = await content.ReadAtLeastAsync(prefix, prefix.Length, throwOnEndOfStream: false, ct);
         var mime = ContentTypes.Detect(prefix.AsSpan(0, read), name);
         content.Position = 0;
-        var sha = Convert.ToHexStringLower(await SHA256.HashDataAsync(content, ct));
+        var sha = sha256 ?? Convert.ToHexStringLower(await SHA256.HashDataAsync(content, ct));
         var size = content.Length;
         FileFacts? facts = null;
         foreach (var inspector in inspectors.Where(i => i.Accepts(mime)))
@@ -288,6 +292,30 @@ public static class WorkingItems
     /// <summary>When the run received its content, or when it started for library runs.</summary>
     public static async Task<DateTime> ReceivedAtAsync(AvenvailDbContext db, Guid runId, CancellationToken ct) =>
         await db.WorkflowRuns.Where(r => r.Id == runId).Select(r => r.CreatedAt).SingleAsync(ct);
+
+    /// <summary>
+    /// Opens an item's bytes: the library blob it names when that's there, otherwise its working file. A save that moves
+    /// the working file into storage names the blob first, so one of the two always holds the content.
+    /// </summary>
+    public static async Task<Stream> OpenAsync(IServiceProvider services, WorkingItem item, CancellationToken ct)
+    {
+        if (item.BlobId is { } blobId)
+        {
+            var key = await services.GetRequiredService<AvenvailDbContext>().Blobs.AsNoTracking()
+                .Where(b => b.Id == blobId).Select(b => b.ObjectKey).SingleOrDefaultAsync(ct);
+            if (key is not null)
+            {
+                try
+                {
+                    return await services.GetRequiredService<IStorageProvider>().OpenReadAsync(key, null, ct);
+                }
+                catch (StorageObjectNotFoundException)
+                {
+                }
+            }
+        }
+        return services.GetRequiredService<WorkingStorage>().OpenRead(item.Path);
+    }
 }
 
 /// <summary>
@@ -315,7 +343,7 @@ public sealed class WorkflowContentStore(
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
         var item = await FindAsync(db, content.Id, ct);
-        return storage.OpenRead(item.Path);
+        return await WorkingItems.OpenAsync(scope.ServiceProvider, item, ct);
     }
 
     public async Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, CancellationToken ct)
@@ -328,15 +356,17 @@ public sealed class WorkflowContentStore(
         var path = WorkingStorage.WorkingPath(run.RunId, id);
         try
         {
+            string sha;
             await using (var file = storage.Create(path))
             {
                 await using (var limited = new LimitedWriteStream(file, allowance))
                 {
                     await write(limited, ct);
+                    sha = limited.Sha256();
                 }
                 await file.FlushAsync(ct);
             }
-            return await AddAsync(scope.ServiceProvider, db, id, path, clean, baseline: false, ct);
+            return await AddAsync(scope.ServiceProvider, db, id, path, clean, baseline: false, sha, ct);
         }
         catch
         {
@@ -345,6 +375,10 @@ public sealed class WorkflowContentStore(
         }
     }
 
+    /// <summary>
+    /// Makes a library file working content. Where storage reads are seekable (local storage) the item reads the file in
+    /// place, since stored content never changes; otherwise it's copied, hashed as it's written.
+    /// </summary>
     public async Task<WorkflowContent> LoadAsync(FileRef file, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -356,26 +390,44 @@ public sealed class WorkflowContentStore(
             throw new NodeException("resource_unavailable", "The file isn't available: it was deleted, trashed or belongs to someone else.");
         }
         await CheckCountAsync(db, ct);
-        if (!await scope.ServiceProvider.GetRequiredService<StagingAccounting>().FitsAsync(run.OwnerId, source.Size, ct))
-        {
-            throw new NodeException("staging_full", "There's no room to stage more working files right now.", retryable: true);
-        }
         var id = Guid.CreateVersion7();
         var path = WorkingStorage.WorkingPath(run.RunId, id);
+        var provider = scope.ServiceProvider.GetRequiredService<IStorageProvider>();
+        Stream input;
         try
         {
-            var provider = scope.ServiceProvider.GetRequiredService<IStorageProvider>();
-            await using (var input = await provider.OpenReadAsync(blob.ObjectKey, null, ct))
-            await using (var output = storage.Create(path))
-            {
-                await input.CopyToAsync(output, ct);
-            }
-            return await AddAsync(scope.ServiceProvider, db, id, path, source.DisplayName, baseline: true, ct);
+            input = await provider.OpenReadAsync(blob.ObjectKey, null, ct);
         }
-        catch
+        catch (StorageObjectNotFoundException e)
         {
-            storage.Delete(path);
-            throw;
+            throw new NodeException("resource_unavailable", "The file's content is missing from storage.", inner: e);
+        }
+        await using (input)
+        {
+            if (input.CanSeek && blob.Sha256.Length > 0)
+            {
+                return await AddAsync(scope.ServiceProvider, db, id, path, source.DisplayName, baseline: true, Convert.ToHexStringLower(blob.Sha256), ct, input, blob.Id);
+            }
+            if (!await scope.ServiceProvider.GetRequiredService<StagingAccounting>().FitsAsync(run.OwnerId, source.Size, ct))
+            {
+                throw new NodeException("staging_full", "There's no room to stage more working files right now.", retryable: true);
+            }
+            try
+            {
+                string sha;
+                await using (var output = storage.Create(path))
+                await using (var hashing = new LimitedWriteStream(output, long.MaxValue))
+                {
+                    await input.CopyToAsync(hashing, ct);
+                    sha = hashing.Sha256();
+                }
+                return await AddAsync(scope.ServiceProvider, db, id, path, source.DisplayName, baseline: true, sha, ct);
+            }
+            catch
+            {
+                storage.Delete(path);
+                throw;
+            }
         }
     }
 
@@ -391,15 +443,16 @@ public sealed class WorkflowContentStore(
         return await scope.ServiceProvider.GetRequiredService<IStorageProvider>().OpenReadAsync(key, null, ct);
     }
 
-    private async Task<WorkflowContent> AddAsync(IServiceProvider services, AvenvailDbContext db, Guid id, string path, string name, bool baseline, CancellationToken ct)
+    private async Task<WorkflowContent> AddAsync(IServiceProvider services, AvenvailDbContext db, Guid id, string path, string name, bool baseline, string? sha256,
+        CancellationToken ct, Stream? content = null, Guid? blobId = null)
     {
         string mime;
         string sha;
         long size;
         FileFacts? facts;
-        await using (var read = storage.OpenRead(path))
+        await using (var read = content is null ? storage.OpenRead(path) : null)
         {
-            (mime, sha, size, facts) = await services.GetRequiredService<ContentInspection>().InspectAsync(read, name, ct);
+            (mime, sha, size, facts) = await services.GetRequiredService<ContentInspection>().InspectAsync(read ?? content!, name, ct, sha256);
         }
         var item = new WorkingItem
         {
@@ -416,6 +469,7 @@ public sealed class WorkflowContentStore(
             Height = facts?.Height,
             TakenAt = facts?.TakenAt,
             Baseline = baseline,
+            BlobId = blobId,
         };
         db.WorkingItems.Add(item);
         await db.SaveChangesAsync(ct);
@@ -439,7 +493,7 @@ public sealed class WorkflowContentStore(
         {
             throw new NodeException("resource_unavailable", "That isn't a working attachment.");
         }
-        return storage.OpenRead(item.Path);
+        return await WorkingItems.OpenAsync(scope.ServiceProvider, item, ct);
     }
 
     internal Task<WorkingAttachmentValue> CreateSystemAttachmentAsync(string name, AttachmentKind kind, string text, CancellationToken ct) =>
@@ -536,9 +590,13 @@ public sealed class WorkflowContentStore(
         await db.WorkingItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id && i.RunId == run.RunId && i.OwnerId == run.OwnerId, ct)
         ?? throw new NodeException("resource_unavailable", "That working file belongs to another run or is gone.");
 
+    /// <summary>Refuses writes past <paramref name="maxBytes"/> and hashes what passes through, so the content isn't read again to hash it.</summary>
     private sealed class LimitedWriteStream(Stream inner, long maxBytes) : Stream
     {
+        private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         private long _written;
+
+        public string Sha256() => Convert.ToHexStringLower(_hash.GetCurrentHash());
 
         public override bool CanRead => false;
         public override bool CanSeek => false;
@@ -549,13 +607,24 @@ public sealed class WorkflowContentStore(
         public override void Write(byte[] buffer, int offset, int count)
         {
             Account(count);
+            _hash.AppendData(buffer, offset, count);
             inner.Write(buffer, offset, count);
         }
 
         public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
             Account(buffer.Length);
+            _hash.AppendData(buffer.Span);
             await inner.WriteAsync(buffer, cancellationToken);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _hash.Dispose();
+            }
+            base.Dispose(disposing);
         }
 
         public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
