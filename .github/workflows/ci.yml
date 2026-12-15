@@ -290,6 +290,16 @@ jobs:
           curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" --data-binary @clip.mkv http://localhost:8091/v1/probe | grep -q '"width":320'
           curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" --data-binary @clip.mkv -o poster.webp http://localhost:8091/v1/poster
           test "$(head -c 4 poster.webp)" = RIFF
+      - name: Encodes a video as a job
+        run: |
+          recipe='{"goal":"transform","maxOutputBytes":100000000,"container":"mp4","video":{"codec":"h264","maxWidth":160}}'
+          id=$(curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" -H "Idempotency-Key: ci-smoke" -H "Avenvail-Recipe: $recipe" \
+            --data-binary @clip.mkv http://localhost:8091/v1/jobs | jq -r .id)
+          timeout 60 bash -c "until curl -sf -H 'Authorization: Bearer $MEDIA_TOKEN' http://localhost:8091/v1/jobs/$id | jq -e '.state == \"completed\"' > /dev/null; do sleep 1; done"
+          curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" http://localhost:8091/v1/jobs/$id | jq -e '.output.width == 160 and .peakMemoryBytes > 0'
+          curl -sf -H "Authorization: Bearer $MEDIA_TOKEN" -o result.mp4 http://localhost:8091/v1/jobs/$id/result
+          test "$(head -c 8 result.mp4 | tail -c 4)" = ftyp
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $MEDIA_TOKEN" http://localhost:8091/v1/jobs/$id)" = 204
       - if: failure()
         run: docker logs media
 

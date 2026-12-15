@@ -32,6 +32,37 @@ public sealed record WorkerSettings
     /// <summary>The largest audio file <c>/v1/audio</c> makes. It's streamed back from scratch space, not kept in memory.</summary>
     public long MaxAudioBytes { get; init; } = 512L * 1024 * 1024;
 
+    /// <summary>Disk space for encode jobs, kept apart from <see cref="ScratchBytes"/> so a large encode never holds up posters and probes.</summary>
+    public long EncodeScratchBytes { get; init; } = 10L * 1024 * 1024 * 1024;
+
+    /// <summary>The largest result an encode job may make, whatever the caller allows.</summary>
+    public long MaxEncodeOutputBytes { get; init; } = 6L * 1024 * 1024 * 1024;
+
+    /// <summary>How many encodes run at once.</summary>
+    public int EncodeConcurrency { get; init; } = 1;
+
+    /// <summary>Threads each encode may use.</summary>
+    public int EncodeThreads { get; init; } = Environment.ProcessorCount;
+
+    /// <summary>Encode jobs being received, waiting or running; finished ones don't count.</summary>
+    public int MaxJobs { get; init; } = 4;
+
+    public TimeSpan MaxEncodeTime { get; init; } = TimeSpan.FromHours(2);
+
+    /// <summary>The longest input an encode job takes.</summary>
+    public TimeSpan MaxDuration { get; init; } = TimeSpan.FromHours(4);
+
+    /// <summary>How long a job is kept after its last status check or download.</summary>
+    public TimeSpan ResultTtl { get; init; } = TimeSpan.FromHours(1);
+
+    public TimeSpan SweepInterval { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Free space left on the scratch volume, whatever the budgets allow.</summary>
+    public const long DiskMargin = 512L * 1024 * 1024;
+
+    /// <summary>The longest delay a .NET timer accepts.</summary>
+    internal static readonly TimeSpan MaxTimerDelay = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
     public static WorkerSettings From(IConfiguration config)
     {
         var token = config["MEDIA_TOKEN"];
@@ -56,6 +87,15 @@ public sealed record WorkerSettings
             Timeout = Int(config, "MEDIA_TIMEOUT_SECONDS", 1, 240) is { } timeout ? TimeSpan.FromSeconds(timeout) : defaults.Timeout,
             MaxPosterSide = Int(config, "MEDIA_MAX_POSTER_SIDE", 32, 16384) ?? defaults.MaxPosterSide,
             MaxAudioBytes = Long(config, "MEDIA_MAX_AUDIO_BYTES") ?? defaults.MaxAudioBytes,
+            EncodeScratchBytes = Long(config, "MEDIA_ENCODE_SCRATCH_BYTES") ?? defaults.EncodeScratchBytes,
+            MaxEncodeOutputBytes = Long(config, "MEDIA_MAX_OUTPUT_BYTES") ?? defaults.MaxEncodeOutputBytes,
+            EncodeConcurrency = Int(config, "MEDIA_ENCODE_CONCURRENCY", 1, 16) ?? defaults.EncodeConcurrency,
+            EncodeThreads = Int(config, "MEDIA_ENCODE_THREADS", 1, 64) ?? defaults.EncodeThreads,
+            MaxJobs = Int(config, "MEDIA_MAX_JOBS", 1, 1000) ?? defaults.MaxJobs,
+            MaxEncodeTime = Int(config, "MEDIA_MAX_ENCODE_SECONDS", 60, 7 * 24 * 3600) is { } encode ? TimeSpan.FromSeconds(encode) : defaults.MaxEncodeTime,
+            MaxDuration = Duration(config, "MEDIA_MAX_DURATION", allowZero: false) ?? defaults.MaxDuration,
+            ResultTtl = Duration(config, "MEDIA_RESULT_TTL", allowZero: false) ?? defaults.ResultTtl,
+            SweepInterval = Duration(config, "MEDIA_SWEEP_INTERVAL", allowZero: false) ?? defaults.SweepInterval,
         };
         if (settings.MaxUploads < settings.Concurrency)
         {
@@ -64,6 +104,14 @@ public sealed record WorkerSettings
         if (settings.QueueTimeout + settings.Timeout > AnswerDeadline)
         {
             throw new InvalidOperationException($"MEDIA_QUEUE_SECONDS and MEDIA_TIMEOUT_SECONDS together must be at most {AnswerDeadline.TotalSeconds:0}, so the worker answers before Avenvail stops waiting.");
+        }
+        if (settings.MaxJobs < settings.EncodeConcurrency)
+        {
+            throw new InvalidOperationException("MEDIA_MAX_JOBS must be at least MEDIA_ENCODE_CONCURRENCY.");
+        }
+        if (settings.ResultTtl > MaxTimerDelay || settings.SweepInterval > MaxTimerDelay)
+        {
+            throw new InvalidOperationException("MEDIA_RESULT_TTL and MEDIA_SWEEP_INTERVAL can be at most 49 days.");
         }
         return settings;
     }

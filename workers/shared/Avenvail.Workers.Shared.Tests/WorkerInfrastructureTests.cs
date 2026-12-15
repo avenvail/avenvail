@@ -76,6 +76,20 @@ public sealed class WorkerInfrastructureTests
         Assert.Equal(4, budget.Used);
     }
 
+    [Fact]
+    public void ReservationsShrinkButNeverGrow()
+    {
+        var budget = new ScratchBudget(10);
+        var reservation = budget.Reserve(8, "Too large");
+
+        reservation.ShrinkTo(3);
+        reservation.ShrinkTo(5);
+        Assert.Equal((3, 3), (reservation.Bytes, budget.Used));
+        reservation.Dispose();
+        reservation.ShrinkTo(0);
+        Assert.Equal(0, budget.Used);
+    }
+
     [Theory]
     [InlineData(81919, 400, "request_invalid")]
     [InlineData(81921, 413, "input_too_large")]

@@ -32,6 +32,18 @@ public sealed class ToolProcessTests
     }
 
     [PosixFact]
+    public async Task Hands_over_output_line_by_line_and_the_process_id()
+    {
+        List<string> lines = [];
+        var pid = 0;
+        var result = await ToolProcess.RunAsync(Shell("echo $$; printf 'progress=continue\nprogress=end'") with { OutputLine = lines.Add, Started = id => pid = id },
+            CancellationToken.None);
+
+        Assert.Equal("", result.Output);
+        Assert.Equal([pid.ToString(System.Globalization.CultureInfo.InvariantCulture), "progress=continue", "progress=end"], lines);
+    }
+
+    [PosixFact]
     public async Task Passes_arguments_as_they_are_and_the_environment()
     {
         var result = await ToolProcess.RunAsync(

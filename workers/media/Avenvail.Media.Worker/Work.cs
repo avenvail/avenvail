@@ -36,7 +36,7 @@ internal sealed class Work : IAsyncDisposable
     /// <summary>Cancelled when the caller goes away or the worker's time limit passes.</summary>
     public CancellationToken Token => _deadline.Token;
 
-    public static async Task<Work> StartAsync(HttpContext context, WorkerSettings settings, ScratchBudget scratch, ScratchSpace space, Slots slots, long outputBytes)
+    public static async Task<Work> StartAsync(HttpContext context, WorkerSettings settings, ScratchBudget scratch, ScratchDisk disk, ScratchSpace space, Slots slots, long outputBytes)
     {
         var aborted = context.RequestAborted;
         var length = context.Request.ContentLength ?? throw new WorkerException(411, "length_required", "Send the file's size as Content-Length.");
@@ -48,7 +48,7 @@ internal sealed class Work : IAsyncDisposable
         {
             throw new WorkerException(413, "input_too_large", $"The file is larger than this worker's limit of {settings.MaxInputBytes / (1024.0 * 1024):0.#} MiB.");
         }
-        var reservation = scratch.Reserve(length + outputBytes, "The file is larger than this worker's scratch space.");
+        var reservation = disk.Reserve(scratch, length + outputBytes, "The file is larger than this worker's scratch space.");
         var id = Guid.NewGuid().ToString("N");
         var input = space.FileFor(id, ".in");
         var output = space.FileFor(id, ".out");

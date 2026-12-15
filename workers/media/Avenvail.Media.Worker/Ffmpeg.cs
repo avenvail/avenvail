@@ -9,7 +9,29 @@ namespace Avenvail.Media.Worker;
 /// <param name="Demuxer">The format ffmpeg is told to read the file as, so it never guesses again.</param>
 /// <param name="VideoStream">The first moving picture's stream index.</param>
 /// <param name="CoverStream">The first attached picture's stream index, such as an album cover.</param>
-internal sealed record Probed(ProbeResponse Facts, string Demuxer, double? Duration, int? VideoStream, int? CoverStream);
+internal sealed record Probed(ProbeResponse Facts, string Demuxer, double? Duration, int? VideoStream, int? CoverStream)
+{
+    public StreamDetail Detail { get; init; } = StreamDetail.Empty;
+}
+
+/// <summary>What encoding needs to know beyond the facts Avenvail is told.</summary>
+/// <param name="DeviceTags">The file names where it was made or what made it, such as a location or a phone model.</param>
+internal sealed record StreamDetail(VideoColor? Color, IReadOnlyList<AudioStream> Audio, IReadOnlyList<SubtitleStream> Subtitles, bool DeviceTags, string? Title)
+{
+    public static readonly StreamDetail Empty = new(null, [], [], false, null);
+}
+
+internal sealed record VideoColor(string? PixelFormat, string? Transfer, string? Primaries, string? Space)
+{
+    /// <summary>PQ (HDR10) or HLG.</summary>
+    public bool IsHdr => Transfer is "smpte2084" or "arib-std-b67";
+}
+
+/// <param name="Bitrate">Bits per second, when the file states it.</param>
+/// <param name="Language">The stream's language tag, kept when other tags are dropped.</param>
+internal sealed record AudioStream(int Index, string Codec, bool Default, long? Bitrate, string? Language = null);
+
+internal sealed record SubtitleStream(int Index, string Codec, string? Language = null);
 
 internal sealed record Poster(byte[] Content, int Width, int Height, string Source);
 
@@ -22,13 +44,17 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
 
     public string Engine { get; private set; } = "ffmpeg";
 
+    /// <summary>The recipe codecs this ffmpeg build can make, found once at start.</summary>
+    public EncodeCapabilities Encode { get; private set; } = new([], []);
+
     public async Task StartAsync(CancellationToken ct)
     {
         var version = await RunAsync(settings.Ffmpeg, ["-hide_banner", "-version"], "", ct);
         var first = version.Split('\n', 2)[0].Split(' ');
         Engine = first is ["ffmpeg", "version", var v, ..] ? $"ffmpeg {v}" : "ffmpeg";
         await RunAsync(settings.Ffprobe, ["-hide_banner", "-version"], "", ct);
-        logger.LogInformation("{Engine}", Engine);
+        Encode = EncodeCapabilities.From(await RunAsync(settings.Ffmpeg, ["-hide_banner", "-encoders"], "", ct));
+        logger.LogInformation("{Engine}; encodes {Video} video and {Audio} audio", Engine, string.Join(", ", Encode.VideoCodecs), string.Join(", ", Encode.AudioCodecs));
     }
 
     internal static IReadOnlyList<string> ProbeArguments(string input) =>
@@ -132,6 +158,81 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
         return file.Length;
     }
 
+    /// <summary>
+    /// Runs an encode at low priority, so posters and probes get the processor first, reporting how far it has got.
+    /// The process's peak memory is read from /proc while it runs.
+    /// </summary>
+    internal async Task EncodeAsync(EncodePlan plan, string input, Action<EncodeProgress> progress, CancellationToken ct)
+    {
+        var pid = 0;
+        long? peak = null;
+        long written = 0;
+        var position = 0.0;
+        var command = new ToolCommand("nice", ["-n", "10", settings.Ffmpeg, .. plan.Arguments])
+        {
+            Started = id => pid = id,
+            OutputLine = line =>
+            {
+                var split = line.IndexOf('=', StringComparison.Ordinal);
+                if (split <= 0)
+                {
+                    return;
+                }
+                var (key, value) = (line[..split], line[(split + 1)..]);
+                switch (key)
+                {
+                    case "out_time_us" when long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var us) && us >= 0:
+                        position = us / 1_000_000.0;
+                        break;
+                    case "total_size" when long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bytes) && bytes >= 0:
+                        written = bytes;
+                        break;
+                    case "progress":
+                        peak = PeakMemory(pid) ?? peak;
+                        progress(new EncodeProgress(plan.Duration is > 0 and var d ? Math.Clamp(position / d, 0, 1) : null, written, peak));
+                        break;
+                }
+            },
+        };
+        ToolResult result;
+        try
+        {
+            result = await ToolProcess.RunAsync(command, ct);
+        }
+        catch (ToolStartException)
+        {
+            throw new WorkerException(500, "engine_failed", "ffmpeg didn't start.");
+        }
+        if (result.ExitCode == 137)
+        {
+            throw new WorkerException(422, "encode_out_of_memory", "ffmpeg ran out of memory and was stopped. Give the media worker more memory, or ask for a smaller picture.");
+        }
+        if (result.ExitCode != 0)
+        {
+            throw new WorkerException(422, "encode_failed", $"ffmpeg couldn't encode the file: {Reason(result.ErrorTail, input, result.ExitCode)}");
+        }
+    }
+
+    /// <summary>The most memory the process has held, from /proc, or null once it's gone or where there's no /proc.</summary>
+    internal static long? PeakMemory(int pid)
+    {
+        try
+        {
+            foreach (var line in File.ReadLines($"/proc/{pid.ToString(CultureInfo.InvariantCulture)}/status"))
+            {
+                if (line.StartsWith("VmHWM:", StringComparison.Ordinal))
+                {
+                    var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    return parts.Length >= 2 && long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var kb) ? kb * 1024 : null;
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
+        return null;
+    }
+
     internal static Probed Parse(string json)
     {
         using var doc = JsonDocument.Parse(json);
@@ -147,6 +248,8 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
         }
         var streams = root.TryGetProperty("streams", out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToList() : [];
         JsonElement? video = null, cover = null, audio = null;
+        List<AudioStream> audioStreams = [];
+        List<SubtitleStream> subtitles = [];
         foreach (var stream in streams)
         {
             switch (Text(stream, "codec_type"))
@@ -159,6 +262,13 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
                     break;
                 case "audio":
                     audio ??= stream;
+                    if (Int(stream, "index") is { } audioIndex)
+                    {
+                        audioStreams.Add(new AudioStream(audioIndex, Text(stream, "codec_name") ?? "unknown", Disposition(stream, "default"), Long(stream, "bit_rate"), Language(stream)));
+                    }
+                    break;
+                case "subtitle" when Int(stream, "index") is { } subtitleIndex:
+                    subtitles.Add(new SubtitleStream(subtitleIndex, Text(stream, "codec_name") ?? "unknown", Language(stream)));
                     break;
             }
         }
@@ -176,11 +286,45 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
         var created = CreatedAt(format) ?? streams.Select(CreatedAt).FirstOrDefault(c => c is not null);
         var bitrate = Long(format, "bit_rate");
         var facts = new ProbeResponse(demuxer, duration is { } d ? (long)Math.Round(d * 1000) : null, bitrate is > 0 ? bitrate : null, created, videoFacts, audioFacts);
-        return new Probed(facts, demuxer, duration, video is { } v ? Int(v, "index") : null, cover is { } c ? Int(c, "index") : null);
+        var color = video is { } moving
+            ? new VideoColor(Text(moving, "pix_fmt"), Known(Text(moving, "color_transfer")), Known(Text(moving, "color_primaries")), Known(Text(moving, "color_space")))
+            : null;
+        var detail = new StreamDetail(color, audioStreams, subtitles, HasDeviceTags(format) || streams.Any(HasDeviceTags), Tag(format, "title"));
+        return new Probed(facts, demuxer, duration, video is { } v ? Int(v, "index") : null, cover is { } c ? Int(c, "index") : null) { Detail = detail };
     }
 
-    private static bool IsCover(JsonElement stream) =>
-        stream.TryGetProperty("disposition", out var d) && d.TryGetProperty("attached_pic", out var pic) && pic.ValueKind == JsonValueKind.Number && pic.GetInt32() == 1;
+    private static string? Known(string? value) => value is null or "unknown" or "reserved" ? null : value;
+
+    private static bool IsCover(JsonElement stream) => Disposition(stream, "attached_pic");
+
+    private static bool Disposition(JsonElement stream, string name) =>
+        stream.TryGetProperty("disposition", out var d) && d.TryGetProperty(name, out var flag) && flag.ValueKind == JsonValueKind.Number && flag.GetInt32() == 1;
+
+    private static readonly string[] DeviceTagParts = ["location", "gps", "make", "model", "manufacturer", "software", "serial"];
+
+    private static string? Language(JsonElement stream) =>
+        Tag(stream, "language") is { Length: > 0 and <= 16 } language && language != "und" && language.All(c => char.IsAsciiLetter(c) || c == '-') ? language : null;
+
+    /// <summary>Whether the file or one of its streams names a place or a device.</summary>
+    private static bool HasDeviceTags(JsonElement element) =>
+        element.TryGetProperty("tags", out var tags) && tags.ValueKind == JsonValueKind.Object
+        && tags.EnumerateObject().Any(t => DeviceTagParts.Any(part => t.Name.Contains(part, StringComparison.OrdinalIgnoreCase)));
+
+    private static string? Tag(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty("tags", out var tags) || tags.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+        foreach (var tag in tags.EnumerateObject())
+        {
+            if (tag.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && tag.Value.ValueKind == JsonValueKind.String)
+            {
+                return tag.Value.GetString();
+            }
+        }
+        return null;
+    }
 
     /// <summary>Clockwise degrees, from the display matrix ffprobe reports counter-clockwise.</summary>
     private static int RotationOf(JsonElement stream)
@@ -285,6 +429,28 @@ public sealed class Ffmpeg(WorkerSettings settings, ILogger<Ffmpeg> logger)
             line = line.Replace("file:" + input, "input", StringComparison.Ordinal).Replace(input, "input", StringComparison.Ordinal);
         }
         return line.Length <= 300 ? line : line[..300];
+    }
+}
+
+/// <param name="Progress">From 0 to 1, or null when the output's length isn't known.</param>
+/// <param name="PeakMemory">The most memory ffmpeg has held so far, in bytes.</param>
+internal sealed record EncodeProgress(double? Progress, long OutputBytes, long? PeakMemory);
+
+/// <summary>Which of the recipe's codecs this ffmpeg build has encoders for. A copied picture needs none, so copy is always listed.</summary>
+public sealed record EncodeCapabilities(IReadOnlyList<string> VideoCodecs, IReadOnlyList<string> AudioCodecs)
+{
+    private static readonly Dictionary<string, string> VideoEncoders = new() { ["h264"] = "libx264" };
+    private static readonly Dictionary<string, string> AudioEncoders = new() { ["aac"] = "aac" };
+
+    public static EncodeCapabilities From(string encoders)
+    {
+        var names = encoders.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            .Where(parts => parts.Length >= 2 && parts[0].Length == 6)
+            .Select(parts => parts[1])
+            .ToHashSet(StringComparer.Ordinal);
+        return new([.. VideoEncoders.Where(e => names.Contains(e.Value)).Select(e => e.Key), "copy"],
+            [.. AudioEncoders.Where(e => names.Contains(e.Value)).Select(e => e.Key)]);
     }
 }
 
