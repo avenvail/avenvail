@@ -429,6 +429,7 @@ public sealed class WorkflowEngine(JobRegistry jobs, NodeRegistry nodes, IOption
         }
         await db.SaveChangesAsync(ct);
         await TranscriptionService.DetachRunAsync(db, run.Id, ct);
+        await Media.WorkflowMediaEncoding.ReleaseRunAsync(db, run.Id, ct);
         await ReleaseHeldAsync(db, run.OwnerId, ct);
         await tx.CommitAsync(ct);
         return true;

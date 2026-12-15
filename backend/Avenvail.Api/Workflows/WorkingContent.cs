@@ -346,12 +346,19 @@ public sealed class WorkflowContentStore(
         return await WorkingItems.OpenAsync(scope.ServiceProvider, item, ct);
     }
 
-    public async Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, CancellationToken ct)
+    public Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, CancellationToken ct) =>
+        CreateAsync(name, write, 0, ct);
+
+    /// <summary>
+    /// Makes new working content from a library file the step read in place, counting <paramref name="libraryInputBytes"/>
+    /// toward the run's baseline as if it had been loaded.
+    /// </summary>
+    public async Task<WorkflowContent> CreateAsync(string name, Func<Stream, CancellationToken, Task> write, long libraryInputBytes, CancellationToken ct)
     {
         var clean = UploadService.SanitizeFileName(name);
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AvenvailDbContext>();
-        var allowance = await AllowanceAsync(db, ct);
+        var allowance = await AllowanceAsync(db, libraryInputBytes, ct);
         var id = Guid.CreateVersion7();
         var path = WorkingStorage.WorkingPath(run.RunId, id);
         try
@@ -566,12 +573,20 @@ public sealed class WorkflowContentStore(
         }
     }
 
-    /// <summary>How many bytes the next working file may have.</summary>
-    private async Task<long> AllowanceAsync(AvenvailDbContext db, CancellationToken ct)
+    /// <summary>How many bytes the next working file may have, with <paramref name="libraryInputBytes"/> counted toward the baseline.</summary>
+    public async Task<long> AllowanceAsync(long libraryInputBytes, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await AllowanceAsync(scope.ServiceProvider.GetRequiredService<AvenvailDbContext>(), libraryInputBytes, ct);
+    }
+
+    private async Task<long> AllowanceAsync(AvenvailDbContext db, CancellationToken ct) => await AllowanceAsync(db, 0, ct);
+
+    private async Task<long> AllowanceAsync(AvenvailDbContext db, long libraryInputBytes, CancellationToken ct)
     {
         await CheckCountAsync(db, ct);
         var items = await db.WorkingItems.Where(i => i.RunId == run.RunId).Select(i => new { i.Size, i.Baseline }).ToListAsync(ct);
-        var baseline = Math.Max(Options.MinWorkingBaselineBytes, items.Where(i => i.Baseline).Sum(i => i.Size));
+        var baseline = Math.Max(Options.MinWorkingBaselineBytes, items.Where(i => i.Baseline).Sum(i => i.Size) + libraryInputBytes);
         var left = (baseline * Options.MaxWorkingBytesFactor) - items.Sum(i => i.Size);
         if (left <= 0)
         {

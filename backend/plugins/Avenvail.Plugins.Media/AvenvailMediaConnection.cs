@@ -1,6 +1,8 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
 using Avenvail.Plugins.Capabilities;
 using Avenvail.Plugins.Connections;
@@ -23,10 +25,10 @@ public sealed class AvenvailMediaConnection : ConnectionTypeDescriptor<AvenvailM
     public override string Category => ConnectionCategories.Media;
     public override string? SetupUrl => "https://docs.avenvail.dev/media";
     public override IReadOnlyList<string> Keywords => ["media", "video", "audio", "ffmpeg", "thumbnails", "posters"];
-    public override IReadOnlyList<ProvidedCapability> Provides => [new(MediaProcessing.CapabilityId, MediaProcessing.CapabilityVersion, [MediaProcessing.Probe, MediaProcessing.Poster, MediaProcessing.Audio])];
+    public override IReadOnlyList<ProvidedCapability> Provides => [new(MediaProcessing.CapabilityId, MediaProcessing.CapabilityVersion, [MediaProcessing.Probe, MediaProcessing.Poster, MediaProcessing.Audio, MediaProcessing.Encode])];
     public override TimeSpan Timeout => TimeSpan.FromMinutes(5);
     public override int MaxResponseBytes => AvenvailMediaConnectionType.MaxPosterBytes;
-    public override long MaxDownloadBytes => AvenvailMediaConnectionType.MaxAudioBytes;
+    public override long MaxDownloadBytes => AvenvailMediaConnectionType.MaxEncodeBytes;
     public override long MaxUploadBytes => MediaProcessors.MaxInputBytes;
 
     public override IReadOnlyList<ConnectionPreset> Presets =>
@@ -50,6 +52,8 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
     public const int MaxFactsBytes = 256 * 1024;
     public const int MaxPosterBytes = 10 * 1024 * 1024;
     public const long MaxAudioBytes = 512L * 1024 * 1024;
+    public const long MaxEncodeBytes = 4L * 1024 * 1024 * 1024;
+    public const int MaxStatusBytes = 64 * 1024;
 
     public object CreateClient(ConnectionContext<AvenvailMediaConnection.Settings> connection, Capability capability) => new Client(connection);
 
@@ -99,13 +103,18 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
             checks.Add(new ConnectionCheck("operations", "Audio extraction", CheckStatus.Warning,
                 $"Avenvail Media {version} can't extract audio, so recordings can't be prepared for transcription services. Update it to the latest avenvail-media image.", Optional: true));
         }
+        else if (!operations.Contains(MediaProcessing.Encode))
+        {
+            checks.Add(new ConnectionCheck("operations", "Encoding", CheckStatus.Warning,
+                $"Avenvail Media {version} can't encode, so video steps can't use it. Update it to the latest avenvail-media image.", Optional: true));
+        }
         return new ConnectionTestResult(checks, new Dictionary<string, IReadOnlyList<string>> { [MediaProcessing.CapabilityKey] = operations });
     }
 
     /// <summary>The operations this Avenvail uses that the worker's manifest lists. Workers older than the list did probe and poster.</summary>
     internal static IReadOnlyList<string> Operations(JsonNode manifest)
     {
-        IReadOnlyList<string> known = [MediaProcessing.Probe, MediaProcessing.Poster, MediaProcessing.Audio];
+        IReadOnlyList<string> known = [MediaProcessing.Probe, MediaProcessing.Poster, MediaProcessing.Audio, MediaProcessing.Encode];
         if (manifest.Get("operations") is not JsonArray listed)
         {
             return [MediaProcessing.Probe, MediaProcessing.Poster];
@@ -197,6 +206,119 @@ public sealed class AvenvailMediaConnectionType : IConnectionType<AvenvailMediaC
             var duration = response.Headers.TryGetValues("Avenvail-Duration-Ms", out var values) && long.TryParse(values.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var ms) && ms > 0
                 ? TimeSpan.FromMilliseconds(ms) : (TimeSpan?)null;
             return new MediaAudioFile(type, length, duration);
+        }
+
+        public async Task<MediaEncoder> EncoderAsync(CancellationToken ct)
+        {
+            var manifest = await ManifestAsync(ct);
+            if (!Operations(manifest).Contains(MediaProcessing.Encode) || JsonRead.String(manifest.Get("instanceId")) is not { Length: > 0 and <= 100 } instance)
+            {
+                throw Outbound.Classified("media_operation_unsupported", "This media worker is older than Avenvail and can't encode. Update it to the same version as Avenvail.", ExternalOutcome.Rejected);
+            }
+            var limits = manifest.Get("limits");
+            var encode = manifest.Get("encode");
+            IReadOnlyList<string> Names(JsonNode? list) => list is JsonArray a ? [.. a.Select(n => JsonRead.String(n)).OfType<string>()] : [];
+            return new MediaEncoder(instance, Math.Max(1, JsonRead.Int(limits.Get("maxJobs")) ?? 1), JsonRead.Long(limits.Get("maxEncodeOutputBytes")) ?? 0,
+                JsonRead.Long(limits.Get("encodeScratchBytes")) ?? 0, JsonRead.Long(manifest.Get("scratchFreeBytes")),
+                Names(encode.Get("containers")), Names(encode.Get("videoCodecs")), Names(encode.Get("audioCodecs")));
+        }
+
+        public async Task<MediaEncodeStatus> SubmitEncodeAsync(OutboundFile file, MediaEncodeRecipe recipe, string idempotencyKey, CancellationToken ct)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_base, "v1/jobs")) { Content = Outbound.FileContent(file) };
+            request.Headers.Add("Idempotency-Key", idempotencyKey);
+            request.Headers.Add("Avenvail-Recipe", JsonSerializer.Serialize(recipe, RecipeJson));
+            request.Headers.ExpectContinue = true;
+            using var response = await SendAsync(request, ct);
+            return Status(await Outbound.ReadJsonAsync(response, MaxStatusBytes, ct));
+        }
+
+        public async Task<MediaEncodeStatus?> FindEncodeAsync(string idempotencyKey, CancellationToken ct)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_base, "v1/jobs?key=" + Uri.EscapeDataString(idempotencyKey)));
+            return await StatusOrNullAsync(request, ct);
+        }
+
+        public async Task<MediaEncodeStatus?> EncodeStatusAsync(string id, CancellationToken ct)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_base, "v1/jobs/" + Uri.EscapeDataString(id)));
+            return await StatusOrNullAsync(request, ct);
+        }
+
+        public async Task<MediaEncodeOutput> EncodeResultAsync(string id, Stream destination, long maxBytes, CancellationToken ct)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_base, "v1/jobs/" + Uri.EscapeDataString(id) + "/result"));
+            using var response = await SendAsync(request, ct);
+            var type = response.Content.Headers.ContentType?.MediaType;
+            if (type is null || !(type.StartsWith("video/", StringComparison.Ordinal) || type.StartsWith("audio/", StringComparison.Ordinal)))
+            {
+                throw Outbound.Classified("provider_invalid_response", "The worker's result isn't video or audio.", ExternalOutcome.Rejected);
+            }
+            var max = Math.Min(maxBytes, MaxEncodeBytes);
+            if (response.Content.Headers.ContentLength > max)
+            {
+                throw Outbound.Classified("media_output_too_large", "The result is larger than the run can hold.", ExternalOutcome.Rejected);
+            }
+            var length = await Outbound.CopyToAsync(response, destination, max, ct);
+            if (length == 0 || (response.Content.Headers.ContentLength is { } declared && declared != length))
+            {
+                throw Outbound.Classified("provider_invalid_response", "The worker's result ended early.", ExternalOutcome.Uncertain, retryable: true);
+            }
+            long? Header(string name) => response.Headers.TryGetValues(name, out var values) && long.TryParse(values.FirstOrDefault(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : null;
+            return new MediaEncodeOutput(type, length, (int?)Header("Avenvail-Width"), (int?)Header("Avenvail-Height"),
+                Header("Avenvail-Duration-Ms") is { } ms ? TimeSpan.FromMilliseconds(ms) : null);
+        }
+
+        public async Task<bool> DeleteEncodeAsync(string id, CancellationToken ct)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(_base, "v1/jobs/" + Uri.EscapeDataString(id)));
+            try
+            {
+                using var response = await SendAsync(request, ct);
+                return true;
+            }
+            catch (NodeException e) when (e.Code == "media_job_not_found")
+            {
+                return false;
+            }
+        }
+
+        private async Task<MediaEncodeStatus?> StatusOrNullAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            try
+            {
+                using var response = await SendAsync(request, ct);
+                return Status(await Outbound.ReadJsonAsync(response, MaxStatusBytes, ct));
+            }
+            catch (NodeException e) when (e.Code == "media_job_not_found")
+            {
+                return null;
+            }
+        }
+
+        private static readonly JsonSerializerOptions RecipeJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+
+        internal static MediaEncodeStatus Status(JsonNode? body)
+        {
+            if (body is not JsonObject o || JsonRead.String(o.Get("id")) is not { Length: > 0 and <= 100 } id || JsonRead.String(o.Get("state")) is not { } state
+                || state is not (MediaEncodeStates.Queued or MediaEncodeStates.Probing or MediaEncodeStates.Encoding or MediaEncodeStates.Completed or MediaEncodeStates.Failed or MediaEncodeStates.Cancelled))
+            {
+                throw Outbound.Classified("provider_invalid_response", "The worker's job status isn't valid.", ExternalOutcome.Rejected);
+            }
+            MediaEncodeOutput? output = null;
+            if (o.Get("output") is JsonObject r && JsonRead.String(r.Get("contentType")) is { } type && JsonRead.Long(r.Get("bytes")) is long bytes and > 0)
+            {
+                output = new MediaEncodeOutput(type, bytes, JsonRead.Int(r.Get("width")) is int w and > 0 ? w : null, JsonRead.Int(r.Get("height")) is int h and > 0 ? h : null,
+                    JsonRead.Long(r.Get("durationMs")) is long ms and > 0 ? TimeSpan.FromMilliseconds(ms) : null);
+            }
+            var progress = JsonRead.Double(o.Get("progress")) is double p && double.IsFinite(p) ? Math.Clamp(p, 0, 1) : (double?)null;
+            IReadOnlyList<string> edits = o.Get("requiredEdits") is JsonArray a ? [.. a.Select(n => JsonRead.String(n)).OfType<string>().Where(JsonRead.IsCode)] : [];
+            var error = o.Get("error");
+            return new MediaEncodeStatus(id, state, Short(JsonRead.String(o.Get("goal"))), edits, progress, JsonRead.Long(o.Get("inputBytes")) ?? 0,
+                JsonRead.Long(o.Get("outputBytes")), JsonRead.Long(o.Get("projectedBytes")), JsonRead.Long(o.Get("maxOutputBytes")) ?? 0, JsonRead.Long(o.Get("peakMemoryBytes")),
+                JsonRead.Bool(o.Get("skipped")) ?? false, JsonRead.String(o.Get("skipReason")) is { } reason && JsonRead.IsCode(reason) ? reason : null, output,
+                JsonRead.String(error.Get("code")) is { } code && JsonRead.IsCode(code) ? code : null, Outbound.Sanitize(JsonRead.String(error.Get("message"))),
+                JsonRead.Bool(error.Get("retryable")) ?? false);
         }
 
         private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)

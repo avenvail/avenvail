@@ -285,6 +285,7 @@ public sealed class PruneWorkflowsJob(AvenvailDbContext db, WorkflowEngine engin
             await WorkflowFinalizeJob.CleanUpAsync(db, working, run, reservation, ct);
         }
         var quarantineExpired = await quarantine.ExpireAsync(engine, ct);
+        await Media.MediaEncodeReleaseJob.QueueStrandedAsync(db, ct);
 
         var historyGone = await db.WorkflowRuns.Where(r => r.HistoryExpiresAt < now && (r.DataDeletedAt != null || r.DataExpiresAt == null))
             .ExecuteDeleteAsync(ct);
