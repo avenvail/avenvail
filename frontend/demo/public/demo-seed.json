@@ -14142,6 +14142,397 @@
 				"runsOnFiles": null
 			},
 			{
+				"type": "avenvail.media.compress-video@1",
+				"id": "avenvail.media.compress-video",
+				"version": 1,
+				"kind": "content",
+				"category": "content",
+				"name": "Compress video",
+				"description": "Makes a video smaller as an MP4 on the media worker, and can trim, shrink, cap the frame rate and change the sound in the same encode. When compressing alone doesn't make it smaller, the original is kept as it is, metadata included.",
+				"icon": "i-lucide-file-video",
+				"pluginId": "avenvail.media",
+				"pluginRelease": "1.0.0",
+				"outputs": [
+					{
+						"name": "content",
+						"type": "content",
+						"sensitive": false,
+						"label": null,
+						"description": "The compressed video, or the original when it was kept.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "skipped",
+						"type": "boolean",
+						"sensitive": false,
+						"label": "Kept the original",
+						"description": "True when the original was kept because compressing didn't make it smaller.",
+						"mayBeEmpty": false,
+						"example": null
+					},
+					{
+						"name": "skipReason",
+						"type": "string",
+						"sensitive": false,
+						"label": "Why it was kept",
+						"description": "Why the original was kept. Empty when the video was compressed.",
+						"mayBeEmpty": true,
+						"example": "Compressing didn't make it smaller."
+					}
+				],
+				"ports": [
+					"next"
+				],
+				"settings": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"quality": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"smaller",
+								"balanced",
+								"higher"
+							],
+							"default": "balanced",
+							"title": "Quality",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-summary": true,
+							"x-choices": [
+								{
+									"value": "smaller",
+									"label": "Smaller file",
+									"help": "The smallest file that still looks good on a phone.",
+									"workflowKind": null
+								},
+								{
+									"value": "balanced",
+									"label": "Balanced",
+									"help": "Hard to tell from the original at a much smaller size.",
+									"workflowKind": null
+								},
+								{
+									"value": "higher",
+									"label": "Higher quality",
+									"help": "Closest to the original, with less saving.",
+									"workflowKind": null
+								}
+							]
+						},
+						"target": {
+							"x-type": "file",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Video",
+							"description": "The run's file unless you choose another.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": true,
+							"x-group": "inputs"
+						},
+						"content": {
+							"x-type": "content",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"title": "Workflow content",
+							"description": "Compress content from an earlier step instead of a library file.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "inputs"
+						},
+						"start": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "Start",
+							"description": "Keep the video from this point.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "trim",
+							"x-placeholder": "The beginning",
+							"x-unit": "seconds"
+						},
+						"end": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "End",
+							"description": "Keep the video up to this point.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "trim",
+							"x-placeholder": "The end",
+							"x-unit": "seconds"
+						},
+						"length": {
+							"x-type": "duration",
+							"type": "string",
+							"title": "Length",
+							"description": "Keep this much from the start, instead of an end.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "trim",
+							"x-placeholder": "To the end",
+							"x-unit": "seconds"
+						},
+						"maxWidth": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 16384,
+							"title": "Max width",
+							"description": "Of the picture as it's shown, after turning it upright.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "size",
+							"x-placeholder": "Keep the width"
+						},
+						"maxHeight": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 16384,
+							"title": "Max height",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "size",
+							"x-placeholder": "Keep the height"
+						},
+						"maxFrameRate": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 1,
+							"maximum": 240,
+							"title": "Max frame rate",
+							"description": "Frames per second, such as 30. Videos at a lower rate keep theirs.",
+							"x-nullable": true,
+							"x-bindable": true,
+							"x-advanced": false,
+							"x-group": "size",
+							"x-placeholder": "Keep the frame rate"
+						},
+						"audio": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"keep",
+								"encode",
+								"remove"
+							],
+							"default": "keep",
+							"title": "Sound",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "audio",
+							"x-choices": [
+								{
+									"value": "keep",
+									"label": "Keep it",
+									"help": "Copied as it is when the format allows.",
+									"workflowKind": null
+								},
+								{
+									"value": "encode",
+									"label": "Re-encode",
+									"help": "AAC at the bitrate below.",
+									"workflowKind": null
+								},
+								{
+									"value": "remove",
+									"label": "Remove it",
+									"help": null,
+									"workflowKind": null
+								}
+							]
+						},
+						"audioKilobits": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 16,
+							"maximum": 512,
+							"title": "Audio bitrate",
+							"description": "Kilobits per second.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": false,
+							"x-group": "audio",
+							"x-visible-when": {
+								"setting": "audio",
+								"equals": "encode"
+							},
+							"x-placeholder": "160 kbit/s"
+						},
+						"removeLocation": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Remove location and device metadata",
+							"description": "Always make a new file without them, even when compressing doesn't make it smaller.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": false
+						},
+						"crf": {
+							"x-type": "number",
+							"type": "number",
+							"minimum": 0,
+							"maximum": 51,
+							"title": "Quality level (CRF)",
+							"description": "Lower is better and larger: about 18 looks like the original, 28 is small. Overrides Quality.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "From the quality"
+						},
+						"speed": {
+							"x-type": "string",
+							"type": "string",
+							"enum": [
+								"faster",
+								"fast",
+								"medium",
+								"slow",
+								"slower"
+							],
+							"default": "medium",
+							"title": "Encoding speed",
+							"description": "Slower encodes make smaller files at the same quality.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"keepMetadata": {
+							"x-type": "boolean",
+							"type": "boolean",
+							"default": false,
+							"title": "Keep all metadata",
+							"description": "Keep every tag, location included, instead of only the creation time and title.",
+							"x-nullable": false,
+							"x-bindable": false,
+							"x-advanced": true
+						},
+						"connection": {
+							"x-type": "connection",
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"format": "uuid"
+								}
+							},
+							"x-capability": "media",
+							"x-capability-version": 1,
+							"x-features": [],
+							"title": "Connection",
+							"description": "The media worker that encodes. Leave empty to use the first one that can.",
+							"x-nullable": true,
+							"x-bindable": false,
+							"x-advanced": true,
+							"x-placeholder": "The first media worker"
+						}
+					},
+					"required": []
+				},
+				"internalMutation": false,
+				"externalProcessing": true,
+				"dataTransmitted": "file-content",
+				"externalMutation": false,
+				"mayCost": false,
+				"retrySafety": "safe",
+				"resourceClass": "io",
+				"adminOnly": false,
+				"timeoutSeconds": 21600,
+				"maxAttempts": 3,
+				"workflowKind": null,
+				"eventType": null,
+				"latest": true,
+				"workflowKinds": null,
+				"aliases": [
+					"Shrink video",
+					"Reduce video size",
+					"Transcode video"
+				],
+				"keywords": [
+					"video",
+					"compress",
+					"smaller",
+					"size",
+					"mp4",
+					"h264",
+					"ffmpeg",
+					"trim",
+					"resize",
+					"1080p",
+					"720p",
+					"frame rate",
+					"phone"
+				],
+				"groups": [
+					{
+						"id": "inputs",
+						"label": "Which video?",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The run's file",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					},
+					{
+						"id": "trim",
+						"label": "Trim",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "The whole video",
+						"advanced": false,
+						"columns": 2,
+						"addOptional": false
+					},
+					{
+						"id": "size",
+						"label": "Size and frame rate",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "As it is",
+						"advanced": false,
+						"columns": 2,
+						"addOptional": false
+					},
+					{
+						"id": "audio",
+						"label": "Sound",
+						"collapsible": true,
+						"help": null,
+						"emptySummary": "Kept",
+						"advanced": false,
+						"columns": 1,
+						"addOptional": false
+					}
+				],
+				"surface": "inline",
+				"initialSettings": null,
+				"runsOnFiles": null
+			},
+			{
 				"type": "avenvail.media.read-metadata@1",
 				"id": "avenvail.media.read-metadata",
 				"version": 1,

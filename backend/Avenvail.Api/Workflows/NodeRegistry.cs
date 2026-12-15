@@ -70,11 +70,12 @@ public sealed record SettingPresentation(
     IReadOnlyList<(JsonNode? Value, string Label, string? Help, string? WorkflowKind)>? Choices = null,
     IReadOnlyList<(string Setting, JsonNode? Value, string Text)>? PlaceholdersWhen = null,
     bool Summary = false,
-    TextFormatAttribute? Format = null)
+    TextFormatAttribute? Format = null,
+    string? Unit = null)
 {
     public static SettingPresentation? From(EditorAttribute? editor, GroupAttribute? group, VisibleWhenAttribute? visibleWhen, SettingAttribute? setting, IReadOnlyList<ChoiceAttribute> choices, IReadOnlyList<PlaceholderWhenAttribute> placeholders, bool summary = false, TextFormatAttribute? format = null)
     {
-        if (editor is null && group is null && visibleWhen is null && setting?.Placeholder is null && choices.Count == 0 && placeholders.Count == 0 && !summary && format is null)
+        if (editor is null && group is null && visibleWhen is null && setting?.Placeholder is null && setting?.Unit is null && choices.Count == 0 && placeholders.Count == 0 && !summary && format is null)
         {
             return null;
         }
@@ -88,7 +89,8 @@ public sealed record SettingPresentation(
             choices.Count == 0 ? null : [.. choices.Select(c => (Literal(c.Value), c.Label, c.Help, c.WorkflowKind))],
             placeholders.Count == 0 ? null : [.. placeholders.Select(p => (p.Setting, Literal(p.Value), p.Text))],
             summary,
-            format);
+            format,
+            setting?.Unit);
     }
 
     internal static JsonNode? Literal(object? value) => value switch
@@ -503,6 +505,10 @@ public static class SettingsSchema
             if (view.PlaceholdersWhen is { } placeholders)
             {
                 p["x-placeholder-when"] = new JsonArray([.. placeholders.Select(w => (JsonNode)new JsonObject { ["setting"] = w.Setting, ["equals"] = w.Value?.DeepClone(), ["text"] = w.Text })]);
+            }
+            if (view.Unit is { } unit)
+            {
+                p["x-unit"] = unit;
             }
             if (view.Summary)
             {

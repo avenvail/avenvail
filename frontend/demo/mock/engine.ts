@@ -356,6 +356,11 @@ function sampleOutputs(store: DemoStore, node: Api.NodeItem, settings: Record<st
 		}
 		case 'avenvail.core.already-in-library':
 			return { port: 'no', outputs: { duplicate: false, count: 0, original: null } }
+		case 'avenvail.media.compress-video': {
+			const name = `${(file?.detail.name ?? 'video').replace(/\.[^.]+$/, '')}.mp4`
+			const size = Math.max(1, Math.round((file?.detail.size ?? 1_000_000) * 0.35))
+			return { port: 'next', outputs: { content: { type: 'content', name, mimeType: 'video/mp4', size }, skipped: false, skipReason: null } }
+		}
 		default: {
 			const outputs: Record<string, unknown> = {}
 			for (const output of node.outputs) outputs[output.name] = placeholder(output.type, file)
@@ -517,6 +522,32 @@ function clock(store: DemoStore, options: RunOptions) {
 	return () => new Date(ms += 700 + Math.floor(Math.random() * 900)).toISOString()
 }
 
+/** Steps that wait on the media worker in a real run. The demo shows their progress bar filling while it simulates them. */
+const encodingSteps: ReadonlySet<string> = new Set(['avenvail.media.compress-video'])
+
+/** Shows a waiting step's progress as an encode would, sending runs.progress as the server does. False when the demo was reset. */
+async function simulateEncode(store: DemoStore, run: Api.WorkflowRunDetail, step: Api.WorkflowRunDetail['steps'][number], delay: number, generation: number) {
+	const updates = 5
+	for (let i = 0; i < updates; i++) {
+		step.state = 'waiting'
+		step.errorCode = 'media_encoding'
+		step.errorMessage = 'Encoding.'
+		step.progress = i / updates
+		store.changed('runs.progress', { runIds: [run.run.id] })
+		if (delay) await new Promise(r => setTimeout(r, delay))
+		if (store.generation !== generation) {
+			run.run.state = 'canceled'
+			return false
+		}
+		if (run.run.cancelRequested) break
+	}
+	step.state = 'running'
+	step.errorCode = null
+	step.errorMessage = null
+	step.progress = null
+	return true
+}
+
 const terminal: Api.WorkflowRunItem['state'][] = ['succeeded', 'completed_with_errors', 'failed', 'canceled']
 
 function successors(definition: Definition, from: string, port: string) {
@@ -669,6 +700,10 @@ async function runSteps(store: DemoStore, run: Api.WorkflowRunDetail, definition
 		}
 		if (run.run.cancelRequested) break
 		const node = nodeOf(store, def.type)
+		if (node && encodingSteps.has(node.id)) {
+			if (!await simulateEncode(store, run, step, delay, generation)) return
+			if (run.run.cancelRequested) break
+		}
 		let settings: Record<string, unknown> = {}
 		let port = 'next'
 		let outputs: Record<string, unknown> = {}

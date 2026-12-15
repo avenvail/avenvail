@@ -25,6 +25,7 @@ export interface SettingSchema {
 	'x-group'?: string
 	'x-visible-when'?: { setting: string, equals: unknown }
 	'x-placeholder'?: string
+	'x-unit'?: string
 	'x-placeholder-when'?: { setting: string, equals: unknown, text: string }[]
 	'x-choices'?: { value: unknown, label: string, help?: string | null, workflowKind?: string | null }[]
 	'x-summary'?: boolean

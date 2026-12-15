@@ -1241,6 +1241,37 @@
       }
     ]
   },
+  "avenvail.media.compress-video@1": {
+    "name": "Compress video",
+    "kind": "content",
+    "category": "content",
+    "workflowKinds": null,
+    "connection": "media",
+    "internalMutation": false,
+    "externalMutation": false,
+    "dataTransmitted": "file-content",
+    "mayCost": false,
+    "retrySafety": "safe",
+    "timeoutSeconds": 21600,
+    "maxAttempts": 3,
+    "outputs": [
+      {
+        "name": "content",
+        "type": "content",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipped",
+        "type": "boolean",
+        "mayBeEmpty": false
+      },
+      {
+        "name": "skipReason",
+        "type": "string",
+        "mayBeEmpty": true
+      }
+    ]
+  },
   "avenvail.media.read-metadata@1": {
     "name": "Read media metadata",
     "kind": "transform",

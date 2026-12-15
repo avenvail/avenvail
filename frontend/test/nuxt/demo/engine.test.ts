@@ -159,6 +159,32 @@ describe('demo runs', () => {
 		expect(run.history.find(h => h.stepId === 'values')?.outputs).toMatchObject({ outcome: 'false false' })
 	})
 
+	it('fills a Compress video step\'s progress bar before its sample result', async () => {
+		const store = demoStore()
+		const file = fileNamed(store, 'Tea with lemon.jpg')
+		const compress: Definition = {
+			schemaVersion: 1,
+			kind: 'library',
+			trigger: { type: 'avenvail.core.manual@1', settings: {} },
+			steps: [{ id: 'compress', type: 'avenvail.media.compress-video@1', settings: {} }],
+			edges: [{ from: 'trigger', to: 'compress' }],
+		}
+		const seen: (number | null | undefined)[] = []
+		const changed = store.changed.bind(store)
+		const watched: { run?: ReturnType<typeof startRunAsync>['run'] } = {}
+		store.changed = (event, change) => {
+			if (event === 'runs.progress') seen.push(watched.run?.steps.find(s => s.stepId === 'compress')?.progress)
+			changed(event, change)
+		}
+		const started = startRunAsync(store, store.state.workflows[0]!, compress, file, { test: false, delayMs: 1 })
+		watched.run = started.run
+		await started.done
+		expect(started.run.run.state).toBe('succeeded')
+		expect(seen).toEqual([0, 0.2, 0.4, 0.6, 0.8])
+		expect(started.run.steps.find(s => s.stepId === 'compress')).toMatchObject({ state: 'succeeded', progress: null, errorMessage: null })
+		expect(started.run.history.find(h => h.stepId === 'compress')?.outputs).toMatchObject({ skipped: false, content: { name: 'Tea with lemon.mp4', mimeType: 'video/mp4' } })
+	})
+
 	it('validates drafts with the catalog', () => {
 		const store = demoStore()
 		const broken = parseDefinition({ ...definition, steps: [...definition.steps, { id: 'odd', type: 'avenvail.core.nope@1' }] })

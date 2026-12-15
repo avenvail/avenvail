@@ -716,6 +716,9 @@ public sealed class SettingAttribute(string label) : Attribute
 
     /// <summary>Shown in the empty input, such as <c>Keep the content's name</c>. Prefer it to help that explains an empty value.</summary>
     public string? Placeholder { get; init; }
+
+    /// <summary>For a duration, the unit its picker starts in: <c>seconds</c>, <c>minutes</c>, <c>hours</c> or <c>days</c> (the default).</summary>
+    public string? Unit { get; init; }
 }
 
 /// <summary>The setting may be a literal, a reference to a run value, or (for strings) a template.</summary>

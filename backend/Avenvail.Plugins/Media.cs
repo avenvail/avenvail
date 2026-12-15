@@ -234,7 +234,7 @@ public interface IWorkflowMediaEncoding
 
 /// <param name="Connection">Null for the instance's media connection that encodes.</param>
 /// <param name="File">The library file to encode, unless <paramref name="Content"/> names workflow content.</param>
-/// <param name="Name">The result's file name, such as <c>clip.mp4</c>.</param>
+/// <param name="Name">The result's file name, such as <c>clip.mp4</c>. Null for the input's name with the container's extension.</param>
 public sealed record StepEncodeRequest(
     Guid OwnerId,
     Guid RunId,
@@ -243,7 +243,7 @@ public sealed record StepEncodeRequest(
     Workflows.FileRef? File,
     Workflows.ContentRef? Content,
     MediaEncodeRecipe Recipe,
-    string Name);
+    string? Name = null);
 
 /// <param name="Skipped">The service made no result: the input already is what the recipe asks for, or encoding didn't make it smaller.</param>
 /// <param name="Content">The result, or null when skipped.</param>
