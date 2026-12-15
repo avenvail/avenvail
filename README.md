@@ -68,7 +68,7 @@ frontend/demo/            Public demo: the dashboard with the API answered in th
 workers/ocr/              Optional OCR worker (Tesseract)
 workers/media/            Optional media worker (ffmpeg): video thumbnails and media details
 workers/transcribe/       Optional transcription worker (whisper.cpp): speech to text with timings
-workers/shared/           Code the workers share, such as running their command-line tools safely
+workers/shared/           Code every worker uses: auth and errors, uploads, scratch space, settings, running tools
 deployments/              ShareX template, Unraid/CasaOS templates, image entrypoint, DigitalOcean installer, dev S3 config
 docs-site/                User documentation site (Nuxt Content)
 website/                  Project website at avenvail.dev, with the workflow template pages
