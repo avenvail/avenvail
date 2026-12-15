@@ -13,4 +13,7 @@
     <ProjectReference Include="..\..\shared\Avenvail.Workers.Shared\Avenvail.Workers.Shared.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Using Include="Avenvail.Workers.Shared" />
+  </ItemGroup>
 </Project>

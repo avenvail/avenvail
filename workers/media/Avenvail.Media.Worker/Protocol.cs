@@ -27,13 +27,3 @@ public sealed record VideoFacts(string Codec, int Width, int Height, double? Fra
 
 public sealed record AudioFacts(string Codec, int? Channels, int? SampleRate);
 
-public sealed record ErrorBody(ErrorDetail Error);
-
-public sealed record ErrorDetail(string Code, string Message, bool Retryable);
-
-public sealed class MediaException(int status, string code, string message, bool retryable = false) : Exception(message)
-{
-    public int Status { get; } = status;
-    public string Code { get; } = code;
-    public bool Retryable { get; } = retryable;
-}

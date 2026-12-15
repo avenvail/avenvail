@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Avenvail.Workers.Shared;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Avenvail.Transcribe.Worker.Tests;
@@ -165,6 +166,8 @@ public sealed class JobTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, forget.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _factory.Authorized().GetAsync(new Uri($"/v1/jobs/{job.Id}", UriKind.Relative))).StatusCode);
         Assert.Empty(_factory.WorkFiles());
+        // Forgetting the last job stops the expiry sweep right away, without waiting for it to find nothing.
+        Assert.False(_factory.Services.GetRequiredService<Jobs>().Sweeping);
     }
 
     [FfmpegFact]
@@ -358,7 +361,11 @@ public sealed class ResultExpiryTests : IAsyncLifetime
     [FfmpegFact]
     public async Task FinishedResultsExpire()
     {
+        var jobs = _factory.Services.GetRequiredService<Jobs>();
+        Assert.False(jobs.Sweeping);
+
         var response = await _factory.SubmitAsync("tone.ogg", "model=alpha");
+        Assert.True(jobs.Sweeping);
         var job = (await response.Content.ReadFromJsonAsync<JobStatus>(new JsonSerializerOptions(JsonSerializerDefaults.Web)))!;
         Assert.Equal(JobStates.Completed, (await _factory.FinishedAsync(job.Id)).State);
 
@@ -366,6 +373,7 @@ public sealed class ResultExpiryTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.NotFound, (await _factory.Authorized().GetAsync(new Uri($"/v1/jobs/{job.Id}/result", UriKind.Relative))).StatusCode);
         Assert.Empty(_factory.WorkFiles());
+        Assert.False(jobs.Sweeping);
     }
 }
 
@@ -444,7 +452,7 @@ public sealed class AdmissionTests
         jobs.CheckAdmission(first);
         jobs.CheckAdmission(second);
         jobs.Add(first, "/nonexistent/first.in", "/nonexistent/first.pcm", new Probe("ogg", 1), Stream.Null);
-        var refused = Assert.Throws<TranscribeException>(() => jobs.Add(second, "/nonexistent/second.in", "/nonexistent/second.pcm", new Probe("ogg", 1), Stream.Null));
+        var refused = Assert.Throws<WorkerException>(() => jobs.Add(second, "/nonexistent/second.in", "/nonexistent/second.pcm", new Probe("ogg", 1), Stream.Null));
 
         Assert.Equal(429, refused.Status);
         Assert.Equal("busy", refused.Code);

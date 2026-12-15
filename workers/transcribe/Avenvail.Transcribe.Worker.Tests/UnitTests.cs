@@ -1,3 +1,4 @@
+using Avenvail.Workers.Shared;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -273,6 +274,8 @@ public sealed class SettingsTests
     [InlineData("TRANSCRIBE_MAX_DURATION", "soon")]
     [InlineData("TRANSCRIBE_MAX_DURATION", "NaN")]
     [InlineData("TRANSCRIBE_MODEL_IDLE_TIMEOUT", "NaNm")]
+    [InlineData("TRANSCRIBE_MODEL_IDLE_TIMEOUT", "1200h")]
+    [InlineData("TRANSCRIBE_SWEEP_INTERVAL", "1200h")]
     [InlineData("TRANSCRIBE_CONCURRENCY", "0")]
     public void RefusesBadValues(string key, string value)
     {
@@ -302,7 +305,7 @@ public sealed class ResultTests
 
     [Fact]
     public void RefusesLanguagesWhisperDoesNotKnow() =>
-        Assert.Equal("language_unsupported", Assert.Throws<TranscribeException>(() => Languages.FromRequest("tlh")).Code);
+        Assert.Equal("language_unsupported", Assert.Throws<WorkerException>(() => Languages.FromRequest("tlh")).Code);
 
     [Fact]
     public void BuildsWordsFromTokensAndDropsSpecialOnes()
@@ -381,12 +384,12 @@ public sealed class ResultTests
     [Fact]
     public void ProbesTheFileForItsFormatAndSound()
     {
-        Assert.Equal("format_not_allowed", Assert.Throws<TranscribeException>(() => AudioDecoder.Parse("""{"format":{"format_name":"hls"}}""")).Code);
-        Assert.Equal("no_audio", Assert.Throws<TranscribeException>(() => AudioDecoder.Parse("""{"format":{"format_name":"mov,mp4"},"streams":[{"codec_type":"video"}]}""")).Code);
+        Assert.Equal("format_not_allowed", Assert.Throws<WorkerException>(() => AudioDecoder.Parse("""{"format":{"format_name":"hls"}}""")).Code);
+        Assert.Equal("no_audio", Assert.Throws<WorkerException>(() => AudioDecoder.Parse("""{"format":{"format_name":"mov,mp4"},"streams":[{"codec_type":"video"}]}""")).Code);
         var probe = AudioDecoder.Parse("""{"format":{"format_name":"ogg","duration":"61.5"},"streams":[{"codec_type":"audio"}]}""");
         Assert.Equal(new Probe("ogg", 61.5), probe);
         Assert.Null(AudioDecoder.Parse("""{"format":{"format_name":"ogg","duration":"NaN"},"streams":[{"codec_type":"audio"}]}""").Duration);
-        Assert.Equal("media_unreadable", Assert.Throws<TranscribeException>(() =>
+        Assert.Equal("media_unreadable", Assert.Throws<WorkerException>(() =>
             AudioDecoder.Parse("""{"format":{"format_name":"ogg","duration":"100000000"},"streams":[{"codec_type":"audio"}]}""")).Code);
     }
 
@@ -409,4 +412,38 @@ public sealed class ResultTests
 
     private static WhisperToken Token(string text, long start, long end, float probability) =>
         new() { Text = text, Start = start, End = end, Probability = probability };
+}
+
+public sealed class TranscriptionScratchTests
+{
+    [Fact]
+    public void StartupOnlyRemovesTranscriptionFilesWhileHoldingTheLock()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var folder = root.CreateSubdirectory(TranscriptionScratch.Folder);
+            var id = Guid.NewGuid().ToString("N");
+            foreach (var name in new[] { id + ".in", id + ".pcm", id + ".mp4", "notes.in" })
+            {
+                File.WriteAllText(Path.Combine(folder.FullName, name), "test");
+            }
+            using (var space = TranscriptionScratch.Open(root.FullName))
+            {
+                Assert.False(File.Exists(space.FileFor(id, ".in")));
+                Assert.False(File.Exists(space.FileFor(id, ".pcm")));
+                Assert.True(File.Exists(space.FileFor(id, ".mp4")));
+                Assert.True(File.Exists(space.FileFor("notes", ".in")));
+                File.WriteAllText(space.FileFor(id, ".in"), "active");
+                Assert.Throws<InvalidOperationException>(() => TranscriptionScratch.Open(root.FullName));
+                Assert.True(File.Exists(space.FileFor(id, ".in")));
+            }
+            using var reopened = TranscriptionScratch.Open(root.FullName);
+            Assert.False(File.Exists(reopened.FileFor(id, ".in")));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
 }

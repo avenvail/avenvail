@@ -39,16 +39,16 @@ internal sealed class Work : IAsyncDisposable
     public static async Task<Work> StartAsync(HttpContext context, WorkerSettings settings, ScratchBudget scratch, ScratchSpace space, Slots slots, long outputBytes)
     {
         var aborted = context.RequestAborted;
-        var length = context.Request.ContentLength ?? throw new MediaException(411, "length_required", "Send the file's size as Content-Length.");
+        var length = context.Request.ContentLength ?? throw new WorkerException(411, "length_required", "Send the file's size as Content-Length.");
         if (length <= 0)
         {
-            throw new MediaException(400, "request_invalid", "Send the file as the request body.");
+            throw new WorkerException(400, "request_invalid", "Send the file as the request body.");
         }
         if (length > settings.MaxInputBytes)
         {
-            throw new MediaException(413, "input_too_large", $"The file is larger than this worker's limit of {settings.MaxInputBytes / (1024.0 * 1024):0.#} MiB.");
+            throw new WorkerException(413, "input_too_large", $"The file is larger than this worker's limit of {settings.MaxInputBytes / (1024.0 * 1024):0.#} MiB.");
         }
-        var reservation = scratch.Reserve(length + outputBytes);
+        var reservation = scratch.Reserve(length + outputBytes, "The file is larger than this worker's scratch space.");
         var id = Guid.NewGuid().ToString("N");
         var input = space.FileFor(id, ".in");
         var output = space.FileFor(id, ".out");
@@ -57,11 +57,11 @@ internal sealed class Work : IAsyncDisposable
         {
             if (!slots.Uploads.Wait(0, aborted))
             {
-                throw new MediaException(429, "busy", "The worker is receiving as many files as it takes at once. Try again shortly.", retryable: true);
+                throw new WorkerException(429, "busy", "The worker is receiving as many files as it takes at once. Try again shortly.", retryable: true);
             }
             try
             {
-                await ReceiveAsync(context.Request.Body, input, length, aborted);
+                await BodyReceiver.ReceiveAsync(context.Request.Body, input, length, aborted);
             }
             finally
             {
@@ -70,7 +70,7 @@ internal sealed class Work : IAsyncDisposable
             var acquired = await slots.Processing.WaitAsync(settings.QueueTimeout, aborted);
             if (!acquired)
             {
-                throw new MediaException(429, "busy", "The worker is busy. Try again shortly.", retryable: true);
+                throw new WorkerException(429, "busy", "The worker is busy. Try again shortly.", retryable: true);
             }
             deadline = CancellationTokenSource.CreateLinkedTokenSource(aborted);
             deadline.CancelAfter(settings.Timeout);
@@ -82,21 +82,6 @@ internal sealed class Work : IAsyncDisposable
             Delete(input);
             reservation.Dispose();
             throw;
-        }
-    }
-
-    /// <summary>Writes the body to scratch space, never more than it declared.</summary>
-    internal static async Task ReceiveAsync(Stream body, string path, long length, CancellationToken ct)
-    {
-        await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous);
-        var total = await Upload.CopyAsync(body, file, length, ct);
-        if (total > length)
-        {
-            throw new MediaException(413, "input_too_large", "The body is longer than its Content-Length.");
-        }
-        if (total != length)
-        {
-            throw new MediaException(400, "request_invalid", "The body is shorter than its Content-Length.");
         }
     }
 

@@ -95,7 +95,7 @@ public sealed partial class Tesseract(WorkerSettings settings, ILogger<Tesseract
         var missing = requested.Where(code => !LanguageCode().IsMatch(code) || Languages.All(l => l.Code != code)).ToList();
         if (missing.Count > 0)
         {
-            throw new OcrException(422, "language_unavailable",
+            throw new WorkerException(422, "language_unavailable",
                 $"This worker doesn't have {string.Join(", ", missing)}. It has {string.Join(", ", Languages.Select(l => l.Code))}. Add languages with the OCR_LANGUAGES build argument.");
         }
     }
@@ -172,15 +172,15 @@ public sealed partial class Tesseract(WorkerSettings settings, ILogger<Tesseract
         }
         catch (ToolOutputTooLargeException)
         {
-            throw new OcrException(500, "engine_failed", "Tesseract's output is too large.");
+            throw new WorkerException(500, "engine_failed", "Tesseract's output is too large.");
         }
         catch (ToolStartException)
         {
-            throw new OcrException(500, "engine_failed", "Tesseract didn't start.");
+            throw new WorkerException(500, "engine_failed", "Tesseract didn't start.");
         }
         if (result.ExitCode != 0)
         {
-            throw new OcrException(500, "engine_failed", $"Tesseract failed: {result.Reason}");
+            throw new WorkerException(500, "engine_failed", $"Tesseract failed: {result.Reason}");
         }
         return result.Output;
     }
