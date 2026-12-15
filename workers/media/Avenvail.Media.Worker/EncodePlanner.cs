@@ -194,7 +194,7 @@ internal static class EncodePlanner
                 arguments.AddRange(["-map", $"0:{Text(track.Index)}"]);
                 Language(streamTags, outputStreams++, track.Language);
             }
-            var exactStart = start is not null && video is { Codec: not "copy" };
+            var exactStart = start is not null && video?.Codec != "copy";
             var copy = audio.Mode == "keep" && !exactStart && tracks.All(t => recipe.Container == "mkv" || CopyableAudio[recipe.Container].Contains(t.Codec));
             arguments.AddRange(copy
                 ? ["-c:a", "copy"]

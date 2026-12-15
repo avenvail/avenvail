@@ -178,6 +178,17 @@ public sealed class EncodeTests(EncodeWorkerFactory factory)
     }
 
     [FfmpegFact]
+    public async Task An_exact_trim_of_only_the_sound_keeps_none_from_before_the_start()
+    {
+        var status = await factory.FinishedAsync(await factory.SubmitAsync("one-keyframe.mkv", Key(),
+            new { goal = "transform", maxOutputBytes = 100_000_000, container = "mkv", video = (object?)null, trim = new { start = 3, end = 4 } }));
+
+        var probe = EncodeWorkerFactory.Probe(await factory.ResultAsync(status.Id));
+        Assert.InRange(double.Parse(probe["format"]!["duration"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture), 0.9, 1.1);
+        Assert.Empty(EncodeWorkerFactory.Streams(probe, "video"));
+    }
+
+    [FfmpegFact]
     public async Task Location_on_a_stream_is_a_required_edit_and_is_removed()
     {
         var status = await factory.FinishedAsync(await factory.SubmitAsync("stream-location.mkv", Key(),
